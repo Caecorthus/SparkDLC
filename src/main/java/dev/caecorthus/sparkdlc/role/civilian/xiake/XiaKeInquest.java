@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.xiake;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaDeathCauseService;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.record.DeathSnapshot;
@@ -212,8 +213,11 @@ final class XiaKeInquest {
             if (event.worldTick() < body.getDeathGameTime()) break;
             if (event.worldTick() != body.getDeathGameTime() || !GameRecordTypes.DEATH.equals(event.type())) continue;
             NbtCompound data = event.data();
+            // Matched by the reason the death was recorded with (Remilia may have changed the one the corpse shows);
+            // the evidence below still carries the cause the corpse shows.
+            // 用死亡被记录时的死因比对（蕾米莉亚可能已改掉尸体显示的死因）；下面的证据仍带着尸体显示的死因。
             if (!data.containsUuid("target") || !victim.equals(data.getUuid("target"))
-                    || !body.getDeathReason().toString().equals(data.getString("death_reason"))
+                    || !RemiliaDeathCauseService.recordedReason(body).toString().equals(data.getString("death_reason"))
                     || !data.containsUuid("actor")) continue;
             Identifier role = Identifier.tryParse(data.getString(DeathSnapshot.KEY_KILLER_ROLE));
             if (role != null && WatheRoles.getRole(role) != null) {

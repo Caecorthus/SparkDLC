@@ -37,6 +37,9 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerCompone
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatReviveWorldComponent;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
+import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantComponent;
+import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaRoundComponent;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
@@ -595,6 +598,16 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, CatNecromancerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(CatNecromancerComponent::new);
+        // Remilia and her servant (2026-12-09): the conversion's ready tick, and the servant's rise and expiry ticks,
+        // each synced to its owner only; appended last, after the Cat Necromancer's.
+        // 蕾米莉亚与她的仆从（2026-12-09）：转换就绪刻，以及仆从的站起刻与到期刻，都只同步给本人；追加在最后，位于猫娘召唤师的
+        // 组件之后。
+        registry.beginRegistration(PlayerEntity.class, RemiliaComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(RemiliaComponent::new);
+        registry.beginRegistration(PlayerEntity.class, RemiliaServantComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(RemiliaServantComponent::new);
     }
 
     @Override
@@ -651,6 +664,10 @@ public final class SparkDlcComponents
         // Cat Necromancer (2026-12-09) shared revival pool, synced to everyone; appended last, after the duel table.
         // 猫娘召唤师（2026-12-09）共用复活次数池，同步给所有人；追加在最后，位于决斗配对表之后。
         registry.register(CatReviveWorldComponent.KEY, CatReviveWorldComponent::new);
+        // The Devil's Sister (2026-12-09): whether her clock cut happened this round, synced to everyone; appended
+        // last, after the Cat Necromancer's pool.
+        // 恶魔之妹（2026-12-09）：本局是否已经缩短过倒计时，同步给所有人；追加在最后，位于猫娘召唤师的复活池之后。
+        registry.register(FurandoruWorldComponent.KEY, FurandoruWorldComponent::new);
     }
 
     @Override

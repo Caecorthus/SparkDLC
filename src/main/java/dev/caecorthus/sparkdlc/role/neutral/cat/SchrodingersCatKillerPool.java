@@ -16,16 +16,16 @@ import java.util.List;
  * The killer role of a cat killed by the killer faction (owner 2026-12-09: "被转换后优先成为凶手阵营的特殊职业，没有再变成
  * 白板"): a random special killer first, the plain {@code wathe:killer} only when none is left. The pool is the one
  * Wathe's {@code assignKillers} draws from at the round start, read live: killer faction, neither a vanilla nor a
- * special-list role, enabled, its appearance condition met (so the never-dealt Cat Killer and Saboteur and a
- * Cat Necromancer below its player minimum stay out) and held by nobody this round, dead holders included, like the
+ * special-list role, enabled, its appearance condition met (so the never-dealt Cat Killer, Remilia's Servant and
+ * Saboteur and a role below its player minimum stay out) and held by nobody this round, dead holders included, like the
  * police pool. Two kinds are left out because a mid-round {@code RoleAssigned} cannot complete them: the Hunter, who is
  * only ever dealt together with an Orthopedist ({@code HunterOrthopedistPairingService}), and every role with a
  * role-required trait (the Commander's Master Saboteur, Natsume Anan's Close Quarters), which only the round's trait
  * planning hands out.
  * 被杀手阵营杀死的猫所得的杀手职业（所有者 2026-12-09：“被转换后优先成为凶手阵营的特殊职业，没有再变成白板”）：优先随机
  * 特殊杀手，一个都不剩时才给普通 {@code wathe:killer}。职业池即开局时 Wathe {@code assignKillers} 抽取的那一个，实时读取：
- * 杀手阵营、既非原版也不在特殊列表中、已启用、满足出现条件（因此从不发放的猫娘杀手与破坏者、人数不足的猫娘召唤师都不在
- * 其中），且本局无人担任（含已死亡的持有者），与警位池一致。有两类被排除，因为对局中途的 {@code RoleAssigned} 无法补全
+ * 杀手阵营、既非原版也不在特殊列表中、已启用、满足出现条件（因此从不发放的猫娘杀手、大小姐的仆从与破坏者，以及人数不足的
+ * 职业都不在其中），且本局无人担任（含已死亡的持有者），与警位池一致。有两类被排除，因为对局中途的 {@code RoleAssigned} 无法补全
  * 它们：只会与骨科大夫一同发放的猎人（{@code HunterOrthopedistPairingService}），以及带有职业必带词条的职业（指挥官的破坏
  * 大师、夏目安安的狭路相逢），这些词条只在开局的词条规划中发放。
  */

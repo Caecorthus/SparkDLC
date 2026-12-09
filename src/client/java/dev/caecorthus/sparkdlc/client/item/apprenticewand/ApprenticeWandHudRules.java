@@ -8,19 +8,21 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Pure rules of the Apprentice Wand's bottom-right block, the HUD of the wand's own state: from top to bottom the
- * selected spell (with {@code 冷却 N 秒} beside it while the wand's vanilla item cooldown runs), the mana line with a
- * 2-px bar under it, and, when more than one spell is unlocked, the switch-key hint. Every row is right-aligned. The
- * block reads only the wand stack and the local player's own state, never the role (iron rule "items are never bound
- * to a role"). Placement follows the USEC ammo line: one row higher while the shared corner line is drawn, above the
- * hotbar and Wathe's stamina row when the block would reach the hotbar column.
- * 见习法杖右下角信息块的纯规则，即法杖自身状态的 HUD：自上而下为选中的法术（法杖原版物品冷却期间旁边显示
- * {@code 冷却 N 秒}）、魔力行及其下方 2 像素的魔力条，以及解锁多于一个法术时的切换按键提示。各行右对齐。只读取法杖物品与
- * 本地玩家自身状态，从不读取职业（铁令“物品永远不绑定角色”）。位置规则同 USEC 弹药行：共享角落行显示时上移一行；
- * 信息块会伸入快捷栏列时抬升到快捷栏与 Wathe 体力行之上。
+ * selected spell, the mana line with a 2-px bar under it, and, when more than one spell is unlocked, the switch-key
+ * hint. Every row is right-aligned. The block reads only the wand stack and the local player's own state, never the
+ * role (iron rule "items are never bound to a role"). Placement follows the USEC ammo line: one row higher while the
+ * shared corner line is drawn, above the hotbar and Wathe's stamina row when the block would reach the hotbar column.
+ * 见习法杖右下角信息块的纯规则，即法杖自身状态的 HUD：自上而下为选中的法术、魔力行及其下方 2 像素的魔力条，以及解锁多于
+ * 一个法术时的切换按键提示。各行右对齐。只读取法杖物品与本地玩家自身状态，从不读取职业（铁令“物品永远不绑定角色”）。
+ * 位置规则同 USEC 弹药行：共享角落行显示时上移一行；信息块会伸入快捷栏列时抬升到快捷栏与 Wathe 体力行之上。
+ *
+ * <p>The wand's item cooldown is not shown here (owner 2026-12-09: item cooldowns left the bottom-right corner, which
+ * shows active-skill cooldowns only); it stays on the wand's hotbar slot.
+ * 法杖的物品冷却不在此显示（所有者 2026-12-09：物品冷却不再出现在右下角，右下角只显示主动技能的冷却）；它仍显示在法杖所在
+ * 的快捷栏格上。</p>
  */
 public final class ApprenticeWandHudRules {
     public static final String MANA_KEY = "hud.sparkdlc.apprentice_wand.mana";
-    public static final String COOLDOWN_KEY = "hud.sparkdlc.apprentice_wand.cooldown";
     public static final String SWITCH_KEY = "hud.sparkdlc.apprentice_wand.switch";
     /** Spell names are written by the wand item feature. / 法术名由法杖物品功能写入。 */
     public static final String SPELL_KEY_PREFIX = "spell.sparkdlc.apprentice_wand.";
@@ -29,7 +31,6 @@ public final class ApprenticeWandHudRules {
     public static final int SPELL_COLOR = 0xFF8DB4EE;
     public static final int TEXT_COLOR = 0xFFE0E0E0;
     public static final int MUTED_COLOR = 0xFFAAAAAA;
-    public static final int COOLDOWN_COLOR = 0xFFFFAA55;
     public static final int BAR_TRACK_COLOR = 0x96000000;
     public static final int BAR_FILL_COLOR = 0xFF5B8DEF;
     public static final int BAR_FILL_SHADE_COLOR = 0xFF37558F;
@@ -39,8 +40,6 @@ public final class ApprenticeWandHudRules {
     public static final int RIGHT_PADDING = 6;
     public static final int BOTTOM_PADDING = 7;
     public static final int ROW_GAP = 2;
-    /** Gap between the spell name and its cooldown. / 法术名与冷却之间的间距。 */
-    public static final int COOLDOWN_GAP = 4;
     /** Half the vanilla hotbar width (182 / 2). / 原版快捷栏宽度的一半（182 / 2）。 */
     public static final int HOTBAR_HALF_WIDTH = 91;
     public static final int HOTBAR_GAP = 4;
@@ -65,11 +64,6 @@ public final class ApprenticeWandHudRules {
 
     public static String spellKey(WandSpell spell) {
         return SPELL_KEY_PREFIX + spell.key();
-    }
-
-    /** Whole seconds left, rounded up; 0 when the cooldown is over. / 剩余整秒（向上取整）；冷却结束时为 0。 */
-    public static int cooldownSeconds(int remainingTicks) {
-        return remainingTicks <= 0 ? 0 : (remainingTicks + 19) / 20;
     }
 
     /** The switch hint shows only when there is something to switch to. / 只有可切换时才显示切换提示。 */

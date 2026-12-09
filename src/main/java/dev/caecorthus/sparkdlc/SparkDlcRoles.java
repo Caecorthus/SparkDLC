@@ -54,6 +54,9 @@ public final class SparkDlcRoles {
     public static final Identifier RIVAL_BLADES_ID = SparkDlcRoleRegistry.RIVAL_BLADES_ID;
     public static final Identifier CAT_NECROMANCER_ID = SparkDlcRoleRegistry.CAT_NECROMANCER_ID;
     public static final Identifier CAT_KILLER_ID = SparkDlcRoleRegistry.CAT_KILLER_ID;
+    public static final Identifier REMILIA_ID = SparkDlcRoleRegistry.REMILIA_ID;
+    public static final Identifier REMILIA_SERVANT_ID = SparkDlcRoleRegistry.REMILIA_SERVANT_ID;
+    public static final Identifier FURANDORU_ID = SparkDlcRoleRegistry.FURANDORU_ID;
     public static final Identifier FERRYMAN_ID = SparkDlcRoleRegistry.FERRYMAN_ID;
     public static final Identifier LOST_SOUL_ID = SparkDlcRoleRegistry.LOST_SOUL_ID;
 
@@ -281,6 +284,18 @@ public final class SparkDlcRoles {
 
     public static Role catKiller() {
         return SparkDlcRoleRegistry.catKiller();
+    }
+
+    public static Role remilia() {
+        return SparkDlcRoleRegistry.remilia();
+    }
+
+    public static Role remiliaServant() {
+        return SparkDlcRoleRegistry.remiliaServant();
+    }
+
+    public static Role furandoru() {
+        return SparkDlcRoleRegistry.furandoru();
     }
 
     public static Role recruit() {

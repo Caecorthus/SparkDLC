@@ -1217,6 +1217,55 @@ def watheClientMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/client/gui/screen/MapVotingScreen.class",
                 providerMethod: "parseUnavailableReason",
                 providerDescriptor: "(Ljava/lang/String;)Lnet/minecraft/class_2561;"
+        ],
+        [
+                // Remilia's Servant (2026-12-09): the colour Wathe resolved for another player is replaced while a living
+                // servant holds the instinct key (everyone the passenger green, Remilia her role colour). Priority 350
+                // keeps it the innermost wrapper, inside the cloaks and key-releasing wrappers.
+                // 大小姐的仆从（2026-12-09）：存活的仆从按住本能键时，替换 Wathe 为其他玩家解析出的颜色（所有人为乘客绿，蕾米莉亚为
+                // 她的身份色）。优先级 350 使它成为最内层的包装，位于各隐蔽与松键包装之内。
+                configName: "role.killer.remiliaservant.RemiliaServantInstinctMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/remiliaservant/RemiliaServantInstinctMixin.class",
+                priority: 350,
+                handler: "sparkdlc\$remiliaServantSeesPassengers",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "getInstinctHighlight(Lnet/minecraft/class_1297;)I",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "getInstinctHighlight",
+                providerDescriptor: "(Lnet/minecraft/class_1297;)I"
+        ],
+        [
+                // The Devil's Sister (2026-12-09): while the round clock hides her, a killer's whole highlight of her runs with
+                // Wathe's two keyed instinct gates closed. / 恶魔之妹（2026-12-09）：倒计时让她隐藏期间，杀手对她的整个高亮求值在
+                // Wathe 两个按键本能入口关闭的状态下运行。
+                configName: "role.neutral.furandoru.FurandoruInstinctCloakMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/neutral/furandoru/FurandoruInstinctCloakMixin.class",
+                handler: "sparkdlc\$cloakFurandoruFromKillerInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "getInstinctHighlight(Lnet/minecraft/class_1297;)I",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "getInstinctHighlight",
+                providerDescriptor: "(Lnet/minecraft/class_1297;)I"
+        ],
+        [
+                configName: "role.neutral.furandoru.FurandoruInstinctCloakMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/neutral/furandoru/FurandoruInstinctCloakMixin.class",
+                handler: "sparkdlc\$closeInstinctForCloakedFurandoru",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabled()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabled",
+                providerDescriptor: "()Z"
+        ],
+        [
+                configName: "role.neutral.furandoru.FurandoruInstinctCloakMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/neutral/furandoru/FurandoruInstinctCloakMixin.class",
+                handler: "sparkdlc\$closeKillerInstinctForCloakedFurandoru",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabledAndIsKiller()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabledAndIsKiller",
+                providerDescriptor: "()Z"
         ]
 ]
 

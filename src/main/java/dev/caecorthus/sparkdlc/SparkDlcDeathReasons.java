@@ -188,6 +188,13 @@ public final class SparkDlcDeathReasons {
      * 不是攻击：没有击杀者。由 {@code role/killer/catkiller} 发出。
      */
     public static final Identifier CAT_KILLER_EXPIRED = SparkDLC.id("cat_killer_expired");
+    /**
+     * A servant of Remilia whose 180 s ran out (owner 2026-12-09, StarRailExpress {@code DeathReasons.TIMEOUT}). A
+     * death of the role's own rule, not an attack: no killer. Issued by {@code role/killer/remiliaservant}.
+     * 180 秒耗尽的大小姐的仆从（所有者 2026-12-09，StarRailExpress {@code DeathReasons.TIMEOUT}）。职业自身规则造成的死亡，不是
+     * 攻击：没有击杀者。由 {@code role/killer/remiliaservant} 发出。
+     */
+    public static final Identifier REMILIA_SERVANT_EXPIRED = SparkDLC.id("remilia_servant_expired");
 
     private SparkDlcDeathReasons() {
     }

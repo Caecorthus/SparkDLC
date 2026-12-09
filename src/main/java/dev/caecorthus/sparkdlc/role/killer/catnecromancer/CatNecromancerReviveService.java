@@ -7,19 +7,15 @@ package dev.caecorthus.sparkdlc.role.killer.catnecromancer;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
-import dev.caecorthus.sparkdlc.mixin.compat.noellesroles.HiddenBodiesWorldComponentAccessor;
-import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
-import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
+import dev.caecorthus.sparkdlc.role.BodyRevival;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
-import dev.caecorthus.sparkdlc.role.killer.morphling.MorphBodyDisguiseWorldComponent;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.RoleDisplayTextRules;
 import dev.caecorthus.sparkdlc.util.SparkPlayers;
 import dev.caecorthus.sparkdlc.util.TickTime;
-import dev.caecorthus.sparkdlc.voice.WatheVoiceGroups;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -27,18 +23,13 @@ import dev.doctor4t.wathe.api.event.PsychoType;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.cca.PlayerPoisonComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
-import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
-import dev.doctor4t.wathe.util.AnnounceWelcomePayload;
-import dev.doctor4t.wathe.util.ShopUtils;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
@@ -52,12 +43,10 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
 import org.agmas.noellesroles.scavenger.HiddenBodiesWorldComponent;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -225,7 +214,7 @@ public final class CatNecromancerReviveService {
                         ownerId != null && game.isPlayerDead(ownerId),
                         owner != null && owner.isSpectator(),
                         user.getUuid().equals(ownerId),
-                        ownerId != null && isNewestBody(world, body, ownerId),
+                        ownerId != null && BodyRevival.isNewestBody(world, body, ownerId),
                         SparkTraitsApi.isFakeDeathBody(body),
                         ownerId != null && HiddenBodiesWorldComponent.KEY.get(world).isHidden(ownerId),
                         owner != null && SparkTraitsApi.isLastStandDeathIntercepted(owner)));
@@ -251,7 +240,7 @@ public final class CatNecromancerReviveService {
                         return ActionResult.FAIL;
                     }
                     state.setReviveReadyTick(CatNecromancerRules.readyTickAfterRevive(now, state.reviveReadyTick()));
-                    revive(user, body, owner, world, game);
+                    revive(user, body, owner, world);
                     return ActionResult.SUCCESS;
                 }
                 UUID token = RevivalOffers.offer(owner, consent -> {
@@ -283,56 +272,16 @@ public final class CatNecromancerReviveService {
     }
 
     private static void revive(ServerPlayerEntity user, PlayerBodyEntity body, ServerPlayerEntity owner,
-                               ServerWorld world, GameWorldComponent game) {
+                               ServerWorld world) {
         UUID ownerId = owner.getUuid();
-        double x = body.getX();
-        double y = body.getY();
-        double z = body.getZ();
-        float yaw = body.getYaw();
-
-        // Alive again, exactly like the T-Virus (and Last Stand). / 与 T病毒（及背水一战）一样恢复存活。
-        ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(ownerId);
-        game.sync();
-        owner.setCameraEntity(owner);
-        owner.changeGameMode(GameMode.ADVENTURE);
-        owner.clearStatusEffects();
-        owner.setHealth(owner.getMaxHealth());
-        owner.setAir(owner.getMaxAir());
-        owner.fallDistance = 0.0F;
-        owner.teleport(world, x, y, z, Set.of(), yaw, owner.getPitch());
-        owner.getInventory().clear();
-        PlayerPoisonComponent.KEY.get(owner).reset();
-        forgetDeathTraces(world, ownerId);
-
         Role catKiller = SparkDlcRoles.catKiller();
-        SparkReplayApi.withRoleChangeCause(CatNecromancerRules.REVIVED_EVENT, (UUID) null,
-                () -> game.addRole(owner, catKiller));
-        PlayerShopComponent shop = PlayerShopComponent.KEY.get(owner);
-        try {
-            // The other listeners reset their role state. / 其他监听器重置各自的身份状态。
-            RoleAssigned.EVENT.invoker().assignRole(owner, catKiller);
-        } catch (RuntimeException exception) {
-            // The role is committed: log the listener failure, never undo. / 身份已提交：记录监听器故障，绝不撤销。
-            SparkDLC.LOGGER.error("Cat Necromancer revive committed but a role-assignment listener failed for {}",
-                    ownerId, exception);
-        } finally {
-            // A grant, not income: setBalance never reaches the killer team purse (KillerTeamShopMixin wraps only
-            // addToBalance). / 这是发放而不是收入：setBalance 不会进入杀手团队资金（KillerTeamShopMixin 只包装 addToBalance）。
-            shop.setBalance(CatKillerRules.REVIVE_BALANCE);
-            shop.initializeShop(ShopUtils.getShopEntriesForPlayer(owner));
-            shop.sync();
-            game.sync();
-        }
-
-        body.discard();
-        WatheVoiceGroups.resetPlayer(ownerId, "Unable to reset the voice chat group after a Cat Necromancer revive");
-
-        int killers = game.getStartingKillerCount();
-        ServerPlayNetworking.send(owner, new AnnounceWelcomePayload(
-                catKiller.identifier().toString(),
-                killers,
-                Math.max(0, game.getAllPlayers().size() - killers)
-        ));
+        // The standing up itself is shared with Remilia's servant (role.BodyRevival): alive again at the body exactly
+        // like a T-Virus revive, the new role under the replay cause and RoleAssigned, the balance and the shop, the
+        // body discarded, the voice group reset, the welcome announcement.
+        // “站起来”本身与蕾米莉亚的仆从共用（role.BodyRevival）：与 T病毒复活完全一样地在尸体处恢复存活，新身份（带回放原因并经
+        // RoleAssigned 通知）、余额与商店、移除尸体、重置语音分组、欢迎播报。
+        BodyRevival.standUpAs(world, owner, body, catKiller, CatNecromancerRules.REVIVED_EVENT,
+                CatKillerRules.REVIVE_BALANCE, "Cat Necromancer revive");
         owner.sendMessage(Text.translatable(REVIVED_KEY), false);
         user.sendMessage(Text.translatable(DONE_KEY), true);
         Text line = Text.translatable(BROADCAST_KEY, roleName(SparkDlcRoles.catNecromancer()), roleName(catKiller))
@@ -359,35 +308,6 @@ public final class CatNecromancerReviveService {
 
     private static Text roleName(Role role) {
         return Text.translatable(RoleDisplayTextRules.roleTranslationKey(role)).withColor(role.color());
-    }
-
-    /**
-     * Only the owner's newest corpse may be revived; an older one is just a leftover from an earlier death.
-     * 只能复活尸体主人最新的一具尸体；更早的尸体只是之前死亡的残留。
-     */
-    private static boolean isNewestBody(ServerWorld world, PlayerBodyEntity body, UUID ownerId) {
-        for (Entity entity : world.iterateEntities()) {
-            if (entity != body
-                    && entity instanceof PlayerBodyEntity other
-                    && !other.isRemoved()
-                    && ownerId.equals(other.getPlayerUuid())
-                    && other.getDeathGameTime() > body.getDeathGameTime()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Per-owner death state keyed by UUID that would otherwise follow the revived player into its next death.
-     * 按 UUID 记录、否则会跟随复活玩家进入下一次死亡的尸体状态。
-     */
-    private static void forgetDeathTraces(ServerWorld world, UUID ownerId) {
-        HiddenBodiesWorldComponent hidden = HiddenBodiesWorldComponent.KEY.get(world);
-        if (((HiddenBodiesWorldComponentAccessor) hidden).sparkdlc$getHiddenBodies().remove(ownerId)) {
-            HiddenBodiesWorldComponent.KEY.sync(world);
-        }
-        MorphBodyDisguiseWorldComponent.KEY.get(world).clearBodyDisguise(ownerId);
     }
 
     private static void tell(ServerPlayerEntity player, Text message) {

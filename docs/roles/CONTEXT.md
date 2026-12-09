@@ -37,6 +37,14 @@ The Cat Necromancer (`sparkdlc:cat_necromancer`, 猫娘召唤师, 2026-12-09) an
 killer whose shop sells only the lockpick; each killer death gives her one revival, and an empty-handed right-click on
 a corpse raises its owner, if they accept, as a Cat Killer in psycho mode who dies when the psycho mode ends and can
 never kill her. The Cat Killer is never dealt.
+Remilia (`sparkdlc:remilia`, 蕾米莉亚, 2026-12-09), Remilia's Servant (`sparkdlc:remilia_blood_servant`, 大小姐的仆从)
+and the Devil's Sister (`sparkdlc:furandoru`, 恶魔之妹) are the sixth StarRailExpress crossover, its Scarlet Devil
+Mansion roles. From 12 players up Remilia may be dealt as a killer: an empty-handed right-click on a corpse changes the
+death cause it shows, and a player she kills, once every 120 s, is asked 30 s later to stand up as her Servant, a killer
+never dealt who lives 180 s, is slowed by water, rain and bright light and can never kill her. The Devil's Sister, also
+from 12 players up, is a neutral who wins alone, as the last player alive or alive when the clock runs out; she starts
+with the Destruction Crowbar (`sparkdlc:destruction_crowbar`, 破坏撬棍, a crowbar with a 10 s cooldown that works for
+whoever holds it). listRoles lists the three in 【联动-残月】.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -2509,7 +2517,8 @@ Current build baseline:
     `canSeeTime`). The Necromancer appears from 12 players (`MIN_PLAYERS`); the Cat Killer's appearance is always
     false, so no deal and no mid-round random pick makes one: only the revival does. Hubs `CatNecromancerFeatureService`
     and `CatKillerFeatureService` are the two lines in `RoleEvents` after the Rival Blades'; both assign
-    `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】, after the Rival Blades). The Necromancer starts with Wathe's
+    `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】; the section follows `WatheRoles.ROLES`, where the killers
+    stand first, so the two open it). The Necromancer starts with Wathe's
     normal killer coins; both are ordinary killer-team members of the killer purse (no `WalletRule`).
   - Revival (`CatNecromancerReviveService`): a vanilla right-click with an empty main hand on a `PlayerBodyEntity`
     (`UseEntityCallback`, own phase `sparkdlc:cat_necromancer_revive` after the default one, so every lock guard has
@@ -2524,14 +2533,22 @@ Current build baseline:
     Scavenger, not taken by Last Stand) with one generic line (`.failed`) that says nothing about the owner. Then the
     dead is asked through `RevivalOffers`; nothing is spent before the answer, and the accepted callback runs every gate
     again plus the T-Virus reach check (interaction range + 1 block). On acceptance: one pool revival and the 120 s
-    cooldown are spent, and the dead stands up exactly as a T-Virus revive (dead set, adventure, health, air, teleport to
-    the body, inventory cleared, poison reset, hidden-body and Morphling disguise rows forgotten, body discarded, voice
-    group reset) as a Cat Killer (`game.addRole` under the replay cause `sparkdlc:cat_necromancer_revived`, then
-    `RoleAssigned`), balance set to 200 (`setBalance`: a grant, never purse income), shop rebuilt; the welcome
-    announcement, `message.sparkdlc.cat_necromancer.revived` to the raised, a totem sound and the dark red action-bar
+    cooldown are spent, and the dead stands up as a Cat Killer through `BodyRevival.standUpAs` (next bullet) with the
+    replay cause `sparkdlc:cat_necromancer_revived` and a balance of 200 (`CatKillerRules.REVIVE_BALANCE`); then
+    `message.sparkdlc.cat_necromancer.revived` to the raised, a totem sound and the dark red action-bar
     line `message.sparkdlc.cat_necromancer.broadcast` to every player of the world, and the replay global event
     `sparkdlc:cat_necromancer_revived` (target uuid). Last, Wathe's `startPsycho(PUBLIC)` (its bat into a free slot)
     and `setPsychoTicks(CatKillerRules.psychoTicks(PSYCHO_TIMER))` (× 1.1).
+  - `role/BodyRevival` (shared with Remilia's Servant, below): `standUpAs(world, owner, body, role, replayCause,
+    balance, label)` is "a dead player stands up at their own corpse as another role", the sequence this revival had
+    inline, moved unchanged, exactly as a T-Virus revive: off Wathe's dead list, own camera, adventure, effects
+    cleared, full health and air, teleport to the body, inventory cleared, poison reset, hidden-body and Morphling
+    disguise rows forgotten; `game.addRole` under the replay cause, then `RoleAssigned` (a listener failure is logged
+    with `label`, the committed role is never undone); the balance set (`setBalance`: a grant, never purse income) and
+    the shop rebuilt; the body discarded, the voice group reset and the welcome announcement sent. `isNewestBody` /
+    `newestBodyOf` are the newest-corpse lookup. Each caller keeps its own gates, spending, messages and follow-up. It
+    lives in the `role` root, not in `round.revive`, because it names Morphling and Scavenger rows and the shared core
+    names no role feature.
   - Pool and cooldown: `CatReviveWorldComponent` (`sparkdlc:cat_necromancer_revives`, synced) gains one in a
     `KillPlayer.AFTER` listener for every death of a killer-side player (raw `canUseKiller()`) in an ACTIVE round, a Cat
     Killer's own included, and is cleared at `ON_FINISH_INITIALIZE` and `ON_FINISH_FINALIZE` (listed in
@@ -2556,7 +2573,7 @@ Current build baseline:
     stock of one and its callbacks; no row when Wathe built no lockpick row (no killer-shop access). The static rope
     deployer, which `FinalShopEntriesMixin` appends to every killer shop, is kept out through
     `StaticRopeService.registerExclusion` (new, the M67's twin); the Charisma discount still applies.
-  - Client, Cat Necromancer (`client/role/killer/catnecromancer/`): `CatNecromancerClientModule.init()`, appended last
+  - Client, Cat Necromancer (`client/role/killer/catnecromancer/`): `CatNecromancerClientModule.init()`, appended
     in the client roles step after `RivalBladesClient.init()`, registers one confirmed-server-gated `HudRenderCallback`;
     `CatNecromancerReviveHud` draws the owner-only bottom-right line with the Maid Sakuya line's gates (real role,
     playing and alive, ACTIVE round after the fade, Wathe train HUD on, F1 off, not swallowed by a Taotie) and the
@@ -2566,16 +2583,12 @@ Current build baseline:
     (free killer seat, body, owner's answer are the server's). No crosshair hint on bodies (no SparkDLC precedent; the
     corner line says "右键尸体", as the Koko's corpse line does). The client sends nothing: the revival is the server's
     right-click handler.
-  - Client, Cat Killer psycho skin (`client/role/killer/catkiller/CatKillerPsychoSkin`, mixins
-    `client/mixin/role/killer/catkiller/`, appended last in `sparkdlc.client.mixins.json`): while a player whose real
-    synced role is the Cat Killer has `PlayerPsychoComponent.getPsychoTicks()` > 0, `CatKillerPsychoSkinMixin` (HEAD of
-    `PlayerEntityRenderer#getTexture`, cancellable, priority 450) returns `CatKillerRules.PSYCHO_SKIN` for every viewer,
-    and `CatKillerPsychoArmSkinMixin` (`renderArm` STORE, priority 1600) does the same for the owner's first-person
-    arm. Same shape as the Depression trait's grey psycho skin (500 / 1500), ordered so the role skin wins over the
-    trait's on both. It answers only where Wathe's own psycho HEAD (1000) would, so everything Wathe's psycho skin
-    already overrides or skips is unchanged; reading the getter (not the field) keeps a Magician puppet that copied a
-    Cat Killer off it (`MagicianPuppetPsychoMask`). One 64x64 texture for both arm models, as in StarRailExpress.
-    Texture: `assets/sparkdlc/textures/entity/custom_psycho/cat_killer.png` (copied from StarRailExpress eaabe9d).
+  - Client, Cat Killer psycho skin: `CatKillerRules.PSYCHO_SKIN` is the Cat Killer's row of
+    `client/role/killer/psychoskin/RolePsychoSkin.skinOf`; the class and its two mixins
+    (`client/mixin/role/killer/psychoskin/`) were the Cat Killer's alone until Remilia got a skin and are described
+    under "Client, role psycho skins" in the Remilia section below. What a Cat Killer shows is unchanged. One 64x64
+    texture for both arm models, as in StarRailExpress: `assets/sparkdlc/textures/entity/custom_psycho/cat_killer.png`
+    (copied from StarRailExpress eaabe9d).
   - Client, Cat Killer psycho music (owner 2026-12-09: "这是改编版没有版权问题", bundle it): StarRailExpress's Nyan
     Cat arrangement, copied from sre-lib (`assets/noellesroles/sounds/nyan_cat.ogg`, CC BY-NC 4.0, not under the
     mod's AGPL; `THIRD_PARTY_NOTICES.md`, `licenses/sre-lib-LICENSE.txt`) to
@@ -2585,7 +2598,8 @@ Current build baseline:
     background ambience (fade 20, Wathe's own) that plays on every client of the world while any player whose real
     synced role is the Cat Killer has psycho ticks left. Ratatouille plays every ambience whose predicate holds, so
     `WatheClientCatKillerPsychoDroneMixin` (`@WrapOperation` of the `new BackgroundAmbience(SoundEvent,
-    PlayPredicate, int)` calls in `WatheClient#onInitializeClient`, appended last in `sparkdlc.client.mixins.json`)
+    PlayPredicate, int)` calls in `WatheClient#onInitializeClient`, listed after the psycho-skin pair in
+    `sparkdlc.client.mixins.json`; `client/mixin/role/killer/catkiller/` holds nothing else)
     wraps only the `AMBIENT_PSYCHO_DRONE` registration's predicate with "and no Cat Killer music": the drone fades out
     while the music plays and comes back after, as StarRailExpress's priority list did.
   - Guide pages: `guidebook/roles/sparkdlc/cat_necromancer.json` (order 474) and `cat_killer.json` (475), listed in
@@ -2602,6 +2616,324 @@ Current build baseline:
     saw; the 200 coins are a grant outside the team purse; the shop row keeps Wathe's stock of one; the expiry is
     forced and terminal (no death-saver), PENALTY in the Prophet's groups; no opening cooldown; the Cat Killer gets no
     other loadout than Wathe's psycho bat.
+- `role/killer/remilia/` and `role/killer/remiliaservant/`: Remilia (`sparkdlc:remilia`, 蕾米莉亚, color `0x716279`)
+  and Remilia's Servant (`sparkdlc:remilia_blood_servant`, 大小姐的仆从, the same colour), owner 2026-12-09: crossover
+  killers adapted from StarRailExpress's `th_redhouse:remilia` / `th_redhouse:remilia_blood_servant`
+  (`THIRD_PARTY_NOTICES.md`), both StarRailExpress colours (a crossover keeps them). StarRailExpress's "neutral for the
+  killers" does not exist here, so the servant is a killer (owner: "中立偏狼统一成为杀手"); its Patchouli is not
+  ported, so every Patchouli clause is dropped. Every number and every pure decision lives in `RemiliaRules` /
+  `RemiliaServantRules`.
+  - Registration (`SparkDlcRoleRegistry`, after the Cat Killer): Wathe-native killers (FAKE mood, unlimited sprint,
+    `canSeeTime`). Remilia appears from 12 players (`MIN_PLAYERS`); the servant's appearance is always false, so only
+    Remilia's conversion makes one. Hubs `RemiliaFeatureService` and `RemiliaServantFeatureService` are the two lines
+    in `RoleEvents` after the Cat hubs; both assign `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】, after the
+    Cat Killer). Remilia's shop and economy are an ordinary killer's; the servant is an ordinary killer-team member of
+    the killer purse (no `WalletRule`), risen with a balance of 0.
+  - Death-cause change (`RemiliaDeathCauseService`, owner: "右键尸体可更改其死因"): a vanilla right-click with an empty
+    main hand on a `PlayerBodyEntity`, the Cat Necromancer's click shape (`UseEntityCallback`, own phase
+    `sparkdlc:remilia_death_cause` after the default one; the client answers SUCCESS for a living Remilia's click in an
+    ACTIVE round, so only `interactAt` goes out; the server acts on the packet with a hit result and passes the plain
+    `interact`). `RemiliaRules.corpseClick`: not hers / not ACTIVE / not a living participant / swallowed / Control
+    Expert stunned / role-skill blocked / a corpse hidden by the Scavenger pass silently; Fear answers with
+    `GrandWitchFearService.sendSkillBlocked` (FAIL); otherwise the body's tracked `DeathReason` becomes a uniformly
+    random other entry of `RemiliaRules.DEATH_CAUSES` (Wathe's knife stab, gun shot, bat hit, grenade, poison, mental
+    breakdown; never the one shown). No cooldown the player sees (a click within 1 s of her last change is consumed and changes
+    nothing), no cost, any corpse (a feigned one too, so the click never tells a
+    real corpse from a fake one). Green action-bar line `message.sparkdlc.remilia.death_cause.changed` (the new cause's
+    `death_reason.<ns>.<path>` name) and the replay global event `sparkdlc:remilia_death_cause_changed` (actor, target
+    uuid, `from`, `to`; formatter `RemiliaReplay.registerPair`). Only what the corpse shows changes: the shown role,
+    the death record, the dead player's `DeathCause.last`, kill credit, statistics and the Prophet's ledger (which
+    never reads the body) are untouched. Readers of the shown cause see the new one (Wathe's body HUD of whoever may
+    read a body, the Xia Ke's `Evidence.cause`). The two readers that find a body's death record by tick + owner +
+    reason (`DetectiveCombat.killerOf`, `XiaKeInquest.readEvidence`) match on
+    `RemiliaDeathCauseService.recordedReason(body)` instead: the reason the body had before the first change is kept
+    on the body as a command tag (`sparkdlc.remilia_recorded_reason=<id>`, server-side, saved with the entity), so a
+    changed corpse still finds its killer.
+  - Conversion (`RemiliaConversionService`, owner: "杀死玩家后，玩家将成为你的仆从（冷却120s）"): a `KillPlayer.AFTER`
+    listener in its own phase `sparkdlc:remilia_convert` after the default one (StarRailExpress's final death event:
+    the Refugee is already queued, death-savers have answered; listed in `damage-parity.gradle` as bookkeeping). The
+    attacker is `DeathCause.of(victim, reason).attacker()` (a bleed-out counts for the Remilia who wounded; the hook's
+    killer when the cause names nobody), raw role Remilia, alive or dead. `RemiliaRules.converts`: ACTIVE round, not
+    herself, the victim really dead, her cooldown ready, and not `ownedElsewhere` (a Lone Walker, a Refugee queued in
+    `RefugeeComponent`, a Cat Killer, a servant, a Loose End, a death Last Stand took). Then
+    `RemiliaComponent.convertReadyTick` = now + 120 s (never lowering a longer forced one), the victim's
+    `RemiliaServantComponent.riseTick` = now + 30 s, the gold chat line
+    `message.sparkdlc.remilia_blood_servant.marked` to the victim, and the victim-to-Remilia uuid is remembered in
+    memory (`MASTERS`) for the lines and the replay only. A kill inside the cooldown, or of an excluded victim, marks
+    nobody and spends nothing. No free-killer-seat check (StarRailExpress has none).
+  - Rise: a due `riseTick` whose player could rise but holds another revival's open question
+    (`RevivalOffers.hasOpenOffer`, one offer at a time) is moved `RemiliaRules.SERVANT_RISE_RETRY_TICKS` (1 s) ahead,
+    so the spent cooldown is not lost to someone else's offer (accepting that one assigns a role, which clears the
+    wait). Otherwise `END_WORLD_TICK` clears a due `riseTick` and asks the dead through `RevivalOffers` when the round is ACTIVE,
+    the player is online, and their newest corpse (`BodyRevival.newestBodyOf`) passes
+    `CatNecromancerRules.revivableBody` (in the round, dead, spectating, a real body, not hidden by the Scavenger, not
+    taken by Last Stand). The accepted callback checks all of it again and calls `BodyRevival.standUpAs` (see the Cat
+    Necromancer section) with the role-change cause `sparkdlc:remilia_converted` and the balance
+    `RemiliaServantRules.RISE_BALANCE` (0); then the 180 s start, one Wathe knife and one tablet are given (the rise
+    empties the inventory, and the tablet's Sabotage page is how a killer turns the lights off in this mod; its view
+    is synced at once, `TabletStateService.syncTo`), the gold chat line `message.sparkdlc.remilia_blood_servant.risen`
+    to the servant (Remilia's name, or the role name when she is offline), the green action-bar line
+    `message.sparkdlc.remilia.converted` to Remilia, and the replay global event `sparkdlc:remilia_converted` (actor
+    Remilia, also when she is offline; target). A refusal, a timeout, a player who cannot be asked, a missing body or
+    a round that ended: nothing more happens, the cooldown stays spent. Remilia need not be alive or online for the
+    rise.
+  - Cooldown store: `RemiliaComponent` (`sparkdlc:remilia_player`, owner-synced absolute ready tick, kept in NBT
+    across a relog) is cleared on `RoleAssigned` and `ResetPlayer`; no opening cooldown. Forced-cooldown store
+    `sparkdlc:remilia_convert` (store 43, after the Cat Necromancer's revival) only raises it.
+  - Servant lifetime (`RemiliaServantLifeService`, owner: "可以存活180s"): `RemiliaServantComponent`
+    (`sparkdlc:remilia_blood_servant_player`, owner-synced `riseTick` and `expireTick`, both absolute). `expireTick`
+    starts on a servant `RoleAssigned` in an ACTIVE round (the rise, an admin's setRole) and, for a living servant
+    found without one (a role set without `RoleAssigned`), on the next world tick; any other `RoleAssigned` and
+    `ResetPlayer` clear the component. `END_WORLD_TICK` of an ACTIVE round, per living servant: when the tick is
+    reached (`RemiliaServantRules.expires`) the timer is cleared and
+    `killPlayer(player, true, null, sparkdlc:remilia_servant_expired, true)` runs: forced, no killer, its reason a
+    SparkTraits terminal death reason (registered at `SERVER_STARTING`; the Cat Killer's expiry precedent), listed in
+    `damage-parity.gradle` as a role rule; the Prophet groups it with PENALTY. A dead servant loses its timer, so one
+    brought back by other means lives a fresh 180 s. A servant that is alive but held in spectator mode (a Taotie's
+    belly, a Rift Gate) keeps its timer: the 180 s run on, nothing is settled meanwhile, and an overdue one dies on
+    the first tick back. The expiry is a killer-side death, so it adds one revival to the
+    Cat Necromancer pool like any other.
+  - Water and light (`RemiliaServantEnvironment`, from the same tick, every 40 ticks): `isTouchingWaterOrRain()` gives
+    Slowness II and the "cannot use weapons or items" status for 60 ticks; otherwise `RemiliaServantRules.brightLight`
+    (block light above 6, or sky light above 13 before day time 13000, at the eye block; never while Wathe's blackout,
+    which the lights sabotage is built on, is active) gives Slowness II for 60 ticks. One red action-bar line when an
+    effect begins (`message.sparkdlc.remilia_blood_servant.water` / `.light`), not on renewals.
+  - "Cannot use" is a status, not a role check: it is the existing daze (`TaotieHeadDaze.apply`, the mod's no-items
+    lock that leaves movement free). Its gates read only the status: `InteractionLockGuards` (item use, entity use,
+    entity and block attacks, block use with an item in hand; bare-hand block use stays) and the DAZE column of
+    `config/payload-policy/actions.tsv` (Wathe's knife stab and gun shot, every payload-fired weapon, role skills,
+    medical treatment, tablet meetings and votes, breaker repair; `wathe:storebuy` stays allowed). A running item use,
+    a blade stance and a medical use are cut short. Nothing was added to the gates or the payload policy; whoever else
+    holds the status is locked the same, and a servant without it is not.
+  - Protection (`RemiliaServantProtection`, immunity 18, `sparkdlc:remilia_servant_spares_remilia`, after the Cat
+    Killer's rule, before the Devil's Sister's and vanilla Resistance; owner: "你不能杀死吸血鬼大小姐"): an attack whose
+    attacker's raw role is the servant on a victim whose raw role is Remilia is voided, any weapon, both modes; every
+    other pair passes. Classic hook: a `KillPlayer.BEFORE` `ClassicProtection.before` line, the last line of
+    `RemiliaServantFeatureService.register()` (roles' step, after the Cat Killer's); parity fixture
+    `RemiliaServantProtectionParityFixture`.
+  - Shop (`RemiliaServantShopService`, both sides; owner: "仅能购买刀和关灯"): in the default `BuildShopEntries` phase
+    every row but Wathe's own `knife` and `blackout` rows is removed (`RemiliaServantRules.sells`); the two keep
+    Wathe's ids, prices, stock, cooldown and callbacks. The static rope deployer is kept out through
+    `StaticRopeService.registerExclusion`. `sabotage.SabotageShopFilter` then removes the `blackout` row from every
+    final shop list (lights-off is the tablet's Sabotage page in this mod), so the shop a servant sees sells the knife
+    alone and it turns the lights off with the tablet it is given, as every killer does. The guide page and the letter
+    lines say so.
+  - Client, Remilia (`client/role/killer/remilia/`): `RemiliaClientModule.init()`, appended in the client roles step
+    after `CatKillerPsychoMusic.register()`, registers one confirmed-server-gated `HudRenderCallback` and one Wathe
+    `GetInstinctHighlight` listener.
+    - `RemiliaConvertHud` draws the owner-only bottom-right line with the Cat Necromancer line's gates (real role,
+      playing and alive, ACTIVE round after the fade, Wathe train HUD on, F1 off, not swallowed by a Taotie) and the
+      Fiend Dash layout. `RemiliaConvertHudRules.line(cooldownTicks)`: "仆从冷却：N秒" (grey,
+      `hud.sparkdlc.remilia.convert.cooldown`) while `RemiliaComponent.convertCooldownRemaining(worldTime)` > 0, else
+      "下一个被你杀死的人会变成仆从" (role colour, `.ready`). It never promises a servant (who can be converted and
+      the dead player's answer are the server's). The client sends nothing.
+    - `RemiliaSisterSight` (owner: "当恶魔之妹在你身旁5格内时，你将看到她的高亮的颜色"): for a living Remilia (real
+      role, confirmed server, not swallowed) a living Devil's Sister within `RemiliaRules.SISTER_SIGHT_RANGE` (5
+      blocks, feet to feet, edge included) answers `HighlightResult.always(FurandoruRules.ROLE_COLOR, 90)`, key held
+      or not. Target gates are the other role outlines' (Koko's): playing and alive, not spectating or creative, not
+      invisible (to the viewer), not swallowed, not `SparkTraitsApi.isInstinctHidden`. Being an `always` result it
+      survives the sister's cloak (her section) and a blackout's key release; `skip()` (100) answers and the veto
+      wrappers (Fear, a Phantom's invisibility) still hide her.
+  - Client, role psycho skins (`client/role/killer/psychoskin/RolePsychoSkin`, mixins
+    `client/mixin/role/killer/psychoskin/`): the pair that was the Cat Killer's alone, generalised in place in
+    `sparkdlc.client.mixins.json` (same slots, same priorities, same injection points). `RolePsychoSkin.skinOf(Role)`
+    is the one table: the Cat Killer → `CatKillerRules.PSYCHO_SKIN`, Remilia → `RemiliaRules.PSYCHO_SKIN`
+    (`assets/sparkdlc/textures/entity/custom_psycho/remilia.png`, copied unchanged from StarRailExpress eaabe9d), any
+    other role → null. `textureFor(player)`: on a confirmed server, while the player's
+    `PlayerPsychoComponent.getPsychoTicks()` > 0, the skin of the player's real synced role. `RolePsychoSkinMixin`
+    (HEAD of `PlayerEntityRenderer#getTexture`, cancellable, priority 450) returns it for every viewer and
+    `RolePsychoArmSkinMixin` (`renderArm` STORE, priority 1600) for the owner's first-person arm; both pass when it is
+    null, so every other role still gets Wathe's (or the Depression trait's) skin. Same shape as the Depression
+    trait's grey psycho skin (500 / 1500), ordered so the role skin wins over the trait's on both. It answers only
+    where Wathe's own psycho HEAD (1000) would, so everything Wathe's psycho skin already overrides or skips is
+    unchanged; reading the getter (not the field) keeps a Magician puppet that copied such a player off it
+    (`MagicianPuppetPsychoMask`). A new role skin is one line in `skinOf`. Remilia has no psycho music.
+  - Client, Remilia's Servant (`client/role/killer/remiliaservant/`): `RemiliaServantClientModule.init()`, after
+    Remilia's (the last line of the client roles step), registers one confirmed-server-gated `HudRenderCallback` and
+    one Wathe `ShouldShowCohort` listener.
+    - `RemiliaServantHud` / `RemiliaServantHudRules`, both lines red `0xFFFF5555`, both reading only the owner-synced
+      `RemiliaServantComponent`: the living servant's "还能活 N 秒" (`hud.sparkdlc.remilia_blood_servant.lifetime`,
+      `lifetimeRemaining(worldTime)` > 0; bottom right, Fiend Dash layout, Cat Necromancer gates), and the killed
+      player's "N 秒后可以变成大小姐的仆从" (`.rise`) while `awaitingRise()` and `riseTick - worldTime` > 0, the player
+      is not playing-and-alive, the round is ACTIVE and F1 is off (centred at `height - 98`, the dead Refugee
+      countdown's place, `client/lonewalker/RefugeeCountdownHud`; the two never meet, a queued Refugee is not
+      converted). It says "可以": the player is asked when the wait ends.
+    - What a servant learns about the others (owner: "杀手透视只能区分吸血鬼大小姐和其他玩家";
+      `RemiliaServantInstinctRules`): `client/mixin/role/killer/remiliaservant/RemiliaServantInstinctMixin` is a
+      `@WrapMethod` on `WatheClient.getInstinctHighlight` at priority 350, the innermost wrapper (inside the Undercover
+      arbiter 400, the Perfumer 500, the cloaks and key-releasing wrappers at 1000 and the vetoes above). It always
+      runs the original; `RemiliaServantInstinct.recolor(target, colour)` changes the answer only when the local
+      viewer is a living servant (real role, confirmed server), the target is another `PlayerEntity`, the resolved
+      colour is not -1 and `WatheClient.isInstinctEnabled()` is true: then Remilia (real role) is
+      `RemiliaRules.ROLE_COLOR` and everyone else Wathe's passenger green `0x4EDD35`. A listener could not do it: the
+      trait HEAD (`client/mixin/trait/WatheClientMixin`) answers a fellow killer's special colours (Commander,
+      Morphling disguise, Impostor, Coroner disguise) before the event is asked, and Wathe's default paints the other
+      killers red. A hidden target stays hidden, an evaluation another wrapper runs with the key released (USEC cloak,
+      blackout sight, the sister's cloak) passes through unchanged, and without the key the servant sees what any
+      player sees. While the key is held a keyless outline of a player (a mark, a Moment) also reads as one of the two
+      colours for a servant. `RemiliaServantInstinct.cohort`: for a living servant viewer every target but Remilia
+      gets `CohortResult.hide(120)` (above the Undercover's and the Grand Witch's 110 and every show), so Wathe's
+      "cohort" name-tag line, `TraitRoleNameRendererMixin.showsCohort` and the speaker HUD's cohort colour show it for
+      Remilia only. The other killers' view of a servant is untouched (they see a fellow killer). Not covered: the
+      Morphling "original body revealed to a local killer holding instinct" (`MorphlingAppearanceClientHelper`) and
+      the blackout team sight treat a servant like any killer.
+  - `gradle/verify/upstream-selectors.gradle` (`watheClientMixinContracts`) pins the servant's `WatheClient`
+    `@WrapMethod` handler with `priority: 350`.
+  - Guide pages: `guidebook/roles/sparkdlc/remilia.json` (order 476) and `remilia_blood_servant.json` (477), listed in
+    `GuidebookNavigation`'s SparkDLC killer group after `cat_killer`; source rows in `tools/guidebook-source/map.tsv`
+    (the psycho-skin packages are listed under both `sparkdlc:cat_killer` and `sparkdlc:remilia`); letter lines
+    `tip.letter.remilia.tooltip1-4` and `tip.letter.remilia_blood_servant.tooltip1-4`.
+  - Tests: `RemiliaGameTest` (registration, the pure rules, the cause change and what it leaves alone, other roles'
+    corpse clicks, the mark and its exclusions, the accepted rise, refusals and stale answers, the forced-cooldown
+    store, the expiry, water and light, the use lock on a servant and on a Civilian with the same status, the
+    knife-only shop), `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`
+    (the 【联动-残月】 order: Cat Necromancer, Cat Killer, Remilia, Remilia's Servant, Magic Apprentice, Maid Sakuya,
+    Rival Blades, Lone Walker, the Devil's Sister).
+  - Open (lead's calls, not confirmed by the owner): Remilia is drawn from 12 players; the cause change needs an empty
+    main hand, has no cooldown the player sees (only a silent 1 s gap between two changes by one Remilia,
+    `RemiliaRules.DEATH_CAUSE_CLICK_GAP_TICKS` in the transient `RemiliaComponent.deathCauseReadyTick`, so a held right
+    click does not reroll the corpse and write the replay every few ticks), draws from six Wathe causes and never the shown one, and works on a feigned corpse;
+    the conversion asks the dead through `RevivalOffers` 30 s after the kill (StarRailExpress raised them without
+    asking), and a refusal or a missing body still costs the 120 s; no free-killer-seat check; a dead or offline
+    Remilia's kill still converts; who is never converted (`ownedElsewhere`); the servant rises with 0 coins outside
+    the team purse, one knife and a tablet; its expiry is forced and terminal (no death-saver), PENALTY in the
+    Prophet's groups, and a servant brought back by other means lives a fresh 180 s; the servant's "cannot use" is the
+    Taotie head daze, so buying, walking and bare-hand doors stay; its shop keeps Wathe's `blackout` row only for the
+    filter to remove it; the servant's instinct recolours keyless outlines too while the key is held, and the
+    Morphling reveal and blackout team sight still treat it as any killer; StarRailExpress's music for these roles is
+    not ported.
+- `role/neutral/furandoru/`: the Devil's Sister (`sparkdlc:furandoru`, 恶魔之妹, color `0xB19982`), owner 2026-12-09:
+  a crossover neutral adapted from StarRailExpress's `th_redhouse:furandoru` (`THIRD_PARTY_NOTICES.md`), the
+  StarRailExpress colour (a crossover keeps it). She wins alone. Every number and every pure decision lives in
+  `FurandoruRules` (`winVerdict`, `lastStand`, `side`, `lastStandClock`, `hiddenFromKillerInstinct`,
+  `usesKillerStyleInstinctLight`, prices, entry ids). Every Patchouli clause of StarRailExpress is dropped (that role
+  is not ported).
+  - Registration (`SparkDlcRoleRegistry`, after the servant): a Wathe-native neutral (FAKE mood, unlimited sprint,
+    `canSeeTime`), dealt from 12 players (`MIN_PLAYERS`). Hub `FurandoruFeatureService` is one line in `RoleEvents`
+    after the servant's; it assigns `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】, last, after the Lone
+    Walker), then registers, in this order, `FurandoruWinService`, `FurandoruLoadoutService`,
+    `FurandoruLastStandService`, `FurandoruEconomyService`, `FurandoruShopService`, `FurandoruSightService`, and last
+    the classic hook of `FurandoruProtection` (none of the services is a `KillPlayer.BEFORE` listener, so the hook
+    keeps its place in the kill order).
+  - Win (`FurandoruWinService`, the Lone Walker's pattern): a `CheckWinCondition` listener in its own phase
+    `sparkdlc:furandoru_win`, ordered after `LoneWalkerService.WIN_PHASE` (so also after the Fiend's, the Ferryman's,
+    Koko's and the Criminal Reasoner's phases: their own wins come first, as StarRailExpress lets its custom winners
+    win before her) and before the default phase. ACTIVE rounds only. `FurandoruRules.winVerdict(livingSisters,
+    livingOthers, clockRanOut)`: no living sister, no answer; `WinStatus.TIME` with a living sister is
+    `neutralWin(first sister, the other living sisters as co-winners)`; exactly one living sister and no other
+    counted player is `neutralWin(sister)`; otherwise a living sister answers `block()` to every status (two sisters
+    left alone block each other until one dies or the clock runs out). Counted by the round, never by the game mode
+    (Wathe `isPlayerPlayingAndAlive`: a player a Taotie swallowed or a Rift Gate holds is alive in spectator mode and
+    counts, so she is not "alone" while one lives; the Lone Walker's own rule still skips spectators); the others also
+    not excluded from settlement (`SettlementExclusions`) and not a dormant Fiend. Unlike the Lone Walker she answers `TIME` (it is her win). Announcement keys `announcement.win.furandoru`.
+  - Last Stand's Final Moment comes first (owner 2026-12-09: "背水一战的最终时刻无论如何都是最高优先级"). It starts
+    from the hook in Wathe's loop before any listener is asked (`TraitAssignmentAndWinMixin`), so her earlier phase
+    never keeps it from starting; for its decision she is an ordinary player of another faction. While a Final Moment
+    runs and one of its Loose Ends lives (`SparkTraitsApi.isFinalMomentActive` / `isFinalMomentLooseEnd`),
+    `FurandoruRules.finalMomentDecides` makes her answer nothing, to every status: the Final Moment's own listener
+    and loop hooks decide. When its clock reaches zero (`resolveFinalMomentTimeout`: its Loose Ends drop dead, `TIME`
+    is rewritten before the listeners, to `KILLERS` when no civilian is left) `FurandoruRules.clockRanOut` reads "a
+    Final Moment at zero" as the clock having run out, so every living sister wins and the round ends instead of
+    hanging at zero on her block. With the moment's Loose Ends dead and the clock above zero she is back to her own
+    rule (block, or win alone). Her passive 2 does not fire while the Final Moment decides (the same
+    condition, `FurandoruRules.lastStandMayStart`: it would cut the moment's three minutes to 90 s); the moment's flag
+    stays set until the round ends, so it can fire once none of the moment's Loose Ends lives.
+  - Starter item (`FurandoruLoadoutService`, the Maid Sakuya's pattern; owner: "你开局自带撬棍。撬棍使用CD为10s"): one
+    Destruction Crowbar (`sparkdlc:destruction_crowbar`, see `item/crowbar/`) to a sister who holds none: at the round
+    start on final roles (own after-default `ON_FINISH_INITIALIZE` phase `sparkdlc:furandoru_finish_initialize`, the
+    round still STARTING) and on a `RoleAssigned` to the role in an ACTIVE round for a playing, living player, into a
+    shown slot first (`LimitedInventoryDelivery.insertInShownSlot`). "Holds none" is the only idempotence guard;
+    nothing is ever taken away (see "Any-holder items").
+  - Passive 2 (`FurandoruLastStandService`, owner text "当场上只剩下你与另一个阵营（不含中立）的时候，时间将会缩短为90s，
+    你将会发光60s"), once a round: `FurandoruWorldComponent` (`sparkdlc:furandoru_round`, synced) is the mark, cleared
+    at `ON_FINISH_INITIALIZE` and `ON_FINISH_FINALIZE`. Asked at `END_WORLD_TICK` of an ACTIVE round until it happens;
+    without a living sister nobody's faction is resolved. Counted players: playing and alive whatever the game mode
+    (as her win counts), not settlement-excluded, not a dormant Fiend. Each counts as a side by
+    `FurandoruRules.side(effective faction, isThirdFaction, bucket)`: `wathe:civilian`, `wathe:killer`, or a third
+    faction under its own id (the witches, Jiahao's side), read from `SparkFactionApi.resolveEffectiveFaction` (so a
+    Wraith, a trait flip or a Rival Blades choice counts as what it is now); `wathe:neutral`, `wathe:none` and a custom
+    faction dealt in the neutral bucket (the Murderous Witch's) are no side. `FurandoruRules.lastStand(sides)` is
+    "exactly one". The trigger also needs a living sister whose role skills are not blocked
+    (`SparkTraitsApi.isRoleSkillBlocked`; StarRailExpress's `isSkillAvailable` / skill-ban guards, e.g. the Lone Walker
+    Moment). Then, once: `GameTimeComponent` is set to `lastStandClock` (cut to 1800 ticks when it shows more, never
+    raised), every living sister gets vanilla Glowing for 1200 ticks (no particles; the outline every client draws),
+    the gold bold line `message.sparkdlc.furandoru.last_stand` goes to the chat of every player of the world, and the
+    replay records the global event `sparkdlc:furandoru_last_stand` with the triggering sister as actor (Wathe's
+    default formatter, `replay.global.sparkdlc.furandoru_last_stand`). StarRailExpress's "clock already under the
+    threshold" trigger, its wind-charge handout and its music are not ported.
+  - Coins (`FurandoruEconomyService`, the Pathogen / Koko model): no start balance and no passive income (nothing is
+    written at round start); +50 (`TASK_COINS`) per completed (fake) task in a `TaskComplete` listener, not to an
+    Impostor; +25 (`KILL_BONUS_COINS`) per kill in a `KillPlayer.AFTER` listener for the death's attacker
+    (`DeathCause.of(...).attacker()`, falling back to the kill's killer; never a self-kill), listed in
+    `damage-parity.gradle` as bookkeeping. Both through `addToBalance`, only for a living sister of an ACTIVE round
+    who is not in spectator or creative mode and not a restricted Wraith. `CanSeeMoney`: ALLOW while playing and
+    alive, DENY once dead. She is not a killer-purse member and gets no killer kill reward. The clock she sees
+    through the role's `canSeeTime`.
+  - Shop (`FurandoruShopService`, both sides, the role alone decides, trait rows kept, Charisma discount applied),
+    own rows in this order: Wathe's knife 130 (`sparkdlc_furandoru_knife`, WEAPON), Wathe's body bag 100
+    (`sparkdlc_furandoru_body_bag`, Wathe's own price), Wathe's derringer 400 (`sparkdlc_furandoru_derringer`), a
+    blackout (`sparkdlc_furandoru_blackout`: Wathe's `BLACKOUT` stack, `GameConstants.getBlackoutPrice(starting
+    killers)`, a 5 min row cooldown, `onBuy` = `PlayerShopComponent.useBlackout`) and a vanilla wind charge 50
+    (`sparkdlc_furandoru_wind_charge`). No stock limits (StarRailExpress has none). The blackout row has its own id
+    because `SabotageShopFilter` removes every row whose id is exactly `blackout` from every final shop list; it buys
+    Wathe's own blackout (30–40 s, Blindness for whoever is not immune), not the tablet's lights sabotage, which she
+    has no tablet for. StarRailExpress's fake revolver row (假枪, 50, `FAKE_REVOLVER_PRICE` kept for it) is not sold:
+    no such item exists in the pinned Wathe and NoellesRoles jars or in this mod.
+  - Sight (`FurandoruSightService`): her own instinct is one common instinct policy
+    (`SparkFactionApi.registerInstinctPolicy`, priority 90, keyed) that shows every other player who is not
+    spectating or in creative in `INSTINCT_COLOR` (`0x02E002`) while she holds the instinct key, the Lone Walker's
+    kind of rule (a keyed result needs no killer rights; no client listener). A `BlackoutEffect.BEFORE` listener takes
+    Blindness away, gives Night Vision for the blackout and cancels Wathe's Blindness (what Wathe gives its killers).
+    In a blackout `BlackoutSightRules.team` reads her as `ALONE`, like every lone neutral, so `BlackoutSightClient`
+    evaluates the other players with her key released and the green outlines wait for the lights.
+  - Protection (`FurandoruProtection`, immunity 19, `sparkdlc:furandoru_spares_mansion`, after the servant's rule,
+    before vanilla Resistance): an attack whose attacker's raw role is the Devil's Sister on a victim whose raw role
+    is Remilia or the Maid Sakuya is voided, any weapon, both modes; every other pair passes. Classic hook: a
+    `KillPlayer.BEFORE` `ClassicProtection.before` line, the last line of the hub; parity fixture
+    `FurandoruProtectionParityFixture`.
+  - Client (`client/role/neutral/furandoru/`; no client module and no line in `SparkDLCClient`):
+    - Instinct light: `FurandoruInstinct.usesKillerStyleInstinctLight()` (confirmed server,
+      `FurandoruRules.usesKillerStyleInstinctLight`: a living sister holding the key) is asked last by
+      `client/mixin/wathe/InstinctLightGateMixin`, after the Corrupt Cop and the witch roles (StarRailExpress: instinct
+      and night vision). It grants no killer rights.
+    - Passive 3, hidden from the killers' instinct (`FurandoruInstinctCloak`, `FurandoruInstinctRules.cloaks`,
+      `client/mixin/role/neutral/furandoru/FurandoruInstinctCloakMixin`, default priority 1000): the USEC scoped
+      cloak's shape. For a target whose real role is the Devil's Sister, when the server is confirmed, the local viewer
+      is playing and alive (not spectating or creative) and killer-side (`role.canUseKiller()` or
+      `InstinctViewer.effectiveKiller()`, so Remilia, her servants and an Impostor are included), and
+      `FurandoruRules.hiddenFromKillerInstinct(GameTimeComponent.getTime())` (6 minutes or more left on the round
+      clock), Wathe's whole `getInstinctHighlight` runs as a "cloaked evaluation" in which `isInstinctEnabled()` and
+      `isInstinctEnabledAndIsKiller()` read false (three `@WrapMethod`s, a per-thread depth). Every keyed answer drops;
+      `always` answers (Remilia's 5-block sight, marks, Moments) and vanilla Glowing (her passive 2) stay. Dead
+      spectators and non-killer viewers (Koko, the Lone Walker, another sister) are not cloaked: the owner's text says
+      "普通杀手直觉".
+    - Unrelated roles: the cloak leaves at the target's role read for every target that is not a Devil's Sister, and
+      the light gate answers false for every viewer of another role.
+  - `gradle/verify/upstream-selectors.gradle` (`watheClientMixinContracts`) pins the cloak's three `WatheClient`
+    `@WrapMethod` handlers.
+  - Guide page `guidebook/roles/sparkdlc/furandoru.json` (order 710), listed in `GuidebookNavigation`'s SparkDLC
+    neutral group after `rival_blades`; source rows in `tools/guidebook-source/map.tsv`; letter lines
+    `tip.letter.furandoru.tooltip1-5`.
+  - Tests: `role/neutral/furandoru/FurandoruGameTest` (batch `furandoru`): registration and the pure rules; the win
+    through Wathe's real event (blocks KILLERS / PASSENGERS / NONE, wins at TIME, wins alone beside a
+    settlement-excluded Black Raven, a dead sister answers nothing), two sisters (both win at TIME, block each other
+    alone, the last one wins); passive 2 (not with two sides, once with one, never twice, the line reaches everyone;
+    not with only neutrals, not without a living sister, a short clock is not raised, Jiahao's side is a side); coins
+    (kill bonus, task coins, coin HUD); shop rows, prices and purchases; the starter crowbar; instinct and blackout;
+    and the Destruction Crowbar used by a Civilian and a Killer on a room door, a vent hatch and a window.
+    `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest` (listRoles section).
+  - Open (lead's calls, not confirmed by the owner): she is drawn from 12 players; the 10 s crowbar is a separate
+    item (the Destruction Crowbar) because of the iron rule, so anyone who holds it gets the 10 s, and the two
+    character modifiers Wathe's crowbar already had (Conscience's two minutes, the Fiend Moment's 5 s) apply to it
+    as well; when a Final Moment's clock reaches zero with her alive, that is her win ("存活到倒计时结束"), not the
+    killers'; her blackout row
+    buys Wathe's raw blackout and so bypasses the sabotage system (no tablet, no sabotage cooldown or cost rules);
+    假枪 is not sold (no such item); her win phase comes after the other custom winners', she answers `TIME`, and two
+    sisters left alone block each other; passive 2 counts every non-neutral faction as a side (third factions too),
+    waits while her role skills are blocked, and drops StarRailExpress's "clock already short" trigger and wind-charge
+    handout; 50 coins per task (the Pathogen's and Koko's number); in a blackout her own instinct is released like
+    every lone neutral's; passive 3 cloaks her only from living killer-side viewers; StarRailExpress's music for the
+    role is not ported.
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client
@@ -3686,8 +4018,9 @@ Current build baseline:
     `cycle()` and sends `sparkdlc:apprentice_wand_switch`; a refused switch re-sends the slots. On a holder's death (Last
     Stand interceptions excepted) or live-round disconnect, every wand becomes one dropped Wathe revolver
     (`ApprenticeWandService`). Replay: `ApprenticeWandReplay` item-use lines.
-  - Client: `client/item/apprenticewand/` (bottom-right HUD of the held wand: spell, mana bar, cooldown, switch hint;
-    hidden with F1), the `ChargeItems` ring.
+  - Client: `client/item/apprenticewand/` (bottom-right HUD of the held wand: spell, mana bar, switch hint; hidden
+    with F1; the wand's 12 s item cooldown is on its hotbar slot only since 2026-12-09, see "Corner HUD"), the
+    `ChargeItems` ring.
   - Open (owner calls): the Fireball and the fire field kill `outright()` in health mode until they get pool damage; the
     spells do not join the other ray hooks (Black Raven crows, Magician puppets, Seeker / Partygoer / drone devices,
     the Reality Anchor, the BEAR smoke carve); the two death reasons are not in the Knight's `HUMAN_LETHAL_REASONS` or
@@ -4032,6 +4365,33 @@ Current build baseline:
     `ServerPlayerInteractionManagerCrowbarWindowMixin` breaks it without drops and writes the cooldown (none in
     creative). Right-click on a window is Wathe's (nothing). Wathe's train reset
     (`GameFunctions.tryResetTrain`, a copy of the map's reset template area) puts broken windows back.
+  - The Destruction Crowbar (`sparkdlc:destruction_crowbar`, 破坏撬棍, `DestructionCrowbarItem`, owner 2026-12-09):
+    the Devil's Sister's starter item and an item of no role (see "Any-holder items"). It is a Wathe `CrowbarItem`
+    (subclass), so the door pry is Wathe's own `useOnBlock` (adventure-usable; the replay's item use carries this
+    item's id) and both `CrowbarItem` mixins (`CrowbarItemMixin`, `CrowbarItemFiendCooldownMixin`) apply to it; its
+    model is Wathe's (`wathe:item/crowbar`), its tooltip one line (`item.sparkdlc.destruction_crowbar.desc`). Its base
+    cooldown is 10 s (`CrowbarRules.DESTRUCTION_COOLDOWN_TICKS` = `FurandoruRules.CROWBAR_COOLDOWN_TICKS`) where
+    Wathe's crowbar keeps 30 s. `SparkDlcItems` adds its row to Wathe's `GameConstants.ITEM_COOLDOWNS` (Wathe's
+    `useOnBlock` unboxes it), and `RoleItemCooldownNominals` gives it the 10 s nominal.
+  - Two crowbars, one rule set: `CrowbarRules.isCrowbar(item | stack)` (Wathe's crowbar or a
+    `DestructionCrowbarItem`), `CrowbarRules.cooldownTicks(item)` (the base, read from the item) and
+    `CrowbarRules.mainHandCrowbar(player)` (the crowbar a main-hand use cools down; Wathe's when none is held).
+    Every seam asks these instead of `WatheItems.CROWBAR`: `CrowbarItemMixin` (door: base by item, then Conscience),
+    `VentHatchBlockMixin` (the hatch's `isOf(CROWBAR)` also says yes for the Destruction Crowbar, and both of
+    Wathe's cooldown writes, the transient 6000-tick lock and the real one, land on the crowbar in hand with its own
+    base), `VentHatchBlockFiendCooldownMixin` (the Fiend Moment's 5 s on the crowbar in hand),
+    `SmallDoorBlockDestructionCrowbarMixin` (listed in `sparkdlc.mixins.json` after
+    `ServerPlayerInteractionManagerCrowbarWindowMixin`: the `isOf(CROWBAR)` of `SmallDoorBlock.onUse` and
+    `determineInteractionType`, so the door reports `USE_CROWBAR` and fails a locked door silently for it, after
+    which vanilla runs the pry), `CrowbarRules.mayMineWindow` and `ServerPlayerInteractionManagerCrowbarWindowMixin`
+    (windows: the crowbar in hand, its own cooldown and base), `KnightDuelSeal.whitelisted`,
+    `WraithPassageGuard.verdict`, `MagicianRecordInteractionMixin`, the Engineer's 随叫随到 achievement
+    (`NoellesCivilianRules`: either item id) and the `sparkdlc:shield_swap_cooldown` tag. The two crowbars never
+    share a cooldown. Conscience's two minutes and the Fiend Moment's 5 s apply to both (they are rules of the
+    trait and of the Moment). The Dynamic Surroundings client tag `dsconfigs/tags/item/effects/is_axe.json` lists it
+    next to `wathe:crowbar`. Not copied: Wathe's `wathe:psychosis_items` tag (hallucinated items stay Wathe's list),
+    the Fiend Moment's marker (`FiendMomentCrowbar` marks the Wathe crowbar it hands out) and Wathe's client
+    cooldown tooltip (`WatheItemTooltips`), which is keyed on Wathe's own item.
 - `item/throwingknife/`, `entity/ThrowingKnifeEntity` and `item/shisiye/`: the Maid Sakuya's two shop items (owner
   2026-12-08), adapted from StarRailExpress (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Maid Sakuya items"); both
   work for whoever holds them (see "Any-holder items"). Prices and the shop rows belong to the role.
@@ -4694,16 +5054,18 @@ Current build baseline:
     first bar sits under the wire's hashes, so its label is lowered or left out instead of drawn over them). Hashes
     and bars never move, and the wire, posts and dot are never thinned.
   - Ammo HUD (`UsecAmmoHud`, `UsecAmmoHudRules`): a role-owned bottom-right `HudRenderCallback` line (chamber »
-    [magazine] · 消音, a magnification tag and a bolt bar; the tag shows the shown magnification to one decimal, `3.4×`,
+    [magazine] · 消音 and a magnification tag; no cooldown bar: owner 2026-12-09, item cooldowns left the bottom-right
+    corner, which shows active-skill cooldowns only; the item's cooldown stays on its hotbar slot, so the 2 px bar
+    under the chamber slot is gone and the line never shows the rifle's cooldown; the chamber slot's `拉栓中` is the
+    chamber's state, not a cooldown readout, and stays; the tag shows the shown magnification to one decimal, `3.4×`,
     dropping `.0` for whole numbers, `4×`, and the row's placement reserves the widest form so it never jumps while the
     zoom eases), shown to any holder of the rifle in the main hand (owner, 2026-11-05; the role is never read): a
     live participant of an ACTIVE round while Wathe's HUD shows, an off-match holder (`OffMatchUse` PRESENTATION)
     always, a dead participant or spectator never; F1 hides it; never in the witch skill panel. `拉栓中` comes only from
     the `UsecCooldowns` classifier read through
     `UsecBoltWatchClient.status` (exact entry ticks plus bolt evidence), never from the interpolated cooldown share, so
-    it cannot flicker, and a short forced lock keeps the chamber token with the bar. A shot's `拉栓中` waits for its
-    slot update, up to about a server tick after the cooldown packet (the fired round shows with the bar until then);
-    the bar fill uses vanilla's smooth share.
+    it cannot flicker, and a short forced lock keeps the chamber token. A shot's `拉栓中` waits for its
+    slot update, up to about a server tick after the cooldown packet (the fired round shows until then).
   - Glint (`UsecScopeGlintRenderer`, `UsecGlintRules`): an `AFTER_TRANSLUCENT`, screen-blended S1 flare on other
     players, from the synced `UsecPlayerComponent.scoped`, with a 6–35° cosine smoothstep and block-raycast occlusion.
     It is hidden in the Blind view (`BlindClientGates.hidesEntity`) and for self, the camera entity, invisible, Wraith
@@ -5453,14 +5815,14 @@ Current build baseline:
   optional Simple Voice Chat listener is `voice/BlindVoicePerceptionListener`, registered by `voice/SparkDlcVoiceChatPlugin`.
   Client presentation lives in `client/role/civilian/blind/`: `BlindClient` (module and pulse receiver),
   `BlindView` (the one activity predicate), `BlindPerceptionClientState` (pure pulse and
-  perceived-player memory), `BlindClientStatus` (HUD remaining-tick view),
+  perceived-player memory), `BlindClientStatus` (remaining-tick view of Attune for the HUD and the ducking),
   `BlindComTacHeadVisibility` (the in-round ComTac head hide), `render/` (the private echo post
   processor `BlindEchoView`, depth capture and fail-closed hint in `BlindRenderWiring`,
   `BlindEchoReveal` (where this frame's echo reveals non-player entities), the map-only depth `blind_map` (captured with
   the shared `client/render/BlockEntityDepthPass`), `BlindSilhouettePass`, the Iris check (`client.compat.iris.IrisShaderPacks#inUseOrUnknown`), the fog-culling guard
   `BlindTerrainFog`, and the outline overlay `BlindSeeThroughOutlines`, whose `add` other features call), `gate/` (`BlindClientGates` and the
   pure `BlindGateRules` behind the `BlindGate*` vetoes, client-only bumps, the plain
-  `BlindCrosshair`, and the Attune ducking in `BlindAttuneDucking`) and `kit/` (the owner-only HUD
+  `BlindCrosshair`, and the Attune ducking in `BlindAttuneDucking`) and `kit/` (the owner-only HUD, one Attune row,
   and the Attune key handler). Its client mixins live in `client/mixin/role/civilian/blind/`: the eleven
   `BlindGate*` vetoes, `BlindGameRendererMixin` (the end-of-frame pass), `BlindEchoSilhouetteMixin`,
   `BlindTerrainFogMixin`, `BlindDepthCaptureMixin` (the late depth copy), `BlindDoorDepthMixin` (the Wathe door
@@ -5877,6 +6239,23 @@ Rys-T's ranged set, `SaviorRules.isTerminalKill`) keep the attack's own reason o
 bleed-out's death record also names its weapon (`weapon_reason`, `docs/core/CONTEXT.md`), which the achievements read.
 `DeathCauseConsumersGameTest` and `BleedOutConsequenceGameTest` cover it.
 
+Corner HUD (owner 2026-12-09, "物品类的冷却不要在角色的右下角显示了。右下角统一是主动技能的冷却"). The bottom-right
+corner of the screen shows the cooldowns of active skills (key-bound abilities, and role abilities that have no item)
+with their own states; it never shows the cooldown of an item. An item's cooldown is read where every item shows it:
+the vanilla sweep on its hotbar slot and Wathe's number above the selected slot (or the item's own slot badge /
+crosshair mark, as the Ceremonial Sword's and the M32A1's). Removed on that day, with nothing put in their place: the
+Democracy Shield line (`BodyguardHud`: ready / raised seconds / cooldown), the skateboard line (`SkateboardHud`:
+riding seconds / cooldown / ready; the Vulture's Super Curse line moved down from the third row to the second), the
+Witch Maiden's crimson-skull row above her Mini Wither line (Gohei cooldown / mana / ready; a shot refused for mana is
+still answered by `CrimsonSkullFireService` on the action bar), the cooldown beside the Apprentice Wand's spell name,
+the Blind's White Cane row above the Attune row, the car's cooldown and ready states in the Seeker's device line, and
+the cooldown bar under the AXMC's chamber slot. What stays in the corner although an item is involved, because it is
+no item cooldown: ammo, mana, battery, camera count and other state of a held item (the AXMC line with its 拉栓中
+chamber label, the wand block, the Seeker's device line), unlock progress toward a granted item, and the Black
+Raven's disguise line: the Raven Mask never carries an item cooldown, and the lock and switch cooldown it shows are
+the Raven's own (`BlackRavenDisguiseService`, only a Black Raven transforms). A new item gets no corner line for its
+cooldown; a new active skill puts its cooldown there.
+
 Any-holder items (owner 2026-11-30). The owner's report was "修复一下部分物品强制绑定身份才能使用的 bug", decided in
 two halves: ordinary consumables and tools "改为谁持有谁能用，其余条件（存活、冷却、对局状态）不变", and gear that used
 to be taken away "改为按 USEC/BEAR 的规则：不再从别人包里收走，谁持有谁能用". The rule for a covered item: its use never
@@ -5892,8 +6271,8 @@ the Taser hint in `TaserClientTargeting` asks `ControlExpertTargeting.isParticip
 (`FisherFishingService.fish`, `FisherParticipants.isLivingParticipant`); the Coroner Body Bag
 (`CoronerService.collectBodyWithBag` gates on `canUseBodyBag`: playing, alive, survival); the Democracy Shield
 (`BodyguardShieldService.canRaise`: playing and alive with stamina left; `tryStartRaise` has no "not a Bodyguard"
-answer, and `BodyguardHud` draws the shield line for any playing holder; the vest has no HUD line since
-2026-12-03); the Cooling Oil, Aroma Orb and Zephyr Perfume (`PerfumerKitService.canUse`); the Cologne and Perfume
+answer; the shield has had no HUD line since 2026-12-09 and the vest none since 2026-12-03, see "Corner HUD" below);
+the Cooling Oil, Aroma Orb and Zephyr Perfume (`PerfumerKitService.canUse`); the Cologne and Perfume
 Essence (`PerfumerRules.canApplyCologne` /
 `canApplyPerfumeEssence`; `PerfumerRuntime.afterKill` promotes a marked killer in any marker's component and
 `PerfumerFeatureService` draws both player outlines from the viewer's own marks); the four Professor serums used by
@@ -5912,7 +6291,8 @@ player's state again to a viewer who stops being a Party Animal); the Ghost Trig
 is, a Pathogen or already a carrier, keep their wording only for a user who may know it, `PathogenVisibility.isPathogen`
 / `seesCarriers`, and read "unavailable" for everyone else, so a looted Virus is no role test); the Rift
 Gate (`RiftGatePlacementService.userFailure`); the Skateboard (`VultureSkateboardService.mayRide`; the lock
-window follows whoever holds a board or is riding, and `SkateboardHud` shows its line to any living holder); and the
+window follows whoever holds a board or is riding, and `SkateboardCooldownClient` draws it on the board's slot for
+any living holder; the board has had no HUD line since 2026-12-09, see "Corner HUD" below); and the
 Ceremonial Sword (owner 2026-12-01: its slash, dash, movement bonus and both cooldowns never read the role on the
 server, and since that day neither do its slot badge and crosshair marks, `GrandWitchSwordCooldownMixin` /
 `GrandWitchSwordCrosshairMixin`; a role change no longer deletes it; the 2-task unlock, the free grant and the
@@ -6085,6 +6465,15 @@ the knife's stab for any non-spectator holder who is playing and alive; the gun 
 `sparkdlc:pistols`) fires the derringer's shot under Wathe's derringer ammo rule, one round reloaded by any kill of its
 holder (`OutlawGunItem.reloadSpent`), and slows every living player near its beam. What stays with the role: the kit
 handed out at the Lone Walker's promotion (`LoneWalkerService.promote`), his buffs, shield layers, instinct and win.
+The Destruction Crowbar (`item/crowbar/DestructionCrowbarItem`, 2026-12-09, the Devil's Sister's starter item): a
+Wathe `CrowbarItem` with a 10 s base cooldown. Prying a room door (Wathe's `useOnBlock`), prying a vent hatch
+(`VentHatchBlock.onUse`), mining a window (`CrowbarRules.mayMineWindow`) and every cooldown write
+(`CrowbarRules.cooldownTicks`, `CrowbarRules.mainHandCrowbar`) read the stack and the item, never the holder's role;
+the gates are the ones Wathe's crowbar has (alive, not spectating, the item's cooldown, the door's and hatch's own
+rules, Wathe's `DoorInteraction` listeners), and the Conscience trait's two minutes and the Fiend Moment's 5 s apply
+to it as they do to Wathe's crowbar. Nothing takes it from a holder. What stays with the role: the grant at round
+start and on a mid-round assignment (`FurandoruLoadoutService`). `FurandoruGameTest` has a Civilian and a Killer pry
+a locked door, a vent hatch and a window with it (10 s each) while Wathe's crowbar keeps its 30 s.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive
@@ -6128,7 +6517,7 @@ itself (`BlackRavenDisguiseService.isEligible` still asks the raw Black Raven: t
 `BlackRavenActingRole.widens`, the identity stashes and the wallets are built around the Raven as the one home
 identity, so another role gets the mask's page read-only, session 0, with the line
 `message.sparkdlc.black_raven.disguise.raven_only`), its Perception skill, instinct x-ray, mask tooltip and HUD; the
-Witch Maiden's unlock, summon skill, auto-fire and her HUD's crimson line; the Prophet's Death Sense (pulse, sound,
+Witch Maiden's unlock, summon skill, auto-fire and her HUD's Mini Wither line; the Prophet's Death Sense (pulse, sound,
 count, corpse highlight), Prophecy and one-book reconcile; the Blind's grant, one-cane reconcile, Attune, the sound
 perception the ComTac multiplies (a ComTac does nothing for a wearer without it), the kit HUD and the blackout
 exemption. `BoundSetAnyHolderGameTest` covers the six sets.
@@ -6187,7 +6576,12 @@ so the per-tick self-heal, the device self-check and the keep-alive tickets take
 on demand (`SeekerLifecycleService.bindToCurrentMatch`). Car, cameras, session, battery and breaker mark live in the
 holder's own `sparkdlc:seeker_status`, which ticks and syncs for every player; the console
 (`SeekerConsoleOpener.isLiveOperator`), the status line (`SeekerHudRules.visible`) and the mark outline
-(`SeekerMarkClientHooks`) key on `SeekerClientState.holdsDeviceState`, never on the role. A camera is watched by its
+(`SeekerMarkClientHooks`) key on `SeekerClientState.holdsDeviceState`, never on the role. The status line
+(`SeekerStatusHud`, segments in `SeekerHudRules.segments`) reports the car only while it is out (deployed with its
+battery, or swallowed), the camera count and the mark countdown; a car in hand has no segment, ready or cooling down
+(owner 2026-12-09: item cooldowns left the bottom-right corner, which shows active-skill cooldowns only; the item's
+cooldown stays on its hotbar slot, and the console's car row still shows the seconds and the reason), and with no
+segment left the line is not drawn. A camera is watched by its
 owner and, only when that owner is on the police channel, by the channel (`SeekerTargeting.mayViewCameraOf`, applied by
 every list and lookup of `SeekerSharedCameras`; `mayViewCameras` is the entitlement of a CAMERA view); the same rule
 keeps the tablet suspect list to devices of owners on the channel (`SeekerMarkService`), so a camera placed by a holder
@@ -6468,8 +6862,8 @@ Stowaway, before the promotion tail.
   killer's SparkFactionAPI EFFECTIVE faction: KILLER → a random unheld special killer, the plain `wathe:killer` only
   when none is left (owner 2026-12-09, "被转换后优先成为凶手阵营的特殊职业，没有再变成白板"; an Impostor civilian
   counts). The pool (`SchrodingersCatKillerPool`) is the round start's own, read live: base faction KILLER with
-  `canUseKiller`, outside Wathe's vanilla and special lists, enabled, `shouldAppear` (so never the Cat Killer or the
-  Saboteur, and the Cat Necromancer only from 12 players) and held by nobody this round, dead holders included. Left
+  `canUseKiller`, outside Wathe's vanilla and special lists, enabled, `shouldAppear` (so never the Cat Killer, Remilia's
+  Servant or the Saboteur, and the Cat Necromancer and Remilia only from 12 players) and held by nobody this round, dead holders included. Left
   out because a mid-round `RoleAssigned` cannot complete them: the Hunter (dealt only with an Orthopedist) and every
   role with a role-required trait (`SparkTraitsApi.hasRoleRequiredTrait`: the Commander, Natsume Anan). A special
   killer a guard refuses falls back to the plain killer. No killer role needs a late-loadout entry (the Bandit's
@@ -7417,9 +7811,12 @@ skateboard under a replaced body skips itself while it holds. Bumps are client-o
 packet, no public sound): a hard wall bump, or a head bump with the space just above the head
 blocked, adds a local SELF pulse and briefly perceives a bumped player with no block in the gap
 between the two boxes; the 8-tick throttle is per contact (blocks, or one player), so a bump on a
-different player is never dropped. The owner-only kit HUD hides during Wathe's round-start fade
-(`GameWorldComponent.getFade() > 0`) and while swallowed, and lifts above the hotbar and stamina
-row when its widest line would reach the hotbar column (`SeekerHudRules` precedent).
+different player is never dropped. The owner-only kit HUD (`BlindKitHud`, `BlindKitHudRules`) is one bottom-right
+row, the Attune skill's ready / active / cooldown state. The White Cane has no row (owner 2026-12-09: item cooldowns
+left the bottom-right corner, which shows active-skill cooldowns only; the item's cooldown stays on its hotbar slot),
+and no client presentation reads the cane timers the component still syncs. The HUD hides during Wathe's round-start
+fade (`GameWorldComponent.getFade() > 0`) and while swallowed, and lifts above the hotbar and stamina
+row when its line would reach the hotbar column (`SeekerHudRules` precedent).
 Attune ducking (`BlindAttuneSoundSystemMixin`,
 `@ModifyExpressionValue` on the inner `getAdjustedVolume(F, SoundCategory)` call in
 `SoundSystem#play` and `#getAdjustedVolume(SoundInstance)`) multiplies AMBIENT, MUSIC, RECORDS and

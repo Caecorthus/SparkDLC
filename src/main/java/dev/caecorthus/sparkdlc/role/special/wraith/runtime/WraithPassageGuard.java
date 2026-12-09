@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.special.wraith.runtime;
 
+import dev.caecorthus.sparkdlc.item.crowbar.CrowbarRules;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithParticipationRules;
 import dev.doctor4t.wathe.block.DoorPartBlock;
 import dev.doctor4t.wathe.block.OrnamentBlock;
@@ -64,7 +65,7 @@ final class WraithPassageGuard {
             return ActionResult.PASS;
         }
         if (WraithParticipationRules.mayUseItemOnPassage(
-                blockUseSkipped(player), player.getStackInHand(hand).isOf(WatheItems.CROWBAR))) {
+                blockUseSkipped(player), CrowbarRules.isCrowbar(player.getStackInHand(hand)))) {
             return ActionResult.PASS;
         }
         return mayUseLockpick(player, world, hand, pos, state) ? ActionResult.PASS : ActionResult.FAIL;

@@ -27,8 +27,8 @@ import net.minecraft.util.Identifier;
  */
 public final class SackGhostFeatureService {
     /**
-     * The phase of {@code GameEvents.ON_FINISH_INITIALIZE} in which the Sack Ghosts of a round start, after the
-     * default one. / {@code GameEvents.ON_FINISH_INITIALIZE} 中布袋鬼开始本局的阶段，位于默认阶段之后。
+     * The phase of {@code GameEvents.ON_FINISH_INITIALIZE} and of {@code RoleAssigned} in which a Sack Ghost starts,
+     * after the default one. / {@code GameEvents.ON_FINISH_INITIALIZE} 与 {@code RoleAssigned} 中布袋鬼开始的阶段，位于默认阶段之后。
      */
     static final Identifier ROUND_START_PHASE = SparkDLC.id("sack_ghost_round_start");
 
@@ -84,13 +84,15 @@ public final class SackGhostFeatureService {
         // ---- 核心部分：计时器、回合开始（SackGhostComponent.begin）、侵蚀、抽取、魂噬、枪械警示、商店与初始物品。----
         // The one ticker of the role, for every player online. / 职业唯一的计时器，面向每名在线玩家。
         ServerTickEvents.END_SERVER_TICK.register(SackGhostService::tickAll);
-        // The round start in its own phase after the default one: the roles are final and Wathe has handed out its
-        // own starting balance, which the kit replaces. A mid-round assignment starts at once; this listener runs
-        // after the reset listener above. / 回合开始放在默认阶段之后的独立阶段：此时身份已最终确定，Wathe 也已发放自己的初始
-        // 余额，开局物资会覆盖它。对局中途的身份分配立即开始；本监听器在上面的重置监听器之后运行。
+        // The role starts in its own phase after the default one, at the round start and on a mid-round assignment
+        // alike: the roles are final, the reset listener above has run, and every default listener that hands a
+        // killer its starting balance (NoellesRoles gives 100 on assignment) has had its turn, so the kit's 50 coins
+        // are what stays. / 职业在默认阶段之后的独立阶段开始，回合开始与对局中途的身份分配都是如此：此时身份已最终确定，上面的
+        // 重置监听器已运行，所有给杀手发初始余额的默认监听器（NoellesRoles 在分配时给 100）也已执行，因此留下的是开局物资的 50 金币。
         GameEvents.ON_FINISH_INITIALIZE.addPhaseOrdering(Event.DEFAULT_PHASE, ROUND_START_PHASE);
         GameEvents.ON_FINISH_INITIALIZE.register(ROUND_START_PHASE, SackGhostService::onRoundStart);
-        RoleAssigned.EVENT.register(SackGhostService::onRoleAssigned);
+        RoleAssigned.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, ROUND_START_PHASE);
+        RoleAssigned.EVENT.register(ROUND_START_PHASE, SackGhostService::onRoleAssigned);
         // Soul devour on the default phase; the realm melee listens in a phase before it.
         // 魂噬在默认阶段；里世界近战在其之前的阶段监听。
         AttackEntityCallback.EVENT.register(SackGhostService::onAttack);

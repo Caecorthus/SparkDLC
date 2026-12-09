@@ -195,10 +195,11 @@ public final class SackGhostService {
 
     /**
      * A role assignment: in an ACTIVE round the new Sack Ghost starts at once. During the round's set-up nothing
-     * happens here, because the roles are not final yet; {@link #onRoundStart} follows. Registered after the hub's
-     * reset listener, so it starts from a cleared component.
+     * happens here, because the roles are not final yet; {@link #onRoundStart} follows. Listens in a phase after the
+     * default one: the hub's reset listener has cleared the component, and no default listener's starting balance
+     * comes after the kit's.
      * 身份分配：在 ACTIVE 回合中，新的布袋鬼立即开始。开局准备期间这里不做任何事，因为身份尚未最终确定；之后有 {@link #onRoundStart}。
-     * 注册在总入口的重置监听器之后，因此从已清空的组件开始。
+     * 在默认阶段之后的阶段监听：总入口的重置监听器已清空组件，也不会有默认监听器的初始余额盖过开局物资的余额。
      */
     static void onRoleAssigned(PlayerEntity player, @Nullable Role role) {
         if (!(player instanceof ServerPlayerEntity ghost) || !SackGhostRules.isSackGhost(role)) {

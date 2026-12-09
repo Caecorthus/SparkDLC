@@ -29,6 +29,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
+import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.util.ShopEntry;
@@ -220,7 +221,9 @@ public class SackGhostCoreGameTest implements FabricGameTest {
             check(lateState.started() && lateState.stage() == 1
                             && PlayerShopComponent.KEY.get(late).getBalance() == SackGhostRules.START_BALANCE
                             && count(late, GhostArt.VEIL) == 1 && count(late, GhostArt.PUSH) == 1,
-                    "a mid-round Sack Ghost starts at once with the kit");
+                    "a mid-round Sack Ghost starts at once with the kit: started " + lateState.started() + " stage "
+                            + lateState.stage() + " balance " + PlayerShopComponent.KEY.get(late).getBalance()
+                            + " veil " + count(late, GhostArt.VEIL) + " push " + count(late, GhostArt.PUSH));
             lateState.addFear(50.0F);
             RoleAssigned.EVENT.invoker().assignRole(late, SparkDlcRoles.sackGhost());
             check(lateState.started() && lateState.fear() == 0.0F && count(late, GhostArt.VEIL) == 1
@@ -428,6 +431,8 @@ public class SackGhostCoreGameTest implements FabricGameTest {
             check(arts(civilian) == 0 && sent(civilian).isEmpty(), "only a Sack Ghost draws");
 
             // The pool of stage 1, and the Shroud once. / 阶段 1 的抽取池，以及只出一次的隐身。
+            // The draw above may have been the Shroud already. / 上面那次抽取可能已经抽到了隐身。
+            state.setShroudDrawn(false);
             Set<GhostArt> drawn = new TreeSet<>();
             int shrouds = 0;
             for (int attempt = 0; attempt < 300; attempt++) {
@@ -535,6 +540,14 @@ public class SackGhostCoreGameTest implements FabricGameTest {
             SackGhostComponent state = SackGhostComponent.KEY.get(ghost);
             PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(victim);
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(ghost);
+
+            // What Wathe itself pays a killer for a kill, measured on an ordinary one: the devour pays 50 on top.
+            // Wathe 自身为一次击杀付给杀手的金额，用一次普通击杀测得：魂噬在此之上再付 50。
+            ServerPlayerEntity control = stage.join("core_control", WatheRoles.CIVILIAN, -2.0, 0.0);
+            shop.setBalance(10);
+            GameFunctions.killPlayer(control, true, ghost, GameConstants.DeathReasons.KNIFE);
+            int killIncome = shop.getBalance() - 10;
+            check(!GameFunctions.isPlayerPlayingAndAlive(control) && killIncome >= 0, "the control kill: " + killIncome);
             shop.setBalance(10);
 
             mood.setMood(0.16F);
@@ -580,8 +593,8 @@ public class SackGhostCoreGameTest implements FabricGameTest {
                     "the victim is dead");
             check(SparkDlcDeathReasons.SOUL_DEVOUR.equals(DEATHS.get(victim.getUuid())),
                     "of a soul devour: " + DEATHS.get(victim.getUuid()));
-            check(shop.getBalance() == 10 + SackGhostRules.DEVOUR_REWARD, "the ghost earns 50 coins: "
-                    + shop.getBalance());
+            check(shop.getBalance() == 10 + killIncome + SackGhostRules.DEVOUR_REWARD && SackGhostRules.DEVOUR_REWARD == 50,
+                    "the ghost earns 50 coins on top of the kill's own " + killIncome + ": " + shop.getBalance());
             check(state.hitCooldown() == SackGhostRules.HIT_INTERVAL_TICKS, "the melee interval starts");
             check(!SackGhostForms.has(ghost, SackGhostFormComponent.SHROUD), "the Shroud breaks");
             check(GameFunctions.isPlayerPlayingAndAlive(killer) && GameFunctions.isPlayerPlayingAndAlive(savior)

@@ -49,7 +49,7 @@ public final class GuidebookNavigation {
                 "scavenger", "bomber", "serial_killer", "silencer", "party_animal", "poisoner", "bandit");
         assign(ROLE_GROUPS, "roles.killer", "sparkdlc",
                 "hunter", "ninja", "kidnapper", "witch_maiden", "saboteur", "bell_ringer", "time_stealer",
-                "magician", "nikaido_hiro", "dominator", "natsume_anan", "specter");
+                "magician", "nikaido_hiro", "dominator", "natsume_anan", "specter", "cat_necromancer", "cat_killer");
         assign(ROLE_GROUPS, "roles.witch", "sparkdlc", "grand_witch", "bewitched", "accomplice",
                 "abyss_listener", "riftwalker", "potion_gunner", "curser");
         assign(ROLE_GROUPS, "roles.neutral", "wathe", "loose_end");

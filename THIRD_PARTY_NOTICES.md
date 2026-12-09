@@ -264,6 +264,42 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Cat Necromancer and Cat Killer
+
+The Cat Necromancer and Cat Killer roles (猫娘召唤师 / 猫娘杀手: the corpse revival, its shared pool and cooldown,
+the Cat Killer's psycho start, death when the psycho mode ends and protection of the Necromancer, the lockpick-only
+shops, the revival HUD line and the Cat Killer's psycho skin) were adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`eaabe9d95ea1073b6eab97c9ec0d1a0dcb25ceff`, credited upstream to the Catmoon Train Team. The revival and the pool
+came into StarRailExpress from StupidExpress, which StarRailExpress incorporates.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/catnecromancer/` and
+  `src/main/java/dev/caecorthus/sparkdlc/role/killer/catkiller/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role/bouns/BounsRoles.java`,
+  `src/main/java/pro/fazeclan/river/stupid_express/role/necromancer/RevivalSelectionHandler.java`,
+  `src/main/java/pro/fazeclan/river/stupid_express/StupidEventRegister.java`, and
+  `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/catnecromancer/`, from
+  `src/main/java/org/agmas/noellesroles/client/hud/roles/NecromancerHud.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/catkiller/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/catkiller/`, from the Cat Killer's
+  `getPsychoSkin` in `src/main/java/org/agmas/noellesroles/role/bouns/BounsRoles.java`
+
+The following file is copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/entity/custom_psycho/cat_killer.png`, from
+  `src/main/resources/assets/starrailexpress/textures/entity/custom_psycho/cat_killer.png`
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, keep the revival pool and
+cooldown in SparkDLC components, draw the Cat Killer's skin through Wathe's psycho skin hooks, leave out the Nyan Cat
+music, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

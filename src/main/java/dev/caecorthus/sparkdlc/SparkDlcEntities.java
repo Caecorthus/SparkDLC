@@ -504,7 +504,7 @@ public final class SparkDlcEntities {
                         .build(INCENDIARY_GRENADE_ID.toString())
         );
         // The Barbarian's smoke ball (2026-12-09), appended last: a still entity of its round, tracked to 8 chunks
-        // (the ball is 6 blocks across and seen from afar), never saved, never summoned. Its small box is not what is
+        // (the ball has a radius of 6 blocks and seen from afar), never saved, never summoned. Its small box is not what is
         // drawn or what blinds: the tracked radius is.
         // 野人的烟雾球（2026-12-09），追加在最后：只属于所在对局的静止实体，追踪 8 区块（烟雾球半径 6 格，远处也要看得到），从不
         // 存盘，也不可召唤。绘制与致盲用的都不是它的小碰撞箱，而是同步的半径。

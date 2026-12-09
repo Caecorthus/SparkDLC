@@ -432,6 +432,59 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Barbarian
+
+The Barbarian role (野人, StarRailExpress's `barbarian`) — its numbers, the berserk form a killer's attack starts
+while it holds 150 coins, the form's Speed, blade and death at its end, the gun-pickup ban, Smoke Breath with its
+smoke ball, blindness and instinct block, and the psycho skin — and the Barbarian Blade (野人利刃) were adapted or
+copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/civilian/barbarian/` and
+  `src/main/java/dev/caecorthus/sparkdlc/mixin/role/civilian/barbarian/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role_data/innocence/BarbarianRoleData.java`,
+  `src/main/java/org/agmas/noellesroles/role/bouns/roles/BarbarianRole.java`,
+  `src/main/java/org/agmas/noellesroles/role/ModRoles.java`,
+  `src/main/java/org/agmas/noellesroles/init/ModRolesInitialEventRegister.java`, and, for
+  `BarbarianSmokeEntity.java` and `BarbarianSmokeRules.java`, the Barbarian's branch of
+  `src/main/java/org/agmas/noellesroles/content/entity/YouluSmokeBallEntity.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/barbarianknife/`,
+  `src/main/java/dev/caecorthus/sparkdlc/mixin/item/barbarianknife/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/item/barbarianknife/`, from
+  `src/main/java/org/agmas/noellesroles/content/item/BarbarianKnifeItem.java` and `onUseKnifeHit` in
+  `src/main/java/org/agmas/noellesroles/role/bouns/roles/BarbarianRole.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/barbarian/BarbarianSmokeRenderer.java` and
+  `BarbarianSmokeRenderRules.java` in the same directory, from
+  `src/main/java/org/agmas/noellesroles/client/renderer/YouluSmokeBallRenderer.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/barbarian/SmokeSphereMesh.java`, from
+  `src/main/java/org/agmas/noellesroles/client/renderer/SphereRenderHelper.java`
+- the rest of `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/barbarian/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/barbarian/` (the cooldown line, the blade kept
+  in hand, the form's instinct light and the smoke's instinct block), from the role's rules in
+  `src/main/java/org/agmas/noellesroles/role_data/innocence/BarbarianRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/role/bouns/roles/BarbarianRole.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/psychoskin/` (the Barbarian's row of the role psycho
+  skin, shared with the Cat Killer and Remilia), from the role's psycho skin in
+  `src/main/java/org/agmas/noellesroles/role/bouns/roles/BarbarianRole.java`
+
+The following file is copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/entity/custom_psycho/barbarian.png`, from
+  `src/main/resources/assets/starrailexpress/textures/entity/custom_psycho/barbarian.png`
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make the stopped attack a
+rule of SparkDLC's attack protocol in both damage modes, run the form on Wathe's psycho mode without the bat, make
+the Barbarian Blade an item of its own that works for whoever holds it and stabs through SparkDLC's blade mechanic
+with its own death reason, give the smoke ball an entity of its own without the other role's solid core and with
+the Vendetta, Last Escape and spectator rules of SparkDLC, keep the state in a SparkDLC component behind the mod's
+forced-cooldown machinery, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

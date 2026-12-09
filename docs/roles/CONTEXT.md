@@ -45,6 +45,12 @@ never dealt who lives 180 s, is slowed by water, rain and bright light and can n
 from 12 players up, is a neutral who wins alone, as the last player alive or alive when the clock runs out; she starts
 with the Destruction Crowbar (`sparkdlc:destruction_crowbar`, 破坏撬棍, a crowbar with a 10 s cooldown that works for
 whoever holds it). listRoles lists the three in 【联动-残月】.
+The Barbarian (`sparkdlc:barbarian`, 野人, 2026-12-09) is the seventh StarRailExpress crossover: an ordinary task
+civilian who never picks a gun up from the ground. While it holds 150 coins (not spent), an attack by a killer-team
+player is stopped once and starts the 30 s berserk form (魔了形态): psycho mode without a bat, Speed V and the Barbarian
+Blade (`sparkdlc:barbarian_knife`, 野人利刃, a blade that works for whoever holds it); another attack kills it, and so
+does the end of the form. The shared ability key (G) spends 100 coins on Smoke Breath, a 7 s smoke ball in which
+everyone is blinded and has no instinct. listRoles lists it first in 【联动-残月】.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -2517,8 +2523,9 @@ Current build baseline:
     `canSeeTime`). The Necromancer appears from 12 players (`MIN_PLAYERS`); the Cat Killer's appearance is always
     false, so no deal and no mid-round random pick makes one: only the revival does. Hubs `CatNecromancerFeatureService`
     and `CatKillerFeatureService` are the two lines in `RoleEvents` after the Rival Blades'; both assign
-    `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】; the section follows `WatheRoles.ROLES`, where the killers
-    stand first, so the two open it). The Necromancer starts with Wathe's
+    `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】; the section follows `WatheRoles.ROLES`, where the two stand
+    ahead of every other crossover role but the Barbarian, a civilian listed before the killers since 2026-12-09). The
+    Necromancer starts with Wathe's
     normal killer coins; both are ordinary killer-team members of the killer purse (no `WalletRule`).
   - Revival (`CatNecromancerReviveService`): a vanilla right-click with an empty main hand on a `PlayerBodyEntity`
     (`UseEntityCallback`, own phase `sparkdlc:cat_necromancer_revive` after the default one, so every lock guard has
@@ -2787,8 +2794,8 @@ Current build baseline:
     corpse clicks, the mark and its exclusions, the accepted rise, refusals and stale answers, the forced-cooldown
     store, the expiry, water and light, the use lock on a servant and on a Civilian with the same status, the
     knife-only shop), `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`
-    (the 【联动-残月】 order: Cat Necromancer, Cat Killer, Remilia, Remilia's Servant, Magic Apprentice, Maid Sakuya,
-    Rival Blades, Lone Walker, the Devil's Sister).
+    (the 【联动-残月】 order: Barbarian, Cat Necromancer, Cat Killer, Remilia, Remilia's Servant, Magic Apprentice,
+    Maid Sakuya, Rival Blades, Lone Walker, the Devil's Sister).
   - Open (lead's calls, not confirmed by the owner): Remilia is drawn from 12 players; the cause change needs an empty
     main hand, has no cooldown the player sees (only a silent 1 s gap between two changes by one Remilia,
     `RemiliaRules.DEATH_CAUSE_CLICK_GAP_TICKS` in the transient `RemiliaComponent.deathCauseReadyTick`, so a held right
@@ -4067,6 +4074,109 @@ Current build baseline:
     gates and layout. Guide page: `guidebook/roles/sparkdlc/maid_sakuya.json` (no plate).
   - Open (owner calls): no replay line of its own for the time stop (the core's);
     StarRailExpress sold its own knife model variant (custom model data 1) in her shop, SparkDLC sells the plain item.
+- `role/civilian/barbarian/`: the Barbarian (`sparkdlc:barbarian`, 野人, color `0x6A4C30`, StarRailExpress's own
+  brown; a crossover role keeps its StarRailExpress colour, owner 2026-12-08), owner 2026-12-09: a crossover role
+  adapted from StarRailExpress's 野人 (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Barbarian"). An ordinary task
+  civilian with three things of its own: the berserk form (魔了形态), a ban on picking guns up from the ground, and
+  Smoke Breath (烟雾吐息). Every number lives in `BarbarianRules`: 150 coins held for the form (`BERSERK_COINS`), 30 s
+  of form (`BERSERK_TICKS`), Speed V, the blade's 8-tick charge and 6 s cooldown, Smoke Breath's 100 coins, 60 s
+  cooldown, 7 s ball of radius 6 placed 0.5 above the caster's feet, Blindness of 30 ticks renewed every 10.
+  - Registration (`SparkDlcRoleRegistry`): the Fruit Vendor's profile (native Wathe CIVILIAN, REAL mood, 10 s
+    `maxSprintTime`, `canSeeTime(false)`, no appearance condition), registered after the Commander and right before
+    the Insider, which stays last; drawn by Wathe's civilian pass. Not a police variant, not a witch-skill role.
+    Assassin-guess order: right after the Fruit Vendor in the civilian block. Hub `BarbarianFeatureService` is one line
+    in `RoleEvents` after the Scarlet Devil Mansion hubs and before USEC's, which stays last: it assigns
+    `RoleListCategories.CROSSOVER_STARRAIL`, then registers `BarbarianSmokeService`, `BarbarianBerserkService`, and
+    last the classic hook of `BarbarianProtection` (neither service is a `KillPlayer.BEFORE` listener, so the hook
+    keeps its place in the kill order). In 【联动-残月】 the Barbarian comes first: the section follows
+    `WatheRoles.ROLES`, where it stands with the Fruit Vendor in the civilian block, ahead of the Cat Necromancer.
+  - State: `BarbarianComponent` (`sparkdlc:barbarian_player`, `NEVER_COPY`, appended last in the CCA list after the
+    servant's, synced to the owner only) keeps two absolute world ticks, the form's end (0 = not in the form) and
+    Smoke Breath's ready tick. NBT keeps both across a relog.
+  - Economy: no service of its own. `RoleEconomyRules.isGoodMoneyRole` names the role, so it has the shared good-role
+    money: starts at 0, +50 per task, coins visible. No shop.
+  - Protection, the wild guard (`BarbarianProtection`, immunity 20, `sparkdlc:barbarian_berserk`, after the Devil's
+    Sister's rule, before vanilla Resistance): it answers `blocked` and starts the form only when the victim's live
+    role is the Barbarian, the round is ACTIVE, the victim is playing and alive, the player who answers for the attack
+    is someone else and on the killer team by effective faction, the attack is not forced, its reason is neither
+    trait-terminal nor `sparkdlc:bleed_out`, the victim is not in the form, and the victim holds 150 coins (not
+    spent). Everything else passes, in both modes: an attack with no killer or by a non-killer, a Barbarian short of
+    coins, and every attack on a Barbarian already in the form, which therefore kills as usual. A failing start is
+    logged and never weakens the block. Classic hook: a `KillPlayer.BEFORE` `ClassicProtection.before` line, the last
+    line of the hub; parity fixture `BarbarianProtectionParityFixture`.
+  - Berserk form (`BarbarianBerserkService`, server only; only the protection starts it):
+    - Start: a psycho that already runs is taken over first (`SparkTraitsApi.endDepressionPsycho` ends a Depression
+      psycho the way a survivor leaves it, any other is stopped). Then Wathe's `startPsycho(VISIBLE_QUIET)` runs inside
+      a scope `BarbarianPsychoMixin` reads (`isStartingBatless`): the bat insertion is skipped and reported as done,
+      so there is no bat and a full hotbar cannot fail the start. After `ON_PSYCHO_START` the psycho timer is set to
+      600 ticks and the armour to 0 (Wathe's psycho armour is a shield and would absorb the next attack). The
+      component's end tick is set, then one Barbarian Blade is granted and selected: the selected slot if it is empty,
+      else the first free hotbar slot, else the selected slot, whose stack moves to the hidden main inventory, else the
+      empty off hand, else the floor (never deleted). Speed V for the form's length (icon, no particles), a Ravager
+      roar and an action-bar line follow.
+    - While it runs (end of every server tick, players in the form only, a living Barbarian of an ACTIVE round who is
+      not in a Depression psycho): the hotbar slot that holds a blade is selected again if the main hand lost it, and
+      Speed V is renewed if no Speed of that level or stronger is left. Wathe's hotbar lock refuses the client's slot
+      changes during a psycho; `client/role/civilian/barbarian/BarbarianBerserkClient` re-selects the blade's slot at
+      the end of each client tick, because Wathe's client lock only looks for a bat.
+    - End: the form is over when its psycho is. At the end of the server tick a player whose psycho timer is 0 and who
+      is still a living Barbarian of an ACTIVE round dies of `sparkdlc:barbarian_berserk_end` (forced, no killer,
+      registered trait-terminal; a role rule's direct kill listed in `gradle/verify/damage-parity.gradle`; the
+      Prophet's PENALTY group); one held in spectator mode dies on the first tick back. A real death clears the form
+      in `KillPlayer.AFTER` and keeps its own reason; any `RoleAssigned`, `ResetPlayer` and `ON_FINISH_FINALIZE` clear
+      it without a death. Clearing zeroes the end tick, stops a psycho that still runs, takes back one blade (the held
+      one first) and removes the form's own Speed layer. A relog resumes the form and sets the end tick again from the
+      psycho time left.
+    - Looks: `RolePsychoSkin` gives a Barbarian in psycho mode the skin `textures/entity/custom_psycho/barbarian.png`
+      (by role: other clients do not know the form). Instinct: `BarbarianInstinct.usesKillerStyleInstinctLight()`
+      (confirmed server, instinct key, playing and alive, the owner-synced end tick still ahead) is asked last by
+      `client/mixin/wathe/InstinctLightGateMixin`, after the Devil's Sister. Light only: no outline, no killer rights.
+  - Gun rule (`BarbarianGunRules`, `mixin/role/civilian/barbarian/BarbarianGunPickupMixin`, `ItemEntity#onPlayerCollision`
+    HEAD, the Xia Ke's seam): on the server a non-creative player whose live role is exactly the Barbarian leaves a
+    `wathe:guns` item on the ground. Only the ground pickup is refused; a gun that reaches a Barbarian any other way
+    works for its holder, and a former Barbarian picks guns up again.
+  - Smoke Breath (`BarbarianSmokeService`, the Maid Sakuya's time-stop pattern): the empty C2S
+    `sparkdlc:use_barbarian_smoke_breath` (classified like her time stop in `config/payload-policy/actions.tsv`) is
+    gated by `BarbarianSmokeRules.verdict`: real role, ACTIVE round, playing, alive and not a spectator, not swallowed,
+    not Control Expert stunned, not role-skill blocked refuse silently; then the cooldown with a hint, then Fear, then
+    the 100 coins with a hint. A passing request spawns a `BarbarianSmokeEntity`; only a ball that really spawned takes
+    the coins (`addToBalance(-100)`), starts the 60 s cooldown, plays the sound and records the replay skill event
+    `sparkdlc:barbarian_smoke_breath` (`BarbarianReplay`, the line names only the Barbarian). No opening cooldown.
+    `RoleAssigned` and `ResetPlayer` set the ready tick back to 0; the forced-cooldown store
+    `sparkdlc:barbarian_smoke_breath` (store 44) only raises it.
+    - Entity (`BarbarianSmokeEntity`, `sparkdlc:barbarian_smoke`, appended last in `SparkDlcEntities`; 0.5 × 0.5 box,
+      tracked to 8 chunks, never saved, never summoned, untouchable): it stands 0.5 above the caster's feet, lives 140
+      ticks of an ACTIVE round (it leaves on its first tick outside one, and `ON_FINISH_FINALIZE` sweeps every ball),
+      and tracks its radius and lifetime; its age travels in the spawn packet. The caster's UUID stays on the server.
+    - Who is blinded (`BarbarianSmokeRules.blinds`, on the ball's first tick and every 10 after it, vanilla Blindness
+      for 30 ticks, ambient, no particles, icon shown, the online caster as the effect's source): every living role
+      holder (`RoundParticipants.ROLE_HOLDER`) whose eyes are within the radius of the centre, the caster included and
+      no faction spared, except a player in Last Escape and a player across Vendetta isolation from the caster (with
+      the caster offline only an active Vendetta target is left out).
+    - Instinct gate (`client/role/civilian/barbarian/BarbarianSmokeClientHooks`,
+      `client/mixin/role/civilian/barbarian/BarbarianSmokeInstinctGateMixin`): two `@WrapMethod`s on
+      `WatheClient.isInstinctEnabled` and `isInstinctEnabledAndIsKiller` answer false while the local player's eyes are
+      inside a ball's tracked radius (searched once per client tick), so instinct light and every key-gated highlight
+      turn off together for a living participant of any faction. A viewer who may see spectator information is never
+      gated (`SmokeSpectatorSight.seesThroughSmoke`, the BEAR smoke's rule). Both selectors are pinned in
+      `gradle/verify/upstream-selectors.gradle`.
+    - Client (`BarbarianClientModule`, appended after Remilia's servant's in `SparkDLCClient`): the renderer
+      (`BarbarianSmokeRenderer`, `BarbarianSmokeRenderRules`, `SmokeSphereMesh`: two translucent dark spheres that fade
+      in, pulse, and in the last 18 % of the life grow, pale and rise), `SparkDLCClient`'s G-key branch for the real
+      role, and `BarbarianSmokeHud`, the owner-only bottom-right ready / cooldown line with the Fiend Dash line's
+      layout (`BarbarianSmokeHudRules`: the Barbarian's own client, playing and alive, ACTIVE round after the fade,
+      train HUD shown, F1 off, not swallowed).
+  - Barbarian Blade: `item/barbarianknife/`, an item of no role (see "Any-holder items"); the form only grants one and
+    takes that one back.
+  - Black Raven: `BlackRavenDisguiseRules` lists `sparkdlc:barbarian` in the denylist (the gun ban, the form and Smoke
+    Breath read the real role, so a disguise would have none of them).
+  - Tests: `BarbarianBerserkGameTest` (registration, the guard's pure matrix, guns left on the ground, a killer's
+    attack starting the form once in both modes, other attacks killing, other roles unguarded, the displaced stack of
+    a full hotbar, the expiry killing once, any holder stabbing with the blade, the blade bound and deleted),
+    `BarbarianSmokeGameTest` (the verdict matrix, no coins, the price and the cooldown, refused requests, who is
+    blinded, the 7 s lifetime and the round end, the forced-cooldown store), `ModeParityGameTest`
+    (`BarbarianProtectionParityFixture`), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest` (the 【联动-残月】
+    order). Guide page: `guidebook/roles/sparkdlc/barbarian.json`.
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
@@ -6098,14 +6208,14 @@ each to the nearest colour that met the spacing, so most kept their hue. A new r
 against the same list before it lands. Themed UI accents that once copied a role colour (the Prophet's prophecy
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
 values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
-the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1), the Rival Blades (#E63946), the Cat Necromancer (#FFAEC9)
-and the Cat Killer (#FF508C) keep their StarRailExpress colours even where they sit
+the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1), the Rival Blades (#E63946), the Cat Necromancer (#FFAEC9),
+the Cat Killer (#FF508C) and the Barbarian (#6A4C30) keep their StarRailExpress colours even where they sit
 closer than ΔE 10 to another role.
 身份色（所有者 2026-12-07）。每个 SparkDLC 职业的颜色与游戏中其他所有职业颜色（其余 SparkDLC 职业、Wathe 的五个职业、
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
 点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
-（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）与猫娘杀手（#FF508C）保留残月身份色，即使与其他职业的色差不足 10。
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）与野人（#6A4C30）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no
@@ -6487,6 +6597,24 @@ rules, Wathe's `DoorInteraction` listeners), and the Conscience trait's two minu
 to it as they do to Wathe's crowbar. Nothing takes it from a holder. What stays with the role: the grant at round
 start and on a mid-round assignment (`FurandoruLoadoutService`). `FurandoruGameTest` has a Civilian and a Killer pry
 a locked door, a vent hatch and a window with it (10 s each) while Wathe's crowbar keeps its 30 s.
+The Barbarian Blade (`item/barbarianknife/`, 2026-12-09, granted by the Barbarian's berserk form): the charge
+(`BarbarianKnifeItem.use`: not a spectator, the trait weapon lock), the release (`BarbarianKnifeService`: the blade in
+either hand, a charge of 8 ticks less the blades' release tolerance, recorded on the server so a bare packet cannot
+skip it), the stab (`sparkdlc:barbarian_knife_stab`: a living survivor, the item cooldown, the trait weapon lock; a
+living player within 3 blocks and in sight, never oneself, the faction veto asked with the blade's own reason, Last
+Escape, the Raven Form stand-in, the blade mechanic's gate) and the client half (`BarbarianKnifeClientUse`, the charge
+indicator's `ChargeItems` row) read the stack and the round, never the holder's role or the berserk form. It is a
+blade of the blade mechanic with an always-ready profile for every holder (the Kunai's): the charged release stabs in
+health mode too, with no stance. One attack in both modes (`BladeStrike.stab`, the Wathe knife's stab damage on the
+struck part, the kill in classic mode) with its own death reason `sparkdlc:barbarian_knife` (a SHARP wound, the
+Prophet's BLADE group, lethal force to a Knight duel), so the rules keyed on Wathe's knife never read it and a kill
+with it carries no penalty. Every blow an immunity did not void starts the 6 s item cooldown (`onOutcome`; a plain
+click pays it when it costs a kill). It is a Wathe `KnifeItem` only for the pose and the model: neither `use` nor
+`onStoppedUsing` calls Wathe's. Read from the item alone: every blade of a dead player and, at round end, of every
+player is deleted, and `PlayerEntityBarbarianKnifeDropMixin` keeps it from being dropped (the stack goes back to a
+living holder, `BoundItemRules.keepRefusedDrop`). What stays with the role: the form's grant, the hold in the main
+hand and the take-back of that one blade when the form ends. `BarbarianBerserkGameTest.anyHolderStabsWithTheBlade` has
+a holder of another role stab with it.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive
@@ -8331,15 +8459,23 @@ deliberate and kept:
    write only moves the ready tick later through the owner-syncing `NatsumeComponent.setFangsCooldownReadyTick`; it
    never spends mana. No item, so the admin `clearCooldown` does not reach it.
 38. `sparkdlc:maid_sakuya_time_stop` (`RoleForcedCooldowns#maidSakuyaTimeStop`, 2026-12-08, appended after 夏目安安's
-   Book Fangs, last): the Maid Sakuya's time stop, for the raw role in an ACTIVE round. Remaining time counts to the
+   Book Fangs): the Maid Sakuya's time stop, for the raw role in an ACTIVE round. Remaining time counts to the
    absolute ready tick in `MaidSakuyaComponent`; there is no opening cooldown, and the nominal is
    `MaidSakuyaRules.TIME_STOP_COOLDOWN_TICKS` (4800). Every write only moves the ready tick later through the
    owner-syncing `setTimeStopReadyTick`. No item, so the admin `clearCooldown` does not reach it.
+39. to 43., each appended after the one before and described in its role's entry: the Rival Blades' dodge, heavy
+   strike and 「角争」 (39–41), `sparkdlc:cat_necromancer_revive` (42) and `sparkdlc:remilia_convert` (43).
+44. `sparkdlc:barbarian_smoke_breath` (`RoleForcedCooldowns#barbarianSmokeBreath`, 2026-12-09, appended after
+   Remilia's conversion, last): the Barbarian's Smoke Breath, for the raw role in an ACTIVE round. Remaining time
+   counts to the absolute ready tick in `BarbarianComponent`; there is no opening cooldown, and the nominal is
+   `BarbarianRules.SMOKE_COOLDOWN_TICKS` (1200). Every write only moves the ready tick later through the
+   owner-syncing `setSmokeReadyTick`. No item, so the admin `clearCooldown` does not reach it.
 `RoleItemCooldownNominals` supplies the full post-use cooldown of every SparkWitch item that writes one (Taser,
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s
 written when a hook cycle ends), Feather Blade, Knockout Drug, Ceremonial Sword dash, Fire Poker, Shriek Gun,
-USEC rifle (the 2 s bolt), the 狮身豪 hand gun (5 s after a shot, 1 s after a load, the longer of the two), and the 1 s
+USEC rifle (the 2 s bolt), the 狮身豪 hand gun (5 s after a shot, 1 s after a load, the longer of the two), the
+Barbarian Blade (6 s after a blow), and the 1 s
 anti-repeat writes of the potion launcher and the Rift Gate, which no current
 consumer reaches) and of NoellesRoles items with a public constant (Antidote, Repair Tool, Poison Needle) plus the
 200-tick neutral master key; round-start cooldowns are not nominals, and Wathe items fall through to Wathe's own

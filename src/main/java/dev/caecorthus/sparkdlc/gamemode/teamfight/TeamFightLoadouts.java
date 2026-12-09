@@ -104,15 +104,20 @@ public final class TeamFightLoadouts {
      */
     public static Loadout sanitize(Loadout wish, GunCatalog catalog, List<ArmorSet> armorSets) {
         return new Loadout(
-                wish.primary().flatMap(gun -> sanitize(gun, catalog, false)),
-                wish.secondary().flatMap(gun -> sanitize(gun, catalog, true)),
+                wish.primary().flatMap(gun -> sanitizeGun(gun, catalog, false)),
+                wish.secondary().flatMap(gun -> sanitizeGun(gun, catalog, true)),
                 wish.gear(),
                 wish.staticRopes(),
                 wish.grenades(),
                 find(armorSets, wish.armorSet()) == null ? "" : wish.armorSet());
     }
 
-    private static Optional<GunChoice> sanitize(GunChoice wish, GunCatalog catalog, boolean secondary) {
+    /**
+     * One gun of a loadout as the catalog grants it in the primary or {@code secondary} place: empty when the gun is
+     * not listed or belongs to the other place, otherwise the gun with only the attachments the catalog offers it.
+     * 目录在主武器或副武器（{@code secondary}）位置准许的一把配装枪：枪未列出或属于另一位置时为空，否则为只保留目录所提供配件的这把枪。
+     */
+    public static Optional<GunChoice> sanitizeGun(GunChoice wish, GunCatalog catalog, boolean secondary) {
         GunCatalog.GunEntry gun = catalog.gun(wish.gunId());
         if (gun == null || gun.secondary() != secondary) {
             return Optional.empty();

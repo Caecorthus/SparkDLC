@@ -33,7 +33,8 @@ import net.minecraft.client.network.ClientPlayerEntity;
  * and opens the loadout screen again by itself. The screen is watched by its class name each tick, not through a
  * mixin into its close path: every way out of it is covered alike. What the screen lists for the preview gun is
  * {@link RefitAttachmentList}, read from the catalog of the last loadout screen ({@link #rememberCatalog}).
- * Everything is reset on disconnect. Client thread.</p>
+ * The presets and refit codes at the top centre of the screen are {@link RefitPresetPanel}. Everything is reset on
+ * disconnect. Client thread.</p>
  *
  * 团队战改装的客户端部分（所有者 2026-12-05：配装枪械在 TACZ 自己的改枪界面中改装）。配装界面的改装按钮发送
  * {@link StartRefitC2SPayload}；服务端把一把预览枪（{@link TaczGuns#isRefitPreview}）借到选中的快捷栏位，并以
@@ -48,7 +49,8 @@ import net.minecraft.client.network.ClientPlayerEntity;
  *
  * <p>结束即发送 {@link EndRefitC2SPayload}，每次改装恰好发送一次；随后服务端保存枪上的配件，并自行重新打开配装界面。这里每刻按类名
  * 监视该界面，而不是向它的关闭流程注入 mixin：离开界面的每种方式都同样被覆盖。界面为预览枪列出的内容见
- * {@link RefitAttachmentList}，取自最近一次配装界面的目录（{@link #rememberCatalog}）。断开连接时全部重置。客户端线程。</p>
+ * {@link RefitAttachmentList}，取自最近一次配装界面的目录（{@link #rememberCatalog}）。界面顶部中间的改枪方案与改枪码见
+ * {@link RefitPresetPanel}。断开连接时全部重置。客户端线程。</p>
  */
 public final class TeamFightRefitClient {
     /** How long the preview gun may take to arrive after {@link OpenRefitS2CPayload}. / 预览枪在该负载之后最多可迟到的刻数。 */
@@ -83,6 +85,7 @@ public final class TeamFightRefitClient {
                     gunGoneTicks = 0;
                 }));
         ClientTickEvents.END_CLIENT_TICK.register(TeamFightRefitClient::tick);
+        RefitPresetPanel.register();
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
     }
 
@@ -187,5 +190,6 @@ public final class TeamFightRefitClient {
         gunGoneTicks = 0;
         catalog = GunCatalog.EMPTY;
         RefitAttachmentList.reset();
+        RefitPresetPanel.reset();
     }
 }

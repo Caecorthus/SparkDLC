@@ -3,11 +3,14 @@ package dev.caecorthus.sparkdlc.client.mixin.compat.tacz;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.caecorthus.sparkdlc.client.compat.tacz.TaczSharedKeys;
+import dev.caecorthus.sparkdlc.client.gamemode.teamfight.refit.RefitPresetPanel;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * TACZ Refabricated's press dispatch ({@code GunInputHandler.onPress}) walks its key bindings and runs the action of
@@ -42,5 +45,19 @@ public abstract class TaczGunInputHandlerMixin {
     )
     private static InputUtil.Key sparkdlc$gatePressAction(KeyBinding binding, Operation<InputUtil.Key> original) {
         return TaczSharedKeys.allowsPress(binding) ? original.call(binding) : InputUtil.UNKNOWN_KEY;
+    }
+
+    /**
+     * TACZ closes its refit screen on a press of its refit key (Z), read from the raw key event after the screen has
+     * handled it ({@code closeRefitScreen}). While a text field of the refit preset panel has the keyboard that press
+     * is typing, so the screen stays open (owner 2026-12-09, refit presets).
+     * TACZ 在改枪键（Z）按下时关闭改枪界面，读取的是界面处理之后的原始按键事件（{@code closeRefitScreen}）。改枪方案面板的输入框
+     * 占有键盘时，这次按键是在打字，因此界面保持打开（所有者 2026-12-09，改枪方案）。
+     */
+    @Inject(method = "closeRefitScreen", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
+    private static void sparkdlc$keepRefitScreenWhileTyping(CallbackInfoReturnable<Boolean> cir) {
+        if (RefitPresetPanel.isTyping()) {
+            cir.setReturnValue(false);
+        }
     }
 }

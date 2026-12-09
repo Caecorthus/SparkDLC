@@ -64,6 +64,7 @@ import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionGunnerEntitie
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateEntities;
 import dev.caecorthus.sparkdlc.round.antifastround.AntiFastRoundBootstrap;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetBootstrap;
+import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.round.start.RoundStartHandGuard;
 import dev.caecorthus.sparkdlc.skill.BuiltInWitchSkills;
@@ -220,6 +221,8 @@ public final class SparkDLC implements ModInitializer {
         // Revival offers: expiry, disconnect and round-boundary listeners; the payloads are in the packet hub.
         // 复活邀请：过期、断线与回合边界监听器；数据包在数据包注册中心。
         RevivalOffers.register();
+        // Final deaths: the round and server boundaries that empty the set. / 终局死亡：清空集合的回合与服务器边界。
+        FinalDeaths.register();
         CaecorthusTeamSync.start();
     }
 

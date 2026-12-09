@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -139,6 +140,10 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         RefugeeComponent component = get(world);
         if (component.loneWalkers.contains(victim.getUuid())) {
             component.onLoneWalkerDeath(world);
+            return;
+        }
+        // A final death is no Refugee's return (the trait is not spent on it either). / 终局死亡不会让难民归来（词条也不因此消耗）。
+        if (FinalDeaths.isSealed(victim.getUuid())) {
             return;
         }
         if (!component.spentRefugees.contains(victim.getUuid())

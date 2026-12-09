@@ -14,15 +14,18 @@ made from the five former add-ons SparkFactionAPI, SparkStrength, SparkTraits, S
   `sparkwitch`、`sparkassist`）。SparkDLC 已经包含它们，不能同时安装。服务端和客户端都要装同一个版本。
 - 所有内容都在唯一的命名空间 `sparkdlc` 下（例如 `sparkdlc:m67`、`config/sparkdlc.json`）；命令集中在 `/sparkdlc` 与
   `/wathe` 两个根下（例如 `/sparkdlc forceAbility`、`/wathe gameSettings`）。
-- 旧名字继续用于读取五个旧 mod 或更早 SparkDLC 保存的存档、物品、职业与词条数据、成就统计、按键绑定和设置。
-  命令使用新的空格子命令入口，旧冒号命令已移除。客户端设置集中在 `config/sparkdlc.json`，旧设置在首次启动时并入，原文件保留作备份。
+- 旧名字继续可用：用五个旧 mod 或更早的 SparkDLC 保存的存档、物品、职业与词条数据、成就统计、按键绑定和设置会自动读取。
+  命令的规范写法是空格子命令（`/sparkdlc setMana`、`/wathe start`）；旧写法（`/sparkdlc:setMana`、`/wathe:start`、
+  `/sparkwitch:setMana` 等）在聊天栏、命令方块和数据包函数里仍然执行同一条命令，只是不再出现在 Tab 补全里。
+  客户端设置集中在 `config/sparkdlc.json`，旧设置在首次启动时并入，原文件保留作备份。
 - 针对旧命名空间（`sparkwitch:…`、`sparkstrength:…` 等）制作的资源包和数据包不会被转换，需要改成 `sparkdlc:`。
 
 Put `sparkdlc-<version>.jar` into `mods` on both sides and remove the five legacy jars; SparkDLC contains them and
 cannot be installed next to them. Content uses the single namespace `sparkdlc` (`sparkdlc:m67`,
 `config/sparkdlc.json`), and commands use `/sparkdlc` and `/wathe` subcommands, such as `/sparkdlc forceAbility`.
 Worlds, items, role and trait data, achievement statistics, key bindings and settings saved under earlier names are
-still read. Colon-shaped command roots have been removed. Client settings now live in one file,
+still read. The older command spellings (`/sparkdlc:setMana`, `/wathe:start`, `/sparkwitch:setMana`, ...) still run
+the same commands in chat, command blocks and data-pack functions; they are only hidden from Tab completion. Client settings now live in one file,
 `config/sparkdlc.json`; older settings files are folded into it on first start and kept as backups. Resource packs
 and data packs written for the old namespaces are not translated and have to use `sparkdlc:`.
 
@@ -36,7 +39,7 @@ and data packs written for the old namespaces are not translated and have to use
 - 默认 **V** 完成取点、**Esc** 取消；**Ctrl+S** 保存草稿，**Enter** 应用数值。“回大厅”等待草稿落盘后结束会话并传送，保存失败保留副本供重试。
 - 编辑模式保持门、容器和计划刻正常运行，暂停自然刷怪、随机刻、昼夜天气和生物 AI；“地图 → 高级设置 → 环境运行”临时恢复地图原规则，自然变化计入共享草稿，编辑期规则覆盖不会写入发布模板。最后成员离开后的空闲副本默认保留 30 秒，最多缓存 1 份。
 - 公共准备区在独立大厅入口管理。查看工具和环境运行位于地图菜单；GUI 3 采用与背包指南相同的逆画布缩放，保持 GUI 2 的实际像素密度。
-- 地图投票启停已集成到编辑器的“地图 → 投票地图设置”和地图属性，不再注册独立 `mapControl` 命令。启用前校验已发布模板、游玩区和出生点；待修地图仍可在编辑器补齐配置。
+- 地图投票启停在编辑器的“地图 → 投票地图设置”和地图属性里；控制台、RCON 和命令方块用 `/sparkdlc mapControl [<地图> on|off]`，走同一条服务端路径，被拒绝时逐条给出原因。启用前校验已发布模板、游玩区和出生点；待修地图仍可在编辑器补齐配置。
 - 无配置原版地图放到 `<world>/sparkdlc/map-imports/<namespace>/<map>.importing/`，其中包含 `region/`，可带 `entities/`、`poi/`、`data/` 与同版 `level.dat`。复制全部完成后，在目录同级创建 `<map>.importing.ready`，再从“地图 → 导入与原图文件 → 立即扫描”导入。
 - 导入目录名使用小写字母、数字、下划线、点或短横线；同名地图安全拒绝，失败保留原输入并写同级 `.failed` 原因。没有地图配置或 `level.dat` 的输入仍可进入地图库编辑，默认停用投票；配置、发布并通过开启校验后再参与比赛。
 - 已转换地图按模板 ID 与元数据创建比赛/编辑副本，旧原图维度退出常驻加载；首次 Anvil 导入只在转换期间使用源世界。模板导入直接注册档案，保留独立的按需运行世界与主世界大厅。
@@ -49,7 +52,8 @@ inputs. Configured legacy Anvil maps automatically receive a template on startup
 room spawn points in a stable object-tree / world / property workbench, using floating graphite panels and
 shadow-free numeric fields.
 F7 folds the workbench while point preview remains independent; V finishes a pick, Esc cancels, Ctrl+S saves and
-Enter applies inputs. Map voting switches live in the editor, replacing the standalone mapControl command.
+Enter applies inputs. Map voting switches live in the editor; `/sparkdlc mapControl [<map> on|off]` does the same
+from the console, RCON or a command block, through the same server path, and prints why a map cannot be turned on.
 Drop unconfigured Anvil dimensions into `<world>/sparkdlc/map-imports/<namespace>/<map>.importing/`, create its
 sibling `<map>.importing.ready` after copying, then scan in the editor. Imported maps remain disabled until their
 published configuration passes validation. Lobby return waits for durable draft storage.

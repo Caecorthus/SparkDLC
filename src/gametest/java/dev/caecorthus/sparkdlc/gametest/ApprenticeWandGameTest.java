@@ -465,11 +465,11 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
     // ---- listRoles / 职业列表 ----
 
     /**
-     * {@code /wathe:gameSettings listRoles}: the Magic Apprentice, the Maid Sakuya, the Rival Blades and the Lone Walker
+     * {@code /wathe gameSettings listRoles}: the Magic Apprentice, the Maid Sakuya, the Rival Blades and the Lone Walker
      * (2026-12-08) are the toggleable 【联动-残月】 section, after the faction sections and before the special roles, and in
      * no faction section although they have a base faction (civilian, civilian, neutral, neutral); every other ordinary role is listed once,
      * in the section of its base faction.
-     * {@code /wathe:gameSettings listRoles}：魔法学徒、女仆长咲夜、对立双刃与孤行者（2026-12-08）构成可切换的【联动-残月】分区，
+     * {@code /wathe gameSettings listRoles}：魔法学徒、女仆长咲夜、对立双刃与孤行者（2026-12-08）构成可切换的【联动-残月】分区，
      * 在各阵营分区之后、特殊职业之前；虽然它们各有基础阵营（平民、平民、中立、中立），却不在任何阵营分区中；其他每个普通职业都只列出一次，位于其
      * 基础阵营的分区中。
      */

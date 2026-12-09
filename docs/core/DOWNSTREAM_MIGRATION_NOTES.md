@@ -50,7 +50,7 @@ assignment is unchanged except for the neutral-pool claim below.
   `thirdFactionMinPlayers(MinecraftServer)` / `setThirdFactionMinPlayers(
   MinecraftServer, int)` (default 18, 0 = none, IAE below 0), saved in the new
   scoreboard component `sparkfactionapi:third_faction_draw` (keys `Dividend`,
-  `MinPlayers`). New command `/wathe:gameSettings set roleDividend
+  `MinPlayers`). New command `/wathe gameSettings set roleDividend
   third_faction <dividend>`; the minimum-players command is SparkWitch's
   (`/sparkwitch:thirdFactionMinRequirement`).
 - Behavior change for `dealtInWatheNeutralPool` factions (none after the paired
@@ -75,7 +75,7 @@ assignment is unchanged except for the neutral-pool claim below.
 
 中文摘要：新增第三方阵营契约：`FactionCategory`、`factionCategory(Faction/Role)`、`isThirdFaction`、`thirdFactionIds`、
 `registerThirdFactionLineup` 与 `ThirdFactionLineup`/`ThirdFactionDrawContext`。每局在 Wathe 中立分配之前最多抽出一个第三方
-阵营：人数上限为 `floor(总人数 / 除数)`（默认除数 10，`/wathe:gameSettings set roleDividend third_faction <除数>`），
+阵营：人数上限为 `floor(总人数 / 除数)`（默认除数 10，`/wathe gameSettings set roleDividend third_faction <除数>`），
 低于最低人数（默认 18，由 SparkWitch 的 `/sparkwitch:thirdFactionMinRequirement` 通过 `setThirdFactionMinPlayers` 设置）
 不抽；强制角色保留并计入上限，两个强制第三方阵营时不再发放，否则在可抽取的阵容中均匀随机。设置保存在计分板组件
 `sparkfactionapi:third_faction_draw`（`Dividend`、`MinPlayers`）。行为变化：`dealtInWatheNeutralPool` 阵营（配套的 SparkWitch 改动把嘉豪迁入阵容后已无此类阵营）
@@ -208,14 +208,14 @@ No API signatures change. No migration is required unless a mod relied on
 Wathe's start-of-round train copy overwriting the play area.
 
 - When a game start that Wathe would accept (the auto-start countdown reaching
-  zero, `/wathe:start` or the horn) finds the map not yet reset,
+  zero, `/wathe start` or the horn) finds the map not yet reset,
   SparkFactionAPI defers it at `GameFunctions.startGame` HEAD and first copies
   that world's reset template onto the play area gradually while players wait
   in the lobby; clients show the progress at the top of the lobby HUD. When the
   copy ends, the same start (mode, effect, time) is replayed through Wathe's
   `startGame`, which counts the ready area at that moment, so players can
-  still board during the copy. Until then, other starts, `/wathe:mapvote` and
-  `/wathe:mapVariables set ...` are refused, and the auto-start countdown waits
+  still board during the copy. Until then, other starts, `/wathe mapvote` and
+  `/wathe mapVariables set ...` are refused, and the auto-start countdown waits
   at zero. Starts Wathe would refuse itself (a vote, too few ready players)
   are left to Wathe. Other mixins at `startGame` HEAD may see both the
   deferred call and the replay; the rest of `startGame` runs once.
@@ -231,7 +231,7 @@ Wathe's start-of-round train copy overwriting the play area.
   scans the play area as before. Only `getResetTemplateArea()` reads inside
   `tryResetTrain` see the narrowed box; reads anywhere else are unaffected.
 - Without a finished lobby reset (a failed or aborted reset,
-  `/wathe:mapVariables set ...` since the reset, a changed template area or
+  `/wathe mapVariables set ...` since the reset, a changed template area or
   paste offset, or a narrowed copy that asked for a retry), Wathe's full copy
   runs at round start as before.
 - A finished lobby reset also discards bodies, dropped items, firecrackers and

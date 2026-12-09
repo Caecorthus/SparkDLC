@@ -131,9 +131,12 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   A play area that already equals the template is a successful reset; only a
   template of nothing but barriers fails, as in Wathe. One reset runs at a
   time; other starts are refused while it runs.
-- **Closed map**: a map of Wathe's registry disabled in the editor's map-voting settings
-  (node `sparkdlc.command.admin`, op level 2 by default). The editor replaces the removed
-  standalone `mapControl` command and shows each map's authoritative enabled/disabled state.
+- **Closed map**: a map of Wathe's registry disabled in the editor's map-voting settings or with
+  `/sparkdlc mapControl <map> off` (node `sparkdlc.command.admin`, op level 2 by default). The command is the
+  entry for the console, RCON and command blocks: `/sparkdlc mapControl` alone lists every map with its state,
+  `on` / `off` go through the same server call as the editor's packet
+  (`MapMaintenanceService.updateVoteAvailability`, then the editor map list is re-broadcast), and a refused `on`
+  prints one line per validation reason. `/sparkdlc:mapControl` is its old spelling (a legacy alias).
   Disabled maps never enter a vote or roulette. Logical registration IDs and dimension IDs resolve to
   one closed state stored under the dimension; earlier logical-ID entries are still recognized and cleared on open.
   Opening validates the published template through `SlimeMapImports.validateOpen`; incomplete maps stay registered
@@ -281,7 +284,7 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   (`IntegerArgumentType.integer(3)`, like Wathe's vigilante/neutral options),
   which a `@Inject` at TAIL of Wathe's `GameSettingsCommand.register` grafts onto
   Wathe's registration-time `wathe:gameSettings` → `set` → `roleDividend` node
-  (subsequently exposed as `/wathe gameSettings set roleDividend`), so Wathe's
+  (the same node object is then also reached as `/wathe gameSettings set roleDividend`), so Wathe's
   permission requirement on the root still applies; a missing node logs one WARN
   and adds nothing. Its feedback key is
   `commands.sparkdlc.thirdfaction.dividend.set` (with an English
@@ -527,7 +530,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   still restarts when the ready area drops below the minimum; commands executed
   through `CommandManager.execute` (players, console, command blocks) whose
   literal chain contains `wathe` followed by `mapvote`, or `wathe mapVariables`
-  directly followed by `set`, are refused, also behind `execute ... run`. Matching is
+  directly followed by `set`, are refused, also behind `execute ... run`; the old
+  spellings `wathe:mapvote` and `wathe:mapVariables set` are the same commands and
+  are read as the same chain (`LobbyMapResetRules.canonicalWatheRoots`). Matching is
   exact and case-sensitive; `/wathe mapVariables help` stays available.
   Datapack functions skip `CommandManager.execute`, so
   `MapVotingComponent.startVoting` is also refused at HEAD (logged); a

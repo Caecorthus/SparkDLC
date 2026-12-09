@@ -22,14 +22,14 @@ import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
  * first sync. A save below {@code Version} 2 (none, or the 1 written while the default was on) loads as off whatever
  * it held: the owner chose to turn the system off in every existing world once, as it had been turned on once on
  * 2026-12-05; from a Version 2 save on the value is kept, so a later {@code on} survives a restart. Changed by
- * {@code /sparkdlc:healthMode on|off}. The switch only says whether the system is shown and, later, applied; it never
+ * {@code /sparkdlc healthMode on|off}. The switch only says whether the system is shown and, later, applied; it never
  * clears {@link BodyHealthComponent} values.
  * 稳定 CCA 契约 {@code sparkdlc:health_mode}：部位血量系统的全服开关，默认关闭（自 2026-12-07 起；2026-12-05 至
  * 2026-12-07 默认开启，此前默认关闭）。随计分板保存（键 {@code Enabled}，旁边带 {@code Version} 2；缺失的键按关闭读取）
  * 并同步给所有客户端，因此两端对 {@link #isEnabled(World)} 的回答一致。客户端副本初始为关闭，自首次同步起跟随服务端。
  * {@code Version} 低于 2 的存档（没有该键，或默认开启期间写下的 1）无论保存了什么都按关闭读取：所有者选择在每个现有世界中
  * 统一关闭一次该系统，正如 2026-12-05 曾统一开启一次；自 {@code Version} 2 的存档起保留其值，因此之后的 {@code on}
- * 在重启后依然有效。由 {@code /sparkdlc:healthMode on|off} 修改。开关只决定该系统是否显示以及日后是否生效；它从不清除
+ * 在重启后依然有效。由 {@code /sparkdlc healthMode on|off} 修改。开关只决定该系统是否显示以及日后是否生效；它从不清除
  * {@link BodyHealthComponent} 的数值。
  */
 public final class HealthModeComponent implements AutoSyncedComponent {

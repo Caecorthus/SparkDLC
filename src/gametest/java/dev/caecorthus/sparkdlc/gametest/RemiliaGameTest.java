@@ -541,8 +541,13 @@ public final class RemiliaGameTest implements FabricGameTest {
             ServerPlayerEntity back = stage.join("rf_back", WatheRoles.CIVILIAN, 1.0, 4.0, null);
             GameFunctions.killPlayer(back, true, null, GameConstants.DeathReasons.GUN);
             stage.alive(back);
-            check(!answered(back, true) && stage.game.getRole(back) == WatheRoles.CIVILIAN
-                    && stage.bodiesOf(back).size() == 1, "a player who is alive again is not turned");
+            // This check has failed about once in ten runs and passed on the rerun; the parts are reported apart so
+            // the next failure says which one it was.
+            // 这条断言大约十次里失败一次，重跑即通过；各部分分开报告，下次失败时就能知道是哪一项。
+            boolean turned = answered(back, true);
+            check(!turned && stage.game.getRole(back) == WatheRoles.CIVILIAN && stage.bodiesOf(back).size() == 1,
+                    "a player who is alive again is not turned: answered " + turned + ", role "
+                            + stage.game.getRole(back).identifier() + ", corpses " + stage.bodiesOf(back).size());
         } finally {
             stage.restore();
         }

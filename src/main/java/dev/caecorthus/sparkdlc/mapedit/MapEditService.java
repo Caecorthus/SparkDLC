@@ -8,7 +8,9 @@ import dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditStateS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.config.datapack.MapRegistry;
 import dev.doctor4t.wathe.config.datapack.MapRegistryEntry;
@@ -21,6 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -28,6 +31,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Box;
+import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -76,12 +80,25 @@ public final class MapEditService {
     private static final Map<UUID, PendingSwitch> PENDING_SWITCH = new LinkedHashMap<>();
     private static final class PendingSwitch {
         final EditorState previous;
-        final Identifier target;
+        /** The map the switch lands on; a later request while it is pending replaces it. / 切换落到的地图；待切换期间的后续请求会替换它。 */
+        Identifier target;
         boolean durable;
         PendingSwitch(EditorState previous, Identifier target) { this.previous = previous; this.target = target; }
     }
 
     public static boolean isSwitching(ServerPlayerEntity player) { return PENDING_SWITCH.containsKey(player.getUuid()); }
+
+    /**
+     * Where an editor stood when this service moved them into an editing copy: the place the exit gives back.
+     * Recorded only at that move, so a player the service never moved has no origin and is never teleported.
+     * 本服务把编辑者送进编辑副本时他们所站的位置：退出时归还的地方。只在那次传送时记录，因此本服务从未移动过的玩家没有
+     * 来处，也绝不会被传送。
+     */
+    private record Origin(RegistryKey<World> world, double x, double y, double z, float yaw, float pitch) { }
+
+    private static final Map<UUID, Origin> ORIGINS = new LinkedHashMap<>();
+    /** How often the editors' permission is re-read between packets. / 两个数据包之间重读编辑者权限的间隔。 */
+    private static final int PERMISSION_SWEEP_TICKS = 20;
     /** Editors verified to stand inside their copy at least once; only those can become stale. / 至少一次确认站在副本内的编辑者；只有他们才可能残留。 */
     private static final java.util.Set<UUID> ENTERED = new java.util.HashSet<>();
 
@@ -96,6 +113,7 @@ public final class MapEditService {
         PENDING_CLOSE.clear();
         PENDING_SWITCH.clear();
         ENTERED.clear();
+        ORIGINS.clear();
         MapEditChangeLedger.clear();
     }
 
@@ -114,8 +132,15 @@ public final class MapEditService {
      * 同一 tick 清扫残留成员：曾确认身处副本、现在却站在别处的编辑者——外部传送、管理命令——被移出会话并
      * 收到指名其地图的终态关闭包，客户端据此清理会话而不再等待。从未到达的编辑者（异步入场仍在进行）豁免：
      * 站在副本外正是他们的预期状态。清扫绝不改动玩家当前所在位置。
+     *
+     * <p>Once a second the tick also re-reads every editor's permission: packets re-check it, but an editor who
+     * lost the administrator node and sends nothing would otherwise stay in creative inside the shared copy,
+     * their block changes still going into the shared draft ({@link #endRevokedSessions}).
+     * 每秒一次，tick 还重读每名编辑者的权限：数据包会重新校验，但失去管理员节点又不发任何包的编辑者否则会留在共享副本里
+     * 保持创造模式，其方块改动仍进入共享草稿（{@link #endRevokedSessions}）。
      */
     public static void tick(MinecraftServer server) {
+        if (server.getTicks() % PERMISSION_SWEEP_TICKS == 0) endRevokedSessions(server);
         driveSwitches(server);
         for (Map.Entry<UUID, Identifier> entry : new ArrayList<>(PENDING_FIRST_STATE.entrySet())) {
             ServerPlayerEntity player = server.getPlayerManager().getPlayer(entry.getKey());
@@ -152,6 +177,8 @@ public final class MapEditService {
             if (player.getServerWorld() == session.world()) continue;
             ENTERED.remove(playerId);
             PENDING_FIRST_STATE.remove(playerId);
+            // They left on their own: there is nowhere to take them back to. / 他们自行离开：没有需要送回的地方。
+            ORIGINS.remove(playerId);
             // Remove only when the mirrored state still belongs to this very session — a player who
             // already moved on to another map keeps their new state untouched.
             // 仅当镜像状态仍属于这个会话时才移除——已经转去另一张图的玩家保留其新状态。
@@ -169,6 +196,37 @@ public final class MapEditService {
         }
     }
 
+    /**
+     * Ends the session of every editor who no longer passes {@link #mayEdit}: the membership is dropped at once
+     * (the storage layer folds and persists the copy when the last member leaves, so nothing they did is lost
+     * and nothing is saved as the shared draft on their behalf), their game mode is restored, they are taken out
+     * of the copy, and the client hears the terminal closed packet.
+     * 结束每名不再通过 {@link #mayEdit} 的编辑者的会话：成员资格立即撤销（最后一名成员离开时存储层会折叠并持久化副本，
+     * 因此他们做过的事不会丢，也不会替他们存成共享草稿），恢复游戏模式，把人带出副本，客户端收到终态关闭包。
+     */
+    private static void endRevokedSessions(MinecraftServer server) {
+        for (Map.Entry<UUID, EditorState> entry : new ArrayList<>(EDITORS.entrySet())) {
+            ServerPlayerEntity player = server.getPlayerManager().getPlayer(entry.getKey());
+            if (player == null || mayEdit(player)) continue;
+            EditorState state = entry.getValue();
+            UUID playerId = entry.getKey();
+            PENDING_SWITCH.remove(playerId);
+            PENDING_FIRST_STATE.remove(playerId);
+            PENDING_CLOSE.remove(playerId);
+            ENTERED.remove(playerId);
+            EDITORS.remove(playerId);
+            SlimeMapEdits.close(player);
+            returnToEntry(player, server, state);
+            player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "permission_lost",
+                    "Editing session of %s ended: you no longer have permission to edit maps",
+                    state.mapId().toString()).formatted(Formatting.RED));
+            ServerPlayNetworking.send(player, new dev.caecorthus.sparkdlc.mapedit.net.MapEditClosedS2CPacket(
+                    state.mapId(), true, null));
+            broadcastMapList(server);
+            broadcastState(server, state.mapId());
+        }
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Permission and entry / 权限与入口
     // ---------------------------------------------------------------------------------------------
@@ -176,6 +234,19 @@ public final class MapEditService {
     /** The one permission check of the editor: the admin node, then its legacy names, then op level 2. / 编辑器唯一的权限检查：管理员节点，其次是旧名字，回落到 2 级 OP。 */
     public static boolean mayEdit(ServerPlayerEntity player) {
         return SparkDlcPermissions.admin().test(player.getCommandSource());
+    }
+
+    /**
+     * Whether the player is a living participant of a round: the game of the world they stand in is not inactive,
+     * they hold a role and are not dead. Such a player may not open a session — it would move them out of the
+     * round world into creative while Wathe still counts them alive. Spectators, the dead and lobby players pass.
+     * 玩家是否是一局对局中存活的参与者：所在世界的对局不处于未开始状态、持有职业且未死亡。这样的玩家不得打开会话——那会把
+     * 他们移出对局世界并切到创造模式，而 Wathe 仍把他们算作存活。旁观者、死者与大厅玩家可以打开。
+     */
+    public static boolean isLivingRoundParticipant(ServerPlayerEntity player) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
+        return game.getGameStatus() != GameWorldComponent.GameStatus.INACTIVE
+                && game.hasAnyRole(player.getUuid()) && !game.isPlayerDead(player.getUuid());
     }
 
     /**
@@ -254,8 +325,26 @@ public final class MapEditService {
                     "Unknown map: %s", mapId.toString()).formatted(Formatting.RED));
             return;
         }
-        if (PENDING_SWITCH.containsKey(player.getUuid())) return;
+        PendingSwitch switching = PENDING_SWITCH.get(player.getUuid());
+        if (switching != null) {
+            // The switch answers when it lands, and it lands on the map asked for last: the next copy is not
+            // loading yet (that waits for the old one to be released), so a newer request simply replaces the
+            // target. Dropping it instead left the client waiting for a state that never came, and the state of
+            // the older target, which the client no longer expects, was ignored on arrival.
+            // 切换落地时作答，并落在最后请求的那张图上：下一个副本尚未开始加载（要等旧副本释放），因此更新的请求直接替换目标。
+            // 若把它丢弃，客户端会一直等一个永远不来的状态，而较早目标的状态到达时客户端已不再期待、会被忽略。
+            switching.target = mapId;
+            return;
+        }
         EditorState existing = EDITORS.get(player.getUuid());
+        if (existing == null && isLivingRoundParticipant(player)) {
+            ServerPlayNetworking.send(player, MapEditStateS2CPacket.failed(mapId,
+                    "You are alive in a running round; the map editor opens once you are out of the round."));
+            player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "open_in_round",
+                    "You are alive in a running round; the map editor opens once you are out of the round")
+                    .formatted(Formatting.RED));
+            return;
+        }
         if (existing != null && existing.mapId().equals(mapId)) {
             // Reopening the same map unambiguously stays: a close-save started earlier this
             // session must not remove the member from under the fresh edit.
@@ -278,7 +367,6 @@ public final class MapEditService {
         try {
             SlimeMapEdits.open(server, mapId, player);
         } catch (IOException | RuntimeException error) {
-            if (existing != null) returnToEntry(player, server, existing);
             String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
             ServerPlayNetworking.send(player, MapEditStateS2CPacket.failed(mapId, message));
             player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "open_failed",
@@ -308,13 +396,15 @@ public final class MapEditService {
             if (PENDING_SWITCH.get(player.getUuid()) != pending || !server.isRunning()) return;
             if (error != null || !Boolean.TRUE.equals(saved)) {
                 PENDING_SWITCH.remove(player.getUuid());
-                ServerPlayNetworking.send(player, MapEditStateS2CPacket.failed(target,
+                ServerPlayNetworking.send(player, MapEditStateS2CPacket.failed(pending.target,
                         "Could not preserve the previous map; its editing session is kept. Retry after saving."));
                 sendState(player, previous);
                 return;
             }
-            // A brief lobby transfer lets vanilla drop the old player's tickets before recycling.
-            // The pending-switch marker continues to exclude this editor from votes throughout.
+            // A brief transfer out of the copy (back to where the editor came from) lets vanilla drop the old
+            // player's tickets before recycling. The pending-switch marker continues to exclude this editor
+            // from votes throughout.
+            // 短暂移出副本（回到编辑者的来处）让原版在回收前释放旧玩家的票据。待切换标记在此期间继续把这名编辑者排除在投票之外。
             returnToEntry(player, server, previous);
             pending.durable = true;
         }));
@@ -325,7 +415,19 @@ public final class MapEditService {
             PendingSwitch pending = entry.getValue();
             ServerPlayerEntity player = server.getPlayerManager().getPlayer(entry.getKey());
             if (player == null) { PENDING_SWITCH.remove(entry.getKey()); continue; }
-            if (!pending.durable || !SlimeMapEdits.releaseUnused(pending.previous.mapId())) continue;
+            if (!pending.durable) continue;
+            // The old copy is released only once nobody stands in it. Whoever is still there without a
+            // membership is not editing and would hold this switch up for as long as they stay, so they are
+            // moved to the lobby; an editor whose own exit is about to take them back is left to it.
+            // 旧副本只有在无人站在其中时才会释放。仍在那里却没有成员资格的人并不在编辑，他们待多久这次切换就卡多久，
+            // 因此把他们移到大厅；自己的退出流程即将把其送回的编辑者则交给那个流程。
+            for (ServerPlayerEntity stray : SlimeMapEdits.strandedIn(pending.previous.mapId())) {
+                if (ORIGINS.containsKey(stray.getUuid())) continue;
+                ServerWorld lobby = server.getOverworld();
+                var spawn = SlimeMaps.lobbySpawn(lobby);
+                stray.teleport(lobby, spawn.pos.x, spawn.pos.y, spawn.pos.z, spawn.yaw, spawn.pitch);
+            }
+            if (!SlimeMapEdits.releaseUnused(pending.previous.mapId())) continue;
             PENDING_SWITCH.remove(entry.getKey());
             EDITORS.remove(entry.getKey());
             handleOpen(player, pending.target);
@@ -532,7 +634,13 @@ public final class MapEditService {
         }
     }
 
-    /** Discards this editor's recorded configuration and world saves, preserving later changes. */
+    /**
+     * Discards this editor's recorded configuration and world changes, preserving later changes. The personal
+     * undo list is consumed only after the reverted configuration was written: a refusal (a save, publication or
+     * reset in flight, a lost CAS) leaves both the draft and the list as they were.
+     * 丢弃该编辑者记录在案的配置与世界改动，保留之后的改动。个人撤销列表只在回退后的配置写入成功后才被消耗：被拒绝时
+     * （保存、发布或重置在途，或 CAS 失败）草稿与列表都保持原样。
+     */
     public static void handleDiscardMine(ServerPlayerEntity player, Identifier mapId) {
         if (!mayEdit(player) || isSwitching(player)) return;
         MinecraftServer server = player.getServer();
@@ -540,23 +648,29 @@ public final class MapEditService {
         if (server == null || state == null || !state.mapId().equals(mapId)) return;
         var session = SlimeMapEdits.current(player);
         if (session == null || !session.ready() || session.world() != player.getServerWorld()) return;
-        if (SlimeMapEdits.workspace(mapId, player.getUuid()).getBoolean("saving") || SlimeMapEdits.publishInFlight(mapId)) return;
+        if (SlimeMapEdits.workspace(mapId, player.getUuid()).getBoolean("saving") || SlimeMapEdits.publishInFlight(mapId)
+                || SlimeMapEdits.resetInFlight(mapId)) return;
         NbtCompound current;
         try {
             current = SlimeMapEdits.draftConfig(mapId);
         } catch (IllegalStateException error) {
             return;
         }
-        MapEditChangeLedger.DiscardResult result = MapEditChangeLedger.discardMine(
-                mapId, player.getUuid(), current);
+        MapEditChangeLedger.ConfigDiscard plan = MapEditChangeLedger.planDiscardMine(mapId, player.getUuid(), current);
+        MapEditChangeLedger.DiscardResult result = plan.result();
         if (result.reverted() > 0) {
             boolean written = false;
-            for (int attempt = 0; attempt < MAX_CAS_RETRIES && !written; attempt++) {
-                long revision = SlimeMapEdits.configRevision(mapId);
-                written = SlimeMapEdits.writeConfig(mapId, result.restored(), revision);
+            try {
+                for (int attempt = 0; attempt < MAX_CAS_RETRIES && !written; attempt++) {
+                    long revision = SlimeMapEdits.configRevision(mapId);
+                    written = SlimeMapEdits.writeConfig(mapId, result.restored(), revision);
+                }
+            } catch (IllegalStateException error) {
+                return; // frozen draft: nothing was reverted, the undo list is intact / 草稿冻结：什么都没回退，撤销列表完好
             }
             if (!written) return;
         }
+        MapEditChangeLedger.commitDiscardMine(mapId, plan);
         var blockResult = MapEditChangeLedger.discardBlocks(mapId, player.getUuid(), player.getServerWorld());
         int reverted = result.reverted() + blockResult.reverted();
         int skipped = result.skipped() + blockResult.skipped();
@@ -620,8 +734,15 @@ public final class MapEditService {
             return;
         }
         if (SlimeMapEdits.hasUnsavedChanges(mapId)) {
-            player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "publish_requires_save",
-                    "Save the shared draft before publishing it").formatted(Formatting.RED));
+            // Under world ticking every natural block change is a new unsaved edit, so "save first" can never be
+            // satisfied for long; say what actually stands in the way.
+            // 开启世界运行时，每次自然的方块变化都是新的未保存改动，“先保存”永远无法长久满足；直接说明真正的阻碍。
+            player.sendMessage(SlimeMapEdits.simulating(mapId)
+                    ? Text.translatableWithFallback(KEY_PREFIX + "publish_simulating",
+                            "World ticking keeps changing the copy of %s, so its saved draft is never current. Switch world ticking off, save, then publish",
+                            displayName(mapId)).formatted(Formatting.RED)
+                    : Text.translatableWithFallback(KEY_PREFIX + "publish_requires_save",
+                            "Save the shared draft before publishing it").formatted(Formatting.RED));
             return;
         }
         NbtCompound draft;
@@ -670,7 +791,7 @@ public final class MapEditService {
 
     /**
      * Explicit exit: leave the session once the draft is durable. The editor stays in the copy
-     * while the save runs — the return to the lobby, the game-mode restore and the terminal
+     * while the save runs — the return to where they came from, the game-mode restore and the terminal
      * closed packet all happen after the write lands, in exactly that order. A failing save
      * answers with {@code success=false} and keeps both the membership and the copy: the client
      * leaves its wait and the editor can retry. A player whose session already ended (or never
@@ -791,6 +912,7 @@ public final class MapEditService {
     public static void handleDisconnect(ServerPlayerEntity player) {
         PENDING_SWITCH.remove(player.getUuid());
         CAMERAS.remove(player.getUuid());
+        ORIGINS.remove(player.getUuid());
         PENDING_FIRST_STATE.remove(player.getUuid());
         ENTERED.remove(player.getUuid());
         PENDING_CLOSE.remove(player.getUuid());
@@ -844,12 +966,36 @@ public final class MapEditService {
             PENDING_FIRST_STATE.put(player.getUuid(), mapId);
             return;
         }
+        if (player.getServerWorld() != workWorld && !SlimeMapEdits.isEditingCopy(player.getServerWorld())
+                && isLivingRoundParticipant(player)) {
+            // The copy loads over several ticks; a round that took this player in meanwhile keeps them.
+            // 副本要加载若干 tick；期间把这名玩家收进去的对局留住他们。
+            PENDING_FIRST_STATE.remove(player.getUuid());
+            EDITORS.remove(player.getUuid());
+            SlimeMapEdits.close(player);
+            returnToEntry(player, server, state);
+            ServerPlayNetworking.send(player, MapEditStateS2CPacket.failed(mapId,
+                    "You are alive in a running round; the map editor opens once you are out of the round."));
+            player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "open_in_round",
+                    "You are alive in a running round; the map editor opens once you are out of the round")
+                    .formatted(Formatting.RED));
+            broadcastMapList(server);
+            return;
+        }
         if (player.getServerWorld() != workWorld) {
             var fallback = workWorld.getSpawnPos();
             var remembered = CAMERAS.getOrDefault(player.getUuid(), Map.of()).get(mapId);
             var entry = MapEditEntryPoint.select(draft, remembered, new MapEditConfig.OrientedPos(
                     fallback.getX() + 0.5, fallback.getY() + 1, fallback.getZ() + 0.5,
                     workWorld.getSpawnAngle(), 0), workWorld.getBottomY(), workWorld.getTopY());
+            // The first move of a session decides the origin: being put back into a rebuilt copy (a reset, a
+            // recovery) arrives from wherever the old copy's disposal left the editor, which is not a place
+            // they chose. / 一次会话的首次移动决定来处：被送回重建后的副本（重置、恢复）时，出发点是旧副本释放时
+            // 把编辑者留在的地方，并非他们自己选的位置。
+            if (!SlimeMapEdits.isEditingCopy(player.getServerWorld())) {
+                ORIGINS.putIfAbsent(player.getUuid(), new Origin(player.getServerWorld().getRegistryKey(),
+                        player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch()));
+            }
             player.changeGameMode(net.minecraft.world.GameMode.CREATIVE);
             player.getAbilities().flying = true;
             player.sendAbilitiesUpdate();
@@ -927,6 +1073,10 @@ public final class MapEditService {
             }
             maps.add(new MapEditMapListS2CPacket.Entry(entry.getKey(), entry.getValue(), editorNames(server, entry.getKey()), info));
         }
+        // The packet carries a bounded number of maps and says how many it left out; the maps somebody is
+        // editing go first, so the ones a collaborator needs are never the ones left out.
+        // 数据包携带的地图数量有上限，并说明省略了多少；有人正在编辑的地图排在最前，协作者需要的地图绝不会是被省略的那些。
+        maps.sort(java.util.Comparator.comparing(entry -> entry.editors().isEmpty()));
         return maps;
     }
 
@@ -994,20 +1144,55 @@ public final class MapEditService {
         }
 
     /**
-     * Leaving the session means the public lobby: the editor lands on the shared overworld's lobby spawn (the same
-     * {@code spawnPos} a finished round returns to) and their game mode is restored to what they entered with —
-     * editing may run creative while the lobby presence was survival. When the player never left the world they
-     * opened the session from, no teleport happens at all.
-     * 离开会话意味着回到公共大厅：编辑者落在共享主世界的大厅落点（与对局结束返回的同一个 {@code spawnPos}），游戏模式恢复为
-     * 进入时的模式——编辑可以是创造，而大厅里的状态可能是生存。玩家从未离开打开会话时所在的世界时，完全不发生传送。
+     * Undoes what entering a session did to the player, and nothing else. A player this service never moved (the
+     * copy failed to load, the session ended before the first state) keeps their position and game mode. A player
+     * it did move gets the game mode they opened with; when they still stand in an editing copy they are taken
+     * back to where they came from, or to the shared lobby spawn when that place is gone (its world was closed, it
+     * was a round copy whose round is over, or the position no longer fits the world). Their spawn point is never
+     * touched.
+     * 只撤销进入会话对玩家做过的事。本服务从未移动过的玩家（副本加载失败、会话在首次状态之前结束）保持原位置与游戏模式。
+     * 被移动过的玩家恢复打开时的游戏模式；若仍站在编辑副本内，则送回来处，来处已不存在时（所在世界已关闭、是对局已结束的
+     * 对局副本、或位置不再适合该世界）送到共享大厅落点。玩家的重生点从不改动。
      */
     private static void returnToEntry(ServerPlayerEntity player, MinecraftServer server, EditorState state) {
-        ServerWorld lobby = server.getOverworld();
+        Origin origin = ORIGINS.remove(player.getUuid());
+        boolean insideCopy = SlimeMapEdits.isEditingCopy(player.getServerWorld());
+        if (origin == null && !insideCopy) {
+            return;
+        }
         if (player.interactionManager.getGameMode() != state.returnGameMode()) {
             player.changeGameMode(state.returnGameMode());
         }
+        if (!insideCopy) {
+            return; // already somewhere else: that place is theirs / 已在别处：那是他们自己的位置
+        }
+        ServerWorld back = origin == null ? null : originWorld(server, origin);
+        if (back != null) {
+            player.teleport(back, origin.x(), origin.y(), origin.z(), origin.yaw(), origin.pitch());
+            return;
+        }
+        ServerWorld lobby = server.getOverworld();
         var spawn = SlimeMaps.lobbySpawn(lobby);
         player.teleport(lobby, spawn.pos.x, spawn.pos.y, spawn.pos.z, spawn.yaw, spawn.pitch);
-        player.setSpawnPoint(lobby.getRegistryKey(), net.minecraft.util.math.BlockPos.ofFloored(spawn.pos), spawn.yaw, true, false);
+    }
+
+    /** The world of an origin when the place is still good to return to, else null. / 来处仍可返回时给出其世界，否则为 null。 */
+    private static @Nullable ServerWorld originWorld(MinecraftServer server, Origin origin) {
+        ServerWorld world = server.getWorld(origin.world());
+        if (world == null || SlimeMapEdits.isEditingCopy(world)) {
+            return null;
+        }
+        // A round copy is worth returning to only while its round runs: afterwards it is about to be recycled.
+        // 对局副本只有在对局进行时才值得返回：之后它即将被回收。
+        if (NativeSlimeWorld.isRuntime(world)
+                && GameWorldComponent.KEY.get(world).getGameStatus() == GameWorldComponent.GameStatus.INACTIVE) {
+            return null;
+        }
+        if (!Double.isFinite(origin.x()) || !Double.isFinite(origin.y()) || !Double.isFinite(origin.z())
+                || origin.y() < world.getBottomY() || origin.y() >= world.getTopY() + 64
+                || !world.getWorldBorder().contains(net.minecraft.util.math.BlockPos.ofFloored(origin.x(), origin.y(), origin.z()))) {
+            return null;
+        }
+        return world;
     }
 }

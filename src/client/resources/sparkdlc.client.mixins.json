@@ -524,7 +524,14 @@
     "role.killer.sackghost.SackGhostRealmHudEdgeMixin",
     "role.killer.sackghost.WatheClientSackGhostRealmOutlineMixin",
     "role.killer.sackghost.SackGhostRealmFogMixin",
-    "role.killer.sackghost.SackGhostBlockUpdateMixin"
+    "role.killer.sackghost.SackGhostBlockUpdateMixin",
+    "role.killer.sackghost.SackGhostPlayerRendererMixin",
+    "role.killer.sackghost.SackGhostGameRendererMixin",
+    "role.killer.sackghost.SackGhostEdgeMistHudMixin",
+    "role.killer.sackghost.GhostArtFirstPersonMixin",
+    "role.killer.sackghost.GhostArtThirdPersonMixin",
+    "role.killer.sackghost.GhostArtArmPoseMixin",
+    "role.killer.sackghost.SackGhostRealmInstinctMixin"
   ],
   "injectors": {
     "defaultRequire": 1

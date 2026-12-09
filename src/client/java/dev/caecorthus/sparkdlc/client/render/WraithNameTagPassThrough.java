@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.render;
 
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.crow.BlackRavenCrowBodyVisibility;
+import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostFormRenderer;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 
@@ -40,8 +41,11 @@ public final class WraithNameTagPassThrough {
     static boolean passesThrough(PlayerEntity viewer, Entity candidate) {
         // Also the Black Raven's hidden Raven Form body, and everything for a viewer flying the crow (labels would be
         // cast from its frozen body). / 另含黑羽鸦化鸦时被隐藏的本体；操控乌鸦的观察者穿过一切（名牌射线从其冻结的本体发出）。
+        // And a player in a Sack Ghost form (Shroud, realm ghost, shade), which is drawn as nothing or as mist and has
+        // no name for any viewer. / 以及处于布袋鬼形态（隐身、里世界鬼形态、鬼影）的玩家：不绘制或绘制为黑雾，对任何观察者都没有名字。
         return candidate instanceof PlayerEntity target
                 && WraithViewerRules.shouldHideFromOrdinaryViewer(viewer, target)
-                || BlackRavenCrowBodyVisibility.nameTagPassesThrough(viewer, candidate);
+                || BlackRavenCrowBodyVisibility.nameTagPassesThrough(viewer, candidate)
+                || SackGhostFormRenderer.nameTagPassesThrough(candidate);
     }
 }

@@ -92,6 +92,15 @@ public final class GhostArtEffigy {
         discardOwnedBy(holder);
         SackGhostEffigyEntity effigy = new SackGhostEffigyEntity(SparkDlcEntities.sackGhostEffigy(), world);
         effigy.refreshPositionAndAngles(feet.x, feet.y, feet.z, holder.getYaw(), 0.0F);
+        // It has no gravity: set it down on what is under the point the art picked (at most 1.5 blocks lower).
+        // 它没有重力：把它放到诡物所选位置下方的地面上（最多低 1.5 格）。
+        for (int step = 1; step <= 30; step++) {
+            Vec3d lower = feet.add(0.0D, -0.05D * step, 0.0D);
+            if (!GhostArtGeometry.collisionFree(world, effigy, lower)) {
+                break;
+            }
+            effigy.refreshPositionAndAngles(lower.x, lower.y, lower.z, holder.getYaw(), 0.0F);
+        }
         effigy.setHeadYaw(holder.getYaw());
         effigy.setBodyYaw(holder.getYaw());
         effigy.setOwner(holder.getUuid(), holder.getGameProfile().getName());

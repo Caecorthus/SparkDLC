@@ -326,10 +326,12 @@ public final class GhostArtCasting {
         if (target == null || GhostArtUpkeep.isParasitized(target)) {
             return fail(holder, NO_TARGET_KEY);
         }
-        GhostArtUpkeep.startParasite(holder, target);
         target.sendMessage(Text.translatable(PARASITE_KEY), false);
         SackGhostEffects.send(world, SackGhostEffect.PARASITE, target.getPos(), SackGhostRules.PARASITE_DURATION_TICKS,
                 target.getId(), holder.getId());
+        // Last: a target whose mood is already empty is executed at once, which ends the effect just sent.
+        // 放在最后：心情值已空的目标会被立即处决，并结束刚发出的特效。
+        GhostArtUpkeep.startParasite(holder, target);
         return new Cast(target);
     }
 

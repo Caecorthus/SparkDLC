@@ -104,7 +104,12 @@ public final class GhostArtUpkeep {
         });
     }
 
-    private static void tick(MinecraftServer server) {
+    /**
+     * One server tick of everything the arts have running (what {@code END_SERVER_TICK} calls): each holder's Shroud,
+     * Echo and Wail, then the forced movements, then the Parasites. / 诡物进行中的一切的一个服务端刻（{@code END_SERVER_TICK}
+     * 调用的方法）：每名持有者的隐身、回响与怨声，然后是强制位移，最后是寄生。
+     */
+    public static void tick(MinecraftServer server) {
         for (ServerPlayerEntity holder : List.copyOf(server.getPlayerManager().getPlayerList())) {
             SackGhostComponent state = SackGhostComponent.KEY.get(holder);
             if (state.shroudRemaining() <= 0 && state.wailRemaining() <= 0 && state.echoOrigin() == null) {

@@ -1,12 +1,15 @@
 package dev.caecorthus.sparkdlc.role.killer.sackghost.art;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeItem;
 import dev.caecorthus.sparkdlc.item.pistol.Pistols;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.murdersense.MurderSenseAbility;
+import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostFormComponent;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostForms;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
+import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.api.event.GameEvents;
@@ -47,11 +50,16 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class GhostArtFeature {
     /**
-     * Phase of the Shroud breaker on {@code AttackEntityCallback}, before the default phase: it must see an attack
-     * that a weapon's own listener then consumes. / 隐身打破监听器在 {@code AttackEntityCallback} 上的阶段，先于默认阶段：
-     * 它必须看到随后被武器自身监听器消耗掉的攻击。
+     * Phase of the arts' own listeners on the four interaction callbacks, before the default phase: the click
+     * forwarding must see a click before a block or entity feature takes it, and the Shroud breakers must see an
+     * attack or a weapon use that the weapon's own listener then consumes. The lock phases of
+     * {@code InteractionLockGuards} are not ordered against this one, so the breakers ask {@link #locked} themselves;
+     * the forwarded click meets the locks in the item-use flow.
+     * 诡物自身监听器在四个交互回调上的阶段，先于默认阶段：点击转发必须在方块或实体功能接手之前看到点击，隐身打破监听器必须看到随后被
+     * 武器自身监听器消耗掉的攻击或武器使用。{@code InteractionLockGuards} 的各锁定阶段与本阶段之间没有顺序约定，因此打破监听器自己询问
+     * {@link #locked}；被转发的点击则在物品使用流程中遇到这些锁。
      */
-    public static final Identifier SHROUD_BREAK_PHASE = SparkDLC.id("ghost_art_shroud_break");
+    public static final Identifier ART_PHASE = SparkDLC.id("ghost_art");
 
     private static boolean registered;
 
@@ -67,8 +75,10 @@ public final class GhostArtFeature {
         GhostArtUpkeep.register();
 
         // ---- Click forwarding (both sides) / 点击转发（两端） ----
-        UseBlockCallback.EVENT.register((player, world, hand, hit) -> forward(player, world, hand));
-        UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+        UseBlockCallback.EVENT.addPhaseOrdering(ART_PHASE, Event.DEFAULT_PHASE);
+        UseBlockCallback.EVENT.register(ART_PHASE, (player, world, hand, hit) -> forward(player, world, hand));
+        UseEntityCallback.EVENT.addPhaseOrdering(ART_PHASE, Event.DEFAULT_PHASE);
+        UseEntityCallback.EVENT.register(ART_PHASE, (player, world, hand, entity, hit) -> {
             ActionResult result = forward(player, world, hand);
             // Even with the art on cooldown, nothing that keeps the held stack gets it. / 即使诡物在冷却，会收走手持物品的目标也拿不到它。
             return result == ActionResult.PASS && GhostArtGuards.blocksEntityUse(player.getStackInHand(hand), entity)
@@ -76,18 +86,17 @@ public final class GhostArtFeature {
         });
 
         // ---- Shroud breakers (server) / 打破隐身（服务端） ----
-        AttackEntityCallback.EVENT.addPhaseOrdering(SHROUD_BREAK_PHASE, Event.DEFAULT_PHASE);
-        AttackEntityCallback.EVENT.register(SHROUD_BREAK_PHASE, (player, world, hand, entity, hit) -> {
-            if (player instanceof ServerPlayerEntity holder && !holder.isSpectator()
-                    && SackGhostForms.has(holder, SackGhostFormComponent.SHROUD) && !TaotieHeadDaze.isDazed(holder)) {
+        AttackEntityCallback.EVENT.addPhaseOrdering(ART_PHASE, Event.DEFAULT_PHASE);
+        AttackEntityCallback.EVENT.register(ART_PHASE, (player, world, hand, entity, hit) -> {
+            if (player instanceof ServerPlayerEntity holder && shroudedAndFree(holder)) {
                 SackGhostForms.breakShroud(holder);
             }
             return ActionResult.PASS;
         });
-        UseItemCallback.EVENT.register((player, world, hand) -> {
+        UseItemCallback.EVENT.addPhaseOrdering(ART_PHASE, Event.DEFAULT_PHASE);
+        UseItemCallback.EVENT.register(ART_PHASE, (player, world, hand) -> {
             ItemStack stack = player.getStackInHand(hand);
-            if (player instanceof ServerPlayerEntity holder && !holder.isSpectator()
-                    && SackGhostForms.has(holder, SackGhostFormComponent.SHROUD) && isOffensive(stack)) {
+            if (player instanceof ServerPlayerEntity holder && isOffensive(stack) && shroudedAndFree(holder)) {
                 SackGhostForms.breakShroud(holder);
             }
             return TypedActionResult.pass(stack);
@@ -142,6 +151,20 @@ public final class GhostArtFeature {
         }
         ActionResult result = holder.interactionManager.interactItem(holder, world, held, hand);
         return result == ActionResult.PASS ? ActionResult.FAIL : result;
+    }
+
+    private static boolean shroudedAndFree(ServerPlayerEntity holder) {
+        return !holder.isSpectator() && SackGhostForms.has(holder, SackGhostFormComponent.SHROUD) && !locked(holder);
+    }
+
+    /**
+     * The locks under which a holder neither attacks nor uses anything (the daze, a time-stop freeze, a Taotie's
+     * belly, a Partygoer's arms): what such a holder tries breaks no Shroud.
+     * 持有者既不能攻击也不能使用任何东西的锁定状态（眩晕、时停冻结、饕餮腹中、派对客怀里）：处于这些状态的持有者的尝试不会打破隐身。
+     */
+    public static boolean locked(ServerPlayerEntity holder) {
+        return TaotieHeadDaze.isDazed(holder) || TimeStops.isFrozen(holder)
+                || NoellesTaotieSeekerBridge.isSwallowed(holder) || PartygoerCarry.isCarried(holder);
     }
 
     /**

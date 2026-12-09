@@ -1,0 +1,15 @@
+item.sparkdlc.ghost_art_veil.desc	右键指向落点，削减范围内敌人的心情值，使其短暂失明并无法攻击或使用物品。	Right-click a spot to drain nearby enemies' sanity, briefly blinding them and stopping them from attacking or using items.
+item.sparkdlc.ghost_art_push.desc	右键削减身边敌人的心情值并将其击退，撞墙即停。	Right-click to drain nearby enemies' sanity and knock them back, stopping at walls.
+item.sparkdlc.ghost_art_shroud.desc	右键隐身，再次右键解除；移动和使用诡物不现身，主动攻击会现身。	Right-click to turn invisible; right-click again to cancel. Moving and using ghost arts don't reveal you, but attacking does.
+item.sparkdlc.ghost_art_effigy.desc	右键放出草人，自动追击附近敌人，扑中后削减其心情值并使其短暂无法移动。	Right-click to release an effigy that chases nearby enemies, draining sanity and briefly immobilizing the one it catches.
+item.sparkdlc.ghost_art_echo.desc	右键向前位移并留下残影，再次右键可返回原点，削减残影周围敌人的心情值。	Right-click to move forward and leave an afterimage; right-click again to return and drain the sanity of enemies near it.
+item.sparkdlc.ghost_art_wail.desc	右键持续哀嚎，使周围敌人逐渐变慢并流失心情值。	Right-click to wail, gradually slowing nearby enemies and draining their sanity.
+item.sparkdlc.ghost_art_parasite.desc	右键寄生视线内的敌人，持续削减其心情值，归零时将其击杀。	Right-click to parasitize an enemy in sight, draining sanity until it runs out and killing them at zero.
+item.sparkdlc.ghost_art_seize.desc	右键将视线内的敌人拉到身前，削减其心情值并使其短暂无法移动。	Right-click to pull an enemy in sight close to you, draining sanity and briefly immobilizing them.
+item.sparkdlc.ghost_art.note	无法转交或存放，丢弃即销毁。手持时不可见。	Cannot be handed over or stored. Destroyed when dropped. Invisible while held.
+message.sparkdlc.ghost_art.no_landing	没有安全落点，未消耗诡物。	No safe landing point; your ghost art was not consumed.
+message.sparkdlc.ghost_art.no_target	没有目标	No target
+message.sparkdlc.ghost_art.parasite	你被寄生了，持续 15 秒，每秒失去 6.5 点心情值。\n心情值归零时会被处死，护盾可以挡下一次。	You are parasitized for 15 seconds and lose 6.5 SAN every second.\nAt zero SAN you are executed; a shield blocks it once.
+message.sparkdlc.ghost_art.parasite_ended	寄生结束了。	The parasite is gone.
+message.sparkdlc.ghost_art.shroud_started	已隐身 %s 秒。	Invisible for %s seconds.
+message.sparkdlc.ghost_art.shroud_ended	隐身结束。	Your invisibility ended.

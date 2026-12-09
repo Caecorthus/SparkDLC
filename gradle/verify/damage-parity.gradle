@@ -290,6 +290,7 @@ def directKills = [
         "role/killer/blackraven/BlackRavenMarkRuntime"                         : "the Feather Blade mark's kill passed into Attacks.strike (outright in both modes until the owner gives it pool damage)",
         "role/killer/bomber/drone/DroneCombatService"                          : "the drone blast's kill passed into Attacks.strike (BlastVictims.settle)",
         "role/killer/dream/DreamRole"                                          : "the Dream bow's and axe's kills passed into Attacks.strike",
+        "role/killer/sackghost/art/GhostArtUpkeep"                             : "the Parasite ghost art's execution kill passed into Attacks.strike (outright in both modes: it carries no pool damage)",
         "role/killer/hunter/DoubleBarrelShotgunItem"                           : "the double-barrel shotgun's kill passed into Attacks.strike",
         "role/killer/magician/MagicianPlaybackActionExecutor"                  : "replayed knife and bat kills passed into Attacks.strike (BladeStrike)",
         "role/killer/serialkiller/SerialPistolShotService"                     : "the Serial Killer pistol's kill passed into Attacks.strike",

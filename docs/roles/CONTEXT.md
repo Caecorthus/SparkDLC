@@ -2973,10 +2973,81 @@ Current build baseline:
     the Ceremonial Sword); `SackGhostRealmService.isOpen`.
   - Items and entity: the eight arts are `GhostArtItem`s `sparkdlc:ghost_art_<veil|push|shroud|effigy|echo|wail|
     parasite|seize>` (`SparkDlcItems.ghostArt`), items of no role (iron rule): the Sack Ghost only draws them, anyone
-    who holds one casts it, and the cast's targets come from `artTarget`. When the arts are written they join the
-    "Any-holder items" list with what decides their use. Their nominal cooldowns (25 s, the Shroud 30 s) are in
+    who holds one casts it, and the cast's targets come from `artTarget`. They are in the "Any-holder items" list
+    with what decides each one's use. Their nominal cooldowns (25 s, the Shroud 30 s) are in
     `RoleItemCooldownNominals`. `sparkdlc:sack_ghost_effigy` (`SackGhostEffigyEntity`) is the Effigy's decoy, drawn
     with its owner's skin; the owner's UUID is tracked on purpose (the effigy is meant to pass for its owner).
+  - The arts (`role/killer/sackghost/art/`, registered by `GhostArtFeature.register` from the hub's arts block). One
+    cast path, `GhostArtCasting.cast(holder, stack, art)`, reached from `GhostArtItem.use` on the server; a right
+    click on a block or an entity with an art in hand is forwarded to vanilla's item-use flow before the block or
+    entity sees it (`GhostArtFeature.forward`, own phase `sparkdlc:ghost_art` before the default one on
+    `UseBlockCallback` / `UseEntityCallback`; the client answers SUCCESS so one click is one packet; while the art is
+    on cooldown the click is left to the block or entity), so every cast passes the `UseItemCallback` locks and
+    vanilla's cooldown check once. Order of a cast: `mayCast` (the item, `GhostArtCasting.CASTER` = a living
+    survival participant of an ACTIVE round who is no active Wraith, no shade, no Taotie daze, no time-stop freeze,
+    not swallowed, not carried by a Partygoer, the trait weapon lock); a Shroud used while shrouded ends it; an Echo
+    used while the holder's echo is pending returns; the item cooldown; the art itself (a failure shows a red
+    action-bar line and costs nothing); then the art's sound, the replay line (`recordItemUse`), the cooldown (500
+    ticks; none for the Shroud and the Echo here) and the consumption roll (`SackGhostRules.consumesOnCast`: one in
+    two, never the Shroud, never while the holder's own realm is open). Every SAN loss is `GhostArtCasting.drain`
+    (`SackGhostMood.drain` with the holder's own realm as multiplier, the SAN really removed added to the holder's
+    fear, which is nothing for a holder whose component never started). No stage gate and no owner token.
+    - Veil (鬼遮眼): block ray 12, everyone within 5 of the hit point (or ray end) whom the holder sees: 32 SAN,
+      Blindness 60, `TaotieHeadDaze.apply` 60, the victim's `veilTicks` 60.
+    - Push (推走): everyone within 7, no line of sight: 20 SAN and a carry straight away from the holder, walked in
+      0.25 steps up to 9 blocks while the body stays collision-free, done over 6 ticks; recorded with
+      `FirePokerFallAttributionService.recordPush`.
+    - Shroud (隐身, `GhostArtShroud`): form flag SHROUD + `shroudRemaining` 300 + vanilla Invisibility (a longer
+      Invisibility the holder already had is left alone at both ends); the body of `SackGhostForms.breakShroud` is
+      `GhostArtShroud.onEnded` (removes its Invisibility, starts the item's 600-tick cooldown, tells the holder).
+      Broken by the holder's attack on any entity and by using an offensive item (`GhostArtFeature.isOffensive`:
+      Wathe's gun and psychosis tags, the fire-button guns, the Apprentice's dangerous-item list, swords, axes,
+      ranged weapons, tridents, knives, grenades, bats), both in the arts' own callback phase and only for a holder
+      who is not locked (`GhostArtFeature.locked`); another art never breaks it.
+    - Effigy (替身草人, `GhostArtEffigy`, the brain the entity ticks on the server): set down at the block ray's
+      4-block point (a safe landing for the holder's box, then lowered onto the floor), one per holder, 600 ticks
+      counted while the owner's clock runs; it goes for the nearest `artTarget` within 15 blocks, replanning every 10
+      ticks (20 after a search that did not reach the target) on its own `TrainNavGrid` whose doors have their real
+      collision (the Partygoer's `WorldNavBlocks` otherwise), at 0.32 blocks a tick; it never opens a door. Pounce at
+      1.5 blocks with the inflated-box touch and line of sight: 35 SAN, `SackGhostVictims.root` 40, then gone. It is
+      kinematic (no clip, no gravity) like the Partygoer, invulnerable, and stops with every entity during a time
+      stop; it leaves when its owner stops being a living participant.
+    - Echo (回响): a dash along the horizontal look in 0.25 steps up to 12 blocks, to the farthest safe landing at
+      least 1 block away; the origin, world and consumption roll go to the holder's component with `echoRemaining`
+      160; any Echo used by that holder while it is pending returns (same world, safe landing): 24 SAN to everyone
+      within 4 of the origin whom the holder sees. `GhostArtUpkeep.finishEcho` (return, timeout, world change, any
+      clear) settles the consumption and starts what is left of the 500-tick cooldown counted from the first cast.
+    - Wail (怨声): 100 ticks around the holder (radius 10, line of sight): every 20th tick 8 SAN; a target's
+      continuous exposure gives vanilla Slowness (25 ticks, renewed every 10) at `wailSlowAmplifier`; leaving the
+      area or the holder's sight starts the exposure over.
+    - Parasite (寄生): entity ray 12 on one player who carries none: 300 ticks, 5 SAN every 20, the victim's
+      `parasiteTicks` mirrors it. The moment the victim has real mood and it is 0 or less (also at the cast), the
+      Parasite ends and executes: one `Attacks.strike`, `outright`, pierce 0, reason `sparkdlc:sack_ghost_parasite`,
+      the caster as attacker, so shields, immunities and death-savers answer it (listed in
+      `gradle/verify/damage-parity.gradle`). It ends when the caster or the victim stops being a legal pair.
+    - Seize (夺魄): entity ray 15; the target is dragged over 8 ticks to 2 blocks in front of the holder (the spot
+      must be a safe landing with a clear path for the target's box), then 30 SAN and `SackGhostVictims.root` 40.
+    Forced movements (`GhostArtMotions`, Push and Seize): one per moved player, a server teleport per tick
+    (`GhostArtMotions.place`: dismounted, Ceremonial Sword dash cancelled, velocity zeroed), dropped when the next
+    step would collide or the pair stops being legal; landing and path checks are `GhostArtGeometry` (`safeLanding`,
+    `clearPath`, `collisionFree`, all inside loaded chunks, the world border and the play area).
+    `GhostArtUpkeep` (own `END_SERVER_TICK`, public `tick`) keeps all of it for whoever cast it, independent of the
+    role's ticker, and alone counts `SHROUD_REMAINING` and `ECHO_REMAINING`; a holder's timers stand still while
+    `SackGhostClock.paused` (the vanilla item cooldowns and the Shroud's Invisibility do not). `GhostArtUpkeep.clear`
+    ends everything a player has running or carries: on a real death, a disconnect, when the holder stops being a
+    living participant, and from `SackGhostService.reset`.
+    Guards (`GhostArtGuards`, the item only): dropping an art destroys it (`PlayerEntityGhostArtDropMixin`); a slot
+    click that involves an art is refused in any screen but the holder's own inventory, and so is a creative clone
+    (`ScreenHandlerGhostArtMixin`); `canBeNested` is false; decorated pots, item frames, armour stands and allays do
+    not take it (`DecoratedPotBlockGhostArtMixin`, the `UseEntityCallback` veto); Wathe's death drop skips it
+    (`GameFunctionsGhostArtDropMixin`) and a dead holder's arts are deleted (`KillPlayer.AFTER`, not when Last Stand
+    answered the death); a living holder who disconnects from a live round loses them before the save; at
+    `ON_FINISH_FINALIZE` every art and every item entity holding one is deleted. Nothing takes an art from a living
+    holder in a round.
+    Deviations from StarRailExpress: the Echo's cooldown is shown from the echo's end (vanilla never uses an item on
+    cooldown, and the return is a use); no token ties the return to one stack; the Wail's slow is vanilla Slowness;
+    a landing also counts the block the feet are in as ground (slabs, carpets); the Glitch Robot rule is not ported.
+    Tests: `SackGhostArtsGameTest` (11 tests, every cast made by a plain Wathe killer or civilian).
   - Wire: C2S `sparkdlc:use_sack_ghost_draw` (ability key) and `sparkdlc:use_sack_ghost_realm` (Role Skill 2), both
     empty requests with rows in the payload policy (role skills; the realm keeps DUEL_PRIMARY allowed like every
     skill-key-2 payload); S2C `sparkdlc:sack_ghost_realm` (the open realm for everyone's HUD: ghost entity id,
@@ -6528,6 +6599,27 @@ rules, Wathe's `DoorInteraction` listeners), and the Conscience trait's two minu
 to it as they do to Wathe's crowbar. Nothing takes it from a holder. What stays with the role: the grant at round
 start and on a mid-round assignment (`FurandoruLoadoutService`). `FurandoruGameTest` has a Civilian and a Killer pry
 a locked door, a vent hatch and a window with it (10 s each) while Wathe's crowbar keeps its 30 s.
+The eight ghost arts (`role/killer/sackghost/GhostArtItem` and `role/killer/sackghost/art/`, 2026-12-09, drawn by the
+Sack Ghost's ability key): one cast path for whoever holds one, `GhostArtCasting.cast`, which reads the item, the
+round and the holder's own state (`GhostArtCasting.mayCast`: `CASTER` = playing, alive, survival, ACTIVE round, no
+active Wraith; no shade form, no Taotie daze, no time-stop freeze, not swallowed or carried, the trait weapon lock),
+the item's vanilla cooldown, and for each target `SackGhostTargets.artTarget` (a round participant the faction core
+lets the holder affect: `sparkdlc:ghost_art`, or the direct skill `sparkdlc:ghost_art_direct` for the two arts that
+pick one player). No stage, no role, no faction of the holder; a holder who is no Sack Ghost simply gains no fear.
+What decides each: the Veil (`sparkdlc:ghost_art_veil`), its block ray and who within 5 blocks of the point the
+holder sees; the Push (`ghost_art_push`), who stands within 7 blocks and the free path behind them; the Shroud
+(`ghost_art_shroud`), only the holder (used again it ends; its 30 s cooldown starts when it ends); the Effigy
+(`ghost_art_effigy`), a safe landing at the aimed point, then the effigy's own hunt for the nearest `artTarget` of
+its owner; the Echo (`ghost_art_echo`), a safe landing along the look, and for the return the holder's own pending
+echo (component state, any Echo in hand); the Wail (`ghost_art_wail`), who stays within 10 blocks in the holder's
+sight; the Parasite (`ghost_art_parasite`), the player on the 12-block ray who carries none, executed through one
+`Attacks.strike` when their real mood is empty; the Seize (`ghost_art_seize`), the player on the 15-block ray and a
+safe landing with a clear path 2 blocks in front of the holder. The item guards read the item (`GhostArtGuards`:
+destroyed when dropped, no container, bundle, pot or frame, deleted on the holder's death and at round end); nothing
+takes an art from a living holder in a round. What stays with the role: the draw (ability key, pool by stage, the
+four-art cap, the Shroud once a round), the fear the arts feed, and the realm that stops their consumption for its
+own ghost. `SackGhostArtsGameTest` has a plain Killer and a plain Civilian cast every art
+(`everyArtCastsForAHolderOfAnyRole`) and one test per art with a non-Sack-Ghost holder.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive

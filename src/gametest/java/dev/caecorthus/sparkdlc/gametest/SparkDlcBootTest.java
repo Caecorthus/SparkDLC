@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcModule;
 import dev.caecorthus.sparkdlc.faction.registry.FactionCatalog;
+import dev.caecorthus.sparkdlc.legacy.LegacyCommandAliases;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcVersionHandshake;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
@@ -244,20 +245,31 @@ public final class SparkDlcBootTest implements FabricGameTest {
         FactionCatalog.getCustomFactions().forEach(faction -> see.accept("faction", faction.id()));
         TraitRegistry.values().forEach(trait -> see.accept("trait", trait.id()));
         WitchSkillRegistry.values().forEach(skill -> see.accept("skill", skill.id()));
-        // Commands are no longer namespaced roots: every command of the mod hangs under the one /sparkdlc root
-        // (SparkDlcCommandTest pins the list). A colon-shaped root in a legacy namespace would still be a leftover
-        // of the rename, so the scan keeps watching for one.
-        // 命令不再是带命名空间的根节点：本模组的每条命令都挂在唯一的 /sparkdlc 根节点下（SparkDlcCommandTest 固定了清单）。
-        // 旧命名空间里带冒号的根节点仍属于改名遗漏，因此扫描继续监视它们。
+        // Every command of the mod hangs under the one /sparkdlc root (SparkDlcCommandTest pins the list). The old
+        // spellings of the legacy table — the roots of the five former mods, with the three misspelt roots the
+        // role-kit commands always had, and the colon roots of 2.0.1 — are there on purpose: they are the aliases
+        // the compatibility layer adds; any other root in a legacy namespace is a leftover, and so is a
+        // `sparkdlc:` root the table does not list (a command registers no colon root of its own).
+        // 本模组的每条命令都挂在唯一的 /sparkdlc 根节点下（SparkDlcCommandTest 固定了清单）。对照表中的旧写法——五个旧模组的
+        // 根节点（包括职业套件命令一直保留的三个拼写别名）以及 2.0.1 的冒号根节点——有意存在：它们是兼容层添加的别名；
+        // 旧命名空间里的其他根节点才是遗漏，对照表未列出的 `sparkdlc:` 根节点同样如此（命令不会自行注册冒号根节点）。
+        Set<String> commandAliases = LegacyCommandAliases.names().keySet();
+        List<String> unlistedColonRoots = new ArrayList<>();
         context.getWorld().getServer().getCommandManager().getDispatcher().getRoot().getChildren().forEach(node -> {
             int colon = node.getName().indexOf(':');
-            if (colon > 0) {
+            if (colon > 0 && !commandAliases.contains(node.getName())) {
                 String namespace = node.getName().substring(0, colon);
                 if (legacyNamespaces.contains(namespace)) {
                     left.add("command " + node.getName());
+                } else if (SparkDLC.MOD_ID.equals(namespace)) {
+                    unlistedColonRoots.add(node.getName());
                 }
             }
         });
+        if (!unlistedColonRoots.isEmpty()) {
+            throw new GameTestException("colon command roots that are no alias of legacy-ids.tsv: "
+                    + unlistedColonRoots);
+        }
         if (context.getWorld().getServer().getCommandManager().getDispatcher().getRoot()
                 .getChild(SparkDLC.MOD_ID) != null) {
             own.merge("command", 1, Integer::sum);

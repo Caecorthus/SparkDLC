@@ -33,11 +33,15 @@ import java.util.TreeSet;
  * the closed set survives a save and load. Wathe registers maps under a logical id whose dimension id may differ, so
  * closing normalizes to the dimension id while every entry point accepts either id, state written under the logical
  * id (before the normalization) still filters, and an explicit {@code on} clears it; opening a stale key of an
- * unregistered map just clears the leftover state. The mixin that calls the filter is applied by the boot audit.
+ * unregistered map just clears the leftover state. {@code /sparkdlc mapControl} lists and switches the maps from a
+ * source without a player (console, RCON, command block) through the same server path as the map editor, prints why
+ * a map cannot be turned on, and asks the administrator permission. The mixin that calls the filter is applied by
+ * the boot audit.
  * 管理员地图控制：被关闭的地图离开 Wathe {@code startVoting} 建好的投票列表，并以关闭原因列为不可用；开启的地图与已因人数
  * 不可用的地图不受影响；关闭集合在保存与读取后保持不变。Wathe 以逻辑 ID 注册地图而维度 ID 可以不同，因此关闭时规范化到
  * 维度 ID，而每个入口两种 ID 都接受；规范化之前以逻辑 ID 写入的状态仍能过滤，显式的 {@code on} 会清除它；开启未注册地图的
- * 残留键只是清除遗留状态。调用过滤的 mixin 由启动审计确认已应用。
+ * 残留键只是清除遗留状态。{@code /sparkdlc mapControl} 可由没有玩家的命令源（控制台、RCON、命令方块）列出并开关地图，
+ * 走的是与地图编辑器相同的服务端路径，会输出地图无法开启的原因，并要求管理员权限。调用过滤的 mixin 由启动审计确认已应用。
  */
 public final class MapControlGameTest implements FabricGameTest {
     private static final Identifier CLOSED = Identifier.of("sparkdlc_gametest", "closed_map");
@@ -163,8 +167,6 @@ public final class MapControlGameTest implements FabricGameTest {
             NbtCompound opened = dev.caecorthus.sparkdlc.mapedit.MapMaintenanceService.updateVoteAvailability(world.getServer(), STALE, true);
             expect(opened.getString("state").equals("done"), "opening the stale key succeeds, answered " + opened);
             expect(!state.isDisabled(STALE), "the stale key is cleared");
-            expect(world.getServer().getCommandManager().getDispatcher().getRoot().getChild("sparkdlc").getChild("mapControl") == null,
-                    "map control belongs to the editor, not a standalone command");
             NbtCompound unknown = dev.caecorthus.sparkdlc.mapedit.MapMaintenanceService.updateVoteAvailability(world.getServer(), STALE, false);
             expect(unknown.getString("state").equals("blocked"),
                     "closing an unregistered key is refused, answered " + unknown);
@@ -194,6 +196,126 @@ public final class MapControlGameTest implements FabricGameTest {
             expect(disabled.getString("state").equals("done") && disabled.getBoolean("voteClosed"), "disabling remains idempotent");
         } finally {
             registry.clear(); previous.forEach(registry::register); restoreState(state, before);
+        }
+        context.complete();
+    }
+
+    /**
+     * The command from a source without a player (what the console, RCON and a command block are): the list, off,
+     * off again, the refused on of a map that is not ready with its reasons, an unknown map, and a leftover key
+     * that on clears. The old colon spelling runs the same command.
+     * 由没有玩家的命令源（控制台、RCON、命令方块即是如此）执行命令：列表、关闭、重复关闭、尚未就绪的地图被拒绝开启并给出原因、
+     * 未知地图，以及由 on 清除的残留键。旧的冒号写法执行的是同一条命令。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontrol_editor")
+    public void theCommandListsAndSwitchesMapsFromTheConsole(TestContext context) {
+        ServerWorld world = context.getWorld();
+        MinecraftServer server = world.getServer();
+        MapRegistry registry = MapRegistry.getInstance();
+        HashMap<Identifier, MapRegistryEntry> previous = new HashMap<>(registry.getMaps());
+        MapControlComponent state = MapControl.state(server);
+        Set<Identifier> before = new TreeSet<>(state.disabledMaps());
+        try {
+            restoreState(state, Set.of());
+            registry.clear();
+            registry.register(LOGICAL, new MapRegistryEntry(DIMENSION, "Split", Optional.empty(), enhancements(), 1, 16));
+
+            List<String> list = run(world, "sparkdlc mapControl");
+            expect(list.size() == 2 && list.get(0).contains("0") && list.get(1).contains("Split")
+                            && list.get(1).contains(LOGICAL.toString()) && list.get(1).endsWith("on"),
+                    "the list names the one registered map as on, answered " + list);
+
+            List<String> off = run(world, "sparkdlc mapControl " + LOGICAL + " off");
+            expect(off.size() == 1 && off.get(0).contains("Split") && MapControl.isClosed(server, DIMENSION),
+                    "off closes the map and says so once, answered " + off);
+            List<String> offAgain = run(world, "sparkdlc:mapControl " + DIMENSION + " off");
+            expect(offAgain.size() == 1 && !offAgain.equals(off) && MapControl.isClosed(server, LOGICAL),
+                    "a second off (old spelling, dimension id) reports that nothing changed, answered " + offAgain);
+            List<String> closedList = run(world, "sparkdlc:mapControl");
+            expect(closedList.size() == 2 && closedList.get(0).contains("1") && closedList.get(1).endsWith("off"),
+                    "the list shows the closed map as off, answered " + closedList);
+
+            // The registered map has no world and no template: the open-validation of the editor path refuses,
+            // the command prints one line per reason and the map stays closed.
+            // 这张已注册地图没有世界也没有模板：编辑器路径的开启校验拒绝，命令逐条输出原因，地图保持关闭。
+            int problems = dev.caecorthus.sparkdlc.mapedit.MapMaintenanceService
+                    .updateVoteAvailability(server, LOGICAL, true)
+                    .getList("reasons", net.minecraft.nbt.NbtElement.STRING_TYPE).size();
+            expect(problems > 0, "the fixture map must fail the open-validation");
+            List<String> refused = run(world, "sparkdlc mapControl " + LOGICAL + " on");
+            expect(refused.size() == 1 + problems && refused.get(0).contains("Split")
+                            && refused.stream().skip(1).allMatch(line -> line.startsWith("  - ") && line.length() > 6)
+                            && MapControl.isClosed(server, LOGICAL),
+                    "a refused on names every reason and changes nothing, answered " + refused);
+
+            Identifier unknown = Identifier.of("sparkdlc_gametest", "no_such_map");
+            for (String action : List.of("on", "off")) {
+                List<String> answer = run(world, "sparkdlc mapControl " + unknown + " " + action);
+                expect(!answer.isEmpty() && answer.get(0).contains(unknown.toString())
+                                && !state.isDisabled(unknown),
+                        "an unknown map is reported and nothing is stored, answered " + answer);
+            }
+
+            // A closed key no registration covers is listed and can only be cleared.
+            // 不被任何注册覆盖的已关闭键会被列出，并且只能被清除。
+            expect(state.setDisabled(STALE, true), "seeding the stale closed state");
+            List<String> withStale = run(world, "sparkdlc mapControl");
+            expect(withStale.size() == 3 && withStale.get(0).contains("2")
+                            && withStale.stream().anyMatch(line -> line.contains(STALE.toString())
+                                    && line.endsWith("off")),
+                    "the list shows the leftover key as off, answered " + withStale);
+            List<String> cleared = run(world, "sparkdlc mapControl " + STALE + " on");
+            expect(cleared.size() == 1 && cleared.get(0).contains(STALE.toString()) && !state.isDisabled(STALE),
+                    "on clears the leftover key and says so once, answered " + cleared);
+        } finally {
+            registry.clear();
+            previous.forEach(registry::register);
+            restoreState(state, before);
+        }
+        context.complete();
+    }
+
+    /**
+     * The command asks the administrator permission under both spellings: a source below op level 2 cannot use the
+     * node, gets the unknown-command answer and changes nothing.
+     * 两种写法都要求管理员权限：低于 2 级 OP 的命令源不能使用该节点，得到未知命令的应答，并且不会修改任何内容。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontrol_editor")
+    public void theCommandAsksTheAdministratorPermission(TestContext context) {
+        ServerWorld world = context.getWorld();
+        MinecraftServer server = world.getServer();
+        MapRegistry registry = MapRegistry.getInstance();
+        HashMap<Identifier, MapRegistryEntry> previous = new HashMap<>(registry.getMaps());
+        MapControlComponent state = MapControl.state(server);
+        Set<Identifier> before = new TreeSet<>(state.disabledMaps());
+        try {
+            restoreState(state, Set.of());
+            registry.clear();
+            registry.register(OPEN, new MapRegistryEntry(OPEN, "Open", Optional.empty(), enhancements(), 1, 16));
+            var root = server.getCommandManager().getDispatcher().getRoot();
+            var node = root.getChild("sparkdlc").getChild("mapControl");
+            var oldNode = root.getChild("sparkdlc:mapControl");
+            expect(node != null && oldNode != null && node.getRequirement() == oldNode.getRequirement()
+                            && node.getCommand() == oldNode.getCommand(),
+                    "/sparkdlc mapControl and /sparkdlc:mapControl must be the same command");
+            expect(!node.canUse(source(world, 0, new ArrayList<>())) && !node.canUse(source(world, 1, new ArrayList<>()))
+                            && node.canUse(source(world, 2, new ArrayList<>())),
+                    "map control is an administrator command: op level 2 without a permission provider");
+            for (String command : List.of("sparkdlc mapControl " + OPEN + " off", "sparkdlc:mapControl " + OPEN + " off",
+                    "sparkdlc mapControl")) {
+                List<String> answers = new ArrayList<>();
+                server.getCommandManager().executeWithPrefix(source(world, 0, answers), command);
+                expect(!answers.isEmpty() && !MapControl.isClosed(server, OPEN)
+                                && answers.stream().noneMatch(line -> line.contains("Open")),
+                        "'" + command + "' must be refused without the permission, answered " + answers);
+            }
+            List<String> allowed = run(world, "sparkdlc mapControl " + OPEN + " off");
+            expect(allowed.size() == 1 && MapControl.isClosed(server, OPEN),
+                    "the same command closes the map for an administrator, answered " + allowed);
+        } finally {
+            registry.clear();
+            previous.forEach(registry::register);
+            restoreState(state, before);
         }
         context.complete();
     }

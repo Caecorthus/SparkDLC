@@ -72,6 +72,7 @@ import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
 import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRules;
@@ -152,6 +153,7 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier REMILIA_ID = RemiliaRules.ROLE_ID;
     public static final Identifier REMILIA_SERVANT_ID = RemiliaServantRules.ROLE_ID;
     public static final Identifier FURANDORU_ID = FurandoruRules.ROLE_ID;
+    public static final Identifier SACK_GHOST_ID = SackGhostRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
     public static final Identifier LONE_WALKER_ID =
@@ -227,6 +229,7 @@ public final class SparkDlcRoleRegistry {
     private static Role remilia;
     private static Role remiliaServant;
     private static Role furandoru;
+    private static Role sackGhost;
     private static Role ferryman;
     private static Role loneWalker;
     private static Role lostSoul;
@@ -596,6 +599,11 @@ public final class SparkDlcRoleRegistry {
     public static Role furandoru() {
         ensureRegistered();
         return furandoru;
+    }
+
+    public static Role sackGhost() {
+        ensureRegistered();
+        return sackGhost;
     }
 
     public static Role ferryman() {
@@ -1208,6 +1216,21 @@ public final class SparkDlcRoleRegistry {
                 .nativeWatheFaction(Faction.NEUTRAL)
                 .appearanceCondition(context -> context.getTotalPlayerCount() >= FurandoruRules.MIN_PLAYERS)
                 .build());
+        // 布袋鬼 the Sack Ghost (owner 2026-12-09, a StarRailExpress crossover role: StarRailExpress's
+        // noellesroles:ma_chen_xu): registered after the Devil's Sister and before the Stowaway, so every earlier
+        // role keeps its place in WatheRoles.ROLES. A Wathe-native killer with fake mood, unlimited sprint, sees the
+        // time, drawn at every player count. Its rules and services are in role/killer/sackghost. Never a
+        // Witch-skill role: kept out of isRegisteredSkillRole.
+        // 布袋鬼（所有者 2026-12-09，StarRailExpress 联动职业，即残月的 noellesroles:ma_chen_xu）：注册在恶魔之妹之后、
+        // 偷渡客之前，此前的职业在 WatheRoles.ROLES 中的位置都不变。伪装情绪、无限冲刺、可见时间的 Wathe 原生杀手，任何人数
+        // 都可抽到。规则与服务位于 role/killer/sackghost。不是魔女技能职业：不加入 isRegisteredSkillRole。
+        sackGhost = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SACK_GHOST_ID, FactionIds.KILLER)
+                .color(SackGhostRules.ROLE_COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.KILLER)
+                .build());
         // Registered before the Recruit and the Insider (nothing may follow the Insider). A Wathe-native neutral with
         // tasks and fake mood, available at every player count. It never blocks any win; at round end a living Stowaway
         // joins the winning team, and a dead one loses.
@@ -1715,6 +1738,9 @@ public final class SparkDlcRoleRegistry {
                 // 蕾米莉亚与大小姐的仆从（2026-12-09）加入杀手段，排在猫娘杀手之后；仅影响展示。
                 remilia,
                 remiliaServant,
+                // 布袋鬼 (2026-12-09) joins the killer block after 大小姐的仆从; presentation only.
+                // 布袋鬼（2026-12-09）加入杀手段，排在大小姐的仆从之后；仅影响展示。
+                sackGhost,
                 murderousWitch,
                 accomplice,
                 abyssListener,

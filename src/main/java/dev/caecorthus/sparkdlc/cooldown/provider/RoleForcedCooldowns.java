@@ -84,6 +84,8 @@ import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponen
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
 
 import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.anyGameStatus;
 import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.whileActive;
@@ -276,7 +278,12 @@ public final class RoleForcedCooldowns {
                 // Remilia's conversion (her kill makes a servant, 2026-12-09), store 43, appended after the Cat
                 // Necromancer's revival.
                 // 蕾米莉亚的转换（她的击杀产生仆从，2026-12-09），第 43 个存储，追加在猫娘召唤师复活之后。
-                remiliaConvert()
+                remiliaConvert(),
+                // The Sack Ghost's draw (shared ability key) and realm (Role Skill 2), 2026-12-09, stores 44-45,
+                // appended after Remilia's conversion.
+                // 布袋鬼的抽取（共享技能键）与里世界（职业技能 2），2026-12-09，第 44-45 个存储，追加在蕾米莉亚的转换之后。
+                sackGhostDraw(),
+                sackGhostRealm()
         );
     }
 
@@ -318,6 +325,52 @@ public final class RoleForcedCooldowns {
                 player -> RemiliaComponent.KEY.get(player),
                 RemiliaComponent::convertReadyTick,
                 RemiliaComponent::setConvertReadyTick);
+    }
+
+    /**
+     * The Sack Ghost's draw (store 44): the time until its ability key hands out the next ghost art, kept as
+     * counting-down ticks in the owner-synced {@code sparkdlc:sack_ghost_player} component on the role's own clock. An
+     * ACTIVE round, the raw role and a component the round started. Remaining time includes the full cooldown the
+     * round starts with. The real cooldown is {@code max(20, 50 - N)} s for N starting players; the store has no
+     * player to ask for its nominal, so the nominal is that formula at 20 players (30 s). The setter is exact
+     * (floored at 0) and syncs the owner. The skill has no item, so the admin {@code clearCooldown} (held item only)
+     * does not reach it.
+     * 布袋鬼的抽取（存储 44）：距技能键发放下一件诡物的时间，以倒计时刻数保存在只同步给本人的 {@code sparkdlc:sack_ghost_player}
+     * 组件中，走职业自己的时钟。ACTIVE 回合、真实职业且组件已被本局启动。剩余时间包含开局时的完整冷却。实际冷却为
+     * {@code max(20, 50 - N)} 秒（N 为开局人数）；存储取标准冷却时没有玩家可问，因此标准冷却按 20 人代入公式（30 秒）。setter 为
+     * 精确写入（下限为 0）并同步给本人。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
+     */
+    static SimpleRoleSkillCooldownStore sackGhostDraw() {
+        return SimpleRoleSkillCooldownStore.exact(
+                SackGhostRules.DRAW_SKILL_ID,
+                whileActive((game, player) -> SackGhostRules.isSackGhost(game.getRole(player))
+                        && SackGhostComponent.KEY.get(player).started()),
+                player -> SackGhostComponent.KEY.get(player).drawCooldown(),
+                () -> SackGhostRules.DRAW_COOLDOWN_NOMINAL_TICKS,
+                (player, ticks) -> SackGhostComponent.KEY.get(player).setDrawCooldown(ticks)
+        );
+    }
+
+    /**
+     * The Sack Ghost's realm (store 45), kept as counting-down ticks in the same component and counted from the end
+     * of a realm. An ACTIVE round, the raw role, a started component and no open realm: a running realm is never
+     * forced (the Dominator's running mark precedent) and its cooldown is written when it ends. The nominal is the
+     * 120 s after a realm. The setter is exact (floored at 0) and syncs the owner. The stage gate (3 or more) is
+     * not part of the store: below it the counter is 0 and a forced value simply waits for the unlock.
+     * 布袋鬼的里世界（存储 45），以倒计时刻数保存在同一组件中，从里世界结束时起算。ACTIVE 回合、真实职业、组件已启动且没有开启中的
+     * 里世界：进行中的里世界绝不强制（支配者进行中标记的先例），其冷却在结束时写入。标准冷却为里世界之后的 120 秒。setter 为精确
+     * 写入（下限为 0）并同步给本人。阶段门槛（不低于 3）不属于存储：未达阶段时计数为 0，被强制的值只是等到解锁。
+     */
+    static SimpleRoleSkillCooldownStore sackGhostRealm() {
+        return SimpleRoleSkillCooldownStore.exact(
+                SackGhostRules.REALM_SKILL_ID,
+                whileActive((game, player) -> SackGhostRules.isSackGhost(game.getRole(player))
+                        && SackGhostComponent.KEY.get(player).started()
+                        && !SackGhostComponent.KEY.get(player).realmOpen()),
+                player -> SackGhostComponent.KEY.get(player).realmCooldown(),
+                () -> SackGhostRules.REALM_COOLDOWN_TICKS,
+                (player, ticks) -> SackGhostComponent.KEY.get(player).setRealmCooldown(ticks)
+        );
     }
 
     /**

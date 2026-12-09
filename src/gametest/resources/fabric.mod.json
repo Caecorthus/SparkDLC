@@ -103,7 +103,8 @@
       "dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerCombatGameTest",
       "dev.caecorthus.sparkdlc.gametest.CatNecromancerGameTest",
       "dev.caecorthus.sparkdlc.gametest.RemiliaGameTest",
-      "dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruGameTest"
+      "dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruGameTest",
+      "dev.caecorthus.sparkdlc.gametest.SackGhostGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

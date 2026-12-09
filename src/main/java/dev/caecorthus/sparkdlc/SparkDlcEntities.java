@@ -24,6 +24,8 @@ import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeBookFangEntity;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeMischiefPencilEntity;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeShopRules;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostEffigyEntity;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnGroup;
@@ -282,6 +284,8 @@ public final class SparkDlcEntities {
     /** The thrown Slime and Incendiary Grenades (2026-12-08). / 投出的粘液弹与燃烧弹（2026-12-08）。 */
     public static final Identifier SLIME_GRENADE_ID = SparkDLC.id("slime_grenade");
     public static final Identifier INCENDIARY_GRENADE_ID = SparkDLC.id("incendiary_grenade");
+    /** The Effigy ghost art's decoy (2026-12-09). / 替身草人诡物的诱饵（2026-12-09）。 */
+    public static final Identifier SACK_GHOST_EFFIGY_ID = SackGhostRules.EFFIGY_ENTITY_ID;
 
     private static EntityType<NinjaShurikenEntity> ninjaShuriken;
     private static EntityType<MagicianPlaybackEntity> magicianPlayback;
@@ -296,6 +300,7 @@ public final class SparkDlcEntities {
     private static EntityType<ThrowingKnifeEntity> throwingKnife;
     private static EntityType<AreaGrenadeEntity> slimeGrenade;
     private static EntityType<AreaGrenadeEntity> incendiaryGrenade;
+    private static EntityType<SackGhostEffigyEntity> sackGhostEffigy;
     private static boolean roleEntitiesRegistered;
 
     public static synchronized void registerRoleEntities() {
@@ -499,6 +504,24 @@ public final class SparkDlcEntities {
                         .disableSaving()
                         .build(INCENDIARY_GRENADE_ID.toString())
         );
+        // The Effigy ghost art's decoy (owner 2026-12-09), appended after the grenades so earlier raw ids keep their
+        // order. A LivingEntity with a player's size that only the art spawns; never saved, never summoned.
+        // 替身草人诡物的诱饵（所有者 2026-12-09），追加在手雷之后，保持既有 id 顺序不变。玩家体型的 LivingEntity，只由诡物生成；
+        // 从不保存，不可召唤。
+        sackGhostEffigy = Registry.register(
+                Registries.ENTITY_TYPE,
+                SACK_GHOST_EFFIGY_ID,
+                EntityType.Builder.<SackGhostEffigyEntity>create(SackGhostEffigyEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.6F, 1.8F)
+                        .maxTrackingRange(16)
+                        .trackingTickInterval(1)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(SACK_GHOST_EFFIGY_ID.toString())
+        );
+        // A custom LivingEntity needs its default attribute container (see the Magician puppet above).
+        // 自定义 LivingEntity 必须有默认属性容器（见上方的魔术师皮套）。
+        FabricDefaultAttributeRegistry.register(sackGhostEffigy, SackGhostEffigyEntity.createAttributes());
         roleEntitiesRegistered = true;
     }
 
@@ -589,5 +612,13 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return incendiaryGrenade;
+    }
+
+    /** The Effigy ghost art's decoy, {@code sparkdlc:sack_ghost_effigy}. / 替身草人诡物的诱饵。 */
+    public static EntityType<SackGhostEffigyEntity> sackGhostEffigy() {
+        if (sackGhostEffigy == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return sackGhostEffigy;
     }
 }

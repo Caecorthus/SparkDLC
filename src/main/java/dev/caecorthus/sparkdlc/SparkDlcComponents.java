@@ -39,6 +39,9 @@ import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponen
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatReviveWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantComponent;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostFormComponent;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostVictimComponent;
 import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaRoundComponent;
@@ -608,6 +611,20 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, RemiliaServantComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(RemiliaServantComponent::new);
+        // The Sack Ghost (2026-12-09): its own state (synced to its owner only, saved), the form every tracker sees
+        // (realm ghost / shade / Shroud) and what its powers do to a victim (synced to the victim only); appended
+        // last, after Remilia's.
+        // 布袋鬼（2026-12-09）：自身状态（只同步给本人，会保存）、所有追踪者可见的形态（里世界鬼形态 / 鬼影 / 隐身）以及其能力
+        // 对受害者的影响（只同步给受害者）；追加在最后，位于蕾米莉亚的组件之后。
+        registry.beginRegistration(PlayerEntity.class, SackGhostComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(SackGhostComponent::new);
+        registry.beginRegistration(PlayerEntity.class, SackGhostFormComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(SackGhostFormComponent::new);
+        registry.beginRegistration(PlayerEntity.class, SackGhostVictimComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(SackGhostVictimComponent::new);
     }
 
     @Override

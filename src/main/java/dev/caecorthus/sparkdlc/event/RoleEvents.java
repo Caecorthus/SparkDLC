@@ -40,6 +40,7 @@ import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerFeatureS
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostFeatureService;
 import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorBlackoutService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorDomainService;
@@ -545,6 +546,10 @@ public final class RoleEvents {
         RemiliaFeatureService.register();
         RemiliaServantFeatureService.register();
         FurandoruFeatureService.register();
+        // 布袋鬼 the Sack Ghost (owner 2026-12-09, StarRailExpress's ma_chen_xu): its hub fixes the order of its
+        // services; registered after the Devil's Sister and before USEC, which stays last.
+        // 布袋鬼（所有者 2026-12-09，残月的 ma_chen_xu）：各服务的顺序由其注册中心固定；注册在恶魔之妹之后、USEC 之前，USEC 保持最后。
+        SackGhostFeatureService.register();
         // USEC (police variant): appended last so every existing listener keeps its order; the hub fixes the order of
         // the USEC services. / USEC（警察变体）：追加在最后，使所有既有监听器保持顺序；USEC 各服务的顺序由注册中心固定。
         UsecFeatureService.register();

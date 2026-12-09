@@ -432,6 +432,44 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Sack Ghost
+
+The Sack Ghost (布袋鬼, StarRailExpress's `noellesroles:ma_chen_xu`) and its eight ghost arts (诡物) — the stages
+and their fear thresholds, the erosion, the sanity drain, the draw and its pool, the realm, the substitute death, the
+arts' numbers and the names and parameters of the role's world effects — are being adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostRules.java` and `GhostArt.java`, from
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostRules.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/GhostArt.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostRole.java`, and
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostEffect.java` (the effect names and their
+  parameters), from `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/ghost_art_echo.png`, `ghost_art_effigy.png`,
+  `ghost_art_parasite.png`, `ghost_art_push.png`, `ghost_art_seize.png`, `ghost_art_veil.png` and
+  `ghost_art_wail.png`, from the files of the same names in
+  `src/main/resources/assets/noellesroles/textures/item/`
+
+`src/main/resources/assets/sparkdlc/textures/item/ghost_art_shroud.png` is SparkDLC's own drawing (upstream has no
+texture for that art).
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, drop the companion role 诡客
+with its relic and ward, the 游客 swap, the time rewind and the Glitch Robot rule, make every ghost art an item that
+works for whoever holds it, never let a drain cause a breakdown, keep the state in SparkDLC components, and use
+SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

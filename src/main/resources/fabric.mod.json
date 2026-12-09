@@ -186,7 +186,10 @@
       "sparkdlc:cat_necromancer_revives",
       "sparkdlc:remilia_player",
       "sparkdlc:remilia_blood_servant_player",
-      "sparkdlc:furandoru_round"
+      "sparkdlc:furandoru_round",
+      "sparkdlc:sack_ghost_player",
+      "sparkdlc:sack_ghost_form",
+      "sparkdlc:sack_ghost_victim"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

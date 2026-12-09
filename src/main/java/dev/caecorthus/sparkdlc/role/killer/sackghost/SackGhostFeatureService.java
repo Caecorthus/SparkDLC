@@ -1,0 +1,75 @@
+package dev.caecorthus.sparkdlc.role.killer.sackghost;
+
+import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.doctor4t.wathe.api.event.GameEvents;
+import dev.doctor4t.wathe.api.event.ResetPlayer;
+import dev.doctor4t.wathe.api.event.RoleAssigned;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.server.network.ServerPlayerEntity;
+
+/**
+ * The Sack Ghost's feature hub (one line in {@code event.RoleEvents}): wires the role's payloads and listeners at
+ * start-up. The foundation part is complete; the sections marked "core stream" and "arts stream" are where the two
+ * server streams add their own registrations, each in its own block so they do not collide.
+ * 布袋鬼的功能总入口（{@code event.RoleEvents} 中的一行）：在启动时接好职业的数据包与监听器。地基部分已完成；标有“core stream”与
+ * “arts stream”的段落是两条服务端工作线各自添加注册的位置，各占一块以免冲突。
+ */
+public final class SackGhostFeatureService {
+    private static boolean registered;
+
+    private SackGhostFeatureService() {
+    }
+
+    /** Idempotent. / 幂等。 */
+    public static void register() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+
+        // ---- Foundation / 地基 ----
+        RoleListCategories.assign(SackGhostRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
+
+        PayloadTypeRegistry.playC2S().register(UseSackGhostDrawC2SPacket.ID, UseSackGhostDrawC2SPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(UseSackGhostRealmC2SPacket.ID, UseSackGhostRealmC2SPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(SackGhostRealmS2CPayload.ID, SackGhostRealmS2CPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(SackGhostEffectS2CPayload.ID, SackGhostEffectS2CPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(UseSackGhostDrawC2SPacket.ID,
+                (payload, context) -> SackGhostService.tryDraw(context.player()));
+        ServerPlayNetworking.registerGlobalReceiver(UseSackGhostRealmC2SPacket.ID,
+                (payload, context) -> SackGhostRealmService.tryOpen(context.player()));
+
+        // Whatever the role and the arts keep on a player ends with the role, Wathe's reset and the round.
+        // 职业与诡物记在玩家身上的一切，随身份变更、Wathe 的重置与回合结束而清空。
+        RoleAssigned.EVENT.register((player, role) -> {
+            if (player instanceof ServerPlayerEntity serverPlayer) {
+                SackGhostService.reset(serverPlayer);
+            }
+        });
+        ResetPlayer.EVENT.register(SackGhostService::reset);
+        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
+            for (PlayerEntity player : world.getPlayers()) {
+                if (player instanceof ServerPlayerEntity serverPlayer) {
+                    SackGhostService.reset(serverPlayer);
+                }
+            }
+        });
+
+        // The realm's verdict is no ordinary kill: trait protections (Last Escape, Last Stand, Depression, Stands
+        // Firm) do not answer it. / 里世界判死不是普通击杀：词条保护（绝处逢生、背水一战、抑郁、立场坚定）不对它作答。
+        ServerLifecycleEvents.SERVER_STARTING.register(server ->
+                SparkTraitsApi.registerTerminalDeathReason(SparkDlcDeathReasons.SACK_GHOST_CONDEMNED));
+
+        // ---- core stream: the ticker, the round start (SackGhostComponent.begin), erosion, soul devour, the realm,
+        // the substitute death, the protection hook, the shop and the replay line. ----
+        // ---- 核心部分：计时器、回合开始（SackGhostComponent.begin）、侵蚀、魂噬、里世界、替死、保护钩子、商店与回放记录。----
+
+        // ---- arts stream: the eight arts, the effigy, the victims' upkeep, the Shroud breakers. ----
+        // ---- 诡物部分：八种诡物、草人、受害者状态维护、打破隐身的各种行为。----
+    }
+}

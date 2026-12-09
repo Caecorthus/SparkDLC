@@ -2933,6 +2933,61 @@ Current build baseline:
     handout; 50 coins per task (the Pathogen's and Koko's number); in a blackout her own instinct is released like
     every lone neutral's; passive 3 cloaks her only from living killer-side viewers; StarRailExpress's music for the
     role is not ported.
+- `role/killer/sackghost/`: the Sack Ghost (`sparkdlc:sack_ghost`, 布袋鬼, color `0x4B0082`), owner 2026-12-09: a
+  crossover killer adapted from StarRailExpress's `noellesroles:ma_chen_xu` (`THIRD_PARTY_NOTICES.md`), the
+  StarRailExpress colour (a crossover keeps it). It kills through sanity: its presence erodes the mood of enemies,
+  the SAN it really removed ("fear") raises its stage (1..4), the ability key draws ghost arts (诡物) from a pool the
+  stage widens, a melee hit devours an enemy at 15 SAN or less, from stage 3 Role Skill 2 opens the realm (里世界),
+  and once per 150 s a lethal hit becomes a 12 s shade. StarRailExpress's companion role 诡客 and its relic, the 游客
+  swap, the time rewind, the Glitch Robot rule, the client block retexturing, the mutual cyan outline, the fog change
+  and the ability-key lock for everyone in the realm are not ported.
+  **Only the foundation is in the tree; the role's behaviour is being written** (the stubs are marked `core stream`,
+  `arts stream`, `client stream` and `fx stream` in the code, and this section grows with them).
+  - Rules: every id, number and pure formula is in `SackGhostRules` (stage thresholds `max(180,16N)` /
+    `max(440,36N)` / `max(800,64N)` with N the starting player count clamped to 1..128, the erosion table and its
+    proximity and gaze maths, the drain `points x 1.3 (x 1.25 in the realm) / 100` floored at mood 0, the draw
+    cooldown `max(20, 50 - N)` s and pool, the realm and substitute-death numbers); "SAN" is Wathe mood x 100. The
+    eight arts are the enum `GhostArt` (stage, base SAN, single-target or not, item id), the twelve world effects the
+    enum `SackGhostEffect` (its order is the wire format).
+  - Registration (`SparkDlcRoleRegistry`, after the Devil's Sister and before the Stowaway): a Wathe-native killer
+    (FAKE mood, unlimited sprint, `canSeeTime`), drawn at every player count; in `assassinGuessRolesInOrder` after
+    Remilia's servant. Hub `SackGhostFeatureService` is one line in `RoleEvents` after the Devil's Sister's and before
+    USEC's; it assigns `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】), registers the payloads and their
+    receivers, clears the three components on `RoleAssigned`, `ResetPlayer` and `ON_FINISH_FINALIZE`
+    (`SackGhostService.reset`), and registers `sparkdlc:sack_ghost_condemned` as a trait-terminal death reason.
+  - State: three player components, all NEVER_COPY. `SackGhostComponent` (`sparkdlc:sack_ghost_player`, synced to its
+    owner, saved: stage, fear, population, the draw / realm / substitute-death cooldowns, the Shroud draw) holds every
+    timer as a remaining-tick `Counter` on the role's clock (`SackGhostClock.paused`: no ACTIVE round, safe time, time
+    stop); the server counts them from one ticker and syncs every 20 ticks and on every edge, the client counts down in
+    between unless `clockPaused`. Marks, the body, virtual health, the echo origin and the arts' books are server-only
+    fields of it. `SackGhostFormComponent` (`sparkdlc:sack_ghost_form`, synced to everyone, never saved) is the bitmask
+    `REALM = 1`, `SHADE = 2`, `SHROUD = 4` the renderers read (server door: `SackGhostForms`).
+    `SackGhostVictimComponent` (`sparkdlc:sack_ghost_victim`, synced to the victim, never saved) is what the powers do
+    to a player's own screen (Veil, opening freeze, pressure, condemned, Parasite, realm-hit flash).
+  - Seams the streams build on: `SackGhostTargets.roleEnemy` (the role's powers: a round participant whose effective
+    faction is not the killers', and `canAffectPlayer` with `sparkdlc:sack_ghost_haunt`) and `artTarget` (an art: a
+    round participant the holder may affect, `allowsPlayerAction` with `sparkdlc:ghost_art`, or the direct skill
+    `sparkdlc:ghost_art_direct` for Parasite and Seize; never the holder's role); `SackGhostMood.drain` (the one way a
+    mood is lowered: returns the SAN really removed, 0 for a target without real mood, which is everyone whose
+    effective mood is not REAL and the Savior); `SackGhostTrueDamage.pierces` (the Savior's pistol, the lightsaber and
+    the Ceremonial Sword); `SackGhostRealmService.isOpen`.
+  - Items and entity: the eight arts are `GhostArtItem`s `sparkdlc:ghost_art_<veil|push|shroud|effigy|echo|wail|
+    parasite|seize>` (`SparkDlcItems.ghostArt`), items of no role (iron rule): the Sack Ghost only draws them, anyone
+    who holds one casts it, and the cast's targets come from `artTarget`. When the arts are written they join the
+    "Any-holder items" list with what decides their use. Their nominal cooldowns (25 s, the Shroud 30 s) are in
+    `RoleItemCooldownNominals`. `sparkdlc:sack_ghost_effigy` (`SackGhostEffigyEntity`) is the Effigy's decoy, drawn
+    with its owner's skin; the owner's UUID is tracked on purpose (the effigy is meant to pass for its owner).
+  - Wire: C2S `sparkdlc:use_sack_ghost_draw` (ability key) and `sparkdlc:use_sack_ghost_realm` (Role Skill 2), both
+    empty requests with rows in the payload policy (role skills; the realm keeps DUEL_PRIMARY allowed like every
+    skill-key-2 payload); S2C `sparkdlc:sack_ghost_realm` (the open realm for everyone's HUD: ghost entity id,
+    remaining, duration, stage; `remaining = 0` closes) and `sparkdlc:sack_ghost_effect` (one world effect: ordinal,
+    origin, duration with 0 = cancel, up to 8 floats; sent by `SackGhostEffects.send` within 64 blocks). Forced
+    cooldown stores 44 and 45 (`sparkdlc:sack_ghost_draw`, `sparkdlc:sack_ghost_realm`); a running realm is never
+    forced.
+  - Death reasons: `sparkdlc:soul_devour` (魂噬), `sparkdlc:sack_ghost_parasite` (寄生噬魂) and
+    `sparkdlc:sack_ghost_condemned` (里世界判死, trait-terminal); all three are SUPERNATURAL for the Prophet.
+  - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
+    the drain, the clock and the forced-cooldown stores).
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client
@@ -6084,14 +6139,14 @@ each to the nearest colour that met the spacing, so most kept their hue. A new r
 against the same list before it lands. Themed UI accents that once copied a role colour (the Prophet's prophecy
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
 values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
-the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1), the Rival Blades (#E63946), the Cat Necromancer (#FFAEC9)
-and the Cat Killer (#FF508C) keep their StarRailExpress colours even where they sit
+the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1), the Rival Blades (#E63946), the Cat Necromancer (#FFAEC9),
+the Cat Killer (#FF508C) and the Sack Ghost (#4B0082) keep their StarRailExpress colours even where they sit
 closer than ΔE 10 to another role.
 身份色（所有者 2026-12-07）。每个 SparkDLC 职业的颜色与游戏中其他所有职业颜色（其余 SparkDLC 职业、Wathe 的五个职业、
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
 点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
-（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）与猫娘杀手（#FF508C）保留残月身份色，即使与其他职业的色差不足 10。
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）与布袋鬼（#4B0082）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no

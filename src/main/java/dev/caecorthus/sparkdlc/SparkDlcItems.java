@@ -145,6 +145,8 @@ import dev.caecorthus.sparkdlc.role.killer.kidnapper.KnockoutDrugItem;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeMischiefPencilItem;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeShopRules;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonRules;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArtItem;
 import dev.caecorthus.sparkdlc.role.killer.specter.GhostTriggerItem;
 import dev.caecorthus.sparkdlc.role.killer.specter.PeachwoodSwordItem;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeGiftWatchItem;
@@ -1169,6 +1171,8 @@ public final class SparkDlcItems {
     private static Item slimeGrenade;
     private static Item incendiaryGrenade;
     private static Item destructionCrowbar;
+    /** The eight ghost arts by kind, see {@link #ghostArt}. / 按种类索引的八件诡物，见 {@link #ghostArt}。 */
+    private static final Map<GhostArt, Item> GHOST_ARTS = new EnumMap<>(GhostArt.class);
 
     private static boolean roleItemsRegistered;
 
@@ -1826,6 +1830,18 @@ public final class SparkDlcItems {
                 new DestructionCrowbarItem(DestructionCrowbarItem.createSettings())
         );
         GameConstants.ITEM_COOLDOWNS.put(destructionCrowbar, CrowbarRules.DESTRUCTION_COOLDOWN_TICKS);
+        // The eight ghost arts (owner 2026-12-09, sparkdlc:ghost_art_<id> in GhostArt's order), appended after the
+        // Destruction Crowbar so earlier raw ids keep their order. The Sack Ghost draws them; items of no role: any
+        // holder casts them.
+        // 八件诡物（所有者 2026-12-09，sparkdlc:ghost_art_<id>，按 GhostArt 的顺序），追加在破坏撬棍之后，保持既有 id 顺序不变。
+        // 由布袋鬼抽取；不属于任何职业的物品：任何持有者都能施放。
+        for (GhostArt art : GhostArt.values()) {
+            GHOST_ARTS.put(art, Registry.register(
+                    Registries.ITEM,
+                    art.itemId(),
+                    new GhostArtItem(art, GhostArtItem.createSettings())
+            ));
+        }
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1908,6 +1924,18 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return incendiaryGrenade;
+    }
+
+    /**
+     * A ghost art (诡物), {@code sparkdlc:ghost_art_<id>}; the id is {@link GhostArt#itemId()}.
+     * 诡物 {@code sparkdlc:ghost_art_<id>}；其 id 为 {@link GhostArt#itemId()}。
+     */
+    public static Item ghostArt(GhostArt art) {
+        Item item = GHOST_ARTS.get(art);
+        if (item == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return item;
     }
 
     /** The Destruction Crowbar (破坏撬棍), {@code sparkdlc:destruction_crowbar}. / 破坏撬棍。 */

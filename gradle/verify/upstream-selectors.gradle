@@ -1266,6 +1266,29 @@ def watheClientMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
                 providerMethod: "isInstinctEnabledAndIsKiller",
                 providerDescriptor: "()Z"
+        ],
+        [
+                // The Barbarian's smoke ball (2026-12-09): nobody inside it can use instinct, so both keyed Wathe instinct
+                // gates are wrapped, like the reality anchor's gate. / 野人的烟雾球（2026-12-09）：身处其中的任何人都无法使用
+                // 本能，因此与现实稳定锚的拦截一样包装 Wathe 的两个按键本能入口。
+                configName: "role.civilian.barbarian.BarbarianSmokeInstinctGateMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/civilian/barbarian/BarbarianSmokeInstinctGateMixin.class",
+                handler: "sparkdlc\$gateBarbarianSmokeInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabled()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabled",
+                providerDescriptor: "()Z"
+        ],
+        [
+                configName: "role.civilian.barbarian.BarbarianSmokeInstinctGateMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/civilian/barbarian/BarbarianSmokeInstinctGateMixin.class",
+                handler: "sparkdlc\$gateBarbarianSmokeKillerInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabledAndIsKiller()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabledAndIsKiller",
+                providerDescriptor: "()Z"
         ]
 ]
 

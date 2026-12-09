@@ -80,6 +80,8 @@ import java.util.Set;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
@@ -276,8 +278,33 @@ public final class RoleForcedCooldowns {
                 // Remilia's conversion (her kill makes a servant, 2026-12-09), store 43, appended after the Cat
                 // Necromancer's revival.
                 // 蕾米莉亚的转换（她的击杀产生仆从，2026-12-09），第 43 个存储，追加在猫娘召唤师复活之后。
-                remiliaConvert()
+                remiliaConvert(),
+                // The Barbarian's Smoke Breath (shared key G, 2026-12-09), store 44, appended after Remilia's
+                // conversion.
+                // 野人的烟雾吐息（共享 G 键，2026-12-09），第 44 个存储，追加在蕾米莉亚的转换之后。
+                barbarianSmokeBreath()
         );
+    }
+
+    /**
+     * The Barbarian's Smoke Breath cooldown (2026-12-09, store 44), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:barbarian_player} component. An ACTIVE round and the raw role (the {@code BarbarianSmokeService}
+     * role and round gates). There is no opening cooldown; the nominal is the 60 s after a breath that happened.
+     * Writes only move the ready tick later. The skill has no item, so the admin {@code clearCooldown} (held item only)
+     * does not reach it.
+     * 野人烟雾吐息的冷却（2026-12-09，存储 44），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:barbarian_player} 组件中。ACTIVE
+     * 回合且为真实职业（与 BarbarianSmokeService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功吐息之后的 60 秒。写入只把
+     * 就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
+     */
+    static SimpleRoleSkillCooldownStore barbarianSmokeBreath() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                BarbarianRules.SMOKE_SKILL_ID,
+                whileActive((game, player) -> BarbarianRules.isBarbarian(game.getRole(player))),
+                player -> BarbarianComponent.KEY.get(player).smokeCooldownRemaining(player.getServerWorld().getTime()),
+                () -> BarbarianRules.SMOKE_COOLDOWN_TICKS,
+                player -> BarbarianComponent.KEY.get(player),
+                BarbarianComponent::smokeReadyTick,
+                BarbarianComponent::setSmokeReadyTick);
     }
 
     /**

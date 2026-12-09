@@ -19,6 +19,7 @@ import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseProjectileEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseRules;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianSmokeEntity;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeBookFangEntity;
@@ -282,6 +283,8 @@ public final class SparkDlcEntities {
     /** The thrown Slime and Incendiary Grenades (2026-12-08). / 投出的粘液弹与燃烧弹（2026-12-08）。 */
     public static final Identifier SLIME_GRENADE_ID = SparkDLC.id("slime_grenade");
     public static final Identifier INCENDIARY_GRENADE_ID = SparkDLC.id("incendiary_grenade");
+    /** The smoke ball of the Barbarian's Smoke Breath (2026-12-09). / 野人烟雾吐息的烟雾球（2026-12-09）。 */
+    public static final Identifier BARBARIAN_SMOKE_ID = SparkDLC.id("barbarian_smoke");
 
     private static EntityType<NinjaShurikenEntity> ninjaShuriken;
     private static EntityType<MagicianPlaybackEntity> magicianPlayback;
@@ -296,6 +299,7 @@ public final class SparkDlcEntities {
     private static EntityType<ThrowingKnifeEntity> throwingKnife;
     private static EntityType<AreaGrenadeEntity> slimeGrenade;
     private static EntityType<AreaGrenadeEntity> incendiaryGrenade;
+    private static EntityType<BarbarianSmokeEntity> barbarianSmoke;
     private static boolean roleEntitiesRegistered;
 
     public static synchronized void registerRoleEntities() {
@@ -499,6 +503,22 @@ public final class SparkDlcEntities {
                         .disableSaving()
                         .build(INCENDIARY_GRENADE_ID.toString())
         );
+        // The Barbarian's smoke ball (2026-12-09), appended last: a still entity of its round, tracked to 8 chunks
+        // (the ball is 6 blocks across and seen from afar), never saved, never summoned. Its small box is not what is
+        // drawn or what blinds: the tracked radius is.
+        // 野人的烟雾球（2026-12-09），追加在最后：只属于所在对局的静止实体，追踪 8 区块（烟雾球半径 6 格，远处也要看得到），从不
+        // 存盘，也不可召唤。绘制与致盲用的都不是它的小碰撞箱，而是同步的半径。
+        barbarianSmoke = Registry.register(
+                Registries.ENTITY_TYPE,
+                BARBARIAN_SMOKE_ID,
+                EntityType.Builder.<BarbarianSmokeEntity>create(BarbarianSmokeEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.5F, 0.5F)
+                        .maxTrackingRange(8)
+                        .trackingTickInterval(20)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(BARBARIAN_SMOKE_ID.toString())
+        );
         roleEntitiesRegistered = true;
     }
 
@@ -589,5 +609,12 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return incendiaryGrenade;
+    }
+
+    public static EntityType<BarbarianSmokeEntity> barbarianSmoke() {
+        if (barbarianSmoke == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return barbarianSmoke;
     }
 }

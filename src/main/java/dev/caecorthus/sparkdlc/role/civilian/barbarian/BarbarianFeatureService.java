@@ -20,7 +20,9 @@ public final class BarbarianFeatureService {
         registered = true;
         // Listed under 【联动-残月】 in listRoles (owner 2026-12-09). / 在 listRoles 中列于【联动-残月】（所有者 2026-12-09）。
         RoleListCategories.assign(BarbarianRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
-        // STREAM-SMOKE: BarbarianSmokeService.register() goes here.
+        // Smoke Breath: payload, replay line, cooldown lifecycle, round-end sweep of the smoke balls.
+        // 烟雾吐息：数据包、回放文案、冷却生命周期，以及回合结束时对烟雾球的清扫。
+        BarbarianSmokeService.register();
         // STREAM-BERSERK: lifecycle, gun rule, berserk, expiry, then the protection's classic hook last, go here.
     }
 }

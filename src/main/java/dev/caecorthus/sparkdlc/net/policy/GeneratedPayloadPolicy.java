@@ -15,9 +15,9 @@ import java.util.Set;
  */
 public final class GeneratedPayloadPolicy {
     /** SHA-256 of the canonical table this file was generated from. / 生成本文件所用规范表的 SHA-256。 */
-    public static final String CONTRACT_SHA256 = "5a89006a29fb3ac0340b81b9aa6a3a0a93eb9b0c1b380625ae0d970d737cf62e";
+    public static final String CONTRACT_SHA256 = "287077ed5f79bd7fcfdf78f3e478975eb4ec7866534d8cf594a1e028a7406f92";
 
-    /** Column SAFE_TIME: 122 ids. / SAFE_TIME 列：122 个 id。 */
+    /** Column SAFE_TIME: 123 ids. / SAFE_TIME 列：123 个 id。 */
     public static final Set<Identifier> SAFE_TIME = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -108,6 +108,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "trigger_sabotage"),
             Identifier.of("sparkdlc", "use_apprentice_purify"),
             Identifier.of("sparkdlc", "use_athlete_dash"),
+            Identifier.of("sparkdlc", "use_barbarian_smoke_breath"),
             Identifier.of("sparkdlc", "use_blind_attune"),
             Identifier.of("sparkdlc", "use_curser_ability"),
             Identifier.of("sparkdlc", "use_dominator_skill"),
@@ -142,7 +143,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("wathe", "gunshoot"),
             Identifier.of("wathe", "knifestab"));
 
-    /** Column STUN: 127 ids. / STUN 列：127 个 id。 */
+    /** Column STUN: 128 ids. / STUN 列：128 个 id。 */
     public static final Set<Identifier> STUN = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -235,6 +236,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "trigger_sabotage"),
             Identifier.of("sparkdlc", "use_apprentice_purify"),
             Identifier.of("sparkdlc", "use_athlete_dash"),
+            Identifier.of("sparkdlc", "use_barbarian_smoke_breath"),
             Identifier.of("sparkdlc", "use_blind_attune"),
             Identifier.of("sparkdlc", "use_curser_ability"),
             Identifier.of("sparkdlc", "use_dominator_skill"),
@@ -272,7 +274,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("wathe", "knifestab"),
             Identifier.of("wathe", "storebuy"));
 
-    /** Column SEEKER: 127 ids. / SEEKER 列：127 个 id。 */
+    /** Column SEEKER: 128 ids. / SEEKER 列：128 个 id。 */
     public static final Set<Identifier> SEEKER = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -363,6 +365,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "trigger_sabotage"),
             Identifier.of("sparkdlc", "use_apprentice_purify"),
             Identifier.of("sparkdlc", "use_athlete_dash"),
+            Identifier.of("sparkdlc", "use_barbarian_smoke_breath"),
             Identifier.of("sparkdlc", "use_blind_attune"),
             Identifier.of("sparkdlc", "use_curser_ability"),
             Identifier.of("sparkdlc", "use_dominator_skill"),
@@ -402,7 +405,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("wathe", "storebuy"),
             Identifier.of("wathe", "walkie_talkie_channel"));
 
-    /** Column RIFT: 126 ids. / RIFT 列：126 个 id。 */
+    /** Column RIFT: 127 ids. / RIFT 列：127 个 id。 */
     public static final Set<Identifier> RIFT = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -492,6 +495,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "trigger_sabotage"),
             Identifier.of("sparkdlc", "use_apprentice_purify"),
             Identifier.of("sparkdlc", "use_athlete_dash"),
+            Identifier.of("sparkdlc", "use_barbarian_smoke_breath"),
             Identifier.of("sparkdlc", "use_blind_attune"),
             Identifier.of("sparkdlc", "use_curser_ability"),
             Identifier.of("sparkdlc", "use_dominator_skill"),
@@ -531,7 +535,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("wathe", "storebuy"),
             Identifier.of("wathe", "walkie_talkie_channel"));
 
-    /** Column FEAR: 96 ids. / FEAR 列：96 个 id。 */
+    /** Column FEAR: 97 ids. / FEAR 列：97 个 id。 */
     public static final Set<Identifier> FEAR = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -598,6 +602,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "throw_kidnapper_body"),
             Identifier.of("sparkdlc", "trigger_sabotage"),
             Identifier.of("sparkdlc", "use_athlete_dash"),
+            Identifier.of("sparkdlc", "use_barbarian_smoke_breath"),
             Identifier.of("sparkdlc", "use_blind_attune"),
             Identifier.of("sparkdlc", "use_curser_ability"),
             Identifier.of("sparkdlc", "use_dominator_skill"),
@@ -634,7 +639,7 @@ public final class GeneratedPayloadPolicy {
     public static final Set<Identifier> FEAR_SILENT = Set.of(
             Identifier.of("sparkdlc", "black_raven_crow_move"));
 
-    /** Column DUEL_PRIMARY: 60 ids. / DUEL_PRIMARY 列：60 个 id。 */
+    /** Column DUEL_PRIMARY: 61 ids. / DUEL_PRIMARY 列：61 个 id。 */
     public static final Set<Identifier> DUEL_PRIMARY = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -673,6 +678,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "submit_medium_seance"),
             Identifier.of("sparkdlc", "submit_tarot_divination_selection"),
             Identifier.of("sparkdlc", "use_athlete_dash"),
+            Identifier.of("sparkdlc", "use_barbarian_smoke_breath"),
             Identifier.of("sparkdlc", "use_blind_attune"),
             Identifier.of("sparkdlc", "use_curser_ability"),
             Identifier.of("sparkdlc", "use_dominator_skill"),
@@ -733,7 +739,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "magician_target"),
             Identifier.of("sparkdlc", "swordfish_stab"));
 
-    /** Column DAZE: 124 ids. / DAZE 列：124 个 id。 */
+    /** Column DAZE: 125 ids. / DAZE 列：125 个 id。 */
     public static final Set<Identifier> DAZE = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -825,6 +831,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "trigger_sabotage"),
             Identifier.of("sparkdlc", "use_apprentice_purify"),
             Identifier.of("sparkdlc", "use_athlete_dash"),
+            Identifier.of("sparkdlc", "use_barbarian_smoke_breath"),
             Identifier.of("sparkdlc", "use_blind_attune"),
             Identifier.of("sparkdlc", "use_curser_ability"),
             Identifier.of("sparkdlc", "use_dominator_skill"),

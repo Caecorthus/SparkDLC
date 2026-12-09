@@ -785,6 +785,13 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 那一对 mixin，恶魔之妹自己的本能是通用本能策略加 InstinctLightGateMixin 的一行；它们都不新增客户端监听器。
         dev.caecorthus.sparkdlc.client.role.killer.remilia.RemiliaClientModule.init();
         dev.caecorthus.sparkdlc.client.role.killer.remiliaservant.RemiliaServantClientModule.init();
+        // The Barbarian's Smoke Breath (2026-12-09: the smoke ball's renderer and the role-owned cooldown line),
+        // appended last in this step after Remilia's servant, so every earlier client listener keeps its place; the
+        // request itself rides the shared ability key, and the "no instinct inside the smoke" gate is a WatheClient
+        // mixin that adds no listener.
+        // 野人的烟雾吐息（2026-12-09：烟雾球渲染器与职业自有的冷却行），在本步骤中追加在蕾米莉亚的仆从之后，所有更早的客户端监听器
+        // 位置不变；请求本身走共享技能键，“烟雾内无本能”的拦截是一个 WatheClient mixin，不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -1066,6 +1073,11 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // cooldown and coins and answers with the candidate panel.
                     // 推演（共享技能键），仅限真实职业：空请求，服务端检查尸体、冷却与金币后以候选面板应答。
                     SherryClient.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules.isBarbarian(role)) {
+                    // Smoke Breath (2026-12-09, the shared ability key), real role only (getRole stays raw): an empty
+                    // request; the server owns the cooldown, the coins and every lock.
+                    // 烟雾吐息（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
+                    dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.onAbilityKey(client);
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());

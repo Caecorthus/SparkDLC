@@ -4984,6 +4984,19 @@ Current build baseline:
     `SmokeHeatMask`), and `SmokeLabelOcclusion` returns its predicate, so labels and hints agree with the outlines.
     Living participants in spectator mode (Rift Gate occupants, a feign-dead Fiend) stay covered by the 2026-11-05
     rule. The smoke is still drawn for them.
+  - Teammates keep their outlines through smoke (owner 2026-12-09, "烟雾弹现在改成不再屏蔽对同阵营的本能边框"):
+    `client/role/civilian/bear/smoke/SmokeCohortSight` publishes, once per client tick while smoke exists (refreshed
+    by `SmokeEntityOcclusion.tick`), the ids of the living participants Wathe's name label shows the living local viewer
+    as cohort (`ShouldShowCohort`, else both `canUseKillerFeatures`, as `RoleNameRenderer` decides), so smoke reveals no
+    more than the label: killers, witches and other cohort factions keep each other, a hidden cohort (disguise) stays
+    hidden, civilians and neutrals keep nobody. Those ids are never in the `hasOutline` veto sets and never body-culled;
+    while `SmokeOutlineMask` is armed, `SmokeOutlineWorldRendererMixin` wraps `WorldRenderer#renderEntity` and
+    `SmokeOutlineMask.drawKeptOutline` flushes the `OutlineVertexConsumerProvider` batch before and after a teammate,
+    whose outline draws then write silhouette depth 0 (`glDepthRange(0, 0)`, range restored); `outline_mask.fsh`
+    leaves a depth-0 pixel untouched only when no other body's silhouette lies within `SEARCH_RADIUS` (the sobel/blur
+    chain mixes outlines that far), else masks it by the nearest such ring's farthest depth, so a teammate never carries
+    another outline through smoke (its own outline may lose those pixels). A failing mask still clears teammates.
+    Labels and crosshair hints are unchanged.
   - Thermal heat mask (WP5, for SparkStrength's Undercover thermal, S4/Q6): `SmokeHeatMask` (the entries of the dissolved `client.api.BearSmokeViewApi`; called by `UndercoverThermalSmoke`)
     `maskHeatTarget(color, depth, w, h)`, `drawHeatHaze(color, depth, w, h, heat)` (`DEFAULT_HEAT_HAZE` 1.0: owner Q6 "一坨亮白", smoke as hot as a body) and
     `heatSmokeRect(w, h)`, called right after SS draws its bodies (body depth makes it exact, world depth fails

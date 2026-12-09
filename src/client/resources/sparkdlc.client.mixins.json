@@ -519,7 +519,8 @@
     "role.killer.psychoskin.RolePsychoArmSkinMixin",
     "role.killer.catkiller.WatheClientCatKillerPsychoDroneMixin",
     "role.killer.remiliaservant.RemiliaServantInstinctMixin",
-    "role.neutral.furandoru.FurandoruInstinctCloakMixin"
+    "role.neutral.furandoru.FurandoruInstinctCloakMixin",
+    "role.civilian.barbarian.BarbarianSmokeInstinctGateMixin"
   ],
   "injectors": {
     "defaultRequire": 1

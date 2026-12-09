@@ -215,7 +215,7 @@ public final class GhostArtCasting {
                     SackGhostRules.PUSH_DISTANCE);
             drain(holder, target, GhostArt.PUSH.baseSan());
             if (destination.squaredDistanceTo(target.getPos()) > 0.01D) {
-                GhostArtUpkeep.startMotion(holder, target, destination, SackGhostRules.PUSH_MOTION_TICKS,
+                GhostArtMotions.start(holder, target, destination, SackGhostRules.PUSH_MOTION_TICKS,
                         GhostArt.PUSH);
                 // A push off the train is the pusher's kill. / 把人推下车算推人者的击杀。
                 FirePokerFallAttributionService.recordPush(holder, target, stack.getItem());
@@ -351,7 +351,7 @@ public final class GhostArtCasting {
                 || !GhostArtGeometry.clearPath(world, target, destination)) {
             return fail(holder, NO_LANDING_KEY);
         }
-        GhostArtUpkeep.startMotion(holder, target, destination, SackGhostRules.SEIZE_MOTION_TICKS, GhostArt.SEIZE);
+        GhostArtMotions.start(holder, target, destination, SackGhostRules.SEIZE_MOTION_TICKS, GhostArt.SEIZE);
         SackGhostEffects.send(world, SackGhostEffect.SEIZE, holder.getPos(), 10, target.getId(), holder.getId());
         return new Cast(target);
     }

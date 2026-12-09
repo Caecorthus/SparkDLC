@@ -107,10 +107,9 @@ two builds can be compared.
 ```bash
 ./gradlew runGameTest -PmapWorkflowSuite=native
 # Other suites: saveddata, imports, editor, reset, editorvote, retirement, commands, control, service
-./gradlew runGameTest -PmapWorkflowSuite=memory -PmapMemoryStore=/path/to/read-only/slime-templates
 ```
 
-The memory audit is opt-in: its read-only input must contain `wathe/xiaozhen.sparkmap` and `wathe/_drafts/wathe=3axiaozhen.sdraft`. It copies both into the isolated test save before opening, saving and recycling the large map with a 1 GiB heap. Normal suites create their own fixtures.
+Published suites create their own small fixtures. The editor suite keeps shared-draft publication, restart recovery and statistics failure/retry regressions; large-map memory profiling and extended lifecycle stress audits remain local development tools.
 
 ## 历史 / History
 

@@ -50,7 +50,6 @@ def mapWorkflowTests = [
         native: "dev.caecorthus.sparkdlc.round.mapreset.SlimeNativeStorageGameTest",
         saveddata: "dev.caecorthus.sparkdlc.round.mapreset.SlimeSavedDataGameTest",
         editor: "dev.caecorthus.sparkdlc.round.mapreset.SlimeMapEditGameTest",
-        memory: "dev.caecorthus.sparkdlc.round.mapreset.SlimeMapMemoryGameTest",
         editorvote: "dev.caecorthus.sparkdlc.round.mapreset.SlimeEditorVoteGameTest",
         imports: "dev.caecorthus.sparkdlc.round.mapreset.SlimeHotImportGameTest",
         retirement: "dev.caecorthus.sparkdlc.round.mapreset.SlimeSourceRetirementGameTest",
@@ -188,13 +187,6 @@ if (mapWorkflowSuite != null) {
         minHeapSize = "64m"
         maxHeapSize = "768m"
         jvmArgs "-XX:+UseSerialGC", "-XX:ActiveProcessorCount=2"
-        if (mapWorkflowSuite == "memory") {
-            if (!project.hasProperty("mapMemoryStore")) {
-                throw new GradleException("The real-map memory audit needs -PmapMemoryStore=<read-only template directory with wathe/xiaozhen.sparkmap and its saved draft>")
-            }
-            maxHeapSize = "1024m"
-            jvmArgs "-Dsparkdlc.realMapMemoryStore=${file(project.property('mapMemoryStore')).absolutePath}"
-        }
         doFirst { workingDir.mkdirs() }
     }
 }

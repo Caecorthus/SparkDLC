@@ -26,6 +26,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
+import net.minecraft.util.Language;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.RotationAxis;
 
@@ -193,8 +194,11 @@ public final class SackGhostHud {
     /** Rebuilds the texts when the client tick or the language changed. / 客户端刻或语言变化时重建文字。 */
     private static void refresh(MinecraftClient client, ClientPlayerEntity player, SackGhostComponent ghost,
                                 TextRenderer font) {
-        long tick = client.world.getTime();
-        Object language = net.minecraft.util.Language.getInstance();
+        // The HUD's own tick counter: it also runs while the world's time is frozen (time stop, /tick freeze), when the
+        // crosshair target and the inventory still change. / HUD 自己的刻计数：世界时间被冻结（时停、/tick freeze）时它仍在
+        // 走，而此时准星目标与背包仍会变化。
+        long tick = client.inGameHud.getTicks();
+        Object language = Language.getInstance();
         if (tick == memoTick && language == memoLanguage) {
             return;
         }

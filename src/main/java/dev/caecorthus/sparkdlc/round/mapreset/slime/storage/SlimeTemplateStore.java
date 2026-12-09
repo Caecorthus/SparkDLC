@@ -1,0 +1,1947 @@
+package dev.caecorthus.sparkdlc.round.mapreset.slime.storage;
+
+import com.github.luben.zstd.ZstdIOException;
+import com.github.luben.zstd.ZstdInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
+import java.util.zip.CRC32;
+
+/**
+ * Compressed, memory-resident, read-only archive store for native Slime map templates.
+ *
+ * <p>A template is an immutable, self-describing {@code spkm} v2 container (zstd frames) of opaque
+ * native NBT bytes. The store never interprets entry contents: bytes are stored and returned
+ * exactly as given, so unknown NBT fields survive a save/restore round trip untouched.
+ *
+ * <p>Layout under the store root: {@code <root>/<namespace>/<path>/<leaf>.sparkmap} — one live
+ * file per map, human-readable for namespaced ids such as {@code wathe/huolun.sparkmap} or
+ * {@code minecraft/overworld.sparkmap}. Ids without exactly one namespace colon fall back to a
+ * deterministic {@code ~h<sha256[:32]>} directory. Publishing streams entries through a zstd
+ * block encoder into a temporary file, verifies the result end-to-end (every entry is re-read
+ * from the finished container and compared against the stashed SHA-256 of its input bytes),
+ * fsyncs and atomically replaces the live file. Open archives pin their in-memory baseline, so
+ * replacement or deletion of the file never affects them.
+ *
+ * <p>Memory model: opening a template loads the compressed container into memory once and closes
+ * the file; all reads are served from RAM. Payload stays compressed at rest; compression blocks
+ * (2 MiB uncompressed target) decompress on demand into a bounded, reclaimable JVM-wide LRU
+ * cache keyed by the physical container hash — never by the logical revision, so two physically
+ * different containers of one logical revision can never cross-hit a wrong block.
+ * At most two baselines per store are protected at once ("current + next"), counting both the
+ * store cache and pinned archives together; unpinned excess baselines are dropped and reload
+ * from disk on demand.
+ *
+ * <p>Container v2 ({@code spkm}) is the only format this build reads or writes: 48-byte
+ * little-endian header, back-to-back one-shot zstd frames of at most 2 MiB uncompressed bytes
+ * each (level 22, frame checksums; entries smaller than a block never straddle one, larger
+ * entries flow across consecutive blocks), one zstd-compressed dense index (front-coded UTF-8
+ * names, varint lengths, CRC-32; positions are derived from insertion order, so no per-entry
+ * geometry or SHA-256 is stored), and a trailing 32-byte SHA-256 over the whole preceding file —
+ * the first thing a reader verifies. The superseded {@code szst} v1 containers, the pre-v2 ZIP
+ * revision layout and any other header or version are rejected explicitly and never migrated:
+ * files of superseded generations are foreign data the store does not touch.
+ *
+ * <p>A container may carry a source revision lineage token in its hash-protected index, which
+ * then stands as its logical revision; fresh publishes leave it empty and mint a content-derived
+ * revision instead.
+ */
+public final class SlimeTemplateStore {
+
+    /** Size cap for one entry in bytes (1 GiB): covers the largest legitimate {@code data/*.dat}
+     *  or chunk NBT payload while bounding allocation on read and rejecting abusive entries. */
+    public static final long MAX_ENTRY_BYTES = 1024L * 1024L * 1024L;
+
+    // ---- spkm v2 container constants ------------------------------------------------------------
+
+    /** Magic bytes of the v2 zstd container: ASCII {@code spkm}. */
+    static final byte[] CONTAINER_MAGIC = new byte[]{'s', 'p', 'k', 'm'};
+    static final int CONTAINER_VERSION = 2;
+    /** Magic bytes of the superseded v1 container ({@code szst}), recognized only to reject it. */
+    static final byte[] V1_MAGIC = new byte[]{'s', 'z', 's', 't'};
+    static final int HEADER_BYTES = 48;
+    /** Trailing whole-container SHA-256 appended after the index in v2. */
+    static final int TRAILER_BYTES = 32;
+    /** Target uncompressed size of one compression block in v2. */
+    static final int BLOCK_TARGET_BYTES = 2 * 1024 * 1024;
+    /** zstd compression level for publishing: once per save, read many times. */
+    static final int ZSTD_LEVEL = 22;
+    /** Compression window bound: one block of input, so memory stays proportional to 2 MiB. */
+    static final int ZSTD_WINDOW_LOG = 21;
+
+    // ---- memory policy constants ----------------------------------------------------------------
+
+    /** Hard cap for the decompression cache: min(64 MiB, maxHeap/16), evaluated once per JVM. */
+    static final long DECOMPRESS_CACHE_BYTES =
+            Math.min(64L * 1024L * 1024L, Math.max(16L * 1024L * 1024L, Runtime.getRuntime().maxMemory() / 16));
+    /** Blocks larger than this are decompressed per-use, never admitted into the cache. */
+    static final long DECOMPRESS_CACHE_ADMISSION = 32L * 1024L * 1024L;
+    /** Protected baselines per store ("current + next"), store cache plus pinned archives combined. */
+    static final int BASELINE_PROTECTED = 2;
+
+    // ---- file naming constants ------------------------------------------------------------------
+
+    /** Live template files: the v2 container suffix. */
+    static final String CONTAINER_SUFFIX = ".sparkmap";
+    static final String HEADER_ENTRY = "sparkdlc/archive-header";
+    private static final long MAX_HEADER_BYTES = 64L * 1024L * 1024L;
+
+    private static final Pattern MAP_ID_PATTERN = Pattern.compile("[A-Za-z0-9_.:/-]{1,256}");
+    private static final Pattern DRIVE_PATH = Pattern.compile("^[A-Za-z]:.*");
+    private static final Pattern CONTROL_CHARS = Pattern.compile("[\\p{Cntrl}]");
+    private static final Set<String> WINDOWS_RESERVED = Set.of(
+            "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
+            "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9");
+    private static final char[] HEX = "0123456789abcdef".toCharArray();
+
+    private final Path root;
+    private final Clock clock;
+    private final SecureRandom random = new SecureRandom();
+    /** Serializes compression work so concurrent publishes cannot multiply heap pressure. */
+    private final Object compressionLock = new Object();
+    /** Baselines keyed by mapId and revision, including old pinned versions; insertion-ordered for eviction. */
+    private final LinkedHashMap<String, Baseline> baselines = new LinkedHashMap<>();
+
+    /** Creates a store rooted at {@code root}; the directory is created lazily on first write. */
+    public SlimeTemplateStore(Path root) {
+        this(root, Clock.systemUTC());
+    }
+
+    /** Test hook: injectable clock. */
+    SlimeTemplateStore(Path root, Clock clock) {
+        this.root = Objects.requireNonNull(root, "root");
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    // =============================================================================================
+    // Public API
+    // =============================================================================================
+
+    /**
+     * Small read-only probe: is there a template for {@code mapId}? Designed for the server
+     * thread during map registration — it never decompresses and never hashes file content;
+     * it validates only the fixed header and basic geometry of the live v2 file. A
+     * present-but-corrupt container throws instead of being silently treated as "no template" —
+     * silently re-capturing would destroy the existing data. Superseded-generation files are
+     * foreign data: they never count as a template and are never probed.
+     *
+     * <p>Full integrity verification happens in {@link #open(String)} and
+     * {@link Writer#publish()}, which are the paths background jobs use.
+     *
+     * @throws IOException if the template file exists but is visibly invalid
+     */
+    public boolean exists(String mapId) throws IOException {
+        validateMapId(mapId);
+        Path file = containerPath(mapId, CONTAINER_SUFFIX);
+        if (!Files.isRegularFile(file)) {
+            return false;
+        }
+        probeContainerHeader(file);
+        return true;
+    }
+
+    /**
+     * Validates the fixed 48-byte header and global geometry of a v2 container without reading
+     * more than the header and the file size. Detects truncation and format-level corruption;
+     * the full chain (whole-container hash, index hash, zstd frames, per-entry CRC-32) is
+     * verified on open/publish.
+     */
+    private static void probeContainerHeader(Path file) throws IOException {
+        long size = Files.size(file);
+        byte[] head = readPrefix(file, HEADER_BYTES);
+        if (head.length < HEADER_BYTES || size < HEADER_BYTES + TRAILER_BYTES) {
+            throw new IOException("template file is too small to be valid: " + file.getFileName());
+        }
+        if (isV1Magic(head)) {
+            throw new IOException("superseded szst v1 template containers are no longer readable: "
+                    + file.getFileName());
+        }
+        for (int i = 0; i < CONTAINER_MAGIC.length; i++) {
+            if (head[i] != CONTAINER_MAGIC[i]) {
+                throw new IOException("template file is not a spkm v2 container (bad magic): "
+                        + file.getFileName());
+            }
+        }
+        int version = head[4] & 0xFF;
+        if (version != CONTAINER_VERSION) {
+            throw new IOException("unsupported container version " + version
+                    + " (this build reads " + CONTAINER_VERSION + ")");
+        }
+        ByteBuffer header = ByteBuffer.wrap(head, 0, HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN);
+        header.position(6);
+        long indexOffset = header.getLong(8);
+        long indexCompLen = header.getLong(16);
+        long indexUncLen = header.getLong(24);
+        int blockCount = header.getInt(32);
+        int entryCount = header.getInt(36);
+        if (blockCount < 0 || entryCount < 0 || entryCount > 16 * 1024 * 1024) {
+            throw new IOException("container declares impossible block/entry counts");
+        }
+        long indexEnd = indexOffset + indexCompLen;
+        if (indexOffset < HEADER_BYTES || indexEnd + TRAILER_BYTES != size
+                || indexCompLen <= 0 || indexUncLen <= 0 || indexUncLen > MAX_HEADER_BYTES) {
+            throw new IOException("container index geometry does not match the file size");
+        }
+    }
+
+    /**
+     * Resolves the live revision of {@code mapId}, or empty when no template exists.
+     *
+     * <p><b>Heavy:</b> hashes the container file — call it from background work only, never from
+     * the server tick path; use {@link #exists} there instead.
+     *
+     * @throws IOException if the container exists but is corrupt or unreadable
+     */
+    public Optional<Published> published(String mapId) throws IOException {
+        validateMapId(mapId);
+        Path file = templatePath(mapId);
+        if (!Files.isRegularFile(file)) {
+            return Optional.empty();
+        }
+        // The logical revision lives in the hash-protected index (the embedded source lineage
+        // token when one is present), so resolving it means parsing the container. The parse result
+        // is retained as an unpinned baseline: the almost always following open() then reuses it.
+        Baseline baseline = Baseline.parse(readFileBytes(file), mapId);
+        retainBaseline(mapId, baseline);
+        return Optional.of(new Published(baseline.revision, file));
+    }
+
+    /**
+     * Opens a streaming writer for a new revision of {@code mapId}, replacing the live template
+     * on {@link Writer#publish()}. At most one writer per map may be open (enforced with a lock
+     * file); writers for different maps are independent. The writer never touches the currently
+     * published file until the atomic replace: failure, or closing without publish, only removes
+     * the writer's own temporary file.
+     *
+     * @throws IOException if another writer for this map is open or the workspace cannot be set up
+     */
+    public Writer begin(String mapId) throws IOException {
+        return beginInternal(mapId, false);
+    }
+
+    /**
+     * Like {@link #begin(String)} but for first-time publication only: if a live template file
+     * already exists for {@code mapId} — both when the writer opens and again inside the write
+     * lock immediately before the atomic replace — the operation fails with
+     * {@link FileAlreadyExistsException} and never overwrites it.
+     */
+    public Writer beginNew(String mapId) throws IOException {
+        return beginInternal(mapId, true);
+    }
+
+    /**
+     * Opens the live template of {@code mapId} as a memory-resident read-only archive. The
+     * compressed container is loaded once and the file closed before the archive is handed out;
+     * entry bytes are decompressed on demand and verified against their indexed SHA-256.
+     *
+     * @throws NoSuchFileException if no template exists for the map
+     * @throws IOException         if the container is corrupt, mismatched or unreadable
+     */
+    public Archive open(String mapId) throws IOException {
+        validateMapId(mapId);
+        Path file = templatePath(mapId);
+        if (!Files.isRegularFile(file)) {
+            throw new NoSuchFileException("no slime template for map " + mapId);
+        }
+        Baseline baseline = baselineFor(mapId, file);
+        return new ArchiveImpl(baseline, this);
+    }
+
+    /**
+     * Opens a {@code spkm} v2 container file as a memory-resident read-only archive, independent
+     * of any store layout. Structure is validated eagerly (magic, whole-container/index hashes,
+     * block geometry); entry payloads are verified against their indexed checksums as they are
+     * read. Superseded generations ({@code szst} v1, pre-v2 ZIP revisions) and any other content
+     * are rejected explicitly. The archive is not registered in any store cache: closing it
+     * releases everything it holds.
+     */
+    /** Acquire an already verified expected revision without any filesystem access.
+     * The lifecycle invalidates its expected revision after a successful publish/import.
+     */
+    public Optional<Archive> acquireLoaded(String mapId, String expectedRevision) {
+        validateMapId(mapId);
+        if (expectedRevision == null) return Optional.empty();
+        synchronized (baselines) {
+            String key = baselineKey(mapId, expectedRevision);
+            Baseline cached = baselines.remove(key);
+            if (cached == null) return Optional.empty();
+            baselines.put(key, cached);
+            cached.pins.incrementAndGet();
+            return Optional.of(new ArchiveImpl(cached, this));
+        }
+    }
+
+    public static Archive openExternal(Path file) throws IOException {
+        Objects.requireNonNull(file, "file");
+        if (!Files.isRegularFile(file)) {
+            throw new NoSuchFileException("no template container: " + file);
+        }
+        Baseline baseline = Baseline.parse(readFileBytes(file), null);
+        baseline.pins.incrementAndGet();
+        return new ArchiveImpl(baseline, null);
+    }
+
+    /**
+     * Imports an external {@code spkm} v2 container as the formal template of {@code mapId},
+     * rewritten in the current v2 format. Every entry is read and hash-verified through the
+     * full integrity chain before the new container is written; the target is then atomically
+     * created. Superseded-generation files ({@code szst} v1, pre-v2 ZIP revisions) are rejected.
+     *
+     * @throws FileAlreadyExistsException if a live template already exists for {@code mapId} —
+     *         the existing file is never overwritten by an import
+     * @throws IOException if the source container is corrupt, superseded or fails verification
+     */
+    public Published importExternal(Path source, String mapId) throws IOException {
+        Objects.requireNonNull(source, "source");
+        validateMapId(mapId);
+        try (Archive archive = openExternal(source)) {
+            try (Writer writer = beginInternal(mapId, true)) {
+                List<String> names = new ArrayList<>(archive.entries());
+                for (String name : names) {
+                    writer.put(name, archive.read(name));
+                }
+                return writer.publish();
+            }
+        }
+    }
+
+    /**
+     * Pure path mapping for {@code mapId}: where the live template file lives (or would live).
+     * Performs no IO; the file may or may not exist.
+     */
+    public Path templatePath(String mapId) {
+        validateMapId(mapId);
+        return containerPath(mapId, CONTAINER_SUFFIX);
+    }
+
+    // ---- memory introspection for acceptance tests ----------------------------------------------
+
+    /** Snapshot of the JVM-wide decompression cache. */
+    public record CacheStats(int blocks, long bytes, long capacity) {
+    }
+
+    /** Current decompression-cache occupancy: blocks held, bytes held and the hard capacity. */
+    public static CacheStats decompressCacheStats() {
+        synchronized (BlockCache.CACHE) {
+            return new CacheStats(BlockCache.CACHE.size(), BlockCache.cacheBytes, DECOMPRESS_CACHE_BYTES);
+        }
+    }
+
+    /**
+     * Drops every cached decompressed block. The cache is a pure optimization: readers recompute
+     * blocks from the memory-resident compressed bytes, so this never affects correctness.
+     */
+    public static void clearDecompressCache() {
+        synchronized (BlockCache.CACHE) {
+            BlockCache.CACHE.clear();
+            BlockCache.cacheBytes = 0;
+        }
+    }
+
+    // =============================================================================================
+    // Baseline cache maintenance (memory pressure relief and QA introspection)
+    // =============================================================================================
+
+    /**
+     * Drops every unpinned baseline from the store cache, releasing their compressed template
+     * bytes. Pinned baselines — the correctness guarantee of open archives — are never touched.
+     * Dropping is purely a memory measure: a baseline needed again reloads and re-verifies from
+     * the live file transparently.
+     *
+     * @return an estimate of the released memory: the summed compressed block bytes of every
+     *         dropped baseline (JVM object overhead intentionally excluded)
+     */
+    public long trimUnpinnedBaselines() {
+        long released = 0;
+        synchronized (baselines) {
+            var iterator = baselines.entrySet().iterator();
+            while (iterator.hasNext()) {
+                Baseline baseline = iterator.next().getValue();
+                if (baseline.pins.get() == 0) {
+                    iterator.remove();
+                    released += baseline.compressedBytes();
+                }
+            }
+        }
+        return released;
+    }
+
+    /** Snapshot of this store's memory-resident baseline cache. */
+    public record BaselineCacheStats(int baselines, int pinnedBaselines, int totalPins,
+            long compressedBytes) {
+        /** Baselines protected by open archives; {@code baselines - pinnedBaselines} are idle cache. */
+        public int unpinnedBaselines() {
+            return baselines - pinnedBaselines;
+        }
+    }
+
+    /** Current baseline-cache occupancy: counts and the summed compressed bytes per state. */
+    public BaselineCacheStats baselineCacheStats() {
+        synchronized (baselines) {
+            int pinnedBaselines = 0;
+            int totalPins = 0;
+            long compressedBytes = 0;
+            for (Baseline baseline : baselines.values()) {
+                int pins = baseline.pins.get();
+                totalPins += pins;
+                if (pins > 0) {
+                    pinnedBaselines++;
+                }
+                compressedBytes += baseline.compressedBytes();
+            }
+            return new BaselineCacheStats(baselines.size(), pinnedBaselines, totalPins, compressedBytes);
+        }
+    }
+
+    /** Strict shape of the module's own writer temporaries: {@code .zwrite-<16 lowercase hex>.tmp}. */
+    private static final Pattern WRITER_TEMP_PATTERN = Pattern.compile("\\.zwrite-[0-9a-f]{16}\\.tmp");
+
+    /**
+     * Startup-only maintenance: removes {@code .zwrite-*.tmp} leftovers of writers that died
+     * mid-publish anywhere under the store root. Only files exactly matching the module's own
+     * temporary naming ({@code .zwrite-<16 lowercase hex>.tmp}) are candidates, and a directory
+     * is skipped entirely whenever any write lock inside it cannot be acquired — an active
+     * writer's temp file is never touched. Operator files such as {@code .importing} markers,
+     * valid templates or anything outside the strict pattern are never removed.
+     *
+     * @return how many abandoned temporary files were deleted
+     */
+    public int cleanupAbandonedTemporaryFiles() throws IOException {
+        if (!Files.isDirectory(root)) {
+            return 0;
+        }
+        int removed = 0;
+        try (var stream = Files.walk(root)) {
+            for (Path dir : stream.filter(Files::isDirectory).toList()) {
+                removed += cleanupAbandonedTemporaryFilesIn(dir);
+            }
+        }
+        return removed;
+    }
+
+    private static int cleanupAbandonedTemporaryFilesIn(Path dir) throws IOException {
+        List<Path> temps = new ArrayList<>();
+        List<Path> locks = new ArrayList<>();
+        try (var stream = Files.list(dir)) {
+            for (Path file : stream.toList()) {
+                String name = file.getFileName().toString();
+                if (WRITER_TEMP_PATTERN.matcher(name).matches() && Files.isRegularFile(file)) {
+                    temps.add(file);
+                } else if (name.endsWith(".write.lock")) {
+                    locks.add(file);
+                }
+            }
+        }
+        if (temps.isEmpty()) {
+            return 0;
+        }
+        // Every lock in the directory must be acquirable before a single temp file is touched.
+        // Acquisition succeeds only when no writer — in this JVM or any other process — is live;
+        // an orphaned lock file is abandoned state itself, so cleaning beside it is correct.
+        List<FileLock> held = new ArrayList<>();
+        List<FileChannel> channels = new ArrayList<>();
+        try {
+            for (Path lockPath : locks) {
+                FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.WRITE);
+                channels.add(channel);
+                FileLock lock;
+                try {
+                    lock = channel.tryLock();
+                } catch (java.nio.channels.OverlappingFileLockException overlapping) {
+                    return 0; // a writer in this JVM is live: skip the whole directory
+                }
+                if (lock == null) {
+                    return 0; // a writer in another process is live
+                }
+                held.add(lock);
+            }
+        } finally {
+            for (FileLock lock : held) {
+                releaseQuietly(lock);
+            }
+            for (FileChannel channel : channels) {
+                closeQuietly(channel);
+            }
+        }
+        int removed = 0;
+        for (Path temp : temps) {
+            if (deleteQuietly(temp)) {
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    // =============================================================================================
+    // Paths, id mapping, escaping
+    // =============================================================================================
+
+    /**
+     * Map ids follow the namespaced-identifier alphabet ({@code [A-Za-z0-9_.:/-]}). Ids with
+     * exactly one colon map onto human-readable directories; everything else uses the
+     * deterministic fallback directory so no id can ever escape or collide silently.
+     */
+    static void validateMapId(String mapId) {
+        Objects.requireNonNull(mapId, "mapId");
+        if (!MAP_ID_PATTERN.matcher(mapId).matches()) {
+            throw new IllegalArgumentException("map id must be 1-256 chars of [A-Za-z0-9_.:/-]: "
+                    + abbreviate(mapId));
+        }
+    }
+
+    /** The store file of {@code mapId} carrying one archive suffix suffix. */
+    private Path containerPath(String mapId, String suffix) {
+        int colon = mapId.indexOf(':');
+        if (colon > 0 && colon == mapId.lastIndexOf(':') && colon < mapId.length() - 1) {
+            String namespace = mapId.substring(0, colon);
+            String path = mapId.substring(colon + 1);
+            String[] segments = path.split("/", -1);
+            boolean usable = true;
+            for (String segment : segments) {
+                if (segment.isEmpty()) {
+                    usable = false;
+                    break;
+                }
+            }
+            if (usable) {
+                Path dir = root.resolve(escapeSegment(namespace));
+                for (int i = 0; i < segments.length - 1; i++) {
+                    dir = dir.resolve(escapeSegment(segments[i]));
+                }
+                return dir.resolve(escapeSegment(segments[segments.length - 1]) + suffix);
+            }
+        }
+        return fallbackPath(mapId, suffix);
+    }
+
+    private Path fallbackPath(String mapId, String suffix) {
+        String hash = sha256Hex(mapId).substring(0, 32);
+        return root.resolve("~h" + hash).resolve(hash + suffix);
+    }
+
+
+    /**
+     * Deterministic, injective filesystem escaping. The input alphabet never contains {@code =},
+     * so a bare {@code =} can never appear in the output except as an escape introducer; output
+     * characters are lowercase-only, making collisions impossible even on case-insensitive
+     * filesystems: case folding is the identity on this alphabet, so equal-folded paths are
+     * byte-identical paths, and decoding is unique.
+     *
+     * <ul>
+     *   <li>{@code [a-z0-9_-]} pass through unchanged, everything else encodes as {@code =xx}
+     *       (lowercase hex of the ASCII byte); uppercase letters therefore encode as their byte.
+     *   <li>segments whose case-insensitive stem is a Windows device name, that end with a dot
+     *       or space, or whose encoded form starts with {@code =} gain one extra {@code =} prefix.
+     * </ul>
+     */
+    static String escapeSegment(String segment) {
+        StringBuilder out = new StringBuilder(segment.length() + 4);
+        for (int i = 0; i < segment.length(); i++) {
+            char c = segment.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+                out.append(c);
+            } else {
+                out.append('=');
+                out.append(HEX[(c >> 4) & 0xF]);
+                out.append(HEX[c & 0xF]);
+            }
+        }
+        String encoded = out.toString();
+        boolean prefix = encoded.startsWith("=") || segment.endsWith(".") || segment.endsWith(" ");
+        if (!prefix) {
+            String upper = segment.toUpperCase(java.util.Locale.ROOT);
+            int dot = upper.indexOf('.');
+            String stem = dot < 0 ? upper : upper.substring(0, dot);
+            prefix = WINDOWS_RESERVED.contains(stem);
+        }
+        return prefix ? "=" + encoded : encoded;
+    }
+
+    private static boolean deleteQuietly(Path file) {
+        try {
+            return Files.deleteIfExists(file);
+        } catch (IOException ignored) {
+            return false; // best effort cleanup of module-owned files only
+        }
+    }
+
+    // =============================================================================================
+    // Writer
+    // =============================================================================================
+
+    /**
+     * Streaming writer for one new revision. Not thread-safe; callers write entries and then call
+     * {@link #publish()} exactly once. Always use try-with-resources: closing without publishing
+     * discards the writer's temporary file and leaves the previously published template intact.
+     */
+    public interface Writer extends AutoCloseable {
+        /**
+         * Appends one entry of opaque native bytes. {@code entry} must be a forward-slash relative
+         * path ({@code region/0.0.nbt}, {@code entities/-1.3.nbt}, {@code data/idcounts.dat},
+         * {@code metadata.nbt}); backslashes, {@code ..}, absolute or drive-qualified paths,
+         * control characters and Windows-reserved segments are rejected, as are duplicates,
+         * entries over {@link SlimeTemplateStore#MAX_ENTRY_BYTES} and the reserved internal
+         * header name.
+         */
+        void put(String entry, byte[] nativeData) throws IOException;
+
+        /**
+         * Finishes, verifies and atomically publishes the revision. The finished container is
+         * re-read and verified (structure, compression blocks and per-entry SHA-256) and fsynced
+         * before the atomic replace; if the filesystem cannot replace atomically, publishing
+         * fails explicitly without touching the existing template.
+         */
+        Published publish() throws IOException;
+
+        /** Releases the writer; idempotent. Without a prior publish, discards the new revision. */
+        @Override
+        void close() throws IOException;
+    }
+
+    private Writer beginInternal(String mapId, boolean refuseExisting) throws IOException {
+        validateMapId(mapId);
+        Path target = containerPath(mapId, CONTAINER_SUFFIX);
+        if (refuseExisting && Files.isRegularFile(target)) {
+            throw new FileAlreadyExistsException("template already exists for map " + mapId);
+        }
+        Path dir = target.getParent();
+        Files.createDirectories(dir);
+        String stem = target.getFileName().toString();
+        stem = stem.substring(0, stem.length() - CONTAINER_SUFFIX.length());
+        Path lockPath = dir.resolve(stem + ".write.lock");
+        FileChannel lockChannel = FileChannel.open(lockPath,
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+        FileLock lock;
+        try {
+            lock = lockChannel.tryLock();
+        } catch (java.nio.channels.OverlappingFileLockException overlapping) {
+            closeQuietly(lockChannel);
+            throw new IOException("another writer is already open for map " + mapId, overlapping);
+        } catch (IOException e) {
+            closeQuietly(lockChannel);
+            throw e;
+        }
+        if (lock == null) {
+            closeQuietly(lockChannel);
+            throw new IOException("another writer is already open for map " + mapId);
+        }
+        try {
+            return new WriterImpl(mapId, target, lockChannel, lock, refuseExisting);
+        } catch (IOException | RuntimeException e) {
+            releaseQuietly(lock);
+            closeQuietly(lockChannel);
+            throw e;
+        }
+    }
+
+    private final class WriterImpl implements Writer {
+        private final String mapId;
+        private final Path target;
+        private final Path tempPath;
+        private final FileChannel lockChannel;
+        private final FileLock lock;
+        private final boolean refuseExisting;
+        private final LinkedHashMap<String, byte[]> entries = new LinkedHashMap<>();
+
+        private boolean published;
+        private boolean closed;
+
+        WriterImpl(String mapId, Path target, FileChannel lockChannel, FileLock lock,
+                boolean refuseExisting) throws IOException {
+            this.mapId = mapId;
+            this.target = target;
+            this.lockChannel = lockChannel;
+            this.lock = lock;
+            this.refuseExisting = refuseExisting;
+            this.tempPath = target.getParent().resolve(".zwrite-" + randomToken(16) + ".tmp");
+            // Clean orphaned temp files of crashed writers while holding the map lock.
+            try (var stream = Files.list(target.getParent())) {
+                for (Path file : stream.toList()) {
+                    String name = file.getFileName().toString();
+                    if (name.startsWith(".zwrite-") && name.endsWith(".tmp") && !file.equals(tempPath)) {
+                        deleteQuietly(file);
+                    }
+                }
+            }
+        }
+
+        @Override
+        public synchronized void put(String entry, byte[] nativeData) throws IOException {
+            Objects.requireNonNull(nativeData, "nativeData");
+            validateEntryName(entry);
+            if (closed) {
+                throw new IOException("writer is closed");
+            }
+            if (published) {
+                throw new IOException("writer was already published");
+            }
+            if (HEADER_ENTRY.equals(entry)) {
+                throw new IOException("entry name is reserved for internal use: " + entry);
+            }
+            if (entries.putIfAbsent(entry, nativeData) != null) {
+                throw new IOException("duplicate entry: " + entry);
+            }
+            if (nativeData.length > MAX_ENTRY_BYTES) {
+                throw new IOException("entry " + entry + " is " + nativeData.length
+                        + " bytes, over the " + MAX_ENTRY_BYTES + " byte limit");
+            }
+        }
+
+        @Override
+        public synchronized Published publish() throws IOException {
+            if (closed) {
+                throw new IOException("writer is closed");
+            }
+            if (published) {
+                throw new IOException("writer was already published");
+            }
+            Baseline verified;
+            synchronized (compressionLock) {
+                FileChannel channel = null;
+                StreamingEncoder encoder = null;
+                try {
+                    channel = FileChannel.open(tempPath,
+                            StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+                    encoder = new StreamingEncoder(channel, mapId, tempPath, null);
+                    for (Map.Entry<String, byte[]> e : entries.entrySet()) {
+                        encoder.put(e.getKey(), e.getValue());
+                    }
+                    encoder.finish();
+                    List<String> inputShas = encoder.entryShas();
+                    channel.force(true);
+                    channel.close();
+                    channel = null;
+                    entries.clear(); // release payload references before verification
+                    verified = verifyArtifact(tempPath, inputShas);
+                } catch (IOException | RuntimeException e) {
+                    closeQuietly(channel);
+                    cleanup();
+                    throw e instanceof IOException ? (IOException) e : new IOException(e);
+                } finally {
+                    if (encoder != null) {
+                        encoder.closeZstd();
+                    }
+                }
+            }
+            if (refuseExisting && Files.isRegularFile(target)) {
+                cleanup();
+                throw new FileAlreadyExistsException("template already exists for map " + mapId);
+            }
+            boolean moved = false;
+            try {
+                Files.move(tempPath, target,
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                moved = true;
+            } catch (AtomicMoveNotSupportedException notAtomic) {
+                cleanup();
+                throw new AtomicMoveNotSupportedException(tempPath.toString(), target.toString(),
+                        "filesystem cannot publish templates atomically; refusing to risk a torn file");
+            } catch (IOException e) {
+                cleanup();
+                throw e;
+            }
+            if (!moved) {
+                cleanup();
+                throw new IOException("publish move did not complete");
+            }
+            published = true;
+            try {
+                retainBaseline(mapId, verified);
+            } catch (RuntimeException e) {
+                cleanup();
+                throw new IOException(e);
+            }
+            return new Published(verified.revision, target);
+        }
+
+        /** Idempotent teardown: drop the writer's own temp file, release the lock. */
+        private void cleanup() {
+            deleteQuietly(tempPath);
+            releaseQuietly(lock);
+            closeQuietly(lockChannel);
+        }
+
+        @Override
+        public void close() throws IOException {
+            synchronized (this) {
+                if (closed) {
+                    return;
+                }
+                closed = true;
+            }
+            cleanup();
+        }
+    }
+
+    /**
+     * Re-reads a just-written container and verifies the complete chain before anything may
+     * replace the live file: whole-container SHA-256, structure, index hash, zstd frames and
+     * per-entry CRC-32 — and, crucially, every entry is streamed back out and its SHA-256
+     * compared against {@code inputShas}, the digests of the exact input bytes stashed while
+     * encoding. The v2 index stores no per-entry SHA-256, so this publish-time comparison is
+     * what proves the round trip truly lossless. Streaming is block by block, so verification
+     * never expands the whole template.
+     *
+     * @return the verified baseline of the artifact
+     */
+    private static Baseline verifyArtifact(Path temp, List<String> inputShas) throws IOException {
+        Baseline verification = Baseline.parse(readFileBytes(temp), null);
+        if (inputShas.size() != verification.entries.size()) {
+            throw new IOException("artifact entry count " + verification.entries.size()
+                    + " does not match the " + inputShas.size() + " encoded inputs");
+        }
+        int index = 0;
+        for (EntryMeta meta : verification.entries.values()) {
+            verification.verifyEntrySha256(meta, inputShas.get(index));
+            index++;
+        }
+        return verification;
+    }
+
+    // =============================================================================================
+    // Archive
+    // =============================================================================================
+
+    /** Identity of one published revision: its content-derived revision token and the live file. */
+    public record Published(String revision, Path path) {
+        public Published {
+            Objects.requireNonNull(revision, "revision");
+            Objects.requireNonNull(path, "path");
+        }
+    }
+
+    /**
+     * Immutable read-only view of one published revision, fully memory-resident: the compressed
+     * container is held in RAM and payload reads never touch the filesystem, so replacing or
+     * deleting the live file never affects an open archive. Byte arrays returned by
+     * {@link #read} are independent copies — mutating them never affects the stored template.
+     */
+    public interface Archive extends AutoCloseable {
+        /** The content-derived revision token of this archive. Available after close. */
+        String revision();
+
+        /** The map id embedded in this container. Available after close. */
+        String mapId();
+
+        /**
+         * Caller-visible entry names, excluding internal bookkeeping entries.
+         * @throws IllegalStateException if the archive is closed
+         */
+        Set<String> entries();
+
+        /** Whether {@code entry} is present. Same close contract as {@link #entries()}. */
+        default boolean has(String entry) {
+            return entries().contains(entry);
+        }
+
+        /**
+         * Reads one entry as an independent, hash-verified copy.
+         * @throws NoSuchFileException if the entry is absent or is internal bookkeeping
+         * @throws IOException         if the archive is closed, or the entry fails decompression
+         *         or SHA-256 verification
+         */
+        byte[] read(String entry) throws IOException;
+
+        /**
+         * Releases the archive's memory hold on the template baseline: closing drops the strong
+         * reference and exactly one pin, idempotently even under concurrency. Only
+         * {@link #revision()} and {@link #mapId()} remain answerable afterwards.
+         */
+        @Override
+        void close() throws IOException;
+    }
+
+    // =============================================================================================
+    // Baseline: the memory-resident compressed template
+    // =============================================================================================
+
+    /**
+     * Geometry of one entry inside the uncompressed stream.
+     * Positions derive from insertion order over the dense stream; the whole-container
+     * hash covers corruption and the publish-time re-read comparison covers losslessness.
+     */
+    private record EntryMeta(String name, long uncLen, long crc,
+            int startBlock, int endBlock, long startOff, long endOff) {
+    }
+
+    /**
+     * One immutable compressed template in memory. Compressed block frames are sliced out of the
+     * container bytes; decompressed blocks are produced on demand through the global bounded
+     * cache. Entry payloads verify against their indexed CRC-32; container-level integrity
+     * is the whole-file SHA-256 verified at parse.
+     */
+    private static final class Baseline {
+        /** Logical revision: the embedded source lineage token when the index carries one, else content-derived. */
+        final String revision;
+        /** Full SHA-256 hex of the physical container bytes: the identity decompression caching keys on. */
+        final String contentToken;
+        final String mapId;
+        final byte[][] compressedBlocks;
+        final long[] blockUncLens;
+        final LinkedHashMap<String, EntryMeta> entries;
+        final Set<String> entryNames;
+        final long compressedBytes;
+        final AtomicInteger pins = new AtomicInteger();
+
+        private Baseline(String revision, String contentToken, String mapId, byte[][] compressedBlocks,
+                long[] blockUncLens, LinkedHashMap<String, EntryMeta> entries) {
+            this.revision = revision;
+            this.contentToken = contentToken;
+            this.mapId = mapId;
+            this.compressedBlocks = compressedBlocks;
+            this.blockUncLens = blockUncLens;
+            this.entries = entries;
+            this.entryNames = Collections.unmodifiableSet(new TreeSet<>(entries.keySet()));
+            long total = 0;
+            for (byte[] block : compressedBlocks) {
+                total += block.length;
+            }
+            this.compressedBytes = total;
+        }
+
+        /** Total compressed payload bytes: the dominant memory cost of this baseline. */
+        long compressedBytes() {
+            return compressedBytes;
+        }
+
+        /** Parses and structurally validates a full spkm v2 container held in memory.
+         *  Superseded szst v1 containers and pre-v2 ZIP archives are rejected explicitly. */
+        static Baseline parse(byte[] fileBytes, String expectedMapId) throws IOException {
+            if (isV1Magic(fileBytes)) {
+                throw new IOException("superseded szst v1 template containers are no longer readable"
+                        + "; convert them offline before use");
+            }
+            if (isZipMagic(fileBytes)) {
+                throw new IOException("pre-v2 ZIP template archives are no longer readable"
+                        + "; convert them offline before use");
+            }
+            if (fileBytes.length >= CONTAINER_MAGIC.length) {
+                boolean v2 = true;
+                for (int i = 0; i < CONTAINER_MAGIC.length; i++) {
+                    if (fileBytes[i] != CONTAINER_MAGIC[i]) {
+                        v2 = false;
+                    }
+                }
+                if (v2) {
+                    return parseV2(fileBytes, expectedMapId);
+                }
+            }
+            throw new IOException("not a spkm v2 template container (bad magic)");
+        }
+
+        private static Baseline parseV2(byte[] fileBytes, String expectedMapId) throws IOException {
+            if (fileBytes.length < HEADER_BYTES + TRAILER_BYTES) {
+                throw new IOException("container is too small to be valid: " + fileBytes.length + " bytes");
+            }
+            MessageDigest wholeFile = sha256();
+            wholeFile.update(fileBytes, 0, fileBytes.length - TRAILER_BYTES);
+            byte[] expectedHash = wholeFile.digest();
+            byte[] trailer = java.util.Arrays.copyOfRange(fileBytes,
+                    fileBytes.length - TRAILER_BYTES, fileBytes.length);
+            if (!java.util.Arrays.equals(expectedHash, trailer)) {
+                throw new IOException("container fails its whole-file SHA-256 (corrupt or truncated)");
+            }
+            HeaderInfo header = parseContainerHeader(fileBytes, CONTAINER_VERSION);
+            if (header.indexOffset + header.indexCompLen + TRAILER_BYTES != fileBytes.length) {
+                throw new IOException("container index geometry does not match the file size");
+            }
+            byte[] indexBlob = decompressFrame(
+                    java.util.Arrays.copyOfRange(fileBytes, (int) header.indexOffset,
+                            (int) (header.indexOffset + header.indexCompLen)),
+                    header.indexUncLen, "index");
+            if (indexBlob.length < 36) {
+                throw new IOException("container index is implausibly small");
+            }
+            byte[] embeddedHash = java.util.Arrays.copyOfRange(indexBlob, 0, 32);
+            byte[] body = java.util.Arrays.copyOfRange(indexBlob, 32, indexBlob.length);
+            if (!java.util.Arrays.equals(embeddedHash, sha256().digest(body))) {
+                throw new IOException("container index fails its embedded SHA-256");
+            }
+
+            ByteReader reader = new ByteReader(body);
+            String mapId = reader.readVarintUtf8("mapId");
+            if (expectedMapId != null && !expectedMapId.equals(mapId)) {
+                throw new IOException("container is for map " + mapId + ", not " + expectedMapId);
+            }
+            String sourceRevision = reader.readVarintUtf8("source revision");
+            if (sourceRevision.isEmpty()) {
+                sourceRevision = null;
+            }
+            int blockCount = (int) reader.readVarint("blockCount");
+            if (blockCount != header.blockCount) {
+                throw new IOException("index block count does not match the header");
+            }
+            long[] compLens = new long[blockCount];
+            long[] uncLens = new long[blockCount];
+            long totalUnc = 0;
+            for (int i = 0; i < blockCount; i++) {
+                compLens[i] = reader.readVarint("block compLen");
+                uncLens[i] = reader.readVarint("block uncLen");
+                if (compLens[i] <= 0 || uncLens[i] <= 0 || uncLens[i] > BLOCK_TARGET_BYTES) {
+                    throw new IOException("index declares impossible geometry for block " + i);
+                }
+                totalUnc += uncLens[i];
+            }
+            int entryCount = (int) reader.readVarint("entryCount");
+            if (entryCount != header.entryCount) {
+                throw new IOException("index entry count does not match the header");
+            }
+
+            // Slice the compressed blocks out of the container bytes using index geometry.
+            long pos = HEADER_BYTES;
+            byte[][] blocks = new byte[blockCount][];
+            for (int i = 0; i < blockCount; i++) {
+                long end = pos + compLens[i];
+                if (end > header.indexOffset) {
+                    throw new IOException("container truncated: block " + i + " extends into the index");
+                }
+                blocks[i] = java.util.Arrays.copyOfRange(fileBytes, (int) pos, (int) end);
+                pos = end;
+            }
+            if (pos != header.indexOffset) {
+                throw new IOException("container block geometry does not match the index offset");
+            }
+
+            // Entries: front-coded names over UTF-8 bytes (never decoded piecemeal, so a name
+            // can never be mangled by a split surrogate or a partial multi-byte sequence),
+            // varint lengths, fixed CRC-32. Positions derive from the dense stream order.
+            LinkedHashMap<String, EntryMeta> entries = new LinkedHashMap<>();
+            byte[] previousName = new byte[0];
+            long[] blockStart = new long[blockCount];
+            {
+                long cursor = 0;
+                for (int i = 0; i < blockCount; i++) {
+                    blockStart[i] = cursor;
+                    cursor += uncLens[i];
+                }
+            }
+            long streamPos = 0;
+            for (int i = 0; i < entryCount; i++) {
+                int prefix = (int) reader.readVarint("entry name prefix length");
+                int suffixLen = (int) reader.readVarint("entry name suffix length");
+                if (prefix > previousName.length || suffixLen > 4096) {
+                    throw new IOException("container index declares impossible front coding at entry " + i);
+                }
+                byte[] suffix = reader.readBytes(suffixLen, "entry name suffix");
+                byte[] nameBytes = new byte[prefix + suffixLen];
+                System.arraycopy(previousName, 0, nameBytes, 0, prefix);
+                System.arraycopy(suffix, 0, nameBytes, prefix, suffixLen);
+                String name = decodeUtf8Strictly(nameBytes, "entry name");
+                previousName = nameBytes;
+                long uncLen = reader.readVarint("entry uncLen");
+                long crc = reader.readU32("entry crc");
+                try {
+                    validateEntryName(name);
+                } catch (IllegalArgumentException unsafe) {
+                    throw new IOException("container holds an unsafe entry name: " + abbreviate(name), unsafe);
+                }
+                if (uncLen > MAX_ENTRY_BYTES) {
+                    throw new IOException("entry " + name + " exceeds the entry size limit");
+                }
+                if (entries.containsKey(name)) {
+                    throw new IOException("container holds duplicate entry: " + name);
+                }
+                if (uncLen == 0) {
+                    entries.put(name, new EntryMeta(name, 0, crc, 0, 0, 0, 0));
+                    continue;
+                }
+                long endPos = streamPos + uncLen;
+                if (endPos > totalUnc) {
+                    throw new IOException("entry " + name + " extends past the uncompressed stream");
+                }
+                int startBlock = blockOfPosition(blockStart, uncLens, streamPos);
+                int endBlock = blockOfPosition(blockStart, uncLens, endPos - 1);
+                long startOff = streamPos - blockStart[startBlock];
+                long endOff = endPos - blockStart[endBlock];
+                if (uncLen < BLOCK_TARGET_BYTES && startBlock != endBlock) {
+                    throw new IOException("entry " + name + " straddles compression blocks"
+                            + " although it fits inside one");
+                }
+                entries.put(name, new EntryMeta(name, uncLen, crc, startBlock, endBlock, startOff, endOff));
+                streamPos = endPos;
+            }
+            if (streamPos != totalUnc) {
+                throw new IOException("container entries do not cover the whole uncompressed stream");
+            }
+            if (reader.remaining() != 0) {
+                throw new IOException("container index has trailing garbage");
+            }
+            String contentToken = hex(trailer);
+            String revision = sourceRevision != null ? sourceRevision
+                    : "z" + contentToken.substring(0, 16);
+            return new Baseline(revision, contentToken, mapId, blocks, uncLens, entries);
+        }
+
+        /** The block whose uncompressed coverage contains stream position {@code position}. */
+        private static int blockOfPosition(long[] blockStart, long[] uncLens, long position) {
+            for (int i = 0; i < blockStart.length; i++) {
+                if (position < blockStart[i] + uncLens[i]) {
+                    return i;
+                }
+            }
+            throw new IllegalStateException("stream position outside all blocks");
+        }
+
+        /**
+         * Publish-time losslessness proof: streams one entry out of the finished container and
+         * compares its SHA-256 against {@code expectedSha256}, the digest of the exact input
+         * bytes stashed while encoding. Used for v2 artifacts, whose index stores no per-entry
+         * hash; the CRC-32 chain is checked alongside.
+         */
+        void verifyEntrySha256(EntryMeta meta, String expectedSha256) throws IOException {
+            verifyEntry(meta, Objects.requireNonNull(expectedSha256, "expectedSha256"));
+        }
+
+        private void verifyEntry(EntryMeta meta, @org.jetbrains.annotations.Nullable String expectedSha256)
+                throws IOException {
+            MessageDigest digest = sha256();
+            CRC32 crc = new CRC32();
+            if (meta.uncLen == 0) {
+                digest.update(new byte[0]);
+            }
+            for (int b = meta.startBlock; b <= meta.endBlock && meta.uncLen > 0; b++) {
+                byte[] decompressed = BlockCache.decompress(contentToken, b, compressedBlocks[b], blockUncLens[b]);
+                int from = b == meta.startBlock ? (int) meta.startOff : 0;
+                int to = b == meta.endBlock ? (int) meta.endOff : decompressed.length;
+                if (to - from < 0) {
+                    throw new IOException("entry " + meta.name + " geometry mismatch while verifying");
+                }
+                digest.update(decompressed, from, to - from);
+                crc.update(decompressed, from, to - from);
+            }
+            if (crc.getValue() != meta.crc) {
+                throw new IOException("entry " + meta.name + " CRC-32 mismatch");
+            }
+            if (!hex(digest.digest()).equals(expectedSha256)) {
+                throw new IOException("entry " + meta.name + " SHA-256 mismatch");
+            }
+        }
+
+        /** Reads one entry verified against its indexed checksums; output is an independent array. */
+        byte[] readEntry(EntryMeta meta) throws IOException {
+            if (meta.uncLen == 0) {
+                byte[] empty = new byte[0];
+                return empty;
+            }
+            if (meta.uncLen > Integer.MAX_VALUE) {
+                throw new IOException("entry " + meta.name + " is too large to materialize in memory");
+            }
+            byte[] out = new byte[(int) meta.uncLen];
+            int written = 0;
+            for (int b = meta.startBlock; b <= meta.endBlock; b++) {
+                byte[] decompressed = BlockCache.decompress(contentToken, b, compressedBlocks[b], blockUncLens[b]);
+                int from = b == meta.startBlock ? (int) meta.startOff : 0;
+                int to = b == meta.endBlock ? (int) meta.endOff : decompressed.length;
+                int len = to - from;
+                if (len < 0 || written + len > out.length) {
+                    throw new IOException("entry " + meta.name + " geometry mismatch while reading");
+                }
+                System.arraycopy(decompressed, from, out, written, len);
+                written += len;
+            }
+            if (written != out.length) {
+                throw new IOException("entry " + meta.name + " truncated: expected " + out.length
+                        + " bytes, assembled " + written);
+            }
+            CRC32 crc = new CRC32();
+            crc.update(out);
+            if (crc.getValue() != meta.crc) {
+                throw new IOException("entry " + meta.name + " CRC-32 mismatch");
+            }
+            return out;
+        }
+    }
+
+    /**
+     * JVM-wide bounded LRU cache of decompressed compression blocks. Keys are the physical
+     * content hash of the container plus the block index — deliberately never the logical
+     * revision, because a lineage-preserving re-encode lets one logical revision name two
+     * physically different containers whose blocks must never cross-hit — and never a Baseline
+     * object, so a cached block cannot keep an evicted template's compressed bytes or index
+     * alive. Eviction is reclaiming: any reader can always recompute a block from its
+     * compressed bytes, and
+     * {@link SlimeTemplateStore#clearDecompressCache()} drops everything deterministically.
+     */
+    private static final class BlockCache {
+        private static final Map<String, byte[]> CACHE = new LinkedHashMap<>();
+        private static final Map<String, CompletableFuture<byte[]>> IN_FLIGHT = new ConcurrentHashMap<>();
+        private static long cacheBytes;
+
+        static byte[] decompress(String revision, int blockIndex, byte[] compressed, long uncLen)
+                throws IOException {
+            if (uncLen > DECOMPRESS_CACHE_ADMISSION) {
+                return decompressDirect(compressed, uncLen, "block " + blockIndex);
+            }
+            String key = revision + ":" + blockIndex;
+            synchronized (CACHE) {
+                byte[] hit = CACHE.remove(key);
+                if (hit != null) {
+                    CACHE.put(key, hit); // reinsert at MRU tail
+                    return hit;
+                }
+            }
+            CompletableFuture<byte[]> future = new CompletableFuture<>();
+            CompletableFuture<byte[]> existing = IN_FLIGHT.putIfAbsent(key, future);
+            if (existing != null) {
+                try {
+                    return existing.get();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("interrupted while decompressing block " + blockIndex, e);
+                } catch (ExecutionException e) {
+                    throw asIo(e.getCause());
+                }
+            }
+        try {
+            byte[] data = decompressDirect(compressed, uncLen, "block " + blockIndex);
+            synchronized (CACHE) {
+                // Re-check inside the lock: another thread may have cached this block while we
+                // decompressed. Prefer the cached copy and admit ours only when absent, so
+                // duplicate work can never double-count against the budget.
+                byte[] existingCopy = CACHE.remove(key);
+                if (existingCopy != null) {
+                    CACHE.put(key, existingCopy);
+                    future.complete(existingCopy);
+                    return existingCopy;
+                }
+                cacheBytes += data.length;
+                CACHE.put(key, data);
+                var iterator = CACHE.entrySet().iterator();
+                while (cacheBytes > DECOMPRESS_CACHE_BYTES && iterator.hasNext()) {
+                    Map.Entry<String, byte[]> eldest = iterator.next();
+                    iterator.remove();
+                    cacheBytes -= eldest.getValue().length;
+                }
+            }
+            future.complete(data);
+            return data;
+        } catch (Throwable t) {
+            future.completeExceptionally(t);
+            throw asIo(t);
+        } finally {
+            IN_FLIGHT.remove(key, future);
+        }
+        }
+
+        private static IOException asIo(Throwable t) {
+            if (t instanceof IOException io) {
+                return io;
+            }
+            return new IOException("compression block failed verification", t);
+        }
+    }
+
+    private static byte[] decompressFrame(byte[] compressed, long uncLen, String what) throws IOException {
+        return decompressDirect(compressed, uncLen, what);
+    }
+
+    private static byte[] decompressDirect(byte[] compressed, long uncLen, String what) throws IOException {
+        if (uncLen < 0 || uncLen > Integer.MAX_VALUE) {
+            throw new IOException(what + " declares an impossible uncompressed length " + uncLen);
+        }
+        byte[] out = new byte[(int) uncLen];
+        try (ZstdInputStream zin = new ZstdInputStream(new ByteArrayInputStream(compressed))) {
+            int total = 0;
+            while (total < out.length) {
+                int read = zin.read(out, total, out.length - total);
+                if (read < 0) {
+                    throw new IOException(what + " is truncated: expected " + uncLen + " bytes, got " + total);
+                }
+                total += read;
+            }
+            if (zin.read() != -1) {
+                throw new IOException(what + " decompresses past its indexed length " + uncLen);
+            }
+        } catch (ZstdIOException e) {
+            throw new IOException(what + " is not a readable zstd frame: " + e.getMessage(), e);
+        }
+        return out;
+    }
+
+    private static final class ArchiveImpl implements Archive {
+        /**
+         * Strong reference to the whole baseline, dropped by {@link #close()}: a closed archive
+         * must never keep the compressed bytes and index of an entire template alive. Reads that
+         * already passed the open check hold their own local reference, so they finish correctly
+         * even when a concurrent close runs — close only affects operations that start later.
+         * Written exactly once (to null) inside the close CAS and volatile for safe publication.
+         */
+        private volatile Baseline baseline;
+        private final SlimeTemplateStore store; // null for external archives
+        /** Lightweight identity snapshots: answerable after close without holding the baseline. */
+        private final String revision;
+        private final String mapId;
+        private final java.util.concurrent.atomic.AtomicBoolean closed =
+                new java.util.concurrent.atomic.AtomicBoolean();
+
+        /**
+         * The caller must already hold exactly one pin on {@code baseline} for this archive;
+         * the constructor never pins by itself, so pinning can happen inside the store's
+         * baselines lock where eviction cannot interleave.
+         */
+        ArchiveImpl(Baseline baseline, SlimeTemplateStore store) {
+            this.baseline = baseline;
+            this.store = store;
+            this.revision = baseline.revision;
+            this.mapId = baseline.mapId;
+        }
+
+        @Override
+        public String revision() {
+            return revision;
+        }
+
+        @Override
+        public String mapId() {
+            return mapId;
+        }
+
+        /** Live baseline or failure: the single choke point for all payload access. */
+        private Baseline requireOpen() {
+            Baseline current = baseline;
+            if (current == null) {
+                throw new IllegalStateException("archive is closed");
+            }
+            return current;
+        }
+
+        @Override
+        public Set<String> entries() {
+            return requireOpen().entryNames;
+        }
+
+        @Override
+        public byte[] read(String entry) throws IOException {
+            Objects.requireNonNull(entry, "entry");
+            Baseline current = baseline;
+            if (current == null) {
+                throw new IOException("archive is closed");
+            }
+            EntryMeta meta = current.entries.get(entry);
+            if (meta == null || HEADER_ENTRY.equals(entry)) {
+                throw new NoSuchFileException("no entry " + entry + " in revision " + current.revision);
+            }
+            return current.readEntry(meta);
+        }
+
+        /**
+         * Idempotent under concurrency: exactly one thread wins the CAS, drops the strong
+         * baseline reference and releases exactly one pin. Concurrent duplicate closes can never
+         * double-release, which would corrupt the pin accounting of every other open archive.
+         */
+        @Override
+        public void close() {
+            if (!closed.compareAndSet(false, true)) {
+                return;
+            }
+            Baseline released = baseline;
+            baseline = null;
+            if (released != null && released.pins.decrementAndGet() <= 0 && store != null) {
+                store.evictUnpinnedOverflow();
+            }
+        }
+    }
+
+    // =============================================================================================
+    // Baseline retention ("current + next" counting pins and cache together)
+    // =============================================================================================
+
+    /**
+     * Resolves the baseline of {@code file} pinned exactly once for the caller. Lookup, reuse,
+     * insertion and pinning all happen inside the baselines lock, so eviction can never slip
+     * between "the cache handed out this baseline" and "the caller's pin exists": the returned
+     * baseline is protected from the moment the lock is released.
+     */
+    private static String baselineKey(String mapId, String revision) { return mapId + '\0' + revision; }
+
+    private Baseline baselineFor(String mapId, Path file) throws IOException {
+        // Parse first, then key on the logical revision inside it. The file is always replaced
+        // atomically, so a read can never tear, and v2's whole-file hash makes a mixed or
+        // corrupted read fail closed inside the parse itself. Cache reuse additionally requires
+        // the same physical content token: a lineage-preserving re-encode lets one logical
+        // revision name two physically different containers, and the live file's incarnation must win.
+        Baseline parsed = Baseline.parse(readFileBytes(file), mapId);
+        String key = baselineKey(mapId, parsed.revision);
+        synchronized (baselines) {
+            Baseline cached = baselines.get(key);
+            if (cached != null && cached.contentToken.equals(parsed.contentToken)) {
+                baselines.remove(key);
+                baselines.put(key, cached); // MRU tail
+                cached.pins.incrementAndGet();
+                return cached;
+            }
+            // No reusable incarnation: install this parse. A different-content entry under the
+            // same key is superseded (the live file is authoritative); pinned archives on it
+            // hold their own references and are unaffected by cache replacement.
+            baselines.remove(key);
+            baselines.put(key, parsed);
+            parsed.pins.incrementAndGet();
+            evictUnpinnedOverflowLocked();
+            return parsed;
+        }
+    }
+
+    private void retainBaseline(String mapId, Baseline baseline) {
+        String key = baselineKey(mapId, baseline.revision);
+        synchronized (baselines) {
+            baselines.remove(key);
+            baselines.put(key, baseline);
+            evictUnpinnedOverflowLocked();
+        }
+    }
+
+    private void evictUnpinnedOverflow() {
+        synchronized (baselines) {
+            evictUnpinnedOverflowLocked();
+        }
+    }
+
+    /**
+     * Protected residency budget: at most {@link #BASELINE_PROTECTED} baselines counting pinned
+     * archives and the unpinned cache together. Pinned baselines can never be dropped (they are
+     * the correctness guarantee for open archives), so excess unpinned baselines are evicted
+     * first; a baseline dropped here reloads from disk transparently if needed again.
+     */
+    private void evictUnpinnedOverflowLocked() {
+        int pinned = 0;
+        for (Baseline baseline : baselines.values()) {
+            if (baseline.pins.get() > 0) {
+                pinned++;
+            }
+        }
+        int unpinnedBudget = Math.max(0, BASELINE_PROTECTED - pinned);
+        int unpinned = 0;
+        for (Baseline baseline : baselines.values()) {
+            if (baseline.pins.get() == 0) {
+                unpinned++;
+            }
+        }
+        var iterator = baselines.entrySet().iterator();
+        while (unpinned > unpinnedBudget && iterator.hasNext()) {
+            Map.Entry<String, Baseline> eldest = iterator.next();
+            if (eldest.getValue().pins.get() == 0) {
+                iterator.remove();
+                unpinned--;
+            }
+        }
+    }
+
+    // =============================================================================================
+    // Streaming container encoder: entries -> spkm v2 file
+    // =============================================================================================
+
+    /**
+     * Streams entries into the {@code spkm} v2 layout on a FileChannel: 48 zero header bytes
+     * (backfilled with the real header at the end), then back-to-back zstd frames — each
+     * compressed one-shot from a bounded plaintext buffer of at most {@link #BLOCK_TARGET_BYTES}
+     * at level {@value #ZSTD_LEVEL} with a frame checksum — then one zstd-compressed dense
+     * index, then the trailing 32-byte whole-file SHA-256.
+     *
+     * <p>Placement rule: entries smaller than a block never straddle one — an entry that does
+     * not fit the remainder of the open block starts a fresh block, leaving the remainder
+     * unused — while entries of block size or larger flow across consecutive blocks. The
+     * uncompressed stream itself stays dense: entry positions derive purely from insertion
+     * order, which is why the index stores no geometry at all.
+     *
+     * <p>Peak memory is one entry plus one compression block plus a compression context bounded
+     * by a 2 MiB window, independent of template size. The SHA-256 of every input entry is
+     * stashed in memory for the publish-time re-read comparison ({@link #entryShas()}); per-entry
+     * hashes never enter the file.
+     */
+    private static final class StreamingEncoder {
+        private final FileChannel channel;
+        private final Path path;
+        private final String mapId;
+        private final @org.jetbrains.annotations.Nullable String sourceRevision;
+        private final com.github.luben.zstd.ZstdCompressCtx zstd;
+        private final List<String> names = new ArrayList<>();
+        private final List<long[]> entryStats = new ArrayList<>(); // [uncLen, crc]
+        private final List<String> shas = new ArrayList<>();
+        private final List<long[]> blockSizes = new ArrayList<>(); // [compLen, uncLen]
+
+        private final ByteArrayOutputStream blockPlain = new ByteArrayOutputStream(BLOCK_TARGET_BYTES);
+        private long written = HEADER_BYTES;
+        private boolean finished;
+        private boolean zstdClosed;
+
+        StreamingEncoder(FileChannel channel, String mapId, Path path,
+                @org.jetbrains.annotations.Nullable String sourceRevision) throws IOException {
+            this.channel = channel;
+            this.mapId = mapId;
+            this.path = path;
+            this.sourceRevision = sourceRevision;
+            channel.write(ByteBuffer.wrap(new byte[HEADER_BYTES]));
+            this.zstd = new com.github.luben.zstd.ZstdCompressCtx()
+                    .setLevel(ZSTD_LEVEL)
+                    .setChecksum(true)
+                    .setWindowLog(ZSTD_WINDOW_LOG);
+        }
+
+        void put(String name, byte[] data) throws IOException {
+            if (finished) {
+                throw new IOException("encoder is closed");
+            }
+            MessageDigest sha = sha256();
+            CRC32 crc = new CRC32();
+            sha.update(data);
+            crc.update(data);
+
+            int blockUnc = blockPlain.size();
+            if (data.length > 0 && data.length < BLOCK_TARGET_BYTES
+                    && blockUnc + data.length > BLOCK_TARGET_BYTES) {
+                // Small entries never straddle: close the open block and start a fresh one.
+                flushBlock();
+            }
+            int offset = 0;
+            while (offset < data.length) {
+                int piece = (int) Math.min(data.length - offset, BLOCK_TARGET_BYTES - blockPlain.size());
+                blockPlain.write(data, offset, piece);
+                offset += piece;
+                if (blockPlain.size() == BLOCK_TARGET_BYTES) {
+                    flushBlock();
+                }
+            }
+            names.add(name);
+            entryStats.add(new long[]{data.length, crc.getValue()});
+            shas.add(hex(sha.digest()));
+        }
+
+        /** Compresses the open plaintext block in one shot and appends its frame to the file. */
+        private void flushBlock() throws IOException {
+            int unc = blockPlain.size();
+            if (unc == 0) {
+                return;
+            }
+            byte[] frame = zstd.compress(blockPlain.toByteArray());
+            blockPlain.reset();
+            channel.write(ByteBuffer.wrap(frame));
+            written += frame.length;
+            blockSizes.add(new long[]{frame.length, unc});
+        }
+
+        /** SHA-256 hex of every input entry in insertion order, for publish-time verification. */
+        List<String> entryShas() {
+            return shas;
+        }
+
+        void finish() throws IOException {
+            if (finished) {
+                throw new IOException("encoder is closed");
+            }
+            finished = true;
+            try {
+                flushBlock();
+
+                // Dense index body: mapId and the optional source lineage revision, the block table
+                // (compressed and uncompressed lengths, nothing else) and the entry table
+                // (front-coded UTF-8 names, varint lengths, CRC-32). Positions are implicit.
+                ByteArrayOutputStream bodyOut = new ByteArrayOutputStream(64 * 1024);
+                writeVarintUtf8(bodyOut, mapId);
+                writeVarintUtf8(bodyOut, sourceRevision == null ? "" : sourceRevision);
+                writeVarint(bodyOut, blockSizes.size());
+                for (long[] block : blockSizes) {
+                    writeVarint(bodyOut, block[0]); // compLen
+                    writeVarint(bodyOut, block[1]); // uncLen
+                }
+                writeVarint(bodyOut, names.size());
+                byte[] previousName = new byte[0];
+                for (int i = 0; i < names.size(); i++) {
+                    byte[] name = names.get(i).getBytes(StandardCharsets.UTF_8);
+                    int prefix = commonPrefixBytes(previousName, name);
+                    writeVarint(bodyOut, prefix);
+                    writeVarint(bodyOut, name.length - prefix);
+                    bodyOut.write(name, prefix, name.length - prefix);
+                    writeVarint(bodyOut, entryStats.get(i)[0]);
+                    writeU32(bodyOut, entryStats.get(i)[1]);
+                    previousName = name;
+                }
+                byte[] body = bodyOut.toByteArray();
+                byte[] bodyHash = sha256().digest(body);
+                byte[] indexPlain = new byte[32 + body.length];
+                System.arraycopy(bodyHash, 0, indexPlain, 0, 32);
+                System.arraycopy(body, 0, indexPlain, 32, body.length);
+                byte[] indexFrame = zstd.compress(indexPlain);
+
+                long indexOffset = written;
+                channel.write(ByteBuffer.wrap(indexFrame));
+
+                ByteBuffer header = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN);
+                header.put(CONTAINER_MAGIC);
+                header.put((byte) CONTAINER_VERSION);
+                header.put((byte) 0);
+                header.putShort((short) HEADER_BYTES);
+                header.putLong(indexOffset);
+                header.putLong(indexFrame.length);
+                header.putLong(indexPlain.length);
+                header.putInt(blockSizes.size());
+                header.putInt(names.size());
+                header.flip();
+                channel.write(header, 0);
+
+                // The whole-file SHA-256 covers the just-backfilled header plus payload plus
+                // index. It is only computable after the header is final, so the file is
+                // re-read once (hot cache, sequential) and the digest appended as the trailer.
+                byte[] hash = sha256OfFileBytes(path);
+                channel.write(ByteBuffer.wrap(hash));
+            } finally {
+                closeZstd();
+            }
+        }
+
+        /** Releases the native compression context; idempotent and safe after a failed finish. */
+        void closeZstd() {
+            if (!zstdClosed) {
+                zstdClosed = true;
+                zstd.close();
+            }
+        }
+
+        private static int commonPrefixBytes(byte[] a, byte[] b) {
+            int limit = Math.min(a.length, b.length);
+            int i = 0;
+            while (i < limit && a[i] == b[i]) {
+                i++;
+            }
+            return i;
+        }
+
+        private static void writeVarint(ByteArrayOutputStream out, long value) {
+            long v = value;
+            while (true) {
+                int bits = (int) (v & 0x7F);
+                v >>>= 7;
+                if (v == 0) {
+                    out.write(bits);
+                    return;
+                }
+                out.write(bits | 0x80);
+            }
+        }
+
+        private static void writeU32(ByteArrayOutputStream out, long value) {
+            out.write((int) value & 0xFF);
+            out.write((int) (value >>> 8) & 0xFF);
+            out.write((int) (value >>> 16) & 0xFF);
+            out.write((int) (value >>> 24) & 0xFF);
+        }
+
+        private static void writeVarintUtf8(ByteArrayOutputStream out, String text) {
+            byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+            writeVarint(out, bytes.length);
+            out.write(bytes, 0, bytes.length);
+        }
+    }
+
+    /** Strict little-endian reader over the index body. */
+    private static final class ByteReader {
+        private final byte[] data;
+        private int pos;
+
+        ByteReader(byte[] data) {
+            this.data = data;
+        }
+
+        long readU32(String what) throws IOException {
+            require(4, what);
+            long value = ((long) data[pos] & 0xFF)
+                    | (((long) data[pos + 1] & 0xFF) << 8)
+                    | (((long) data[pos + 2] & 0xFF) << 16)
+                    | (((long) data[pos + 3] & 0xFF) << 24);
+            pos += 4;
+            return value;
+        }
+
+        byte[] readBytes(int len, String what) throws IOException {
+            require(len, what);
+            byte[] out = java.util.Arrays.copyOfRange(data, pos, pos + len);
+            pos += len;
+            return out;
+        }
+
+        /** LEB128 varint, at most five bytes (32-bit range), strict about truncation and overflow. */
+        long readVarint(String what) throws IOException {
+            long result = 0;
+            for (int shift = 0; shift < 35; shift += 7) {
+                require(1, what);
+                int bits = data[pos] & 0xFF;
+                pos++;
+                result |= (long) (bits & 0x7F) << shift;
+                if ((bits & 0x80) == 0) {
+                    if (result > 0xFFFFFFFFL) {
+                        throw new IOException("index " + what + " overflows 32 bits");
+                    }
+                    return result;
+                }
+            }
+            throw new IOException("index " + what + " is an unterminated varint");
+        }
+
+        String readVarintUtf8(String what) throws IOException {
+            long len = readVarint(what + " length");
+            if (len > 4096) {
+                throw new IOException("index " + what + " is implausibly long: " + len);
+            }
+            byte[] bytes = readBytes((int) len, what);
+            return decodeUtf8Strictly(bytes, what);
+        }
+
+        int remaining() {
+            return data.length - pos;
+        }
+
+        private void require(int len, String what) throws IOException {
+            if (pos + len > data.length) {
+                throw new IOException("container index truncated while reading " + what);
+            }
+        }
+    }
+
+    /**
+     * Strict UTF-8 decoding of a complete byte sequence: malformed input (truncated multi-byte
+     * sequences, lone surrogates' byte patterns, overlong forms) fails the container rather
+     * than silently mangling a name into replacement characters. Front-coded names are always
+     * reassembled as bytes first and only then decoded, so no multi-byte sequence is ever split.
+     */
+    private static String decodeUtf8Strictly(byte[] bytes, String what) throws IOException {
+        try {
+            return java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            throw new IOException("container index holds malformed UTF-8 in " + what, e);
+        }
+    }
+
+    private record HeaderInfo(long indexOffset, long indexCompLen, long indexUncLen,
+            int blockCount, int entryCount) {
+    }
+
+    /**
+     * Parses the fixed 48-byte header: version and global geometry. The magic family was already
+     * established by the caller's format dispatch. Per-block compressed lengths live in the
+     * index, so structural cross-checks complete only after it is parsed.
+     */
+    private static HeaderInfo parseContainerHeader(byte[] fileBytes, int expectedVersion) throws IOException {
+        if (fileBytes.length < HEADER_BYTES) {
+            throw new IOException("container is too small to be valid: " + fileBytes.length + " bytes");
+        }
+        int version = fileBytes[4] & 0xFF;
+        if (version != expectedVersion) {
+            throw new IOException("unsupported container version " + version
+                    + " (this build reads " + expectedVersion + ")");
+        }
+        ByteBuffer header = ByteBuffer.wrap(fileBytes, 0, HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN);
+        header.position(6);
+        int headerLen = header.getShort() & 0xFFFF;
+        if (headerLen != HEADER_BYTES) {
+            throw new IOException("container header length mismatch: " + headerLen);
+        }
+        long indexOffset = header.getLong();
+        long indexCompLen = header.getLong();
+        long indexUncLen = header.getLong();
+        int blockCount = header.getInt();
+        int entryCount = header.getInt();
+        if (blockCount < 0 || blockCount > 16 * 1024 * 1024 || entryCount < 0 || entryCount > 16 * 1024 * 1024) {
+            throw new IOException("container declares impossible block/entry counts");
+        }
+        if (indexOffset < HEADER_BYTES || indexOffset + indexCompLen > fileBytes.length
+                || indexCompLen <= 0 || indexUncLen <= 0 || indexUncLen > MAX_HEADER_BYTES) {
+            throw new IOException("container index geometry is impossible");
+        }
+        return new HeaderInfo(indexOffset, indexCompLen, indexUncLen, blockCount, entryCount);
+    }
+
+    // =============================================================================================
+    // =============================================================================================
+    // Format identity probes (rejection only)
+    // =============================================================================================
+
+    /** Cheap identity probe of a ZIP archive: the {@code PK\3\4} local file header magic. */
+    private static boolean isZipMagic(byte[] head) {
+        return head.length >= 4 && head[0] == 'P' && head[1] == 'K' && head[2] == 3 && head[3] == 4;
+    }
+
+    /** Cheap identity probe of a superseded v1 container: the szst magic plus its format version byte. */
+    private static boolean isV1Magic(byte[] head) {
+        if (head.length < V1_MAGIC.length + 1) {
+            return false;
+        }
+        for (int i = 0; i < V1_MAGIC.length; i++) {
+            if (head[i] != V1_MAGIC[i]) {
+                return false;
+            }
+        }
+        return (head[V1_MAGIC.length] & 0xFF) == 1;
+    }
+
+    private static byte[] readPrefix(Path file, int len) throws IOException {
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] out = new byte[len];
+            int total = 0;
+            while (total < len) {
+                int read = in.read(out, total, len - total);
+                if (read < 0) {
+                    break;
+                }
+                total += read;
+            }
+            return total == len ? out : java.util.Arrays.copyOf(out, total);
+        }
+    }
+
+    // Entry name validation (unchanged contract)
+    // =============================================================================================
+
+    /**
+     * Entry names are forward-slash relative paths safe to materialize on any platform: no
+     * backslashes, no {@code ..} or empty segments, no absolute or drive-qualified forms, no
+     * control characters, no Windows-reserved or trailing-dot/space segments.
+     * Validates an entry name exactly as {@link Writer#put} does; exposed for pre-flight checks.
+     */
+    public static void validateEntryName(String entry) {
+        Objects.requireNonNull(entry, "entry");
+        if (entry.isEmpty() || entry.length() > 512) {
+            throw new IllegalArgumentException("entry name length out of range: " + abbreviate(entry));
+        }
+        if (entry.indexOf('\\') >= 0) {
+            throw new IllegalArgumentException("entry name must use forward slashes: " + abbreviate(entry));
+        }
+        if (entry.startsWith("/") || DRIVE_PATH.matcher(entry).matches()) {
+            throw new IllegalArgumentException("entry name must be relative: " + abbreviate(entry));
+        }
+        if (CONTROL_CHARS.matcher(entry).find()) {
+            throw new IllegalArgumentException("entry name contains control characters: " + abbreviate(entry));
+        }
+        if (entry.endsWith("/")) {
+            throw new IllegalArgumentException("entry name must be a file, not a directory: " + abbreviate(entry));
+        }
+        for (String segment : entry.split("/", -1)) {
+            if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) {
+                throw new IllegalArgumentException("entry name has an unsafe segment: " + abbreviate(entry));
+            }
+            for (int i = 0; i < segment.length(); i++) {
+                if (Character.isWhitespace(segment.charAt(i))) {
+                    throw new IllegalArgumentException("entry name contains whitespace: " + abbreviate(entry));
+                }
+            }
+            if (segment.endsWith(".")) {
+                throw new IllegalArgumentException("entry name segment ends with a dot: " + abbreviate(entry));
+            }
+            String upper = segment.toUpperCase(java.util.Locale.ROOT);
+            int dot = upper.indexOf('.');
+            String stem = dot < 0 ? upper : upper.substring(0, dot);
+            if (WINDOWS_RESERVED.contains(stem)) {
+                throw new IllegalArgumentException("entry name segment is a reserved device name: "
+                        + abbreviate(entry));
+            }
+        }
+    }
+
+    // =============================================================================================
+    // Small IO/crypto helpers
+    // =============================================================================================
+
+    private static byte[] readFileBytes(Path file) throws IOException {
+        long size = Files.size(file);
+        if (size > Integer.MAX_VALUE) {
+            throw new IOException("container is too large to hold in memory: " + size + " bytes");
+        }
+        return Files.readAllBytes(file);
+    }
+
+    private static byte[] sha256OfFileBytes(Path file) throws IOException {
+        MessageDigest digest = sha256();
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] buffer = new byte[256 * 1024];
+            int read;
+            while ((read = in.read(buffer)) >= 0) {
+                digest.update(buffer, 0, read);
+            }
+        }
+        return digest.digest();
+    }
+
+    private String randomToken(int hexChars) {
+        byte[] bytes = new byte[(hexChars + 1) / 2];
+        random.nextBytes(bytes);
+        return hex(bytes).substring(0, hexChars);
+    }
+
+    private static String sha256Hex(String text) {
+        return hex(sha256().digest(text.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    private static String hex(byte[] bytes) {
+        char[] out = new char[bytes.length * 2];
+        for (int i = 0; i < bytes.length; i++) {
+            out[i * 2] = HEX[(bytes[i] >> 4) & 0xF];
+            out[i * 2 + 1] = HEX[bytes[i] & 0xF];
+        }
+        return new String(out);
+    }
+
+    private static String abbreviate(String text) {
+        if (text == null) {
+            return "<null>";
+        }
+        return text.length() <= 80 ? text : text.substring(0, 77) + "...";
+    }
+
+    private static void closeQuietly(FileChannel channel) {
+        if (channel != null) {
+            try {
+                channel.close();
+            } catch (IOException ignored) {
+                // best effort cleanup
+            }
+        }
+    }
+
+    private static void releaseQuietly(FileLock lock) {
+        try {
+            lock.release();
+        } catch (IOException ignored) {
+            // best effort cleanup
+        }
+    }
+}

@@ -297,6 +297,10 @@ dependencies {
     localRuntime "com.electronwill.night-config:core:3.8.0"
     localRuntime "com.electronwill.night-config:toml:3.8.0"
 
+    // Opaque map snapshots use bounded Zstd frames; JNI is bundled with the mod.
+    implementation "com.github.luben:zstd-jni:1.5.7-28"
+    include "com.github.luben:zstd-jni:1.5.7-28"
+
     testImplementation "org.junit.jupiter:junit-jupiter:5.10.3"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }

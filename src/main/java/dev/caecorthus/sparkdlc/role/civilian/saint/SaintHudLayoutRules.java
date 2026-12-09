@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.role.civilian.sherry.SherryRules;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorRules;
 import dev.caecorthus.sparkdlc.role.killer.hiro.HiroRules;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRules;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanRules;
@@ -105,16 +106,20 @@ public final class SaintHudLayoutRules {
      * above the hotbar column at narrow GUI widths, which still leaves the reserved corner free), 橘雪莉 (PR #206,
      * {@code client/sherry/SherryHud}: 推演 above, her own 巨力魔法 below, with the Charon's layout and lift) and
      * 二阶堂希罗 ({@code client/hud/HiroHudRenderer}: 魔女化 above, 死亡回归 below) and 夏目安安
-     * ({@code client/hud/NatsumeHudRenderer}: Book Fangs above, hypnosis below; both lift above the hotbar together).
+     * ({@code client/hud/NatsumeHudRenderer}: Book Fangs above, hypnosis below; both lift above the hotbar together),
+     * and 布袋鬼 the Sack Ghost ({@code client/role/killer/sackghost/SackGhostHud}: the draw above, from stage 3 the
+     * realm below; before stage 3 the draw row alone sits in the corner slot, the reserve stays two rows).
      * 绘制两行右下角提示的职业：幽魂（PR #207：下行技能一，上行里世界状态）、卡戎（PR #202，
      * {@code client/ferryman/FerrymanHud}：上行宽恕，下行摆渡；GUI 较窄时两行一同抬升到快捷栏列之上，预留的角落依然空着）、
      * 橘雪莉（PR #206，{@code client/sherry/SherryHud}：上行推演，下行她自己的巨力魔法，布局与抬升同卡戎）
      * 、二阶堂希罗（{@code client/hud/HiroHudRenderer}：上行魔女化，下行死亡回归）与夏目安安
-     * （{@code client/hud/NatsumeHudRenderer}：上行书页尖牙，下行催眠；两行一同抬升到快捷栏之上）。
+     * （{@code client/hud/NatsumeHudRenderer}：上行书页尖牙，下行催眠；两行一同抬升到快捷栏之上）以及布袋鬼
+     * （{@code client/role/killer/sackghost/SackGhostHud}：上行抽取，3 阶段起下行为里世界；3 阶段前只有抽取行占角落位，
+     * 仍预留两行）。
      */
     private static boolean ownsTwoCornerRows(Identifier roleId) {
         return SpecterRules.ROLE_ID.equals(roleId) || FerrymanRules.ROLE_ID.equals(roleId)
                 || SherryRules.ROLE_ID.equals(roleId) || HiroRules.ROLE_ID.equals(roleId)
-                || NatsumeRules.ROLE_ID.equals(roleId);
+                || NatsumeRules.ROLE_ID.equals(roleId) || SackGhostRules.ROLE_ID.equals(roleId);
     }
 }

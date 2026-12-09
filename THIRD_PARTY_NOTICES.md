@@ -500,6 +500,39 @@ The following files contain adapted code:
 - `src/client/resources/assets/minecraft/shaders/program/sparkdlc_sack_ghost_realm.json`, from
   `src/main/resources/assets/minecraft/shaders/program/otherworld.json` (the fragment shader's name and that uniform)
 
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/art/GhostArtCasting.java`, `GhostArtGeometry.java`,
+  `GhostArtMotions.java`, `GhostArtShroud.java` and `GhostArtUpkeep.java` (the arts' cast path, their effects, the
+  landing and path checks, the forced movements and the per-tick upkeep), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostActions.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/art/GhostArtEffigy.java` (the effigy's hunt and
+  pounce), from `src/main/java/org/agmas/noellesroles/content/entity/SackGhostEffigyEntity.java` and
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java`
+
+- (client, UI) `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/SackGhostHudRules.java` and
+  `SackGhostHud.java` (the status panel, the gun warning and the Veil's hands), from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostClient.java` and
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`
+- (client, UI) `SackGhostFormRules.java`, `SackGhostFormRenderer.java` and `SackGhostMist.java` in the same
+  package, and `SackGhostPlayerRendererMixin.java`, `SackGhostGameRendererMixin.java` and
+  `SackGhostEdgeMistHudMixin.java` in
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/`, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostMist.java`,
+  `src/main/java/org/agmas/noellesroles/client/SackGhostRenderer.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/SackGhostPlayerRenderMixin.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/SackGhostHandRenderMixin.java`
+- (client, UI) `SackGhostEffigyEntityRenderer.java` in the same package, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffigyRenderer.java`
+- (client, UI) `SackGhostInstinctRules.java`, `SackGhostInstinct.java` and
+  `client/mixin/role/killer/sackghost/SackGhostRealmInstinctMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/client/utils/InstinctManager.java`
+- (client, UI) `GhostArtHandVisibility.java`, from `src/main/java/org/agmas/noellesroles/client/InvisbleHandItem.java`;
+  `GhostArtFirstPersonMixin.java`, `GhostArtThirdPersonMixin.java` and `GhostArtArmPoseMixin.java` in
+  `client/mixin/role/killer/sackghost/`, from
+  `src/main/java/io/wifi/starrailexpress/mixin/client/ItemInHandRendererMixin.java`,
+  `src/main/java/io/wifi/starrailexpress/mixin/client/items/HeldItemFeatureRendererMixin.java` and
+  `src/main/java/io/wifi/starrailexpress/mixin/client/PlayerEntityRendererMixin.java`
+
 The following files are copied unchanged:
 
 - `src/main/resources/assets/sparkdlc/textures/entity/sack_ghost.png`, from

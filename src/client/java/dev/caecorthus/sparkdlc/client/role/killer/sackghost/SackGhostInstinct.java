@@ -19,6 +19,7 @@ import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.function.IntSupplier;
@@ -172,8 +173,27 @@ public final class SackGhostInstinct {
                 ownRealmOpen,
                 hasRealMood,
                 san,
-                FactionIds.KILLER.equals(SparkFactionApi.resolveEffectiveFaction(target, game)),
+                isKillerTeam(target, game),
                 game.canUseKillerFeatures(target));
+    }
+
+    /**
+     * Whether {@code target} is of the killer team as this client can know it: the side the server's
+     * {@code SackGhostTargets.roleEnemy} excludes. The effective faction resolved here cannot see another player's
+     * Impostor / Conscience trait (traits are not synced to others); a killer's client receives those two flips as the
+     * instinct flags instead, so the flip is replayed from them: Impostor turns a civilian into a killer and decides
+     * over Conscience, Conscience turns a killer into a civilian, every other faction is left alone
+     * ({@code trait.effective.EffectiveFactionFlip}).
+     * 就本客户端所能得知的信息而言，{@code target} 是否属于杀手阵营，即服务端 {@code SackGhostTargets.roleEnemy} 排除的一方。这里解析出的
+     * 有效阵营看不到其他玩家的内鬼 / 善良词条（词条不同步给他人）；杀手的客户端改为以本能标记的形式收到这两种翻转，因此按标记重放翻转：
+     * 内鬼把平民变为杀手且优先于善良，善良把杀手变为平民，其他阵营不变（{@code trait.effective.EffectiveFactionFlip}）。
+     */
+    private static boolean isKillerTeam(PlayerEntity target, GameWorldComponent game) {
+        Identifier faction = SparkFactionApi.resolveEffectiveFaction(target, game);
+        if (SparkTraitsApi.isImpostorVisibleToInstinct(target)) {
+            return FactionIds.KILLER.equals(faction) || FactionIds.CIVILIAN.equals(faction);
+        }
+        return FactionIds.KILLER.equals(faction) && !SparkTraitsApi.isConscienceVisibleToInstinct(target);
     }
 
     /**

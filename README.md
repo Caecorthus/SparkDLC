@@ -32,11 +32,11 @@ and data packs written for the old namespaces are not translated and have to use
 ## 地图工作流 / Map workflow
 
 - 公共大厅使用主世界 `world`。投票与倒计时留在大厅，全黑后传入独立比赛副本，结算后回大厅；局中加入按旁观处理。
-- 管理员执行 `/sparkdlc map edit` 打开地图面板；新服先在大厅页设置公共准备区。区域用两角选取，出生点和房间落点可站定拾取位置及朝向，完成取点默认按 **V**。
+- 管理员执行 `/sparkdlc map edit` 打开地图面板；新服先在大厅页设置公共准备区。区域用两角选取，出生点和房间落点可站定拾取位置及朝向，完成取点默认按 **Enter**（按键可在控制设置里改）。
 - 同一地图的编辑者共享工作副本与自动持久化草稿；手工发布后新对局使用新版本，进行中的对局继续使用原版本。
 - 模板位于 `<world>/sparkdlc/slime-templates/<namespace>/<map>.sparkmap`，统一使用 SparkMap v2。启动时为已配置的旧 Anvil 地图自动生成缺失的模板；已有模板直接复用，原图保留。地图文件导入使用 `.importing.sparkmap`；比赛使用绝对游玩区与落点。
 - 现代工作台采用轻浮层结构与石墨配色：左侧对象树、中间世界、右侧属性；房间落点集中显示并原位展开，XYZ 同行。操作以文字与图标呈现，仅发布动作突出；数值无文字阴影。**F7** 展开/收起，点位预览独立开关。
-- 默认 **V** 完成取点、**Esc** 取消；**Ctrl+S** 保存草稿，**Enter** 应用数值。“回大厅”等待草稿落盘后结束会话并传送，保存失败保留副本供重试。
+- 默认 **Enter** 完成取点、**Esc** 取消；**Ctrl+S** 保存草稿，**Enter** 应用数值。“回大厅”等待草稿落盘后结束会话并传送，保存失败保留副本供重试。
 - 编辑模式保持门、容器和计划刻正常运行，暂停自然刷怪、随机刻、昼夜天气和生物 AI；“地图 → 高级设置 → 环境运行”临时恢复地图原规则，自然变化计入共享草稿，编辑期规则覆盖不会写入发布模板。最后成员离开后的空闲副本默认保留 30 秒，最多缓存 1 份。
 - 公共准备区在独立大厅入口管理。查看工具和环境运行位于地图菜单；GUI 3 采用与背包指南相同的逆画布缩放，保持 GUI 2 的实际像素密度。
 - 地图投票启停在编辑器的“地图 → 投票地图设置”和地图属性里；控制台、RCON 和命令方块用 `/sparkdlc mapControl [<地图> on|off]`，走同一条服务端路径，被拒绝时逐条给出原因。启用前校验已发布模板、游玩区和出生点；待修地图仍可在编辑器补齐配置。
@@ -44,6 +44,9 @@ and data packs written for the old namespaces are not translated and have to use
 - 导入目录名使用小写字母、数字、下划线、点或短横线；同名地图安全拒绝，失败保留原输入并写同级 `.failed` 原因。没有地图配置或 `level.dat` 的输入仍可进入地图库编辑，默认停用投票；配置、发布并通过开启校验后再参与比赛。
 - 已转换地图按模板 ID 与元数据创建比赛/编辑副本，旧原图维度退出常驻加载；首次 Anvil 导入只在转换期间使用源世界。模板导入直接注册档案，保留独立的按需运行世界与主世界大厅。
 - 原图回收使用“地图 → 导入与原图文件”：目录扫描覆盖注册表和磁盘实际来源，分别展示待清理、已清理与未归属旧目录及总占用。勾选待清理项（每批最多 64 张）并确认，模板副本继续独立运行；清理结束退出选择且不重建空源世界，重复请求显示本次 0 回收。模板、地图配置与未知文件保留；未归属目录仅列出，不按目录数量自动补模板或删除。失败项可重试，已清空目录一并移除。
+- 每次拍摄模板会记下原图当时的文件清单。清理前会对照：原图未变时输入地图 ID 即可；拍摄后被改过或无法核对（旧模板、直接导入的模板）时不能批量清理，需逐张输入面板给出的确认短语 `<地图> changed=<N>` 或 `<地图> unverified=<N>`。清理后 `.sparkmap` 是该地图唯一的副本，请纳入服务器备份。
+- 可调的 JVM 参数：`-Dsparkdlc.slimeImportMaxBytes`（导入模板的未压缩大小上限，默认 4 GiB）、`-Dsparkdlc.slimeSnapshotWaitMillis`（拍摄期间原图磁盘写入最多等待的毫秒数，默认 20000）。Zstd 原生库解压到 `java.io.tmpdir`；该目录不可执行时用 `-DZstdTempFolder=<目录>` 指到别处。
+- 旧写法 `/sparkdlc:<命令>`、`/wathe:<命令>` 和五个前身模组的命令名继续可用（不出现在 Tab 补全里），命令方块与数据包函数无需修改。
 
 The overworld is the shared lobby; voting and countdown stay there, then an opaque transition enters an isolated
 match copy. `/sparkdlc map edit` opens the collaborative editor. Drafts persist automatically and publishing is
@@ -51,7 +54,7 @@ explicit; a running match keeps its pinned snapshot. Templates use only `.sparkm
 inputs. Configured legacy Anvil maps automatically receive a template on startup when none exists; existing templates are reused and source terrain is retained. Map geometry and oriented spawn points use absolute coordinates. The workbench separates maps, rooms and
 room spawn points in a stable object-tree / world / property workbench, using floating graphite panels and
 shadow-free numeric fields.
-F7 folds the workbench while point preview remains independent; V finishes a pick, Esc cancels, Ctrl+S saves and
+F7 folds the workbench while point preview remains independent; Enter finishes a pick (rebindable), Esc cancels, Ctrl+S saves and
 Enter applies inputs. Map voting switches live in the editor; `/sparkdlc mapControl [<map> on|off]` does the same
 from the console, RCON or a command block, through the same server path, and prints why a map cannot be turned on.
 Drop unconfigured Anvil dimensions into `<world>/sparkdlc/map-imports/<namespace>/<map>.importing/`, create its

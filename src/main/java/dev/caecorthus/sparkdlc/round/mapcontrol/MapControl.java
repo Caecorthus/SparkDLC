@@ -52,6 +52,35 @@ public final class MapControl {
     public static final String INCOMPLETE_REASON = "sparkdlc.map_incomplete";
 
     /**
+     * The unavailable reason for a map that failed to load: its template could not be captured, read or started.
+     * It returns to the vote once an administrator's retry or a new publish succeeds. Same no-colon contract as
+     * {@link #CLOSED_REASON}.
+     * 加载失败的地图的不可用原因：它的模板无法捕获、读取或开局。管理员重试或重新发布成功后回到投票。
+     * 与 {@link #CLOSED_REASON} 同样不含冒号。
+     */
+    public static final String FAILED_REASON = "sparkdlc.map_failed";
+
+    /**
+     * The unavailable reason for a map whose template does not exist yet: a legacy map still waiting for, or in,
+     * its first capture. It joins the vote by itself once the template is published. Same no-colon contract.
+     * 模板尚不存在的地图的不可用原因：仍在等待或正在进行首次捕获的旧地图。模板发布后自行进入投票。同样不含冒号。
+     */
+    public static final String PREPARING_REASON = "sparkdlc.map_preparing";
+
+    /**
+     * Whether a map that is NOT closed can host a round right now, installed by the Slime map lifecycle (which
+     * owns templates and failures). Returns the unavailable reason, or null when the map may be voted for — also
+     * for a map that lifecycle does not know.
+     * 一张未被关闭的地图此刻能否开局，由 Slime 地图生命周期安装（它拥有模板与失败状态）。返回不可用原因；地图可以被投票时
+     * 返回 null——该生命周期不认识的地图也是。
+     */
+    private static volatile @Nullable BiFunction<MinecraftServer, Identifier, @Nullable String> playabilityGate;
+
+    public static void playabilityGate(BiFunction<MinecraftServer, Identifier, @Nullable String> gate) {
+        playabilityGate = gate;
+    }
+
+    /**
      * Override hook for the unavailable reason of a closed map, installed by the Slime map import
      * (which owns the open-validation logic). Returns null when the generic closed reason applies.
      * 已关闭地图不可用原因的覆盖钩子，由 Slime 地图导入安装（它拥有开启校验逻辑）。返回 null 时使用通用关闭原因。
@@ -166,26 +195,30 @@ public final class MapControl {
     }
 
     /**
-     * Moves every closed map of a freshly built vote list to the unavailable list. Called by Wathe's
+     * Moves every closed map of a freshly built vote list to the unavailable list, and every map that cannot host
+     * a round right now ({@link #playabilityGate}: failed, or without a template yet) with it. Called by Wathe's
      * {@code startVoting} after it sorted the registered maps by player count, before it sizes the vote counts.
-     * 把刚建好的投票列表中每张被关闭的地图移到不可用列表。由 Wathe 的 {@code startVoting} 在按人数分好已注册地图之后、
-     * 确定票数数组大小之前调用。
+     * 把刚建好的投票列表中每张被关闭的地图移到不可用列表，此刻无法开局的地图（{@link #playabilityGate}：加载失败或尚无模板）
+     * 也一并移走。由 Wathe 的 {@code startVoting} 在按人数分好已注册地图之后、确定票数数组大小之前调用。
      */
     public static void removeClosedMaps(
             MinecraftServer server,
             List<MapVotingComponent.VotingMapEntry> available,
             List<MapVotingComponent.UnavailableMapEntry> unavailable
     ) {
-        if (state(server).disabledMaps().isEmpty()) {
+        BiFunction<MinecraftServer, Identifier, @Nullable String> gate = playabilityGate;
+        if (gate == null && state(server).disabledMaps().isEmpty()) {
             return;
         }
         Iterator<MapVotingComponent.VotingMapEntry> it = available.iterator();
         while (it.hasNext()) {
             MapVotingComponent.VotingMapEntry entry = it.next();
-            if (isClosed(server, entry.dimensionId())) {
+            String reason = isClosed(server, entry.dimensionId()) ? unavailableReason(server, entry.dimensionId())
+                    : gate == null ? null : gate.apply(server, entry.dimensionId());
+            if (reason != null) {
                 it.remove();
                 unavailable.add(new MapVotingComponent.UnavailableMapEntry(
-                        entry.dimensionId(), entry.displayName(), unavailableReason(server, entry.dimensionId())));
+                        entry.dimensionId(), entry.displayName(), reason));
             }
         }
         // A map that is also outside its player range keeps Wathe's player-count reason: it is unavailable either way.

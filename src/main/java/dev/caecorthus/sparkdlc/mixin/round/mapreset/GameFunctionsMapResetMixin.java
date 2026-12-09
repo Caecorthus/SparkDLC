@@ -109,7 +109,10 @@ public abstract class GameFunctionsMapResetMixin {
 
     @WrapMethod(method = "tryResetTrain")
     private static boolean sparkdlc$useCleanSlimeArena(ServerWorld world, Operation<Boolean> original) {
-        if (!SlimeMaps.isManaged(world)) return original.call(world);
+        // The one paste still let through on a managed world: the migration cleaning a legacy source before its
+        // first capture (LegacyMapMigration.SourceReset).
+        // 受管世界上唯一仍放行的粘贴：迁移在旧原图首次捕获前清理它（LegacyMapMigration.SourceReset）。
+        if (!SlimeMaps.isManaged(world) || SlimeMaps.pastesLegacyReset()) return original.call(world);
         // The complete snapshot already contains the play area, scenery and entities. Never paste the old box.
         // 完整快照已经包含游玩区、外景和实体，避免旧复制路径覆盖已恢复的地图。
         return false;

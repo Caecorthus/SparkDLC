@@ -162,6 +162,15 @@ public final class SlimeMapSnapshot {
         }
 
         /**
+         * The live metadata tree of this capture. The first-capture migration of a legacy map adjusts it on the
+         * server thread before {@link #write} is handed to another thread; nothing may touch it afterwards.
+         * 本次捕获的元数据树（非副本）。旧地图的首次捕获迁移在服务端线程上、{@link #write} 交给其他线程之前调整它；之后不得再改动。
+         */
+        NbtCompound metadata() {
+            return metadata;
+        }
+
+        /**
          * Streams the captured scene into the store. Safe to run on a background thread; must be
          * called at most once. The store identity is the source dimension's namespaced id (for
          * example {@code minecraft:overworld}), matching the {@code MapId} inside the metadata.

@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapReset;
 import dev.caecorthus.sparkdlc.round.mapreset.VoteParticipation;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.cca.MapVotingComponent;
 import java.util.List;
 import java.util.Map;
@@ -55,14 +56,22 @@ public abstract class MapVotingComponentMapResetMixin {
      * Refuses a new map vote while the lobby map reset runs: it would move everyone off the map about to start.
      * Also refuses one while nobody but editors is online: a vote with no participant can never conclude fairly,
      * and it would demand a match copy nobody is there to play on.
+     * And refuses one while the server stops: the round that shutdown ends is finalized like any other, and Wathe
+     * would open a vote nobody can finish and save it as running.
+     * A vote that does start first lets the map lifecycle learn every registered map, so a map without a template
+     * is listed as unavailable instead of being offered.
      * 大厅地图重置期间拒绝新的地图投票：它会把所有人带离即将开局的地图。在线者只有编辑者时同样拒绝：
-     * 没有参与者的投票永远无法公正结束，还会要求一张无人游玩的比赛副本。
+     * 没有参与者的投票永远无法公正结束，还会要求一张无人游玩的比赛副本。服务器停止期间也拒绝：关服结束的那一局与其他对局
+     * 一样收尾，而 Wathe 会开启一轮没人能投完的投票并把它存成进行中。真正开始的投票会先让地图生命周期认识每张已注册的地图，
+     * 这样没有模板的地图会被列为不可用，而不是被拿出来供人选择。
      */
     @Inject(method = "startVoting()V", at = @At("HEAD"), cancellable = true)
     private void sparkdlc$refuseVoteDuringMapReset(CallbackInfo ci) {
-        if (LobbyMapReset.refuseVote() || !VoteParticipation.hasParticipants(server)) {
+        if (LobbyMapReset.refuseVote() || !VoteParticipation.hasParticipants(server) || SlimeMaps.isStopping(server)) {
             ci.cancel();
+            return;
         }
+        SlimeMaps.beforeVote(server);
     }
 
     /** A tool user's ballot never lands: they are outside the round population for the whole membership. */

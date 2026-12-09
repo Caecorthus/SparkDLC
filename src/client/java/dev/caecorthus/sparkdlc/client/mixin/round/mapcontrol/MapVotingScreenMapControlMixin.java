@@ -24,6 +24,12 @@ public abstract class MapVotingScreenMapControlMixin {
         } else if (MapControl.INCOMPLETE_REASON.equals(reason)) {
             cir.setReturnValue(Text.translatableWithFallback(
                     "gui.sparkdlc.map_voting.unavailable.incomplete", "Setup incomplete"));
+        } else if (MapControl.FAILED_REASON.equals(reason)) {
+            cir.setReturnValue(Text.translatableWithFallback(
+                    "gui.sparkdlc.map_voting.unavailable.failed", "Could not be loaded"));
+        } else if (MapControl.PREPARING_REASON.equals(reason)) {
+            cir.setReturnValue(Text.translatableWithFallback(
+                    "gui.sparkdlc.map_voting.unavailable.preparing", "Not ready yet"));
         }
     }
 }

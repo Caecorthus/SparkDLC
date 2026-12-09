@@ -300,7 +300,13 @@ public final class NativeSlimeWorld implements AutoCloseable {
             NativeSlimeWorld instance = new NativeSlimeWorld(logicalKey, created, mount, data, directory, metadata, configuration, editor);
             OPEN.put(key, instance);
             var variables = MapVariablesWorldComponent.KEY.get(created);
-            variables.readFromNbt(metadata.getCompound("MapVariables"), created.getRegistryManager());
+            // A match copy of a legacy map without rooms enters at the spawn derived from its legacy data. New
+            // captures store that spawn; a template captured before the migration existed gets it here, in memory.
+            // The editing copy shows the template as it is stored.
+            // 没有房间的旧地图的比赛副本从由旧数据推出的出生点入场。新的捕获会存下这个出生点；早于迁移捕获的模板在这里
+            // （仅在内存中）得到它。编辑副本按模板存储的原样显示。
+            NbtCompound effective = editor ? metadata : LegacyMapMigration.migrated(metadata);
+            variables.readFromNbt(effective.getCompound("MapVariables"), created.getRegistryManager());
             // Legacy geometry stays inert even for integrations that read Wathe's component directly.
             variables.setReadyArea(new net.minecraft.util.math.Box(0, 0, 0, 0, 0, 0));
             variables.setPlayAreaOffset(net.minecraft.util.math.Vec3i.ZERO);

@@ -161,6 +161,19 @@ public final class SlimeMapCommand {
                     "  %s (%s): %s, template %s",
                     name, status.dimension().toString(), phaseName(status.phase()), template), false);
         }
+        if (!status.problems().isEmpty()) {
+            // Why the map lifecycle keeps this map out of the vote: the editor's own validation keys.
+            // 地图生命周期让这张地图不进入投票的原因：编辑器自己的校验键。
+            net.minecraft.text.MutableText reasons = Text.empty();
+            for (int index = 0; index < status.problems().size(); index++) {
+                if (index > 0) reasons.append(", ");
+                String problem = status.problems().get(index);
+                reasons.append(Text.translatableWithFallback("screen.sparkdlc.mapedit.problem." + problem, problem));
+            }
+            source.sendFeedback(() -> Text.translatableWithFallback(
+                    KEY_PREFIX + "status.line.needs_configuration",
+                    "    closed for voting until it is fixed in the map editor: %s", reasons), false);
+        }
     }
 
     private static Text phaseName(SlimeMaps.Phase phase) {

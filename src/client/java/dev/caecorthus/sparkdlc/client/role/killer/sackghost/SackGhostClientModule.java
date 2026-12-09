@@ -67,6 +67,7 @@ public final class SackGhostClientModule {
 
         // ---- fx stream: world effects, floating glyphs, the realm post shader and music. ----
         // ---- 特效部分：世界特效、飘浮符纹、里世界后处理着色器与音乐。----
+        dev.caecorthus.sparkdlc.client.role.killer.sackghost.fx.SackGhostFxModule.init();
     }
 
     /**

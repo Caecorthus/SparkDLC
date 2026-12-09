@@ -36,6 +36,9 @@ public final class SackGhostEffigyEntityRenderer
     @Override
     public void render(SackGhostEffigyEntity entity, float entityYaw, float tickDelta, MatrixStack matrices,
                        VertexConsumerProvider vertexConsumers, int light) {
+        // ---- fx stream: the split-open skin and the lunging ghost (one line; true = nothing plain to draw). ----
+        // ---- 特效部分：裂开的皮囊与扑出的厉鬼（仅此一行；返回 true 表示无需再绘制普通皮肤）。----
+        if (dev.caecorthus.sparkdlc.client.role.killer.sackghost.fx.SackGhostEffigyLunge.render(entity, tickDelta, matrices, vertexConsumers, light)) return;
         this.model = skin(entity).model() == SkinTextures.Model.SLIM ? slimModel : classicModel;
         this.model.setVisible(true);
         super.render(entity, entityYaw, tickDelta, matrices, vertexConsumers, light);

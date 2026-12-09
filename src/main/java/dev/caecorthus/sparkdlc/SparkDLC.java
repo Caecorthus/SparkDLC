@@ -340,6 +340,14 @@ public final class SparkDLC implements ModInitializer {
         // 泽渡可可：应援棒与小分屏手持时对他人隐藏，既不暴露她的商店，也不暴露她的观众。
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.kokoLightstick());
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.kokoSplitScreen());
+        // Ghost arts: hidden in hand for whoever holds one (by item, never by role). The client half, which also
+        // empties the holder's own hand and a spectator's view, is client.role.killer.sackghost.GhostArtHandVisibility.
+        // 诡物：无论谁手持都隐藏（按物品，从不按职业）。客户端部分（同时清空持有者自己手中以及旁观者视角中的模型）见
+        // client.role.killer.sackghost.GhostArtHandVisibility。
+        for (dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt art
+                : dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt.values()) {
+            NoellesHiddenEquipmentRegistry.register(SparkDlcItems.ghostArt(art));
+        }
     }
 
     /**

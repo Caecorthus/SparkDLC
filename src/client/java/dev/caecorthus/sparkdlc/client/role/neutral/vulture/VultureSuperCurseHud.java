@@ -16,18 +16,20 @@ import net.minecraft.text.Text;
 
 
 /**
- * 秃鹫“超级骂”状态行，右对齐画在右下角第三行：第一行是 NoellesRoles 的秃鹫提示，第二行是滑板状态
- * （开局即发放，通常常驻），因此固定占第三行，滑板行出现或消失时本行不跳动。
- * The Vulture's Super Curse line, right-aligned on the third bottom-right row: row one is NoellesRoles' Vulture tip,
- * row two the skateboard line (granted at round start, so usually present). A fixed row keeps this line still when the
- * board line comes and goes.
+ * 秃鹫“超级骂”状态行，右对齐画在右下角第二行，紧贴第一行的 NoellesRoles 秃鹫提示。滑板不再占用右下角的行
+ * （所有者 2026-12-09：物品冷却不再出现在右下角，右下角只显示主动技能的冷却；滑板冷却留在其快捷栏格上），
+ * 因此本行从第三行下移到第二行。
+ * The Vulture's Super Curse line, right-aligned on the second bottom-right row, directly above NoellesRoles' Vulture
+ * tip on row one. The skateboard no longer has a corner line (owner 2026-12-09: item cooldowns left the bottom-right
+ * corner, which shows active-skill cooldowns only; the board's cooldown stays on its hotbar slot), so this line moved
+ * down from the third row.
  *
  * <p>只渲染服务端同步的冷却；服务端不收此包时整行隐藏。
  * Renders only the server-synced cooldown; hidden entirely when the server does not take the request.</p>
  */
 public final class VultureSuperCurseHud {
-    /** Rows counted from the bottom: NoellesRoles tip, skateboard, this. / 自底向上：NoellesRoles 提示、滑板、本行。 */
-    private static final int ROW_FROM_BOTTOM = 3;
+    /** Rows counted from the bottom: NoellesRoles tip, this. / 自底向上：NoellesRoles 提示、本行。 */
+    private static final int ROW_FROM_BOTTOM = 2;
 
     private VultureSuperCurseHud() {
     }
@@ -42,8 +44,8 @@ public final class VultureSuperCurseHud {
             return;
         }
 
-        // Same clock and rounding as the skateboard line, so the two 60 s openings count down together.
-        // 与滑板行使用同一时钟和取整方式，两个 60 秒的开局冷却同步倒数。
+        // Same clock and rounding as the skateboard's lock, so the two 60 s openings count down together.
+        // 与滑板锁使用同一时钟和取整方式，两个 60 秒的开局冷却同步倒数。
         int cooldownTicks = VultureSuperCurseRules.cooldownRemaining(
                 VultureSuperCursePlayerComponent.KEY.get(player).readyAtTick(), VultureClock.now(player.getWorld()));
         Text text = cooldownTicks > 0

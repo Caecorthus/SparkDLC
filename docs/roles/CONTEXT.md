@@ -4017,8 +4017,9 @@ Current build baseline:
     `cycle()` and sends `sparkdlc:apprentice_wand_switch`; a refused switch re-sends the slots. On a holder's death (Last
     Stand interceptions excepted) or live-round disconnect, every wand becomes one dropped Wathe revolver
     (`ApprenticeWandService`). Replay: `ApprenticeWandReplay` item-use lines.
-  - Client: `client/item/apprenticewand/` (bottom-right HUD of the held wand: spell, mana bar, cooldown, switch hint;
-    hidden with F1), the `ChargeItems` ring.
+  - Client: `client/item/apprenticewand/` (bottom-right HUD of the held wand: spell, mana bar, switch hint; hidden
+    with F1; the wand's 12 s item cooldown is on its hotbar slot only since 2026-12-09, see "Corner HUD"), the
+    `ChargeItems` ring.
   - Open (owner calls): the Fireball and the fire field kill `outright()` in health mode until they get pool damage; the
     spells do not join the other ray hooks (Black Raven crows, Magician puppets, Seeker / Partygoer / drone devices,
     the Reality Anchor, the BEAR smoke carve); the two death reasons are not in the Knight's `HUMAN_LETHAL_REASONS` or
@@ -5052,16 +5053,18 @@ Current build baseline:
     first bar sits under the wire's hashes, so its label is lowered or left out instead of drawn over them). Hashes
     and bars never move, and the wire, posts and dot are never thinned.
   - Ammo HUD (`UsecAmmoHud`, `UsecAmmoHudRules`): a role-owned bottom-right `HudRenderCallback` line (chamber »
-    [magazine] · 消音, a magnification tag and a bolt bar; the tag shows the shown magnification to one decimal, `3.4×`,
+    [magazine] · 消音 and a magnification tag; no cooldown bar: owner 2026-12-09, item cooldowns left the bottom-right
+    corner, which shows active-skill cooldowns only; the item's cooldown stays on its hotbar slot, so the 2 px bar
+    under the chamber slot is gone and the line never shows the rifle's cooldown; the chamber slot's `拉栓中` is the
+    chamber's state, not a cooldown readout, and stays; the tag shows the shown magnification to one decimal, `3.4×`,
     dropping `.0` for whole numbers, `4×`, and the row's placement reserves the widest form so it never jumps while the
     zoom eases), shown to any holder of the rifle in the main hand (owner, 2026-11-05; the role is never read): a
     live participant of an ACTIVE round while Wathe's HUD shows, an off-match holder (`OffMatchUse` PRESENTATION)
     always, a dead participant or spectator never; F1 hides it; never in the witch skill panel. `拉栓中` comes only from
     the `UsecCooldowns` classifier read through
     `UsecBoltWatchClient.status` (exact entry ticks plus bolt evidence), never from the interpolated cooldown share, so
-    it cannot flicker, and a short forced lock keeps the chamber token with the bar. A shot's `拉栓中` waits for its
-    slot update, up to about a server tick after the cooldown packet (the fired round shows with the bar until then);
-    the bar fill uses vanilla's smooth share.
+    it cannot flicker, and a short forced lock keeps the chamber token. A shot's `拉栓中` waits for its
+    slot update, up to about a server tick after the cooldown packet (the fired round shows until then).
   - Glint (`UsecScopeGlintRenderer`, `UsecGlintRules`): an `AFTER_TRANSLUCENT`, screen-blended S1 flare on other
     players, from the synced `UsecPlayerComponent.scoped`, with a 6–35° cosine smoothstep and block-raycast occlusion.
     It is hidden in the Blind view (`BlindClientGates.hidesEntity`) and for self, the camera entity, invisible, Wraith
@@ -5811,14 +5814,14 @@ Current build baseline:
   optional Simple Voice Chat listener is `voice/BlindVoicePerceptionListener`, registered by `voice/SparkDlcVoiceChatPlugin`.
   Client presentation lives in `client/role/civilian/blind/`: `BlindClient` (module and pulse receiver),
   `BlindView` (the one activity predicate), `BlindPerceptionClientState` (pure pulse and
-  perceived-player memory), `BlindClientStatus` (HUD remaining-tick view),
+  perceived-player memory), `BlindClientStatus` (remaining-tick view of Attune for the HUD and the ducking),
   `BlindComTacHeadVisibility` (the in-round ComTac head hide), `render/` (the private echo post
   processor `BlindEchoView`, depth capture and fail-closed hint in `BlindRenderWiring`,
   `BlindEchoReveal` (where this frame's echo reveals non-player entities), the map-only depth `blind_map` (captured with
   the shared `client/render/BlockEntityDepthPass`), `BlindSilhouettePass`, the Iris check (`client.compat.iris.IrisShaderPacks#inUseOrUnknown`), the fog-culling guard
   `BlindTerrainFog`, and the outline overlay `BlindSeeThroughOutlines`, whose `add` other features call), `gate/` (`BlindClientGates` and the
   pure `BlindGateRules` behind the `BlindGate*` vetoes, client-only bumps, the plain
-  `BlindCrosshair`, and the Attune ducking in `BlindAttuneDucking`) and `kit/` (the owner-only HUD
+  `BlindCrosshair`, and the Attune ducking in `BlindAttuneDucking`) and `kit/` (the owner-only HUD, one Attune row,
   and the Attune key handler). Its client mixins live in `client/mixin/role/civilian/blind/`: the eleven
   `BlindGate*` vetoes, `BlindGameRendererMixin` (the end-of-frame pass), `BlindEchoSilhouetteMixin`,
   `BlindTerrainFogMixin`, `BlindDepthCaptureMixin` (the late depth copy), `BlindDoorDepthMixin` (the Wathe door
@@ -6235,6 +6238,23 @@ Rys-T's ranged set, `SaviorRules.isTerminalKill`) keep the attack's own reason o
 bleed-out's death record also names its weapon (`weapon_reason`, `docs/core/CONTEXT.md`), which the achievements read.
 `DeathCauseConsumersGameTest` and `BleedOutConsequenceGameTest` cover it.
 
+Corner HUD (owner 2026-12-09, "物品类的冷却不要在角色的右下角显示了。右下角统一是主动技能的冷却"). The bottom-right
+corner of the screen shows the cooldowns of active skills (key-bound abilities, and role abilities that have no item)
+with their own states; it never shows the cooldown of an item. An item's cooldown is read where every item shows it:
+the vanilla sweep on its hotbar slot and Wathe's number above the selected slot (or the item's own slot badge /
+crosshair mark, as the Ceremonial Sword's and the M32A1's). Removed on that day, with nothing put in their place: the
+Democracy Shield line (`BodyguardHud`: ready / raised seconds / cooldown), the skateboard line (`SkateboardHud`:
+riding seconds / cooldown / ready; the Vulture's Super Curse line moved down from the third row to the second), the
+Witch Maiden's crimson-skull row above her Mini Wither line (Gohei cooldown / mana / ready; a shot refused for mana is
+still answered by `CrimsonSkullFireService` on the action bar), the cooldown beside the Apprentice Wand's spell name,
+the Blind's White Cane row above the Attune row, the car's cooldown and ready states in the Seeker's device line, and
+the cooldown bar under the AXMC's chamber slot. What stays in the corner although an item is involved, because it is
+no item cooldown: ammo, mana, battery, camera count and other state of a held item (the AXMC line with its 拉栓中
+chamber label, the wand block, the Seeker's device line), unlock progress toward a granted item, and the Black
+Raven's disguise line: the Raven Mask never carries an item cooldown, and the lock and switch cooldown it shows are
+the Raven's own (`BlackRavenDisguiseService`, only a Black Raven transforms). A new item gets no corner line for its
+cooldown; a new active skill puts its cooldown there.
+
 Any-holder items (owner 2026-11-30). The owner's report was "修复一下部分物品强制绑定身份才能使用的 bug", decided in
 two halves: ordinary consumables and tools "改为谁持有谁能用，其余条件（存活、冷却、对局状态）不变", and gear that used
 to be taken away "改为按 USEC/BEAR 的规则：不再从别人包里收走，谁持有谁能用". The rule for a covered item: its use never
@@ -6250,8 +6270,8 @@ the Taser hint in `TaserClientTargeting` asks `ControlExpertTargeting.isParticip
 (`FisherFishingService.fish`, `FisherParticipants.isLivingParticipant`); the Coroner Body Bag
 (`CoronerService.collectBodyWithBag` gates on `canUseBodyBag`: playing, alive, survival); the Democracy Shield
 (`BodyguardShieldService.canRaise`: playing and alive with stamina left; `tryStartRaise` has no "not a Bodyguard"
-answer, and `BodyguardHud` draws the shield line for any playing holder; the vest has no HUD line since
-2026-12-03); the Cooling Oil, Aroma Orb and Zephyr Perfume (`PerfumerKitService.canUse`); the Cologne and Perfume
+answer; the shield has had no HUD line since 2026-12-09 and the vest none since 2026-12-03, see "Corner HUD" below);
+the Cooling Oil, Aroma Orb and Zephyr Perfume (`PerfumerKitService.canUse`); the Cologne and Perfume
 Essence (`PerfumerRules.canApplyCologne` /
 `canApplyPerfumeEssence`; `PerfumerRuntime.afterKill` promotes a marked killer in any marker's component and
 `PerfumerFeatureService` draws both player outlines from the viewer's own marks); the four Professor serums used by
@@ -6270,7 +6290,8 @@ player's state again to a viewer who stops being a Party Animal); the Ghost Trig
 is, a Pathogen or already a carrier, keep their wording only for a user who may know it, `PathogenVisibility.isPathogen`
 / `seesCarriers`, and read "unavailable" for everyone else, so a looted Virus is no role test); the Rift
 Gate (`RiftGatePlacementService.userFailure`); the Skateboard (`VultureSkateboardService.mayRide`; the lock
-window follows whoever holds a board or is riding, and `SkateboardHud` shows its line to any living holder); and the
+window follows whoever holds a board or is riding, and `SkateboardCooldownClient` draws it on the board's slot for
+any living holder; the board has had no HUD line since 2026-12-09, see "Corner HUD" below); and the
 Ceremonial Sword (owner 2026-12-01: its slash, dash, movement bonus and both cooldowns never read the role on the
 server, and since that day neither do its slot badge and crosshair marks, `GrandWitchSwordCooldownMixin` /
 `GrandWitchSwordCrosshairMixin`; a role change no longer deletes it; the 2-task unlock, the free grant and the
@@ -6495,7 +6516,7 @@ itself (`BlackRavenDisguiseService.isEligible` still asks the raw Black Raven: t
 `BlackRavenActingRole.widens`, the identity stashes and the wallets are built around the Raven as the one home
 identity, so another role gets the mask's page read-only, session 0, with the line
 `message.sparkdlc.black_raven.disguise.raven_only`), its Perception skill, instinct x-ray, mask tooltip and HUD; the
-Witch Maiden's unlock, summon skill, auto-fire and her HUD's crimson line; the Prophet's Death Sense (pulse, sound,
+Witch Maiden's unlock, summon skill, auto-fire and her HUD's Mini Wither line; the Prophet's Death Sense (pulse, sound,
 count, corpse highlight), Prophecy and one-book reconcile; the Blind's grant, one-cane reconcile, Attune, the sound
 perception the ComTac multiplies (a ComTac does nothing for a wearer without it), the kit HUD and the blackout
 exemption. `BoundSetAnyHolderGameTest` covers the six sets.
@@ -6554,7 +6575,12 @@ so the per-tick self-heal, the device self-check and the keep-alive tickets take
 on demand (`SeekerLifecycleService.bindToCurrentMatch`). Car, cameras, session, battery and breaker mark live in the
 holder's own `sparkdlc:seeker_status`, which ticks and syncs for every player; the console
 (`SeekerConsoleOpener.isLiveOperator`), the status line (`SeekerHudRules.visible`) and the mark outline
-(`SeekerMarkClientHooks`) key on `SeekerClientState.holdsDeviceState`, never on the role. A camera is watched by its
+(`SeekerMarkClientHooks`) key on `SeekerClientState.holdsDeviceState`, never on the role. The status line
+(`SeekerStatusHud`, segments in `SeekerHudRules.segments`) reports the car only while it is out (deployed with its
+battery, or swallowed), the camera count and the mark countdown; a car in hand has no segment, ready or cooling down
+(owner 2026-12-09: item cooldowns left the bottom-right corner, which shows active-skill cooldowns only; the item's
+cooldown stays on its hotbar slot, and the console's car row still shows the seconds and the reason), and with no
+segment left the line is not drawn. A camera is watched by its
 owner and, only when that owner is on the police channel, by the channel (`SeekerTargeting.mayViewCameraOf`, applied by
 every list and lookup of `SeekerSharedCameras`; `mayViewCameras` is the entitlement of a CAMERA view); the same rule
 keeps the tablet suspect list to devices of owners on the channel (`SeekerMarkService`), so a camera placed by a holder
@@ -7775,9 +7801,12 @@ skateboard under a replaced body skips itself while it holds. Bumps are client-o
 packet, no public sound): a hard wall bump, or a head bump with the space just above the head
 blocked, adds a local SELF pulse and briefly perceives a bumped player with no block in the gap
 between the two boxes; the 8-tick throttle is per contact (blocks, or one player), so a bump on a
-different player is never dropped. The owner-only kit HUD hides during Wathe's round-start fade
-(`GameWorldComponent.getFade() > 0`) and while swallowed, and lifts above the hotbar and stamina
-row when its widest line would reach the hotbar column (`SeekerHudRules` precedent).
+different player is never dropped. The owner-only kit HUD (`BlindKitHud`, `BlindKitHudRules`) is one bottom-right
+row, the Attune skill's ready / active / cooldown state. The White Cane has no row (owner 2026-12-09: item cooldowns
+left the bottom-right corner, which shows active-skill cooldowns only; the item's cooldown stays on its hotbar slot),
+and no client presentation reads the cane timers the component still syncs. The HUD hides during Wathe's round-start
+fade (`GameWorldComponent.getFade() > 0`) and while swallowed, and lifts above the hotbar and stamina
+row when its line would reach the hotbar column (`SeekerHudRules` precedent).
 Attune ducking (`BlindAttuneSoundSystemMixin`,
 `@ModifyExpressionValue` on the inner `getAdjustedVolume(F, SoundCategory)` call in
 `SoundSystem#play` and `#getAdjustedVolume(SoundInstance)`) multiplies AMBIENT, MUSIC, RECORDS and

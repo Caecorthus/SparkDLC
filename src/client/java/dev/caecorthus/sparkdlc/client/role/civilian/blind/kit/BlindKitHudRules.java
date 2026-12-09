@@ -6,30 +6,30 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Pure presentation rules of the Blind's owner-only HUD: the cane and Attune states (ready / active Ns / cooldown Ns).
- * The ComTac VIII has no line: the owner dropped its worn / not-worn line on 2026-12-03, because armour status in this
- * corner ran into the skill lines. Text only and only the local player's own state, so it can never leak another
- * player. Right-aligned in the bottom-right corner with the shared skill line's 5 px padding, Attune on the bottom row
- * (the Blind has no witch skill, so that row is normally free; if it is ever occupied the block moves up one line),
- * stacked upward with a 2 px gap. When the widest line would reach the centred hotbar column (narrow GUI widths), the
- * whole block is lifted above the hotbar, Wathe's stamina row and its cooldown number ({@code SeekerHudRules}
- * precedent). Role-owned presentation; never the witch skill inventory panel.
- * 盲人仅本人可见 HUD 的纯展示规则：盲杖与凝神状态（就绪 / 持续 N 秒 / 冷却 N 秒）。ComTac VIII 没有状态行：所有者于
- * 2026-12-03 去掉了“已佩戴 / 未佩戴”一行，因为防具状态在这个角落会与技能行重叠。只有文字，且只读本地玩家自己的状态，
- * 因此绝不会泄露其他玩家。在右下角右对齐，边距与共享技能行相同（5 像素），凝神位于最底行
- * （盲人没有魔女技能，该行通常空闲；若被占用则整体上移一行），自下而上堆叠，行距 2 像素。最宽的一行会伸入居中快捷栏列时
- * （GUI 较窄），整块抬升到快捷栏、Wathe 体力行及其冷却数字之上（参照 {@code SeekerHudRules}）。属于职业自有展示，
- * 从不使用魔女技能背包面板。
+ * Pure presentation rules of the Blind's owner-only HUD: the Attune skill's state (ready / active Ns / cooldown Ns),
+ * the block's only row. The White Cane has no row: owner 2026-12-09, item cooldowns left the bottom-right corner,
+ * which shows active-skill cooldowns only; the cane's cooldown stays on its hotbar slot (the vanilla sweep and
+ * Wathe's number above the selected slot). The ComTac VIII has no line either: the owner dropped its worn / not-worn
+ * line on 2026-12-03, because armour status in this corner ran into the skill lines. Text only and only the local
+ * player's own state, so it can never leak another player. Right-aligned in the bottom-right corner with the shared
+ * skill line's 5 px padding, Attune on the bottom row (the Blind has no witch skill, so that row is normally free; if
+ * it is ever occupied the block moves up one line); any further line would stack upward with a 2 px gap. When the
+ * widest line would reach the centred hotbar column (narrow GUI widths), the whole block is lifted above the hotbar,
+ * Wathe's stamina row and its cooldown number ({@code SeekerHudRules} precedent). Role-owned presentation; never the
+ * witch skill inventory panel.
+ * 盲人仅本人可见 HUD 的纯展示规则：凝神技能的状态（就绪 / 持续 N 秒 / 冷却 N 秒），也是该文本块唯一的一行。盲杖没有
+ * 状态行：所有者 2026-12-09，物品冷却不再显示在右下角，右下角统一只显示主动技能的冷却；盲杖的冷却仍显示在它的快捷栏
+ * 格子上（原版冷却遮罩与 Wathe 在选中格上方的数字）。ComTac VIII 同样没有状态行：所有者于 2026-12-03 去掉了
+ * “已佩戴 / 未佩戴”一行，因为防具状态在这个角落会与技能行重叠。只有文字，且只读本地玩家自己的状态，因此绝不会泄露
+ * 其他玩家。在右下角右对齐，边距与共享技能行相同（5 像素），凝神位于最底行（盲人没有魔女技能，该行通常空闲；若被占用
+ * 则整体上移一行）；若再有其他行则自下而上堆叠，行距 2 像素。最宽的一行会伸入居中快捷栏列时（GUI 较窄），整块抬升到
+ * 快捷栏、Wathe 体力行及其冷却数字之上（参照 {@code SeekerHudRules}）。属于职业自有展示，从不使用魔女技能背包面板。
  */
 public final class BlindKitHudRules {
     public static final String ATTUNE_NAME_KEY = "hud.sparkdlc.blind.attune.name";
-    public static final String CANE_NAME_KEY = "item.sparkdlc.white_cane";
     public static final String ATTUNE_READY_KEY = "hud.sparkdlc.blind.attune.ready";
     public static final String ATTUNE_ACTIVE_KEY = "hud.sparkdlc.blind.attune.active";
     public static final String ATTUNE_COOLDOWN_KEY = "hud.sparkdlc.blind.attune.cooldown";
-    public static final String CANE_READY_KEY = "hud.sparkdlc.blind.cane.ready";
-    public static final String CANE_ACTIVE_KEY = "hud.sparkdlc.blind.cane.active";
-    public static final String CANE_COOLDOWN_KEY = "hud.sparkdlc.blind.cane.cooldown";
     public static final int READY_COLOR = 0xFF000000 | BlindRules.COLOR;
     public static final int ACTIVE_COLOR = 0xFFFFFFFF;
     public static final int COOLDOWN_COLOR = 0xFF8C99A6;
@@ -68,11 +68,11 @@ public final class BlindKitHudRules {
     /**
      * Drawn only on the local Blind's own active view, in an ACTIVE round once Wathe's round-start fade is over
      * (STOPPING and the fade are Wathe's black overlay, which this TAIL-drawn HUD would sit on), with Wathe's train HUD
-     * shown and F1 off, and never while a Taotie has swallowed the Blind (neither the cane nor Attune can be used then,
-     * so no "ready" hint is shown).
+     * shown and F1 off, and never while a Taotie has swallowed the Blind (Attune cannot be used then, so no "ready" hint
+     * is shown).
      * 仅在本地盲人自身视图激活、回合为 ACTIVE 且 Wathe 开局淡入结束（STOPPING 与淡入都是 Wathe 的黑幕，而本 HUD 在 TAIL
-     * 绘制会浮在其上）、Wathe 列车 HUD 显示且未按 F1 时绘制；被饕餮吞下时从不绘制（此时盲杖与凝神都不可用，
-     * 因此不显示“就绪”提示）。
+     * 绘制会浮在其上）、Wathe 列车 HUD 显示且未按 F1 时绘制；被饕餮吞下时从不绘制（此时凝神不可用，因此不显示“就绪”
+     * 提示）。
      */
     public static boolean showsHud(boolean hudHidden, boolean gameActive, int fade, boolean trainHudActive,
                                    boolean blindViewActive, boolean swallowed) {
@@ -85,16 +85,13 @@ public final class BlindKitHudRules {
     }
 
     /**
-     * Top-to-bottom lines: cane, Attune. A cooldown includes its active window, so the active state is checked first.
-     * 自上而下：盲杖、凝神。冷却包含持续窗口，因此先判断持续状态。
+     * Top-to-bottom lines: Attune only (the block is one row; the cane's item cooldown is not a corner line, see the
+     * class comment). A cooldown includes its active window, so the active state is checked first.
+     * 自上而下的各行：只有凝神（该文本块只有一行；盲杖的物品冷却不属于角落行，见类注释）。冷却包含持续窗口，因此先判断
+     * 持续状态。
      */
-    public static List<Line> lines(int caneCooldownTicks, int caneActiveTicks, int attuneCooldownTicks,
-                                   int attuneActiveTicks) {
-        return List.of(
-                skillLine(CANE_NAME_KEY, CANE_READY_KEY, CANE_ACTIVE_KEY, CANE_COOLDOWN_KEY, false,
-                        caneCooldownTicks, caneActiveTicks),
-                skillLine(ATTUNE_NAME_KEY, ATTUNE_READY_KEY, ATTUNE_ACTIVE_KEY, ATTUNE_COOLDOWN_KEY, true,
-                        attuneCooldownTicks, attuneActiveTicks));
+    public static List<Line> lines(int attuneCooldownTicks, int attuneActiveTicks) {
+        return List.of(attuneLine(attuneCooldownTicks, attuneActiveTicks));
     }
 
     /** Left x of a right-aligned line. / 右对齐行的左侧 x。 */
@@ -140,14 +137,13 @@ public final class BlindKitHudRules {
         return seconds < 0 ? seconds : Math.max(seconds, MEASURE_SECONDS);
     }
 
-    private static Line skillLine(String nameKey, String readyKey, String activeKey, String cooldownKey,
-                                  boolean keyHint, int cooldownTicks, int activeTicks) {
+    private static Line attuneLine(int cooldownTicks, int activeTicks) {
         if (activeTicks > 0) {
-            return new Line(activeKey, nameKey, false, seconds(activeTicks), ACTIVE_COLOR);
+            return new Line(ATTUNE_ACTIVE_KEY, ATTUNE_NAME_KEY, false, seconds(activeTicks), ACTIVE_COLOR);
         }
         if (cooldownTicks > 0) {
-            return new Line(cooldownKey, nameKey, false, seconds(cooldownTicks), COOLDOWN_COLOR);
+            return new Line(ATTUNE_COOLDOWN_KEY, ATTUNE_NAME_KEY, false, seconds(cooldownTicks), COOLDOWN_COLOR);
         }
-        return new Line(readyKey, nameKey, keyHint, -1, READY_COLOR);
+        return new Line(ATTUNE_READY_KEY, ATTUNE_NAME_KEY, true, -1, READY_COLOR);
     }
 }

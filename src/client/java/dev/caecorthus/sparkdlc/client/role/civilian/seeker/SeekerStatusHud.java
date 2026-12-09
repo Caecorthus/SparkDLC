@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.client.role.civilian.seeker;
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.remote.SeekerRemoteViewClient;
 import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
-import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCooldowns;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
@@ -21,16 +20,20 @@ import net.minecraft.util.Language;
 import java.util.List;
 
 /**
- * The device holder's bottom-right status line (car state, cooldown and reason, battery, camera, mark countdown),
- * shown to whoever holds device state (a Seeker from the loadout on, anybody else once a car or camera of theirs is
- * out; no role is read). It reads only the local player's own owner-synced {@code sparkdlc:seeker_status} and the
- * synced vanilla item cooldown; the server stays authoritative and other clients never receive these values. The line never
- * names a player, hides under F1 or without Wathe's HUD, and yields to the CCTV/possession overlay. It is never part of
- * the witch skill inventory panel.
- * 设备持有者右下角状态行（小车状态、冷却及原因、电量、摄像头、标记倒计时），对任何持有设备状态的人显示（搜寻者自获得开局
- * 装备起，其他人则在自己的小车或摄像头投入使用之后；不读取职业）。只读取本地玩家自己的、
- * 仅同步给拥有者的 {@code sparkdlc:seeker_status} 与已同步的原版物品冷却；服务端保持权威，其他客户端永远收不到这些值。
- * 该行从不显示玩家名字，F1 或 Wathe HUD 隐藏时不显示，并让位于 CCTV/附身叠加层。它从不属于魔女技能背包面板。
+ * The device holder's bottom-right status line (the car while it is out: deployed with its battery, or swallowed;
+ * camera count; mark countdown), shown to whoever holds device state (a Seeker from the loadout on, anybody else once
+ * a car or camera of theirs is out; no role is read). It reads only the local player's own owner-synced
+ * {@code sparkdlc:seeker_status}; the server stays authoritative and other clients never receive these values. The
+ * car item's cooldown is not read and has no segment (owner 2026-12-09: item cooldowns left the bottom-right corner,
+ * which shows active-skill cooldowns only; the car's cooldown stays on its hotbar slot), so with the car in hand, no
+ * camera and no mark nothing is drawn. The line never names a player, hides under F1 or without Wathe's HUD, and
+ * yields to the CCTV/possession overlay. It is never part of the witch skill inventory panel.
+ * 设备持有者右下角状态行（已投入使用的小车：已部署及其电量，或被吞下；摄像头数量；标记倒计时），对任何持有设备状态的人
+ * 显示（搜寻者自获得开局装备起，其他人则在自己的小车或摄像头投入使用之后；不读取职业）。只读取本地玩家自己的、
+ * 仅同步给拥有者的 {@code sparkdlc:seeker_status}；服务端保持权威，其他客户端永远收不到这些值。不读取小车物品的冷却，
+ * 也没有对应片段（所有者 2026-12-09：物品冷却不再显示在右下角，右下角统一只显示主动技能的冷却；小车的冷却仍显示在它的
+ * 快捷栏格子上），因此小车在手中、没有摄像头也没有标记时什么都不绘制。该行从不显示玩家名字，F1 或 Wathe HUD 隐藏时
+ * 不显示，并让位于 CCTV/附身叠加层。它从不属于魔女技能背包面板。
  */
 public final class SeekerStatusHud {
     private static boolean registered;
@@ -78,7 +81,6 @@ public final class SeekerStatusHud {
         }
         int markTicks = SeekerClientState.markTarget() == null ? 0 : SeekerClientState.markRemainingTicks();
         SeekerHudRules.Snapshot snapshot = new SeekerHudRules.Snapshot(SeekerClientState.carState(),
-                SeekerCooldowns.remainingTicks(player), SeekerClientState.cooldownReason(),
                 SeekerClientState.carBattery(), SeekerClientState.cameraCount(), markTicks);
         TextRenderer renderer = client.textRenderer;
         Language language = Language.getInstance();
@@ -111,10 +113,7 @@ public final class SeekerStatusHud {
                         .setStyle(color(SeekerHudRules.SEPARATOR_COLOR)));
             }
             SeekerHudRules.Segment segment = segments.get(index);
-            Object[] args = segment.args().stream()
-                    .map(arg -> arg instanceof SeekerHudRules.Translated nested ? Text.translatable(nested.key()) : arg)
-                    .toArray();
-            line.append(Text.translatable(segment.key(), args).setStyle(color(segment.color())));
+            line.append(Text.translatable(segment.key(), segment.args().toArray()).setStyle(color(segment.color())));
         }
         return line;
     }

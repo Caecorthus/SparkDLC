@@ -84,7 +84,7 @@ public final class SackGhostRealmFx {
     private static @Nullable ClientPlayerEntity localPlayer;
     private static boolean active;
     private static boolean condemned;
-    /** The local player is inside and no killer: the realm's fog applies. / 本地玩家身处其中且不是杀手：里世界的雾生效。 */
+    /** The local player is inside (or fading out) and no killer: the realm's fog applies. / 本地玩家身处其中（或淡出中）且不是杀手。 */
     private static boolean fogged;
     private static int remainingTicks;
     private static int totalTicks;
@@ -190,10 +190,6 @@ public final class SackGhostRealmFx {
             whisperCooldown = nextCondemned ? 20 : 180;
         }
         condemned = nextCondemned;
-        // "Non-killer" as the client knows it: the effective-killer check the instinct code uses (the Impostor trait
-        // counts, Conscience does not). / 客户端所知的“非杀手”：与本能代码相同的有效杀手判定（内鬼词条算，善良词条不算）。
-        fogged = active && !SparkTraitsApi.isEffectiveKiller(
-                GameWorldComponent.KEY.get(client.world).getRole(player), player);
         if (active) {
             totalTicks = SackGhostRealmClientState.duration();
             remainingTicks = MathHelper.clamp(SackGhostRealmClientState.remaining(), 0, Math.max(0, totalTicks));
@@ -223,6 +219,11 @@ public final class SackGhostRealmFx {
                 SackGhostRealmShader.release();
             }
         }
+        // "Non-killer" as the client knows it: the effective-killer check the instinct code uses (the Impostor trait
+        // counts, Conscience does not). Kept through the fade-out so the fog eases back with the strength.
+        // 客户端所知的“非杀手”：与本能代码相同的有效杀手判定（内鬼词条算，善良词条不算）。淡出期间保留，使雾随强度渐渐恢复。
+        fogged = (active || strength > 0.0F) && !SparkTraitsApi.isEffectiveKiller(
+                GameWorldComponent.KEY.get(client.world).getRole(player), player);
     }
 
     private static void tickSounds(MinecraftClient client) {

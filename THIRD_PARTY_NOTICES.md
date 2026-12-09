@@ -451,8 +451,34 @@ The following files contain adapted code:
   parameters), from `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
   `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`
 
+- (client, UI) `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/SackGhostHudRules.java` and
+  `SackGhostHud.java` (the status panel, the gun warning and the Veil's hands), from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostClient.java` and
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`
+- (client, UI) `SackGhostFormRules.java`, `SackGhostFormRenderer.java` and `SackGhostMist.java` in the same
+  package, and `SackGhostPlayerRendererMixin.java`, `SackGhostGameRendererMixin.java` and
+  `SackGhostEdgeMistHudMixin.java` in
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/`, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostMist.java`,
+  `src/main/java/org/agmas/noellesroles/client/SackGhostRenderer.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/SackGhostPlayerRenderMixin.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/SackGhostHandRenderMixin.java`
+- (client, UI) `SackGhostEffigyEntityRenderer.java` in the same package, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffigyRenderer.java`
+- (client, UI) `SackGhostInstinctRules.java`, `SackGhostInstinct.java` and
+  `client/mixin/role/killer/sackghost/SackGhostRealmInstinctMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/client/utils/InstinctManager.java`
+- (client, UI) `GhostArtHandVisibility.java`, from `src/main/java/org/agmas/noellesroles/client/InvisbleHandItem.java`;
+  `GhostArtFirstPersonMixin.java`, `GhostArtThirdPersonMixin.java` and `GhostArtArmPoseMixin.java` in
+  `client/mixin/role/killer/sackghost/`, from
+  `src/main/java/io/wifi/starrailexpress/mixin/client/ItemInHandRendererMixin.java`,
+  `src/main/java/io/wifi/starrailexpress/mixin/client/items/HeldItemFeatureRendererMixin.java` and
+  `src/main/java/io/wifi/starrailexpress/mixin/client/PlayerEntityRendererMixin.java`
+
 The following files are copied unchanged:
 
+- (client, UI) `src/main/resources/assets/sparkdlc/textures/entity/sack_ghost.png`, from
+  `src/main/resources/assets/noellesroles/textures/entity/sack_ghost.png`
 - `src/main/resources/assets/sparkdlc/textures/item/ghost_art_echo.png`, `ghost_art_effigy.png`,
   `ghost_art_parasite.png`, `ghost_art_push.png`, `ghost_art_seize.png`, `ghost_art_veil.png` and
   `ghost_art_wail.png`, from the files of the same names in

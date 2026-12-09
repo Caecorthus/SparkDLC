@@ -2988,6 +2988,53 @@ Current build baseline:
     `sparkdlc:sack_ghost_condemned` (里世界判死, trait-terminal); all three are SUPERNATURAL for the Prophet.
   - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
     the drain, the clock and the forced-cooldown stores).
+  - Client, the UI part (`client/role/killer/sackghost/`, mixins in `client/mixin/role/killer/sackghost/`; started by
+    the one line `SackGhostHudModule.init()` in `SackGhostClientModule`). The client decides nothing: it shows what
+    the three components synced.
+    - HUD: `SackGhostHud`, the last `RoleHudDispatcher.renderTail` layer, by the pure `SackGhostHudRules`. For the
+      ghost itself (real role, playing and alive, ACTIVE round, stage above 0, hidden on F1): the two corner rows on
+      the shared Fiend Dash layout (the draw with the ability key; from stage 3 the realm with Role Skill 2 in the
+      corner slot and the draw above it: key hint, cooldown seconds, or the seconds left and the mark count while
+      open; `SaintHudLayoutRules.ownsTwoCornerRows` reserves both); the status panel on the left edge (stage and fear
+      against the next threshold with a 2 px progress bar, arts carried n/4 counted over the local inventory and
+      cursor, substitute death ready / recharging / shade seconds, Shroud seconds, Echo return seconds, and the
+      crosshair target's line from `targetMood(entityId)`: SAN or virtual health with 近战削心情值 in the realm,
+      可魂噬 at 15 SAN or less outside it, 魂噬需≤15 otherwise; marks are not synced per target, so 已标记 shows only
+      for a virtual health of 0 in the realm), vertically centred, then kept 6 px below `TopLeftHud.reachBottom()`
+      and 6 px above `MoodleRules.rowY` (the corner block wins when both cannot hold), 0.75 at GUI scale 3 and
+      above; the gun warning at a fifth of the screen height (`threat` 1 or 2, a different text around the body) with
+      the double-size 危 when a gun is in hand. For whoever a Veil hit (no role read, kept under F1 like the
+      Kidnapper control screen): two black hands closing from both screen sides over 12 ticks and letting go over the
+      last 5 of `SackGhostVictimComponent.veilTicks()`. Texts are rebuilt once per client tick. The realm HUD, the
+      realm screen effects, the world effects and the hit feedback are not here (`realm/`, `fx/`).
+    - Forms (`SackGhostFormRules` pure, `SackGhostFormRenderer`, `SackGhostMist`): a player with form flags is
+      replaced at `PlayerEntityRenderer.render` HEAD (`SackGhostPlayerRendererMixin`, priority 900, so it runs before
+      the Pig trait's cancel and the USEC lens pair): SHROUD draws nothing at all, REALM / SHADE draw the black-mist
+      body within 64 blocks (particles within 32) and nothing beyond; every form hides the own first-person hands
+      (`SackGhostGameRendererMixin`), the two mist forms add faint edge puffs to the own screen
+      (`SackGhostEdgeMistHudMixin`), and a form player is never a role-name target
+      (`client/render/WraithNameTagPassThrough`). Only an alive non-spectator's flags count.
+    - The lying body: a `MagicianPlaybackEntity` in the SLEEPING pose (a body another feature holds; a playback never
+      sleeps) is drawn lying by `MagicianPlaybackEntityRenderer`: its position is the pillow point (the head), the
+      body reaches back along the yaw (the yaw points from the feet to the head), its centre line is at the entity's
+      height (spawn it about 0.12 above a floor), it is culled by a 64-block range instead of the sleeper's 0.2 box,
+      and it has no name tag (`MagicianPuppetNameTags.asCopiedPlayer` leaves a lying puppet's hit a puppet hit).
+      `SackGhostEffigyEntityRenderer` draws the effigy within 48 blocks and calls its empty `renderLunge` hook when
+      another player is within 3.2 blocks (for the fx stream's hand).
+    - Arts hidden in hand, by the item alone (`GhostArtHandVisibility`): third person for others through
+      `NoellesHiddenEquipmentRegistry` (registered in `SparkDLC` after the Koko lines) and
+      `GhostArtThirdPersonMixin`, the holder's own first person through `GhostArtFirstPersonMixin`, the arm pose
+      through `GhostArtArmPoseMixin`.
+    - Instinct (`SackGhostInstinctRules` pure, `SackGhostInstinct`): a `GetInstinctHighlight` listener colours an
+      enemy on the ghost's target line at 15 SAN or less cyan `0x7FE7E0` while the instinct key is held (ghost
+      outside its realm only); while its own realm is open, `SackGhostRealmInstinctMixin` (three `@WrapMethod`s on
+      `WatheClient`, listed in `upstream-selectors.gradle`) runs the whole highlight of a player outside the killer
+      team with Wathe's two keyed instinct gates closed, so only the killer team keeps its colours. The killer team
+      of another player is read on the client from the alignment flags an effective killer receives:
+      `SparkTraitsApi.isImpostorVisibleToInstinct` / `isConscienceVisibleToInstinct` (added for this).
+    - Tests: `SackGhostClientGameTest` (the pure rules above on the test server: corner rows and their reserve, panel
+      lines and placement, target line, gun warning, Veil cover, forms, instinct verdicts, arts hidden by item, and
+      every HUD text present in both languages with the arguments the HUD passes).
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client
@@ -7171,11 +7218,12 @@ that table and run `python3 tools/payload_policy.py generate --repo .`;
 
 Role HUD panels draw through `client/hud/RoleHudDispatcher` (2026-10-22), behind two default-priority seams:
 `client/mixin/hud/RoleHudRenderTailMixin` (`InGameHud.render` TAIL, which still runs under F1: Curser, Guardian Angel,
-Orthopedist, Savior, Saint, Vendetta, Kidnapper control screen, Natsume, Saboteur, Commander) and
+Orthopedist, Savior, Saint, Vendetta, Kidnapper control screen, Natsume, Saboteur, Commander, Sack Ghost) and
 `RoleHudDispatcher.renderMainHudTail`, called last by the one main-HUD TAIL hook `client/mixin/hud/MainHudDispatchMixin`
 (`renderMainHud` TAIL, hidden by F1: Witch mana with the tarot snapshot and slip, Witch skill, Magician, Black Raven). Since 2026-11-13 every text layer of the first seam returns on vanilla
 `options.hudHidden` itself (`RoleHudDispatcher.hiddenByF1`; Savior, Natsume and Commander check it in their own gate); only the
-Kidnapper control screen stays under F1, because its black fill is the drug's blindness. `HudRenderCallback` HUDs
+Kidnapper control screen stays under F1, because its black fill is the drug's blindness (and, in the Sack Ghost's
+layer, the Veil art's black hands, for the same reason). `HudRenderCallback` HUDs
 (`HunterTrapDismantleHud`, the Blind view fallback hint in `BlindRenderWiring`, `BlackRavenCrowBoundaryOverlay`, the
 corner lines) also fire under F1 and check `hudHidden` themselves; full-screen gameplay masks that F1 must not peel
 off (Holy Flash, Rys-T visor, the Seeker remote-view panels) keep drawing.

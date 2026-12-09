@@ -103,8 +103,40 @@ public final class SlimeMapEdits {
     private static final Map<UUID, Session> MEMBERSHIPS = new HashMap<>();
     private static long tickCount;
 
+    /**
+     * The physical editing copies that exist right now, replaced wholesale on the server thread whenever one is
+     * created, swapped or disposed ({@link #refreshLiveCopies}). The block-write hooks read it for every block
+     * change of every world, so the common answer "no editing copy exists" is one volatile read of an empty array.
+     * 此刻存在的物理编辑副本，每当有副本被创建、替换或释放时在服务端线程上整体替换（{@link #refreshLiveCopies}）。方块写入
+     * 钩子对每个世界的每次方块变化都读取它，因此最常见的答案“没有编辑副本”只是对一个空数组的一次 volatile 读取。
+     */
+    private record LiveCopy(ServerWorld world, MapState state) { }
+    private static final LiveCopy[] NO_COPIES = new LiveCopy[0];
+    private static volatile LiveCopy[] liveCopies = NO_COPIES;
+
+    /** Whether the world is the physical editing copy of a map. Allocation-free; safe from any thread. / 该世界是否是某张地图的物理编辑副本。无分配，任何线程可调用。 */
+    public static boolean isEditingCopy(@Nullable World world) {
+        LiveCopy[] copies = liveCopies;
+        for (LiveCopy copy : copies) {
+            if (copy.world == world) return true;
+        }
+        return false;
+    }
+
+    /** Rebuilds the snapshot behind {@link #isEditingCopy}; called wherever a {@code MapState.world} changes. / 重建 {@link #isEditingCopy} 背后的快照；凡 {@code MapState.world} 变化之处都要调用。 */
+    private static void refreshLiveCopies() {
+        List<LiveCopy> copies = new ArrayList<>();
+        for (MapState state : MAPS.values()) {
+            if (state.world != null) copies.add(new LiveCopy(state.world.world(), state));
+        }
+        liveCopies = copies.isEmpty() ? NO_COPIES : copies.toArray(NO_COPIES);
+    }
+
     public static void markWorldChanged(ServerWorld world) {
-        MapState state = MAPS.get(NativeSlimeWorld.sourceKey(world).getValue().toString());
+        MapState state = null;
+        for (LiveCopy copy : liveCopies) {
+            if (copy.world == world) { state = copy.state; break; }
+        }
         if (state == null || state.world == null || state.world.world() != world) return;
         state.editGeneration++;
         state.dirty = true;
@@ -242,6 +274,7 @@ public final class SlimeMapEdits {
         if (owner != server) return;
         MAPS.clear();
         MEMBERSHIPS.clear();
+        liveCopies = NO_COPIES;
         owner = null;
         store = null;
         io = null;
@@ -746,6 +779,7 @@ public final class SlimeMapEdits {
         catch (IOException | RuntimeException failure) {
             state.world = previous; state.mutations = oldMutations; state.config = oldConfig;
             state.propertiesOverride = oldProperties; state.configRevision = oldRevision;
+            refreshLiveCopies();
             throw failure;
         }
         for (var player : players) player.teleport(state.world.world(), player.getX(), player.getY(), player.getZ(),
@@ -1585,6 +1619,7 @@ public final class SlimeMapEdits {
         } catch (IOException | RuntimeException failure) {
             rebuildFailure = failure;
             state.world = previousWorld;
+            refreshLiveCopies();
             state.baseline = previousBaseline;
             state.baseRevision = previousBaseRevision;
             state.mutations = previousMutations;
@@ -1708,6 +1743,20 @@ public final class SlimeMapEdits {
     // =============================================================================================
 
     /**
+     * The players standing inside the copy of a map that no longer has a single member: nobody there is editing
+     * (an outside teleport, an administrator who followed someone in), yet their presence alone keeps
+     * {@link #releaseUnused} answering {@code false}. The caller decides what to do with them. Empty while the map
+     * has members, or no copy.
+     * 站在已无任何成员的地图副本内的玩家：那里没有人在编辑（外部传送、跟着别人进来的管理员），但仅凭他们在场就会让
+     * {@link #releaseUnused} 一直回答 {@code false}。如何处置由调用方决定。地图仍有成员或没有副本时为空。
+     */
+    public static List<ServerPlayerEntity> strandedIn(Identifier mapId) {
+        MapState state = MAPS.get(mapId.toString());
+        if (state == null || state.world == null || !state.members.isEmpty()) return List.of();
+        return new ArrayList<>(state.world.world().getPlayers());
+    }
+
+    /**
      * Releases the shared copy of {@code mapId} when nothing needs it any more, for the serialized
      * map-switch flow: the caller has already run the close-save and evacuated the players, and
      * polls this until it answers {@code true} before the next map's load begins. Returns
@@ -1789,6 +1838,15 @@ public final class SlimeMapEdits {
                         || state.publishing != null || state.recoveryDocument != null
                         || state.resetting != null
                         || state.editGeneration <= state.savedGeneration
+                        // A copy nobody stands in, already written since its last block change, has nothing new:
+                        // the flush below is a full world save on the server thread, and a copy kept open while
+                        // its editors play a match would pay it every minute for nothing. With somebody inside
+                        // the autosave stays, because containers and entities change without a block write.
+                        // 无人身处其中、且上次方块改动之后已写入过的副本没有任何新内容：下面的冲刷是在服务端线程上的一次完整
+                        // 世界保存，编辑者去打对局而保留着的副本会每分钟白付一次。有人在内时自动保存照常，因为容器与实体的
+                        // 变化不经过方块写入。
+                        || state.editGeneration <= state.persistedGeneration
+                                && state.world.world().getPlayers().isEmpty()
                         || state.persisting != null && !state.persisting.isDone()
                         || state.saving != null && !state.saving.isDone()) continue;
                 try {
@@ -2038,6 +2096,7 @@ public final class SlimeMapEdits {
         // Template plus draft are the whole input: the copy builds and rebuilds without the
         // source dimension ever existing.
         state.world = NativeSlimeWorld.createEditor(server, state.sourceKey, overlaid);
+        refreshLiveCopies();
         // The copy starts in the shared simulation profile the session already agreed on — a
         // world rebuilt behind a running session must not silently drop editors back to edit mode.
         // 副本以会话已约定的共享模拟形态启动——在会话运行中重建的世界不能悄悄把编辑者退回编辑模式。
@@ -2133,6 +2192,7 @@ public final class SlimeMapEdits {
             SparkDLC.LOGGER.error("Could not dispose the editing copy of {}", state.mapId, error);
         }
         state.world = null;
+        refreshLiveCopies();
         MapEditChangeLedger.clear(Identifier.of(state.mapId));
         // A copy that physically went away answers every pending close-save negatively: the waiter
         // must never hang on a future whose subject no longer exists. Disposal itself only happens

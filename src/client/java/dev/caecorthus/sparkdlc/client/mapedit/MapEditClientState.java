@@ -42,18 +42,25 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  * <li>Working-copy staging: every local edit is re-sent to the shared draft (save=false) on a short throttle, so
  * collaborators watch the configuration live. The local {@code dirty} flag is only dropped when the server's own
- * state push echoes the edit back — clearing it early would let a failed write erase user input.</li>
+ * state push echoes the edit back — clearing it early would let a failed write erase user input. The copy that was
+ * sent is remembered ({@code stagedSent}) until its echo is merged, so a change undone while its write was still
+ * on the way is recognised as a new local change instead of being put back by the echo
+ * ({@link MapEditConfig#mergeEcho}).</li>
  * <li>Saves (save=true) are acknowledged through the workspace facts: a continuation queued for after the save
  * (switching maps, publishing, leaving) runs only once the server reports the save finished. A timeout surfaces
  * the failure instead of deadlocking the session.</li>
  * </ul>
  * 客户端线程的工作副本、独立收起的工具/预览、经确认的会话切换，以及服务端推送的工作区事实。两条流程需要这里的细致处理：
  * 工作副本暂存——本地每次修改经短节流重发进共享草稿（save=false），协作者可实时看到配置；本地 dirty 只在服务端自己的
- * 状态推送回显该修改后放下——提前清除会让一次失败的写入抹掉用户输入。保存（save=true）经工作区事实确认：排在保存之后的
+ * 状态推送回显该修改后放下——提前清除会让一次失败的写入抹掉用户输入。已发送的那份副本（{@code stagedSent}）记到它的回显合并
+ * 为止，因此在写入仍在途时撤销的修改会被认作新的本地修改，而不是被回显放回来（{@link MapEditConfig#mergeEcho}）。
+ * 保存（save=true）经工作区事实确认：排在保存之后的
  * 续操作（切图、发布、离开）只在服务端报告保存完成后执行；超时把失败摆出来而不是让会话死锁。
  */
 public final class MapEditClientState {
     private static final long WORKING_THROTTLE_NANOS = 350_000_000L;
+    /** How long a sent working copy may still be answered by an echo. / 已发送的工作副本还可能收到回显的时长。 */
+    private static final long STAGED_ECHO_NANOS = 5_000_000_000L;
     private static final long SAVE_TIMEOUT_NANOS = 20_000_000_000L;
     private static final long DISCARD_TIMEOUT_NANOS = 20_000_000_000L;
     private static final long RESET_TIMEOUT_NANOS = 20_000_000_000L;
@@ -61,6 +68,12 @@ public final class MapEditClientState {
     private static final int MAX_RECENT = 8;
 
     private static List<MapEditMapListS2CPacket.Entry> maps = List.of();
+    /** Maps the server left out of the list packet because it was full. / 列表包装满后服务端省略的地图数。 */
+    private static int mapsOmitted;
+    /** Whether the previous tick saw the player in a world whose round is running. / 上一 tick 玩家是否身处对局进行中的世界。 */
+    private static boolean roundSeen;
+    /** Whether the editor was asked for during the running round and no map was opened since. / 是否在进行中的对局期间请求过编辑器、且此后尚未打开地图。 */
+    private static boolean roundGrant;
     private static List<Identifier> recentlyOpened = List.of();
     private static @Nullable Identifier voteControlPending;
     private static long voteControlAt;
@@ -69,6 +82,16 @@ public final class MapEditClientState {
     private static @Nullable RegistryKey<World> openingFromWorld, sessionWorld, pickWorld;
     private static @Nullable String sessionDisplayName, openError;
     private static @Nullable NbtCompound baseline, serverDraft, workingBase, working, lobbyDraft, lobbyBase;
+    /**
+     * What the writes sent so far will make the shared draft hold, as far as their echoes have not been seen yet,
+     * or null. Every write adds the fields it changed ({@link MapEditConfig#accumulateSent}); fields the user has
+     * not touched since follow each merged state push ({@link MapEditConfig#advanceSent}); it stops counting a few
+     * seconds after the last write, when no echo can still be on the way.
+     * 迄今发出的写入将使共享草稿持有的内容（其回显尚未见到的部分），没有则为 null。每次写入加入它改过的字段
+     * （{@link MapEditConfig#accumulateSent}）；用户此后没动过的字段随每次合并的状态推送更新
+     * （{@link MapEditConfig#advanceSent}）；最后一次写入几秒后不再可能有回显在途，它便不再计入。
+     */
+    private static @Nullable NbtCompound stagedSent;
     private static List<String> editors = List.of();
     private static long revision, geometryVersion, requestedAt, closingAt, simulationAt;
     private static boolean dirty, lobbyDirty, publishing, reopenAfterTransfer;
@@ -183,6 +206,7 @@ public final class MapEditClientState {
 
     public static void acceptMapList(MapEditMapListS2CPacket packet) {
         maps = packet.maps();
+        mapsOmitted = packet.omitted();
         retirementSelection.removeIf(id -> !sourceSelectable(id));
         var screen = currentScreen();
         if (screen != null) screen.onMapsUpdated();
@@ -207,18 +231,27 @@ public final class MapEditClientState {
         if (requested) requestedMap = null;
         NbtCompound previous = working;
         baseline = packet.baseline().copy();
-        if (same && dirty && workingBase != null && working != null) {
-            working = MapEditConfig.mergeFields(workingBase, packet.draft(), working);
+        if (same && (dirty || stagedSent != null) && workingBase != null && working != null) {
+            // Rebase on what the server holds, against the copy actually sent: a change undone after its staged
+            // write went out (by hand, or by discarding local changes, which leaves nothing dirty) differs from
+            // that copy and stays the user's, so the echo cannot put it back.
+            // 以实际发送的副本为准，在服务端现状上变基：暂存写入发出后被撤销的修改（手动撤销，或丢弃本地修改——后者不留脏标记）
+            // 与那份副本不同，仍属用户，回显无法把它放回来。
+            NbtCompound merged = MapEditConfig.mergeEcho(workingBase, stagedSent, packet.draft(), working);
+            if (stagedSent != null) stagedSent = MapEditConfig.advanceSent(stagedSent, working, merged);
+            working = merged;
             dirty = !working.equals(packet.draft());
         } else {
             working = packet.draft().copy();
             dirty = false;
+            stagedSent = null;
         }
         workingBase = packet.draft().copy();
         serverDraft = packet.draft().copy();
         if (!Objects.equals(previous, working)) geometryVersion++;
         boolean newSession = !Objects.equals(sessionMap, packet.mapId());
         if (newSession) {
+            roundGrant = false;
             workspace = null;
             statsPending = false; statsAt = 0; statsLocalError = null;
         }
@@ -301,6 +334,7 @@ public final class MapEditClientState {
             working = serverDraft.copy();
             workingBase = serverDraft.copy();
         }
+        stagedSent = null;
         dirty = false;
         geometryVersion++;
         var screen = currentScreen();
@@ -376,6 +410,7 @@ public final class MapEditClientState {
             working = serverDraft.copy();
             workingBase = serverDraft.copy();
         }
+        stagedSent = null;
         if (lobbyBase != null) lobbyDraft = lobbyBase.copy();
         dirty = lobbyDirty = false;
         disarmPick();
@@ -416,7 +451,7 @@ public final class MapEditClientState {
         sessionMap = requestedMap = closingMap = null;
         sessionWorld = openingFromWorld = null;
         sessionDisplayName = null;
-        baseline = serverDraft = workingBase = working = null;
+        baseline = serverDraft = workingBase = working = stagedSent = null;
         revision = 0; editors = List.of();
         dirty = publishing = closing = simulating = simulationPending = reopenAfterTransfer = closeUnconfirmed = false;
         discardPending = false;
@@ -432,8 +467,8 @@ public final class MapEditClientState {
     }
 
     public static void reset() {
-        clearSession(); maps = List.of(); lobbyDraft = lobbyBase = null;
-        lobbyDirty = toolsActive = drawerWanted = previewEnabled = false;
+        clearSession(); maps = List.of(); mapsOmitted = 0; lobbyDraft = lobbyBase = null;
+        lobbyDirty = toolsActive = drawerWanted = previewEnabled = roundSeen = roundGrant = false;
         openError = null;
         recentlyOpened = List.of();
         maintenanceTarget = maintenancePending = retirementSent = null;
@@ -444,7 +479,7 @@ public final class MapEditClientState {
         voteControlPending = null; voteControlError = null; voteControlAt = 0;
     }
 
-    public static void authorizeEditor() { toolsActive = true; drawerWanted = true; }
+    public static void authorizeEditor() { toolsActive = true; drawerWanted = true; roundGrant = true; }
     public static boolean toolsActive() { return toolsActive; }
     public static boolean drawerWanted() { return drawerWanted; }
     public static void setDrawerWanted(boolean wanted) { drawerWanted = wanted; }
@@ -456,6 +491,34 @@ public final class MapEditClientState {
     public static @Nullable MapEditPickTarget previewFocus() { return previewFocus; }
     public static void setPreviewFocus(@Nullable MapEditPickTarget target) { previewFocus = target; }
     public static List<MapEditMapListS2CPacket.Entry> maps() { return maps; }
+    public static int mapsOmitted() { return mapsOmitted; }
+
+    /**
+     * Keeps the editor tools out of a round. While the player's world runs a round, the toolbar, the drawer key,
+     * the previews and an armed pick are there only for an editing session (open, opening or closing) or for a
+     * {@code /sparkdlc map edit} typed during this round that has not opened a map yet — which is how a spectator
+     * gets into the editor. Otherwise they are put away until the next {@code /sparkdlc map edit}. Without this
+     * the authorization lasted until disconnect and the toolbar drew over every round.
+     * 让编辑工具远离对局。玩家所在世界正在进行对局时，工具条、抽屉键、预览与已装填的拾取只为编辑会话（已打开、正在打开或
+     * 正在关闭）存在，或为本局期间输入、尚未打开地图的 {@code /sparkdlc map edit} 存在——旁观者正是这样进入编辑器的。
+     * 其余情况一律收起，直到下一次 {@code /sparkdlc map edit}。否则授权会一直保持到断线，工具条会盖在每一局上。
+     */
+    public static void checkRound(MinecraftClient client) {
+        boolean round = client.world != null
+                && dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(client.world).isRunning();
+        if (!round) {
+            roundSeen = roundGrant = false;
+            return;
+        }
+        if (!roundSeen) {
+            roundSeen = true;
+            roundGrant = false; // a grant from before this round does not carry into it / 本局之前的授权不带入本局
+        }
+        if (!toolsActive || roundGrant || hasSession() || opening() || closing) return;
+        toolsActive = drawerWanted = previewEnabled = false;
+        disarmPick();
+        if (client.currentScreen instanceof MapEditScreen) client.setScreen(null);
+    }
     public static List<Identifier> recentlyOpened() { return recentlyOpened; }
     public static boolean hasSession() { return sessionMap != null && working != null; }
     public static @Nullable Identifier sessionMap() { return sessionMap; }
@@ -809,6 +872,9 @@ public final class MapEditClientState {
     public static void markDirty() { dirty = true; geometryVersion++; }
     public static void markLobbyDirty() { lobbyDirty = true; geometryVersion++; }
     public static void discardLocalChanges() {
+        // A staged write of what is discarded here may still be on the way: stagedSent is kept, so when its echo
+        // arrives the discarded fields differ from it, count as local changes and are written back out of the draft.
+        // 此处丢弃内容的暂存写入可能仍在途：保留 stagedSent，回显到达时被丢弃的字段与它不同、算作本地修改，随即从草稿中撤回。
         if (serverDraft != null) { working = serverDraft.copy(); workingBase = serverDraft.copy(); }
         if (lobbyBase != null) lobbyDraft = lobbyBase.copy();
         dirty = lobbyDirty = false;
@@ -946,6 +1012,7 @@ public final class MapEditClientState {
             resetSawResetting = resetSawRevision = false;
             showError(Text.translatable("screen.sparkdlc.mapedit.reset.timeout").getString());
         }
+        if (stagedSent != null && !dirty && now - lastWorkingSent > STAGED_ECHO_NANOS) stagedSent = null;
         adoptRecoveredWorld(client);
         flushStagedWorking(client, now);
     }
@@ -990,6 +1057,7 @@ public final class MapEditClientState {
         if (client == null || client.getNetworkHandler() == null) return;
         if (now - lastWorkingSent < WORKING_THROTTLE_NANOS) return;
         lastWorkingSent = now;
+        stagedSent = MapEditConfig.accumulateSent(stagedSent, serverDraft, working);
         ClientPlayNetworking.send(MapEditApplyC2SPacket.working(sessionMap, serverDraft.copy(), working.copy()));
     }
 
@@ -1016,6 +1084,8 @@ public final class MapEditClientState {
         disarmPick();
         if (sessionMap != null && working != null && serverDraft != null) {
             if (!canSend()) return;
+            stagedSent = MapEditConfig.accumulateSent(stagedSent, serverDraft, working);
+            lastWorkingSent = System.nanoTime();
             ClientPlayNetworking.send(new MapEditApplyC2SPacket(sessionMap, serverDraft.copy(), working.copy(),
                     lobbyDirty && lobbyDraft != null ? lobbyDraft.copy() : null));
             // The lobby half has no merge machinery and no echo of its own worth waiting for; treat it as applied

@@ -45,6 +45,8 @@ public final class MapEditServiceGameTest implements FabricGameTest {
     private static final String USER_NAME = "MapEditTestUser";
     private static final String ADMIN_NODE = "sparkdlc.command.admin";
     private static boolean providerRegistered;
+    /** While set, the stand-in answers the administrator node with an explicit no: the test administrator was demoted. / 置位时替身对管理员节点明确答否：测试管理员已被降权。 */
+    private static volatile boolean adminRevoked;
 
     /** Sane lobby box the tests write into the overworld component. / 测试写入主世界组件的合理大厅盒子。 */
     private static Box saneBox() {
@@ -67,7 +69,7 @@ public final class MapEditServiceGameTest implements FabricGameTest {
                         && serverSource.getEntity() instanceof ServerPlayerEntity player
                         && ADMIN_NAME.equals(player.getGameProfile().getName())
                         && ADMIN_NODE.equals(permission)) {
-                    return TriState.TRUE;
+                    return adminRevoked ? TriState.FALSE : TriState.TRUE;
                 }
                 return TriState.DEFAULT;
             });
@@ -692,6 +694,457 @@ public final class MapEditServiceGameTest implements FabricGameTest {
             check(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.writeConfig(mapId, before, revision),
                     "navigation fixture did not restore config");
         }
+
+    // ---------------------------------------------------------------------------------------------
+    // Merge rules: the echo of a staged write, rooms by identity / 合并规则：暂存写入的回显、按身份合并房间
+    // ---------------------------------------------------------------------------------------------
+
+    private static dev.caecorthus.sparkdlc.mapedit.MapEditSpawnPoint point(double x) {
+        return new dev.caecorthus.sparkdlc.mapedit.MapEditSpawnPoint(x, 64.0, x, 0.0F, 0.0F);
+    }
+
+    private static MapEditConfig.Room room(String name, double... xs) {
+        List<dev.caecorthus.sparkdlc.mapedit.MapEditSpawnPoint> points = new java.util.ArrayList<>();
+        for (double x : xs) points.add(point(x));
+        return new MapEditConfig.Room(points, points.size(), name);
+    }
+
+    private static NbtCompound configWith(Box playArea, List<MapEditConfig.Room> rooms) {
+        NbtCompound config = new NbtCompound();
+        MapEditConfig.writeBox(config, "playArea", playArea);
+        MapEditConfig.writeRooms(config, rooms);
+        return config;
+    }
+
+    /**
+     * The quick undo. The working copy is staged to the server about every 350 ms with the last pushed draft as
+     * its base; the user changes the play area (v0 to v1), the staged write leaves, and before its echo returns
+     * the user undoes the change. The echo carries v1 while the working copy is v0 again — equal to the base — so
+     * the plain three-way merge read the field as untouched and put v1 back. Merged against the copy that was
+     * actually sent, the undo stays, still counts as a local change, and the next staged write takes v1 back out
+     * of the shared draft.
+     * 快速撤销。工作副本大约每 350 ms 以上次推送的草稿为基础暂存到服务端；用户改了游玩区域（v0 到 v1），暂存写入发出，
+     * 回显返回之前用户撤销了修改。回显带着 v1，而工作副本又是 v0——与基础相等——于是普通三路合并把该字段读成没动过并把 v1
+     * 放了回来。以实际发送的副本为准合并时，撤销得以保留、仍算本地修改，下一次暂存写入便把 v1 从共享草稿中撤回。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void stagedEchoKeepsAQuickUndo(TestContext context) {
+        Box before = new Box(0, 60, 0, 10, 70, 10);
+        Box after = new Box(0, 60, 0, 20, 70, 20);
+        List<MapEditConfig.Room> rooms = List.of(room("a", 1, 2));
+        NbtCompound v0 = configWith(before, rooms);
+        NbtCompound v1 = configWith(after, rooms);
+
+        // The server's own merge of the staged write: base v0, draft v0, mine v1.
+        NbtCompound draft = MapEditConfig.mergeFields(v0, v0, v1);
+        check(after.equals(MapEditConfig.playArea(draft)), "the staged write did not reach the draft: " + draft);
+
+        // The echo arrives after the undo: base v0, sent v1, theirs v1, working v0 again.
+        NbtCompound working = v0.copy();
+        NbtCompound merged = MapEditConfig.mergeEcho(v0, v1, draft, working);
+        check(before.equals(MapEditConfig.playArea(merged)),
+                "the echo of the user's own staged write put the undone play area back: " + MapEditConfig.playArea(merged));
+        NbtCompound sent = MapEditConfig.advanceSent(v1, working, merged);
+        check(after.equals(MapEditConfig.playArea(sent)),
+                "the undone field stopped counting against the copy that was sent");
+        check(!merged.equals(draft), "the undo no longer differs from the draft, so nothing would be staged again");
+
+        // The next staged write (base = the pushed draft, mine = the undone copy) takes v1 back out of the draft.
+        NbtCompound corrected = MapEditConfig.mergeFields(draft, draft, merged);
+        check(before.equals(MapEditConfig.playArea(corrected)), "the next staged write did not undo the draft");
+        NbtCompound settled = MapEditConfig.mergeEcho(draft, merged, corrected, merged);
+        check(settled.equals(corrected), "the second echo did not settle on the shared draft");
+
+        // Without an undo the echo is simply taken, and a later change by somebody else follows the server.
+        NbtCompound kept = MapEditConfig.mergeEcho(v0, v1, draft, v1.copy());
+        check(kept.equals(draft), "an unchanged working copy did not follow its own echo");
+        NbtCompound keptSent = MapEditConfig.advanceSent(v1, v1, kept);
+        NbtCompound theirs = draft.copy();
+        MapEditConfig.writeOrientedPos(theirs, "spawnPos", new MapEditConfig.OrientedPos(3.5, 65, 3.5, 90, 0));
+        NbtCompound followed = MapEditConfig.mergeEcho(draft, keptSent, theirs, kept);
+        check(followed.equals(theirs), "a collaborator's later change was not adopted: " + followed);
+
+        // A change made after the send and before the echo is the user's too.
+        Box again = new Box(0, 60, 0, 30, 70, 30);
+        NbtCompound changedAgain = configWith(again, rooms);
+        NbtCompound stillMine = MapEditConfig.mergeEcho(v0, v1, draft, changedAgain);
+        check(again.equals(MapEditConfig.playArea(stillMine)), "a change made while the echo was on its way was lost");
+
+        // On a slow connection the undone copy is staged a second time before the first echo returns. That second
+        // write carries the play area unchanged against its base, so the server leaves v1 standing — and so must
+        // the record of what was sent, or the late echo would count as confirmed and put v1 back.
+        // 网络慢时，已撤销的副本会在首个回显返回之前被第二次暂存。第二次写入相对其基础原样携带游玩区域，服务端因此保留 v1
+        // ——已发送内容的记录也必须如此，否则迟到的回显会被当作已确认并把 v1 放回来。
+        NbtCompound sentOnce = MapEditConfig.accumulateSent(null, v0, v1);
+        NbtCompound sentTwice = MapEditConfig.accumulateSent(sentOnce, v0, v0);
+        check(after.equals(MapEditConfig.playArea(sentTwice)),
+                "re-sending the undone value forgot the write that is still on its way");
+        NbtCompound serverAfterBoth = MapEditConfig.mergeFields(v0, MapEditConfig.mergeFields(v0, v0, v1), v0);
+        check(after.equals(MapEditConfig.playArea(serverAfterBoth)), "the server model of the two writes is wrong");
+        NbtCompound lateEcho = MapEditConfig.mergeEcho(v0, sentTwice, serverAfterBoth, v0.copy());
+        check(before.equals(MapEditConfig.playArea(lateEcho)), "a late echo put the undone play area back");
+        // A write that does change the field replaces what was sent before it.
+        check(again.equals(MapEditConfig.playArea(MapEditConfig.accumulateSent(sentOnce, v0, changedAgain))),
+                "a newer write did not replace the sent value");
+        context.complete();
+    }
+
+    /**
+     * Rooms merge by what they are, not by where they stand in the list. Wathe stores a plain list and the index is
+     * the room number, so the old per-index merge moved one editor's change onto the wrong room as soon as the
+     * other deleted an earlier room, and of two rooms appended at the same index only one survived.
+     * 房间按它们是什么合并，而不是按在列表中的位置。Wathe 存的是普通列表、下标即房间号，旧的按下标合并在一名编辑者删除了
+     * 靠前的房间时，会把另一名编辑者的修改挪到错误的房间上；在同一下标追加的两个房间也只有一个留下。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void roomsMergeByIdentity(TestContext context) {
+        MapEditConfig.Room a = room("a", 1), b = room("b", 2), c = room("c", 3);
+        MapEditConfig.Room cGrown = room("c", 3, 30);
+        List<MapEditConfig.Room> base = List.of(a, b, c);
+
+        // One deletes the first room, the other adds a spawn point to the last: both happen, on the right rooms.
+        check(MapEditConfig.mergeRooms(base, List.of(b, c), List.of(a, b, cGrown)).equals(List.of(b, cGrown)),
+                "their delete and my edit: " + MapEditConfig.mergeRooms(base, List.of(b, c), List.of(a, b, cGrown)));
+        check(MapEditConfig.mergeRooms(base, List.of(a, b, cGrown), List.of(b, c)).equals(List.of(b, cGrown)),
+                "my delete and their edit: " + MapEditConfig.mergeRooms(base, List.of(a, b, cGrown), List.of(b, c)));
+
+        // Two rooms appended at the same index are two rooms; theirs first, then mine.
+        MapEditConfig.Room theirsNew = room("t", 7), mineNew = room("m", 8);
+        check(MapEditConfig.mergeRooms(List.of(a), List.of(a, theirsNew), List.of(a, mineNew))
+                        .equals(List.of(a, theirsNew, mineNew)),
+                "two appended rooms: " + MapEditConfig.mergeRooms(List.of(a), List.of(a, theirsNew), List.of(a, mineNew)));
+
+        // The echo of my own append is the same room, not a second one; a further append of mine still counts.
+        check(MapEditConfig.mergeRooms(List.of(a), List.of(a, mineNew), List.of(a, mineNew)).equals(List.of(a, mineNew)),
+                "the echo of my own append duplicated the room");
+        check(MapEditConfig.mergeRooms(List.of(a), List.of(a, mineNew, theirsNew), List.of(a, mineNew, c))
+                        .equals(List.of(a, mineNew, theirsNew, c)),
+                "an append on top of the echo: "
+                        + MapEditConfig.mergeRooms(List.of(a), List.of(a, mineNew, theirsNew), List.of(a, mineNew, c)));
+
+        // Both change the same room in different ways: their new name and my new spawn point both hold.
+        MapEditConfig.Room renamed = room("lounge", 2);
+        MapEditConfig.Room grown = room("b", 2, 20);
+        List<MapEditConfig.Room> both = MapEditConfig.mergeRooms(base, List.of(a, renamed, c), List.of(a, grown, c));
+        check(both.equals(List.of(a, room("lounge", 2, 20), c)), "a rename and a new spawn point in one room: " + both);
+
+        // A room they deleted while I was changing it stays, with my change; one I deleted stays deleted.
+        check(MapEditConfig.mergeRooms(base, List.of(a, c), List.of(a, grown, c)).equals(List.of(a, grown, c)),
+                "their delete of a room I changed");
+        check(MapEditConfig.mergeRooms(base, List.of(a, renamed, c), List.of(a, c)).equals(List.of(a, c)),
+                "my delete of a room they changed");
+
+        // An explicit capacity is a field of its own: their capacity survives my new spawn point.
+        MapEditConfig.Room capped = new MapEditConfig.Room(b.spawnPoints(), 5, "b");
+        List<MapEditConfig.Room> capacity = MapEditConfig.mergeRooms(base, List.of(a, capped, c), List.of(a, grown, c));
+        check(capacity.get(1).maxPlayers() == 5 && capacity.get(1).spawnPoints().size() == 2,
+                "their capacity and my spawn point: " + capacity.get(1));
+
+        // The whole tree: the merge writes rooms exactly as Wathe stores them, and an untouched side is taken as is.
+        NbtCompound baseConfig = configWith(saneBox(), base);
+        NbtCompound theirConfig = configWith(saneBox(), List.of(b, c));
+        NbtCompound myConfig = configWith(saneBox(), List.of(a, b, cGrown));
+        check(MapEditConfig.rooms(MapEditConfig.mergeFields(baseConfig, theirConfig, myConfig)).equals(List.of(b, cGrown)),
+                "the tree merge did not go through the room merge");
+        check(MapEditConfig.mergeFields(baseConfig, theirConfig, baseConfig).equals(theirConfig),
+                "an untouched working copy did not follow the draft verbatim");
+        check(!roomsList(MapEditConfig.mergeFields(baseConfig, theirConfig, myConfig)).getCompound(0)
+                        .contains(MapEditConfig.KEY_MAX_PLAYERS, NbtElement.INT_TYPE),
+                "the merge wrote a capacity Wathe leaves absent");
+        context.complete();
+    }
+
+    /**
+     * The map list goes to every online administrator, so the writer must stay inside the limits its own reader
+     * enforces: more maps than one packet carries, names longer than the reader accepts and more editors than it
+     * allows all encode, decode, and tell the client how many maps were left out.
+     * 地图列表发给每名在线管理员，因此写入端必须守在自己读取端执行的上限之内：超过单包容量的地图数、超过读取端接受长度的名字、
+     * 超过其允许数量的编辑者，全部都能编码、解码，并告诉客户端省略了多少张地图。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void mapListStaysInsideItsReaderLimits(TestContext context) {
+        int limit = dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.MAX_MAPS;
+        int nameLimit = dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.MAX_NAME_LENGTH;
+        int editorLimit = dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.MAX_EDITORS;
+        List<dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.Entry> entries = new java.util.ArrayList<>();
+        List<String> crowd = new java.util.ArrayList<>();
+        for (int i = 0; i < editorLimit + 6; i++) crowd.add("editor" + i);
+        // An astral character straddling the cut must not be split into a lone surrogate.
+        String longName = "x".repeat(nameLimit - 2) + "🚀" + "y".repeat(40);
+        for (int i = 0; i < limit + 44; i++) {
+            NbtCompound info = new NbtCompound();
+            info.putInt("index", i);
+            entries.add(new dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.Entry(
+                    Identifier.of("sparkdlc", "list_test_" + i), i == 0 ? longName : "Map " + i,
+                    i == 0 ? crowd : List.of(), info));
+        }
+        RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), context.getWorld().getRegistryManager());
+        try {
+            dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.CODEC.encode(buf,
+                    new dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket(entries));
+            var decoded = dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.CODEC.decode(buf);
+            check(buf.readableBytes() == 0, "the map list left " + buf.readableBytes() + " unread bytes");
+            check(decoded.maps().size() == limit, "expected " + limit + " maps, decoded " + decoded.maps().size());
+            check(decoded.omitted() == 44, "expected 44 omitted maps, decoded " + decoded.omitted());
+            var first = decoded.maps().get(0);
+            check(first.displayName().length() <= nameLimit && first.displayName().startsWith("x".repeat(nameLimit - 2))
+                            && !Character.isSurrogate(first.displayName().charAt(first.displayName().length() - 2)),
+                    "the long name was not clamped cleanly: length " + first.displayName().length());
+            check(first.editors().size() == editorLimit, "expected " + editorLimit + " editors, decoded " + first.editors().size());
+            check(decoded.maps().get(limit - 1).info().getInt("index") == limit - 1, "the entries lost their order");
+
+            // A list whose entries are heavy stops at the byte budget instead of the map count.
+            List<dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.Entry> heavy = new java.util.ArrayList<>();
+            for (int i = 0; i < 200; i++) {
+                NbtCompound info = new NbtCompound();
+                info.putByteArray("payload", new byte[8 * 1024]);
+                heavy.add(new dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.Entry(
+                        Identifier.of("sparkdlc", "heavy_" + i), "Heavy " + i, List.of(), info));
+            }
+            buf.clear();
+            dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.CODEC.encode(buf,
+                    new dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket(heavy));
+            check(buf.readableBytes() <= dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.MAX_BYTES + 16,
+                    "the heavy list encoded to " + buf.readableBytes() + " bytes");
+            var decodedHeavy = dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket.CODEC.decode(buf);
+            check(decodedHeavy.maps().size() > 0 && decodedHeavy.maps().size() < 200
+                            && decodedHeavy.maps().size() + decodedHeavy.omitted() == 200,
+                    "the heavy list decoded " + decodedHeavy.maps().size() + " maps and " + decodedHeavy.omitted() + " omitted");
+        } finally {
+            buf.release();
+        }
+        context.complete();
+    }
+
+    /**
+     * A personal discard that cannot be written leaves the undo list alone: working out what the discard would
+     * restore changes nothing, and only the commit after a successful write consumes the entries. The old single
+     * step consumed them first, so a discard refused by a running reset lost the list without reverting anything.
+     * 写不进去的个人丢弃不动撤销列表：算出丢弃会恢复成什么并不改动任何东西，只有写入成功后的提交才消耗条目。旧的一步式做法
+     * 先消耗条目，于是被进行中的重置拒绝的丢弃什么都没回退却丢了列表。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void refusedDiscardKeepsThePersonalUndoList(TestContext context) {
+        Identifier mapId = Identifier.of("sparkdlc", "ledger_atomic_test");
+        UUID editor = UUID.randomUUID();
+        NbtCompound before = configWith(new Box(0, 60, 0, 10, 70, 10), List.of());
+        NbtCompound after = configWith(new Box(0, 60, 0, 20, 70, 20), List.of());
+        dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.clear(mapId);
+        try {
+            dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.recordConfig(mapId, editor, before, after);
+            int recorded = dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.counts(mapId, editor).mine();
+            check(recorded > 0, "the fixture recorded no configuration change");
+            var plan = dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.planDiscardMine(mapId, editor, after);
+            check(plan.result().reverted() > 0 && plan.result().restored().equals(before),
+                    "the plan does not restore the configuration: " + plan.result());
+            check(dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.counts(mapId, editor).mine() == recorded,
+                    "planning a discard already consumed the undo list");
+            // The write was refused: nothing is committed, and the same discard can be asked again later.
+            var again = dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.planDiscardMine(mapId, editor, after);
+            check(again.result().reverted() == plan.result().reverted(), "the second plan differs from the first");
+            dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.commitDiscardMine(mapId, again);
+            check(dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.counts(mapId, editor).mine() == 0,
+                    "the committed discard left entries behind");
+        } finally {
+            dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.clear(mapId);
+        }
+        context.complete();
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Session gates: a running round, a failed load, a lost permission / 会话关卡：进行中的对局、加载失败、失去权限
+    // ---------------------------------------------------------------------------------------------
+
+    private static boolean near(ServerPlayerEntity player, net.minecraft.util.math.Vec3d pos) {
+        return player.getPos().squaredDistanceTo(pos) < 0.0001;
+    }
+
+    /**
+     * A living participant of a running round cannot open an editing session — it would take them out of the
+     * round world into creative while the round still counts them alive. The dead, spectators without a role and
+     * everybody once the round is over may open.
+     * 进行中对局的存活参与者不能打开编辑会话——那会把他们带出对局世界并切到创造模式，而对局仍把他们算作存活。死者、没有职业的
+     * 旁观者，以及对局结束后的所有人都可以打开。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_service_round_gate", tickLimit = 400)
+    public void openIsRefusedForALivingRoundParticipant(TestContext context) throws Exception {
+        registerProvider();
+        net.minecraft.server.MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        Identifier mapId = net.minecraft.world.World.OVERWORLD.getValue();
+        TestPlayer admin = TestPlayer.create(overworld, ADMIN_NAME, GameMode.ADVENTURE);
+        TestPlayer dead = TestPlayer.create(overworld, ADMIN_NAME, GameMode.ADVENTURE);
+        TestPlayer watcher = TestPlayer.create(overworld, ADMIN_NAME, GameMode.SPECTATOR);
+        registerPlayer(server, admin);
+        var spawn = overworld.getSpawnPos();
+        var stand = new net.minecraft.util.math.Vec3d(spawn.getX() + 11.5, spawn.getY() + 3, spawn.getZ() - 9.5);
+        admin.refreshPositionAndAngles(stand.x, stand.y, stand.z, 40, 10);
+        var game = dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(overworld);
+        var statusBefore = game.getGameStatus();
+        try {
+            registerOverworldAsMap();
+            writeOverworldTemplate(server);
+            MapEditService.clearSessions();
+            game.setGameStatus(dev.doctor4t.wathe.cca.GameWorldComponent.GameStatus.ACTIVE);
+            game.addRole(admin.getUuid(), dev.doctor4t.wathe.api.WatheRoles.CIVILIAN);
+            game.addRole(dead.getUuid(), dev.doctor4t.wathe.api.WatheRoles.CIVILIAN);
+            game.markPlayerDead(dead.getUuid());
+            check(MapEditService.isLivingRoundParticipant(admin), "a living player with a role is a round participant");
+            check(!MapEditService.isLivingRoundParticipant(dead), "a dead player is no longer a living participant");
+            check(!MapEditService.isLivingRoundParticipant(watcher), "a spectator without a role is no participant");
+
+            MapEditService.handleOpen(admin, mapId);
+            check(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin) == null,
+                    "a living round participant was given an editing session");
+            check(admin.getServerWorld() == overworld && near(admin, stand)
+                            && admin.interactionManager.getGameMode() == GameMode.ADVENTURE,
+                    "the refused open moved the player or changed their game mode");
+
+            // The same request once the round is over is an ordinary open.
+            game.setGameStatus(dev.doctor4t.wathe.cca.GameWorldComponent.GameStatus.INACTIVE);
+            check(!MapEditService.isLivingRoundParticipant(admin), "nobody is a round participant between rounds");
+            MapEditService.handleOpen(admin, mapId);
+            check(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin) != null,
+                    "the open was refused although no round is running");
+        } finally {
+            game.setGameStatus(statusBefore);
+            game.getRoles().remove(admin.getUuid());
+            game.getRoles().remove(dead.getUuid());
+            MapEditService.handleDisconnect(admin);
+            unregisterPlayer(server, admin);
+        }
+        context.complete();
+    }
+
+    /**
+     * A session whose copy fails to load ends where the player stands. The copy loads over several ticks and the
+     * player is moved into it only when it is ready, so on a failed load they were never moved: they keep their
+     * position, their game mode and their spawn point, instead of being sent to the lobby spawn with a new spawn
+     * point as the old return did.
+     * 副本加载失败的会话在玩家原地结束。副本要加载若干 tick，准备好之后才把玩家送进去，因此加载失败时他们从未被移动过：位置、
+     * 游戏模式与重生点都保持不变，而不是像旧的返回逻辑那样被送到大厅落点并改写重生点。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_service_failed_load", tickLimit = 1200)
+    public void failedLoadLeavesThePlayerWhereTheyStand(TestContext context) throws Exception {
+        registerProvider();
+        net.minecraft.server.MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        // A registered map that was never published: its load can only fail. / 已注册但从未发布的地图：加载只会失败。
+        Identifier mapId = Identifier.of("sparkdlc", "mapedit_no_template");
+        TestPlayer admin = TestPlayer.create(overworld, ADMIN_NAME, GameMode.ADVENTURE);
+        registerPlayer(server, admin);
+        var spawn = overworld.getSpawnPos();
+        var stand = new net.minecraft.util.math.Vec3d(spawn.getX() + 23.5, spawn.getY() + 6, spawn.getZ() - 17.5);
+        java.util.List<TimedStep> steps = new java.util.ArrayList<>();
+
+        steps.add(new TimedStep("open", ctx -> {
+            if (dev.doctor4t.wathe.config.datapack.MapRegistry.getInstance().getMap(mapId) == null) {
+                dev.doctor4t.wathe.config.datapack.MapRegistry.getInstance().register(mapId,
+                        new dev.doctor4t.wathe.config.datapack.MapRegistryEntry(mapId, "No Template",
+                                java.util.Optional.empty(),
+                                new dev.doctor4t.wathe.config.datapack.MapEnhancementsConfiguration(java.util.List.of(),
+                                        java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
+                                        java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
+                                        java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(),
+                                        java.util.Optional.empty()),
+                                1, 16));
+            }
+            MapEditService.clearSessions();
+            admin.refreshPositionAndAngles(stand.x, stand.y, stand.z, 40, 10);
+            MapEditService.handleOpen(admin, mapId);
+            var session = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin);
+            check(session != null, "the open of a known map was refused outright; the load never ran");
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("load-failed-and-session-ended", ctx ->
+                dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin) == null, 800));
+
+        steps.add(new TimedStep("untouched", ctx -> {
+            ctx.assertTrue(admin.getServerWorld() == overworld && near(admin, stand),
+                    "the failed load moved the player to " + admin.getServerWorld().getRegistryKey().getValue()
+                            + " " + admin.getPos());
+            ctx.assertTrue(admin.getYaw() == 40 && admin.getPitch() == 10, "the failed load turned the player");
+            ctx.assertTrue(admin.interactionManager.getGameMode() == GameMode.ADVENTURE,
+                    "the failed load changed the player's game mode");
+            ctx.assertTrue(admin.getSpawnPointPosition() == null, "the failed load set the player's spawn point");
+            MapEditService.handleDisconnect(admin);
+            unregisterPlayer(server, admin);
+            return true;
+        }, 10));
+
+        flow(context, steps, 0, 0);
+    }
+
+    /**
+     * Losing the administrator node ends the session without waiting for the next packet: within a second the
+     * membership is gone, the editor is out of creative and back where they opened the editor from — not at the
+     * lobby spawn — their spawn point is untouched, and a new open is refused.
+     * 失去管理员节点会结束会话，不必等到下一个数据包：一秒之内成员资格撤销，编辑者退出创造模式并回到打开编辑器时所在的位置
+     * ——而不是大厅落点——重生点不受影响，再次打开会被拒绝。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_service_revoked", tickLimit = 4000)
+    public void losingPermissionEndsTheSession(TestContext context) throws Exception {
+        registerProvider();
+        net.minecraft.server.MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        Identifier mapId = net.minecraft.world.World.OVERWORLD.getValue();
+        TestPlayer admin = TestPlayer.create(overworld, ADMIN_NAME, GameMode.ADVENTURE);
+        registerPlayer(server, admin);
+        var spawn = overworld.getSpawnPos();
+        var stand = new net.minecraft.util.math.Vec3d(spawn.getX() - 14.5, spawn.getY() + 4, spawn.getZ() + 12.5);
+        java.util.List<TimedStep> steps = new java.util.ArrayList<>();
+
+        steps.add(new TimedStep("open", ctx -> {
+            adminRevoked = false;
+            registerOverworldAsMap();
+            writeOverworldTemplate(server);
+            MapEditService.clearSessions();
+            admin.refreshPositionAndAngles(stand.x, stand.y, stand.z, -70, 5);
+            MapEditService.handleOpen(admin, mapId);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("inside-copy", ctx -> {
+            var session = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin);
+            if (session == null || session.world() == null) return false;
+            return admin.getServerWorld() == session.world();
+        }, 2000));
+
+        steps.add(new TimedStep("revoke", ctx -> {
+            ctx.assertTrue(admin.interactionManager.getGameMode() == GameMode.CREATIVE,
+                    "the editor was not switched to creative inside the copy");
+            ctx.assertTrue(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.isEditingCopy(admin.getServerWorld())
+                            && !dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.isEditingCopy(overworld),
+                    "the editing copy is not told apart from the lobby");
+            adminRevoked = true;
+            return true;
+        }, 10));
+
+        steps.add(new TimedStep("session-ended", ctx ->
+                dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin) == null, 100));
+
+        steps.add(new TimedStep("returned", ctx -> {
+            try {
+                ctx.assertTrue(admin.getServerWorld() == overworld && near(admin, stand),
+                        "the demoted editor was not returned to where they came from: "
+                                + admin.getServerWorld().getRegistryKey().getValue() + " " + admin.getPos());
+                ctx.assertTrue(admin.interactionManager.getGameMode() == GameMode.ADVENTURE,
+                        "the demoted editor kept the editing game mode");
+                ctx.assertTrue(admin.getSpawnPointPosition() == null, "ending the session set the player's spawn point");
+                MapEditService.handleOpen(admin, mapId);
+                ctx.assertTrue(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin) == null,
+                        "a demoted player opened a new editing session");
+            } finally {
+                adminRevoked = false;
+                MapEditService.handleDisconnect(admin);
+                unregisterPlayer(server, admin);
+            }
+            return true;
+        }, 10));
+
+        flow(context, steps, 0, 0);
+    }
 
     private static net.minecraft.nbt.NbtList roomsList(NbtCompound config) {
         return config.getCompound(MapEditConfig.KEY_MAP_CONFIGURATION)

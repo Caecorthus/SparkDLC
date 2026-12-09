@@ -213,11 +213,10 @@ public final class MapEditConfig {
     // ---------------------------------------------------------------------------------------------
 
     /**
-     * Every editable map key of the tree, as a leaf NBT path: the room list counts as one field per room (indexed)
-     * so two editors adding different rooms never erase each other, while edits to one room merge against other
-     * rooms by index. Positions and areas of {@code MapVariables} are one field each.
-     * 配置树的全部可编辑键，以叶子 NBT 路径表示：房间列表按房间逐字段（按下标），使两名编辑者各自添加不同房间时互不抹除，
-     * 而同一房间的修改按下标与其他房间合并。{@code MapVariables} 的每个位置与区域各占一个字段。
+     * Every editable map key of the tree that merges as one field: the positions and areas of {@code MapVariables}.
+     * The room list is merged separately, by identity ({@link #mergeRooms}).
+     * 配置树中作为单个字段合并的可编辑键：{@code MapVariables} 的每个位置与区域。房间列表另行按身份合并
+     * （{@link #mergeRooms}）。
      */
     public enum Field {
         PLAY_AREA("playArea"),
@@ -281,9 +280,11 @@ public final class MapEditConfig {
     /**
      * Merges the editor-owned fields of {@code theirs} (the server's newest draft) with the fields the local user
      * changed relative to {@code base}: a field the user touched keeps the user's value, a field they did not touch
-     * follows the server. Rooms merge per index over the union of room indices.
+     * follows the server. Rooms merge by identity, not by list index ({@link #mergeRooms}). Runs on both sides: the
+     * server merges an apply into the shared draft, the client merges a state push into its working copy.
      * 把 {@code theirs}（服务端最新草稿）中编辑器负责的字段与本地用户相对 {@code base} 改过的字段合并：用户动过的字段保留用户的值，
-     * 没动过的跟随服务端。房间按下标在两边下标的并集上合并。
+     * 没动过的跟随服务端。房间按身份而非列表下标合并（{@link #mergeRooms}）。两端都运行：服务端把一次应用合并进共享草稿，
+     * 客户端把一次状态推送合并进工作副本。
      */
     public static NbtCompound mergeFields(NbtCompound base, NbtCompound theirs, NbtCompound mine) {
         NbtCompound merged = theirs.copy();
@@ -293,24 +294,292 @@ public final class MapEditConfig {
                         "MinX", "MinY", "MinZ", "MaxX", "MaxY", "MaxZ", "X", "Y", "Z", "Yaw", "Pitch");
             }
         }
-        List<Room> baseRooms = rooms(base);
-        List<Room> theirRooms = rooms(theirs);
-        List<Room> myRooms = rooms(mine);
-        int count = Math.max(Math.max(baseRooms.size(), theirRooms.size()), myRooms.size());
-        List<Room> mergedRooms = new ArrayList<>();
-        for (int i = 0; i < count; i++) {
-            Room baseRoom = i < baseRooms.size() ? baseRooms.get(i) : null;
-            Room theirRoom = i < theirRooms.size() ? theirRooms.get(i) : null;
-            Room myRoom = i < myRooms.size() ? myRooms.get(i) : null;
-            boolean mineChanged = !java.util.Objects.equals(myRoom, baseRoom);
-            Room chosen = mineChanged ? myRoom : theirRoom;
-            if (chosen != null) {
-                mergedRooms.add(chosen);
-            }
-        }
-        writeRooms(merged, mergedRooms);
+        writeRooms(merged, mergeRooms(rooms(base), rooms(theirs), rooms(mine)));
         stripRetiredKeys(variables(merged));
         return merged;
+    }
+
+    /**
+     * The client's merge of a state push while its own staged writes may still be on the way. {@code base} is the
+     * last draft the server pushed, {@code sent} what the user's writes will make the draft hold
+     * ({@link #accumulateSent}; null when nothing is on the way), {@code theirs} the pushed draft and {@code mine}
+     * the working copy now. A field stays the user's when it differs from {@code base} (changed and not yet
+     * confirmed) or from {@code sent} (changed again after the send); otherwise it follows the server. Without
+     * {@code sent}, undoing a change before its echo arrives looked untouched ({@code mine == base}) and the echo
+     * put the undone value back.
+     * 客户端在自己的暂存写入可能仍在途时对状态推送的合并。{@code base} 是服务端上次推送的草稿，{@code sent} 是用户的写入将使
+     * 草稿持有的内容（{@link #accumulateSent}；没有在途写入时为 null），{@code theirs} 是本次推送的草稿，{@code mine} 是当前
+     * 工作副本。字段与 {@code base} 不同（已改、尚未确认）或与 {@code sent} 不同（发送后又改）时保留用户的值，否则跟随服务端。
+     * 没有 {@code sent} 时，在回显到达前撤销一次修改看上去像没动过（{@code mine == base}），回显会把已撤销的值放回来。
+     */
+    public static NbtCompound mergeEcho(NbtCompound base, @Nullable NbtCompound sent, NbtCompound theirs, NbtCompound mine) {
+        NbtCompound merged = mergeFields(base, theirs, mine);
+        return sent == null ? merged : mergeFields(sent, merged, mine);
+    }
+
+    /**
+     * What the user's writes will make the draft hold, after one more write of {@code mine} against {@code base}
+     * goes out. The server applies only the fields a write changed relative to its base, so only those fields
+     * replace what earlier writes sent; a write that carries a field unchanged (the undone value, sent again before
+     * the first echo came back) leaves the earlier sent value standing, exactly as the server will.
+     * 再发出一次以 {@code base} 为基础的 {@code mine} 写入之后，用户的写入将使草稿持有的内容。服务端只应用一次写入相对其基础
+     * 改过的字段，因此只有这些字段替换更早写入所发送的内容；原样携带某字段的写入（已撤销的值，在首个回显返回前再次发送）
+     * 让更早发送的值保持不变，与服务端的处理完全一致。
+     */
+    public static NbtCompound accumulateSent(@Nullable NbtCompound sent, NbtCompound base, NbtCompound mine) {
+        return sent == null ? mine.copy() : mergeFields(base, sent, mine);
+    }
+
+    /**
+     * What {@code sent} becomes once a state push was merged: a field the user has not touched since the send
+     * ({@code sent == mineBefore}) follows the merge result, so it stops counting as a local change; a field they
+     * did touch keeps the sent value until the next write replaces it.
+     * 一次状态推送合并之后 {@code sent} 变成什么：用户发送后没动过的字段（{@code sent == mineBefore}）跟随合并结果，
+     * 不再算作本地修改；动过的字段保留已发送的值，直到下一次写入替换它。
+     */
+    public static NbtCompound advanceSent(NbtCompound sent, NbtCompound mineBefore, NbtCompound merged) {
+        return mergeFields(mineBefore, merged, sent);
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Room merge by identity / 按身份合并房间
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Three-way merge of the room list. A room has no id — Wathe stores a plain list and the list index is the
+     * room number — so identity is found by aligning each side with {@code base}: equal rooms first (longest common
+     * subsequence), then, between those, rooms that are still recognisably the same (same name, a shared spawn
+     * point, or the same spawn list), then one-for-one edits in place. From there: a room only one side changed
+     * takes that side, a room one side deleted is gone unless the user changed it, a room both changed merges per
+     * field ({@link #mergeRoom}), and rooms either side added are all kept (theirs first, then the user's; the same
+     * new room on both sides, the echo of the user's own write, counts once). Deleting room 0 therefore no longer
+     * shifts another editor's change of room 2 onto the wrong room, and two appended rooms both survive.
+     * 房间列表的三路合并。房间没有 id——Wathe 存的是普通列表，列表下标就是房间号——因此身份靠把两边各自与 {@code base} 对齐来确定：
+     * 先是相等的房间（最长公共子序列），其间是仍可认出为同一个的房间（同名、有共同落点或落点列表相同），最后是一对一的就地修改。
+     * 在此之上：只有一边改过的房间取那一边；一边删除的房间消失，除非用户改过它；两边都改过的房间逐字段合并（{@link #mergeRoom}）；
+     * 任何一边新增的房间全部保留（先对方、后用户；两边相同的新房间即用户自己写入的回显，只算一次）。于是删除 0 号房间不再把
+     * 另一名编辑者对 2 号房间的修改错位，两个追加的房间也都保留。
+     */
+    public static List<Room> mergeRooms(List<Room> base, List<Room> theirs, List<Room> mine) {
+        return mergeList(base, theirs, mine, MapEditConfig::sameRoom, MapEditConfig::mergeRoom);
+    }
+
+    /** Whether two unequal rooms are still the same room: its name, one of its spawn points or its whole spawn list survived. / 两个不相等的房间是否仍是同一个：名字、某个落点或整个落点列表保留了下来。 */
+    private static boolean sameRoom(Room a, Room b) {
+        if (a.name() != null && !a.name().isBlank() && a.name().equals(b.name())) {
+            return true;
+        }
+        if (a.spawnPoints().equals(b.spawnPoints())) {
+            return true;
+        }
+        for (MapEditSpawnPoint point : a.spawnPoints()) {
+            if (b.spawnPoints().contains(point)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A room both sides changed: the name and the capacity follow the user where the user changed them, the spawn
+     * points merge as a list of their own (a point both moved keeps the user's). A capacity that tracks the spawn
+     * count (Wathe's absent {@code max_players}) keeps tracking the merged count.
+     * 两边都改过的房间：名字与容量在用户改过时跟随用户，落点作为自己的列表合并（两边都移动过的点保留用户的）。跟随落点数的容量
+     * （Wathe 缺省的 {@code max_players}）继续跟随合并后的数量。
+     */
+    private static Room mergeRoom(Room base, Room theirs, Room mine) {
+        String name = java.util.Objects.equals(mine.name(), base.name()) ? theirs.name() : mine.name();
+        List<MapEditSpawnPoint> points = mergeList(base.spawnPoints(), theirs.spawnPoints(), mine.spawnPoints(),
+                (a, b) -> false, (b, t, m) -> m);
+        boolean baseTracks = base.maxPlayers() == base.spawnPoints().size();
+        boolean mineTracks = mine.maxPlayers() == mine.spawnPoints().size();
+        boolean mineChanged = baseTracks != mineTracks || !mineTracks && mine.maxPlayers() != base.maxPlayers();
+        Room capacity = mineChanged ? mine : theirs;
+        boolean tracks = capacity.maxPlayers() == capacity.spawnPoints().size();
+        return new Room(points, tracks ? points.size() : capacity.maxPlayers(), name);
+    }
+
+    /** How one element both sides changed is settled. / 两边都改过的元素如何定夺。 */
+    @FunctionalInterface
+    private interface BothChanged<T> {
+        T merge(T base, T theirs, T mine);
+    }
+
+    /**
+     * The list merge behind {@link #mergeRooms}, also used for the spawn points of one room. Pure and
+     * order-preserving; {@code mine} wins every conflict the per-element merge does not settle.
+     * {@link #mergeRooms} 背后的列表合并，也用于单个房间的落点。纯函数、保持顺序；逐元素合并没有定夺的冲突一律 {@code mine} 胜。
+     */
+    private static <T> List<T> mergeList(List<T> base, List<T> theirs, List<T> mine,
+                                         java.util.function.BiPredicate<T, T> same, BothChanged<T> both) {
+        if (mine.equals(base)) {
+            return new ArrayList<>(theirs);
+        }
+        if (theirs.equals(base) || theirs.equals(mine)) {
+            return new ArrayList<>(mine);
+        }
+        int[] toTheirs = align(base, theirs, same);
+        int[] toMine = align(base, mine, same);
+        // An element both sides added is one element: the user's copy is dropped where theirs carries it too.
+        // 两边都新增的元素是同一个元素：对方已带有时丢弃用户的那份。
+        boolean[] duplicate = sharedAdditions(theirs, added(theirs.size(), toTheirs), mine, added(mine.size(), toMine));
+        List<T> merged = new ArrayList<>();
+        int theirNext = 0;
+        int myNext = 0;
+        for (int i = 0; i < base.size(); i++) {
+            int theirIndex = toTheirs[i];
+            int myIndex = toMine[i];
+            if (theirIndex >= 0) {
+                for (; theirNext < theirIndex; theirNext++) {
+                    merged.add(theirs.get(theirNext));
+                }
+                theirNext = theirIndex + 1;
+            }
+            if (myIndex >= 0) {
+                for (; myNext < myIndex; myNext++) {
+                    if (!duplicate[myNext]) {
+                        merged.add(mine.get(myNext));
+                    }
+                }
+                myNext = myIndex + 1;
+            }
+            T baseElement = base.get(i);
+            if (myIndex < 0) {
+                continue; // the user deleted it / 用户删除了它
+            }
+            T myElement = mine.get(myIndex);
+            boolean mineChanged = !myElement.equals(baseElement);
+            if (theirIndex < 0) {
+                if (mineChanged) {
+                    merged.add(myElement); // deleted there, changed here: the user's change wins / 对方删除、这里修改：用户的修改胜
+                }
+                continue;
+            }
+            T theirElement = theirs.get(theirIndex);
+            if (!mineChanged) {
+                merged.add(theirElement);
+            } else if (theirElement.equals(baseElement) || theirElement.equals(myElement)) {
+                merged.add(myElement);
+            } else {
+                merged.add(both.merge(baseElement, theirElement, myElement));
+            }
+        }
+        for (; theirNext < theirs.size(); theirNext++) {
+            merged.add(theirs.get(theirNext));
+        }
+        for (; myNext < mine.size(); myNext++) {
+            if (!duplicate[myNext]) {
+                merged.add(mine.get(myNext));
+            }
+        }
+        return merged;
+    }
+
+    /**
+     * For every element of {@code base}, the index of the element of {@code other} it became, or -1 when it was
+     * deleted. Order-preserving: equal elements anchor the alignment, and between two anchors elements pair up when
+     * {@code same} recognises them, then one for one when the same number is left on both sides (edits in place).
+     * 对 {@code base} 的每个元素给出它在 {@code other} 中变成的元素下标，被删除则为 -1。保持顺序：相等的元素作为对齐锚点，
+     * 两个锚点之间先由 {@code same} 认出的元素配对，再在两边剩余数量相同时一对一配对（就地修改）。
+     */
+    private static <T> int[] align(List<T> base, List<T> other, java.util.function.BiPredicate<T, T> same) {
+        int[] match = new int[base.size()];
+        java.util.Arrays.fill(match, -1);
+        int[][] length = commonLengths(base, other);
+        int i = 0;
+        int j = 0;
+        int gapBase = 0;
+        int gapOther = 0;
+        while (i < base.size() && j < other.size()) {
+            if (base.get(i).equals(other.get(j))) {
+                pairGap(base, other, gapBase, i, gapOther, j, same, match);
+                match[i] = j;
+                i++;
+                j++;
+                gapBase = i;
+                gapOther = j;
+            } else if (length[i + 1][j] >= length[i][j + 1]) {
+                i++;
+            } else {
+                j++;
+            }
+        }
+        pairGap(base, other, gapBase, base.size(), gapOther, other.size(), same, match);
+        return match;
+    }
+
+    /** Longest-common-subsequence lengths of the two tails, {@code [i][j]} for {@code base[i..]} and {@code other[j..]}. / 两个尾段的最长公共子序列长度。 */
+    private static <T> int[][] commonLengths(List<T> base, List<T> other) {
+        int[][] length = new int[base.size() + 1][other.size() + 1];
+        for (int i = base.size() - 1; i >= 0; i--) {
+            for (int j = other.size() - 1; j >= 0; j--) {
+                length[i][j] = base.get(i).equals(other.get(j))
+                        ? length[i + 1][j + 1] + 1 : Math.max(length[i + 1][j], length[i][j + 1]);
+            }
+        }
+        return length;
+    }
+
+    /** Pairs the changed elements of one stretch between two anchors. / 为两个锚点之间的一段配对被修改的元素。 */
+    private static <T> void pairGap(List<T> base, List<T> other, int baseFrom, int baseTo, int otherFrom, int otherTo,
+                                    java.util.function.BiPredicate<T, T> same, int[] match) {
+        int runBase = baseFrom;
+        int runOther = otherFrom;
+        int cursor = otherFrom;
+        for (int i = baseFrom; i < baseTo; i++) {
+            for (int j = cursor; j < otherTo; j++) {
+                if (same.test(base.get(i), other.get(j))) {
+                    pairInPlace(runBase, i, runOther, j, match);
+                    match[i] = j;
+                    cursor = j + 1;
+                    runBase = i + 1;
+                    runOther = j + 1;
+                    break;
+                }
+            }
+        }
+        pairInPlace(runBase, baseTo, runOther, otherTo, match);
+    }
+
+    /** Elements nothing recognised: one for one when the counts agree, otherwise deletions and additions. / 无法认出的元素：数量一致时一对一，否则视为删除与新增。 */
+    private static void pairInPlace(int baseFrom, int baseTo, int otherFrom, int otherTo, int[] match) {
+        if (baseTo - baseFrom != otherTo - otherFrom) {
+            return;
+        }
+        for (int k = 0; k < baseTo - baseFrom; k++) {
+            match[baseFrom + k] = otherFrom + k;
+        }
+    }
+
+    /** Which indices of a side are additions: not the image of any base element. / 一边的哪些下标是新增：不是任何 base 元素的对应。 */
+    private static boolean[] added(int size, int[] match) {
+        boolean[] added = new boolean[size];
+        java.util.Arrays.fill(added, true);
+        for (int index : match) {
+            if (index >= 0) {
+                added[index] = false;
+            }
+        }
+        return added;
+    }
+
+    /** Marks the user's additions that theirs added as well, each of theirs answering for one of the user's. / 标出对方同样新增的用户新增项，对方的每一项只对应用户的一项。 */
+    private static <T> boolean[] sharedAdditions(List<T> theirs, boolean[] theirAdded, List<T> mine, boolean[] myAdded) {
+        boolean[] shared = new boolean[mine.size()];
+        boolean[] used = new boolean[theirs.size()];
+        for (int m = 0; m < mine.size(); m++) {
+            if (!myAdded[m]) {
+                continue;
+            }
+            for (int t = 0; t < theirs.size(); t++) {
+                if (theirAdded[t] && !used[t] && theirs.get(t).equals(mine.get(m))) {
+                    used[t] = true;
+                    shared[m] = true;
+                    break;
+                }
+            }
+        }
+        return shared;
     }
 
     private static boolean flatEquals(NbtCompound first, NbtCompound second, String key) {

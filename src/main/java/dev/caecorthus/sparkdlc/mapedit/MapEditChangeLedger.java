@@ -32,6 +32,20 @@ public final class MapEditChangeLedger {
     private static long sequence;
     public record Counts(int mine, int others) { }
     public record DiscardResult(int reverted, int skipped, NbtCompound restored) { }
+    /**
+     * A configuration discard worked out but not yet applied: the result, and the entries that stay once it is
+     * committed. Planning changes nothing, so a refused write leaves the personal undo list intact.
+     * 已算出但尚未应用的配置丢弃：结果，以及提交后留下的条目。规划不改动任何东西，写入被拒绝时个人撤销列表完好无损。
+     */
+    public static final class ConfigDiscard {
+        private final DiscardResult result;
+        private final List<FieldChange> remaining;
+        private final int entries;
+        private ConfigDiscard(DiscardResult result, List<FieldChange> remaining, int entries) {
+            this.result = result; this.remaining = remaining; this.entries = entries;
+        }
+        public DiscardResult result() { return result; }
+    }
     private record FieldChange(long id, UUID editor, String path, @Nullable NbtElement before,
                                @Nullable NbtElement after) { }
     private record BlockValue(BlockState state, @Nullable NbtCompound entity) { }
@@ -43,7 +57,13 @@ public final class MapEditChangeLedger {
 
     private MapEditChangeLedger() { }
 
-    /** Scope is nested and exception-safe; the root interaction captures multi-block writes as one batch. */
+    /**
+     * Scope is nested and exception-safe; the root interaction captures multi-block writes as one batch.
+     * Callers on hot paths ask {@link SlimeMapEdits#isEditingCopy} first: a player outside every editing copy
+     * needs no scope at all.
+     * 作用域可嵌套且异常安全；根交互把多方块写入记为一批。热路径上的调用方先问 {@link SlimeMapEdits#isEditingCopy}：
+     * 不在任何编辑副本内的玩家根本不需要作用域。
+     */
     public static Scope begin(ServerPlayerEntity player) {
         Scope previous = ACTIVE.get();
         var session = SlimeMapEdits.current(player);
@@ -139,7 +159,12 @@ public final class MapEditChangeLedger {
         }
     }
 
-    public static DiscardResult discardMine(Identifier mapId, UUID editor, NbtCompound current) {
+    /**
+     * Works out what discarding the editor's configuration changes would restore, without touching the ledger.
+     * {@link #commitDiscardMine} consumes the entries once the restored configuration was written.
+     * 算出丢弃该编辑者的配置改动会恢复成什么，不改动账本。恢复后的配置写入成功后由 {@link #commitDiscardMine} 消耗条目。
+     */
+    public static ConfigDiscard planDiscardMine(Identifier mapId, UUID editor, NbtCompound current) {
         List<FieldChange> changes = FIELDS.getOrDefault(mapId, List.of());
         NbtCompound working = current.copy();
         int reverted = 0, skipped = 0;
@@ -158,8 +183,26 @@ public final class MapEditChangeLedger {
             setField(working, c.path(), c.before()); reverted++;
         }
         java.util.Collections.reverse(remaining);
+        return new ConfigDiscard(new DiscardResult(reverted, skipped, working), remaining, changes.size());
+    }
+
+    /**
+     * Consumes the entries a plan discarded. Entries recorded after the plan was made (same server-thread stretch,
+     * so normally none) are kept.
+     * 消耗一次规划所丢弃的条目。规划之后才记录的条目（同一段服务端线程内，通常没有）予以保留。
+     */
+    public static void commitDiscardMine(Identifier mapId, ConfigDiscard plan) {
+        List<FieldChange> now = FIELDS.getOrDefault(mapId, List.of());
+        List<FieldChange> remaining = new ArrayList<>(plan.remaining);
+        if (now.size() > plan.entries) remaining.addAll(now.subList(plan.entries, now.size()));
         if (remaining.isEmpty()) FIELDS.remove(mapId); else FIELDS.put(mapId, remaining);
-        return new DiscardResult(reverted, skipped, working);
+    }
+
+    /** Plan and commit in one step, for callers with nothing to write in between. / 规划并提交一步完成，供中间无需写入的调用方使用。 */
+    public static DiscardResult discardMine(Identifier mapId, UUID editor, NbtCompound current) {
+        ConfigDiscard plan = planDiscardMine(mapId, editor, current);
+        commitDiscardMine(mapId, plan);
+        return plan.result();
     }
 
     public static DiscardResult discardBlocks(Identifier mapId, UUID editor, ServerWorld world) {

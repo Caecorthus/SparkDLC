@@ -764,6 +764,14 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 对立双刃表现层（2026-12-08：描边、披风、HUD、开场、特效、音乐），在本步骤中追加在女仆长咲夜之后，所有更早的客户端监听器
         // 位置不变。
         dev.caecorthus.sparkdlc.client.role.neutral.rivalblades.RivalBladesClient.init();
+        // Cat Necromancer revival line (2026-12-09, role-owned HUD), appended last in this step after Rival Blades, so
+        // every earlier client listener keeps its place. The Cat Killer's psycho skin is two mixins and adds no listener.
+        // 猫娘召唤师复活行（2026-12-09，职业自有 HUD），在本步骤中追加在对立双刃之后，所有更早的客户端监听器位置不变。猫娘杀手的
+        // 狂暴皮肤是两个 mixin，不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.killer.catnecromancer.CatNecromancerClientModule.init();
+        // The Cat Killer's psycho music (owner 2026-12-09), replacing Wathe's psycho drone while a Cat Killer is in
+        // psycho mode. / 猫娘杀手的疯魔音乐（所有者 2026-12-09），猫娘杀手疯魔期间代替 Wathe 的疯魔低鸣。
+        dev.caecorthus.sparkdlc.client.role.killer.catkiller.CatKillerPsychoMusic.register();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

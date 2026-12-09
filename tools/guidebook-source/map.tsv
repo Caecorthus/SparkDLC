@@ -502,6 +502,13 @@ sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/rivall
 sparkdlc:lone_walker	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/LoneWalkerRules.java
 sparkdlc:lone_walker	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/*.java
 sparkdlc:lone_walker	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/lonewalker/*.java
+sparkdlc:cat_necromancer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/catnecromancer/CatNecromancerRules.java
+sparkdlc:cat_necromancer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/catnecromancer/*.java
+sparkdlc:cat_necromancer	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/killer/catnecromancer/*.java
+sparkdlc:cat_killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/catkiller/CatKillerRules.java
+sparkdlc:cat_killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/catkiller/*.java
+sparkdlc:cat_killer	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/killer/catkiller/*.java
+sparkdlc:cat_killer	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/catkiller/*.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/SchrodingersCatRules.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/SchrodingersCatService.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/*.java

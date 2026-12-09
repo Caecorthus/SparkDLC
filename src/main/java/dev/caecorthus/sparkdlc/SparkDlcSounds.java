@@ -199,6 +199,13 @@ public final class SparkDlcSounds {
             SparkDLC.id("ambient.specter_otherworld_bgm_2")
     };
     public static final Identifier SAINT_BELL_ID = SparkDLC.id("ambient.saint_bell");
+    /**
+     * The Cat Killer's psycho music (owner 2026-12-09): StarRailExpress's Nyan Cat arrangement from sre-lib
+     * (CC BY-NC 4.0, see THIRD_PARTY_NOTICES.md), the background music while a Cat Killer is in psycho mode.
+     * 猫娘杀手的疯魔音乐（所有者 2026-12-09）：sre-lib 中 StarRailExpress 的 Nyan Cat 改编版（CC BY-NC 4.0，见
+     * THIRD_PARTY_NOTICES.md），猫娘杀手处于疯魔模式时的背景音乐。
+     */
+    public static final Identifier CAT_KILLER_PSYCHO_MUSIC_ID = SparkDLC.id("ambient.cat_killer_psycho_music");
     /** Reuses vanilla bell audio; no new asset. / 复用原版钟声音频，不新增资源。 */
     public static final Identifier BELL_RINGER_TOLL_ID = SparkDLC.id("ambient.bell_ringer_toll");
     /**
@@ -271,6 +278,7 @@ public final class SparkDlcSounds {
     public static SoundEvent GRAND_WITCH_CEREMONIAL_SWORD_BGM;
     public static final SoundEvent[] SPECTER_OTHERWORLD_BGM = new SoundEvent[3];
     public static SoundEvent SAINT_BELL;
+    public static SoundEvent CAT_KILLER_PSYCHO_MUSIC;
     public static final Identifier DREAM_MASK_MUSIC_ID = SparkDLC.id("ambient.dream_mask_music");
     public static SoundEvent DREAM_MASK_MUSIC;
     public static SoundEvent BELL_RINGER_TOLL;
@@ -372,6 +380,8 @@ public final class SparkDlcSounds {
             SPECTER_OTHERWORLD_BGM[index] = Registry.register(Registries.SOUND_EVENT, id, SoundEvent.of(id));
         }
         SAINT_BELL = Registry.register(Registries.SOUND_EVENT, SAINT_BELL_ID, SoundEvent.of(SAINT_BELL_ID));
+        CAT_KILLER_PSYCHO_MUSIC = Registry.register(Registries.SOUND_EVENT, CAT_KILLER_PSYCHO_MUSIC_ID,
+                SoundEvent.of(CAT_KILLER_PSYCHO_MUSIC_ID));
         DREAM_MASK_MUSIC = Registry.register(Registries.SOUND_EVENT, DREAM_MASK_MUSIC_ID,
                 SoundEvent.of(DREAM_MASK_MUSIC_ID));
         BELL_RINGER_TOLL = Registry.register(

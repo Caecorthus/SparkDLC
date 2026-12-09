@@ -147,12 +147,38 @@ public final class SourceMapRetirement {
     public record ProbeResult(boolean ok, int chunksVerified, @Nullable String detail) {
     }
 
-    /** The read-only inspection result behind the maintenance UI. */
+    /**
+     * The read-only inspection result behind the maintenance UI. {@code source} says whether the
+     * files that would be deleted are still what the template was captured from; it is null when
+     * the verification never got as far as comparing them.
+     * 维护界面背后的只读检查结果。{@code source} 说明将被删除的文件是否仍是模板取材时的样子；核验没走到比较这一步时为 null。
+     */
     public record Inspection(Identifier map, boolean templateVerified, int templateEntries,
                              long templateBytes, int deletableFiles, long deletableBytes,
                              List<String> blocking, List<String> notes, boolean alreadyRetired,
                              @Nullable String failure, @Nullable String revision,
-                             @Nullable ProbeResult probe) {
+                             @Nullable ProbeResult probe, @Nullable SlimeSourceManifest.Check source) {
+        Inspection(Identifier map, boolean templateVerified, int templateEntries,
+                   long templateBytes, int deletableFiles, long deletableBytes,
+                   List<String> blocking, List<String> notes, boolean alreadyRetired,
+                   @Nullable String failure, @Nullable String revision, @Nullable ProbeResult probe) {
+            this(map, templateVerified, templateEntries, templateBytes, deletableFiles, deletableBytes,
+                    blocking, notes, alreadyRetired, failure, revision, probe, null);
+        }
+
+        Inspection withSource(@Nullable SlimeSourceManifest.Check check) {
+            return new Inspection(map, templateVerified, templateEntries, templateBytes, deletableFiles,
+                    deletableBytes, blocking, notes, alreadyRetired, failure, revision, probe, check);
+        }
+
+        /**
+         * What {@link #retireNow} and {@link #schedule} must be given to delete this source: see
+         * {@link SourceMapRetirement#requiredConfirmation}.
+         */
+        public String requiredConfirmation() {
+            return SourceMapRetirement.requiredConfirmation(map, source);
+        }
+
         /** The byte total the maintenance protocol reports: payload bytes that would be reclaimed. */
         public long bytes() {
             return deletableBytes;
@@ -186,6 +212,18 @@ public final class SourceMapRetirement {
      */
     private static final Map<Identifier, MinecraftServer> MAINTENANCE = new LinkedHashMap<>();
     private static @Nullable MinecraftServer registryOwner;
+    /**
+     * True while a job list that could not be read sits beside the registry: which sources are
+     * half deleted is then unknown, so nothing may be captured over an existing template until
+     * the administrator has dealt with the file.
+     * 注册表旁边放着一份读不出来的任务列表时为 true：此时不知道哪些源世界删了一半，
+     * 所以在管理员处理该文件之前，不得对已有模板的地图重新捕获。
+     */
+    private static boolean jobsUnknown;
+    /** An unreadable registry that could not even be renamed aside: saving must not replace it. */
+    private static @Nullable Path registryBlocked;
+    /** File name prefix of a job list that was set aside because it could not be read. */
+    static final String UNREADABLE_SUFFIX = ".unreadable-";
     private static volatile @Nullable ExecutorService worker;
 
     private SourceMapRetirement() {
@@ -220,7 +258,16 @@ public final class SourceMapRetirement {
         return server.getSavePath(WorldSavePath.ROOT).resolve(REGISTRY_FILE);
     }
 
-    /** Loads the job registry of this server's save once per server instance. */
+    /**
+     * Loads the job registry of this server's save once per server instance. A registry that
+     * cannot be read is never dropped and never overwritten: it is renamed aside
+     * ({@code source-retirements.dat.unreadable-<time>}) and reported loudly, because it may be
+     * the only record that a source is half deleted. While such a file exists, captures over an
+     * existing template stay refused ({@link #captureForbidden}).
+     * 每个服务器实例加载一次本存档的任务注册表。读不出来的注册表既不丢弃也不覆盖：改名放到一旁
+     * （{@code source-retirements.dat.unreadable-<时间>}）并醒目报错，因为它可能是"某个源世界删了一半"的唯一记录。
+     * 只要这样的文件还在，对已有模板的地图的捕获就一直被拒绝（{@link #captureForbidden}）。
+     */
     private static void ensureLoaded(MinecraftServer server) {
         synchronized (REGISTRY_LOCK) {
             if (registryOwner == server) {
@@ -228,22 +275,79 @@ public final class SourceMapRetirement {
             }
             registryOwner = server;
             JOBS.clear();
+            jobsUnknown = false;
+            registryBlocked = null;
             Path file = registryPath(server);
-            if (!Files.isRegularFile(file)) {
+            if (Files.isRegularFile(file)) {
+                String problem = null;
+                Throwable cause = null;
+                try {
+                    NbtCompound root = NbtIo.readCompressed(file, NbtSizeTracker.ofUnlimitedBytes());
+                    if (root == null || !REGISTRY_FORMAT.equals(root.getString("Format"))) {
+                        problem = "it is not a source retirement registry";
+                    } else {
+                        for (Job loaded : decodeRegistryNbt(root)) {
+                            JOBS.put(loaded.map, loaded);
+                        }
+                    }
+                } catch (IOException | RuntimeException error) {
+                    JOBS.clear();
+                    problem = "it could not be read (" + describe(error) + ")";
+                    cause = error;
+                }
+                if (problem != null) {
+                    setAsideUnreadableRegistry(file, problem, cause);
+                }
+            }
+            List<Path> unreadable = unreadableRegistries(file);
+            if (!unreadable.isEmpty()) {
+                jobsUnknown = true;
+                SparkDLC.LOGGER.error("SOURCE RETIREMENT JOBS ARE UNKNOWN: {} unreadable job list(s) sit in {} ({})."
+                        + " A source world that was being deleted may be half gone, so re-capturing a map that"
+                        + " already has a template is refused until this is settled. Restore a readable copy as"
+                        + " {} or, once you have checked the source worlds, delete the unreadable file(s); then restart.",
+                        unreadable.size(), file.getParent(), unreadable.get(0).getFileName(), file.getFileName());
+            }
+        }
+    }
+
+    /** Renames an unreadable registry to a name nothing ever writes to; never replaces an existing file. */
+    private static void setAsideUnreadableRegistry(Path file, String problem, @Nullable Throwable cause) {
+        long stamp = System.currentTimeMillis();
+        for (int attempt = 0; attempt < 100; attempt++) {
+            Path aside = file.resolveSibling(file.getFileName() + UNREADABLE_SUFFIX + stamp
+                    + (attempt == 0 ? "" : "-" + attempt));
+            try {
+                Files.move(file, aside); // no REPLACE_EXISTING: an earlier unreadable copy is evidence too
+                SlimeTemplateStore.forceDirectory(file.getParent());
+                SparkDLC.LOGGER.error("The source retirement registry {} was kept aside as {} because {}",
+                        file, aside.getFileName(), problem, cause);
+                return;
+            } catch (java.nio.file.FileAlreadyExistsException taken) {
+                // try the next name / 换下一个名字
+            } catch (IOException moveFailure) {
+                // The file stays where it is. saveRegistry refuses to write over it (see there),
+                // so it is still never lost. / 文件留在原处；saveRegistry 不会覆盖它，所以依然不会丢。
+                jobsUnknown = true;
+                registryBlocked = file;
+                SparkDLC.LOGGER.error("The source retirement registry {} is unreadable ({}) and could not be"
+                        + " renamed aside; no retirement job can be recorded until it is moved away by hand",
+                        file, problem, moveFailure);
                 return;
             }
-            try {
-                NbtCompound root = NbtIo.readCompressed(file, NbtSizeTracker.ofUnlimitedBytes());
-                if (root == null || !REGISTRY_FORMAT.equals(root.getString("Format"))) {
-                    SparkDLC.LOGGER.warn("Ignoring unrecognized source retirement registry {}", file);
-                    return;
-                }
-                for (Job loaded : decodeRegistryNbt(root)) {
-                    JOBS.put(loaded.map, loaded);
-                }
-            } catch (IOException error) {
-                SparkDLC.LOGGER.error("Could not read the source retirement registry {}; jobs stay inert", file, error);
-            }
+        }
+    }
+
+    private static List<Path> unreadableRegistries(Path file) {
+        Path directory = file.getParent();
+        if (directory == null || !Files.isDirectory(directory)) {
+            return List.of();
+        }
+        String prefix = file.getFileName() + UNREADABLE_SUFFIX;
+        try (Stream<Path> stream = Files.list(directory)) {
+            return stream.filter(path -> path.getFileName().toString().startsWith(prefix)).sorted().toList();
+        } catch (IOException error) {
+            return List.of();
         }
     }
 
@@ -320,13 +424,32 @@ public final class SourceMapRetirement {
             root = encodeRegistryNbt(List.copyOf(JOBS.values()));
         }
         Path file = registryPath(server);
+        synchronized (REGISTRY_LOCK) {
+            if (file.equals(registryBlocked)) {
+                throw new IOException("the existing registry " + file + " is unreadable and could not be set"
+                        + " aside; move it away by hand before retiring anything");
+            }
+        }
         Files.createDirectories(file.getParent());
         Path temp = file.resolveSibling(file.getFileName() + ".tmp");
         NbtIo.writeCompressed(root, temp);
+        // The job list is what a crash-interrupted deletion resumes from, so it has to be on the
+        // disk, not in the page cache, before the first source file is deleted: the file is
+        // fsynced before the rename and the directory after it.
+        // 崩溃中断的删除要靠这份任务列表恢复，所以在删除第一个源文件之前它必须真正落盘而不是停在页缓存：
+        // 重命名之前对文件 fsync，之后对目录 fsync。
+        forceFile(temp);
         try {
             Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException notAtomic) {
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+        SlimeTemplateStore.forceDirectory(file.getParent());
+    }
+
+    private static void forceFile(Path file) throws IOException {
+        try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(file, StandardOpenOption.WRITE)) {
+            channel.force(true);
         }
     }
 
@@ -374,6 +497,17 @@ public final class SourceMapRetirement {
     }
 
     /**
+     * The template store of one save: the same object the round flow, the editor and the imports
+     * use. Every verification here used to build a store of its own, each parsing the container
+     * again and holding its own resident copy outside the shared memory budget.
+     * 某个存档的模板仓库：与对局流程、编辑器和导入共用同一个对象。这里的每次核验原先都各建一个仓库，
+     * 各自重新解析容器，并在共享内存预算之外各持一份常驻副本。
+     */
+    private static SlimeTemplateStore templates(Path saveRoot) {
+        return SlimeTemplateStore.shared(saveRoot.resolve("sparkdlc/slime-templates"));
+    }
+
+    /**
      * Whether the source is retired: its durable marker exists or the registry says the job
      * completed. Cheap enough for the server thread; used by import recovery to never
      * re-materialize retired terrain.
@@ -404,7 +538,30 @@ public final class SourceMapRetirement {
      * online retirement forbids capture just as hard: the world is about to be or already closed.
      */
     public static boolean captureForbidden(MinecraftServer server, Identifier map) {
-        return isRetired(server, map) || hasIncompleteRetirement(server, map) || maintenanceActive(server, map);
+        return isRetired(server, map) || hasIncompleteRetirement(server, map) || maintenanceActive(server, map)
+                || jobsUnknownFor(server, map);
+    }
+
+    /**
+     * Whether the job list of this save is unreadable and {@code map} already has a template: the
+     * source may be half deleted without any record left, and a capture would replace the good
+     * template with what remains of it. A map without a template has nothing to lose and is
+     * still captured.
+     * 本存档的任务列表读不出来、且 {@code map} 已有模板：源世界可能删了一半而没有留下任何记录，
+     * 此时捕获会用残余内容替换掉完好的模板。没有模板的地图无可损失，仍可捕获。
+     */
+    private static boolean jobsUnknownFor(MinecraftServer server, Identifier map) {
+        ensureLoaded(server);
+        synchronized (REGISTRY_LOCK) {
+            if (!jobsUnknown) {
+                return false;
+            }
+        }
+        try {
+            return templates(saveRoot(server)).exists(map.toString());
+        } catch (IOException | RuntimeException unknown) {
+            return true;
+        }
     }
 
     /**
@@ -1058,13 +1215,103 @@ public final class SourceMapRetirement {
     }
 
     // =============================================================================================
+    // Source drift: is the source still what the template was captured from?
+    // =============================================================================================
+
+    /**
+     * The confirmation that deletes one source. A source whose files are what the template was
+     * captured from is confirmed with the plain map id. One that changed afterwards, or whose
+     * template has no record to compare with, needs a differently worded confirmation that names
+     * the number of files concerned — {@code "<map id> changed=<n>"} or
+     * {@code "<map id> unverified=<n>"} — so the plain id can never delete work that exists only
+     * in the source, and the number shows the administrator read what is about to be lost.
+     * 删除某个源世界所需的确认语。文件仍是模板取材时样子的源世界，用纯地图 id 确认。捕获之后改动过的、
+     * 或其模板没有可比对记录的，需要措辞不同且写明文件数的确认语——{@code "<地图 id> changed=<n>"} 或
+     * {@code "<地图 id> unverified=<n>"}——这样纯 id 永远删不掉只存在于源世界里的成果，
+     * 而这个数字表明管理员看过将要失去什么。
+     */
+    public static String requiredConfirmation(Identifier map, @Nullable SlimeSourceManifest.Check source) {
+        if (source == null || source.files() == 0) {
+            return map.toString();
+        }
+        return switch (source.state()) {
+            case VERIFIED -> map.toString();
+            case CHANGED -> map + " changed=" + source.files();
+            case UNVERIFIABLE -> map + " unverified=" + source.files();
+        };
+    }
+
+    private static final Pattern ACKNOWLEDGEMENT = Pattern.compile(" (changed|unverified)=\\d{1,9}");
+
+    /** Whether {@code confirmation} is the map id or one of its acknowledging forms: the cheap check before any IO. */
+    private static boolean namesMap(Identifier map, @Nullable String confirmation) {
+        String id = map.toString();
+        if (confirmation == null || !confirmation.startsWith(id)) {
+            return false;
+        }
+        String rest = confirmation.substring(id.length());
+        return rest.isEmpty() || ACKNOWLEDGEMENT.matcher(rest).matches();
+    }
+
+    /** Compares the deletion candidates of {@code plan} with the capture manifest inside {@code archive}. */
+    static SlimeSourceManifest.Check sourceCheck(Path worldDir, SlimeTemplateStore.Archive archive, Plan plan) {
+        SlimeSourceManifest manifest;
+        try {
+            manifest = SlimeSourceManifest.read(archive);
+        } catch (IOException | RuntimeException unreadable) {
+            manifest = null; // a manifest that cannot be read proves nothing / 读不出的清单什么也证明不了
+        }
+        List<Path> files = new ArrayList<>(plan.deletable.size());
+        for (DeletableFile file : plan.deletable) {
+            files.add(file.path);
+        }
+        return SlimeSourceManifest.check(manifest, worldDir, files);
+    }
+
+    /** The inspection note that surfaces the comparison, or null when there was nothing to compare. */
+    private static @Nullable String sourceNote(@Nullable SlimeSourceManifest.Check source) {
+        if (source == null) {
+            return null;
+        }
+        return switch (source.state()) {
+            case VERIFIED -> "source_verified: every file that would be deleted is what the template was captured from";
+            case CHANGED -> "source_changed: " + source.files() + " file(s) changed after the template was captured"
+                    + " and hold content the template does not have"
+                    + (source.examples().isEmpty() ? "" : " (" + String.join(", ", source.examples())
+                    + (source.files() > source.examples().size() ? ", …" : "") + ")");
+            case UNVERIFIABLE -> "source_unverifiable: the template has no record of its source files, so "
+                    + source.files() + " file(s) cannot be compared with it";
+        };
+    }
+
+    /**
+     * The refusal for a confirmation that does not acknowledge what the comparison found, or
+     * null when {@code confirmation} is exactly the required one.
+     * 确认语没有认可比较结果时的拒绝理由；{@code confirmation} 正是所需确认语时返回 null。
+     */
+    private static @Nullable String sourceRefusal(Identifier map, @Nullable SlimeSourceManifest.Check source,
+                                                  @Nullable String confirmation) {
+        String required = requiredConfirmation(map, source);
+        if (required.equals(confirmation)) {
+            return null;
+        }
+        if (source == null || source.files() == 0 || source.state() == SlimeSourceManifest.State.VERIFIED) {
+            return "source_confirmation_mismatch: the source files match the template; confirm with the plain map id \""
+                    + required + "\"";
+        }
+        String note = sourceNote(source);
+        return note + "; nothing was deleted. To delete them anyway confirm with \"" + required + "\"";
+    }
+
+    // =============================================================================================
     // Inspection and scheduling — the verification pipeline shared by both
     // =============================================================================================
 
     /** The worker-stage outcome before the server-thread probe runs. */
     private record WorkerVerdict(List<String> blocking, List<String> notes, @Nullable Plan plan,
                                  @Nullable String revision, boolean templateVerified,
-                                 @Nullable String failure, boolean alreadyPending) {
+                                 @Nullable String failure, boolean alreadyPending,
+                                 @Nullable SlimeSourceManifest.Check source) {
     }
 
     /**
@@ -1073,7 +1320,7 @@ public final class SourceMapRetirement {
      * the revision and persists the job plus its manifest instead of just reporting.
      */
     private static CompletableFuture<Inspection> verifyPipeline(MinecraftServer server, Identifier map,
-                                                                boolean forSchedule) {
+                                                                boolean forSchedule, @Nullable String confirmation) {
         RuntimeState runtime = runtimeState(server, map);
         boolean vanillaDimension = isVanillaDimension(map);
         boolean alreadyRetired = isRetired(server, map);
@@ -1084,16 +1331,16 @@ public final class SourceMapRetirement {
             WorkerVerdict verdict = workerVerify(server, map, worldDir, root, runtime,
                     vanillaDimension, alreadyRetired);
             if (verdict.plan == null || !verdict.blocking.isEmpty() || verdict.failure != null) {
-                result.complete(assemble(server, map, verdict, null, forSchedule, worldDir));
+                result.complete(assemble(server, map, verdict, null, forSchedule, worldDir, confirmation));
                 return;
             }
             // The mechanical proof: independent boot from the template, back on the server thread.
-            SlimeTemplateStore store = new SlimeTemplateStore(root.resolve("sparkdlc/slime-templates"));
+            SlimeTemplateStore store = templates(root);
             probeOnServerThread(server, map, store, verdict.revision).whenComplete((probe, probeFailure) ->
                     worker().execute(() -> {
                         ProbeResult evidence = probe != null ? probe
                                 : new ProbeResult(false, 0, probeFailure == null ? "probe crashed" : describe(probeFailure));
-                        result.complete(assemble(server, map, verdict, evidence, forSchedule, worldDir));
+                        result.complete(assemble(server, map, verdict, evidence, forSchedule, worldDir, confirmation));
                     }));
         });
         return result;
@@ -1136,34 +1383,62 @@ public final class SourceMapRetirement {
         // copies bind pure logical keys, the deletion works on disk paths, and the mechanical
         // probe boots straight from the archive. Coverage of a missing directory trivially
         // reports no payload, which the notes record honestly.
-        SlimeTemplateStore store = new SlimeTemplateStore(root.resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore store = templates(root);
         try {
             if (!store.exists(map.toString())) {
                 blocking.add("template_missing: no published template exists for " + map);
-                return new WorkerVerdict(blocking, notes, null, null, false, null, alreadyPending);
+                return new WorkerVerdict(blocking, notes, null, null, false, null, alreadyPending, null);
             }
             String revision;
             Plan plan;
+            SlimeSourceManifest.Check source;
             try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
                 revision = archive.revision();
                 plan = verifyAndPlan(worldDir, archive, map.toString());
+                // Coverage says the template has a copy of every chunk; this says whether the
+                // source was left alone since that copy was taken.
+                // 覆盖只说明模板里有每个区块的副本；这一步说明取得副本之后源世界有没有被动过。
+                source = sourceCheck(worldDir, archive, plan);
             }
             for (Path symlink : plan.symlinks) {
                 blocking.add("symlink: refusing redirected world data at " + relativize(worldDir, symlink));
             }
             notes.addAll(plan.notes);
-            return new WorkerVerdict(blocking, notes, plan, revision, true, null, alreadyPending);
+            return new WorkerVerdict(blocking, notes, plan, revision, true, null, alreadyPending, source);
         } catch (IOException error) {
             return new WorkerVerdict(blocking, notes, null, null, false,
-                    error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage(), alreadyPending);
+                    error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage(), alreadyPending,
+                    null);
         }
     }
 
     /** Assembles the inspection — and, for scheduling, pins the evidence into a persisted job. */
     private static Inspection assemble(MinecraftServer server, Identifier map, WorkerVerdict verdict,
-                                       @Nullable ProbeResult probe, boolean forSchedule, Path worldDir) {
+                                       @Nullable ProbeResult probe, boolean forSchedule, Path worldDir,
+                                       @Nullable String confirmation) {
+        return assembleVerdict(server, map, verdict, probe, forSchedule, worldDir, confirmation)
+                .withSource(verdict.source);
+    }
+
+    private static Inspection assembleVerdict(MinecraftServer server, Identifier map, WorkerVerdict verdict,
+                                              @Nullable ProbeResult probe, boolean forSchedule, Path worldDir,
+                                              @Nullable String confirmation) {
         List<String> blocking = new ArrayList<>(verdict.blocking);
         List<String> notes = new ArrayList<>(verdict.notes);
+        // An inspection reports the comparison; a schedule additionally refuses unless the
+        // confirmation acknowledges it. Already-pending jobs were acknowledged when they were queued.
+        // 检查只报告比较结果；排期则还要求确认语认可它，否则拒绝。已在排队的任务在入队时已确认过。
+        String sourceRefusal = forSchedule && !verdict.alreadyPending && verdict.plan != null
+                ? sourceRefusal(map, verdict.source, confirmation) : null;
+        if (sourceRefusal != null) {
+            blocking.add(sourceRefusal);
+        } else {
+            String sourceNote = verdict.plan == null || verdict.plan.deletable.isEmpty()
+                    ? null : sourceNote(verdict.source);
+            if (sourceNote != null) {
+                notes.add(sourceNote);
+            }
+        }
         if (probe != null) {
             if (probe.ok()) {
                 notes.add("runtime_probe: template independently booted a match copy and an editing copy"
@@ -1193,8 +1468,7 @@ public final class SourceMapRetirement {
         // worker verified and the probe booted — a republish during verification makes every
         // verdict stale, so the schedule fails closed. (Heavy file hashing is fine on the worker.)
         try {
-            SlimeTemplateStore liveStore = new SlimeTemplateStore(
-                    saveRoot(server).resolve("sparkdlc/slime-templates"));
+            SlimeTemplateStore liveStore = templates(saveRoot(server));
             java.util.Optional<SlimeTemplateStore.Published> live = liveStore.published(map.toString());
             if (live.isEmpty() || !verdict.revision.equals(live.get().revision())) {
                 return new Inspection(map, true, templateEntries, templateBytes, 0, 0,
@@ -1241,7 +1515,7 @@ public final class SourceMapRetirement {
             return CompletableFuture.failedFuture(
                     new IllegalStateException("retirement inspections must start on the server thread"));
         }
-        return verifyPipeline(server, map, false);
+        return verifyPipeline(server, map, false, null);
     }
 
     /**
@@ -1253,7 +1527,7 @@ public final class SourceMapRetirement {
      */
     public static CompletableFuture<Inspection> schedule(MinecraftServer server, Identifier map,
                                                          @Nullable String confirmation) {
-        if (!map.toString().equals(confirmation)) {
+        if (!namesMap(map, confirmation)) {
             return CompletableFuture.failedFuture(new IllegalArgumentException(
                     "retirement requires the exact map id as confirmation"));
         }
@@ -1261,7 +1535,7 @@ public final class SourceMapRetirement {
             return CompletableFuture.failedFuture(
                     new IllegalStateException("retirement scheduling must start on the server thread"));
         }
-        return verifyPipeline(server, map, true);
+        return verifyPipeline(server, map, true, confirmation);
     }
 
     // =============================================================================================
@@ -1381,7 +1655,7 @@ public final class SourceMapRetirement {
         Path root = saveRoot(server);
         Path dimensionsRoot = root.resolve("dimensions");
         Path privateRoot = NativeSlimeWorld.privateRoot(server);
-        SlimeTemplateStore store = new SlimeTemplateStore(root.resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore store = templates(root);
         CompletableFuture<List<SourceInfo>> result = new CompletableFuture<>();
         worker().execute(() -> {
             try {
@@ -1469,7 +1743,7 @@ public final class SourceMapRetirement {
             return true;
         }
         try {
-            return new SlimeTemplateStore(saveRoot(server).resolve("sparkdlc/slime-templates")).exists(map.toString());
+            return templates(saveRoot(server)).exists(map.toString());
         } catch (IOException error) {
             // An unreadable store must never silently keep a legacy world alive, nor kill it:
             // abstain — the dimension boots as it always did and the next startup re-evaluates.
@@ -1514,7 +1788,7 @@ public final class SourceMapRetirement {
      */
     public static CompletableFuture<Inspection> retireNow(MinecraftServer server, Identifier map,
                                                           @Nullable String confirmation) {
-        if (!map.toString().equals(confirmation)) {
+        if (!namesMap(map, confirmation)) {
             return CompletableFuture.failedFuture(new IllegalArgumentException(
                     "retirement requires the exact map id as confirmation"));
         }
@@ -1553,7 +1827,7 @@ public final class SourceMapRetirement {
                     + " nothing was deleted by this request"), true, null, revision, null));
         }
         CompletableFuture<Inspection> result = new CompletableFuture<>();
-        verifyPipeline(server, map, false).whenComplete((inspection, failure) -> {
+        verifyPipeline(server, map, false, null).whenComplete((inspection, failure) -> {
             if (failure != null) {
                 result.completeExceptionally(failure);
                 return;
@@ -1568,7 +1842,20 @@ public final class SourceMapRetirement {
                 result.complete(inspection);
                 return;
             }
-            executeOnlineRetirement(server, map, inspection, result);
+            // The plain map id deletes only a source that is still what the template was captured
+            // from. Anything else is refused here, before the source world is touched, with the
+            // confirmation that would acknowledge it.
+            // 纯地图 id 只能删除仍与模板取材时一致的源世界。其余情况在这里、在碰源世界之前就被拒绝，
+            // 并给出能够认可它的确认语。
+            String sourceRefusal = sourceRefusal(map, inspection.source(), confirmation);
+            if (sourceRefusal != null) {
+                List<String> notes = new ArrayList<>(inspection.notes());
+                notes.removeIf(note -> note.startsWith("source_changed:") || note.startsWith("source_unverifiable:"));
+                result.complete(reworded(inspection, List.of(sourceRefusal), notes,
+                        inspection.deletableFiles(), inspection.deletableBytes(), false, null));
+                return;
+            }
+            executeOnlineRetirement(server, map, inspection, confirmation, result);
         });
         return result;
     }
@@ -1578,7 +1865,8 @@ public final class SourceMapRetirement {
                                        int deletableFiles, long deletableBytes, boolean alreadyRetired,
                                        @Nullable String failure) {
         return new Inspection(base.map(), base.templateVerified(), base.templateEntries(), base.templateBytes(),
-                deletableFiles, deletableBytes, blocking, notes, alreadyRetired, failure, base.revision(), base.probe());
+                deletableFiles, deletableBytes, blocking, notes, alreadyRetired, failure, base.revision(), base.probe(),
+                base.source());
     }
 
     /**
@@ -1587,7 +1875,8 @@ public final class SourceMapRetirement {
      * path must pass through {@link #finishOnlineRetirement} or release it explicitly.
      */
     private static void executeOnlineRetirement(MinecraftServer server, Identifier map,
-                                                Inspection preflight, CompletableFuture<Inspection> result) {
+                                                Inspection preflight, @Nullable String confirmation,
+                                                CompletableFuture<Inspection> result) {
         server.execute(() -> {
             Path worldDir = worldDirOf(server, map);
             Path root = saveRoot(server);
@@ -1677,7 +1966,7 @@ public final class SourceMapRetirement {
                 }
                 worker().execute(() -> {
                     try {
-                        deleteAndPersistOnline(server, map, preflight, worldDir, result);
+                        deleteAndPersistOnline(server, map, preflight, worldDir, confirmation, result);
                     } catch (Throwable workerFailure) {
                         // The deletion stage is written to capture every IOException, but a
                         // runtime failure must never strand the lock or the future: funnel into
@@ -1748,20 +2037,34 @@ public final class SourceMapRetirement {
      * durably and only then delete. Every outcome — success, refusal, failure — funnels into
      * {@link #finishOnlineRetirement} back on the server thread.
      */
-    private static void deleteAndPersistOnline(MinecraftServer server, Identifier map, Inspection preflight,
-                                               Path worldDir,
+    private static void deleteAndPersistOnline(MinecraftServer server, Identifier map, Inspection verified,
+                                               Path worldDir, @Nullable String confirmation,
                                                CompletableFuture<Inspection> result) {
         String failure = null;
         Plan plan = null;
+        Inspection preflight = verified;
         String revision = preflight.revision();
         try {
-            SlimeTemplateStore store = new SlimeTemplateStore(saveRoot(server).resolve("sparkdlc/slime-templates"));
+            SlimeTemplateStore store = templates(saveRoot(server));
             try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
                 if (!revision.equals(archive.revision())) {
                     failure = "template_republished: the template changed during retirement ("
                             + revision + " verified, now " + archive.revision() + "); re-inspect and retry";
                 } else {
                     plan = verifyAndPlan(worldDir, archive, map.toString());
+                    // The final save of the source world may have written what the inspection
+                    // never saw (an unsaved build, for one). The comparison is repeated on the
+                    // files that are about to go, and the confirmation has to acknowledge this
+                    // result, not the earlier one.
+                    // 源世界的最后一次保存可能写出了检查时没见过的内容（比如尚未保存的建筑）。
+                    // 这里对即将删除的文件重新比较，确认语必须认可这次的结果，而不是之前的。
+                    SlimeSourceManifest.Check source = sourceCheck(worldDir, archive, plan);
+                    preflight = verified.withSource(source);
+                    String sourceRefusal = sourceRefusal(map, source, confirmation);
+                    if (sourceRefusal != null) {
+                        failure = sourceRefusal;
+                        plan = null;
+                    }
                 }
             }
         } catch (IOException error) {
@@ -1984,7 +2287,7 @@ public final class SourceMapRetirement {
         }
         Plan fresh;
         try {
-            SlimeTemplateStore store = new SlimeTemplateStore(root.resolve("sparkdlc/slime-templates"));
+            SlimeTemplateStore store = templates(root);
             try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
                 if (!job.revision.equals(archive.revision())) {
                     failJob(server, job, "the template changed since scheduling (" + job.revision
@@ -2134,11 +2437,15 @@ public final class SourceMapRetirement {
         Path temp = marker.resolveSibling(RETIRED_MARKER + ".tmp");
         Files.writeString(temp, content, StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+        // The marker is what tells the next boot the payload is gone on purpose: as durable as
+        // the deletion it follows. / 标记告诉下次启动"载荷是有意删除的"：要和它之前的删除一样持久。
+        forceFile(temp);
         try {
             Files.move(temp, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (AtomicMoveNotSupportedException notAtomic) {
             Files.move(temp, marker, StandardCopyOption.REPLACE_EXISTING);
         }
+        SlimeTemplateStore.forceDirectory(worldDir);
     }
 
     /** The outcome of one placeholder settlement pass, for honest reporting. */
@@ -2265,7 +2572,7 @@ public final class SourceMapRetirement {
     /** Cheap reliability gate for settlement: the live template still opens at the pinned revision. */
     private static boolean templateMatchesRevision(MinecraftServer server, Identifier map, String revision) {
         try {
-            SlimeTemplateStore store = new SlimeTemplateStore(saveRoot(server).resolve("sparkdlc/slime-templates"));
+            SlimeTemplateStore store = templates(saveRoot(server));
             if (!store.exists(map.toString())) {
                 return false;
             }
@@ -2290,6 +2597,8 @@ public final class SourceMapRetirement {
         synchronized (REGISTRY_LOCK) {
             registryOwner = null;
             JOBS.clear();
+            jobsUnknown = false;
+            registryBlocked = null;
         }
     }
 }

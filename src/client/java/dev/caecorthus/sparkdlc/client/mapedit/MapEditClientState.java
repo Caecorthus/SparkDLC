@@ -107,6 +107,7 @@ public final class MapEditClientState {
     // 维护目标及目录清单独立于编辑会话；检查或清理原图无需打开编辑副本，已有模板副本保持自己的生命周期。
     private static @Nullable MapEditMaintenanceS2CPacket maintenance;
     private static @Nullable Identifier maintenanceTarget, maintenancePending, retirementSent;
+    private static @Nullable String retirementAcknowledgement;
     private static long maintenanceSequence, maintenanceRequestId, maintenanceAt;
     private static final long MAINTENANCE_TIMEOUT_NANOS = 120_000_000_000L;
     private static final java.util.LinkedHashSet<Identifier> retirementSelection = new java.util.LinkedHashSet<>();
@@ -437,6 +438,7 @@ public final class MapEditClientState {
         openError = null;
         recentlyOpened = List.of();
         maintenanceTarget = maintenancePending = retirementSent = null;
+        retirementAcknowledgement = null;
         maintenanceRequestId = maintenanceAt = 0;
         retirementSelection.clear(); retirementBatch.clear();
         maintenanceSources = List.of(); maintenanceCatalogKnown = maintenanceCatalogPending = false;
@@ -709,8 +711,18 @@ public final class MapEditClientState {
         }
     }
     public static boolean startRetirementBatch(List<Identifier> targets) {
+        return startRetirementBatch(targets, null);
+    }
+    /**
+     * {@code acknowledgement} replaces the plain map id as the confirmation of a single target whose source
+     * changed after its template was captured (the server names it in "sourceConfirmation").
+     * {@code acknowledgement} 取代纯地图 id，作为单个目标的确认语：该目标的源世界在模板捕获后有改动（服务端在 "sourceConfirmation" 中给出）。
+     */
+    public static boolean startRetirementBatch(List<Identifier> targets, @Nullable String acknowledgement) {
         List<Identifier> eligible = targets.stream().filter(MapEditClientState::sourceSelectable).distinct().toList();
+        if (acknowledgement != null && eligible.size() != 1) return false;
         if (!canSend() || maintenanceBusy() || !retirementBatch.start(eligible, ++maintenanceSequence, System.nanoTime())) return false;
+        retirementAcknowledgement = acknowledgement;
         retirementSent = null;
         maintenanceRequestId = retirementBatch.requestId();
         sendNextRetirement();
@@ -721,7 +733,8 @@ public final class MapEditClientState {
         Identifier next = retirementBatch.pending();
         if (next == null || next.equals(retirementSent) || !canSend()) return;
         retirementSent = next;
-        ClientPlayNetworking.send(new MapEditMaintenanceC2SPacket(next, MAINTENANCE_RETIRE, next.toString(), retirementBatch.requestId()));
+        String confirmation = retirementAcknowledgement != null ? retirementAcknowledgement : next.toString();
+        ClientPlayNetworking.send(new MapEditMaintenanceC2SPacket(next, MAINTENANCE_RETIRE, confirmation, retirementBatch.requestId()));
     }
 
     public static boolean voteControlPending() { return voteControlPending != null; }

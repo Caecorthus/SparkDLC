@@ -653,7 +653,8 @@
     "compat.furniture.FurnitureDataStorageMixin",
     "compat.furniture.FurniturePayloadScopeMixin",
     "compat.globe.MoonlightGlobeSavedDataMixin",
-    "minecraft.DataPackContentsCommandTreeMixin"
+    "minecraft.DataPackContentsCommandTreeMixin",
+    "role.killer.sackghost.GameFunctionsSackGhostDevourRewardMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -168,8 +168,22 @@ public final class SackGhostRules {
     /** One melee hit per second, shared by the soul devour and the realm melee. / 每秒一次近战，魂噬与里世界近战共用。 */
     public static final int HIT_INTERVAL_TICKS = 20;
     public static final double MELEE_REACH = 3.3D;
-    /** Coins for a soul devour. / 魂噬的金币奖励。 */
+    /**
+     * Coins for a soul devour: all the ghost earns for that kill (owner, 2026-12-09: "严格 +50"); see
+     * {@link #replacesKillMoney}.
+     * 魂噬的金币奖励：布袋鬼这次击杀的全部所得（所有者 2026-12-09：“严格 +50”）；见 {@link #replacesKillMoney}。
+     */
     public static final int DEVOUR_REWARD = 50;
+
+    /**
+     * Whether a death of {@code deathReason} pays its own price in place of Wathe's kill money for the killer: true
+     * for the soul devour alone. Read by {@code GameFunctionsSackGhostDevourRewardMixin}.
+     * 死因为 {@code deathReason} 的死亡是否以自己的价码取代 Wathe 给击杀者的击杀奖金：仅魂噬为 true。
+     * 由 {@code GameFunctionsSackGhostDevourRewardMixin} 读取。
+     */
+    public static boolean replacesKillMoney(@org.jetbrains.annotations.Nullable net.minecraft.util.Identifier deathReason) {
+        return dev.caecorthus.sparkdlc.SparkDlcDeathReasons.SOUL_DEVOUR.equals(deathReason);
+    }
     public static final int REALM_DURATION_STAGE_3_TICKS = 600;
     public static final int REALM_DURATION_STAGE_4_TICKS = 800;
     /** Starts when the realm ends, whatever ended it. / 从里世界结束时开始，无论因何结束。 */

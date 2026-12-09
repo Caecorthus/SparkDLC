@@ -163,6 +163,7 @@ def killHooks = [
         "mixin/role/civilian/savior/GameFunctionsSaviorObservationMixin"       : ["bookkeeping", "samples the Savior's observers once per kill attempt"],
         "mixin/role/killer/blackraven/GameFunctionsBlackRavenTimeBonusMixin"   : ["bookkeeping", "a dying Black Raven adds no civilian-death round time"],
         "mixin/role/killer/blackraven/GameFunctionsBlackRavenWalletMixin"      : ["bookkeeping", "routes a disguised Black Raven's kill rewards into its stashed wallet"],
+        "mixin/role/killer/sackghost/GameFunctionsSackGhostDevourRewardMixin"  : ["bookkeeping", "a soul devour pays its own 50 coins in place of Wathe's kill money for the killer"],
         "mixin/role/killer/dominator/GameFunctionsForcedShotDeathMixin"        : ["bookkeeping", "settles a running Dominator forced shot (stack back) before death drops"],
         "mixin/role/killer/magician/MagicianRecordBatKillMixin"                : ["bookkeeping", "records a recording Magician's bat kill for playback"],
         "mixin/role/killer/timestealer/GameFunctionsTimeStolenClockMixin"      : ["bookkeeping", "the Clock curse's death (time_stolen) adds no civilian-death round time"],

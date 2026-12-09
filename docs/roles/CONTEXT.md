@@ -3102,7 +3102,9 @@ Current build baseline:
     untouched. A devour takes the click: a swing a trait stops is spent; otherwise 20 ticks of melee interval,
     `SackGhostForms.breakShroud`, and ONE `Attacks.strike`: reason `sparkdlc:soul_devour`, `outright()` (no pool
     damage in either mode), `piercing(MAX)`, `ignoringShields()`; immunities and death-savers still answer. Only a
-    death pays (`whenVictimDies`): 50 coins through `addToBalance` (killer income, on top of Wathe's own kill money),
+    death pays (`whenVictimDies`): 50 coins through `addToBalance`, and that is ALL the ghost earns for the kill (owner
+    2026-12-09, "严格 +50": `GameFunctionsSackGhostDevourRewardMixin` skips Wathe's 100 for the killer on this death
+    reason; the teammates' 15 each and the civilian-death pool are paid as ever),
     16 `SCULK_SOUL`, `ENTITY_WARDEN_DEATH` and `PARTICLE_SOUL_ESCAPE`. The victim's inventory is not touched. Listed in
     `damage-parity.gradle` (`directKills`).
   - Gun warning (`SackGhostThreat`): every 5 ticks the highest level among `roleEnemy` players within 15 blocks of the

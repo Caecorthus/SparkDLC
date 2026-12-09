@@ -486,7 +486,12 @@ public final class SackGhostService {
         return ActionResult.SUCCESS;
     }
 
-    /** What a devoured soul pays: 50 coins, the souls and the two sounds. / 魂噬得手的结算：50 金币、灵魂粒子与两段音效。 */
+    /**
+     * What a devoured soul pays: 50 coins, the souls and the two sounds. The 50 is all the ghost earns for this kill:
+     * Wathe's own kill money is not paid for this death reason ({@code GameFunctionsSackGhostDevourRewardMixin}).
+     * 魂噬得手的结算：50 金币、灵魂粒子与两段音效。这 50 就是布袋鬼此次击杀的全部所得：该死因不支付 Wathe 自带的击杀奖金
+     * （{@code GameFunctionsSackGhostDevourRewardMixin}）。
+     */
     private static void devoured(ServerPlayerEntity ghost, ServerPlayerEntity victim) {
         if (!ghost.isRemoved()) {
             PlayerShopComponent.KEY.get(ghost).addToBalance(SackGhostRules.DEVOUR_REWARD);

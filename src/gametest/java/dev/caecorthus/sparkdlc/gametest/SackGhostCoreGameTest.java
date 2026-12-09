@@ -542,13 +542,15 @@ public class SackGhostCoreGameTest implements FabricGameTest {
             PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(victim);
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(ghost);
 
-            // What Wathe itself pays a killer for a kill, measured on an ordinary one: the devour pays 50 on top.
-            // Wathe 自身为一次击杀付给杀手的金额，用一次普通击杀测得：魂噬在此之上再付 50。
+            // What Wathe itself pays a killer for a kill, measured on an ordinary one: the devour pays 50 INSTEAD
+            // (owner, 2026-12-09: "严格 +50"), so the control must show there is kill money to replace.
+            // Wathe 自身为一次击杀付给杀手的金额，用一次普通击杀测得：魂噬以 50 取而代之（所有者 2026-12-09：“严格 +50”），
+            // 因此对照击杀必须证明确有击杀奖金可被取代。
             ServerPlayerEntity control = stage.join("core_control", WatheRoles.CIVILIAN, -2.0, 0.0);
             shop.setBalance(10);
             GameFunctions.killPlayer(control, true, ghost, GameConstants.DeathReasons.KNIFE);
             int killIncome = shop.getBalance() - 10;
-            check(!GameFunctions.isPlayerPlayingAndAlive(control) && killIncome >= 0, "the control kill: " + killIncome);
+            check(!GameFunctions.isPlayerPlayingAndAlive(control) && killIncome > 0, "the control kill: " + killIncome);
             shop.setBalance(10);
 
             mood.setMood(0.16F);
@@ -594,8 +596,9 @@ public class SackGhostCoreGameTest implements FabricGameTest {
                     "the victim is dead");
             check(SparkDlcDeathReasons.SOUL_DEVOUR.equals(DEATHS.get(victim.getUuid())),
                     "of a soul devour: " + DEATHS.get(victim.getUuid()));
-            check(shop.getBalance() == 10 + killIncome + SackGhostRules.DEVOUR_REWARD && SackGhostRules.DEVOUR_REWARD == 50,
-                    "the ghost earns 50 coins on top of the kill's own " + killIncome + ": " + shop.getBalance());
+            check(shop.getBalance() == 10 + SackGhostRules.DEVOUR_REWARD && SackGhostRules.DEVOUR_REWARD == 50,
+                    "the ghost earns exactly 50 coins, not the kill's own " + killIncome + " as well: "
+                            + shop.getBalance());
             check(state.hitCooldown() == SackGhostRules.HIT_INTERVAL_TICKS, "the melee interval starts");
             check(!SackGhostForms.has(ghost, SackGhostFormComponent.SHROUD), "the Shroud breaks");
             check(GameFunctions.isPlayerPlayingAndAlive(killer) && GameFunctions.isPlayerPlayingAndAlive(savior)

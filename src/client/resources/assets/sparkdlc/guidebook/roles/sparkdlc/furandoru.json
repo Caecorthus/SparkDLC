@@ -1,0 +1,91 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:furandoru",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.furandoru",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是中立，自己一个人赢。成为最后一个活着的人，或者活到倒计时结束，你就赢了。你还活着时，别的阵营都赢不了。"
+            },
+            {
+              "type": "section",
+              "text": "开局你有",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "【破坏撬棍】：和【撬棍】一样用，每用一次只要等 10 秒。"
+            },
+            {
+              "type": "section",
+              "text": "你的本领",
+              "tone": "good"
+            },
+            {
+              "type": "bullet",
+              "text": "按住本能键，能隔着墙看到所有人。"
+            },
+            {
+              "type": "bullet",
+              "text": "倒计时还剩 6 分钟或更多时，杀手用本能键看不到你。"
+            },
+            {
+              "type": "bullet",
+              "text": "你每杀一个人，多得 25 金币。"
+            },
+            {
+              "type": "bullet",
+              "text": "你伤不到蕾米莉亚和女仆长咲夜。"
+            },
+            {
+              "type": "section",
+              "text": "时针拨快",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "除了你，活着的人都是同一边的时候（中立不算），倒计时会缩短到 90 秒，你会发光 60 秒。每局只有一次。"
+            },
+            {
+              "type": "section",
+              "text": "商店",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "【刀】130 金币"
+            },
+            {
+              "type": "bullet",
+              "text": "【裹尸袋】"
+            },
+            {
+              "type": "bullet",
+              "text": "【德林加手枪】400 金币"
+            },
+            {
+              "type": "bullet",
+              "text": "【停电器】"
+            },
+            {
+              "type": "bullet",
+              "text": "【风弹】50 金币"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#B19982",
+      "order": 710
+    }
+  ]
+}

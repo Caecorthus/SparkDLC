@@ -508,9 +508,11 @@
     "role.neutral.rivalblades.RivalBladesInstinctGateMixin",
     "role.neutral.rivalblades.RivalBladesRenderDistanceMixin",
     "role.neutral.rivalblades.RivalBladesMusicTrackerMixin",
-    "role.killer.catkiller.CatKillerPsychoSkinMixin",
-    "role.killer.catkiller.CatKillerPsychoArmSkinMixin",
-    "role.killer.catkiller.WatheClientCatKillerPsychoDroneMixin"
+    "role.killer.psychoskin.RolePsychoSkinMixin",
+    "role.killer.psychoskin.RolePsychoArmSkinMixin",
+    "role.killer.catkiller.WatheClientCatKillerPsychoDroneMixin",
+    "role.killer.remiliaservant.RemiliaServantInstinctMixin",
+    "role.neutral.furandoru.FurandoruInstinctCloakMixin"
   ],
   "injectors": {
     "defaultRequire": 1

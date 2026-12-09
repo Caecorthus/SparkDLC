@@ -299,6 +299,20 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Lone Walker Moment music
+
+`src/main/resources/assets/sparkdlc/sounds/music/lone_walker.ogg`, the music of the Lone Walker Moment (sound event
+`sparkdlc:music.lone_walker`), was contributed in PR #53 as StarRailExpress's 亡命徒时刻 ("Hour of the Loose End")
+music. Upstream it is `src/main/resources/assets/stupid_express/sounds/refugee_music.ogg` (sound event
+`stupid_express:refugee.music`) of the StarRailExpress library mod srelib,
+[catmoon-train/sre-resources](https://github.com/catmoon-train/sre-resources), credited upstream to the Catmoon Train
+Team. The file in SparkDLC is not byte-identical to the upstream one: it lasts about 2 min 10 s, upstream about
+3 min 35 s.
+
+srelib licenses its resources under the Creative Commons Attribution-NonCommercial 4.0 International license
+([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/legalcode)); this file stays under that license, and
+may not be used for commercial purposes. SparkDLC is distributed free of charge.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

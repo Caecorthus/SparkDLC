@@ -35,6 +35,8 @@ import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatReviveWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaRoundComponent;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
@@ -587,6 +589,12 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, RivalBladesPlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(RivalBladesPlayerComponent::new);
+        // Cat Necromancer (2026-12-09): the revival's ready tick, synced to the owner only; appended last, after the
+        // Rival Blades'.
+        // 猫娘召唤师（2026-12-09）：复活就绪刻，只同步给本人；追加在最后，位于对立双刃的组件之后。
+        registry.beginRegistration(PlayerEntity.class, CatNecromancerComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(CatNecromancerComponent::new);
     }
 
     @Override
@@ -640,6 +648,9 @@ public final class SparkDlcComponents
         // Rival Blades (2026-12-08) duel pair table, synced to everyone; appended last, after the placed bells.
         // 对立双刃（2026-12-08）决斗配对表，同步给所有人；追加在最后，位于已放置的钟之后。
         registry.register(RivalDuelWorldComponent.KEY, RivalDuelWorldComponent::new);
+        // Cat Necromancer (2026-12-09) shared revival pool, synced to everyone; appended last, after the duel table.
+        // 猫娘召唤师（2026-12-09）共用复活次数池，同步给所有人；追加在最后，位于决斗配对表之后。
+        registry.register(CatReviveWorldComponent.KEY, CatReviveWorldComponent::new);
     }
 
     @Override

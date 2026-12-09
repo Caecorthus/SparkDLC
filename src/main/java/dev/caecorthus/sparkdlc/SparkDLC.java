@@ -624,6 +624,13 @@ public final class SparkDLC implements ModInitializer {
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.neutral.rivalblades.combat.RivalBladeEvasion.PROTECTION,
                 dev.caecorthus.sparkdlc.role.neutral.rivalblades.combat.RivalBladeEvasion::answer);
+        // 17. A Cat Killer never kills a Cat Necromancer (KillPlayer.BEFORE, the roles' step, registered after the Rival
+        //     Blades'; owner 2026-12-09): every attack a Cat Killer answers for on a Cat Necromancer is voided.
+        //     猫娘杀手永远杀不死猫娘召唤师（KillPlayer.BEFORE，职业步骤，注册在对立双刃之后；所有者 2026-12-09）：猫娘杀手负责的、
+        //     落在猫娘召唤师身上的每次攻击都判为无效。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerProtection.PROTECTION,
+                dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerProtection::answer);
 
         // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
         // The Democracy Shield first, as the owner fixed for kills ("Democracy shield → everything else"); then the
@@ -678,7 +685,7 @@ public final class SparkDLC implements ModInitializer {
         // 因此顺序无关紧要。武器自身的穿透声明在其攻击上（AXMC 的子弹、救世主的武器、强盗的长枪管）。
         dev.caecorthus.sparkdlc.role.killer.dream.DreamRole.registerHitPierce();
 
-        // Last of the immunities, 17., vanilla Resistance, POOL-ONLY BY DESIGN (owner revision 2026-12-01; the R-03 serum
+        // Last of the immunities, 18., vanilla Resistance, POOL-ONLY BY DESIGN (owner revision 2026-12-01; the R-03 serum
         // gives Resistance II): it scales the damage of a hit, and a classic attack is a whole kill with no damage to
         // scale, so it has no classic hook and answers pass for a classic attack (the parity test lists it exempt for
         // this reason). On the pool every hit on a player with Resistance, from any source, gets vanilla's factor
@@ -688,7 +695,7 @@ public final class SparkDLC implements ModInitializer {
         // collected with the others and applied, before armour, only when the hit lands (BodyDamageService); every
         // later rule, shields included, is asked about the unscaled BodyHit. A condition's damage (bleed ticks,
         // strain) asks no rule and is not reduced.
-        // 免疫的最后一项（第 17 项），原版抗性提升，<b>按设计只作用于血量池</b>（所有者修订 2026-12-01；R-03 试验剂给予抗性提升 II）：
+        // 免疫的最后一项（第 18 项），原版抗性提升，<b>按设计只作用于血量池</b>（所有者修订 2026-12-01；R-03 试验剂给予抗性提升 II）：
         // 它缩放受击的伤害，而原模式的攻击是一次完整的击杀，没有可缩放的伤害，因此它没有原模式钩子，对原模式攻击答复放行（对照测试
         // 据此把它列为豁免）。在血量池上，带有抗性提升（任何来源）的玩家所受的每一击在每个部位上得到原版系数
         // max(0, 1 − 0.2 × (等级 + 1)) 后继续，原版抗性放过的来源（BYPASSES_RESISTANCE：虚空、/kill）除外；V 级及以上系数为 0，受击

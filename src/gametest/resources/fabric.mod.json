@@ -100,7 +100,8 @@
       "dev.caecorthus.sparkdlc.gametest.RivalBladesGameTest",
       "dev.caecorthus.sparkdlc.gametest.RivalBladesCombatGameTest",
       "dev.caecorthus.sparkdlc.gametest.AreaGrenadeGameTest",
-      "dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerCombatGameTest"
+      "dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerCombatGameTest",
+      "dev.caecorthus.sparkdlc.gametest.CatNecromancerGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

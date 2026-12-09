@@ -98,7 +98,9 @@ public enum EventSoundGroup {
      * 2026-12-08: the Lone Walker Moment's music, heard by every player from the Refugee's comeback until the rewind.
      * 2026-12-08：孤行者时刻的配乐，从难民归来到回溯期间所有玩家都会听到。
      */
-    LONE_WALKER_MOMENT("lone_walker_moment", "option.sparkdlc.event_sound_volume.lone_walker_moment");
+    LONE_WALKER_MOMENT("lone_walker_moment", "option.sparkdlc.event_sound_volume.lone_walker_moment"),
+    /** The Cat Killer's psycho music (2026-12-09). 猫娘杀手的疯魔音乐（2026-12-09）。 */
+    CAT_KILLER_PSYCHO_MUSIC("cat_killer_psycho_music", "option.sparkdlc.event_sound_volume.cat_killer_psycho_music");
 
     private final String serializedName;
     private final String translationKey;

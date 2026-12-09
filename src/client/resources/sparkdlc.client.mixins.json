@@ -514,7 +514,10 @@
     "role.neutral.rivalblades.RivalBladesRenderDistanceMixin",
     "role.neutral.rivalblades.RivalBladesMusicTrackerMixin",
     "round.mapreset.SlimeClientWorldTransitionMixin",
-    "round.mapreset.SlimeDownloadingTerrainMixin"
+    "round.mapreset.SlimeDownloadingTerrainMixin",
+    "role.killer.catkiller.CatKillerPsychoSkinMixin",
+    "role.killer.catkiller.CatKillerPsychoArmSkinMixin",
+    "role.killer.catkiller.WatheClientCatKillerPsychoDroneMixin"
   ],
   "injectors": {
     "defaultRequire": 1

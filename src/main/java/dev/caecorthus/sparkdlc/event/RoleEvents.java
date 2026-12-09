@@ -36,6 +36,8 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaFeatureService;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorBlackoutService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorDomainService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorLoadoutService;
@@ -526,6 +528,12 @@ public final class RoleEvents {
         // its order. / 对立双刃（中立，所有者 2026-12-08）：各服务（listRoles 分类、数据包、配对与决斗状态）的顺序由其注册中心
         // 固定；注册在 USEC 之前，USEC 保持最后，所有既有监听器的顺序不变。
         RivalBladesFeatureService.register();
+        // 猫娘召唤师 / 猫娘杀手 (killers, owner 2026-12-09): each hub fixes the order of its services (listRoles category,
+        // revival, psycho, shop, protection); registered after the Rival Blades and before USEC, which stays last.
+        // 猫娘召唤师 / 猫娘杀手（杀手，所有者 2026-12-09）：各服务（listRoles 分类、复活、狂暴、商店、保护）的顺序由各自的注册
+        // 中心固定；注册在对立双刃之后、USEC 之前，USEC 保持最后。
+        CatNecromancerFeatureService.register();
+        CatKillerFeatureService.register();
         // USEC (police variant): appended last so every existing listener keeps its order; the hub fixes the order of
         // the USEC services. / USEC（警察变体）：追加在最后，使所有既有监听器保持顺序；USEC 各服务的顺序由注册中心固定。
         UsecFeatureService.register();

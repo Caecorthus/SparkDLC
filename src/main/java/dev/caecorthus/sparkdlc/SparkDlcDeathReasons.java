@@ -181,6 +181,13 @@ public final class SparkDlcDeathReasons {
      * 击杀者，并登记为天赋终结死因；这次死亡随后像任何孤行者死亡一样触发整局回溯。由 {@code role/neutral/lonewalker} 发出。
      */
     public static final Identifier LONE_WALKER_TIMEOUT = SparkDLC.id("lone_walker_timeout");
+    /**
+     * A Cat Killer whose psycho mode ran out (owner 2026-12-09, StarRailExpress {@code wifi:cat_killer}, "猫娘阳寿已尽").
+     * A death of the role's own rule, not an attack: no killer. Issued by {@code role/killer/catkiller}.
+     * 狂暴结束的猫娘杀手（所有者 2026-12-09，StarRailExpress {@code wifi:cat_killer}，“猫娘阳寿已尽”）。职业自身规则造成的死亡，
+     * 不是攻击：没有击杀者。由 {@code role/killer/catkiller} 发出。
+     */
+    public static final Identifier CAT_KILLER_EXPIRED = SparkDLC.id("cat_killer_expired");
 
     private SparkDlcDeathReasons() {
     }

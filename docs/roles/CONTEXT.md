@@ -32,6 +32,11 @@ The Lone Walker (`sparkdlc:lone_walker`, 孤行者, PR #53, 2026-12-08) is the f
 亡命徒 renamed so it does not clash with Wathe's Loose End: a neutral never dealt, made only by the hidden civilian trait
 难民 Refugee (`sparkdlc:refugee`) two minutes after its holder's death; it must kill everyone else, and its death or the
 150 s timeout rewinds the round to its return. listRoles lists it in 【联动-残月】, and that toggle also stops the trait.
+The Cat Necromancer (`sparkdlc:cat_necromancer`, 猫娘召唤师, 2026-12-09) and the Cat Killer (`sparkdlc:cat_killer`,
+猫娘杀手) are the fifth StarRailExpress crossover, a killer pair: from 12 players up the Necromancer may be dealt as a
+killer whose shop sells only the lockpick; each killer death gives her one revival, and an empty-handed right-click on
+a corpse raises its owner, if they accept, as a Cat Killer in psycho mode who dies when the psycho mode ends and can
+never kill her. The Cat Killer is never dealt.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -2494,6 +2499,108 @@ Current build baseline:
     also closes the NoellesRoles skill packets (`NoellesRolesPacketMixin`). The Outlaw items do not ask it.
   - `LoneWalkerMomentGameTest` and `LoneWalkerCombatGameTest` cover the trait gate, revival, clock, skill block, rewind,
     timeout, shields, win and both items in both damage modes.
+- `role/killer/catnecromancer/` and `role/killer/catkiller/`: the Cat Necromancer (`sparkdlc:cat_necromancer`,
+  猫娘召唤师, color `0xFFAEC9`) and the Cat Killer (`sparkdlc:cat_killer`, 猫娘杀手, color `0xFF508C`), owner 2026-12-09:
+  crossover killers adapted from StarRailExpress's `cat_necromancer` / `cat_killer` (`THIRD_PARTY_NOTICES.md`), both
+  StarRailExpress colours (a crossover keeps them). Every number and every pure decision lives in
+  `CatNecromancerRules` / `CatKillerRules`.
+  - Registration (`SparkDlcRoleRegistry`, after the Lone Walker): Wathe-native killers (FAKE mood, unlimited sprint,
+    `canSeeTime`). The Necromancer appears from 12 players (`MIN_PLAYERS`); the Cat Killer's appearance is always
+    false, so no deal and no mid-round random pick makes one: only the revival does. Hubs `CatNecromancerFeatureService`
+    and `CatKillerFeatureService` are the two lines in `RoleEvents` after the Rival Blades'; both assign
+    `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】, after the Rival Blades). The Necromancer starts with Wathe's
+    normal killer coins; both are ordinary killer-team members of the killer purse (no `WalletRule`).
+  - Revival (`CatNecromancerReviveService`): a vanilla right-click with an empty main hand on a `PlayerBodyEntity`
+    (`UseEntityCallback`, own phase `sparkdlc:cat_necromancer_revive` after the default one, so every lock guard has
+    refused a locked player first). The client answers SUCCESS for a living Necromancer's click in an ACTIVE round (Koko
+    precedent), so only the `interactAt` packet goes out; the server acts on that one (hit result set) and passes the
+    plain `interact`, so one click never asks twice. `CatNecromancerRules.reviveVerdict` in order: not hers / not ACTIVE
+    / not a living participant / swallowed / Control Expert stunned / role-skill blocked pass silently; then the cooldown
+    (`message.sparkdlc.cat_necromancer.revive.cooldown`), an empty pool (`.no_revives`), no free killer slot (living
+    killer-side players, raw `role.canUseKiller()`, not below `getStartingKillerCount()`: `.no_slot`), Fear
+    (`GrandWitchFearService.sendSkillBlocked`), and last the corpse (`revivableBody`: owner online in the same world, in
+    the round, dead and spectating, not the user, the owner's newest body, not a fake-death body, not hidden by the
+    Scavenger, not taken by Last Stand) with one generic line (`.failed`) that says nothing about the owner. Then the
+    dead is asked through `RevivalOffers`; nothing is spent before the answer, and the accepted callback runs every gate
+    again plus the T-Virus reach check (interaction range + 1 block). On acceptance: one pool revival and the 120 s
+    cooldown are spent, and the dead stands up exactly as a T-Virus revive (dead set, adventure, health, air, teleport to
+    the body, inventory cleared, poison reset, hidden-body and Morphling disguise rows forgotten, body discarded, voice
+    group reset) as a Cat Killer (`game.addRole` under the replay cause `sparkdlc:cat_necromancer_revived`, then
+    `RoleAssigned`), balance set to 200 (`setBalance`: a grant, never purse income), shop rebuilt; the welcome
+    announcement, `message.sparkdlc.cat_necromancer.revived` to the raised, a totem sound and the dark red action-bar
+    line `message.sparkdlc.cat_necromancer.broadcast` to every player of the world, and the replay global event
+    `sparkdlc:cat_necromancer_revived` (target uuid). Last, Wathe's `startPsycho(PUBLIC)` (its bat into a free slot)
+    and `setPsychoTicks(CatKillerRules.psychoTicks(PSYCHO_TIMER))` (× 1.1).
+  - Pool and cooldown: `CatReviveWorldComponent` (`sparkdlc:cat_necromancer_revives`, synced) gains one in a
+    `KillPlayer.AFTER` listener for every death of a killer-side player (raw `canUseKiller()`) in an ACTIVE round, a Cat
+    Killer's own included, and is cleared at `ON_FINISH_INITIALIZE` and `ON_FINISH_FINALIZE` (listed in
+    `damage-parity.gradle` as bookkeeping). `CatNecromancerComponent` (`sparkdlc:cat_necromancer_player`, owner-synced
+    absolute ready tick) is cleared on `RoleAssigned` and `ResetPlayer`; no opening cooldown. Forced-cooldown store
+    `sparkdlc:cat_necromancer_revive` (store 42, after 「角争」) only raises it.
+  - Cat Killer expiry (`CatKillerExpiryService`): `PsychoModeEvents.ON_PSYCHO_END` only notes a Cat Killer;
+    `END_SERVER_TICK` kills a noted player that is still a living Cat Killer of an ACTIVE round with no psycho running
+    (`CatKillerRules.expires`): `killPlayer(player, true, null, sparkdlc:cat_killer_expired, true)`, forced, its reason a
+    SparkTraits terminal death reason (the Natsume mania precedent), listed in `damage-parity.gradle` as a role rule.
+    Wathe stops the psycho inside `killPlayer` before the victim is marked dead and on every reset, which is why the
+    death waits for the tick end: a psycho ended by the Cat Killer's own death or a round reset never kills twice. The
+    Prophet groups the reason with PENALTY (with the Jester timeout).
+  - Protection (`CatKillerProtection`, immunity 17, `sparkdlc:cat_killer_spares_necromancer`, after the Rival Blades'
+    evasion, before vanilla Resistance): an attack whose attacker's raw role is the Cat Killer on a victim whose raw
+    role is the Cat Necromancer is voided, any weapon, both modes; every other pair passes. Classic hook: a
+    `KillPlayer.BEFORE` `ClassicProtection.before` line in `CatKillerFeatureService` (roles' step, after the Rival
+    Blades'); parity fixture `CatKillerProtectionParityFixture`.
+  - Shops (`CatNecromancerShopService`, `CatKillerShopService`, both sides): in the default `BuildShopEntries` phase
+    the shop is cleared down to Wathe's `lockpick` row repriced under its own id (`sparkdlc_cat_necromancer_lockpick`,
+    Wathe's price + 20; `sparkdlc_cat_killer_lockpick`, Wathe's price × 1.25 rounded, 63 for 50), keeping Wathe's
+    stock of one and its callbacks; no row when Wathe built no lockpick row (no killer-shop access). The static rope
+    deployer, which `FinalShopEntriesMixin` appends to every killer shop, is kept out through
+    `StaticRopeService.registerExclusion` (new, the M67's twin); the Charisma discount still applies.
+  - Client, Cat Necromancer (`client/role/killer/catnecromancer/`): `CatNecromancerClientModule.init()`, appended last
+    in the client roles step after `RivalBladesClient.init()`, registers one confirmed-server-gated `HudRenderCallback`;
+    `CatNecromancerReviveHud` draws the owner-only bottom-right line with the Maid Sakuya line's gates (real role,
+    playing and alive, ACTIVE round after the fade, Wathe train HUD on, F1 off, not swallowed by a Taotie) and the
+    Fiend Dash layout. `CatNecromancerReviveHudRules.line(cooldownTicks, available)`: "复活冷却：Ns" (grey) while
+    `CatNecromancerComponent.reviveCooldownRemaining(worldTime)` > 0, else "没有可用的复活次数" (grey) when
+    `CatReviveWorldComponent.available()` is 0, else "可复活 N 次：右键尸体" (role colour). It never promises a revival
+    (free killer seat, body, owner's answer are the server's). No crosshair hint on bodies (no SparkDLC precedent; the
+    corner line says "右键尸体", as the Koko's corpse line does). The client sends nothing: the revival is the server's
+    right-click handler.
+  - Client, Cat Killer psycho skin (`client/role/killer/catkiller/CatKillerPsychoSkin`, mixins
+    `client/mixin/role/killer/catkiller/`, appended last in `sparkdlc.client.mixins.json`): while a player whose real
+    synced role is the Cat Killer has `PlayerPsychoComponent.getPsychoTicks()` > 0, `CatKillerPsychoSkinMixin` (HEAD of
+    `PlayerEntityRenderer#getTexture`, cancellable, priority 450) returns `CatKillerRules.PSYCHO_SKIN` for every viewer,
+    and `CatKillerPsychoArmSkinMixin` (`renderArm` STORE, priority 1600) does the same for the owner's first-person
+    arm. Same shape as the Depression trait's grey psycho skin (500 / 1500), ordered so the role skin wins over the
+    trait's on both. It answers only where Wathe's own psycho HEAD (1000) would, so everything Wathe's psycho skin
+    already overrides or skips is unchanged; reading the getter (not the field) keeps a Magician puppet that copied a
+    Cat Killer off it (`MagicianPuppetPsychoMask`). One 64x64 texture for both arm models, as in StarRailExpress.
+    Texture: `assets/sparkdlc/textures/entity/custom_psycho/cat_killer.png` (copied from StarRailExpress eaabe9d).
+  - Client, Cat Killer psycho music (owner 2026-12-09: "这是改编版没有版权问题", bundle it): StarRailExpress's Nyan
+    Cat arrangement, copied from sre-lib (`assets/noellesroles/sounds/nyan_cat.ogg`, CC BY-NC 4.0, not under the
+    mod's AGPL; `THIRD_PARTY_NOTICES.md`, `licenses/sre-lib-LICENSE.txt`) to
+    `sounds/ambient/cat_killer_psycho_music.ogg`, event `sparkdlc:ambient.cat_killer_psycho_music` (streamed,
+    `SparkDlcSounds.CAT_KILLER_PSYCHO_MUSIC`, its own volume group `cat_killer_psycho_music` in the killer section of
+    the event volume page). `client/role/killer/catkiller/CatKillerPsychoMusic` registers it as a ratatouille
+    background ambience (fade 20, Wathe's own) that plays on every client of the world while any player whose real
+    synced role is the Cat Killer has psycho ticks left. Ratatouille plays every ambience whose predicate holds, so
+    `WatheClientCatKillerPsychoDroneMixin` (`@WrapOperation` of the `new BackgroundAmbience(SoundEvent,
+    PlayPredicate, int)` calls in `WatheClient#onInitializeClient`, appended last in `sparkdlc.client.mixins.json`)
+    wraps only the `AMBIENT_PSYCHO_DRONE` registration's predicate with "and no Cat Killer music": the drone fades out
+    while the music plays and comes back after, as StarRailExpress's priority list did.
+  - Guide pages: `guidebook/roles/sparkdlc/cat_necromancer.json` (order 474) and `cat_killer.json` (475), listed in
+    `GuidebookNavigation`'s SparkDLC killer group; source rows in `tools/guidebook-source/map.tsv`; letter lines
+    `tip.letter.cat_necromancer.tooltip1-4` and `tip.letter.cat_killer.tooltip1-4`.
+  - Tests: `CatNecromancerGameTest` (registration, the pure rules, the accepted revival through the private accepted
+    branch, refusals, other roles' clicks, pool, store, expiry once, the classic protection, both shops),
+    `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest` (listRoles section).
+  - Open (my calls, not confirmed by the owner): the revival needs an empty main hand (StarRailExpress took any hand
+    item; the Detective's precedent, so no item use on a body is swallowed); the dead is asked first, as every revival of
+    the mod (StarRailExpress revived at once); the refusal order (cooldown, pool, slot, Fear, corpse) and the generic
+    corpse line; the killer slot counts raw `canUseKiller()` roles against Wathe's starting killer count; the pool
+    counts every killer-side death, a Cat Killer's included, also deaths of a killer-side role the Necromancer never
+    saw; the 200 coins are a grant outside the team purse; the shop row keeps Wathe's stock of one; the expiry is
+    forced and terminal (no death-saver), PENALTY in the Prophet's groups; no opening cooldown; the Cat Killer gets no
+    other loadout than Wathe's psycho bat.
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client
@@ -5615,13 +5722,14 @@ each to the nearest colour that met the spacing, so most kept their hue. A new r
 against the same list before it lands. Themed UI accents that once copied a role colour (the Prophet's prophecy
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
 values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
-the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1) and the Rival Blades (#E63946) keep their StarRailExpress colours even where they sit
+the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1), the Rival Blades (#E63946), the Cat Necromancer (#FFAEC9)
+and the Cat Killer (#FF508C) keep their StarRailExpress colours even where they sit
 closer than ΔE 10 to another role.
 身份色（所有者 2026-12-07）。每个 SparkDLC 职业的颜色与游戏中其他所有职业颜色（其余 SparkDLC 职业、Wathe 的五个职业、
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
 点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
-（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）与对立双刃（#E63946）保留残月身份色，即使与其他职业的色差不足 10。
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）与猫娘杀手（#FF508C）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no

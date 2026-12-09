@@ -21,6 +21,7 @@ import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -677,14 +678,18 @@ public final class SackGhostArtsGameTest implements FabricGameTest {
             check(holder.dropItem(loose, false, true) == null && loose.isEmpty() && stage.droppedArts() == 0,
                     "a dropped art never becomes an item entity");
 
-            // Own inventory: every click works, a throw destroys. / 自己的背包：所有点击都可用，抛出即销毁。
+            // Own inventory: an art moves freely (Wathe itself refuses throws out of it during a round).
+            // 自己的背包：诡物可以自由移动（对局中 Wathe 自身就拒绝从背包里抛出）。
             hold(holder, GhostArt.SEIZE);
             holder.playerScreenHandler.onSlotClick(36, 0, SlotActionType.PICKUP, holder);
             check(GhostArtGuards.isArt(holder.playerScreenHandler.getCursorStack())
                     && holder.getInventory().getStack(0).isEmpty() && GhostArtGuards.count(holder) == 1,
-                    "an art moves freely inside its holder's own inventory");
-            holder.playerScreenHandler.onSlotClick(-999, 0, SlotActionType.PICKUP, holder);
-            check(GhostArtGuards.count(holder) == 0 && stage.droppedArts() == 0, "thrown out of the inventory, it is gone");
+                    "an art is picked up inside its holder's own inventory");
+            holder.playerScreenHandler.onSlotClick(37, 0, SlotActionType.PICKUP, holder);
+            check(holder.playerScreenHandler.getCursorStack().isEmpty()
+                    && GhostArtGuards.isArt(holder.getInventory().getStack(1)) && GhostArtGuards.count(holder) == 1,
+                    "and put down in another slot of it");
+            holder.getInventory().setStack(1, ItemStack.EMPTY);
 
             // A container: no click moves it. / 容器：任何点击都移不动它。
             hold(holder, GhostArt.SEIZE);
@@ -799,6 +804,8 @@ public final class SackGhostArtsGameTest implements FabricGameTest {
         private final List<ServerPlayerEntity> playerList;
         private final List<ServerPlayerEntity> cast = new ArrayList<>();
         private final GameWorldComponent.GameStatus statusBefore;
+        private final MapVariablesWorldComponent map;
+        private final Box playAreaBefore;
 
         Stage(TestContext context) {
             this.context = context;
@@ -807,6 +814,11 @@ public final class SackGhostArtsGameTest implements FabricGameTest {
             online = onlinePlayers(world);
             playerList = playerList(world);
             statusBefore = game.getGameStatus();
+            // The arts keep every landing inside Wathe's play area: put it around the structure.
+            // 诡物把每个落点都限制在 Wathe 游戏区域内：把游戏区域放到结构周围。
+            map = MapVariablesWorldComponent.KEY.get(world);
+            playAreaBefore = map.getPlayArea();
+            map.setPlayArea(new Box(context.getAbsolutePos(BlockPos.ORIGIN)).expand(16.0));
             for (int x = 0; x < 8; x++) {
                 for (int z = 0; z < 8; z++) {
                     context.setBlockState(x, 1, z, Blocks.STONE);
@@ -879,6 +891,7 @@ public final class SackGhostArtsGameTest implements FabricGameTest {
                     || entity instanceof ItemEntity item && GhostArtGuards.isArt(item.getStack()))) {
                 left.discard();
             }
+            map.setPlayArea(playAreaBefore);
             if (game.getGameStatus() != statusBefore) {
                 game.setGameStatus(statusBefore);
             }

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.neutral.vulture;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostFormRenderer;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.MinecraftClient;
@@ -100,11 +101,13 @@ public final class SkateboardRenderer {
      * at the feet plus the position offset, world units, unrotated. Skipped while the Blind view strips that
      * body's features ({@link SparkRoleApi#hidesFeaturesFromBlind}). Its feature-loop gate already drops the board
      * from normal bodies, so this keeps a Pig rider's board out of the Blind's line art and silhouette too. The pig
-     * outline itself stays (owner 2026-10-07).
+     * outline itself stays (owner 2026-10-07). Skipped as well under a player in a Sack Ghost form, whose body is
+     * replaced by nothing or by black mist: a board there would give the ghost away like one under an invisible rider.
      * 为身体被猪特质整体替换绘制的玩家（猪形态）绘制滑板，此时 {@link Feature} 不会运行。调用时处于
      * {@code EntityRenderDispatcher} 交给玩家渲染器的坐标系：原点在脚下加位置偏移，世界单位，未旋转。盲人
      * 视图去掉该身体的附加层时跳过（{@link SparkRoleApi#hidesFeaturesFromBlind}）。其附加层循环闸门已经去掉普通身体的
-     * 滑板，因此这里让骑板的猪也不会在盲人的线稿与轮廓中露出滑板。猪形轮廓本身保留（所有者 2026-10-07）。
+     * 滑板，因此这里让骑板的猪也不会在盲人的线稿与轮廓中露出滑板。猪形轮廓本身保留（所有者 2026-10-07）。处于布袋鬼形态的玩家
+     * （身体被替换为不绘制或黑雾）脚下同样跳过：那里的滑板会像隐身骑手脚下的滑板一样暴露它。
      */
     public static void renderUnderReplacedBody(
             PlayerEntityRenderer renderer,
@@ -116,7 +119,7 @@ public final class SkateboardRenderer {
     ) {
         float scale = player.getScale();
         if (player.isInvisible() || scale <= 0.0F || !standsOnBoard(player)
-                || SparkRoleApi.hidesFeaturesFromBlind(player)) {
+                || SparkRoleApi.hidesFeaturesFromBlind(player) || SackGhostFormRenderer.replacesBody(player)) {
             return;
         }
         float bodyYaw = MathHelper.lerpAngleDegrees(tickDelta, player.prevBodyYaw, player.bodyYaw);

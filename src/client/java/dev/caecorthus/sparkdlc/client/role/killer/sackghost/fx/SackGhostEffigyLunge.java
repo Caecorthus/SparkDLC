@@ -38,8 +38,8 @@ public final class SackGhostEffigyLunge {
     public static boolean render(SackGhostEffigyEntity entity, float tickDelta, MatrixStack matrices,
                                  VertexConsumerProvider consumers, int light) {
         MinecraftClient client = MinecraftClient.getInstance();
-        double range = SackGhostFxRules.EFFIGY_RENDER_RANGE;
-        if (client.gameRenderer.getCamera().getPos().squaredDistanceTo(entity.getPos()) > range * range) {
+        if (!SackGhostFxRules.effigyInRange(
+                client.gameRenderer.getCamera().getPos().squaredDistanceTo(entity.getPos()))) {
             return true;
         }
         UUID owner = entity.ownerUuid();

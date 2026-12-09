@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.GhostArtHandVisibility;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostFormRules;
+import dev.caecorthus.sparkdlc.client.role.killer.sackghost.fx.SackGhostFxRules;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostHudRules;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostHudRules.KeyHint;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostHudRules.Line;
@@ -293,6 +294,14 @@ public final class SackGhostClientGameTest implements FabricGameTest {
                 && SackGhostHudRules.showsDanger(SackGhostRules.THREAT_HELD), "the big sign only for a gun in hand");
         check(SackGhostHudRules.threatY(270) == 54 && SackGhostHudRules.threatY(40) == SackGhostHudRules.THREAT_MIN_Y,
                 "a fifth of the screen height, never above 12");
+        // The realm timer panel (y 38..53, 38..66 when condemned) and the task compass stand above the warning.
+        // 里世界倒计时面板（y 38..53，被判死时 38..66）与任务罗盘位于警示上方。
+        check(SackGhostHudRules.threatY(270, 0) == 54 && SackGhostHudRules.threatY(270, 53) == 56
+                && SackGhostHudRules.threatY(480, 53) == 96 && SackGhostHudRules.threatY(40, 66) == 69,
+                "the warning stands under the realm panel and the compass, 3 px clear");
+        check(SackGhostHudRules.under(38, 0) == 38 && SackGhostHudRules.under(38, 20) == 38
+                && SackGhostHudRules.under(38, 52) == 55 && SackGhostHudRules.TOP_CENTRE_GAP == 3,
+                "the realm panel rests at y 38 and gives way to the compass");
         check(SackGhostHudRules.threatFit(480, 200) == 1.0F && Math.abs(SackGhostHudRules.threatFit(216, 400) - 0.5F) < EPSILON,
                 "squeezed to stay 8 px inside the screen");
         check(SackGhostHudRules.DANGER_SCALE == 2.0F && SackGhostHudRules.DANGER_OFFSET_Y == 14
@@ -355,7 +364,13 @@ public final class SackGhostClientGameTest implements FabricGameTest {
         int shroud = SackGhostFormComponent.SHROUD;
         check(SackGhostFormRules.look(0, true, 4.0D) == SackGhostFormRules.Look.VANILLA
                 && !SackGhostFormRules.hidesHands(0, true) && !SackGhostFormRules.showsEdgeMist(0, true)
-                && !SackGhostFormRules.hidesNameTag(0, true), "no form: every other player is drawn as always");
+                && !SackGhostFormRules.hidesNameTag(0, true) && !SackGhostFormRules.replacesBody(0, true),
+                "no form: every other player is drawn as always");
+        // No skateboard under a replaced body, at any distance; a stale flag on someone not playing hides nothing.
+        // 被替换的身体下在任何距离都没有滑板；未在对局中的人身上残留的标记不隐藏任何东西。
+        check(SackGhostFormRules.replacesBody(shroud, true) && SackGhostFormRules.replacesBody(realm, true)
+                && SackGhostFormRules.replacesBody(shade, true) && !SackGhostFormRules.replacesBody(realm, false),
+                "a body in any form is replaced, so nothing is drawn under it");
         check(SackGhostFormRules.look(shroud, true, 4.0D) == SackGhostFormRules.Look.HIDDEN
                 && SackGhostFormRules.look(shroud | realm, true, 4.0D) == SackGhostFormRules.Look.HIDDEN
                 && SackGhostFormRules.look(shroud | shade, true, 4.0D) == SackGhostFormRules.Look.HIDDEN,
@@ -377,14 +392,10 @@ public final class SackGhostClientGameTest implements FabricGameTest {
         check(SackGhostFormRules.mistDetail(4.0D, 2) == 2 && SackGhostFormRules.mistDetail(4.0D, 9) == 2
                 && SackGhostFormRules.mistDetail(4.0D, -1) == 0 && SackGhostFormRules.mistDetail(32.0D * 32.0D, 1) == 1
                 && SackGhostFormRules.mistDetail(33.0D * 33.0D, 2) == 0, "mist particles only within 32 blocks");
-        check(SackGhostFormRules.effigyInRange(48.0D * 48.0D) && !SackGhostFormRules.effigyInRange(48.1D * 48.1D),
-                "the effigy is drawn within 48 blocks");
-        check(SackGhostFormRules.effigySplit(SackGhostFormRules.EFFIGY_SPLIT_START) == 0.0F
-                && SackGhostFormRules.effigySplit(10.0F) == 0.0F
-                && SackGhostFormRules.effigySplit(SackGhostFormRules.EFFIGY_SPLIT_FULL) == 1.0F
-                && SackGhostFormRules.effigySplit(0.0F) == 1.0F
-                && Math.abs(SackGhostFormRules.effigySplit(2.3F) - 0.5F) < EPSILON
-                && SackGhostFormRules.effigySplit(Float.NaN) == 0.0F, "the effigy opens up between 3.2 and 1.4 blocks");
+        // The one range of the effigy's plain skin and of its lunge (the split itself: SackGhostFxRulesGameTest).
+        // 草人完整皮肤与其扑击共用的唯一距离（裂开本身见 SackGhostFxRulesGameTest）。
+        check(SackGhostFxRules.effigyInRange(48.0D * 48.0D) && !SackGhostFxRules.effigyInRange(48.1D * 48.1D)
+                && SackGhostFxRules.EFFIGY_RENDER_RANGE == 48.0D, "the effigy is drawn within 48 blocks");
         context.complete();
     }
 

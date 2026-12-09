@@ -49,8 +49,9 @@ import java.util.List;
  *   below runs.</li>
  *   <li>After the chain: {@code outline_mask.fsh} scales the alpha of every outline pixel in those regions by the
  *   smoke visibility at its silhouette distance: linear in the optical depth decoded from the checkpoint texel, so a
- *   thin veil fades a highlight in proportion. Tracked regions are blended in place; the whole-rectangle fallback
- *   copies the colour aside first.</li>
+ *   thin veil fades a highlight in proportion. Tracked regions are blended in place; the whole-rectangle fallback, and
+ *   a pass with a draw bounded through the eye-plane clip ({@link SmokeOutlineRegions#eyeClipped()}), copy the colour
+ *   aside first.</li>
  * </ol>
  * Every composite of the target ({@code drawEntityOutlinesFramebuffer}: vanilla, the Black Raven, Seeker and Rift
  * filters, the scope lens) therefore reads the masked result. If the GL pipeline fails, the smoke rectangle of the
@@ -73,8 +74,8 @@ import java.util.List;
  * 上求出边界（{@link #noteOutlineDraw}，{@link SmokeOutlineRegions}）。3. entity_outline 后处理链之前：换回目标自己的深度
  * （后处理清除的是它，因此剪影无需拷贝），只在描边区域与烟雾矩形相交处步进遮挡纹理（描边无法求界时为整个烟雾矩形）；
  * 烟中没有描边时以下步骤都不运行。4. 后处理之后：{@code outline_mask.fsh} 按这些区域内每个描边像素所属剪影距离处的烟雾
- * 可见度缩放其 alpha（与从检查点纹素解出的光学厚度成线性，薄烟按比例变淡）。已跟踪的区域原地混合；整个烟雾矩形的退路
- * 先另存颜色。因此该目标的所有合成
+ * 可见度缩放其 alpha（与从检查点纹素解出的光学厚度成线性，薄烟按比例变淡）。已跟踪的区域原地混合；整个烟雾矩形的退路，
+ * 以及含经眼平面裁剪求界之绘制的渲染（{@link SmokeOutlineRegions#eyeClipped()}），先另存颜色。因此该目标的所有合成
  * （原版、黑羽鸦、探索者与隙行者滤镜、瞄具镜内的 {@code drawEntityOutlinesFramebuffer}）读到的都是遮罩后的结果。GL 管线
  * 失败时改为清空描边目标中的烟雾矩形（失败即遮挡）。可查看旁观信息的观察者（{@code SmokeSpectatorSight}）从不被遮罩：
  * 对他们本次渲染不进入就绪状态。队友的描边予以保留（{@code SmokeCohortSight}，所有者 2026-12-09）：{@link #drawKeptOutline}
@@ -349,9 +350,12 @@ public final class SmokeOutlineMask {
             if (regions.isEmpty()) {
                 return;
             }
-            // Tight regions: evaluating every pixel costs less than the blit of a colour copy.
-            // 区域很紧：逐像素计算比为颜色拷贝做一次 blit 更省。
-            maskInPlace = true;
+            // Tight regions: evaluating every pixel costs less than the blit of a colour copy. A pass bounded through
+            // the eye-plane clip used to be masked over the whole smoke rectangle from a colour copy; it keeps that
+            // copy path, so its pixels come out bit for bit as then (blending may round the alpha differently).
+            // 区域很紧：逐像素计算比为颜色拷贝做一次 blit 更省。经眼平面裁剪求界的渲染过去以颜色拷贝遮罩整个烟雾矩形；
+            // 它仍走拷贝路径，使其像素与过去逐位相同（混合对 alpha 的舍入可能不同）。
+            maskInPlace = !OUTLINES.eyeClipped();
         }
         boolean prepared = SmokeOcclusionMarch.prepare(coverage, passWidth, passHeight, regions);
         if (!prepared) {

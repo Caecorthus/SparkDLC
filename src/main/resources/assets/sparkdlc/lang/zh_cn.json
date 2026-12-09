@@ -264,6 +264,7 @@
   "commands.sparkdlc.mapcontrol.problem.missing_spawn": "发布版缺少有效出生点",
   "commands.sparkdlc.mapcontrol.problem.invalid_configuration": "发布版配置未通过校验",
   "commands.sparkdlc.mapcontrol.problem.missing_play_area": "发布版缺少有效游玩区域",
+  "commands.sparkdlc.mapvariables.retired": "这项地图变量已不再用命令设置，本次没有做任何修改：准备区与地图几何请在地图编辑器（/sparkdlc map edit）中编辑",
   "commands.sparkdlc.slimemap.unknown": "未知地图：%s",
   "commands.sparkdlc.slimemap.dimension_not_loaded": "该地图的维度当前未加载：%s",
   "commands.sparkdlc.slimemap.status.empty": "没有已注册的 Slime 地图",

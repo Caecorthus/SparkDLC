@@ -26,10 +26,10 @@ public final class ThirdFactionDividendCommand {
     private static final Logger LOGGER = LoggerFactory.getLogger("SparkDLC/ThirdFactionDividendCommand");
     /**
      * The root literal of Wathe's settings command as Wathe registers it. The name keeps its namespace prefix
-     * because the dividend node is grafted while Wathe builds the tree, before {@code WatheCommandTree} moves the
-     * finished tree under the one {@code /wathe} root.
+     * because the dividend node is grafted while Wathe builds the tree, before {@code WatheCommandTree} also hangs
+     * the finished tree under the one {@code /wathe} root (the same nodes, so the branch is under both spellings).
      * Wathe 注册时设置命令的根字面量。名字保留其命名空间前缀，因为除数节点是在 Wathe 构建命令树时挂接的，早于
-     * {@code WatheCommandTree} 把建好的树移到唯一 {@code /wathe} 根节点之下。
+     * {@code WatheCommandTree} 把建好的树同时挂到唯一 {@code /wathe} 根节点之下（同一批节点，因此两种写法下都有该分支）。
      */
     public static final String ROOT = "wathe:gameSettings";
     public static final String SET = "set";

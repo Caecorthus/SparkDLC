@@ -650,7 +650,6 @@
     "compat.furniture.FurnitureDataStorageMixin",
     "compat.furniture.FurniturePayloadScopeMixin",
     "compat.globe.MoonlightGlobeSavedDataMixin",
-    "minecraft.CommandNodeChildrenAccessor",
     "minecraft.DataPackContentsCommandTreeMixin"
   ],
   "injectors": {

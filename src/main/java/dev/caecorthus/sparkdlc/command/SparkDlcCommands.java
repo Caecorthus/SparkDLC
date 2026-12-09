@@ -12,6 +12,8 @@ import dev.caecorthus.sparkdlc.command.admin.SlimeMapCommand;
 import dev.caecorthus.sparkdlc.command.admin.TaskCommand;
 import dev.caecorthus.sparkdlc.command.replay.ReplayCommand;
 import dev.caecorthus.sparkdlc.command.trait.TraitCommands;
+import dev.caecorthus.sparkdlc.legacy.LegacyCommandAliases;
+import java.util.function.Predicate;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.server.command.ServerCommandSource;
 
@@ -30,9 +32,14 @@ import net.minecraft.server.command.ServerCommandSource;
  * <p>Two branches are not in this list because they belong to Wathe's own command tree:
  * {@code /wathe gameSettings set roleDividend third_faction} and {@code ... ghost} are attached by
  * {@code GameSettingsCommandThirdFactionMixin} when Wathe registers its command, and the list output of
- * {@code /wathe gameSettings listRoles} is a mixin into Wathe's command. Wathe's own roots
- * ({@code wathe:gameSettings}, ...) become children of the one {@code /wathe} root after all registration;
+ * {@code /wathe gameSettings listRoles} is a mixin into Wathe's command. Every root Wathe registers
+ * ({@code wathe:gameSettings}, ...) is also a child of the one {@code /wathe} root after all registration;
  * see {@link WatheCommandTree}.</p>
+ *
+ * <p>The space roots {@code /sparkdlc ...} and {@code /wathe ...} are the canonical spelling. Every spelling that
+ * was published before them keeps working as an alias of the legacy layer, added last: the colon roots of 2.0.1
+ * ({@code /sparkdlc:setMana}) and the names of the five former mods ({@code /sparkwitch:setMana}); see
+ * {@link LegacyCommandAliases}. No command class registers an old name itself.</p>
  *
  * SparkDLC 注册命令的唯一位置。本模组的所有命令都是唯一 {@code /sparkdlc} 根节点的子命令
  * （{@code /sparkdlc setMana <amount>} 等）；每条子命令的命令树、权限要求和反馈仍由它自己的类构建——类接收根节点并把自己的
@@ -44,8 +51,12 @@ import net.minecraft.server.command.ServerCommandSource;
  *
  * <p>有两个分支不在此列表中，因为它们属于 Wathe 自己的命令树：{@code /wathe gameSettings set roleDividend third_faction}
  * 与 {@code ... ghost} 由 {@code GameSettingsCommandThirdFactionMixin} 在 Wathe 注册命令时挂接；
- * {@code /wathe gameSettings listRoles} 的列表输出则是对 Wathe 命令的 mixin。Wathe 自己的根节点
- * （{@code wathe:gameSettings} 等）在全部注册结束后成为唯一 {@code /wathe} 根节点的子命令，见 {@link WatheCommandTree}。</p>
+ * {@code /wathe gameSettings listRoles} 的列表输出则是对 Wathe 命令的 mixin。Wathe 注册的每个根节点
+ * （{@code wathe:gameSettings} 等）在全部注册结束后同时也是唯一 {@code /wathe} 根节点的子命令，见 {@link WatheCommandTree}。</p>
+ *
+ * <p>空格形态的根节点 {@code /sparkdlc ...} 与 {@code /wathe ...} 是规范写法。此前发布过的每一种写法都作为兼容层的别名继续可用，
+ * 并在最后添加：2.0.1 的冒号根节点（{@code /sparkdlc:setMana}）与五个旧模组的命令名（{@code /sparkwitch:setMana}），见
+ * {@link LegacyCommandAliases}。任何命令类都不自行注册旧名字。</p>
  */
 public final class SparkDlcCommands {
     private SparkDlcCommands() {
@@ -53,6 +64,8 @@ public final class SparkDlcCommands {
 
     /** The one root literal every subcommand of the mod hangs under. / 本模组所有子命令挂载的唯一根字面量。 */
     public static final String ROOT = "sparkdlc";
+    /** The group literal of the map tools ({@code /sparkdlc map edit}). / 地图工具的分组字面量（{@code /sparkdlc map edit}）。 */
+    public static final String MAP_GROUP = "map";
 
     /** Hooks the one listener; called once from {@code SparkDLC#onInitialize}. / 挂接唯一的监听器；由 {@code SparkDLC#onInitialize} 调用一次。 */
     public static void register() {
@@ -60,7 +73,10 @@ public final class SparkDlcCommands {
                 registerAll(dispatcher));
     }
 
-    /** Registers every command of the mod under the one {@code /sparkdlc} root. / 把本模组的全部命令注册到唯一 {@code /sparkdlc} 根节点下。 */
+    /**
+     * Registers every command of the mod under the one {@code /sparkdlc} root, then the old spellings.
+     * 把本模组的全部命令注册到唯一 {@code /sparkdlc} 根节点下，然后注册旧写法。
+     */
     public static void registerAll(CommandDispatcher<ServerCommandSource> dispatcher) {
         LiteralCommandNode<ServerCommandSource> sparkdlc =
                 dispatcher.register(LiteralArgumentBuilder.literal(ROOT));
@@ -100,11 +116,19 @@ public final class SparkDlcCommands {
         // 部位血量模式开关与部位血量编辑（节点 sparkdlc.command.admin）。
         HealthModeCommand.register(sparkdlc);
 
-        // The map editor entry (node sparkdlc.mapedit). It registers its own subtree onto the shared sparkdlc
-        // root literal, which Brigadier merges into the one above.
-        // 地图编辑器入口（节点 sparkdlc.mapedit）。它把自己的子树注册到共享的 sparkdlc 根字面量上，
-        // Brigadier 会将其并入上面那棵树。
+        // The map editor entry (node sparkdlc.command.admin, like every other administrator tool). The `map` group is
+        // created here, before the editor registers its subtree onto the shared sparkdlc root literal: Brigadier
+        // merges that subtree into the nodes already present, so the group keeps the requirement given here and a
+        // player who may use nothing under `/sparkdlc map` is not offered it.
+        // 地图编辑器入口（节点 sparkdlc.command.admin，与其他管理工具相同）。`map` 分组在这里创建，早于编辑器把自己的子树注册到
+        // 共享的 sparkdlc 根字面量上：Brigadier 会把那棵子树并入已存在的节点，因此分组保留这里给出的权限要求，
+        // 对 `/sparkdlc map` 下什么都不能用的玩家不会提示它。
+        sparkdlc.addChild(group(MAP_GROUP));
         dev.caecorthus.sparkdlc.mapedit.MapEditCommand.register(dispatcher);
+
+        // Old spellings last: an alias shares the finished node it stands for.
+        // 旧写法放在最后：别名共用它所代表的、已经注册完成的节点。
+        LegacyCommandAliases.register(dispatcher);
     }
 
     /**
@@ -116,13 +140,44 @@ public final class SparkDlcCommands {
      * 共用的节点对象。Brigadier 节点没有父指针，同一节点可以挂在两个父节点下（原版的 redirect 也是如此）；共享使
      * {@code /replay} 与 {@code /sparkdlc replay} 无需第二次注册即为同一条命令。
      */
-    public static LiteralCommandNode<ServerCommandSource> share(String name,
-            LiteralCommandNode<ServerCommandSource> current) {
-        LiteralCommandNode<ServerCommandSource> shared = new LiteralCommandNode<>(name, current.getCommand(),
+    public static <S> LiteralCommandNode<S> share(String name, CommandNode<S> current) {
+        LiteralCommandNode<S> shared = new LiteralCommandNode<>(name, current.getCommand(),
                 current.getRequirement(), current.getRedirect(), current.getRedirectModifier(), current.isFork());
-        for (CommandNode<ServerCommandSource> child : current.getChildren()) {
+        for (CommandNode<S> child : current.getChildren()) {
             shared.addChild(child);
         }
         return shared;
+    }
+
+    /**
+     * A literal that only groups other commands ({@code /wathe}, {@code /sparkdlc map}): not executable itself, and
+     * usable by a source exactly when that source may use at least one of its children. The command tree a player is
+     * sent is filtered by these requirements, so a player who can use nothing below the group is not offered the
+     * group either; whoever may use a child parses through the group exactly as before. The children are read when
+     * the requirement is asked, so nodes added to the group later count as well.
+     * 只用于给其他命令分组的字面量（{@code /wathe}、{@code /sparkdlc map}）：自身不可执行，命令源恰好在能使用其至少一个子节点时
+     * 才能使用它。发给玩家的命令树按这些权限要求过滤，因此对分组下什么都不能用的玩家也不会提示分组本身；能使用某个子节点的命令源
+     * 则与以前一样经由分组解析。子节点在询问权限要求时才读取，因此之后加入分组的节点同样计入。
+     */
+    public static <S> LiteralCommandNode<S> group(String name) {
+        Group<S> requirement = new Group<>();
+        LiteralCommandNode<S> group = new LiteralCommandNode<>(name, null, requirement, null, null, false);
+        requirement.node = group;
+        return group;
+    }
+
+    /** The requirement of {@link #group}: any child usable. / {@link #group} 的权限要求：任一子节点可用。 */
+    private static final class Group<S> implements Predicate<S> {
+        private CommandNode<S> node;
+
+        @Override
+        public boolean test(S source) {
+            for (CommandNode<S> child : node.getChildren()) {
+                if (child.canUse(source)) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 }

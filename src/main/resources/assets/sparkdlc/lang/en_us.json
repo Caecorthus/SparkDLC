@@ -264,6 +264,7 @@
   "commands.sparkdlc.mapcontrol.problem.missing_spawn": "the published map has no valid spawn",
   "commands.sparkdlc.mapcontrol.problem.invalid_configuration": "the published configuration is invalid",
   "commands.sparkdlc.mapcontrol.problem.missing_play_area": "the published map has no valid play area",
+  "commands.sparkdlc.mapvariables.retired": "This map variable is no longer set by command and nothing was changed: the ready area and the map geometry are edited in the map editor (/sparkdlc map edit)",
   "commands.sparkdlc.slimemap.unknown": "Unknown map: %s",
   "commands.sparkdlc.slimemap.dimension_not_loaded": "The dimension of this map is not loaded: %s",
   "commands.sparkdlc.slimemap.status.empty": "No Slime map is registered",

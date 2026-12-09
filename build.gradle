@@ -51,6 +51,7 @@ def mapWorkflowTests = [
         saveddata: "dev.caecorthus.sparkdlc.round.mapreset.SlimeSavedDataGameTest",
         editor: "dev.caecorthus.sparkdlc.round.mapreset.SlimeMapEditGameTest",
         editorvote: "dev.caecorthus.sparkdlc.round.mapreset.SlimeEditorVoteGameTest",
+        flow: "dev.caecorthus.sparkdlc.round.mapreset.SlimeMapFlowGameTest",
         imports: "dev.caecorthus.sparkdlc.round.mapreset.SlimeHotImportGameTest",
         retirement: "dev.caecorthus.sparkdlc.round.mapreset.SlimeSourceRetirementGameTest",
         reset: "dev.caecorthus.sparkdlc.gametest.SlimeMapEditsResetGameTest",

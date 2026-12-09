@@ -137,6 +137,12 @@ public final class SlimeEditorVoteGameTest implements FabricGameTest {
         metadata.put("Properties", properties);
         NbtCompound variables = new NbtCompound();
         MapVariablesWorldComponent.KEY.get(source).writeToNbt(variables, source.getRegistryManager());
+        // A template is prepared only when it can host a round: the fixture map enters at a spawn inside its
+        // (Wathe default) play area, next to its spectator spawn.
+        // 模板只有在能够开局时才会被准备：夹具地图从其（Wathe 默认）游玩区内、旁观出生点旁边的出生点入场。
+        variables.putDouble("spawnPosX", -60.0);
+        variables.putDouble("spawnPosY", 133.0);
+        variables.putDouble("spawnPosZ", -535.5);
         metadata.put("MapVariables", variables);
         try (SlimeTemplateStore.Writer writer = store.begin(mapId)) {
             writer.put("metadata.nbt", SlimeNbt.encode(metadata));
@@ -220,6 +226,14 @@ public final class SlimeEditorVoteGameTest implements FabricGameTest {
             source.setBlockState(chestPos, Blocks.CHEST.getDefaultState());
             ((ChestBlockEntity) source.getBlockEntity(chestPos)).setStack(0, new ItemStack(Items.EMERALD, 1));
             writeInitialTemplate(source, realStore(server), mapId, source.getChunk(chestPos.getX() >> 4, chestPos.getZ() >> 4));
+            // A map without a template is listed as unavailable instead of being offered, so the two vote
+            // entries are published templates too.
+            // 没有模板的地图会被列为不可用而不是供人选择，因此两个投票条目同样是已发布的模板。
+            for (Identifier voteMap : List.of(VOTE_MAP_A, VOTE_MAP_B)) {
+                removeStoredMap(server, voteMap.toString());
+                writeInitialTemplate(source, realStore(server), voteMap.toString(),
+                        source.getChunk(chestPos.getX() >> 4, chestPos.getZ() >> 4));
+            }
             MapRegistry registry = MapRegistry.getInstance();
             registry.clear();
             registry.register(VOTE_MAP_A, new MapRegistryEntry(VOTE_MAP_A, "Vote A", Optional.empty(), enhancements(), 1, 16));
@@ -364,6 +378,8 @@ public final class SlimeEditorVoteGameTest implements FabricGameTest {
             MapRegistry registry = MapRegistry.getInstance();
             registry.clear();
             previousMaps.forEach(registry::register);
+            removeStoredMap(server, VOTE_MAP_A.toString());
+            removeStoredMap(server, VOTE_MAP_B.toString());
             return true;
         }, 10));
 

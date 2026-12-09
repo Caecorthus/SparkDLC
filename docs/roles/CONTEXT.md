@@ -4939,7 +4939,11 @@ Current build baseline:
     and the CPU `opticalDepth`, each culling them per pixel or per query. While the billboard fallback runs (with or
     without a shader pack) the client drops tunnels (`SmokeVolumes.showTunnels`), so outlines stay as closed as the puffs look. Whole-tick hole
     ages are taken in `long` (`SmokeTimeline` long overloads), exact at any world time. Each volume cycles through 3
-    textures so a per-tick upload never writes a texture an in-flight frame still reads. `SmokeCloudService.tunnelReach`
+    textures so a per-tick upload never writes a texture an in-flight frame still reads; a texture's sampling
+    parameters are set once, when it is created. A tick refills a volume by arrival key (the cells of one key share
+    one density until a hole touches them) and writes only the bytes that change; the live cloud set is rebuilt only
+    when `SmokeClientState.densityRevision` moves, and a repeated `SmokeClientState.prune` at the same world time with
+    no write since does nothing (2026-12-09, same bytes and answers). `SmokeCloudService.tunnelReach`
     (read-only) is the distance along a ray after which no live cloud can be carved. A cap eviction keeps every cell
     that still shows smoke, including open-sky cells inside their own fade; only cells whose fade ended are dropped.
   - Client hardening (audit 2026-11-10): both shader loaders (`render/SmokeProgram` for `shaders/bear_smoke/*`,
@@ -4949,7 +4953,7 @@ Current build baseline:
     `SmokeNetworkClient` releases `SmokeVolumes` when a remove/clear packet leaves no cloud.
     `client/role/civilian/bear/smoke/SmokeTargetOcclusion` (owner 2026-11-10) is the one "does smoke hide this target from the local
     viewer" query for HUD target hints and SparkWitch's own label raycasts: players and corpses are answered by
-    `occlusion/SmokeLabelOcclusion` (optical depth ≥ `HIDDEN_OPTICAL_DEPTH` to where the look ray enters the 0.3-grown
+    `occlusion/SmokeLabelOcclusion` (optical depth ≥ `HIDDEN_OPTICAL_DEPTH`, `opticalDepthReaches`, to where the look ray enters the 0.3-grown
     box), a Magician puppet, Raven Form crow or Seeker device by the same rule; with no cloud it returns its input.
     `mixin/role/civilian/bear/SmokeCrosshairHintMixin` (three entries in `watheClientMixinContracts`) filters Wathe's gun, knife and
     bat hint reads in `renderCrosshair`; the AXMC, Hunter shotgun, Taser, Shriek Gun, Clock, Swordfish, M1903A4 and
@@ -4964,15 +4968,19 @@ Current build baseline:
     `GL_RENDERER` / `GL_VERSION` name a GLES layer or mobile GPU (`client.render.MobileGlProfile`), because
     there the march can fail with no GL error at all (Sodium requests a no-error context; an R32F `GL_LINEAR` target is
     silently incomplete without `OES_texture_float_linear`). Simple smoke skips the ray march, pack or not. Elsewhere
-    every GPU smoke pass is bracketed by `SmokeGlErrors.drain()` / `check(stage)` until its first clean pass, and a
-    density upload's GL error makes `SmokeVolumes.uploadFailed()` true until `releaseAll` (the ray march fails into its
+    every GPU smoke pass is bracketed by `SmokeGlErrors.drain()` / `check(stage)` until its first clean pass; a
+    density upload is checked the same way until each ring texture has had a clean allocation and a clean update
+    (again whenever the texture is recreated), and a GL error it sees makes `SmokeVolumes.uploadFailed()` true until
+    `releaseAll` (the ray march fails into its
     backoff; the outline occlusion fails that pass closed without marking itself broken). The billboard fallback
     (`shaderpack.SmokeBillboards`, vanilla `entity_translucent`) now also runs without a pack: `SmokeShaderPackWiring`
     latches it at each main-view START while simple smoke is on, under a pack while
     `SmokeShaderPackBridge.primaryHealthy()` is false, and without a pack until `SmokeRenderer.proven()` (a march and
     composite finished with no exception and no GL error since the last reset or failure; the first smoke frame of a
     session draws both). `SmokeEntityOcclusion` now runs with or without a pack: the per-tick `hasOutline` veto (all 5
-    points at `HIDDEN_OPTICAL_DEPTH`, 3 of 5 while the fallback runs), and, only while the fallback runs, `hidesBody`
+    points at `HIDDEN_OPTICAL_DEPTH`, 3 of 5 while the fallback runs; each point asks the early-exit
+    `SmokeVolumes.opticalDepthReaches`, exactly `opticalDepth >= threshold`, and an entity's remaining points are
+    skipped once both sets are decided), and, only while the fallback runs, `hidesBody`
     (`SmokeBodyCullMixin` at `EntityRenderDispatcher#shouldRender` RETURN when vanilla said true, with the asking
     render's camera): a living entity or corpse whose 5 points are all at optical depth 4 or more
     (`SmokeVolumes.opticalDepthAtLeast`, early exit) is not drawn. Never beside the ray march, because the CPU depth

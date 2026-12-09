@@ -118,14 +118,22 @@ public final class HunterShotgunCrosshair {
         List<DoubleBarrelShotgunItem.Aim> aims = DoubleBarrelShotgunItem.shotAims(player, stack);
         List<Box> targets = new ArrayList<>();
         // A candidate hidden by BEAR smoke does not light the hint, puppets included (hint only; always true with
-        // no smoke). / 被 BEAR 烟雾挡住的候选者（含皮套）不点亮提示（仅提示；没有烟时恒为真）。
+        // no smoke). The smoke is asked only about a candidate some ray touches: the others add no volume any ray
+        // enters, so dropping them leaves the count unchanged and spares their smoke march.
+        // 被 BEAR 烟雾挡住的候选者（含皮套）不点亮提示（仅提示；没有烟时恒为真）。只对有射线触及的候选者询问烟雾：其余候选者
+        // 不会提供任何射线进入的体积，去掉它们计数不变，还省掉了它们的烟雾步进。
         Predicate<Entity> shown = SmokeTargetOcclusion.shownTo(player);
         for (AbstractClientPlayerEntity candidate : player.clientWorld.getPlayers()) {
-            if (candidate != player && isVisibleCandidate(candidate) && shown.test(candidate)) {
+            if (candidate != player && isVisibleCandidate(candidate)) {
                 // The volumes the server pick sweeps (PlayerHitVolumes: the body-part boxes with health mode on).
                 // 服务端选取所扫掠的体积（PlayerHitVolumes：健康模式开启时为身体部位箱体）。
+                int first = targets.size();
                 for (Box volume : PlayerHitVolumes.current(candidate)) {
                     targets.add(volume.expand(PLAYER_BOX_EXPANSION));
+                }
+                List<Box> own = targets.subList(first, targets.size());
+                if (!(anyRayTouches(aims, own) && shown.test(candidate))) {
+                    own.clear();
                 }
             }
         }
@@ -135,7 +143,9 @@ public final class HunterShotgunCrosshair {
         }
         for (MagicianPlaybackEntity puppet : player.getWorld().getEntitiesByClass(MagicianPlaybackEntity.class,
                 reach.expand(1.0D),
-                candidate -> candidate.isAlive() && !candidate.isRemoved() && shown.test(candidate))) {
+                candidate -> candidate.isAlive() && !candidate.isRemoved()
+                        && anyRayTouches(aims, List.of(candidate.getBoundingBox().expand(PLAYER_BOX_EXPANSION)))
+                        && shown.test(candidate))) {
             targets.add(puppet.getBoundingBox().expand(PLAYER_BOX_EXPANSION));
         }
         if (targets.isEmpty()) {
@@ -148,6 +158,23 @@ public final class HunterShotgunCrosshair {
             }
         }
         return rays;
+    }
+
+    /**
+     * Whether some volume holds a ray's eye or is entered by the ray, the two cases
+     * {@link HitscanLagRules#entryDistanceSquared} does not skip; a candidate without one changes no ray's count.
+     * 是否有体积包含某条射线的起点或被该射线进入，即 {@link HitscanLagRules#entryDistanceSquared} 不会跳过的两种情况；
+     * 没有这种体积的候选者不改变任何射线的计数。
+     */
+    static boolean anyRayTouches(List<DoubleBarrelShotgunItem.Aim> aims, List<Box> volumes) {
+        for (DoubleBarrelShotgunItem.Aim aim : aims) {
+            for (Box volume : volumes) {
+                if (volume.contains(aim.eye()) || volume.raycast(aim.eye(), aim.end()).isPresent()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

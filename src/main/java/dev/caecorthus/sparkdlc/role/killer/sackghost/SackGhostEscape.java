@@ -1,5 +1,5 @@
 /*
- * Derived from StarRailExpress SackGhostRoleData (tryEscape, the substitute death) at commit
+ * Derived from StarRailExpress MaChenXuRoleData (tryEscape, the substitute death) at commit
  * 0b90bbf (GPL-3.0-only).
  * SparkDLC adaptations are AGPL-3.0-only; see THIRD_PARTY_NOTICES.md.
  */

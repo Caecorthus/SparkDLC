@@ -1,0 +1,15 @@
+key	zh_cn	en_us
+message.sparkdlc.sack_ghost.realm_locked	阶段 3 才可开启里世界。	The realm unlocks at stage 3.
+message.sparkdlc.sack_ghost.cooldown	冷却剩余 %s 秒。	Cooldown: %s seconds remaining.
+message.sparkdlc.sack_ghost.realm_no_place	这里放不下本体，里世界没有开启。	Your body cannot lie here; the realm did not open.
+message.sparkdlc.sack_ghost.realm_warning_title	██████████	██████████
+message.sparkdlc.sack_ghost.realm_warning_subtitle	里世界降临了...快跑！	The realm is upon us... run!
+message.sparkdlc.sack_ghost.realm_begins	里世界降临！前 2 秒敌人无法移动、使用物品或技能，布袋鬼也无法攻击。	The realm descends! For 2 seconds enemies cannot move or use items or skills, and the Sack Ghost cannot attack.
+message.sparkdlc.sack_ghost.realm_hit	里世界近战：-%s 心情值。心情值归零将被打上死亡标记！	Realm melee: -%s SAN. At zero SAN you are marked for death!
+message.sparkdlc.sack_ghost.realm_hit_virtual	里世界近战：-%s 点虚拟血量。归零将被打上死亡标记！	Realm melee: -%s virtual health. At zero you are marked for death!
+message.sparkdlc.sack_ghost.condemned	你已被打上死亡标记！里世界自然结束时将被处死。	You bear a death mark and will be executed when the realm runs out!
+message.sparkdlc.sack_ghost.realm_ended	里世界自然结束，死亡标记开始结算。	The realm ran out. Death marks are being resolved.
+message.sparkdlc.sack_ghost.realm_broken	里世界已中断，待结算的死亡标记全部取消。	The realm was interrupted. All pending death marks are cancelled.
+message.sparkdlc.sack_ghost.realm_end_notice	里世界消散了，光明重新降临。	The realm has faded; light returns.
+message.sparkdlc.sack_ghost.escape_triggered	替死触发！你化为鬼影 12 秒：跑得更快，谁也伤不到你，但不能攻击、使用诡物或开启里世界。	Substitute death! For 12 seconds you are a shade: faster and untouchable, but you cannot attack, use ghost arts or open the realm.
+replay.global.sparkdlc.sack_ghost_realm_opened	§5🌑§r %s 开启了里世界	§5🌑§r %s opened the realm

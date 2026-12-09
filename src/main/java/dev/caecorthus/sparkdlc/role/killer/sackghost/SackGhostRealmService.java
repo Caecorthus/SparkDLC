@@ -1,5 +1,5 @@
 /*
- * Derived from StarRailExpress SackGhostRoleData (the realm: opening, upkeep, melee, marks, ending) and
+ * Derived from StarRailExpress MaChenXuRoleData (the realm: opening, upkeep, melee, marks, ending) and
  * SackGhostActors (the body left behind: bed search, safe return) at commit
  * 0b90bbf (GPL-3.0-only).
  * SparkDLC adaptations are AGPL-3.0-only; see THIRD_PARTY_NOTICES.md.
@@ -260,7 +260,7 @@ public final class SackGhostRealmService {
             return;
         }
         if (!open(player, state, game)) {
-            tell(player, Text.translatable(KEY + "no_landing"));
+            tell(player, Text.translatable(KEY + "realm_no_place"));
         }
     }
 

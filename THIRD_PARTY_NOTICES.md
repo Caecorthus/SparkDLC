@@ -447,6 +447,12 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/GhostArt.java`,
   `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostRole.java`, and
   `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostRealmService.java` (the realm: opening, bed
+  search, upkeep, melee, marks and the two ends) and `SackGhostEscape.java` (the substitute death), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostActors.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/magician/MagicianPuppetBodySize.java` (`lyingBox`, the lying
+  body's box), from `src/main/java/org/agmas/noellesroles/content/entity/PuppeteerBodyEntity.java`
 - `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostEffect.java` (the effect names and their
   parameters), from `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
   `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`

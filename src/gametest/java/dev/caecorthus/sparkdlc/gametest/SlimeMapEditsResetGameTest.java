@@ -76,6 +76,18 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
         });
     }
 
+    /**
+     * Returns once every draft write queued so far has finished: the editor's IO executor runs one task at a time,
+     * in order, so an empty task queued now runs after them.
+     * 等到目前已排队的草稿写入全部完成后返回：编辑器的 IO 执行器一次只按顺序跑一个任务，所以现在排入的空任务会排在它们之后。
+     */
+    private static void awaitDraftIo() throws Exception {
+        var field = SlimeMapEdits.class.getDeclaredField("io");
+        field.setAccessible(true);
+        var executor = (java.util.concurrent.ExecutorService) field.get(null);
+        if (executor != null) executor.submit(() -> { }).get(30, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
     private static Path templateDir(MinecraftServer server) {
         return server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/minecraft");
     }
@@ -560,6 +572,13 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
 
         steps.add(new TimedStep("release-after-close", ctx -> {
             if (!Files.isRegularFile(recoveryFile(server))) return false;
+            // The recovery file appears with the atomic rename inside the draft write; the write records the
+            // generation it made durable, and completes, a moment later on the IO thread. A release asked for in
+            // between answers "keep polling" by contract (a draft write is in flight), so the one-shot assertion
+            // below is made once that write has returned.
+            // 恢复文件随草稿写入内部的原子重命名出现；写入要稍后才在 IO 线程上记下它已持久化的代际并完成。在这中间请求释放，
+            // 按约定会回答“继续轮询”（草稿写入在途），所以下面这次一次性断言要等该写入返回之后再做。
+            awaitDraftIo();
             ctx.assertTrue(SlimeMapEdits.releaseUnused(MAP_ID),
                     "a copy whose newest edits are durable in the recovery file stayed resident");
             return true;

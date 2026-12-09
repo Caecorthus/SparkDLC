@@ -538,12 +538,14 @@ public final class RemiliaGameTest implements FabricGameTest {
             check(!answered(refuser, true) && stage.game.isPlayerDead(refuser.getUuid())
                     && stage.game.getRole(refuser) == WatheRoles.CIVILIAN, "no rise without a body");
 
-            ServerPlayerEntity back = stage.join("rf_back", WatheRoles.CIVILIAN, 1.0, 4.0, null);
+            // Inside the 8 x 8 test structure: four blocks south stood one block outside it, and the test server
+            // starts at a random place, so about one run in ten the corpse fell into a chunk that was not loaded and
+            // could not be found.
+            // 站在 8 x 8 的测试结构之内：向南四格会落在结构外一格，而测试服务器的起点是随机的，因此大约十次里有一次尸体落进未加载的
+            // 区块而找不到。
+            ServerPlayerEntity back = stage.join("rf_back", WatheRoles.CIVILIAN, 2.0, 2.0, null);
             GameFunctions.killPlayer(back, true, null, GameConstants.DeathReasons.GUN);
             stage.alive(back);
-            // This check has failed about once in ten runs and passed on the rerun; the parts are reported apart so
-            // the next failure says which one it was.
-            // 这条断言大约十次里失败一次，重跑即通过；各部分分开报告，下次失败时就能知道是哪一项。
             boolean turned = answered(back, true);
             check(!turned && stage.game.getRole(back) == WatheRoles.CIVILIAN && stage.bodiesOf(back).size() == 1,
                     "a player who is alive again is not turned: answered " + turned + ", role "

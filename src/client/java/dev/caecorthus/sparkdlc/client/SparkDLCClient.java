@@ -765,13 +765,24 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 位置不变。
         dev.caecorthus.sparkdlc.client.role.neutral.rivalblades.RivalBladesClient.init();
         // Cat Necromancer revival line (2026-12-09, role-owned HUD), appended last in this step after Rival Blades, so
-        // every earlier client listener keeps its place. The Cat Killer's psycho skin is two mixins and adds no listener.
+        // every earlier client listener keeps its place. The Cat Killer's psycho skin is the role psycho-skin pair of
+        // mixins and adds no listener.
         // 猫娘召唤师复活行（2026-12-09，职业自有 HUD），在本步骤中追加在对立双刃之后，所有更早的客户端监听器位置不变。猫娘杀手的
-        // 狂暴皮肤是两个 mixin，不新增监听器。
+        // 狂暴皮肤使用职业狂暴皮肤的那一对 mixin，不新增监听器。
         dev.caecorthus.sparkdlc.client.role.killer.catnecromancer.CatNecromancerClientModule.init();
         // The Cat Killer's psycho music (owner 2026-12-09), replacing Wathe's psycho drone while a Cat Killer is in
         // psycho mode. / 猫娘杀手的疯魔音乐（所有者 2026-12-09），猫娘杀手疯魔期间代替 Wathe 的疯魔低鸣。
         dev.caecorthus.sparkdlc.client.role.killer.catkiller.CatKillerPsychoMusic.register();
+        // Remilia, her servant and the Devil's Sister (2026-12-09, role-owned HUD lines, instinct and cohort
+        // listeners), appended last in this step after the Cat Killer's music, in this order, so every earlier client
+        // listener keeps its place. The servant's instinct colours and the sister's cloak are two WatheClient mixins,
+        // and Remilia's psycho skin is the role psycho-skin pair; none of them adds a listener.
+        // 蕾米莉亚、她的仆从与恶魔之妹（2026-12-09，职业自有的 HUD 行、本能与同伙监听器），在本步骤中按此顺序追加在猫娘杀手的音乐
+        // 之后，所有更早的客户端监听器位置不变。仆从的本能颜色与恶魔之妹的隐蔽是两个 WatheClient mixin，蕾米莉亚的狂暴皮肤使用职业
+        // 狂暴皮肤的那一对 mixin；它们都不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.killer.remilia.RemiliaClientModule.init();
+        dev.caecorthus.sparkdlc.client.role.killer.remiliaservant.RemiliaServantClientModule.init();
+        dev.caecorthus.sparkdlc.client.role.neutral.furandoru.FurandoruClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

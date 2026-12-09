@@ -76,7 +76,7 @@ import java.util.UUID;
  *     role, which is the same for every team, so the team number is announced by this class.</li>
  * </ul>
  * Instinct: an Operator's key outlines living teammates in green and nothing else.
- * Loadouts: {@code /sparkdlc:loadOut} stores what a player starts with ({@link #saveLoadout}); the attachments of its
+ * Loadouts: {@code /sparkdlc loadOut} stores what a player starts with ({@link #saveLoadout}); the attachments of its
  * two guns are fitted in TACZ's own refit screen, on a gun lent for that ({@link TeamFightRefit}).
  * <p>
  * 团队战模式 {@code sparkdlc:team_fight}（所有者 2026-12-05）。所有玩家都是干员（{@link OperatorRole}），分属从 1 开始编号的队伍，
@@ -96,7 +96,7 @@ import java.util.UUID;
  *     否则平局。Wathe 的结算界面显示的是胜者的身份，而各队身份相同，因此队伍编号由本类另行公告。</li>
  * </ul>
  * 本能：干员按键只以绿色勾勒存活的队友，其他一概不显示。
- * 配装：{@code /sparkdlc:loadOut} 保存玩家的开局装备（{@link #saveLoadout}）；两把枪的配件在 TACZ 自己的改枪界面里、在为此借出的
+ * 配装：{@code /sparkdlc loadOut} 保存玩家的开局装备（{@link #saveLoadout}）；两把枪的配件在 TACZ 自己的改枪界面里、在为此借出的
  * 一把枪上装配（{@link TeamFightRefit}）。
  */
 public final class TeamFightService {
@@ -392,7 +392,7 @@ public final class TeamFightService {
                 TeamFightLoadouts.catalog(), TeamFightSettingsComponent.get(player.server).armorSets());
     }
 
-    /** {@code /sparkdlc:loadOut}: opens the loadout screen. / {@code /sparkdlc:loadOut}：打开配装界面。 */
+    /** {@code /sparkdlc loadOut}: opens the loadout screen. / {@code /sparkdlc loadOut}：打开配装界面。 */
     public static void openLoadout(ServerPlayerEntity player) {
         GunCatalog catalog = TeamFightLoadouts.catalog();
         List<ArmorSet> armorSets = TeamFightSettingsComponent.get(player.server).armorSets();
@@ -400,7 +400,7 @@ public final class TeamFightService {
                 TeamFightLoadoutComponent.KEY.get(player).loadout(), catalog, armorSets)));
     }
 
-    /** {@code /sparkdlc:teamFight armorSet}: opens the armor set editor. / {@code /sparkdlc:teamFight armorSet}：打开护甲套编辑界面。 */
+    /** {@code /sparkdlc teamFight armorSet}: opens the armor set editor. / {@code /sparkdlc teamFight armorSet}：打开护甲套编辑界面。 */
     public static void openArmorSets(ServerPlayerEntity player) {
         ServerPlayNetworking.send(player,
                 new OpenArmorSetsS2CPayload(TeamFightSettingsComponent.get(player.server).armorSets()));

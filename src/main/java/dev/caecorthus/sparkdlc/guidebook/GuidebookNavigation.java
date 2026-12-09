@@ -42,19 +42,20 @@ public final class GuidebookNavigation {
                 "prophet", "wind_spirit", "guardian_angel", "vendetta", "emma", "judge", "control_expert",
                 "seeker", "usec", "black_raven", "fisher", "blind", "ragpicker", "bear", "hanna", "sherry",
                 "planner_master", "knight", "savior", "athlete", "discoverer", "accountant", "medium", "noa",
-                "recruit", "fruit_vendor");
+                "recruit", "fruit_vendor", "magic_apprentice", "maid_sakuya");
         assign(ROLE_GROUPS, "roles.killer", "wathe", "killer", "secret_killer");
         assign(ROLE_GROUPS, "roles.killer", "noellesroles",
                 "phantom", "swapper", "the_insane_damned_paranoid_killer", "morphling", "assassin",
                 "scavenger", "bomber", "serial_killer", "silencer", "party_animal", "poisoner", "bandit");
         assign(ROLE_GROUPS, "roles.killer", "sparkdlc",
                 "hunter", "ninja", "kidnapper", "witch_maiden", "saboteur", "bell_ringer", "time_stealer",
-                "magician", "nikaido_hiro", "dominator", "natsume_anan", "specter");
+                "magician", "nikaido_hiro", "dominator", "natsume_anan", "specter", "cat_necromancer", "cat_killer",
+                "remilia", "remilia_blood_servant");
         assign(ROLE_GROUPS, "roles.witch", "sparkdlc", "grand_witch", "bewitched", "accomplice",
                 "abyss_listener", "riftwalker", "potion_gunner", "curser");
         assign(ROLE_GROUPS, "roles.neutral", "wathe", "loose_end");
         assign(ROLE_GROUPS, "roles.neutral", "sparkdlc", "murderous_witch", "fiend", "koko", "charon",
-                "lost_soul", "criminal_reasoner", "schrodingers_cat", "stowaway");
+                "lost_soul", "criminal_reasoner", "schrodingers_cat", "stowaway", "rival_blades", "furandoru");
         assign(ROLE_GROUPS, "roles.neutral", "noellesroles",
                 "taotie", "pathogen", "vulture", "jester", "shadow_jester");
         // Team Jiahao is its own Wathe faction since 2026-11-04; the Corrupt Cop is on it in every round, with the

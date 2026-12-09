@@ -39,6 +39,7 @@ public final class ExpressPaint {
     private static final String[] CHEVRON_SMALL = {"#..", "##.", "###", "##.", "#.."};
     private static final String[] PLAY = {"#..", "##.", "###", "##.", "#.."};
     private static final String[] BULLET = {".#.", "###", ".#."};
+    private static final String[] CODE_MARK = {"..#...#.#..", ".#....#..#.", "#....#....#", ".#..#....#.", "..#.#...#.."};
 
     private ExpressPaint() {
     }
@@ -377,6 +378,11 @@ public final class ExpressPaint {
 
     public static void play(DrawContext c, int x, int y, int col) {
         bitmap(c, x, y, col, PLAY);
+    }
+
+    /** The 11x5 {@code </>} mark of the "查看源码" button. “查看源码”按钮上 11x5 的 {@code </>} 标记。 */
+    public static void codeMark(DrawContext c, int x, int y, int col) {
+        bitmap(c, x, y, col, CODE_MARK);
     }
 
     public static void bullet(DrawContext c, int x, int y, int col) {

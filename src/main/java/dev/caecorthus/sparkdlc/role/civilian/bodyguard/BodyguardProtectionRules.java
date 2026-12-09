@@ -64,6 +64,8 @@ public final class BodyguardProtectionRules {
             Map.entry(Identifier.of("sparkdlc", "potion_backblast"), new Protection(false, BLOCK, Source.ATTACKER)),
             Map.entry(Identifier.of("sparkdlc", "ninja_knife_kill"), PHYSICAL),
             Map.entry(Identifier.of("sparkdlc", "ninja_shuriken_kill"), PHYSICAL),
+            // The Throwing Knife (2026-12-08): a thrown blade, as the shuriken. / 飞刀（2026-12-08）：投掷利刃，与手里剑相同。
+            Map.entry(Identifier.of("sparkdlc", "throwing_knife"), PHYSICAL),
             Map.entry(Identifier.of("sparkdlc", "swordfish_stab"), PHYSICAL),
             Map.entry(Identifier.of("sparkdlc", "mighty_force"), PHYSICAL),
             // The Witch Maiden's crimson wither skull: a gunshot for protections (owner 2026-10-20).

@@ -8,6 +8,14 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalItem;
 import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
 import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
 import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
+import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
+import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
+import dev.caecorthus.sparkdlc.item.shisiye.ShisiyeItem;
+import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeItem;
+import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeItem;
+import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeKind;
+import dev.caecorthus.sparkdlc.item.crowbar.CrowbarRules;
+import dev.caecorthus.sparkdlc.item.crowbar.DestructionCrowbarItem;
 import dev.caecorthus.sparkdlc.item.AromaOrbItem;
 import dev.caecorthus.sparkdlc.item.BanditAmmoItem;
 import dev.caecorthus.sparkdlc.item.BanditAttachmentItem;
@@ -149,6 +157,7 @@ import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.WitherGoheiItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoLightstickItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoSplitScreenItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.gun.ShriekGunItem;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.zone.DeepDarkSporeFlaskItem;
@@ -159,6 +168,7 @@ import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionShellItem;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.RiftwalkerRules;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateItem;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateRemoverItem;
+import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.item.CocktailItem;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
@@ -206,6 +216,8 @@ public final class SparkDlcItems {
 
     public static final Identifier CAPSULE_ID = SparkDLC.id("capsule");
     public static final Identifier FLASHLIGHT_ID = SparkDLC.id("flashlight");
+    public static final Identifier OUTLAW_KNIFE_ID = SparkDLC.id("outlaw_knife");
+    public static final Identifier OUTLAW_GUN_ID = SparkDLC.id("outlaw_gun");
     public static final Identifier TABLET_ID = SparkDLC.id("tablet");
     public static final Identifier INVISIBILITY_SERUM_ID = SparkDLC.id("invisibility_serum");
     public static final Identifier DOORPASSING_POTION_ID = SparkDLC.id("doorpassing_potion");
@@ -246,6 +258,8 @@ public final class SparkDlcItems {
     public static final Identifier BANDIT_REVOLVER_ID = SparkDLC.id("bandit_revolver");
     private static Item capsule;
     private static Item flashlight;
+    private static Item outlawKnife;
+    private static Item outlawGun;
     private static Item tablet;
     private static Item invisibilitySerum;
     private static Item doorpassingPotion;
@@ -300,6 +314,17 @@ public final class SparkDlcItems {
                 Registries.ITEM,
                 FLASHLIGHT_ID,
                 new FlashlightItem(new Item.Settings().maxCount(1))
+        );
+        outlawKnife = Registry.register(
+                Registries.ITEM,
+                OUTLAW_KNIFE_ID,
+                new dev.caecorthus.sparkdlc.role.neutral.lonewalker.OutlawKnifeItem(new Item.Settings().maxCount(1))
+        );
+        outlawGun = Registry.register(
+                Registries.ITEM,
+                OUTLAW_GUN_ID,
+                new dev.caecorthus.sparkdlc.role.neutral.lonewalker.OutlawGunItem(
+                        dev.caecorthus.sparkdlc.role.neutral.lonewalker.OutlawGunItem.createSettings())
         );
         tablet = Registry.register(
                 Registries.ITEM,
@@ -565,6 +590,20 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role kit items are not registered yet");
         }
         return m67;
+    }
+
+    public static Item outlawKnife() {
+        if (outlawKnife == null) {
+            throw new IllegalStateException("SparkDLC role kit items are not registered yet");
+        }
+        return outlawKnife;
+    }
+
+    public static Item outlawGun() {
+        if (outlawGun == null) {
+            throw new IllegalStateException("SparkDLC role kit items are not registered yet");
+        }
+        return outlawGun;
     }
 
     public static Item capsule() {
@@ -992,6 +1031,23 @@ public final class SparkDlcItems {
     public static final Identifier NOOSE_ID = NooseRules.ITEM_ID;
     /** 夏目安安's Mischief pencil (捣蛋鬼). / 夏目安安的捣蛋鬼。 */
     public static final Identifier MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
+    /** The Magic Apprentice's wand (owner 2026-12-08). / 魔法学徒的见习法杖（所有者 2026-12-08）。 */
+    public static final Identifier APPRENTICE_WAND_ID = SparkDLC.id("apprentice_wand");
+    /** The Throwing Knife (飞刀, owner 2026-12-08). / 飞刀（所有者 2026-12-08）。 */
+    public static final Identifier THROWING_KNIFE_ID = SparkDLC.id("throwing_knife");
+    /** 十四夜, the Maid Sakuya's speed drink (owner 2026-12-08). / 十四夜，女仆长咲夜的加速饮品（所有者 2026-12-08）。 */
+    public static final Identifier SHISIYE_ID = SparkDLC.id("shisiye");
+    /** The Rival Blades longblade (对立长刀, owner 2026-12-08). / 对立双刃的长刀（所有者 2026-12-08）。 */
+    public static final Identifier RIVAL_LONGBLADE_ID = RivalBladesRules.LONGBLADE_ID;
+    /** The Slime Grenade (粘液弹, 2026-12-08). / 粘液弹（2026-12-08）。 */
+    public static final Identifier SLIME_GRENADE_ID = SparkDLC.id("slime_grenade");
+    /** The Incendiary Grenade (燃烧弹, 2026-12-08). / 燃烧弹（2026-12-08）。 */
+    public static final Identifier INCENDIARY_GRENADE_ID = SparkDLC.id("incendiary_grenade");
+    /**
+     * The Destruction Crowbar (破坏撬棍, owner 2026-12-09): Wathe's crowbar with a 10 s cooldown, the Devil's Sister's
+     * starter item. / 破坏撬棍（所有者 2026-12-09）：冷却 10 秒的 Wathe 撬棍，恶魔之妹的开局物品。
+     */
+    public static final Identifier DESTRUCTION_CROWBAR_ID = SparkDLC.id("destruction_crowbar");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1106,6 +1162,13 @@ public final class SparkDlcItems {
     private static Item noose;
     private static Item kokoSplitScreen;
     private static Item mischiefPencil;
+    private static Item apprenticeWand;
+    private static Item throwingKnife;
+    private static Item shisiye;
+    private static Item rivalLongblade;
+    private static Item slimeGrenade;
+    private static Item incendiaryGrenade;
+    private static Item destructionCrowbar;
 
     private static boolean roleItemsRegistered;
 
@@ -1706,6 +1769,63 @@ public final class SparkDlcItems {
                 MISCHIEF_PENCIL_ID,
                 new NatsumeMischiefPencilItem(NatsumeMischiefPencilItem.createSettings())
         );
+        // The Magic Apprentice's wand (owner 2026-12-08), appended after the Mischief pencil so earlier raw ids keep their
+        // order. A starter item of the role; any holder can cast with it.
+        // 魔法学徒的见习法杖（所有者 2026-12-08），追加在捣蛋鬼之后，保持既有 id 顺序不变。职业开局物品；任何持有者都能用它施法。
+        apprenticeWand = Registry.register(
+                Registries.ITEM,
+                APPRENTICE_WAND_ID,
+                new ApprenticeWandItem(ApprenticeWandItem.createSettings())
+        );
+        // The Maid Sakuya's Throwing Knife and 十四夜 (owner 2026-12-08), appended after the Apprentice Wand so earlier raw
+        // ids keep their order. Sold in her shop; any holder can use them.
+        // 女仆长咲夜的飞刀与十四夜（所有者 2026-12-08），追加在见习法杖之后，保持既有 id 顺序不变。在她的商店出售；任何持有者都能使用。
+        throwingKnife = Registry.register(
+                Registries.ITEM,
+                THROWING_KNIFE_ID,
+                new ThrowingKnifeItem(ThrowingKnifeItem.createSettings())
+        );
+        shisiye = Registry.register(
+                Registries.ITEM,
+                SHISIYE_ID,
+                new ShisiyeItem(ShisiyeItem.createSettings())
+        );
+        // The Rival Blades longblade (owner 2026-12-08), appended after 十四夜 so earlier raw ids keep their order. The
+        // role's starter weapon; an item of no role, whose duel powers read the duel state of holder and target.
+        // 对立双刃的长刀（所有者 2026-12-08），追加在十四夜之后，保持既有 id 顺序不变。职业的开局武器；不属于任何职业的物品，其决斗
+        // 能力读取持有者与目标的决斗状态。
+        rivalLongblade = Registry.register(
+                Registries.ITEM,
+                RIVAL_LONGBLADE_ID,
+                new RivalLongbladeItem(RivalLongbladeItem.createSettings())
+        );
+        // The Slime Grenade and the Incendiary Grenade (2026-12-08, adapted from StarRailExpress), appended after the
+        // longblade so earlier raw ids keep their order. Items of no role; any holder can throw them.
+        // 粘液弹与燃烧弹（2026-12-08，改编自 StarRailExpress），追加在长刀之后，保持既有 id 顺序不变。不属于任何职业的物品；
+        // 任何持有者都能投掷。
+        slimeGrenade = Registry.register(
+                Registries.ITEM,
+                SLIME_GRENADE_ID,
+                new AreaGrenadeItem(AreaGrenadeKind.SLIME, AreaGrenadeItem.createSettings())
+        );
+        incendiaryGrenade = Registry.register(
+                Registries.ITEM,
+                INCENDIARY_GRENADE_ID,
+                new AreaGrenadeItem(AreaGrenadeKind.INCENDIARY, AreaGrenadeItem.createSettings())
+        );
+        // The Destruction Crowbar (owner 2026-12-09), appended after the grenades so earlier raw ids keep their order.
+        // The Devil's Sister's starter item; an item of no role: any holder pries with it. It is a Wathe CrowbarItem,
+        // whose useOnBlock reads its cooldown from Wathe's own table, so the item's row is added there (the mod's
+        // crowbar mixins then write CrowbarRules.cooldownTicks in its place).
+        // 破坏撬棍（所有者 2026-12-09），追加在手雷之后，保持既有 id 顺序不变。恶魔之妹的开局物品；不属于任何职业的物品：任何
+        // 持有者都能用它撬。它是 Wathe 的 CrowbarItem，其 useOnBlock 从 Wathe 自己的表里读取冷却，因此在那里补上这一行
+        // （本模组的撬棍 mixin 随后以 CrowbarRules.cooldownTicks 取代它）。
+        destructionCrowbar = Registry.register(
+                Registries.ITEM,
+                DESTRUCTION_CROWBAR_ID,
+                new DestructionCrowbarItem(DestructionCrowbarItem.createSettings())
+        );
+        GameConstants.ITEM_COOLDOWNS.put(destructionCrowbar, CrowbarRules.DESTRUCTION_COOLDOWN_TICKS);
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1744,6 +1864,58 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return mischiefPencil;
+    }
+
+    public static Item apprenticeWand() {
+        if (apprenticeWand == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return apprenticeWand;
+    }
+
+    public static Item throwingKnife() {
+        if (throwingKnife == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return throwingKnife;
+    }
+
+    public static Item shisiye() {
+        if (shisiye == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return shisiye;
+    }
+
+    public static Item rivalLongblade() {
+        if (rivalLongblade == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return rivalLongblade;
+    }
+
+    /** The Slime Grenade (粘液弹), {@code sparkdlc:slime_grenade}. / 粘液弹。 */
+    public static Item slimeGrenade() {
+        if (slimeGrenade == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return slimeGrenade;
+    }
+
+    /** The Incendiary Grenade (燃烧弹), {@code sparkdlc:incendiary_grenade}. / 燃烧弹。 */
+    public static Item incendiaryGrenade() {
+        if (incendiaryGrenade == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return incendiaryGrenade;
+    }
+
+    /** The Destruction Crowbar (破坏撬棍), {@code sparkdlc:destruction_crowbar}. / 破坏撬棍。 */
+    public static Item destructionCrowbar() {
+        if (destructionCrowbar == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return destructionCrowbar;
     }
 
     public static Item ceremonialSword() {

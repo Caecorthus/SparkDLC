@@ -54,6 +54,12 @@ public class M16A4Item extends BowItem {
 
     private static final String AMMO_KEY = "Ammo";
     private static final String BURST_KEY = "Burst";
+    /**
+     * Set on the rifle the Judge receives for a death sentence: its rounds pass through everyone who is not condemned
+     * ({@link M16A4Combat#fire}). A rule of the stack and the target, never of the holder.
+     * 法官判处死刑时得到的那把步枪带此标记：它的子弹穿过所有非死囚（{@link M16A4Combat#fire}）。这是物品与目标的规则，与持有者无关。
+     */
+    private static final String CONDEMNED_ONLY_KEY = "CondemnedOnly";
 
     public M16A4Item(Settings settings) {
         super(settings);
@@ -205,6 +211,19 @@ public class M16A4Item extends BowItem {
         stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(nbt));
     }
 
+    /** Whether this rifle hits only condemned players. / 这把步枪是否只能击中死囚。 */
+    public static boolean isCondemnedOnly(ItemStack stack) {
+        return customData(stack).getBoolean(CONDEMNED_ONLY_KEY);
+    }
+
+    /** Marks {@code stack} as a condemned-only rifle and returns it. / 把 {@code stack} 标记为只打死囚的步枪并返回它。 */
+    public static ItemStack condemnedOnly(ItemStack stack) {
+        NbtCompound nbt = customData(stack);
+        nbt.putBoolean(CONDEMNED_ONLY_KEY, true);
+        stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(nbt));
+        return stack;
+    }
+
     public static int getBurst(ItemStack stack) {
         NbtCompound nbt = customData(stack);
         return nbt.contains(BURST_KEY)
@@ -230,6 +249,9 @@ public class M16A4Item extends BowItem {
         tooltip.add(Text.translatable("item.sparkdlc.m16a4.tooltip.burst", getBurst(stack), M16A4Rules.BURST_SIZE)
                 .formatted(Formatting.GRAY));
         tooltip.add(Text.translatable("item.sparkdlc.m16a4.tooltip.use").formatted(Formatting.GRAY));
+        if (isCondemnedOnly(stack)) {
+            tooltip.add(Text.translatable("item.sparkdlc.m16a4.tooltip.condemned_only").formatted(Formatting.RED));
+        }
         super.appendTooltip(stack, context, tooltip, type);
     }
 }

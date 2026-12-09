@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mapintro;
 
+import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
@@ -43,8 +44,9 @@ public final class MapIntroService {
      */
     static MapIntroPayload snapshot(ServerWorld world, GameWorldComponent game, long round) {
         Identifier dimension = world.getRegistryKey().getValue();
+        Identifier logicalMap = NativeSlimeWorld.sourceKey(world).getValue();
         MapRegistryEntry entry = MapRegistry.getInstance().getAllMaps().stream()
-                .filter(map -> dimension.equals(map.dimensionId())).findFirst().orElse(null);
+                .filter(map -> logicalMap.equals(map.dimensionId())).findFirst().orElse(null);
         String title = entry == null ? "" : entry.displayName();
         String description = entry == null ? "" : entry.description().orElse("");
         int players = game.getAllPlayers().size();

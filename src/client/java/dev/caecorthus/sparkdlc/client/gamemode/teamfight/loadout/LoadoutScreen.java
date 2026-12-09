@@ -44,7 +44,7 @@ import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.loadout.LoadoutL
 import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TeamFightPalette.*;
 
 /**
- * Client only. The team fight loadout screen ({@code /sparkdlc:loadOut}), a plain grey sheet ({@code TeamFightPalette}, owner
+ * Client only. The team fight loadout screen ({@code /sparkdlc loadOut}), a plain grey sheet ({@code TeamFightPalette}, owner
  * 2026-12-07: simple, a grey ground). A left rail of four tabs (primary, secondary, gear, armor) sums up the whole kit at a glance; the
  * centre lists what the active tab can hold (guns with type filters, the armor sets) or, for gear, the melee weapons
  * as one radio group (none or one, owner 2026-12-05) above the tool toggles, whose counted items have a 1..max
@@ -58,7 +58,7 @@ import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TeamFightPale
  * build falls back to a dashed socket and the id's path. Armor pieces are the administrators' uploaded stacks, drawn
  * as they are (glint included) with the vanilla item tooltip. Geometry is {@link LoadoutLayout}, shapes
  * {@link LoadoutPaint}; all text uses {@code gui.sparkdlc.team_fight.loadout.*}.
- * 仅客户端。团队战配装界面（{@code /sparkdlc:loadOut}），一张朴素的灰色底板（{@code TeamFightPalette}，所有者 2026-12-07：简洁风，灰底）。左栏四个标签（主武器、副武器、
+ * 仅客户端。团队战配装界面（{@code /sparkdlc loadOut}），一张朴素的灰色底板（{@code TeamFightPalette}，所有者 2026-12-07：简洁风，灰底）。左栏四个标签（主武器、副武器、
  * 随身装备、护甲）一眼概括整套装备；中间列出当前标签可选的内容（带类型筛选的枪械、护甲套），随身装备页则把近战武器作为一个单选组
  * （不带或一件，所有者 2026-12-05）放在工具开关之上，计数道具带 1..上限 的步进器；右侧展示所选内容的详情（枪械及其弹药、只读配件
  * 摘要与改装按钮、已携带的随身装备、护甲套的各部件）。配件在 TACZ 自己的改装界面中安装（所有者 2026-12-05）：改装按钮把当前配装

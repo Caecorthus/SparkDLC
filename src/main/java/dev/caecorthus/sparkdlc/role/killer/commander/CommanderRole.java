@@ -60,7 +60,7 @@ import java.util.UUID;
 public final class CommanderRole {
     public static final Identifier ID = SparkDLC.id("commander");
     public static final String NAME_KEY = "announcement.role.sparkdlc.commander";
-    public static final int COLOR = 0x808080;
+    public static final int COLOR = 0x969696;
     public static final int THREAT_COLOR = 0xFF9B36;
     static final int OPENING_COOLDOWN = 50 * 20;
     static final int THREAT_DEATH_COOLDOWN = 30 * 20;

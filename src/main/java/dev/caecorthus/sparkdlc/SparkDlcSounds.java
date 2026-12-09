@@ -37,6 +37,7 @@ public final class SparkDlcSounds {
     private static final SoundEventRegistrar ROLE_KIT_REGISTRAR = new SoundEventRegistrar(SparkDLC.MOD_ID);
 
     public static final Identifier MUSIC_TAKEDISKRUSH_ID = SparkDLC.id("music.takediskrush");
+    public static final SoundEvent LONE_WALKER_MUSIC = ROLE_KIT_REGISTRAR.create("music.lone_walker");
     public static final SoundEvent MUSIC_TAKEDISKRUSH = ROLE_KIT_REGISTRAR.create("music.takediskrush");
     public static final SoundEvent DUAL_FACED_CURTAIN = ROLE_KIT_REGISTRAR.create("music.dual_faced_curtain");
     public static final SoundEvent DUAL_FACED_HARVEST = ROLE_KIT_REGISTRAR.create("music.dual_faced_harvest");
@@ -198,6 +199,13 @@ public final class SparkDlcSounds {
             SparkDLC.id("ambient.specter_otherworld_bgm_2")
     };
     public static final Identifier SAINT_BELL_ID = SparkDLC.id("ambient.saint_bell");
+    /**
+     * The Cat Killer's psycho music (owner 2026-12-09): StarRailExpress's Nyan Cat arrangement from sre-lib
+     * (CC BY-NC 4.0, see THIRD_PARTY_NOTICES.md), the background music while a Cat Killer is in psycho mode.
+     * 猫娘杀手的疯魔音乐（所有者 2026-12-09）：sre-lib 中 StarRailExpress 的 Nyan Cat 改编版（CC BY-NC 4.0，见
+     * THIRD_PARTY_NOTICES.md），猫娘杀手处于疯魔模式时的背景音乐。
+     */
+    public static final Identifier CAT_KILLER_PSYCHO_MUSIC_ID = SparkDLC.id("ambient.cat_killer_psycho_music");
     /** Reuses vanilla bell audio; no new asset. / 复用原版钟声音频，不新增资源。 */
     public static final Identifier BELL_RINGER_TOLL_ID = SparkDLC.id("ambient.bell_ringer_toll");
     /**
@@ -270,6 +278,7 @@ public final class SparkDlcSounds {
     public static SoundEvent GRAND_WITCH_CEREMONIAL_SWORD_BGM;
     public static final SoundEvent[] SPECTER_OTHERWORLD_BGM = new SoundEvent[3];
     public static SoundEvent SAINT_BELL;
+    public static SoundEvent CAT_KILLER_PSYCHO_MUSIC;
     public static final Identifier DREAM_MASK_MUSIC_ID = SparkDLC.id("ambient.dream_mask_music");
     public static SoundEvent DREAM_MASK_MUSIC;
     public static SoundEvent BELL_RINGER_TOLL;
@@ -371,6 +380,8 @@ public final class SparkDlcSounds {
             SPECTER_OTHERWORLD_BGM[index] = Registry.register(Registries.SOUND_EVENT, id, SoundEvent.of(id));
         }
         SAINT_BELL = Registry.register(Registries.SOUND_EVENT, SAINT_BELL_ID, SoundEvent.of(SAINT_BELL_ID));
+        CAT_KILLER_PSYCHO_MUSIC = Registry.register(Registries.SOUND_EVENT, CAT_KILLER_PSYCHO_MUSIC_ID,
+                SoundEvent.of(CAT_KILLER_PSYCHO_MUSIC_ID));
         DREAM_MASK_MUSIC = Registry.register(Registries.SOUND_EVENT, DREAM_MASK_MUSIC_ID,
                 SoundEvent.of(DREAM_MASK_MUSIC_ID));
         BELL_RINGER_TOLL = Registry.register(
@@ -461,6 +472,64 @@ public final class SparkDlcSounds {
                 SoundEvent.of(STOWAWAY_WHISTLE_ID, dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayRules.WHISTLE_RANGE));
         SPHINX_HAO_FADE = Registry.register(Registries.SOUND_EVENT, SPHINX_HAO_FADE_ID,
                 SoundEvent.of(SPHINX_HAO_FADE_ID));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Time stop / 时停
+    // ---------------------------------------------------------------------------------------------------------------
+    /**
+     * The time stop's two cues, heard by every player: {@code time_stop} when time stops, {@code time_start} when it
+     * resumes (the StarRailExpress pair {@code noellesroles.time_stop} / {@code noellesroles.time_start}, whose audio is
+     * not in that repository; sounds.json points both at vanilla audio until the owner supplies files).
+     * 时停的两条提示音，所有玩家都会听到：时间停止时的 {@code time_stop}，恢复时的 {@code time_start}（对应 StarRailExpress 的
+     * {@code noellesroles.time_stop} / {@code noellesroles.time_start}，其音频不在该仓库中；在所有者提供音频文件之前，sounds.json
+     * 把两者都指向原版音频）。
+     */
+    public static final Identifier TIME_STOP_ID = SparkDLC.id("time_stop");
+    public static final Identifier TIME_START_ID = SparkDLC.id("time_start");
+    public static SoundEvent TIME_STOP;
+    public static SoundEvent TIME_START;
+    private static boolean timeStopSoundsRegistered;
+
+    /** Called by the time stop feature at start-up. / 由时停功能在启动时调用。 */
+    public static synchronized void registerTimeStopSounds() {
+        if (timeStopSoundsRegistered) {
+            return;
+        }
+        timeStopSoundsRegistered = true;
+        TIME_STOP = Registry.register(Registries.SOUND_EVENT, TIME_STOP_ID, SoundEvent.of(TIME_STOP_ID));
+        TIME_START = Registry.register(Registries.SOUND_EVENT, TIME_START_ID, SoundEvent.of(TIME_START_ID));
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Rival Blades / 对立双刃
+    // ---------------------------------------------------------------------------------------------------------------
+    /**
+     * The Rival Longblade's two clashing-steel sounds (StarRailExpress {@code noellesroles.sword_parry_1/2}, their real
+     * audio, GPL-3.0-only, see THIRD_PARTY_NOTICES.md): {@code sword_parry_1} the heavy ring of a clash and a heavy
+     * strike, {@code sword_parry_2} the light ring of a combo step, a parry and a clash press.
+     * 对立长刀的两条刀刃交击声（StarRailExpress 的 {@code noellesroles.sword_parry_1/2}，原始音频，GPL-3.0-only，见
+     * THIRD_PARTY_NOTICES.md）：{@code sword_parry_1} 为拼刀与破阵重击的重鸣，{@code sword_parry_2} 为连招、格挡与拼刀按键的轻鸣。
+     */
+    public static final Identifier RIVAL_BLADES_SWORD_PARRY_1_ID = SparkDLC.id("rival_blades.sword_parry_1");
+    public static final Identifier RIVAL_BLADES_SWORD_PARRY_2_ID = SparkDLC.id("rival_blades.sword_parry_2");
+    public static SoundEvent RIVAL_BLADES_SWORD_PARRY_1;
+    public static SoundEvent RIVAL_BLADES_SWORD_PARRY_2;
+    private static boolean rivalBladesSoundsRegistered;
+
+    /**
+     * Called once at start-up, after every other sound event, so no earlier event's raw id moves.
+     * 启动时调用一次，排在所有其他声音事件之后，因此更早事件的原始 id 都不移动。
+     */
+    public static synchronized void registerRivalBladesSounds() {
+        if (rivalBladesSoundsRegistered) {
+            return;
+        }
+        rivalBladesSoundsRegistered = true;
+        RIVAL_BLADES_SWORD_PARRY_1 = Registry.register(Registries.SOUND_EVENT, RIVAL_BLADES_SWORD_PARRY_1_ID,
+                SoundEvent.of(RIVAL_BLADES_SWORD_PARRY_1_ID));
+        RIVAL_BLADES_SWORD_PARRY_2 = Registry.register(Registries.SOUND_EVENT, RIVAL_BLADES_SWORD_PARRY_2_ID,
+                SoundEvent.of(RIVAL_BLADES_SWORD_PARRY_2_ID));
     }
 
     /** The registered event of one Mini Wither slot. / 某个小凋灵槽位已注册的事件。 */

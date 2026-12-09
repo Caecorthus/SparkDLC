@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.blind.kit;
 
-import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindClientStatus;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindView;
@@ -8,7 +7,6 @@ import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
-import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import java.util.ArrayList;
@@ -24,11 +22,13 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Language;
 
 /**
- * Draws the Blind's owner-only status lines ({@link BlindKitHudRules}) after the world, so they sit over the black
- * screen. Reads only the local player's own synced {@code sparkdlc:blind} countdowns and own vanilla cane cooldown (a
- * forced cooldown such as the Fiend aura can outlast the component's).
- * 在世界之后绘制盲人仅本人可见的状态行（{@link BlindKitHudRules}），因此显示在黑屏之上。只读取本地玩家自己同步的
- * {@code sparkdlc:blind} 倒计时与自己的原版盲杖冷却（魔人光环等强制冷却可能长于组件冷却）。
+ * Draws the Blind's owner-only Attune line ({@link BlindKitHudRules}) after the world, so it sits over the black
+ * screen. Reads only the local player's own synced {@code sparkdlc:blind} Attune countdowns. The White Cane's timers
+ * are not read here: owner 2026-12-09, item cooldowns left the bottom-right corner, which shows active-skill
+ * cooldowns only; the cane's cooldown stays on its hotbar slot.
+ * 在世界之后绘制盲人仅本人可见的凝神状态行（{@link BlindKitHudRules}），因此显示在黑屏之上。只读取本地玩家自己同步的
+ * {@code sparkdlc:blind} 凝神倒计时。这里不读取盲杖的计时：所有者 2026-12-09，物品冷却不再显示在右下角，右下角统一只
+ * 显示主动技能的冷却；盲杖的冷却仍显示在它的快捷栏格子上。
  */
 final class BlindKitHud {
     private static boolean registered;
@@ -75,10 +75,7 @@ final class BlindKitHud {
             return;
         }
         BlindClientStatus status = BlindClientStatus.of(player);
-        List<BlindKitHudRules.Line> lines = BlindKitHudRules.lines(
-                Math.max(status.caneCooldownTicks(), ExactItemCooldowns.remainingTicks(player, SparkDlcItems.whiteCane())),
-                status.caneActiveTicks(),
-                status.attuneCooldownTicks(),
+        List<BlindKitHudRules.Line> lines = BlindKitHudRules.lines(status.attuneCooldownTicks(),
                 status.attuneActiveTicks());
         // Defensive: the shared bottom-right line draws only for an active witch skill id, which a Blind lacks.
         // 防御性处理：共享右下角技能行只在存在魔女技能 id 时绘制，而盲人没有。

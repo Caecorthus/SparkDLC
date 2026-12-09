@@ -374,6 +374,14 @@ public final class SeekerDeviceHits {
     }
 
     /**
+     * Thrown Throwing Knife, checked at the top of {@code ThrowingKnifeEntity#tick} exactly like the shuriken.
+     * 投出的飞刀，与手里剑完全相同地在 {@code ThrowingKnifeEntity#tick} 开头检查。
+     */
+    public static boolean onThrowingKnifeSweep(Entity knife, @Nullable Entity thrower, Vec3d from, Vec3d to) {
+        return sweep(knife, thrower, from, to, true, SeekerBreakSource.THROWING_KNIFE);
+    }
+
+    /**
      * Control Expert thrown Shock Device; breaks a device it collides with (checked at the top of its tick like the
      * shuriken). The caller then lands the device at that point as on any collision. A nearer living player keeps the
      * collision; a player transparent to the Shock Device is passed next tick.

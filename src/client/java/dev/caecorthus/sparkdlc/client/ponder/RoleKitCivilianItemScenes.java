@@ -686,7 +686,7 @@ final class RoleKitCivilianItemScenes {
         ItemStack orb = stack("sparkdlc:aroma_orb");
         Vec3d perfumerSpot = new Vec3d(5.6, 1, 1.4);
         Vec3d killerSpot = new Vec3d(2.8, 1, 4.2);
-        ElementLink<ActorElement> perfumer = Actors.enter(scene, RoleColors.of("sparkdlc:perfumer", 0xF2A4A4),
+        ElementLink<ActorElement> perfumer = Actors.enter(scene, RoleColors.of("sparkdlc:perfumer", 0xE4969C),
                 Text.literal("调香师"), perfumerSpot, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, perfumer, orb);
         ElementLink<ActorElement> killer = Actors.enter(scene, RoleColors.KILLER, Text.literal("杀手"), killerSpot,
@@ -753,7 +753,7 @@ final class RoleKitCivilianItemScenes {
         Vec3d perfumerStart = new Vec3d(5.6, 1, 0.8);
         Vec3d perfumerEnd = new Vec3d(1.4, 1, 5.0);
         Vec3d walkerStart = new Vec3d(6.4, 1, 1.8);
-        ElementLink<ActorElement> perfumer = Actors.enter(scene, RoleColors.of("sparkdlc:perfumer", 0xF2A4A4),
+        ElementLink<ActorElement> perfumer = Actors.enter(scene, RoleColors.of("sparkdlc:perfumer", 0xE4969C),
                 Text.literal("调香师"), perfumerStart, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, perfumer, perfume);
         ElementLink<ActorElement> walker = Actors.enter(scene, RoleColors.CIVILIAN, Text.literal("平民"), walkerStart,

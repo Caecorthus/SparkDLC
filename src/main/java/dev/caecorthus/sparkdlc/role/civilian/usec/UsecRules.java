@@ -18,7 +18,7 @@ import java.util.List;
 public final class UsecRules {
     // ---- Role ----
     public static final Identifier ROLE_ID = SparkDLC.id("usec");
-    public static final int COLOR = 0xC8A96A;
+    public static final int COLOR = 0xC69C72;
 
     // ---- Items ----
     /**

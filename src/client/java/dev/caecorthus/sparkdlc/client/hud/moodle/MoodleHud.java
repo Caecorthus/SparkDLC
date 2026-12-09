@@ -2,8 +2,8 @@ package dev.caecorthus.sparkdlc.client.hud.moodle;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.client.voice.VoiceGroupHudArea;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
+import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -12,6 +12,7 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.texture.Sprite;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffectUtil;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.screen.ScreenTexts;
@@ -28,33 +29,40 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The player's status effects as a column of badges at the left edge, vertically centred (owner 2026-12-04: "MC 的药水
- * 效果改一下吧。都显示在屏幕左中（图层在聊天框之后）", in the style of the moodles of Casualties: Unknown). It replaces
- * vanilla's two rows of icons at the top-right and is drawn in vanilla's own status-effect layer, so chat, the player
- * list and every {@code render}-TAIL HUD line are drawn over it, and it over the main HUD's lines; F1 hides it.
+ * The player's status effects as a row of badges in the bottom-left corner (owner 2026-12-04: "MC 的药水效果改一下吧。
+ * 都显示在屏幕左中（图层在聊天框之后）", in the style of the moodles of Casualties: Unknown; on 2026-12-07 moved to a
+ * row along the bottom: "从左边中间改到左下角吧（UI 在聊天框后面）", "我说的左下角是横向的"). It replaces vanilla's two
+ * rows of icons at the top-right and is drawn in vanilla's own status-effect layer, so chat, the player list and every
+ * {@code render}-TAIL HUD line are drawn over it, and it over the main HUD's lines; F1 hides it.
  * <ul>
  * <li>Each badge is the effect's icon in a frame ({@link MoodleRules}): round for harmful effects, a rounded square
  * for the others, its colour deepening with the tier (the level, or the bleeding's own tier); the icon is cut to the
  * fill inside the rim (owner 2026-12-04).</li>
- * <li>Harmful first, then neutral, then beneficial; a column that would run into the top-left block or the
- * bottom-left role lines wraps into a second one, and the column steps right of Simple Voice Chat's group heads.</li>
+ * <li>Harmful first, then neutral, then beneficial (owner 2026-12-07: "优先显示 debuff"), from the corner rightwards,
+ * short of the hotbar and at most {@link MoodleRules#MAX_SHOWN} places; what does not fit is a "+N" circle in the last
+ * place (owner 2026-12-07); every effect, by category, is in {@link MoodleEffectsScreen}, opened from a button in
+ * Wathe's in-round inventory.</li>
  * <li>A badge that appears or changes level shakes and shows its name right beside it for a few seconds, pushing the
  * badges to its right further right (owner 2026-12-04); one whose effect ended fades out before the others close the
  * gap; an icon about to run out blinks like vanilla's.</li>
  * </ul>
  * Shows what vanilla's HUD showed: the effects whose icon is shown, and nothing while an inventory screen lists the
- * effects itself. Display only. Render thread only.
- * 玩家的状态效果，以一列徽章显示在屏幕左边缘、竖直居中（所有者 2026-12-04：“MC 的药水效果改一下吧。都显示在屏幕左中（图层在聊天框
- * 之后）”，样式仿照 Casualties: Unknown 的 moodle）。它取代原版右上角的两行图标，并在原版自身的状态效果层中绘制，因此聊天、玩家列表
- * 与每个 {@code render} TAIL 的 HUD 行都画在它之上，它则画在主 HUD 各行之上；F1 时隐藏。
+ * effects itself, nor in Wathe's in-round inventory (the button stands in) and the effects screen. Display only. Render thread only.
+ * 玩家的状态效果，以一行徽章显示在屏幕左下角（所有者 2026-12-04：“MC 的药水效果改一下吧。都显示在屏幕左中（图层在聊天框之后）”，
+ * 样式仿照 Casualties: Unknown 的 moodle；2026-12-07 改为沿底边的一行：“从左边中间改到左下角吧（UI 在聊天框后面）”“我说的左下角是
+ * 横向的”）。它取代原版右上角的两行图标，并在原版自身的状态效果层中绘制，因此聊天、玩家列表与每个 {@code render} TAIL 的 HUD 行
+ * 都画在它之上，它则画在主 HUD 各行之上；F1 时隐藏。
  * <ul>
  * <li>每个徽章是效果的图标加一个框（{@link MoodleRules}）：有害效果为圆形，其余为圆角方形，颜色随档位（等级，或出血自身的
  * 档位）加深；图标裁切在描边以内的底色区域（所有者 2026-12-04）。</li>
- * <li>有害在前，其次中性，最后有益；效果列若会碰到左上角区块或左下角的职业行则换到第二列，并让到 Simple Voice Chat 群组头像的右侧。</li>
+ * <li>有害在前，其次中性，最后有益（所有者 2026-12-07：“优先显示 debuff”），从角落向右排，不碰到快捷栏，最多
+ * {@link MoodleRules#MAX_SHOWN} 个位置；放不下的在最后一个位置显示为“+N”圆圈（所有者 2026-12-07）；全部效果按分类列在
+ * {@link MoodleEffectsScreen} 中，从 Wathe 局内背包里的按钮打开。</li>
  * <li>新出现或等级变化的徽章会晃动，并在其右侧显示几秒名称，把右边的徽章顶到更右（所有者 2026-12-04）；效果结束的徽章先淡出，
  * 其余徽章再补位；即将结束的图标像原版一样闪烁。</li>
  * </ul>
- * 显示内容与原版 HUD 相同：显示图标的效果；背包界面自己列出效果时不显示。仅用于展示。仅限渲染线程。
+ * 显示内容与原版 HUD 相同：显示图标的效果；背包界面自己列出效果时不显示，在 Wathe 局内背包（由按钮代替）与效果界面中也不显示。
+ * 仅用于展示。仅限渲染线程。
  */
 public final class MoodleHud {
     /** Plate behind a name label. / 名称标签的底板。 */
@@ -64,9 +72,9 @@ public final class MoodleHud {
     private static final int LABEL_GAP = 4;
     private static final int LABEL_PAD = 3;
     /**
-     * Extra space between a label and the badge it pushed aside, on top of the column spacing: 6 px in all, a little
+     * Extra space between a label and the badge it pushed aside, on top of the badge spacing: 6 px in all, a little
      * more than between a badge and its own label, so the label reads as the left badge's (owner 2026-12-04: "左边的
-     * 标签和右边的图标顶到一起了"). / 标签与被其顶开的徽章之间、在列间距之外的额外空隙：合计 6 像素，比徽章与自己标签之间略宽，
+     * 标签和右边的图标顶到一起了"). / 标签与被其顶开的徽章之间、在徽章间距之外的额外空隙：合计 6 像素，比徽章与自己标签之间略宽，
      * 使标签明显属于左边的徽章（所有者 2026-12-04：“左边的标签和右边的图标顶到一起了”）。
      */
     private static final int LABEL_TRAIL = 4;
@@ -74,7 +82,7 @@ public final class MoodleHud {
     /** Strength of the icon's drop shadow on the fill. / 图标在底色上的投影强度。 */
     private static final float ICON_SHADOW = 0.35F;
 
-    /** What the column remembers of each effect, keyed by effect type. / 效果列对每种效果的记忆，按效果类型索引。 */
+    /** What the row remembers of each effect, keyed by effect type. / 效果行对每种效果的记忆，按效果类型索引。 */
     private static final Map<RegistryEntry<StatusEffect>, Track> TRACKS = new LinkedHashMap<>();
     private static long lastFrameMs = -1L;
 
@@ -82,13 +90,11 @@ public final class MoodleHud {
     }
 
     /**
-     * Draws the column in place of vanilla's status-effect overlay (from {@code StatusEffectMoodleMixin}).
-     * 代替原版状态效果层绘制效果列（由 {@code StatusEffectMoodleMixin} 调用）。
+     * Draws the row in place of vanilla's status-effect overlay (from {@code StatusEffectMoodleMixin}).
+     * 代替原版状态效果层绘制效果行（由 {@code StatusEffectMoodleMixin} 调用）。
      */
     public static void render(DrawContext context, MinecraftClient client) {
-        long now = Util.getMeasuringTimeMs();
-        long frameMs = lastFrameMs < 0L ? 0L : MathHelper.clamp(now - lastFrameMs, 0L, 250L);
-        lastFrameMs = now;
+        long frameMs = frame();
         ClientPlayerEntity player = client.player;
         if (player == null) {
             return;
@@ -98,30 +104,49 @@ public final class MoodleHud {
         if (client.currentScreen instanceof AbstractInventoryScreen<?> screen && screen.hideStatusEffectHud()) {
             return;
         }
+        // Wathe's in-round inventory has the effects button in its place, and its role panel would half cover the
+        // row; the effects screen lists them all. / Wathe 局内背包中由效果按钮代替，且其职业面板会遮住半行；效果界面已列出全部。
+        if (client.currentScreen instanceof LimitedInventoryScreen || client.currentScreen instanceof MoodleEffectsScreen) {
+            return;
+        }
+        long now = lastFrameMs;
         List<Track> shown = update(player, now);
         if (shown.isEmpty()) {
             return;
         }
-        int screenHeight = context.getScaledWindowHeight();
         int count = shown.size();
-        int left = MoodleRules.left(count, screenHeight, voiceGroupHud(context));
         TextRenderer textRenderer = client.textRenderer;
         int[] extras = new int[count];
         for (int i = 0; i < count; i++) {
             Track track = shown.get(i);
             extras[i] = labelShown(track, now) ? LABEL_GAP + labelWidth(textRenderer, track) + LABEL_TRAIL : 0;
         }
-        int[] shifts = MoodleRules.rowShifts(extras, Math.min(count, MoodleRules.rowsPerColumn(screenHeight)));
+        MoodleRules.Row row = MoodleRules.hudRow(count, context.getScaledWindowWidth(), extras);
+        int y = MoodleRules.rowY(context.getScaledWindowHeight());
+        int hidden = 0;
         for (int i = 0; i < count; i++) {
-            int[] slot = MoodleRules.slot(i, count, screenHeight, left);
-            shown.get(i).moveTo(slot[0] + shifts[i], slot[1], frameMs);
+            Track track = shown.get(i);
+            if (i < row.shown()) {
+                track.moveTo(row.x()[i], y, frameMs);
+            } else {
+                // Folded into the circle: shown again where its place is then, not glided in from here.
+                // 并入圆圈：再次显示时直接出现在当时的位置，而不是从这里滑过去。
+                track.placed = false;
+                if (track.endedMs < 0L) {
+                    hidden++;
+                }
+            }
         }
 
         RenderSystem.enableBlend();
-        for (Track track : shown) {
-            drawBadge(context, client, track, now);
+        for (int i = 0; i < row.shown(); i++) {
+            drawBadge(context, client, shown.get(i), now);
         }
-        for (Track track : shown) {
+        if (row.circleX() >= 0 && hidden > 0) {
+            drawOverflow(context, textRenderer, row.circleX(), y, hidden);
+        }
+        for (int i = 0; i < row.shown(); i++) {
+            Track track = shown.get(i);
             if (labelShown(track, now)) {
                 drawLabel(context, textRenderer, track, now);
             }
@@ -131,8 +156,56 @@ public final class MoodleHud {
     }
 
     /**
-     * Brings the tracks up to the player's effects and returns the ones to draw, in column order: the effects shown
-     * now and those still fading out. / 将记录与玩家当前效果同步，返回要绘制的记录（按效果列顺序）：当前显示的效果与仍在淡出的效果。
+     * The effects the row shows, in its order (harm first), for the effects screen and its button.
+     * 效果行显示的效果，按其顺序（伤害在前），供效果界面及其按钮使用。
+     */
+    public static List<StatusEffectInstance> effects(ClientPlayerEntity player) {
+        List<StatusEffectInstance> effects = new ArrayList<>();
+        for (StatusEffectInstance instance : player.getStatusEffects()) {
+            if (instance.shouldShowIcon()) {
+                effects.add(instance);
+            }
+        }
+        effects.sort((a, b) -> MoodleRules.compare(family(a), tier(a), rawId(a), family(b), tier(b), rawId(b)));
+        return effects;
+    }
+
+    /** The colour family of an effect. / 效果的色系。 */
+    public static MoodleRules.Family family(StatusEffectInstance instance) {
+        return MoodleRules.family(instance.getEffectType().value().getCategory());
+    }
+
+    private static int rawId(StatusEffectInstance instance) {
+        return Registries.STATUS_EFFECT.getRawId(instance.getEffectType().value());
+    }
+
+    /**
+     * One badge, steady (no shake, no fade), at ({@code x}, {@code y}): for the effects screen and its button.
+     * 一个静止的徽章（不晃动、不淡入淡出），位于（{@code x}, {@code y}）：供效果界面及其按钮使用。
+     */
+    public static void drawBadge(DrawContext context, MinecraftClient client, StatusEffectInstance instance, int x,
+            int y) {
+        drawBadge(context, client, instance.getEffectType(), shape(instance), family(instance), tier(instance), x, y,
+                1.0F, MoodleRules.expiringAlpha(instance.isInfinite(), instance.getDuration()));
+    }
+
+    /** Time left, as vanilla's inventory writes it ("∞" for an infinite effect). / 剩余时间，写法与原版背包相同（无限为“∞”）。 */
+    public static MutableText duration(MinecraftClient client, StatusEffectInstance instance) {
+        float tickRate = client.world == null ? 20.0F : client.world.getTickManager().getTickRate();
+        return StatusEffectUtil.getDurationText(instance, 1.0F, tickRate).copy();
+    }
+
+    /** Milliseconds since the last frame drawn by either view; stamps {@link #lastFrameMs}. / 距任一视图上一帧的毫秒数。 */
+    private static long frame() {
+        long now = Util.getMeasuringTimeMs();
+        long frameMs = lastFrameMs < 0L ? 0L : MathHelper.clamp(now - lastFrameMs, 0L, 250L);
+        lastFrameMs = now;
+        return frameMs;
+    }
+
+    /**
+     * Brings the tracks up to the player's effects and returns the ones to draw, in row order: the effects shown
+     * now and those still fading out. / 将记录与玩家当前效果同步，返回要绘制的记录（按效果行顺序）：当前显示的效果与仍在淡出的效果。
      */
     private static List<Track> update(ClientPlayerEntity player, long now) {
         for (Track track : TRACKS.values()) {
@@ -173,18 +246,22 @@ public final class MoodleHud {
         if (alpha <= 0.0F) {
             return;
         }
-        int x = Math.round(track.x + MoodleRules.wiggle(now - track.alertMs));
-        int y = Math.round(track.y);
+        drawBadge(context, client, track.type, track.shape, track.family, track.tier,
+                Math.round(track.x + MoodleRules.wiggle(now - track.alertMs)), Math.round(track.y), alpha,
+                alpha * MoodleRules.expiringAlpha(track.infinite, track.duration));
+    }
+
+    private static void drawBadge(DrawContext context, MinecraftClient client, RegistryEntry<StatusEffect> type,
+            MoodleRules.Shape shape, MoodleRules.Family family, int tier, int x, int y, float alpha, float iconAlpha) {
         context.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
-        context.drawGuiTexture(sprite(MoodleRules.fillSprite(track.shape, track.family, track.tier)), x, y,
-                MoodleRules.BADGE, MoodleRules.BADGE);
+        context.drawGuiTexture(sprite(MoodleRules.fillSprite(shape, family, tier)), x, y, MoodleRules.BADGE,
+                MoodleRules.BADGE);
         context.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        Sprite icon = client.getStatusEffectSpriteManager().getSprite(track.type);
-        float iconAlpha = alpha * MoodleRules.expiringAlpha(track.infinite, track.duration);
+        Sprite icon = client.getStatusEffectSpriteManager().getSprite(type);
         int iconX = x + MoodleRules.ICON_INSET;
         int iconY = y + MoodleRules.ICON_INSET;
         // Only inside the rim: a scissor per run of rows of the fill. / 只画在描边以内：底色每段等宽行一个裁剪区。
-        for (int[] strip : MoodleRules.fillStrips(track.shape)) {
+        for (int[] strip : MoodleRules.fillStrips(shape)) {
             context.enableScissor(x + strip[0], y + strip[1], x + strip[2], y + strip[3]);
             context.drawSprite(iconX + 1, iconY + 1, 0, MoodleRules.ICON, MoodleRules.ICON, icon, 0.0F, 0.0F, 0.0F,
                     iconAlpha * ICON_SHADOW);
@@ -193,8 +270,7 @@ public final class MoodleHud {
             context.disableScissor();
         }
         context.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
-        context.drawGuiTexture(sprite(MoodleRules.rimSprite(track.shape)), x, y, MoodleRules.BADGE,
-                MoodleRules.BADGE);
+        context.drawGuiTexture(sprite(MoodleRules.rimSprite(shape)), x, y, MoodleRules.BADGE, MoodleRules.BADGE);
         context.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
@@ -225,11 +301,19 @@ public final class MoodleHud {
                 withAlpha(0xFF000000 | LABEL_TEXT, alpha));
     }
 
-    /** Simple Voice Chat's group heads as {@code {x, y, width, height}}, or null. / Simple Voice Chat 群组头像的矩形，或 null。 */
-    private static int[] voiceGroupHud(DrawContext context) {
-        VoiceGroupHudArea.Area area = VoiceGroupHudArea.area(context.getScaledWindowWidth(),
-                context.getScaledWindowHeight());
-        return area == null ? null : new int[] {area.x(), area.y(), area.width(), area.height()};
+    /**
+     * The "+N" circle standing for the badges the row has no room for (owner 2026-12-07: "如果超出了最大能显示的数量，
+     * 则用圆圈，里面是 +N"): the plain round badge with the count in it.
+     * 代表效果行放不下的徽章的“+N”圆圈（所有者 2026-12-07：“如果超出了最大能显示的数量，则用圆圈，里面是 +N”）：素色圆形徽章，内写数量。
+     */
+    private static void drawOverflow(DrawContext context, TextRenderer textRenderer, int x, int y, int hidden) {
+        context.drawGuiTexture(sprite(MoodleRules.fillSprite(MoodleRules.Shape.ROUND, MoodleRules.Family.HARMFUL, 1)),
+                x, y, MoodleRules.BADGE, MoodleRules.BADGE);
+        context.drawGuiTexture(sprite(MoodleRules.rimSprite(MoodleRules.Shape.ROUND)), x, y, MoodleRules.BADGE,
+                MoodleRules.BADGE);
+        String text = "+" + hidden;
+        context.drawTextWithShadow(textRenderer, text, x + (MoodleRules.BADGE - textRenderer.getWidth(text) + 1) / 2,
+                y + (MoodleRules.BADGE - textRenderer.fontHeight) / 2 + 1, 0xFFFFFFFF);
     }
 
     private static Identifier sprite(String path) {
@@ -265,7 +349,7 @@ public final class MoodleHud {
     }
 
     /** The effect's name with its level, as vanilla's inventory writes it. / 效果名称加等级，写法与原版背包相同。 */
-    private static Text name(StatusEffectInstance instance) {
+    public static Text name(StatusEffectInstance instance) {
         MutableText name = instance.getEffectType().value().getName().copy();
         int amplifier = instance.getAmplifier();
         if (amplifier >= 1 && amplifier <= 9) {
@@ -274,7 +358,7 @@ public final class MoodleHud {
         return name;
     }
 
-    /** One effect in the column. / 效果列中的一种效果。 */
+    /** One effect in the row. / 效果行中的一种效果。 */
     private static final class Track {
         final RegistryEntry<StatusEffect> type;
         final int rawId;

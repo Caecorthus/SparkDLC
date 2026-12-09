@@ -83,6 +83,19 @@ public final class SparkDlcClientSettings {
         config().setGunFireButton(button);
     }
 
+    /**
+     * The hotbar wheel's positions, clockwise from twelve o'clock: the hotbar slot each picks, or
+     * {@code SparkDlcClientConfig.HOTBAR_WHEEL_EMPTY} ({@code client.hotbar}). A copy.
+     * 快捷栏轮盘各位置（自 12 点起顺时针）对应的快捷栏槽位，或 HOTBAR_WHEEL_EMPTY（client.hotbar）。返回副本。
+     */
+    public static int[] hotbarWheelSlots() {
+        return config().hotbarWheelSlots();
+    }
+
+    public static void setHotbarWheelSlots(int[] slots) {
+        config().setHotbarWheelSlots(slots);
+    }
+
     public static double eventSoundVolume(EventSoundGroup group) {
         return config().eventSoundVolume(group);
     }

@@ -20,7 +20,7 @@ import java.util.Set;
  */
 public final class SchrodingersCatRules {
     public static final Identifier ROLE_ID = SparkDLC.id("schrodingers_cat");
-    public static final int COLOR = 0xB07CD8;
+    public static final int COLOR = 0xC084E4;
 
     /** Coins for each finished task. / 每完成一个任务获得的金币。 */
     public static final int TASK_MONEY_REWARD = 25;

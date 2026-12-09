@@ -45,6 +45,8 @@ final class NoellesCivilianRules {
     static final String BROADCAST_INTERRUPTED = "sparkdlc:reporter_broadcast_interrupted";
     static final String MASTER_KEY = "noellesroles:master_key";
     static final String CROWBAR = "wathe:crowbar";
+    /** The Destruction Crowbar pries doors under its own id. / 破坏撬棍以自己的 id 记录撬门。 */
+    static final String DESTRUCTION_CROWBAR = "sparkdlc:destruction_crowbar";
     static final String REPAIR_TOOL = "noellesroles:repair_tool";
     static final String REPAIR_ACTION = "repair";
     static final String REDUCE_TIME = "noellesroles:timekeeper_reduce_time";
@@ -377,10 +379,10 @@ final class NoellesCivilianRules {
 
     /**
      * 随叫随到: as the Engineer, repair a pried door ({@code noellesroles:repair_tool}, {@code action=repair}) within 30 s
-     * after the latest crowbar use ({@code wathe:crowbar}) on the same door block (both record the door's lower half in
-     * {@code pos}).
+     * after the latest crowbar use ({@code wathe:crowbar} or {@code sparkdlc:destruction_crowbar}) on the same door
+     * block (both record the door's lower half in {@code pos}).
      * 以工程师身份修好一扇被撬开的门（{@code noellesroles:repair_tool}，{@code action=repair}），距同一扇门最近一次被撬棍撬开
-     * （{@code wathe:crowbar}）不超过 30 秒（两条记录的 {@code pos} 都是门的下半格）。
+     * （{@code wathe:crowbar} 或 {@code sparkdlc:destruction_crowbar}）不超过 30 秒（两条记录的 {@code pos} 都是门的下半格）。
      */
     static boolean repairedPriedDoorQuickly(AchievementContext context) {
         List<MatchEvent> events = context.timeline().events();
@@ -391,7 +393,9 @@ final class NoellesCivilianRules {
             }
             for (int i = Rules.positionOf(events, repair) - 1; i >= 0; i--) {
                 MatchEvent pry = events.get(i);
-                if (pry.is(MatchEvent.ITEM_USE) && CROWBAR.equals(pry.value("item")) && Rules.samePos(pry, repair)) {
+                if (pry.is(MatchEvent.ITEM_USE)
+                        && (CROWBAR.equals(pry.value("item")) || DESTRUCTION_CROWBAR.equals(pry.value("item")))
+                        && Rules.samePos(pry, repair)) {
                     if (repair.tick() - pry.tick() <= REPAIR_WINDOW_TICKS) {
                         return true;
                     }

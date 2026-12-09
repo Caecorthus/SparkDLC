@@ -6,7 +6,7 @@ import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseRules;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseService;
 import dev.caecorthus.sparkdlc.tablet.TabletRules;
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -39,22 +39,20 @@ public final class RoleKitCommands {
     private RoleKitCommands() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:emergencyMeetingChances")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("emergencyMeetingChances")
                 .requires(source -> source.hasPermissionLevel(DEFAULT_COMMAND_LEVEL))
                 .then(CommandManager.argument("num", IntegerArgumentType.integer(0))
                         .executes(context -> setEmergencyMeetingChances(
                                 context.getSource(),
                                 IntegerArgumentType.getInteger(context, "num")
-                        ))));
-        // The misspelt older roots of these three are aliases of the legacy layer (LegacyCommandAliases).
-        // 这三条命令较早的拼写别名由兼容层作为别名提供（LegacyCommandAliases）。
-        registerVoteTimeCommand(dispatcher, "sparkdlc:voteTime");
-        registerDetectiveCaseLimitCommand(dispatcher, "sparkdlc:detectiveCaseLimit");
-        registerTabletChatIntervalCommand(dispatcher, "sparkdlc:tabletChatInterval");
+                        ))).build());
+        registerVoteTimeCommand(sparkdlc, "voteTime");
+        registerDetectiveCaseLimitCommand(sparkdlc, "detectiveCaseLimit");
+        registerTabletChatIntervalCommand(sparkdlc, "tabletChatInterval");
 
-        registerPlayerStateCommand(dispatcher, "sparkdlc:setPlayerAlive", true);
-        registerPlayerStateCommand(dispatcher, "sparkdlc:setPlayerDead", false);
+        registerPlayerStateCommand(sparkdlc, "setPlayerAlive", true);
+        registerPlayerStateCommand(sparkdlc, "setPlayerDead", false);
     }
 
     private static int setEmergencyMeetingChances(ServerCommandSource source, int chances) {
@@ -68,14 +66,14 @@ public final class RoleKitCommands {
         return chances;
     }
 
-    private static void registerVoteTimeCommand(CommandDispatcher<ServerCommandSource> dispatcher, String literal) {
-        dispatcher.register(CommandManager.literal(literal)
+    private static void registerVoteTimeCommand(LiteralCommandNode<ServerCommandSource> sparkdlc, String literal) {
+        sparkdlc.addChild(CommandManager.literal(literal)
                 .requires(source -> source.hasPermissionLevel(DEFAULT_COMMAND_LEVEL))
                 .then(CommandManager.argument("sec", IntegerArgumentType.integer(1, Integer.MAX_VALUE / 20))
                         .executes(context -> setVoteTime(
                                 context.getSource(),
                                 IntegerArgumentType.getInteger(context, "sec")
-                        ))));
+                        ))).build());
     }
 
     private static int setVoteTime(ServerCommandSource source, int seconds) {
@@ -90,8 +88,8 @@ public final class RoleKitCommands {
         return seconds;
     }
 
-    private static void registerDetectiveCaseLimitCommand(CommandDispatcher<ServerCommandSource> dispatcher, String literal) {
-        dispatcher.register(CommandManager.literal(literal)
+    private static void registerDetectiveCaseLimitCommand(LiteralCommandNode<ServerCommandSource> sparkdlc, String literal) {
+        sparkdlc.addChild(CommandManager.literal(literal)
                 .requires(source -> source.hasPermissionLevel(DEFAULT_COMMAND_LEVEL))
                 .executes(context -> queryDetectiveCaseLimit(context.getSource()))
                 .then(CommandManager.argument("num", IntegerArgumentType.integer(
@@ -101,7 +99,7 @@ public final class RoleKitCommands {
                         .executes(context -> setDetectiveCaseLimit(
                                 context.getSource(),
                                 IntegerArgumentType.getInteger(context, "num")
-                        ))));
+                        ))).build());
     }
 
     private static int queryDetectiveCaseLimit(ServerCommandSource source) {
@@ -127,15 +125,15 @@ public final class RoleKitCommands {
      * without an argument it reports the current value. Saved with the world, applies at once.
      * 同一玩家两条平板聊天消息之间的最短秒数（不分频道，可用小数，0 为不限制）；不带参数时显示当前值。随世界保存，立即生效。
      */
-    private static void registerTabletChatIntervalCommand(CommandDispatcher<ServerCommandSource> dispatcher, String literal) {
-        dispatcher.register(CommandManager.literal(literal)
+    private static void registerTabletChatIntervalCommand(LiteralCommandNode<ServerCommandSource> sparkdlc, String literal) {
+        sparkdlc.addChild(CommandManager.literal(literal)
                 .requires(source -> source.hasPermissionLevel(DEFAULT_COMMAND_LEVEL))
                 .executes(context -> queryTabletChatInterval(context.getSource()))
                 .then(CommandManager.argument("sec", DoubleArgumentType.doubleArg(0.0, TabletRules.MAX_CHAT_INTERVAL_SECONDS))
                         .executes(context -> setTabletChatInterval(
                                 context.getSource(),
                                 DoubleArgumentType.getDouble(context, "sec")
-                        ))));
+                        ))).build());
     }
 
     private static int queryTabletChatInterval(ServerCommandSource source) {
@@ -171,18 +169,18 @@ public final class RoleKitCommands {
      * deadPlayers，不生成尸体、不清空背包、不发放击杀奖励，也不触发死亡事件。</p>
      */
     private static void registerPlayerStateCommand(
-            CommandDispatcher<ServerCommandSource> dispatcher,
+            LiteralCommandNode<ServerCommandSource> sparkdlc,
             String literal,
             boolean alive
     ) {
-        dispatcher.register(CommandManager.literal(literal)
+        sparkdlc.addChild(CommandManager.literal(literal)
                 .requires(source -> source.hasPermissionLevel(DEFAULT_COMMAND_LEVEL))
                 .then(CommandManager.argument("player", EntityArgumentType.player())
                         .executes(context -> setPlayerState(
                                 context.getSource(),
                                 EntityArgumentType.getPlayer(context, "player"),
                                 alive
-                        ))));
+                        ))).build());
     }
 
     /**

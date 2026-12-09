@@ -86,11 +86,11 @@ public final class DualSelectDraw {
     }
 
     /**
-     * Players an admin already decided for: a role forced with {@code /wathe:forcerole} (Wathe empties that list while
-     * dealing, so it is read first), or a skill forced with {@code /sparkdlc:forceAbility}, which only lands on the
+     * Players an admin already decided for: a role forced with {@code /wathe forceRole} (Wathe empties that list while
+     * dealing, so it is read first), or a skill forced with {@code /sparkdlc forceAbility}, which only lands on the
      * skill role they are dealt. They keep their dealt role and are never offered a pick.
-     * 管理员已经替其决定的玩家：用 {@code /wathe:forcerole} 强制了身份（Wathe 会在发牌中清空该名单，故先读取），或用
-     * {@code /sparkdlc:forceAbility} 强制了技能（只会落在其发到的技能身份上）。他们保留发到的身份，永远不会收到选项。
+     * 管理员已经替其决定的玩家：用 {@code /wathe forceRole} 强制了身份（Wathe 会在发牌中清空该名单，故先读取），或用
+     * {@code /sparkdlc forceAbility} 强制了技能（只会落在其发到的技能身份上）。他们保留发到的身份，永远不会收到选项。
      */
     private static Set<UUID> lockedPlayers(List<ServerPlayerEntity> players, Map<Role, List<UUID>> forced) {
         Set<UUID> locked = new LinkedHashSet<>();

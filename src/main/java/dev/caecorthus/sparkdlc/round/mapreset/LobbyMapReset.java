@@ -32,17 +32,19 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Server-only lifecycle of the lobby map reset. Wathe copied the reset template onto the train in one tick right
  * after the start fade. Now a start ({@code GameFunctions.startGame}: the auto-start countdown reaching zero,
- * {@code /wathe:start} or the horn) first copies the map gradually while players stay in the lobby, then starts the
+ * {@code /wathe start} or the horn) first copies the map gradually while players stay in the lobby, then starts the
  * round with the same mode, effect and time. That round finds the map already reset ("prepared"), so Wathe's own
  * copy is narrowed to one block.
  * 大厅地图重置的仅服务端生命周期。Wathe 原本在开局淡入后于一个 tick 内把重置模板复制到车厢。现在开局
- * （{@code GameFunctions.startGame}：自动开局倒计时归零、{@code /wathe:start} 或汽笛）会先在玩家留在大厅时渐进复制地图，
+ * （{@code GameFunctions.startGame}：自动开局倒计时归零、{@code /wathe start} 或汽笛）会先在玩家留在大厅时渐进复制地图，
  * 再以相同的模式、效果与时长开局。该局发现地图已重置（"已准备"），因此 Wathe 自己的复制被缩小为一个方块。
  *
  * <p>Only one reset runs at a time. While it runs, other starts and new votes are refused, the auto-start countdown
@@ -173,7 +175,9 @@ public final class LobbyMapReset {
 
     /** Template and paste boxes, plus one chunk of margin so edge blocks have loaded neighbors. / 模板与粘贴区域外加一圈区块，保证边缘方块的邻居已加载。 */
     private static List<ChunkPos> chunksAround(BlockBox source, BlockPos offset) {
-        List<ChunkPos> chunks = new ArrayList<>();
+        // A set: a large map covers thousands of chunks, and the two areas usually share some.
+        // 使用集合：大地图覆盖数千个区块，且两个区域通常有重叠。
+        Set<ChunkPos> chunks = new LinkedHashSet<>();
         addChunks(chunks, source.getMinX(), source.getMinZ(), source.getMaxX(), source.getMaxZ());
         addChunks(
                 chunks,
@@ -182,16 +186,13 @@ public final class LobbyMapReset {
                 source.getMaxX() + offset.getX(),
                 source.getMaxZ() + offset.getZ()
         );
-        return chunks;
+        return new ArrayList<>(chunks);
     }
 
-    private static void addChunks(List<ChunkPos> chunks, int minX, int minZ, int maxX, int maxZ) {
+    private static void addChunks(Set<ChunkPos> chunks, int minX, int minZ, int maxX, int maxZ) {
         for (int x = (minX >> 4) - 1; x <= (maxX >> 4) + 1; x++) {
             for (int z = (minZ >> 4) - 1; z <= (maxZ >> 4) + 1; z++) {
-                ChunkPos chunk = new ChunkPos(x, z);
-                if (!chunks.contains(chunk)) {
-                    chunks.add(chunk);
-                }
+                chunks.add(new ChunkPos(x, z));
             }
         }
     }
@@ -242,8 +243,8 @@ public final class LobbyMapReset {
             progress.setProgress(LobbyMapResetRules.COMPLETE);
             completeDisplayTicks = LobbyMapResetRules.COMPLETE_DISPLAY_TICKS;
             SparkDLC.LOGGER.info(
-                    "Lobby map reset finished in {}: {} blocks changed.",
-                    current.world().getRegistryKey().getValue(), current.placed()
+                    "Lobby map reset finished in {}: {} of {} template blocks differed and were rewritten.",
+                    current.world().getRegistryKey().getValue(), current.placed(), current.volume()
             );
         } else {
             releaseTickets(current.world(), current.chunks());

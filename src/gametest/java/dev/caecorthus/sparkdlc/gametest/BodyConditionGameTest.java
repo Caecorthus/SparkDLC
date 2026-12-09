@@ -996,12 +996,12 @@ public final class BodyConditionGameTest implements FabricGameTest {
     }
 
     /**
-     * {@code /sparkdlc:healthMode reset} is a full reset of the body, as Wathe's {@code ResetPlayer} is: the pool and
+     * {@code /sparkdlc healthMode reset} is a full reset of the body, as Wathe's {@code ResetPlayer} is: the pool and
      * the maxima back to their base and every condition gone with its mirror effects (it used to restore the pool
      * only, so a reset player went on bleeding). {@code set} refuses 0 for a vital part, before the selector runs and
      * without touching anyone: a living player with a lethal pool would die of the next scratch. A limb or a foot may
      * still be set to 0 and a vital part to 1.
-     * {@code /sparkdlc:healthMode reset} 与 Wathe 的 {@code ResetPlayer} 一样是对身体的完整重置：血量池与上限恢复为基础值，所有
+     * {@code /sparkdlc healthMode reset} 与 Wathe 的 {@code ResetPlayer} 一样是对身体的完整重置：血量池与上限恢复为基础值，所有
      * 伤病状态连同镜像效果一并清除（以前只恢复血量池，被重置的玩家仍在出血）。{@code set} 拒绝把要害部位设为 0，在选择器解析之前
      * 拒绝且不改动任何人：血量池处于致死状态的存活玩家会死于下一次擦伤。肢体与脚仍可设为 0，要害部位仍可设为 1。
      */
@@ -1031,7 +1031,7 @@ public final class BodyConditionGameTest implements FabricGameTest {
 
             int reset;
             try {
-                reset = dispatcher.execute("sparkdlc:healthMode reset @s", source);
+                reset = dispatcher.execute("sparkdlc healthMode reset @s", source);
             } catch (CommandSyntaxException e) {
                 throw new GameTestException("reset failed: " + e.getMessage());
             }
@@ -1052,8 +1052,8 @@ public final class BodyConditionGameTest implements FabricGameTest {
 
             // A vital part at 0: refused with its own message, even when the selector finds nobody; nothing changes.
             // 要害部位设为 0：以专门的提示拒绝，选择器选不中任何人时也是如此；什么都不变。
-            for (String command : List.of("sparkdlc:healthMode set @s head 0", "sparkdlc:healthMode set @s chest 0",
-                    "sparkdlc:healthMode set @a[name=sparkdlc_nobody_here] head 0")) {
+            for (String command : List.of("sparkdlc healthMode set @s head 0", "sparkdlc healthMode set @s chest 0",
+                    "sparkdlc healthMode set @a[name=sparkdlc_nobody_here] head 0")) {
                 try {
                     dispatcher.execute(command, source);
                     throw new GameTestException("'" + command + "' was accepted");
@@ -1067,12 +1067,12 @@ public final class BodyConditionGameTest implements FabricGameTest {
             check(!round.body.isLethal() && round.body.totalHealth() == round.body.totalMaxHealth(),
                     "a refused set changed nothing");
             try {
-                check(dispatcher.execute("sparkdlc:healthMode set @s left_arm 0", source) == 1
+                check(dispatcher.execute("sparkdlc healthMode set @s left_arm 0", source) == 1
                         && round.body.health(BodyPart.LEFT_ARM) == 0, "a limb may be set to 0");
-                check(dispatcher.execute("sparkdlc:healthMode set @s left_foot 0", source) == 1
+                check(dispatcher.execute("sparkdlc healthMode set @s left_foot 0", source) == 1
                         && round.body.health(BodyPart.LEFT_FOOT) == 0 && !round.body.isLethal(),
                         "a foot is no vital part: it may be set to 0");
-                check(dispatcher.execute("sparkdlc:healthMode set @s head 1", source) == 1
+                check(dispatcher.execute("sparkdlc healthMode set @s head 1", source) == 1
                         && round.body.health(BodyPart.HEAD) == 1 && !round.body.isLethal(),
                         "a vital part may be set to 1");
             } catch (CommandSyntaxException e) {

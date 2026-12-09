@@ -24,6 +24,10 @@ public final class PoliceRoleCategory {
     // The Savior's custom pistol is not a revolver/derringer; Niko must not roll or run for it.
     // 救世主使用自定义手枪而非左轮/德林加；Niko 不得抽取或生效。
     private static final Identifier SAVIOR_ID = Identifier.of("sparkdlc", "savior");
+    // The Magic Apprentice's kit is the Apprentice Wand alone: it carries no gun of any kind, so none of the gun police
+    // traits can do anything for it. Literal id, like the two above.
+    // 魔法学徒的装备只有见习法杖，不带任何枪械，因此枪械警类天赋对它都没有作用。与上面两个一样使用字面量 ID。
+    private static final Identifier MAGIC_APPRENTICE_ID = Identifier.of("sparkdlc", "magic_apprentice");
 
     private PoliceRoleCategory() {
     }
@@ -37,12 +41,16 @@ public final class PoliceRoleCategory {
     /**
      * Police roles that may roll and use Marksman, Fast Reload and Heavy Artillery; Niko narrows this further
      * ({@link #canReceiveNikoTrait}). Veteran starts with a knife, so it keeps its own trait pool, matching
-     * the police tablet.
+     * the police tablet. The Magic Apprentice carries no gun at all (its wand is no gun), so it rolls none of the
+     * four gun traits; like the Savior's Niko exclusion this is about the role only.
      * 可抽取并使用精确枪手、快速装填与重炮的警职；Niko 在此基础上进一步收窄（见 {@link #canReceiveNikoTrait}）。
-     * 老兵开局持刀，因此保留其专属天赋池，与警用平板的排除规则一致。
+     * 老兵开局持刀，因此保留其专属天赋池，与警用平板的排除规则一致。魔法学徒不带任何枪械（法杖不是枪），因此四个枪械天赋都不会
+     * 抽到；与救世主的 Niko 排除一样，只针对该身份。
      */
     public static boolean canReceiveGunPoliceTraits(Role role) {
-        return isPolice(role) && !WatheRoles.VETERAN.identifier().equals(role.identifier());
+        return isPolice(role)
+                && !WatheRoles.VETERAN.identifier().equals(role.identifier())
+                && !MAGIC_APPRENTICE_ID.equals(role.identifier());
     }
 
     /**

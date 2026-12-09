@@ -1,65 +1,126 @@
 package dev.caecorthus.sparkdlc.mixin.round.mapreset;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.llamalad7.mixinextras.sugar.Local;
-import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapReset;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.MapEffect;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
+import java.util.List;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.Box;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3i;
+import net.minecraft.world.World;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Adapts Wathe's start and train-copy functions to the lobby map reset.
- * 将 Wathe 的开局与车厢复制函数适配到大厅地图重置。
+/** Keeps Wathe's vote and round logic while Slime owns arena reset and lifetime.
+ * 保留原有投票和对局流程，地图恢复与副本生命周期交由 Slime 后端。
  */
 @Mixin(value = GameFunctions.class, remap = false)
 public abstract class GameFunctionsMapResetMixin {
     @Inject(
             method = "startGame(Lnet/minecraft/server/world/ServerWorld;Ldev/doctor4t/wathe/api/GameMode;Ldev/doctor4t/wathe/api/MapEffect;I)V",
-            at = @At("HEAD"),
-            cancellable = true
+            at = @At("HEAD"), cancellable = true
     )
-    private static void sparkdlc$resetMapBeforeStart(
-            ServerWorld world,
-            GameMode gameMode,
-            MapEffect mapEffect,
-            int time,
-            CallbackInfo ci
-    ) {
-        // Before Wathe stores the mode, effect and time, so a deferred or refused start changes nothing yet.
-        // 在 Wathe 保存模式、效果与时长之前处理，被推迟或拒绝的开局暂时不会改变任何设置。
-        if (LobbyMapReset.interceptStart(world, gameMode, mapEffect, time)) {
-            ci.cancel();
+    private static void sparkdlc$prepareArenaBeforeStart(ServerWorld world, GameMode mode,
+                                                       MapEffect effect, int time, CallbackInfo ci) {
+        if (SlimeMaps.interceptStart(world, mode, effect, time)) ci.cancel();
+    }
+
+    @WrapMethod(method = "initializeGame")
+    private static void sparkdlc$transferOnlyUnderBlackFade(ServerWorld world, Operation<Void> original) {
+        if (!SlimeMaps.interceptInitialize(world)) original.call(world);
+    }
+
+    @Inject(method = "finalizeVoting", at = @At("HEAD"), cancellable = true)
+    private static void sparkdlc$prepareSelectedMap(ServerWorld world, Identifier dimension, CallbackInfo ci) {
+        SlimeMaps.selected(world.getServer(), dimension);
+        ci.cancel();
+    }
+
+    @Inject(method = "getReadyPlayerList", at = @At("HEAD"), cancellable = true)
+    private static void sparkdlc$useLobbyRoster(ServerWorld world, CallbackInfoReturnable<List<ServerPlayerEntity>> cir) {
+        List<ServerPlayerEntity> roster = SlimeMaps.lockedStartPlayers(world);
+        if (roster != null) {
+            cir.setReturnValue(roster);
+            return;
         }
+        // The vanilla roster counts everyone in the ready area who is not a spectator. A tool user standing
+        // there — the membership covers the whole loading window before the copy is ready — is configuring
+        // maps, not joining the round: dealing them in would rip them out of the editing session.
+        // 原版名单计入准备区内所有非旁观玩家。站在那里的工具用户——成员资格覆盖副本就绪前的整个加载窗口——
+        // 是在配置地图而不是加入比赛：把他们发牌进局会把他们从编辑会话中拽走。
+        var readyArea = MapVariablesWorldComponent.KEY.get(world).getReadyArea();
+        if (readyArea == null) return;
+        List<ServerPlayerEntity> filtered = new java.util.ArrayList<>();
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            if (!readyArea.contains(player.getPos()) || player.isSpectator() || player.isCreative()) continue;
+            if (dev.caecorthus.sparkdlc.round.mapreset.VoteParticipation.isToolUser(player)) continue;
+            filtered.add(player);
+        }
+        cir.setReturnValue(filtered);
     }
 
-    @WrapOperation(
-            method = "tryResetTrain(Lnet/minecraft/server/world/ServerWorld;)Z",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Ldev/doctor4t/wathe/cca/MapVariablesWorldComponent;getResetTemplateArea()Lnet/minecraft/util/math/Box;"
-            )
-    )
-    private static Box sparkdlc$narrowPreparedCopy(
-            MapVariablesWorldComponent areas,
-            Operation<Box> original,
-            @Local(argsOnly = true) ServerWorld world
-    ) {
-        // Every template read in the copy is narrowed alike, so corners, offset and size stay consistent.
-        // 复制中每次读取模板都同样缩小，角点、偏移与尺寸保持一致。
-        return LobbyMapReset.templateForWatheCopy(world, areas, original.call(areas));
+    /**
+     * The ready count feeds Wathe's auto-start countdown and the minimum-player gate of a manual start. A tool
+     * user standing in the ready area is configuring the maps, not joining the round: without this filter one
+     * editor alone in the lobby could arm the countdown and be dealt into a match.
+     * 就绪计数驱动 Wathe 的自动开局倒计时与手动开局的最低人数门槛。站在准备区里的工具用户在配置地图而
+     * 不是在加入比赛：没有这个过滤器，一名独自在大厅的编辑者就能武装倒计时并被发牌进局。
+     */
+    @Inject(method = "getReadyPlayerCount", at = @At("HEAD"), cancellable = true)
+    private static void sparkdlc$excludeToolUsersFromReadyCount(net.minecraft.world.World world, CallbackInfoReturnable<Integer> cir) {
+        var areas = MapVariablesWorldComponent.KEY.get(world);
+        var readyArea = areas.getReadyArea();
+        if (readyArea == null) {
+            cir.setReturnValue(0);
+            return;
+        }
+        int count = 0;
+        for (net.minecraft.entity.player.PlayerEntity player : world.getPlayers()) {
+            if (!readyArea.contains(player.getPos()) || player.isSpectator() || player.isCreative()) continue;
+            if (player instanceof ServerPlayerEntity serverPlayer
+                    && dev.caecorthus.sparkdlc.round.mapreset.VoteParticipation.isToolUser(serverPlayer)) continue;
+            count++;
+        }
+        cir.setReturnValue(count);
     }
 
-    @Inject(method = "tryResetTrain(Lnet/minecraft/server/world/ServerWorld;)Z", at = @At("RETURN"))
-    private static void sparkdlc$consumePreparedCopy(ServerWorld world, CallbackInfoReturnable<Boolean> cir) {
-        LobbyMapReset.onWatheCopyFinished(world, cir.getReturnValueZ());
+    @WrapOperation(method = "baseInitialize", at = @At(value = "INVOKE",
+            target = "Ldev/doctor4t/wathe/cca/MapVariablesWorldComponent;getPlayAreaOffset()Lnet/minecraft/util/math/Vec3i;", remap = true))
+    private static Vec3i sparkdlc$keepAbsoluteEntryPoint(MapVariablesWorldComponent variables, Operation<Vec3i> original,
+                                                        ServerWorld world) {
+        return SlimeMaps.lockedStartPlayers(world) == null ? original.call(variables) : null;
+    }
+
+    @WrapMethod(method = "stopGame")
+    private static void sparkdlc$stopArenaFromSharedLobby(ServerWorld world, Operation<Void> original) {
+        original.call(SlimeMaps.roundCommandWorld(world));
+    }
+
+    @WrapMethod(method = "tryResetTrain")
+    private static boolean sparkdlc$useCleanSlimeArena(ServerWorld world, Operation<Boolean> original) {
+        // The one paste still let through on a managed world: the migration cleaning a legacy source before its
+        // first capture (LegacyMapMigration.SourceReset).
+        // 受管世界上唯一仍放行的粘贴：迁移在旧原图首次捕获前清理它（LegacyMapMigration.SourceReset）。
+        if (!SlimeMaps.isManaged(world) || SlimeMaps.pastesLegacyReset()) return original.call(world);
+        // The complete snapshot already contains the play area, scenery and entities. Never paste the old box.
+        // 完整快照已经包含游玩区、外景和实体，避免旧复制路径覆盖已恢复的地图。
+        return false;
+    }
+
+    @Inject(method = "lambda$teleportPlayer$1", at = @At("HEAD"), cancellable = true)
+    private static void sparkdlc$routeSharedLobbyJoin(ServerPlayerEntity player, MinecraftServer server, CallbackInfo ci) {
+        SlimeMaps.routeJoin(player);
+        ci.cancel();
     }
 }

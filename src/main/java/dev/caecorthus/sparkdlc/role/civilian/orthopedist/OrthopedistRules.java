@@ -8,7 +8,7 @@ import net.minecraft.util.Identifier;
  */
 public final class OrthopedistRules {
     public static final Identifier ROLE_ID = Identifier.of("sparkdlc", "orthopedist");
-    public static final int COLOR = 0x90B358;
+    public static final int COLOR = 0x90AE48;
     public static final int INITIAL_COOLDOWN_TICKS = 20 * 30;
     public static final int POST_USE_COOLDOWN_TICKS = 20 * 60;
     public static final double TARGET_RANGE = 3.0D;

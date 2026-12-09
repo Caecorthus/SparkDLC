@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.client.item.noose.NooseStrangleView;
 import dev.caecorthus.sparkdlc.client.role.neutral.jester.JesterMomentGrayscale;
 import dev.caecorthus.sparkdlc.client.role.civilian.perfumer.PerfumerBlurRenderer;
 import dev.caecorthus.sparkdlc.client.role.civilian.undercover.UndercoverThermalRenderer;
+import dev.caecorthus.sparkdlc.client.timestop.TimeStopScreenFilter;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
@@ -25,7 +26,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * between the Jester grayscale and the Cooling Oil blur: it is the victim's own sight of the world, so it comes before
  * the effects that obscure it (sharpening after the blur would undo the blur), and its desaturation and the Jester's
  * scale saturation alike, so their order hardly shows; the Undercover, whose thermal view runs last, is never caught
- * by a noose.
+ * by a noose. The time stop's grey world (added 2026-12-08) runs last: stopped time greys whatever the viewer sees,
+ * role views included.
  * {@code require = 0}, as the three hooks had: the effects are cosmetic, so if a renderer mod (Iris, or another mod
  * reworking this method) leaves the point unmatched, the game launches without them instead of crashing.
  * 职业套件的世界后处理效果，集中在一个钩子里。{@code render} 中只有一处 {@code Framebuffer.beginWrite(Z)V} 调用，
@@ -34,7 +36,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * （即原先三个独立钩子按 mixin 配置顺序执行的顺序）：小丑时刻灰度，然后风油精模糊，最后卧底热成像。伤病状态的疼痛视野排在
  * 它们全部之前：它锐化原始世界画面（只作用于亮度）并模糊其边缘，各职业视图照旧叠加在其上。套绳受害者的锐化去色画面
  * （2026-12-04 加入）位于小丑灰度与风油精模糊之间：它是受害者自己看到的世界，因此排在遮挡视线的效果之前（在模糊之后锐化
- * 会抵消模糊），它与小丑灰度都是按比例降低饱和度，先后顺序几乎看不出差别；最后运行热成像的卧底不会被套绳套住。
+ * 会抵消模糊），它与小丑灰度都是按比例降低饱和度，先后顺序几乎看不出差别；最后运行热成像的卧底不会被套绳套住。时停的灰色世界
+ * （2026-12-08 加入）排在最后：停止的时间让观看者看到的一切都变灰，职业视图也不例外。
  * {@code require = 0}，与原先三个钩子一致：这些效果只是表现层，若渲染模组（Iris，或其他改写此方法的模组）使注入点无法匹配，
  * 游戏照常启动、只是没有这些效果，而不会崩溃。
  */
@@ -53,5 +56,6 @@ public abstract class WorldPostEffectsMixin {
         NooseStrangleView.render(client, tickDelta);
         PerfumerBlurRenderer.render(client, tickDelta);
         UndercoverThermalRenderer.render(client, tickDelta);
+        TimeStopScreenFilter.render(client, tickDelta);
     }
 }

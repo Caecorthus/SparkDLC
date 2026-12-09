@@ -12,7 +12,7 @@ import net.minecraft.util.Identifier;
 public final class BlackRavenRules {
     public static final Identifier ROLE_ID = SparkDLC.id("black_raven");
     public static final Identifier PERCEPTION_SKILL_ID = SparkDLC.id("perception");
-    public static final int COLOR = 0x51445F;
+    public static final int COLOR = 0x72546C;
     public static final double FEATHER_REACH = 3.0D;
     public static final int MARK_DURATION_TICKS = 20 * 20;
     public static final int FEATHER_COOLDOWN_TICKS = 60 * 20;

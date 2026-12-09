@@ -96,7 +96,7 @@ final class WraithScenes {
         Actors.swing(scene, killer);
         Actors.fall(scene, civilian);
         scene.idle(25);
-        ElementLink<ActorElement> wraith = Actors.enter(scene, RoleColors.of("sparkdlc:wraith", 0x79C7D4),
+        ElementLink<ActorElement> wraith = Actors.enter(scene, RoleColors.of("sparkdlc:wraith", 0x78AE8A),
                 Text.literal("冤魂"), feet, WEST, Direction.UP);
         scene.idle(5);
         SceneCaptions.keyframeCaption(scene, 74, "好人、杀手、魔女阵营的人死后，有机会化为冤魂（默认 75%%）");
@@ -137,7 +137,7 @@ final class WraithScenes {
         scene.idle(85);
         // Promotion wakes a sleeping Wraith (WraithLifecycle.promotePlayer). 晋升会叫醒正在睡觉的冤魂。
         Actors.getUp(scene, wraith);
-        Actors.retint(scene, wraith, RoleColors.of("sparkdlc:guardian_angel", 0xF0D77A), Text.literal("守护天使"));
+        Actors.retint(scene, wraith, RoleColors.of("sparkdlc:guardian_angel", 0xFCEA72), Text.literal("守护天使"));
         scene.overlay().showText(95)
                 .colored(PonderPalette.GREEN)
                 .text("做满 3 个任务立刻晋升：好人阵营随机成为风精灵、守护天使或仇杀客")
@@ -163,7 +163,7 @@ final class WraithScenes {
     private static void guardianAngel(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_guardian_angel", "守护天使：替队友挡下一刀");
         WatheItemScenes.stage(scene);
-        int gold = RoleColors.of("sparkdlc:guardian_angel", 0xF0D77A);
+        int gold = RoleColors.of("sparkdlc:guardian_angel", 0xFCEA72);
         ElementLink<ActorElement> civilian = Actors.enter(scene, RoleColors.CIVILIAN, Text.literal("平民"),
                 new Vec3d(2.2, 1, 4.8), SCREEN_RIGHT, Direction.DOWN);
         scene.idle(5);
@@ -233,7 +233,7 @@ final class WraithScenes {
                 new Vec3d(2.0, 1, 2.0), towardsFarCorner, Direction.DOWN);
         scene.idle(5);
         Vec3d feet = new Vec3d(6.2, 1, 2.2);
-        ElementLink<ActorElement> spirit = Actors.enter(scene, RoleColors.of("sparkdlc:wind_spirit", 0x59D8E6),
+        ElementLink<ActorElement> spirit = Actors.enter(scene, RoleColors.of("sparkdlc:wind_spirit", 0x7EAEA8),
                 Text.literal("风精灵"), feet, SCREEN_RIGHT, Direction.UP);
         scene.idle(20);
         SceneCaptions.keyframeCaption(scene, 80, "好人冤魂可能晋升为风精灵：永久速度 II，体力无限");

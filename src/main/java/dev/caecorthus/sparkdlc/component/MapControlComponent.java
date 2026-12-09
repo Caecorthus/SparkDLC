@@ -19,10 +19,9 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * The maps an administrator closed with {@code /sparkdlc:mapControl}, saved with the world. Server only: clients learn
- * of a closed map through the unavailable list of Wathe's own map-vote sync.
- * 管理员用 {@code /sparkdlc:mapControl} 关闭的地图，随存档保存。仅服务端使用：客户端通过 Wathe 自身地图投票同步中的
- * 不可用列表得知哪些地图被关闭。
+ * Maps disabled by an administrator in the map editor, saved with the world. Server-owned;
+ * the editor list and Wathe's unavailable-map sync expose the authoritative state to clients.
+ * 管理员在地图编辑器内停用的地图，随存档保存；由服务端持有，编辑器和地图投票同步权威状态。
  */
 public final class MapControlComponent implements Component {
     public static final ComponentKey<MapControlComponent> KEY = ComponentRegistry.getOrCreate(

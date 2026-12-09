@@ -285,7 +285,7 @@ final class SparkKillerScenes {
         Actors.hold(scene, killer, stack("wathe:knife"));
         scene.idle(10);
         Vec3d feet = new Vec3d(2.4, 1, 4.6);
-        ElementLink<ActorElement> saboteur = Actors.enter(scene, RoleColors.of("sparkdlc:saboteur", 0xE28743),
+        ElementLink<ActorElement> saboteur = Actors.enter(scene, RoleColors.of("sparkdlc:saboteur", 0xD87E3C),
                 Text.literal("破坏者"), feet, SCREEN_RIGHT, Direction.DOWN);
         scene.idle(15);
         SceneCaptions.keyframeCaption(scene, 80, "杀手阵营的冤魂晋升后成为破坏者：仍然隐身、无敌");
@@ -317,7 +317,7 @@ final class SparkKillerScenes {
         scene.idle(90);
         SceneCaptions.caption(scene, 90, "按下后冷却 120 秒（刚晋升时先等 60 秒）；附近没灯也照样冷却");
         scene.idle(100);
-        Actors.highlight(scene, saboteur, RoleColors.of("sparkdlc:saboteur", 0xE28743), 90);
+        Actors.highlight(scene, saboteur, RoleColors.of("sparkdlc:saboteur", 0xD87E3C), 90);
         SceneCaptions.keyframeCaption(scene, 90, "活着的杀手按住本能键，能看到你的橙色轮廓（方框示意）");
         scene.idle(100);
         scene.markAsFinished();
@@ -527,7 +527,7 @@ final class SparkKillerScenes {
         scene.idle(5);
         Vec3d feet = new Vec3d(5.8, 1, 1.2);
         Vec3d overHead = feet.add(0, 2.6, 0);
-        ElementLink<ActorElement> ninja = Actors.enter(scene, RoleColors.of("sparkdlc:ninja", 0x2C2C2C),
+        ElementLink<ActorElement> ninja = Actors.enter(scene, RoleColors.of("sparkdlc:ninja", 0x4E4E54),
                 Text.literal("忍者"), feet, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, ninja, stack("sparkdlc:ninja_knife"));
         scene.idle(20);
@@ -636,7 +636,7 @@ final class SparkKillerScenes {
     private static void hunter(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_hunter", "猎人：捕兽夹与双管猎枪");
         WatheItemScenes.stage(scene);
-        ElementLink<ActorElement> hunter = Actors.enter(scene, RoleColors.of("sparkdlc:hunter", 0x5C4C34),
+        ElementLink<ActorElement> hunter = Actors.enter(scene, RoleColors.of("sparkdlc:hunter", 0x60543C),
                 Text.literal("猎人"), new Vec3d(2.5, 1, 1.4), SOUTH, Direction.DOWN);
         Actors.hold(scene, hunter, stack("sparkdlc:hunter_trap"));
         scene.idle(20);
@@ -730,7 +730,7 @@ final class SparkKillerScenes {
         ElementLink<ActorElement> victim = Actors.enter(scene, RoleColors.CIVILIAN, civilian,
                 new Vec3d(3.0, 1, 4.0), SCREEN_RIGHT, Direction.DOWN);
         scene.idle(5);
-        ElementLink<ActorElement> kidnapper = Actors.enter(scene, RoleColors.of("sparkdlc:kidnapper", 0x9B59B6),
+        ElementLink<ActorElement> kidnapper = Actors.enter(scene, RoleColors.of("sparkdlc:kidnapper", 0x904EAE),
                 Text.literal("绑架者"), new Vec3d(1.0, 1, 6.0), SCREEN_LEFT, Direction.DOWN);
         Actors.hold(scene, kidnapper, stack("sparkdlc:knockout_drug"));
         scene.idle(20);
@@ -831,7 +831,7 @@ final class SparkKillerScenes {
                 new Vec3d(3.9, 1, 3.1), SCREEN_RIGHT, Direction.DOWN);
         scene.idle(5);
         Vec3d feet = new Vec3d(6.0, 1, 1.0);
-        ElementLink<ActorElement> witch = Actors.enter(scene, RoleColors.of("sparkdlc:grand_witch", 0xF2DFF7),
+        ElementLink<ActorElement> witch = Actors.enter(scene, RoleColors.of("sparkdlc:grand_witch", 0xEADEF6),
                 Text.literal("大魔女"), feet, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, witch, stack("sparkdlc:ceremonial_sword"));
         scene.idle(20);
@@ -927,7 +927,7 @@ final class SparkKillerScenes {
         scene.idle(10);
         Vec3d feet = new Vec3d(5.6, 1, 1.4);
         Vec3d overHead = feet.add(0, 2.6, 0);
-        ElementLink<ActorElement> gunner = Actors.enter(scene, RoleColors.of("sparkdlc:potion_gunner", 0xB45CFF),
+        ElementLink<ActorElement> gunner = Actors.enter(scene, RoleColors.of("sparkdlc:potion_gunner", 0xC618FC),
                 Text.literal("药炮手"), feet, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, gunner, stack("sparkdlc:anti_tank_launcher"));
         scene.idle(20);
@@ -1126,7 +1126,7 @@ final class SparkKillerScenes {
     private static void riftwalker(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_riftwalker", "隙行者：裂隙门");
         WatheItemScenes.stage(scene);
-        int walkerColor = RoleColors.of("sparkdlc:riftwalker", 0x5B6CFF);
+        int walkerColor = RoleColors.of("sparkdlc:riftwalker", 0x3660FC);
         Vec3d firstGate = new Vec3d(5.6, 1, 1.5);
         Vec3d secondGate = new Vec3d(2.6, 1, 4.5);
         ElementLink<ActorElement> walker = Actors.enter(scene, walkerColor, Text.literal("隙行者"), firstGate, WEST,
@@ -1208,7 +1208,7 @@ final class SparkKillerScenes {
     private static void magician(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_magician", "魔术师：录制与播放");
         WatheItemScenes.stage(scene);
-        int magicianColor = RoleColors.of("sparkdlc:magician", 0x6B17B0);
+        int magicianColor = RoleColors.of("sparkdlc:magician", 0x7E00C6);
         Text veteranName = Text.literal("老兵");
         ElementLink<ActorElement> veteran = Actors.enter(scene, RoleColors.VETERAN, veteranName,
                 new Vec3d(1.6, 1, 5.4), TO_CAMERA, Direction.DOWN);
@@ -1399,7 +1399,7 @@ final class SparkKillerScenes {
         WatheItemScenes.stage(scene);
         Text civilian = Text.literal("平民");
         Text witchName = Text.literal("大魔女");
-        int witchColor = RoleColors.of("sparkdlc:grand_witch", 0xF2DFF7);
+        int witchColor = RoleColors.of("sparkdlc:grand_witch", 0xEADEF6);
         // The sword reaches the victim 2.8 blocks ahead along the diagonal; the others stand apart on screen.
         // 仪礼剑够到对角线前方 2.8 格的受害者；其他人在屏幕上分开站。
         Vec3d witchFeet = new Vec3d(4.8, 1, 1.2);
@@ -1415,7 +1415,7 @@ final class SparkKillerScenes {
                 Direction.DOWN);
         Actors.hold(scene, witch, sword);
         scene.idle(10);
-        int curserColor = RoleColors.of("sparkdlc:curser", 0xA968D5);
+        int curserColor = RoleColors.of("sparkdlc:curser", 0xD248C6);
         Vec3d feet = new Vec3d(6.2, 1, 5.0);
         Actors.enter(scene, curserColor, Text.literal("诅咒者"), feet, TO_CAMERA, Direction.DOWN);
         scene.idle(20);

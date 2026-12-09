@@ -69,6 +69,7 @@ import dev.caecorthus.sparkdlc.client.role.civilian.controlexpert.ControlExpertS
 import dev.caecorthus.sparkdlc.client.role.civilian.coroner.CoronerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.demonhunter.DemonHunterSniffClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.discoverer.DiscovererClientModule;
+import dev.caecorthus.sparkdlc.client.role.civilian.maidsakuya.MaidSakuyaClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.emma.EmmaClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.engineer.EngineerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.fisher.FisherClient;
@@ -153,6 +154,7 @@ import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
 import dev.caecorthus.sparkdlc.client.sabotage.SabotageClient;
 import dev.caecorthus.sparkdlc.client.sabotage.linesight.BlackoutLineSightWiring;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
+import dev.caecorthus.sparkdlc.client.role.neutral.rivalblades.RivalBladesSkillKeys;
 import dev.caecorthus.sparkdlc.client.tablet.TabletChatNotifier;
 import dev.caecorthus.sparkdlc.client.tablet.TabletClientHighlights;
 import dev.caecorthus.sparkdlc.client.tablet.TabletHeldHud;
@@ -176,6 +178,7 @@ import dev.caecorthus.sparkdlc.role.civilian.athlete.AthleteRules;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindRules;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertEntities;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererRules;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelRules;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.UseGuardianAngelSkillC2SPacket;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
@@ -324,6 +327,21 @@ public final class SparkDLCClient implements ClientModInitializer {
         // Speaking-player HUD: receiver, tick, connection cleanup and HUD, appended after task navigation, static rope and
         // the map briefing. / 说话玩家列表：接收器、tick、连接清理与 HUD，追加在任务导航、静力绳和地图简报之后。
         dev.caecorthus.sparkdlc.client.hud.voice.SpeakerHudClient.register();
+        // The button in Wathe's in-round inventory that opens every status effect by category, appended last so every
+        // earlier screen hook keeps its place. / Wathe 局内背包中按分类打开全部状态效果的按钮，追加在最后，所有更早的界面挂接
+        // 位置不变。
+        dev.caecorthus.sparkdlc.client.hud.moodle.MoodleInventoryView.register();
+        // The hotbar wheel: key, start-of-tick driver, HUD and connection edges, appended last so every earlier client
+        // listener keeps its place. / 快捷栏轮盘：按键、tick 开始时的驱动、HUD 与连接节点，追加在最后，所有更早的客户端
+        // 监听器位置不变。
+        dev.caecorthus.sparkdlc.client.hotbar.HotbarWheel.register();
+        // The time stop (「The World」, 2026-12-08): sync receiver, start/end-of-tick hold of a frozen local player and
+        // of the round clock, the grey filter's fade and lifecycle, appended last so every earlier client listener
+        // keeps its place. / 时停（「The World」，2026-12-08）：同步接收器、tick 开始与结束时对被冻结本地玩家及对局时钟的保持、
+        // 灰色滤镜的渐变与生命周期，追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.timestop.TimeStopClient.register();
+        // Append the editor after existing client listeners to preserve their registration order.
+        dev.caecorthus.sparkdlc.client.mapedit.MapEditClient.register();
         // TACZ Refabricated (optional): the two ways to stand up from its prone position, registered only when it is
         // loaded and appended last so every earlier client listener keeps its place. / TACZ Refabricated（可选）：
         // 从它的趴下姿态起身的两条出路，仅在加载了它时注册，追加在最后，所有更早的客户端监听器位置不变。
@@ -635,6 +653,12 @@ public final class SparkDLCClient implements ClientModInitializer {
         ProphetClientModule.register();
         ControlExpertStunClient.register();
         ControlExpertStatusHud.register();
+        // Refugee and Lone Walker: the countdown HUD, the Moment HUD and the gun's client presentation (Wathe registers
+        // the role banner itself with the role). / 难民与孤行者：倒计时 HUD、时刻 HUD 与枪的客户端表现（身份报幕由 Wathe 随职业
+        // 注册）。
+        dev.caecorthus.sparkdlc.client.lonewalker.RefugeeCountdownHud.register();
+        dev.caecorthus.sparkdlc.client.lonewalker.LoneWalkerMomentHud.register();
+        dev.caecorthus.sparkdlc.client.lonewalker.OutlawGunClient.register();
         InsiderClient.init();
         PotionGunnerClient.init();
         SeekerClientModule.register();
@@ -733,6 +757,45 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 二阶堂希罗的套绳（2026-12-04）：渲染器、状态 tick、本能描边、HUD 行与受害者画面效果。追加在本步骤最后，所有更早的
         // 客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.item.noose.NooseClientModule.register();
+        // Apprentice Wand (an item of no role): its bottom-right HUD of mana, spell and cooldown. Appended last in this
+        // step, so every earlier client listener keeps its place; its spell switch on the shared ability key (G) is
+        // ApprenticeWandAbilityKeyMixin and adds no listener.
+        // 见习法杖（不属于任何职业的物品）：右下角的魔力、法术与冷却 HUD。追加在本步骤最后，所有更早的客户端监听器位置不变；
+        // 其共享技能键（G）上的法术切换由 ApprenticeWandAbilityKeyMixin 完成，不新增监听器。
+        dev.caecorthus.sparkdlc.client.item.apprenticewand.ApprenticeWandClient.register();
+        // Throwing Knife (an item of no role, 2026-12-08): lets the drop key through to throw it. Appended last in this
+        // step, so every earlier client listener keeps its place. / 飞刀（不属于任何职业的物品，2026-12-08）：放行丢弃键以投出
+        // 飞刀。追加在本步骤最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.item.throwingknife.ThrowingKnifeClient.register();
+        // Maid Sakuya time-stop line (2026-12-08, role-owned HUD), appended last in this step after the Apprentice Wand,
+        // so every earlier client listener keeps its place; the request itself rides the shared ability key.
+        // 女仆长咲夜时停行（2026-12-08，职业自有 HUD），在本步骤中追加在见习法杖之后，所有更早的客户端监听器位置不变；请求本身
+        // 走共享技能键。
+        MaidSakuyaClientModule.init();
+        // Rival Blades presentation (2026-12-08: outlines, cloak, HUD, intro, effects, music), appended last in this
+        // step after Maid Sakuya, so every earlier client listener keeps its place.
+        // 对立双刃表现层（2026-12-08：描边、披风、HUD、开场、特效、音乐），在本步骤中追加在女仆长咲夜之后，所有更早的客户端监听器
+        // 位置不变。
+        dev.caecorthus.sparkdlc.client.role.neutral.rivalblades.RivalBladesClient.init();
+        // Cat Necromancer revival line (2026-12-09, role-owned HUD), appended last in this step after Rival Blades, so
+        // every earlier client listener keeps its place. The Cat Killer's psycho skin is the role psycho-skin pair of
+        // mixins and adds no listener.
+        // 猫娘召唤师复活行（2026-12-09，职业自有 HUD），在本步骤中追加在对立双刃之后，所有更早的客户端监听器位置不变。猫娘杀手的
+        // 狂暴皮肤使用职业狂暴皮肤的那一对 mixin，不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.killer.catnecromancer.CatNecromancerClientModule.init();
+        // The Cat Killer's psycho music (owner 2026-12-09), replacing Wathe's psycho drone while a Cat Killer is in
+        // psycho mode. / 猫娘杀手的疯魔音乐（所有者 2026-12-09），猫娘杀手疯魔期间代替 Wathe 的疯魔低鸣。
+        dev.caecorthus.sparkdlc.client.role.killer.catkiller.CatKillerPsychoMusic.register();
+        // Remilia and her servant (2026-12-09, role-owned HUD lines, instinct and cohort listeners), appended last in
+        // this step after the Cat Killer's music, in this order, so every earlier client listener keeps its place. The
+        // servant's instinct colours and the Devil's Sister's cloak are two WatheClient mixins, Remilia's psycho skin
+        // is the role psycho-skin pair, and the sister's own instinct is a common instinct policy plus one line of
+        // InstinctLightGateMixin; none of them adds a client listener.
+        // 蕾米莉亚与她的仆从（2026-12-09，职业自有的 HUD 行、本能与同伙监听器），在本步骤中按此顺序追加在猫娘杀手的音乐之后，所有
+        // 更早的客户端监听器位置不变。仆从的本能颜色与恶魔之妹的隐蔽是两个 WatheClient mixin，蕾米莉亚的狂暴皮肤使用职业狂暴皮肤的
+        // 那一对 mixin，恶魔之妹自己的本能是通用本能策略加 InstinctLightGateMixin 的一行；它们都不新增客户端监听器。
+        dev.caecorthus.sparkdlc.client.role.killer.remilia.RemiliaClientModule.init();
+        dev.caecorthus.sparkdlc.client.role.killer.remiliaservant.RemiliaServantClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -809,6 +872,8 @@ public final class SparkDLCClient implements ClientModInitializer {
      * 本模组自有职业的 tick 结束监听器。它同时负责共享技能键：一次按下交给第一个认领它的分支，因此分支顺序就是职业之间的优先级。
      */
     private static void registerSharedAbilityKey() {
+        // Role Skill 2 of the Rival Blades (its G key is the duel branch below). / 对立双刃的职业技能 2（其 G 键见下方决斗分支）。
+        RivalBladesSkillKeys.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             TarotDivinationClientState.tick(client);
             JudgeClientModule.tick(client);
@@ -844,6 +909,10 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // 最先判定：任一决斗者的按下无效（任何职业，所有者 2026-10-30；服务端也会丢弃其 G 键技能包），
                     // 骑士的按下打开决斗目标面板。
                     KnightDuelClient.onAbilityKey(client);
+                } else if (RivalBladesSkillKeys.ownsAbilityKey(client.player)) {
+                    // By the duel row, not the role: a duellist dodges, a winner (a Killer now included) uses 「角争」.
+                    // 按决斗行而非职业：决斗者闪避，胜者（包括已成为杀手者）使用「角争」。
+                    RivalBladesSkillKeys.onAbilityKey(client.player);
                 } else if (role != null && role.identifier().equals(dev.caecorthus.sparkdlc.SparkDlcRoles.MAGICIAN_ID)) {
                     // Real role only; the server re-checks the role and every skill lock before advancing the stage.
                     // Key-repeat presses while the key stays held are dropped (one stage step per physical press).
@@ -930,6 +999,15 @@ public final class SparkDLCClient implements ClientModInitializer {
                             && ClientPlayNetworking.canSend(UseSaviorSkillC2SPacket.ID)) {
                         ClientPlayNetworking.send(new UseSaviorSkillC2SPacket());
                     }
+                } else if (MaidSakuyaRules.isMaidSakuya(role)) {
+                    // The time stop (2026-12-08), real role only (getRole stays raw), right after the Savior as in the
+                    // police registration order (the Magic Apprentice between them has no branch: its wand owns the key
+                    // through ApprenticeWandAbilityKeyMixin). An empty request; the server owns the cooldown, a running
+                    // time stop and every lock. Every other branch is another exact role, a duelist or a dead voter.
+                    // 时停（2026-12-08），仅真实职业（getRole 始终是真实身份），与警察注册顺序一致紧随救世主（两者之间的魔法学徒
+                    // 没有分支：其法杖经 ApprenticeWandAbilityKeyMixin 占用按键）。空请求；冷却、是否已在时停与所有锁都在服务端。
+                    // 其他每个分支都是另一个确切职业、决斗者或已死亡的投票者。
+                    MaidSakuyaClientModule.onAbilityKey(client);
                 } else if (BlindRules.isBlind(role)) {
                     // Real role only (the Blind is never a disguise target). / 仅真实职业（盲人不可被伪装）。
                     BlindKitClientWiring.onAbilityKey(client);
@@ -1246,6 +1324,8 @@ public final class SparkDLCClient implements ClientModInitializer {
                 SparkDlcEntities.ninjaShuriken(),
                 context -> new FlyingItemEntityRenderer<>(context, 1.0F, true)
         );
+        // The thrown Throwing Knife renders its item stack, as the shuriken. / 投出的飞刀与手里剑一样渲染其物品。
+        dev.caecorthus.sparkdlc.client.item.throwingknife.ThrowingKnifeClient.registerEntityRenderer();
         // The grappling hook draws its 3D head model and the chain to the owner's hand.
         // 钩爪绘制 3D 钩头模型与连到主人手上的锁链。
         NinjaGrapplingHookEntityRenderer.registerHeadModel();
@@ -1284,6 +1364,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 包芯静力绳：飞行中的投出放置器；放置后为插下的装置、钢芯与绳索。
         EntityRendererRegistry.register(SparkDlcEntities.staticRope(),
                 dev.caecorthus.sparkdlc.client.item.staticrope.StaticRopeEntityRenderer::new);
+        // The thrown Slime and Incendiary Grenades render their item stack like vanilla thrown items.
+        // 投出的粘液弹与燃烧弹像原版投掷物一样渲染其物品。
+        EntityRendererRegistry.register(SparkDlcEntities.slimeGrenade(), FlyingItemEntityRenderer::new);
+        EntityRendererRegistry.register(SparkDlcEntities.incendiaryGrenade(), FlyingItemEntityRenderer::new);
     }
 
     private static void registerGrandWitchCeremonialSwordBgm() {

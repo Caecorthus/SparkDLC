@@ -17,14 +17,14 @@ import net.minecraft.util.Identifier;
  * {@code ClickableWidget} child as an obstacle and route around it; being inactive, it never takes a press, focus or
  * narration, so Wathe's own slot handling (extended by {@code LimitedInventoryArmorSlotsMixin}) still receives every
  * click and drag. It paints through the screen ({@link Painter}) so the slots reuse Wathe's {@code drawSlot}. The
- * screen mixin adds a second one over the top-left HUD body figure, which repaints that figure and keeps the same
- * overlays off it. The plain
+ * screen mixin adds a second one left of it, which draws the body health figure there (owner 2026-12-07; not in the
+ * HUD corner while the inventory is open) and keeps the same overlays off it. The plain
  * look (owner 2026-12-05; no brass): a borderless translucent dark backdrop with its corners cut, and
  * each slot a dark square in a 1 px grey outline with the slot's own vanilla empty icon ({@link #paintSlot}).
  * 装备面板（{@link LimitedInventoryArmorLayout#panel}）在 Wathe 背包上是可见但不可交互的控件。该界面上的其他覆盖层（信息卡、停靠的
  * 指南）把所有可见的 {@code ClickableWidget} 子元素视为障碍并绕开；它不可交互，从不接收按下、焦点或旁白，因此 Wathe 自己的槽位处理
  * （由 {@code LimitedInventoryArmorSlotsMixin} 扩展）仍接收每次点击与拖动。绘制交给界面完成（{@link Painter}），以复用 Wathe 的
- * {@code drawSlot}。界面 mixin 另在左上角 HUD 身体示意图上加入一个，用于重绘该示意图并让上述覆盖层绕开它。朴素外观（所有者 2026-12-05；不用黄铜）：无边框、切去四角的半透明暗色底，每个槽位为 1 像素灰色轮廓的暗色方格，空槽显示该槽自己的原版空槽图标
+ * {@code drawSlot}。界面 mixin 另在其左侧加入一个，用于在那里绘制身体血量示意图（所有者 2026-12-07；背包打开时不在 HUD 左上角）并让上述覆盖层绕开它。朴素外观（所有者 2026-12-05；不用黄铜）：无边框、切去四角的半透明暗色底，每个槽位为 1 像素灰色轮廓的暗色方格，空槽显示该槽自己的原版空槽图标
  * （{@link #paintSlot}）。
  */
 public final class LimitedInventoryArmorPanel extends ClickableWidget {

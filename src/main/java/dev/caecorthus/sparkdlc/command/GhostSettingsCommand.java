@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.command;
 
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.caecorthus.sparkdlc.legacy.LegacyPermissions;
@@ -14,21 +14,21 @@ public final class GhostSettingsCommand {
     private GhostSettingsCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:ghostChance")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("ghostChance")
                 .requires(LegacyPermissions.require(
                         SparkDlcPermissions.COMMAND_GHOST_CHANCE,
                         SparkDlcPermissions.DEFAULT_COMMAND_LEVEL))
                 .then(CommandManager.argument("chance", IntegerArgumentType.integer(0, 100))
                         .executes(context -> setChance(
-                                context.getSource(), IntegerArgumentType.getInteger(context, "chance")))));
-        dispatcher.register(CommandManager.literal("sparkdlc:ghostMinRequirement")
+                                context.getSource(), IntegerArgumentType.getInteger(context, "chance")))).build());
+        sparkdlc.addChild(CommandManager.literal("ghostMinRequirement")
                 .requires(LegacyPermissions.require(
                         SparkDlcPermissions.COMMAND_GHOST_MIN_REQUIREMENT,
                         SparkDlcPermissions.DEFAULT_COMMAND_LEVEL))
                 .then(CommandManager.argument("players", IntegerArgumentType.integer(0))
                         .executes(context -> setMinimum(
-                                context.getSource(), IntegerArgumentType.getInteger(context, "players")))));
+                                context.getSource(), IntegerArgumentType.getInteger(context, "players")))).build());
     }
 
     private static int setChance(ServerCommandSource source, int chance) {

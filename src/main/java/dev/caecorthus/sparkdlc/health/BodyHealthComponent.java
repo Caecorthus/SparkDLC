@@ -8,6 +8,7 @@ import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
@@ -18,14 +19,17 @@ import java.util.Set;
 /**
  * Stable CCA contract {@code sparkdlc:body_health} (NEVER_COPY): the health of each {@link BodyPart} of its owner,
  * {@code 0..maxHealth(part)}, every part full by default, and the owner's current maximum of each part,
- * {@code 1..part.maxHealth()} (the base), every maximum at its base by default; health is always kept within the
+ * {@code 1..}{@link BodyHealthRules#maxCeiling} (the base × {@link BodyHealthRules#MAX_SCALE}), every maximum at its
+ * base by default (lowered by a treatment, raised by {@link #scaleMaxAndFill}); health is always kept within the
  * current maximum. Server-authoritative and synced to its owner, whose HUD draws it, and to the spectators of a
  * running round ({@link BodyHealthSpectators}), whose spectator HUD draws it; the client never predicts it and clamps
  * what it receives. NBT keeps the values across a mid-round relog: one PascalCase health key per part,
- * written whenever that health is below the part's BASE maximum, and one {@code Max}-prefixed key per part, written
- * whenever that maximum is below its base. Both missing keys mean the base, so a missing health key reads as the base
- * maximum clamped to the current maximum (only possible with the maximum at its base, i.e. a full part), and saves
- * from before the maxima existed, which wrote the health only below the base, load unchanged. Wathe's
+ * written whenever that health differs from the part's BASE maximum, and one {@code Max}-prefixed key per part,
+ * written whenever that maximum differs from its base (below it, or above it after {@link #scaleMaxAndFill}). Both
+ * missing keys mean the base, so a missing health key reads as the base maximum clamped to the current maximum, and
+ * saves from before the maxima existed, which wrote the health only below the base, load unchanged. A server-only,
+ * transient record of the last landing that left the pool lethal ({@link #lastLethalOverflow}) is neither saved nor
+ * synced. Wathe's
  * {@code ResetPlayer} and a committed death restore every part and every maximum
  * ({@link #restoreAll}, {@link BodyHealthService}). Storage only: the arithmetic of a hit is {@link BodyDamageRules},
  * what deals damage and kills is {@link BodyDamageService}, and which part a hit lands on is answered by
@@ -43,12 +47,14 @@ import java.util.Set;
  * made it nine of each, so a client and a server of different versions cannot read each other's packet). The client reads each maximum as it is sent (at least 1: the round base is not on the wire) and each health clamped to {@code 0..} that maximum.</p>
  *
  * 稳定 CCA 契约 {@code sparkdlc:body_health}（NEVER_COPY）：拥有者每个 {@link BodyPart} 的血量，范围
- * {@code 0..maxHealth(part)}，默认全部满血；以及拥有者每个部位的当前上限，范围 {@code 1..part.maxHealth()}（基础上限），默认
- * 均为基础上限；血量始终保持在当前上限之内。服务端权威，同步给本人（由本人 HUD 绘制）以及进行中对局的旁观者（{@link BodyHealthSpectators}，由旁观者 HUD
+ * {@code 0..maxHealth(part)}，默认全部满血；以及拥有者每个部位的当前上限，范围 {@code 1..}{@link BodyHealthRules#maxCeiling}
+ * （基础上限 × {@link BodyHealthRules#MAX_SCALE}），默认均为基础上限（治疗手段会降低它，{@link #scaleMaxAndFill} 会提高它）；
+ * 血量始终保持在当前上限之内。服务端权威，同步给本人（由本人 HUD 绘制）以及进行中对局的旁观者（{@link BodyHealthSpectators}，由旁观者 HUD
  * 绘制）；客户端从不预测，并对收到的值限幅。
- * NBT 使数值在局中重新登录后保留：每个部位一个 PascalCase 血量键，只要该血量低于部位的基础上限就写出；另有每个部位一个带
- * {@code Max} 前缀的键，只要该上限低于基础上限就写出。两种键缺失时都表示基础上限：缺失的血量键读作基础上限再限制到当前上限
- * （只有上限为基础上限、即该部位满血时才会缺失），引入上限之前的存档（同样只在低于基础上限时写出血量）照常读取。Wathe 的
+ * NBT 使数值在局中重新登录后保留：每个部位一个 PascalCase 血量键，只要该血量不等于部位的基础上限就写出；另有每个部位一个带
+ * {@code Max} 前缀的键，只要该上限不等于基础上限就写出（低于它，或经 {@link #scaleMaxAndFill} 后高于它）。两种键缺失时都表示
+ * 基础上限：缺失的血量键读作基础上限再限制到当前上限，引入上限之前的存档（同样只在低于基础上限时写出血量）照常读取。最近一次使
+ * 血量池致死的落点记录（{@link #lastLethalOverflow}）仅存在于服务端且是临时的，既不保存也不同步。Wathe 的
  * {@code ResetPlayer}
  * 与已生效的死亡会恢复全部部位与全部上限（{@link #restoreAll}，{@link BodyHealthService}）。这里只负责存储：一次受击的算术在
  * {@link BodyDamageRules}，造成伤害与击杀的是 {@link BodyDamageService}，命中落在哪个部位由 {@code health.hitbox} 回答。无论
@@ -90,8 +96,9 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     /** Indexed by {@link BodyPart#ordinal()}. / 以 {@link BodyPart#ordinal()} 为下标。 */
     private final int[] health = BodyHealthRules.baseMax();
     /**
-     * This player's current maximum of each part, {@code 1..part.maxHealth()}; indexed by {@link BodyPart#ordinal()}.
-     * 该玩家每个部位的当前上限，{@code 1..part.maxHealth()}；以 {@link BodyPart#ordinal()} 为下标。
+     * This player's current maximum of each part, {@code 1..}{@link BodyHealthRules#maxCeiling}; indexed by
+     * {@link BodyPart#ordinal()}.
+     * 该玩家每个部位的当前上限，{@code 1..}{@link BodyHealthRules#maxCeiling}；以 {@link BodyPart#ordinal()} 为下标。
      */
     private final int[] max = BodyHealthRules.baseMax();
     /**
@@ -101,6 +108,13 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      * {@link BodyPart#ordinal()} 为下标。仅服务端掌握，不同步。
      */
     private final int[] base = BodyHealthRules.baseMax();
+    /**
+     * Server only, transient: what the last write by a hit did past zero on a vital part when it left the pool
+     * lethal, else null ({@link #lastLethalOverflow}). Never saved, never synced.
+     * 仅服务端、临时：最近一次受击写入使血量池致死时在要害部位上越过零点的部分，否则为 null（{@link #lastLethalOverflow}）。
+     * 从不保存，也从不同步。
+     */
+    private @Nullable LethalOverflow lethalOverflow;
 
     public BodyHealthComponent(PlayerEntity player) {
         this.player = player;
@@ -111,20 +125,22 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
-     * This player's current maximum of {@code part}, {@code 1..part.maxHealth()}: the base unless lowered
-     * ({@link #setMaxHealth}). What "full" means for this player's part.
-     * 该玩家 {@code part} 的当前上限，{@code 1..part.maxHealth()}：除非被降低（{@link #setMaxHealth}），否则即基础上限。即该玩家
-     * 该部位“满血”的含义。
+     * This player's current maximum of {@code part}, {@code 1..}{@link BodyHealthRules#maxCeiling}: the base unless
+     * lowered ({@link #setMaxHealth}) or scaled ({@link #scaleMaxAndFill}). What "full" means for this player's part.
+     * 该玩家 {@code part} 的当前上限，{@code 1..}{@link BodyHealthRules#maxCeiling}：除非被降低（{@link #setMaxHealth}）或缩放
+     * （{@link #scaleMaxAndFill}），否则即基础上限。即该玩家该部位“满血”的含义。
      */
     public int maxHealth(BodyPart part) {
         return max[part.ordinal()];
     }
 
     /**
-     * This player's base maximum of {@code part}: what {@link #restoreAll} and {@link #restoreMaxHealth} restore to
-     * and the ceiling of {@link #setMaxHealth}. Server only (a client always answers the part's own).
-     * 该玩家 {@code part} 的基础上限：{@link #restoreAll} 与 {@link #restoreMaxHealth} 恢复到的数值，也是
-     * {@link #setMaxHealth} 的上界。仅服务端有效（客户端始终回答部位自身的数值）。
+     * This player's base maximum of {@code part}: what {@link #restoreAll} and {@link #restoreMaxHealth} restore to,
+     * what {@link #scaleMaxAndFill} scales, and, times {@link BodyHealthRules#MAX_SCALE}, the ceiling of
+     * {@link #setMaxHealth}. Server only (a client always answers the part's own).
+     * 该玩家 {@code part} 的基础上限：{@link #restoreAll} 与 {@link #restoreMaxHealth} 恢复到的数值，{@link #scaleMaxAndFill}
+     * 缩放的数值，乘以 {@link BodyHealthRules#MAX_SCALE} 后也是 {@link #setMaxHealth} 的上界。仅服务端有效（客户端始终回答部位
+     * 自身的数值）。
      */
     public int baseMaxHealth(BodyPart part) {
         return base[part.ordinal()];
@@ -176,8 +192,9 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
-     * Sum of every part's current maximum, {@code 9..}{@link BodyHealthRules#TOTAL_MAX}: this player's whole pool.
-     * 所有部位当前上限之和，{@code 9..}{@link BodyHealthRules#TOTAL_MAX}：该玩家的整个血量池。
+     * Sum of every part's current maximum, {@code 9..}{@link BodyHealthRules#TOTAL_MAX}{@code  × MAX_SCALE}: this
+     * player's whole pool. / 所有部位当前上限之和，{@code 9..}{@link BodyHealthRules#TOTAL_MAX}{@code  × MAX_SCALE}：该玩家的
+     * 整个血量池。
      */
     public int totalMaxHealth() {
         return BodyHealthRules.total(max);
@@ -238,13 +255,15 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
 
     /**
      * Server only: sets this player's maximum of {@code part} to {@code max} clamped to {@code 1..}its base maximum
-     * ({@link #baseMaxHealth}); the part's health is clamped down to it (never raised). One sync if anything changed.
-     * 仅服务端：把该玩家 {@code part} 的上限设为限制在 {@code 1..}其基础上限（{@link #baseMaxHealth}）内的 {@code max}；
-     * 该部位血量随之向下限幅（从不提高）。有变化时只同步一次。
+     * ({@link #baseMaxHealth}) × {@link BodyHealthRules#MAX_SCALE} ({@link BodyHealthRules#maxCeiling(int)}); the
+     * part's health is clamped down to it (never raised). One sync if anything changed.
+     * 仅服务端：把该玩家 {@code part} 的上限设为限制在 {@code 1..}其基础上限（{@link #baseMaxHealth}）×
+     * {@link BodyHealthRules#MAX_SCALE}（{@link BodyHealthRules#maxCeiling(int)}）内的 {@code max}；该部位血量随之向下限幅
+     * （从不提高）。有变化时只同步一次。
      */
     public void setMaxHealth(BodyPart part, int max) {
         int index = part.ordinal();
-        int next = Math.clamp(max, 1, base[index]);
+        int next = Math.clamp(max, 1, BodyHealthRules.maxCeiling(base[index]));
         boolean changed = next != this.max[index];
         this.max[index] = next;
         if (health[index] > next) {
@@ -257,13 +276,16 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     }
 
     /**
-     * Server only: every maximum back to its base; health is not raised. One sync if anything changed.
-     * 仅服务端：所有上限恢复为基础上限；血量不会因此提高。有变化时只同步一次。
+     * Server only: every maximum lowered below its base (a field surgery) back to its base; a maximum raised above
+     * the base ({@link #scaleMaxAndFill}) is kept, since what this undoes is a lowering (the Regen Injector). Health is
+     * not changed. One sync if anything changed. {@link #restoreAll} brings every maximum back to its base.
+     * 仅服务端：所有被降到基础上限以下的上限（临时手术）恢复为基础上限；高于基础上限的上限（{@link #scaleMaxAndFill}）保留，因为
+     * 这里撤销的是降低（再生注射器）。血量不变。有变化时只同步一次。{@link #restoreAll} 会把所有上限恢复为基础上限。
      */
     public void restoreMaxHealth() {
         boolean changed = false;
         for (BodyPart part : PARTS) {
-            if (max[part.ordinal()] != base[part.ordinal()]) {
+            if (max[part.ordinal()] < base[part.ordinal()]) {
                 max[part.ordinal()] = base[part.ordinal()];
                 changed = true;
             }
@@ -292,6 +314,62 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
         if (changed) {
             sync();
         }
+    }
+
+    /**
+     * Server only: every part's maximum set to its base ({@link #baseMaxHealth}) scaled by {@code factor}, rounded
+     * half up ({@link BodyHealthRules#scaledMax}: {@code 35 × 1.5 → 53}, within {@code 1..}{@link BodyHealthRules#maxCeiling}),
+     * and every part filled to that maximum, with one sync. {@code factor} 1 is {@link #restoreAll}. For a feature that
+     * gives a player a larger (or smaller) pool for a while; {@link #restoreAll} ends it. {@code factor} must be a
+     * finite positive number.
+     * 仅服务端：每个部位的上限设为其基础上限（{@link #baseMaxHealth}）乘以 {@code factor} 并四舍五入（{@link BodyHealthRules#scaledMax}：
+     * {@code 35 × 1.5 → 53}，限制在 {@code 1..}{@link BodyHealthRules#maxCeiling} 之内），并把每个部位回满到该上限，只同步一次。
+     * {@code factor} 为 1 即 {@link #restoreAll}。供在一段时间内给予玩家更大（或更小）血量池的功能使用；以 {@link #restoreAll}
+     * 结束。{@code factor} 必须是有限正数。
+     */
+    public void scaleMaxAndFill(double factor) {
+        int[] scaled = new int[PARTS.length];
+        for (BodyPart part : PARTS) {
+            scaled[part.ordinal()] = BodyHealthRules.scaledMax(base[part.ordinal()], factor);
+        }
+        boolean changed = false;
+        for (BodyPart part : PARTS) {
+            int index = part.ordinal();
+            if (max[index] != scaled[index] || health[index] != scaled[index]) {
+                max[index] = scaled[index];
+                health[index] = scaled[index];
+                changed = true;
+            }
+        }
+        if (changed) {
+            sync();
+        }
+    }
+
+    /**
+     * Server only: what the last hit written to this pool did past zero on a vital part, when it left the pool lethal
+     * ({@link LethalOverflow}: the part and the points of that hit beyond its health); null when the last hit left the
+     * pool alive, or once that hit's kill is over. Set by every damaging write ({@link #damage}, {@link #damageEach},
+     * {@link #damageContained}) and cleared by the next one; the landing ({@code BodyDamageService.land}) clears it again
+     * when the kill that follows a lethal hit has run (for a kill made later, when {@code runWithDeferredKills} settles
+     * it), so it is read inside that kill: a death-saver's {@code KillPlayer.BEFORE} listener. Transient: never saved,
+     * never synced.
+     * 仅服务端：最近一次写入该血量池的受击使其致死时，在要害部位上越过零点的部分（{@link LethalOverflow}：部位，以及这一击超出
+     * 其血量的点数）；最近一次受击未致死，或那一击之后的击杀已经结束时为 null。每次造成伤害的写入（{@link #damage}、
+     * {@link #damageEach}、{@link #damageContained}）都会设置它，下一次写入会清除它；落点（{@code BodyDamageService.land}）在致死
+     * 受击之后的击杀执行完毕时（稍后发起的击杀则在 {@code runWithDeferredKills} 结算时）再清除一次，因此应在该击杀之内读取：即
+     * 救死机制的 {@code KillPlayer.BEFORE} 监听器。临时：从不保存，也从不同步。
+     */
+    public @Nullable LethalOverflow lastLethalOverflow() {
+        return lethalOverflow;
+    }
+
+    /**
+     * Server only, for the landing: forgets {@link #lastLethalOverflow} once the kill that follows its hit is over.
+     * 仅服务端，供落点使用：受击之后的击杀结束时忘掉 {@link #lastLethalOverflow}。
+     */
+    void forgetLethalOverflow() {
+        lethalOverflow = null;
     }
 
     /**
@@ -339,10 +417,7 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      * {@link BodyDamageService} 负责。
      */
     public boolean damage(Set<BodyPart> targets, int damage) {
-        if (BodyDamageRules.apply(health, max, targets, damage, UNARMORED) > 0) {
-            sync();
-        }
-        return BodyDamageRules.isLethal(health);
+        return damage(targets, damage, UNARMORED);
     }
 
     /**
@@ -356,10 +431,12 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      * 仅负责存储：哪件穿戴物给出哪个系数、以及它的损耗，由 {@link BodyDamageService} 负责。
      */
     public boolean damage(Set<BodyPart> targets, int damage, float[] passThrough) {
-        if (BodyDamageRules.apply(health, max, targets, damage, passThrough) > 0) {
+        int[] before = health.clone();
+        int[] landed = new int[PARTS.length];
+        if (BodyDamageRules.apply(health, max, targets, damage, passThrough, landed) > 0) {
             sync();
         }
-        return BodyDamageRules.isLethal(health);
+        return recordLethal(before, landed);
     }
 
     /**
@@ -373,10 +450,12 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      * {@link #damage(Set, int, float[])} 一样仅负责存储。
      */
     public boolean damageEach(int[] damage, float[] passThrough) {
-        if (BodyDamageRules.applyEach(health, max, damage, passThrough) > 0) {
+        int[] before = health.clone();
+        int[] landed = new int[PARTS.length];
+        if (BodyDamageRules.applyEach(health, max, damage, passThrough, landed) > 0) {
             sync();
         }
-        return BodyDamageRules.isLethal(health);
+        return recordLethal(before, landed);
     }
 
     /**
@@ -387,10 +466,29 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
      * 以 {@link BodyPart#ordinal()} 为下标），只同步一次；返回之后血量池是否处于致死状态。与 {@link #damage(Set, int)} 一样仅负责存储。
      */
     public boolean damageContained(int[] damage) {
+        int[] before = health.clone();
         if (BodyDamageRules.applyContained(health, damage) > 0) {
             sync();
         }
-        return BodyDamageRules.isLethal(health);
+        // Contained: what struck a part that still had health is its own amount; a part at zero takes nothing.
+        // 受限写入：打在仍有血量的部位上的就是它自己的数值；已归零的部位不承受任何伤害。
+        int[] landed = new int[PARTS.length];
+        for (BodyPart part : PARTS) {
+            int index = part.ordinal();
+            landed[index] = before[index] > 0 ? Math.max(0, damage[index]) : 0;
+        }
+        return recordLethal(before, landed);
+    }
+
+    /**
+     * Records {@link #lastLethalOverflow} for the write that took the pool from {@code before} to now, and returns
+     * whether the pool is lethal ({@link BodyDamageRules#isLethal}), which it also is when it already was.
+     * 为把血量池从 {@code before} 变为当前状态的这次写入记录 {@link #lastLethalOverflow}，并返回血量池是否处于致死状态
+     * （{@link BodyDamageRules#isLethal}）；此前已是致死状态时同样为 true。
+     */
+    private boolean recordLethal(int[] before, int[] landed) {
+        lethalOverflow = BodyDamageRules.lethalOverflow(before, health, landed);
+        return lethalOverflow != null;
     }
 
     /**
@@ -458,8 +556,10 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
                     ? BodyHealthRules.clampBase(tag.getInt(baseKey))
                     : part.maxHealth();
             String maxKey = nbtMaxKey(part);
+            // A saved maximum may be above its base (scaleMaxAndFill), never above the base's ceiling.
+            // 存档的上限可以高于其基础上限（scaleMaxAndFill），但不会超过该基础上限对应的最高值。
             max[index] = Math.clamp(tag.contains(maxKey, NbtElement.NUMBER_TYPE) ? tag.getInt(maxKey)
-                    : part.maxHealth(), 1, base[index]);
+                    : part.maxHealth(), 1, BodyHealthRules.maxCeiling(base[index]));
             // A missing health key is the BASE maximum (see writeToNbt), clamped like any saved health.
             // 缺失的血量键表示基础上限（见 writeToNbt），与其他存档血量一样限幅。
             String key = nbtKey(part);
@@ -472,9 +572,10 @@ public final class BodyHealthComponent implements AutoSyncedComponent {
     public void writeToNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
         for (BodyPart part : PARTS) {
             int index = part.ordinal();
-            // Both keys are written whenever their value is below the part's BASE maximum, so a missing key always means
-            // the base, as in saves from before the maxima existed. 两种键只要其值低于部位基础上限就写出，因此缺失的键始终表示
-            // 基础上限，与引入上限之前的存档一致。
+            // Both keys are written whenever their value differs from the part's BASE maximum (a raised maximum and a
+            // health above the base included), so a missing key always means the base, as in saves from before the
+            // maxima existed. 两种键只要其值不等于部位基础上限就写出（包括提高后的上限与高于基础上限的血量），因此缺失的键
+            // 始终表示基础上限，与引入上限之前的存档一致。
             if (health[index] != part.maxHealth()) {
                 tag.putInt(nbtKey(part), health[index]);
             }

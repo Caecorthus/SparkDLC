@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
 public final class SpecterRules {
     public static final Identifier ROLE_ID = SparkDLC.id("specter");
     // Dried blood: dark red with reduced saturation. / 干涸血迹：低饱和暗红。
-    public static final int COLOR = 0x6B2F2F;
+    public static final int COLOR = 0x8A4236;
     // Sanity-band outline colours: low band deep purple #51217A (PR #30; it was the owner's 25.png blue #485FAD),
     // mid band #05AC99 from the owner's 50.png.
     // 理智区间描边颜色：低理智为深紫色 #51217A（PR #30；此前为所有者 25.png 的蓝色 #485FAD），中间区间 #05AC99 取自所有者的 50.png。
@@ -101,8 +101,10 @@ public final class SpecterRules {
      * 单独的一次受击，若还有里世界护盾层则先被一层接下）：即桃木剑的攻击伤害属性，从物品堆读取（{@code health.MeleeAttackDamage}）。
      */
     public static final float PEACHWOOD_CUT_DAMAGE = 5.0F;
-    // The HUD colour blends 1:1 with 0x2F2F2F to COLOR: (0xA72F2F + 0x2F2F2F) / 2 = 0x6B2F2F.
-    // HUD 颜色与 0x2F2F2F 按 1:1 平均正好是职业色 0x6B2F2F。
+    // The HUD colour was chosen so that blending it 1:1 with 0x2F2F2F gave the old role colour 0x6B2F2F; the role colour
+    // moved to 0x8A4236 on 2026-12-07 (too close to NoellesRoles' Serial Killer), the HUD colour stayed.
+    // HUD 颜色原本按与 0x2F2F2F 1:1 平均正好得到旧职业色 0x6B2F2F；2026-12-07 职业色改为 0x8A4236（与 NoellesRoles
+    // 连环杀手过近），HUD 颜色未变。
     public static final int PRIMARY_HUD_COLOR = 0xA72F2F;
 
     private SpecterRules() {

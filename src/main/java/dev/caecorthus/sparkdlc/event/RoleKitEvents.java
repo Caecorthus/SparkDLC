@@ -98,9 +98,9 @@ public final class RoleKitEvents {
     }
 
     public static void register() {
-        // Admin /sparkdlc:clearCooldown also releases the item locks that the features below re-sync every tick
+        // Admin /sparkdlc clearCooldown also releases the item locks that the features below re-sync every tick
         // (drones, the M67 opening, the skateboard, the democracy shield, the sabotage tablet).
-        // 管理员 /sparkdlc:clearCooldown 同时释放下列功能每刻重新同步的物品锁（无人机、M67 开局锁、滑板、民主盾牌、破坏平板）。
+        // 管理员 /sparkdlc clearCooldown 同时释放下列功能每刻重新同步的物品锁（无人机、M67 开局锁、滑板、民主盾牌、破坏平板）。
         AdminClearedItemLocks.register();
         M67RoundService.initialize();
         DroneService.register();

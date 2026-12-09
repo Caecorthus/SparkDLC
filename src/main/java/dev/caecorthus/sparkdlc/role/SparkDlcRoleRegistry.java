@@ -23,6 +23,8 @@ import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeRules;
 import dev.caecorthus.sparkdlc.role.civilian.judge.PoliceSlotAssignmentService;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerRules;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
+import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeRules;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
 import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerRules;
@@ -65,6 +67,12 @@ import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.JiahaoThirdFactionLineup;
 import dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperRules;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
+import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
+import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules;
+import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRules;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayRules;
@@ -138,8 +146,18 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier USEC_ID = UsecRules.ROLE_ID;
     public static final Identifier KNIGHT_ID = KnightRules.ROLE_ID;
     public static final Identifier SAVIOR_ID = SaviorRules.ROLE_ID;
+    public static final Identifier MAGIC_APPRENTICE_ID = MagicApprenticeRules.ROLE_ID;
+    public static final Identifier MAID_SAKUYA_ID = MaidSakuyaRules.ROLE_ID;
+    public static final Identifier RIVAL_BLADES_ID = RivalBladesRules.ROLE_ID;
+    public static final Identifier CAT_NECROMANCER_ID = CatNecromancerRules.ROLE_ID;
+    public static final Identifier CAT_KILLER_ID = CatKillerRules.ROLE_ID;
+    public static final Identifier REMILIA_ID = RemiliaRules.ROLE_ID;
+    public static final Identifier REMILIA_SERVANT_ID = RemiliaServantRules.ROLE_ID;
+    public static final Identifier FURANDORU_ID = FurandoruRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
+    public static final Identifier LONE_WALKER_ID =
+            dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules.ROLE_ID;
     public static final Identifier RECRUIT_ID = RecruitRules.ROLE_ID;
     public static final Identifier ATHLETE_ID = AthleteRules.ROLE_ID;
     public static final Identifier DISCOVERER_ID = DiscovererRules.ROLE_ID;
@@ -204,7 +222,16 @@ public final class SparkDlcRoleRegistry {
     private static Role usec;
     private static Role knight;
     private static Role savior;
+    private static Role magicApprentice;
+    private static Role maidSakuya;
+    private static Role rivalBlades;
+    private static Role catNecromancer;
+    private static Role catKiller;
+    private static Role remilia;
+    private static Role remiliaServant;
+    private static Role furandoru;
     private static Role ferryman;
+    private static Role loneWalker;
     private static Role lostSoul;
     private static Role recruit;
     private static Role athlete;
@@ -274,6 +301,14 @@ public final class SparkDlcRoleRegistry {
         // cop slots come from PoliceSlotAssignmentService.
         // 与其他义警变体相同的警察分类（警察词条、平板）；警位由 PoliceSlotAssignmentService 分配。
         PoliceRoles.register(SAVIOR_ID);
+        // Police classification, like the other Vigilante variants (police traits, tablet); cop slots come from
+        // PoliceSlotAssignmentService.
+        // 与其他义警变体相同的警察分类（警察词条、平板）；警位由 PoliceSlotAssignmentService 分配。
+        PoliceRoles.register(MAGIC_APPRENTICE_ID);
+        // Police classification, like the other Vigilante variants (police traits, tablet); cop slots come from
+        // PoliceSlotAssignmentService. She carries a Wathe revolver, so she keeps the gun police traits.
+        // 与其他义警变体相同的警察分类（警察词条、平板）；警位由 PoliceSlotAssignmentService 分配。她带 Wathe 左轮，因此保留枪械警类词条。
+        PoliceRoles.register(MAID_SAKUYA_ID);
         PoliceRoles.register(BLACK_RAVEN_ID);
         // Plan v2 §3.3: the Black Raven never counts as alive in the settlement counts of other features either.
         // 计划 v2 §3.3：黑羽鸦在其他功能的结算计数中同样不算存活。
@@ -532,6 +567,51 @@ public final class SparkDlcRoleRegistry {
         return savior;
     }
 
+    public static Role magicApprentice() {
+        ensureRegistered();
+        return magicApprentice;
+    }
+
+    public static Role maidSakuya() {
+        ensureRegistered();
+        return maidSakuya;
+    }
+
+    public static Role rivalBlades() {
+        ensureRegistered();
+        return rivalBlades;
+    }
+
+    public static Role loneWalker() {
+        ensureRegistered();
+        return loneWalker;
+    }
+
+    public static Role catNecromancer() {
+        ensureRegistered();
+        return catNecromancer;
+    }
+
+    public static Role catKiller() {
+        ensureRegistered();
+        return catKiller;
+    }
+
+    public static Role remilia() {
+        ensureRegistered();
+        return remilia;
+    }
+
+    public static Role remiliaServant() {
+        ensureRegistered();
+        return remiliaServant;
+    }
+
+    public static Role furandoru() {
+        ensureRegistered();
+        return furandoru;
+    }
+
     public static Role ferryman() {
         ensureRegistered();
         return ferryman;
@@ -741,7 +821,7 @@ public final class SparkDlcRoleRegistry {
                 .nativeWatheFaction(Faction.CIVILIAN)
                 .build());
         grandWitch = SparkFactionApi.registerRole(FactionRoleDefinition.builder(GRAND_WITCH_ID, SparkDlcFactions.WITCH)
-                .color(0xF2DFF7)
+                .color(0xEADEF6)
                 .moodType(Role.MoodType.FAKE)
                 .maxSprintTime(-1)
                 .canSeeTime(true)
@@ -1008,6 +1088,139 @@ public final class SparkDlcRoleRegistry {
                 .maxSprintTime(GameConstants.getInTicks(0, 10))
                 .canSeeTime(false)
                 .nativeWatheFaction(Faction.CIVILIAN)
+                .build());
+        // The Magic Apprentice (owner 2026-12-08, a StarRailExpress crossover): registered right after the Savior and
+        // before the Stowaway, the Recruit and the Insider (nothing may follow the Insider). The Savior's civilian police
+        // profile with no appearance condition, so it is drawn only through the shared Vigilante slots. Never a
+        // Witch-skill role: kept out of isRegisteredSkillRole. Starter wand, coins and spell shop live in
+        // roles/civilian/magicapprentice.
+        // 魔法学徒（所有者 2026-12-08，StarRailExpress 联动）：紧随救世主注册，在偷渡客、新兵与内应之前（内应之后不得再注册）。
+        // 与救世主相同的平民警察参数且无出现条件，只通过共享义警警位抽取。不是魔女技能职业：不加入 isRegisteredSkillRole。
+        // 开局法杖、金币与法术商店位于 roles/civilian/magicapprentice。
+        magicApprentice = SparkFactionApi.registerRole(FactionRoleDefinition.builder(MAGIC_APPRENTICE_ID,
+                        FactionIds.CIVILIAN)
+                .color(MagicApprenticeRules.ROLE_COLOR)
+                .moodType(Role.MoodType.REAL)
+                .maxSprintTime(GameConstants.getInTicks(0, 10))
+                .canSeeTime(false)
+                .nativeWatheFaction(Faction.CIVILIAN)
+                .build());
+        // The Maid Sakuya (owner 2026-12-08, the second StarRailExpress crossover): registered right after the Magic
+        // Apprentice and before the Stowaway, the Recruit and the Insider (nothing may follow the Insider). A civilian
+        // police profile with no appearance condition, so it is drawn only through the shared Vigilante slots;
+        // StarRailExpress's numbers: REAL mood, twice the civilian sprint (20 s), sees the time. Never a Witch-skill
+        // role: kept out of isRegisteredSkillRole. Revolver, coins, shop and the time stop live in
+        // roles/civilian/maidsakuya.
+        // 女仆长咲夜（所有者 2026-12-08，第二个 StarRailExpress 联动）：紧随魔法学徒注册，在偷渡客、新兵与内应之前（内应之后不得再
+        // 注册）。平民警察参数且无出现条件，只通过共享义警警位抽取；沿用 StarRailExpress 的数值：真实情绪、两倍平民体力（20 秒）、
+        // 能看到时间。不是魔女技能职业：不加入 isRegisteredSkillRole。左轮、金币、商店与时停位于 roles/civilian/maidsakuya。
+        maidSakuya = SparkFactionApi.registerRole(FactionRoleDefinition.builder(MAID_SAKUYA_ID, FactionIds.CIVILIAN)
+                .color(MaidSakuyaRules.ROLE_COLOR)
+                .moodType(Role.MoodType.REAL)
+                .maxSprintTime(GameConstants.getInTicks(0, 20))
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.CIVILIAN)
+                .build());
+        // 对立双刃 Rival Blades (owner 2026-12-08, the third StarRailExpress crossover): registered right after the Maid
+        // Sakuya and before the Stowaway, the Recruit and the Insider (nothing may follow the Insider). A Wathe-native
+        // neutral with StarRailExpress's numbers: FAKE mood, unlimited sprint, sees the time, drawn only with at least
+        // MIN_PLAYERS players. Wathe deals it as a group of two in one neutral slot (like 双面怜人); the pair, the duel
+        // and the win live in roles/neutral/rivalblades. Never a Witch-skill role: kept out of isRegisteredSkillRole.
+        // 对立双刃（所有者 2026-12-08，第三个 StarRailExpress 联动）：紧随女仆长咲夜注册，在偷渡客、新兵与内应之前（内应之后不得
+        // 再注册）。Wathe 原生中立，沿用 StarRailExpress 的数值：伪装情绪、无限体力、能看到时间，至少 MIN_PLAYERS 人时才抽取。
+        // Wathe 以一个中立名额发放两人一组（与双面怜人相同）；配对、决斗与胜利位于 roles/neutral/rivalblades。不是魔女技能职业：
+        // 不加入 isRegisteredSkillRole。
+        rivalBlades = SparkFactionApi.registerRole(FactionRoleDefinition.builder(RIVAL_BLADES_ID, FactionIds.NEUTRAL)
+                .color(RivalBladesRules.COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.NEUTRAL)
+                .appearanceCondition(context -> context.getTotalPlayerCount() >= RivalBladesRules.MIN_PLAYERS)
+                .build());
+        rivalBlades.setSpawnGroupSize(RivalBladesRules.SPAWN_GROUP_SIZE);
+        // 孤行者 Lone Walker (PR #53, owner 2026-12-08, the fourth StarRailExpress crossover, StarRail's 亡命徒 renamed
+        // so it does not clash with Wathe's Loose End): registered right after the Rival Blades and before the Stowaway,
+        // the Recruit and the Insider (nothing may follow the Insider). StarRailExpress's numbers: no mood, unlimited
+        // sprint, sees the time. Never drawn: only the 难民 Refugee trait turns a dead player into it; its 【联动-残月】 toggle
+        // switches the trait off. / 孤行者（PR #53，所有者 2026-12-08，第四个 StarRailExpress 联动，即 StarRail 的亡命徒，
+        // 改名以免与 Wathe 的亡命徒重名）：紧随对立双刃注册，在偷渡客、新兵与内应之前（内应之后不得再注册）。沿用
+        // StarRailExpress 的数值：没有理智、无限体力、能看到时间。从不被抽取：只有难民词条会把一名死去的玩家变成它；它在【联动-残月】
+        // 中的开关同时关闭该词条。
+        loneWalker = SparkFactionApi.registerRole(FactionRoleDefinition.builder(LONE_WALKER_ID, FactionIds.NEUTRAL)
+                .color(dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules.COLOR)
+                .moodType(Role.MoodType.NONE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.NEUTRAL)
+                .appearanceCondition(context -> false)
+                .build());
+        // 猫娘召唤师 Cat Necromancer and 猫娘杀手 Cat Killer (owner 2026-12-09, the fifth StarRailExpress crossover):
+        // registered right after the Lone Walker and before the Stowaway, the Recruit and the Insider (nothing may
+        // follow the Insider). Wathe-native killers with StarRailExpress's numbers: FAKE mood, unlimited sprint, sees the
+        // time. The Necromancer is drawn only with at least MIN_PLAYERS players; the Cat Killer is never dealt (only a
+        // Necromancer's revival gives it). Revival, psycho, shops and protection live in roles/killer/catnecromancer and
+        // roles/killer/catkiller. Never Witch-skill roles: kept out of isRegisteredSkillRole.
+        // 猫娘召唤师与猫娘杀手（所有者 2026-12-09，第五个 StarRailExpress 联动）：紧随孤行者注册，在偷渡客、新兵与内应之前（内应
+        // 之后不得再注册）。Wathe 原生杀手，沿用 StarRailExpress 的数值：伪装情绪、无限体力、能看到时间。召唤师至少 MIN_PLAYERS
+        // 人时才抽取；猫娘杀手从不发放（只能由召唤师复活得到）。复活、狂暴、商店与保护位于 roles/killer/catnecromancer 与
+        // roles/killer/catkiller。不是魔女技能职业：不加入 isRegisteredSkillRole。
+        catNecromancer = SparkFactionApi.registerRole(FactionRoleDefinition.builder(CAT_NECROMANCER_ID,
+                        FactionIds.KILLER)
+                .color(CatNecromancerRules.ROLE_COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.KILLER)
+                .appearanceCondition(context -> context.getTotalPlayerCount() >= CatNecromancerRules.MIN_PLAYERS)
+                .build());
+        catKiller = SparkFactionApi.registerRole(FactionRoleDefinition.builder(CAT_KILLER_ID, FactionIds.KILLER)
+                .color(CatKillerRules.ROLE_COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.KILLER)
+                .appearanceCondition(context -> false)
+                .build());
+        // 蕾米莉亚 Remilia, 大小姐的仆从 Remilia's Servant and 恶魔之妹 the Devil's Sister (owner 2026-12-09, the sixth
+        // StarRailExpress crossover, its Scarlet Devil Mansion roles): registered right after the Cat Killer and before
+        // the Stowaway, the Recruit and the Insider (nothing may follow the Insider). StarRailExpress's numbers: FAKE
+        // mood, unlimited sprint, sees the time. Remilia and the servant are Wathe-native killers (StarRailExpress's
+        // "neutral for the killers" servant is a killer here, owner); Remilia is drawn only with at least MIN_PLAYERS
+        // players and the servant is never dealt (only Remilia's kill makes one). The Devil's Sister is a Wathe-native
+        // neutral that wins alone, drawn only with at least MIN_PLAYERS players. Their services live in
+        // role/killer/remilia, role/killer/remiliaservant and role/neutral/furandoru. Never Witch-skill roles: kept out
+        // of isRegisteredSkillRole.
+        // 蕾米莉亚、大小姐的仆从与恶魔之妹（所有者 2026-12-09，第六个 StarRailExpress 联动，即其红魔馆身份）：紧随猫娘杀手注册，在
+        // 偷渡客、新兵与内应之前（内应之后不得再注册）。沿用 StarRailExpress 的数值：伪装情绪、无限体力、能看到时间。蕾米莉亚与仆从
+        // 是 Wathe 原生杀手（残月的“中立偏狼”仆从在这里是杀手，所有者）；蕾米莉亚至少 MIN_PLAYERS 人时才抽取，仆从从不发放（只能由
+        // 蕾米莉亚的击杀产生）。恶魔之妹是独自获胜的 Wathe 原生中立，至少 MIN_PLAYERS 人时才抽取。各自的服务位于
+        // role/killer/remilia、role/killer/remiliaservant 与 role/neutral/furandoru。不是魔女技能职业：不加入
+        // isRegisteredSkillRole。
+        remilia = SparkFactionApi.registerRole(FactionRoleDefinition.builder(REMILIA_ID, FactionIds.KILLER)
+                .color(RemiliaRules.ROLE_COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.KILLER)
+                .appearanceCondition(context -> context.getTotalPlayerCount() >= RemiliaRules.MIN_PLAYERS)
+                .build());
+        remiliaServant = SparkFactionApi.registerRole(FactionRoleDefinition.builder(REMILIA_SERVANT_ID,
+                        FactionIds.KILLER)
+                .color(RemiliaServantRules.ROLE_COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.KILLER)
+                .appearanceCondition(context -> false)
+                .build());
+        furandoru = SparkFactionApi.registerRole(FactionRoleDefinition.builder(FURANDORU_ID, FactionIds.NEUTRAL)
+                .color(FurandoruRules.ROLE_COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.NEUTRAL)
+                .appearanceCondition(context -> context.getTotalPlayerCount() >= FurandoruRules.MIN_PLAYERS)
                 .build());
         // Registered before the Recruit and the Insider (nothing may follow the Insider). A Wathe-native neutral with
         // tasks and fake mood, available at every player count. It never blocks any win; at round end a living Stowaway
@@ -1391,7 +1604,7 @@ public final class SparkDlcRoleRegistry {
         // 巨幕（PR #21）：普通杀手（伪装情绪、可见回合时间），注册在侠客之后、指挥官与内应之前（内应仍为最后一个，
         // InsiderRegistrationContractTest），因此只有内应自身的下标改变。
         dream = SparkFactionApi.registerRole(FactionRoleDefinition.builder(DreamRole.ID, FactionIds.KILLER)
-                .color(0x62C935).moodType(Role.MoodType.FAKE).canSeeTime(true)
+                .color(0x4EBA12).moodType(Role.MoodType.FAKE).canSeeTime(true)
                 .nativeWatheFaction(Faction.KILLER).build());
         // The Commander (PR #21): a killer (FAKE mood, round clock) registered after XiaKe and the Dream, right before the
         // Insider (nothing may follow the Insider), so only the Insider's own index shifts.
@@ -1419,7 +1632,7 @@ public final class SparkDlcRoleRegistry {
     private static void registerNativeWatheRoles() {
         apprenticeWitch = WatheRoles.registerRole(new Role(
                 APPRENTICE_WITCH_ID,
-                0x75EDFA,
+                0x00BAFC,
                 true,
                 false,
                 Role.MoodType.REAL,
@@ -1508,6 +1721,14 @@ public final class SparkDlcRoleRegistry {
                 // 二阶堂希罗 (2026-11-11) joins the killer block after the Specter; the promotion identities stay the tail.
                 // 二阶堂希罗（2026-11-11）加入杀手段，排在幽魂之后；晋升身份仍位于末尾。
                 nikaidoHiro,
+                // 猫娘召唤师 and 猫娘杀手 (2026-12-09) join the killer block after 二阶堂希罗; presentation only.
+                // 猫娘召唤师与猫娘杀手（2026-12-09）加入杀手段，排在二阶堂希罗之后；仅影响展示。
+                catNecromancer,
+                catKiller,
+                // 蕾米莉亚 and 大小姐的仆从 (2026-12-09) join the killer block after 猫娘杀手; presentation only.
+                // 蕾米莉亚与大小姐的仆从（2026-12-09）加入杀手段，排在猫娘杀手之后；仅影响展示。
+                remilia,
+                remiliaServant,
                 murderousWitch,
                 accomplice,
                 abyssListener,
@@ -1528,6 +1749,13 @@ public final class SparkDlcRoleRegistry {
                 // 救世主（PR #200）排在警察段末尾；NoellesRoles 发送的是职业标识符，此顺序仅影响展示（其面板条目本就隐藏），
                 // 晋升身份仍位于末尾。
                 savior,
+                // The Magic Apprentice (2026-12-08) follows the Savior at the end of the police block; NoellesRoles
+                // sends role identifiers, so this order is presentation only. / 魔法学徒（2026-12-08）紧随救世主、
+                // 位于警察段末尾；NoellesRoles 发送的是职业标识符，此顺序仅影响展示。
+                magicApprentice,
+                // The Maid Sakuya (2026-12-08) follows the Magic Apprentice; presentation only, as above.
+                // 女仆长咲夜（2026-12-08）紧随魔法学徒；与上面相同，仅影响展示。
+                maidSakuya,
                 fiend,
                 insider,
                 // 狮身豪 (2026-11-17) follows its Team Jiahao partner, the Insider. / 狮身豪（2026-11-17）紧随嘉豪阵营同伴内应。
@@ -1551,6 +1779,15 @@ public final class SparkDlcRoleRegistry {
                 koko,
                 // 犯罪推理学家 (PR #228) follows 泽渡可可 in the neutral block. / 犯罪推理学家（PR #228）在中立段紧随泽渡可可。
                 criminalReasoner,
+                // 对立双刃 (2026-12-08) follows 犯罪推理学家 in the neutral block; presentation only.
+                // 对立双刃（2026-12-08）在中立段紧随犯罪推理学家；仅影响展示。
+                rivalBlades,
+                // 孤行者 (PR #53, 2026-12-08) follows 对立双刃 in the neutral block; presentation only.
+                // 孤行者（PR #53，2026-12-08）在中立段紧随对立双刃；仅影响展示。
+                loneWalker,
+                // 恶魔之妹 (2026-12-09) follows 孤行者 in the neutral block; presentation only.
+                // 恶魔之妹（2026-12-09）在中立段紧随孤行者；仅影响展示。
+                furandoru,
                 windSpirit,
                 guardianAngel,
                 vendetta,

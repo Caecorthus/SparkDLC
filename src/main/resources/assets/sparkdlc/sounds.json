@@ -423,6 +423,15 @@
       }
     ]
   },
+  "ambient.cat_killer_psycho_music": {
+    "subtitle": "subtitles.sparkdlc.ambient.cat_killer_psycho_music",
+    "sounds": [
+      {
+        "name": "sparkdlc:ambient/cat_killer_psycho_music",
+        "stream": true
+      }
+    ]
+  },
   "ambient.saint_bell": {
     "subtitle": "subtitles.sparkdlc.ambient.saint_bell",
     "sounds": [
@@ -902,6 +911,49 @@
         "type": "event",
         "volume": 0.5,
         "pitch": 1.4
+      }
+    ]
+  },
+  "time_stop": {
+    "subtitle": "subtitles.sparkdlc.time_stop",
+    "sounds": [
+      {
+        "name": "minecraft:block.bell.use",
+        "type": "event",
+        "volume": 1.0,
+        "pitch": 0.5
+      }
+    ]
+  },
+  "time_start": {
+    "subtitle": "subtitles.sparkdlc.time_start",
+    "sounds": [
+      {
+        "name": "minecraft:block.beacon.activate",
+        "type": "event",
+        "volume": 0.8,
+        "pitch": 1.3
+      }
+    ]
+  },
+  "rival_blades.sword_parry_1": {
+    "subtitle": "subtitles.sparkdlc.rival_blades.sword_parry_1",
+    "sounds": [
+      "sparkdlc:rival_blades/sword_parry_1"
+    ]
+  },
+  "rival_blades.sword_parry_2": {
+    "subtitle": "subtitles.sparkdlc.rival_blades.sword_parry_2",
+    "sounds": [
+        "sparkdlc:rival_blades/sword_parry_2"
+    ]
+  },
+  "music.lone_walker": {
+    "subtitle": "subtitles.sparkdlc.music.lone_walker",
+    "sounds": [
+      {
+        "name": "sparkdlc:music/lone_walker",
+        "stream": true
       }
     ]
   }

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.usec;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
 import dev.caecorthus.sparkdlc.client.role.civilian.usec.UsecAttachmentLayout.Column;
 import dev.caecorthus.sparkdlc.client.role.civilian.usec.UsecAttachmentLayout.Hit;
 import dev.caecorthus.sparkdlc.client.role.civilian.usec.UsecAttachmentLayout.Rect;
@@ -76,7 +77,7 @@ import static dev.caecorthus.sparkdlc.client.role.civilian.usec.UsecAttachmentLa
  * 期间或死亡时直接关闭；步枪离开所在栏位时返回父界面。步枪名称始终取自物品显示名。几何见 {@link UsecAttachmentLayout}，
  * 颜色与形状见 {@link UsecAttachmentPaint}；所有文字使用 {@code gui.sparkdlc.usec_attachment.*}。
  */
-public final class UsecAttachmentScreen extends Screen {
+public final class UsecAttachmentScreen extends Screen implements LimitedInventoryArmorSlots.DrawsInventoryBelow {
     static final String KEY = "gui.sparkdlc.usec_attachment.";
     /** Ticks the buttons wait for the server's answer before re-enabling. 按钮等待服务端回应的刻数，超时后重新启用。 */
     static final int PENDING_TICKS = 10;
@@ -345,6 +346,15 @@ public final class UsecAttachmentScreen extends Screen {
             renderInGameBackground(context);
         }
         UsecAttachmentPaint.scrim(context, width, height);
+    }
+
+    /**
+     * The parent inventory drawn under the sheet ({@link #renderBackground}), so the HUD leaves the body figure to it.
+     * 画在图纸下方的父背包（{@link #renderBackground}），因此 HUD 把身体示意图交给它绘制。
+     */
+    @Override
+    public @Nullable Screen inventoryBelow() {
+        return parent;
     }
 
     /** The parent re-lays out with this screen, so returning to it needs no extra step. 父界面随本界面重新布局。 */

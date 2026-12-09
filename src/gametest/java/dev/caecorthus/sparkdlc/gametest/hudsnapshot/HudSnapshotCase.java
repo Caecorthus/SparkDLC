@@ -58,6 +58,18 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 HudSnapshotRunDirectory.LANGUAGE);
     }
 
+    private static HudSnapshotConditions manyEffects() {
+        return HudSnapshotConditions.heavyBleeding(BodyPart.CHEST, BodyPart.LEFT_ARM)
+                .fractured(BodyPart.RIGHT_ARM)
+                .with(HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST,
+                        HudSnapshotConditions.Effect.VIGOR, HudSnapshotConditions.Effect.SPEED_II,
+                        HudSnapshotConditions.Effect.STRENGTH_IV,
+                        HudSnapshotConditions.Effect.NIGHT_VISION, HudSnapshotConditions.Effect.SLOWNESS,
+                        HudSnapshotConditions.Effect.WEAKNESS_III,
+                        HudSnapshotConditions.Effect.MINING_FATIGUE_IV,
+                        HudSnapshotConditions.Effect.BAD_OMEN_II);
+    }
+
     /**
      * Every case, in the order they are shot. Health values are head, chest, abdomen, left arm, right arm, left leg,
      * right leg, left foot, right foot.
@@ -72,6 +84,11 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
             civilian("civilian_breakdown", -0.5f, Task.SLEEP, Task.EAT, Task.DRINK)
                     .withHealth(35, 85, 22, 0, 60, 65, 40, 0, 9),
             civilian("health_mode_off", 0.41f, Task.SLEEP, Task.DRINK).withHealthMode(false),
+            // Noa, a REAL-mood civilian whose sanity value is never shown (owner 2026-11-04): her cyan flag with no
+            // percentage beside it; compare civilian_mixed. 诺亚：理智类型为 REAL 的平民，其理智值从不显示（所有者
+            // 2026-11-04）：青色旗帜，旁边没有百分比；对照 civilian_mixed。
+            civilian("noa", 0.87f, Task.SLEEP, Task.EAT, Task.DRINK).withRole(SparkDlcRoles.noa())
+                    .withHealth(35, 85, 22, 0, 60, 65, 40, 0, 9),
             killer("killer", Task.EAT, Task.OUTSIDE),
             killer("psycho").withPsycho(true),
             civilian("no_tasks", 0.7f));
@@ -106,32 +123,37 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                     HudSnapshotSpectators.six(HudSnapshotSpectators.View.EYES)));
 
     /**
-     * The left-middle status-effect column (owner 2026-12-04): fourteen badges of every colour family and shape, from
-     * the body conditions (heavy bleeding on two parts, a broken arm with its pain and tremor, Fear, Bloodlust, Vigor)
-     * and vanilla effects of several levels. At GUI scale 3 (240 high) they wrap into several columns; at GUI scale 2
-     * (360 high) into fewer.
-     * 左侧中部状态效果列（所有者 2026-12-04）：十四个徽章，涵盖所有色系与形状，来自伤病状态（两个部位重度出血、手臂骨折及其疼痛与战栗、
-     * 恐惧、嗜血、活力）与多种等级的原版效果。GUI 缩放 3（高 240）下换成若干列；GUI 缩放 2（高 360）下列数更少。
+     * The bottom-left status-effect row (owner 2026-12-04, 2026-12-07): fourteen badges of every colour family and
+     * shape, from the body conditions (heavy bleeding on two parts, a broken arm with its pain and tremor, Fear,
+     * Bloodlust, Vigor) and vanilla effects of several levels. The HUD row shows the first few and a "+N" circle (fewer
+     * at GUI scale 3, 427 wide, than at 2); a button in the inventory opens all of them by category.
+     * 左下角状态效果行（所有者 2026-12-04、2026-12-07）：十四个徽章，涵盖所有色系与形状，来自伤病状态（两个部位重度出血、手臂骨折
+     * 及其疼痛与战栗、恐惧、嗜血、活力）与多种等级的原版效果。HUD 效果行显示前几个和一个“+N”圆圈（GUI 缩放 3、宽 427 时比缩放 2 更少）；背包中的按钮按分类打开全部效果。
      */
     static final List<HudSnapshotCase> EFFECTS = List.of(
             civilian("hud_effects", 0.87f, Task.SLEEP, Task.EAT)
                     .withHealth(35, 60, 70, 45, 50, 65, 65, 18, 15)
-                    .withConditions(HudSnapshotConditions.heavyBleeding(BodyPart.CHEST, BodyPart.LEFT_ARM)
-                            .fractured(BodyPart.RIGHT_ARM)
-                            .with(HudSnapshotConditions.Effect.FEAR, HudSnapshotConditions.Effect.BLOODLUST,
-                                    HudSnapshotConditions.Effect.VIGOR, HudSnapshotConditions.Effect.SPEED_II,
-                                    HudSnapshotConditions.Effect.STRENGTH_IV,
-                                    HudSnapshotConditions.Effect.NIGHT_VISION, HudSnapshotConditions.Effect.SLOWNESS,
-                                    HudSnapshotConditions.Effect.WEAKNESS_III,
-                                    HudSnapshotConditions.Effect.MINING_FATIGUE_IV,
-                                    HudSnapshotConditions.Effect.BAD_OMEN_II)));
+                    .withConditions(manyEffects()),
+            // The same effects in the inventory, the cursor on the effects button beside the body-part figure (its
+            // tooltip). / 背包中的同一批效果，光标停在身体部位示意图旁的效果按钮上（显示其提示框）。
+            inventory("inv_effects", WatheRoles.CIVILIAN, HudSnapshotInventory.builder()
+                    .slot(0, () -> WatheItems.KEY)
+                    .build().withHover(HudSnapshotInventory.Hover.EFFECT))
+                    .withHealth(35, 60, 70, 45, 50, 65, 65, 18, 15)
+                    .withConditions(manyEffects()),
+            // The button pressed: every effect by category on the effects screen. / 按下按钮：效果界面按分类列出全部效果。
+            inventory("inv_effects_screen", WatheRoles.CIVILIAN, HudSnapshotInventory.builder()
+                    .slot(0, () -> WatheItems.KEY)
+                    .build().withHover(HudSnapshotInventory.Hover.EFFECT).withPress())
+                    .withHealth(35, 60, 70, 45, 50, 65, 65, 18, 15)
+                    .withConditions(manyEffects()));
 
     /**
      * Every case, in the order they are shot: the HUD cases, the inventory cases at GUI scale 3, then the same
      * inventory cases at GUI scale 2 ({@code <name>@2}, 640x360 scaled), then the spectator cases at the same two
-     * scales, then the effect column cases at the same two scales.
+     * scales, then the status-effect cases at the same two scales.
      * 全部用例，按拍摄顺序：HUD 用例、GUI 缩放 3 下的背包用例，然后是 GUI 缩放 2 下的同一批背包用例（{@code <名字>@2}，缩放后
-     * 640x360），然后是两种缩放下的旁观者用例，最后是两种缩放下的效果列用例。
+     * 640x360），然后是两种缩放下的旁观者用例，最后是两种缩放下的状态效果用例。
      */
     static final List<HudSnapshotCase> ALL = Stream.of(HUD.stream(), INVENTORY.stream(),
             INVENTORY.stream().map(snapshotCase -> snapshotCase.atGuiScale(2)), SPECTATOR.stream(),
@@ -234,8 +256,8 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 new HudSnapshotCase("inv_hover_slot", bear.role, bear.mood, bear.tasks, bear.healthMode, bear.health,
                         bear.psycho, bear.inventory.withHover(HudSnapshotInventory.Hover.BACKPACK), bear.guiScale,
                         HudSnapshotConditions.NONE),
-                // The HUD body figure under the inventory: a hovered part (the chest) gets its bright outline and HP
-                // tooltip; with the health mode off there is no figure (inv_health_off). 背包下方的 HUD 身体示意图：悬停的部位
+                // The body figure beside the equipment slots: a hovered part (the chest) gets its bright outline and HP
+                // tooltip; with the health mode off there is no figure (inv_health_off). 装备槽位旁的身体示意图：悬停的部位
                 // （胸部）显示高亮轮廓与 HP 提示框；健康模式关闭时没有示意图（inv_health_off）。
                 new HudSnapshotCase("inv_hover_body", civilian.role, civilian.mood, civilian.tasks, civilian.healthMode,
                         civilian.health, civilian.psycho, civilian.inventory.withHover(HudSnapshotInventory.Hover.BODY),
@@ -382,6 +404,11 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
             values[i] = Math.max(1, Math.round(parts[i].maxHealth() * percents[i] / 100.0f));
         }
         return withHealth(values);
+    }
+
+    private HudSnapshotCase withRole(Role other) {
+        return new HudSnapshotCase(name, other, mood, tasks, healthMode, health, psycho, inventory, guiScale, conditions,
+                spectators, language);
     }
 
     private HudSnapshotCase withHealthMode(boolean enabled) {

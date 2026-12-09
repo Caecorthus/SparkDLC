@@ -10,7 +10,7 @@ import net.minecraft.util.Identifier;
 public final class CurserRole {
     public static final Identifier ROLE_ID = SparkDLC.id("curser");
     public static final Identifier ID = ROLE_ID;
-    public static final int COLOR = 0xA968D5;
+    public static final int COLOR = 0xD248C6;
     public static final FactionRoleDefinition DEFINITION =
             FactionRoleDefinition.builder(ROLE_ID, SparkDlcFactions.WITCH)
                     .color(COLOR)

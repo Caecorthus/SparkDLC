@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class BlindRules {
     public static final Identifier ROLE_ID = SparkDLC.id("blind");
-    public static final int COLOR = 0xB8C7D9;
+    public static final int COLOR = 0xC0CCE4;
 
     public static final Identifier WHITE_CANE_ID = SparkDLC.id("white_cane");
     public static final Identifier COMTAC_ID = SparkDLC.id("comtac_viii");

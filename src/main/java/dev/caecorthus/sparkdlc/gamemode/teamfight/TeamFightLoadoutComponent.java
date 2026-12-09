@@ -13,14 +13,14 @@ import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 
 /**
- * The loadout a player saved with {@code /sparkdlc:loadOut} (CCA {@code sparkdlc:team_fight_loadout}, ALWAYS_COPY):
+ * The loadout a player saved with {@code /sparkdlc loadOut} (CCA {@code sparkdlc:team_fight_loadout}, ALWAYS_COPY):
  * kept across rounds, deaths and sessions; absent until the player saves one, and the mode then starts them with
  * its default ({@code TeamFightLoadouts.orDefault}). Server only, never synced: the loadout screen is sent it.
  * <p>It also keeps the one stack a refit moved out of the player's hand to make room for the preview gun
  * ({@code TeamFightRefit}), with the slot it came from, so that a crash in the middle of a refit loses nothing: the
  * stack is handed back when the refit ends, or when the player next joins.
  * <p>
- * 玩家用 {@code /sparkdlc:loadOut} 保存的配装（CCA {@code sparkdlc:team_fight_loadout}，ALWAYS_COPY）：跨对局、死亡与会话保留；
+ * 玩家用 {@code /sparkdlc loadOut} 保存的配装（CCA {@code sparkdlc:team_fight_loadout}，ALWAYS_COPY）：跨对局、死亡与会话保留；
  * 玩家保存之前不存在，此时模式以默认配装让其开局（{@code TeamFightLoadouts.orDefault}）。仅服务端，从不同步：配装界面打开时会随包发送。
  * <p>它还保存改装时为给预览枪腾位置而从玩家手中移走的那一个物品堆（{@code TeamFightRefit}）及其原栏位，这样改装中途崩溃也不会丢失
  * 任何东西：该物品堆在改装结束时归还，否则在玩家下次加入时归还。

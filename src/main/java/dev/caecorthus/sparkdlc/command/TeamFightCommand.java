@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.command;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -12,6 +11,7 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapPoints;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRules;
@@ -29,7 +29,7 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * {@code /sparkdlc:teamFight} (administrators; owner 2026-12-05): the set-up of the team fight mode
+ * {@code /sparkdlc teamFight} (administrators; owner 2026-12-05): the set-up of the team fight mode
  * ({@code gamemode.teamfight}). Team spawn points, the team limit and the zone centre belong to the map the
  * command is run in (a Wathe map is a dimension); the part maxima and the armor sets are server-wide.
  * <ul>
@@ -44,7 +44,7 @@ import java.util.concurrent.CompletableFuture;
  *     <li>{@code zoneCenter [<x> <z>] | clear}: where the closing zone ends; the middle of the play area when
  *     cleared.</li>
  * </ul>
- * {@code /sparkdlc:teamFight}（管理员；所有者 2026-12-05）：团队战模式（{@code gamemode.teamfight}）的设置。团队出生点、队伍上限
+ * {@code /sparkdlc teamFight}（管理员；所有者 2026-12-05）：团队战模式（{@code gamemode.teamfight}）的设置。团队出生点、队伍上限
  * 与缩圈圆心属于执行命令时所在的地图（一张 Wathe 地图就是一个维度）；部位上限与护甲套全服通用。
  * <ul>
  *     <li>无参数：显示此处的设置。</li>
@@ -81,8 +81,8 @@ public final class TeamFightCommand {
     private TeamFightCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:teamFight")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("teamFight")
                 .requires(SparkDlcPermissions.admin())
                 .executes(context -> info(context.getSource()))
                 .then(CommandManager.literal("healthSet")
@@ -120,7 +120,7 @@ public final class TeamFightCommand {
                                 .then(CommandManager.argument("z", DoubleArgumentType.doubleArg())
                                         .executes(context -> setZoneCenter(context, true))))
                         .then(CommandManager.literal("clear")
-                                .executes(context -> clearZoneCenter(context.getSource())))));
+                                .executes(context -> clearZoneCenter(context.getSource())))).build());
     }
 
     private static int info(ServerCommandSource source) {

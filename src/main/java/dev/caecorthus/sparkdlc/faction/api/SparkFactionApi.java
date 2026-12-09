@@ -171,9 +171,9 @@ public final class SparkFactionApi {
 
     /**
      * Server-wide minimum player count for the third-faction draw (default 18; 0 = no minimum). Saved with the
-     * server scoreboard; read at each round start. {@code /sparkdlc:thirdFactionMinRequirement} writes it.
+     * server scoreboard; read at each round start. {@code /sparkdlc thirdFactionMinRequirement} writes it.
      * 全服第三方阵营抽取的最低人数（默认 18；0 = 无最低人数）。随服务器计分板保存，每局开始时读取。由
-     * {@code /sparkdlc:thirdFactionMinRequirement} 写入。
+     * {@code /sparkdlc thirdFactionMinRequirement} 写入。
      *
      * @since 2.0.0
      */
@@ -194,9 +194,9 @@ public final class SparkFactionApi {
 
     /**
      * Server-wide third-faction dividend (default 10): member cap = {@code floor(players / dividend)}. Also set with
-     * {@code /wathe:gameSettings set roleDividend third_faction <dividend>}.
+     * {@code /wathe gameSettings set roleDividend third_faction <dividend>}.
      * 全服第三方阵营除数（默认 10）：成员上限 = {@code floor(总人数 / 除数)}。也可用
-     * {@code /wathe:gameSettings set roleDividend third_faction <dividend>} 设置。
+     * {@code /wathe gameSettings set roleDividend third_faction <dividend>} 设置。
      *
      * @since 2.0.0
      */

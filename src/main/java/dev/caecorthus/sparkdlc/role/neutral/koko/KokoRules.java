@@ -8,7 +8,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Pure rules of 泽渡可可 Sawatari Koko ({@code sparkdlc:koko}, contributed in PR #223, rebuilt in review and reworked
- * on the owner spec of 2026-12-04), a neutral streamer in colour {@code B5AFE2}.
+ * on the owner spec of 2026-12-04), a neutral streamer in colour {@code A296CC}.
  * <ul>
  *   <li>Live stream (the tablet's LIVE button or the shared ability key, {@code sparkdlc:use_koko_stream}): 60 mana,
  *   then one random minigame (snake, pong, crossing) played on her screen against the server's simulation. Success
@@ -26,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
  * </ul>
  * She is a mana role, never a Witch-skill role: nothing of hers is drawn in the {@code gui.sparkdlc.skills} panel.
  * 泽渡可可（{@code sparkdlc:koko}，由 PR #223 贡献、审核时重建，并按所有者 2026-12-04 的规格重做）的纯规则：中立直播主，
- * 身份色 {@code B5AFE2}。
+ * 身份色 {@code A296CC}。
  * <ul>
  *   <li>直播（平板 LIVE 按钮或共享技能键，{@code sparkdlc:use_koko_stream}）：60 魔力，随后在她的屏幕上进行一局随机小游戏
  *   （贪吃蛇、弹球板、过马路），由服务端模拟判定。成功时每名小分屏持有者 +100 流量（应援后 200），并在 15 秒内按住本能键可
@@ -51,7 +51,7 @@ public final class KokoRules {
     /** Shop entry id of the Split Screen; unique to her shop. / 小分屏的商店条目 id，只出现在她的商店。 */
     public static final String SPLIT_SCREEN_SHOP_ENTRY_ID = "sparkdlc:koko_split_screen";
 
-    public static final int COLOR = 0xB5AFE2;
+    public static final int COLOR = 0xA296CC;
     /** Opaque outline colour of the players her instinct key shows. / 她的本能键显示的玩家描边颜色（不透明）。 */
     public static final int OUTLINE_COLOR = 0xFF000000 | COLOR;
     /**

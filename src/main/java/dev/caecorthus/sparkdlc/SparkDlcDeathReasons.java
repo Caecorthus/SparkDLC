@@ -126,6 +126,75 @@ public final class SparkDlcDeathReasons {
      * （原模式下铅笔从不击杀）。由 {@code role/killer/natsume/NatsumeMischiefPencilEntity} 发出。
      */
     public static final Identifier MISCHIEF_PENCIL = SparkDLC.id("mischief_pencil");
+    /**
+     * The Apprentice Wand's Fireball hit a player (owner 2026-12-08: "命中玩家会使玩家死亡"). One non-forced outright
+     * attack in both damage modes, credited to the caster; issued by {@code item/apprenticewand/ApprenticeWandCasting}.
+     * 见习法杖的火球术命中玩家（所有者 2026-12-08：“命中玩家会使玩家死亡”）。两种伤害模式下都是一次非强制的直接击杀攻击，记在施法者
+     * 名下；由 {@code item/apprenticewand/ApprenticeWandCasting} 发出。
+     */
+    public static final Identifier APPRENTICE_FIREBALL = SparkDLC.id("apprentice_fireball");
+    /**
+     * A player burned 5 s in an Apprentice Wand Fire field. One non-forced outright attack, credited to the caster only
+     * while the caster is online, playing and alive; issued by {@code item/apprenticewand/ApprenticeWandFields}.
+     * 玩家在见习法杖的火焰域中燃烧满 5 秒。一次非强制的直接击杀攻击，只在施法者在线、在局且存活时记在其名下；由
+     * {@code item/apprenticewand/ApprenticeWandFields} 发出。
+     */
+    public static final Identifier APPRENTICE_FIRE_FIELD = SparkDLC.id("apprentice_fire_field");
+    /**
+     * A thrown Throwing Knife hit a player (owner 2026-12-08). One non-forced attack through {@code Attacks.strike},
+     * credited to the thrower: outright in classic mode, 8.5 on the part its flight enters in health mode (the
+     * shuriken's number). Issued by {@code entity/ThrowingKnifeEntity}.
+     * 投出的飞刀命中玩家（所有者 2026-12-08）。经 {@code Attacks.strike} 的一次非强制攻击，记在投掷者名下：原模式直接击杀，血量模式
+     * 对其飞行轨迹进入的部位造成 8.5（与手里剑相同）。由 {@code entity/ThrowingKnifeEntity} 发出。
+     */
+    public static final Identifier THROWING_KNIFE = SparkDLC.id("throwing_knife");
+    /**
+     * A Rival Blades duellist's longblade blow (combo step, lunge, heavy strike, lost clash) or a blank longblade's
+     * melee hit (owner 2026-12-08). One attack through {@code Attacks.strike}, credited to the striker. Issued by
+     * {@code item/rivallongblade} and {@code role/neutral/rivalblades}.
+     * 对立双刃决斗者的长刀攻击（连招、突进、重击、拼刀落败）或白板长刀的近战命中（所有者 2026-12-08）。经 {@code Attacks.strike}
+     * 的一次攻击，记在出手者名下。由 {@code item/rivallongblade} 与 {@code role/neutral/rivalblades} 发出。
+     */
+    public static final Identifier RIVAL_LONGBLADE = SparkDLC.id("rival_longblade");
+    /**
+     * A Rival Blades duellist who stayed out of combat too long and had fewer than two shields left (owner 2026-12-08).
+     * A death of the duel's own rule, not an attack: no killer. Issued by {@code role/neutral/rivalblades}.
+     * 对立双刃决斗者长时间脱战且剩余护盾不足两层（所有者 2026-12-08）。决斗自身规则造成的死亡，不是攻击：没有击杀者。由
+     * {@code role/neutral/rivalblades} 发出。
+     */
+    public static final Identifier RIVAL_OUT_OF_COMBAT = SparkDLC.id("rival_out_of_combat");
+    /**
+     * A player burned in an Incendiary Grenade's area (2026-12-08). Non-forced attacks through {@code Attacks.strike},
+     * credited to the thrower while he is alive and playing: classic mode kills after 2 s inside without leaving, health
+     * mode burns every part, unarmoured, every 5 ticks inside (a full base pool dies at 2 s). Issued by
+     * {@code item/areagrenade/AreaGrenadeAreas}.
+     * 在燃烧弹区域里被烧（2026-12-08）。经 {@code Attacks.strike} 的非强制攻击，投掷者存活且在局时记在其名下：原模式在区域内不离开
+     * 地待满 2 秒即击杀，血量模式在区域内每 5 刻对每个部位造成不经护甲的灼烧（满额基础血量池在 2 秒时死亡）。由
+     * {@code item/areagrenade/AreaGrenadeAreas} 发出。
+     */
+    public static final Identifier INCENDIARY_GRENADE = SparkDLC.id("incendiary_grenade");
+    /**
+     * The Lone Walker Moment ran its 150 s (StarRailExpress' Loose End timeout): the Lone Walker dies. A death of the
+     * Moment's own rule, not an attack: forced, body kept, no killer, registered trait-terminal; the death then rewinds
+     * the round like any Lone Walker death. Issued by {@code role/neutral/lonewalker}.
+     * 孤行者时刻满 150 秒（StarRailExpress 的亡命徒超时）：孤行者死亡。时刻自身规则造成的死亡，不是攻击：强制、保留尸体、没有
+     * 击杀者，并登记为天赋终结死因；这次死亡随后像任何孤行者死亡一样触发整局回溯。由 {@code role/neutral/lonewalker} 发出。
+     */
+    public static final Identifier LONE_WALKER_TIMEOUT = SparkDLC.id("lone_walker_timeout");
+    /**
+     * A Cat Killer whose psycho mode ran out (owner 2026-12-09, StarRailExpress {@code wifi:cat_killer}, "猫娘阳寿已尽").
+     * A death of the role's own rule, not an attack: no killer. Issued by {@code role/killer/catkiller}.
+     * 狂暴结束的猫娘杀手（所有者 2026-12-09，StarRailExpress {@code wifi:cat_killer}，“猫娘阳寿已尽”）。职业自身规则造成的死亡，
+     * 不是攻击：没有击杀者。由 {@code role/killer/catkiller} 发出。
+     */
+    public static final Identifier CAT_KILLER_EXPIRED = SparkDLC.id("cat_killer_expired");
+    /**
+     * A servant of Remilia whose 180 s ran out (owner 2026-12-09, StarRailExpress {@code DeathReasons.TIMEOUT}). A
+     * death of the role's own rule, not an attack: no killer. Issued by {@code role/killer/remiliaservant}.
+     * 180 秒耗尽的大小姐的仆从（所有者 2026-12-09，StarRailExpress {@code DeathReasons.TIMEOUT}）。职业自身规则造成的死亡，不是
+     * 攻击：没有击杀者。由 {@code role/killer/remiliaservant} 发出。
+     */
+    public static final Identifier REMILIA_SERVANT_EXPIRED = SparkDLC.id("remilia_servant_expired");
 
     private SparkDlcDeathReasons() {
     }

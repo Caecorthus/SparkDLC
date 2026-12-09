@@ -69,7 +69,14 @@ public enum SeekerBreakSource {
      * 狙击手 M1903A4 子弹：开火时的服务端即时射线，与狮身豪拳头相同，经 {@code SeekerDeviceHits.onM1903A4Fired}。
      * 追加在最后，既有回放 id 不变。
      */
-    M1903A4(Kind.RAY);
+    M1903A4(Kind.RAY),
+    /**
+     * Thrown Throwing Knife (2026-12-08): a projectile swept at the top of its tick like the shuriken, through
+     * {@code SeekerDeviceHits.onThrowingKnifeSweep}. Appended last so every earlier replay id keeps its value.
+     * 投出的飞刀（2026-12-08）：与手里剑一样在 tick 开头扫掠的投射物，经 {@code SeekerDeviceHits.onThrowingKnifeSweep}。
+     * 追加在最后，既有回放 id 不变。
+     */
+    THROWING_KNIFE(Kind.PROJECTILE);
 
     /** Geometry family; rays and projectiles use nearest-wins blocking, blasts do not. / 几何类别。 */
     public enum Kind {

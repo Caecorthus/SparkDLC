@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.health;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Arrays;
 import java.util.Set;
 
@@ -175,6 +177,20 @@ public final class BodyDamageRules {
      * see the class comment). / 当前上限为 {@code max} 的血量池上的 {@link #apply(int[], Set, int, float[])}（分担权重，见类注释）。
      */
     public static int apply(int[] health, int[] max, Set<BodyPart> targets, int damage, float[] passThrough) {
+        return apply(health, max, targets, damage, passThrough, null);
+    }
+
+    /**
+     * {@link #apply(int[], int[], Set, int, float[])} that also adds to {@code landed} (indexed by
+     * {@link BodyPart#ordinal()}; null for nothing) the points that struck each part: its share after armour, or the
+     * share of a target already at zero, and every overflow share it was allotted while it still had health. What a
+     * part took past its health is then {@code landed - (before - after)} ({@link #lethalOverflow}).
+     * 同时把打在每个部位上的点数累加到 {@code landed}（以 {@link BodyPart#ordinal()} 为下标；null 表示不记录）的
+     * {@link #apply(int[], int[], Set, int, float[])}：它在护甲之后的份额，或已归零目标的份额，以及它仍有血量时分到的每一份溢出。
+     * 部位承受的超出其血量的部分即为 {@code landed - (before - after)}（{@link #lethalOverflow}）。
+     */
+    public static int apply(int[] health, int[] max, Set<BodyPart> targets, int damage, float[] passThrough,
+                            int[] landed) {
         int absorbedInAll = 0;
         int remaining = Math.max(0, damage);
         boolean[] candidates = new boolean[PARTS.length];
@@ -188,6 +204,7 @@ public final class BodyDamageRules {
                 health[index] -= absorbed;
                 absorbedInAll += absorbed;
                 remaining += spilled(part, passed - absorbed);
+                land(landed, index, passed);
             }
         } else if (remaining > 0 && !targets.isEmpty()) {
             // Every target is at zero: the hit lands on them as it would on whole ones (by their maxima) and each
@@ -202,9 +219,10 @@ public final class BodyDamageRules {
             remaining = 0;
             for (BodyPart part : PARTS) {
                 remaining += spilled(part, shares[part.ordinal()]);
+                land(landed, part.ordinal(), shares[part.ordinal()]);
             }
         }
-        return absorbedInAll + overflow(health, max, remaining);
+        return absorbedInAll + overflow(health, max, remaining, landed);
     }
 
     /**
@@ -230,6 +248,19 @@ public final class BodyDamageRules {
      * 当前上限为 {@code max} 的血量池上的 {@link #applyEach(int[], int[], float[])}（溢出权重）。
      */
     public static int applyEach(int[] health, int[] max, int[] damage, float[] passThrough) {
+        return applyEach(health, max, damage, passThrough, null);
+    }
+
+    /**
+     * {@link #applyEach(int[], int[], int[], float[])} that also adds to {@code landed} (null for nothing) the points
+     * that struck each part, as {@link #apply(int[], int[], Set, int, float[], int[])} does: its own amount after
+     * armour (all of it for a part already at zero) and every overflow share it was allotted.
+     * 同时把打在每个部位上的点数累加到 {@code landed}（null 表示不记录）的 {@link #applyEach(int[], int[], int[], float[])}，
+     * 与 {@link #apply(int[], int[], Set, int, float[], int[])} 相同：它自己的数值在护甲之后的部分（已归零的部位为全部），以及它
+     * 分到的每一份溢出。
+     */
+    public static int applyEach(int[] health, int[] max, int[] damage, float[] passThrough,
+                                 int[] landed) {
         int absorbedInAll = 0;
         int remaining = 0;
         for (BodyPart part : PARTS) {
@@ -240,6 +271,7 @@ public final class BodyDamageRules {
             }
             if (health[index] <= 0) {
                 remaining = saturatedSum(remaining, spilled(part, landing));
+                land(landed, index, landing);
                 continue;
             }
             int passed = passed(landing, passThrough[index]);
@@ -247,8 +279,9 @@ public final class BodyDamageRules {
             health[index] -= absorbed;
             absorbedInAll += absorbed;
             remaining = saturatedSum(remaining, spilled(part, passed - absorbed));
+            land(landed, index, passed);
         }
-        return absorbedInAll + overflow(health, max, remaining);
+        return absorbedInAll + overflow(health, max, remaining, landed);
     }
 
     /**
@@ -284,7 +317,7 @@ public final class BodyDamageRules {
      * 把 {@code remaining} 点按上限（{@code max}）比例摊到所有仍有血量的部位上，逐轮进行，直到用尽或血量池清空；返回血量池
      * 吸收的量。
      */
-    private static int overflow(int[] health, int[] max, int remaining) {
+    private static int overflow(int[] health, int[] max, int remaining, int[] landed) {
         int absorbedInAll = 0;
         boolean[] candidates = new boolean[PARTS.length];
         while (remaining > 0) {
@@ -299,6 +332,7 @@ public final class BodyDamageRules {
             int[] shares = share(remaining, candidates, max);
             for (BodyPart part : PARTS) {
                 int index = part.ordinal();
+                land(landed, index, shares[index]);
                 int absorbed = Math.min(shares[index], health[index]);
                 health[index] -= absorbed;
                 absorbedInAll += absorbed;
@@ -451,6 +485,32 @@ public final class BodyDamageRules {
     }
 
     /**
+     * What a hit did past zero on a vital part (see {@link LethalOverflow}), from the pool {@code before} and
+     * {@code after} it and the points that struck each part ({@code landed}, as the overloads of {@link #apply} and
+     * {@link #applyEach} that take it count them); null when {@code after} is not lethal. Of the vital parts at zero
+     * after the hit the one with the most points past zero, the first in {@link BodyPart} order (the head) on a tie;
+     * points past zero are {@code max(0, landed - (before - after))}.
+     * 根据一击之前的血量池 {@code before}、之后的 {@code after} 以及打在每个部位上的点数 {@code landed}（由接收它的
+     * {@link #apply}、{@link #applyEach} 重载统计），得出这一击在要害部位上越过零点的部分（见 {@link LethalOverflow}）；
+     * {@code after} 不处于致死状态时为 null。在这一击之后归零的要害部位中取越过零点点数最多的，相同时取 {@link BodyPart} 顺序
+     * 中靠前的（头部）；越过零点的点数为 {@code max(0, landed - (before - after))}。
+     */
+    public static @Nullable LethalOverflow lethalOverflow(int[] before, int[] after, int[] landed) {
+        LethalOverflow worst = null;
+        for (BodyPart part : PARTS) {
+            int index = part.ordinal();
+            if (!part.vital() || after[index] > 0) {
+                continue;
+            }
+            int past = Math.max(0, landed[index] - Math.max(0, before[index] - after[index]));
+            if (worst == null || past > worst.points()) {
+                worst = new LethalOverflow(part, past);
+            }
+        }
+        return worst;
+    }
+
+    /**
      * The pool a hit is rolled back to when its kill was taken back: {@code before}, the pool as it stood before
      * that hit, with every vital part at least 1. A blow that was cancelled did not happen; and should the pool
      * already have been lethal before the blow, it must not stay so, or every later scratch would kill again.
@@ -479,6 +539,13 @@ public final class BodyDamageRules {
             }
         }
         return pool;
+    }
+
+    /** Adds {@code points} to {@code landed[index]} when counting. / 统计时把 {@code points} 累加到 {@code landed[index]}。 */
+    private static void land(int[] landed, int index, int points) {
+        if (landed != null && points > 0) {
+            landed[index] = saturatedSum(landed[index], points);
+        }
     }
 
     /** Marks the targets that still have health; false when there is none. / 标出仍有血量的目标部位；一个都没有时返回 false。 */

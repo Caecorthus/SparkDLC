@@ -21,12 +21,20 @@ public final class GuidebookInventoryButton {
     private GuidebookInventoryButton() {
     }
 
+    /** Registers the screen hook and, through it, the rebindable guide key. 注册界面挂接，并一并注册可重绑的指南按键。 */
     public static void register() {
         ScreenEvents.AFTER_INIT.register(GuidebookInventoryButton::afterInit);
+        GuidebookKeybind.register();
     }
 
     private static void afterInit(MinecraftClient client, Screen screen, int width, int height) {
-        if (!(screen instanceof InventoryScreen || screen instanceof CreativeInventoryScreen)) {
+        if (screen instanceof dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen) {
+            GuidebookKeybind.hook(screen);
+            return;
+        }
+        if (screen instanceof InventoryScreen || screen instanceof CreativeInventoryScreen) {
+            GuidebookKeybind.hook(screen);
+        } else {
             return;
         }
         if (GuidebookClientState.entryPoint(client) != GuidebookEntryPoint.INVENTORY_BUTTON) {

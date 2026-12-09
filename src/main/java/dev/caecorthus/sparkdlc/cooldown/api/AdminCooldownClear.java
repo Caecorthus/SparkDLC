@@ -8,14 +8,14 @@ import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * The admin clear of one item cooldown ({@code /sparkdlc:clearCooldown}), as the features see it that keep a floor,
+ * The admin clear of one item cooldown ({@code /sparkdlc clearCooldown}), as the features see it that keep a floor,
  * a lock or a timer of their own behind an item's vanilla cooldown. The command reads whether the item was cooling
  * down, runs the {@link BeforeRemove} listeners, removes the vanilla cooldown and runs the {@link AfterRemove}
  * listeners. Listeners register during mod initialization and run in registration order, which is observable: a
  * later {@link AfterRemove} listener sees what an earlier one did to the cooldown. A listener that throws stops the
  * clear for that player and the exception reaches the command. Server thread only. Role mechanics that remove a
  * cooldown (refreshes, kill resets) never come through here.
- * 管理员对单个物品冷却的清除（{@code /sparkdlc:clearCooldown}），从那些在物品原版冷却背后另有下限、锁或计时的功能的角度看。
+ * 管理员对单个物品冷却的清除（{@code /sparkdlc clearCooldown}），从那些在物品原版冷却背后另有下限、锁或计时的功能的角度看。
  * 命令先读取物品是否处于冷却，运行 {@link BeforeRemove} 监听器，移除原版冷却，再运行 {@link AfterRemove} 监听器。监听器在
  * 模组初始化时注册，按注册顺序运行，且顺序可观察：靠后的 {@link AfterRemove} 监听器看到的是靠前者处理之后的冷却状态。监听器
  * 抛出异常会中止对该玩家的清除，异常会到达命令。仅限服务端线程。移除冷却的职业机制（刷新、击杀重置）不会经过这里。

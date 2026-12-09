@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.client.mixin.hud;
 
 import dev.caecorthus.sparkdlc.client.hud.RoleHudDispatcher;
-import dev.caecorthus.sparkdlc.client.role.civilian.bodyguard.BodyguardHud;
 import dev.caecorthus.sparkdlc.client.role.killer.bomber.DronePilotHud;
 import dev.caecorthus.sparkdlc.client.role.jiahao.corruptcop.CorruptCopAbilityHud;
 import dev.caecorthus.sparkdlc.client.role.civilian.demonhunter.DemonHunterSniffHudRenderer;
@@ -9,7 +8,6 @@ import dev.caecorthus.sparkdlc.client.role.civilian.detective.DetectiveMagnifier
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerHud;
 import dev.caecorthus.sparkdlc.client.role.civilian.spiritualist.SpiritPossessionHud;
 import dev.caecorthus.sparkdlc.client.role.neutral.taotie.TaotieHeadHudRenderer;
-import dev.caecorthus.sparkdlc.client.role.neutral.vulture.SkateboardHud;
 import dev.caecorthus.sparkdlc.client.role.neutral.vulture.VultureSuperCurseHud;
 import dev.caecorthus.sparkdlc.client.trait.hud.DepressionHud;
 import dev.caecorthus.sparkdlc.client.trait.hud.PreparefullHud;
@@ -51,9 +49,11 @@ public abstract class MainHudDispatchMixin {
     @Inject(method = "renderMainHud", at = @At("TAIL"))
     private void sparkdlc$renderMainHudLines(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
         ClientPlayerEntity player = client.player;
-        if (player != null) {
-            BodyguardHud.render(client.textRenderer, player, context);
-        }
+        // No item line is drawn here: the Democracy Shield's and the skateboard's lines are gone (owner 2026-12-09: item
+        // cooldowns left the bottom-right corner, which shows active-skill cooldowns only; an item's cooldown stays on
+        // its hotbar slot).
+        // 这里不绘制任何物品行：民主盾牌行与滑板行已移除（所有者 2026-12-09：物品冷却不再出现在右下角，右下角只显示主动技能
+        // 的冷却；物品冷却留在其快捷栏格上）。
         DronePilotHud.renderInstruments(context, tickCounter);
         if (player != null) {
             CorruptCopAbilityHud.render(client.textRenderer, player, context);
@@ -64,7 +64,6 @@ public abstract class MainHudDispatchMixin {
             PartygoerHud.render(client.textRenderer, player, context);
             DetectiveMagnifierHudRenderer.render(context, player);
             DemonHunterSniffHudRenderer.render(context, player);
-            SkateboardHud.render(client.textRenderer, player, context);
             VultureSuperCurseHud.render(client.textRenderer, player, context);
         }
         // Was trait.DepressionInGameHudMixin: Depression's private timer, on a confirmed server only.

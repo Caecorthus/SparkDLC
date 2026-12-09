@@ -75,6 +75,363 @@ portion remains covered by GPL-3.0-only; SparkWitch's AGPL-3.0-only work is comb
 GPLv3 section 13. A verbatim copy of the upstream license is included at
 `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Magic Apprentice
+
+The Apprentice Wand's spells, charge and mana rules and its item texture and model were adapted or
+copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at
+commit `9912b45c7dd76bc62b0a7f3bda3f95d993d2e484`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/item/apprenticewand/`, primarily from
+  `src/main/java/org/agmas/noellesroles/content/item/ApprenticeWandItem.java`,
+  `src/main/java/org/agmas/noellesroles/role_data/vigilante/MagicApprenticeRoleData.java`, and
+  `src/main/java/org/agmas/noellesroles/game/roles/vigilante/magic_apprentice/MagicApprenticeRole.java`
+
+The following file is copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/apprentice_wand.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/apprentice_wand.png`
+
+The following file is a copied item model with the namespace changed and the parent switched to
+`minecraft:item/handheld`:
+
+- `src/main/resources/assets/sparkdlc/models/item/apprentice_wand.json`, from
+  `src/main/resources/assets/noellesroles/models/item/apprentice_wand.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, keep the
+wand's mana, unlocked spells and selection on the item stack instead of the role's player data (so
+the wand works for whoever holds it), route the Fireball and Fire field kills through SparkDLC's
+attack protocol, pick ray targets against lag-compensated hitboxes, use Wathe's poison and replay
+pipelines, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Maid Sakuya items
+
+The Throwing Knife and 十四夜 (Shisiye), with their item textures and the knife's item model, were
+adapted or copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress)
+at commit `398b503c46e278a11b310343c47264121cebacea`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/item/throwingknife/ThrowingKnifeItem.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/ThrowingKnife.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/throwingknife/ThrowingKnifeRules.java` and
+  `src/main/java/dev/caecorthus/sparkdlc/item/throwingknife/ThrowingKnifeThrows.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/ThrowingKnife.java` and the `TryThrowItemPacket`
+  receiver in `src/main/java/org/agmas/noellesroles/init/ModPacketsReciever.java`
+- `src/main/java/dev/caecorthus/sparkdlc/entity/ThrowingKnifeEntity.java`, from
+  `src/main/java/org/agmas/noellesroles/content/entity/ThrowingKnifeEntity.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/shisiye/ShisiyeItem.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/ShisiyeItem.java`
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/throwing_knife.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/throwing_knife_sakuya.png`
+- `src/main/resources/assets/sparkdlc/textures/item/shisiye.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/shisiye.png`
+
+The following file is a copied item model with the namespace changed and its custom-model-data override
+removed:
+
+- `src/main/resources/assets/sparkdlc/models/item/throwing_knife.json`, from
+  `src/main/resources/assets/noellesroles/models/item/throwing_knife.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make both items
+work for whoever holds them, throw the knife on the vanilla drop action instead of a custom packet, route
+the knife's hit through SparkDLC's attack protocol (an outright kill in classic mode, part damage in
+health mode), give the knife the ninja shuriken's Seeker, Magician, Raven Form and Vendetta seams, and
+use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress area grenades
+
+The Slime Grenade (粘液弹) and the Incendiary Grenade (燃烧弹), with their item textures and item models, were
+adapted or copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress)
+at commit `018097da624ab5f1e1f5511d259eb7cdb501aacd`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeItem.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/SlimeGrenadeItem.java` and
+  `src/main/java/org/agmas/noellesroles/content/item/IncendiaryGrenadeItem.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeEntity.java`, from
+  `src/main/java/org/agmas/noellesroles/content/entity/SlimeGrenadeEntity.java` and
+  `src/main/java/org/agmas/noellesroles/content/entity/IncendiaryGrenadeEntity.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeAreas.java`,
+  `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeEffects.java`,
+  `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeKind.java` and
+  `src/main/java/dev/caecorthus/sparkdlc/item/areagrenade/AreaGrenadeRules.java`, from
+  `src/main/java/org/agmas/noellesroles/content/entity/ServerGrenadeAreaManager.java` and the files above
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/slime_grenade.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/slime_grenade.png`
+- `src/main/resources/assets/sparkdlc/textures/item/incendiary_grenade.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/incendiary_grenade.png`
+
+The following files are copied item models with the namespace changed:
+
+- `src/main/resources/assets/sparkdlc/models/item/slime_grenade.json`, from
+  `src/main/resources/assets/noellesroles/models/item/slime_grenade.json`
+- `src/main/resources/assets/sparkdlc/models/item/incendiary_grenade.json`, from
+  `src/main/resources/assets/noellesroles/models/item/incendiary_grenade.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make both items
+work for whoever holds them, ask SparkDLC's faction core about every player an area would touch instead of
+a role check, never touch the thrower with his own area, route the incendiary's burn through SparkDLC's
+attack protocol (a kill after 2 s in classic mode, whole-body burns in health mode), replace the jump
+effect with a `generic.jump_strength` modifier, pause the areas while the world's ticks are frozen, and
+use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Maid Sakuya
+
+The Maid Sakuya role (its numbers, starter revolver, starting coins, shop rows, time-stop skill and cooldown line)
+was adapted from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`398b503c46e278a11b310343c47264121cebacea`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/civilian/maidsakuya/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role/touhou/THRedHouseRoles.java`,
+  `src/main/java/org/agmas/noellesroles/init/ModRolesInitialEventRegister.java`,
+  `src/main/java/org/agmas/noellesroles/init/RoleInitialItems.java`, and
+  `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/maidsakuya/`, primarily from
+  `src/main/java/org/agmas/noellesroles/client/hud/CommonClientHudRenderer.java`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, draw the role through the
+shared Vigilante slots, sell the shop items at the owner's prices (Throwing Knife 150, 十四夜 250), keep the
+cooldown in a SparkDLC component behind the mod's forced-cooldown machinery, call the time stop through SparkDLC's
+own `timestop.api.TimeStops` contract, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Rival Blades
+
+The Rival Blades role (对立双刃: the duel of two rivals, its numbers, the longblade's combo, block, blade clash,
+dodge and heavy strike, the shields, the time unlocks, the combat item grants, the out-of-combat drain, 「角争」 and
+the winner's faction choice) and the Rival Longblade were adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`018097da624ab5f1e1f5511d259eb7cdb501aacd`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/`, primarily from
+  `src/main/java/org/agmas/noellesroles/game/roles/neutral/rival_blades/` and
+  `src/main/java/org/agmas/noellesroles/role_data/neutral/RivalBladesRoleData.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/rivallongblade/`, from
+  `src/main/java/org/agmas/noellesroles/content/item/RivalLongbladeItem.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/neutral/rivalblades/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/neutral/rivalblades/` (outlines, cloak, HUD, intro
+  camera path, combat and victory effects, faction screen, duel music), from
+  `src/main/java/org/agmas/noellesroles/game/roles/neutral/rival_blades/client/`,
+  `src/main/java/org/agmas/noellesroles/game/roles/neutral/rival_blades/RivalBladeFx.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/rival_blades/` (cape and camera shake)
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/rival_longblade.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/rival_longblade.png`
+- `src/main/resources/assets/sparkdlc/sounds/rival_blades/sword_parry_1.ogg` and `sword_parry_2.ogg`, from
+  `src/main/resources/assets/noellesroles/sounds/sword_parry_1.ogg` and `sword_parry_2.ogg`
+
+The following file is a copied item model with the namespace changed:
+
+- `src/main/resources/assets/sparkdlc/models/item/rival_longblade.json`, from
+  `src/main/resources/assets/noellesroles/models/item/rival_longblade.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, hold the duel on the train
+instead of in a generated arena, keep the duellists' health in SparkDLC's body-part pool instead of a virtual health
+bar, make the Rival Longblade work for whoever holds it (its duel moves land only between the two duellists of a
+pair), and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Lone Walker and Refugee
+
+The Lone Walker (孤行者, StarRailExpress's 亡命徒 `loose_end`), the Refugee trait (难民), the Lone Walker Moment with its
+rewind, and the Outlaw Knife and Outlaw Gun were adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`2c262c2f1a9eb2c005eb5dba39afe5b9c9fd5944`, credited upstream to the Catmoon Train Team; contributed to SparkDLC in
+PR #53.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/RefugeeComponent.java`,
+  `LoneWalkerMomentManager.java`, `LoneWalkerMomentRules.java` and `LoneWalkerMomentInterrupts.java`, from
+  `src/main/java/pro/fazeclan/river/stupid_express/modifier/refugee/cca/RefugeeComponent.java` and
+  `src/main/java/org/agmas/noellesroles/game/moment/MomentManager.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/PlayerStatsBeforeRefugee.java`, from
+  `src/main/java/pro/fazeclan/river/stupid_express/modifier/refugee/cca/PlayerStatsBeforeRefugee.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/RefugeeDesperadoFx.java`, from
+  `src/main/java/org/agmas/noellesroles/game/modifier/refugee/RefugeeDesperadoFx.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/LoneWalkerService.java` and `LoneWalkerRules.java`,
+  from `src/main/java/io/wifi/starrailexpress/api/LooseEndRole.java` and its registration in
+  `src/main/java/io/wifi/starrailexpress/api/TMMRoles.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/OutlawKnifeItem.java` and `OutlawGunItem.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/DesperadoKnifeItem.java` and
+  `src/main/java/org/agmas/noellesroles/content/item/DesperadoGunItem.java`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, rename the role so it does not
+clash with Wathe's Loose End, give the Refugee trait SparkDLC's hidden-civilian eligibility, make both weapons work for
+whoever holds them and route their hits through SparkDLC's attack protocol, use NoellesRoles' whiskey layers as the
+shield, block role skills through SparkDLC's skill gate during the Moment, rewind through SparkDLC's revival path, and
+use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Lone Walker Moment music
+
+`src/main/resources/assets/sparkdlc/sounds/music/lone_walker.ogg`, the music of the Lone Walker Moment (sound event
+`sparkdlc:music.lone_walker`), is StarRailExpress's 亡命徒时刻 ("Hour of the Loose End") music, copied unchanged
+(SHA-256 `6151865ce497ecfdad9c2acca08be82ea73465a88f3deebd28c0a7fff38e0e0f`, about 3 min 35 s) from
+`src/main/resources/assets/stupid_express/sounds/refugee_music.ogg` (sound event `stupid_express:refugee.music`) of the
+StarRailExpress library mod srelib, [catmoon-train/sre-resources](https://github.com/catmoon-train/sre-resources),
+credited upstream to the Catmoon Train Team.
+
+srelib licenses its resources under the Creative Commons Attribution-NonCommercial 4.0 International license
+([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/legalcode)); this file stays under that license, and
+may not be used for commercial purposes. SparkDLC is distributed free of charge.
+
+## StarRailExpress Cat Necromancer and Cat Killer
+
+The Cat Necromancer and Cat Killer roles (猫娘召唤师 / 猫娘杀手: the corpse revival, its shared pool and cooldown,
+the Cat Killer's psycho start, death when the psycho mode ends and protection of the Necromancer, the lockpick-only
+shops, the revival HUD line and the Cat Killer's psycho skin) were adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`eaabe9d95ea1073b6eab97c9ec0d1a0dcb25ceff`, credited upstream to the Catmoon Train Team. The revival and the pool
+came into StarRailExpress from StupidExpress, which StarRailExpress incorporates.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/catnecromancer/` and
+  `src/main/java/dev/caecorthus/sparkdlc/role/killer/catkiller/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role/bouns/BounsRoles.java`,
+  `src/main/java/pro/fazeclan/river/stupid_express/role/necromancer/RevivalSelectionHandler.java`,
+  `src/main/java/pro/fazeclan/river/stupid_express/StupidEventRegister.java`, and
+  `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/BodyRevival.java` (the standing up of the revived player, moved out of
+  the Cat Necromancer's revival and shared with Remilia's Servant), from the same revival code
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/catnecromancer/`, from
+  `src/main/java/org/agmas/noellesroles/client/hud/roles/NecromancerHud.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/psychoskin/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/psychoskin/` (the role psycho skin, shared with
+  Remilia), from the Cat Killer's `getPsychoSkin` in
+  `src/main/java/org/agmas/noellesroles/role/bouns/BounsRoles.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/catkiller/CatKillerPsychoMusic.java` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/catkiller/WatheClientCatKillerPsychoDroneMixin.java`
+  (the psycho music's playback in place of Wathe's psycho drone), from StarRailExpress's
+  `NoellesrolesClientAmbientSounds`
+
+The following file is copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/entity/custom_psycho/cat_killer.png`, from
+  `src/main/resources/assets/starrailexpress/textures/entity/custom_psycho/cat_killer.png`
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, keep the revival pool and
+cooldown in SparkDLC components, draw the Cat Killer's skin through Wathe's psycho skin hooks, play the Cat Killer's psycho
+music as a ratatouille background ambience that replaces Wathe's psycho drone, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Cat Killer psycho music
+
+`src/main/resources/assets/sparkdlc/sounds/ambient/cat_killer_psycho_music.ogg`, the Cat Killer's psycho music (sound
+event `sparkdlc:ambient.cat_killer_psycho_music`, an arrangement of Nyan Cat, about 37 s), is copied unchanged from
+`assets/noellesroles/sounds/nyan_cat.ogg` (sound event `noellesroles:noellesroles.nyan_cat`) of the StarRailExpress
+library mod srelib ([sre-lib on Modrinth](https://modrinth.com/mod/sre-lib) version 1.0.4, jar `sre-lib-1.0.3.jar`, mod
+id `sre_resource`, by wifi-left, catmoon and haiman233), added at the owner's request on 2026-12-09.
+
+srelib licenses its code under the Business Source License 1.1 and its resources under the Creative Commons
+Attribution-NonCommercial 4.0 International license
+([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/legalcode)); this file stays under that license, and
+may not be used for commercial purposes. No srelib code is used. A verbatim copy of srelib's license file is included
+at `licenses/sre-lib-LICENSE.txt`.
+
+## StarRailExpress Remilia, Remilia's Servant and the Devil's Sister
+
+The roles Remilia (蕾米莉亚, StarRailExpress's 吸血鬼大小姐 `th_redhouse:remilia`), Remilia's Servant (大小姐的仆从,
+`th_redhouse:remilia_blood_servant`) and the Devil's Sister (恶魔之妹, `th_redhouse:furandoru`) — the corpse's
+death-cause change, the conversion of a killed player into a servant with its cooldown, the servant's lifetime, its
+fear of water and light, its rule never to kill Remilia and its shop, the Devil's Sister's win, her faster crowbar,
+her clock cut with the glow, her shop and her instinct rules, the HUD lines and Remilia's psycho skin — were adapted
+from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`eaabe9d95ea1073b6eab97c9ec0d1a0dcb25ceff`, credited upstream to the Catmoon Train Team. The characters come from the
+Touhou Project by Team Shanghai Alice.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/remilia/` and
+  `src/main/java/dev/caecorthus/sparkdlc/role/killer/remiliaservant/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role/touhou/THRedHouseRoles.java`,
+  `src/main/java/org/agmas/noellesroles/role/touhou/roles/THRemiliaRole.java`,
+  `src/main/java/org/agmas/noellesroles/role/touhou/roles/THRemiliaServantRole.java`,
+  `src/main/java/org/agmas/noellesroles/role_data/neutral/RemiliaBloodServantRoleData.java`, and
+  `src/main/java/org/agmas/noellesroles/handler/TouhouHandlers.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/BodyRevival.java` is shared with the Cat Necromancer's revival and
+  listed in that section
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/furandoru/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role/touhou/THRedHouseRoles.java`,
+  `src/main/java/org/agmas/noellesroles/role_data/innocence/GhostRoleData.java`,
+  `src/main/java/org/agmas/noellesroles/CustomWinnerClass.java`,
+  `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`,
+  `src/main/java/org/agmas/noellesroles/client/RoleInstinctRegister.java`,
+  `src/main/java/org/agmas/noellesroles/client/utils/InstinctManager.java`, and StarRailExpress's `RoleInitialItems`
+  (the starter crowbar)
+- `src/main/java/dev/caecorthus/sparkdlc/item/crowbar/DestructionCrowbarItem.java` (the Devil's Sister's 10 s
+  crowbar as an item of its own), from the role's crowbar cooldown in
+  `src/main/java/io/wifi/starrailexpress/content/item/CrowbarItem.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/remilia/`,
+  `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/remiliaservant/`,
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/remiliaservant/`,
+  `src/client/java/dev/caecorthus/sparkdlc/client/role/neutral/furandoru/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/neutral/furandoru/`, from
+  `src/main/java/org/agmas/noellesroles/client/hud/CommonClientHudRenderer.java`,
+  `src/main/java/org/agmas/noellesroles/client/TouhouInstincts.java`,
+  `src/main/java/org/agmas/noellesroles/client/RoleInstinctRegister.java`,
+  `src/main/java/org/agmas/noellesroles/client/utils/InstinctManager.java`, and
+  `src/main/java/org/agmas/noellesroles/role/touhou/THRedHouseRoles.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/psychoskin/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/psychoskin/` (Remilia's row of the role psycho
+  skin, shared with the Cat Killer), from `getPsychoSkin` in
+  `src/main/java/org/agmas/noellesroles/role/touhou/roles/THRemiliaRole.java`
+
+The following file is copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/entity/custom_psycho/remilia.png`, from
+  `src/main/resources/assets/starrailexpress/textures/entity/custom_psycho/remilia.png`
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make the servant a killer
+(SparkDLC has no "neutral for the killers"), drop every Patchouli clause (that role is not ported), ask the killed
+player before the conversion, make the faster crowbar an item of its own, leave out the Devil's Sister's fake
+revolver row (no such item exists here), keep the state in SparkDLC components, and use SparkDLC identifiers.
+StarRailExpress's music for these roles is not included.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the
@@ -88,6 +445,53 @@ Perception uses full BT.709 grayscale at 0.85 luminance, matching NoellesRoles S
 treatment while retaining SparkWitch's processor lifecycle and final outline recomposition. The adapted
 shader remains covered by GPL-3.0-only; the existing copy is included at
 `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress time stop
+
+The time stop ("The World": the server-wide freeze, the packet blocking of frozen players, the frozen
+look of other players, the mouse suppression and the grey time-stop screen shader) was adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`398b503c46e278a11b310343c47264121cebacea`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/timestop/TimeStopService.java`, from
+  `src/main/java/org/agmas/noellesroles/content/effects/TimeStopEffect.java`
+- `src/main/java/dev/caecorthus/sparkdlc/mixin/timestop/TimeStopNetworkHandlerMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/time_stop/ServerPacketBlocker.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/timestop/TimeStopClient.java`, from
+  `src/main/java/org/agmas/noellesroles/content/effects/TimeStopEffect.java` (client state) and
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/CantControlMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/timestop/TimeStopScreenFilter.java`, from
+  `src/main/java/org/agmas/noellesroles/client/TimeStopShader.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/mixin/timestop/TimeStopMouseMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/MouseHandleSuppressMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/mixin/timestop/TimeStopFrozenPlayerMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/EntityCantUpdatePositionMixin.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/PlayerAnimationStopMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/mixin/timestop/TimeStopPlayerRenderMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/mixin/client/time_stop/PlayerAnimationStopMixin.java`
+
+The following shader files are copied with only comments and the program name changed:
+
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_time_stop.fsh`, from
+  `src/main/resources/assets/minecraft/shaders/program/timestop.fsh`
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_time_stop.json`, from
+  `src/main/resources/assets/minecraft/shaders/program/timestop.json`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make the
+stop a role-free shared service with mover rules, follow Wathe rounds (only in an active round,
+ended with the round or its owner), hold Wathe's round clock still instead of extending it, put back
+the tick manager's earlier frozen state, refuse the frozen players' interactions and role payloads
+through SparkDLC's interaction lock and payload policy, mute frozen players in Simple Voice Chat,
+draw the shader through SparkDLC's post-effect lifecycle with a plain overlay under Iris, and use
+SparkDLC identifiers. The upstream time-stop sound events have no audio in the upstream repository,
+so the sounds `sparkdlc:time_stop` and `sparkdlc:time_start` use vanilla sounds; no upstream audio
+is included.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
 ## NoellesRoles master-key model transforms (Spare Key)
 
@@ -159,3 +563,29 @@ Wathe source and license reference:
 https://github.com/XruiDD/TrainMurderMystery
 
 The selected visual assets remain subject to their original copyright.
+
+## NoellesRoles source shown in the guidebook
+
+The guidebook's "查看源码" (view source) option shows unmodified NoellesRoles source files next to SparkDLC's own.
+They are copied verbatim from [XruiDD/NoellesRoles](https://github.com/XruiDD/NoellesRoles) commit
+`b58fa5fa749c349171efa8b87bce8216c9ca1020` (version 1.7.6-h1.5.6-spark), kept at
+`tools/guidebook-source/upstream/noellesroles/` and packaged inside
+`assets/sparkdlc/guidebook_source/sources.zip`. These files remain under LGPL-3.0-or-later; the upstream
+`LICENSE.txt` is kept beside them and packaged in the same archive under `licenses/noellesroles/`.
+
+Wathe's source is All Rights Reserved and is not included.
+
+## zstd-jni and Zstandard (map template compression)
+
+The mod jar bundles the unmodified library `com.github.luben:zstd-jni:1.5.7-28`
+([luben/zstd-jni](https://github.com/luben/zstd-jni)) at `META-INF/jars/zstd-jni-1.5.7-28.jar`. Map
+templates (`.sparkmap` files) are compressed and read with it. No source code of either project below
+was copied into SparkDLC.
+
+- zstd-jni, the Java binding, is Copyright (c) 2015-present, Luben Karavelov, under the BSD 2-Clause
+  License. A copy of that license is included at `licenses/zstd-jni-BSD-2-Clause.txt`.
+- The bundled jar carries native builds of [Zstandard](https://github.com/facebook/zstd) 1.5.7, which is
+  Copyright (c) Meta Platforms, Inc. and affiliates, used here under its BSD 3-Clause License. A copy of
+  that license is included at `licenses/Zstandard-BSD-3-Clause.txt`.
+
+Both license texts are packaged in the mod jar and the sources jar under `META-INF/licenses/`.

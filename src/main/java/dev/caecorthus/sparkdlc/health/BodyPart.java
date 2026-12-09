@@ -11,14 +11,14 @@ import java.util.Locale;
  * feet (owner 2026-12-01) came last, after the seven parts the pool had before, which is why they follow the legs.
  *
  * <p>The declaration order is a contract: {@link BodyHealthComponent} writes its sync packet in this order, so a
- * part is added at the end and none is reordered. {@link #id()} is what {@code /sparkdlc:healthMode set} takes and
+ * part is added at the end and none is reordered. {@link #id()} is what {@code /sparkdlc healthMode set} takes and
  * what the client names its assets and lang keys after; do not rename one.</p>
  *
  * 玩家部位血量池的九个部位，各有自己的上限。纯数据，两端共用。双脚（所有者 2026-12-01）是在原有七个部位之后加入的，因此排在
  * 双腿之后。
  *
  * <p>声明顺序属于契约：{@link BodyHealthComponent} 按此顺序写同步包，因此新部位只能追加在末尾，已有部位不得调换顺序。
- * {@link #id()} 是 {@code /sparkdlc:healthMode set} 接受的参数，也是客户端资源与语言键的命名依据；不要改名。</p>
+ * {@link #id()} 是 {@code /sparkdlc healthMode set} 接受的参数，也是客户端资源与语言键的命名依据；不要改名。</p>
  */
 public enum BodyPart {
     HEAD(35),

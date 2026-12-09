@@ -32,6 +32,14 @@ import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterSniffPlayerC
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatReviveWorldComponent;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
+import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantComponent;
+import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaRoundComponent;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
@@ -571,6 +579,35 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, StowawayPlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(StowawayPlayerComponent::new);
+        // Maid Sakuya (2026-12-08): the time stop's ready tick, synced to the owner only; appended last, after the
+        // Stowaway's.
+        // 女仆长咲夜（2026-12-08）：时停就绪刻，只同步给本人；追加在最后，位于偷渡客的组件之后。
+        registry.beginRegistration(PlayerEntity.class, MaidSakuyaComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(MaidSakuyaComponent::new);
+        // Rival Blades (2026-12-08): one duellist's shields, clocks and combat state, round state synced to the owner
+        // (the animated bits to trackers); appended last, after the Maid Sakuya's.
+        // 对立双刃（2026-12-08）：一名决斗者的护盾、计时与战斗状态，属于对局状态，同步给本人（需要动画的部分同步给追踪者）；
+        // 追加在最后，位于女仆长咲夜的组件之后。
+        registry.beginRegistration(PlayerEntity.class, RivalBladesPlayerComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(RivalBladesPlayerComponent::new);
+        // Cat Necromancer (2026-12-09): the revival's ready tick, synced to the owner only; appended last, after the
+        // Rival Blades'.
+        // 猫娘召唤师（2026-12-09）：复活就绪刻，只同步给本人；追加在最后，位于对立双刃的组件之后。
+        registry.beginRegistration(PlayerEntity.class, CatNecromancerComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(CatNecromancerComponent::new);
+        // Remilia and her servant (2026-12-09): the conversion's ready tick, and the servant's rise and expiry ticks,
+        // each synced to its owner only; appended last, after the Cat Necromancer's.
+        // 蕾米莉亚与她的仆从（2026-12-09）：转换就绪刻，以及仆从的站起刻与到期刻，都只同步给本人；追加在最后，位于猫娘召唤师的
+        // 组件之后。
+        registry.beginRegistration(PlayerEntity.class, RemiliaComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(RemiliaComponent::new);
+        registry.beginRegistration(PlayerEntity.class, RemiliaServantComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(RemiliaServantComponent::new);
         // Team fight (owner 2026-12-05): the loadout a player composed, saved and kept across deaths; appended last.
         // 团队战（所有者 2026-12-05）：玩家编排的配装，写入存档并在死亡后保留；追加在最后。
         registry.beginRegistration(PlayerEntity.class,
@@ -591,6 +628,11 @@ public final class SparkDlcComponents
         registry.register(SabotageWorldComponent.KEY, SabotageWorldComponent::new);
         registry.register(RemovedDoorsWorldComponent.KEY, RemovedDoorsWorldComponent::new);
         registry.register(MorphBodyDisguiseWorldComponent.KEY, MorphBodyDisguiseWorldComponent::new);
+        // The Refugee trait's rebirth queue and the Lone Walker Moment's snapshot.
+        // 难民词条的复活队列与孤行者时刻的快照。
+        registry.register(
+                dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent.KEY,
+                dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent::new);
         registry.register(
                 ShadowJesterShowdownWorldComponent.KEY,
                 ShadowJesterShowdownWorldComponent::new
@@ -622,6 +664,16 @@ public final class SparkDlcComponents
         // 敲钟人放置的钟（每位放置者一口，保存以便崩溃后清理），追加在最后，位于狮身豪之后。
         registry.register(dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBellWorldComponent.KEY,
                 dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBellWorldComponent::new);
+        // Rival Blades (2026-12-08) duel pair table, synced to everyone; appended last, after the placed bells.
+        // 对立双刃（2026-12-08）决斗配对表，同步给所有人；追加在最后，位于已放置的钟之后。
+        registry.register(RivalDuelWorldComponent.KEY, RivalDuelWorldComponent::new);
+        // Cat Necromancer (2026-12-09) shared revival pool, synced to everyone; appended last, after the duel table.
+        // 猫娘召唤师（2026-12-09）共用复活次数池，同步给所有人；追加在最后，位于决斗配对表之后。
+        registry.register(CatReviveWorldComponent.KEY, CatReviveWorldComponent::new);
+        // The Devil's Sister (2026-12-09): whether her clock cut happened this round, synced to everyone; appended
+        // last, after the Cat Necromancer's pool.
+        // 恶魔之妹（2026-12-09）：本局是否已经缩短过倒计时，同步给所有人；追加在最后，位于猫娘召唤师的复活池之后。
+        registry.register(FurandoruWorldComponent.KEY, FurandoruWorldComponent::new);
         // Team fight (owner 2026-12-05), appended last: the running round of a map (teams, truce, clock and kills; synced,
         // saved like Wathe's game) and the map's set-up (team spawn points, team limit, zone centre; saved, never synced).
         // 团队战（所有者 2026-12-05），追加在最后：地图上进行中的对局（队伍、非交战状态、时钟与击杀数；同步，与 Wathe 的游戏一样存档）以及地图的设置

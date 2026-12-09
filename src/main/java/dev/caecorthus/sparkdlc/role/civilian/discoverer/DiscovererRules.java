@@ -19,7 +19,7 @@ public final class DiscovererRules {
     public static final Identifier ROLE_ID = SparkDLC.id("discoverer");
 
     /** Owner-specified identity colour. / 所有者指定的身份色。 */
-    public static final int COLOR = 0xAF9042;
+    public static final int COLOR = 0xA28436;
 
     // ---- Open-air speed ----
 

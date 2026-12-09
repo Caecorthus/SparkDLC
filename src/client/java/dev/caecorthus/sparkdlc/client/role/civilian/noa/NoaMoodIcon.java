@@ -6,6 +6,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.gui.MoodRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -67,6 +68,17 @@ public final class NoaMoodIcon {
             return false;
         }
         ClientPlayerEntity player = MinecraftClient.getInstance().player;
-        return player != null && NoaRules.isNoa(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
+        return player != null && isNoa(player);
+    }
+
+    /**
+     * Whether {@code player} holds the Noa role in Wathe's synced role map. Also the top-left corner's mood percentage
+     * veto, registered by {@link NoaClient}: a Noa never sees her sanity value (owner 2026-11-04), so her flag is
+     * drawn without the percentage beside it.
+     * {@code player} 在 Wathe 已同步的职业表中是否为诺亚。也是左上角理智百分比的否决规则，由 {@link NoaClient} 注册：诺亚
+     * 从不看到自己的理智值（所有者 2026-11-04），因此她的旗帜旁不绘制百分比。
+     */
+    static boolean isNoa(PlayerEntity player) {
+        return NoaRules.isNoa(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
     }
 }

@@ -52,10 +52,10 @@ public final class TeamFightRules {
     /**
      * The Operator's base maximum of each part, indexed by {@link BodyPart#ordinal()} (owner 2026-12-05): head 45,
      * chest 180, abdomen 140, each arm 110, each leg 120, each foot 40 (raised the same day after the owner tried TACZ's
-     * gun damage against the first numbers). {@code /sparkdlc:teamFight healthSet} overrides
+     * gun damage against the first numbers). {@code /sparkdlc teamFight healthSet} overrides
      * single parts.
      * 干员各部位的基础上限，以 {@link BodyPart#ordinal()} 为下标（所有者 2026-12-05）：头 45、胸 180、腹 140、手臂各 110、腿各 120、
-     * 脚各 40。{@code /sparkdlc:teamFight healthSet} 可逐个部位覆盖。
+     * 脚各 40。{@code /sparkdlc teamFight healthSet} 可逐个部位覆盖。
      */
     public static int[] defaultPartMax() {
         int[] max = new int[BodyPart.values().length];

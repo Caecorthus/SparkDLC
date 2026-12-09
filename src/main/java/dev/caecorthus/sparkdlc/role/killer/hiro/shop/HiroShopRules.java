@@ -22,25 +22,37 @@ public final class HiroShopRules {
     private static final Identifier CROWBAR_ID = Identifier.of("wathe", "crowbar");
     private static final Identifier FIRE_POKER_ID = SparkDLC.id("fire_poker");
 
+    /**
+     * Opening cooldown of the rope row (owner 2026-12-08): the rope cannot be bought in the first 45 s of a round.
+     * Wathe starts it when the round's shops are built. / 绳索条目的开局冷却（所有者 2026-12-08）：每局开始后 45 秒内无法购买绳索；
+     * 由 Wathe 在开局构建商店时开始计时。
+     */
+    public static final int ROPE_OPENING_COOLDOWN_TICKS = 45 * 20;
+
     private HiroShopRules() {
     }
 
     /** The six rows in shop order. / 按商店顺序排列的六个条目。 */
     public static List<PlannedEntry> plannedEntries() {
         return List.of(
-                new PlannedEntry("knife", KNIFE_ID, 100, ShopEntry.Type.WEAPON, 1),
-                new PlannedEntry("lockpick", LOCKPICK_ID, 50, ShopEntry.Type.TOOL, 1),
-                new PlannedEntry("crowbar", CROWBAR_ID, 25, ShopEntry.Type.TOOL, 1),
-                new PlannedEntry("fire_poker", FIRE_POKER_ID, 50, ShopEntry.Type.WEAPON, 1),
+                new PlannedEntry("knife", KNIFE_ID, 100, ShopEntry.Type.WEAPON, 1, 0),
+                new PlannedEntry("lockpick", LOCKPICK_ID, 50, ShopEntry.Type.TOOL, 1, 0),
+                new PlannedEntry("crowbar", CROWBAR_ID, 25, ShopEntry.Type.TOOL, 1, 0),
+                new PlannedEntry("fire_poker", FIRE_POKER_ID, 50, ShopEntry.Type.WEAPON, 1, 0),
                 // Unlimited: a rope is spent by every successful strangle. / 不限购：每次勒杀成功都会消耗一根绳索。
-                new PlannedEntry("rope", RopeRules.ITEM_ID, RopeRules.PRICE, ShopEntry.Type.WEAPON, -1),
+                new PlannedEntry("rope", RopeRules.ITEM_ID, RopeRules.PRICE, ShopEntry.Type.WEAPON, -1,
+                        ROPE_OPENING_COOLDOWN_TICKS),
                 // Unlimited: a noose catches once and is gone; at most two hang at once (NooseRules).
                 // 不限购：套绳只触发一次即消失；同时最多挂两个（NooseRules）。
-                new PlannedEntry("noose", NooseRules.ITEM_ID, NooseRules.PRICE, ShopEntry.Type.TOOL, -1)
+                new PlannedEntry("noose", NooseRules.ITEM_ID, NooseRules.PRICE, ShopEntry.Type.TOOL, -1, 0)
         );
     }
 
-    /** One planned row: entry id, item registry id, price, frame type and stock ({@code <= 0}: unlimited). */
-    public record PlannedEntry(String id, Identifier item, int price, ShopEntry.Type type, int maxStock) {
+    /**
+     * One planned row: entry id, item registry id, price, frame type, stock ({@code <= 0}: unlimited) and opening
+     * cooldown in ticks ({@code 0}: none). / 一个规划条目：条目 id、物品注册 id、价格、框型、库存（{@code <= 0} 不限购）与开局冷却刻数（{@code 0} 无）。
+     */
+    public record PlannedEntry(String id, Identifier item, int price, ShopEntry.Type type, int maxStock,
+                               int openingCooldownTicks) {
     }
 }

@@ -25,7 +25,7 @@ import java.util.List;
 /** Reads independent server kill/factor timers and the existing item dash timer. / 分别读取服务端击杀、因子计时和现有物品冲刺计时。 */
 public final class GrandWitchClientPresentation {
     public static final Identifier FACTOR_ID = SparkDLC.id("witch_factor");
-    public static final int COLOR = 0xF2DFF7;
+    public static final int COLOR = 0xEADEF6;
 
     private GrandWitchClientPresentation() {
     }

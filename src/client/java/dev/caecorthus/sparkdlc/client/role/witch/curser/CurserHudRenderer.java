@@ -25,7 +25,7 @@ public final class CurserHudRenderer {
                 line,
                 context.getScaledWindowWidth() - 5 - renderer.getWidth(line),
                 context.getScaledWindowHeight() - 5 - renderer.fontHeight,
-                0xA968D5
+                0xD248C6
         );
     }
 }

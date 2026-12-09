@@ -308,12 +308,27 @@ Since then the table is kept by hand: an id the fused mod renames after publishi
 `sparkdlc:` name, and the rows that led to it point at the new name. The first is the AXMC, `sparkdlc:usec_rifle` →
 `sparkdlc:axmc` (owner 2026-12-04; `sparkwitch:usec_rifle` now leads to `sparkdlc:axmc` too).
 
+Commands are the second case (2026-12-09). The canonical spelling of a command is now a subcommand of the one
+`/sparkdlc` root, so the `new_id` of a `command` / `command_alias` row is the command's path with a space
+(`sparkdlc setMana`), and the 30 colon roots the fused mod published in 2.0.1 (`sparkdlc:setMana`, ...) got a
+`command` row of their own beside the 28 roots of the five former mods and the three misspelt ones. Every row is a
+root literal `legacy.LegacyCommandAliases` adds as the same command (shared nodes, no redirect) and
+`client.legacy.LegacyCommandSuggestions` hides from Tab completion; a subcommand added after 2.0.1 (`slimeMap`,
+`map`, `replay`) never had a colon root and has no row. Wathe's own `wathe:<name>` roots are not rows either: Wathe
+registers them, `command.WatheCommandTree` adds `/wathe <name>` as the same command, and the client hides the colon
+spelling the same way. `id-inventory.tsv` is the dump taken at the rename and keeps the names of that day.
+
 改名前存在的每个 id 一行：`kind`、`old_id`、`new_id`、`note`。注册表种类以原版注册表命名，标签为 `tag/<注册表>`。名字没有变化的行
 （`retired_trait`）也在表中；`private_data_name` 是私有数据名（NBT 键、物品自定义数据键、记录字段、实体标签与计分板队伍，
 2026-11-20 改名，见“统一名字”）；`command_alias` 是职业套件命令的三个拼写别名（自第三阶段起为当前根节点的别名），
 `file_fold` 是键被并入另一个文件的文件，`system_property` 是 `-D` 开发开关。`legacy_role_alias` 与 `component_fallback` 行是同一职业、
 同一组件更早的第二个旧名字（冤魂系的 `sparktraits:` id 与组件键），读取时排在对应的 `role` / `component` 行之后。资源路径和仅替换命名空间段的约 4100 个语言键
-不逐条列出；文件见 `resource-moves.tsv`。注册表、标签、数据包、组件、职业、阵营、天赋、技能、回放格式化器和命令的行来自改名前
+不逐条列出；文件见 `resource-moves.tsv`。命令是此后手工维护的第二种情况（2026-12-09）：命令的规范写法改为唯一 `/sparkdlc` 根节点的
+子命令，因此 `command` / `command_alias` 行的 `new_id` 是带空格的命令路径（`sparkdlc setMana`），融合后的模组在 2.0.1 发布的 30 个
+冒号根节点（`sparkdlc:setMana` 等）也各有一行 `command`，与五个旧模组的 28 个根节点和三个拼写别名并列；每一行都是
+`legacy.LegacyCommandAliases` 作为同一条命令添加（共用节点，不是 redirect）、并由 `client.legacy.LegacyCommandSuggestions` 从 Tab 补全中
+隐藏的根字面量。2.0.1 之后新增的子命令（`slimeMap`、`map`、`replay`）从未有过冒号根节点，没有对应的行；Wathe 自己的 `wathe:<name>`
+根节点也不在表中：它们由 Wathe 注册，`command.WatheCommandTree` 把 `/wathe <name>` 添加为同一条命令，客户端以同样方式隐藏冒号写法。注册表、标签、数据包、组件、职业、阵营、天赋、技能、回放格式化器和命令的行来自改名前
 无界面服务器的运行时导出；改名后的同一导出与经本表映射的旧导出完全一致（16,229 行，无差异）。
 
 此后对照表由手工维护：融合后的模组改名一个已发布的 id 时，为其旧的 `sparkdlc:` 名称加一行，原先指向它的行改指新名称。
@@ -747,7 +762,7 @@ Partly scripted. What a player, an admin or a reader still saw of five mods. The
 | Was / 原先 | Is / 现在 |
 | --- | --- |
 | Mod description and `modmenu.*` keys listing "the faction API, role buffs, traits, witch-faction roles and client assist tools in one mod" (特质) | one description of what the mod adds (词条) |
-| `sparkstength:voteTime`, `sparkStrength:detectiveCaseLimit`, `sparkStrength:tabletChatInterval` registered as roots of their own by `RoleKitCommands` (shown in Tab completion) | `command_alias` rows (old literal, current root) that `legacy.LegacyCommandAliases` adds after the 28 renamed roots: the same node, hidden by `LegacyCommandSuggestions` |
+| `sparkstength:voteTime`, `sparkStrength:detectiveCaseLimit`, `sparkStrength:tabletChatInterval` registered as roots of their own by `RoleKitCommands` (shown in Tab completion) | `command_alias` rows (old literal, current command) that `legacy.LegacyCommandAliases` adds after the `command` rows (the 28 renamed roots, and since 2026-12-09 the 30 colon roots of 2.0.1): the same node, hidden by `LegacyCommandSuggestions` |
 | two client config files: `config/sparkdlc.json` (`SparkDlcConfigManager`) and `config/sparkdlc-client.json` (`ScopeSettingsStore`, `MiniWitherSkinSettings`, each with its own read-merge-write) | one file `config/sparkdlc.json`: `SparkDlcConfigManager` keeps the keys `SparkDlcClientConfig` does not own (`otherKeys`) and writes them all on every save; the old file is folded in by `client.legacy.LegacyClientSettingsFold` |
 | `-Dsparktraits.debugCautiousSound`, `-Dsparkassist.decorDebug` | `-Dsparkdlc.debugCautiousSound`, `-Dsparkdlc.decorDebug` (old names read by `legacy.LegacySystemProperties`, `system_property` rows) |
 | log lines "SparkWitch BEAR smoke ...", "the SparkFactionAPI match record", "SparkAssist guide decoration"; `toString` "SparkStrengthRoleSkillCooldownStore[...]", "SparkStrength deny ...", "SparkWitchEmmaGunListener" | the same lines without the former mod; `FunctionRoleSkillCooldownStore[...]`, `DenyActionPolicy[...]`, `EmmaGunListener` |
@@ -820,8 +835,9 @@ phase and stay as its record.
 - **An identifier is named for what it means**, never for the former mod that declared it; a mixin's static field
   takes the member prefix `sparkdlc$` like its other members.
   标识符按含义命名，绝不按声明它的旧模组命名；mixin 的静态字段与其他成员一样使用 `sparkdlc$` 前缀。
-- **A misspelt or old command name is an alias of the legacy layer**, never a root registered by a feature.
-  拼错的或旧的命令名都是兼容层的别名，绝不是功能代码注册的根节点。
+- **A misspelt or old command name is an alias of the legacy layer**, never a root registered by a feature. A
+  feature registers one spelling: a subcommand of `/sparkdlc`.
+  拼错的或旧的命令名都是兼容层的别名，绝不是功能代码注册的根节点。功能代码只注册一种写法：`/sparkdlc` 的子命令。
 - **One client settings file.** A client feature that needs to persist a value keeps it in `config/sparkdlc.json`
   through `SparkDlcConfigManager.editOtherKeys` (or a model key), not in a file of its own.
   只有一个客户端设置文件：需要持久化的客户端功能通过 `SparkDlcConfigManager.editOtherKeys`（或模型键）存入 `config/sparkdlc.json`。

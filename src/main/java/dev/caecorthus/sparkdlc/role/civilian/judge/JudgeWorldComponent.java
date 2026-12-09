@@ -23,8 +23,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** The complete round ledger is private; sync exposes only public sentences.
- * 完整回合账本仅存服务端，同步只包含公开判决状态。 */
+/** The complete round ledger is private; sync exposes only what everyone sees: who is revealed, and the condemned.
+ * 完整回合账本仅存服务端，同步只包含所有人都看得到的内容：谁正被透视，以及死囚。 */
 public final class JudgeWorldComponent implements AutoSyncedComponent, ServerTickingComponent {
     public static final ComponentKey<JudgeWorldComponent> KEY = ComponentRegistry.getOrCreate(
             SparkDLC.id("judge_round"), JudgeWorldComponent.class);
@@ -32,7 +32,8 @@ public final class JudgeWorldComponent implements AutoSyncedComponent, ServerTic
     private final World world;
     private final JudgeRoundState state = new JudgeRoundState();
     private final JudgeSelectionSessions sessions = new JudgeSelectionSessions();
-    private final Map<UUID, Long> visibleSentences = new HashMap<>();
+    private final Map<UUID, Long> visibleReveals = new HashMap<>();
+    private final Set<UUID> visibleCondemned = new HashSet<>();
     private final Set<UUID> initializedJudges = new HashSet<>();
     private Set<UUID> previousViewers = Set.of();
 
@@ -52,19 +53,37 @@ public final class JudgeWorldComponent implements AutoSyncedComponent, ServerTic
         return initializedJudges.add(player);
     }
 
+    /**
+     * Server: whether the player is under a kill ban now (the attacker-side immunity of {@code JudgeKillAttribution}).
+     * The ban is not synced, so a client always reads false.
+     * 服务端：该玩家此刻是否处于禁杀中（{@code JudgeKillAttribution} 作用于攻击方的免疫）。禁杀不同步，客户端恒为 false。
+     */
     public boolean isSentenced(UUID player) {
-        return remainingSentenceTicks(player) > 0;
+        return !world.isClient && roundActive(player) && state.isBanned(player, world.getTime());
     }
 
-    public int remainingSentenceTicks(UUID player) {
-        if (player == null || GameWorldComponent.KEY.get(world).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
-            return 0;
+    /** Both sides: whether everyone sees the player through walls now (a timed reveal or a death sentence). / 双端：此刻是否全场透视该玩家（限时透视或死刑）。 */
+    public boolean isRevealed(UUID player) {
+        if (!roundActive(player)) {
+            return false;
         }
         if (!world.isClient) {
-            return state.remainingTicks(player, world.getTime());
+            return state.isRevealed(player, world.getTime());
         }
-        long expiry = visibleSentences.getOrDefault(player, 0L);
-        return expiry <= world.getTime() ? 0 : (int) Math.min(JudgeRules.SENTENCE_TICKS, expiry - world.getTime());
+        return visibleCondemned.contains(player) || visibleReveals.getOrDefault(player, 0L) > world.getTime();
+    }
+
+    /** Both sides: whether the player is condemned (死囚). / 双端：该玩家是否为死囚。 */
+    public boolean isCondemned(UUID player) {
+        if (!roundActive(player)) {
+            return false;
+        }
+        return world.isClient ? visibleCondemned.contains(player) : state.isCondemned(player);
+    }
+
+    private boolean roundActive(UUID player) {
+        return player != null
+                && GameWorldComponent.KEY.get(world).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE;
     }
 
     public void sync() {
@@ -76,7 +95,8 @@ public final class JudgeWorldComponent implements AutoSyncedComponent, ServerTic
     void clearRound() {
         state.clear();
         sessions.clear();
-        visibleSentences.clear();
+        visibleReveals.clear();
+        visibleCondemned.clear();
         initializedJudges.clear();
         previousViewers = Set.of();
         sync();
@@ -135,10 +155,11 @@ public final class JudgeWorldComponent implements AutoSyncedComponent, ServerTic
                 && GameWorldComponent.KEY.get(world).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                 && GameFunctions.isPlayerPlayingAndAlive(recipient)
                 && !recipient.isSpectator() && !recipient.isCreative();
-        Map<UUID, Long> publicSentences = allowed ? state.sentences() : Map.of();
+        Map<UUID, Long> publicReveals = allowed ? state.reveals() : Map.of();
+        Set<UUID> publicCondemned = allowed ? state.condemned() : Set.of();
         long now = world.getTime();
         Map<UUID, Long> current = new HashMap<>();
-        publicSentences.forEach((player, expiry) -> {
+        publicReveals.forEach((player, expiry) -> {
             if (expiry > now) {
                 current.put(player, expiry);
             }
@@ -146,8 +167,12 @@ public final class JudgeWorldComponent implements AutoSyncedComponent, ServerTic
         buf.writeVarInt(current.size());
         current.forEach((player, expiry) -> {
             buf.writeUuid(player);
-            buf.writeVarInt((int) Math.min(JudgeRules.SENTENCE_TICKS, expiry - now));
+            buf.writeVarInt((int) Math.min(JudgeRules.MAX_TIMED_TICKS, expiry - now));
         });
+        buf.writeVarInt(publicCondemned.size());
+        for (UUID player : publicCondemned) {
+            buf.writeUuid(player);
+        }
     }
 
     @Override
@@ -160,33 +185,48 @@ public final class JudgeWorldComponent implements AutoSyncedComponent, ServerTic
         for (int i = 0; i < count; i++) {
             UUID player = buf.readUuid();
             int remaining = buf.readVarInt();
-            if (remaining < 0 || remaining > JudgeRules.SENTENCE_TICKS || incoming.containsKey(player)) {
+            if (remaining < 0 || remaining > JudgeRules.MAX_TIMED_TICKS || incoming.containsKey(player)) {
                 throw new IllegalArgumentException("Invalid Judge sentence duration");
             }
             incoming.put(player, world.getTime() + remaining);
         }
-        visibleSentences.clear();
-        visibleSentences.putAll(incoming);
+        int condemnedCount = buf.readVarInt();
+        if (condemnedCount < 0 || condemnedCount > MAX_SAVED_PLAYERS || condemnedCount > buf.readableBytes() / 16) {
+            throw new IllegalArgumentException("Invalid Judge condemned view");
+        }
+        Set<UUID> incomingCondemned = new HashSet<>();
+        for (int i = 0; i < condemnedCount; i++) {
+            if (!incomingCondemned.add(buf.readUuid())) {
+                throw new IllegalArgumentException("Duplicate Judge condemned player");
+            }
+        }
+        visibleReveals.clear();
+        visibleReveals.putAll(incoming);
+        visibleCondemned.clear();
+        visibleCondemned.addAll(incomingCondemned);
     }
 
     @Override
     public void writeToNbt(NbtCompound tag, RegistryWrapper.WrapperLookup lookup) {
+        tag.remove("OpeningParticipants");
         if (!state.active()) {
             tag.remove("Match");
-            tag.remove("OpeningParticipants");
             tag.remove("Players");
             return;
         }
         tag.putUuid("Match", state.match());
-        tag.putInt("OpeningParticipants", state.openingParticipants());
         NbtList players = new NbtList();
         Map<UUID, Integer> kills = state.kills();
-        Map<UUID, Long> sentences = state.sentences();
+        Map<UUID, Long> reveals = state.reveals();
+        Map<UUID, Long> bans = state.bans();
+        Set<UUID> condemned = state.condemned();
         for (UUID uuid : state.participants()) {
             NbtCompound player = new NbtCompound();
             player.putUuid("Player", uuid);
             player.putInt("Kills", kills.getOrDefault(uuid, 0));
-            player.putLong("SentenceExpiry", sentences.getOrDefault(uuid, 0L));
+            player.putLong("RevealExpiry", reveals.getOrDefault(uuid, 0L));
+            player.putLong("BanExpiry", bans.getOrDefault(uuid, 0L));
+            player.putBoolean("Condemned", condemned.contains(uuid));
             players.add(player);
         }
         tag.put("Players", players);
@@ -196,7 +236,8 @@ public final class JudgeWorldComponent implements AutoSyncedComponent, ServerTic
     public void readFromNbt(NbtCompound tag, RegistryWrapper.WrapperLookup lookup) {
         state.clear();
         sessions.clear();
-        visibleSentences.clear();
+        visibleReveals.clear();
+        visibleCondemned.clear();
         initializedJudges.clear();
         previousViewers = Set.of();
         if (world.isClient || !tag.containsUuid("Match")) {
@@ -208,7 +249,9 @@ public final class JudgeWorldComponent implements AutoSyncedComponent, ServerTic
         }
         Set<UUID> participants = new HashSet<>();
         Map<UUID, Integer> kills = new HashMap<>();
-        Map<UUID, Long> sentences = new HashMap<>();
+        Map<UUID, Long> reveals = new HashMap<>();
+        Map<UUID, Long> bans = new HashMap<>();
+        Set<UUID> condemned = new HashSet<>();
         for (NbtElement element : entries) {
             NbtCompound player = (NbtCompound) element;
             if (!player.containsUuid("Player")) {
@@ -217,12 +260,23 @@ public final class JudgeWorldComponent implements AutoSyncedComponent, ServerTic
             UUID uuid = player.getUuid("Player");
             participants.add(uuid);
             kills.put(uuid, Math.max(0, player.getInt("Kills")));
-            sentences.put(uuid, Math.max(0L, player.getLong("SentenceExpiry")));
+            if (player.contains("RevealExpiry") || player.contains("BanExpiry")) {
+                reveals.put(uuid, Math.max(0L, player.getLong("RevealExpiry")));
+                bans.put(uuid, Math.max(0L, player.getLong("BanExpiry")));
+            } else {
+                // A round saved before the 2026-12-07 rework: its single sentence (up to 60 s) was both the outline and
+                // the kill ban; capped to the longest timed part now, which is all a client can be told.
+                // 2026-12-07 重做之前保存的回合：其唯一的判决（最长 60 秒）同时是轮廓与禁杀；截到现在最长的限时刑罚，这也是
+                // 客户端能被告知的上限。
+                long legacy = Math.min(Math.max(0L, player.getLong("SentenceExpiry")),
+                        world.getTime() + JudgeRules.MAX_TIMED_TICKS);
+                reveals.put(uuid, legacy);
+                bans.put(uuid, legacy);
+            }
+            if (player.getBoolean("Condemned")) {
+                condemned.add(uuid);
+            }
         }
-        int opening = tag.getInt("OpeningParticipants");
-        if (opening < 0 || opening > participants.size()) {
-            return;
-        }
-        state.restore(tag.getUuid("Match"), opening, participants, kills, sentences);
+        state.restore(tag.getUuid("Match"), participants, kills, reveals, bans, condemned);
     }
 }

@@ -1,11 +1,15 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
+import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
+import dev.caecorthus.sparkdlc.client.hotbar.HotbarWheel;
+import dev.caecorthus.sparkdlc.client.hotbar.HotbarWheelEditScreen;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
 import dev.caecorthus.sparkdlc.client.role.civilian.medium.MediumHauntDrawer;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlayerComponent;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
@@ -29,12 +33,15 @@ import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.client.gui.MoodRenderer;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
+import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleEffectsButton;
+import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleEffectsScreen;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.game.gamemode.MurderGameMode;
 import io.netty.buffer.Unpooled;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -109,6 +116,15 @@ import org.slf4j.LoggerFactory;
  * {@link NooseSnapshotStage}) instead of the HUD cases, with the same trip: same world, same fake round, one full-window
  * picture per scene. {@code -PhudSnapshotCases} then names scenes.</p>
  *
+ * <p>{@code -PhudSnapshotMode=wheel} shoots the hotbar wheel scenes ({@link WheelSnapshotScene}) the same way: the
+ * hotbar is staged like an inventory case's, then the wheel's key is held from here, its pointer aimed through the
+ * wheel's own look hook, and it is closed again without picking, except in {@code wheel_pick}, which lets go of the key
+ * and fails unless the aimed slot ended up in hand. The test window is rarely focused, so vanilla never captures the
+ * mouse; the harness marks it captured itself, the wheel's only gate this run would not pass on its own. Every scene
+ * first sets its own wheel positions ({@link WheelSnapshotScene#bindings}; {@code wheel_custom_*} leave four), and
+ * the editor scenes ({@code wheel_editor*}) open the wheel editor in the world instead of holding the key;
+ * {@code wheel_editor_bound} presses keys in it first and fails unless the settings then hold what they should. The
+ * default positions are put back when the editor closes and when the run ends.</p>
  * <p>{@code -PhudSnapshotMode=teamfight} shoots the two team fight screens ({@link TeamFightSnapshotScene}: the loadout
  * screen and the armor-set editor, built from made-up server data) instead, again with the same trip. Each scene opens
  * a fresh screen, drives it through its own input handling, and saves the whole window; the HUD is hidden (as F1 does)
@@ -134,6 +150,12 @@ import org.slf4j.LoggerFactory;
  * <p>{@code -PhudSnapshotMode=noose} 改为拍摄套绳场景（{@link NooseSnapshotScene}，由 {@link NooseSnapshotStage} 布置），流程相同：
  * 同样的世界、同样的伪造对局，每个场景一张整窗图片。此时 {@code -PhudSnapshotCases} 指定的是场景名。</p>
  *
+ * <p>{@code -PhudSnapshotMode=wheel} 以同样方式拍摄快捷栏轮盘场景（{@link WheelSnapshotScene}）：像背包用例一样布置快捷栏，
+ * 然后由本工具按住轮盘键，经由轮盘自己的视角钩子瞄准指针，再不选中地关闭；只有 {@code wheel_pick} 会松开按键，且瞄准的槽位
+ * 没有到手中时判为失败。测试窗口很少获得焦点，原版因此从不捕获鼠标；本工具自行把鼠标标记为已捕获——这是本次运行唯一无法
+ * 自行满足的轮盘条件。每个场景先设置自己的轮盘位置（{@link WheelSnapshotScene#bindings}；{@code wheel_custom_*} 只留四个），
+ * 编辑界面场景（{@code wheel_editor*}）不按轮盘键，而是在世界中打开轮盘编辑界面；{@code wheel_editor_bound} 先在其中按键，
+ * 之后设置不符合预期时判为失败。编辑界面关闭时与运行结束时都会恢复默认位置。</p>
  * <p>{@code -PhudSnapshotMode=teamfight} 改为拍摄两个团队战界面（{@link TeamFightSnapshotScene}：配装界面与护甲套编辑界面，用编造的
  * 服务端数据构建），流程仍然相同。每个场景打开一个新界面，通过界面自身的输入处理驱动它，然后保存整个窗口；HUD 被隐藏（与 F1 相同），
  * 以免伪造的谋杀对局透过界面的遮罩显露出来。</p>
@@ -141,7 +163,7 @@ import org.slf4j.LoggerFactory;
 public final class HudSnapshotClient implements ClientModInitializer {
     /** {@code -PhudSnapshotCases=a,b}: a subset of {@link HudSnapshotCase#ALL}. / {@link HudSnapshotCase#ALL} 的子集。 */
     static final String CASES_PROPERTY = "sparkdlc.hudSnapshot.cases";
-    /** {@code -PhudSnapshotMode=hud|noose|teamfight}, {@code hud} by default. / 默认为 {@code hud}。 */
+    /** {@code -PhudSnapshotMode=hud|noose|wheel|teamfight}, {@code hud} by default. / 默认为 {@code hud}。 */
     static final String MODE_PROPERTY = "sparkdlc.hudSnapshot.mode";
 
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
@@ -224,6 +246,22 @@ public final class HudSnapshotClient implements ClientModInitializer {
     private static final long SCENE_SETTLE_MS = 2_000;
     private static final int SCENE_SETTLE_FRAMES = 120;
     /**
+     * A wheel scene is shot once the open (and aimed) wheel has been drawn this long. The wheel has no animation of
+     * its own; this only makes sure the picture is a frame drawn after the key went down and the aim. The same holds
+     * for the wheel editor, after it opens and again after the keys pressed in it.
+     * 打开（并已瞄准）的轮盘被绘制这么久之后才拍摄轮盘场景。轮盘自身没有动画；这只是确保图片是按键按下并瞄准之后绘制的一帧。
+     * 轮盘编辑界面也一样：打开之后、以及在其中按键之后，都要绘制这么久。
+     */
+    private static final long WHEEL_SETTLE_MS = 750;
+    private static final int WHEEL_SETTLE_FRAMES = 60;
+    /**
+     * The wheel opens on the first client tick its key is held; when it has not after this long, one of its gates
+     * failed. / 轮盘在其按键被按住的第一个客户端 tick 就会打开；这么久之后仍未打开，说明某个条件未满足。
+     */
+    private static final long WHEEL_OPEN_TIMEOUT_MS = 3_000;
+    /** After the pick: the hotbar's selection and the hand's equip swing. / 选中之后：快捷栏选择与手部换物动作。 */
+    private static final long PICK_SETTLE_MS = 1_000;
+    /**
      * A team fight screen is shot once it has been drawn this long after its input: nothing on it eases, so this only
      * has to cover the first frames in the new GUI scale or language.
      * 团队战界面在输入完成后被绘制这么久之后才截图：界面上没有缓动，因此只需覆盖新 GUI 缩放或新语言下的最初几帧。
@@ -244,6 +282,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
      * 因此同时写入这两个字段，与原版在打开界面时由 {@code Mouse.unlockCursor} 所做的一样。
      */
     private static final Field MOUSE_X = field(Mouse.class, "x"), MOUSE_Y = field(Mouse.class, "y");
+    /**
+     * Vanilla's "mouse captured" flag. {@code Mouse.lockCursor} only sets it while the window has the focus, which the
+     * test window rarely has; the wheel scenes set it themselves, since the wheel only opens with the mouse captured.
+     * 原版的“鼠标已捕获”标记。{@code Mouse.lockCursor} 只在窗口有焦点时设置它，而测试窗口很少有焦点；轮盘只在鼠标被捕获时打开，
+     * 因此轮盘场景自行设置它。
+     */
+    private static final Field MOUSE_LOCKED = field(Mouse.class, "cursorLocked");
     /** Left and top of Wathe's strip, which every inventory layout is anchored to. / Wathe 热栏的左边与顶边，所有背包布局的锚点。 */
     private static final Field STRIP_X = field(LimitedHandledScreen.class, "x"),
             STRIP_Y = field(LimitedHandledScreen.class, "y");
@@ -252,11 +297,30 @@ public final class HudSnapshotClient implements ClientModInitializer {
 
     private enum Phase { TITLE, JOINING, STAGE, WARMUP, CASES, DONE }
 
+    /**
+     * The steps of one wheel scene: the staged state reaches the client, the key goes down until the wheel is open,
+     * the open wheel is drawn (and shot), and for {@code wheel_pick} the key is let go and the pick checked. An editor
+     * scene goes from {@code STAGING} to {@code EDITOR} (the editor open and drawn, then shot) and, when it edits, to
+     * {@code EDITED} (the keys pressed and the settings checked, then shot).
+     * 一个轮盘场景的步骤：布置的状态到达客户端；按下按键直到轮盘打开；绘制（并拍摄）打开的轮盘；{@code wheel_pick} 还要松开按键并检查选择。
+     * 编辑界面场景从 {@code STAGING} 进入 {@code EDITOR}（编辑界面打开并绘制，然后拍摄）；需要编辑时再进入 {@code EDITED}
+     * （按下按键并检查设置，然后拍摄）。
+     */
+    private enum WheelStep { STAGING, OPENING, HELD, PICKED, EDITOR, EDITED }
+
     private volatile Phase phase = Phase.TITLE;
     private long phaseStartedAt = System.nanoTime();
     private List<HudSnapshotCase> cases = List.of();
     /** The noose scenes, one per entry of {@link #cases}; null in the HUD mode. / 套绳场景，与 {@link #cases} 一一对应；HUD 模式下为 null。 */
     private List<NooseSnapshotScene> nooseScenes;
+    /** The wheel scenes, one per entry of {@link #cases}; null in the other modes. / 轮盘场景，与 {@link #cases} 一一对应；其他模式下为 null。 */
+    private List<WheelSnapshotScene> wheelScenes;
+    private WheelStep wheelStep = WheelStep.STAGING;
+    /** When, and at which {@link #frames}, the running wheel scene entered its step. / 当前轮盘场景进入当前步骤的时刻与帧数。 */
+    private long wheelStepAt;
+    private long wheelStepFrame;
+    /** The editor the running editor scene opened, or null. / 当前编辑界面场景打开的编辑界面；没有则为 null。 */
+    private HotbarWheelEditScreen wheelEditor;
     /**
      * The team fight scenes, one per entry of {@link #cases}; null in the other modes.
      * 团队战场景，与 {@link #cases} 一一对应；其他模式下为 null。
@@ -335,6 +399,9 @@ public final class HudSnapshotClient implements ClientModInitializer {
                     backdrop = HudSnapshotBackdrop.MID;
                 }
                 ServerTickEvents.END_SERVER_TICK.register(NooseSnapshotStage::pin);
+            } else if (mode.equals("wheel")) {
+                wheelScenes = WheelSnapshotScene.select(System.getProperty(CASES_PROPERTY));
+                cases = wheelScenes.stream().map(WheelSnapshotScene::hudCase).toList();
             } else if (mode.equals("teamfight")) {
                 teamFightScenes = TeamFightSnapshotScene.select(System.getProperty(CASES_PROPERTY));
                 cases = teamFightScenes.stream().map(TeamFightSnapshotScene::hudCase).toList();
@@ -343,7 +410,8 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 cases = HudSnapshotCase.select(System.getProperty(CASES_PROPERTY));
                 backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
             } else {
-                throw new IllegalArgumentException("unknown mode '" + mode + "'; known modes: hud, noose, teamfight");
+                throw new IllegalArgumentException("unknown mode '" + mode
+                        + "'; known modes: hud, noose, wheel, teamfight");
             }
         } catch (IllegalArgumentException exception) {
             failures.add(exception.getMessage());
@@ -459,6 +527,8 @@ public final class HudSnapshotClient implements ClientModInitializer {
             case CASES -> {
                 if (nooseScenes != null) {
                     sceneTick(client);
+                } else if (wheelScenes != null) {
+                    wheelTick(client);
                 } else if (teamFightScenes != null) {
                     teamFightTick(client);
                 } else {
@@ -579,6 +649,23 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
         staleStandIns = stale;
         LOGGER.info(TAG + "case '{}' ({}/{})", snapshotCase.name(), caseIndex + 1, cases.size());
+        if (wheelScenes != null) {
+            // The slot every wheel scene starts from. The selected slot is the client's own; vanilla syncs it to the
+            // server. / 每个轮盘场景开始时的槽位。所选槽位由客户端决定，原版会把它同步给服务端。
+            if (client.player != null) {
+                client.player.getInventory().selectedSlot = WheelSnapshotScene.IN_HAND;
+            }
+            // The scene's wheel positions, live and in memory only (the editor writes the file when it closes).
+            // 场景的轮盘位置，立即生效且只在内存中（编辑界面关闭时才写文件）。
+            WheelSnapshotScene scene = wheelScenes.get(caseIndex);
+            SparkDlcClientSettings.setHotbarWheelSlots(scene.bindings());
+            if (!Arrays.equals(scene.bindings(), SparkDlcClientConfig.defaultHotbarWheelSlots())) {
+                LOGGER.info(TAG + "scene '{}': wheel positions {}", scene.fileName(), Arrays.toString(scene.bindings()));
+            }
+            enterWheelStep(WheelStep.STAGING);
+            onServer(client, player -> HudSnapshotRound.apply(player, snapshotCase));
+            return;
+        }
         if (nooseScenes == null) {
             onServer(client, player -> HudSnapshotRound.apply(player, snapshotCase));
             return;
@@ -635,6 +722,285 @@ public final class HudSnapshotClient implements ClientModInitializer {
             failures.add("scene '" + scene.fileName() + "': the client never showed the state (" + missing + ")");
             nextCase(client);
         }
+    }
+
+    /**
+     * One client tick of a wheel scene, at the end of the tick; the wheel reads its key at the start of the next one,
+     * and a pick it makes there is applied by vanilla's hotbar keys later in that same tick. A wheel scene opens no
+     * screen but the editor of an editor scene; whatever else did is closed.
+     * 轮盘场景的一个客户端 tick，在 tick 结束时运行；轮盘在下一个 tick 开始时读取其按键，它在那里作出的选择由原版快捷栏数字键在同一
+     * tick 稍后应用。轮盘场景除编辑界面场景的编辑界面外不会打开界面；其他任何东西打开的都关掉。
+     */
+    private void wheelTick(MinecraftClient client) throws Exception {
+        WheelSnapshotScene scene = wheelScenes.get(caseIndex);
+        HudSnapshotCase snapshotCase = cases.get(caseIndex);
+        holdCamera(client, CAMERA_YAW, CAMERA_PITCH);
+        if (client.currentScreen != null && client.currentScreen != wheelEditor) {
+            if (!closedAScreen) {
+                LOGGER.warn(TAG + "closing unexpected screen {}", screenName(client));
+                closedAScreen = true;
+            }
+            client.setScreen(null);
+            closeWheel(client);
+        }
+        if (wheelEditor == null) {
+            // With the editor up the mouse is the screen's, as vanilla left it. / 编辑界面打开时鼠标归界面所有，保持原版的状态。
+            MOUSE_LOCKED.setBoolean(client.mouse, true);
+        }
+        String trouble = serverFailure != null ? serverFailure : HudSnapshotRound.trouble();
+        ClientPlayerEntity player = client.player;
+        if (trouble != null || player == null) {
+            failures.add("scene '" + scene.fileName() + "' and every later one: "
+                    + (trouble != null ? trouble : "no player"));
+            closeWheel(client);
+            finish(client);
+            return;
+        }
+        switch (wheelStep) {
+            case STAGING -> {
+                WheelSnapshotScene.holdKey(client, false);
+                player.getInventory().selectedSlot = WheelSnapshotScene.IN_HAND;
+                String missing = notInState(client, snapshotCase, 0, false, staleStandIns);
+                if (missing == null && HotbarWheel.isOpen()) {
+                    missing = "the wheel is still open";
+                }
+                if (missing != null) {
+                    readySince = -1;
+                    if (millisSince(caseStartedAt) > CASE_TIMEOUT_MS) {
+                        failures.add("scene '" + scene.fileName() + "': the client never showed the state (" + missing
+                                + ")");
+                        closeWheel(client);
+                        nextCase(client);
+                    }
+                    return;
+                }
+                if (readySince < 0) {
+                    readySince = System.nanoTime();
+                    readySinceFrame = frames;
+                }
+                // The top-left HUD is in the picture too, so its easing settles first, as for a HUD case.
+                // 左上角 HUD 也在图片里，因此与 HUD 用例一样先等其缓动稳定。
+                long drawn = frames - readySinceFrame;
+                boolean eased = moodEased(client, snapshotCase);
+                if (millisSince(readySince) >= SETTLE_MS && drawn >= SETTLE_FRAMES
+                        && (eased || drawn >= SETTLE_FRAMES + EASING_GRACE_FRAMES)) {
+                    if (scene.opensEditor()) {
+                        openWheelEditor(client, scene);
+                        enterWheelStep(WheelStep.EDITOR);
+                    } else {
+                        WheelSnapshotScene.holdKey(client, true);
+                        enterWheelStep(WheelStep.OPENING);
+                    }
+                }
+            }
+            case OPENING -> {
+                WheelSnapshotScene.holdKey(client, true);
+                if (HotbarWheel.isOpen()) {
+                    aimWheel(scene);
+                    enterWheelStep(WheelStep.HELD);
+                    LOGGER.info(TAG + "scene '{}': wheel open{}", scene.fileName(),
+                            scene.aimSlot() < 0 ? ", not aimed" : ", aimed at slot " + scene.aimSlot());
+                } else if (millisSince(wheelStepAt) > WHEEL_OPEN_TIMEOUT_MS) {
+                    failures.add("scene '" + scene.fileName() + "': the wheel did not open while its key was held "
+                            + "(cursor locked " + client.mouse.isCursorLocked() + ")");
+                    closeWheel(client);
+                    nextCase(client);
+                }
+            }
+            case HELD -> {
+                WheelSnapshotScene.holdKey(client, true);
+                if (!HotbarWheel.isOpen()) {
+                    failures.add("scene '" + scene.fileName() + "': the wheel closed while its key was held");
+                    closeWheel(client);
+                    nextCase(client);
+                    return;
+                }
+                // Every tick: a mouse moved over a focused window would move the pointer as well. Each aim adds to the
+                // pointer, which the session holds at its reach, so the direction stays the scene's.
+                // 每个 tick 都瞄准：鼠标划过获得焦点的窗口也会移动指针。每次瞄准都累加到指针上，而会话把指针限制在最远距离内，
+                // 因此方向始终是场景指定的方向。
+                aimWheel(scene);
+                String missing = notInState(client, snapshotCase, 0, false, staleStandIns);
+                if (missing == null && player.getInventory().selectedSlot != WheelSnapshotScene.IN_HAND) {
+                    missing = "slot " + player.getInventory().selectedSlot + " is in hand";
+                }
+                if (missing != null) {
+                    if (millisSince(caseStartedAt) > 2 * CASE_TIMEOUT_MS) {
+                        failures.add("scene '" + scene.fileName() + "': the state changed while the wheel was open ("
+                                + missing + ")");
+                        closeWheel(client);
+                        nextCase(client);
+                    } else {
+                        // The settle time starts again once the state is back. / 状态恢复后重新开始计算稳定时间。
+                        enterWheelStep(WheelStep.HELD);
+                    }
+                    return;
+                }
+                long drawn = frames - wheelStepFrame;
+                if (millisSince(wheelStepAt) < WHEEL_SETTLE_MS || drawn < WHEEL_SETTLE_FRAMES) {
+                    return;
+                }
+                if (scene.picks()) {
+                    // Let go with the aim on the slot: the wheel picks at the start of the next tick.
+                    // 在瞄准该槽位时松开：轮盘在下一个 tick 开始时选中。
+                    WheelSnapshotScene.holdKey(client, false);
+                    enterWheelStep(WheelStep.PICKED);
+                    return;
+                }
+                saveWheel(client, scene, drawn);
+                closeWheel(client);
+                nextCase(client);
+            }
+            case PICKED -> {
+                WheelSnapshotScene.holdKey(client, false);
+                long drawn = frames - wheelStepFrame;
+                if (millisSince(wheelStepAt) < PICK_SETTLE_MS || drawn < WHEEL_SETTLE_FRAMES) {
+                    return;
+                }
+                int selected = player.getInventory().selectedSlot;
+                if (selected != scene.aimSlot()) {
+                    failures.add("scene '" + scene.fileName() + "': letting go of the key left slot " + selected
+                            + " in hand, not " + scene.aimSlot());
+                }
+                if (HotbarWheel.isOpen()) {
+                    failures.add("scene '" + scene.fileName() + "': the wheel is still open after the pick");
+                }
+                LOGGER.info(TAG + "scene '{}': after letting go, slot {} is in hand and the wheel is {}",
+                        scene.fileName(), selected, HotbarWheel.isOpen() ? "open" : "closed");
+                saveWheel(client, scene, drawn);
+                closeWheel(client);
+                player.getInventory().selectedSlot = WheelSnapshotScene.IN_HAND;
+                nextCase(client);
+            }
+            case EDITOR, EDITED -> {
+                WheelSnapshotScene.holdKey(client, false);
+                if (wheelEditor == null || client.currentScreen != wheelEditor) {
+                    failures.add("scene '" + scene.fileName() + "': the wheel editor did not stay open (screen "
+                            + screenName(client) + ")");
+                    closeWheelEditor(client);
+                    nextCase(client);
+                    return;
+                }
+                applyHeldCursor(client, false);
+                // The editor is the one screen allowed up. / 编辑界面是唯一允许打开的界面。
+                String missing = notInState(client, snapshotCase, 0, true, staleStandIns);
+                if (missing == null && player.getInventory().selectedSlot != WheelSnapshotScene.IN_HAND) {
+                    missing = "slot " + player.getInventory().selectedSlot + " is in hand";
+                }
+                if (missing != null) {
+                    if (millisSince(caseStartedAt) > 2 * CASE_TIMEOUT_MS) {
+                        failures.add("scene '" + scene.fileName() + "': the state changed while the wheel editor was "
+                                + "open (" + missing + ")");
+                        closeWheelEditor(client);
+                        nextCase(client);
+                    } else {
+                        // The settle time starts again once the state is back. / 状态恢复后重新开始计算稳定时间。
+                        enterWheelStep(wheelStep);
+                    }
+                    return;
+                }
+                long drawn = frames - wheelStepFrame;
+                if (millisSince(wheelStepAt) < WHEEL_SETTLE_MS || drawn < WHEEL_SETTLE_FRAMES) {
+                    return;
+                }
+                if (wheelStep == WheelStep.EDITOR && scene.editsInEditor()) {
+                    editInWheelEditor(client, scene);
+                    // The picture is taken one settle time after the keys. / 按键之后再过一个稳定时间才拍摄。
+                    enterWheelStep(WheelStep.EDITED);
+                    return;
+                }
+                saveWheel(client, scene, drawn);
+                closeWheelEditor(client);
+                nextCase(client);
+            }
+        }
+    }
+
+    private void enterWheelStep(WheelStep next) {
+        wheelStep = next;
+        wheelStepAt = System.nanoTime();
+        wheelStepFrame = frames;
+    }
+
+    /** The scene's aim, if it has one, through the wheel's own look hook. / 经由轮盘自己的视角钩子执行场景的瞄准（如有）。 */
+    private static void aimWheel(WheelSnapshotScene scene) {
+        if (scene.aimSlot() >= 0) {
+            double[] aim = scene.aim();
+            HotbarWheel.onLook(aim[0], aim[1]);
+        }
+    }
+
+    /**
+     * Shuts the wheel without picking, as a right click does, then lets go of its key; the wheel stays shut until the
+     * key is up, which it is from here on. / 像右键一样不选中地关闭轮盘，然后松开其按键；轮盘在按键松开前保持关闭，而按键
+     * 从此处起就是松开的。
+     */
+    private static void closeWheel(MinecraftClient client) {
+        if (HotbarWheel.isOpen()) {
+            HotbarWheel.onMouseButton(GLFW.GLFW_MOUSE_BUTTON_RIGHT, GLFW.GLFW_PRESS);
+        }
+        WheelSnapshotScene.holdKey(client, false);
+    }
+
+    /**
+     * Opens a fresh wheel editor in the world, as its settings row would without a parent, and holds the cursor at the
+     * top edge of the screen's middle, off the editor's ring, cells and buttons, so a mouse over the window changes
+     * nothing in the picture.
+     * 在世界中打开一个新的轮盘编辑界面（与其设置行打开时相同，只是没有上级界面），并把光标固定在界面顶边正中——不在编辑界面的
+     * 圆环、格子与按钮上，因此鼠标划过窗口也不会改变图片。
+     */
+    private void openWheelEditor(MinecraftClient client, WheelSnapshotScene scene) {
+        wheelEditor = new HotbarWheelEditScreen(null);
+        client.setScreen(wheelEditor);
+        heldCursor = new double[] {wheelEditor.width / 2.0, 1.0};
+        applyHeldCursor(client, true);
+        LOGGER.info(TAG + "scene '{}': wheel editor open ({}x{} scaled) on positions {}", scene.fileName(),
+                wheelEditor.width, wheelEditor.height, Arrays.toString(SparkDlcClientSettings.hotbarWheelSlots()));
+    }
+
+    /**
+     * The scene's key presses in the open editor ({@link WheelSnapshotScene#edit}), then the settings they must leave
+     * ({@link WheelSnapshotScene#editedBindings}). A mismatch fails the run; the picture is still taken.
+     * 在打开的编辑界面中按下场景的按键（{@link WheelSnapshotScene#edit}），再检查它们必须留下的设置
+     * （{@link WheelSnapshotScene#editedBindings}）。不符时运行失败，但仍然拍摄。
+     */
+    private void editInWheelEditor(MinecraftClient client, WheelSnapshotScene scene) {
+        try {
+            String pressed = WheelSnapshotScene.edit(client, wheelEditor);
+            LOGGER.info(TAG + "scene '{}': pressed {} in the wheel editor", scene.fileName(), pressed);
+        } catch (IllegalStateException exception) {
+            failures.add("scene '" + scene.fileName() + "': " + exception.getMessage());
+            return;
+        }
+        int[] slots = SparkDlcClientSettings.hotbarWheelSlots();
+        int[] expected = WheelSnapshotScene.editedBindings();
+        if (!Arrays.equals(slots, expected)) {
+            failures.add("scene '" + scene.fileName() + "': the wheel positions are " + Arrays.toString(slots)
+                    + " after the keys, not " + Arrays.toString(expected));
+        }
+        LOGGER.info(TAG + "scene '{}': wheel positions after the keys: {}", scene.fileName(), Arrays.toString(slots));
+    }
+
+    /**
+     * Puts the default wheel positions back, then closes the editor as Esc would; the editor writes the settings file
+     * on close when it changed something, so the file of the run directory ends up with the defaults as well.
+     * 恢复默认轮盘位置，然后像按 Esc 一样关闭编辑界面；编辑界面有改动时会在关闭时写设置文件，因此运行目录里的文件也回到默认值。
+     */
+    private void closeWheelEditor(MinecraftClient client) {
+        SparkDlcClientSettings.setHotbarWheelSlots(SparkDlcClientConfig.defaultHotbarWheelSlots());
+        heldCursor = null;
+        if (wheelEditor != null && client.currentScreen == wheelEditor) {
+            wheelEditor.close();
+        }
+        wheelEditor = null;
+    }
+
+    private void saveWheel(MinecraftClient client, WheelSnapshotScene scene, long drawn) throws Exception {
+        Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
+        HudSnapshotImages.saveWindow(client, directory, scene.fileName());
+        saved.add(scene.fileName());
+        LOGGER.info(TAG + "saved {} ({} frames in {} ms after the step began)",
+                directory.resolve(scene.fileName() + ".png").toAbsolutePath(), drawn, millisSince(wheelStepAt));
     }
 
     /**
@@ -835,6 +1201,28 @@ public final class HudSnapshotClient implements ClientModInitializer {
     }
 
     private void inventoryTick(MinecraftClient client, HudSnapshotCase snapshotCase) throws Exception {
+        if (pressed && client.currentScreen instanceof MoodleEffectsScreen) {
+            // The press opened the effects screen from the inventory: it is shot one settle time later, then closed
+            // outright, not back to the inventory. / 点击从背包打开了效果界面：再过一个稳定时间后拍摄，然后直接关闭，不回到背包。
+            long drawn = frames - inventoryOpenedFrame;
+            if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES) {
+                Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
+                HudSnapshotImages.save(client, directory, snapshotCase.name(), false);
+                saved.add(snapshotCase.name());
+                LOGGER.info(TAG + "saved {} (effects screen)", directory.resolve(snapshotCase.name() + ".png")
+                        .toAbsolutePath());
+                client.setScreen(null);
+                closeInventory(client);
+                nextCase(client);
+            } else if (millisSince(inventoryOpenedAt) > INVENTORY_TIMEOUT_MS) {
+                failures.add("case '" + snapshotCase.name() + "': only " + drawn + " frames drawn in "
+                        + millisSince(inventoryOpenedAt) + " ms with the effects screen open");
+                client.setScreen(null);
+                closeInventory(client);
+                nextCase(client);
+            }
+            return;
+        }
         if (!(client.currentScreen instanceof LimitedInventoryScreen screen)) {
             // Seen once in a few dozen runs, cause unknown (a key press on the focused window would do it): the screen
             // is opened afresh, a few times at most. / 几十次运行中见过一次，原因不明（对获得焦点的窗口按键就会这样）：
@@ -989,18 +1377,20 @@ public final class HudSnapshotClient implements ClientModInitializer {
     }
 
     /**
-     * The middle of {@code part}'s cell on the top-left HUD body figure, in GUI pixels.
-     * 左上角 HUD 身体示意图上 {@code part} 格子的中心（GUI 像素）。
+     * The middle of {@code part}'s cell on the body figure the inventory draws beside its equipment slots, in GUI
+     * pixels.
+     * 背包在装备槽位旁绘制的身体示意图上 {@code part} 格子的中心（GUI 像素）。
      */
-    private static double[] figurePart(BodyPart part) {
-        BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part);
+    private static double[] figurePart(LimitedInventoryScreen screen, BodyPart part) {
+        LimitedInventoryArmorLayout.Rect figure = equipmentOf(screen).figure();
+        BodyHealthHudRules.Cell box = BodyHealthHudRules.box(part, figure.x(), figure.y());
         return new double[] {box.x() + box.width() / 2.0, box.y() + box.height() / 2.0};
     }
 
     /**
-     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, of a part of the HUD body figure, of
+     * The cursor target in GUI pixels: the middle of the worn helmet's armour slot, of a part of the body figure, of
      * backpack slot 27, or the top edge of the screen's middle, where nothing of the inventory reacts to it.
-     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心、HUD 身体示意图某部位的中心、背包 27 格中心，或界面顶边正中——背包里没有任何东西会对
+     * 光标目标（GUI 像素）：所戴头盔的护甲槽中心、身体示意图某部位的中心、背包 27 格中心，或界面顶边正中——背包里没有任何东西会对
      * 那里作出反应。
      */
     private static double[] cursorTarget(MinecraftClient client, LimitedInventoryScreen screen,
@@ -1011,11 +1401,11 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 LimitedInventoryArmorLayout.Rect head = equipmentOf(screen).armourSlots().getFirst();
                 yield new double[] {head.x() + 9.5, head.y() + 9.5};
             }
-            case BODY -> figurePart(BodyPart.CHEST);
+            case BODY -> figurePart(screen, BodyPart.CHEST);
             // The player's left leg is on the viewer's right (BodyHealthHudRules). 玩家的左腿在观者右侧（BodyHealthHudRules）。
-            case LEFT_LEG -> figurePart(BodyPart.LEFT_LEG);
-            case LEFT_FOOT -> figurePart(BodyPart.LEFT_FOOT);
-            case RIGHT_FOOT -> figurePart(BodyPart.RIGHT_FOOT);
+            case LEFT_LEG -> figurePart(screen, BodyPart.LEFT_LEG);
+            case LEFT_FOOT -> figurePart(screen, BodyPart.LEFT_FOOT);
+            case RIGHT_FOOT -> figurePart(screen, BodyPart.RIGHT_FOOT);
             // Backpack slot 27's item sits at (stripX + 8, stripY - 14). 背包 27 格的物品位于 (stripX + 8, stripY - 14)。
             case BACKPACK -> {
                 try {
@@ -1023,6 +1413,12 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 } catch (IllegalAccessException exception) {
                     throw new IllegalStateException(exception);
                 }
+            }
+            // The effects button stands under the figure beside the equipment slots (MoodleEffectsButton).
+            // 效果按钮位于装备槽位旁的示意图下方（MoodleEffectsButton）。
+            case EFFECT -> {
+                int[] corner = MoodleEffectsButton.position(client, screen);
+                yield new double[] {corner[0] + MoodleEffectsButton.SIZE / 2.0, corner[1] + MoodleEffectsButton.SIZE / 2.0};
             }
         };
     }
@@ -1213,13 +1609,14 @@ public final class HudSnapshotClient implements ClientModInitializer {
 
     /**
      * The body conditions of the case, as this client knows them (its own per-part bleeding tiers, fractures and effects are
-     * synced to it). Every case waits until no bleeding, fracture or input effect of a case before is left; a case
-     * with conditions also waits for its tier, each part's bleeding tier, each fracture and the effects the server tick
+     * synced to it). Every case waits until no bleeding, fracture or input effect of a case before is left, except the
+     * sedation the player's side keeps ({@link HudSnapshotRound#sedatedBySide}, the killer cases), which it waits
+     * for instead; a case with conditions also waits for its tier, each part's bleeding tier, each fracture and the effects the server tick
      * derives (the tier's bleeding effect, broken bone, pain and tremor), present or absent as expected. A case
      * without conditions does not check pain, tremor or broken bone: a destroyed part of its health brings pain and
      * tremor on its own, as it always has (and no broken-bone effect, which only a fracture shows).
      * 本客户端所知的用例伤病状态（自己各部位的出血等级、骨折与效果都会同步给它）。每个用例都等到上一个用例留下的出血、骨折或输入效果
-     * 全部消失；带伤病的用例还要等其出血等级、每个部位的出血等级、每处骨折，以及服务端 tick 推导出的效果（该等级的出血效果、骨折、
+     * 全部消失，但玩家所属一方保持的镇静（{@link HudSnapshotRound#sedatedBySide}，杀手用例）例外，用例反而要等它出现；带伤病的用例还要等其出血等级、每个部位的出血等级、每处骨折，以及服务端 tick 推导出的效果（该等级的出血效果、骨折、
      * 疼痛与战栗）按预期出现或不出现。不带伤病的用例不检查疼痛、战栗与骨折：其血量中损毁的部位一向会自行带来疼痛与战栗
      * （不带来骨折效果，那只由骨折显示）。
      */
@@ -1236,8 +1633,11 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 missing.add(part.id() + " fractured is " + BodyConditions.isFractured(player, part));
             }
         }
+        // The side's sedation (a killer case in health mode) comes with the role, not the conditions.
+        // 所属一方给予的镇静（健康模式下的杀手用例）随身份而来，而不是来自伤病布置。
+        boolean sedatedBySide = HudSnapshotRound.sedatedBySide();
         for (HudSnapshotConditions.Effect effect : HudSnapshotConditions.Effect.values()) {
-            expectEffect(player, effect.entry(), conditions.effects().contains(effect), missing);
+            expectEffect(player, effect.entry(), conditions.shows(effect, sedatedBySide), missing);
         }
         for (int tier = 1; tier <= BodyConditionRules.MAX_BLEEDING_TIER; tier++) {
             expectEffect(player, BodyConditionEffects.bleeding(tier), tier == conditions.tier(), missing);
@@ -1245,8 +1645,8 @@ public final class HudSnapshotClient implements ClientModInitializer {
         if (conditions.none()) {
             return;
         }
-        expectEffect(player, BodyConditionEffects.pain(), conditions.pain(), missing);
-        expectEffect(player, BodyConditionEffects.tremor(), conditions.tremor(), missing);
+        expectEffect(player, BodyConditionEffects.pain(), conditions.pain(sedatedBySide), missing);
+        expectEffect(player, BodyConditionEffects.tremor(), conditions.tremor(sedatedBySide), missing);
         expectEffect(player, BodyConditionEffects.brokenBone(), conditions.brokenBone(), missing);
     }
 
@@ -1395,6 +1795,16 @@ public final class HudSnapshotClient implements ClientModInitializer {
         phase = Phase.DONE;
         if (nooseScenes != null && WatheClient.instinctKeybind != null) {
             WatheClient.instinctKeybind.setPressed(false);
+        }
+        if (wheelScenes != null) {
+            try {
+                closeWheel(client);
+                // Also the default wheel positions, whichever scene ran last. / 无论最后运行的是哪个场景，都恢复默认轮盘位置。
+                closeWheelEditor(client);
+            } catch (RuntimeException exception) {
+                // The run is ending either way; the reason is in the failures already. / 运行无论如何都要结束；原因已在失败记录中。
+                LOGGER.warn(TAG + "could not close the wheel: {}", exception.toString());
+            }
         }
         Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY).toAbsolutePath();
         if (failures.isEmpty() && !cases.isEmpty() && saved.size() == cases.size()) {

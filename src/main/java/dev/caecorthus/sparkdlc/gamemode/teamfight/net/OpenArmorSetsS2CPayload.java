@@ -9,8 +9,8 @@ import net.minecraft.network.packet.CustomPayload;
 import java.util.List;
 
 /**
- * Opens the administrator's armor-set editor ({@code /sparkdlc:teamFight armorSet}) with the sets as they are stored.
- * 打开管理员的护甲套编辑界面（{@code /sparkdlc:teamFight armorSet}），带上当前保存的各套护甲。
+ * Opens the administrator's armor-set editor ({@code /sparkdlc teamFight armorSet}) with the sets as they are stored.
+ * 打开管理员的护甲套编辑界面（{@code /sparkdlc teamFight armorSet}），带上当前保存的各套护甲。
  */
 public record OpenArmorSetsS2CPayload(List<ArmorSet> armorSets) implements CustomPayload {
     public static final Id<OpenArmorSetsS2CPayload> ID = new Id<>(SparkDLC.id("team_fight_open_armor_sets"));

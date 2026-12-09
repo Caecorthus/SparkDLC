@@ -166,9 +166,9 @@ public final class AbyssListenerLoadout {
     }
 
     /**
-     * Forced round-start Abyss Listeners (/wathe:forceRole): the role is assigned before this phase, never through a
+     * Forced round-start Abyss Listeners (/wathe forceRole): the role is assigned before this phase, never through a
      * promotion, so each living one lacking the gun is granted it with the initial cooldown here.
-     * 开局被强制指定的聆渊者（/wathe:forceRole）：身份在此阶段之前分配，不经过晋升，因此在此为每名缺枪的存活聆渊者发枪并写入首次冷却。
+     * 开局被强制指定的聆渊者（/wathe forceRole）：身份在此阶段之前分配，不经过晋升，因此在此为每名缺枪的存活聆渊者发枪并写入首次冷却。
      */
     private static void grantRoundStart(ServerWorld world, GameWorldComponent game) {
         for (ServerPlayerEntity player : world.getPlayers()) {

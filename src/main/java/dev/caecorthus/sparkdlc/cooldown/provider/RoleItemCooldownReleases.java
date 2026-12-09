@@ -72,11 +72,11 @@ public final class RoleItemCooldownReleases {
     }
 
     /**
-     * Marks the admin path only ({@code /sparkdlc:clearCooldown}, as an {@code AdminCooldownClear} listener after the
+     * Marks the admin path only ({@code /sparkdlc clearCooldown}, as an {@code AdminCooldownClear} listener after the
      * command's {@code remove}): when that remove really cleared the held item (it was cooling down before and is not
      * any more), the clear also sticks against Saint Karma. Role mechanics that remove a cooldown (NoellesRoles
      * Catalyst, the Bomber pass) never come through here, so Karma still re-covers those items.
-     * 只标记管理员路径（{@code /sparkdlc:clearCooldown}，作为 {@code AdminCooldownClear} 的监听器在命令的 {@code remove}
+     * 只标记管理员路径（{@code /sparkdlc clearCooldown}，作为 {@code AdminCooldownClear} 的监听器在命令的 {@code remove}
      * 之后运行）：该 {@code remove} 真正清除了手持物品的冷却（此前处于冷却、此时已不再冷却）时，该清除对圣徒业障也保持有效。
      * 移除冷却的职业机制（NoellesRoles 催化剂、投弹手传递）不经过这里，因此业障仍会重新覆盖那些物品。
      */

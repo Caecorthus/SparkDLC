@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.trait.api;
 
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits;
+import dev.caecorthus.sparkdlc.trait.civilian.refugee.RefugeeTrait;
 import dev.caecorthus.sparkdlc.trait.global.pig.PigTrait;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceTrait;
@@ -49,6 +50,10 @@ public final class TraitIds {
 
     /** Pig (猪), incompatible with the Stowaway. / 猪，与偷渡客冲突。 */
     public static final Identifier PIG = PigTrait.ID;
+
+    /** Refugee (难民), hidden civilian: the Lone Walker revival queue asks for it at a death and spends it at the
+     *  revival. / 难民，隐藏平民词条：孤行者复活队列在死亡时查询它，并在复活时消耗它。 */
+    public static final Identifier REFUGEE = RefugeeTrait.ID;
 
     private TraitIds() {
     }

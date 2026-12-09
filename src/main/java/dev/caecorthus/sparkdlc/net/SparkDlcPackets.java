@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.net;
 
+import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandService;
+import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandSwitchC2SPayload;
 import dev.caecorthus.sparkdlc.block.ShiningNeonPillarPackets;
 import dev.caecorthus.sparkdlc.block.vending.VendingMachinePackets;
 import dev.caecorthus.sparkdlc.economy.SyncKillerTeamEconomyS2CPacket;
@@ -162,6 +164,17 @@ public final class SparkDlcPackets {
         // 说话玩家列表：逐听者发送的可听见且可识别的说话者列表（仅服务端到客户端）。
         PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityPayload.ID,
                 dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityPayload.CODEC);
+        // Apprentice Wand (an item of no role): the shared ability key (G) with the wand in the main hand cycles its spell.
+        // 见习法杖（不属于任何职业的物品）：主手持法杖时按共享技能键（G）切换法术。
+        PayloadTypeRegistry.playC2S().register(ApprenticeWandSwitchC2SPayload.ID, ApprenticeWandSwitchC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(ApprenticeWandSwitchC2SPayload.ID,
+                (payload, context) -> ApprenticeWandService.switchSpell(context.player()));
+        // Time stop (「The World」, 2026-12-08): who moves and how long is left, sent to every client.
+        // 时停（「The World」，2026-12-08）：谁可以行动、还剩多久，发给每个客户端。
+        PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.timestop.net.TimeStopSyncS2CPayload.ID,
+                dev.caecorthus.sparkdlc.timestop.net.TimeStopSyncS2CPayload.CODEC);
+        // Administrator editing sessions and shared-draft state.
+        dev.caecorthus.sparkdlc.mapedit.MapEditPackets.register();
     }
 
     /** Civilian roles. / 平民职业。 */

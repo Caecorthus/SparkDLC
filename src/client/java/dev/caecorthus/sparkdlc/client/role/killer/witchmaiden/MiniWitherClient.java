@@ -1,12 +1,10 @@
 package dev.caecorthus.sparkdlc.client.role.killer.witchmaiden;
 
-import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityHandler;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityRegistry;
 import dev.caecorthus.sparkdlc.client.role.killer.witchmaiden.skin.MiniWitherSkinAnimator;
 import dev.caecorthus.sparkdlc.client.role.killer.witchmaiden.skin.MiniWitherSkinManager;
-import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.WitchMaidenRules;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherEntities;
@@ -15,7 +13,6 @@ import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherRules;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherSkullEntity;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.net.ToggleMiniWitherC2SPayload;
 import dev.caecorthus.sparkdlc.util.TickTime;
-import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -30,13 +27,11 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.entity.PlayerEntityRenderer;
 import net.minecraft.text.Text;
 
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Client side of the Mini Wither: key 2 sends the toggle request (the server checks the unlock, cooldown and states and
  * answers a refusal on the action bar), the Wither and skull renderers, the local skin and its animations, the Gohei
- * left-click input, and the bottom-right HUD lines.
+ * left-click input, and the bottom-right HUD line.
  * 小凋灵的客户端部分：技能键 2 发送切换请求（解锁、冷却与各种状态由服务端校验，拒绝时在动作栏回复）、小凋灵与头颅的渲染、
  * 本地皮肤及其动画、凋灵御币左键输入，以及右下角的 HUD 行。
  */
@@ -99,48 +94,32 @@ public final class MiniWitherClient {
     }
 
     /**
-     * The Witch Maiden's bottom-right lines, newest state first from the bottom: the Wither line, then (while the Wither
-     * is out) the crimson skull line above it. Focused Footsteps keeps its avatar countdown and draws no line.
-     * 巫女的右下角状态行，自下而上：小凋灵行，然后（小凋灵在场时）上方的赤首行。聚焦步伐仍使用头像倒计时，不绘制状态行。
+     * The Witch Maiden's bottom-right line: the Mini Wither skill (unlock progress, toggle cooldown, or the summon /
+     * dismiss key). Focused Footsteps keeps its avatar countdown and draws no line. The crimson skull has no line
+     * (owner 2026-12-09: item cooldowns left the bottom-right corner, which shows active-skill cooldowns only): it is
+     * fired with the Wither Gohei, whose item cooldown stays on its hotbar slot, and a shot refused for mana is
+     * answered by the server.
+     * 巫女的右下角状态行：小凋灵技能（解锁进度、召唤冷却，或召唤 / 收回按键）。聚焦步伐仍使用头像倒计时，不绘制状态行。
+     * 赤色凋灵之首没有状态行（所有者 2026-12-09：物品冷却不再出现在右下角，右下角只显示主动技能的冷却）：它由凋灵御币发射，
+     * 御币的物品冷却留在其快捷栏格上，魔力不足的发射由服务端提示。
      */
     public static void renderHud(DrawContext context, TextRenderer renderer, ClientPlayerEntity player, int rightX,
-                                 int bottomY, int lineGap) {
-        int y = bottomY;
-        for (Text line : hudLines(player)) {
-            context.drawTextWithShadow(renderer, line, rightX - renderer.getWidth(line), y, WitchMaidenRules.COLOR);
-            y -= renderer.fontHeight + lineGap;
-        }
+                                 int bottomY) {
+        Text line = hudLine(player);
+        context.drawTextWithShadow(renderer, line, rightX - renderer.getWidth(line), bottomY, WitchMaidenRules.COLOR);
     }
 
-    static List<Text> hudLines(ClientPlayerEntity player) {
+    static Text hudLine(ClientPlayerEntity player) {
         MiniWitherPlayerComponent wither = MiniWitherPlayerComponent.KEY.get(player);
-        List<Text> lines = new ArrayList<>(2);
         if (!wither.isUnlocked()) {
-            lines.add(Text.translatable("hud.sparkdlc.mini_wither.locked", wither.getCompletedTasks(),
-                    MiniWitherRules.UNLOCK_TASKS));
-            return lines;
+            return Text.translatable("hud.sparkdlc.mini_wither.locked", wither.getCompletedTasks(),
+                    MiniWitherRules.UNLOCK_TASKS);
         }
         if (wither.getToggleCooldownTicks() > 0) {
-            lines.add(Text.translatable("hud.sparkdlc.mini_wither.cooldown",
-                    TickTime.ceilSecondsUnclamped(wither.getToggleCooldownTicks())));
-        } else {
-            lines.add(Text.translatable(wither.isActive() ? "hud.sparkdlc.mini_wither.dismiss"
-                    : "hud.sparkdlc.mini_wither.summon", SecondaryAbilityController.secondaryKeyText()));
+            return Text.translatable("hud.sparkdlc.mini_wither.cooldown",
+                    TickTime.ceilSecondsUnclamped(wither.getToggleCooldownTicks()));
         }
-        if (!wither.isActive()) {
-            return lines;
-        }
-        // The Gohei's own item cooldown, so any external change shows. / 御币自身的物品冷却，外部改动也会显示。
-        int crimsonTicks = ExactItemCooldowns.remainingTicks(player, SparkDlcItems.witherGohei());
-        if (crimsonTicks > 0) {
-            lines.add(Text.translatable("hud.sparkdlc.mini_wither.crimson.cooldown",
-                    TickTime.ceilSecondsUnclamped(crimsonTicks)));
-        } else if (WitchPlayerComponent.KEY.get(player).getMana() < MiniWitherRules.CRIMSON_MANA_COST) {
-            lines.add(Text.translatable("hud.sparkdlc.mini_wither.crimson.not_enough_mana",
-                    MiniWitherRules.CRIMSON_MANA_COST));
-        } else {
-            lines.add(Text.translatable("hud.sparkdlc.mini_wither.crimson.ready"));
-        }
-        return lines;
+        return Text.translatable(wither.isActive() ? "hud.sparkdlc.mini_wither.dismiss"
+                : "hud.sparkdlc.mini_wither.summon", SecondaryAbilityController.secondaryKeyText());
     }
 }

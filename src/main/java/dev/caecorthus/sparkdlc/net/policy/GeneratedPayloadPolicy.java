@@ -15,9 +15,9 @@ import java.util.Set;
  */
 public final class GeneratedPayloadPolicy {
     /** SHA-256 of the canonical table this file was generated from. / 生成本文件所用规范表的 SHA-256。 */
-    public static final String CONTRACT_SHA256 = "76cad052126225451e18a1398a065b42b51d0b25fc6547f7be10b0c6ffdfccb4";
+    public static final String CONTRACT_SHA256 = "1b1c5afe7bfed87c32e0cc91322cde7895be972249bd5ba61612dcc5b80a3579";
 
-    /** Column SAFE_TIME: 117 ids. / SAFE_TIME 列：117 个 id。 */
+    /** Column SAFE_TIME: 122 ids. / SAFE_TIME 列：122 个 id。 */
     public static final Set<Identifier> SAFE_TIME = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -88,6 +88,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "rift_gate_close"),
             Identifier.of("sparkdlc", "rift_hop"),
+            Identifier.of("sparkdlc", "rival_blades_clash_input"),
             Identifier.of("sparkdlc", "savior_pistol_shoot"),
             Identifier.of("sparkdlc", "seeker_car_recall"),
             Identifier.of("sparkdlc", "seeker_car_swallow"),
@@ -114,6 +115,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_hanna_float"),
             Identifier.of("sparkdlc", "use_hiro_skill"),
             Identifier.of("sparkdlc", "use_koko_stream"),
+            Identifier.of("sparkdlc", "use_maid_sakuya_time_stop"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
             Identifier.of("sparkdlc", "use_natsume_book_fangs"),
@@ -121,6 +123,9 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
             Identifier.of("sparkdlc", "use_planner_recommend"),
+            Identifier.of("sparkdlc", "use_rival_blades_dodge"),
+            Identifier.of("sparkdlc", "use_rival_blades_heavy"),
+            Identifier.of("sparkdlc", "use_rival_blades_jiao_zheng"),
             Identifier.of("sparkdlc", "use_saboteur_skill"),
             Identifier.of("sparkdlc", "use_savior_skill"),
             Identifier.of("sparkdlc", "use_sherry_mighty_force"),
@@ -137,7 +142,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("wathe", "gunshoot"),
             Identifier.of("wathe", "knifestab"));
 
-    /** Column STUN: 122 ids. / STUN 列：122 个 id。 */
+    /** Column STUN: 127 ids. / STUN 列：127 个 id。 */
     public static final Set<Identifier> STUN = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -209,6 +214,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "rift_gate_close"),
             Identifier.of("sparkdlc", "rift_hop"),
+            Identifier.of("sparkdlc", "rival_blades_clash_input"),
             Identifier.of("sparkdlc", "savior_pistol_shoot"),
             Identifier.of("sparkdlc", "seeker_car_recall"),
             Identifier.of("sparkdlc", "seeker_car_swallow"),
@@ -236,6 +242,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_hanna_float"),
             Identifier.of("sparkdlc", "use_hiro_skill"),
             Identifier.of("sparkdlc", "use_koko_stream"),
+            Identifier.of("sparkdlc", "use_maid_sakuya_time_stop"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
             Identifier.of("sparkdlc", "use_natsume_book_fangs"),
@@ -243,6 +250,9 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
             Identifier.of("sparkdlc", "use_planner_recommend"),
+            Identifier.of("sparkdlc", "use_rival_blades_dodge"),
+            Identifier.of("sparkdlc", "use_rival_blades_heavy"),
+            Identifier.of("sparkdlc", "use_rival_blades_jiao_zheng"),
             Identifier.of("sparkdlc", "use_saboteur_skill"),
             Identifier.of("sparkdlc", "use_savior_skill"),
             Identifier.of("sparkdlc", "use_sherry_mighty_force"),
@@ -262,7 +272,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("wathe", "knifestab"),
             Identifier.of("wathe", "storebuy"));
 
-    /** Column SEEKER: 122 ids. / SEEKER 列：122 个 id。 */
+    /** Column SEEKER: 127 ids. / SEEKER 列：127 个 id。 */
     public static final Set<Identifier> SEEKER = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -334,6 +344,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "rift_gate_close"),
             Identifier.of("sparkdlc", "rift_hop"),
+            Identifier.of("sparkdlc", "rival_blades_clash_input"),
             Identifier.of("sparkdlc", "savior_pistol_shoot"),
             Identifier.of("sparkdlc", "seeker_car_recall"),
             Identifier.of("sparkdlc", "seeker_car_swallow"),
@@ -359,6 +370,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_hanna_float"),
             Identifier.of("sparkdlc", "use_hiro_skill"),
             Identifier.of("sparkdlc", "use_koko_stream"),
+            Identifier.of("sparkdlc", "use_maid_sakuya_time_stop"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
             Identifier.of("sparkdlc", "use_natsume_book_fangs"),
@@ -366,6 +378,9 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
             Identifier.of("sparkdlc", "use_planner_recommend"),
+            Identifier.of("sparkdlc", "use_rival_blades_dodge"),
+            Identifier.of("sparkdlc", "use_rival_blades_heavy"),
+            Identifier.of("sparkdlc", "use_rival_blades_jiao_zheng"),
             Identifier.of("sparkdlc", "use_saboteur_skill"),
             Identifier.of("sparkdlc", "use_savior_skill"),
             Identifier.of("sparkdlc", "use_sherry_mighty_force"),
@@ -387,7 +402,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("wathe", "storebuy"),
             Identifier.of("wathe", "walkie_talkie_channel"));
 
-    /** Column RIFT: 121 ids. / RIFT 列：121 个 id。 */
+    /** Column RIFT: 126 ids. / RIFT 列：126 个 id。 */
     public static final Set<Identifier> RIFT = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -458,6 +473,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "request_prophecy"),
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "rift_gate_close"),
+            Identifier.of("sparkdlc", "rival_blades_clash_input"),
             Identifier.of("sparkdlc", "savior_pistol_shoot"),
             Identifier.of("sparkdlc", "seeker_car_recall"),
             Identifier.of("sparkdlc", "seeker_car_swallow"),
@@ -483,6 +499,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_hanna_float"),
             Identifier.of("sparkdlc", "use_hiro_skill"),
             Identifier.of("sparkdlc", "use_koko_stream"),
+            Identifier.of("sparkdlc", "use_maid_sakuya_time_stop"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
             Identifier.of("sparkdlc", "use_natsume_book_fangs"),
@@ -490,6 +507,9 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
             Identifier.of("sparkdlc", "use_planner_recommend"),
+            Identifier.of("sparkdlc", "use_rival_blades_dodge"),
+            Identifier.of("sparkdlc", "use_rival_blades_heavy"),
+            Identifier.of("sparkdlc", "use_rival_blades_jiao_zheng"),
             Identifier.of("sparkdlc", "use_saboteur_skill"),
             Identifier.of("sparkdlc", "use_savior_skill"),
             Identifier.of("sparkdlc", "use_sherry_mighty_force"),
@@ -511,7 +531,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("wathe", "storebuy"),
             Identifier.of("wathe", "walkie_talkie_channel"));
 
-    /** Column FEAR: 92 ids. / FEAR 列：92 个 id。 */
+    /** Column FEAR: 96 ids. / FEAR 列：96 个 id。 */
     public static final Set<Identifier> FEAR = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -585,6 +605,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_hanna_float"),
             Identifier.of("sparkdlc", "use_hiro_skill"),
             Identifier.of("sparkdlc", "use_koko_stream"),
+            Identifier.of("sparkdlc", "use_maid_sakuya_time_stop"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
             Identifier.of("sparkdlc", "use_natsume_book_fangs"),
@@ -592,6 +613,9 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
             Identifier.of("sparkdlc", "use_planner_recommend"),
+            Identifier.of("sparkdlc", "use_rival_blades_dodge"),
+            Identifier.of("sparkdlc", "use_rival_blades_heavy"),
+            Identifier.of("sparkdlc", "use_rival_blades_jiao_zheng"),
             Identifier.of("sparkdlc", "use_saboteur_skill"),
             Identifier.of("sparkdlc", "use_savior_skill"),
             Identifier.of("sparkdlc", "use_sherry_mighty_force"),
@@ -610,7 +634,7 @@ public final class GeneratedPayloadPolicy {
     public static final Set<Identifier> FEAR_SILENT = Set.of(
             Identifier.of("sparkdlc", "black_raven_crow_move"));
 
-    /** Column DUEL_PRIMARY: 57 ids. / DUEL_PRIMARY 列：57 个 id。 */
+    /** Column DUEL_PRIMARY: 60 ids. / DUEL_PRIMARY 列：60 个 id。 */
     public static final Set<Identifier> DUEL_PRIMARY = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -656,11 +680,14 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_hanna_float"),
             Identifier.of("sparkdlc", "use_hiro_skill"),
             Identifier.of("sparkdlc", "use_koko_stream"),
+            Identifier.of("sparkdlc", "use_maid_sakuya_time_stop"),
             Identifier.of("sparkdlc", "use_medium_skill"),
             Identifier.of("sparkdlc", "use_natsume_book_fangs"),
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
             Identifier.of("sparkdlc", "use_planner_recommend"),
+            Identifier.of("sparkdlc", "use_rival_blades_dodge"),
+            Identifier.of("sparkdlc", "use_rival_blades_jiao_zheng"),
             Identifier.of("sparkdlc", "use_saboteur_skill"),
             Identifier.of("sparkdlc", "use_savior_skill"),
             Identifier.of("sparkdlc", "use_skill"),
@@ -670,7 +697,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "xia_ke_inquest"),
             Identifier.of("sparkdlc", "xia_ke_verdict"));
 
-    /** Column DUEL_WEAPON: 13 ids. / DUEL_WEAPON 列：13 个 id。 */
+    /** Column DUEL_WEAPON: 14 ids. / DUEL_WEAPON 列：14 个 id。 */
     public static final Set<Identifier> DUEL_WEAPON = Set.of(
             Identifier.of("noellesroles", "demon_hunter_shoot"),
             Identifier.of("sparkdlc", "bandit_revolver_shoot"),
@@ -681,6 +708,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "fire_m32a1"),
             Identifier.of("sparkdlc", "fire_potion_launcher"),
             Identifier.of("sparkdlc", "fire_usec_rifle"),
+            Identifier.of("sparkdlc", "rival_blades_clash_input"),
             Identifier.of("sparkdlc", "savior_pistol_shoot"),
             Identifier.of("sparkdlc", "serial_pistol_shoot"),
             Identifier.of("sparkdlc", "swordfish_stab"),
@@ -705,7 +733,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "magician_target"),
             Identifier.of("sparkdlc", "swordfish_stab"));
 
-    /** Column DAZE: 119 ids. / DAZE 列：119 个 id。 */
+    /** Column DAZE: 124 ids. / DAZE 列：124 个 id。 */
     public static final Set<Identifier> DAZE = Set.of(
             Identifier.of("noellesroles", "ability"),
             Identifier.of("noellesroles", "assassin_guess_role"),
@@ -777,6 +805,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "request_sherry_deduction"),
             Identifier.of("sparkdlc", "rift_gate_close"),
             Identifier.of("sparkdlc", "rift_hop"),
+            Identifier.of("sparkdlc", "rival_blades_clash_input"),
             Identifier.of("sparkdlc", "savior_pistol_shoot"),
             Identifier.of("sparkdlc", "seeker_car_recall"),
             Identifier.of("sparkdlc", "seeker_car_swallow"),
@@ -803,6 +832,7 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_hanna_float"),
             Identifier.of("sparkdlc", "use_hiro_skill"),
             Identifier.of("sparkdlc", "use_koko_stream"),
+            Identifier.of("sparkdlc", "use_maid_sakuya_time_stop"),
             Identifier.of("sparkdlc", "use_medium_blessing"),
             Identifier.of("sparkdlc", "use_medium_skill"),
             Identifier.of("sparkdlc", "use_natsume_book_fangs"),
@@ -810,6 +840,9 @@ public final class GeneratedPayloadPolicy {
             Identifier.of("sparkdlc", "use_noa_paint"),
             Identifier.of("sparkdlc", "use_orthopedist_skill"),
             Identifier.of("sparkdlc", "use_planner_recommend"),
+            Identifier.of("sparkdlc", "use_rival_blades_dodge"),
+            Identifier.of("sparkdlc", "use_rival_blades_heavy"),
+            Identifier.of("sparkdlc", "use_rival_blades_jiao_zheng"),
             Identifier.of("sparkdlc", "use_saboteur_skill"),
             Identifier.of("sparkdlc", "use_savior_skill"),
             Identifier.of("sparkdlc", "use_sherry_mighty_force"),

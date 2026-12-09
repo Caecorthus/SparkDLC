@@ -41,7 +41,7 @@ import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor.ArmorSetLa
 import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TeamFightPalette.*;
 
 /**
- * Client only. The administrator's armor-set editor ({@code /sparkdlc:teamFight armorSet}), an "armory ledger" in the
+ * Client only. The administrator's armor-set editor ({@code /sparkdlc teamFight armorSet}), an "armory ledger" in the
  * team fight blueprint look: the list of sets on the left; on the right the selected set (name, and its five places
  * head, chest, legs, boots, headset as drop tiles) above the administrator's own inventory (worn armor, worn headset,
  * off hand, main inventory, hotbar), read live. Any item may go in any place: the administrator drags a stack from an
@@ -51,7 +51,7 @@ import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TeamFightPale
  * Right-click empties a place. Save sends the whole list once as {@link SaveArmorSetsC2SPayload} and closes; Cancel
  * and Esc close without sending. The server validates again and answers in chat. State is {@link ArmorSetModel},
  * geometry {@link ArmorSetLayout}, shapes {@link ArmorSetPaint}; all text uses {@code gui.sparkdlc.team_fight.armor_sets.*}.
- * 仅客户端。管理员的护甲套编辑界面（{@code /sparkdlc:teamFight armorSet}），团队战蓝图风格的「军械登记簿」：左侧为套装列表；
+ * 仅客户端。管理员的护甲套编辑界面（{@code /sparkdlc teamFight armorSet}），团队战蓝图风格的「军械登记簿」：左侧为套装列表；
  * 右侧上方为所选套装（名称，以及头部、胸部、腿部、靴子、耳机五个可放置的位置格），下方为实时读取的管理员自己的背包（穿戴的护甲、
  * 佩戴的耳机、副手、主背包、快捷栏）。任何物品都可以放在任何位置：管理员把物品堆从背包格拖到某个位置上，或单击格子拿起其物品堆、
  * 再单击某个位置放下（单击其他地方、右键或 Esc 会放开）。背包只是来源，从不被改动：位置只记录栏位（{@link ArmorSetEdit}），保存时

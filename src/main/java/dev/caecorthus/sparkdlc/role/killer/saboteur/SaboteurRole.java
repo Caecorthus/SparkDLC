@@ -11,7 +11,7 @@ import net.minecraft.util.Identifier;
 public final class SaboteurRole {
     public static final Identifier ROLE_ID = SparkDLC.id("saboteur");
     public static final Identifier ID = ROLE_ID;
-    public static final int COLOR = 0xE28743;
+    public static final int COLOR = 0xD87E3C;
     public static final FactionRoleDefinition DEFINITION = FactionRoleDefinition.builder(ROLE_ID, FactionIds.KILLER)
             .color(COLOR)
             .moodType(Role.MoodType.NONE)

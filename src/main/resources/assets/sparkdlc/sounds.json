@@ -936,7 +936,16 @@
   "rival_blades.sword_parry_2": {
     "subtitle": "subtitles.sparkdlc.rival_blades.sword_parry_2",
     "sounds": [
-      "sparkdlc:rival_blades/sword_parry_2"
+        "sparkdlc:rival_blades/sword_parry_2"
+    ]
+  },
+  "music.lone_walker": {
+    "subtitle": "subtitles.sparkdlc.music.lone_walker",
+    "sounds": [
+      {
+        "name": "sparkdlc:music/lone_walker",
+        "stream": true
+      }
     ]
   }
 }

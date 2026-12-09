@@ -144,6 +144,8 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier RIVAL_BLADES_ID = RivalBladesRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
+    public static final Identifier LONE_WALKER_ID =
+            dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules.ROLE_ID;
     public static final Identifier RECRUIT_ID = RecruitRules.ROLE_ID;
     public static final Identifier ATHLETE_ID = AthleteRules.ROLE_ID;
     public static final Identifier DISCOVERER_ID = DiscovererRules.ROLE_ID;
@@ -211,6 +213,7 @@ public final class SparkDlcRoleRegistry {
     private static Role maidSakuya;
     private static Role rivalBlades;
     private static Role ferryman;
+    private static Role loneWalker;
     private static Role lostSoul;
     private static Role recruit;
     private static Role athlete;
@@ -548,6 +551,11 @@ public final class SparkDlcRoleRegistry {
     public static Role rivalBlades() {
         ensureRegistered();
         return rivalBlades;
+    }
+
+    public static Role loneWalker() {
+        ensureRegistered();
+        return loneWalker;
     }
 
     public static Role ferryman() {
@@ -1077,6 +1085,22 @@ public final class SparkDlcRoleRegistry {
                 .appearanceCondition(context -> context.getTotalPlayerCount() >= RivalBladesRules.MIN_PLAYERS)
                 .build());
         rivalBlades.setSpawnGroupSize(RivalBladesRules.SPAWN_GROUP_SIZE);
+        // 孤行者 Lone Walker (PR #53, owner 2026-12-08, the fourth StarRailExpress crossover, StarRail's 亡命徒 renamed
+        // so it does not clash with Wathe's Loose End): registered right after the Rival Blades and before the Stowaway,
+        // the Recruit and the Insider (nothing may follow the Insider). StarRailExpress's numbers: no mood, unlimited
+        // sprint, sees the time. Never drawn: only the 难民 Refugee trait turns a dead player into it; its 【联动-残月】 toggle
+        // switches the trait off. / 孤行者（PR #53，所有者 2026-12-08，第四个 StarRailExpress 联动，即 StarRail 的亡命徒，
+        // 改名以免与 Wathe 的亡命徒重名）：紧随对立双刃注册，在偷渡客、新兵与内应之前（内应之后不得再注册）。沿用
+        // StarRailExpress 的数值：没有理智、无限体力、能看到时间。从不被抽取：只有难民词条会把一名死去的玩家变成它；它在【联动-残月】
+        // 中的开关同时关闭该词条。
+        loneWalker = SparkFactionApi.registerRole(FactionRoleDefinition.builder(LONE_WALKER_ID, FactionIds.NEUTRAL)
+                .color(dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules.COLOR)
+                .moodType(Role.MoodType.NONE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.NEUTRAL)
+                .appearanceCondition(context -> false)
+                .build());
         // Registered before the Recruit and the Insider (nothing may follow the Insider). A Wathe-native neutral with
         // tasks and fake mood, available at every player count. It never blocks any win; at round end a living Stowaway
         // joins the winning team, and a dead one loses.
@@ -1629,6 +1653,9 @@ public final class SparkDlcRoleRegistry {
                 // 对立双刃 (2026-12-08) follows 犯罪推理学家 in the neutral block; presentation only.
                 // 对立双刃（2026-12-08）在中立段紧随犯罪推理学家；仅影响展示。
                 rivalBlades,
+                // 孤行者 (PR #53, 2026-12-08) follows 对立双刃 in the neutral block; presentation only.
+                // 孤行者（PR #53，2026-12-08）在中立段紧随对立双刃；仅影响展示。
+                loneWalker,
                 windSpirit,
                 guardianAngel,
                 vendetta,

@@ -499,6 +499,9 @@ sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutra
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/*.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/net/*.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/rivallongblade/*.java
+sparkdlc:lone_walker	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/LoneWalkerRules.java
+sparkdlc:lone_walker	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/*.java
+sparkdlc:lone_walker	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/lonewalker/*.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/SchrodingersCatRules.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/SchrodingersCatService.java
 sparkdlc:schrodingers_cat	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/cat/*.java
@@ -796,6 +799,9 @@ sparkdlc:last_stand	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/T
 sparkdlc:last_stand	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/TraitAssignmentAndWinMixin.java
 sparkdlc:last_stand	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/NoellesRolesPacketMixin.java
 sparkdlc:last_stand	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/mixin/trait/LastStandHeldItemRendererMixin.java
+sparkdlc:refugee	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/refugee/RefugeeTrait.java
+sparkdlc:refugee	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/RefugeeComponent.java
+sparkdlc:refugee	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/LoneWalkerMomentManager.java
 sparkdlc:manic	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/killer/KillerTraits.java
 sparkdlc:manic	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/killer/KillerTraitService.java
 sparkdlc:manic	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/KillerTraitLivingEntityMixin.java

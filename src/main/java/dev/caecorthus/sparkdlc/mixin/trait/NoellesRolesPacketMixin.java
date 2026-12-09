@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.trait;
 
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
@@ -192,7 +193,9 @@ public abstract class NoellesRolesPacketMixin {
         // the ability packet still arrives. Rejected first and silently, like DemonHunterShootPacketMixin.
         // 绝处逢生会锁定职业技能（SparkTraitsApi.isRoleSkillBlocked）；客户端只屏蔽攻击/使用键，技能包仍会发出。
         // 与 DemonHunterShootPacketMixin 一致：最先拒绝且不提示。
-        if (LastEscapeService.isActive(player)) {
+        // A registered round-wide block (the Lone Walker Moment) turns every NoellesRoles skill off the same way.
+        // 已登记的全局封锁（孤行者时刻）以同样方式关闭 NoellesRoles 的所有技能。
+        if (LastEscapeService.isActive(player) || SparkTraitsApi.isRoleSkillBlockedByRule(player)) {
             ci.cancel();
             return true;
         }

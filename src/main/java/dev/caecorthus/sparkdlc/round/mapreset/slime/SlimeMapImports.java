@@ -1159,14 +1159,57 @@ public final class SlimeMapImports {
         if (input.kind() != Kind.TEMPLATE) {
             return;
         }
-        Path scratch = scratchPath(server, input.map());
-        if (Files.isDirectory(scratch)) {
-            try {
-                SlimeSourceWorldIO.deleteTree(scratch);
-            } catch (IOException error) {
-                SparkDLC.LOGGER.warn("Could not remove the partial materialization {}", scratch, error);
+        Path root = dimensionsRoot(server).toAbsolutePath().normalize();
+        Path scratch = scratchPath(server, input.map()).toAbsolutePath().normalize();
+        if (!Files.exists(scratch, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        String refusal = scratchRefusal(root, scratch, input.map());
+        if (refusal != null) {
+            SparkDLC.LOGGER.debug("Leaving {} in place after the template import of {}: {}", scratch, input.map(), refusal);
+            return;
+        }
+        try {
+            SlimeSourceWorldIO.deleteTree(scratch);
+        } catch (IOException error) {
+            SparkDLC.LOGGER.warn("Could not remove the partial materialization {}", scratch, error);
+        }
+    }
+
+    /**
+     * Why {@code scratch} must not be deleted, or null when it provably is a partial
+     * materialization of {@code map}. The path is the vanilla input location of the same id
+     * ({@code dimensions/<ns>/<leaf>.importing}), so a folder found there is far more likely an
+     * administrator's world copy still being uploaded than anything this code wrote: template
+     * imports no longer materialize at all. Only a real directory inside the dimensions folder,
+     * reached through no symbolic link and carrying the materialization marker of this very map,
+     * is deleted.
+     * 不得删除 {@code scratch} 的原因；确凿是 {@code map} 的不完整物化目录时返回 null。这个路径同时是同 id 的原版输入位置
+     * （{@code dimensions/<ns>/<leaf>.importing}），所以在这里发现的目录更可能是管理员仍在上传的世界副本，而不是本代码写的：
+     * 模板导入已不再物化。只有位于 dimensions 目录之内、路径上没有符号链接、并带有本地图物化标记的真实目录才会被删除。
+     */
+    static @Nullable String scratchRefusal(Path dimensionsRoot, Path scratch, Identifier map) {
+        if (!scratch.startsWith(dimensionsRoot) || scratch.equals(dimensionsRoot)) {
+            return "the path leaves the dimensions folder";
+        }
+        for (Path cursor = scratch; cursor != null && !cursor.equals(dimensionsRoot); cursor = cursor.getParent()) {
+            if (Files.isSymbolicLink(cursor)) {
+                return "the path goes through a symbolic link";
             }
         }
+        if (!Files.isDirectory(scratch, LinkOption.NOFOLLOW_LINKS)) {
+            return "it is not a directory";
+        }
+        Path marker = scratch.resolve(SlimeImportLayout.MATERIALIZED_MARKER);
+        try {
+            if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)
+                    || !map.toString().equals(Files.readString(marker, java.nio.charset.StandardCharsets.UTF_8).trim())) {
+                return "it does not carry this map's materialization marker";
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            return "its materialization marker cannot be read";
+        }
+        return null;
     }
 
     private static void failInput(MinecraftServer server, ScanInput input, @Nullable String reason) {

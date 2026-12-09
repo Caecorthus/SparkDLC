@@ -29,7 +29,22 @@ import org.jetbrains.annotations.Nullable;
 public final class SlimeWorldData {
     private static final Map<Path, Storage> LIVE = new ConcurrentHashMap<>();
     // Tombstones contain paths only, never archives/worlds. They reject late file writes after an instance is released.
-    private static final Set<Path> RELEASED = ConcurrentHashMap.newKeySet();
+    // Every instance has a directory of its own that is never used again, so the set only ever grew: one path per
+    // round and editing session for as long as the server ran. Late writes arrive within moments of the release,
+    // so only the newest RELEASED_LIMIT tombstones are kept.
+    // 墓碑只含路径，不含归档或世界，用来拒绝副本释放后迟到的文件写入。每个副本的目录独一无二且不再复用，所以这个集合
+    // 原先只增不减：服务器运行多久，就每局、每次编辑会话多一条路径。迟到的写入在释放后片刻内就会到达，
+    // 因此只保留最新的 RELEASED_LIMIT 条。
+    public static final int RELEASED_LIMIT = 1024;
+    private static final Set<Path> RELEASED = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(
+            new java.util.LinkedHashMap<Path, Boolean>() {
+                @Override protected boolean removeEldestEntry(Map.Entry<Path, Boolean> eldest) {
+                    return size() > RELEASED_LIMIT;
+                }
+            }));
+
+    /** How many release tombstones are held; never more than {@link #RELEASED_LIMIT}. / 当前持有的释放墓碑数，不超过上限。 */
+    public static int releasedTombstones() { return RELEASED.size(); }
     private static final Storage CLOSED = new Storage();
 
     private SlimeWorldData() { }

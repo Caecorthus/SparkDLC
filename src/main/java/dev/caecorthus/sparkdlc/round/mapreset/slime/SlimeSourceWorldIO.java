@@ -423,6 +423,13 @@ public final class SlimeSourceWorldIO {
         if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
+        // Links are removed, never followed: a link standing where the folder should be is unlinked and
+        // what it points at is left alone, and the walk below does not descend through links either.
+        // 链接只会被移除，绝不跟随：占据目录位置的链接只解除链接，其指向的内容原样保留；下面的遍历同样不会穿过链接。
+        if (Files.isSymbolicLink(root)) {
+            Files.delete(root);
+            return;
+        }
         List<Path> entries;
         try (var walk = Files.walk(root)) {
             entries = walk.sorted(Comparator.reverseOrder()).toList();

@@ -91,11 +91,6 @@ public final class XiaKe {
     public static final Identifier BLADE = SparkDLC.id("blade_of_justice");
     public static final Identifier GUN = SparkDLC.id("gun_of_benevolence");
     public static final Identifier EXECUTION = SparkDLC.id("xia_ke_execution");
-    /**
-     * Opening cooldown on the Blade of Justice, in ticks: 45 s, shortened by Fast Hands (owner request 2026-12-09).
-     * 义之剑的开局冷却（刻）：45 秒，快手词条会缩短它（所有者 2026-12-09 要求）。
-     */
-    public static final int STARTING_COOLDOWN_TICKS = 900;
     private static final Map<UUID, Strike> STRIKES = new HashMap<>();
     private static Role role;
 
@@ -164,9 +159,6 @@ public final class XiaKe {
 
     static void grantLoadout(ServerPlayerEntity player) {
         player.getInventory().offerOrDrop(SparkDlcItems.bladeOfJustice().getDefaultStack());
-        // Plain set on purpose: Fast Hands hooks ItemCooldownManager.set at HEAD, so this 45 s shrinks by its x0.9.
-        // 这里刻意用普通 set：快手挂在 ItemCooldownManager.set 的 HEAD，这 45 秒会按它的 x0.9 缩短。
-        player.getItemCooldownManager().set(SparkDlcItems.bladeOfJustice(), STARTING_COOLDOWN_TICKS);
         player.getInventory().offerOrDrop(SparkDlcItems.gunOfBenevolence().getDefaultStack());
         ExactItemCooldowns.setPastModifiers(player, SparkDlcItems.gunOfBenevolence(), 1200);
     }

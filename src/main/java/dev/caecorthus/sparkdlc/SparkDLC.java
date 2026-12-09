@@ -648,6 +648,15 @@ public final class SparkDLC implements ModInitializer {
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruProtection.PROTECTION,
                 dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruProtection::answer);
+        // 20. The Sack Ghost's two untouchable forms (KillPlayer.BEFORE, the roles' step, registered after the Devil's
+        //     Sister's; owner 2026-12-09): the realm ghost voids every attack but true damage (the Savior Pistol, the
+        //     Savior Lightsaber, the Ceremonial Sword) and a hit that came through its lying body; the shade of the
+        //     substitute death voids every attack.
+        //     布袋鬼的两种不可触碰形态（KillPlayer.BEFORE，职业步骤，注册在恶魔之妹之后；所有者 2026-12-09）：里世界鬼形态下，
+        //     除真实伤害（救世主手枪、救世主光剑、仪式剑）与经由其躺卧本体而来的命中外，一切攻击无效；替死的鬼影下，一切攻击无效。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection.PROTECTION,
+                dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection::answer);
 
         // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
         // The Democracy Shield first, as the owner fixed for kills ("Democracy shield → everything else"); then the

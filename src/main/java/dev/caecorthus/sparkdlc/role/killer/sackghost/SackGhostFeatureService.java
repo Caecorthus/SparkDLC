@@ -1,11 +1,14 @@
 package dev.caecorthus.sparkdlc.role.killer.sackghost;
 
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.event.GameEvents;
+import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -74,6 +77,17 @@ public final class SackGhostFeatureService {
         // ---- realm stream: the realm, the body, the substitute death, the protection hook, the final death and the
         // replay line. ----
         // ---- 里世界部分：里世界、本体、替死、保护钩子、终局死亡与回放记录。----
+        // The realm: its melee phase, the Taotie selection veto, the marks' and the ghost's lifecycle, the replay line.
+        // 里世界：近战阶段、饕餮选取否决、标记与布袋鬼的生命周期、回放记录。
+        SackGhostRealmService.register();
+        // Vanilla damage never touches the realm ghost or the shade (the pool's own landing asks the immunity too).
+        // 原版伤害碰不到里世界鬼形态与鬼影（血量池自己的落点同样会询问该免疫）。
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register(SackGhostProtection::allowDamage);
+        // The form immunity's classic hook: a KillPlayer.BEFORE listener of the roles' step, after the Devil's Sister's
+        // rule (immunity 20 in SparkDLC.registerProtections). Keep it the last line of this block: nothing registered
+        // above may move it. / 形态免疫的原模式钩子：职业步骤中的 KillPlayer.BEFORE 监听，排在恶魔之妹的规则之后
+        // （SparkDLC.registerProtections 中的第 20 项免疫）。保持为本段的最后一行：上面注册的内容不得改变其位置。
+        KillPlayer.BEFORE.register(ClassicProtection.before(SackGhostProtection.PROTECTION));
 
         // ---- arts stream: the eight arts, the effigy, the victims' upkeep, the Shroud breakers. ----
         // ---- 诡物部分：八种诡物、草人、受害者状态维护、打破隐身的各种行为。----

@@ -6,3 +6,8 @@ message.sparkdlc.sack_ghost.full	诡物已达 4 件上限，无法继续抽取�
 message.sparkdlc.sack_ghost.inventory_full	背包没有空位，未抽取诡物。	No free slot: nothing was drawn.
 message.sparkdlc.sack_ghost.drawn	从布袋中抽出：%s	Drawn from the sack: %s
 replay.skill.sparkdlc.sack_ghost_draw	%s 从布袋中抽出了 %s	%s drew %s from the sack
+hud.sparkdlc.sack_ghost.realm.timer	%s秒	%s s
+hud.sparkdlc.sack_ghost.realm.condemned	死亡标记：里世界自然结束时处死	Death mark: execution when the realm ends naturally
+subtitles.sparkdlc.ambient.sack_ghost_realm_music	布袋鬼里世界音乐	Sack Ghost realm music
+option.sparkdlc.event_sound_volume.sack_ghost_realm_music	布袋鬼里世界音乐	Sack Ghost realm music
+option.sparkdlc.event_sound_volume.sack_ghost_realm_music.description	布袋鬼开启里世界时，场上活着的人都能听到的循环音乐。	The looping music every living player hears while a Sack Ghost realm is open.

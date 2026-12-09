@@ -206,6 +206,13 @@ public final class SparkDlcSounds {
      * THIRD_PARTY_NOTICES.md），猫娘杀手处于疯魔模式时的背景音乐。
      */
     public static final Identifier CAT_KILLER_PSYCHO_MUSIC_ID = SparkDLC.id("ambient.cat_killer_psycho_music");
+    /**
+     * The Sack Ghost realm's looped music (owner 2026-12-09): StarRailExpress's {@code clock} track from sre-lib
+     * (CC BY-NC 4.0, see THIRD_PARTY_NOTICES.md), heard by every living participant while a realm is open.
+     * 布袋鬼里世界的循环音乐（所有者 2026-12-09）：sre-lib 中 StarRailExpress 的 {@code clock} 曲目（CC BY-NC 4.0，见
+     * THIRD_PARTY_NOTICES.md），里世界开启期间每名存活参与者都会听到。
+     */
+    public static final Identifier SACK_GHOST_REALM_MUSIC_ID = SparkDLC.id("ambient.sack_ghost_realm_music");
     /** Reuses vanilla bell audio; no new asset. / 复用原版钟声音频，不新增资源。 */
     public static final Identifier BELL_RINGER_TOLL_ID = SparkDLC.id("ambient.bell_ringer_toll");
     /**
@@ -279,6 +286,7 @@ public final class SparkDlcSounds {
     public static final SoundEvent[] SPECTER_OTHERWORLD_BGM = new SoundEvent[3];
     public static SoundEvent SAINT_BELL;
     public static SoundEvent CAT_KILLER_PSYCHO_MUSIC;
+    public static SoundEvent SACK_GHOST_REALM_MUSIC;
     public static final Identifier DREAM_MASK_MUSIC_ID = SparkDLC.id("ambient.dream_mask_music");
     public static SoundEvent DREAM_MASK_MUSIC;
     public static SoundEvent BELL_RINGER_TOLL;
@@ -472,6 +480,9 @@ public final class SparkDlcSounds {
                 SoundEvent.of(STOWAWAY_WHISTLE_ID, dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayRules.WHISTLE_RANGE));
         SPHINX_HAO_FADE = Registry.register(Registries.SOUND_EVENT, SPHINX_HAO_FADE_ID,
                 SoundEvent.of(SPHINX_HAO_FADE_ID));
+        // Appended last (2026-12-09): every earlier sound event keeps its place. / 追加在最后：更早的声音事件位置不变。
+        SACK_GHOST_REALM_MUSIC = Registry.register(Registries.SOUND_EVENT, SACK_GHOST_REALM_MUSIC_ID,
+                SoundEvent.of(SACK_GHOST_REALM_MUSIC_ID));
     }
 
     // ---------------------------------------------------------------------------------------------------------------

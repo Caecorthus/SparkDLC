@@ -468,6 +468,31 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/mixin/roles/stalker/StalkerLeftClickKillMixin.java`
 - `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostShopService.java` (the lockpick-only shop),
   from `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmFx.java`, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostRealmFx.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmShader.java`, from
+  `src/main/java/org/agmas/noellesroles/client/OtherworldShader.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/OtherworldShaderMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmGlyphs.java`, from
+  `src/main/java/org/agmas/noellesroles/client/OtherworldSceneManager.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostBlockChanges.java` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/SackGhostBlockUpdateMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostBlockChanges.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/SackGhostBlockUpdateMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmOutline.java` (the
+  same-realm outline and its colour), from
+  `src/main/java/org/agmas/noellesroles/mixin/client/general/BackworldOutlineGlowMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmFog.java` (the realm's
+  fog distances for non-killers), from
+  `src/main/java/io/wifi/starrailexpress/mixin/client/scenery/WorldRendererMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmMusic.java` (the realm
+  music's volume, fades and condition), from
+  `src/main/java/org/agmas/noellesroles/client/NoellesrolesClientAmbientSounds.java`
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_sack_ghost_realm.fsh`, from
+  `src/main/resources/assets/minecraft/shaders/program/otherworld.fsh` (comments, and the time uniform `Time` renamed
+  `RealmTime` so that vanilla's post pass does not overwrite it)
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_sack_ghost_realm.json`, from
+  `src/main/resources/assets/minecraft/shaders/program/otherworld.json` (the fragment shader's name and that uniform)
 
 The following files are copied unchanged:
 
@@ -481,10 +506,24 @@ The following files are copied unchanged:
 `src/main/resources/assets/sparkdlc/textures/item/ghost_art_shroud.png` is SparkDLC's own drawing (upstream has no
 texture for that art).
 
+`src/main/resources/assets/sparkdlc/sounds/ambient/sack_ghost_realm_music.ogg` (the realm's looped music, sound event
+`sparkdlc:ambient.sack_ghost_realm_music`) is copied unchanged from `assets/noellesroles/sounds/clock.ogg` (sound
+event `noellesroles:noellesroles.clock`, which StarRailExpress loops in the realm) of the StarRailExpress library mod srelib
+([sre-lib on Modrinth](https://modrinth.com/mod/sre-lib) version 1.0.4, jar `sre-lib-1.0.3.jar`, mod id
+`sre_resource`, by wifi-left, catmoon and haiman233). srelib licenses its code under the Business Source License 1.1
+and its resources under
+[Creative Commons Attribution-NonCommercial 4.0 International](https://creativecommons.org/licenses/by-nc/4.0/)
+(CC BY-NC 4.0); this file stays under that license, and may not be used for commercial purposes. No srelib code is
+used. A verbatim copy of srelib's license file is included at `licenses/sre-lib-LICENSE.txt`.
+
 SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, drop the companion role 诡客
 with its relic and ward, the 游客 swap, the time rewind and the Glitch Robot rule, make every ghost art an item that
 works for whoever holds it, never let a drain cause a breakdown, keep the state in SparkDLC components, and use
-SparkDLC identifiers.
+SparkDLC identifiers. The realm's presentation is driven by SparkDLC's synced realm state instead of mob effects,
+runs its shader through SparkDLC's shared post-effect hook (standing down for the Blind and under Iris, with a HUD
+fallback), drops the relic's rescue line from the timer panel, makes the same-realm outline a fill-absence fallback
+of Wathe's instinct highlight instead of vanilla glowing, and plays the music on the ambient category with its own
+volume group.
 
 The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.

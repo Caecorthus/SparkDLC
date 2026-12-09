@@ -100,7 +100,9 @@ public enum EventSoundGroup {
      */
     LONE_WALKER_MOMENT("lone_walker_moment", "option.sparkdlc.event_sound_volume.lone_walker_moment"),
     /** The Cat Killer's psycho music (2026-12-09). 猫娘杀手的疯魔音乐（2026-12-09）。 */
-    CAT_KILLER_PSYCHO_MUSIC("cat_killer_psycho_music", "option.sparkdlc.event_sound_volume.cat_killer_psycho_music");
+    CAT_KILLER_PSYCHO_MUSIC("cat_killer_psycho_music", "option.sparkdlc.event_sound_volume.cat_killer_psycho_music"),
+    /** The Sack Ghost realm's looped music (2026-12-09). 布袋鬼里世界的循环音乐（2026-12-09）。 */
+    SACK_GHOST_REALM_MUSIC("sack_ghost_realm_music", "option.sparkdlc.event_sound_volume.sack_ghost_realm_music");
 
     private final String serializedName;
     private final String translationKey;

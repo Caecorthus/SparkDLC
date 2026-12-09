@@ -3181,13 +3181,15 @@ Current build baseline:
       weapon is the attack's own reason, a bleed-out read as the weapon that wounded.
     - The Tofana elixir's retaliation (`isRetaliation`; owner 2026-12-09, "巫女的涎液可以反噬") is no attack but the punishment
       of the ghost's own kill: it is one of the protection's non-attack reasons, so it reaches both forms.
-    - Any attack of the living Lone Walker of a running Moment (`fromMomentLoneWalker`; owner 2026-12-09,
-      "终局时刻的亡命徒可以伤害到布袋鬼（任何攻击手段。无视布袋鬼的无敌）") reaches both forms: the protection passes it, whatever the weapon, before
-      it looks at which of the two forms it is, and `ALLOW_DAMAGE` lets the Lone Walker's vanilla damage land too, a
-      bare fist included.
+    - Any attack of a Loose End of the Final Moment, the outlaw the trait Last Stand turns its holder into when it
+      starts the Final Moment (`fromFinalMomentLooseEnd`, through `SparkTraitsApi.isFinalMomentActive` /
+      `isFinalMomentLooseEnd`; owner 2026-12-09, "终局时刻的亡命徒可以伤害到布袋鬼（任何攻击手段。无视布袋鬼的无敌）", and "孤行者和亡命徒是两个职业": the
+      Lone Walker is another role and gets no bypass) reaches both forms: the protection passes it, whatever the
+      weapon, before it looks at which of the two forms it is, and `ALLOW_DAMAGE` lets that Loose End's vanilla damage
+      land too, a bare fist included.
     - On the realm ghost form the substitute death answers none of these three (`countersRealmForm`), so it does not
-      save the realm ghost from them; outside the realm it answers them like any kill, and the Lone Walker can then
-      strike the shade, which has no second substitute death.
+      save the realm ghost from them; outside the realm it answers them like any kill, and the Final Moment's Loose
+      End can then strike the shade, which has no second substitute death.
     - The lying body: every weapon that can end a Magician's puppet hits it, for anyone but the owner and the killers'
       side, and the hit is that weapon's own attack on the realm ghost, which the form lets through (body hits,
       above). Shields, the other immunities and the death-savers answer it like any kill, the substitute death
@@ -3209,6 +3211,9 @@ Current build baseline:
     realm. The charge is back 3000 ticks after it fired. When it does not answer, the same hook still ends an open
     realm first, so the ghost dies at its body. `SackGhostEscape.tick(ghost, state)` (the ticker, before the realm's
     tick) counts the recharge and the shade.
+    The shade's hands are locked (`lockHands`): the Taotie head daze (no attack, no item use, no weapon payload; walking
+    and bare-hand doors stay free) is kept up in one-second instalments while the shade lasts, so a knife or a gun in
+    its hand is as useless as its fists, and the lock ends with the shade.
   - Final deaths (`round.revive.FinalDeaths`, shared core, names no role): `seal(player)` makes a death of this round
     final; `RevivalOffers` (offer and answer), the Refugee's queue (`RefugeeComponent.afterKill`) and the Wraith
     conversion (`WraithConversion.afterKill`) ask `isSealed`. Emptied when a round finishes initializing, at finalize

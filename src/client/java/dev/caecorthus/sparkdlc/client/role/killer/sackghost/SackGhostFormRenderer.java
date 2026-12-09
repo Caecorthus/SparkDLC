@@ -60,11 +60,6 @@ public final class SackGhostFormRenderer {
     private SackGhostFormRenderer() {
     }
 
-    /** The synced form flags of {@code player}; 0 for none. / {@code player} 的同步形态标记；没有则为 0。 */
-    public static int flags(@Nullable PlayerEntity player) {
-        return player == null ? 0 : SackGhostFormComponent.KEY.get(player).flags();
-    }
-
     /**
      * {@code PlayerEntityRenderer#render} HEAD, in the frame the dispatcher hands over (origin at the feet). Returns
      * true when the vanilla render must be cancelled: the player is hidden, or its mist body has just been drawn.

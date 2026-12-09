@@ -342,6 +342,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         dev.caecorthus.sparkdlc.client.timestop.TimeStopClient.register();
         // Append the editor after existing client listeners to preserve their registration order.
         dev.caecorthus.sparkdlc.client.mapedit.MapEditClient.register();
+        // The Barbarian's berserk form (2026-12-09): the end-of-tick hold of the blade's hotbar slot, appended last so
+        // every earlier client listener keeps its place.
+        // 野人的魔了形态（2026-12-09）：刻末保持利刃所在的快捷栏格，追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianBerserkClient.register();
     }
 
     /**
@@ -1135,6 +1139,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         dev.caecorthus.sparkdlc.client.role.civilian.vendetta.VendettaKnifeClientUse.register();
         dev.caecorthus.sparkdlc.client.role.civilian.knight.CrossSwordClientStab.registerBlade();
         dev.caecorthus.sparkdlc.client.role.civilian.fisher.SwordfishClientUse.register();
+        // The Barbarian Blade (2026-12-09): always ready, so no BladeClientStabs entry; only its release hook.
+        // 野人利刃（2026-12-09）：随时可刺，因此没有 BladeClientStabs 登记；只有它的松手钩子。
+        dev.caecorthus.sparkdlc.client.item.barbarianknife.BarbarianKnifeClientUse.register();
     }
 
     /**

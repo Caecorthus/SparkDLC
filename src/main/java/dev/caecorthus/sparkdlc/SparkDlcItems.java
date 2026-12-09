@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalItem;
 import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
 import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
 import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
+import dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeItem;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.item.shisiye.ShisiyeItem;
@@ -1048,6 +1049,11 @@ public final class SparkDlcItems {
      * starter item. / 破坏撬棍（所有者 2026-12-09）：冷却 10 秒的 Wathe 撬棍，恶魔之妹的开局物品。
      */
     public static final Identifier DESTRUCTION_CROWBAR_ID = SparkDLC.id("destruction_crowbar");
+    /**
+     * The Barbarian Blade (野人利刃, owner 2026-12-09): the blade the Barbarian's berserk form grants; an item of no
+     * role. / 野人利刃（所有者 2026-12-09）：野人魔了形态发放的刀；不属于任何职业的物品。
+     */
+    public static final Identifier BARBARIAN_KNIFE_ID = SparkDLC.id("barbarian_knife");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1169,6 +1175,7 @@ public final class SparkDlcItems {
     private static Item slimeGrenade;
     private static Item incendiaryGrenade;
     private static Item destructionCrowbar;
+    private static Item barbarianKnife;
 
     private static boolean roleItemsRegistered;
 
@@ -1826,6 +1833,15 @@ public final class SparkDlcItems {
                 new DestructionCrowbarItem(DestructionCrowbarItem.createSettings())
         );
         GameConstants.ITEM_COOLDOWNS.put(destructionCrowbar, CrowbarRules.DESTRUCTION_COOLDOWN_TICKS);
+        // The Barbarian Blade (owner 2026-12-09, adapted from StarRailExpress), appended after the crowbar so earlier
+        // raw ids keep their order. Granted by the Barbarian's berserk form; an item of no role: any holder stabs
+        // with it. / 野人利刃（所有者 2026-12-09，改编自 StarRailExpress），追加在撬棍之后，保持既有 id 顺序不变。由野人的魔了形态
+        // 发放；不属于任何职业的物品：任何持有者都能用它刺击。
+        barbarianKnife = Registry.register(
+                Registries.ITEM,
+                BARBARIAN_KNIFE_ID,
+                new BarbarianKnifeItem(BarbarianKnifeItem.createSettings())
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1885,6 +1901,13 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return shisiye;
+    }
+
+    public static Item barbarianKnife() {
+        if (barbarianKnife == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return barbarianKnife;
     }
 
     public static Item rivalLongblade() {
@@ -2259,6 +2282,11 @@ public final class SparkDlcItems {
         // （VendettaKnifeService.mayPunch）。
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
                 attacker.getMainHandStack().isOf(vendettaKnife) && VendettaKnifeService.mayPunch(attacker, victim)
+        );
+        // The Barbarian Blade keeps the knife's left-click punching contract for every holder (reads the item only).
+        // 野人利刃对每名持有者都沿用小刀的左键攻击规则（只看物品）。
+        AllowPlayerPunching.EVENT.register((attacker, victim) ->
+                attacker.getMainHandStack().isOf(barbarianKnife)
         );
         // Shuriken kills through its explicit server path and must never fall back to vanilla melee damage.
         // 手里剑只通过明确的服务端路径击杀，不能回退为原版近战伤害。

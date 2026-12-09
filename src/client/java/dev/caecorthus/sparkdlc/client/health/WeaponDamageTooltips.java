@@ -196,6 +196,7 @@ public final class WeaponDamageTooltips {
         add(lines, SparkDlcItems.vendettaKnife(), Line.of(Kind.STAB, BladeRules.VENDETTA_KNIFE_STAB_DAMAGE));
         add(lines, SparkDlcItems.crossSword(), Line.of(Kind.STAB, BladeRules.CROSS_SWORD_STAB_DAMAGE));
         add(lines, SparkDlcItems.swordfish(), Line.of(Kind.STAB, BladeRules.SWORDFISH_STAB_DAMAGE));
+        add(lines, SparkDlcItems.barbarianKnife(), Line.of(Kind.STAB, BladeRules.KNIFE_STAB_DAMAGE));
         // Owner ruling 2 (2026-12-03): the Blade of Justice's second hit in its window is a stab; the Dream axe's killing
         // blow a chop. Neither weapon's vanilla attack is used, so its attribute line says nothing of these.
         // 所有者裁决 2（2026-12-03）：正义之刃窗口内的第二击是一次刺击；巨幕之斧致命的那一下是一次劈砍。两件武器都不使用原版攻击，

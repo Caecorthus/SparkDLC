@@ -2,18 +2,35 @@ package dev.caecorthus.sparkdlc.round.mapcontrol;
 
 import dev.caecorthus.sparkdlc.component.MapControlComponent;
 import dev.doctor4t.wathe.cca.MapVotingComponent;
+import dev.doctor4t.wathe.config.datapack.MapRegistry;
+import dev.doctor4t.wathe.config.datapack.MapRegistryEntry;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.Identifier;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.BiFunction;
 
 /**
  * Administrator map control: a closed map never enters Wathe's map vote, so it can neither be voted for nor drawn
  * by the roulette, nor picked as the only eligible map. It is listed as unavailable instead, with
  * {@link #CLOSED_REASON}. A change applies from the next vote; a vote already running keeps its list.
+ *
+ * <p>Wathe keys its registry by the logical map id, but vote entries — and therefore the closed state — carry the
+ * registered dimension id, which datapack maps may choose independently. Every entry point here therefore accepts
+ * either id: closing normalizes to the dimension id, reads cover the input key, the logical id and the dimension id
+ * of every registration sharing it, so closed state written before this normalization (keyed by whatever the
+ * administrator typed) keeps applying, and an explicit {@code on} clears it.
  * 管理员地图控制：被关闭的地图不进入 Wathe 的地图投票，因此既不能被投票、不会被轮盘抽中，也不会作为唯一可选地图被直接选中，
  * 而是以 {@link #CLOSED_REASON} 列为不可用。修改从下一次投票开始生效；正在进行的投票保持原列表。
+ *
+ * <p>Wathe 的注册表以逻辑地图 ID 为键，但投票条目——以及关闭状态——携带的是注册的维度 ID，数据包地图可以让两者不同。
+ * 因此这里的每个入口都接受两种 ID：关闭时规范化到维度 ID；读取覆盖输入键、逻辑 ID 以及共享同一维度的每个注册条目的维度 ID，
+ * 所以规范化之前（以管理员输入的任意键）写入的关闭状态继续生效，显式的 {@code on} 会清除它。
  */
 public final class MapControl {
     /**
@@ -25,6 +42,38 @@ public final class MapControl {
      */
     public static final String CLOSED_REASON = "sparkdlc.map_closed";
 
+    /**
+     * The unavailable reason for a closed map that currently fails the open-validation of the Slime
+     * map import (missing template, unloaded source world or incomplete configuration). Same
+     * no-colon contract as {@link #CLOSED_REASON}; this mod's client shows its own line.
+     * 未通过开启校验的已关闭地图的不可用原因（缺模板、源世界未加载或配置不全）。与 {@link #CLOSED_REASON}
+     * 同样不含冒号；本模组客户端显示自己的文字。
+     */
+    public static final String INCOMPLETE_REASON = "sparkdlc.map_incomplete";
+
+    /**
+     * Override hook for the unavailable reason of a closed map, installed by the Slime map import
+     * (which owns the open-validation logic). Returns null when the generic closed reason applies.
+     * 已关闭地图不可用原因的覆盖钩子，由 Slime 地图导入安装（它拥有开启校验逻辑）。返回 null 时使用通用关闭原因。
+     */
+    private static volatile @Nullable BiFunction<MinecraftServer, Identifier, @Nullable String> unavailableOverride;
+
+    public static void unavailableOverride(BiFunction<MinecraftServer, Identifier, @Nullable String> override) {
+        unavailableOverride = override;
+    }
+
+    /** The reason a closed map shows in the vote list; never null. */
+    public static String unavailableReason(MinecraftServer server, Identifier map) {
+        BiFunction<MinecraftServer, Identifier, @Nullable String> override = unavailableOverride;
+        if (override != null) {
+            String reason = override.apply(server, map);
+            if (reason != null) {
+                return reason;
+            }
+        }
+        return CLOSED_REASON;
+    }
+
     private MapControl() {
     }
 
@@ -32,8 +81,88 @@ public final class MapControl {
         return MapControlComponent.KEY.get(server.getScoreboard());
     }
 
+    /**
+     * The registry entry {@code map} addresses, whether it is the logical key of a registration or the dimension
+     * id of one; null when nothing registered matches. Wathe supports both differing, so either id names the map.
+     * {@code map} 指向的注册条目，无论它是注册的逻辑键还是某个注册的维度 ID；没有匹配时为 null。
+     * Wathe 允许两者不同，所以两个 ID 都能指认这张地图。
+     */
+    public static @Nullable MapRegistryEntry entryOf(Identifier map) {
+        MapRegistryEntry logical = MapRegistry.getInstance().getMap(map);
+        if (logical != null) {
+            return logical;
+        }
+        for (Map.Entry<Identifier, MapRegistryEntry> registration : MapRegistry.getInstance().getMaps().entrySet()) {
+            if (registration.getValue().dimensionId().equals(map)) {
+                return registration.getValue();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Every key under which {@code map}'s closed state may be stored: the key itself, the dimension id of the
+     * registration it names, and the logical key of every registration sharing that dimension. Reads and clears use
+     * this set; writes use only the dimension id.
+     * {@code map} 的关闭状态可能存储其下的全部键：该键本身、它指认的注册的维度 ID，以及共享该维度的每个注册的逻辑键。
+     * 读取与清除使用这个集合；写入只使用维度 ID。
+     */
+    public static Set<Identifier> keysCovering(Identifier map) {
+        Set<Identifier> keys = new LinkedHashSet<>();
+        keys.add(map);
+        MapRegistryEntry entry = entryOf(map);
+        if (entry != null) {
+            keys.add(entry.dimensionId());
+            for (Map.Entry<Identifier, MapRegistryEntry> registration : MapRegistry.getInstance().getMaps().entrySet()) {
+                if (registration.getValue().dimensionId().equals(entry.dimensionId())) {
+                    keys.add(registration.getKey());
+                }
+            }
+        }
+        return keys;
+    }
+
+    /**
+     * Whether the map {@code map} names is closed, under any of the keys its state may have been written with.
+     * 无论状态曾以哪个键写入，{@code map} 指认的地图是否被关闭。
+     */
     public static boolean isClosed(MinecraftServer server, Identifier map) {
-        return state(server).isDisabled(map);
+        MapControlComponent state = state(server);
+        if (state.disabledMaps().isEmpty()) {
+            return false;
+        }
+        for (Identifier key : keysCovering(map)) {
+            if (state.isDisabled(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Closes the map {@code map} names: the state is written under the registered dimension id — the key vote
+     * entries carry — or, for an unregistered key, under the key itself. Returns whether the state changed.
+     * 关闭 {@code map} 指认的地图：状态写在注册的维度 ID 下——投票条目携带的键——未注册的键则写在其自身下。返回状态是否改变。
+     */
+    public static boolean close(MinecraftServer server, Identifier map) {
+        MapRegistryEntry entry = entryOf(map);
+        return state(server).setDisabled(entry == null ? map : entry.dimensionId(), true);
+    }
+
+    /**
+     * Opens the map {@code map} names: every covering key is cleared, so state written under the logical id,
+     * the dimension id or a pre-normalization input key all goes away with one explicit {@code on}.
+     * Returns whether the state changed.
+     * 开启 {@code map} 指认的地图：清除每一个覆盖键，因此以逻辑 ID、维度 ID 或规范化之前的输入键写入的状态
+     * 都随一次显式的 {@code on} 消失。返回状态是否改变。
+     */
+    public static boolean open(MinecraftServer server, Identifier map) {
+        MapControlComponent state = state(server);
+        boolean changed = false;
+        for (Identifier key : keysCovering(map)) {
+            changed |= state.setDisabled(key, false);
+        }
+        return changed;
     }
 
     /**
@@ -47,17 +176,16 @@ public final class MapControl {
             List<MapVotingComponent.VotingMapEntry> available,
             List<MapVotingComponent.UnavailableMapEntry> unavailable
     ) {
-        MapControlComponent state = state(server);
-        if (state.disabledMaps().isEmpty()) {
+        if (state(server).disabledMaps().isEmpty()) {
             return;
         }
         Iterator<MapVotingComponent.VotingMapEntry> it = available.iterator();
         while (it.hasNext()) {
             MapVotingComponent.VotingMapEntry entry = it.next();
-            if (state.isDisabled(entry.dimensionId())) {
+            if (isClosed(server, entry.dimensionId())) {
                 it.remove();
                 unavailable.add(new MapVotingComponent.UnavailableMapEntry(
-                        entry.dimensionId(), entry.displayName(), CLOSED_REASON));
+                        entry.dimensionId(), entry.displayName(), unavailableReason(server, entry.dimensionId())));
             }
         }
         // A map that is also outside its player range keeps Wathe's player-count reason: it is unavailable either way.

@@ -33,8 +33,9 @@ public final class LobbyMapResetRules {
     /** Release the train chunks when no round started this long after the reset. / 重置后这么久仍未开局时释放车厢区块。 */
     public static final int TICKET_IDLE_RELEASE_TICKS = 30 * 60 * 20;
 
-    static final String MAP_VOTE_LITERAL = "wathe:mapvote";
-    static final String MAP_VARIABLES_LITERAL = "wathe:mapVariables";
+    static final String WATHE_ROOT_LITERAL = "wathe";
+    static final String MAP_VOTE_LITERAL = "mapvote";
+    static final String MAP_VARIABLES_LITERAL = "mapVariables";
     static final String SET_LITERAL = "set";
 
     private LobbyMapResetRules() {
@@ -93,19 +94,23 @@ public final class LobbyMapResetRules {
     /**
      * The literal chain of a parsed command, including literals after {@code execute ... run}. Map voting would move
      * everyone to another map, and map variables would change the template or areas mid-copy, so both are refused.
-     * {@code /wathe:mapVariables help} stays available.
+     * {@code /wathe mapVariables help} stays available.
      * 已解析命令的字面量链，包含 {@code execute ... run} 之后的部分。地图投票会把所有人传送到另一张地图，
-     * 地图变量会在复制中途改动模板或区域，因此两者都被拒绝；{@code /wathe:mapVariables help} 仍可使用。
+     * 地图变量会在复制中途改动模板或区域，因此两者都被拒绝；{@code /wathe mapVariables help} 仍可使用。
      */
     public static boolean blocksCommand(List<String> literals) {
         for (int i = 0; i < literals.size(); i++) {
             String literal = literals.get(i);
-            if (MAP_VOTE_LITERAL.equals(literal)) {
+            if (!WATHE_ROOT_LITERAL.equals(literal) || i + 1 >= literals.size()) {
+                continue;
+            }
+            String subcommand = literals.get(i + 1);
+            if (MAP_VOTE_LITERAL.equals(subcommand)) {
                 return true;
             }
-            if (MAP_VARIABLES_LITERAL.equals(literal)
-                    && i + 1 < literals.size()
-                    && SET_LITERAL.equals(literals.get(i + 1))) {
+            if (MAP_VARIABLES_LITERAL.equals(subcommand)
+                    && i + 2 < literals.size()
+                    && SET_LITERAL.equals(literals.get(i + 2))) {
                 return true;
             }
         }
@@ -114,8 +119,10 @@ public final class LobbyMapResetRules {
 
     /** A map-variables write outside a reset makes a finished reset stale. / 重置之外写入地图变量会让已完成的重置失效。 */
     public static boolean editsMapVariables(List<String> literals) {
-        for (int i = 0; i + 1 < literals.size(); i++) {
-            if (MAP_VARIABLES_LITERAL.equals(literals.get(i)) && SET_LITERAL.equals(literals.get(i + 1))) {
+        for (int i = 0; i + 2 < literals.size(); i++) {
+            if (WATHE_ROOT_LITERAL.equals(literals.get(i))
+                    && MAP_VARIABLES_LITERAL.equals(literals.get(i + 1))
+                    && SET_LITERAL.equals(literals.get(i + 2))) {
                 return true;
             }
         }

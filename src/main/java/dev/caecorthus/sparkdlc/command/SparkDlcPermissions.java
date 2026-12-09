@@ -17,24 +17,24 @@ import java.util.function.Predicate;
 public final class SparkDlcPermissions {
     public static final int DEFAULT_COMMAND_LEVEL = 2;
     /**
-     * The administrator tools: {@code /sparkdlc:clearCooldown}, the task and sanity commands, anti-fast-round,
-     * {@code /sparkdlc:mapControl}.
-     * 管理工具：{@code /sparkdlc:clearCooldown}、任务与理智命令、防速通、{@code /sparkdlc:mapControl}。
+     * The administrator tools: {@code /sparkdlc clearCooldown}, the task and sanity commands, anti-fast-round,
+     * and the map editor, including map-vote availability and imports.
+     * 管理工具：{@code /sparkdlc clearCooldown}、任务与理智命令、防速通，以及地图编辑器（含投票开关与导入）。
      */
     public static final String COMMAND_ADMIN = "sparkdlc.command.admin";
     public static final String COMMAND_SET_MANA = "sparkdlc.command.setmana";
     public static final String COMMAND_FORCE_ABILITY = "sparkdlc.command.forceability";
     public static final String COMMAND_FORCE_PROMOTION = "sparkdlc.command.forcepromotion";
-    /** {@code /sparkdlc:forceAccompliceRole} (D4). / 锁定魔化使晋升身份的命令（D4）。 */
+    /** {@code /sparkdlc forceAccompliceRole} (D4). / 锁定魔化使晋升身份的命令（D4）。 */
     public static final String COMMAND_FORCE_ACCOMPLICE_ROLE = "sparkdlc.command.forceaccomplicerole";
     public static final String COMMAND_GHOST_CHANCE = "sparkdlc.command.ghostchance";
     public static final String COMMAND_GHOST_MIN_REQUIREMENT = "sparkdlc.command.ghostminrequirement";
     /**
-     * {@code /sparkdlc:thirdFactionMinRequirement}: the third-faction player minimum.
+     * {@code /sparkdlc thirdFactionMinRequirement}: the third-faction player minimum.
      * 设置第三阵营最低人数的命令。
      */
     public static final String COMMAND_THIRD_FACTION_MIN_REQUIREMENT = "sparkdlc.command.thirdfactionminrequirement";
-    /** {@code /sparkdlc:witchFactor}. / 魔女因子设置命令。 */
+    /** {@code /sparkdlc witchFactor}. / 魔女因子设置命令。 */
     public static final String COMMAND_WITCH_FACTOR = "sparkdlc.command.witch_factor";
     /** Using the Rift Gate Remover (传送门清除工具). / 使用传送门清除工具。 */
     public static final String ITEM_RIFT_GATE_REMOVER = "sparkdlc.item.riftgateremover";

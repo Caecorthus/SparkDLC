@@ -1,7 +1,9 @@
 package dev.caecorthus.sparkdlc.mixin.round.mapreset;
 
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetState;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.cca.AutoStartComponent;
+import net.minecraft.server.world.ServerWorld;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,7 +19,10 @@ public abstract class AutoStartComponentMapResetMixin {
     @Inject(method = "tick()V", at = @At("HEAD"), cancellable = true)
     private void sparkdlc$waitForMapReset(CallbackInfo ci) {
         AutoStartComponent autoStart = (AutoStartComponent) (Object) this;
-        if (LobbyMapResetState.holdsAutoStart(autoStart.world, autoStart.startTime, autoStart.time)) {
+        if (autoStart.world instanceof ServerWorld world && SlimeMaps.blocksAutoStart(world)) {
+            if (autoStart.time != Math.max(0, autoStart.startTime)) autoStart.setTime(Math.max(0, autoStart.startTime));
+            ci.cancel();
+        } else if (LobbyMapResetState.holdsAutoStart(autoStart.world, autoStart.startTime, autoStart.time)) {
             ci.cancel();
         }
     }

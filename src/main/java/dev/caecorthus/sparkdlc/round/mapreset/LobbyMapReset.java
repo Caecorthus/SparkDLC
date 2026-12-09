@@ -40,11 +40,11 @@ import java.util.Set;
 /**
  * Server-only lifecycle of the lobby map reset. Wathe copied the reset template onto the train in one tick right
  * after the start fade. Now a start ({@code GameFunctions.startGame}: the auto-start countdown reaching zero,
- * {@code /wathe:start} or the horn) first copies the map gradually while players stay in the lobby, then starts the
+ * {@code /wathe start} or the horn) first copies the map gradually while players stay in the lobby, then starts the
  * round with the same mode, effect and time. That round finds the map already reset ("prepared"), so Wathe's own
  * copy is narrowed to one block.
  * 大厅地图重置的仅服务端生命周期。Wathe 原本在开局淡入后于一个 tick 内把重置模板复制到车厢。现在开局
- * （{@code GameFunctions.startGame}：自动开局倒计时归零、{@code /wathe:start} 或汽笛）会先在玩家留在大厅时渐进复制地图，
+ * （{@code GameFunctions.startGame}：自动开局倒计时归零、{@code /wathe start} 或汽笛）会先在玩家留在大厅时渐进复制地图，
  * 再以相同的模式、效果与时长开局。该局发现地图已重置（"已准备"），因此 Wathe 自己的复制被缩小为一个方块。
  *
  * <p>Only one reset runs at a time. While it runs, other starts and new votes are refused, the auto-start countdown

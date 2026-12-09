@@ -27,6 +27,7 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
 
     private final Scoreboard scoreboard;
     private int progress = LobbyMapResetRules.INACTIVE;
+    private long loadDurationMillis = -1;
 
     public LobbyMapResetComponent(Scoreboard scoreboard) {
         this.scoreboard = scoreboard;
@@ -41,14 +42,25 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
         return progress;
     }
 
+    /** Actual native map preparation time; -1 until a measured load has completed. */
+    public long getLoadDurationMillis() {
+        return loadDurationMillis;
+    }
+
     public boolean isResetting() {
         return LobbyMapResetRules.isResetting(progress);
     }
 
     public void setProgress(int progress) {
+        setProgress(progress, -1);
+    }
+
+    public void setProgress(int progress, long loadDurationMillis) {
         int clamped = Math.max(LobbyMapResetRules.INACTIVE, Math.min(LobbyMapResetRules.COMPLETE, progress));
-        if (clamped != this.progress) {
+        long measured = Math.max(-1, loadDurationMillis);
+        if (clamped != this.progress || measured != this.loadDurationMillis) {
             this.progress = clamped;
+            this.loadDurationMillis = measured;
             KEY.sync(scoreboard);
         }
     }
@@ -65,6 +77,7 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
     @Override
     public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
         buf.writeVarInt(progress + 1);
+        buf.writeVarLong(loadDurationMillis + 1);
     }
 
     @Override
@@ -73,6 +86,7 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
                 LobbyMapResetRules.INACTIVE,
                 Math.min(LobbyMapResetRules.COMPLETE, buf.readVarInt() - 1)
         );
+        loadDurationMillis = buf.isReadable() ? Math.max(-1, buf.readVarLong() - 1) : -1;
     }
 
     @Override

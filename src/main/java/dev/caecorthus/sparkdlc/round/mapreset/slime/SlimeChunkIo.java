@@ -1,0 +1,210 @@
+package dev.caecorthus.sparkdlc.round.mapreset.slime;
+
+import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtSizeTracker;
+import net.minecraft.nbt.scanner.NbtScanner;
+import net.minecraft.util.math.ChunkPos;
+import org.jetbrains.annotations.Nullable;
+
+/** Native region/entity/POI reads use a read-only template and a per-instance copy-on-write layer.
+ * 原生区块、实体与 POI 直接读取只读模板；运行修改只写到本副本的隔离层。
+ */
+public final class SlimeChunkIo {
+    public static final List<String> CHANNELS = List.of("region", "entities", "poi");
+    private static final Map<Path, ChunkStorage> MOUNTS = new ConcurrentHashMap<>();
+    private static final Set<Mount> OPEN = new HashSet<>();
+    private static final Map<Path, SnapshotLock> SNAPSHOTS = new ConcurrentHashMap<>();
+
+    private SlimeChunkIo() { }
+
+    public static @Nullable ChunkStorage find(Path directory) {
+        return MOUNTS.get(normal(directory));
+    }
+
+    /** The caller closes the native ServerWorld before closing this mount, draining queued IO first.
+     * 先关闭原生 ServerWorld 并排空 IO，再释放挂载；每次挂载独立拥有归档与修改层。
+     */
+    public static synchronized Mount attach(Path worldDirectory, SlimeTemplateStore.Archive archive) throws IOException {
+        List<Path> paths = CHANNELS.stream().map(channel -> normal(worldDirectory.resolve(channel))).toList();
+        if (paths.stream().anyMatch(MOUNTS::containsKey)) throw new IOException("Slime runtime path is already mounted");
+        Mount mount = new Mount(archive, paths);
+        for (int i = 0; i < paths.size(); i++) {
+            ChunkStorage channel = new ChunkStorage(mount, CHANNELS.get(i));
+            mount.channels.add(channel);
+            MOUNTS.put(paths.get(i), channel);
+        }
+        OPEN.add(mount);
+        return mount;
+    }
+
+    /** After a native flush, keep original region files at that save point while streaming the archive.
+     * 原生 flush 后冻结区域文件写入，异步归档期间的新修改留在原生 IO 队列，读取仍可正常进行。
+     */
+    public static synchronized SnapshotLock lockSource(Path worldDirectory) throws IOException {
+        List<Path> paths = CHANNELS.stream().map(channel -> normal(worldDirectory.resolve(channel))).toList();
+        if (paths.stream().anyMatch(path -> SNAPSHOTS.containsKey(path) || MOUNTS.containsKey(path))) {
+            throw new IOException("Map storage already has an active snapshot or runtime mount");
+        }
+        SnapshotLock lock = new SnapshotLock(paths);
+        for (Path path : paths) SNAPSHOTS.put(path, lock);
+        return lock;
+    }
+
+    public static void awaitSourceWrite(Path directory) throws IOException {
+        SnapshotLock lock = SNAPSHOTS.get(normal(directory));
+        if (lock == null) return;
+        try {
+            lock.released.await();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while waiting for a map snapshot", interrupted);
+        }
+    }
+
+    /** Release capture locks before server shutdown tries to flush its native worlds. / 停服保存前先释放快照锁。 */
+    public static synchronized void releaseSnapshots() {
+        for (SnapshotLock lock : new HashSet<>(SNAPSHOTS.values())) lock.close();
+    }
+
+    public static synchronized void closeAll() throws IOException {
+        releaseSnapshots();
+        IOException failure = null;
+        for (Mount mount : new ArrayList<>(OPEN)) {
+            try { mount.close(); }
+            catch (IOException error) {
+                if (failure == null) failure = error;
+                else failure.addSuppressed(error);
+            }
+        }
+        if (failure != null) throw failure;
+    }
+
+    private static Path normal(Path path) { return path.toAbsolutePath().normalize(); }
+
+    public static final class Mount implements AutoCloseable {
+        private @Nullable SlimeTemplateStore.Archive archive;
+        private final List<Path> paths;
+        private final List<ChunkStorage> channels = new ArrayList<>();
+        private volatile boolean closed;
+
+        private Mount(SlimeTemplateStore.Archive archive, List<Path> paths) {
+            this.archive = archive;
+            this.paths = paths;
+        }
+
+        @Override
+        public void close() throws IOException {
+            synchronized (SlimeChunkIo.class) {
+                if (closed) return;
+                closed = true;
+                for (int i = 0; i < paths.size(); i++) MOUNTS.remove(paths.get(i), channels.get(i));
+                channels.forEach(ChunkStorage::release);
+                OPEN.remove(this);
+                SlimeTemplateStore.Archive held = archive;
+                archive = null;
+                if (held != null) held.close();
+            }
+        }
+
+        /** Point-in-time copies of this instance's copy-on-write chunk layers, keyed by template entry.
+         * 编辑与发布采集用：值是独立拷贝，empty 表示删除语义；不会随后续写入变化。
+         */
+        public synchronized Map<String, Optional<byte[]>> chunkMutations() {
+            Map<String, Optional<byte[]>> snapshot = new java.util.LinkedHashMap<>();
+            for (ChunkStorage channel : channels) channel.collectMutations(snapshot, true);
+            return snapshot;
+        }
+
+        /** Internal transfer: writes replace encoded arrays; readers outside this package still receive copies. */
+        synchronized void foldMutationsInto(Map<String, Optional<byte[]>> target) {
+            for (ChunkStorage channel : channels) channel.collectMutations(target, false);
+        }
+    }
+
+    public static final class SnapshotLock implements AutoCloseable {
+        private final List<Path> paths;
+        private final CountDownLatch released = new CountDownLatch(1);
+        private boolean closed;
+
+        private SnapshotLock(List<Path> paths) { this.paths = paths; }
+
+        @Override
+        public void close() {
+            synchronized (SlimeChunkIo.class) {
+                if (closed) return;
+                closed = true;
+                for (Path path : paths) SNAPSHOTS.remove(path, this);
+                released.countDown();
+            }
+        }
+    }
+
+    public static final class ChunkStorage {
+        private final Mount owner;
+        private final String channel;
+        private final Map<Long, Optional<byte[]>> changes = new ConcurrentHashMap<>();
+
+        private ChunkStorage(Mount owner, String channel) {
+            this.owner = owner;
+            this.channel = channel;
+        }
+
+        private synchronized void release() { changes.clear(); }
+
+        private synchronized void collectMutations(Map<String, Optional<byte[]>> target, boolean copyPayload) {
+            List<Long> positions = new ArrayList<>(changes.keySet());
+            positions.sort(null);
+            for (long packed : positions) {
+                int x = (int) packed;
+                int z = (int) (packed >> 32);
+                Optional<byte[]> value = changes.get(packed);
+                target.put(entry(channel, new ChunkPos(x, z)), copyPayload ? value.map(byte[]::clone) : value);
+            }
+        }
+
+        private synchronized @Nullable byte[] bytes(ChunkPos position) throws IOException {
+            if (owner.closed) throw new IOException("The Slime instance was already released");
+            Optional<byte[]> changed = changes.get(position.toLong());
+            if (changed != null) return changed.map(byte[]::clone).orElse(null);
+            String entry = entry(channel, position);
+            return owner.archive.has(entry) ? owner.archive.read(entry) : null;
+        }
+
+        public @Nullable NbtCompound read(ChunkPos position) throws IOException {
+            byte[] raw = bytes(position);
+            return raw == null ? null : SlimeNbt.decode(raw);
+        }
+
+        public synchronized void write(ChunkPos position, @Nullable NbtCompound tag) throws IOException {
+            if (owner.closed) throw new IOException("A stale Slime instance cannot write into another round");
+            changes.put(position.toLong(), Optional.ofNullable(tag == null ? null : SlimeNbt.encode(tag)));
+        }
+
+        public void scan(ChunkPos position, NbtScanner scanner) throws IOException {
+            byte[] raw = bytes(position);
+            if (raw == null) return;
+            try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(raw))) {
+                NbtIo.scan(input, scanner, NbtSizeTracker.ofUnlimitedBytes());
+            }
+        }
+    }
+
+    public static String entry(String channel, ChunkPos position) {
+        if (!CHANNELS.contains(channel)) throw new IllegalArgumentException("Unknown native Slime storage channel");
+        return channel + "/" + position.x + "." + position.z + ".nbt";
+    }
+}

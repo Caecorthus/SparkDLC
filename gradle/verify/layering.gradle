@@ -67,7 +67,7 @@ def rootPath = verifySupport.rootPath
 // 共享核心：阵营、对局、冷却、管理命令与攻击（各项保护、攻击唯一的入口与死因，2026-12-03），以及它们的 mixin 与客户端部分。魔女阵营（`faction.witch`）与各职业的冷却提供方
 // （`cooldown.provider`）是接入核心的职业功能，不属于核心。
 def sharedCore = [
-        include: ["faction/", "round/", "cooldown/", "command/admin/", "attack/",
+        include: ["faction/", "round/", "cooldown/", "command/admin/", "attack/", "mapedit/", "client/mapedit/",
                   "mixin/faction/", "mixin/round/", "mixin/cooldown/", "mixin/attack/",
                   "client/round/", "client/mixin/faction/"],
         except : ["faction/witch/", "cooldown/provider/", "mixin/faction/witch/", "mixin/cooldown/provider/",
@@ -79,6 +79,9 @@ def sharedCoreSupport = [
         "SparkDLC"                           : "the mod id, the logger and id(...)",
         "command/SparkDlcPermissions"        : "the one permission table every command asks",
         "command/settings/GameSettingsCommandRules"  : "the rules the core's mixin on Wathe's game-settings command applies",
+        "command/WatheGhostDividendCommand" : "the Wathe settings mixin retains the ghost-dividend branch under the new command root",
+        "net/version/SparkDlcServerConnection": "the map editor opens only on a server with the matching DLC protocol",
+        "client/render/entity/EntityRedraw": "the shared sanctioned redraw protocol owns editor mannequin rendering as it owns all secondary entity passes",
         "command/settings/ThirdFactionDividendCommand": "the third-faction dividend setting the core's mixin adds to that command",
         "component/AntiFastRoundComponent"   : "the core's own Cardinal Component; components live in the shared `component` package",
         "component/FactionRoundEndComponent" : "the core's own Cardinal Component",
@@ -115,7 +118,7 @@ def roleFeatures = [
 // 是职业与词条向其注册的结算规则列表；RoundEndRows 是词条有效胜利写入方与核心自定义胜利写入方共用的 Wathe 结算行构造器；冷却访问器是全模组共用的
 // ItemCooldownManager 访问器接口；RevivalOffers 向死者询问一次是否复活（T病毒与卡戎的亡魂时刻调用它，并在其回调中复活）。
 def sharedCoreContract = ["faction/api/", "cooldown/api/", "attack/api/", "round/settlement/SettlementExclusions",
-                          "round/end/RoundEndRows", "round/revive/RevivalOffers", "mixin/cooldown/"]
+                          "round/end/RoundEndRows", "round/revive/RevivalOffers", "round/mapreset/api/", "mixin/cooldown/"]
 // Role-feature classes that name a core class outside the contract, each with the classes it may name and why.
 // 引用了契约之外核心类的职业功能类，各自列出允许引用的类及原因。
 def sharedCoreContractExceptions = [

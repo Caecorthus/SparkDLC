@@ -1,0 +1,553 @@
+package dev.caecorthus.sparkdlc.round.mapreset.slime;
+
+import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeRegionStorageInvoker;
+import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerAccessor;
+import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerWorldAccessor;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
+import dev.doctor4t.wathe.config.datapack.MapRegistry;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import net.minecraft.SharedConstants;
+import net.minecraft.entity.Entity;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.world.ServerEntityManager;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.world.GameRules;
+import net.minecraft.world.World;
+import net.minecraft.world.level.ServerWorldProperties;
+import net.minecraft.world.level.storage.LevelStorage;
+import net.minecraft.world.storage.RegionBasedStorage;
+import net.minecraft.world.storage.StorageKey;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Captures the complete live scene of one native {@link ServerWorld} into the read-only
+ * {@link SlimeTemplateStore}.
+ *
+ * <p>Two phases, two threads:
+ *
+ * <ul>
+ *   <li>{@link #capture(ServerWorld)} runs on the server thread in one uninterrupted stretch:
+ *   the entity manager is flushed, the world is saved natively, and the region files are frozen
+ *   through {@link SlimeChunkIo#lockSource} before any other tick may interleave. Small metadata
+ *   (level properties, game rules, wathe world components), every {@code data/**} file and the
+ *   live entity snapshot are copied into memory while the lock is held.</li>
+ *   <li>{@link Capture#write(SlimeTemplateStore)} may then run on a background thread: the large
+ *   region/entities/poi records are streamed chunk by chunk through a native
+ *   {@link RegionBasedStorage} reader into the store writer. The snapshot lock is released when
+ *   writing ends — successfully or not — and {@link Capture#close()} releases it immediately for
+ *   the server-shutdown cancellation path, aborting any publish still in flight.</li>
+ * </ul>
+ *
+ * <p>Nothing is re-serialized from scratch: chunk NBT bytes are the exact native region-file
+ * records (sections, block entities, scheduled ticks, POI, heightmaps and unknown mod fields
+ * included), so a capture/restore round trip loses no data the original world had.
+ */
+public final class SlimeMapSnapshot {
+
+    private static final Pattern REGION_FILE = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
+    private static final String METADATA_ENTRY = "metadata.nbt";
+    private static final String ASSET_PREFIX = "assets/";
+    private static final String ASSET_ENCODED_PREFIX = "assets/enc/";
+
+    private SlimeMapSnapshot() {
+    }
+
+    /**
+     * Opens a native region-file reader for one channel. In production this is the mixin
+     * constructor invoker; tests running without the mixin runtime install a reflective delegate
+     * instead. Never null outside of class initialization.
+     */
+    interface RegionStorageOpener {
+        RegionBasedStorage open(StorageKey key, Path directory) throws IOException;
+    }
+
+    private static volatile RegionStorageOpener regionStorageOpener;
+
+    static void regionStorageOpenerForTests(RegionStorageOpener opener) {
+        regionStorageOpener = opener;
+    }
+
+    private static RegionBasedStorage openRegionStorage(StorageKey key, Path directory) throws IOException {
+        RegionStorageOpener opener = regionStorageOpener;
+        if (opener != null) {
+            return opener.open(key, directory);
+        }
+        return SlimeRegionStorageInvoker.sparkdlc$open(key, directory, false);
+    }
+
+    /**
+     * Captures the current scene of {@code source}. <b>Server thread only.</b>
+     *
+     * <p>Sequence inside one server-thread task: entity manager flush, native world save,
+     * snapshot lock on the dimension's region storage, then the small-metadata copies. The lock
+     * guarantees the on-disk chunk records cannot change while {@link Capture#write} streams
+     * them on another thread; any failure before this method returns releases the lock again.
+     *
+     * @throws IOException if flushing, saving, locking or metadata capture fails
+     */
+    public static Capture capture(ServerWorld source) throws IOException {
+        MinecraftServer server = source.getServer();
+        if (server == null || !server.isOnThread()) {
+            throw new IllegalStateException("SlimeMapSnapshot.capture must run on the server thread");
+        }
+
+        // Settle entity IO first so the chunk save below sees complete entity state.
+        ServerEntityManager<Entity> entityManager =
+                ((SlimeServerWorldAccessor) source).sparkdlc$getEntityManager();
+        entityManager.flush();
+        source.save(null, true, false);
+
+        RegistryKey<World> worldKey = source.getRegistryKey();
+        LevelStorage.Session session = ((SlimeServerAccessor) server).sparkdlc$getSession();
+        Path worldRoot = session.getWorldDirectory(worldKey);
+        SlimeChunkIo.SnapshotLock lock = SlimeChunkIo.lockSource(worldRoot);
+        try {
+            int dataVersion = SharedConstants.getGameVersion().getSaveVersion().getId();
+            NbtCompound metadata = captureMetadata(server, source, dataVersion);
+            Map<String, byte[]> assets = copyDataAssets(worldRoot);
+            SlimeSharedWorldData.capture(source, assets);
+            Map<ChunkPos, List<NbtCompound>> entities = captureEntities(source);
+            return new Capture(worldKey, worldRoot, session.getDirectoryName(), dataVersion,
+                    metadata, assets, entities, lock);
+        } catch (IOException | RuntimeException e) {
+            lock.close();
+            throw e;
+        }
+    }
+
+    /** The frozen scene of one capture: immutable input for one background write. */
+    public static final class Capture implements AutoCloseable {
+        private final RegistryKey<World> worldKey;
+        private final Path worldRoot;
+        private final String levelName;
+        private final int dataVersion;
+        private final NbtCompound metadata;
+        private final Map<String, byte[]> assets;
+        private final Map<ChunkPos, List<NbtCompound>> entities;
+        private final SlimeChunkIo.SnapshotLock lock;
+
+        private boolean written;
+        private boolean closed;
+
+        private Capture(RegistryKey<World> worldKey, Path worldRoot, String levelName, int dataVersion,
+                NbtCompound metadata, Map<String, byte[]> assets, Map<ChunkPos, List<NbtCompound>> entities,
+                SlimeChunkIo.SnapshotLock lock) {
+            this.worldKey = worldKey;
+            this.worldRoot = worldRoot;
+            this.levelName = levelName;
+            this.dataVersion = dataVersion;
+            this.metadata = metadata;
+            this.assets = assets;
+            this.entities = entities;
+            this.lock = lock;
+        }
+
+        /**
+         * Streams the captured scene into the store. Safe to run on a background thread; must be
+         * called at most once. The store identity is the source dimension's namespaced id (for
+         * example {@code minecraft:overworld}), matching the {@code MapId} inside the metadata.
+         * When this returns — normally or exceptionally — the snapshot lock is always released.
+         *
+         * @throws IOException if the capture was cancelled/closed first, the scan fails, or the
+         *         store rejects the write; the previously published template is never affected
+         */
+        public SlimeTemplateStore.Published write(SlimeTemplateStore store) throws IOException {
+            synchronized (this) {
+                if (written) {
+                    throw new IOException("capture was already written");
+                }
+                written = true;
+                if (closed) {
+                    throw new IOException("capture was closed before writing");
+                }
+            }
+            String mapId = worldKey.getValue().toString();
+            try {
+                return writeEntries(store, mapId);
+            } finally {
+                close();
+            }
+        }
+
+        private SlimeTemplateStore.Published writeEntries(SlimeTemplateStore store, String mapId)
+                throws IOException {
+            ensureOpen();
+            SlimeTemplateStore.Writer writer = store.begin(mapId);
+            try {
+                Map<String, String> assetPaths = writeAssets(writer);
+
+                Map<ChunkPos, List<NbtCompound>> pendingEntities =
+                        new HashMap<>(copyCapture(entities));
+                for (String channel : SlimeChunkIo.CHANNELS) {
+                    Path channelDir = worldRoot.resolve(channel);
+                    if (!Files.isDirectory(channelDir)) {
+                        continue;
+                    }
+                    writeChannel(writer, channel, channelDir, pendingEntities);
+                }
+                // Entity-only chunks outside every existing entities region file still need records.
+                for (Map.Entry<ChunkPos, List<NbtCompound>> remaining : sortedChunks(pendingEntities)) {
+                    if (remaining.getValue().isEmpty()) {
+                        continue;
+                    }
+                    ChunkPos pos = remaining.getKey();
+                    NbtCompound synthesized = SlimeEntityCapture.mergeEntitiesChunk(
+                            null, remaining.getValue(), dataVersion, pos.x, pos.z);
+                    writer.put(SlimeChunkIo.entry("entities", pos), SlimeNbt.encode(synthesized));
+                }
+
+                metadata.put("AssetPaths", assetPathsNbt(assetPaths));
+                writer.put(METADATA_ENTRY, SlimeNbt.encode(metadata.copy()));
+
+                ensureOpen();
+                return writer.publish();
+            } finally {
+                writer.close();
+            }
+        }
+
+        /** Streams one channel directory region file by region file, chunk by chunk. */
+        private void writeChannel(SlimeTemplateStore.Writer writer, String channel, Path channelDir,
+                Map<ChunkPos, List<NbtCompound>> pendingEntities) throws IOException {
+            StorageKey key = new StorageKey(levelName, worldKey, channel);
+            RegionBasedStorage storage = openRegionStorage(key, channelDir);
+            try {
+                List<Path> regionFiles;
+                try (Stream<Path> stream = Files.list(channelDir)) {
+                    regionFiles = stream
+                            .filter(path -> REGION_FILE.matcher(path.getFileName().toString()).matches())
+                            .sorted(Comparator.comparing(path -> path.getFileName().toString()))
+                            .toList();
+                }
+                for (Path regionFile : regionFiles) {
+                    int[] regionCoords = parseRegionFileName(regionFile.getFileName().toString());
+                    if (regionCoords == null) {
+                        continue;
+                    }
+                    ensureOpen();
+                    boolean[] expected = readExpectedSlots(regionFile);
+                    if (expected == null) {
+                        continue; // untouched zero-length region file: no records exist at all
+                    }
+                    int regionX = regionCoords[0];
+                    int regionZ = regionCoords[1];
+                    for (int localX = 0; localX < 32; localX++) {
+                        for (int localZ = 0; localZ < 32; localZ++) {
+                            int index = localX + localZ * 32;
+                            boolean expectData = expected[index];
+                            if (!expectData) {
+                                // No sector reserved: nothing was ever written for this slot.
+                                ChunkPos emptyPos = new ChunkPos(regionX * 32 + localX, regionZ * 32 + localZ);
+                                if (channel.equals("entities")) {
+                                    // Live entities can still exist in an otherwise unrecorded chunk.
+                                    List<NbtCompound> capturedOnly = pendingEntities.remove(emptyPos);
+                                    if (capturedOnly != null && !capturedOnly.isEmpty()) {
+                                        NbtCompound merged = SlimeEntityCapture.mergeEntitiesChunk(
+                                                null, capturedOnly, dataVersion, emptyPos.x, emptyPos.z);
+                                        writer.put(SlimeChunkIo.entry(channel, emptyPos),
+                                                SlimeNbt.encode(merged));
+                                    }
+                                }
+                                continue;
+                            }
+                            ChunkPos pos = new ChunkPos(regionX * 32 + localX, regionZ * 32 + localZ);
+                            NbtCompound disk = storage.getTagAt(pos);
+                            if (disk == null) {
+                                // The location header promises a record here: a null read means the
+                                // data is corrupt or truncated. Never publish a template missing it.
+                                throw new IOException("region file " + regionFile.getFileName()
+                                        + " slot (" + localX + "," + localZ + ") reserves sectors but"
+                                        + " the chunk record at " + pos.x + "," + pos.z
+                                        + " is unreadable or corrupt in channel " + channel);
+                            }
+                            List<NbtCompound> captured =
+                                    channel.equals("entities") ? pendingEntities.remove(pos) : null;
+                            byte[] bytes;
+                            if (captured == null || captured.isEmpty()) {
+                                bytes = SlimeNbt.encode(disk);
+                            } else {
+                                NbtCompound merged = SlimeEntityCapture.mergeEntitiesChunk(
+                                        disk, captured, dataVersion, pos.x, pos.z);
+                                bytes = SlimeNbt.encode(merged);
+                            }
+                            writer.put(SlimeChunkIo.entry(channel, pos), bytes);
+                        }
+                    }
+                }
+            } finally {
+                try {
+                    storage.close();
+                } catch (IOException ignored) {
+                    // Closing a read-only native reader must not mask the capture's own failure.
+                }
+            }
+        }
+
+        /**
+         * Copies the pre-read {@code data/**} bytes into the archive. Every file gets an entry in
+         * the {@code AssetPaths} map — restore relies on this map instead of guessing — using the
+         * plain {@code assets/data/...} name when the store accepts it and a base64url-encoded
+         * fallback otherwise.
+         */
+        private Map<String, String> writeAssets(SlimeTemplateStore.Writer writer) throws IOException {
+            Map<String, String> assetPaths = new LinkedHashMap<>();
+            for (Map.Entry<String, byte[]> asset : new java.util.TreeMap<>(assets).entrySet()) {
+                String relative = asset.getKey();
+                String direct = ASSET_PREFIX + relative;
+                String entry;
+                try {
+                    writer.put(direct, asset.getValue());
+                    entry = direct;
+                } catch (IllegalArgumentException rejected) {
+                    // The store refuses whitespace/control/reserved-segment names; those files keep
+                    // their bytes under a base64url identity and the original path in AssetPaths.
+                    entry = encodeAssetEntryName(relative);
+                    writer.put(entry, asset.getValue());
+                }
+                assetPaths.put(entry, relative);
+            }
+            return assetPaths;
+        }
+
+        private void ensureOpen() throws IOException {
+            synchronized (this) {
+                if (closed) {
+                    throw new IOException("capture was closed; the snapshot is no longer consistent");
+                }
+            }
+        }
+
+        /**
+         * Releases the snapshot lock immediately. Idempotent and safe from any thread; the
+         * server-shutdown path calls this so native saving is never blocked by a stray capture.
+         * A write still in flight will fail instead of publishing a torn snapshot.
+         */
+        @Override
+        public void close() {
+            synchronized (this) {
+                if (closed) {
+                    return;
+                }
+                closed = true;
+            }
+            lock.close();
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Server-thread capture helpers
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Builds {@code metadata.nbt}: the full native level-data clone with the source dimension's
+     * live values overlaid, plus the wathe world components. Nothing is parsed down or rebuilt —
+     * every key the original save had survives in {@code Properties}.
+     */
+    private static NbtCompound captureMetadata(MinecraftServer server, ServerWorld source, int dataVersion) {
+        NbtCompound metadata = new NbtCompound();
+        metadata.putString("MapId", source.getRegistryKey().getValue().toString());
+        metadata.putInt("DataVersion", dataVersion);
+        metadata.putInt("TemplateSchema", 2);
+        metadata.putLong("Seed", source.getSeed());
+        metadata.put("DimensionOptions", SlimeMapConfiguration.dimensionOptions(source));
+        metadata.put("MapConfiguration", SlimeMapConfiguration.capture(source));
+        NbtCompound definition = mapDefinition(source);
+        if (!definition.isEmpty()) metadata.put("MapDefinition", definition);
+
+        NbtCompound properties = server.getSaveProperties().cloneWorldNbt(source.getRegistryManager(), null);
+        ServerWorldProperties worldProperties = (ServerWorldProperties) source.getLevelProperties();
+        properties.putLong("Time", worldProperties.getTime());
+        properties.putLong("DayTime", worldProperties.getTimeOfDay());
+        properties.putBoolean("raining", worldProperties.isRaining());
+        properties.putBoolean("thundering", worldProperties.isThundering());
+        properties.putInt("rainTime", worldProperties.getRainTime());
+        properties.putInt("thunderTime", worldProperties.getThunderTime());
+        properties.putInt("clearWeatherTime", worldProperties.getClearWeatherTime());
+        properties.putInt("SpawnX", worldProperties.getSpawnPos().getX());
+        properties.putInt("SpawnY", worldProperties.getSpawnPos().getY());
+        properties.putInt("SpawnZ", worldProperties.getSpawnPos().getZ());
+        properties.putFloat("SpawnAngle", worldProperties.getSpawnAngle());
+        GameRules rules = source.getGameRules();
+        properties.put("GameRules", rules.toNbt());
+        source.getWorldBorder().write().writeNbt(properties);
+        metadata.put("Properties", properties);
+
+        NbtCompound mapVariables = new NbtCompound();
+        MapVariablesWorldComponent.KEY.get(source).writeToNbt(mapVariables, source.getRegistryManager());
+        metadata.put("MapVariables", mapVariables);
+        NbtCompound mapEnhancements = new NbtCompound();
+        MapEnhancementsWorldComponent.KEY.get(source).writeToNbt(mapEnhancements, source.getRegistryManager());
+        metadata.put("MapEnhancements", mapEnhancements);
+        NbtCompound gameSettings = new NbtCompound();
+        GameWorldComponent.KEY.get(source).writeToNbt(gameSettings, source.getRegistryManager());
+        metadata.put("GameSettings", gameSettings);
+        return metadata;
+    }
+
+    /**
+     * Copies every regular file under the dimension's {@code data/} directory into memory while
+     * the snapshot lock is held. Keys are forward-slash relative paths prefixed with {@code data/}
+     * (for example {@code data/idcounts.dat}); symlinks are never followed, so an escaped link
+     * cannot pull foreign files into the archive.
+     */
+    public static NbtCompound mapDefinition(ServerWorld source) {
+        for (var entry : MapRegistry.getInstance().getMaps().entrySet()) {
+            var map = entry.getValue();
+            if (!map.dimensionId().equals(source.getRegistryKey().getValue())) continue;
+            NbtCompound definition = new NbtCompound();
+            definition.putString("MapId", entry.getKey().toString());
+            definition.putString("DimensionId", map.dimensionId().toString());
+            definition.putString("DisplayName", map.displayName());
+            definition.putString("Description", map.description().orElse(""));
+            definition.putInt("MinPlayers", map.minPlayers());
+            definition.putInt("MaxPlayers", map.maxPlayers());
+            return definition;
+        }
+        return new NbtCompound();
+    }
+
+    static Map<String, byte[]> copyDataAssets(Path worldRoot) throws IOException {
+        Map<String, byte[]> assets = new LinkedHashMap<>();
+        Path dataDir = worldRoot.resolve("data");
+        if (Files.isSymbolicLink(dataDir)) {
+            throw new IOException("refusing to capture: " + dataDir + " is a symbolic link; "
+                    + "the snapshot must never silently omit or follow redirected world data");
+        }
+        if (!Files.isDirectory(dataDir, LinkOption.NOFOLLOW_LINKS)) {
+            return assets;
+        }
+        List<Path> files;
+        try (Stream<Path> stream = Files.walk(dataDir)) {
+            files = stream.sorted().toList();
+        }
+        for (Path file : files) {
+            if (Files.isSymbolicLink(file)) {
+                throw new IOException("refusing to capture: " + file + " is a symbolic link; "
+                        + "the snapshot must never silently omit or follow redirected world data");
+            }
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                continue; // plain directories only organize the tree
+            }
+            String relative = dataDir.relativize(file).toString().replace('\\', '/');
+            assets.put("data/" + relative, Files.readAllBytes(file));
+        }
+        return assets;
+    }
+
+    /**
+     * Snapshots every loaded non-player root entity. Roots are entities nobody else will carry:
+     * a non-player entity riding another non-player is captured inside its root vehicle instead.
+     * Entities riding players are roots of their own because players themselves are never stored.
+     */
+    private static Map<ChunkPos, List<NbtCompound>> captureEntities(ServerWorld source) {
+        Map<ChunkPos, List<NbtCompound>> entities = new HashMap<>();
+        for (Entity entity : source.iterateEntities()) {
+            if (!SlimeEntityCapture.isCaptureRoot(entity)) {
+                continue;
+            }
+            NbtCompound nbt = SlimeEntityCapture.writeEntity(entity);
+            entities.computeIfAbsent(entity.getChunkPos(), pos -> new ArrayList<>()).add(nbt);
+        }
+        return entities;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Small pure helpers (unit-tested)
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Reads the 4096-byte location header of one Anvil region file and marks every slot whose
+     * offset/count entry is non-zero as expecting data. The header is read before and independent
+     * of the native reader, so a corrupt record cannot hide behind a lenient null return.
+     *
+     * @return one boolean per slot (index {@code x + z * 32}), or null when the file is a
+     *         zero-length untouched placeholder with no records at all
+     * @throws IOException when the file is truncated below one full header or unreadable
+     */
+    static boolean @Nullable [] readExpectedSlots(Path regionFile) throws IOException {
+        long length = Files.size(regionFile);
+        if (length == 0) {
+            return null;
+        }
+        if (length < 4096) {
+            throw new IOException("region file " + regionFile.getFileName()
+                    + " is truncated: " + length + " bytes cannot hold even one location header");
+        }
+        byte[] header = new byte[4096];
+        try (java.io.InputStream in = Files.newInputStream(regionFile)) {
+            int total = 0;
+            while (total < header.length) {
+                int read = in.read(header, total, header.length - total);
+                if (read < 0) {
+                    throw new IOException("region file " + regionFile.getFileName()
+                            + " ended after " + total + " header bytes");
+                }
+                total += read;
+            }
+        }
+        boolean[] expected = new boolean[1024];
+        for (int i = 0; i < 1024; i++) {
+            int raw = ((header[i * 4] & 0xFF) << 24) | ((header[i * 4 + 1] & 0xFF) << 16)
+                    | ((header[i * 4 + 2] & 0xFF) << 8) | (header[i * 4 + 3] & 0xFF);
+            expected[i] = raw != 0;
+        }
+        return expected;
+    }
+
+    /** Chunk coordinates of every record inside {@code r.X.Z.mca}; null when the name does not match. */
+    static int @Nullable [] parseRegionFileName(String fileName) {
+        Matcher matcher = REGION_FILE.matcher(fileName);
+        if (!matcher.matches()) {
+            return null;
+        }
+        return new int[]{Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2))};
+    }
+
+    /** The base64url entry name used when the store refuses the plain asset path. */
+    static String encodeAssetEntryName(String relativePath) {
+        return ASSET_ENCODED_PREFIX + Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(relativePath.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private static NbtCompound assetPathsNbt(Map<String, String> assetPaths) {
+        NbtCompound nbt = new NbtCompound();
+        for (Map.Entry<String, String> mapping : assetPaths.entrySet()) {
+            nbt.putString(mapping.getKey(), mapping.getValue());
+        }
+        return nbt;
+    }
+
+    private static Map<ChunkPos, List<NbtCompound>> copyCapture(Map<ChunkPos, List<NbtCompound>> source) {
+        Map<ChunkPos, List<NbtCompound>> copy = new HashMap<>();
+        for (Map.Entry<ChunkPos, List<NbtCompound>> entry : source.entrySet()) {
+            copy.put(entry.getKey(), new ArrayList<>(entry.getValue()));
+        }
+        return copy;
+    }
+
+    private static List<Map.Entry<ChunkPos, List<NbtCompound>>> sortedChunks(
+            Map<ChunkPos, List<NbtCompound>> chunks) {
+        List<Map.Entry<ChunkPos, List<NbtCompound>>> entries = new ArrayList<>(chunks.entrySet());
+        entries.sort(Comparator.comparingLong(entry -> entry.getKey().toLong()));
+        return entries;
+    }
+}

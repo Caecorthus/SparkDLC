@@ -32,6 +32,7 @@ import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterSniffPlayerC
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
@@ -608,6 +609,12 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, RemiliaServantComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(RemiliaServantComponent::new);
+        // Barbarian (2026-12-09): the berserk form's end tick and Smoke Breath's ready tick, synced to the owner only;
+        // appended last, after the servant's.
+        // 野人（2026-12-09）：魔了形态结束刻与烟雾吐息就绪刻，只同步给本人；追加在最后，位于仆从的组件之后。
+        registry.beginRegistration(PlayerEntity.class, BarbarianComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(BarbarianComponent::new);
     }
 
     @Override

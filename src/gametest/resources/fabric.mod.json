@@ -104,6 +104,7 @@
       "dev.caecorthus.sparkdlc.gametest.CatNecromancerGameTest",
       "dev.caecorthus.sparkdlc.gametest.RemiliaGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruGameTest",
+      "dev.caecorthus.sparkdlc.role.neutral.cat.SchrodingersCatKillerPoolGameTest",
       "dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightGameTest",
       "dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightTaczGameTest"
     ],

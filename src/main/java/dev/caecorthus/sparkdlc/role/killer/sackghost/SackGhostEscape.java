@@ -35,16 +35,16 @@ import java.util.Set;
  * position (a fall from the train, an escape, drowning: the shade would die of it again at once), a swallowed ghost,
  * or, on the realm ghost form, what {@link SackGhostTrueDamage#countersRealmForm} names (owner 2026-12-09: true damage
  * — the Savior Pistol, the Savior Lightsaber, the Ceremonial Sword, the Mighty Force — the Tofana retaliation, and any
- * attack of the Lone Walker of a running Moment kill the realm ghost); outside the realm those are answered like any
- * kill, and the Lone Walker can then strike the shade. An open
+ * attack of a Loose End of the Final Moment kill the realm ghost); outside the realm those are answered like any
+ * kill, and the Loose End can then strike the shade. An open
  * realm is ended as interrupted by the same hook, whether it answers or not, so the ghost (or its corpse) is at its
  * body.
  * 替死：一次可恢复的保命。在 Wathe 的死亡落定点、所有否决、护盾与更早的保命效果都已结算之后，充能就绪的布袋鬼的死亡被取消，布袋鬼
  * 化为 12 秒不可触碰的鬼影（{@link SackGhostFormComponent#SHADE} 形态，速度 x1.75）：不能攻击、抽取、施放诡物或开启里世界。触发
  * 150 秒后恢复充能。它不对强制击杀、词条终结死因、位置性死亡（坠车、逃离、溺水：鬼影会立刻再次因此而死）、被吞下的布袋鬼以及里世界
  * 鬼形态下 {@link SackGhostTrueDamage#countersRealmForm} 点名的死亡作答（所有者 2026-12-09：真实伤害——救世主手枪、救世主光剑、
- * 仪式剑、巨力——托法娜反噬，以及时刻进行中孤行者的任何攻击，都能杀死里世界中的布袋鬼）；在里世界之外，它们与其他击杀一样会被
- * 替死接下，而孤行者随后仍能击中鬼影。无论是否作答，同一个钩子都会先把开启中的里世界按中断结束，因此布袋鬼（或其尸体）位于本体处。
+ * 仪式剑、巨力——托法娜反噬，以及终局时刻亡命徒的任何攻击，都能杀死里世界中的布袋鬼）；在里世界之外，它们与其他击杀一样会被
+ * 替死接下，而亡命徒随后仍能击中鬼影。无论是否作答，同一个钩子都会先把开启中的里世界按中断结束，因此布袋鬼（或其尸体）位于本体处。
  */
 public final class SackGhostEscape {
     /** Deaths of position: cancelling one changes nothing, the next tick kills again. / 位置性死亡：取消也无济于事，下一刻会再次致死。 */

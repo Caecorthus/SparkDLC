@@ -264,6 +264,54 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Lone Walker and Refugee
+
+The Lone Walker (孤行者, StarRailExpress's 亡命徒 `loose_end`), the Refugee trait (难民), the Lone Walker Moment with its
+rewind, and the Outlaw Knife and Outlaw Gun were adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`2c262c2f1a9eb2c005eb5dba39afe5b9c9fd5944`, credited upstream to the Catmoon Train Team; contributed to SparkDLC in
+PR #53.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/RefugeeComponent.java`,
+  `LoneWalkerMomentManager.java`, `LoneWalkerMomentRules.java` and `LoneWalkerMomentInterrupts.java`, from
+  `src/main/java/pro/fazeclan/river/stupid_express/modifier/refugee/cca/RefugeeComponent.java` and
+  `src/main/java/org/agmas/noellesroles/game/moment/MomentManager.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/PlayerStatsBeforeRefugee.java`, from
+  `src/main/java/pro/fazeclan/river/stupid_express/modifier/refugee/cca/PlayerStatsBeforeRefugee.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/RefugeeDesperadoFx.java`, from
+  `src/main/java/org/agmas/noellesroles/game/modifier/refugee/RefugeeDesperadoFx.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/LoneWalkerService.java` and `LoneWalkerRules.java`,
+  from `src/main/java/io/wifi/starrailexpress/api/LooseEndRole.java` and its registration in
+  `src/main/java/io/wifi/starrailexpress/api/TMMRoles.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/OutlawKnifeItem.java` and `OutlawGunItem.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/DesperadoKnifeItem.java` and
+  `src/main/java/org/agmas/noellesroles/content/item/DesperadoGunItem.java`
+
+SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, rename the role so it does not
+clash with Wathe's Loose End, give the Refugee trait SparkDLC's hidden-civilian eligibility, make both weapons work for
+whoever holds them and route their hits through SparkDLC's attack protocol, use NoellesRoles' whiskey layers as the
+shield, block role skills through SparkDLC's skill gate during the Moment, rewind through SparkDLC's revival path, and
+use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Lone Walker Moment music
+
+`src/main/resources/assets/sparkdlc/sounds/music/lone_walker.ogg`, the music of the Lone Walker Moment (sound event
+`sparkdlc:music.lone_walker`), is StarRailExpress's 亡命徒时刻 ("Hour of the Loose End") music, copied unchanged
+(SHA-256 `6151865ce497ecfdad9c2acca08be82ea73465a88f3deebd28c0a7fff38e0e0f`, about 3 min 35 s) from
+`src/main/resources/assets/stupid_express/sounds/refugee_music.ogg` (sound event `stupid_express:refugee.music`) of the
+StarRailExpress library mod srelib, [catmoon-train/sre-resources](https://github.com/catmoon-train/sre-resources),
+credited upstream to the Catmoon Train Team.
+
+srelib licenses its resources under the Creative Commons Attribution-NonCommercial 4.0 International license
+([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/legalcode)); this file stays under that license, and
+may not be used for commercial purposes. SparkDLC is distributed free of charge.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

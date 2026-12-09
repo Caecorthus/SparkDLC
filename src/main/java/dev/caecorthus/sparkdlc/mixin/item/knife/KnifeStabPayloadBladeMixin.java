@@ -43,7 +43,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     <li>Wathe's {@code ItemCooldownManager.set} for the knife is skipped after a blow that costs nothing (a wound,
  *     or a blow an immunity voided, in either mode): the cooldown is paid for a lethal blow and for one a shield
  *     absorbed whole (owner, 2026-11-30), with Wathe's own formula and every modifier of that call; a wound pays it if
- *     the victim bleeds out of it.</li>
+ *     the victim bleeds out of it. It is set on the knife that stabbed ({@code WatheKnife.knifeOf}: the Outlaw Knife
+ *     is a Wathe knife of its own item), Wathe's knife otherwise.</li>
  *     <li>Wathe's {@code swingHand(MAIN_HAND)} swings the hand the stance was raised in for a stab the stance accepted
  *     at the head: an off-hand stab shows an off-hand swing to the other players (owner, 2026-12-01, the blade rule
  *     takes the off hand). Every other stab keeps Wathe's main-hand swing.</li>
@@ -66,7 +67,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     id 不是受害者的 id），就是原调用本身。</li>
  *     <li>不付出任何代价的一击（未致死的伤害，或两种模式下被免疫判为无效的一击）之后，跳过 Wathe 对小刀的
  *     {@code ItemCooldownManager.set}：冷却是为致命一击以及被护盾整个吸收的一击支付的（所有者，2026-11-30），沿用 Wathe 自身的
- *     公式以及该调用上的全部修正；伤势在受害者因它流血而死时支付。</li>
+ *     公式以及该调用上的全部修正；伤势在受害者因它流血而死时支付。冷却记在出刺的那把刀上（{@code WatheKnife.knifeOf}：亡命徒之刀
+ *     是一件独立物品的 Wathe 小刀），否则记在 Wathe 小刀上。</li>
  *     <li>对在开头被架势接受的一刺，Wathe 的 {@code swingHand(MAIN_HAND)} 改为挥动举起架势的那只手：副手的刺击在其他玩家眼中是
  *     副手挥动（所有者，2026-12-01，刀规则接入副手）。其他所有刺击保留 Wathe 的主手挥动。</li>
  * </ol>
@@ -134,9 +136,12 @@ public abstract class KnifeStabPayloadBladeMixin {
             require = 1, allow = 1)
     private void sparkdlc$cooldownOnlyForALethalBlow(ItemCooldownManager cooldowns, Item knife, int ticks,
                                                      Operation<Void> original,
+                                                     KnifeStabPayload payload, ServerPlayNetworking.Context context,
                                                      @Share("survivedBlow") LocalBooleanRef survivedBlow) {
         if (!survivedBlow.get()) {
-            original.call(cooldowns, knife, ticks);
+            // On the knife that stabbed (the Outlaw Knife is a Wathe knife of its own item), else Wathe's knife.
+            // 记在出刺的那把刀上（亡命徒之刀是一件独立物品的 Wathe 小刀），否则记在 Wathe 小刀上。
+            original.call(cooldowns, WatheKnife.knifeOf(context.player(), knife), ticks);
         }
     }
 }

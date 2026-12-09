@@ -642,6 +642,12 @@ public final class SparkDLCClient implements ClientModInitializer {
         ProphetClientModule.register();
         ControlExpertStunClient.register();
         ControlExpertStatusHud.register();
+        // Refugee and Lone Walker: the countdown HUD, the Moment HUD and the gun's client presentation (Wathe registers
+        // the role banner itself with the role). / 难民与孤行者：倒计时 HUD、时刻 HUD 与枪的客户端表现（身份报幕由 Wathe 随职业
+        // 注册）。
+        dev.caecorthus.sparkdlc.client.lonewalker.RefugeeCountdownHud.register();
+        dev.caecorthus.sparkdlc.client.lonewalker.LoneWalkerMomentHud.register();
+        dev.caecorthus.sparkdlc.client.lonewalker.OutlawGunClient.register();
         InsiderClient.init();
         PotionGunnerClient.init();
         SeekerClientModule.register();

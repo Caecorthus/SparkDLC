@@ -567,6 +567,14 @@ final class EventSoundCatalog {
                                 "rival_blades/sword_parry_2"
                         )
                 ),
+                group(EventSoundGroup.LONE_WALKER_MOMENT,
+                        eventIds("sparkdlc",
+                                "music.lone_walker"
+                        ),
+                        resourceIds("sparkdlc",
+                                "music/lone_walker"
+                        )
+                ),
                 // The rest of Wathe's library. Sounds already owned by a train, role or weapon group above are not
                 // repeated here: one identifier belongs to one group (validateCrossFamilyOwnership).
                 // Wathe 其余音频。上面列车行、角色行、武器行已经占用的声音不在这里重复：一个标识符只属于一个分组。

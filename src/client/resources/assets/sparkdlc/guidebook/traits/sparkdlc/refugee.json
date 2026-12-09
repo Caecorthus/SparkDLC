@@ -1,0 +1,42 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:refugee",
+      "tab": "TRAIT",
+      "sourceModId": "sparkdlc",
+      "nameKey": "trait.sparkdlc.refugee.name",
+      "summaryKey": "trait.sparkdlc.refugee.description",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你自己看不到这个词条。只有平民会抽到，每局最多一个，而且场上至少要有 3 个杀手。它和背水一战不会同时出现。"
+            },
+            {
+              "type": "section",
+              "text": "死后",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "你死后两分钟，会变成孤行者回来。屏幕上会倒数。"
+            },
+            {
+              "type": "bullet",
+              "text": "只会触发一次。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [
+        "wathe:civilian"
+      ],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#55FF55",
+      "order": 1170
+    }
+  ]
+}

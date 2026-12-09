@@ -238,6 +238,7 @@ def killHooks = [
         "role/neutral/lonewalker/LoneWalkerService"                            : ["bookkeeping", "plays the Lone Walker's kill effect after a kill whose attacker is a Lone Walker"],
         "role/neutral/lonewalker/OutlawGunItem"                                : ["bookkeeping", "reloads the killer's spent Outlaw Guns, as Wathe's killPlayer reloads its derringers"],
         "role/neutral/furandoru/FurandoruEconomyService"                       : ["bookkeeping", "pays the Devil's Sister her 25 coins after a kill whose attacker is a Devil's Sister"],
+        "role/killer/sackghost/SackGhostRealmService"                          : ["bookkeeping", "a dead victim's realm mark is dropped (KillPlayer.AFTER)"],
         "role/neutral/pathogen/PathogenFeatureService"                         : ["bookkeeping", "ends the dead's Pathogen virus carrying"],
         "role/neutral/shadowjester/ShadowJesterShowdownService"                : ["bookkeeping", "starts or clears the Shadow Jester showdown as killers and jesters die"],
         "role/neutral/taotie/TaotieHeadFeatureService"                         : ["bookkeeping", "clears the dead's Taotie head daze"],

@@ -3007,7 +3007,8 @@ Current build baseline:
     where the ghost stands; nothing is written to the bed. The ghost takes the form `REALM` and its speed bonus;
     everyone alive gets Darkness, the warning title and the chat line, the ghost's enemies (`roleEnemy`) the 40-tick
     opening freeze (`SackGhostVictims.suppress`). `tick(ghost, state)` (called by the role's ticker per unpaused tick,
-    after `SackGhostEscape.tick`) counts the realm cooldown, the melee interval and the realm timer, keeps the body
+    after `SackGhostEscape.tick`; the ticker itself counts the realm cooldown and the melee interval) counts the realm
+    timer, keeps the body
     (a broken bed drops it to the floor), runs the pressure aura every 5 ticks, the 80-tick glow pulse every 300, the
     flee speed and the realm payload every 20, and ends the realm naturally when the timer runs out. The realm melee
     (`AttackEntityCallback`, phase `sparkdlc:sack_ghost_realm_melee` before the default one; the ghost's fist does

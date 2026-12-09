@@ -420,15 +420,14 @@ public final class SackGhostRealmService {
 
     /**
      * Called by the role's ticker once per unpaused tick for a living Sack Ghost, after {@link SackGhostEscape#tick}:
-     * counts the realm's own cooldowns (the realm cooldown and the melee interval) down, and for an open realm does
-     * the upkeep (body checks, pressure aura, glow pulse, flee speed, the realm payload) and the timer, natural end
-     * included.
-     * 由职业计时器对存活的布袋鬼每个未暂停刻调用一次，在 {@link SackGhostEscape#tick} 之后：给里世界自己的冷却（里世界冷却与近战
-     * 间隔）倒数，并为开启中的里世界做维护（本体检查、压迫光环、发光脉冲、逃跑加速、里世界数据包）与计时，包括自然结束。
+     * for an open realm it does the upkeep (body checks, pressure aura, glow pulse, flee speed, the realm payload)
+     * and counts the realm's timer, natural end included. The ticker itself counts the realm cooldown and the melee
+     * interval down (with the draw cooldown); this method only sets them.
+     * 由职业计时器对存活的布袋鬼每个未暂停刻调用一次，在 {@link SackGhostEscape#tick} 之后：为开启中的里世界做维护（本体检查、压迫
+     * 光环、发光脉冲、逃跑加速、里世界数据包）并给里世界计时，包括自然结束。里世界冷却与近战间隔（连同抽取冷却）由计时器自己倒数；
+     * 本方法只负责设置它们。
      */
     public static void tick(ServerPlayerEntity ghost, SackGhostComponent state) {
-        state.tickDown(SackGhostComponent.Counter.REALM_COOLDOWN);
-        state.tickDown(SackGhostComponent.Counter.HIT_COOLDOWN);
         Realm realm = OPEN.get(ghost.getUuid());
         if (!state.realmOpen()) {
             if (realm != null) {

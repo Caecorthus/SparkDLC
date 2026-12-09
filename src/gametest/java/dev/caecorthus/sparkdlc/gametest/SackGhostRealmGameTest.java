@@ -331,12 +331,13 @@ public final class SackGhostRealmGameTest implements FabricGameTest {
     public void theThreeWeaponsThemselvesKillTheRealmGhost(TestContext context) {
         Stage stage = new Stage(context, false);
         try {
-            ServerPlayerEntity holder = stage.join("real_holder", WatheRoles.CIVILIAN, 0.0, -2.0);
-
+            // Each holder joins after the opening, whose two-second freeze stops an enemy's weapons like any stun.
+            // 每名持有者都在开场之后加入：开场的两秒压制与其他眩晕一样会让敌人的武器失效。
             // The Savior Pistol. / 救世主手枪。
             ServerPlayerEntity shot = stage.ghost("real_shot", 3, 0.0, 0.0);
             SackGhostRealmService.tryOpen(shot);
             check(SackGhostRealmService.isOpen(shot), "the first realm is open");
+            ServerPlayerEntity holder = stage.join("real_holder_a", WatheRoles.CIVILIAN, 0.0, -2.0);
             holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.saviorPistol()));
             face(holder, shot);
             saviorShot(holder, shot);
@@ -346,7 +347,7 @@ public final class SackGhostRealmGameTest implements FabricGameTest {
             ServerPlayerEntity cut = stage.ghost("real_cut", 3, 0.0, 0.0);
             SackGhostRealmService.tryOpen(cut);
             check(SackGhostRealmService.isOpen(cut), "the second realm is open");
-            holder.getItemCooldownManager().remove(SparkDlcItems.saviorLightsaber());
+            holder = stage.join("real_holder_b", WatheRoles.CIVILIAN, 0.0, -2.0);
             holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.saviorLightsaber()));
             face(holder, cut);
             charge(holder);
@@ -357,6 +358,7 @@ public final class SackGhostRealmGameTest implements FabricGameTest {
             ServerPlayerEntity slashed = stage.ghost("real_slash", 3, 0.0, 0.0);
             SackGhostRealmService.tryOpen(slashed);
             check(SackGhostRealmService.isOpen(slashed), "the third realm is open");
+            holder = stage.join("real_holder_c", WatheRoles.CIVILIAN, 0.0, -2.0);
             holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.ceremonialSword()));
             face(holder, slashed);
             CeremonialSwordCombatService.killWithCeremonialSword(holder, slashed,
@@ -524,15 +526,20 @@ public final class SackGhostRealmGameTest implements FabricGameTest {
             SackGhostRealmService.end(ghost, false);
 
             // Stage 4: 70 SAN, one hit from a full mood. / 4 阶段：70 SAN，满心情值一击归零。
-            ServerPlayerEntity elder = stage.ghost("melee_elder", 4, 2.0, 2.0);
+            // Inside the test's own walls: the barrier around a test structure blocks the line of sight.
+            // 位于本测试自己的围墙之内：测试结构外围的屏障方块会挡住视线。
+            ServerPlayerEntity elder = stage.ghost("melee_elder", 4, 2.0, -2.0);
             SackGhostComponent elderState = SackGhostComponent.KEY.get(elder);
             PlayerMoodComponent.KEY.get(far).setMood(1.0F);
-            far.setPosition(elder.getPos().add(2.0, 0.0, 0.0));
+            far.setPosition(elder.getPos().add(-1.5, 0.0, 0.0));
             SackGhostRealmService.tryOpen(elder);
+            check(SackGhostRealmService.isOpen(elder), "the stage 4 realm is open");
             realmTicks(elder, SackGhostRules.REALM_OPENING_LOCK_TICKS);
             attack(elder, far);
-            check(SackGhostRules.realmMeleeSan(4) == 70 && SackGhostRules.isEmptyMood(SackGhostMood.mood(far))
-                    && elderState.isMarked(far.getUuid()), "a stage 4 hit drains 70 SAN, boosted, and marks at once");
+            check(SackGhostRules.realmMeleeSan(4) == 70 && elderState.hitCooldown() == SackGhostRules.HIT_INTERVAL_TICKS,
+                    "the stage 4 hit lands");
+            check(SackGhostRules.isEmptyMood(SackGhostMood.mood(far)) && elderState.isMarked(far.getUuid()),
+                    "a stage 4 hit drains 70 SAN, boosted, and marks at once: " + SackGhostMood.mood(far));
         } finally {
             stage.restore();
         }
@@ -584,12 +591,13 @@ public final class SackGhostRealmGameTest implements FabricGameTest {
                         "an ordinary death beside it" + mode);
                 check(FinalDeaths.isSealed(marked.getUuid()) && !FinalDeaths.isSealed(ordinary.getUuid())
                         && !FinalDeaths.isSealed(spared.getUuid()), "only the executed is sealed" + mode);
-                List<Boolean> answers = new ArrayList<>();
-                UUID plain = RevivalOffers.offer(ordinary, answers::add);
+                List<Boolean> plainAnswers = new ArrayList<>();
+                UUID plain = RevivalOffers.offer(ordinary, plainAnswers::add);
                 check(plain != null, "an ordinary dead player is offered a revival" + mode);
                 RevivalOffers.cancel(ordinary, plain);
-                check(RevivalOffers.offer(marked, answers::add) == null && answers.isEmpty(),
-                        "a final death is offered none" + mode);
+                List<Boolean> answers = new ArrayList<>();
+                check(RevivalOffers.offer(marked, answers::add) == null && answers.isEmpty()
+                        && !RevivalOffers.hasOpenOffer(marked), "a final death is offered none" + mode);
             } finally {
                 stage.restore();
             }
@@ -869,10 +877,16 @@ public final class SackGhostRealmGameTest implements FabricGameTest {
         return AttackEntityCallback.EVENT.invoker().interact(attacker, attacker.getWorld(), Hand.MAIN_HAND, target, null);
     }
 
-    /** The role ticker's two calls of this part, in its order. / 职业计时器对本部分的两次调用，按其顺序。 */
+    /**
+     * What the role's ticker does for this part each unpaused tick: its own count of the realm cooldown and the melee
+     * interval, then the two calls, in its order.
+     * 职业计时器每个未暂停刻为本部分所做的事：它自己对里世界冷却与近战间隔的倒数，然后按其顺序进行两次调用。
+     */
     private static void realmTicks(ServerPlayerEntity ghost, int ticks) {
         SackGhostComponent state = SackGhostComponent.KEY.get(ghost);
         for (int i = 0; i < ticks; i++) {
+            state.tickDown(Counter.REALM_COOLDOWN);
+            state.tickDown(Counter.HIT_COOLDOWN);
             SackGhostEscape.tick(ghost, state);
             SackGhostRealmService.tick(ghost, state);
         }

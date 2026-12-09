@@ -244,6 +244,14 @@ public final class SackGhostFxRules {
                 : 0.0F;
     }
 
+    /**
+     * Whether an effigy this far (squared) from the camera is drawn at all, plain or split: the one range of the
+     * effigy's renderer and of its lunge. / 距镜头这么远（平方）的草人是否绘制（无论完整还是裂开）：草人渲染器与其扑击共用的唯一距离。
+     */
+    public static boolean effigyInRange(double distanceSquared) {
+        return distanceSquared <= EFFIGY_RENDER_RANGE * EFFIGY_RENDER_RANGE;
+    }
+
     // ---- Screen feedback / 屏幕反馈 ----
 
     /** Strength of a claw mark or edge band this many ticks after its cause. / 起因发生后经过该刻数时爪痕或边缘色带的强度。 */

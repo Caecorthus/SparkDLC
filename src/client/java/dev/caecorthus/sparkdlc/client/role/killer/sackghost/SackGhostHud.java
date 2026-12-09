@@ -7,6 +7,8 @@ package dev.caecorthus.sparkdlc.client.role.killer.sackghost;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleRules;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHud;
+import dev.caecorthus.sparkdlc.client.navigation.TaskNavigationHud;
+import dev.caecorthus.sparkdlc.client.role.killer.sackghost.realm.SackGhostRealmFx;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -128,7 +130,11 @@ public final class SackGhostHud {
         if (threat != null) {
             MatrixStack matrices = context.getMatrices();
             float fit = SackGhostHudRules.threatFit(width, threat.width());
-            int y = SackGhostHudRules.threatY(height);
+            // Under the realm timer panel and the task compass when either is up (both are top-centre HUD callbacks;
+            // this frame's or the previous frame's reach). / 里世界倒计时面板或任务罗盘显示时排在其下方（两者都是顶部正中
+            // 的 HUD 回调；取本帧或上一帧到达的位置）。
+            int y = SackGhostHudRules.threatY(height,
+                    Math.max(SackGhostRealmFx.panelBottom(), TaskNavigationHud.reachBottom()));
             matrices.push();
             matrices.translate((width - threat.width() * fit) / 2.0F, y, 0.0F);
             matrices.scale(fit, fit, 1.0F);

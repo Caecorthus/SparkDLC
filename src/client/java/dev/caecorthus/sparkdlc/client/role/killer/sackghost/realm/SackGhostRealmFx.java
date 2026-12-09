@@ -5,6 +5,8 @@
 package dev.caecorthus.sparkdlc.client.role.killer.sackghost.realm;
 
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindView;
+import dev.caecorthus.sparkdlc.client.navigation.TaskNavigationHud;
+import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostHudRules;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostRealmClientState;
 import dev.caecorthus.sparkdlc.client.timestop.TimeStopClient;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -63,7 +65,12 @@ import org.jetbrains.annotations.Nullable;
 public final class SackGhostRealmFx {
     /** Dark red of the breathing edge and of the HUD fallback. / 呼吸边缘与 HUD 回退的暗红色。 */
     static final int EDGE_RGB = 0x36030A;
-    /** StarRailExpress: the panel's top edge. / 面板顶边（StarRailExpress）。 */
+    /**
+     * StarRailExpress: the panel's top edge. Here it is the resting place: the panel stands under the task compass
+     * while that is up ({@link #panelTop()}), since the compass strip starts at about y 37.
+     * 面板顶边（StarRailExpress）。在这里是静止位置：任务罗盘显示时面板排在它下方（{@link #panelTop()}），因为罗盘刻度带大约从
+     * y 37 开始。
+     */
     private static final int PANEL_TOP = 38;
     private static final int PANEL_BACKGROUND = 0xB00C060A;
     private static final int BORDER = 0xFF904249;
@@ -307,9 +314,10 @@ public final class SackGhostRealmFx {
      */
     private static void renderPanel(DrawContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (!active || !hasVisuals() || client.options.hudHidden) {
+        if (!panelShown(client)) {
             return;
         }
+        int top = panelTop();
         int width = context.getScaledWindowWidth();
         int center = width / 2;
         int panelWidth = Math.max(130, client.textRenderer.getWidth(timerText) + 16);
@@ -318,17 +326,38 @@ public final class SackGhostRealmFx {
         }
         panelWidth = Math.min(panelWidth, width - 12);
         int left = center - panelWidth / 2;
-        int bottom = PANEL_TOP + (condemned ? 28 : 15);
-        context.fill(left, PANEL_TOP, left + panelWidth, bottom, PANEL_BACKGROUND);
-        context.fill(left, PANEL_TOP, left + 2, bottom, condemned ? BORDER_CONDEMNED : BORDER);
-        context.drawCenteredTextWithShadow(client.textRenderer, timerText, center, PANEL_TOP + 3, TIMER_TEXT);
+        int bottom = top + panelHeight();
+        context.fill(left, top, left + panelWidth, bottom, PANEL_BACKGROUND);
+        context.fill(left, top, left + 2, bottom, condemned ? BORDER_CONDEMNED : BORDER);
+        context.drawCenteredTextWithShadow(client.textRenderer, timerText, center, top + 3, TIMER_TEXT);
         int barWidth = (int) ((panelWidth - 4)
                 * MathHelper.clamp(remainingTicks / (float) Math.max(1, totalTicks), 0.0F, 1.0F));
         context.fill(left + 2, bottom - 2, left + 2 + barWidth, bottom, condemned ? BAR_CONDEMNED : BAR);
         if (condemned) {
-            context.drawCenteredTextWithShadow(client.textRenderer, CONDEMNED, center, PANEL_TOP + 15,
+            context.drawCenteredTextWithShadow(client.textRenderer, CONDEMNED, center, top + 15,
                     CONDEMNED_TEXT);
         }
+    }
+
+    private static boolean panelShown(MinecraftClient client) {
+        return active && hasVisuals() && !client.options.hudHidden;
+    }
+
+    private static int panelHeight() {
+        return condemned ? 28 : 15;
+    }
+
+    /** The panel's top edge: {@link #PANEL_TOP}, or under the task compass. / 面板顶边：{@link #PANEL_TOP}，或任务罗盘下方。 */
+    private static int panelTop() {
+        return SackGhostHudRules.under(PANEL_TOP, TaskNavigationHud.reachBottom());
+    }
+
+    /**
+     * The screen y the timer panel reaches, 0 while it is not shown: the Sack Ghost's gun warning stands under it.
+     * 倒计时面板到达的屏幕 y，未显示时为 0：布袋鬼的枪械警示排在它下方。
+     */
+    public static int panelBottom() {
+        return panelShown(MinecraftClient.getInstance()) ? panelTop() + panelHeight() : 0;
     }
 
     /** Whether anything of the realm is still on screen (open, or fading out). / 里世界是否仍有画面（开启中或淡出中）。 */

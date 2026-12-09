@@ -499,7 +499,6 @@ The following files contain adapted code:
   `RealmTime` so that vanilla's post pass does not overwrite it)
 - `src/client/resources/assets/minecraft/shaders/program/sparkdlc_sack_ghost_realm.json`, from
   `src/main/resources/assets/minecraft/shaders/program/otherworld.json` (the fragment shader's name and that uniform)
-
 - `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/art/GhostArtCasting.java`, `GhostArtGeometry.java`,
   `GhostArtMotions.java`, `GhostArtShroud.java` and `GhostArtUpkeep.java` (the arts' cast path, their effects, the
   landing and path checks, the forced movements and the per-tick upkeep), from
@@ -508,13 +507,12 @@ The following files contain adapted code:
 - `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/art/GhostArtEffigy.java` (the effigy's hunt and
   pounce), from `src/main/java/org/agmas/noellesroles/content/entity/SackGhostEffigyEntity.java` and
   `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java`
-
 - (client, UI) `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/SackGhostHudRules.java` and
   `SackGhostHud.java` (the status panel, the gun warning and the Veil's hands), from
   `src/main/java/org/agmas/noellesroles/client/SackGhostClient.java` and
   `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`
-- (client, UI) `SackGhostFormRules.java`, `SackGhostFormRenderer.java` and `SackGhostMist.java` in the same
-  package, and `SackGhostPlayerRendererMixin.java`, `SackGhostGameRendererMixin.java` and
+- (client, UI) `SackGhostFormRules.java`, `SackGhostFormRenderer.java` and `SackGhostMist.java` (the mist body's
+  eyes and trail; its puffs are drawn by `fx/SackGhostInk.java`, above) in the same package, and `SackGhostPlayerRendererMixin.java`, `SackGhostGameRendererMixin.java` and
   `SackGhostEdgeMistHudMixin.java` in
   `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/`, from
   `src/main/java/org/agmas/noellesroles/client/SackGhostMist.java`,

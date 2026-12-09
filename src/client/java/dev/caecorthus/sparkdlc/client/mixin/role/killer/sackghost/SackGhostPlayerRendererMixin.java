@@ -25,7 +25,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * ({@code PigPlayerRendererMixin}, 1000) also cancels at HEAD and would otherwise draw a pig instead of the mist, and
  * a HEAD hook that opens state for one render and closes it at RETURN ({@code UsecScopeLensPlayerRenderMixin}) is
  * never closed by a later cancel, because RETURN hooks do not see a HEAD cancel. The whole-method wrap of
- * {@code SkateboardReplacedBodyMixin} still sees the cancel and keeps the board under a mist body; a Shroud carries
+ * {@code SkateboardReplacedBodyMixin} still sees the cancel, and its {@code renderUnderReplacedBody} asks
+ * {@code SackGhostFormRenderer#replacesBody}, so no board is drawn under a hidden or mist body; a Shroud also carries
  * vanilla invisibility, which that wrap and the dispatcher's shadow already skip.
  * 处于布袋鬼形态的玩家不按玩家绘制：在 HEAD 取消 {@code PlayerEntityRenderer#render}，模型、所有附加层（护甲、手持物、披风、本模组
  * 自己的附加层）与原版名牌都不会运行，里世界鬼形态 / 鬼影改为绘制黑雾身体（{@code SackGhostFormRenderer#replace}）。隐身时什么都不画。
@@ -34,7 +35,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 它只是重新选择模型）。StarRailExpress 用的是 1900（在所有钩子之后）；这里形态必须最先生效，原因有二：猪词条的替换
  * （{@code PigPlayerRendererMixin}，1000）同样在 HEAD 取消，否则会画出猪而不是黑雾；在 HEAD 为单次绘制打开状态、在 RETURN 关闭的钩子
  * （{@code UsecScopeLensPlayerRenderMixin}）不会被之后的取消关闭，因为 RETURN 钩子看不到 HEAD 取消。{@code SkateboardReplacedBodyMixin}
- * 的整方法包裹仍能看到取消，会在黑雾身体下保留滑板；隐身带有原版隐身效果，该包裹与分发器的影子本就会跳过。
+ * 的整方法包裹仍能看到取消，而它的 {@code renderUnderReplacedBody} 会询问 {@code SackGhostFormRenderer#replacesBody}，因此被隐藏的身体
+ * 或黑雾身体下不画滑板；隐身还带有原版隐身效果，该包裹与分发器的影子本就会跳过。
  */
 @Mixin(value = PlayerEntityRenderer.class, priority = 900)
 public abstract class SackGhostPlayerRendererMixin {

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.mixin.trait;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostFormRenderer;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.client.trait.hud.ConscienceSerialKillerHud;
 import dev.caecorthus.sparkdlc.client.trait.hud.TraitNameplateTags;
@@ -139,7 +140,13 @@ public abstract class TraitRoleNameRendererMixin {
         }
 
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
-        if (ProjectileUtil.getCollision(player, entity -> entity instanceof PlayerEntity, range) instanceof EntityHitResult hit
+        // The ray passes through a player in a Sack Ghost form (Shroud, realm ghost, the 12 seconds after its substitute
+        // death): such a player has no name tag for any viewer, so no trait line either, and the player behind is read
+        // instead. The same rule as Wathe's role-name ray (WraithNameTagPassThrough).
+        // 射线穿过处于布袋鬼形态（隐身、里世界鬼形态、替死后的 12 秒）的玩家：这样的玩家对任何观察者都没有名牌，因此也没有词条行，
+        // 改为读取其身后的玩家。与 Wathe 职业名射线的规则相同（WraithNameTagPassThrough）。
+        if (ProjectileUtil.getCollision(player, entity -> entity instanceof PlayerEntity
+                && !SackGhostFormRenderer.nameTagPassesThrough(entity), range) instanceof EntityHitResult hit
                 && hit.getEntity() instanceof PlayerEntity target) {
             Role role = game.getRole(target);
             TraitWorldComponent traitWorld = TraitWorldComponent.KEY.get(player.getWorld());

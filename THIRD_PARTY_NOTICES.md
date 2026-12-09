@@ -450,6 +450,13 @@ The following files contain adapted code:
 - `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostEffect.java` (the effect names and their
   parameters), from `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
   `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostService.java` (the role's ticker, the
+  erosion, the stage announcements, the draw, the soul devour and the target line), `SackGhostThreat.java` (the gun
+  warning) and `SackGhostLoadoutService.java` (the starting kit), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/roles/stalker/StalkerLeftClickKillMixin.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostShopService.java` (the lockpick-only shop),
+  from `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`
 
 The following files are copied unchanged:
 

@@ -2986,8 +2986,60 @@ Current build baseline:
     forced.
   - Death reasons: `sparkdlc:soul_devour` (魂噬), `sparkdlc:sack_ghost_parasite` (寄生噬魂) and
     `sparkdlc:sack_ghost_condemned` (里世界判死, trait-terminal); all three are SUPERNATURAL for the Prophet.
+  - Core (`SackGhostService`, written): THE one ticker of the role (`tick(player)`, called at the end of every
+    server tick for every player online). No Sack Ghost: a started component is cleared (`reset`). A Sack Ghost with
+    no round, dead or spectating: `reset`. STARTING / STOPPING: the clock stands, nothing is touched. ACTIVE and alive:
+    a component never begun is begun on the spot WITHOUT the kit (a revived ghost, a role set without the event);
+    `setClockPaused(SackGhostClock.paused)`; on an unpaused tick, in this order: the draw, realm and melee counters
+    go down (the shade's two are counted by `SackGhostEscape.tick`, the realm's timer by `SackGhostRealmService.tick`,
+    the Shroud's and the Echo's by the arts, whose holder need not be a Sack Ghost), `SackGhostEscape.tick`,
+    `SackGhostRealmService.tick`, the gun warning (every 5 ticks), the erosion, the stage announcement, the target
+    line (every 20 ticks), `syncIfDue`. The role starts (`startRound`: `SackGhostComponent.begin(N)` with
+    N = `game.getAllPlayers().size()`, then the kit) in the phase `sparkdlc:sack_ghost_round_start`, after the default
+    one, of `GameEvents.ON_FINISH_INITIALIZE` and of `RoleAssigned` (the latter only in an ACTIVE round): after the
+    hub's reset listener and after Wathe's own role-assigned handler, which sets a killer's balance in the default
+    phase.
+  - Erosion: every tick each `roleEnemy` with real mood within the stage's range loses
+    `SackGhostRules.erosionSanPoints` through `SackGhostMood.drain` (gaze = `target.canSee(ghost)`), and what it
+    really lost is `addFear`; with the ghost's realm open it is world-wide, floored at half strength, with the realm
+    multiplier. A ghost in the shade erodes like any other. A stage reached (by erosion, an art or the realm melee) is
+    announced by the ticker when `stage() > announcedStage()`: chat lines `message.sparkdlc.sack_ghost.advanced`, one
+    `.art_unlocked` per art the pool gained, `.realm_unlocked` on reaching stage 3, and `ENTITY_WITHER_AMBIENT` to the
+    ghost alone.
+  - Draw (`tryDraw`, ability key): the role's powers answer only a started Sack Ghost, playing and alive in an ACTIVE
+    round, clock running, not in the shade, not swallowed / stunned / dazed / skill-blocked by a trait (Fear answers
+    with its own message). Then: cooldown message; the cap of 4 arts counted over the whole inventory and the cursor;
+    a uniform pick from `SackGhostRules.drawPool(stage, shroudDrawn)`; delivery into a shown slot
+    (`SackGhostLoadoutService.deliver`), refused without any cost when none is free; then the Shroud flag (once per
+    round), the cooldown `drawCooldownTicks(N)`, the action bar, `ITEM_BUNDLE_INSERT` to the ghost alone, and the
+    replay skill `sparkdlc:sack_ghost_draw` (data `art`, own formatter).
+  - Soul devour (`onAttack`, `AttackEntityCallback` default phase; the realm melee listens before it): a main-hand
+    left click of a ghost whose powers answer, outside the realm, melee interval over, on a `roleEnemy` with real mood
+    at 0.15 or less, feet within 3.3 blocks and in sight. Any other click is passed on untouched. A devour takes the
+    click: an uncharged swing or one a trait stops is spent; otherwise 20 ticks of melee interval,
+    `SackGhostForms.breakShroud`, and ONE `Attacks.strike`: reason `sparkdlc:soul_devour`, `outright()` (no pool
+    damage in either mode), `piercing(MAX)`, `ignoringShields()`; immunities and death-savers still answer. Only a
+    death pays (`whenVictimDies`): 50 coins through `addToBalance` (killer income, on top of Wathe's own kill money),
+    16 `SCULK_SOUL`, `ENTITY_WARDEN_DEATH` and `PARTICLE_SOUL_ESCAPE`. The victim's inventory is not touched. Listed in
+    `damage-parity.gradle` (`directKills`).
+  - Gun warning (`SackGhostThreat`): every 5 ticks the highest level among `roleEnemy` players within 15 blocks of the
+    centre (the body's origin while the realm is open and a body is recorded, else the ghost): 2 for a gun in a hand,
+    1 for one anywhere in the inventory or on the cursor. A gun (`isGun`) is `wathe:guns`, `sparkdlc:pistols`, or an
+    entry of `MurderSenseAbility.DANGEROUS_ITEM_IDS` that is not in `SackGhostThreat`'s short list of blades, thrown
+    things and poisons, so a rifle added to that set warns the ghost too; `SackGhostCoreGameTest` sorts the whole set.
+  - Target line: every 20 ticks `setTargetMoods` with the `roleEnemy` players within 64 blocks, nearest first, at most
+    64: entity id to SAN, or `NO_REAL_MOOD` with the ghost's `virtualHealth(uuid)` for one without real mood.
+  - Shop, kit, economy: `SackGhostShopService` sells the lockpick alone for 75 coins
+    (`sparkdlc_sack_ghost_lockpick`, through `CatNecromancerShopService.lockpickOnly`) and registers the static-rope
+    exclusion. `SackGhostLoadoutService.grant` (only from `startRound`) SETS the balance to 50 and hands one Veil and
+    one Push the player does not hold yet (a shown slot first, any free slot otherwise, so the kit is never lost);
+    nothing is ever taken back. No wallet rule: the ghost is an ordinary member of the killer team purse and sees
+    coins like every native killer.
   - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
     the drain, the clock and the forced-cooldown stores).
+  - Tests (core): `SackGhostCoreGameTest` (the ticker's begin / count / pause / cleanup, the kit at the round start
+    and on a mid-round assignment, erosion and its exemptions, stage announcements, the draw's gates, pool and one
+    Shroud, the soul devour's gates, kill and reward, the gun list and the warning levels, the target line, the shop).
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client

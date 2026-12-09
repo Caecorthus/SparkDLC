@@ -8,10 +8,15 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.config.datapack.MapRegistry;
+import dev.caecorthus.sparkdlc.SparkDLC;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -29,6 +34,7 @@ import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.world.ServerEntityManager;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.GameRules;
 import net.minecraft.world.World;
@@ -42,7 +48,7 @@ import org.jetbrains.annotations.Nullable;
  * Captures the complete live scene of one native {@link ServerWorld} into the read-only
  * {@link SlimeTemplateStore}.
  *
- * <p>Two phases, two threads:
+ * <p>Three steps, two threads:
  *
  * <ul>
  *   <li>{@link #capture(ServerWorld)} runs on the server thread in one uninterrupted stretch:
@@ -50,12 +56,19 @@ import org.jetbrains.annotations.Nullable;
  *   through {@link SlimeChunkIo#lockSource} before any other tick may interleave. Small metadata
  *   (level properties, game rules, wathe world components), every {@code data/**} file and the
  *   live entity snapshot are copied into memory while the lock is held.</li>
- *   <li>{@link Capture#write(SlimeTemplateStore)} may then run on a background thread: the large
- *   region/entities/poi records are streamed chunk by chunk through a native
- *   {@link RegionBasedStorage} reader into the store writer. The snapshot lock is released when
- *   writing ends — successfully or not — and {@link Capture#close()} releases it immediately for
- *   the server-shutdown cancellation path, aborting any publish still in flight.</li>
+ *   <li>{@link Capture#write(SlimeTemplateStore)} then runs on a background thread. It first
+ *   copies the region, entities and POI files into a private spool folder, hashing them on the
+ *   way, and releases the snapshot lock the moment the copy ends: the source world's saving is
+ *   held for a file copy, not for the compression of the whole map.</li>
+ *   <li>Still on the background thread, the chunk records are streamed out of the spool through
+ *   a native {@link RegionBasedStorage} reader into the store writer, and the spool is deleted.
+ *   {@link Capture#close()} cancels a write still in flight (the server-shutdown path).</li>
  * </ul>
+ *
+ * <p>三个步骤、两条线程：服务器线程上 flush、保存并加锁，把小元数据、{@code data/**} 和实体快照读进内存；
+ * 后台线程先把 region / entities / poi 文件复制到私有暂存目录并同时求哈希，复制一结束就释放快照锁
+ * ——源世界的保存只被一次文件复制挡住，而不是整张地图的压缩；随后仍在后台线程从暂存目录流式读出区块写入模板，
+ * 最后删除暂存目录。
  *
  * <p>Nothing is re-serialized from scratch: chunk NBT bytes are the exact native region-file
  * records (sections, block entities, scheduled ticks, POI, heightmaps and unknown mod fields
@@ -64,6 +77,9 @@ import org.jetbrains.annotations.Nullable;
 public final class SlimeMapSnapshot {
 
     private static final Pattern REGION_FILE = Pattern.compile("r\\.(-?\\d+)\\.(-?\\d+)\\.mca");
+    private static final Pattern EXTERNAL_FILE = Pattern.compile("c\\.(-?\\d+)\\.(-?\\d+)\\.mcc");
+    /** Where captures park their private copy of the source region files, under the save root. */
+    static final String SPOOL_DIRECTORY = "sparkdlc/slime-capture-spool";
     private static final String METADATA_ENTRY = "metadata.nbt";
     private static final String ASSET_PREFIX = "assets/";
     private static final String ASSET_ENCODED_PREFIX = "assets/enc/";
@@ -124,10 +140,18 @@ public final class SlimeMapSnapshot {
             int dataVersion = SharedConstants.getGameVersion().getSaveVersion().getId();
             NbtCompound metadata = captureMetadata(server, source, dataVersion);
             Map<String, byte[]> assets = copyDataAssets(worldRoot);
+            // The manifest rows describe the files on disk, so they are taken before the shared
+            // world data is folded into the asset map. / 清单行描述的是磁盘上的文件，所以在把共享世界数据
+            // 并入资源表之前生成。
+            SlimeSourceManifest.Builder manifest = new SlimeSourceManifest.Builder();
+            for (Map.Entry<String, byte[]> asset : assets.entrySet()) {
+                SlimeSourceManifest.addDataFile(manifest, asset.getKey(), asset.getValue());
+            }
             SlimeSharedWorldData.capture(source, assets);
             Map<ChunkPos, List<NbtCompound>> entities = captureEntities(source);
+            Path spoolRoot = server.getSavePath(WorldSavePath.ROOT).resolve(SPOOL_DIRECTORY);
             return new Capture(worldKey, worldRoot, session.getDirectoryName(), dataVersion,
-                    metadata, assets, entities, lock);
+                    metadata, assets, entities, lock, manifest, spoolRoot);
         } catch (IOException | RuntimeException e) {
             lock.close();
             throw e;
@@ -144,13 +168,15 @@ public final class SlimeMapSnapshot {
         private final Map<String, byte[]> assets;
         private final Map<ChunkPos, List<NbtCompound>> entities;
         private final SlimeChunkIo.SnapshotLock lock;
+        private final SlimeSourceManifest.Builder manifest;
+        private final Path spoolRoot;
 
         private boolean written;
         private boolean closed;
 
         private Capture(RegistryKey<World> worldKey, Path worldRoot, String levelName, int dataVersion,
                 NbtCompound metadata, Map<String, byte[]> assets, Map<ChunkPos, List<NbtCompound>> entities,
-                SlimeChunkIo.SnapshotLock lock) {
+                SlimeChunkIo.SnapshotLock lock, SlimeSourceManifest.Builder manifest, Path spoolRoot) {
             this.worldKey = worldKey;
             this.worldRoot = worldRoot;
             this.levelName = levelName;
@@ -159,13 +185,17 @@ public final class SlimeMapSnapshot {
             this.assets = assets;
             this.entities = entities;
             this.lock = lock;
+            this.manifest = manifest;
+            this.spoolRoot = spoolRoot;
         }
 
         /**
          * Streams the captured scene into the store. Safe to run on a background thread; must be
          * called at most once. The store identity is the source dimension's namespaced id (for
          * example {@code minecraft:overworld}), matching the {@code MapId} inside the metadata.
-         * When this returns — normally or exceptionally — the snapshot lock is always released.
+         * The snapshot lock is released as soon as the source files are copied, long before this
+         * returns; when it returns — normally or exceptionally — the lock is released for certain
+         * and the spool is gone.
          *
          * @throws IOException if the capture was cancelled/closed first, the scan fails, or the
          *         store rejects the write; the previously published template is never affected
@@ -191,18 +221,30 @@ public final class SlimeMapSnapshot {
         private SlimeTemplateStore.Published writeEntries(SlimeTemplateStore store, String mapId)
                 throws IOException {
             ensureOpen();
-            SlimeTemplateStore.Writer writer = store.begin(mapId);
+            Path spool = spoolRoot.resolve(java.util.UUID.randomUUID().toString().replace("-", ""));
+            // A first capture compresses at the faster capture level: see
+            // SlimeTemplateStore.CAPTURE_ZSTD_LEVEL. / 首次捕获使用较快的捕获压缩等级。
+            SlimeTemplateStore.Writer writer = store.beginCapture(mapId);
             try {
+                // Step one, under the snapshot lock: copy the region files aside. Nothing is
+                // decoded or compressed while the source world's saving waits.
+                // 第一步，持有快照锁：把区域文件复制到一旁。源世界的保存在等待期间，这里不解码也不压缩。
+                List<String> channels = copySourceToSpool(spool);
+                if (!lock.releaseIntact()) {
+                    throw new IOException("the source world of " + mapId + " wrote to its region files while"
+                            + " they were being copied for the capture (a save waited longer than "
+                            + SlimeChunkIo.snapshotWaitMillis() + " ms, or the server is stopping);"
+                            + " nothing was published");
+                }
+
+                // Step two, lock released: everything below reads the spool only.
+                // 第二步，锁已释放：以下只读暂存目录。
                 Map<String, String> assetPaths = writeAssets(writer);
 
                 Map<ChunkPos, List<NbtCompound>> pendingEntities =
                         new HashMap<>(copyCapture(entities));
-                for (String channel : SlimeChunkIo.CHANNELS) {
-                    Path channelDir = worldRoot.resolve(channel);
-                    if (!Files.isDirectory(channelDir)) {
-                        continue;
-                    }
-                    writeChannel(writer, channel, channelDir, pendingEntities);
+                for (String channel : channels) {
+                    writeChannel(writer, channel, spool.resolve(channel), pendingEntities);
                 }
                 // Entity-only chunks outside every existing entities region file still need records.
                 for (Map.Entry<ChunkPos, List<NbtCompound>> remaining : sortedChunks(pendingEntities)) {
@@ -215,19 +257,82 @@ public final class SlimeMapSnapshot {
                     writer.put(SlimeChunkIo.entry("entities", pos), SlimeNbt.encode(synthesized));
                 }
 
+                writer.put(SlimeSourceManifest.ENTRY, manifest.encode(mapId));
                 metadata.put("AssetPaths", assetPathsNbt(assetPaths));
                 writer.put(METADATA_ENTRY, SlimeNbt.encode(metadata.copy()));
 
                 ensureOpen();
                 return writer.publish();
             } finally {
-                writer.close();
+                try {
+                    writer.close();
+                } finally {
+                    deleteSpool(spool);
+                }
             }
+        }
+
+        /**
+         * Copies every region and oversized-chunk file of the three channels into the spool,
+         * recording size and SHA-256 of each as it passes. Runs under the snapshot lock, so the
+         * bytes copied are exactly the save point the server thread flushed.
+         * 把三个通道的所有区域文件和超大区块文件复制进暂存目录，途中记录各自的大小和 SHA-256。在快照锁下进行，
+         * 所以复制到的字节正是服务器线程 flush 出的那个存档点。
+         *
+         * @return the channels that exist in the source world
+         */
+        private List<String> copySourceToSpool(Path spool) throws IOException {
+            List<String> channels = new ArrayList<>();
+            byte[] buffer = new byte[1 << 20];
+            for (String channel : SlimeChunkIo.CHANNELS) {
+                Path channelDir = worldRoot.resolve(channel);
+                if (!Files.isDirectory(channelDir)) {
+                    continue;
+                }
+                channels.add(channel);
+                Path target = spool.resolve(channel);
+                Files.createDirectories(target);
+                List<Path> files;
+                try (Stream<Path> stream = Files.list(channelDir)) {
+                    files = stream.sorted(Comparator.comparing(path -> path.getFileName().toString())).toList();
+                }
+                for (Path file : files) {
+                    String name = file.getFileName().toString();
+                    if (!REGION_FILE.matcher(name).matches() && !EXTERNAL_FILE.matcher(name).matches()) {
+                        continue; // not a native record; captures never read it and retirement never deletes it
+                    }
+                    if (!Files.isRegularFile(file)) {
+                        continue;
+                    }
+                    ensureOpen();
+                    if (lock.broken()) {
+                        throw new IOException("the snapshot lock of " + worldKey.getValue()
+                                + " was taken away while the source files were being copied; nothing was published");
+                    }
+                    MessageDigest digest = SlimeSourceManifest.sha256();
+                    long size = 0;
+                    try (InputStream input = Files.newInputStream(file);
+                            OutputStream output = Files.newOutputStream(target.resolve(name),
+                                    StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                        int read;
+                        while ((read = input.read(buffer)) >= 0) {
+                            digest.update(buffer, 0, read);
+                            output.write(buffer, 0, read);
+                            size += read;
+                        }
+                    }
+                    manifest.file(channel + "/" + name, size, SlimeSourceManifest.hex(digest.digest()), null);
+                }
+            }
+            return channels;
         }
 
         /** Streams one channel directory region file by region file, chunk by chunk. */
         private void writeChannel(SlimeTemplateStore.Writer writer, String channel, Path channelDir,
                 Map<ChunkPos, List<NbtCompound>> pendingEntities) throws IOException {
+            if (!Files.isDirectory(channelDir)) {
+                return;
+            }
             StorageKey key = new StorageKey(levelName, worldKey, channel);
             RegionBasedStorage storage = openRegionStorage(key, channelDir);
             try {
@@ -244,8 +349,14 @@ public final class SlimeMapSnapshot {
                         continue;
                     }
                     ensureOpen();
+                    // The decoded content of this region file as it was on disk, for the source
+                    // manifest: the records are decoded here anyway.
+                    // 该区域文件在磁盘上的解码内容，供源清单使用：记录本来就在这里解码。
+                    SlimeSourceManifest.RegionContent content = new SlimeSourceManifest.RegionContent();
+                    String manifestPath = channel + "/" + regionFile.getFileName();
                     boolean[] expected = readExpectedSlots(regionFile);
                     if (expected == null) {
+                        manifest.content(manifestPath, content.finish());
                         continue; // untouched zero-length region file: no records exist at all
                     }
                     int regionX = regionCoords[0];
@@ -279,6 +390,7 @@ public final class SlimeMapSnapshot {
                                         + " the chunk record at " + pos.x + "," + pos.z
                                         + " is unreadable or corrupt in channel " + channel);
                             }
+                            content.chunk(index, disk);
                             List<NbtCompound> captured =
                                     channel.equals("entities") ? pendingEntities.remove(pos) : null;
                             byte[] bytes;
@@ -292,6 +404,7 @@ public final class SlimeMapSnapshot {
                             writer.put(SlimeChunkIo.entry(channel, pos), bytes);
                         }
                     }
+                    manifest.content(manifestPath, content.finish());
                 }
             } finally {
                 try {
@@ -423,6 +536,28 @@ public final class SlimeMapSnapshot {
             return definition;
         }
         return new NbtCompound();
+    }
+
+    private static void deleteSpool(Path spool) {
+        try {
+            SlimeSourceWorldIO.deleteTree(spool);
+        } catch (IOException | RuntimeException error) {
+            SparkDLC.LOGGER.warn("Could not delete the capture spool {}; it is removed at the next server start",
+                    spool, error);
+        }
+    }
+
+    /**
+     * Removes spools a crash left behind. Called once while the server starts, before anything
+     * can capture; the spool folder never holds anything but private copies of source files.
+     * 清除崩溃留下的暂存目录。服务器启动时调用一次，此时还不可能有捕获；暂存目录里只会有源文件的私有副本。
+     */
+    public static void sweepSpools(MinecraftServer server) {
+        Path root = server.getSavePath(WorldSavePath.ROOT).resolve(SPOOL_DIRECTORY);
+        if (Files.isSymbolicLink(root) || !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        deleteSpool(root);
     }
 
     static Map<String, byte[]> copyDataAssets(Path worldRoot) throws IOException {

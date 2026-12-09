@@ -60,7 +60,7 @@ public final class SlimeMaps {
         if (owner == server) return;
         owner = server;
         stopping = false;
-        SlimeTemplateStore targetStore = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore targetStore = SlimeTemplateStore.shared(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
         store = targetStore;
         io = Executors.newSingleThreadExecutor(task -> {
             Thread thread = new Thread(task, "SparkDLC Slime templates");
@@ -491,6 +491,7 @@ public final class SlimeMaps {
             // request stays queued and simply runs once the maintenance lock releases.
             return;
         }
+        SlimeMapSnapshot.Capture taken = null;
         try {
             // The first capture is the one remaining flow that genuinely needs the live source
             // world: it reads the Anvil terrain. Everything else in this pipeline works from the
@@ -502,6 +503,7 @@ public final class SlimeMaps {
                         + " is not loaded; the first capture requires its terrain online");
             }
             SlimeMapSnapshot.Capture capture = SlimeMapSnapshot.capture(sourceWorld);
+            taken = capture;
             slot.saveRequested = false;
             if (slot.runtime == null || slot.runtime.frozen()) slot.phase = Phase.IMPORTING;
             SlimeTemplateStore targetStore = store;
@@ -512,6 +514,9 @@ public final class SlimeMaps {
             }, io);
             saving = new SaveWork(slot, capture, result);
         } catch (IOException | RuntimeException error) {
+            // A capture that was taken but never handed to the IO thread (the executor refused it)
+            // still holds the source world's snapshot lock. / 已取得但没能交给 IO 线程的捕获（执行器拒收）仍持有源世界的快照锁。
+            if (taken != null) taken.close();
             slot.saveRequested = false;
             if (slot.saveResult != null) slot.saveResult.completeExceptionally(error);
             slot.saveResult = null;

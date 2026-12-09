@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.round.mapreset.slime;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
@@ -13,6 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtSizeTracker;
@@ -64,20 +66,63 @@ public final class SlimeChunkIo {
         return lock;
     }
 
+    /** System property: the longest a native region write waits for a snapshot copy, in milliseconds. */
+    public static final String SNAPSHOT_WAIT_PROPERTY = "sparkdlc.slimeSnapshotWaitMillis";
+    private static final long SNAPSHOT_WAIT_DEFAULT_MILLIS = 20_000L;
+
+    /**
+     * How long a native region write may wait for a capture to finish copying the source files:
+     * {@value #SNAPSHOT_WAIT_PROPERTY}, 20 seconds when unset. The writer is the source world's
+     * IO thread, and the server thread waits on that thread whenever it loads a chunk there, so
+     * the bound has to stay well under the 60-second watchdog.
+     * 原生区域写入最多等待捕获复制源文件多久：系统属性 {@value #SNAPSHOT_WAIT_PROPERTY}，未设置时为 20 秒。
+     * 写入方是源世界的 IO 线程，而服务器线程在该世界加载区块时会等这条线程，所以上限必须远低于 60 秒看门狗。
+     */
+    public static long snapshotWaitMillis() {
+        long configured;
+        try {
+            configured = Long.getLong(SNAPSHOT_WAIT_PROPERTY, SNAPSHOT_WAIT_DEFAULT_MILLIS);
+        } catch (SecurityException denied) {
+            configured = SNAPSHOT_WAIT_DEFAULT_MILLIS;
+        }
+        return configured <= 0 ? SNAPSHOT_WAIT_DEFAULT_MILLIS : configured;
+    }
+
+    /**
+     * Called before every native region write of an unmounted (source) world: waits while a
+     * capture is still copying that world's region files, but never longer than
+     * {@link #snapshotWaitMillis()}. When the bound passes, the write goes ahead and the snapshot
+     * lock is broken instead: the capture then fails rather than publish a copy that mixes two
+     * save points, and the world's saving is not held hostage by a slow disk.
+     * 未挂载（源）世界每次原生区域写入之前调用：捕获还在复制该世界的区域文件时等待，但最多等
+     * {@link #snapshotWaitMillis()}。超时后写入照常进行，改为打破快照锁：那次捕获会失败，而不会发布一份混了两个
+     * 存档点的副本，世界的保存也不会被慢磁盘拖住。
+     */
     public static void awaitSourceWrite(Path directory) throws IOException {
         SnapshotLock lock = SNAPSHOTS.get(normal(directory));
         if (lock == null) return;
+        long waitMillis = snapshotWaitMillis();
         try {
-            lock.released.await();
+            if (lock.released.await(waitMillis, TimeUnit.MILLISECONDS)) return;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while waiting for a map snapshot", interrupted);
         }
+        if (lock.breakLock()) {
+            SparkDLC.LOGGER.error("A save of {} waited {} ms for a map template capture that was still copying"
+                    + " the source files. The save now proceeds and that capture is abandoned (nothing is"
+                    + " published from it); capture the map again when the disk is less busy, or raise -D{}.",
+                    directory, waitMillis, SNAPSHOT_WAIT_PROPERTY);
+        }
     }
 
-    /** Release capture locks before server shutdown tries to flush its native worlds. / 停服保存前先释放快照锁。 */
+    /**
+     * Takes every capture lock away before server shutdown flushes its native worlds. A capture
+     * that was still copying fails; one that had finished copying is unaffected.
+     * 停服保存原生世界之前收回所有快照锁。仍在复制的捕获会失败，已复制完的不受影响。
+     */
     public static synchronized void releaseSnapshots() {
-        for (SnapshotLock lock : new HashSet<>(SNAPSHOTS.values())) lock.close();
+        for (SnapshotLock lock : new HashSet<>(SNAPSHOTS.values())) lock.breakLock();
     }
 
     public static synchronized void closeAll() throws IOException {
@@ -96,7 +141,7 @@ public final class SlimeChunkIo {
     private static Path normal(Path path) { return path.toAbsolutePath().normalize(); }
 
     public static final class Mount implements AutoCloseable {
-        private @Nullable SlimeTemplateStore.Archive archive;
+        private volatile @Nullable SlimeTemplateStore.Archive archive;
         private final List<Path> paths;
         private final List<ChunkStorage> channels = new ArrayList<>();
         private volatile boolean closed;
@@ -139,6 +184,7 @@ public final class SlimeChunkIo {
         private final List<Path> paths;
         private final CountDownLatch released = new CountDownLatch(1);
         private boolean closed;
+        private boolean broken;
 
         private SnapshotLock(List<Path> paths) { this.paths = paths; }
 
@@ -149,6 +195,36 @@ public final class SlimeChunkIo {
                 closed = true;
                 for (Path path : paths) SNAPSHOTS.remove(path, this);
                 released.countDown();
+            }
+        }
+
+        /**
+         * The owner's release once it has read everything it needs. False when the lock was taken
+         * away first (a write waited too long, or the server is stopping): the files may have
+         * changed under the reader, so what it read must be thrown away.
+         * 持有者读完所需内容后的释放。若锁已先被收回（写入等待超时或服务器正在停止）则返回 false：
+         * 文件可能在读取途中变了，读到的内容必须丢弃。
+         */
+        public boolean releaseIntact() {
+            synchronized (SlimeChunkIo.class) {
+                if (broken) return false;
+                close();
+                return true;
+            }
+        }
+
+        /** Whether the lock was taken away from its owner. / 锁是否已被从持有者手中收回。 */
+        public boolean broken() {
+            synchronized (SlimeChunkIo.class) { return broken; }
+        }
+
+        /** Takes the lock away from its owner; false when it was already released. */
+        private boolean breakLock() {
+            synchronized (SlimeChunkIo.class) {
+                if (closed) return false;
+                broken = true;
+                close();
+                return true;
             }
         }
     }
@@ -177,11 +253,22 @@ public final class SlimeChunkIo {
         }
 
         private synchronized @Nullable byte[] bytes(ChunkPos position) throws IOException {
-            if (owner.closed) throw new IOException("The Slime instance was already released");
+            // One read of the archive reference: Mount.close clears it under another monitor
+            // (SlimeChunkIo.class), so checking "closed" and then reading the field twice could
+            // see it vanish in between. A read that got its reference before the close finishes
+            // normally, because an archive stays readable to calls that started before it closed.
+            // 只读一次归档引用：Mount.close 在另一把监视器（SlimeChunkIo.class）下清空它，先查 closed 再读两次
+            // 字段可能中途变空。关闭前已拿到引用的读取照常完成，因为归档对关闭前开始的调用保持可读。
+            SlimeTemplateStore.Archive archive = owner.archive;
+            if (owner.closed || archive == null) throw new IOException("The Slime instance was already released");
             Optional<byte[]> changed = changes.get(position.toLong());
             if (changed != null) return changed.map(byte[]::clone).orElse(null);
             String entry = entry(channel, position);
-            return owner.archive.has(entry) ? owner.archive.read(entry) : null;
+            try {
+                return archive.has(entry) ? archive.read(entry) : null;
+            } catch (IllegalStateException closedMeanwhile) {
+                throw new IOException("The Slime instance was already released", closedMeanwhile);
+            }
         }
 
         public @Nullable NbtCompound read(ChunkPos position) throws IOException {

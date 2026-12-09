@@ -3202,6 +3202,9 @@ Current build baseline:
     draw, cast or open the realm. The charge is back 3000 ticks after it fired. When it does not answer, the same hook
     still ends an open realm first, so the ghost dies at its body. `SackGhostEscape.tick(ghost, state)` (the ticker,
     before the realm's tick) counts the recharge and the shade.
+    The shade's hands are locked (`lockHands`): the Taotie head daze (no attack, no item use, no weapon payload; walking
+    and bare-hand doors stay free) is kept up in one-second instalments while the shade lasts, so a knife or a gun in
+    its hand is as useless as its fists, and the lock ends with the shade.
   - Final deaths (`round.revive.FinalDeaths`, shared core, names no role): `seal(player)` makes a death of this round
     final; `RevivalOffers` (offer and answer), the Refugee's queue (`RefugeeComponent.afterKill`) and the Wraith
     conversion (`WraithConversion.afterKill`) ask `isSealed`. Emptied when a round finishes initializing, at

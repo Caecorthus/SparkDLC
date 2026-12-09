@@ -745,6 +745,10 @@ public final class SackGhostRealmGameTest implements FabricGameTest {
                                 && stage.corpses(ghost).isEmpty(),
                         "a knife kill becomes the shade: no death, no corpse" + mode + ": " + outcome);
                 check(!BodyHealthComponent.KEY.get(ghost).isLethal(), "the pool is not left lethal" + mode);
+                // The shade's hands are locked: no attack, no item use, a held knife or gun included.
+                // 鬼影的双手被锁：不能攻击，也不能使用物品，手中的刀枪也不例外。
+                check(dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze.isDazed(ghost),
+                        "the shade can use nothing it holds" + mode);
 
                 List<Identifier> reasons = new ArrayList<>(TRUE_DAMAGE);
                 reasons.add(KNIFE);
@@ -761,6 +765,10 @@ public final class SackGhostRealmGameTest implements FabricGameTest {
 
                 escapeTicks(ghost, SackGhostRules.ESCAPE_DURATION_TICKS - 1);
                 check(SackGhostEscape.inShade(ghost) && state.escapeRemaining() == 1, "239 ticks later still the shade");
+                check(dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze.isDazed(ghost)
+                                && dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDazeComponent.KEY.get(ghost)
+                                .getDazeTicks() <= 20,
+                        "the lock is kept up in instalments of a second, so it ends with the shade" + mode);
                 escapeTicks(ghost, 1);
                 check(!SackGhostEscape.inShade(ghost) && state.escapeRemaining() == 0
                                 && !hasSpeed(ghost, SackGhostRules.SHADE_SPEED_MODIFIER_ID)

@@ -294,6 +294,14 @@ public final class SackGhostClientGameTest implements FabricGameTest {
                 && SackGhostHudRules.showsDanger(SackGhostRules.THREAT_HELD), "the big sign only for a gun in hand");
         check(SackGhostHudRules.threatY(270) == 54 && SackGhostHudRules.threatY(40) == SackGhostHudRules.THREAT_MIN_Y,
                 "a fifth of the screen height, never above 12");
+        // The realm timer panel (y 38..53, 38..66 when condemned) and the task compass stand above the warning.
+        // 里世界倒计时面板（y 38..53，被判死时 38..66）与任务罗盘位于警示上方。
+        check(SackGhostHudRules.threatY(270, 0) == 54 && SackGhostHudRules.threatY(270, 53) == 56
+                && SackGhostHudRules.threatY(480, 53) == 96 && SackGhostHudRules.threatY(40, 66) == 69,
+                "the warning stands under the realm panel and the compass, 3 px clear");
+        check(SackGhostHudRules.under(38, 0) == 38 && SackGhostHudRules.under(38, 20) == 38
+                && SackGhostHudRules.under(38, 52) == 55 && SackGhostHudRules.TOP_CENTRE_GAP == 3,
+                "the realm panel rests at y 38 and gives way to the compass");
         check(SackGhostHudRules.threatFit(480, 200) == 1.0F && Math.abs(SackGhostHudRules.threatFit(216, 400) - 0.5F) < EPSILON,
                 "squeezed to stay 8 px inside the screen");
         check(SackGhostHudRules.DANGER_SCALE == 2.0F && SackGhostHudRules.DANGER_OFFSET_Y == 14
@@ -356,7 +364,13 @@ public final class SackGhostClientGameTest implements FabricGameTest {
         int shroud = SackGhostFormComponent.SHROUD;
         check(SackGhostFormRules.look(0, true, 4.0D) == SackGhostFormRules.Look.VANILLA
                 && !SackGhostFormRules.hidesHands(0, true) && !SackGhostFormRules.showsEdgeMist(0, true)
-                && !SackGhostFormRules.hidesNameTag(0, true), "no form: every other player is drawn as always");
+                && !SackGhostFormRules.hidesNameTag(0, true) && !SackGhostFormRules.replacesBody(0, true),
+                "no form: every other player is drawn as always");
+        // No skateboard under a replaced body, at any distance; a stale flag on someone not playing hides nothing.
+        // 被替换的身体下在任何距离都没有滑板；未在对局中的人身上残留的标记不隐藏任何东西。
+        check(SackGhostFormRules.replacesBody(shroud, true) && SackGhostFormRules.replacesBody(realm, true)
+                && SackGhostFormRules.replacesBody(shade, true) && !SackGhostFormRules.replacesBody(realm, false),
+                "a body in any form is replaced, so nothing is drawn under it");
         check(SackGhostFormRules.look(shroud, true, 4.0D) == SackGhostFormRules.Look.HIDDEN
                 && SackGhostFormRules.look(shroud | realm, true, 4.0D) == SackGhostFormRules.Look.HIDDEN
                 && SackGhostFormRules.look(shroud | shade, true, 4.0D) == SackGhostFormRules.Look.HIDDEN,

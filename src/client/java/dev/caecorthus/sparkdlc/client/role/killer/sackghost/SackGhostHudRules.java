@@ -104,6 +104,11 @@ public final class SackGhostHudRules {
 
     // ---- Warning and Veil / 警示与鬼遮眼 ----
     public static final int THREAT_MIN_Y = 12;
+    /**
+     * Blank rows between two things stacked at the top centre (compass, realm timer panel, gun warning).
+     * 顶部正中上下排列的两样内容（罗盘、里世界倒计时面板、枪械警示）之间的空白行数。
+     */
+    public static final int TOP_CENTRE_GAP = 3;
     public static final int THREAT_SIDE_MARGIN = 8;
     public static final int DANGER_OFFSET_Y = 14;
     public static final float DANGER_SCALE = 2.0F;
@@ -370,9 +375,30 @@ public final class SackGhostHudRules {
         return threat >= SackGhostRules.THREAT_HELD;
     }
 
-    /** Top y of the warning text: a fifth of the screen height. / 警示文字的顶部 y：屏幕高度的五分之一。 */
+    /** Resting top y of the warning text: a fifth of the screen height. / 警示文字静止时的顶部 y：屏幕高度的五分之一。 */
     public static int threatY(int scaledHeight) {
         return Math.max(THREAT_MIN_Y, scaledHeight / 5);
+    }
+
+    /**
+     * Top y of the warning text under whatever stands above it at the top centre: {@code reachAbove} is the screen y
+     * the realm timer panel or the task compass reaches (0 = neither is shown). At 1/5 height alone the warning sat
+     * on the realm panel (y 38..53) on every screen under 280 scaled pixels.
+     * 警示文字位于顶部正中其上方内容之下时的顶部 y：{@code reachAbove} 为里世界倒计时面板或任务罗盘到达的屏幕 y（0 表示两者都
+     * 未显示）。仅取五分之一高度时，在缩放后高度不足 280 像素的屏幕上警示会压在里世界面板（y 38..53）上。
+     */
+    public static int threatY(int scaledHeight, int reachAbove) {
+        return under(threatY(scaledHeight), reachAbove);
+    }
+
+    /**
+     * Top y of a top-centre element that rests at {@code restY} and gives way downwards to what reaches
+     * {@code reachAbove} (0 = nothing above), keeping {@link #TOP_CENTRE_GAP}.
+     * 静止于 {@code restY} 的顶部正中元素的顶部 y：其上方内容到达 {@code reachAbove}（0 表示上方没有内容）时向下让位，并保持
+     * {@link #TOP_CENTRE_GAP}。
+     */
+    public static int under(int restY, int reachAbove) {
+        return reachAbove <= 0 ? restY : Math.max(restY, reachAbove + TOP_CENTRE_GAP);
     }
 
     /** Squeeze of the warning so it stays inside the screen, 0..1. / 让警示留在屏幕内的缩放 0..1。 */

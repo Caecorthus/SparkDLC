@@ -98,6 +98,17 @@ public final class SackGhostFormRenderer {
     }
 
     /**
+     * Whether {@code player} is drawn as nothing or as the mist body instead of a player: the skateboard's
+     * replaced-body pass ({@code SkateboardRenderer.renderUnderReplacedBody}) then draws no board, as it does for a
+     * vanilla-invisible rider. / {@code player} 是否不按玩家绘制（不绘制，或绘制为黑雾身体）：此时滑板的替换身体绘制
+     * （{@code SkateboardRenderer.renderUnderReplacedBody}）不画滑板，与原版隐身的骑手相同。
+     */
+    public static boolean replacesBody(PlayerEntity player) {
+        int flags = SackGhostFormComponent.KEY.get(player).flags();
+        return flags != 0 && SackGhostFormRules.replacesBody(flags, playing(player));
+    }
+
+    /**
      * Whether a name-tag raycast passes through {@code candidate}: a player in any form is never a label target, for
      * any viewer. / 名牌射线是否穿过 {@code candidate}：处于任一形态的玩家对任何观察者都不是标签目标。
      */

@@ -83,6 +83,15 @@ public final class SackGhostFormRules {
     }
 
     /**
+     * Whether the player is drawn as something other than a player at every distance (nothing, or the mist body), so
+     * that what another feature draws under or on a replaced body (the skateboard) is left out as well.
+     * 该玩家是否在任何距离上都不按玩家绘制（不绘制，或绘制黑雾身体），因此其他功能画在被替换身体之下或之上的内容（滑板）也一并省略。
+     */
+    public static boolean replacesBody(int flags, boolean playing) {
+        return flags != 0 && playing;
+    }
+
+    /**
      * Detail of the mist body, 0..2: the viewer's particle setting ({@code particleDetail}: 2 all, 1 decreased, 0
      * minimal), and always 0 beyond {@link #MIST_DETAIL_RANGE}.
      * 黑雾身体的细节档 0..2：取观察者的粒子设置（{@code particleDetail}：2 全部、1 减少、0 最少），超过

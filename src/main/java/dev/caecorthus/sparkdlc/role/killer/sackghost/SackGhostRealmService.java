@@ -441,7 +441,7 @@ public final class SackGhostRealmService {
         }
         ServerWorld world = realm.world;
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
-        keepBody(realm);
+        keepBody(realm, state);
         int elapsed = state.realmElapsed();
         if (elapsed % SackGhostRules.REALM_PRESSURE_INTERVAL_TICKS == 0) {
             pressure(ghost, realm, game);
@@ -499,12 +499,14 @@ public final class SackGhostRealmService {
     }
 
     /** A bed broken under the body lays it on the floor of the bed's head block. / 身下的床被破坏时，本体落到床头方块的地面上。 */
-    private static void keepBody(Realm realm) {
+    private static void keepBody(Realm realm, SackGhostComponent state) {
         Bed bed = realm.bed;
         if (bed != null && !intact(realm.world, bed)) {
             Vec3d ground = Vec3d.ofBottomCenter(bed.head());
             realm.body.setPosition(ground.x, ground.y, ground.z);
             realm.bed = null;
+            // The stored origin follows the body (the gun warning reads it). / 记录的本体位置随之更新（枪械警示读取它）。
+            state.setBody(realm.body.getId(), ground, state.bodyYaw());
         }
     }
 

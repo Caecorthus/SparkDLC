@@ -696,8 +696,21 @@ public final class SackGhostRealmGameTest implements FabricGameTest {
             SackGhostRealmService.end(ghost, false);
             check(ghost.getPos().distanceTo(pillow) < 3.0 && ghost.getPos().distanceTo(start) > 1.0,
                     "the ghost gets up beside its bed: " + ghost.getPos());
+
+            // The bed is broken under the body: it drops to the floor and the stored origin follows.
+            // 身下的床被破坏：本体落到地面，记录的本体位置随之更新。
+            state.setRealmCooldown(0);
+            ghost.setPosition(Vec3d.ofBottomCenter(foot.offset(Direction.SOUTH, 2)));
+            SackGhostRealmService.tryOpen(ghost);
+            body = SackGhostRealmService.body(ghost);
+            check(body != null && body.getPos().distanceTo(pillow) < 1.0e-6, "on the bed again");
             stage.world.setBlockState(head, Blocks.AIR.getDefaultState(), 2 | 16);
             stage.world.setBlockState(foot, Blocks.AIR.getDefaultState(), 2 | 16);
+            realmTicks(ghost, 1);
+            Vec3d floor = Vec3d.ofBottomCenter(head);
+            check(SackGhostRealmService.isOpen(ghost) && !body.isRemoved() && body.getPos().distanceTo(floor) < 1.0e-6
+                            && state.bodyOrigin() != null && state.bodyOrigin().distanceTo(floor) < 1.0e-6,
+                    "a broken bed lays the body on the floor; the realm goes on: " + body.getPos());
         } finally {
             stage.restore();
         }

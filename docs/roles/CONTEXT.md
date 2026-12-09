@@ -3232,11 +3232,14 @@ Current build baseline:
       against the next threshold with a 2 px progress bar, arts carried n/4 counted over the local inventory and
       cursor, substitute death ready / recharging / shade seconds, Shroud seconds, Echo return seconds, and the
       crosshair target's line from `targetMood(entityId)`: SAN or virtual health with 近战削心情值 in the realm, 可魂噬 at 15
-      SAN or less outside it, 魂噬需≤15 otherwise; marks are not synced per target, so 已标记 shows only for a virtual
-      health of 0 in the realm), vertically centred, then kept 6 px below `TopLeftHud.reachBottom()` and 6 px above
+      SAN or less outside it, 魂噬需≤15 otherwise; marks are not synced per target (`SackGhostComponent` syncs
+      `markCount` and, per target, SAN and virtual health only; `marks()` / `isMarked` are server-only), so 已标记 shows
+      only for a virtual health of 0 in the realm, never for a marked target with real mood), vertically centred, then kept 6 px below `TopLeftHud.reachBottom()` and 6 px above
       `MoodleRules.rowY` (the corner block wins when both cannot hold), 0.75 at GUI scale 3 and above; the gun warning
       at a fifth of the screen height (`threat` 1 or 2, a different text around the body) with the double-size 危 when
-      a gun is in hand. For whoever a Veil hit (no role read, kept under F1 like the Kidnapper control screen): two
+      a gun is in hand; it stands 3 px under the realm timer panel (`SackGhostRealmFx.panelBottom()`) and the task
+      compass (`TaskNavigationHud.reachBottom()`) while either reaches lower (`SackGhostHudRules.threatY(height,
+      reachAbove)` / `under`), which is every screen shorter than 280 scaled pixels with the realm open. For whoever a Veil hit (no role read, kept under F1 like the Kidnapper control screen): two
       black hands closing from both screen sides over 12 ticks and letting go over the last 5 of
       `SackGhostVictimComponent.veilTicks()`. Texts are rebuilt once per client tick. The realm HUD, the realm screen
       effects, the world effects and the hit feedback are not here (`realm/`, `fx/`).
@@ -3246,7 +3249,11 @@ Current build baseline:
       body within 64 blocks (particles within 32) and nothing beyond; every form hides the own first-person hands
       (`SackGhostGameRendererMixin`), the two mist forms add faint edge puffs to the own screen
       (`SackGhostEdgeMistHudMixin`), and a form player is never a role-name target
-      (`client/render/WraithNameTagPassThrough`). Only an alive non-spectator's flags count. The mist body
+      (`client/render/WraithNameTagPassThrough`) nor the target of the spectators' trait line
+      (`TraitRoleNameRendererMixin.updatePlayerTraitLine`: its ray passes through, so the player behind is read), and
+      has no skateboard drawn under the replaced body (`SkateboardRenderer.renderUnderReplacedBody` asks
+      `SackGhostFormRenderer.replacesBody`, beside its vanilla-invisibility gate; the camera's own first-person board
+      is untouched). Only an alive non-spectator's flags count. The mist body
       `SackGhostMist` draws through the fx brush `fx.SackGhostInk` (`puff` / `cloud`), which is the one port of
       StarRailExpress's mist primitives; `SackGhostFormRules` keeps no effigy numbers (they are the fx part's).
     - Arts hidden in hand, by the item alone (`GhostArtHandVisibility`): third person for others through
@@ -3299,7 +3306,9 @@ Current build baseline:
     participant of a running round on a confirmed server, the ghost included (StarRailExpress's `OTHERWORLD_AURA`).
     - `SackGhostRealmFx` is the one mood state the rest reads, advanced once per client tick: strength (18 ticks in,
       12 out), pressure (eases 12 % per tick toward the elapsed share), mark (the condemned flag, 0.12 in / 0.15 out).
-      It draws the timer panel through `HudRenderCallback` (centred, y = 38: seconds, a time bar, and for a condemned
+      It draws the timer panel through `HudRenderCallback` (centred, resting at y = 38 and standing 3 px under the task
+      compass while that is up, `TaskNavigationHud.reachBottom()`, whose strip starts at about y 37; `panelBottom()`
+      tells the gun warning where the panel ends: seconds, a time bar, and for a condemned
       player the warning line under the red border `0xFFE35C58`; no rescue line, the relic is not ported, so that
       panel is 28 px tall), the dark-red breathing screen edge `0x36030A` at `InGameHud.render` HEAD
       (`SackGhostRealmHudEdgeMixin`, under every HUD layer, hidden with F1) and plays the ambience (Warden heartbeat

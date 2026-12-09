@@ -14,6 +14,8 @@ import dev.caecorthus.sparkdlc.item.shisiye.ShisiyeItem;
 import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeItem;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeItem;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeKind;
+import dev.caecorthus.sparkdlc.item.crowbar.CrowbarRules;
+import dev.caecorthus.sparkdlc.item.crowbar.DestructionCrowbarItem;
 import dev.caecorthus.sparkdlc.item.AromaOrbItem;
 import dev.caecorthus.sparkdlc.item.BanditAmmoItem;
 import dev.caecorthus.sparkdlc.item.BanditAttachmentItem;
@@ -166,6 +168,7 @@ import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionShellItem;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.RiftwalkerRules;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateItem;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateRemoverItem;
+import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.item.CocktailItem;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
@@ -1040,6 +1043,11 @@ public final class SparkDlcItems {
     public static final Identifier SLIME_GRENADE_ID = SparkDLC.id("slime_grenade");
     /** The Incendiary Grenade (燃烧弹, 2026-12-08). / 燃烧弹（2026-12-08）。 */
     public static final Identifier INCENDIARY_GRENADE_ID = SparkDLC.id("incendiary_grenade");
+    /**
+     * The Destruction Crowbar (破坏撬棍, owner 2026-12-09): Wathe's crowbar with a 10 s cooldown, the Devil's Sister's
+     * starter item. / 破坏撬棍（所有者 2026-12-09）：冷却 10 秒的 Wathe 撬棍，恶魔之妹的开局物品。
+     */
+    public static final Identifier DESTRUCTION_CROWBAR_ID = SparkDLC.id("destruction_crowbar");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1160,6 +1168,7 @@ public final class SparkDlcItems {
     private static Item rivalLongblade;
     private static Item slimeGrenade;
     private static Item incendiaryGrenade;
+    private static Item destructionCrowbar;
 
     private static boolean roleItemsRegistered;
 
@@ -1804,6 +1813,19 @@ public final class SparkDlcItems {
                 INCENDIARY_GRENADE_ID,
                 new AreaGrenadeItem(AreaGrenadeKind.INCENDIARY, AreaGrenadeItem.createSettings())
         );
+        // The Destruction Crowbar (owner 2026-12-09), appended after the grenades so earlier raw ids keep their order.
+        // The Devil's Sister's starter item; an item of no role: any holder pries with it. It is a Wathe CrowbarItem,
+        // whose useOnBlock reads its cooldown from Wathe's own table, so the item's row is added there (the mod's
+        // crowbar mixins then write CrowbarRules.cooldownTicks in its place).
+        // 破坏撬棍（所有者 2026-12-09），追加在手雷之后，保持既有 id 顺序不变。恶魔之妹的开局物品；不属于任何职业的物品：任何
+        // 持有者都能用它撬。它是 Wathe 的 CrowbarItem，其 useOnBlock 从 Wathe 自己的表里读取冷却，因此在那里补上这一行
+        // （本模组的撬棍 mixin 随后以 CrowbarRules.cooldownTicks 取代它）。
+        destructionCrowbar = Registry.register(
+                Registries.ITEM,
+                DESTRUCTION_CROWBAR_ID,
+                new DestructionCrowbarItem(DestructionCrowbarItem.createSettings())
+        );
+        GameConstants.ITEM_COOLDOWNS.put(destructionCrowbar, CrowbarRules.DESTRUCTION_COOLDOWN_TICKS);
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1886,6 +1908,14 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return incendiaryGrenade;
+    }
+
+    /** The Destruction Crowbar (破坏撬棍), {@code sparkdlc:destruction_crowbar}. / 破坏撬棍。 */
+    public static Item destructionCrowbar() {
+        if (destructionCrowbar == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return destructionCrowbar;
     }
 
     public static Item ceremonialSword() {

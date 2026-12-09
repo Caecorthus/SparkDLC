@@ -5885,5 +5885,9 @@
   "announcement.goals.furandoru": "成为最后一个活着的人，或者活到倒计时结束。",
   "announcement.goals.sparkdlc.furandoru": "成为最后一个活着的人，或者活到倒计时结束。",
   "role.desc.furandoru": "自己一个人赢：成为最后活着的人，或者活到倒计时结束。开局带一根撬棍。伤不到蕾米莉亚和女仆长咲夜。",
+  "item.sparkdlc.destruction_crowbar": "破坏撬棍",
+  "item.sparkdlc.destruction_crowbar.desc": "能撬开门和通风口，能砸碎窗户。用一次要等 10 秒。",
+  "message.sparkdlc.furandoru.last_stand": "有一股力量拨快了时针！",
+  "replay.global.sparkdlc.furandoru_last_stand": "%s 拨快了时针",
   "death_reason.sparkdlc.remilia_servant_expired": "仆从的时间到了"
 }

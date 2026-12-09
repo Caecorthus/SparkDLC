@@ -24,7 +24,9 @@ import java.util.Set;
  * included.</li>
  * </ul>
  * True damage also counts the Mighty Force, and a Loose End of the Final Moment ignores BOTH forms with whatever it
- * attacks with, vanilla damage included (owner 2026-12-09; {@link SackGhostTrueDamage} names all of it).
+ * attacks with: any weapon, that is any way Wathe counts as able to kill — an attack through the kill protocol. A bare
+ * fist is no weapon and stays refused like all vanilla damage (owner 2026-12-09: "空手不算"; {@link SackGhostTrueDamage}
+ * names all of it).
  * The weapon is judged by {@link DeathCause}, so a bleed-out is the attack of the weapon that wounded. Deaths that are
  * no attack on the ghost (the Specter's list: a fall from the train, an escape, drowning, a breakdown, the Bodyguard
  * substitution, the Tofana retaliation) always pass, and so does a forced kill (Wathe ignores a cancel anyway). It
@@ -35,7 +37,7 @@ import java.util.Set;
  * （救世主手枪、救世主光剑与仪式剑：“因为能穿盾 + 真伤”）与经由其躺卧本体而来的攻击除外；替死的鬼影形态下，任何攻击都无效，包括那
  * 三件武器。武器按 {@link DeathCause} 判定，因此流血致死算作造成伤口的武器的攻击。并非攻击布袋鬼的死亡（沿用幽魂的清单：坠车、逃离、
  * 溺水、精神崩溃、保镖替死、托法娜反噬）一律放行，强制击杀同样放行（Wathe 本就忽略取消）。绝不因为无人为攻击负责而放行。
- * 真实伤害还包括巨力；终局时刻的亡命徒无论用什么攻击（含原版伤害）都无视这两种形态（所有者 2026-12-09；全部由
+ * 真实伤害还包括巨力；终局时刻的亡命徒无论用什么武器（凡是 Wathe 判定能造成击杀的方式，即经击杀协议的攻击）都无视这两种形态；空手不算武器，与其他原版伤害一样被拒绝（所有者 2026-12-09；全部由
  * {@link SackGhostTrueDamage} 点名）。不处于
  * 这两种形态的玩家立即放行，因此不触及任何其他职业。注册在恶魔之妹的规则之后（第 20 项免疫）；其原模式钩子是
  * {@code SackGhostFeatureService} 的最后一行。
@@ -83,17 +85,14 @@ public final class SackGhostProtection {
 
     /**
      * Vanilla damage ({@code ALLOW_DAMAGE}): refused for a player in one of the two forms, so nothing knocks the ghost
-     * back, sets it on fire or flashes it red; the void and {@code /kill} still pass. The three weapons and a body hit
+     * back, sets it on fire or flashes it red; the void and {@code /kill} still pass. That includes a Final Moment Loose
+     * End's bare fist (owner 2026-12-09: "空手不算"). The three weapons and a body hit
      * never deal vanilla damage (each is an attack through {@code Attacks.strike}), so this refuses none of them.
      * 原版伤害（{@code ALLOW_DAMAGE}）：处于两种形态之一的玩家一律拒绝，因此没有什么能击退、点燃布袋鬼或让它闪红；虚空与
      * {@code /kill} 仍然放行。那三件武器与本体受击从不造成原版伤害（各自都是经 {@code Attacks.strike} 的攻击），因此不会被它拒绝。
      */
     static boolean allowDamage(LivingEntity entity, DamageSource source, float amount) {
         return !(entity instanceof ServerPlayerEntity player) || !SackGhostForms.intangible(player)
-                || source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)
-                // Any attack of a Final Moment Loose End lands, a bare fist included (owner 2026-12-09).
-                // 终局时刻亡命徒的任何攻击都会落下，包括空手（所有者 2026-12-09）。
-                || (source.getAttacker() instanceof PlayerEntity attacker
-                        && SackGhostTrueDamage.fromFinalMomentLooseEnd(attacker));
+                || source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY);
     }
 }

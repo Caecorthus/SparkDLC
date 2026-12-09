@@ -1,3 +1,7 @@
+/*
+ * Derived from StarRailExpress RevivalSelectionHandler (the revival's stand-up sequence) at commit eaabe9d
+ * (GPL-3.0-only). SparkDLC adaptations are AGPL-3.0-only; see THIRD_PARTY_NOTICES.md.
+ */
 package dev.caecorthus.sparkdlc.role;
 
 import dev.caecorthus.sparkdlc.SparkDLC;

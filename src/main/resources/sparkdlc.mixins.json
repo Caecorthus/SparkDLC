@@ -624,6 +624,7 @@
     "item.crowbar.PlayerEntityCrowbarWindowMixin",
     "item.crowbar.AbstractBlockCrowbarWindowMixin",
     "item.crowbar.ServerPlayerInteractionManagerCrowbarWindowMixin",
+    "item.crowbar.SmallDoorBlockDestructionCrowbarMixin",
     "item.throwingknife.ServerPlayNetworkHandlerThrowingKnifeDropMixin",
     "timestop.TimeStopNetworkHandlerMixin",
     "timestop.TimeStopPayloadGuardMixin",

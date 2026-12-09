@@ -292,6 +292,7 @@ def directKills = [
         "role/killer/dream/DreamRole"                                          : "the Dream bow's and axe's kills passed into Attacks.strike",
         "role/killer/hunter/DoubleBarrelShotgunItem"                           : "the double-barrel shotgun's kill passed into Attacks.strike",
         "role/killer/magician/MagicianPlaybackActionExecutor"                  : "replayed knife and bat kills passed into Attacks.strike (BladeStrike)",
+        "role/killer/sackghost/SackGhostService"                               : "the soul devour's kill passed into Attacks.strike (outright in both modes: it carries no pool damage)",
         "role/killer/serialkiller/SerialPistolShotService"                     : "the Serial Killer pistol's kill passed into Attacks.strike",
         "role/killer/silencer/SilencerKnifeService"                            : "the Silencer's quiet stab kill passed into Attacks.strike (WatheKnife.stab)",
         "role/killer/specter/SpecterPeachwoodService"                          : "each Peachwood Sword cut's kill passed into Attacks.strike",

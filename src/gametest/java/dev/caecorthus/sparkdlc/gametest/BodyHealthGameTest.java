@@ -287,19 +287,19 @@ public final class BodyHealthGameTest implements FabricGameTest {
         HealthModeComponent mode = HealthModeComponent.KEY.get(server.getScoreboard());
         boolean before = mode.isEnabled();
         try {
-            check(failureOf(dispatcher, "sparkdlc:healthMode off", source) == null, "healthMode off runs");
+            check(failureOf(dispatcher, "sparkdlc healthMode off", source) == null, "healthMode off runs");
             check(!mode.isEnabled() && !HealthModeComponent.isEnabled(world), "healthMode off turns the mode off");
             NbtCompound saved = new NbtCompound();
             mode.writeToNbt(saved, registries);
             check(saved.contains("Enabled") && !saved.getBoolean("Enabled") && saved.getInt("Version") == 2,
                     "the switch is saved as Enabled with Version 2: " + saved);
-            check(failureOf(dispatcher, "sparkdlc:healthMode on", source) == null, "healthMode on runs");
+            check(failureOf(dispatcher, "sparkdlc healthMode on", source) == null, "healthMode on runs");
             check(mode.isEnabled() && HealthModeComponent.isEnabled(world), "healthMode on turns the mode on");
             NbtCompound savedOn = new NbtCompound();
             mode.writeToNbt(savedOn, registries);
             check(savedOn.getBoolean("Enabled") && savedOn.getInt("Version") == 2,
                     "an on switch is saved as Enabled with Version 2: " + savedOn);
-            check(failureOf(dispatcher, "sparkdlc:healthMode", source) == null, "healthMode reports its state");
+            check(failureOf(dispatcher, "sparkdlc healthMode", source) == null, "healthMode reports its state");
             mode.readFromNbt(saved, registries);
             check(!mode.isEnabled(), "a saved off switch loads as off");
             mode.readFromNbt(savedOn, registries);
@@ -327,14 +327,14 @@ public final class BodyHealthGameTest implements FabricGameTest {
         }
 
         for (String command : List.of(
-                "sparkdlc:healthMode set @a head 1", "sparkdlc:healthMode set @a head 35",
-                "sparkdlc:healthMode set @a head 36", "sparkdlc:healthMode set @a head 350",
-                "sparkdlc:healthMode set @a chest 1", "sparkdlc:healthMode set @a chest 85",
-                "sparkdlc:healthMode set @a abdomen 0", "sparkdlc:healthMode set @a abdomen 70",
-                "sparkdlc:healthMode set @a left_leg 0",
-                "sparkdlc:healthMode set @a left_arm 60", "sparkdlc:healthMode set @a right_arm 60",
-                "sparkdlc:healthMode set @a left_leg 65", "sparkdlc:healthMode set @a right_leg 65",
-                "sparkdlc:healthMode reset @a")) {
+                "sparkdlc healthMode set @a head 1", "sparkdlc healthMode set @a head 35",
+                "sparkdlc healthMode set @a head 36", "sparkdlc healthMode set @a head 350",
+                "sparkdlc healthMode set @a chest 1", "sparkdlc healthMode set @a chest 85",
+                "sparkdlc healthMode set @a abdomen 0", "sparkdlc healthMode set @a abdomen 70",
+                "sparkdlc healthMode set @a left_leg 0",
+                "sparkdlc healthMode set @a left_arm 60", "sparkdlc healthMode set @a right_arm 60",
+                "sparkdlc healthMode set @a left_leg 65", "sparkdlc healthMode set @a right_leg 65",
+                "sparkdlc healthMode reset @a")) {
             CommandSyntaxException failure = failureOf(dispatcher, command, source);
             if (failure == null || failure.getType() != EntityArgumentType.PLAYER_NOT_FOUND_EXCEPTION) {
                 throw new GameTestException("'" + command + "' should be valid and stop at the empty player selector,"
@@ -342,10 +342,10 @@ public final class BodyHealthGameTest implements FabricGameTest {
             }
         }
         for (String command : List.of(
-                "sparkdlc:healthMode set @a head 351", "sparkdlc:healthMode set @a chest 851",
-                "sparkdlc:healthMode set @a left_arm 601", "sparkdlc:healthMode set @a head -1",
-                "sparkdlc:healthMode set @a head 0", "sparkdlc:healthMode set @a chest 0",
-                "sparkdlc:healthMode set @a nose 1", "sparkdlc:healthMode set @a HEAD 1")) {
+                "sparkdlc healthMode set @a head 351", "sparkdlc healthMode set @a chest 851",
+                "sparkdlc healthMode set @a left_arm 601", "sparkdlc healthMode set @a head -1",
+                "sparkdlc healthMode set @a head 0", "sparkdlc healthMode set @a chest 0",
+                "sparkdlc healthMode set @a nose 1", "sparkdlc healthMode set @a HEAD 1")) {
             CommandSyntaxException failure = failureOf(dispatcher, command, source);
             if (failure == null || failure.getType() == EntityArgumentType.PLAYER_NOT_FOUND_EXCEPTION) {
                 throw new GameTestException("'" + command + "' names no part, a value outside the part's range or 0"

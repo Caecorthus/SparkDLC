@@ -47,6 +47,8 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
             // Files and key bindings planted under the old names before launch (LegacyClientNamesFixture).
             // 启动前以旧名字布置的文件与按键绑定（LegacyClientNamesFixture）。
             LegacyClientNamesCheck.run(client);
+            // What tab completion offers for the old command spellings. / 旧命令写法在 Tab 补全中的表现。
+            LegacyCommandSuggestionsCheck.run();
             compileWorldPostEffects(client);
             // Only when the run asked for it (-PstartupOrderDump=<directory>). / 仅在运行要求时（-PstartupOrderDump=<目录>）。
             try {

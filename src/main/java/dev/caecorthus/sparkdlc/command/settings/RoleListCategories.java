@@ -11,11 +11,11 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Extra sections of {@code /wathe:gameSettings listRoles}: a role assigned to a category is listed in that category's
+ * Extra sections of {@code /wathe gameSettings listRoles}: a role assigned to a category is listed in that category's
  * own toggleable section instead of under its base faction. Roles assign themselves from their own feature service at
  * start-up, so this list names no role. Sections appear in the order their category first received a role, after the
  * faction sections and before the special roles. A role without a category is listed exactly as before.
- * {@code /wathe:gameSettings listRoles} 的额外分区：分配到某个分类的职业列在该分类自己的可切换分区中，而不是其基础阵营下。
+ * {@code /wathe gameSettings listRoles} 的额外分区：分配到某个分类的职业列在该分类自己的可切换分区中，而不是其基础阵营下。
  * 职业在启动时从自己的功能服务中自行分配，因此本列表不点名任何职业。分区按分类首次获得职业的顺序排列，位于阵营分区之后、
  * 特殊职业之前。没有分类的职业照旧列出。
  */

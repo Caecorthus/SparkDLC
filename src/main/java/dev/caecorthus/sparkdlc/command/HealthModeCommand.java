@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.command;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
@@ -26,7 +26,7 @@ import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * {@code /sparkdlc:healthMode [on|off | set <targets> <part> <value> | reset <targets>]}: shows or changes the
+ * {@code /sparkdlc healthMode [on|off | set <targets> <part> <value> | reset <targets>]}: shows or changes the
  * server-wide switch of the body-health system, and edits the stored body health of players. {@code set} and
  * {@code reset} work whether the switch is on or off, because the values are kept either way. {@code set} refuses 0
  * for a vital part (head, chest): the pool would be lethal with nobody killed, and the next hit of any kind, a bleed
@@ -36,7 +36,7 @@ import java.util.concurrent.CompletableFuture;
  * (node {@code sparkdlc.command.admin}); it sits outside {@code command.admin} because that package is shared core
  * and must not name this feature. Feedback uses translation keys with English fallbacks so dedicated-server consoles
  * stay readable.
- * {@code /sparkdlc:healthMode [on|off | set <targets> <part> <value> | reset <targets>]}：查看或修改部位血量系统的全服
+ * {@code /sparkdlc healthMode [on|off | set <targets> <part> <value> | reset <targets>]}：查看或修改部位血量系统的全服
  * 开关，并编辑玩家已存储的部位血量。{@code set} 与 {@code reset} 不受开关影响，因为无论开关如何数值都会保留。{@code set} 拒绝把
  * 要害部位（头部、胸部）设为 0：那样血量池已处于致死状态却没有人被击杀，下一次任何受击（包括一次出血）都会以那次受击的死因击杀。
  * {@code reset} 做的是 Wathe 的 {@code ResetPlayer} 对身体所做的事，不涉及对局：所有部位与上限恢复为基础值
@@ -64,8 +64,8 @@ public final class HealthModeCommand {
     private HealthModeCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:healthMode")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("healthMode")
                 .requires(SparkDlcPermissions.admin())
                 .executes(context -> showStatus(context.getSource()))
                 .then(CommandManager.literal("on")
@@ -85,7 +85,7 @@ public final class HealthModeCommand {
                                 .executes(context -> reset(
                                         context.getSource(),
                                         EntityArgumentType.getPlayers(context, "targets")
-                                )))));
+                                )))).build());
     }
 
     private static int showStatus(ServerCommandSource source) {

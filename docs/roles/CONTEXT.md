@@ -21,7 +21,7 @@ keeps full sanity, carries a revolver-like pistol and a lightsaber whose kills u
 15-block domain with the shared ability key (G).
 The Magic Apprentice (`sparkdlc:magic_apprentice`, 魔法学徒, 2026-12-08) is a crossover role adapted from
 StarRailExpress (残月): a police variant that shares the Vigilante slots and casts six spells from the Apprentice Wand
-with the wand's own mana; `/wathe:gameSettings listRoles` lists it in its own 【联动-残月】 section.
+with the wand's own mana; `/wathe gameSettings listRoles` lists it in its own 【联动-残月】 section.
 The Maid Sakuya (`sparkdlc:maid_sakuya`, 女仆长咲夜, 2026-12-08) is the second StarRailExpress crossover: a police
 variant that shares the Vigilante slots, carries a revolver, buys the Throwing Knife and 十四夜 with coins, and stops
 time for 5 s with the shared ability key (G); listRoles lists her in 【联动-残月】 after the Magic Apprentice.
@@ -309,7 +309,7 @@ Current build baseline:
     each plain-Civilian fallback seat (every special civilian already dealt, or a group seat Wathe gave up) into an
     Apprentice on a 50/50 coin while she is enabled (a disabled Apprentice draws no random number). She can appear
     several times; no witch dealing pass deals her (the old `WitchRoleAssignmentService` / `WitchRoleCounts` are gone
-    since 2026-11-16, and the witch third-faction lineup never names her). `/wathe:forceRole` still works.
+    since 2026-11-16, and the witch third-faction lineup never names her). `/wathe forceRole` still works.
   - `ApprenticePlayerComponent` (`sparkdlc:apprentice_player`, `NEVER_COPY`, appended last in the CCA list) keeps the
     buff's state out of the frozen `sparkdlc:player` packet. Only the Clairvoyance exposure timer syncs to everyone;
     tasks toward graduation, the Purify cooldown, the two Swift Step recharge timers, the Mighty Force forfeit flag and
@@ -1502,7 +1502,7 @@ Current build baseline:
     (not in `isRegisteredSkillRole`), never in the `gui.sparkdlc.skills` panel; code reads the raw role.
   - Mana (owner 2026-11-11): exactly the Witch Maiden's system through `skill/mana/WitchManaRules` (`isManaRole`,
     `naturalCap` 250, 20-tick regeneration; 0 at role assignment, no kill or task rewards). Nothing else is
-    role-specific: `WitchManaService.assignForRole`, the component sync, `/sparkdlc:setMana`, the top-right
+    role-specific: `WitchManaService.assignForRole`, the component sync, `/sparkdlc setMana`, the top-right
     `WitchManaHudRenderer` row (stacked under SparkStrength's killer team purse) and every `hasManaSystem` reader
     are role-neutral. So the Fire Poker's debuff branch (20 mana) applies to her like to any mana holder (owner
     2026-11-11); `FirePokerCombatService` is unchanged.
@@ -6289,10 +6289,10 @@ pure lineups by method reference:
   or Sniper counts as the partner, so a round never gets two partners from the draw. The draw deals at most two
   members (`MAX_MEMBERS`) and has no killer-count condition; `appearanceCondition` stays false on all three partners
   so no Wathe pass deals them.
-Admins set the minimum with `/sparkdlc:thirdFactionMinRequirement <players>` (`command/ThirdFactionSettingsCommand`,
+Admins set the minimum with `/sparkdlc thirdFactionMinRequirement <players>` (`command/ThirdFactionSettingsCommand`,
 permission `sparkdlc.command.thirdfactionminrequirement`, op level 2, `0` = no minimum; it writes
 `SparkFactionApi.setThirdFactionMinPlayers` and applies next round, like the Wraith settings) and the dividend with
-SparkFactionAPI's `/wathe:gameSettings set roleDividend third_faction <x>`; SparkWitch registers no dividend command.
+SparkFactionAPI's `/wathe gameSettings set roleDividend third_faction <x>`; SparkWitch registers no dividend command.
 Tests: `registry/WitchThirdFactionLineupRulesTest`, `roles/neutral/insider/JiahaoThirdFactionLineupRulesTest`,
 `registry/ThirdFactionLineupContractTest`, `command/ThirdFactionSettingsCommandSourceTest`.
 
@@ -7636,7 +7636,7 @@ SparkTraits `isBlockingTeamWinNeutral`.
 
 Variants never appear naturally; the Bewitched promotion rolls the special-accomplice pool.
 `BewitchedPromotionService.promote` picks the role once, before any mutation (`BewitchedPromotionRules.choose`):
-1. **Lock.** The player's `/sparkdlc:forceAccompliceRole` lock wins: the plain Accomplice always; a special
+1. **Lock.** The player's `/sparkdlc forceAccompliceRole` lock wins: the plain Accomplice always; a special
    accomplice not used this round even when it is disabled; a used one (or an id no longer registered) is ignored and
    the roll runs.
 2. **Roll.** The pure `AccompliceVariantRoll.pick` makes a uniform choice among the registered variants
@@ -7676,7 +7676,7 @@ tasks it is promoted to an accomplice role through the pool above.
   sprint, `canSeeTime(true)`), `appearanceCondition(context -> false)`. It is registered right after the Riftwalker and
   before the Wind Spirit in `registerOwnRoles` (the Abyss Listener stays right after the Accomplice, and
   nothing may follow the Insider), and it follows the Riftwalker in the assassin-guess order. It is not a Wathe
-  special role, so `/wathe:forceRole` can force it. It is not in `isRegisteredSkillRole` (it owns no skill),
+  special role, so `/wathe forceRole` can force it. It is not in `isRegisteredSkillRole` (it owns no skill),
   never shows the witch skill panel, and stays out of the Black Raven disguise pool like the Accomplice (not
   civilian-base).
 - **Dealing (D1, reworked 2026-11-16).** The witch third-faction lineup (`faction/witch/WitchThirdFactionLineup`) deals
@@ -7716,7 +7716,7 @@ tasks it is promoted to an accomplice role through the pool above.
   Witch. The inventory is never cleared.
 - **Death before promotion (C6).** The normal witch death flow (Wraith → Curser); the ledger is untouched, and the
   seat of a lock the dead player held returns to the pool.
-- **Forced lock (D4, C5).** `/sparkdlc:forceAccompliceRole <role> <players>` (`command/ForceAccompliceRoleCommand`,
+- **Forced lock (D4, C5).** `/sparkdlc forceAccompliceRole <role> <players>` (`command/ForceAccompliceRoleCommand`,
   permission `sparkdlc.command.forceaccomplicerole`, default level 2, run through `Wathe.executeSupporterCommand`; a
   bare path resolves to the `sparkdlc` namespace; suggestions are `accomplice` plus every registered special
   accomplice). There is no round guard. The lock has the same lifetime as Wathe's forced roles (owner, 2026-10-10:
@@ -7728,7 +7728,7 @@ tasks it is promoted to an accomplice role through the pool above.
   - **Next round:** any other target (lobby, the start or end fade, a target who is not a living Bewitched now). It has
     no effect on the current round. Feedback `success.next_round`. At the next `ON_FINISH_INITIALIZE`, after dealing,
     `armPendingForcedAccompliceRoles` turns it into a current-round lock if the holder is then a Bewitched (dealt or
-    `/wathe:forceRole`); otherwise it lapses.
+    `/wathe forceRole`); otherwise it lapses.
   A player holds one lock at a time (the newest command wins). A special accomplice is locked to one player at a time
   per round, checked within the target's round: more than one target → `special_single_target`; another holder →
   `already_locked`, except that a current-round holder that is no longer a living Bewitched (the same test as the
@@ -7738,7 +7738,7 @@ tasks it is promoted to an accomplice role through the pool above.
   strings). Only current-round locks are read by the promotion, cleared by `clearRoundState` and, explicitly on the
   overworld store, by `BewitchedFeatureService` at `ON_FINISH_FINALIZE`, and cleared for the player when its
   promotion commits. Next-round locks survive round end and the stop Wathe runs on every world at server start
-  (Wathe's forced roles are not saved, so re-run `/wathe:forceRole` after a restart). The command still runs through `Wathe.executeSupporterCommand`, so the console stores nothing (use `execute as`).
+  (Wathe's forced roles are not saved, so re-run `/wathe forceRole` after a restart). The command still runs through `Wathe.executeSupporterCommand`, so the console stores nothing (use `execute as`).
 - **Client.** `client/role/witch/bewitched/BewitchedClientPresentation` draws `hud.sparkdlc.bewitched.progress` (`n/2`)
   bottom-right for a living Bewitched on a confirmed SparkWitch server through `HudRenderCallback` (hidden under F1 or
   without Wathe's train HUD).
@@ -7933,7 +7933,7 @@ decision, 2026-10-02). Not registered (out of scope): Wathe shop-entry cooldowns
 the Curser and Guardian Angel, and SparkStrength components.
 Removing an item cooldown releases SparkWitch's own timer behind the item (2026-10-05). The removal is
 `ItemCooldownManager.remove` on the server. For these items it comes from SparkFactionAPI
-`/sparkdlc:clearCooldown` (main hand), Wathe's round reset, or SparkTraits dropping a parry lock once its
+`/sparkdlc clearCooldown` (main hand), Wathe's round reset, or SparkTraits dropping a parry lock once its
 holder is dead or the round ended. `RoleItemTimerReleaseMixin` runs at TAIL, so a `remove` that SparkTraits cancels at
 HEAD (its forced melee floor) releases nothing, and expiry never calls `remove`. `RoleItemCooldownReleases`
 then acts by item id:

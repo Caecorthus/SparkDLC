@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.command;
 
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import dev.caecorthus.sparkdlc.legacy.LegacyPermissions;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.factor.WitchFactorSettings;
@@ -16,8 +16,8 @@ import net.minecraft.text.Text;
 public final class WitchFactorCommand {
     private WitchFactorCommand() { }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        var root = CommandManager.literal("sparkdlc:witchFactor")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        var root = CommandManager.literal("witchFactor")
                 .requires(LegacyPermissions.require(SparkDlcPermissions.COMMAND_WITCH_FACTOR,
                         SparkDlcPermissions.DEFAULT_COMMAND_LEVEL))
                 .executes(context -> show(context.getSource()));
@@ -37,7 +37,7 @@ public final class WitchFactorCommand {
                 .then(CommandManager.argument("num", IntegerArgumentType.integer(0))
                         .executes(context -> update(context.getSource(), old -> new WitchFactorSettings(old.rule(),
                                 old.divisor(), IntegerArgumentType.getInteger(context, "num"))))));
-        dispatcher.register(root);
+        sparkdlc.addChild(root.build());
     }
 
     private static int update(ServerCommandSource source, UnaryOperator<WitchFactorSettings> edit) {

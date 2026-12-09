@@ -79,13 +79,13 @@ import java.util.List;
  * 开关意图：{@link BlackoutSightClient#isBlackoutActive()} 成立期间 HUD 只是停止绘制。</p>
  *
  * <p>Like every {@code HudRenderCallback} row in this mod it steps aside with F1, with any open screen and while the
- * map hides the HUD (Wathe's {@code hasHud()}, set by {@code /wathe:setVisual hud false}). SEARCHING and NO_ROUTE
+ * map hides the HUD (Wathe's {@code hasHud()}, set by {@code /wathe setVisual hud false}). SEARCHING and NO_ROUTE
  * change nothing on screen: a background search never writes a status line over the strip, so the compass the player
  * already has simply keeps scrolling while the route is recomputed — and the secondary markers no longer depend on
  * the primary route's projection at all, so a recompute of the main route never takes the other confirmed targets
  * down with it.
  * 与本模组所有 {@code HudRenderCallback} 行一样，它在 F1、任何打开的界面以及地图隐藏 HUD 时（Wathe 的 {@code hasHud()}，
- * 由 {@code /wathe:setVisual hud false} 设置）收起。SEARCHING 与 NO_ROUTE 不改变任何画面：后台寻路不会在刻度带上写状态行，
+ * 由 {@code /wathe setVisual hud false} 设置）收起。SEARCHING 与 NO_ROUTE 不改变任何画面：后台寻路不会在刻度带上写状态行，
  * 玩家已有的方位条在重新计算路线时只是照常滚动——次要标记也不再依赖主路线的投影，因此主路线的重算绝不会把其余已确认
  * 目标一并带走。</p>
  */

@@ -8,11 +8,13 @@ import net.minecraft.server.network.ServerPlayerEntity;
  * its round initialisation and player reset) empties only {@code PlayerInventory}, so the headset slot is emptied here
  * too: nothing worn there outlives a round. Wathe's join-time wipe ({@code GameFunctions.teleportPlayer}) fires no
  * event, so {@code mixin.bear.HeadsetWatheInventoryWipeMixin} calls {@link #onWatheInventoryWipe} right after that
- * wipe's own {@code PlayerInventory.clear()}. Server only.
+ * wipe's own {@code PlayerInventory.clear()}. With the shared lobby that teleport is replaced by the lobby's own join
+ * route, which calls {@link #onWatheInventoryWipe} through {@code SlimeRuntimeAccess.onJoinInventoryWipe}. Server only.
  * 耳机槽的回合节点，由 {@code RoleEvents} 注册一次。Wathe 的 {@code ResetPlayer}（在其回合初始化与玩家重置时触发）只清空
  * {@code PlayerInventory}，因此这里同时清空耳机槽：戴在其中的东西不会延续到下一回合。Wathe 的进服清空
  * （{@code GameFunctions.teleportPlayer}）不触发任何事件，因此由 {@code mixin.bear.HeadsetWatheInventoryWipeMixin} 紧跟在该
- * 清空自身的 {@code PlayerInventory.clear()} 之后调用 {@link #onWatheInventoryWipe}。仅服务端。
+ * 清空自身的 {@code PlayerInventory.clear()} 之后调用 {@link #onWatheInventoryWipe}。有了共享大厅之后，该传送被大厅自己的进服
+ * 路由取代，后者通过 {@code SlimeRuntimeAccess.onJoinInventoryWipe} 调用 {@link #onWatheInventoryWipe}。仅服务端。
  */
 public final class HeadsetLifecycle {
     private static boolean registered;
@@ -26,6 +28,10 @@ public final class HeadsetLifecycle {
         }
         registered = true;
         ResetPlayer.EVENT.register(player -> HeadsetSlots.set(player, null));
+        // The shared-lobby join route replaces Wathe's join-time teleport and its wipe, so the mixin behind that
+        // wipe no longer fires; the route calls back here instead.
+        // 共享大厅的进服路由取代了 Wathe 的进服传送及其清空，挂在那次清空之后的 mixin 不再触发；改由该路由回调到这里。
+        dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess.onJoinInventoryWipe(HeadsetLifecycle::onWatheInventoryWipe);
     }
 
     /**

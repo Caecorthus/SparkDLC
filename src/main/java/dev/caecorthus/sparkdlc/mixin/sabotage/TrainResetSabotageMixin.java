@@ -1,12 +1,11 @@
 package dev.caecorthus.sparkdlc.mixin.sabotage;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.caecorthus.sparkdlc.sabotage.SabotageService;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.server.world.ServerWorld;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * The round's train copy really finished: {@code tryResetTrain} returns false on success ("no retry needed"). Only
@@ -16,10 +15,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(value = GameFunctions.class, remap = false)
 public abstract class TrainResetSabotageMixin {
-    @Inject(method = "tryResetTrain", at = @At("RETURN"))
-    private static void sparkdlc$afterTrainReset(ServerWorld world, CallbackInfoReturnable<Boolean> cir) {
-        if (!cir.getReturnValueZ()) {
+    @WrapMethod(method = "tryResetTrain")
+    private static boolean sparkdlc$afterTrainReset(ServerWorld world, Operation<Boolean> original) {
+        // This outer wrapper also sees Slime's completed reset without running the legacy block copy.
+        // 外层包装同时接收 Slime 的恢复完成结果，沿用破坏系统扫描，避免执行旧逐块复制。
+        boolean retry = original.call(world);
+        if (!retry) {
             SabotageService.onTrainReset(world);
         }
+        return retry;
     }
 }

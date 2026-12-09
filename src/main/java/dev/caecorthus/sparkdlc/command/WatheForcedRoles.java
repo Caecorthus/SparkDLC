@@ -7,9 +7,9 @@ import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 
 /**
- * Wathe's forced roles (the {@code /wathe:forcerole} lock) as the lock validations of the trait and the witch-skill
+ * Wathe's forced roles (the {@code /wathe forcerole} lock) as the lock validations of the trait and the witch-skill
  * commands read them. The trait and the skill validation each kept a copy of both lookups.
- * 词条命令与魔女技能命令的锁定校验所读取的 Wathe 强制身份（{@code /wathe:forcerole} 锁定）。词条校验与技能校验原先各留一份
+ * 词条命令与魔女技能命令的锁定校验所读取的 Wathe 强制身份（{@code /wathe forcerole} 锁定）。词条校验与技能校验原先各留一份
  * 这两个查找。
  */
 public final class WatheForcedRoles {
@@ -17,9 +17,9 @@ public final class WatheForcedRoles {
     }
 
     /**
-     * The role {@code /wathe:forcerole} would lock for this name: the same scan as Wathe's {@code ForceRoleCommand},
+     * The role {@code /wathe forcerole} would lock for this name: the same scan as Wathe's {@code ForceRoleCommand},
      * so null exactly where Wathe rejects the name (unknown or special role).
-     * {@code /wathe:forcerole} 对此名称会锁定的身份：与 Wathe 的 {@code ForceRoleCommand} 扫描相同，因此恰在 Wathe 拒绝该名称
+     * {@code /wathe forcerole} 对此名称会锁定的身份：与 Wathe 的 {@code ForceRoleCommand} 扫描相同，因此恰在 Wathe 拒绝该名称
      * （未知或特殊身份）时返回 null。
      */
     public static Role findForceableRole(String roleName) {

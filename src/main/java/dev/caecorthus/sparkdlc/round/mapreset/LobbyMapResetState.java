@@ -21,6 +21,16 @@ public final class LobbyMapResetState {
         return LobbyMapResetComponent.KEY.get(world.getScoreboard()).isResetting();
     }
 
+    /**
+     * Client side of {@code SlimeMaps.blocksAutoStart}: the countdown stays at its start value in every world but
+     * the shared lobby, and in the lobby while the server says so.
+     * {@code SlimeMaps.blocksAutoStart} 的客户端一侧：除共享大厅外的每个世界里倒计时都停在起始值，大厅里则在服务端这样说时停住。
+     */
+    public static boolean autoStartParked(World world) {
+        return !World.OVERWORLD.equals(world.getRegistryKey())
+                || LobbyMapResetComponent.KEY.get(world.getScoreboard()).isAutoStartHeld();
+    }
+
     /** Wathe {@code AutoStartComponent.tick}: true when this tick must be skipped. / 为 true 时跳过本次 tick。 */
     public static boolean holdsAutoStart(World world, int startTime, int time) {
         if (!isResetting(world)) {

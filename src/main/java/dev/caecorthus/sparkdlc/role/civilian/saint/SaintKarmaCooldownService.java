@@ -63,9 +63,9 @@ public final class SaintKarmaCooldownService {
     }
 
     /**
-     * An admin clear ({@code /sparkdlc:clearCooldown}) that really removed {@code item}'s cooldown sticks for the
+     * An admin clear ({@code /sparkdlc clearCooldown}) that really removed {@code item}'s cooldown sticks for the
      * running Karma: Karma stops re-covering that item until it ends or is inflicted again.
-     * 真正移除了 {@code item} 冷却的管理员清除（{@code /sparkdlc:clearCooldown}）在本次业障内保持有效：业障结束或
+     * 真正移除了 {@code item} 冷却的管理员清除（{@code /sparkdlc clearCooldown}）在本次业障内保持有效：业障结束或
      * 再次施加前不再覆盖该物品。
      */
     public static void exemptAdminCleared(ServerPlayerEntity player, Item item) {

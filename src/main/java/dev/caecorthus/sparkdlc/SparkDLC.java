@@ -214,6 +214,7 @@ public final class SparkDLC implements ModInitializer {
         MatchRecordBroadcaster.register();
         PsychoRecorder.register();
         AntiFastRoundBootstrap.register();
+        dev.caecorthus.sparkdlc.compat.SlimeModStorageCompat.install();
         LobbyMapResetBootstrap.register();
         RoundStartHandGuard.register();
         // Revival offers: expiry, disconnect and round-boundary listeners; the payloads are in the packet hub.

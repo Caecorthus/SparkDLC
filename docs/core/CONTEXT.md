@@ -88,7 +88,7 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   cooldowns on carried items. A `CooldownSlot` is a read-only snapshot; writes
   re-read the live value.
 - **Anti-fast-round safe time**: an opt-in window of N seconds, set with
-  `/sparkdlc:antifastround`, that opens at Wathe
+  `/sparkdlc antifastround`, that opens at Wathe
   `GameEvents.ON_FINISH_INITIALIZE` and closes on time, at `ON_FINISH_FINALIZE`,
   or when an administrator disables the feature. It applies to players alive in
   a running round who are not creative or spectators: item use (right-click use,
@@ -99,10 +99,52 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   shop stay allowed. The N seconds count from the end of Wathe's ~3 s fade-in
   (the lock already holds during it). Notices use the action bar because Wathe
   hides chat in-game. Clients stay locked until the server's close sync arrives.
-- **Lobby map reset**: the gradual reset of a map's play area to its Wathe
+- **Shared lobby and published arenas**: `round/mapreset/slime/SlimeMaps` keeps voting and countdown in the
+  overworld, locks its ready-area roster at full black and starts a pinned native Slime match copy. Finalization
+  returns players to the same lobby; mid-round joins spectate. `SharedLobbyConfig` persists the public ready area
+  separately from match geometry. `mapedit` supplies administrator-authorized shared editing copies, automatically
+  persisted drafts and explicit atomic publication; existing matches retain their original archive pins.
+  Templates use only `.sparkmap` v2 (2 MiB Zstd frames, dense index, container SHA-256 and entry CRC32).
+  Anvil input is captured directly; old container readers and automatic migrations have been removed. Map positions are absolute.
+  - **A map that cannot host a round never holds the lobby.** A map is out of the vote while it has no template
+    (`MapControl.PREPARING_REASON`), failed to capture, load or start (`FAILED_REASON`) or fails the editor's
+    validation (`INCOMPLETE_REASON`, and it is closed like an unconfigured import): `SlimeMaps.voteBlock`, installed
+    as `MapControl.playabilityGate`. When the selected map becomes one, `SlimeMaps.reopenVote` opens a vote without
+    it as soon as the lobby is idle, a participant is online and another map is votable; until then it stays the
+    nominal selection so a retry or a publish resumes by itself. A round start that throws takes everyone back to
+    the lobby reset; the second in a row fails the map. Players get one plain line; causes go to the log and to
+    online holders of the admin node only.
+  - **Rounds initialise only in match copies.** `SlimeMaps.interceptInitialize` lets Wathe's `initializeGame` run
+    for the copy being dispatched and nowhere else: a STARTING status in the lobby without a pending start, in a
+    legacy map dimension or in an editing copy is put back to INACTIVE. A start without enough ready players is
+    refused in `interceptStart` with Wathe's own notice, because Wathe's own count includes players in tool mode.
+    At SERVER_STOPPING a running round is finalized (`GameFunctions.finalizeGame`) before its copy is disposed, and
+    no vote is opened.
+  - **Legacy maps, once, at first capture** (`slime/LegacyMapMigration`): the capture waits for the source to be
+    INACTIVE, runs Wathe's own `tryResetTrain` paste on it when a reset template is configured (chunks held by a
+    ticket, 60 s wall clock, three attempts, then captured as it stands with a warning), and derives the absolute
+    match spawn of a map without rooms from the legacy spawn or ready area moved by `playAreaOffset`. The captured
+    configuration then passes `MapEditValidation` or the map is closed as needing configuration
+    (`/sparkdlc slimeMap status` names the problems). A template captured before this existed is migrated in memory
+    when its match copy is created and validated when it is prepared.
+  - **Nobody stays in a legacy map dimension**: a join inside one is routed to the lobby two ticks later
+    (`SlimeMaps.joined`), a converted source is emptied every tick and unloaded once after its first capture.
+  - **`sparkdlc/lobby.nbt`** is adopted once from the overworld's existing ready area and spawn when the file has
+    never existed (`SharedLobbyConfig.adoptLegacyLobby`): a ready area somebody set, or Wathe's untouched defaults
+    when the overworld is itself a registered map. Otherwise (invalid area, or untouched defaults in an overworld
+    that is no map) the lobby starts "not configured", so the default train geometry starts no round on a fresh server.
+  - **Mixin order that is behaviour**: `sabotage.TrainResetSabotageMixin` (`@WrapMethod tryResetTrain`) must stay
+    AFTER `round.mapreset.GameFunctionsMapResetMixin` in `sparkdlc.mixins.json`. The later wrapper is the outer one,
+    so the sabotage scan sees the `false` ("done") the map-reset wrapper returns for a managed world without the
+    block copy running. Swapped, the scan would sit inside and never run for match copies.
+  - The auto-start hold of the lobby is synced (`LobbyMapResetComponent#isAutoStartHeld`) because clients tick their
+    own copy of Wathe's countdown. Wathe's join-time inventory wipe no longer runs; what followed it registers with
+    `round.mapreset.api.SlimeRuntimeAccess.onJoinInventoryWipe` (the headset slot does).
+- **Preserved legacy reset implementation**: the diff-copy code below remains for its existing callers and tests;
+  the Slime bootstrap does not wire it into managed-arena starts. Its gradual reset restores a map's play area from its Wathe
   reset template (`resetTemplateArea` moved by `resetPasteOffset`) while
   players wait in the lobby. It starts when a game start that Wathe would
-  accept (the auto-start countdown reaching zero, `/wathe:start` or the train
+  accept (the auto-start countdown reaching zero, `/wathe start` or the train
   horn) finds the world not prepared: the start is deferred, and once the reset
   ends it is replayed with the same mode, effect and time. It ends where
   Wathe's `GameFunctions.tryResetTrain` ends but rewrites only what differs
@@ -123,18 +165,23 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   A play area that already equals the template is a successful reset; only a
   template of nothing but barriers fails, as in Wathe. One reset runs at a
   time; other starts are refused while it runs.
-- **Closed map**: a map of Wathe's map registry that an administrator turned
-  off with `/sparkdlc:mapControl <map> off` (node `sparkdlc.command.admin`,
-  op level 2 by default). It never enters a map vote, so it can be neither
-  voted for, drawn by the roulette, nor picked as the only eligible map.
-  `/sparkdlc:mapControl` alone lists every map with its state.
+- **Closed map**: a map of Wathe's registry disabled in the editor's map-voting settings or with
+  `/sparkdlc mapControl <map> off` (node `sparkdlc.command.admin`, op level 2 by default). The command is the
+  entry for the console, RCON and command blocks: `/sparkdlc mapControl` alone lists every map with its state,
+  `on` / `off` go through the same server call as the editor's packet
+  (`MapMaintenanceService.updateVoteAvailability`, then the editor map list is re-broadcast), and a refused `on`
+  prints one line per validation reason. `/sparkdlc:mapControl` is its old spelling (a legacy alias).
+  Disabled maps never enter a vote or roulette. Logical registration IDs and dimension IDs resolve to
+  one closed state stored under the dimension; earlier logical-ID entries are still recognized and cleared on open.
+  Opening validates the published template through `SlimeMapImports.validateOpen`; incomplete maps stay registered
+  and editable while closed for voting.
 - **Prepared map**: a world whose lobby map reset finished and whose reset
   template area and paste offset still equal the ones that reset copied. A
   start on a prepared world goes straight to Wathe, whose start-of-round copy
   is narrowed to one probe block; that copy consumes the state. Anything else
   is not prepared and gets Wathe's original full copy: a failed or aborted
   reset, a template area or paste offset changed since the reset, a narrowed
-  copy that asked for a retry, or any `/wathe:mapVariables set ...` run outside
+  copy that asked for a retry, or any `/wathe mapVariables set ...` run outside
   a reset.
 - **Round-start empty hand**: `round/start/RoundStartHandGuard`. Wathe hides the round-start items only on the
   client (its client selects hotbar slot 8 when it sees the round running), so until that client's selected-slot
@@ -267,15 +314,16 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   key reads as its default and a stored value below the floor is raised to it.
   Read once per round. Written by `SparkFactionApi.setThirdFactionDividend` /
   `setThirdFactionMinPlayers` (`IllegalArgumentException` below 3 / below 0) and
-  by `/wathe:gameSettings set roleDividend third_faction <dividend>`
+  by `/wathe gameSettings set roleDividend third_faction <dividend>`
   (`IntegerArgumentType.integer(3)`, like Wathe's vigilante/neutral options),
   which a `@Inject` at TAIL of Wathe's `GameSettingsCommand.register` grafts onto
-  Wathe's own `wathe:gameSettings` → `set` → `roleDividend` node, so Wathe's
+  Wathe's registration-time `wathe:gameSettings` → `set` → `roleDividend` node
+  (the same node object is then also reached as `/wathe gameSettings set roleDividend`), so Wathe's
   permission requirement on the root still applies; a missing node logs one WARN
   and adds nothing. Its feedback key is
   `commands.sparkdlc.thirdfaction.dividend.set` (with an English
   fallback). The minimum-players command belongs to SparkWitch
-  (`/sparkdlc:thirdFactionMinRequirement`), which writes through the API.
+  (`/sparkdlc thirdFactionMinRequirement`), which writes through the API.
 - NoellesRoles Scavenger hidden bodies (D3, client only, pinned to
   noellesroles-1.7.6-h1.5.6-spark, sha256 fcb0da69...): NoellesRoles' two
   `KILLER || NEUTRAL` faction gates, the only ones in that jar, read
@@ -497,7 +545,7 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   Wathe's generic "unavailable". A change applies from the next vote.
 - The lobby map reset is triggered at `GameFunctions.startGame` HEAD, before
   Wathe stores the mode, effect or time. Wathe calls it only from the
-  auto-start countdown reaching zero, `/wathe:start` and the train horn. A
+  auto-start countdown reaching zero, `/wathe start` and the train horn. A
   start Wathe would accept (`INACTIVE`, no vote active, ready players at least
   the game mode's `minPlayerCount`) on a world that is not prepared and has a
   reset template area and paste offset is cancelled, begins the reset, and
@@ -515,9 +563,11 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   fired, waits at zero on both sides until the replayed start takes over, and
   still restarts when the ready area drops below the minimum; commands executed
   through `CommandManager.execute` (players, console, command blocks) whose
-  literal chain contains `wathe:mapvote`, or `wathe:mapVariables` directly
-  followed by `set`, are refused, also behind `execute ... run`. Matching is
-  exact and case-sensitive; `/wathe:mapVariables help` stays available.
+  literal chain contains `wathe` followed by `mapvote`, or `wathe mapVariables`
+  directly followed by `set`, are refused, also behind `execute ... run`; the old
+  spellings `wathe:mapvote` and `wathe:mapVariables set` are the same commands and
+  are read as the same chain (`LobbyMapResetRules.canonicalWatheRoots`). Matching is
+  exact and case-sensitive; `/wathe mapVariables help` stays available.
   Datapack functions skip `CommandManager.execute`, so
   `MapVotingComponent.startVoting` is also refused at HEAD (logged); a
   map-variables write from a function is caught afterwards by the prepared-map

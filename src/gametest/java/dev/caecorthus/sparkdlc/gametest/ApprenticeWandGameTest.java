@@ -465,15 +465,14 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
     // ---- listRoles / 职业列表 ----
 
     /**
-     * {@code /wathe:gameSettings listRoles}: the Cat Necromancer and the Cat Killer (2026-12-09, killers, so first in
+     * {@code /wathe gameSettings listRoles}: the Cat Necromancer and the Cat Killer (2026-12-09, killers, so first in
      * {@code WatheRoles.ROLES}), then the Magic Apprentice, the Maid Sakuya, the Rival Blades and the Lone Walker
      * (2026-12-08), are the toggleable 【联动-残月】 section, after the faction sections and before the special roles, and
      * in no faction section although they have a base faction (killer, killer, civilian, civilian, neutral, neutral);
      * every other ordinary role is listed once, in the section of its base faction.
-     * {@code /wathe:gameSettings listRoles}：猫娘召唤师与猫娘杀手（2026-12-09，杀手职业，在 WatheRoles.ROLES 中排在前面），以及
+     * {@code /wathe gameSettings listRoles}：猫娘召唤师与猫娘杀手（2026-12-09，杀手职业，在 WatheRoles.ROLES 中排在前面），以及
      * 魔法学徒、女仆长咲夜、对立双刃与孤行者（2026-12-08），构成可切换的【联动-残月】分区，在各阵营分区之后、特殊职业之前；虽然
      * 它们各有基础阵营（杀手、杀手、平民、平民、中立、中立），却不在任何阵营分区中；其他每个普通职业只列一次，列在其基础阵营的分区中。
-     * 基础阵营的分区中。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void listRolesPutsTheMagicApprenticeInItsOwnSection(TestContext context) {

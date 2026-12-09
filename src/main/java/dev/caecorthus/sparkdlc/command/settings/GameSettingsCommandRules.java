@@ -160,7 +160,7 @@ public final class GameSettingsCommandRules {
     }
 
     public static String roleToggleCommand(String rolePath, boolean enabled) {
-        return "/wathe:gameSettings set enableRole " + rolePath + " " + !enabled;
+        return "/wathe gameSettings set enableRole " + rolePath + " " + !enabled;
     }
 
     private static RoleListEntry toggleableRoleEntry(Role role, boolean enabled) {

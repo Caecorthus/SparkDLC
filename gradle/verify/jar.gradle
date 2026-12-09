@@ -360,6 +360,12 @@ def requiredRuntimeClasses = ([
         "dev/caecorthus/sparkdlc/round/mapcontrol/MapControl.class",
         "dev/caecorthus/sparkdlc/component/MapControlComponent.class",
         "dev/caecorthus/sparkdlc/command/admin/MapControlCommand.class",
+        "dev/caecorthus/sparkdlc/command/admin/SlimeMapCommand.class",
+        "dev/caecorthus/sparkdlc/mapedit/MapEditCommand.class",
+        "dev/caecorthus/sparkdlc/mapedit/MapEditService.class",
+        "dev/caecorthus/sparkdlc/client/mapedit/MapEditScreen.class",
+        "dev/caecorthus/sparkdlc/round/mapreset/slime/SlimeMaps.class",
+        "dev/caecorthus/sparkdlc/round/mapreset/slime/storage/SlimeTemplateStore.class",
         "dev/caecorthus/sparkdlc/mixin/round/mapcontrol/MapVotingComponentMapControlMixin.class",
         "dev/caecorthus/sparkdlc/client/mixin/round/mapcontrol/MapVotingScreenMapControlMixin.class",
         "dev/caecorthus/sparkdlc/round/start/RoundStartHandGuard.class",
@@ -530,13 +536,21 @@ tasks.register("verifyJarContents") {
             // dependencies or references, never contents: no class of theirs and no nested jar ships in ours.
             // Wathe、NoellesRoles、Ponder、Flywheel 以及指南所参照重写的上游模组只是依赖或参照，绝不是本 jar 的内容：
             // 它们的类与任何内嵌 jar 都不得随本 jar 发布。
+            // The map archive requires this one JNI codec; all upstream mod jars remain forbidden.
+            def bundledCodecs = ["META-INF/jars/zstd-jni-1.5.7-28.jar"] as Set
+            bundledCodecs.each { codec ->
+                if (zipFile.getEntry(codec) == null) {
+                    throw new GradleException("Missing required map archive codec ${codec} in ${jarFile.name}")
+                }
+            }
             def bundledUpstream = zipFile.entries().find { entry ->
                 def entryName = entry.name.toLowerCase(Locale.ROOT)
                 (entryName.endsWith(".jar") && (entryName.contains("wathe") || entryName.contains("noellesroles"))) ||
                         entry.name.startsWith("cat/rezelyn/") || entry.name.startsWith("dev/doctor4t/") ||
                         entry.name.startsWith("org/agmas/noellesroles/") ||
                         entry.name.startsWith("net/createmod/") || entry.name.startsWith("dev/engine_room/") ||
-                        entry.name.startsWith("META-INF/jars/")
+                        (entry.name.startsWith("META-INF/jars/") && !bundledCodecs.contains(entry.name)
+                                && !(entry.isDirectory() && entry.name == "META-INF/jars/"))
             }
             if (bundledUpstream != null) {
                 throw new GradleException("Upstream binary unexpectedly bundled in ${jarFile.name}: ${bundledUpstream.name}")
@@ -761,7 +775,11 @@ def distributionNotices = [
         "META-INF/LICENSE_SPARKDLC",
         "META-INF/LICENSE-TEXTURES_SPARKDLC.md",
         "META-INF/THIRD_PARTY_NOTICES.md",
-        "META-INF/licenses/WATHE_EXTENDED_GPL-3.0.txt"
+        "META-INF/licenses/WATHE_EXTENDED_GPL-3.0.txt",
+        // The bundled zstd-jni jar carries no licence file of its own; BSD asks for the notice beside the binary.
+        // 内嵌的 zstd-jni jar 自身不带许可证文件；BSD 要求声明随二进制一同分发。
+        "META-INF/licenses/zstd-jni-BSD-2-Clause.txt",
+        "META-INF/licenses/Zstandard-BSD-3-Clause.txt"
 ]
 
 tasks.register("verifyNotices") {
@@ -787,6 +805,10 @@ tasks.register("verifyNotices") {
                 || !notices.contains("clean reimplementation")
                 || !notices.contains("No upstream source code was copied.")) {
             throw new GradleException("THIRD_PARTY_NOTICES.md is missing the Guidebook reimplementation provenance")
+        }
+        if (!notices.contains("zstd-jni") || !notices.contains("licenses/zstd-jni-BSD-2-Clause.txt")
+                || !notices.contains("licenses/Zstandard-BSD-3-Clause.txt")) {
+            throw new GradleException("THIRD_PARTY_NOTICES.md is missing the bundled zstd-jni / Zstandard notice")
         }
 
         def upstreamLicense = file(watheExtendedLicense).getText("UTF-8")

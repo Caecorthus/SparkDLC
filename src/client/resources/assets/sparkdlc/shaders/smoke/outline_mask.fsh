@@ -96,9 +96,17 @@ float visibility(vec4 texel, float distance) {
     return 1.0 - clamp((opticalDepthAt(texel, distance) - fade) / (Checkpoints[CHECKPOINTS - 1] - fade), 0.0, 1.0);
 }
 
-float occlusionAt(ivec2 texel, float distance) {
+vec4 occlusionTexel(ivec2 texel) {
     ivec2 top = ivec2(OcclusionSize) - 1;
-    return visibility(texelFetch(Occlusion, clamp(texel, ivec2(0), top), 0), distance);
+    return texelFetch(Occlusion, clamp(texel, ivec2(0), top), 0);
+}
+
+// No smoke on this texel's ray: opticalDepthAt answers 0 at every distance (its first test), so with Checkpoints[0]
+// > 0 the visibility is exactly 1. Mirrors SmokeShaderReference.smokeless (tests).
+// 该纹素的视线上没有烟：opticalDepthAt 在任何距离都返回 0（其第一个判断），Checkpoints[0] > 0 时可见度恰为 1。
+// 对应 SmokeShaderReference.smokeless（测试）。
+bool smokeless(vec4 texel) {
+    return texel.x < 0.0 || texel.x >= Never;
 }
 
 void main() {
@@ -110,6 +118,21 @@ void main() {
     }
 #endif
     vec2 uv = gl_FragCoord.xy / PassSize;
+    vec2 cell = uv * OcclusionSize - 0.5;
+    vec2 base = floor(cell);
+    vec2 f = cell - base;
+    ivec2 b = ivec2(base);
+    // The four texels v blends, read before the silhouette search (up to 49 depth reads): with no smoke on any of
+    // their rays, each visibility is exactly 1, so v is 1 and the pixel would be discarded below anyway.
+    // v 所混合的 4 个纹素，在剪影搜索（最多 49 次深度读取）之前读取：它们的视线上都没有烟时，每个可见度都恰为 1，
+    // v 为 1，该像素在下面本就会被丢弃。
+    vec4 texel00 = occlusionTexel(b);
+    vec4 texel10 = occlusionTexel(b + ivec2(1, 0));
+    vec4 texel01 = occlusionTexel(b + ivec2(0, 1));
+    vec4 texel11 = occlusionTexel(b + ivec2(1, 1));
+    if (smokeless(texel00) && smokeless(texel10) && smokeless(texel01) && smokeless(texel11)) {
+        discard;
+    }
     float depth = silhouetteDepth(pixel);
     if (depth <= 0.0) {
         discard;
@@ -119,12 +142,8 @@ void main() {
         vec4 point = InverseViewProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
         distance = length(point.xyz / point.w);
     }
-    vec2 cell = uv * OcclusionSize - 0.5;
-    vec2 base = floor(cell);
-    vec2 f = cell - base;
-    ivec2 b = ivec2(base);
-    float v = mix(mix(occlusionAt(b, distance), occlusionAt(b + ivec2(1, 0), distance), f.x),
-                  mix(occlusionAt(b + ivec2(0, 1), distance), occlusionAt(b + ivec2(1, 1), distance), f.x), f.y);
+    float v = mix(mix(visibility(texel00, distance), visibility(texel10, distance), f.x),
+                  mix(visibility(texel01, distance), visibility(texel11, distance), f.x), f.y);
     if (v >= 1.0) {
         discard;
     }

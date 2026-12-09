@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.GhostArtHandVisibility;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostFormRules;
+import dev.caecorthus.sparkdlc.client.role.killer.sackghost.fx.SackGhostFxRules;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostHudRules;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostHudRules.KeyHint;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostHudRules.Line;
@@ -377,14 +378,10 @@ public final class SackGhostClientGameTest implements FabricGameTest {
         check(SackGhostFormRules.mistDetail(4.0D, 2) == 2 && SackGhostFormRules.mistDetail(4.0D, 9) == 2
                 && SackGhostFormRules.mistDetail(4.0D, -1) == 0 && SackGhostFormRules.mistDetail(32.0D * 32.0D, 1) == 1
                 && SackGhostFormRules.mistDetail(33.0D * 33.0D, 2) == 0, "mist particles only within 32 blocks");
-        check(SackGhostFormRules.effigyInRange(48.0D * 48.0D) && !SackGhostFormRules.effigyInRange(48.1D * 48.1D),
-                "the effigy is drawn within 48 blocks");
-        check(SackGhostFormRules.effigySplit(SackGhostFormRules.EFFIGY_SPLIT_START) == 0.0F
-                && SackGhostFormRules.effigySplit(10.0F) == 0.0F
-                && SackGhostFormRules.effigySplit(SackGhostFormRules.EFFIGY_SPLIT_FULL) == 1.0F
-                && SackGhostFormRules.effigySplit(0.0F) == 1.0F
-                && Math.abs(SackGhostFormRules.effigySplit(2.3F) - 0.5F) < EPSILON
-                && SackGhostFormRules.effigySplit(Float.NaN) == 0.0F, "the effigy opens up between 3.2 and 1.4 blocks");
+        // The one range of the effigy's plain skin and of its lunge (the split itself: SackGhostFxRulesGameTest).
+        // 草人完整皮肤与其扑击共用的唯一距离（裂开本身见 SackGhostFxRulesGameTest）。
+        check(SackGhostFxRules.effigyInRange(48.0D * 48.0D) && !SackGhostFxRules.effigyInRange(48.1D * 48.1D)
+                && SackGhostFxRules.EFFIGY_RENDER_RANGE == 48.0D, "the effigy is drawn within 48 blocks");
         context.complete();
     }
 

@@ -1,6 +1,6 @@
 /*
- * Derived from StarRailExpress SackGhostRenderer, SackGhostHandRenderMixin and SackGhostEffigyRenderer (the decisions
- * only) at commit 0b90bbf (GPL-3.0-only). SparkDLC adaptations are AGPL-3.0-only; see THIRD_PARTY_NOTICES.md.
+ * Derived from StarRailExpress SackGhostRenderer and SackGhostHandRenderMixin (the decisions only) at commit 0b90bbf
+ * (GPL-3.0-only). SparkDLC adaptations are AGPL-3.0-only; see THIRD_PARTY_NOTICES.md.
  */
 package dev.caecorthus.sparkdlc.client.role.killer.sackghost;
 
@@ -38,12 +38,6 @@ public final class SackGhostFormRules {
     public static final double MIST_RANGE = 64.0D;
     /** Beyond this many blocks the mist drops to its plainest detail. / 超过此距离（格）黑雾降为最低细节。 */
     public static final double MIST_DETAIL_RANGE = 32.0D;
-    /** The effigy is not drawn beyond this many blocks. / 超过此距离（格）不绘制草人。 */
-    public static final double EFFIGY_RANGE = 48.0D;
-    /** The effigy's skin starts to open when another player is this near. / 另一名玩家靠近到此距离时草人皮囊开始裂开。 */
-    public static final float EFFIGY_SPLIT_START = 3.2F;
-    /** The effigy's skin is fully open at this distance. / 到此距离时草人皮囊完全裂开。 */
-    public static final float EFFIGY_SPLIT_FULL = 1.4F;
 
     private static final int MIST_FORMS = SackGhostFormComponent.REALM | SackGhostFormComponent.SHADE;
 
@@ -99,23 +93,5 @@ public final class SackGhostFormRules {
             return 0;
         }
         return Math.clamp(particleDetail, 0, 2);
-    }
-
-    /** Whether an effigy this far (squared) from the camera is drawn. / 距镜头这么远（平方）的草人是否绘制。 */
-    public static boolean effigyInRange(double distanceSquared) {
-        return distanceSquared <= EFFIGY_RANGE * EFFIGY_RANGE;
-    }
-
-    /**
-     * How far the effigy's skin is open, 0..1, from the distance to the nearest living, non-spectator player other
-     * than its owner: 0 at 3.2 blocks or more, 1 at 1.4 blocks or less.
-     * 草人皮囊裂开的程度 0..1，取决于除主人外最近的存活非旁观玩家的距离：3.2 格及以上为 0，1.4 格及以下为 1。
-     */
-    public static float effigySplit(float nearestOtherPlayerDistance) {
-        if (Float.isNaN(nearestOtherPlayerDistance)) {
-            return 0.0F;
-        }
-        return Math.clamp((EFFIGY_SPLIT_START - nearestOtherPlayerDistance) / (EFFIGY_SPLIT_START - EFFIGY_SPLIT_FULL),
-                0.0F, 1.0F);
     }
 }

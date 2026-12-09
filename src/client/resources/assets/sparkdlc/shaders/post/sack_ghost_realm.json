@@ -9,7 +9,7 @@
             "outtarget": "swap",
             "uniforms": [
                 { "name": "Strength", "values": [ 0.0 ] },
-                { "name": "Time", "values": [ 0.0 ] },
+                { "name": "RealmTime", "values": [ 0.0 ] },
                 { "name": "Pressure", "values": [ 0.0 ] },
                 { "name": "Condemned", "values": [ 0.0 ] },
                 { "name": "Entry", "values": [ 0.0 ] }

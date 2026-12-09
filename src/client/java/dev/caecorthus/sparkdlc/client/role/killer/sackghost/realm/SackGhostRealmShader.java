@@ -23,8 +23,9 @@ import net.minecraft.util.math.MathHelper;
  * 0.9 px, 12 % desaturation with a slight red tint, edge darkening up to about 30 %, slow dark-red cracks along the
  * screen border and light grain; the centre stays readable and nothing flashes. A private {@link ManagedPostEffect} on
  * {@code sparkdlc:shaders/post/sack_ghost_realm.json} (program {@code sparkdlc_sack_ghost_realm}, the StarRailExpress
- * {@code otherworld} fragment shader with its uniforms {@code Strength}, {@code Time}, {@code Pressure},
- * {@code Condemned} and {@code Entry}, all from {@link SackGhostRealmFx}), run from {@code WorldPostEffectsMixin}
+ * {@code otherworld} fragment shader with its uniforms {@code Strength}, {@code Pressure}, {@code Condemned} and
+ * {@code Entry} and its time uniform renamed {@code RealmTime}, all from {@link SackGhostRealmFx}), run from
+ * {@code WorldPostEffectsMixin}
  * after the world and before the HUD; the entity-outline framebuffer is composited again afterwards so the mutual cyan
  * outline and instinct outlines keep their colours (the time stop's precedent). The Specter's own filter is the
  * unrelated post effect {@code otherworld}.
@@ -37,8 +38,8 @@ import net.minecraft.util.math.MathHelper;
  * 身处里世界的每个人看到的画面（StarRailExpress {@code OtherworldShader}）：仅在边缘、最多 0.9 像素的扭曲，12% 去饱和并略微偏红，
  * 边缘最多压暗约 30%，沿屏幕边框缓慢漂移的暗红裂纹与轻微颗粒；画面中心保持可读，没有闪烁。使用私有 {@link ManagedPostEffect}，
  * 着色器为 {@code sparkdlc:shaders/post/sack_ghost_realm.json}（程序 {@code sparkdlc_sack_ghost_realm}，即 StarRailExpress 的
- * {@code otherworld} 片元着色器及其 uniform {@code Strength}、{@code Time}、{@code Pressure}、{@code Condemned}、{@code Entry}，
- * 全部来自 {@link SackGhostRealmFx}），由 {@code WorldPostEffectsMixin} 在世界之后、HUD 之前运行；之后重新合成实体描边帧缓冲，
+ * {@code otherworld} 片元着色器及其 uniform {@code Strength}、{@code Pressure}、{@code Condemned}、{@code Entry}，时间 uniform 改名为
+ * {@code RealmTime}，全部来自 {@link SackGhostRealmFx}），由 {@code WorldPostEffectsMixin} 在世界之后、HUD 之前运行；之后重新合成实体描边帧缓冲，
  * 使同界青色描边与本能描边保留颜色（参照时停）。幽灵自己的滤镜是无关的后处理 {@code otherworld}。
  *
  * <p>与所有屏幕滤镜一样，{@code BlindView.isActive} 时让路（盲人只看到回声视图）。使用 Iris 光影包或加载失败时跳过此 pass，改由
@@ -73,7 +74,9 @@ public final class SackGhostRealmShader {
             return;
         }
         processor.setUniforms("Strength", strength);
-        processor.setUniforms("Time", SackGhostRealmFx.time(tickDelta));
+        // Not "Time": vanilla's pass overwrites a uniform of that name with its own looping value every frame.
+        // 不能叫 “Time”：原版 pass 每帧都会用自己循环的值覆盖同名 uniform。
+        processor.setUniforms("RealmTime", SackGhostRealmFx.time(tickDelta));
         processor.setUniforms("Pressure", SackGhostRealmFx.pressure(tickDelta));
         processor.setUniforms("Condemned", SackGhostRealmFx.markStrength(tickDelta));
         processor.setUniforms("Entry", SackGhostRealmFx.entry(tickDelta));

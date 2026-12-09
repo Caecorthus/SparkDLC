@@ -471,9 +471,10 @@ The following files contain adapted code:
   music's volume, fades and condition), from
   `src/main/java/org/agmas/noellesroles/client/NoellesrolesClientAmbientSounds.java`
 - `src/client/resources/assets/minecraft/shaders/program/sparkdlc_sack_ghost_realm.fsh`, from
-  `src/main/resources/assets/minecraft/shaders/program/otherworld.fsh` (only comments differ)
+  `src/main/resources/assets/minecraft/shaders/program/otherworld.fsh` (comments, and the time uniform `Time` renamed
+  `RealmTime` so that vanilla's post pass does not overwrite it)
 - `src/client/resources/assets/minecraft/shaders/program/sparkdlc_sack_ghost_realm.json`, from
-  `src/main/resources/assets/minecraft/shaders/program/otherworld.json` (only the fragment shader's name differs)
+  `src/main/resources/assets/minecraft/shaders/program/otherworld.json` (the fragment shader's name and that uniform)
 
 The following files are copied unchanged:
 

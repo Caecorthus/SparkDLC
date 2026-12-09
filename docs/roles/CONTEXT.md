@@ -3001,8 +3001,8 @@ Current build baseline:
       non-positional, one of each, none while a screen is open). Lang keys `hud.sparkdlc.sack_ghost.realm.timer` and
       `.condemned`. Death, round end, world change and disconnect drop all of it in one call (`reset`).
     - `SackGhostRealmShader`: the post effect `sparkdlc:shaders/post/sack_ghost_realm.json` (program
-      `sparkdlc_sack_ghost_realm`, uniforms `Strength`, `Time`, `Pressure`, `Condemned`, `Entry`; unrelated to the
-      Specter's `otherworld`), a private `ManagedPostEffect` run from `WorldPostEffectsMixin`. **Order there:** Pain,
+      `sparkdlc_sack_ghost_realm`, uniforms `Strength`, `RealmTime`, `Pressure`, `Condemned`, `Entry`; the time is not
+      called `Time` because vanilla's pass overwrites a uniform of that name; unrelated to the Specter's `otherworld`), a private `ManagedPostEffect` run from `WorldPostEffectsMixin`. **Order there:** Pain,
       Jester grayscale, Noose, Cooling Oil blur, **realm**, Undercover thermal, time stop: the realm is the world's
       look, so its cracks and grain lie over the blur, the thermal image replaces the picture, the time stop greys it
       with the rest. It stands down for the Blind (`BlindView.isActive`), and under an Iris shader pack or after a

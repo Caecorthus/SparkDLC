@@ -65,9 +65,15 @@ public final class SackGhostFeatureService {
         ServerLifecycleEvents.SERVER_STARTING.register(server ->
                 SparkTraitsApi.registerTerminalDeathReason(SparkDlcDeathReasons.SACK_GHOST_CONDEMNED));
 
-        // ---- core stream: the ticker, the round start (SackGhostComponent.begin), erosion, soul devour, the realm,
-        // the substitute death, the protection hook, the shop and the replay line. ----
-        // ---- 核心部分：计时器、回合开始（SackGhostComponent.begin）、侵蚀、魂噬、里世界、替死、保护钩子、商店与回放记录。----
+        SackGhostVictims.register();
+
+        // ---- core stream: the ticker, the round start (SackGhostComponent.begin), erosion, the draw, soul devour,
+        // the gun warning, the shop and the loadout. ----
+        // ---- 核心部分：计时器、回合开始（SackGhostComponent.begin）、侵蚀、抽取、魂噬、枪械警示、商店与初始物品。----
+
+        // ---- realm stream: the realm, the body, the substitute death, the protection hook, the final death and the
+        // replay line. ----
+        // ---- 里世界部分：里世界、本体、替死、保护钩子、终局死亡与回放记录。----
 
         // ---- arts stream: the eight arts, the effigy, the victims' upkeep, the Shroud breakers. ----
         // ---- 诡物部分：八种诡物、草人、受害者状态维护、打破隐身的各种行为。----

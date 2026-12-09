@@ -29,9 +29,11 @@ public final class SackGhostService {
      * 清空职业与诡物记在 {@code player} 身上的一切：三个组件。在身份分配、Wathe 的 {@code ResetPlayer} 以及回合结束时对每名玩家调用。
      */
     public static void reset(ServerPlayerEntity player) {
-        // core stream: end an open realm first (body, marks, speed modifiers, the closing realm payload) and drop the
-        // shade; arts stream: drop effigies, motions and effects this player owns.
+        // Ends an open realm first (body, marks, speed modifiers, the closing realm payload) and drops the
+        // shade; arts stream: drop effigies, motions and effects this player owns (add the call here).
         // 核心部分：先结束开启中的里世界（本体、标记、速度修饰符、关闭里世界的数据包）并解除鬼影；诡物部分：清除该玩家的草人、位移与效果。
+        SackGhostRealmService.end(player, false);
+        SackGhostEscape.end(player);
         SackGhostComponent.KEY.get(player).clear();
         SackGhostFormComponent.KEY.get(player).clear();
         SackGhostVictimComponent.KEY.get(player).clear();

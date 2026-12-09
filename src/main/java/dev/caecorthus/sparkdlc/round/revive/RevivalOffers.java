@@ -82,6 +82,15 @@ public final class RevivalOffers {
         return token;
     }
 
+    /**
+     * Whether this player holds an offer that is not answered yet. A feature whose own offer must not be lost asks
+     * this and tries again later instead of sending into the {@code null} of {@link #offer}.
+     * 该玩家是否持有一份尚未答复的邀请。不能丢失自己那份邀请的功能先问这里并稍后再试，而不是撞上 {@link #offer} 的 {@code null}。
+     */
+    public static boolean hasOpenOffer(ServerPlayerEntity player) {
+        return OFFERS.containsKey(player);
+    }
+
     /** Withdraws the offer with this token, if it is still open; its callback runs with {@code false}.
      * 撤回仍未答复的该令牌邀请；其回调以 {@code false} 执行。 */
     public static void cancel(ServerPlayerEntity player, UUID token) {

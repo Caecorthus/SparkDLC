@@ -168,6 +168,9 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             // Wathe 撬棍（所有者 2026-12-05）：本模组在撬门、撬通风口或砸窗后写入 30 秒以取代 Wathe 的 10 秒，因此标准冷却
             // 取此值，而非 Wathe 的表。
             entries.put(Identifier.of("wathe", "crowbar"), CrowbarRules.COOLDOWN_TICKS);
+            // The Destruction Crowbar (owner 2026-12-09): the 10 s after a door, vent or window; the crowbar mixins
+            // are its only writers. / 破坏撬棍（所有者 2026-12-09）：撬门、撬通风口或砸窗后的 10 秒；撬棍 mixin 是唯一写入方。
+            entries.put(SparkDlcItems.DESTRUCTION_CROWBAR_ID, CrowbarRules.DESTRUCTION_COOLDOWN_TICKS);
             // Apprentice Wand (owner 2026-12-08): the 12 s after a cast that happened; ApprenticeWandCasting is its only
             // writer. / 见习法杖（所有者 2026-12-08）：成功施法后的 12 秒；ApprenticeWandCasting 是唯一写入方。
             entries.put(SparkDlcItems.APPRENTICE_WAND_ID, ApprenticeWandRules.COOLDOWN_TICKS);

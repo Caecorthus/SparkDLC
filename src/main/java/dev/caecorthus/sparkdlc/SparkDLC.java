@@ -631,6 +631,20 @@ public final class SparkDLC implements ModInitializer {
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerProtection.PROTECTION,
                 dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerProtection::answer);
+        // 18. A servant never kills Remilia (KillPlayer.BEFORE, the roles' step, registered after the Cat Killer's;
+        //     owner 2026-12-09): every attack a servant answers for on a Remilia is voided.
+        //     仆从永远杀不死蕾米莉亚（KillPlayer.BEFORE，职业步骤，注册在猫娘杀手之后；所有者 2026-12-09）：仆从负责的、落在
+        //     蕾米莉亚身上的每次攻击都判为无效。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantProtection.PROTECTION,
+                dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantProtection::answer);
+        // 19. The Devil's Sister cannot hurt Remilia or the Maid Sakuya (KillPlayer.BEFORE, the roles' step, registered
+        //     after the servant's; owner 2026-12-09): every such attack she answers for is voided.
+        //     恶魔之妹伤害不了蕾米莉亚与女仆长咲夜（KillPlayer.BEFORE，职业步骤，注册在仆从之后；所有者 2026-12-09）：她负责的
+        //     这类攻击都判为无效。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruProtection.PROTECTION,
+                dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruProtection::answer);
 
         // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
         // The Democracy Shield first, as the owner fixed for kills ("Democracy shield → everything else"); then the

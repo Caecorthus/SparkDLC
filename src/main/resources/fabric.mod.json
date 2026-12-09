@@ -183,7 +183,10 @@
       "sparkdlc:rival_blades_player",
       "sparkdlc:rival_duel",
       "sparkdlc:cat_necromancer_player",
-      "sparkdlc:cat_necromancer_revives"
+      "sparkdlc:cat_necromancer_revives",
+      "sparkdlc:remilia_player",
+      "sparkdlc:remilia_blood_servant_player",
+      "sparkdlc:furandoru_round"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

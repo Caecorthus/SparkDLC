@@ -329,11 +329,18 @@ The following files contain adapted code:
   `src/main/java/pro/fazeclan/river/stupid_express/role/necromancer/RevivalSelectionHandler.java`,
   `src/main/java/pro/fazeclan/river/stupid_express/StupidEventRegister.java`, and
   `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/BodyRevival.java` (the standing up of the revived player, moved out of
+  the Cat Necromancer's revival and shared with Remilia's Servant), from the same revival code
 - `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/catnecromancer/`, from
   `src/main/java/org/agmas/noellesroles/client/hud/roles/NecromancerHud.java`
-- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/catkiller/` and
-  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/catkiller/`, from the Cat Killer's
-  `getPsychoSkin` in `src/main/java/org/agmas/noellesroles/role/bouns/BounsRoles.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/psychoskin/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/psychoskin/` (the role psycho skin, shared with
+  Remilia), from the Cat Killer's `getPsychoSkin` in
+  `src/main/java/org/agmas/noellesroles/role/bouns/BounsRoles.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/catkiller/CatKillerPsychoMusic.java` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/catkiller/WatheClientCatKillerPsychoDroneMixin.java`
+  (the psycho music's playback in place of Wathe's psycho drone), from StarRailExpress's
+  `NoellesrolesClientAmbientSounds`
 
 The following file is copied unchanged:
 
@@ -361,6 +368,69 @@ Attribution-NonCommercial 4.0 International license
 ([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/legalcode)); this file stays under that license, and
 may not be used for commercial purposes. No srelib code is used. A verbatim copy of srelib's license file is included
 at `licenses/sre-lib-LICENSE.txt`.
+
+## StarRailExpress Remilia, Remilia's Servant and the Devil's Sister
+
+The roles Remilia (蕾米莉亚, StarRailExpress's 吸血鬼大小姐 `th_redhouse:remilia`), Remilia's Servant (大小姐的仆从,
+`th_redhouse:remilia_blood_servant`) and the Devil's Sister (恶魔之妹, `th_redhouse:furandoru`) — the corpse's
+death-cause change, the conversion of a killed player into a servant with its cooldown, the servant's lifetime, its
+fear of water and light, its rule never to kill Remilia and its shop, the Devil's Sister's win, her faster crowbar,
+her clock cut with the glow, her shop and her instinct rules, the HUD lines and Remilia's psycho skin — were adapted
+from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`eaabe9d95ea1073b6eab97c9ec0d1a0dcb25ceff`, credited upstream to the Catmoon Train Team. The characters come from the
+Touhou Project by Team Shanghai Alice.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/remilia/` and
+  `src/main/java/dev/caecorthus/sparkdlc/role/killer/remiliaservant/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role/touhou/THRedHouseRoles.java`,
+  `src/main/java/org/agmas/noellesroles/role/touhou/roles/THRemiliaRole.java`,
+  `src/main/java/org/agmas/noellesroles/role/touhou/roles/THRemiliaServantRole.java`,
+  `src/main/java/org/agmas/noellesroles/role_data/neutral/RemiliaBloodServantRoleData.java`, and
+  `src/main/java/org/agmas/noellesroles/handler/TouhouHandlers.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/BodyRevival.java` is shared with the Cat Necromancer's revival and
+  listed in that section
+- `src/main/java/dev/caecorthus/sparkdlc/role/neutral/furandoru/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role/touhou/THRedHouseRoles.java`,
+  `src/main/java/org/agmas/noellesroles/role_data/innocence/GhostRoleData.java`,
+  `src/main/java/org/agmas/noellesroles/CustomWinnerClass.java`,
+  `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`,
+  `src/main/java/org/agmas/noellesroles/client/RoleInstinctRegister.java`,
+  `src/main/java/org/agmas/noellesroles/client/utils/InstinctManager.java`, and StarRailExpress's `RoleInitialItems`
+  (the starter crowbar)
+- `src/main/java/dev/caecorthus/sparkdlc/item/crowbar/DestructionCrowbarItem.java` (the Devil's Sister's 10 s
+  crowbar as an item of its own), from the role's crowbar cooldown in
+  `src/main/java/io/wifi/starrailexpress/content/item/CrowbarItem.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/remilia/`,
+  `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/remiliaservant/`,
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/remiliaservant/`,
+  `src/client/java/dev/caecorthus/sparkdlc/client/role/neutral/furandoru/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/neutral/furandoru/`, from
+  `src/main/java/org/agmas/noellesroles/client/hud/CommonClientHudRenderer.java`,
+  `src/main/java/org/agmas/noellesroles/client/TouhouInstincts.java`,
+  `src/main/java/org/agmas/noellesroles/client/RoleInstinctRegister.java`,
+  `src/main/java/org/agmas/noellesroles/client/utils/InstinctManager.java`, and
+  `src/main/java/org/agmas/noellesroles/role/touhou/THRedHouseRoles.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/psychoskin/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/psychoskin/` (Remilia's row of the role psycho
+  skin, shared with the Cat Killer), from `getPsychoSkin` in
+  `src/main/java/org/agmas/noellesroles/role/touhou/roles/THRemiliaRole.java`
+
+The following file is copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/entity/custom_psycho/remilia.png`, from
+  `src/main/resources/assets/starrailexpress/textures/entity/custom_psycho/remilia.png`
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make the servant a killer
+(SparkDLC has no "neutral for the killers"), drop every Patchouli clause (that role is not ported), ask the killed
+player before the conversion, make the faster crowbar an item of its own, leave out the Devil's Sister's fake
+revolver row (no such item exists here), keep the state in SparkDLC components, and use SparkDLC identifiers.
+StarRailExpress's music for these roles is not included.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
 ## StarRailExpress Perception grayscale
 

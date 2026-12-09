@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveInstinctService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.RoundEndTraitResolver;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
+import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
 import dev.caecorthus.sparkdlc.trait.civilian.police.GoingDarkRules;
 import dev.caecorthus.sparkdlc.trait.global.CautiousTrait;
@@ -806,6 +807,16 @@ public final class SparkTraitsApi {
     public static boolean isFinalMomentActive(World world) {
         return world != null
                 && TraitWorldComponent.KEY.get(world).isFinalMomentActive();
+    }
+
+    /**
+     * Returns whether this player is one of the Loose Ends the running final moment made (never true outside one).
+     * Both sides. A feature whose own win or clock rule must give way to the final moment asks this.
+     * 返回该玩家是否为进行中的终局时刻所产生的亡命徒之一（终局时刻之外永远为 false）。双端可用。自身的胜利或倒计时规则必须给终局
+     * 时刻让路的功能询问这里。
+     */
+    public static boolean isFinalMomentLooseEnd(PlayerEntity player) {
+        return LastStandFinalMomentService.isFinalMomentLooseEnd(player);
     }
 
     /**

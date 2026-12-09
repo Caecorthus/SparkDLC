@@ -121,6 +121,7 @@ public enum ProphetDeathCauseGroup {
             // Cat Killer expiry (2026-12-09): the role's own timer runs out, grouped with the Jester's timeout.
             // 猫娘杀手到期（2026-12-09）：职业自身的计时结束，与小丑超时同组。
             entry("sparkdlc:cat_killer_expired", PENALTY),
+            entry("sparkdlc:remilia_servant_expired", PENALTY),
             // Knight rule deaths (self-execution, lost duel, pushing a good player off) are penalties like Wathe's
             // shot_innocent.
             // 骑士规则死亡（自裁、决斗失败、推好人下车）与 Wathe 的 shot_innocent 一样属于惩罚。

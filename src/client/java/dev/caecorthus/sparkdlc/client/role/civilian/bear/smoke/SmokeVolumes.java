@@ -88,9 +88,32 @@ public final class SmokeVolumes {
         final int sizeY;
         final int sizeZ;
         final byte[] densities;
+        /**
+         * The present cells grouped by "key", their cell byte: arrival tick and open-sky bit, which alone decide a
+         * cell's timeline density. Key {@code n} is read through its first cell {@code keySource[n]}; its texels are
+         * {@code byKey[keyStart[n]..keyStart[n + 1])} (volume indices). Empty cells are not listed: their texel is 0 for
+         * ever. Built once: a snapshot's cells never change (the server computes them once).
+         * 按“键”分组的有烟格，键即格字节：到达 tick 与露天位，仅凭它们就决定一格的时间线浓度。键 {@code n} 经其第一格
+         * {@code keySource[n]} 读取；其纹素为 {@code byKey[keyStart[n]..keyStart[n + 1])}（浓度体下标）。空格不在其中：其纹素
+         * 永远为 0。只构建一次：快照的格从不改变（由服务端一次算好）。
+         */
+        final int[] keySource;
+        final int[] keyStart;
+        final int[] byKey;
+        /**
+         * Per key, the byte every one of its texels holds, or -1 when they may differ (a fill with blast holes); all 0
+         * at first, like {@link #densities}. / 每个键的所有纹素当前共同的字节；可能不同时（带爆炸空洞的填充）为 -1；
+         * 初始全为 0，与 {@link #densities} 一致。
+         */
+        final int[] keyValue;
         ByteBuffer upload;
         /** The ring; {@link #texture} is the one last uploaded. / 纹理环；{@link #texture} 为最近上传的那张。 */
         final int[] ring = new int[TEXTURE_RING];
+        /**
+         * Per ring texture, the clean error-checked uploads since it was created: its allocation, then its first update.
+         * 每张环纹理自创建以来通过错误检查的干净上传次数：先是分配，再是第一次更新。
+         */
+        final int[] cleanUploads = new int[TEXTURE_RING];
         int ringIndex = -1;
         int texture;
         float peak;
@@ -101,6 +124,50 @@ public final class SmokeVolumes {
             this.sizeY = cloud.sizeY() + 2;
             this.sizeZ = cloud.sizeZ() + 2;
             this.densities = new byte[sizeX * sizeY * sizeZ];
+            byte[] cells = cloud.cells();
+            int[] count = new int[256];
+            int present = 0;
+            for (int src = 0; src < cells.length; src++) {
+                if (cloud.present(src)) {
+                    count[cells[src] & 0xFF]++;
+                    present++;
+                }
+            }
+            int distinct = 0;
+            for (int key = 0; key < count.length; key++) {
+                if (count[key] > 0) {
+                    distinct++;
+                }
+            }
+            this.keySource = new int[distinct];
+            this.keyStart = new int[distinct + 1];
+            this.keyValue = new int[distinct];
+            this.byKey = new int[present];
+            int[] group = new int[256];
+            int[] next = new int[distinct];
+            for (int key = 0, n = 0; key < count.length; key++) {
+                if (count[key] > 0) {
+                    group[key] = n;
+                    keyStart[n + 1] = keyStart[n] + count[key];
+                    next[n] = keyStart[n];
+                    keySource[n] = -1;
+                    n++;
+                }
+            }
+            for (int k = 0; k < cloud.sizeZ(); k++) {
+                for (int j = 0; j < cloud.sizeY(); j++) {
+                    for (int i = 0; i < cloud.sizeX(); i++) {
+                        int src = cloud.index(i, j, k);
+                        if (cloud.present(src)) {
+                            int n = group[cells[src] & 0xFF];
+                            if (keySource[n] < 0) {
+                                keySource[n] = src;
+                            }
+                            byKey[next[n]++] = (i + 1) + sizeX * ((j + 1) + sizeY * (k + 1));
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -112,6 +179,12 @@ public final class SmokeVolumes {
     private static long preparedTime = Long.MIN_VALUE;
     private static long preparedRevision = Long.MIN_VALUE;
     private static long preparedDensityRevision = Long.MIN_VALUE;
+    /**
+     * The live clouds in fill order as of {@link #liveRevision} (a density revision); {@link #ENTRIES} holds exactly
+     * their entries. / 截至 {@link #liveRevision}（一个浓度版本）的存活烟团，按填充顺序；{@link #ENTRIES} 恰好是它们的条目。
+     */
+    private static final List<SmokeCloudSnapshot> LIVE = new ArrayList<>();
+    private static long liveRevision = Long.MIN_VALUE;
     /** False while the billboard fallback draws the smoke ({@link #showTunnels}). / 公告板兜底期间为 false。 */
     private static boolean tunnelsShown = true;
     /**
@@ -150,12 +223,15 @@ public final class SmokeVolumes {
         if (length <= 1.0E-6 || ACTIVE.isEmpty()) {
             return 0.0F;
         }
-        return (float) depthSum(x0, y0, z0, x1, y1, z1, length, Double.POSITIVE_INFINITY);
+        return (float) depthSum(x0, y0, z0, x1, y1, z1, length, Double.POSITIVE_INFINITY, Float.NaN);
     }
 
     /**
      * Whether the CPU optical depth between two world points reaches {@code threshold}; stops marching once it does.
-     * 两个世界坐标之间的 CPU 光学厚度是否达到 {@code threshold}；一旦达到即停止步进。
+     * It compares the unrounded (double) depth, so it can differ from {@code opticalDepth(...) >= threshold} by one
+     * float rounding; {@link #opticalDepthReaches} is the exact early-exit form of that comparison.
+     * 两个世界坐标之间的 CPU 光学厚度是否达到 {@code threshold}；一旦达到即停止步进。比较的是未舍入的（double）厚度，因此与
+     * {@code opticalDepth(...) >= threshold} 可能相差一次 float 舍入；后者的精确提前结束形式是 {@link #opticalDepthReaches}。
      */
     public static boolean opticalDepthAtLeast(double x0, double y0, double z0, double x1, double y1, double z1,
                                               float threshold) {
@@ -166,12 +242,38 @@ public final class SmokeVolumes {
         if (length <= 1.0E-6 || ACTIVE.isEmpty()) {
             return threshold <= 0.0F;
         }
-        return depthSum(x0, y0, z0, x1, y1, z1, length, threshold) >= threshold;
+        return depthSum(x0, y0, z0, x1, y1, z1, length, threshold, Float.NaN) >= threshold;
     }
 
-    /** Optical depth of the segment, stopping early once it reaches {@code stopAt}. / 线段的光学厚度，达到 {@code stopAt} 即提前停止。 */
+    /**
+     * Exactly {@code opticalDepth(x0, y0, z0, x1, y1, z1) >= threshold} for every input, but stops marching once the
+     * answer is known. Every sample adds a finite term {@code >= 0} (densities and tunnel factors are never negative or
+     * NaN), so the running sum never decreases, nor does its float depth (rounding is monotone): once the float depth
+     * reaches {@code threshold}, the full march would end there or above. For callers that only need that answer.
+     * 对任何输入都恰好等于 {@code opticalDepth(x0, y0, z0, x1, y1, z1) >= threshold}，但答案一经确定即停止步进。每个采样加上
+     * 一个有限且 {@code >= 0} 的项（浓度与通道系数从不为负或 NaN），因此累计和及其 float 厚度都不会减小（舍入是单调的）：
+     * float 厚度一旦达到 {@code threshold}，完整步进的结果也必然达到。供只需要这个答案的调用方使用。
+     */
+    public static boolean opticalDepthReaches(double x0, double y0, double z0, double x1, double y1, double z1,
+                                              float threshold) {
+        double dx = x1 - x0;
+        double dy = y1 - y0;
+        double dz = z1 - z0;
+        double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (length <= 1.0E-6 || ACTIVE.isEmpty()) {
+            return 0.0F >= threshold;
+        }
+        return (float) depthSum(x0, y0, z0, x1, y1, z1, length, Double.POSITIVE_INFINITY, threshold) >= threshold;
+    }
+
+    /**
+     * Optical depth of the segment, stopping early once it reaches {@code stopAt} (compared unrounded) or once its float
+     * value reaches {@code stopAtRounded}; {@code Float.NaN} never stops (every comparison with NaN is false).
+     * 线段的光学厚度：未舍入值达到 {@code stopAt}，或其 float 值达到 {@code stopAtRounded} 时提前停止；{@code Float.NaN} 从不停止
+     * （与 NaN 的比较恒为假）。
+     */
     private static double depthSum(double x0, double y0, double z0, double x1, double y1, double z1, double length,
-                                   double stopAt) {
+                                   double stopAt, float stopAtRounded) {
         double dx = x1 - x0;
         double dy = y1 - y0;
         double dz = z1 - z0;
@@ -199,7 +301,7 @@ public final class SmokeVolumes {
                     density *= tunnelFactor(near, x, y, z);
                 }
                 sum += density * CPU_STEP;
-                if (sum >= stopSum) {
+                if (sum >= stopSum || (float) (sum * EXTINCTION_PER_BLOCK) >= stopAtRounded) {
                     return sum * EXTINCTION_PER_BLOCK;
                 }
             }
@@ -383,22 +485,30 @@ public final class SmokeVolumes {
         preparedRevision = revision;
         preparedDensityRevision = densityRevision;
 
-        Map<Integer, SmokeCloudSnapshot> live = new HashMap<>();
-        for (SmokeCloudSnapshot cloud : SmokeClientState.clouds()) {
-            live.put(cloud.cloudId(), cloud);
-        }
-        for (Iterator<Map.Entry<Integer, Entry>> it = ENTRIES.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<Integer, Entry> e = it.next();
-            SmokeCloudSnapshot current = live.get(e.getKey());
-            if (current != e.getValue().cloud) {
-                release(e.getValue());
-                it.remove();
+        // Clouds come and go only with a new density revision; on any other tick the last reconcile still holds, so
+        // it is skipped and the clouds are filled in the same order. / 烟团只会随新的浓度版本增减；其他 tick 上次的核对
+        // 仍然成立，因此跳过核对，并按相同顺序填充烟团。
+        if (densityRevision != liveRevision) {
+            Map<Integer, SmokeCloudSnapshot> live = new HashMap<>();
+            for (SmokeCloudSnapshot cloud : SmokeClientState.clouds()) {
+                live.put(cloud.cloudId(), cloud);
             }
+            for (Iterator<Map.Entry<Integer, Entry>> it = ENTRIES.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<Integer, Entry> e = it.next();
+                SmokeCloudSnapshot current = live.get(e.getKey());
+                if (current != e.getValue().cloud) {
+                    release(e.getValue());
+                    it.remove();
+                }
+            }
+            LIVE.clear();
+            LIVE.addAll(live.values());
+            liveRevision = densityRevision;
         }
 
         ACTIVE.clear();
         List<SmokeHole> holes = SmokeClientState.holes();
-        for (SmokeCloudSnapshot cloud : live.values()) {
+        for (SmokeCloudSnapshot cloud : LIVE) {
             Entry entry = ENTRIES.computeIfAbsent(cloud.cloudId(), id -> new Entry(cloud));
             boolean changed = fill(entry, now, holes);
             if (entry.peak <= 0.0F) {
@@ -452,6 +562,8 @@ public final class SmokeVolumes {
             release(entry);
         }
         ENTRIES.clear();
+        LIVE.clear();
+        liveRevision = Long.MIN_VALUE;
         ACTIVE.clear();
         TUNNELS.clear();
         preparedTime = Long.MIN_VALUE;
@@ -468,39 +580,75 @@ public final class SmokeVolumes {
         return uploadFailed;
     }
 
+    /**
+     * Writes the cloud's densities at {@code now} into {@code entry.densities} and its peak into {@code entry.peak};
+     * true when any texel changed. Walks keys, not texels: empty cells stay 0 and are never visited, and without blast
+     * holes every texel of a key gets the key's byte, so a key whose texels all hold it already (most keys on most
+     * ticks: before arrival, while full) costs one {@code cellDensity} call. With holes, texels with smoke are computed
+     * one by one. The bytes, the peak and the answer are those of a walk over every texel.
+     * 把烟团在 {@code now} 的浓度写入 {@code entry.densities}，峰值写入 {@code entry.peak}；有纹素变化时返回 true。按键而不是
+     * 按纹素遍历：空格保持为 0、从不访问；没有爆炸空洞时一个键的所有纹素得到同一字节，因此所有纹素已是该字节的键（大多数
+     * tick 的大多数键：到达之前、满烟期间）只需一次 {@code cellDensity} 调用。有空洞时逐个计算有烟纹素。所得字节、峰值与返回值
+     * 都与逐纹素遍历完全相同。
+     */
     private static boolean fill(Entry entry, long now, List<SmokeHole> holes) {
         SmokeCloudSnapshot cloud = entry.cloud;
         float age = now - cloud.spawnTime();
         double half = SmokeCloudSnapshot.CELL_SIZE * 0.5;
         boolean changed = false;
         float peak = 0.0F;
-        for (int k = 0; k < cloud.sizeZ(); k++) {
-            for (int j = 0; j < cloud.sizeY(); j++) {
-                for (int i = 0; i < cloud.sizeX(); i++) {
-                    int src = cloud.index(i, j, k);
-                    float density = 0.0F;
-                    if (cloud.present(src)) {
-                        density = SmokeTimeline.cellDensity(age, cloud.arrivalTick(src), cloud.openSky(src));
-                        if (density > 0.0F && !holes.isEmpty()) {
-                            density *= SmokeTimeline.holeFactor(
-                                    cloud.minX() + i * SmokeCloudSnapshot.CELL_SIZE + half,
-                                    cloud.minY() + j * SmokeCloudSnapshot.CELL_SIZE + half,
-                                    cloud.minZ() + k * SmokeCloudSnapshot.CELL_SIZE + half,
-                                    holes, now);
-                        }
-                    }
-                    byte value = (byte) Math.round(Math.max(0.0F, Math.min(1.0F, density)) * 255.0F);
-                    int dst = (i + 1) + entry.sizeX * ((j + 1) + entry.sizeY * (k + 1));
+        for (int n = 0; n < entry.keySource.length; n++) {
+            int source = entry.keySource[n];
+            float timeline = SmokeTimeline.cellDensity(age, cloud.arrivalTick(source), cloud.openSky(source));
+            int from = entry.keyStart[n];
+            int to = entry.keyStart[n + 1];
+            if (!(timeline > 0.0F) || holes.isEmpty()) {
+                // No hole factor: one byte for the whole key. / 无空洞系数：整个键同一字节。
+                peak = Math.max(peak, timeline);
+                byte value = texel(timeline);
+                if (entry.keyValue[n] == (value & 0xFF)) {
+                    continue;
+                }
+                for (int c = from; c < to; c++) {
+                    int dst = entry.byKey[c];
                     if (entry.densities[dst] != value) {
                         entry.densities[dst] = value;
                         changed = true;
                     }
-                    peak = Math.max(peak, density);
                 }
+                entry.keyValue[n] = value & 0xFF;
+                continue;
             }
+            int shared = -1;
+            for (int c = from; c < to; c++) {
+                int dst = entry.byKey[c];
+                int i = dst % entry.sizeX - 1;
+                int j = dst / entry.sizeX % entry.sizeY - 1;
+                int k = dst / (entry.sizeX * entry.sizeY) - 1;
+                float density = timeline;
+                density *= SmokeTimeline.holeFactor(
+                        cloud.minX() + i * SmokeCloudSnapshot.CELL_SIZE + half,
+                        cloud.minY() + j * SmokeCloudSnapshot.CELL_SIZE + half,
+                        cloud.minZ() + k * SmokeCloudSnapshot.CELL_SIZE + half,
+                        holes, now);
+                byte value = texel(density);
+                if (entry.densities[dst] != value) {
+                    entry.densities[dst] = value;
+                    changed = true;
+                }
+                peak = Math.max(peak, density);
+                int unsigned = value & 0xFF;
+                shared = c == from ? unsigned : shared == unsigned ? shared : -2;
+            }
+            entry.keyValue[n] = shared >= 0 ? shared : -1;
         }
         entry.peak = peak;
         return changed;
+    }
+
+    /** The texel byte of a density. / 浓度对应的纹素字节。 */
+    private static byte texel(float density) {
+        return (byte) Math.round(Math.max(0.0F, Math.min(1.0F, density)) * 255.0F);
     }
 
     private static void upload(Entry entry) {
@@ -510,27 +658,41 @@ public final class SmokeVolumes {
         entry.upload.clear();
         entry.upload.put(entry.densities).flip();
 
-        SmokeGlErrors.drain();
+        // Next texture of the ring: the GPU finished with it ticks ago, so the write never waits for in-flight frames.
+        // 纹理环中的下一张：GPU 几个 tick 前就已用完，写入无需等待仍在执行的帧。
+        int slot = (entry.ringIndex + 1) % TEXTURE_RING;
+        boolean allocate = entry.ring[slot] == 0;
+        // glGetError can stall the pipeline, so each ring texture is checked only until it has had one clean
+        // allocation (glTexImage3D) and one clean update (glTexSubImage3D): a device that rejects either fails on its
+        // first try, as before. A new texture is checked again. / glGetError 可能让管线停顿，因此每张环纹理只检查到
+        // 分配（glTexImage3D）与更新（glTexSubImage3D）各干净一次为止：不支持其中任何一种的设备第一次就会失败，与以前相同。
+        // 新纹理重新检查。
+        boolean check = allocate || entry.cleanUploads[slot] < 2;
+        if (check) {
+            SmokeGlErrors.drain();
+        }
         int previousUnit = GlStateManager._getActiveTexture();
         int previousAlignment = GlStateManager._getInteger(GL11.GL_UNPACK_ALIGNMENT);
         GlStateManager._activeTexture(GL13.GL_TEXTURE0);
         int previous3d = GlStateManager._getInteger(GL12.GL_TEXTURE_BINDING_3D);
-        // Next texture of the ring: the GPU finished with it ticks ago, so the write never waits for in-flight frames.
-        // 纹理环中的下一张：GPU 几个 tick 前就已用完，写入无需等待仍在执行的帧。
-        entry.ringIndex = (entry.ringIndex + 1) % TEXTURE_RING;
-        boolean allocate = entry.ring[entry.ringIndex] == 0;
+        entry.ringIndex = slot;
         if (allocate) {
-            entry.ring[entry.ringIndex] = GlStateManager._genTexture();
+            entry.ring[slot] = GlStateManager._genTexture();
+            entry.cleanUploads[slot] = 0;
         }
-        entry.texture = entry.ring[entry.ringIndex];
+        entry.texture = entry.ring[slot];
         GL11.glBindTexture(GL12.GL_TEXTURE_3D, entry.texture);
-        GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
-        GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
-        GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL12.GL_TEXTURE_WRAP_R, GL12.GL_CLAMP_TO_EDGE);
-        GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
-        GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
+        if (allocate) {
+            // Sampling parameters are texture state and nothing else sets them: once per texture object.
+            // 采样参数属于纹理对象状态，且无其他代码设置：每个纹理对象设置一次。
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL12.GL_TEXTURE_WRAP_R, GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL12.GL_TEXTURE_BASE_LEVEL, 0);
+            GL11.glTexParameteri(GL12.GL_TEXTURE_3D, GL12.GL_TEXTURE_MAX_LEVEL, 0);
+        }
         GlStateManager._pixelStore(GL11.GL_UNPACK_ALIGNMENT, 1);
         GlStateManager._pixelStore(GL11.GL_UNPACK_ROW_LENGTH, 0);
         GlStateManager._pixelStore(GL11.GL_UNPACK_SKIP_ROWS, 0);
@@ -547,8 +709,13 @@ public final class SmokeVolumes {
         GlStateManager._pixelStore(GL11.GL_UNPACK_ALIGNMENT, previousAlignment);
         GL11.glBindTexture(GL12.GL_TEXTURE_3D, previous3d);
         GlStateManager._activeTexture(previousUnit);
+        if (!check) {
+            return;
+        }
         int error = SmokeGlErrors.take();
-        if (error != GL11.GL_NO_ERROR && !uploadFailed) {
+        if (error == GL11.GL_NO_ERROR) {
+            entry.cleanUploads[slot]++;
+        } else if (!uploadFailed) {
             uploadFailed = true;
             SparkDLC.LOGGER.error("BEAR smoke density upload raised GL error 0x{}; the smoke falls back to billboards",
                     Integer.toHexString(error));

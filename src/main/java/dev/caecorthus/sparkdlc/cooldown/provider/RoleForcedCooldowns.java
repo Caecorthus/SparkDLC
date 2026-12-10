@@ -82,6 +82,8 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioComponent;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioRules;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
@@ -289,8 +291,31 @@ public final class RoleForcedCooldowns {
                 // The Barbarian's Smoke Breath (shared key G, 2026-12-09), store 46, appended after the Sack
                 // Ghost's realm.
                 // 野人的烟雾吐息（共享 G 键，2026-12-09），第 46 个存储，追加在布袋鬼的里世界之后。
-                barbarianSmokeBreath()
+                barbarianSmokeBreath(),
+                // Jotaro's store goes here (wip/jotaro): store 47.
+                // 承太郎的存储放在这里（wip/jotaro）：第 47 个存储。
+                // Dio's time stop (shared key G, 2026-12-09), store 48, appended after Jotaro's.
+                // 迪奥的时停（共享 G 键，2026-12-09），第 48 个存储，追加在承太郎的之后。
+                dioTimeStop()
         );
+    }
+
+    /**
+     * Dio's time-stop cooldown (2026-12-09, store 48), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:dio_player} component. An ACTIVE round and the raw role decide; a forced cooldown only ever
+     * raises the ready tick, and never touches the charges.
+     * 迪奥时停的冷却（2026-12-09，存储 48），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:dio_player} 组件中。由 ACTIVE
+     * 回合与真实职业决定；强制冷却只会把就绪刻推后，从不改动充能。
+     */
+    static SimpleRoleSkillCooldownStore dioTimeStop() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                DioRules.TIME_STOP_SKILL_ID,
+                whileActive((game, player) -> DioRules.isDio(game.getRole(player))),
+                player -> DioComponent.KEY.get(player).timeStopCooldownRemaining(player.getServerWorld().getTime()),
+                () -> DioRules.TIME_STOP_COOLDOWN_TICKS,
+                player -> DioComponent.KEY.get(player),
+                DioComponent::timeStopReadyTick,
+                DioComponent::setTimeStopReadyTick);
     }
 
     /**

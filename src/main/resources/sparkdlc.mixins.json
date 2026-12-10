@@ -663,7 +663,10 @@
     "role.civilian.barbarian.BarbarianGunPickupMixin",
     "role.civilian.barbarian.BarbarianPsychoMixin",
     "item.barbarianknife.PlayerEntityBarbarianKnifeDropMixin",
-    "role.killer.dio.DioJotaroPairingMixin"
+    "role.killer.dio.DioJotaroPairingMixin",
+    "role.killer.dio.PlayerEntityDioFeedMixin",
+    "role.killer.dio.GameFunctionsDioCarnivalSaveMixin",
+    "role.killer.dio.GameFunctionsDioCarnivalStrikeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

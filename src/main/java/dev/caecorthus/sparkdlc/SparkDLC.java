@@ -757,6 +757,23 @@ public final class SparkDLC implements ModInitializer {
         Attacks.registerPoolExclusion(
                 dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService.NON_LETHAL_SHOT_POOL_EXCLUSION,
                 dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService::isNonLethalShot);
+
+        // Dio's Final Carnival (owner 2026-12-09), a death-saver and not a protection, so it has no rule above; these
+        // two keep its kill hooks alike in both modes. While the temporary life runs the pool does not take his hits:
+        // the weapon's own kill call runs, which the Carnival's wrap lets through every protection ("期间被击中一次
+        // 直接死亡"). While the Carnival is unlocked and unused, an attack on him pierces every absorbing layer: in
+        // classic mode its saver answers the kill call before any shield hook, so on the pool no shield stands in
+        // front of it either.
+        // 迪奥的最后的狂欢（所有者 2026-12-09），是保命效果而不是保护，因此上面没有它的规则；这两项让它的击杀钩子在两种模式下
+        // 表现一致。临时生命期间血量池不接他的受击：执行的是武器自己的击杀调用，狂欢的包装让它穿过所有保护（“期间被击中一次
+        // 直接死亡”）。狂欢已解锁且尚未使用时，对他的攻击会击穿所有吸收层：原模式下其保命钩子先于任何护盾钩子回应击杀调用，
+        // 因此在血量池上护盾同样不挡在它之前。
+        Attacks.registerPoolExclusion(
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival.POOL_EXCLUSION,
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival::keepsOffPool);
+        Protections.registerPierceFloor(
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival.READY_PIERCE,
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival::readyPierce);
     }
 
     private static boolean mayUseTextChat(ServerPlayerEntity sender) {

@@ -632,6 +632,16 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, BarbarianComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(BarbarianComponent::new);
+        // Dio (2026-12-09): feeds, time-stop charges and cooldown, the Final Carnival and the feed channel, synced
+        // to the owner only; and the mark on a body he fed on, synced to everyone. Appended last.
+        // 迪奥（2026-12-09）：吸食次数、时停充能与冷却、最后的狂欢与吸食引导，只同步给本人；以及他吸食过的尸体上的标记，同步给
+        // 所有人。追加在最后。
+        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.role.killer.dio.DioComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(dev.caecorthus.sparkdlc.role.killer.dio.DioComponent::new);
+        registry.registerFor(PlayerBodyEntity.class,
+                dev.caecorthus.sparkdlc.role.killer.dio.DioFedBodyComponent.KEY,
+                dev.caecorthus.sparkdlc.role.killer.dio.DioFedBodyComponent::new);
     }
 
     @Override

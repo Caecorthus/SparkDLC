@@ -61,6 +61,8 @@ public final class BodyWoundKinds {
             // The Rival Blades longblade (2026-12-08). / 对立双刃的长刀（2026-12-08）。
             Map.entry(SparkDlcDeathReasons.RIVAL_LONGBLADE, BodyWoundKind.SHARP),
             Map.entry(SparkDlcDeathReasons.BARBARIAN_KNIFE, BodyWoundKind.SHARP),
+            // The Ora Fist's 20th punch (2026-12-09). / 欧拉一拳的第 20 拳（2026-12-09）。
+            Map.entry(SparkDlcDeathReasons.ORA_FIST, BodyWoundKind.BLUNT),
             Map.entry(SparkDlcDeathReasons.CEREMONIAL_BLADE, BodyWoundKind.SHARP),
             Map.entry(TOMAHAWK, BodyWoundKind.SHARP),
             Map.entry(LIGHTSABER, BodyWoundKind.SHARP),

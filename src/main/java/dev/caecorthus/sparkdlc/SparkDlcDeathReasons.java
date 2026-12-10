@@ -234,6 +234,11 @@ public final class SparkDlcDeathReasons {
      * 没有击杀者，并登记为词条终结死因。由 {@code role/civilian/barbarian} 发出。
      */
     public static final Identifier BARBARIAN_BERSERK_END = SparkDLC.id("barbarian_berserk_end");
+    /**
+     * The 20th punch of an Ora Fist rush (owner 2026-12-09): an outright kill, the holder is the killer.
+     * 欧拉一拳连打的第 20 拳（所有者 2026-12-09）：直接击杀，持有者为击杀者。
+     */
+    public static final Identifier ORA_FIST = SparkDLC.id("ora_fist");
 
     private SparkDlcDeathReasons() {
     }

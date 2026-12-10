@@ -30,6 +30,50 @@ public final class JotaroRules {
      */
     public static final int ROLE_COLOR = 0xFFFF00;
 
+    // ---- Economy (StarRailExpress start, the Maid Sakuya's income) / 经济（残月的起始金额，女仆长咲夜的收入） ----
+    /** Round-start balance (StarRailExpress {@code setBalance(100)}); overwrites, never adds. / 开局余额；覆盖写入，不累加。 */
+    public static final int INITIAL_MONEY = 100;
+    /** Coins per completed task. / 每完成一个任务获得的金币。 */
+    public static final int TASK_REWARD = 50;
+    /** Passive coins every {@link #PASSIVE_INCOME_INTERVAL_TICKS}, no cap. / 每隔一段时间的被动金币，不设上限。 */
+    public static final int PASSIVE_INCOME = 5;
+    /** 10 s, aligned with Wathe's passive-money ticker. / 10 秒，与 Wathe 被动金币计时对齐。 */
+    public static final int PASSIVE_INCOME_INTERVAL_TICKS = 200;
+    /** {@code RolePassiveIncome}'s "no balance cap". / {@code RolePassiveIncome} 的“无余额上限”。 */
+    public static final int PASSIVE_INCOME_NO_CAP = -1;
+
+    // ---- Shop (owner 2026-12-09: "商店可花费50金币购买波纹之力。背包里已有时无法购买，购买冷却1分30秒") / 商店 ----
+    /** Bare shop-entry id of the Ripple row. / 波纹之力条目的商店 id（不带命名空间）。 */
+    public static final String RIPPLE_ENTRY_ID = "sparkdlc_jotaro_ripple";
+    public static final int RIPPLE_PRICE = 50;
+    /**
+     * 90 s on the Ripple item itself after a purchase (StarRailExpress {@code addCooldown(HAMOON, 1800)}): the bought
+     * Ripple cannot be used, and no further one bought, until it runs out.
+     * 购买后波纹之力物品本身进入 90 秒冷却（StarRailExpress {@code addCooldown(HAMOON, 1800)}）：冷却结束前，买到的波纹之力
+     * 不能使用，也不能再买。
+     */
+    public static final int RIPPLE_PURCHASE_COOLDOWN_TICKS = 90 * 20;
+    public static final String RIPPLE_ALREADY_OWNED_KEY = "message.sparkdlc.jotaro.ripple.already_owned";
+    public static final String RIPPLE_COOLING_KEY = "message.sparkdlc.jotaro.ripple.cooling";
+
+    // ---- Time stop (白金之星 世界) / 时停 ----
+    /** Forced-cooldown store id of the time stop. / 时停的强制冷却存储 id。 */
+    public static final Identifier TIME_STOP_SKILL_ID = SparkDLC.id("jotaro_time_stop");
+    /** 5 s (owner 2026-12-09: "时停5s"; StarRailExpress {@code 100}). / 5 秒（所有者 2026-12-09：“时停5s”）。 */
+    public static final int TIME_STOP_TICKS = 5 * 20;
+    /**
+     * 240 s after a time stop that started (owner 2026-12-09: "冷却240s"). No opening cooldown: StarRailExpress's skill
+     * sets none; the opening safe time drops the request.
+     * 一次成功开始的时停之后 240 秒（所有者 2026-12-09：“冷却240s”）。没有开局冷却：StarRailExpress 的技能未设置；开局安全时间
+     * 会丢弃请求。
+     */
+    public static final int TIME_STOP_COOLDOWN_TICKS = 240 * 20;
+    /** Title announced to everyone; formatted gold and bold. / 向所有人播报的标题；金色加粗。 */
+    public static final String TIME_STOP_TITLE_KEY = "title.sparkdlc.jotaro.the_world";
+
+    // ---- Passive (owner 2026-12-09: "被动：枪的冷却增加一倍") / 被动 ----
+    public static final int GUN_COOLDOWN_MULTIPLIER = 2;
+
     private JotaroRules() {
     }
 
@@ -49,5 +93,88 @@ public final class JotaroRules {
      */
     public static boolean movesDuringTimeStop(@Nullable Role role) {
         return isJotaro(role);
+    }
+
+    /** Outcome of a time-stop request. / 时停请求的结果。 */
+    public enum TimeStopVerdict {
+        /** Ask the core to start the time stop; the cooldown starts only if it did. / 请核心开始时停；只有确实开始才进入冷却。 */
+        TRY_START,
+        /** Refused silently; costs nothing. / 静默拒绝，不消耗任何东西。 */
+        REFUSE,
+        /** Still cooling down; the player is told how long. / 仍在冷却，提示剩余时间。 */
+        COOLING_DOWN,
+        /** Refused by Grand Witch Fear; the player is told why. / 被大魔女恐惧拒绝，并提示原因。 */
+        FEARED
+    }
+
+    /**
+     * Time-stop gate, the Maid Sakuya's, checked in the same order: the real Jotaro in an ACTIVE round, playing, alive
+     * and not a spectator, not swallowed by a Taotie, not stunned, not role-skill blocked; then the cooldown, with its
+     * hint; Fear last. A time stop that already runs is the core's answer ({@code TimeStops.start} returns false:
+     * "时停不可覆盖其他时停").
+     * 时停门槛，与女仆长咲夜相同、按同样顺序检查：处于 ACTIVE 回合的真实承太郎，在局存活且不是旁观者，未被饕餮吞下，未被眩晕，
+     * 未被职业技能封锁；然后是冷却，带提示；恐惧最后检查。已有时停在进行由核心作答（{@code TimeStops.start} 返回 false：
+     * “时停不可覆盖其他时停”）。
+     */
+    public static TimeStopVerdict timeStopVerdict(boolean jotaro, boolean roundActive, boolean playingAndAlive,
+                                                  boolean swallowed, boolean stunned, boolean roleSkillBlocked,
+                                                  boolean ready, boolean feared) {
+        if (!jotaro || !roundActive || !playingAndAlive || swallowed || stunned || roleSkillBlocked) {
+            return TimeStopVerdict.REFUSE;
+        }
+        if (!ready) {
+            return TimeStopVerdict.COOLING_DOWN;
+        }
+        return feared ? TimeStopVerdict.FEARED : TimeStopVerdict.TRY_START;
+    }
+
+    /**
+     * The ready tick after a start attempt at {@code now}: the full cooldown when the time stop started, else
+     * unchanged (a refused start, e.g. another time stop running, costs nothing). Never earlier than a forced tick.
+     * 在 {@code now} 尝试开始之后的就绪刻：时停确实开始时为完整冷却，否则不变（被拒绝的开始，例如已有别的时停在进行，不消耗
+     * 任何东西）。绝不早于强制冷却设定的就绪刻。
+     */
+    public static long readyTickAfterStart(boolean started, long now, long currentReadyTick) {
+        return started ? Math.max(currentReadyTick, now + TIME_STOP_COOLDOWN_TICKS) : currentReadyTick;
+    }
+
+    /**
+     * The kill penalty (owner 2026-12-09: "当你在时停时击杀他人后，你也会进入时停状态"), the Maid Sakuya's condition: the
+     * player who answers for a death ({@code DeathCause.attacker}) loses his freedom for the rest of the running time
+     * stop when he is a Jotaro and the victim is someone else. The core is asked only after this holds.
+     * 击杀惩罚（所有者 2026-12-09：“当你在时停时击杀他人后，你也会进入时停状态”），条件与女仆长咲夜相同：为一次死亡负责的玩家
+     * （{@code DeathCause.attacker}）是承太郎、且死者是别人时，他在当前时停剩余时间里失去行动能力。只有此条件成立后才询问核心。
+     */
+    public static boolean killCanCostMovement(boolean attackerIsVictim, @Nullable Role attackerRole) {
+        return !attackerIsVictim && isJotaro(attackerRole);
+    }
+
+    /**
+     * The passive: a gun cooldown written for a Jotaro while the round is ACTIVE is doubled. The round-start gun lock
+     * is written while the round is still STARTING, so it keeps its length. Everything else passes through.
+     * 被动：ACTIVE 回合中为承太郎写入的枪械冷却翻倍。开局的枪械锁定在回合仍为 STARTING 时写入，因此保持原时长。其余一律原样通过。
+     */
+    public static int gunCooldown(boolean jotaro, boolean roundActive, boolean gun, int ticks) {
+        return jotaro && roundActive && gun && ticks > 0 ? ticks * GUN_COOLDOWN_MULTIPLIER : ticks;
+    }
+
+    /**
+     * The death drop (owner 2026-12-09: "死亡后掉落左轮手枪"): a Jotaro whose death was committed (not taken back by a
+     * death-saver) leaves one Wathe revolver.
+     * 死亡掉落（所有者 2026-12-09：“死亡后掉落左轮手枪”）：死亡已成立（未被保命机制收回）的承太郎留下一把 Wathe 左轮。
+     */
+    public static boolean dropsRevolver(boolean jotaro, boolean dead, boolean deathIntercepted) {
+        return jotaro && dead && !deathIntercepted;
+    }
+
+    /**
+     * Whether the Ripple row refuses a purchase, and why: one is already carried, or the item still cools down.
+     * 波纹之力条目是否拒绝购买及原因：身上已有一个，或物品仍在冷却。
+     */
+    public static @Nullable String ripplePurchaseRefusal(boolean carriesOne, boolean coolingDown) {
+        if (carriesOne) {
+            return RIPPLE_ALREADY_OWNED_KEY;
+        }
+        return coolingDown ? RIPPLE_COOLING_KEY : null;
     }
 }

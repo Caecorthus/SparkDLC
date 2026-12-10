@@ -47,6 +47,8 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:rival_longblade", BLADE),
             // The Barbarian Blade (2026-12-09). / 野人利刃（2026-12-09）。
             entry("sparkdlc:barbarian_knife", BLADE),
+            // The Ora Fist's 20th punch (2026-12-09): fists, with the blunt weapons. / 欧拉一拳的第 20 拳（2026-12-09）：拳头，与钝器同组。
+            entry("sparkdlc:ora_fist", BLUNT),
             entry("wathe:gun_shot", GUNSHOT),
             entry("wathe:gun_shot_backfire", GUNSHOT),
             entry("sparkdlc:savior_pistol_kill", GUNSHOT),

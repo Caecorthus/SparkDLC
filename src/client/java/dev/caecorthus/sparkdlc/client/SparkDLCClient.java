@@ -806,6 +806,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 承太郎与迪奥（2026-12-09），在本步骤中追加在野人之后，与职业注册顺序一致、承太郎在前，所有更早的客户端监听器位置不变；
         // 各模块自行注册监听器。
         dev.caecorthus.sparkdlc.client.role.civilian.jotaro.JotaroClientModule.init();
+        // The Ora Fist's client half (an item of no role, 2026-12-09): the gold arm layer on every player renderer.
+        // 欧拉一拳的客户端部分（不属于任何职业的物品，2026-12-09）：每个玩家渲染器上的金色手臂层。
+        dev.caecorthus.sparkdlc.client.item.orafist.OraFistClient.init();
         dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.init();
     }
 

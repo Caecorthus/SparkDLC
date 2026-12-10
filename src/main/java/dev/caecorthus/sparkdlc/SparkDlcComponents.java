@@ -33,6 +33,8 @@ import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerCompon
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroComponent;
+import dev.caecorthus.sparkdlc.item.orafist.OraFistComponent;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
@@ -632,6 +634,16 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, BarbarianComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(BarbarianComponent::new);
+        // Jotaro (2026-12-09): the time stop's ready tick, synced to the owner only; then the Ora Fist's rush side
+        // (who punches, who is bound), transient and synced to everyone. Appended last, after the Barbarian's.
+        // 承太郎（2026-12-09）：时停就绪刻，只同步给本人；然后是欧拉一拳连打的角色（谁出拳、谁被绑定），不保存并同步给所有人。追加在
+        // 最后，位于野人的组件之后。
+        registry.beginRegistration(PlayerEntity.class, JotaroComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(JotaroComponent::new);
+        registry.beginRegistration(PlayerEntity.class, OraFistComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(OraFistComponent::new);
     }
 
     @Override

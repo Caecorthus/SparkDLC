@@ -7,9 +7,15 @@ package dev.caecorthus.sparkdlc.item.orafist;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.tooltip.TooltipType;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.World;
+
+import java.util.List;
 
 /**
  * The Ora Fist (欧拉一拳, owner 2026-12-09; StarRailExpress's {@code bowen_badge}), Jotaro's starter item. An item of no
@@ -27,8 +33,24 @@ public class OraFistItem extends Item {
         return new Item.Settings().maxCount(1);
     }
 
+    /**
+     * One right click is one punch. The client predicts nothing (no swing of its own: the server swings the hand that
+     * punched, for everyone); the server decides in {@link OraFistService#punch}. Vanilla never calls this while the
+     * item cools down.
+     * 一次右键就是一拳。客户端不做任何预测（不自己挥手：由服务端为所有人挥动出拳的那只手）；由服务端在
+     * {@link OraFistService#punch} 中判定。物品冷却期间原版不会调用此方法。
+     */
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-        return TypedActionResult.pass(user.getStackInHand(hand));
+        ItemStack stack = user.getStackInHand(hand);
+        if (user instanceof ServerPlayerEntity serverUser) {
+            return OraFistService.punch(serverUser) ? TypedActionResult.consume(stack) : TypedActionResult.pass(stack);
+        }
+        return TypedActionResult.consume(stack);
+    }
+
+    @Override
+    public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
+        tooltip.add(Text.translatable("item.sparkdlc.ora_fist.desc").formatted(Formatting.GRAY));
     }
 }

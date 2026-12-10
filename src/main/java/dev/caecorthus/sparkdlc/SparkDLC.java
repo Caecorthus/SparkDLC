@@ -202,6 +202,11 @@ public final class SparkDLC implements ModInitializer {
         // appended last so every earlier listener keeps its place.
         // 野人利刃（不属于任何职业的物品，2026-12-09）：其刀刃配置、死亡与对局结束时的删除，追加在最后，所有更早的监听器位置不变。
         dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeService.register();
+        // The Ora Fist and the Ripple (items of no role, 2026-12-09): the fist's doors, rush and its endings, then the
+        // Ripple, appended last so every earlier listener keeps its place.
+        // 欧拉一拳与波纹之力（不属于任何职业的物品，2026-12-09）：欧拉一拳的开门、连打及其结束，然后是波纹之力，追加在最后，所有
+        // 更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.item.orafist.OraFistService.register();
     }
 
     /**

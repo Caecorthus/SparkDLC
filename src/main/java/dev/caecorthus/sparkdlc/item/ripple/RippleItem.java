@@ -7,9 +7,15 @@ package dev.caecorthus.sparkdlc.item.ripple;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.tooltip.TooltipType;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.world.World;
+
+import java.util.List;
 
 /**
  * The Ripple (波纹之力, owner 2026-12-09; StarRailExpress's {@code hamoon}), sold in Jotaro's shop. An item of no role
@@ -27,8 +33,22 @@ public class RippleItem extends Item {
         return new Item.Settings().maxCount(1);
     }
 
+    /**
+     * The client only swings; the server decides and uses the item up in {@link RippleService#use}.
+     * 客户端只挥手；由服务端在 {@link RippleService#use} 中判定并消耗物品。
+     */
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-        return TypedActionResult.pass(user.getStackInHand(hand));
+        ItemStack stack = user.getStackInHand(hand);
+        if (user instanceof ServerPlayerEntity serverUser) {
+            return RippleService.use(serverUser, stack) ? TypedActionResult.success(stack, false)
+                    : TypedActionResult.fail(stack);
+        }
+        return TypedActionResult.success(stack, true);
+    }
+
+    @Override
+    public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
+        tooltip.add(Text.translatable("item.sparkdlc.ripple.desc").formatted(Formatting.GRAY));
     }
 }

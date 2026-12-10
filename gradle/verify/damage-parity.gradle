@@ -66,6 +66,10 @@ def parityHome = ["attack/", "mixin/attack/", "health/", "mixin/health/"]
 //                  psycho-armour step or NoellesRoles' layers, decided by the same policy the pool's rule reads
 //                  (`ShouldPiercePsychoArmour`, `CeremonialSwordProtectionPolicy`), so both modes agree; part of the
 //                  attack, not a protection of the victim.
+//   past-shields   the victim's side of an attack that ignores shields: while a state of the victim lasts, its kill calls
+//                  run through `AttackScope.runPastShields` (no shield rule asked, the native layers stand down as for
+//                  the rope; immunities and death-savers answer as ever), and a `PoolExclusion` keeps it off the pool so
+//                  both modes run that call.
 //   death-saver    answers a death, whatever caused it.
 //   bookkeeping    records, cooldowns, attribution, rewards and punishments after a kill, cleanup of the dead's state,
 //                  and the attack core's own wrap.
@@ -76,10 +80,13 @@ def parityHome = ["attack/", "mixin/attack/", "health/", "mixin/health/"]
 //   weapon-pierce  原生护盾层的攻击方一侧：某武器（或无视护盾的攻击）通过 Wathe 的疯魔护甲结算点或 NoellesRoles 的护盾层，
 //                  由血量池规则读取的同一策略决定（`ShouldPiercePsychoArmour`、`CeremonialSwordProtectionPolicy`），因此两种模式
 //                  一致；它属于攻击本身，不是受害者的保护。
+//   past-shields   无视护盾之攻击在受害者一侧的对应物：受害者的某个状态持续期间，对它的击杀调用经 `AttackScope.runPastShields`
+//                  执行（不询问任何护盾规则，原生护盾层像对绳索一样让位；免疫与救死机制照常作答），并由 `PoolExclusion` 让它不进入
+//                  血量池，使两种模式执行的都是这次调用。
 //   death-saver    回应一次死亡，无论死因。
 //   bookkeeping    击杀之后的记录、冷却、归属、奖励与惩罚，清理死者状态，以及攻击核心自身的包装。
 //   not-an-attack  拦下或结算任何攻击都不会带有的死亡（连带、强制或终结的职业死亡）。
-def kinds = ["protection", "native-layer", "weapon-pierce", "death-saver", "bookkeeping", "not-an-attack"] as Set
+def kinds = ["protection", "native-layer", "weapon-pierce", "past-shields", "death-saver", "bookkeeping", "not-an-attack"] as Set
 def adapterKinds = ["protection", "native-layer"] as Set
 
 // Kill hooks: class (relative to the root package) -> [kind, reason]. / 击杀钩子：类（相对根包）-> [类别, 理由]。
@@ -100,6 +107,7 @@ def killHooks = [
         "mixin/role/killer/specter/GameFunctionsSpecterShieldMixin"            : ["protection", "the Otherworld shield at the psycho-armour step"],
         "mixin/role/neutral/dualfaced/GameFunctionsCurtainShieldMixin"         : ["protection", "the Two-Faced curtain shield at the psycho-armour step"],
         "mixin/role/neutral/ferryman/GameFunctionsFerrymanPardonMixin"         : ["protection", "the Charon's pardon: holds a lethal attack for its replay"],
+        "mixin/role/killer/dio/GameFunctionsDioCarnivalSaveMixin"              : ["protection", "the save of Dio's Final Carnival: an attack that would kill him starts 30 s of temporary life instead (once a round, HEAD 1045, before every shield in both modes)"],
         "mixin/role/neutral/fiend/GameFunctionsFiendImmunityMixin"             : ["protection", "the dormant Fiend's barrier"],
         "mixin/role/neutral/jester/JesterFakeDeathImmunityMixin"               : ["protection", "the Jester's fake corpse"],
         "mixin/trait/TraitKillRulesMixin"                                      : ["protection", "Last Escape's window; also the kill-attempt scope and the Conscience reward cut"],
@@ -129,6 +137,10 @@ def killHooks = [
         "mixin/item/rope/NoellesRopeShieldPassMixin"                           : ["weapon-pierce", "a strangle ignores shields, so it passes NoellesRoles' Iron Man and whiskey unspent"],
         "role/civilian/savior/SaviorLightsaberCombatService"                   : ["weapon-pierce", "the Savior pistol's and lightsaber's reasons pass the psycho step; AFTER: kill sound"],
 
+        // Past shields: a state of the victim under which every attack on it ignores shields, in both modes.
+        // 越过护盾：受害者处于对它的每次攻击都无视护盾的状态，两种模式相同。
+        "mixin/role/killer/dio/GameFunctionsDioCarnivalStrikeMixin"            : ["past-shields", "a Dio living on the Final Carnival's temporary life: every non-forced, non-terminal kill call on him goes past every shield (none asked, none spent), the immunities and death-savers still answer; he is off the pool then, so both modes run this one call"],
+
         // Death-savers: answer a death whatever caused it, in both modes at the kill.
         // 死亡拯救：回应一次死亡，无论死因，两种模式下都在击杀时。
         "mixin/item/tofana/GameFunctionsTofanaProtectionMixin"                 : ["death-saver", "Tofana's elixir cancels a committed death by a living killer and queues retaliation"],
@@ -136,8 +148,6 @@ def killHooks = [
         "mixin/role/neutral/cat/GameFunctionsSchrodingersCatMixin"             : ["death-saver", "Schrödinger's Cat takes over any committed death as its spectre"],
         "mixin/role/neutral/dualfaced/DancerDeathCommitMixin"                  : ["death-saver", "the Dancer's commit: her weapon's kill or its wound's bleed-out becomes a feign"],
         "mixin/role/killer/sackghost/GameFunctionsSackGhostEscapeMixin"        : ["death-saver", "the Sack Ghost's substitute death: a committed death becomes a 12 s shade (recharging)"],
-        "mixin/role/killer/dio/GameFunctionsDioCarnivalSaveMixin"              : ["death-saver", "Dio's Final Carnival: a non-forced, non-terminal death becomes 30 s of temporary life (once a round, HEAD 1045, before the shields)"],
-        "mixin/role/killer/dio/GameFunctionsDioCarnivalStrikeMixin"            : ["death-saver", "the other half of the same saver: a kill of a Dio on that temporary life runs with no immunity or shield answering it (he is off the pool then, so both modes run this one call)"],
         "role/neutral/rivalblades/RivalDuelShields"                            : ["death-saver", "Rival Blades: a duellist dies only to its rival, a shield each; a winner's shields; train-fall rescue"],
         "mixin/trait/LastEscapeTerminalMixin"                                  : ["death-saver", "Last Escape activates on any non-terminal death"],
         "mixin/trait/NoellesRolesBodyguardMixin"                               : ["death-saver", "an Impostor Bodyguard takes no NoellesRoles sacrifice for his target"],

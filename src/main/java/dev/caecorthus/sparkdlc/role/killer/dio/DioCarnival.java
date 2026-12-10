@@ -9,7 +9,10 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.AttackScope;
+import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
+import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -38,51 +41,55 @@ import org.joml.Vector3f;
 import java.util.Set;
 
 /**
- * The Final Carnival (最后的狂欢, owner 2026-12-09): Dio's one death-saver of the round, and the 30 s of temporary
- * life it buys. A death-saver in both damage modes: it answers a kill call, never a hit.
+ * The Final Carnival (最后的狂欢, owner 2026-12-09): the one death Dio is spared in a round, and the 30 s of temporary
+ * life it buys. One behaviour in both damage modes.
  * <ul>
- *   <li><b>The save.</b> Unlocked by the 8th feed. A kill call on a living Dio that is not forced, not trait-terminal,
- *   not a death of position and not of a swallowed player is cancelled at the head of Wathe's kill
- *   ({@code mixin.role.killer.dio.GameFunctionsDioCarnivalSaveMixin}, HEAD, mixin priority 1045): after the wraps and
- *   the HEAD immunities (who may hurt whom), before the first shield hook, so no shield layer is spent on the hit that
- *   starts the Carnival (StarRailExpress spends it before armour). On the pool the same hook answers the kill of the
- *   lethal hit, and the landing rolls that hit back; so that a shield does not stand in front of the Carnival there
- *   either, an attack on a Dio whose Carnival is ready pierces every absorbing layer ({@link #readyPierce}).</li>
+ *   <li><b>The save</b> ({@link #answer}, the immunity {@link #SAVE_PROTECTION}). Unlocked by the 8th feed. An attack
+ *   that would kill a living Dio (every classic kill call; on the pool a hit that would leave the pool lethal,
+ *   {@code BodyDamageService.wouldBeLethal}, the Charon's pardon's precedent) and that is not forced, not
+ *   trait-terminal, not a death of position and not of a swallowed player is blocked and starts the Carnival. It is
+ *   asked after the immunities that decide who may hurt whom (up to the Otherworld target void) and before every
+ *   shield, at the place of its classic hook ({@code mixin.role.killer.dio.GameFunctionsDioCarnivalSaveMixin}, HEAD
+ *   1045): the Carnival is spent before the shields and the hit it answers asks and spends no shield layer in either
+ *   mode (StarRailExpress spends it before armour). A hit that would not kill, and a death the Carnival refuses, go on
+ *   to the shields exactly as for a Dio without it.</li>
  *   <li><b>The temporary life.</b> 30 s of world time (it stands still in a time stop), +30 % movement speed as an
- *   attribute modifier, and +30 s for every feed STARTED in it. Any kill call that is not forced or trait-terminal
- *   then runs with no immunity and no shield answering it ({@link #aroundKill}), and the pool does not take his hits
- *   ({@link #keepsOffPool}): an attack that reaches him kills outright in both modes ("期间被击中一次直接死亡").
- *   The death-savers that come later in the kill (Tofana's elixir, the Last Escape trait) still answer.</li>
+ *   attribute modifier, and +30 s for every feed STARTED in it. The pool does not take his hits then
+ *   ({@link #keepsOffPool}), so every attack is its weapon's own kill call in both modes, and that call is not offered
+ *   to shields ({@link #aroundKill}): an attack that lands kills outright, no shield layer saves him and none is spent
+ *   ("期间被击中一次直接死亡"). The immunities are still asked and can still refuse (the faction veto, the duel rules,
+ *   the Otherworld void: who may hurt whom), and the death-savers that come later in the kill (Tofana's elixir, the
+ *   Last Escape trait) still answer.</li>
  *   <li><b>The end.</b> When the time runs out Dio dies of {@code sparkdlc:dio_final_carnival_end}: forced,
  *   trait-terminal, no killer, every state of the role cleared first. One Carnival a round.</li>
  * </ul>
- * How it meets the other savers: the Carnival is the first to answer (it sits before the shields, they sit at the
- * death-commit point), so a Dio who also holds Tofana's elixir or the Last Escape trait keeps those for the hit that
- * would end the Carnival. Last Stand is a civilian trait, Schrödinger's Cat and the Sack Ghost are other roles: a
- * player never holds one of those together with Dio's role.
- * 最后的狂欢（所有者 2026-12-09）：迪奥每局唯一的一次保命，以及它换来的 30 秒临时生命。两种伤害模式下都是保命效果：它回应的是
- * 击杀调用，而不是受击。
+ * How it meets the savers: the Carnival answers first (before the shields; they sit at the death-commit point), so a
+ * Dio who also holds Tofana's elixir or the Last Escape trait keeps those for the hit that would end the Carnival.
+ * Last Stand is a civilian trait, Schrödinger's Cat and the Sack Ghost are other roles: a player never holds one of
+ * those together with Dio's role.
+ * 最后的狂欢（所有者 2026-12-09）：迪奥每局被免去的唯一一次死亡，以及它换来的 30 秒临时生命。两种伤害模式下行为相同。
  * <ul>
- *   <li><b>保命。</b>第 8 次吸食解锁。对存活迪奥的击杀调用，只要不是强制的、不是词条终结死因、不是位置性死亡、也不是被吞下的
- *   玩家的死亡，就在 Wathe 击杀的开头被取消（{@code mixin.role.killer.dio.GameFunctionsDioCarnivalSaveMixin}，HEAD，mixin 优先级
- *   1045）：位于各包装与 HEAD 免疫（谁能伤害谁）之后、第一个护盾钩子之前，因此开启狂欢的那一击不消耗任何护盾层（StarRailExpress
- *   在护甲之前消耗它）。在血量池上，同一个钩子回应致命受击的击杀，落点会撤回那次受击；为了让护盾在那里同样不挡在狂欢之前，
- *   对狂欢已就绪的迪奥的攻击会击穿所有吸收层（{@link #readyPierce}）。</li>
- *   <li><b>临时生命。</b>30 秒世界时间（时停中静止）、以属性修饰符给予的 +30% 移动速度，其间每<b>开始</b>一次吸食 +30 秒。此后
- *   任何非强制、非词条终结的击杀调用都在没有任何免疫与护盾作答的情况下执行（{@link #aroundKill}），血量池也不接他的受击
- *   （{@link #keepsOffPool}）：到达他的攻击在两种模式下都直接致死（“期间被击中一次直接死亡”）。击杀流程中更靠后的保命效果
- *   （托法娜的药剂、绝境逃生词条）仍会作答。</li>
+ *   <li><b>保命</b>（{@link #answer}，免疫 {@link #SAVE_PROTECTION}）。第 8 次吸食解锁。会杀死存活迪奥的攻击（原模式的每次击杀
+ *   调用；血量池上则是会让血量池致死的受击，{@code BodyDamageService.wouldBeLethal}，沿用卡戎宽恕的先例），只要不是强制的、不是
+ *   词条终结死因、不是位置性死亡、也不是被吞下的玩家的死亡，就被挡下并开启狂欢。它排在决定“谁能伤害谁”的免疫（直到里世界索敌
+ *   作废）之后、所有护盾之前，即其原模式钩子所在的位置（{@code mixin.role.killer.dio.GameFunctionsDioCarnivalSaveMixin}，HEAD
+ *   1045）：狂欢先于护盾被用掉，它所回应的那一击在两种模式下都不询问、不消耗任何护盾层（StarRailExpress 在护甲之前消耗它）。
+ *   不致命的受击，以及狂欢拒绝的死亡，与没有狂欢的迪奥完全一样继续交给护盾。</li>
+ *   <li><b>临时生命。</b>30 秒世界时间（时停中静止）、以属性修饰符给予的 +30% 移动速度，其间每<b>开始</b>一次吸食 +30 秒。此时
+ *   血量池不接他的受击（{@link #keepsOffPool}），因此两种模式下每次攻击都是武器自己的击杀调用，而该调用不交给护盾
+ *   （{@link #aroundKill}）：落下的攻击直接致死，没有护盾层能救他，也不消耗任何一层（“期间被击中一次直接死亡”）。免疫仍被询问、
+ *   仍可拒绝（阵营否决、决斗规则、里世界作废：谁能伤害谁），击杀流程中更靠后的保命效果（托法娜的药剂、绝境逃生词条）仍会作答。</li>
  *   <li><b>结束。</b>时间耗尽时迪奥死于 {@code sparkdlc:dio_final_carnival_end}：强制、词条终结、没有凶手，并先清空职业的全部
  *   状态。每局只有一次狂欢。</li>
  * </ul>
- * 它与其他保命效果的关系：狂欢最先作答（它位于护盾之前，其他的位于死亡落定点），因此同时持有托法娜药剂或绝境逃生词条的迪奥会把
- * 它们留给原本会终结狂欢的那一击。背水一战是平民词条，薛定谔之猫与布袋鬼是别的职业：玩家不可能同时拥有它们与迪奥的职业。
+ * 它与保命效果的关系：狂欢最先作答（位于护盾之前，其他的位于死亡落定点），因此同时持有托法娜药剂或绝境逃生词条的迪奥会把它们
+ * 留给原本会终结狂欢的那一击。背水一战是平民词条，薛定谔之猫与布袋鬼是别的职业：玩家不可能同时拥有它们与迪奥的职业。
  */
 public final class DioCarnival {
     /** The pool exclusion of the temporary life. / 临时生命的血量池排除规则。 */
     public static final Identifier POOL_EXCLUSION = SparkDLC.id("dio_final_carnival");
-    /** The pierce floor of a ready Carnival. / 狂欢就绪时的穿透下限。 */
-    public static final Identifier READY_PIERCE = SparkDLC.id("dio_final_carnival_ready");
+    /** The save as a protection (an immunity that blocks). Not saved, not on the wire. / 作为保护的保命（挡下攻击的免疫）。不保存，不上线路。 */
+    public static final Identifier SAVE_PROTECTION = SparkDLC.id("dio_final_carnival_save");
     /** Deaths of position: cancelling one changes nothing, the next tick kills again. / 位置性死亡：取消也无济于事，下一刻会再次致死。 */
     private static final Set<Identifier> POSITIONAL_REASONS = Set.of(
             GameConstants.DeathReasons.FELL_OUT_OF_TRAIN,
@@ -125,79 +132,94 @@ public final class DioCarnival {
     }
 
     /**
+     * Server side: {@link #active} on a player whose live role is Dio. What the two seams below read, so a flag left
+     * on a player who is no Dio (any more) never matters.
+     * 服务端：当前职业为迪奥的玩家的 {@link #active}。下面两个接缝读取的就是它，因此留在（已）不是迪奥的玩家身上的标记永远不起作用。
+     */
+    private static boolean livesOnCarnival(ServerPlayerEntity player) {
+        return active(player) && DioRules.isDio(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
+    }
+
+    /**
      * {@code attack.api.PoolExclusion}: the pool does not take an attack on a Dio in the Carnival, so the weapon's own
-     * kill call runs in both modes. The flag is only ever set on a Dio.
-     * {@code attack.api.PoolExclusion}：血量池不接对狂欢中迪奥的攻击，因此两种模式下执行的都是武器自己的击杀调用。该标记只会
-     * 设在迪奥身上。
+     * kill call runs in both modes. False for every player who is not a Dio.
+     * {@code attack.api.PoolExclusion}：血量池不接对狂欢中迪奥的攻击，因此两种模式下执行的都是武器自己的击杀调用。不是迪奥的
+     * 玩家一律为 false。
      */
     public static boolean keepsOffPool(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
                                        @Nullable Identifier reason) {
-        return active(victim);
+        return livesOnCarnival(victim);
     }
 
     /**
-     * {@code attack.api.PierceFloor}: an attack on a Dio whose Carnival is unlocked and unused pierces every absorbing
-     * shield layer, so on the pool, as in classic mode, no shield stands between a hit and the Carnival. 0 for every
-     * other victim.
-     * {@code attack.api.PierceFloor}：对狂欢已解锁且尚未使用的迪奥的攻击会击穿所有吸收型护盾层，因此在血量池上与原模式一样，
-     * 没有护盾挡在受击与狂欢之间。其他受害者一律为 0。
+     * The save as an immunity, the same in both damage modes ({@code SparkDLC#registerProtections}, at the place of its
+     * classic hook: HEAD 1045, after the Otherworld target void and before the dormant Fiend, the Charon's pardon and
+     * every shield): an attack that would kill a Dio whose Carnival is ready is {@code blocked} and starts the
+     * Carnival; anything else passes, and then nothing is changed. Every classic attack is a kill; on the pool a hit
+     * counts when it would leave the pool lethal as it is ({@code BodyDamageService.wouldBeLethal}): a wound starts
+     * nothing and goes on to the shields. A bleed-out asks no rule when it lands and reaches this rule through its
+     * kill call, as in classic mode. Every victim whose Carnival is not ready, or who is not a Dio, passes at once.
+     * 作为免疫的保命，两种伤害模式下相同（{@code SparkDLC#registerProtections}，位于其原模式钩子的位置：HEAD 1045，在里世界索敌
+     * 作废之后，休眠恶魔、卡戎的宽恕与所有护盾之前）：会杀死狂欢已就绪的迪奥的攻击被 {@code blocked} 并开启狂欢；其余一律放行，
+     * 且不改变任何东西。原模式的每次攻击都是一次击杀；血量池上，受击按现状会让血量池致死时才算
+     * （{@code BodyDamageService.wouldBeLethal}）：伤势不会开启任何东西，继续交给护盾。流血致死落下时不询问任何规则，与原模式
+     * 一样经其击杀调用到达本规则。狂欢未就绪或不是迪奥的受害者立即放行。
      */
-    public static int readyPierce(Attack attack) {
+    public static ProtectionAnswer answer(Attack attack) {
         ServerPlayerEntity victim = attack.victim();
-        return victim != null && DioComponent.KEY.get(victim).carnivalReady() ? Integer.MAX_VALUE : 0;
-    }
-
-    /**
-     * The head of Wathe's kill. Returns true when the death is taken over: the caller cancels the kill (no death
-     * mark, corpse, reward, drops or {@code KillPlayer.AFTER}). Every victim whose Carnival is not ready returns
-     * false at once.
-     * Wathe 击杀的开头。返回 true 表示接管这次死亡：调用方取消击杀（没有死亡标记、尸体、奖励、掉落与 {@code KillPlayer.AFTER}）。
-     * 狂欢未就绪的受害者立即返回 false。
-     */
-    public static boolean onKill(@Nullable ServerPlayerEntity victim, @Nullable Identifier reason, boolean force) {
         if (victim == null) {
-            return false;
+            return ProtectionAnswer.pass();
         }
         DioComponent state = DioComponent.KEY.get(victim);
         if (!state.carnivalReady()) {
-            return false;
+            return ProtectionAnswer.pass();
         }
+        Identifier reason = attack.deathReason();
         GameWorldComponent game = GameWorldComponent.KEY.get(victim.getWorld());
         if (!DioRules.isDio(game.getRole(victim)) || !DioRules.carnivalAnswers(
                 game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
                 GameFunctions.isPlayerPlayingAndAlive(victim),
-                state.carnivalUnlocked(), state.carnivalSpent(), state.carnivalActive(), force,
+                state.carnivalUnlocked(), state.carnivalSpent(), state.carnivalActive(), attack.forced(),
                 reason != null && SparkTraitsApi.isTerminalDeathReason(reason),
                 reason != null && POSITIONAL_REASONS.contains(reason),
                 NoellesTaotieSeekerBridge.isSwallowed(victim))) {
-            return false;
+            return ProtectionAnswer.pass();
         }
-        begin(victim, state);
-        return true;
+        // On the pool only a hit that would kill is a death to answer (every classic attack is one).
+        // 在血量池上，只有会致死的受击才是需要回应的死亡（原模式的每次攻击都是）。
+        if (attack instanceof BodyHit hit && !BodyDamageService.wouldBeLethal(hit)) {
+            return ProtectionAnswer.pass();
+        }
+        try {
+            begin(victim, state);
+        } catch (RuntimeException exception) {
+            // As the dormant Fiend's reaction: a failing side effect never weakens the block.
+            // 与休眠恶魔的反应相同：副作用失败绝不削弱这次挡下。
+            SparkDLC.LOGGER.error("Dio's Final Carnival failed to start cleanly; the attack stays blocked.", exception);
+        }
+        return ProtectionAnswer.blocked();
     }
 
     /**
      * Around Wathe's kill, inside the attack core's own wrap
-     * ({@code mixin.role.killer.dio.GameFunctionsDioCarnivalStrikeMixin}): a kill of a Dio in the Carnival that is not
-     * forced or trait-terminal runs as the kill of an attack every protection has answered already, so no immunity and
-     * no shield (the native layers included) takes it. Any other kill runs untouched.
+     * ({@code mixin.role.killer.dio.GameFunctionsDioCarnivalStrikeMixin}): a kill call on a Dio in the Carnival that is
+     * not forced or trait-terminal runs as the kill of an attack that goes past every shield
+     * ({@code AttackScope.runPastShields}, the victim's side of {@code ignoringShields}): no shield, the native layers
+     * included, is asked or spent; every immunity and every death-saver answers it as any kill. Any other kill runs
+     * untouched.
      * 包在 Wathe 的击杀之外、攻击核心自身的包装之内（{@code mixin.role.killer.dio.GameFunctionsDioCarnivalStrikeMixin}）：对狂欢中
-     * 迪奥的击杀，只要不是强制的、也不是词条终结死因，就作为“所有保护都已作答”的攻击的击杀来执行，因此没有任何免疫与护盾（包括
-     * 原生护盾层）会接下它。其他击杀原样执行。
+     * 迪奥的击杀调用，只要不是强制的、也不是词条终结死因，就作为越过所有护盾的攻击的击杀来执行
+     * （{@code AttackScope.runPastShields}，即 {@code ignoringShields} 在受害者一侧的对应物）：不询问、不消耗任何护盾（包括原生
+     * 护盾层）；每项免疫与每项保命效果都像对待任何击杀一样作答。其他击杀原样执行。
      */
     public static void aroundKill(@Nullable ServerPlayerEntity victim, @Nullable Identifier reason, boolean force,
                                   Runnable kill) {
-        if (victim == null || force || reason == null || !active(victim)
+        if (victim == null || force || reason == null || !livesOnCarnival(victim)
                 || SparkTraitsApi.isTerminalDeathReason(reason)) {
             kill.run();
             return;
         }
-        Attack attack = AttackScope.current(victim);
-        if (attack == null) {
-            kill.run();
-            return;
-        }
-        AttackScope.runAnswered(attack, true, kill);
+        AttackScope.runPastShields(victim, kill);
     }
 
     private static void begin(ServerPlayerEntity dio, DioComponent state) {
@@ -206,10 +228,10 @@ public final class DioCarnival {
         speed(dio, true);
         // What Wathe does right after the death commits, which the takeover skips (the Sack Ghost's precedent): spent
         // poison never kills again and its poisoner is forgotten; a Knight duel ends for a duelist taken over. On the
-        // pool the landing has already rolled the lethal hit back; the wounds from before stop bleeding, so Dio does
-        // not bleed out a moment into the Carnival.
+        // pool the blocked hit never lands; the wounds from before stop bleeding, so Dio does not bleed out a moment
+        // into the Carnival.
         // Wathe 在死亡落定之后会做、而接管跳过的事（沿用布袋鬼的先例）：用尽的毒不会再次致死，下毒者一并清除；被接管的决斗者的
-        // 骑士决斗就此结束。在血量池上，落点已经撤回了那次致命受击；此前的伤口停止出血，使迪奥不至于刚进入狂欢就流血而死。
+        // 骑士决斗就此结束。在血量池上，被挡下的那一击根本不会落下；此前的伤口停止出血，使迪奥不至于刚进入狂欢就流血而死。
         PlayerPoisonComponent poison = PlayerPoisonComponent.KEY.get(dio);
         poison.reset();
         poison.poisoner = null;

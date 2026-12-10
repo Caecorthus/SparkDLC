@@ -31,6 +31,10 @@ import dev.caecorthus.sparkdlc.role.killer.dio.DioTimeStopService;
 import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
+import dev.caecorthus.sparkdlc.trait.api.TraitRemovalReason;
+import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import dev.caecorthus.sparkdlc.trait.global.StandsFirmTrait;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.CanTargetBody;
@@ -92,7 +96,9 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * What belongs to Dio (owner 2026-12-09): the shop, the daylight burn, the corpse feeding and its charges, the time
@@ -543,10 +549,11 @@ public final class DioGameTest implements FabricGameTest {
     // ---- The Final Carnival / 最后的狂欢 ----
 
     /**
-     * In both modes: a lethal attack on a Dio with 8 feeds starts 30 s of temporary life with +30 % speed and (classic
-     * mode) spends no shield; a feed started in it adds 30 s; the next attack that lands kills him, shield or not.
-     * 两种模式下：对吸食 8 次的迪奥的致命攻击开启 30 秒临时生命与 +30% 速度，且（原模式）不消耗护盾；其间开始一次吸食增加 30 秒；
-     * 下一次落下的攻击无论有无护盾都会杀死他。
+     * In both modes alike: a lethal attack on a shielded Dio with 8 feeds starts 30 s of temporary life with +30 %
+     * speed, the Carnival is spent before the shield (the layer stays) and the blocked hit never lands; a feed started
+     * in it adds 30 s; the next attack that lands kills him, shield or not.
+     * 两种模式下相同：对带护盾、吸食 8 次的迪奥的致命攻击开启 30 秒临时生命与 +30% 速度，狂欢先于护盾被用掉（护盾层保留），被挡下的
+     * 那一击不会落下；其间开始一次吸食增加 30 秒；下一次落下的攻击无论有无护盾都会杀死他。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
     public void theCarnivalSavesOnceAndTheNextHitKillsInBothModes(TestContext context) {
@@ -559,6 +566,7 @@ public final class DioGameTest implements FabricGameTest {
                 String mode = health ? "health mode: " : "classic mode: ";
                 BodyHealthComponent body = BodyHealthComponent.KEY.get(dio);
                 body.restoreAll();
+                int whole = body.totalHealth();
                 DioComponent state = DioComponent.KEY.get(dio);
                 long now = table.world.getTime();
 
@@ -570,7 +578,7 @@ public final class DioGameTest implements FabricGameTest {
                 check(state.carnivalReady() && !DioCarnival.active(dio), mode + "8 feeds do");
 
                 dio.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
-                lethalAttack(table, dio, killer);
+                AttackOutcome first = lethalAttack(table, dio, killer);
                 check(GameFunctions.isPlayerPlayingAndAlive(dio) && !table.game.isPlayerDead(dio.getUuid()),
                         mode + "the death is taken over");
                 check(DioCarnival.active(dio) && state.carnivalSpent() && !state.carnivalReady()
@@ -582,14 +590,11 @@ public final class DioGameTest implements FabricGameTest {
                         mode + "+30 % speed as an attribute modifier: " + bonus);
                 check(heard.contains("message.sparkdlc.dio.final_carnival.activate"), mode + "he is told: " + heard);
                 check(corpses(table, dio) == 0, mode + "no corpse");
-                if (!health) {
-                    check(dio.hasStatusEffect(GuardianAngelEffects.guardianShield()), mode + "the shield was not spent");
-                } else {
-                    check(body.totalHealth() > 0 && !body.isLethal(), mode + "the lethal hit is rolled back: "
-                            + body.totalHealth());
-                    check(!dio.hasStatusEffect(GuardianAngelEffects.guardianShield()),
-                            mode + "the hit pierced the shield on its way to the Carnival (the layer is spent)");
-                }
+                check(first == AttackOutcome.ABSORBED, mode + "the attack is blocked by the Carnival: " + first);
+                check(dio.hasStatusEffect(GuardianAngelEffects.guardianShield()),
+                        mode + "the Carnival is spent before the shield: no layer is spent");
+                check(body.totalHealth() == whole && !body.isLethal(), mode + "the blocked hit never lands: "
+                        + body.totalHealth() + " of " + whole);
 
                 PlayerBodyEntity corpse = table.body(new BlockPos(2, 2, 1), true);
                 check(DioFeedService.tryFeed(dio, corpse) == ActionResult.SUCCESS
@@ -607,6 +612,130 @@ public final class DioGameTest implements FabricGameTest {
                 settle(dio);
                 check(corpses(table, dio) == 1 && !heard.contains("message.sparkdlc.dio.final_carnival.ended"),
                         mode + "the real death is the only one");
+            }
+        }
+        context.complete();
+    }
+
+    /**
+     * A ready Carnival changes nothing for a hit that would not kill: in health mode a 7-point stab on a shielded Dio
+     * with 8 feeds ends exactly as on a shielded Dio with none (the shield takes it and is spent, the pool is whole,
+     * the Carnival stays ready). In classic mode every attack is a kill, so the same stab starts the Carnival and
+     * leaves the shield.
+     * 就绪的狂欢对不致命的受击没有任何影响：血量模式下，对带护盾、吸食 8 次的迪奥的 7 点刺击与对带护盾、未吸食的迪奥的结局完全
+     * 相同（护盾接下并被消耗，血量池完好，狂欢仍然就绪）。原模式下每次攻击都是击杀，因此同样的刺击开启狂欢并保留护盾。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void aReadyCarnivalLeavesAWoundToTheShields(TestContext context) {
+        for (boolean health : new boolean[]{false, true}) {
+            try (Table table = new Table(context, "scratch_" + health)) {
+                ServerPlayerEntity dio = table.join("dio", SparkDlcRoles.dio(), DIO_POS, EAST, null);
+                ServerPlayerEntity plain = table.join("plain", SparkDlcRoles.dio(), new BlockPos(1, 2, 3), EAST, null);
+                ServerPlayerEntity killer = table.join("civ", WatheRoles.VIGILANTE, new BlockPos(3, 2, 1), 90.0F, null);
+                table.begin(health);
+                String mode = health ? "health mode: " : "classic mode: ";
+                DioComponent state = unlocked(dio);
+                for (ServerPlayerEntity victim : List.of(dio, plain)) {
+                    BodyHealthComponent.KEY.get(victim).restoreAll();
+                    victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+                }
+                int whole = BodyHealthComponent.KEY.get(dio).totalHealth();
+                AttackOutcome onPlain = knifeAttack(table, plain, killer);
+                AttackOutcome onReady = knifeAttack(table, dio, killer);
+                check(onPlain == AttackOutcome.ABSORBED && GameFunctions.isPlayerPlayingAndAlive(plain)
+                        && !plain.hasStatusEffect(GuardianAngelEffects.guardianShield()),
+                        mode + "a Dio without the Carnival: the shield takes the stab and is spent: " + onPlain);
+                check(onReady == AttackOutcome.ABSORBED && GameFunctions.isPlayerPlayingAndAlive(dio),
+                        mode + "the stab on the ready Dio is stopped: " + onReady);
+                check(BodyHealthComponent.KEY.get(dio).totalHealth() == whole, mode + "his pool is whole");
+                if (health) {
+                    check(!dio.hasStatusEffect(GuardianAngelEffects.guardianShield()) && state.carnivalReady()
+                            && !DioCarnival.active(dio),
+                            mode + "a wound is the shield's, as without the Carnival, which stays ready");
+                } else {
+                    check(dio.hasStatusEffect(GuardianAngelEffects.guardianShield()) && DioCarnival.active(dio),
+                            mode + "every classic attack is a kill: the Carnival answers it before the shield");
+                }
+            }
+        }
+        context.complete();
+    }
+
+    /**
+     * In both modes alike, on a shielded Dio living on the temporary life: the immunities still decide who may hurt
+     * him. A teammate's stab that Stands Firm voids and a stab the faction core's veto refuses do not kill him, end
+     * nothing and spend no shield layer; the first stab that no immunity stops kills him through the shield.
+     * 两种模式下相同，对象是靠临时生命活着、带护盾的迪奥：免疫仍然决定谁能伤害他。被立场坚定判为无效的队友刺击，以及被阵营核心
+     * 否决拒绝的刺击，都不会杀死他、不结束任何东西、也不消耗任何护盾层；第一次没有任何免疫拦下的刺击穿过护盾杀死他。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void theImmunitiesStillAnswerDuringTheCarnival(TestContext context) {
+        registerVeto();
+        for (boolean health : new boolean[]{false, true}) {
+            try (Table table = new Table(context, "veto_" + health)) {
+                ServerPlayerEntity dio = table.join("dio", SparkDlcRoles.dio(), DIO_POS, EAST, null);
+                ServerPlayerEntity mate = table.join("mate", WatheRoles.KILLER, new BlockPos(1, 2, 3), EAST, null);
+                ServerPlayerEntity foe = table.join("civ", WatheRoles.VIGILANTE, new BlockPos(3, 2, 1), 90.0F, null);
+                table.begin(health);
+                String mode = health ? "health mode: " : "classic mode: ";
+                BodyHealthComponent.KEY.get(dio).restoreAll();
+                DioComponent state = unlocked(dio);
+                lethalAttack(table, dio, foe);
+                check(DioCarnival.active(dio) && GameFunctions.isPlayerPlayingAndAlive(dio), mode + "the Carnival runs");
+                dio.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+                try {
+                    TraitPlayerComponent.KEY.get(dio).setActiveTraits(List.of(StandsFirmTrait.ID),
+                            TraitAssignmentReason.INTERNAL);
+                    AttackOutcome own = knifeAttack(table, dio, mate);
+                    check(own == AttackOutcome.VOIDED && GameFunctions.isPlayerPlayingAndAlive(dio)
+                            && DioCarnival.active(dio), mode + "Stands Firm voids a teammate's stab: " + own);
+                    check(dio.hasStatusEffect(GuardianAngelEffects.guardianShield()),
+                            mode + "a voided stab spends no shield layer");
+                    TraitPlayerComponent.KEY.get(dio).clearActiveTraits(TraitRemovalReason.INTERNAL);
+
+                    VETOED.add(dio.getUuid());
+                    AttackOutcome refused = knifeAttack(table, dio, foe);
+                    check(refused == AttackOutcome.VOIDED && GameFunctions.isPlayerPlayingAndAlive(dio)
+                            && DioCarnival.active(dio), mode + "the faction veto refuses the stab: " + refused);
+                    check(dio.hasStatusEffect(GuardianAngelEffects.guardianShield()),
+                            mode + "a refused stab spends no shield layer");
+                    VETOED.remove(dio.getUuid());
+
+                    AttackOutcome landed = knifeAttack(table, dio, foe);
+                    check(table.game.isPlayerDead(dio.getUuid()) && !state.carnivalActive(),
+                            mode + "the stab no immunity stops kills through the shield: " + landed);
+                    checkCause(dio, GameConstants.DeathReasons.KNIFE, foe, mode + "the stab");
+                } finally {
+                    VETOED.remove(dio.getUuid());
+                    TraitPlayerComponent.KEY.get(dio).clearActiveTraits(TraitRemovalReason.INTERNAL);
+                }
+            }
+        }
+        context.complete();
+    }
+
+    /**
+     * A flag left on a player who is no Dio never matters: a Civilian with the Carnival's end tick set stays on the
+     * pool, and his shield answers as ever.
+     * 留在不是迪奥的玩家身上的标记永远不起作用：设有狂欢结束时刻的平民仍在血量池上，他的护盾照常作答。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void aStaleCarnivalOnAnotherRoleChangesNothing(TestContext context) {
+        for (boolean health : new boolean[]{false, true}) {
+            try (Table table = new Table(context, "stale_" + health)) {
+                ServerPlayerEntity victim = table.join("victim", WatheRoles.CIVILIAN, DIO_POS, EAST, null);
+                ServerPlayerEntity killer = table.join("killer", WatheRoles.KILLER, new BlockPos(3, 2, 1), 90.0F, null);
+                table.begin(health);
+                String mode = health ? "health mode: " : "classic mode: ";
+                BodyHealthComponent.KEY.get(victim).restoreAll();
+                DioComponent.KEY.get(victim).startCarnival(table.world.getTime() + 600);
+                check(Attacks.landsOnPool(victim, killer, GameConstants.DeathReasons.KNIFE) == health,
+                        mode + "the stale flag keeps nobody off the pool");
+                victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+                AttackOutcome outcome = knifeAttack(table, victim, killer);
+                check(outcome == AttackOutcome.ABSORBED && GameFunctions.isPlayerPlayingAndAlive(victim)
+                        && !victim.hasStatusEffect(GuardianAngelEffects.guardianShield()),
+                        mode + "his shield takes the stab: " + outcome);
             }
         }
         context.complete();
@@ -716,6 +845,18 @@ public final class DioGameTest implements FabricGameTest {
     }
 
     // ---- Helpers / 辅助 ----
+
+    /** Targets the test's faction-core policy refuses to be affected. / 测试的阵营核心策略拒绝被影响的目标。 */
+    private static final Set<UUID> VETOED = ConcurrentHashMap.newKeySet();
+    private static boolean vetoRegistered;
+
+    /** A policy of the faction core's veto, as a role feature registers one; it stays for the server's life and refuses nothing while {@link #VETOED} is empty. / 阵营核心否决的一条策略，与职业功能注册的方式相同；它在服务器生命周期内一直存在，{@link #VETOED} 为空时不拒绝任何东西。 */
+    private static synchronized void registerVeto() {
+        if (!vetoRegistered) {
+            vetoRegistered = true;
+            SparkFactionApi.registerPlayerAffectPolicy((actor, target, action, game) -> !VETOED.contains(target.getUuid()));
+        }
+    }
 
     /** Eight recorded feeds: the Carnival is ready. / 记下八次吸食：狂欢就绪。 */
     private static DioComponent unlocked(ServerPlayerEntity player) {

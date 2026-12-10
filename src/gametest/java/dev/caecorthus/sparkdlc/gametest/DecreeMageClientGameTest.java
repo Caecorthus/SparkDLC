@@ -323,7 +323,7 @@ public final class DecreeMageClientGameTest implements FabricGameTest {
         String page = read("assets/sparkdlc/guidebook/roles/sparkdlc/decree_mage.json");
         JsonObject entry = JsonParser.parseString(page).getAsJsonObject().getAsJsonArray("entries").get(0)
                 .getAsJsonObject();
-        check(entry.get("id").getAsString().equals("sparkdlc:decree_mage") && entry.get("order").getAsInt() == 33
+        check(entry.get("id").getAsString().equals("sparkdlc:decree_mage") && entry.get("order").getAsInt() == 34
                 && entry.get("color").getAsString().equals("#EED796"), "the page's id, order and colour");
         StringBuilder text = new StringBuilder();
         for (JsonElement block : entry.getAsJsonArray("pages").get(0).getAsJsonObject().getAsJsonArray("blocks")) {

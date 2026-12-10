@@ -280,6 +280,8 @@ public final class RoleKitEvents {
                 // 也就执行了 PlayerRoundReset。
                 // Chopped-down doors come back for the next round. / 被拆掉的门在下一局前放回。
                 DoorBreachService.restoreAll(serverWorld);
+                // A door control still running lets go of the doors. / 仍在进行的车门控制放开车门。
+                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlService.clear(serverWorld);
             }
         });
 
@@ -288,6 +290,8 @@ public final class RoleKitEvents {
                 // Doors chopped down last round (or before a crash) are back before this one starts.
                 // 上一局（或崩溃前）被拆的门在本局开始前放回。
                 DoorBreachService.restoreAll(serverWorld);
+                // No door control carries over from an aborted round. / 异常结束的对局不会把车门控制带进新一局。
+                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlService.clear(serverWorld);
                 // 该事件发生在 Wathe 完成角色/地图初始化、切换 ACTIVE 之前，正好作为本局保护期起点。
                 PlayerCollisionGraceWorldComponent.KEY.get(serverWorld).markRoundStart(serverWorld.getTime());
                 MorphBodyDisguiseWorldComponent.KEY.get(serverWorld).clearRoundState();
@@ -319,5 +323,10 @@ public final class RoleKitEvents {
         // so every existing listener keeps its order. / 侦探的弓与毒箭（PR #21）：职业发放，以及死亡、重置、回合结束清理。
         // 追加在最后，所有既有监听器的顺序不变。
         dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat.register();
+        // The Conductor's door control (owner 2026-12-09): request, cooldown lifecycle and the door lock. Appended
+        // last, so every existing listener keeps its order; the lock sits in its own phase ahead of the default one.
+        // 列车长的车门控制（所有者 2026-12-09）：请求、冷却生命周期与门锁。追加在最后，所有既有监听器的顺序不变；门锁位于自己的
+        // 阶段，排在默认阶段之前。
+        dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlService.register();
     }
 }

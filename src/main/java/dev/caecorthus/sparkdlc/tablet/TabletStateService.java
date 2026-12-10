@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.tablet.net.TabletChatNotifyS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.net.TabletSnapshot;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.DoorLogTabletSnapshots;
+import dev.caecorthus.sparkdlc.sabotage.PowerMonitorTabletSnapshots;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerSharedCameras;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneTabletSnapshots;
 import dev.caecorthus.sparkdlc.role.neutral.jester.JesterMomentService;
@@ -757,7 +758,8 @@ public final class TabletStateService {
                 access.hasFeature(TabletFeature.CAMERAS)
                         ? SeekerSharedCameras.tabletRows(viewer, owner -> TabletIdentityRules.revealsIdentity(
                                 TabletChannel.POLICE, viewerUuid, owner, links, tasksDone))
-                        : List.of()
+                        : List.of(),
+                access.hasFeature(TabletFeature.POWER_MONITOR) ? PowerMonitorTabletSnapshots.rows(world) : List.of()
         );
     }
 

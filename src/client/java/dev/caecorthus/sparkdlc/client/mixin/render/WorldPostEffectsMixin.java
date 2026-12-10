@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.client.health.condition.PainVisionRenderer;
 import dev.caecorthus.sparkdlc.client.item.noose.NooseStrangleView;
 import dev.caecorthus.sparkdlc.client.role.neutral.jester.JesterMomentGrayscale;
 import dev.caecorthus.sparkdlc.client.role.civilian.perfumer.PerfumerBlurRenderer;
+import dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestHeavenShader;
 import dev.caecorthus.sparkdlc.client.role.civilian.undercover.UndercoverThermalRenderer;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.realm.SackGhostRealmShader;
 import dev.caecorthus.sparkdlc.client.timestop.TimeStopScreenFilter;
@@ -31,7 +32,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * role views included. The Sack Ghost realm's screen (added 2026-12-09: edge warp, cracks, grain, edge darkening)
  * runs after the Cooling Oil blur and before the Undercover thermal: the realm is how the world looks, so its fine
  * cracks and grain are laid over the blurred picture instead of being blurred away, the thermal image replaces
- * whatever was there, and the time stop greys the realm with everything else.
+ * whatever was there, and the time stop greys the realm with everything else. The Priest's heaven screen (added
+ * 2026-12-09: golden tint, then a swirl and squeeze once time accelerates) runs after the Undercover thermal and before
+ * the time stop: it bends the whole picture the viewer has, role views included, and a time stop greys the result.
  * {@code require = 0}, as the three hooks had: the effects are cosmetic, so if a renderer mod (Iris, or another mod
  * reworking this method) leaves the point unmatched, the game launches without them instead of crashing.
  * 职业套件的世界后处理效果，集中在一个钩子里。{@code render} 中只有一处 {@code Framebuffer.beginWrite(Z)V} 调用，
@@ -44,6 +47,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * （2026-12-08 加入）排在最后：停止的时间让观看者看到的一切都变灰，职业视图也不例外。布袋鬼里世界的画面（2026-12-09 加入：边缘扭曲、
  * 裂纹、颗粒、边缘压暗）位于风油精模糊之后、卧底热成像之前：里世界是世界本身的样貌，其细小的裂纹与颗粒叠在模糊后的画面上而不会被
  * 模糊抹掉，热成像会取代原有画面，时停则把里世界连同其他一切一起变灰。
+ * 神父的天堂画面（2026-12-09 加入：金色染色，时间加速后再加上旋绕与挤压）位于卧底热成像之后、时停之前：它扭曲观看者看到的整幅画面
+ * （职业视图也不例外），时停再把结果变灰。
  * {@code require = 0}，与原先三个钩子一致：这些效果只是表现层，若渲染模组（Iris，或其他改写此方法的模组）使注入点无法匹配，
  * 游戏照常启动、只是没有这些效果，而不会崩溃。
  */
@@ -63,6 +68,7 @@ public abstract class WorldPostEffectsMixin {
         PerfumerBlurRenderer.render(client, tickDelta);
         SackGhostRealmShader.render(client, tickDelta);
         UndercoverThermalRenderer.render(client, tickDelta);
+        PriestHeavenShader.render(client, tickDelta);
         TimeStopScreenFilter.render(client, tickDelta);
     }
 }

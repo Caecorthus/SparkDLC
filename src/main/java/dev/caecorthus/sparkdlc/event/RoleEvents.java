@@ -35,14 +35,17 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.KnightKillService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.priest.PriestFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaFeatureService;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostFeatureService;
 import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorBlackoutService;
@@ -50,6 +53,7 @@ import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorDomainService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorLoadoutService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorObservationService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorSanityService;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorTimeStopService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeRuntime;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerService;
@@ -259,6 +263,9 @@ public final class RoleEvents {
         SaviorSanityService.register();
         SaviorObservationService.register();
         SaviorBlackoutService.register();
+        // The Savior's time-stop mover rule (owner 2026-12-09); it only joins the core's rule list, so no listener
+        // order moves. / 救世主的时停可行动规则（所有者 2026-12-09）；只加入核心的规则列表，不改变任何监听器顺序。
+        SaviorTimeStopService.register();
         // The Magic Apprentice (owner 2026-12-08), right after the Savior (role registration order); the hub registers
         // its starter wand, coins, spell shop and listRoles category. / 魔法学徒（所有者 2026-12-08），紧随救世主（与职业
         // 注册顺序一致）；注册中心登记其开局法杖、金币、法术商店与 listRoles 分类。
@@ -562,10 +569,22 @@ public final class RoleEvents {
         // 特码头（所有者 2026-12-09，残月的特码头）：位于野人之后、USEC 之前，USEC 保持最后；各服务的顺序由其注册中心固定
         // （击退的攻击监听器排在所有武器之后）。
         TomatoHeadFeatureService.register();
-        // 律令法师 (owner 2026-12-09, StarRailExpress's Decree Mage): after the Tomato Head and before USEC, which
+        // 承太郎 Jotaro and 迪奥 Dio (owner 2026-12-09, StarRailExpress's jojo and dio, dealt as a pair by
+        // role.DioJotaroPairingService): after the Tomato Head and before USEC, which stays last; Jotaro first, as in
+        // the role registration. Each hub fixes the order of its own services.
+        // 承太郎与迪奥（所有者 2026-12-09，残月的 jojo 与 dio，由 role.DioJotaroPairingService 成对发放）：位于特码头之后、
+        // USEC 之前，USEC 保持最后；与职业注册顺序一致，承太郎在前。各服务的顺序由各自的注册中心固定。
+        JotaroFeatureService.register();
+        DioFeatureService.register();
+        // 神父 (owner 2026-12-09, StarRailExpress's Priest): after Jotaro and Dio and before USEC, which stays last.
+        // Its win-check listener has its own phase ahead of every other one, so this place does not order it.
+        // 神父（所有者 2026-12-09，残月的神父）：位于承太郎与迪奥之后、USEC 之前，USEC 保持最后。它的胜负判定监听器有自己的阶段并排在
+        // 所有其他阶段之前，因此这里的位置并不决定其顺序。
+        PriestFeatureService.register();
+        // 律令法师 (owner 2026-12-09, StarRailExpress's Decree Mage): after the Priest and before USEC, which
         // stays last; its hub fixes the order of its steps (the marker effect, the cast payload, the domains, the
         // role-skill block of 禁止释放技能).
-        // 律令法师（所有者 2026-12-09，残月的律令法师）：位于特码头之后、USEC 之前，USEC 保持最后；各步骤的顺序由其注册中心固定
+        // 律令法师（所有者 2026-12-09，残月的律令法师）：位于神父之后、USEC 之前，USEC 保持最后；各步骤的顺序由其注册中心固定
         // （标记效果、施放数据包、领域、“禁止释放技能”的职业技能封锁）。
         DecreeMageFeatureService.register();
         // USEC (police variant): appended last so every existing listener keeps its order; the hub fixes the order of

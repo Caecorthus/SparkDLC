@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.doctor4t.wathe.api.event.DoorInteraction;
 import dev.doctor4t.wathe.block_entity.DoorBlockEntity;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -45,8 +46,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.ToIntFunction;
 
 /**
- * Spends 拾荒者 loot exactly once per real use, and handles the ragpicker's own sneak-click manual destroy (owner,
- * 2026-11-04).
+ * Spends 拾荒者 loot exactly once per real use, and handles the ragpicker's own sneak-click trade-in for coins (owner,
+ * 2026-11-04; coins since 2026-12-09).
  * <p>Use signals, all server-side and for any holder of a marked stack: Wathe's {@code recordItemUse} (through
  * {@code RoleItemUseRecordHooksMixin}, ahead of the Vendetta suppression), a looted room key, lockpick or
  * NoellesRoles master key that really opens a locked door, a Wathe bat swing at full charge on a player, and a charged
@@ -54,7 +55,7 @@ import java.util.function.ToIntFunction;
  * {@code USED} stat ({@code LivingEntityJunkerReleaseMixin}). A signal only queues; the queue drains at
  * {@code END_SERVER_TICK}, spends a stack at most once per tick, and skips a stack whose count fell since the previous
  * tick, because then the item already spent itself (a thrown grenade, a drunk cocktail).
- * 拾荒者战利品每次真正使用恰好消耗一次，并处理拾荒者本人潜行右键的主动销毁（所有者 2026-11-04）。
+ * 拾荒者战利品每次真正使用恰好消耗一次，并处理拾荒者本人潜行右键把战利品换成金币（所有者 2026-11-04；2026-12-09 起给金币）。
  * <p>使用信号（均在服务端，对任何持有带标记物品的玩家生效）：Wathe 的 {@code recordItemUse}（经
  * {@code RoleItemUseRecordHooksMixin}，先于仇杀屏蔽）、搜刮来的房间钥匙/撬锁器/NoellesRoles 万能钥匙真正打开了上锁的门、
  * Wathe 球棒满蓄力击中玩家，以及蓄力松手（弓、弩或矛的使用动作，小刀除外）且松手让该物品进入冷却或计入原版
@@ -167,11 +168,15 @@ public final class JunkerLootSpend {
     }
 
     /**
-     * Manual destroy, both sides: a real ragpicker sneak + right-clicks with destroyable loot in the main hand while no
-     * block is within reach (current rotation, so client prediction and server agree). Every other case, including any
-     * other holder of the loot, passes untouched; the synced Wathe role lets the client decide the same way.
-     * 主动销毁（双端）：真正的拾荒者主手持可消耗的战利品潜行右键，且触及范围内没有方块（使用当前朝向，客户端预测与服务端一致）。
-     * 其余情况（包括其他持有战利品的玩家）一律原样放行；Wathe 职业已同步，客户端据此做出相同判断。
+     * Trade-in, both sides (owner 2026-12-09; it was a plain destroy before): a real ragpicker sneak + right-clicks
+     * with destroyable loot in the main hand while no block is within reach (current rotation, so client prediction
+     * and server agree). The whole stack goes and pays {@link JunkerRules#LOOT_TRADE_IN_COINS} coins once, through
+     * {@code addToBalance} like any income. Every other case, including any other holder of the loot, passes untouched;
+     * the synced Wathe role lets the client decide the same way.
+     * 换金币（双端；所有者 2026-12-09，此前只是销毁）：真正的拾荒者主手持可消耗的战利品潜行右键，且触及范围内没有方块
+     * （使用当前朝向，客户端预测与服务端一致）。整组物品消失，并经 {@code addToBalance}（与普通收入相同）一次性获得
+     * {@link JunkerRules#LOOT_TRADE_IN_COINS} 金币。其余情况（包括其他持有战利品的玩家）一律原样放行；Wathe 职业已同步，
+     * 客户端据此做出相同判断。
      */
     private static TypedActionResult<ItemStack> onUseItem(PlayerEntity player, World world, Hand hand) {
         ItemStack stack = player.getStackInHand(hand);
@@ -183,8 +188,10 @@ public final class JunkerLootSpend {
         }
         if (!world.isClient && player instanceof ServerPlayerEntity serverPlayer) {
             Text name = stack.getName().copy().formatted(Formatting.GRAY);
-            stack.decrement(1);
-            serverPlayer.sendMessage(Text.translatable("tip.sparkdlc.ragpicker.destroyed", name), true);
+            stack.setCount(0);
+            PlayerShopComponent.KEY.get(serverPlayer).addToBalance(JunkerRules.LOOT_TRADE_IN_COINS);
+            serverPlayer.sendMessage(Text.translatable("tip.sparkdlc.ragpicker.traded_in", name,
+                    JunkerRules.LOOT_TRADE_IN_COINS), true);
         }
         return TypedActionResult.success(stack, world.isClient());
     }

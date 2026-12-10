@@ -34,6 +34,7 @@ import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruProtection;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowTargets;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnComponent;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldService;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPardonService;
@@ -127,7 +128,7 @@ public final class ImmunityParityGameTest implements FabricGameTest {
                 PlayerAffectGuard.PROTECTION, JesterMomentService.FAKE_CORPSE_PROTECTION,
                 KnightDuelInterference.PROTECTION, BlackRavenCrowTargets.KILL_LINK_PROTECTION,
                 RopeStrangleService.INTERRUPT_PROTECTION, SpecterOtherworldService.TARGET_VOID_PROTECTION,
-                FiendImmunityService.DORMANT_PROTECTION, FerrymanPardonService.PARDON_PROTECTION,
+                DioCarnival.SAVE_PROTECTION, FiendImmunityService.DORMANT_PROTECTION, FerrymanPardonService.PARDON_PROTECTION,
                 HannaFloatService.INTERRUPT_PROTECTION, JesterMomentService.STASIS_PROTECTION,
                 StandsFirmService.PROTECTION, PigGodFeatureService.CHASE_FREEZE_PROTECTION,
                 RivalBladeEvasion.PROTECTION, CatKillerProtection.PROTECTION,
@@ -160,13 +161,14 @@ public final class ImmunityParityGameTest implements FabricGameTest {
             }
         }
         check(body != null, "the killPlayer body is there");
-        // The HEAD hooks of immunities 3 to 11, in the registry's order (the later ones are KillPlayer.BEFORE listeners,
+        // The HEAD hooks of immunities 3 to 11 (Dio's 9a among them), in the registry's order (the later ones are KillPlayer.BEFORE listeners,
         // Hanna's ahead of the default phase). / 第 3 至 11 项免疫的 HEAD 钩子，按登记表的顺序（其后各项是 KillPlayer.BEFORE
         // 监听，汉娜的位于默认阶段之前）。
         List<String> hooks = List.of("sparkdlc$returnOnAttack", "sparkdlc$guardPlayerAttributedDeath",
                 "sparkdlc$jesterFakeDeathImmunity", "sparkdlc$punishDuelInterference",
                 "sparkdlc$endSubstitutedCrowSession", "sparkdlc$interruptRopeStrangle",
-                "sparkdlc$blockOtherworldKillOnInvalidTarget", "sparkdlc$protectDormantFiend",
+                "sparkdlc$blockOtherworldKillOnInvalidTarget", "sparkdlc$startFinalCarnivalInsteadOfDying",
+                "sparkdlc$protectDormantFiend",
                 "sparkdlc$holdCharonKill");
         int previous = -1;
         for (String hook : hooks) {

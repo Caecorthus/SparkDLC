@@ -72,15 +72,29 @@ public final class JunkerLoot {
         return isLoot(stack) && isDestroyable(kindOf(stack));
     }
 
-    /** First blocking loot anywhere in the inventory (main, armour, off hand), or null. / 整个背包中第一件挡搜刮的战利品。 */
+    /**
+     * The first blocking loot anywhere in the inventory (main, armour, off hand) once the carry limit
+     * ({@link JunkerRules#MAX_CARRIED_LOOT} stacks) is reached, else null: below the limit nothing blocks.
+     * 背包（主背包、盔甲、副手）中挡搜刮的战利品达到携带上限（{@link JunkerRules#MAX_CARRIED_LOOT} 组）时返回其中第一件，
+     * 否则返回 null：未到上限时不挡搜刮。
+     */
     public static ItemStack findBlockingLoot(PlayerEntity player) {
+        ItemStack first = null;
+        int carried = 0;
         for (int slot = 0; slot < player.getInventory().size(); slot++) {
             ItemStack stack = player.getInventory().getStack(slot);
             if (blocksSearch(stack)) {
-                return stack;
+                if (first == null) {
+                    first = stack;
+                }
+                carried++;
             }
         }
-        return null;
+        return reachesCarryLimit(carried) ? first : null;
+    }
+
+    static boolean reachesCarryLimit(int carriedBlockingStacks) {
+        return carriedBlockingStacks >= JunkerRules.MAX_CARRIED_LOOT;
     }
 
     public static int findEmptyHotbarSlot(PlayerEntity player) {

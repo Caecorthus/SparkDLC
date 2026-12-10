@@ -193,6 +193,13 @@
       "sparkdlc:barbarian_player",
       "sparkdlc:tomato_head_player",
       "sparkdlc:tomato_victim",
+      "sparkdlc:jotaro_player",
+      "sparkdlc:ora_fist",
+      "sparkdlc:dio_player",
+      "sparkdlc:dio_fed_body",
+      "sparkdlc:priest_player",
+      "sparkdlc:conductor_player",
+      "sparkdlc:conductor_door_control",
       "sparkdlc:decree_mage_player",
       "sparkdlc:decree_bound"
     ],

@@ -66,6 +66,10 @@ def parityHome = ["attack/", "mixin/attack/", "health/", "mixin/health/"]
 //                  psycho-armour step or NoellesRoles' layers, decided by the same policy the pool's rule reads
 //                  (`ShouldPiercePsychoArmour`, `CeremonialSwordProtectionPolicy`), so both modes agree; part of the
 //                  attack, not a protection of the victim.
+//   past-shields   the victim's side of an attack that ignores shields: while a state of the victim lasts, its kill calls
+//                  run through `AttackScope.runPastShields` (no shield rule asked, the native layers stand down as for
+//                  the rope; immunities and death-savers answer as ever), and a `PoolExclusion` keeps it off the pool so
+//                  both modes run that call.
 //   death-saver    answers a death, whatever caused it.
 //   bookkeeping    records, cooldowns, attribution, rewards and punishments after a kill, cleanup of the dead's state,
 //                  and the attack core's own wrap.
@@ -76,10 +80,13 @@ def parityHome = ["attack/", "mixin/attack/", "health/", "mixin/health/"]
 //   weapon-pierce  原生护盾层的攻击方一侧：某武器（或无视护盾的攻击）通过 Wathe 的疯魔护甲结算点或 NoellesRoles 的护盾层，
 //                  由血量池规则读取的同一策略决定（`ShouldPiercePsychoArmour`、`CeremonialSwordProtectionPolicy`），因此两种模式
 //                  一致；它属于攻击本身，不是受害者的保护。
+//   past-shields   无视护盾之攻击在受害者一侧的对应物：受害者的某个状态持续期间，对它的击杀调用经 `AttackScope.runPastShields`
+//                  执行（不询问任何护盾规则，原生护盾层像对绳索一样让位；免疫与救死机制照常作答），并由 `PoolExclusion` 让它不进入
+//                  血量池，使两种模式执行的都是这次调用。
 //   death-saver    回应一次死亡，无论死因。
 //   bookkeeping    击杀之后的记录、冷却、归属、奖励与惩罚，清理死者状态，以及攻击核心自身的包装。
 //   not-an-attack  拦下或结算任何攻击都不会带有的死亡（连带、强制或终结的职业死亡）。
-def kinds = ["protection", "native-layer", "weapon-pierce", "death-saver", "bookkeeping", "not-an-attack"] as Set
+def kinds = ["protection", "native-layer", "weapon-pierce", "past-shields", "death-saver", "bookkeeping", "not-an-attack"] as Set
 def adapterKinds = ["protection", "native-layer"] as Set
 
 // Kill hooks: class (relative to the root package) -> [kind, reason]. / 击杀钩子：类（相对根包）-> [类别, 理由]。
@@ -100,6 +107,7 @@ def killHooks = [
         "mixin/role/killer/specter/GameFunctionsSpecterShieldMixin"            : ["protection", "the Otherworld shield at the psycho-armour step"],
         "mixin/role/neutral/dualfaced/GameFunctionsCurtainShieldMixin"         : ["protection", "the Two-Faced curtain shield at the psycho-armour step"],
         "mixin/role/neutral/ferryman/GameFunctionsFerrymanPardonMixin"         : ["protection", "the Charon's pardon: holds a lethal attack for its replay"],
+        "mixin/role/killer/dio/GameFunctionsDioCarnivalSaveMixin"              : ["protection", "the save of Dio's Final Carnival: an attack that would kill him starts 30 s of temporary life instead (once a round, HEAD 1045, before every shield in both modes)"],
         "mixin/role/neutral/fiend/GameFunctionsFiendImmunityMixin"             : ["protection", "the dormant Fiend's barrier"],
         "mixin/role/neutral/jester/JesterFakeDeathImmunityMixin"               : ["protection", "the Jester's fake corpse"],
         "mixin/trait/TraitKillRulesMixin"                                      : ["protection", "Last Escape's window; also the kill-attempt scope and the Conscience reward cut"],
@@ -129,6 +137,10 @@ def killHooks = [
         "mixin/item/ceremonialsword/NoellesCeremonialSwordProtectionMixin"     : ["weapon-pierce", "the Ceremonial Sword and the Savior's terminal kills spend and skip NoellesRoles' layers"],
         "mixin/item/rope/NoellesRopeShieldPassMixin"                           : ["weapon-pierce", "a strangle ignores shields, so it passes NoellesRoles' Iron Man and whiskey unspent"],
         "role/civilian/savior/SaviorLightsaberCombatService"                   : ["weapon-pierce", "the Savior pistol's and lightsaber's reasons pass the psycho step; AFTER: kill sound"],
+
+        // Past shields: a state of the victim under which every attack on it ignores shields, in both modes.
+        // 越过护盾：受害者处于对它的每次攻击都无视护盾的状态，两种模式相同。
+        "mixin/role/killer/dio/GameFunctionsDioCarnivalStrikeMixin"            : ["past-shields", "a Dio living on the Final Carnival's temporary life: every non-forced, non-terminal kill call on him goes past every shield (none asked, none spent), the immunities and death-savers still answer; he is off the pool then, so both modes run this one call"],
 
         // Death-savers: answer a death whatever caused it, in both modes at the kill.
         // 死亡拯救：回应一次死亡，无论死因，两种模式下都在击杀时。
@@ -161,6 +173,9 @@ def killHooks = [
         "role/civilian/tomatohead/TomatoHeadTransformService"                  : ["bookkeeping", "a real death ends the tomato form (component, dimensions)"],
         "role/civilian/tomatohead/TomatoHeadFeatureService"                    : ["bookkeeping", "a dead Tomato Head drops one Tomato as a ground item"],
         "item/tomato/TomatoService"                                            : ["bookkeeping", "a death ends the victim's tomato trip and wipes the tomato sauce"],
+        "item/orafist/OraFistService"                                          : ["bookkeeping", "ends the Ora Fist rush the dead player was in, on either side"],
+        "role/civilian/jotaro/JotaroTimeStopService"                           : ["bookkeeping", "a Jotaro who answers for a death in a time stop loses his freedom for the rest of it"],
+        "role/civilian/jotaro/JotaroPassiveService"                            : ["bookkeeping", "a dead Jotaro leaves one Wathe revolver"],
         "mixin/attack/GameFunctionsAttackMixin"                                : ["bookkeeping", "the attack core's outer wrap: opens and closes the classic attack, runs its repeats"],
         "mixin/faction/FactionLetterAndKillRewardMixin"                        : ["bookkeeping", "pays the faction economy's custom kill reward"],
         "mixin/record/GameFunctionsKillSnapshotMixin"                          : ["bookkeeping", "snapshots victim and killer for the death record around each kill call"],
@@ -248,6 +263,7 @@ def killHooks = [
         "role/neutral/lonewalker/OutlawGunItem"                                : ["bookkeeping", "reloads the killer's spent Outlaw Guns, as Wathe's killPlayer reloads its derringers"],
         "role/neutral/furandoru/FurandoruEconomyService"                       : ["bookkeeping", "pays the Devil's Sister her 25 coins after a kill whose attacker is a Devil's Sister"],
         "role/killer/sackghost/SackGhostRealmService"                          : ["bookkeeping", "a dead victim's realm mark is dropped (KillPlayer.AFTER)"],
+        "role/killer/dio/DioCarnival"                                          : ["bookkeeping", "a dead Dio's Final Carnival (end tick, the speed modifier) and feed channel are cleared"],
         "role/neutral/pathogen/PathogenFeatureService"                         : ["bookkeeping", "ends the dead's Pathogen virus carrying"],
         "role/neutral/shadowjester/ShadowJesterShowdownService"                : ["bookkeeping", "starts or clears the Shadow Jester showdown as killers and jesters die"],
         "role/neutral/taotie/TaotieHeadFeatureService"                         : ["bookkeeping", "clears the dead's Taotie head daze"],
@@ -295,6 +311,7 @@ def directKills = [
         "role/civilian/knight/CrossSwordStabService"                           : "the Cross Sword stab's kill passed into Attacks.strike (BladeStrike.stab)",
         "role/civilian/vendetta/VendettaKnifeService"                          : "the Vendetta knife's kill passed into Attacks.strike (BladeStrike.stab)",
         "item/barbarianknife/BarbarianKnifeService"                            : "the Barbarian Blade's kill passed into Attacks.strike (BladeStrike.stab)",
+        "item/orafist/OraFistService"                                          : "the Ora Fist's 20th punch, the kill passed into Attacks.strike (outright in both modes: no part is aimed at)",
         "role/killer/natsume/NatsumeFangsService"                              : "Natsume's Book Fangs kill passed into Attacks.strike",
         "role/killer/natsume/NatsumeMischiefPencilEntity"                      : "the Mischief pencil's kill passed into Attacks.strike",
         "role/civilian/xiake/XiaKe"                                            : "both Blade of Justice kills passed into Attacks.strike",
@@ -308,6 +325,7 @@ def directKills = [
         "role/killer/magician/MagicianPlaybackActionExecutor"                  : "replayed knife and bat kills passed into Attacks.strike (BladeStrike)",
         "role/killer/sackghost/SackGhostService"                               : "the soul devour's kill passed into Attacks.strike (outright in both modes: it carries no pool damage)",
         "role/killer/sackghost/SackGhostBodyHits"                              : "a weapon hit on the Sack Ghost's lying body: the owner's kill passed into Attacks.strike (outright in both modes)",
+        "role/killer/dio/DioSunlightService"                                   : "Dio's daylight burn: the kill passed into Attacks.strike (no killer)",
         "role/killer/serialkiller/SerialPistolShotService"                     : "the Serial Killer pistol's kill passed into Attacks.strike",
         "role/killer/silencer/SilencerKnifeService"                            : "the Silencer's quiet stab kill passed into Attacks.strike (WatheKnife.stab)",
         "role/killer/specter/SpecterPeachwoodService"                          : "each Peachwood Sword cut's kill passed into Attacks.strike",
@@ -354,6 +372,7 @@ def directKills = [
         "role/civilian/barbarian/BarbarianBerserkService"                      : "a role rule: the Barbarian's berserk form runs out (forced, terminal)",
         "role/killer/remiliaservant/RemiliaServantLifeService"                 : "a role rule: a servant's 180 s run out (forced, terminal)",
         "role/killer/sackghost/SackGhostRealmService"                          : "a role rule: the realm's natural end executes every marked enemy (forced, final)",
+        "role/killer/dio/DioCarnival"                                          : "a role rule: Dio's Final Carnival runs out (forced, terminal)",
         "role/killer/natsume/NatsumeService"                                   : "a role rule: a hypnotised victim's mental breakdown, credited to Natsume (forced)",
         "role/killer/natsume/NatsumeTasks"                                     : "a role rule: Natsume's mania runs out (forced)",
         "role/killer/partyanimal/PartygoerTaotieService"                       : "a role rule: a Taotie that swallowed a Partygoer is kicked to death (forced)",

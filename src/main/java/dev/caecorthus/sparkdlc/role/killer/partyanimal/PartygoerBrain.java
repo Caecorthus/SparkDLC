@@ -629,6 +629,11 @@ public final class PartygoerBrain {
     }
 
     private void openDoor(BlockPos pos) {
+        // This path fires no door event, so it asks the Conductor's door control itself: nobody moves a door then.
+        // 这条路径不触发门事件，因此自己询问列车长的车门控制：控制期间谁也动不了门。
+        if (dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlService.locksDoors(world)) {
+            return;
+        }
         BlockState state = world.getBlockState(pos);
         if (state.getBlock() instanceof SmallDoorBlock) {
             BlockPos lower = state.get(SmallDoorBlock.HALF) == DoubleBlockHalf.LOWER ? pos : pos.down();

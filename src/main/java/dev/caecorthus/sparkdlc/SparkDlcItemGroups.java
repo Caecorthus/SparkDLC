@@ -195,6 +195,8 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.bigDogPortrait(),
                 // Accountant's passbook (civilian) / 会计的存折（平民）
                 SparkDlcItems.accountantPassbook(),
+                // The Dissection Bag from the Ragpicker's shop (any holder) / 拾荒者商店的解剖袋（任何持有者）
+                SparkDlcItems.dissectionBag(),
                 // Tono Hanna's parasol and handkerchief (civilian) / 远野汉娜的洋伞与手帕（平民）
                 SparkDlcItems.hannaUmbrella(),
                 SparkDlcItems.hannaHandkerchief(),

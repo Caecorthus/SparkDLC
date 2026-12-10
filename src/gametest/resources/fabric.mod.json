@@ -127,6 +127,7 @@
       "dev.caecorthus.sparkdlc.role.civilian.priest.PriestGameTest",
       "dev.caecorthus.sparkdlc.gametest.PriestClientGameTest",
       "dev.caecorthus.sparkdlc.gametest.ImpostorKillerViewGameTest",
+      "dev.caecorthus.sparkdlc.gametest.BlackoutKeyReleaseGameTest",
       "dev.caecorthus.sparkdlc.trait.assignment.GodsMissionRollGameTest",
       "dev.caecorthus.sparkdlc.gametest.ConductorDoorControlGameTest",
       "dev.caecorthus.sparkdlc.gametest.DissectionBagGameTest",

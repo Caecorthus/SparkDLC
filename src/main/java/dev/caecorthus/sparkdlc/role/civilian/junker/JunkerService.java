@@ -106,6 +106,7 @@ public final class JunkerService {
             }
         });
         JunkerLootSpend.register();
+        JunkerShopService.register();
         JunkerReplay.register();
     }
 

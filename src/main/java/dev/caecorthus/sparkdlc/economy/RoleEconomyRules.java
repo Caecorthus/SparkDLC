@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.economy;
 
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.BodyguardRules;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerRules;
@@ -41,7 +42,10 @@ public final class RoleEconomyRules {
                 || UndercoverRoleRules.isUndercover(role)
                 // The Barbarian (owner 2026-12-09, StarRailExpress's 野人): starts at 0, +50 per task, sees its money.
                 // 野人（所有者 2026-12-09，残月的野人）：开局 0，每个任务 +50，能看到金币。
-                || BarbarianRules.isBarbarian(role);
+                || BarbarianRules.isBarbarian(role)
+                // The Tomato Head (owner 2026-12-09, StarRailExpress's 特码头): starts at 0, +50 per task, sees its money.
+                // 特码头（所有者 2026-12-09，残月的特码头）：开局 0，每个任务 +50，能看到金币。
+                || TomatoHeadRules.isTomatoHead(role);
     }
 
     public static boolean shouldInitializeGoodMoney(@Nullable Role role) {

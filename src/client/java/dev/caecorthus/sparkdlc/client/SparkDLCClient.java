@@ -1386,6 +1386,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 投出的粘液弹与燃烧弹像原版投掷物一样渲染其物品。
         EntityRendererRegistry.register(SparkDlcEntities.slimeGrenade(), FlyingItemEntityRenderer::new);
         EntityRendererRegistry.register(SparkDlcEntities.incendiaryGrenade(), FlyingItemEntityRenderer::new);
+        // The thrown Tomato (2026-12-09) renders its item stack like a vanilla thrown item.
+        // 投出的西红柿（2026-12-09）像原版投掷物一样渲染其物品。
+        EntityRendererRegistry.register(SparkDlcEntities.tomatoProjectile(), FlyingItemEntityRenderer::new);
         // The Effigy ghost art's decoy: the player model with its owner's skin.
         // 替身草人诡物的诱饵：带主人皮肤的玩家模型。
         EntityRendererRegistry.register(SparkDlcEntities.sackGhostEffigy(),

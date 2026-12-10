@@ -35,6 +35,7 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.KnightKillService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaFeatureService;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerFeatureService;
@@ -555,6 +556,11 @@ public final class RoleEvents {
         // which stays last; the hub ends with its protection's classic hook.
         // 野人（所有者 2026-12-09，残月的野人）：位于布袋鬼之后、USEC 之前，USEC 保持最后；注册中心以其保护的原模式钩子结尾。
         BarbarianFeatureService.register();
+        // 特码头 (owner 2026-12-09, StarRailExpress's Tomato Head): after the Barbarian and before USEC, which stays
+        // last; its hub fixes the order of its services (the knockback's attack listener comes after every weapon's).
+        // 特码头（所有者 2026-12-09，残月的特码头）：位于野人之后、USEC 之前，USEC 保持最后；各服务的顺序由其注册中心固定
+        // （击退的攻击监听器排在所有武器之后）。
+        TomatoHeadFeatureService.register();
         // USEC (police variant): appended last so every existing listener keeps its order; the hub fixes the order of
         // the USEC services. / USEC（警察变体）：追加在最后，使所有既有监听器保持顺序；USEC 各服务的顺序由注册中心固定。
         UsecFeatureService.register();

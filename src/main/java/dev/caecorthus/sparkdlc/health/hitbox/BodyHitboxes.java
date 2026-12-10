@@ -7,7 +7,12 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.ToDoubleFunction;
 
 /**
  * The body-part hitboxes of a player: reads a player into a {@link BodyPose} (both sides) and, on the server, tells
@@ -26,7 +31,36 @@ import org.jetbrains.annotations.Nullable;
  * 调用方自行判断。它不涉及任何武器或职业；由武器来调用它。</p>
  */
 public final class BodyHitboxes {
+    /** Registered body scales by id, in registration order. / 按 id 登记的体型缩放，保持登记顺序。 */
+    private static final Map<Identifier, ToDoubleFunction<PlayerEntity>> BODY_SCALES = new LinkedHashMap<>();
+
     private BodyHitboxes() {
+    }
+
+    /**
+     * Both sides, at start-up: a feature whose state draws a player's whole body at another size (the Tomato Head's
+     * tomato form, 2026-12-09) registers the factor here, so the nine part boxes are where that body is drawn and
+     * health mode hits it there. {@code scale} answers 1 for a player it does not concern and reads synced state only,
+     * since the server and every client build the same pose; the factors of all rules multiply onto the entity scale
+     * in {@link #poseOf}, and with it reach every pick, the pose history and the debug boxes. This class names no
+     * feature: the feature registers.
+     * 两端，启动时调用：某功能的状态会把玩家的整个身体按另一尺寸绘制时（特码头的西红柿形态，2026-12-09），在此登记缩放系数，使九个
+     * 部位箱位于该身体被绘制之处，血量模式也就在那里命中它。{@code scale} 对与己无关的玩家返回 1，且只读取同步状态，因为服务端与所有
+     * 客户端构建的是同一姿态；所有规则的系数在 {@link #poseOf} 中乘到实体缩放上，并由此作用于每次选取、姿态历史与调试箱。本类不提及
+     * 任何功能：由功能自行登记。
+     */
+    public static synchronized void registerBodyScale(Identifier id, ToDoubleFunction<PlayerEntity> scale) {
+        if (BODY_SCALES.putIfAbsent(id, scale) != null) {
+            throw new IllegalStateException("Body scale " + id + " is registered twice");
+        }
+    }
+
+    private static double bodyScale(PlayerEntity player) {
+        double scale = player.getScale();
+        for (ToDoubleFunction<PlayerEntity> rule : BODY_SCALES.values()) {
+            scale *= rule.applyAsDouble(player);
+        }
+        return scale;
     }
 
     /**
@@ -99,7 +133,7 @@ public final class BodyHitboxes {
             }
         }
         return new BodyPose(stance, SparkTraitsApi.hasChildishBody(player), position, yaw, bodyPitch,
-                player.getScale());
+                bodyScale(player));
     }
 
     /**

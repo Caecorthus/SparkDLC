@@ -33,6 +33,8 @@ import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerCompon
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadComponent;
+import dev.caecorthus.sparkdlc.item.tomato.TomatoVictimComponent;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
@@ -632,6 +634,17 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, BarbarianComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(BarbarianComponent::new);
+        // Tomato Head (2026-12-09): the tomato form's end tick, synced to every client, and the transform's ready
+        // tick, sent to the owner only; then what a Tomato did to a player of any role (trip and sauce end ticks,
+        // owner only, never saved). Appended last, after the Barbarian's.
+        // 特码头（2026-12-09）：西红柿形态结束刻（同步给所有客户端）与变身就绪刻（只发给本人）；随后是西红柿对任意职业玩家造成的
+        // 效果（摔倒与番茄酱结束刻，只同步给本人，从不存盘）。追加在最后，位于野人的组件之后。
+        registry.beginRegistration(PlayerEntity.class, TomatoHeadComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(TomatoHeadComponent::new);
+        registry.beginRegistration(PlayerEntity.class, TomatoVictimComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(TomatoVictimComponent::new);
     }
 
     @Override

@@ -965,5 +965,11 @@
         "stream": true
       }
     ]
+  },
+  "item.tomato.splat": {
+    "subtitle": "subtitle.sparkdlc.item.tomato.splat",
+    "sounds": [
+      "sparkdlc:item/tomato_splat"
+    ]
   }
 }

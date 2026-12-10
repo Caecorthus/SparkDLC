@@ -499,6 +499,10 @@ sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/
 sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/barbarian/*.java
 sparkdlc:barbarian	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/barbarian/*.java
 sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/barbarianknife/*.java
+sparkdlc:tomato_head	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/tomatohead/TomatoHeadRules.java
+sparkdlc:tomato_head	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/tomatohead/*.java
+sparkdlc:tomato_head	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/tomato/*.java
+sparkdlc:tomato_head	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/entity/TomatoProjectileEntity.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/RivalBladesRules.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/*.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/net/*.java

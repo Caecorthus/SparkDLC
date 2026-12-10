@@ -102,7 +102,9 @@ public enum EventSoundGroup {
     /** The Cat Killer's psycho music (2026-12-09). 猫娘杀手的疯魔音乐（2026-12-09）。 */
     CAT_KILLER_PSYCHO_MUSIC("cat_killer_psycho_music", "option.sparkdlc.event_sound_volume.cat_killer_psycho_music"),
     /** The Sack Ghost realm's looped music (2026-12-09). 布袋鬼里世界的循环音乐（2026-12-09）。 */
-    SACK_GHOST_REALM_MUSIC("sack_ghost_realm_music", "option.sparkdlc.event_sound_volume.sack_ghost_realm_music");
+    SACK_GHOST_REALM_MUSIC("sack_ghost_realm_music", "option.sparkdlc.event_sound_volume.sack_ghost_realm_music"),
+    /** The Tomato's splat: a hit on a player and a trip (2026-12-09). 西红柿的碎裂声：砸中玩家与绊倒（2026-12-09）。 */
+    TOMATO("tomato", "option.sparkdlc.event_sound_volume.tomato");
 
     private final String serializedName;
     private final String translationKey;

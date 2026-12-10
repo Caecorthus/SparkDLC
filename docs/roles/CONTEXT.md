@@ -51,6 +51,12 @@ player is stopped once and starts the 30 s berserk form (魔了形态): psycho m
 Blade (`sparkdlc:barbarian_knife`, 野人利刃, a blade that works for whoever holds it); another attack kills it, and so
 does the end of the form. The shared ability key (G) spends 100 coins on Smoke Breath, a 7 s smoke ball in which
 everyone is blinded and has no instinct. listRoles lists it first in 【联动-残月】.
+The Tomato Head (`sparkdlc:tomato_head`, 特码头, 2026-12-09) is the ninth StarRailExpress crossover: an ordinary task
+civilian whom any player's bare left click knocks back. The shared ability key (G) spends 100 coins (90 s cooldown) on
+30 s as a tomato: a 0.25-block box nobody can push, no movement, item, inventory or pickup, and whoever steps on it
+falls for 3 s. At its death it drops a Tomato (`sparkdlc:tomato`, 西红柿, an item that works for whoever holds it): the
+drop key throws it; a hit hands it to the target with 3 s of tomato sauce over the screen, a miss leaves it on the
+ground, where it trips whoever walks over it for 2 s and is picked up. listRoles lists it second in 【联动-残月】.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -2551,7 +2557,8 @@ Current build baseline:
     false, so no deal and no mid-round random pick makes one: only the revival does. Hubs `CatNecromancerFeatureService`
     and `CatKillerFeatureService` are the two lines in `RoleEvents` after the Rival Blades'; both assign
     `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】; the section follows `WatheRoles.ROLES`, where the two stand
-    ahead of every other crossover role but the Barbarian, a civilian listed before the killers since 2026-12-09). The
+    ahead of every other crossover role but the Barbarian and the Tomato Head, civilians listed before the killers
+    since 2026-12-09). The
     Necromancer starts with Wathe's
     normal killer coins; both are ordinary killer-team members of the killer purse (no `WalletRule`).
   - Revival (`CatNecromancerReviveService`): a vanilla right-click with an empty main hand on a `PlayerBodyEntity`
@@ -2821,7 +2828,7 @@ Current build baseline:
     corpse clicks, the mark and its exclusions, the accepted rise, refusals and stale answers, the forced-cooldown
     store, the expiry, water and light, the use lock on a servant and on a Civilian with the same status, the
     knife-only shop), `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`
-    (the 【联动-残月】 order: Barbarian, Cat Necromancer, Cat Killer, Remilia, Remilia's Servant, Sack Ghost, Magic
+    (the 【联动-残月】 order: Barbarian, Tomato Head, Cat Necromancer, Cat Killer, Remilia, Remilia's Servant, Sack Ghost, Magic
     Apprentice, Maid Sakuya, Rival Blades, Lone Walker, the Devil's Sister).
   - Open (lead's calls, not confirmed by the owner): Remilia is drawn from 12 players; the cause change needs an empty
     main hand, has no cooldown the player sees (only a silent 1 s gap between two changes by one Remilia,
@@ -3973,7 +3980,8 @@ Current build baseline:
   `ControlExpertStun.isStunned` (both sides) is the one "controlled" read for some 45 calling classes (interaction
   guards, the stun payload deny-list and its derived guards, role-skill refusals, the client key lock with free mouse
   look). Besides a real Taser stun it answers true for the Raven landing hold, the rope strangle hold, the Noose hold
-  (`NooseHold`, a player riding a `NooseEntity`, 2026-12-04) and, since PR #21, the Ninja's Focus self-hold: `ControlExpertStatusComponent.inputHold` (owner-synced, never saved) is set by
+  (`NooseHold`, a player riding a `NooseEntity`, 2026-12-04), the Tomato Head's tomato form (`TomatoForm.isHeld`,
+  2026-12-09) and, since PR #21, the Ninja's Focus self-hold: `ControlExpertStatusComponent.inputHold` (owner-synced, never saved) is set by
   `NinjaSecondSkill` and read only through `isStunned`, so every consumer treats the self-hold as a Control Expert
   stun (owner design). It brings no Taser Blindness or Slowness, and readers of the component's own
   `isStunned()` (the status HUD) do not see it.
@@ -4651,6 +4659,98 @@ Current build baseline:
     blinded, the 7 s lifetime and the round end, the forced-cooldown store), `ModeParityGameTest`
     (`BarbarianProtectionParityFixture`), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest` (the 【联动-残月】
     order). Guide page: `guidebook/roles/sparkdlc/barbarian.json`.
+- `role/civilian/tomatohead/`: the Tomato Head (`sparkdlc:tomato_head`, 特码头, color `0xDC3030`, StarRailExpress's
+  own colour, kept by the crossover exception of the role-colour rule), added 2026-12-09 on the owner's request and
+  adapted from StarRailExpress's 特码头 (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Tomato Head"). An ordinary task
+  civilian with three things of its own: any player's left click knocks it back, the transform (变成西红柿) and the
+  Tomato it drops at death. Every number lives in `TomatoHeadRules` (role) and `item/tomato/TomatoRules` (item).
+  - Registration: the Barbarian's profile (a SparkFactionAPI civilian, Wathe-native civilian, REAL mood, 10 s
+    `maxSprintTime`, no clock, no appearance condition, drawn by Wathe's civilian pass; StarRailExpress's spawn chance
+    and max-1 are not ported), registered after the Barbarian and before the Insider, which stays last. Good-role
+    money (`RoleEconomyRules.isGoodMoneyRole`: starts at 0, +50 per task, coins shown). Assassin-guess order: right
+    after the Barbarian. Hub `TomatoHeadFeatureService` is one line in `RoleEvents` after the Barbarian's and before
+    USEC's; it assigns `RoleListCategories.CROSSOVER_STARRAIL`, registers the body scale (below), then
+    `TomatoHeadTransformService`, `TomatoHeadPunchService`, and last the death drop.
+  - State: `TomatoHeadComponent` (`sparkdlc:tomato_head_player`, `NEVER_COPY`, appended in the CCA list after the
+    Barbarian's): the form's absolute end tick, synced to EVERY client (0 = no form), and the transform's ready tick,
+    written for the owner only. Saved to NBT (a relog keeps both); cleared by every role assignment and Wathe reset.
+    `TomatoForm.isInForm(PlayerEntity)` is the one side-neutral predicate every seam asks (false for a spectator);
+    a client whose copy flips recomputes the player's dimensions in `applySyncPacket`.
+  - Knockback (`TomatoHeadPunchService`, "任意玩家都可以左键把你击退"): a default-phase Fabric `AttackEntityCallback`
+    listener registered with the role, so after every weapon's own listener and after the lock phases. Wathe wraps
+    `PlayerEntity.attack` and lets a click on a player through only for a creative attacker, its knife or an
+    `AllowPlayerPunching` item; the knockback takes exactly the clicks that would do nothing
+    (`TomatoHeadRules.punchKnocksBack`): ACTIVE round, attacker and victim both `TomatoRules.PARTICIPANT`, victim's
+    role the Tomato Head, not oneself, Wathe would refuse the click, the held item carries no main-hand attack damage
+    (`MeleeAttackDamage`), and the attacker's last knockback is 8 ticks old. It answers SUCCESS on the server (the
+    refused vanilla attack is not called) after `takeKnockback(1.15)` horizontally away from the attacker. No damage,
+    no attack, in both modes. Works on a Tomato Head in tomato form; an attacker in tomato form is stopped by the
+    stun guards before it. Only the attacker's item and the victim's role are read.
+  - Transform (`TomatoHeadTransformService`, the Barbarian's Smoke Breath pattern): the empty C2S
+    `sparkdlc:use_tomato_head_transform` (classified like Smoke Breath in `config/payload-policy/actions.tsv`) is
+    gated by `TomatoHeadRules.verdict`: real role, ACTIVE round, playing, alive and not a spectator, not swallowed,
+    not stunned, no trait skill block, not already a tomato: all silent; then the cooldown with a hint, Fear, then
+    the 100 coins with a hint. A passing request takes the coins, sets the ready tick 90 s ahead (from the cast), sends
+    the action-bar line, records the replay skill `sparkdlc:tomato_head_transform` (`TomatoHeadReplay`) and starts
+    the form for 30 s. No opening cooldown. Forced-cooldown store 47.
+  - Tomato form: what `TomatoForm.isInForm` switches on.
+    - Input hold: `ControlExpertStun.isStunned` answers true (`TomatoForm.isHeld`, the Rope's and the Noose's
+      precedent), so the stun's five server interaction guards, the STUN payload deny-list, every role-skill refusal
+      and the owner's client key lock apply (no movement, jump, attack, use, inventory or drop key; mouse look stays
+      free; gameplay screens are closed). The server also ends an item use and a ride, closes the open container and
+      zeroes the horizontal velocity at the start. There is no server-side movement guard (no stun has one).
+    - Box: `mixin/role/civilian/tomatohead/PlayerEntityTomatoFormMixin` (`getBaseDimensions` HEAD: 0.25 × 0.25, eyes
+      at 0.18, for every pose, both sides; `jump` HEAD cancelled). `EntityTomatoFormPushMixin` (`Entity#pushAwayFrom`
+      HEAD) skips the mutual push when either party is a tomato. `ItemEntityTomatoFormPickupMixin` refuses every
+      ground pickup.
+    - Health mode: `health.hitbox.BodyHitboxes.registerBodyScale` (a both-sides registry that names no feature; the
+      factors multiply onto the entity scale in `poseOf`) gets `TomatoForm::bodyScale`, 0.25 / 1.8 in the form, so the
+      nine part boxes shrink into the tomato's box at the player's feet and every pick, the pose history and the debug
+      boxes follow.
+    - Step-on trip (end of every server tick, `TomatoHeadRules.stepTrips`): a `TomatoRules.PARTICIPANT` other than the
+      tomato and not a tomato itself whose box meets the tomato's box grown by (0.15, 0.25, 0.15) trips for 3 s
+      (`TomatoEffects.trip`); the same tomato does not trip the same player again for 3 s.
+    - Ends: at its end tick with the action-bar line; silently on death (`KillPlayer.AFTER`), any role assignment, a
+      Wathe reset, the round's end and as soon as the player is no living Tomato Head of an ACTIVE round. A relog
+      resumes it (`JOIN`).
+    - Instinct: `TomatoHeadRules.hiddenFromInstinct(targetInForm, viewerOnKillerTeam, viewerAlive)` is the rule for
+      the client's instinct gate (a living killer-team viewer gets no outline of a tomato).
+  - Death drop (the hub's `KillPlayer.AFTER` listener, after the transform's): a Tomato Head that really dies in an
+    ACTIVE round, whatever the cause, leaves one ground Tomato 0.2 above its feet, with itself as the item entity's
+    thrower. Wathe discards every item entity when the round stops and when the map resets.
+  - Tomato: `item/tomato/`, an item of no role (see "Any-holder items").
+    - `TomatoItem` (max stack 1; the use key does nothing, StarRailExpress's charged throw is not ported).
+    - Throw (`mixin/item/tomato/ServerPlayNetworkHandlerTomatoDropMixin`, the Throwing Knife's seam: priority 1100
+      `@WrapMethod` on `onPlayerAction`): a drop or drop-stack action of a participant holding a Tomato throws it
+      (`TomatoThrows.throwOnDropKey`) and never calls on, so in a round a Tomato leaves the hand only by the throw; a
+      declined throw resyncs the handler. `TomatoProjectileEntity` (`sparkdlc:tomato`, `ThrownItemEntity`, 0.25 box,
+      snowball tracking, never saved) leaves the eyes at 2.35 with divergence 0.4, the snowball sound at 0.6 / 0.7,
+      and the thrower's Tomato item cools down 20 s (vanilla `ItemCooldownManager`; nominal in
+      `RoleItemCooldownNominals`).
+    - Hit: never the owner. A participant hit receives the Tomato (`LimitedInventoryDelivery.insertInShownSlot`, else
+      a ground item at the feet), gets 3 s of sauce, and target and thrower get the 20 s cooldown. Anything else, a
+      block included, leaves a ground Tomato at the impact (moved clear of the block face it struck) with 0.15 of the
+      velocity and the thrower remembered.
+    - Walk-over (`ItemEntityTomatoWalkOverMixin`, `ItemEntity#onPlayerCollision` HEAD; `TomatoThrows.walkOver`,
+      `TomatoRules.walkOverTrips`): for a participant a ground Tomato is never a plain pickup. After 8 ticks on the
+      ground (20 for its thrower) the walker trips for 2 s, receives it, and walker and thrower (if online) get the
+      20 s cooldown. A held walker (stun, tomato form) and one with no free shown slot leave it lying. Outside the
+      participant profile vanilla picks it up.
+    - Effects (`TomatoEffects`, `TomatoVictimComponent` `sparkdlc:tomato_victim`, `NEVER_COPY`, owner-synced, never
+      saved): the trip (end tick, Slowness IV, the crawl pose forced by `PlayerEntityTomatoTripMixin` on the server
+      and the victim's own client, the action-bar line, the splat) and the sauce end tick
+      (`TomatoEffects.sauceTicksLeft` is what the client overlay reads). Neither is an attack or a status effect of
+      its own. `TomatoService` (registered last in `SparkDLC`'s item step, after the splat sound
+      `sparkdlc:item.tomato.splat`) clears both at a Wathe reset and a death and discards flying Tomatoes at round end.
+  - Black Raven: `BlackRavenDisguiseRules` lists `sparkdlc:tomato_head` in the denylist.
+  - Not ported: the charged right-click throw, the spawn chance and max-1, the tomato-form and sauce status effects
+    (component state instead). Client half (the tomato drawn in place of the player, forced third person, the sauce
+    overlay, the HUD line, the G-key branch, the drop-key pass, the instinct gate): `client/role/civilian/tomatohead/`.
+  - Tests: `TomatoHeadGameTest` (the pure rules, the price and cooldown, refused requests, the forced-cooldown store,
+    the form's box, hold and hitbox scale, its ends, the step-on trip, the knockback and the weapons it leaves alone,
+    the death drop, the throw by a Civilian and a Killer, the hit, the miss, the walk-over with its graces, nothing
+    outside an ACTIVE round; both damage modes), `ApprenticeWandGameTest` (the 【联动-残月】 order). Guide page:
+    `guidebook/roles/sparkdlc/tomato_head.json`.
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
@@ -6691,14 +6791,15 @@ against the same list before it lands. Themed UI accents that once copied a role
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
 values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
 the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1), the Rival Blades (#E63946), the Cat Necromancer (#FFAEC9),
-the Cat Killer (#FF508C), the Sack Ghost (#4B0082) and the Barbarian (#6A4C30) keep their StarRailExpress colours
+the Cat Killer (#FF508C), the Sack Ghost (#4B0082), the Barbarian (#6A4C30) and the Tomato Head (#DC3030) keep their
+StarRailExpress colours
 even where they sit
 closer than ΔE 10 to another role.
 身份色（所有者 2026-12-07）。每个 SparkDLC 职业的颜色与游戏中其他所有职业颜色（其余 SparkDLC 职业、Wathe 的五个职业、
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
 点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
-（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）与野人（#6A4C30）保留残月身份色，即使与其他职业的色差不足 10。
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）、野人（#6A4C30）与特码头（#DC3030）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no
@@ -7119,6 +7220,17 @@ player is deleted, and `PlayerEntityBarbarianKnifeDropMixin` keeps it from being
 living holder, `BoundItemRules.keepRefusedDrop`). What stays with the role: the form's grant, the hold in the main
 hand and the take-back of that one blade when the form ends. `BarbarianBerserkGameTest.anyHolderStabsWithTheBlade` has
 a holder of another role stab with it.
+The Tomato (`item/tomato/`, 2026-12-09, dropped by a dead Tomato Head): the throw on the drop key
+(`ServerPlayNetworkHandlerTomatoDropMixin`, `TomatoThrows.throwOnDropKey`, `TomatoRules.mayThrow`: the participant
+profile `TomatoRules.PARTICIPANT` (alive, playing, survival or adventure, ACTIVE round, no active Wraith), the item
+cooldown, no input hold (`ControlExpertStun.isStunned`, which the tomato form answers too), the trait weapon lock,
+Fabric's `UseItemCallback` locks, not carried by a Partygoer), the hit (`TomatoProjectileEntity`: any participant but
+the owner), the landing and the walk-over (`ItemEntityTomatoWalkOverMixin`, `TomatoThrows.walkOver`) read the stack,
+the round and the player's locks, never anyone's role. The trip and the sauce (`TomatoEffects`,
+`TomatoVictimComponent`) are states of whoever the tomato struck. Nothing takes a tomato from a living holder; in a
+round it leaves the hand only through the throw (Wathe already refuses plain drops). What stays with the role: the
+death drop, the transform and being knocked back. `TomatoHeadGameTest.playersOfOtherRolesThrowTheTomato` has a Civilian
+and a Killer throw it; the hit and walk-over tests use no Tomato Head either.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive
@@ -8976,12 +9088,17 @@ deliberate and kept:
    counts to the absolute ready tick in `BarbarianComponent`; there is no opening cooldown, and the nominal is
    `BarbarianRules.SMOKE_COOLDOWN_TICKS` (1200). Every write only moves the ready tick later through the
    owner-syncing `setSmokeReadyTick`. No item, so the admin `clearCooldown` does not reach it.
+47. `sparkdlc:tomato_head_transform` (`RoleForcedCooldowns#tomatoHeadTransform`, 2026-12-09, appended after the
+   Barbarian's Smoke Breath, last): the Tomato Head's transform, for the raw role in an ACTIVE round. Remaining time
+   counts to the absolute ready tick in `TomatoHeadComponent`; there is no opening cooldown, and the nominal is
+   `TomatoHeadRules.TRANSFORM_COOLDOWN_TICKS` (1800). Every write only moves the ready tick later through the
+   syncing `setReadyTick`. No item, so the admin `clearCooldown` does not reach it.
 `RoleItemCooldownNominals` supplies the full post-use cooldown of every SparkWitch item that writes one (Taser,
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s
 written when a hook cycle ends), Feather Blade, Knockout Drug, Ceremonial Sword dash, Fire Poker, Shriek Gun,
 USEC rifle (the 2 s bolt), the 狮身豪 hand gun (5 s after a shot, 1 s after a load, the longer of the two), the
-Barbarian Blade (6 s after a blow), and the 1 s
+Barbarian Blade (6 s after a blow), the Tomato (20 s after a throw, a hit received and a trip), and the 1 s
 anti-repeat writes of the potion launcher and the Rift Gate, which no current
 consumer reaches) and of NoellesRoles items with a public constant (Antidote, Repair Tool, Poison Needle) plus the
 200-tick neutral master key; round-start cooldowns are not nominals, and Wathe items fall through to Wathe's own

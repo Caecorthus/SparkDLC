@@ -619,6 +619,59 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Tomato Head
+
+The Tomato Head role (特码头, StarRailExpress's `noellesroles:tomato_head`) — its numbers, the knockback any
+player's left click gives it, the tomato form (the forced third-person view, the dropped-item look, the bans on
+moving, using items and opening the inventory, the small box without collision, the trip of whoever steps on it) and
+the tomato dropped at its death — and the Tomato (西红柿: the throw on the drop key, the landing as a dropped item,
+the trip and pickup of whoever walks over it, the shared cooldown, and the hit that hands the tomato over and covers
+the screen in tomato sauce) were adapted or copied from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/civilian/tomatohead/` and
+  `src/main/java/dev/caecorthus/sparkdlc/mixin/role/civilian/tomatohead/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role_data/innocence/TomatoHeadRoleData.java`,
+  `src/main/java/org/agmas/noellesroles/content/effects/TomatoFormMobEffect.java`, and
+  `src/main/java/org/agmas/noellesroles/role/ModRoles.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/tomato/`,
+  `src/main/java/dev/caecorthus/sparkdlc/mixin/item/tomato/` and
+  `src/main/java/dev/caecorthus/sparkdlc/entity/TomatoProjectileEntity.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/TomatoItem.java`,
+  `src/main/java/org/agmas/noellesroles/content/entity/TomatoProjectileEntity.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/roles/tomato_head/TomatoItemEntityPickupMixin.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/roles/tomato_head/SwimPoseEffectMixin.java`, the trip and the tomato
+  sauce of `src/main/java/org/agmas/noellesroles/role_data/innocence/TomatoHeadRoleData.java`, and the tomato's
+  branch of `src/main/java/org/agmas/noellesroles/mixin/client/general/ThrowItemMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/tomatohead/` (the forced view, the tomato drawn in
+  place of the player and the tomato sauce over the screen), from
+  `src/main/java/org/agmas/noellesroles/client/TomatoHeadClientHandle.java`,
+  `src/main/java/org/agmas/noellesroles/client/TomatoHeadDisguiseRenderer.java`, and
+  `src/main/java/org/agmas/noellesroles/client/hud/roles/TomatoSauceHud.java`
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/tomato.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/tomato.png`
+- `src/main/resources/assets/sparkdlc/textures/gui/tomato_sauce.png`, from
+  `src/main/resources/assets/noellesroles/textures/gui/tomato_sauce.png`
+- `src/main/resources/assets/sparkdlc/sounds/item/tomato_splat.ogg`, from
+  `src/main/resources/assets/noellesroles/sounds/noellesroles/tomato_splat.ogg`
+
+`src/main/resources/assets/sparkdlc/models/item/tomato.json` is
+`src/main/resources/assets/noellesroles/models/item/tomato.json` with the texture's SparkDLC identifier.
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, put the skill on the role
+skill key behind the mod's cooldown machinery, keep the state in SparkDLC components, make the Tomato an item that
+works for whoever holds it, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion, the copied textures and
+sound included, remains covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3
+section 13. A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

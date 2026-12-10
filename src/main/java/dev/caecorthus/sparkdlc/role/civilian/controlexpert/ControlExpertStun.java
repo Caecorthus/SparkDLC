@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.controlexpert;
 
 import dev.caecorthus.sparkdlc.item.noose.NooseHold;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleHold;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoForm;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowLandingHold;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -44,6 +45,12 @@ public final class ControlExpertStun {
      * 接缝：被二阶堂希罗的套绳（{@code item/noose}，2026-12-04）吊住的玩家在被吊期间以同样的方式被定身（{@link NooseHold}：
      * 它骑乘在套绳上），不附带失明与缓慢。</p>
      *
+     * <p>Seam: a Tomato Head in its tomato form ({@code role/civilian/tomatohead}, 2026-12-09) is held the same way for
+     * the 30 s of the form ({@link TomatoForm#isHeld}: no movement, item, inventory or skill), without Blindness or
+     * Slowness.
+     * 接缝：处于西红柿形态的特码头（{@code role/civilian/tomatohead}，2026-12-09）在形态的 30 秒内以同样的方式被定身
+     * （{@link TomatoForm#isHeld}：不能移动、使用物品、打开背包或使用技能），不附带失明与缓慢。</p>
+     *
      * <p>Seam: the Ninja's 10 s Focus self-hold ({@code NinjaSecondSkill}, PR #21) sets
      * {@link ControlExpertStatusComponent#hasInputHold()}, which this method also answers true for. Every consumer of
      * this read (some 45 classes: interaction guards, the stun payload deny-list, role-skill refusals, the client key
@@ -65,6 +72,9 @@ public final class ControlExpertStun {
             return true;
         }
         if (NooseHold.isHeld(player)) {
+            return true;
+        }
+        if (TomatoForm.isHeld(player)) {
             return true;
         }
         ControlExpertStatusComponent status = ControlExpertStatusComponent.KEY.get(player);

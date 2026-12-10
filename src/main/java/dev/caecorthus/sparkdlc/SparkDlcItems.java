@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
 import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
 import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeItem;
+import dev.caecorthus.sparkdlc.item.tomato.TomatoItem;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.item.orafist.OraFistItem;
@@ -1059,6 +1060,11 @@ public final class SparkDlcItems {
      */
     public static final Identifier BARBARIAN_KNIFE_ID = SparkDLC.id("barbarian_knife");
     /**
+     * The Tomato (西红柿, owner 2026-12-09): dropped by a dead Tomato Head, thrown with the drop key; an item of no
+     * role. / 西红柿（所有者 2026-12-09）：特码头死亡时掉落，用丢弃键投出；不属于任何职业的物品。
+     */
+    public static final Identifier TOMATO_ID = SparkDLC.id("tomato");
+    /**
      * The Ora Fist (欧拉一拳, owner 2026-12-09): Jotaro's starter item; an item of no role.
      * 欧拉一拳（所有者 2026-12-09）：承太郎的开局物品；不属于任何职业的物品。
      */
@@ -1192,6 +1198,7 @@ public final class SparkDlcItems {
     /** The eight ghost arts by kind, see {@link #ghostArt}. / 按种类索引的八件诡物，见 {@link #ghostArt}。 */
     private static final Map<GhostArt, Item> GHOST_ARTS = new EnumMap<>(GhostArt.class);
     private static Item barbarianKnife;
+    private static Item tomato;
     private static Item oraFist;
     private static Item ripple;
 
@@ -1872,10 +1879,19 @@ public final class SparkDlcItems {
                 BARBARIAN_KNIFE_ID,
                 new BarbarianKnifeItem(BarbarianKnifeItem.createSettings())
         );
-        // The Ora Fist and the Ripple (owner 2026-12-09, adapted from StarRailExpress), appended after the Barbarian
-        // Blade so earlier raw ids keep their order. Jotaro starts with the fist and buys the Ripple; items of no
+        // The Tomato (owner 2026-12-09, adapted from StarRailExpress), appended after the Barbarian Blade so earlier
+        // raw ids keep their order. A dead Tomato Head drops one; an item of no role: any holder throws it.
+        // 西红柿（所有者 2026-12-09，改编自 StarRailExpress），追加在野人利刃之后，保持既有 id 顺序不变。特码头死亡时掉落一颗；
+        // 不属于任何职业的物品：任何持有者都能投出。
+        tomato = Registry.register(
+                Registries.ITEM,
+                TOMATO_ID,
+                new TomatoItem(TomatoItem.createSettings())
+        );
+        // The Ora Fist and the Ripple (owner 2026-12-09, adapted from StarRailExpress), appended after the Tomato so
+        // earlier raw ids keep their order. Jotaro starts with the fist and buys the Ripple; items of no
         // role: any holder uses them.
-        // 欧拉一拳与波纹之力（所有者 2026-12-09，改编自 StarRailExpress），追加在野人利刃之后，保持既有 id 顺序不变。承太郎开局
+        // 欧拉一拳与波纹之力（所有者 2026-12-09，改编自 StarRailExpress），追加在西红柿之后，保持既有 id 顺序不变。承太郎开局
         // 带欧拉一拳、在商店购买波纹之力；不属于任何职业的物品：任何持有者都能使用。
         oraFist = Registry.register(
                 Registries.ITEM,
@@ -1946,6 +1962,13 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return shisiye;
+    }
+
+    public static Item tomato() {
+        if (tomato == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return tomato;
     }
 
     public static Item barbarianKnife() {

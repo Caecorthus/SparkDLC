@@ -543,6 +543,29 @@ public final class SparkDlcSounds {
                 SoundEvent.of(RIVAL_BLADES_SWORD_PARRY_2_ID));
     }
 
+    // ---------------------------------------------------------------------------------------------------------------
+    // Tomato / 西红柿
+    // ---------------------------------------------------------------------------------------------------------------
+    /**
+     * The Tomato's splat: a hit on a player and a trip (see THIRD_PARTY_NOTICES.md for the audio).
+     * 西红柿的碎裂声：砸中玩家与绊倒时播放（音频来源见 THIRD_PARTY_NOTICES.md）。
+     */
+    public static final Identifier TOMATO_SPLAT_ID = SparkDLC.id("item.tomato.splat");
+    public static SoundEvent TOMATO_SPLAT;
+    private static boolean tomatoSoundsRegistered;
+
+    /**
+     * Called once at start-up, after every other sound event, so no earlier event's raw id moves.
+     * 启动时调用一次，排在所有其他声音事件之后，因此更早事件的原始 id 都不移动。
+     */
+    public static synchronized void registerTomatoSounds() {
+        if (tomatoSoundsRegistered) {
+            return;
+        }
+        tomatoSoundsRegistered = true;
+        TOMATO_SPLAT = Registry.register(Registries.SOUND_EVENT, TOMATO_SPLAT_ID, SoundEvent.of(TOMATO_SPLAT_ID));
+    }
+
     /** The registered event of one Mini Wither slot. / 某个小凋灵槽位已注册的事件。 */
     public static SoundEvent miniWither(MiniWitherSoundSlot slot) {
         return Objects.requireNonNull(MINI_WITHER.get(slot), "SparkDlcSounds.registerRoleSounds() has not run");

@@ -61,7 +61,7 @@ public final class ApprenticeWandClient {
         }
         boolean owns = ApprenticeWands.isWand(player.getMainHandStack())
                 && GameFunctions.isPlayerPlayingAndAlive(player)
-                && !ControlExpertStunClient.blocksKey(key.getCategory())
+                && !ControlExpertStunClient.blocksKey(key)
                 && !PartygoerCarry.isCarried(player)
                 && ClientPlayNetworking.canSend(ApprenticeWandSwitchC2SPayload.ID);
         if (!owns) {

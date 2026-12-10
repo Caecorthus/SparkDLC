@@ -90,6 +90,10 @@ public final class BlackRavenDisguiseRules {
             // Breath read the real role, so a disguise would have none of them.
             // 野人（2026-12-09）与运动员、BEAR 一样不可伪装：不能捡枪、魔了形态与烟雾吐息都读取真实职业，伪装者一样也没有。
             sparkdlc("barbarian"),
+            // The Tomato Head (2026-12-09), never claimable for the same reason: being knocked back by anyone's left
+            // click and the tomato form read the real role, so a disguise would have neither.
+            // 特码头（2026-12-09）出于同样的原因不可伪装：被任何人左键击退与西红柿形态都读取真实职业，伪装者两样都没有。
+            sparkdlc("tomato_head"),
             noelles("demon_hunter"),
             noelles("undercover"),
             wathe("civilian"),

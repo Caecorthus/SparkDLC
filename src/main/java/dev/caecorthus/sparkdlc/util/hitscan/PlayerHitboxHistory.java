@@ -128,6 +128,13 @@ public final class PlayerHitboxHistory {
             if (parts == null) {
                 break;
             }
+            // A moment with another number of volumes is another body (a whole-body volume began or ended,
+            // BodyHitboxes.registerWholeBody): its boxes are no earlier position of these parts, so the tracks end.
+            // 体积数量不同的时刻是另一种身体（整体体积开始或结束，见 BodyHitboxes.registerWholeBody）：它的箱体不是这些部位更早的位置，
+            // 因此所有轨迹在此结束。
+            if (!tracks.isEmpty() && parts.size() != tracks.size()) {
+                break;
+            }
             for (int part = 0; part < parts.size(); part++) {
                 if (tracks.size() <= part) {
                     tracks.add(new ArrayList<>());

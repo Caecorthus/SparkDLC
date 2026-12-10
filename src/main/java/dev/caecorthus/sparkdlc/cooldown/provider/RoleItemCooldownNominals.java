@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.cooldown.provider;
 
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.item.tomato.TomatoRules;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherRules;
 import dev.caecorthus.sparkdlc.cooldown.api.ItemCooldownNominalProvider;
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
@@ -116,6 +117,8 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             entries.put(SparkDlcItems.NINJA_KNIFE_ID, NinjaKnifeItem.KNIFE_COOLDOWN_TICKS);
             // The Barbarian Blade (2026-12-09). / 野人利刃（2026-12-09）。
             entries.put(SparkDlcItems.BARBARIAN_KNIFE_ID, BarbarianRules.KNIFE_COOLDOWN_TICKS);
+            // The Tomato (2026-12-09): after a throw, a hit received and a trip. / 西红柿（2026-12-09）：投出、被砸中、被绊倒之后。
+            entries.put(SparkDlcItems.TOMATO_ID, TomatoRules.COOLDOWN_TICKS);
             // The Ora Fist (the 12 s after the 20th punch, not the 6 s of a timeout) and the Ripple (the 60 s of a use,
             // not the 90 s of a purchase), 2026-12-09.
             // 欧拉一拳（第 20 拳之后的 12 秒，而非超时的 6 秒）与波纹之力（使用后的 60 秒，而非购买的 90 秒），2026-12-09。

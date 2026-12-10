@@ -499,6 +499,12 @@ sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/
 sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/barbarian/*.java
 sparkdlc:barbarian	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/barbarian/*.java
 sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/barbarianknife/*.java
+sparkdlc:tomato_head	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/tomatohead/TomatoHeadRules.java
+sparkdlc:tomato_head	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/tomatohead/*.java
+sparkdlc:tomato_head	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/tomato/*.java
+sparkdlc:tomato_head	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/entity/TomatoProjectileEntity.java
+sparkdlc:tomato_head	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/tomatohead/*.java
+sparkdlc:tomato_head	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/item/tomato/*.java
 sparkdlc:jotaro	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/jotaro/JotaroRules.java
 sparkdlc:jotaro	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/jotaro/*.java
 sparkdlc:jotaro	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/jotaro/*.java

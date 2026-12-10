@@ -25,6 +25,7 @@ import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerRules;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeRules;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
@@ -158,6 +159,7 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier FURANDORU_ID = FurandoruRules.ROLE_ID;
     public static final Identifier SACK_GHOST_ID = SackGhostRules.ROLE_ID;
     public static final Identifier BARBARIAN_ID = BarbarianRules.ROLE_ID;
+    public static final Identifier TOMATO_HEAD_ID = TomatoHeadRules.ROLE_ID;
     public static final Identifier JOTARO_ID = JotaroRules.ROLE_ID;
     public static final Identifier DIO_ID = DioRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
@@ -237,6 +239,7 @@ public final class SparkDlcRoleRegistry {
     private static Role furandoru;
     private static Role sackGhost;
     private static Role barbarian;
+    private static Role tomatoHead;
     private static Role jotaro;
     private static Role dio;
     private static Role ferryman;
@@ -626,6 +629,11 @@ public final class SparkDlcRoleRegistry {
     public static Role barbarian() {
         ensureRegistered();
         return barbarian;
+    }
+
+    public static Role tomatoHead() {
+        ensureRegistered();
+        return tomatoHead;
     }
 
     public static Role jotaro() {
@@ -1707,6 +1715,21 @@ public final class SparkDlcRoleRegistry {
                 .canSeeTime(false)
                 .nativeWatheFaction(Faction.CIVILIAN)
                 .build());
+        // The Tomato Head (owner 2026-12-09, StarRailExpress's 特码头): an ordinary task civilian with the Barbarian's
+        // profile, drawn by Wathe's civilian pass; registered after the Barbarian and right before the Insider, which
+        // stays last, so only the Insider's own index shifts. Not a police variant, never a Witch-skill role. The
+        // knockback, the transform and the tomato form are in role/civilian/tomatohead; the Tomato is an item of no
+        // role (item/tomato).
+        // 特码头（所有者 2026-12-09，残月的特码头）：普通任务平民，参数与野人相同，由 Wathe 平民分配抽取；注册在野人之后、紧挨内应
+        // 之前（内应仍为最后一个），因此只有内应自身的下标改变。不是警察变体，不是魔女技能职业。击退、变身与西红柿形态位于
+        // role/civilian/tomatohead；西红柿是不属于任何职业的物品（item/tomato）。
+        tomatoHead = SparkFactionApi.registerRole(FactionRoleDefinition.builder(TOMATO_HEAD_ID, FactionIds.CIVILIAN)
+                .color(TomatoHeadRules.ROLE_COLOR)
+                .moodType(Role.MoodType.REAL)
+                .maxSprintTime(GameConstants.getInTicks(0, 10))
+                .canSeeTime(false)
+                .nativeWatheFaction(Faction.CIVILIAN)
+                .build());
         // Appended last so existing registration order stays unchanged; a Team Jiahao member (native Wathe JIAHAO) with
         // the Corrupt Cop's profile (FAKE mood with tasks, civilian stamina, round clock). Never drawn by a Wathe pass:
         // the third-faction draw deals it beside the Corrupt Cop when Team Jiahao has a second slot
@@ -1790,6 +1813,9 @@ public final class SparkDlcRoleRegistry {
                 // The Barbarian (2026-12-09) follows the Fruit Vendor in the civilian block; presentation only.
                 // 野人（2026-12-09）在平民段中排在水果商之后；仅影响展示顺序。
                 barbarian,
+                // The Tomato Head (2026-12-09) follows the Barbarian; presentation only.
+                // 特码头（2026-12-09）排在野人之后；仅影响展示顺序。
+                tomatoHead,
                 pigGod,
                 tarotReader,
                 fisher,

@@ -82,6 +82,8 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadComponent;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroComponent;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioComponent;
@@ -294,22 +296,46 @@ public final class RoleForcedCooldowns {
                 // Ghost's realm.
                 // 野人的烟雾吐息（共享 G 键，2026-12-09），第 46 个存储，追加在布袋鬼的里世界之后。
                 barbarianSmokeBreath(),
-                // Jotaro's time stop (shared key G, 2026-12-09), store 47, appended after the Barbarian's Smoke Breath.
-                // 承太郎的时停（共享 G 键，2026-12-09），第 47 个存储，追加在野人的烟雾吐息之后。
+                // The Tomato Head's transform (shared key G, 2026-12-09), store 47, appended after the Barbarian's
+                // Smoke Breath.
+                // 特码头的变身（共享 G 键，2026-12-09），第 47 个存储，追加在野人的烟雾吐息之后。
+                tomatoHeadTransform(),
+                // Jotaro's time stop (shared key G, 2026-12-09), store 48, appended after the Tomato Head's transform.
+                // 承太郎的时停（共享 G 键，2026-12-09），第 48 个存储，追加在特码头的变身之后。
                 jotaroTimeStop(),
-                // Dio's time stop (shared key G, 2026-12-09), store 48, appended after Jotaro's.
-                // 迪奥的时停（共享 G 键，2026-12-09），第 48 个存储，追加在承太郎的之后。
+                // Dio's time stop (shared key G, 2026-12-09), store 49, appended after Jotaro's.
+                // 迪奥的时停（共享 G 键，2026-12-09），第 49 个存储，追加在承太郎的之后。
                 dioTimeStop()
         );
     }
 
     /**
-     * Jotaro's time-stop cooldown (2026-12-09, store 47), kept as an absolute ready tick in the owner-synced
+     * The Tomato Head's transform cooldown (2026-12-09, store 47), kept as an absolute ready tick in the
+     * {@code sparkdlc:tomato_head_player} component (the ready tick goes to the owner only). An ACTIVE round and the
+     * raw role (the {@code TomatoHeadTransformService} role and round gates). No opening cooldown; nominal 90 s after
+     * a transform, counted from the cast. Writes only raise the ready tick.
+     * 特码头变身的冷却（2026-12-09，存储 47），以绝对就绪刻保存在 {@code sparkdlc:tomato_head_player} 组件中（就绪刻只发给本人）。
+     * ACTIVE 回合且为真实职业（与 TomatoHeadTransformService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次变身之后的 90 秒，
+     * 自施放起算。写入只会推后就绪刻。
+     */
+    static SimpleRoleSkillCooldownStore tomatoHeadTransform() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                TomatoHeadRules.TRANSFORM_SKILL_ID,
+                whileActive((game, player) -> TomatoHeadRules.isTomatoHead(game.getRole(player))),
+                player -> TomatoHeadComponent.KEY.get(player).cooldownRemaining(player.getServerWorld().getTime()),
+                () -> TomatoHeadRules.TRANSFORM_COOLDOWN_TICKS,
+                player -> TomatoHeadComponent.KEY.get(player),
+                TomatoHeadComponent::readyTick,
+                TomatoHeadComponent::setReadyTick);
+    }
+
+    /**
+     * Jotaro's time-stop cooldown (2026-12-09, store 48), kept as an absolute ready tick in the owner-synced
      * {@code sparkdlc:jotaro_player} component. An ACTIVE round and the raw role (the {@code JotaroTimeStopService} role
      * and round gates). There is no opening cooldown; the nominal is the 240 s after a time stop that started. Writes
      * only move the ready tick later. The skill has no item, so the admin {@code clearCooldown} (held item only) does
      * not reach it.
-     * 承太郎时停的冷却（2026-12-09，存储 47），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:jotaro_player} 组件中。ACTIVE 回合
+     * 承太郎时停的冷却（2026-12-09，存储 48），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:jotaro_player} 组件中。ACTIVE 回合
      * 且为真实职业（与 JotaroTimeStopService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功开始的时停之后的 240 秒。
      * 写入只把就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
      */
@@ -325,10 +351,10 @@ public final class RoleForcedCooldowns {
     }
 
     /**
-     * Dio's time-stop cooldown (2026-12-09, store 48), kept as an absolute ready tick in the owner-synced
+     * Dio's time-stop cooldown (2026-12-09, store 49), kept as an absolute ready tick in the owner-synced
      * {@code sparkdlc:dio_player} component. An ACTIVE round and the raw role decide; a forced cooldown only ever
      * raises the ready tick, and never touches the charges.
-     * 迪奥时停的冷却（2026-12-09，存储 48），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:dio_player} 组件中。由 ACTIVE
+     * 迪奥时停的冷却（2026-12-09，存储 49），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:dio_player} 组件中。由 ACTIVE
      * 回合与真实职业决定；强制冷却只会把就绪刻推后，从不改动充能。
      */
     static SimpleRoleSkillCooldownStore dioTimeStop() {

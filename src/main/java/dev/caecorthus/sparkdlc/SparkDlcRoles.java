@@ -61,6 +61,7 @@ public final class SparkDlcRoles {
     public static final Identifier JOTARO_ID = SparkDlcRoleRegistry.JOTARO_ID;
     public static final Identifier DIO_ID = SparkDlcRoleRegistry.DIO_ID;
     public static final Identifier BARBARIAN_ID = SparkDlcRoleRegistry.BARBARIAN_ID;
+    public static final Identifier TOMATO_HEAD_ID = SparkDlcRoleRegistry.TOMATO_HEAD_ID;
     public static final Identifier FERRYMAN_ID = SparkDlcRoleRegistry.FERRYMAN_ID;
     public static final Identifier LOST_SOUL_ID = SparkDlcRoleRegistry.LOST_SOUL_ID;
 
@@ -308,6 +309,10 @@ public final class SparkDlcRoles {
 
     public static Role barbarian() {
         return SparkDlcRoleRegistry.barbarian();
+    }
+
+    public static Role tomatoHead() {
+        return SparkDlcRoleRegistry.tomatoHead();
     }
 
     public static Role jotaro() {

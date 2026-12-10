@@ -801,9 +801,19 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 野人的烟雾吐息（2026-12-09：烟雾球渲染器与职业自有的冷却行），在本步骤中追加在布袋鬼之后，所有更早的客户端监听器
         // 位置不变；请求本身走共享技能键，“烟雾内无本能”的拦截是一个 WatheClient mixin，不新增监听器。
         dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.init();
-        // 承太郎 Jotaro and 迪奥 Dio (2026-12-09), appended last in this step after the Barbarian, Jotaro first as in the
+        // The Tomato Head (2026-12-09: the role-owned corner line and the per-tick refresh of every tomato's box),
+        // appended last in this step after the Barbarian, so every earlier client listener keeps its place; the
+        // request rides the shared ability key, and the tomato drawn in place of the player, the forced third person
+        // and the instinct gate are mixins that add no listener. Then the Tomato (an item of no role): lets the drop
+        // key through to throw it, like the Throwing Knife; its sauce overlay is an InGameHud mixin.
+        // 特码头（2026-12-09：职业自有的角落行，以及每刻刷新每颗西红柿的碰撞箱），在本步骤中追加在野人之后，所有更早的客户端监听器
+        // 位置不变；请求走共享技能键，以西红柿代替玩家绘制、强制第三人称与本能拦截都是 mixin，不新增监听器。随后是西红柿（不属于
+        // 任何职业的物品）：与飞刀一样放行丢弃键以投出；它的番茄酱覆盖层是一个 InGameHud mixin。
+        dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.init();
+        dev.caecorthus.sparkdlc.client.item.tomato.TomatoClient.register();
+        // 承太郎 Jotaro and 迪奥 Dio (2026-12-09), appended last in this step after the Tomato, Jotaro first as in the
         // role registration, so every earlier client listener keeps its place; each module registers its own listeners.
-        // 承太郎与迪奥（2026-12-09），在本步骤中追加在野人之后，与职业注册顺序一致、承太郎在前，所有更早的客户端监听器位置不变；
+        // 承太郎与迪奥（2026-12-09），在本步骤中追加在西红柿之后，与职业注册顺序一致、承太郎在前，所有更早的客户端监听器位置不变；
         // 各模块自行注册监听器。
         dev.caecorthus.sparkdlc.client.role.civilian.jotaro.JotaroClientModule.init();
         // The Ora Fist's client half (an item of no role, 2026-12-09): the gold arm layer on every player renderer.
@@ -1101,6 +1111,11 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // request; the server owns the cooldown, the coins and every lock.
                     // 烟雾吐息（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
                     dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules.isTomatoHead(role)) {
+                    // 变成西红柿 (2026-12-09, the shared ability key), real role only (getRole stays raw): an empty
+                    // request; the server owns the cooldown, the coins and every lock.
+                    // 变成西红柿（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
+                    dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.onAbilityKey(client);
                 } else if (dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules.isJotaro(role)) {
                     // Jotaro's Role Skill 1 (2026-12-09, the shared ability key), real role only (getRole stays raw);
                     // the server decides use. / 承太郎的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是
@@ -1405,6 +1420,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 投出的粘液弹与燃烧弹像原版投掷物一样渲染其物品。
         EntityRendererRegistry.register(SparkDlcEntities.slimeGrenade(), FlyingItemEntityRenderer::new);
         EntityRendererRegistry.register(SparkDlcEntities.incendiaryGrenade(), FlyingItemEntityRenderer::new);
+        // The thrown Tomato (2026-12-09) renders its item stack like a vanilla thrown item.
+        // 投出的西红柿（2026-12-09）像原版投掷物一样渲染其物品。
+        EntityRendererRegistry.register(SparkDlcEntities.tomatoProjectile(), FlyingItemEntityRenderer::new);
         // The Effigy ghost art's decoy: the player model with its owner's skin.
         // 替身草人诡物的诱饵：带主人皮肤的玩家模型。
         EntityRendererRegistry.register(SparkDlcEntities.sackGhostEffigy(),

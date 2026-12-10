@@ -35,6 +35,7 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.KnightKillService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaFeatureService;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFeatureService;
@@ -561,6 +562,12 @@ public final class RoleEvents {
         // 特码头（所有者 2026-12-09，残月的特码头）：位于野人之后、USEC 之前，USEC 保持最后；各服务的顺序由其注册中心固定
         // （击退的攻击监听器排在所有武器之后）。
         TomatoHeadFeatureService.register();
+        // 律令法师 (owner 2026-12-09, StarRailExpress's Decree Mage): after the Tomato Head and before USEC, which
+        // stays last; its hub fixes the order of its steps (the marker effect, the cast payload, the domains, the
+        // role-skill block of 禁止释放技能).
+        // 律令法师（所有者 2026-12-09，残月的律令法师）：位于特码头之后、USEC 之前，USEC 保持最后；各步骤的顺序由其注册中心固定
+        // （标记效果、施放数据包、领域、“禁止释放技能”的职业技能封锁）。
+        DecreeMageFeatureService.register();
         // USEC (police variant): appended last so every existing listener keeps its order; the hub fixes the order of
         // the USEC services. / USEC（警察变体）：追加在最后，使所有既有监听器保持顺序；USEC 各服务的顺序由注册中心固定。
         UsecFeatureService.register();

@@ -82,6 +82,8 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageComponent;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageRules;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadComponent;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
@@ -295,8 +297,32 @@ public final class RoleForcedCooldowns {
                 // The Tomato Head's transform (shared key G, 2026-12-09), store 47, appended after the Barbarian's
                 // Smoke Breath.
                 // 特码头的变身（共享 G 键，2026-12-09），第 47 个存储，追加在野人的烟雾吐息之后。
-                tomatoHeadTransform()
+                tomatoHeadTransform(),
+                // The Decree Mage's cast (shared key G opens the list, 2026-12-09), store 48, appended after the
+                // Tomato Head's transform.
+                // 律令法师的施放（共享 G 键打开词库，2026-12-09），第 48 个存储，追加在特码头的变身之后。
+                decreeMageCast()
         );
+    }
+
+    /**
+     * The Decree Mage's cast cooldown (2026-12-09, store 48), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:decree_mage_player} component. An ACTIVE round and the raw role (the
+     * {@code DecreeMageCastService} role and round gates). Remaining time counts to the ready tick, so it includes
+     * the 80 s opening cooldown; the nominal is the 65 s after an issued decree. Writes only raise the ready tick.
+     * 律令法师施放的冷却（2026-12-09，存储 48），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:decree_mage_player} 组件中。
+     * ACTIVE 回合且为真实职业（与 DecreeMageCastService 的职业与回合门控一致）。剩余时间计到就绪刻，因此包含 80 秒开局冷却；
+     * 标准冷却为每次颁布律令之后的 65 秒。写入只会推后就绪刻。
+     */
+    static SimpleRoleSkillCooldownStore decreeMageCast() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                DecreeMageRules.CAST_SKILL_ID,
+                whileActive((game, player) -> DecreeMageRules.isDecreeMage(game.getRole(player))),
+                player -> DecreeMageComponent.KEY.get(player).cooldownRemaining(player.getServerWorld().getTime()),
+                () -> DecreeMageRules.CAST_COOLDOWN_TICKS,
+                player -> DecreeMageComponent.KEY.get(player),
+                DecreeMageComponent::readyTick,
+                DecreeMageComponent::setReadyTick);
     }
 
     /**

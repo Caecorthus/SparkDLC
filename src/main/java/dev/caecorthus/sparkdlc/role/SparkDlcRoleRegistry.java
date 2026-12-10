@@ -25,6 +25,7 @@ import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerRules;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeRules;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageRules;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
@@ -158,6 +159,7 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier SACK_GHOST_ID = SackGhostRules.ROLE_ID;
     public static final Identifier BARBARIAN_ID = BarbarianRules.ROLE_ID;
     public static final Identifier TOMATO_HEAD_ID = TomatoHeadRules.ROLE_ID;
+    public static final Identifier DECREE_MAGE_ID = DecreeMageRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
     public static final Identifier LONE_WALKER_ID =
@@ -236,6 +238,7 @@ public final class SparkDlcRoleRegistry {
     private static Role sackGhost;
     private static Role barbarian;
     private static Role tomatoHead;
+    private static Role decreeMage;
     private static Role ferryman;
     private static Role loneWalker;
     private static Role lostSoul;
@@ -620,6 +623,11 @@ public final class SparkDlcRoleRegistry {
     public static Role tomatoHead() {
         ensureRegistered();
         return tomatoHead;
+    }
+
+    public static Role decreeMage() {
+        ensureRegistered();
+        return decreeMage;
     }
 
     public static Role ferryman() {
@@ -1668,6 +1676,20 @@ public final class SparkDlcRoleRegistry {
                 .canSeeTime(false)
                 .nativeWatheFaction(Faction.CIVILIAN)
                 .build());
+        // The Decree Mage (owner 2026-12-09, StarRailExpress's 律令法师): an ordinary task civilian with the Tomato
+        // Head's profile, drawn by Wathe's civilian pass; registered after the Tomato Head and right before the
+        // Insider, which stays last, so only the Insider's own index shifts. Not a police variant, never a Witch-skill
+        // role. The decrees, their domains and the cast are in role/civilian/decreemage.
+        // 律令法师（所有者 2026-12-09，残月的律令法师）：普通任务平民，参数与特码头相同，由 Wathe 平民分配抽取；注册在特码头之后、
+        // 紧挨内应之前（内应仍为最后一个），因此只有内应自身的下标改变。不是警察变体，不是魔女技能职业。律令、领域与施放位于
+        // role/civilian/decreemage。
+        decreeMage = SparkFactionApi.registerRole(FactionRoleDefinition.builder(DECREE_MAGE_ID, FactionIds.CIVILIAN)
+                .color(DecreeMageRules.ROLE_COLOR)
+                .moodType(Role.MoodType.REAL)
+                .maxSprintTime(GameConstants.getInTicks(0, 10))
+                .canSeeTime(false)
+                .nativeWatheFaction(Faction.CIVILIAN)
+                .build());
         // Appended last so existing registration order stays unchanged; a Team Jiahao member (native Wathe JIAHAO) with
         // the Corrupt Cop's profile (FAKE mood with tasks, civilian stamina, round clock). Never drawn by a Wathe pass:
         // the third-faction draw deals it beside the Corrupt Cop when Team Jiahao has a second slot
@@ -1754,6 +1776,9 @@ public final class SparkDlcRoleRegistry {
                 // The Tomato Head (2026-12-09) follows the Barbarian; presentation only.
                 // 特码头（2026-12-09）排在野人之后；仅影响展示顺序。
                 tomatoHead,
+                // The Decree Mage (2026-12-09) follows the Tomato Head; presentation only.
+                // 律令法师（2026-12-09）排在特码头之后；仅影响展示顺序。
+                decreeMage,
                 pigGod,
                 tarotReader,
                 fisher,

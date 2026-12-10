@@ -33,6 +33,8 @@ import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerCompon
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeBoundComponent;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageComponent;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadComponent;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoVictimComponent;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
@@ -645,6 +647,17 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, TomatoVictimComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(TomatoVictimComponent::new);
+        // Decree Mage (2026-12-09): the mage's cast ready tick and used decrees, synced to the owner only; then the
+        // decree domains a player of any role stands in (owner only, never saved), the state every decree
+        // restriction reads on both sides. Appended last, after the Tomato's.
+        // 律令法师（2026-12-09）：法师的施放就绪刻与已用律令，只同步给本人；随后是任意职业玩家所处的律令领域（只同步给本人，从不
+        // 存盘），即两端所有律令限制读取的状态。追加在最后，位于西红柿的组件之后。
+        registry.beginRegistration(PlayerEntity.class, DecreeMageComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(DecreeMageComponent::new);
+        registry.beginRegistration(PlayerEntity.class, DecreeBoundComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(DecreeBoundComponent::new);
     }
 
     @Override

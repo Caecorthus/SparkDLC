@@ -57,6 +57,12 @@ civilian whom any player's bare left click knocks back. The shared ability key (
 falls for 3 s. At its death it drops a Tomato (`sparkdlc:tomato`, 西红柿, an item that works for whoever holds it): the
 drop key throws it; a hit hands it to the target with 3 s of tomato sauce over the screen, a miss leaves it on the
 ground, where it trips whoever walks over it for 2 s and is picked up. listRoles lists it second in 【联动-残月】.
+The Decree Mage (`sparkdlc:decree_mage`, 律令法师, 2026-12-09) is the tenth StarRailExpress crossover: an ordinary task
+civilian whose shared ability key (G) opens a list of sixteen words. A word the mage confirms is a decree ("此地禁止…"):
+it costs 80 to 300 coins and, for 11 s (7 s for 杀人), forbids that one thing to every living player within 15 blocks of
+the mage, the mage included (only 光明 spares its caster); the sphere moves with the mage, and walking out of it frees.
+Each decree once per round per mage, 80 s before the first one and 65 s after each. listRoles lists it third in
+【联动-残月】.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -2557,7 +2563,7 @@ Current build baseline:
     false, so no deal and no mid-round random pick makes one: only the revival does. Hubs `CatNecromancerFeatureService`
     and `CatKillerFeatureService` are the two lines in `RoleEvents` after the Rival Blades'; both assign
     `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】; the section follows `WatheRoles.ROLES`, where the two stand
-    ahead of every other crossover role but the Barbarian and the Tomato Head, civilians listed before the killers
+    ahead of every other crossover role but the Barbarian, the Tomato Head and the Decree Mage, civilians listed before the killers
     since 2026-12-09). The
     Necromancer starts with Wathe's
     normal killer coins; both are ordinary killer-team members of the killer purse (no `WalletRule`).
@@ -2828,7 +2834,7 @@ Current build baseline:
     corpse clicks, the mark and its exclusions, the accepted rise, refusals and stale answers, the forced-cooldown
     store, the expiry, water and light, the use lock on a servant and on a Civilian with the same status, the
     knife-only shop), `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`
-    (the 【联动-残月】 order: Barbarian, Tomato Head, Cat Necromancer, Cat Killer, Remilia, Remilia's Servant, Sack Ghost, Magic
+    (the 【联动-残月】 order: Barbarian, Tomato Head, Decree Mage, Cat Necromancer, Cat Killer, Remilia, Remilia's Servant, Sack Ghost, Magic
     Apprentice, Maid Sakuya, Rival Blades, Lone Walker, the Devil's Sister).
   - Open (lead's calls, not confirmed by the owner): Remilia is drawn from 12 players; the cause change needs an empty
     main hand, has no cooldown the player sees (only a silent 1 s gap between two changes by one Remilia,
@@ -4840,6 +4846,82 @@ Current build baseline:
     line and its gate, the look, the label, the forced view and its camera point, the sauce's gate and fade, the HUD
     texts in both languages), `ApprenticeWandGameTest` (the 【联动-残月】 order). Guide page:
     `guidebook/roles/sparkdlc/tomato_head.json`.
+- `role/civilian/decreemage/`: the Decree Mage (`sparkdlc:decree_mage`, 律令法师, color `0xEED796`, StarRailExpress's
+  own colour, kept by the crossover exception of the role-colour rule), added 2026-12-09 on the owner's request and
+  adapted from StarRailExpress's 律令法师 (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Decree Mage"). An ordinary task
+  civilian with one thing of its own: decrees. The numbers live in `DecreeMageRules` (role, cooldowns, the cast
+  verdict) and `Decree` (the sixteen words in a fixed order: `MURDER` 275, `MOVEMENT` 300, `SPEECH` 100, `TELEPORT`
+  100, `INVISIBILITY` 150, `ITEM_USE` 200, `INVENTORY` 125, `SKILL` 140, `MORPH` 150, `GUN` 175, `KNIFE` 175,
+  `BLINDNESS` 80, `SPRINT` 100, `REVIVAL` 140, `HOTBAR` 125, `LIGHT` 125; 220 ticks each, `MURDER` 140; the id is the
+  lower-case name, the ordinal is a bit of the used mask and the number on the wire, so a decree is only ever
+  appended).
+  - Registration: the Tomato Head's profile (a SparkFactionAPI civilian, Wathe-native civilian, REAL mood, 10 s
+    `maxSprintTime`, no clock, no appearance condition, drawn by Wathe's civilian pass), registered after the Tomato
+    Head and before the Insider, which stays last. Good-role money (`RoleEconomyRules.isGoodMoneyRole`: starts at 0,
+    +50 per task, coins shown). Assassin-guess order: right after the Tomato Head. Hub `DecreeMageFeatureService` is
+    one line in `RoleEvents` after the Tomato Head's and before USEC's; it assigns
+    `RoleListCategories.CROSSOVER_STARRAIL`, registers the marker effect, the cast payload and replay, the
+    component resets, `DecreeDomainService`, and last the role-skill block of `SKILL`.
+  - State of the mage: `DecreeMageComponent` (`sparkdlc:decree_mage_player`, `NEVER_COPY`, appended in the CCA list
+    after the Tomato's, synced to the owner only, saved to NBT): the cast's absolute ready tick and the used mask.
+    Every role assignment and Wathe reset clear both; a role assignment to a Decree Mage then sets the ready tick 80 s
+    ahead (`OPENING_COOLDOWN_TICKS`, the Planner's pattern).
+  - Cast (`DecreeMageCastService.tryCast`, the receiver of the C2S `sparkdlc:decree_cast`,
+    `DecreeCastC2SPayload(String decreeId ≤ 32)`, classified like the Knight's duel target pick in
+    `config/payload-policy/actions.tsv`). Opening the list asks the server nothing and costs nothing. The pure
+    `DecreeMageRules.verdict`, in the Tomato Head's order: not the role, no ACTIVE round, not playing and alive,
+    swallowed, stunned (`ControlExpertStun.isStunned`) or role skills blocked (`SparkTraitsApi.isRoleSkillBlocked`,
+    which includes a `SKILL` domain around the mage, its own too) refuse silently; then the cooldown
+    (`message.sparkdlc.decree_mage.cooldown`), Fear (the Grand Witch's line), an id that is no decree (`.invalid`),
+    a decree already issued this round (`.used`) and too few coins (`.funds`), each on the action bar. A cast takes
+    the decree's coins (`PlayerShopComponent.addToBalance(-cost)`), marks it used, sets the ready tick 65 s ahead,
+    records the replay skill `sparkdlc:decree_mage_cast` with the decree id (`DecreeMageReplay`,
+    `replay.sparkdlc.decree_mage_cast`) and calls `DecreeDomainService.cast`. `message.sparkdlc.decree_mage.unavailable`
+    exists for the list screen; the server never sends it.
+  - Domains (`DecreeDomainService`, server thread only): one `DecreeDomain(caster, decree, endTick)` per mage in cast
+    order; a new cast by the same mage replaces the old one, domains of different mages overlap. A domain is the
+    sphere of 15 blocks (`Decree.inRange`: squared distance ≤ 225, same world) around its caster, wherever the
+    caster stands. `END_WORLD_TICK` drops a domain of that world that reached its end tick or whose caster is no
+    longer an online, living, playing Decree Mage of an ACTIVE round, then writes every player's list of the domains
+    they stand in to `DecreeBoundComponent` and brings their effects in line. `open` (which `cast` calls) does the
+    same in the tick of the cast and sends the S2C `sparkdlc:decree_impact` (`DecreeImpactS2CPayload(UUID caster,
+    String decreeId)`) once to everyone in the new domain. A caster's disconnect, role assignment or Wathe reset ends
+    its domain; a reset or disconnect frees that player at once; `ON_FINISH_FINALIZE` clears the world. Only living
+    participants are ever in a domain (not a spectator, not a dead player); `isRestrictedAt(world, pos, decree)`
+    answers for a place by distance alone (a corpse), sparing nobody.
+  - The state every restriction reads: `DecreeBoundComponent` (`sparkdlc:decree_bound`, `NEVER_COPY`, appended last in
+    the CCA list, on every player, synced to the owner only and only when the list changed, never saved). `Decrees`
+    is its read API on both sides: `isRestricted(player, decree)` (inside a running domain of that decree that binds
+    the player: `LIGHT` never binds its caster), `domainsAround(player)` (all entries, the spared caster's own
+    `LIGHT` included), `isInAnyDomain(player)`, and the server's `notifyBlocked(player)` (the action-bar line
+    `message.sparkdlc.decree_mage.blocked`, at most once a second per player). On a client only the local player's
+    component is filled. No rule reads a status effect.
+  - Effects (`DecreeEffects`): the marker `sparkdlc:decree_range` (律令范围, neutral, colour `0xEED796`, icon
+    `textures/mob_effect/decree_range.png`) on everyone inside any domain for the longest remaining time around
+    them. Leases: `MOVEMENT` gives Slowness IV, `LIGHT` gives Darkness and Blindness to those it binds, as a 46-tick
+    instance taken again at 26 ticks left (StarRailExpress: 24 and 4; longer here so vanilla's fade below 20 / 22
+    ticks does not flicker). A lease remembers what the player had of that effect and gives it back, with the time it
+    would have left, when the player is no longer bound; an instance of another source on top is left alone.
+    `BLINDNESS` removes Blindness and Darkness from those it binds every tick and beats an overlapping `LIGHT` (no
+    lease of the two is taken).
+  - `SKILL`: the hub registers `SparkTraitsApi.registerRoleSkillBlock(p -> Decrees.isRestricted(p, Decree.SKILL))`,
+    so every role skill that asks `isRoleSkillBlocked` is off on both sides.
+  - Black Raven: `BlackRavenDisguiseRules` lists `sparkdlc:decree_mage` in the denylist.
+  - Not ported: StarRailExpress's per-decree ban effects (`VOICE_SILENCE`, `CHAT_BAN`, `INVENTORY_BANED`,
+    `SKILL_BANED`, `USED_BANED`; the component is the state here), its domain state packet (the component syncs),
+    the spawn chance.
+  - TODO(decree-mage: kill protection): `MURDER`, the bound killer's instant kills as a rule of the attack protocol.
+  - TODO(decree-mage: weapons and items): `GUN`, `KNIFE`, `ITEM_USE`.
+  - TODO(decree-mage: movement, hotbar, inventory and speech mixins): `MOVEMENT` (no jump), `SPRINT`, `HOTBAR`,
+    `INVENTORY`, `SPEECH` (chat and voice), and the veto of new Blindness / Darkness under `BLINDNESS`.
+  - TODO(decree-mage: teleport, morph and revival): `TELEPORT`, `MORPH`, `REVIVAL`, `INVISIBILITY`.
+  - TODO(decree-mage: client): the G key and the word list screen, the HUD line, the impact flash, sound and voice,
+    the domain's look, the guidebook page and its `tools/guidebook-source/map.tsv` rows.
+  - Tests: `DecreeMageGameTest` (the word table and the pure rules, the role's registration and money, the opening
+    cooldown, the price, the 65 s and the used mark with every refusal that speaks, silent refusals, the
+    forced-cooldown store, who a domain binds and frees with the Slowness given back, a place, the spared `LIGHT`
+    caster, `BLINDNESS` over `LIGHT`, the `SKILL` block, every end of a domain and the recast),
+    `ApprenticeWandGameTest` (the 【联动-残月】 order).
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
@@ -6880,7 +6962,8 @@ against the same list before it lands. Themed UI accents that once copied a role
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
 values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
 the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1), the Rival Blades (#E63946), the Cat Necromancer (#FFAEC9),
-the Cat Killer (#FF508C), the Sack Ghost (#4B0082), the Barbarian (#6A4C30) and the Tomato Head (#DC3030) keep their
+the Cat Killer (#FF508C), the Sack Ghost (#4B0082), the Barbarian (#6A4C30), the Tomato Head (#DC3030) and the
+Decree Mage (#EED796) keep their
 StarRailExpress colours
 even where they sit
 closer than ΔE 10 to another role.
@@ -6888,7 +6971,7 @@ closer than ΔE 10 to another role.
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
 点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
-（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）、野人（#6A4C30）与特码头（#DC3030）保留残月身份色，即使与其他职业的色差不足 10。
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）、野人（#6A4C30）、特码头（#DC3030）与律令法师（#EED796）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no
@@ -9182,10 +9265,15 @@ deliberate and kept:
    `BarbarianRules.SMOKE_COOLDOWN_TICKS` (1200). Every write only moves the ready tick later through the
    owner-syncing `setSmokeReadyTick`. No item, so the admin `clearCooldown` does not reach it.
 47. `sparkdlc:tomato_head_transform` (`RoleForcedCooldowns#tomatoHeadTransform`, 2026-12-09, appended after the
-   Barbarian's Smoke Breath, last): the Tomato Head's transform, for the raw role in an ACTIVE round. Remaining time
+   Barbarian's Smoke Breath): the Tomato Head's transform, for the raw role in an ACTIVE round. Remaining time
    counts to the absolute ready tick in `TomatoHeadComponent`; there is no opening cooldown, and the nominal is
    `TomatoHeadRules.TRANSFORM_COOLDOWN_TICKS` (1800). Every write only moves the ready tick later through the
    syncing `setReadyTick`. No item, so the admin `clearCooldown` does not reach it.
+48. `sparkdlc:decree_mage_cast` (`RoleForcedCooldowns#decreeMageCast`, 2026-12-09, appended after the Tomato Head's
+   transform, last): the Decree Mage's cast, for the raw role in an ACTIVE round. Remaining time counts to the
+   absolute ready tick in `DecreeMageComponent`, so it includes the 80 s opening cooldown; the nominal is
+   `DecreeMageRules.CAST_COOLDOWN_TICKS` (1300). Every write only moves the ready tick later through the
+   owner-syncing `setReadyTick`. No item, so the admin `clearCooldown` does not reach it.
 `RoleItemCooldownNominals` supplies the full post-use cooldown of every SparkWitch item that writes one (Taser,
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s

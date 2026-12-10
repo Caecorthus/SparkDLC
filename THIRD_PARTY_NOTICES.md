@@ -677,6 +677,39 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 sound included, remains covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3
 section 13. A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Decree Mage
+
+The Decree Mage role (律令法师, StarRailExpress's `noellesroles:decree_mage`) — its word list with the prices and
+durations, the cooldowns and the once-per-round rule, the 15-block domain that moves with its caster and binds
+whoever stands in it (the caster too, 禁止光明 excepted), the short leases of status effects that give back what a
+player had before, and 禁止盲视 beating 禁止光明 — was adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/civilian/decreemage/`, primarily from
+  `src/main/java/org/agmas/noellesroles/game/roles/innocence/decree/Decree.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/innocence/decree/DecreeEffects.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/innocence/decree/DecreeService.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/innocence/decree/DecreeMageRole.java`,
+  `src/main/java/org/agmas/noellesroles/role_data/innocence/DecreeMageRoleData.java`, and
+  `src/main/java/org/agmas/noellesroles/packet/DecreeC2SPacket.java`
+
+The following file is copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/mob_effect/decree_range.png`, from
+  `src/main/resources/assets/noellesroles/textures/mob_effect/decree_range.png`
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, keep the mage's state and
+the domains a player stands in in SparkDLC components (the second one synced to its owner, so both sides read one
+state), put the cast behind the mod's cooldown machinery and payload policy, lengthen the effect leases, bind living
+participants only, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion, the copied texture
+included, remains covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3
+section 13. A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

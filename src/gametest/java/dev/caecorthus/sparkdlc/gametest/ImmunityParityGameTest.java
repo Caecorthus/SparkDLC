@@ -19,6 +19,7 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.health.medical.MedicalEffects;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelEffects;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaFloatService;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
@@ -130,7 +131,7 @@ public final class ImmunityParityGameTest implements FabricGameTest {
                 StandsFirmService.PROTECTION, PigGodFeatureService.CHASE_FREEZE_PROTECTION,
                 RivalBladeEvasion.PROTECTION, CatKillerProtection.PROTECTION,
                 RemiliaServantProtection.PROTECTION, FurandoruProtection.PROTECTION,
-                SackGhostProtection.PROTECTION,
+                SackGhostProtection.PROTECTION, BarbarianProtection.PROTECTION,
                 MedicalEffects.RESISTANCE_PROTECTION);
         List<Identifier> registered = Protections.ids(AttackScope.Stage.IMMUNITIES).stream()
                 .filter(id -> id.getNamespace().equals("sparkdlc")).toList();

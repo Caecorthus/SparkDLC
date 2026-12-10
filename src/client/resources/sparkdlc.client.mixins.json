@@ -531,7 +531,8 @@
     "role.killer.sackghost.GhostArtFirstPersonMixin",
     "role.killer.sackghost.GhostArtThirdPersonMixin",
     "role.killer.sackghost.GhostArtArmPoseMixin",
-    "role.killer.sackghost.SackGhostRealmInstinctMixin"
+    "role.killer.sackghost.SackGhostRealmInstinctMixin",
+    "role.civilian.barbarian.BarbarianSmokeInstinctGateMixin"
   ],
   "injectors": {
     "defaultRequire": 1

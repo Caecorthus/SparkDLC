@@ -342,6 +342,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         dev.caecorthus.sparkdlc.client.timestop.TimeStopClient.register();
         // Append the editor after existing client listeners to preserve their registration order.
         dev.caecorthus.sparkdlc.client.mapedit.MapEditClient.register();
+        // The Barbarian's berserk form (2026-12-09): the end-of-tick hold of the blade's hotbar slot, appended last so
+        // every earlier client listener keeps its place.
+        // 野人的魔了形态（2026-12-09）：刻末保持利刃所在的快捷栏格，追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianBerserkClient.register();
     }
 
     /**
@@ -790,6 +794,13 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 布袋鬼（2026-12-09：两个数据包接收器、里世界状态的 tick 以及职业技能 2 处理器），追加在大小姐的仆从之后，所有更早的
         // 客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostClientModule.init();
+        // The Barbarian's Smoke Breath (2026-12-09: the smoke ball's renderer and the role-owned cooldown line),
+        // appended last in this step after the Sack Ghost, so every earlier client listener keeps its place; the
+        // request itself rides the shared ability key, and the "no instinct inside the smoke" gate is a WatheClient
+        // mixin that adds no listener.
+        // 野人的烟雾吐息（2026-12-09：烟雾球渲染器与职业自有的冷却行），在本步骤中追加在布袋鬼之后，所有更早的客户端监听器
+        // 位置不变；请求本身走共享技能键，“烟雾内无本能”的拦截是一个 WatheClient mixin，不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -1076,6 +1087,11 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // checks the cooldown and the art cap.
                     // 布袋鬼的抽取（共享技能键），仅限真实职业：空请求，冷却与诡物上限由服务端检查。
                     dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules.isBarbarian(role)) {
+                    // Smoke Breath (2026-12-09, the shared ability key), real role only (getRole stays raw): an empty
+                    // request; the server owns the cooldown, the coins and every lock.
+                    // 烟雾吐息（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
+                    dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.onAbilityKey(client);
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());
@@ -1133,6 +1149,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         dev.caecorthus.sparkdlc.client.role.civilian.vendetta.VendettaKnifeClientUse.register();
         dev.caecorthus.sparkdlc.client.role.civilian.knight.CrossSwordClientStab.registerBlade();
         dev.caecorthus.sparkdlc.client.role.civilian.fisher.SwordfishClientUse.register();
+        // The Barbarian Blade (2026-12-09): always ready, so no BladeClientStabs entry; only its release hook.
+        // 野人利刃（2026-12-09）：随时可刺，因此没有 BladeClientStabs 登记；只有它的松手钩子。
+        dev.caecorthus.sparkdlc.client.item.barbarianknife.BarbarianKnifeClientUse.register();
     }
 
     /**

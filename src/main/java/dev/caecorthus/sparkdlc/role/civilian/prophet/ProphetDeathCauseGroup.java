@@ -45,6 +45,8 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:mischief_pencil", BLADE),
             // The Rival Blades longblade (2026-12-08). / 对立双刃的长刀（2026-12-08）。
             entry("sparkdlc:rival_longblade", BLADE),
+            // The Barbarian Blade (2026-12-09). / 野人利刃（2026-12-09）。
+            entry("sparkdlc:barbarian_knife", BLADE),
             entry("wathe:gun_shot", GUNSHOT),
             entry("wathe:gun_shot_backfire", GUNSHOT),
             entry("sparkdlc:savior_pistol_kill", GUNSHOT),
@@ -128,6 +130,9 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:soul_devour", SUPERNATURAL),
             entry("sparkdlc:sack_ghost_parasite", SUPERNATURAL),
             entry("sparkdlc:sack_ghost_condemned", SUPERNATURAL),
+            // Barbarian berserk end (2026-12-09): the role's own form runs out, grouped with the Cat Killer's expiry.
+            // 野人魔了形态结束（2026-12-09）：职业自身的形态到时，与猫娘杀手到期同组。
+            entry("sparkdlc:barbarian_berserk_end", PENALTY),
             // Knight rule deaths (self-execution, lost duel, pushing a good player off) are penalties like Wathe's
             // shot_innocent.
             // 骑士规则死亡（自裁、决斗失败、推好人下车）与 Wathe 的 shot_innocent 一样属于惩罚。

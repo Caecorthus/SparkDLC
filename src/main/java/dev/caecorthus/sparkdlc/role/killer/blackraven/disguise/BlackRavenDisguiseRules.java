@@ -86,6 +86,10 @@ public final class BlackRavenDisguiseRules {
             // BEAR（2026-11-05）与 USEC 一样不可伪装：其体力、金币与装备读取真实职业。它是平民，因此放入黑名单而不是警察
             // id（后者的提示写着“警察职业”）。
             sparkdlc("bear"),
+            // The Barbarian (2026-12-09), never claimable like the Athlete and BEAR: its gun ban, berserk form and Smoke
+            // Breath read the real role, so a disguise would have none of them.
+            // 野人（2026-12-09）与运动员、BEAR 一样不可伪装：不能捡枪、魔了形态与烟雾吐息都读取真实职业，伪装者一样也没有。
+            sparkdlc("barbarian"),
             noelles("demon_hunter"),
             noelles("undercover"),
             wathe("civilian"),

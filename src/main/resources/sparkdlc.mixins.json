@@ -659,7 +659,10 @@
     "compat.globe.MoonlightGlobeSavedDataMixin",
     "minecraft.DataPackContentsCommandTreeMixin",
     "role.killer.sackghost.GameFunctionsSackGhostDevourRewardMixin",
-    "role.killer.sackghost.GameFunctionsSackGhostEscapeMixin"
+    "role.killer.sackghost.GameFunctionsSackGhostEscapeMixin",
+    "role.civilian.barbarian.BarbarianGunPickupMixin",
+    "role.civilian.barbarian.BarbarianPsychoMixin",
+    "item.barbarianknife.PlayerEntityBarbarianKnifeDropMixin"
   ],
   "injectors": {
     "defaultRequire": 1

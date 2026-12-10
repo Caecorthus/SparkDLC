@@ -24,6 +24,7 @@ import dev.caecorthus.sparkdlc.role.civilian.judge.PoliceSlotAssignmentService;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerRules;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeRules;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
@@ -154,6 +155,7 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier REMILIA_SERVANT_ID = RemiliaServantRules.ROLE_ID;
     public static final Identifier FURANDORU_ID = FurandoruRules.ROLE_ID;
     public static final Identifier SACK_GHOST_ID = SackGhostRules.ROLE_ID;
+    public static final Identifier BARBARIAN_ID = BarbarianRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
     public static final Identifier LONE_WALKER_ID =
@@ -230,6 +232,7 @@ public final class SparkDlcRoleRegistry {
     private static Role remiliaServant;
     private static Role furandoru;
     private static Role sackGhost;
+    private static Role barbarian;
     private static Role ferryman;
     private static Role loneWalker;
     private static Role lostSoul;
@@ -604,6 +607,11 @@ public final class SparkDlcRoleRegistry {
     public static Role sackGhost() {
         ensureRegistered();
         return sackGhost;
+    }
+
+    public static Role barbarian() {
+        ensureRegistered();
+        return barbarian;
     }
 
     public static Role ferryman() {
@@ -1622,6 +1630,21 @@ public final class SparkDlcRoleRegistry {
         commander = SparkFactionApi.registerRole(FactionRoleDefinition.builder(CommanderRole.ID, FactionIds.KILLER)
                 .color(CommanderRole.COLOR).moodType(Role.MoodType.FAKE).canSeeTime(true)
                 .nativeWatheFaction(Faction.KILLER).build());
+        // The Barbarian (owner 2026-12-09, StarRailExpress's 野人): an ordinary task civilian with the Fruit Vendor's
+        // profile (native Wathe CIVILIAN, real mood, passenger stamina, no round clock, no appearance condition), drawn
+        // by Wathe's civilian pass; registered after the Commander and right before the Insider, which stays last, so
+        // only the Insider's own index shifts. Not a police variant, never a Witch-skill role. The berserk form, the
+        // gun rule and Smoke Breath are in role/civilian/barbarian.
+        // 野人（所有者 2026-12-09，残月的野人）：普通任务平民，参数与水果商相同（原生 Wathe CIVILIAN、真实理智、乘客体力、不可见
+        // 回合时间、无出现条件），由 Wathe 平民分配抽取；注册在指挥官之后、紧挨内应之前（内应仍为最后一个），因此只有内应自身的下标
+        // 改变。不是警察变体，不是魔女技能职业。魔了形态、捡枪规则与烟雾吐息位于 role/civilian/barbarian。
+        barbarian = SparkFactionApi.registerRole(FactionRoleDefinition.builder(BARBARIAN_ID, FactionIds.CIVILIAN)
+                .color(BarbarianRules.ROLE_COLOR)
+                .moodType(Role.MoodType.REAL)
+                .maxSprintTime(GameConstants.getInTicks(0, 10))
+                .canSeeTime(false)
+                .nativeWatheFaction(Faction.CIVILIAN)
+                .build());
         // Appended last so existing registration order stays unchanged; a Team Jiahao member (native Wathe JIAHAO) with
         // the Corrupt Cop's profile (FAKE mood with tasks, civilian stamina, round clock). Never drawn by a Wathe pass:
         // the third-faction draw deals it beside the Corrupt Cop when Team Jiahao has a second slot
@@ -1702,6 +1725,9 @@ public final class SparkDlcRoleRegistry {
                 // 水果贩 (PR #16) follows 规划大师, before the Pig God; the promotion identities stay the tail.
                 // 水果贩（PR #16）排在规划大师之后、猪神之前；晋升身份仍位于末尾。
                 fruitVendor,
+                // The Barbarian (2026-12-09) follows the Fruit Vendor in the civilian block; presentation only.
+                // 野人（2026-12-09）在平民段中排在水果商之后；仅影响展示顺序。
+                barbarian,
                 pigGod,
                 tarotReader,
                 fisher,

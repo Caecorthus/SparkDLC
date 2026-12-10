@@ -198,6 +198,10 @@ public final class SparkDLC implements ModInitializer {
         // 攻击分派、死亡与对局结束时的删除，追加在最后，所有更早的监听器位置不变。
         SparkDlcSounds.registerRivalBladesSounds();
         dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeService.register();
+        // The Barbarian Blade (an item of no role, 2026-12-09): its blade profile, death and round-end deletion,
+        // appended last so every earlier listener keeps its place.
+        // 野人利刃（不属于任何职业的物品，2026-12-09）：其刀刃配置、死亡与对局结束时的删除，追加在最后，所有更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeService.register();
     }
 
     /**
@@ -665,6 +669,14 @@ public final class SparkDLC implements ModInitializer {
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection.PROTECTION,
                 dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection::answer);
+        // 21. The Barbarian's wild guard (KillPlayer.BEFORE, the roles' step, registered after the Sack Ghost's;
+        //     owner 2026-12-09): an attack a killer-team player answers for on a Barbarian who holds 150 coins and is
+        //     not in the berserk form is stopped, and starts the form.
+        //     野人的野性抵挡（KillPlayer.BEFORE，职业步骤，注册在布袋鬼之后；所有者 2026-12-09）：由杀手阵营玩家负责、落在
+        //     持有 150 金币且不在魔了形态中的野人身上的攻击被挡下，并开始该形态。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection.PROTECTION,
+                dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection::answer);
 
         // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
         // The Democracy Shield first, as the owner fixed for kills ("Democracy shield → everything else"); then the

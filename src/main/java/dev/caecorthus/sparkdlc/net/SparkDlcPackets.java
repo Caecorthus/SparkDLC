@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.net;
 
+import dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeService;
+import dev.caecorthus.sparkdlc.item.barbarianknife.UseBarbarianKnifeC2SPacket;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandService;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandSwitchC2SPayload;
 import dev.caecorthus.sparkdlc.block.ShiningNeonPillarPackets;
@@ -246,6 +248,14 @@ public final class SparkDlcPackets {
         );
         ServerPlayNetworking.registerGlobalReceiver(UseVendettaKnifeC2SPacket.ID,
                 (payload, context) -> VendettaKnifeService.use(
+                        context.player(), payload.targetEntityId()));
+        // The Barbarian Blade's stab (an item of no role, 2026-12-09). / 野人利刃的刺击（不属于任何职业的物品，2026-12-09）。
+        PayloadTypeRegistry.playC2S().register(
+                UseBarbarianKnifeC2SPacket.ID,
+                UseBarbarianKnifeC2SPacket.CODEC
+        );
+        ServerPlayNetworking.registerGlobalReceiver(UseBarbarianKnifeC2SPacket.ID,
+                (payload, context) -> BarbarianKnifeService.use(
                         context.player(), payload.targetEntityId()));
         // Fisher: the Swordfish stab. / 钓鱼佬：剑鱼刺击。
         PayloadTypeRegistry.playC2S().register(

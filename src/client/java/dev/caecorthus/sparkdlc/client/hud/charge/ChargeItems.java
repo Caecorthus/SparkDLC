@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.item.m67.M67Rules;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaShurikenItem;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeRules;
 import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeRules;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordItem;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeRules;
@@ -47,6 +48,7 @@ public final class ChargeItems {
 
     private static final int VENDETTA_KNIFE_TICKS = VendettaKnifeRules.MINIMUM_HOLD_TICKS;
     private static final int SWORDFISH_TICKS = FisherRules.SWORDFISH_MIN_HOLD_TICKS;
+    private static final int BARBARIAN_KNIFE_TICKS = BarbarianRules.KNIFE_CHARGE_TICKS;
     private static final int CROSS_SWORD_TICKS = CrossSwordItem.MIN_HOLD_TICKS;
     private static final int SHURIKEN_TICKS = NinjaShurikenItem.MIN_CHARGE_TICKS;
     private static final int M67_TICKS = M67Rules.CHARGE_TICKS;
@@ -72,6 +74,7 @@ public final class ChargeItems {
             case KNIFE -> Window.of(TraitCharge.knifeWindup(player, stack, KNIFE_WINDUP_TICKS));
             case VENDETTA_KNIFE -> Window.of(VENDETTA_KNIFE_TICKS);
             case SWORDFISH -> Window.of(SWORDFISH_TICKS);
+            case BARBARIAN_KNIFE -> Window.of(BARBARIAN_KNIFE_TICKS);
             case CROSS_SWORD -> Window.of(CROSS_SWORD_TICKS);
             case SHURIKEN -> Window.of(serverTimed(TraitCharge.throwCharge(player, SHURIKEN_TICKS)));
             case M67 -> Window.of(serverTimed(TraitCharge.throwCharge(player, M67_TICKS)));
@@ -101,6 +104,8 @@ public final class ChargeItems {
         /** Extends Wathe's knife but replaces the release check with its own. 继承自 Wathe 的刀，但用自己的松手判定替换了原判定。 */
         VENDETTA_KNIFE("sparkdlc", "vendetta_knife"),
         SWORDFISH("sparkdlc", "swordfish"),
+        /** Extends Wathe's knife with a release check of its own (0.4 s); for any holder. 继承自 Wathe 的刀，使用自己的松手判定（0.4 秒）；对任何持有者生效。 */
+        BARBARIAN_KNIFE("sparkdlc", "barbarian_knife"),
         CROSS_SWORD("sparkdlc", "cross_sword"),
         SHURIKEN("sparkdlc", "ninja_shuriken"),
         M67("sparkdlc", "m67"),

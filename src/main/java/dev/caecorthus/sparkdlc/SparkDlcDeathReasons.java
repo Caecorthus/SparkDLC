@@ -217,6 +217,23 @@ public final class SparkDlcDeathReasons {
      * {@code SackGhostFeatureService} 登记）：词条保护不对它作答。
      */
     public static final Identifier SACK_GHOST_CONDEMNED = SparkDLC.id("sack_ghost_condemned");
+    /**
+     * A stab of the Barbarian Blade (owner 2026-12-09, StarRailExpress {@code BarbarianKnifeItem}). One attack through
+     * {@code Attacks.strike}, credited to the holder, with a reason of its own so that the punishments keyed on the
+     * Wathe knife never read it: a kill with the blade carries no penalty. Issued by {@code item/barbarianknife}.
+     * 野人利刃的一刺（所有者 2026-12-09，StarRailExpress {@code BarbarianKnifeItem}）。经 {@code Attacks.strike} 的一次攻击，
+     * 记在持有者名下；使用独立死因，因此按 Wathe 小刀判定的各项惩罚都读不到它：用利刃击杀不受任何惩罚。由
+     * {@code item/barbarianknife} 发出。
+     */
+    public static final Identifier BARBARIAN_KNIFE = SparkDLC.id("barbarian_knife");
+    /**
+     * A Barbarian whose berserk form (魔了形态) ran out (owner 2026-12-09, StarRailExpress {@code finishBerserk}). A death
+     * of the role's own rule, not an attack: forced, no killer, registered trait-terminal. Issued by
+     * {@code role/civilian/barbarian}.
+     * 魔了形态结束的野人（所有者 2026-12-09，StarRailExpress {@code finishBerserk}）。职业自身规则造成的死亡，不是攻击：强制、
+     * 没有击杀者，并登记为词条终结死因。由 {@code role/civilian/barbarian} 发出。
+     */
+    public static final Identifier BARBARIAN_BERSERK_END = SparkDLC.id("barbarian_berserk_end");
 
     private SparkDlcDeathReasons() {
     }

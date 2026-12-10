@@ -60,6 +60,7 @@ public final class BodyWoundKinds {
             Map.entry(SparkDlcDeathReasons.THROWING_KNIFE, BodyWoundKind.SHARP),
             // The Rival Blades longblade (2026-12-08). / 对立双刃的长刀（2026-12-08）。
             Map.entry(SparkDlcDeathReasons.RIVAL_LONGBLADE, BodyWoundKind.SHARP),
+            Map.entry(SparkDlcDeathReasons.BARBARIAN_KNIFE, BodyWoundKind.SHARP),
             Map.entry(SparkDlcDeathReasons.CEREMONIAL_BLADE, BodyWoundKind.SHARP),
             Map.entry(TOMAHAWK, BodyWoundKind.SHARP),
             Map.entry(LIGHTSABER, BodyWoundKind.SHARP),

@@ -495,6 +495,10 @@ sparkdlc:maid_sakuya	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/rol
 sparkdlc:maid_sakuya	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/timestop/**
 sparkdlc:maid_sakuya	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/throwingknife/*.java
 sparkdlc:maid_sakuya	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/shisiye/*.java
+sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/barbarian/BarbarianRules.java
+sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/barbarian/*.java
+sparkdlc:barbarian	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/barbarian/*.java
+sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/barbarianknife/*.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/RivalBladesRules.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/*.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/net/*.java

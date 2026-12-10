@@ -112,7 +112,9 @@
       "dev.caecorthus.sparkdlc.gametest.SackGhostRealmGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostCountersGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostClientGameTest",
-      "dev.caecorthus.sparkdlc.role.neutral.cat.SchrodingersCatKillerPoolGameTest"
+      "dev.caecorthus.sparkdlc.role.neutral.cat.SchrodingersCatKillerPoolGameTest",
+      "dev.caecorthus.sparkdlc.gametest.BarbarianSmokeGameTest",
+      "dev.caecorthus.sparkdlc.gametest.BarbarianBerserkGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

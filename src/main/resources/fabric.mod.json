@@ -189,7 +189,8 @@
       "sparkdlc:furandoru_round",
       "sparkdlc:sack_ghost_player",
       "sparkdlc:sack_ghost_form",
-      "sparkdlc:sack_ghost_victim"
+      "sparkdlc:sack_ghost_victim",
+      "sparkdlc:barbarian_player"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

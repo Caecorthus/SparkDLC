@@ -62,7 +62,10 @@ list (`PoliceSlotAssignmentService`), starts without a gun and is kept from the 
 neutral passes, before the civilians and before anything is announced, equipped or given traits): a Dio without a
 Jotaro turns one not-yet-seated player, a would-be civilian, into Jotaro, so the killer, police and neutral counts
 are untouched; with no free seat or with Jotaro switched off every Dio falls back to `wathe:killer`. A Jotaro an
-admin forced without a Dio is left as forced. Lists that know the pair: `DualSelectOffers.tiedRoles` (neither side
+admin forced without a Dio is left as forced (the mixin's second injector remembers the forced Jotaros right before
+Wathe's forced-role pass empties its list); any other Jotaro without a Dio, which only the dual-select plan of a pair
+whose Dio left or was forced into another role before the real deal can produce, goes back to "no role yet" at the
+seam and is seated by the civilian pass (`DioJotaroPairingRules.loneJotaroReturns`). Lists that know the pair: `DualSelectOffers.tiedRoles` (neither side
 of a switch), `SchrodingersCatKillerPool.completesMidRound` and the Conscience compensation killer pick in
 `TraitAssignmentService` (no Dio from a mid-round or post-pairing conversion, both through
 `DioJotaroPairingService.bringsPartnerAtDeal`); the Black Raven needs no row (Jotaro is refused as police and never
@@ -71,7 +74,8 @@ of his own. Hubs `role.killer.dio.DioFeatureService` and `role.civilian.jotaro.J
 `client.role.killer.dio.DioClientModule` and `client.role.civilian.jotaro.JotaroClientModule`; the Ora Fist
 (`sparkdlc:ora_fist`, 欧拉一拳) and the Ripple (`sparkdlc:ripple`, 波纹之力) are items of no role in `item.orafist` and
 `item.ripple`. listRoles lists both in 【联动-残月】. Tests: `gametest.DioJotaroPairingGameTest`,
-`trait.assignment.ConscienceCompensationKillerGameTest`.
+`trait.assignment.ConscienceCompensationKillerGameTest`,
+`gamemode.dualselect.DualSelectGameTest.aPlannedJotaroWithoutHisDioIsDealtAgain`.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -3477,19 +3481,26 @@ Current build baseline:
     Incendiary Grenade's way: where `Attacks.landsOnPool`, each exposed second lands `DioRules.sunPoints` unarmoured
     (20 s empty a fresh pool); elsewhere the same strike is the kill call when the count reaches 20, and the count
     starts again. Protections and death-savers answer it like any attack.
-  - Final Carnival (`DioCarnival`), a death-saver in both modes, one a round. The save is
-    `GameFunctionsDioCarnivalSaveMixin` (HEAD of `killPlayer`, mixin priority 1045: after the wraps and the HEAD
-    immunities up to the Otherworld void, before every shield hook, the pardon and Stands Firm): unlocked, unused,
-    a living Dio, not forced, not trait-terminal, not a death of position (train fall, escape, drowning), not
-    swallowed. It starts 30 s (`carnivalEndTick`), +30 % speed (`sparkdlc:dio_final_carnival_speed`,
-    ADD_MULTIPLIED_TOTAL, re-applied by the ticker), resets poison, ends a Knight duel, stops the bleeding and
-    resets the sun exposure. Pierce floor `sparkdlc:dio_final_carnival_ready`: while the Carnival is ready an
-    attack on Dio pierces every absorbing layer, so on the pool no shield stands in front of the saver either (the
-    layers it pierces are spent, which classic mode does not do). During the Carnival: pool exclusion
-    `sparkdlc:dio_final_carnival` (the weapon's own kill call runs in both modes) and
+  - Final Carnival (`DioCarnival`), one a round, the same in both damage modes. The save is a protection: the
+    immunity `sparkdlc:dio_final_carnival_save` (`DioCarnival.answer`), registered right after the Otherworld target
+    void, with the classic hook `GameFunctionsDioCarnivalSaveMixin` (HEAD of `killPlayer`, mixin priority 1045, one
+    `ClassicProtection` line: after the wraps and the HEAD immunities up to the Otherworld void, before every shield
+    hook, the dormant Fiend, the pardon and Stands Firm) and the fixture `DioCarnivalSaveParityFixture`. It blocks an
+    attack that would kill (every classic kill call; on the pool a hit that `BodyDamageService.wouldBeLethal`, the
+    Charon's pardon's precedent; a bleed-out through its kill call) on a living Dio whose Carnival is unlocked and
+    unused, when it is not forced, not trait-terminal, not a death of position (train fall, escape, drowning) and he
+    is not swallowed. The Carnival is spent BEFORE the shields: the hit it answers asks and spends no shield layer
+    in either mode, and on the pool it never lands. A hit that would not kill, and a death it refuses, go on to the
+    later immunities and the shields exactly as for a Dio without it. It starts 30 s (`carnivalEndTick`), +30 %
+    speed (`sparkdlc:dio_final_carnival_speed`, ADD_MULTIPLIED_TOTAL, re-applied by the ticker), resets poison, ends
+    a Knight duel, stops the bleeding and resets the sun exposure. During the Carnival ("期间被击中一次直接死亡"):
+    pool exclusion `sparkdlc:dio_final_carnival` (every attack is its weapon's own kill call in both modes) and
     `GameFunctionsDioCarnivalStrikeMixin` (a `@WrapMethod` at 2500, inside the attack core's 3000) runs a
-    non-forced, non-terminal kill of his inside `AttackScope.runAnswered`, so no immunity and no shield takes it;
-    the commit-point savers (Tofana's elixir, Last Escape) still answer. The end (`settle`, end of the server
+    non-forced, non-terminal kill call on him through `AttackScope.runPastShields`: no shield, the native layers
+    included, is asked or spent, so an attack that lands kills outright; every immunity is still asked and can
+    refuse (the faction veto, the duel rules, the Otherworld void, Stands Firm: who may hurt whom), and the
+    commit-point savers (Tofana's elixir, Last Escape) still answer. Both seams read the live role
+    (`DioRules.isDio`), so a flag left on another role never matters. The end (`settle`, end of the server
     tick): time up for a living participant: state cleared, then `killPlayer(dio, true, null,
     sparkdlc:dio_final_carnival_end, true)` (trait-terminal, Prophet group PENALTY); held in spectator mode: waits;
     no living Dio: cleaned up. A real death clears the Carnival and a feed under way in `KillPlayer.AFTER`.
@@ -7246,7 +7257,11 @@ geometry on lag-compensated volumes) hits another participant the faction core l
 may answer at that click. That click is punch 1. The bound player is held through the Control Expert stun seam
 (`OraFistHold.isHeld` in `ControlExpertStun.isStunned`: no movement keys, no item, no skill; the holder is free) and
 put every server tick 1.6 blocks in front of the holder along the holder's horizontal look, the way there sampled
-from the holder outwards in 8 steps against blocks only, teleported only when he is not there
+from the holder outwards in 8 steps against blocks only and stopped before the first step his box does not fit in or
+that has no ground under it (no block collision within 2 blocks below his box, `OraFistRules.HOLD_SUPPORT_DEPTH`), so
+he is never pushed through a wall nor hung over a drop (an open train door, a roof edge) to fall out of the train
+unpunched; with no step passing (also a holder in the air over nothing) he is at the holder's own position. He is
+teleported only when he is not there
 (`OraFistNetworkHandlerMixin` zeroes his floating counter). Later clicks count when the ray hits the bound player and
 at least 2 server ticks have passed; each only shows (`BodyHurt.showSwing`, alternating hand swings, particles, two
 sounds). Punch 20 is one attack, `Attacks.strike` of an outright `BodyHit` (no part aimed at, nothing pierced or

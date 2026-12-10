@@ -5351,7 +5351,9 @@ Current build baseline:
   - Shop (`JunkerShopService`, owner 2026-12-09; both rows through the Charisma discount): "search cooldown −30 s"
     for 50 coins (`sparkdlc:ragpicker_cooldown_cut`, a clock icon; `onBuy` moves the ready tick 30 s earlier, never
     before now, and refuses for free when no cooldown is left or the buyer is not a living Ragpicker) and the 解剖袋
-    Dissection Bag for 200 coins (`sparkdlc:dissection_bag`, an any-holder item, see "Any-holder items").
+    Dissection Bag for 200 coins (`sparkdlc:dissection_bag`, an any-holder item, see "Any-holder items"). A stack the bag
+    takes is marked loot like a searched one, so in a Ragpicker's inventory it counts towards the carry limit.
+    Covered by `DissectionBagGameTest` (both the bag and the Ragpicker's carry limit, trade-in and cooldown cut).
   - Replay (`JunkerReplay`): Wathe `skill_use` records with `action` `search`/`found` and `victim`; `found` stores the
     item registry id and `count`, rendered as a translatable item name, never a server-language string.
   - Client (`client/role/civilian/junker/JunkerClientModule`, `client/hud/JunkerHudRenderer`): drops within 8 blocks glow through

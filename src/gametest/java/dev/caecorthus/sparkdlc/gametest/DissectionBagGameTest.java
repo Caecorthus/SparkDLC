@@ -30,6 +30,13 @@ import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
+import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerPlayerComponent;
+import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerRules;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
+import dev.doctor4t.wathe.util.ShopEntry;
+import dev.doctor4t.wathe.util.ShopUtils;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
@@ -184,6 +191,81 @@ public final class DissectionBagGameTest implements FabricGameTest {
             ActionResult empty = bagItem.useOnEntity(spare, user, body, Hand.MAIN_HAND);
             check(empty == ActionResult.SUCCESS && ears.heard.equals(List.of(EMPTY)) && ears.views.size() == viewsBefore
                     && spare.getCount() == 1, "an empty corpse opens no screen and keeps the bag: " + ears.heard);
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Ragpicker's own half of the 2026-12-09 buff, on a real server player: one carried loot stack does not block
+     * the search and two do; sneak + right-click at air trades the whole held loot stack for 50 coins once (another
+     * role's same click passes and pays nothing); the shop holds the cooldown cut and the bag, the cut takes 30 s off
+     * for 50 coins, and with no cooldown left it is refused for free.
+     * 2026-12-09 加强中属于拾荒者自己的部分，用真实的服务端玩家检验：带 1 组战利品不挡搜刮，带 2 组才挡；潜行对空气右键把
+     * 手上整组战利品一次换成 50 金币（其他职业同样的点击原样放行、不给钱）；商店里有冷却缩减与解剖袋，缩减花 50 金币减 30 秒，
+     * 已无冷却时免费拒绝。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theRagpickerCarriesTwoTradesLootInAndCutsTheCooldown(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity picker = stage.join("db_picker", SparkDlcRoleRegistry.ragpicker(), -1.0, 0.0, null);
+            ServerPlayerEntity other = stage.join("db_other", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+
+            // Carry limit. / 携带上限。
+            ItemStack first = new ItemStack(Items.STICK, 3);
+            JunkerLoot.mark(first);
+            hold(picker, first);
+            check(JunkerLoot.findBlockingLoot(picker) == null, "one carried loot stack does not block the search");
+            ItemStack second = new ItemStack(Items.BREAD);
+            JunkerLoot.mark(second);
+            picker.getInventory().setStack(5, second);
+            check(JunkerLoot.findBlockingLoot(picker) == first, "two carried loot stacks block it");
+
+            // Trade-in. / 换金币。
+            PlayerShopComponent purse = PlayerShopComponent.KEY.get(picker);
+            purse.setBalance(0);
+            picker.setPitch(-90.0F);
+            picker.setSneaking(true);
+            UseItemCallback.EVENT.invoker().interact(picker, stage.world, Hand.MAIN_HAND);
+            check(first.isEmpty() && picker.getMainHandStack().isEmpty(), "the whole held stack is gone: " + first);
+            check(purse.getBalance() == JunkerRules.LOOT_TRADE_IN_COINS && purse.getBalance() == 50,
+                    "one trade-in pays 50 once, whatever the count: " + purse.getBalance());
+            check(JunkerLoot.findBlockingLoot(picker) == null, "and frees a carry slot");
+            picker.setSneaking(false);
+
+            ItemStack held = new ItemStack(Items.STICK, 3);
+            JunkerLoot.mark(held);
+            hold(other, held);
+            PlayerShopComponent otherPurse = PlayerShopComponent.KEY.get(other);
+            otherPurse.setBalance(0);
+            other.setPitch(-90.0F);
+            other.setSneaking(true);
+            UseItemCallback.EVENT.invoker().interact(other, stage.world, Hand.MAIN_HAND);
+            check(held.getCount() == 3 && otherPurse.getBalance() == 0,
+                    "another role's click trades nothing: " + held + " " + otherPurse.getBalance());
+
+            // Shop. / 商店。
+            List<String> ids = ShopUtils.getShopEntriesForPlayer(picker).stream().map(ShopEntry::id).toList();
+            check(ids.equals(List.of(JunkerRules.COOLDOWN_CUT_ENTRY_ID, JunkerRules.DISSECTION_BAG_ENTRY_ID)),
+                    "the Ragpicker's shop: " + ids);
+            check(ShopUtils.getShopEntriesForPlayer(other).stream().map(ShopEntry::id)
+                    .noneMatch(id -> id.equals(JunkerRules.COOLDOWN_CUT_ENTRY_ID)
+                            || id.equals(JunkerRules.DISSECTION_BAG_ENTRY_ID)), "a Civilian's shop has neither row");
+            JunkerPlayerComponent skill = JunkerPlayerComponent.KEY.get(picker);
+            long now = stage.world.getTime();
+            skill.setSearchReadyTick(now + JunkerRules.SEARCH_COOLDOWN_TICKS);
+            check(skill.searchCooldownRemainingTicks(now) == 70 * 20, "a search cools down for 70 s");
+            purse.setBalance(100);
+            purse.tryBuy(0);
+            check(skill.searchCooldownRemainingTicks(now) == 40 * 20 && purse.getBalance() == 50,
+                    "the cut takes 30 s off for 50 coins: " + skill.searchCooldownRemainingTicks(now) + " "
+                            + purse.getBalance());
+            skill.setSearchReadyTick(now);
+            purse.tryBuy(0);
+            check(purse.getBalance() == 50 && skill.getSearchReadyTick() == now,
+                    "with no cooldown left the cut is refused for free: " + purse.getBalance());
         } finally {
             stage.restore();
         }

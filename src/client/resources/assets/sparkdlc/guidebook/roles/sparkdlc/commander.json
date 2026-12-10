@@ -1,0 +1,145 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:commander",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.commander",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是杀手。你能给同伴指出要先杀的人，他们叫威胁目标。你一定带着破坏大师词条，不会有善良和偏执狂词条。"
+            },
+            {
+              "type": "section",
+              "text": "选威胁目标",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "按技能一（默认按 G），从名单里选一个人。活着的、不是杀手同伴的人都能选。开局要等 50 秒才能用。"
+            },
+            {
+              "type": "bullet",
+              "text": "最多同时有 2 个威胁目标。再选一个，最早的那个会被换掉。"
+            },
+            {
+              "type": "bullet",
+              "text": "活着的杀手都会收到消息。杀手按住本能键时，威胁目标是橙色的。被选中的人不会知道。"
+            },
+            {
+              "type": "bullet",
+              "text": "有威胁目标死了，要等 30 秒才能再选。"
+            },
+            {
+              "type": "section",
+              "text": "杀手杀死威胁目标",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "团队钱包得到金币。活着的杀手有 1 个时得 50，每多 1 个再加 25。"
+            },
+            {
+              "type": "bullet",
+              "text": "动手的杀手，他那件武器剩下的冷却减半。"
+            },
+            {
+              "type": "section",
+              "text": "情报",
+              "tone": "info"
+            },
+            {
+              "type": "paragraph",
+              "text": "下面的消息出现在【平板电脑】的杀手频道里，只有你能看到。"
+            },
+            {
+              "type": "bullet",
+              "text": "开局时，告诉你背叛者是什么身份，但不说是谁。背叛者就是带着善良词条的杀手。"
+            },
+            {
+              "type": "bullet",
+              "text": "背叛者或卧底死了，告诉你死的是谁。"
+            },
+            {
+              "type": "section",
+              "text": "只剩你一个杀手时",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "商店里多出【手雷】和【疯魔模式】。"
+            },
+            {
+              "type": "bullet",
+              "text": "【左轮手枪】的冷却缩短 30%。"
+            },
+            {
+              "type": "bullet",
+              "text": "你的疯魔模式不发【球棒】，你可以接着用自己的武器。"
+            },
+            {
+              "type": "bullet",
+              "text": "疯魔开始时，【左轮手枪】、【刀】和【手雷】的冷却立刻清空。疯魔期间，【左轮手枪】和【刀】的冷却最多 5 秒，扔【手雷】没有冷却。"
+            },
+            {
+              "type": "section",
+              "text": "商店",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "【刀】100 金币（只能买 1 把）"
+            },
+            {
+              "type": "bullet",
+              "text": "【开锁器】50 金币（只能买 1 个）"
+            },
+            {
+              "type": "bullet",
+              "text": "【左轮手枪】200 金币"
+            },
+            {
+              "type": "bullet",
+              "text": "【裹尸袋】50 金币"
+            },
+            {
+              "type": "bullet",
+              "text": "【包芯静力绳放置器】25 金币"
+            },
+            {
+              "type": "bullet",
+              "text": "【手雷】350 金币（只剩你一个杀手时）"
+            },
+            {
+              "type": "bullet",
+              "text": "【疯魔模式】350 金币（只剩你一个杀手时）"
+            },
+            {
+              "type": "section",
+              "text": "其他",
+              "tone": "muted"
+            },
+            {
+              "type": "bullet",
+              "text": "在杀手频道里，没和你互认的人看到你的名字是「指挥官」，不是 ???。"
+            },
+            {
+              "type": "bullet",
+              "text": "你死了，活着的杀手和卧底都会收到消息，你选的威胁目标全部作废。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#969696",
+      "order": 480
+    }
+  ]
+}

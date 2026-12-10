@@ -1,0 +1,95 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:lone_dancer",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.lone_dancer",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是中立。开局不会有人是独舞者。双面怜人杀死自己的搭档，或者复仇者亲手杀死仇人，就会变成独舞者。你要让别的活人全部假死，然后独自获胜。"
+            },
+            {
+              "type": "section",
+              "text": "登场",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "你登场时，所有活着的人（包括你）有 2 秒动不了。所有人会听到钟声和音乐。"
+            },
+            {
+              "type": "bullet",
+              "text": "你得到【独舞手枪】、【独舞之刃】和【撬棍】，还有 2 层护盾。你跑得更快，跑步不会累。"
+            },
+            {
+              "type": "bullet",
+              "text": "所有人一直能隔着墙看到你。你按住本能键，也能隔着墙看到所有活着的人。"
+            },
+            {
+              "type": "section",
+              "text": "武器",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "你的两件武器杀不死人，只会让人假死。对方有护盾时，会先打掉护盾。"
+            },
+            {
+              "type": "bullet",
+              "text": "【独舞手枪】：能打到 15 格内的人，只有 1 发子弹。打中人会马上装好。打空了，要用【独舞之刃】让一个人假死才能装回来。"
+            },
+            {
+              "type": "bullet",
+              "text": "【独舞之刃】：没有冷却。"
+            },
+            {
+              "type": "section",
+              "text": "假死",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "假死的人会留下一具尸体，身上的枪会掉在地上。他只能看着自己的尸体，不能动，不能说话，也用不了东西和技能。"
+            },
+            {
+              "type": "bullet",
+              "text": "别人一般杀不死假死的人。"
+            },
+            {
+              "type": "bullet",
+              "text": "你死了或离开了对局，假死的人都会醒来。"
+            },
+            {
+              "type": "section",
+              "text": "获胜",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "别的活人全部假死后，他们会真的死去，你也会倒下。然后你一个人获胜。"
+            },
+            {
+              "type": "bullet",
+              "text": "魔人不用假死。偷渡客这类不算胜负的身份也不用。"
+            },
+            {
+              "type": "bullet",
+              "text": "你活着不会拦着别的阵营获胜。算胜负时，假死的人还算活着。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#C678BF",
+      "order": 724
+    }
+  ]
+}

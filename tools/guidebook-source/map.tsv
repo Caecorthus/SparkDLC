@@ -1187,6 +1187,11 @@ noellesroles:bomber	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/B
 noellesroles:bomber	noellesroles	src/main/java/org/agmas/noellesroles/mixin/bomber/BomberGrenadeCooldownMixin.java
 noellesroles:conductor	noellesroles	src/main/java/org/agmas/noellesroles/item/MasterKeyItem.java
 noellesroles:conductor	noellesroles	src/main/java/org/agmas/noellesroles/Noellesroles.java
+noellesroles:conductor	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/sabotage/PowerMonitorTabletSnapshots.java
+noellesroles:conductor	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletShopRules.java
+noellesroles:conductor	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/tablet/screen/TabletPowerMonitorPage.java
+noellesroles:conductor	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/conductor/*.java
+noellesroles:conductor	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/conductor/*.java
 noellesroles:coroner	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/coroner/CoronerRules.java
 noellesroles:coroner	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/coroner/CoronerService.java
 noellesroles:coroner	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/coroner/CoronerEconomyService.java

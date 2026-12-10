@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.tablet;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.AttendantRules;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
@@ -99,7 +100,10 @@ public final class TabletShopService {
             // 不记为已结算：本局之后的身份/天赋/阵营变化仍可能让该玩家获得资格。
             return;
         }
-        List<String> keys = TabletShopRules.grantMessageKeys(channels, facts.undercover(), realAttendant, realBomber);
+        // The Conductor is eligible through the public channel like every round role; only her line is added here.
+        // 列车长与所有局内身份一样经公共频道获得资格；这里只多发她的那一行提示。
+        List<String> keys = TabletShopRules.grantMessageKeys(channels, facts.undercover(), realAttendant, realBomber,
+                isRealConductor(player));
         if (state.isTabletGrantSettled(player.getUuid())) {
             // Every round role holds a tablet from the start, so a mid-round change (a Wraith promoted to killer, a
             // recruited Accomplice, a new real Bomber) only explains the networks/features it just gained.
@@ -132,6 +136,11 @@ public final class TabletShopService {
         // Real round role only: a Coroner's Attendant disguise is lent a temporary tablet by CoronerService instead.
         // 只看真实局内身份：验尸官的乘务员伪装改由 CoronerService 借出临时平板。
         return AttendantRules.isAttendant(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
+    }
+
+    private static boolean isRealConductor(PlayerEntity player) {
+        // Real round role only, like the Attendant's line. / 只看真实局内身份，与乘务员的提示相同。
+        return NoellesRoleIds.isConductor(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
     }
 
     private static boolean hasTabletAnywhere(ServerPlayerEntity player) {

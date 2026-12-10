@@ -811,6 +811,11 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 任何职业的物品）：与飞刀一样放行丢弃键以投出；它的番茄酱覆盖层是一个 InGameHud mixin。
         dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.init();
         dev.caecorthus.sparkdlc.client.item.tomato.TomatoClient.register();
+        // The Conductor's door control (owner 2026-12-09: role-owned corner line, and Role Skill 2 for "close"),
+        // appended last in this step after the Tomato, so every earlier client listener keeps its place.
+        // 列车长的车门控制（所有者 2026-12-09：职业自有的角落行，以及用于“关门”的职业技能 2），在本步骤中追加在西红柿之后，所有
+        // 更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.role.civilian.conductor.ConductorClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -1107,6 +1112,12 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // request; the server owns the cooldown, the coins and every lock.
                     // 变成西红柿（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
                     dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.isConductor(role)) {
+                    // The Conductor's door control (owner 2026-12-09), real role only: the shared key asks to force
+                    // every door open (Role Skill 2 asks to shut them). NoellesRoles gives its Conductor no use of
+                    // this key. / 列车长的车门控制（所有者 2026-12-09），仅真实职业：共享技能键请求强行打开所有门（职业技能 2
+                    // 请求关上）。NoellesRoles 没有给列车长的这个键安排任何用途。
+                    dev.caecorthus.sparkdlc.client.role.civilian.conductor.ConductorClientModule.onAbilityKey(client);
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());

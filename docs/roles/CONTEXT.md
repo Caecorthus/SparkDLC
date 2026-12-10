@@ -4840,6 +4840,43 @@ Current build baseline:
     line and its gate, the look, the label, the forced view and its camera point, the sauce's gate and fade, the HUD
     texts in both languages), `ApprenticeWandGameTest` (the 【联动-残月】 order). Guide page:
     `guidebook/roles/sparkdlc/tomato_head.json`.
+- `role/civilian/conductor/`: the mod's addition to the NoellesRoles Conductor (`noellesroles:conductor`, 列车长; owner
+  2026-12-09, "列车长 加强"): the door control, one key-bound skill with two variants. Rules and numbers in
+  `ConductorRules`: 20 s (`DOOR_CONTROL_TICKS`), 120 s cooldown counted from the cast and shared by both variants, no
+  opening cooldown, the raw role only (neither the Black Raven's disguise nor the Coroner's casts it).
+    - Request: `ConductorDoorControlC2SPacket(open)` (`sparkdlc:conductor_door_control`, one row in
+      `config/payload-policy/actions.tsv`), `open = true` from the shared ability key (the `SparkDLCClient` dispatcher
+      branch, after the Tomato Head's; NoellesRoles gives its Conductor no use of that key), `false` from Role Skill 2
+      (`SecondaryAbilityRegistry`, `client/role/civilian/conductor/ConductorClientModule`).
+      `ConductorDoorControlService.tryUse` re-checks `ConductorRules.verdict` on the server (ACTIVE round, alive, not
+      swallowed, stunned, role-skill blocked or silenced; cooldown with its hint; a control already running answers
+      "busy" and costs nothing; Fear last), then starts the world control, the cooldown, the action-bar line every
+      player of the world gets, and the replay skill `sparkdlc:conductor_door_control` (`ConductorReplay`, opened or
+      shut).
+    - State: world component `sparkdlc:conductor_door_control` (`ConductorDoorControlComponent`: mode NONE / OPEN /
+      CLOSED and ticks left, synced to every client, never saved; ends with its timer or when no round runs, cleared
+      in `RoleKitEvents` at round start and end; it keeps running if the Conductor dies) and player component
+      `sparkdlc:conductor_player` (`ConductorComponent`: the absolute ready tick, owner only). Forced-cooldown store
+      48. The Timekeeper's refresh readies it (`TimekeeperWatchService.clearAbilityCooldowns`).
+    - Hold: every server tick of the control, `ConductorDoorControlService.hold` scans the play area's loaded chunks
+      for Wathe doors (`SmallDoorBlockEntity` lower halves: room doors and the five steel train doors, the owner's
+      "铁门"; each leaf of a pair on its own) and puts every one a crowbar has not broken (`isBlasted`) where the mode
+      wants it through `SmallDoorBlock.toggleDoor`, which asks neither key nor jam; in OPEN mode it also refills the
+      door's close countdown, so opened doors close by Wathe's own 5 s timer after the control. Key names, jam timers
+      and the broken state are never written. Vanilla `DoorBlock`s (Wathe's metal sheet and cockpit doors) have no
+      block entity and are outside the control and the lock.
+    - Lock: while a control runs nobody but a creative player does anything to a door. Phase
+      `sparkdlc:conductor_door_control_lock`, ordered before the default phase, on `UseBlockCallback` (FAIL on any
+      `DoorPartBlock` and on a `WatheButtonBlock` with a door in its 3x3x3 cube: hand, keys, lockpick, crowbar, repair
+      tool, tomahawk; registered in common code, so the client, which reads the synced component, predicts nothing)
+      and on Wathe's `DoorInteraction` (DENY: the Seeker's car and the Black Raven's crow call that event without a
+      block use). `PartygoerBrain.openDoor` fires no event and asks `ConductorDoorControlService.locksDoors` itself.
+      Whatever still gets through (a Wathe button struck by a projectile, `/wathe:updateDoors`) is undone by the next
+      tick's hold.
+    - Client: `ConductorDoorControlHud` / `ConductorDoorControlHudRules`, the owner-only bottom-right line (ready with
+      both keys, or the cooldown), on the Maid Sakuya's layout.
+    - The Conductor's tablet section 「配电监控」 is `sabotage/PowerMonitorTabletSnapshots` (below, with the tablet
+      sections). Tests: `ConductorDoorControlGameTest`, `ConductorPowerMonitorGameTest`.
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
@@ -5060,6 +5097,28 @@ Current build baseline:
   `TabletMedicalShopPainter` (one row per item: icon, name, effect line, price, Buy, scrolling), the spendable
   balance only when Wathe's `CanSeeMoney` allows it, the personal balance plus the shown killer team purse
   (`KillerTeamEconomyClientHooks.shownTeamBalance`), rail glyph `TabletIcons.medical`, accent `TabletTheme.MEDICAL`.
+- `sabotage/PowerMonitorTabletSnapshots` (owner 2026-12-09, "列车长可以用平板实时观测电箱/动力箱是否被破坏"): the Conductor's
+  tablet section 「配电监控」. `TabletFeature.POWER_MONITOR` (`"power_monitor"`, wire 7, after MEDICAL's 6) is granted by
+  `TabletChannelResolver.features` through `hasPowerMonitor`: a playing and alive player whose real round role is
+  `noellesroles:conductor` (`NoellesRoleIds.CONDUCTOR`), or a Coroner currently disguised as the Conductor
+  (`CoronerService.hasConductorDisguise`, the door monitor's rule; `CoronerLoanedGear` lends a tablet when the Coroner
+  has none; a Black Raven's disguise gets nothing). The tablet item reads no role; the section is the role's.
+  `TabletUiSession.Section.POWER_MONITOR` (`screen.sparkdlc.tablet.tab.power_monitor`) is appended last. `rows(world)`
+  is the same for every viewer and empty until `SabotageWorldComponent.isMapReady`: a lights card (out while a lights
+  outage is on or Wathe's own blackout is active), an engine card only where `SabotageType.ENGINE.availableOn` (0 =
+  normal, else the `EnginePhase` wire), then one row per junction box wired to lights or engine (engine boxes only on a
+  map with engine units; `NONE` boxes never), numbered from 1 within its circuit in x, z, y order, with the block's
+  `JunctionBoxState` (closed / pried open / hacked). Boxes have no location label: the mod has no room or carriage name
+  for a block position. Nothing killer-private is in it: no actor, no unlock, arming or cooldown timer, no log. It
+  travels as `TabletSnapshot.PowerRow` (box flag, circuit wire, number, state wire; a larger state is worse), appended
+  to the snapshot, hence `sync_tablet_snapshot_v14`. Real time: `JunctionBoxService.breakOpen` and `onRepair` and
+  `LightsSabotageService.finish` now call `TabletStateService.syncToTabletHolders` (a hack, a trigger and every engine
+  transition already did); Wathe's own blackout follows on the 20-tick sync. A real Conductor gets the chat line
+  `message.sparkdlc.tablet.conductor_granted` (`TabletShopRules.CONDUCTOR_GRANTED_KEY`) with the tablet. Client:
+  `client/tablet/screen/TabletPowerMonitorPage` and `TabletPowerMonitorPainter` (read-only, no widget, no packet: the
+  system cards on top, the boxes as a scrolling list, a red "fault" header chip while anything is off), rail glyph
+  `TabletIcons.meter`, accent `TabletTheme.POWER`; `TabletClientState.hasUnreadPower` puts a red dot on the rail tab
+  when a row reads worse than when the page was last on screen. Tests: `ConductorPowerMonitorGameTest`.
 - `tablet/TabletAccess.carriesTablet` (owner 2026-12-05, "平板放到第二行就能在警频道里消失"): a player holds the tablet for
   every tablet roster, push, chat, meeting and page action when it is in either shown row of the limited inventory, the
   hotbar (0-8) or the second row (27-35, `LimitedInventoryRows`). It used to be the hotbar alone (`hasTabletInHotbar`),
@@ -8186,7 +8245,7 @@ opens, moves, use, recall), placing, the breaker mark.
 - The list. `SeekerSharedCameras.list(viewer)`: live cameras in the viewer's world that their owner of record
   still lists, the viewer's own first by label, then the other Seekers' by owner UUID and label; `find`
   validates one id, and an untargeted open walks that order after the last-viewed camera. It reaches clients
-  in the per-viewer tablet snapshot (`sync_tablet_snapshot_v13`, `TabletSnapshot.CameraRow`: entity id, label,
+  in the per-viewer tablet snapshot (`sync_tablet_snapshot_v14`, `TabletSnapshot.CameraRow`: entity id, label,
   the owner's number among camera-owning Seekers, and the owner's name only when the police channel's
   identity rule reveals that member to this viewer; never a UUID) for holders of `TabletFeature.CAMERAS`
   (wire 4): a living police-network member while at least one camera stands in their world, so a round
@@ -9185,6 +9244,11 @@ deliberate and kept:
    Barbarian's Smoke Breath, last): the Tomato Head's transform, for the raw role in an ACTIVE round. Remaining time
    counts to the absolute ready tick in `TomatoHeadComponent`; there is no opening cooldown, and the nominal is
    `TomatoHeadRules.TRANSFORM_COOLDOWN_TICKS` (1800). Every write only moves the ready tick later through the
+   syncing `setReadyTick`. No item, so the admin `clearCooldown` does not reach it.
+48. `sparkdlc:conductor_door_control` (`RoleForcedCooldowns#conductorDoorControl`, 2026-12-09, appended after the
+   Tomato Head's transform, last): the Conductor's door control, for the raw role in an ACTIVE round. Remaining time
+   counts to the absolute ready tick in `ConductorComponent`; there is no opening cooldown, and the nominal is
+   `ConductorRules.DOOR_CONTROL_COOLDOWN_TICKS` (2400). Every write only moves the ready tick later through the
    syncing `setReadyTick`. No item, so the admin `clearCooldown` does not reach it.
 `RoleItemCooldownNominals` supplies the full post-use cooldown of every SparkWitch item that writes one (Taser,
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,

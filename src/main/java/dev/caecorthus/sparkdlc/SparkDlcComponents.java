@@ -645,6 +645,12 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, TomatoVictimComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(TomatoVictimComponent::new);
+        // The Conductor's door control (owner 2026-12-09): the ready tick, sent to the owner only. Appended last,
+        // after the Tomato's. / 列车长的车门控制（所有者 2026-12-09）：就绪刻，只发给本人。追加在最后，位于西红柿的组件之后。
+        registry.beginRegistration(PlayerEntity.class,
+                        dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent::new);
     }
 
     @Override
@@ -705,6 +711,12 @@ public final class SparkDlcComponents
         // last, after the Cat Necromancer's pool.
         // 恶魔之妹（2026-12-09）：本局是否已经缩短过倒计时，同步给所有人；追加在最后，位于猫娘召唤师的复活池之后。
         registry.register(FurandoruWorldComponent.KEY, FurandoruWorldComponent::new);
+        // The Conductor's running door control (owner 2026-12-09): mode and ticks left, synced to everyone because
+        // door clicks are decided on both sides; appended last, after the Devil's Sister's.
+        // 列车长进行中的车门控制（所有者 2026-12-09）：模式与剩余刻数，同步给所有人，因为点门在两端都要判定；追加在最后，位于
+        // 恶魔之妹的组件之后。
+        registry.register(dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlComponent.KEY,
+                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlComponent::new);
     }
 
     @Override

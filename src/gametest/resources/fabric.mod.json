@@ -116,7 +116,9 @@
       "dev.caecorthus.sparkdlc.gametest.BarbarianSmokeGameTest",
       "dev.caecorthus.sparkdlc.gametest.BarbarianBerserkGameTest",
       "dev.caecorthus.sparkdlc.gametest.TomatoHeadGameTest",
-      "dev.caecorthus.sparkdlc.gametest.TomatoHeadClientGameTest"
+      "dev.caecorthus.sparkdlc.gametest.TomatoHeadClientGameTest",
+      "dev.caecorthus.sparkdlc.role.civilian.priest.PriestGameTest",
+      "dev.caecorthus.sparkdlc.trait.assignment.GodsMissionRollGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

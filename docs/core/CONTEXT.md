@@ -196,6 +196,15 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   sealed death converts into no Wraith. `lift` takes a seal back, only for a rule that rewinds the round itself and
   so undoes the death altogether (the Lone Walker Moment's rewind); no revival may call it. It names no role and is
   part of the core's contract (`layering.gradle`).
+- **Round-end claims**: `round/end/RoundEndClaims`, two rule lists a role sequence registers into (the Priest's).
+  `isOwned(world)`: a sequence owns this round's end, so Last Stand's Final Moment neither starts nor times out and
+  neither a pending Last Stand nor a Final Moment Loose End vetoes the end (`LastStandFinalMomentService`,
+  `TraitAssignmentAndWinMixin`). `vetoes(world, game, status)`: asked with the final result at the one place Wathe
+  announces a winner; every rule is asked, any `true` keeps the round going. Names no role; part of the core's
+  contract (`layering.gradle`).
+- **Round clock holds**: `round/clock/RoundClockHolds`, a both-sides rule list; while a rule answers `true` Wathe's
+  `GameTimeComponent` skips its natural tick (`mixin/sabotage/GameTimeComponentHaltMixin`, next to the engine
+  sabotage's own halt). The registrant writes the clock itself. Part of the core's contract.
 - **Revival offer**: `round/revive/RevivalOffers` (payloads in `RevivalOfferPackets`, screen in
   `client/round/RevivalOfferClient`). A role that wants to bring a dead round player back first asks them: a
   confirm screen ("你感受到一股低语..." / "You sense a whisper...") that names nobody. One open offer per player;
@@ -630,7 +639,10 @@ The time stop ("The World") is a shared service a role starts; it names no role.
 
 - **Contract** `timestop.api.TimeStops`: `start(owner, ticks, title)` (refused while a stop runs, outside an ACTIVE
   round, for a non-positive length, or when the owner is not a living participant in survival or adventure),
-  `isActive`, `isFrozen`, `revokeMovement`, `remainingTicks`, `registerMoverRule`. Mover rules are asked once, at
+  `isActive`, `isFrozen`, `revokeMovement`, `remainingTicks`, `registerMoverRule`, and for a freeze without a time
+  stop `registerHoldRule` / `isHeld` / `holdStill`: a player a hold rule names is refused movement, drop / swap,
+  STUN-class payloads and interactions by the same server seams as a frozen one (`isHeld` = frozen or held), while
+  `isFrozen`, the world, the screen and voice are untouched (the Priest's acceleration). Mover rules are asked once, at
   the start, for every other living participant; a role admits its own players there (the shared core never asks
   for a role).
 - **Who.** Movers: the owner and the rule-admitted. Frozen: every other living participant (not spectator, not

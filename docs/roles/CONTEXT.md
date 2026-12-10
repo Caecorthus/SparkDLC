@@ -57,6 +57,13 @@ civilian whom any player's bare left click knocks back. The shared ability key (
 falls for 3 s. At its death it drops a Tomato (`sparkdlc:tomato`, 西红柿, an item that works for whoever holds it): the
 drop key throws it; a hit hands it to the target with 3 s of tomato sauce over the screen, a miss leaves it on the
 ground, where it trips whoever walks over it for 2 s and is picked up. listRoles lists it second in 【联动-残月】.
+The Priest (`sparkdlc:priest`, 神父, 2026-12-09) is the tenth StarRailExpress crossover: a civilian that is never dealt.
+A living Time Keeper who holds the hidden trait 神的使命 (`sparkdlc:gods_mission`, rolled at 30 % per round from 12
+starting players, Time Keeper only) becomes the Priest when the round is down to that Time Keeper and exactly one
+other living civilian. The Priest walks through doors and blocks (the floor stays solid), collides with nobody, and
+runs up to 500 % speed the longer it moves. It types fifteen lines, then chants for 25 s; if it is not killed, the
+round clock runs to zero in 30 s with everyone held still, and 8 s later the passengers win. listRoles lists it third
+in 【联动-残月】; switching it off there switches the trait off too.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -2557,7 +2564,7 @@ Current build baseline:
     false, so no deal and no mid-round random pick makes one: only the revival does. Hubs `CatNecromancerFeatureService`
     and `CatKillerFeatureService` are the two lines in `RoleEvents` after the Rival Blades'; both assign
     `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】; the section follows `WatheRoles.ROLES`, where the two stand
-    ahead of every other crossover role but the Barbarian and the Tomato Head, civilians listed before the killers
+    ahead of every other crossover role but the Barbarian, the Tomato Head and the Priest, civilians listed before the killers
     since 2026-12-09). The
     Necromancer starts with Wathe's
     normal killer coins; both are ordinary killer-team members of the killer purse (no `WalletRule`).
@@ -2828,7 +2835,7 @@ Current build baseline:
     corpse clicks, the mark and its exclusions, the accepted rise, refusals and stale answers, the forced-cooldown
     store, the expiry, water and light, the use lock on a servant and on a Civilian with the same status, the
     knife-only shop), `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`
-    (the 【联动-残月】 order: Barbarian, Tomato Head, Cat Necromancer, Cat Killer, Remilia, Remilia's Servant, Sack Ghost, Magic
+    (the 【联动-残月】 order: Barbarian, Tomato Head, Priest, Cat Necromancer, Cat Killer, Remilia, Remilia's Servant, Sack Ghost, Magic
     Apprentice, Maid Sakuya, Rival Blades, Lone Walker, the Devil's Sister).
   - Open (lead's calls, not confirmed by the owner): Remilia is drawn from 12 players; the cause change needs an empty
     main hand, has no cooldown the player sees (only a silent 1 s gap between two changes by one Remilia,
@@ -4840,6 +4847,84 @@ Current build baseline:
     line and its gate, the look, the label, the forced view and its camera point, the sauce's gate and fade, the HUD
     texts in both languages), `ApprenticeWandGameTest` (the 【联动-残月】 order). Guide page:
     `guidebook/roles/sparkdlc/tomato_head.json`.
+- `role/civilian/priest/`: the Priest (`sparkdlc:priest`, 神父, color `0xF4E8C0`, StarRailExpress's own colour, kept
+  by the crossover exception of the role-colour rule), added 2026-12-09 on the owner's request and adapted from
+  StarRailExpress's 神父 (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Priest"), together with the trait
+  `trait/civilian/godsmission/GodsMissionTrait` (`sparkdlc:gods_mission`, 神的使命, color `0xF4E4A6`). Every number
+  lives in `PriestRules` and `PriestMobility`; the lines of the chant in `PriestLyrics`.
+  - Registration: a SparkFactionAPI civilian, Wathe-native civilian, REAL mood, unlimited sprint (`-1`), sees the
+    round clock, appearance condition always false (never dealt, never a mid-round pick); registered after the
+    Tomato Head and right before the Insider; after `tomatoHead` in the assassin-guess order. Hub
+    `PriestFeatureService` is the line in `RoleEvents` after the Tomato Head's; it assigns
+    `RoleListCategories.CROSSOVER_STARRAIL`. In the Black Raven's disguise `DENYLIST`. No shop of its own, no row in
+    `RoleEconomyRules`, no key-bound skill, no item.
+  - Trait: hidden (the holder is not told), unique per round, weight 0 (never a slot candidate, never a mid-round
+    replacement), holdable only by a NoellesRoles Time Keeper (`GodsMissionTrait.canHold`) and only while the Priest
+    is enabled in the role list. Its roll is its own step, last in `TraitAssignmentService.planBeforeRoleAssigned`
+    (`rollGodsMission`): nothing is drawn unless the trait is enabled, no plan holds it yet, the round started with
+    at least 12 players and at least one plan can take it; then one `nextFloat() < 0.30` and one `nextInt` that
+    picks the holder among the eligible Time Keepers. So it is exactly 30 % per round with an eligible Time Keeper,
+    and it shifts no other trait's rolls. It lands as a forced random trait and takes no slot. An admin lock
+    (`/sparkdlc trait`) puts it on a Time Keeper regardless of the chance and the player count.
+  - Conversion (`PriestConversion`): checked once per second in an ACTIVE murder round (`PriestHeavenService.tick`)
+    and at the moment another result would end the round. Census: exactly one living player whose real role
+    (`getRole`, never a disguise) is the Time Keeper, who holds the trait and is an effective civilian, and exactly
+    one other living effective civilian (playing and alive, has a role, not settlement-excluded,
+    `SparkTraitsApi.isEffectiveCivilian`). Steps: spend the trait, `addRole` under the replay cause
+    `sparkdlc:gods_mission`, re-check, `RoleAssigned`, rebuild the shop for the new role with the balance kept, swap
+    traits the Priest cannot hold, announce the role, record `sparkdlc:gods_mission_fired`, begin the sequence. No
+    item is taken (iron rule: the Dying Watch stays with whoever holds it). One sequence per round.
+  - Sequence (`PriestHeavenService`, one static session per server; phases in `PriestHeavenPhase`, whose ordinals
+    are on the wire): TRANSFORMED (the Priest submits each line with `sparkdlc:submit_priest_chant`; the server
+    checks it against the next line in Simplified Chinese, Traditional Chinese or English, blanks collapsed, English
+    ignoring case; a wrong line changes nothing) → CHANTING 500 ticks → ACCELERATING 600 ticks → FINALE 160 ticks →
+    PASSENGERS win. In TRANSFORMED and CHANTING the Priest's death, leaving, or any role change cancels the sequence
+    for good (the alive check runs in the tick and in the win check; no `KillPlayer` listener). From ACCELERATING on
+    nothing stops it, not the Priest's death either. Every change, the sync ticks (CHANTING every 20, ACCELERATING
+    every 2 and every tick in its last 15 s, FINALE every 10) and a join send `sparkdlc:priest_heaven_state`
+    (`phase, lyricIndex, chantRemain, accelElapsed, visualTime, cue`) to the whole world; titles and chat lines are
+    sent by the server with StarRailExpress's timings.
+  - The round's end. Before ACCELERATING every other mechanic keeps its priority; the sequence only vetoes, through
+    the core's `RoundEndClaims.registerVeto` (asked in `TraitAssignmentAndWinMixin` where Wathe announces a winner),
+    a final result that is neither PASSENGERS nor TIME while its Priest lives. Those two end the round as always.
+    With no sequence yet, the same veto converts the Time Keeper on the spot if the census is met. From ACCELERATING
+    on the sequence owns the end (`RoundEndClaims.registerOwner`): its `CheckWinCondition` listener in the phase
+    `sparkdlc:priest_heaven_win`, ordered before the Dual-Faced's phase and the default phase, blocks every result
+    until the finale is over and then allows PASSENGERS; Last Stand's Final Moment neither starts nor times out
+    meanwhile, and neither a pending Last Stand nor a Final Moment Loose End vetoes that end. Other timed mechanics
+    (a Refugee's return, a Lone Walker Moment) are not suspended during the acceleration; they just cannot end the
+    round. An admin stop works at any time.
+  - Clock and freeze. During ACCELERATING and FINALE Wathe's round clock skips its natural tick on both sides (the
+    core's `RoundClockHolds`, asked by `mixin/sabotage/GameTimeComponentHaltMixin`; a client reads the state packet
+    mirrored into `PriestHeavenView`), and the server writes `GameTimeComponent.time` along `PriestRules.clockAt`
+    (StarRailExpress's cubic ease-out), then zero every tick of the finale. World day time is never written (the
+    sky's fast-forward is the client's drawing of `accelElapsed`). Every living participant who is neither spectator
+    nor creative is held through the time stop's server seams (`TimeStops.registerHoldRule`: movement packets,
+    drop / swap, STUN-class payloads and interactions refused; `TimeStops.holdStill` once at the start) without a
+    time stop: the world ticks, nothing is greyed, voice works, `TimeStops.isFrozen` stays false.
+  - Mobility (`PriestMobility.isMobile`: real role Priest, round running, not dead, not spectator; the same answer
+    on both sides because the role is synced).
+    - Blocks: `mixin/role/civilian/priest/PriestBlockPassingMixin` (`AbstractBlockState#getCollisionShape` RETURN):
+      for the Priest's own collision queries a block keeps only the collision boxes whose top is at most 0.6 above
+      the Priest's feet (`passableShape`): the floor, a slab, a carpet and the next half-step of a staircase stay
+      solid; walls, doors, windows and ceilings are air. Rays (`RaycastShapeScope`) keep the real shape. Upstream
+      only opens doors; the owner's text says doors and blocks.
+    - Entities: `SparkFactionApi.registerEntityCollisionExemption`. Suffocation: `ALLOW_DAMAGE` refuses `IN_WALL`.
+    - Speed: `mixin/role/civilian/priest/PriestSpeedMixin` multiplies `PlayerEntity#getMovementSpeed` by
+      `1 + 4 × ramp`; the ramp (`PriestComponent.sprintTicks`, 0..80) gains 1 per moving tick and loses 2 per idle
+      tick, counted by each side for itself (the client from input, the server from the accepted position) and never
+      synced. Upstream's code has ×10; the owner's text says 500 %.
+  - State: `PriestComponent` (`sparkdlc:priest_player`, NEVER_COPY, never saved, synced to the owner only):
+    `lyricIndex` and `autoSprint`. As upstream, nothing raises `autoSprint` (dead flag kept for the speed floor).
+  - Replay: role change cause `sparkdlc:gods_mission`; global events `sparkdlc:gods_mission_fired` and
+    `sparkdlc:priest_acceleration_started`.
+  - Not ported from upstream: the role's `canSeeCoin` / instinct-and-night-vision flags, the G-key skill that
+    reopens the chant screen (the client half decides how the screen opens), server-side day-time changes.
+  - Tests: `PriestGameTest` (the trait gate, the census, the spent trait and kept item, the chant in three
+    languages, each phase and its length, the veto and the ownership of the round's end, the freeze, the clock
+    curve, the kill that stops it, the conversion in place of another ending, the pure block and speed rules),
+    `GodsMissionRollGameTest` (30 %, 12 players, Time Keeper only, no draw when it cannot land),
+    `ApprenticeWandGameTest` (the 【联动-残月】 order).
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
@@ -6880,7 +6965,8 @@ against the same list before it lands. Themed UI accents that once copied a role
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
 values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
 the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1), the Rival Blades (#E63946), the Cat Necromancer (#FFAEC9),
-the Cat Killer (#FF508C), the Sack Ghost (#4B0082), the Barbarian (#6A4C30) and the Tomato Head (#DC3030) keep their
+the Cat Killer (#FF508C), the Sack Ghost (#4B0082), the Barbarian (#6A4C30), the Tomato Head (#DC3030) and the Priest
+(#F4E8C0) keep their
 StarRailExpress colours
 even where they sit
 closer than ΔE 10 to another role.
@@ -6888,7 +6974,7 @@ closer than ΔE 10 to another role.
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
 点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
-（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）、野人（#6A4C30）与特码头（#DC3030）保留残月身份色，即使与其他职业的色差不足 10。
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）、野人（#6A4C30）、特码头（#DC3030）与神父（#F4E8C0）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no

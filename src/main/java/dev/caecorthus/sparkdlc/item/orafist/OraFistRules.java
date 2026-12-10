@@ -35,6 +35,13 @@ public final class OraFistRules {
     public static final double HOLD_DISTANCE = 1.6D;
     /** Steps the way to the hold spot is sampled in, so the bound player never goes through a wall. / 到固定点的路径采样步数。 */
     public static final int HOLD_STEPS = 8;
+    /**
+     * A sampled step of the way counts as standing on ground when some block collision lies within this many blocks
+     * under the bound player's box; the way stops before the first step that has none, so he is never hung over a drop.
+     * 路径上的一个采样步，只要被绑定玩家的碰撞箱下方这么多格之内存在方块碰撞，就算站在地面上；路径在第一个没有支撑的采样步之前
+     * 停住，因此他绝不会被悬在落差之上。
+     */
+    public static final double HOLD_SUPPORT_DEPTH = 2.0D;
     /** A bound player further than this from his spot is put back. / 被绑定的玩家离固定点超过此距离（平方）就被放回。 */
     public static final double HOLD_TOLERANCE_SQUARED = 0.01D * 0.01D;
     /** The holder's action-bar line is refreshed this often. / 持有者动作栏提示的刷新间隔。 */

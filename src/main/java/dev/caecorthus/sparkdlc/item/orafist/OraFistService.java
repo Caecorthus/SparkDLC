@@ -295,12 +295,14 @@ public final class OraFistService {
     /**
      * Puts the bound player on his spot: 1.6 blocks in front of the holder along the holder's horizontal look, at the
      * holder's feet height. The way there is sampled from the holder outwards and stops before the first place the
-     * bound player's box does not fit, so he is never pushed through a wall. Sent as a teleport only when he is not
-     * already there (vanilla then ignores his movement packets until his client confirms), with his own rotation, so
-     * his camera stays free.
+     * bound player's box does not fit, so he is never pushed through a wall, and before the first place with no ground
+     * under it ({@link #holdSpot}), so he is never hung over a drop (an open train door, a roof edge) to fall out of
+     * the train unpunched. Sent as a teleport only when he is not already there (vanilla then ignores his movement
+     * packets until his client confirms), with his own rotation, so his camera stays free.
      * 把被绑定的玩家放到他的位置：持有者水平视线前方 1.6 格、与持有者脚部同高。从持有者向外采样路径，在被绑定玩家的碰撞箱第一次
-     * 放不下之前停住，因此绝不会把他推过墙。只有他不在该位置时才作为传送发送（原版随后会忽略他的移动包直到客户端确认），并带上他
-     * 自己的朝向，所以他的视角保持自由。
+     * 放不下之前停住，因此绝不会把他推过墙；也在第一个脚下没有地面的位置之前停住（{@link #holdSpot}），因此绝不会把他悬在落差之上
+     * （打开的车门、车顶边缘）、一拳未中就坠出列车。只有他不在该位置时才作为传送发送（原版随后会忽略他的移动包直到客户端确认），
+     * 并带上他自己的朝向，所以他的视角保持自由。
      */
     private static void hold(ServerPlayerEntity holder, ServerPlayerEntity target) {
         Vec3d spot = holdSpot(holder, target);
@@ -315,6 +317,16 @@ public final class OraFistService {
         }
     }
 
+    /**
+     * The hold spot: the farthest sampled step in front of the holder, up to {@code HOLD_DISTANCE}, that the bound
+     * player's box fits in and that has ground support, i.e. some block collision within
+     * {@code HOLD_SUPPORT_DEPTH} blocks under the box. The walk stops at the first step that fails either test. With
+     * no step passing (a wall at once, a drop at once, or a holder who is himself in the air with nothing under the
+     * steps) it is the holder's own position: the bound player then hangs where the holder is, never beyond him.
+     * 固定位置：持有者前方（至多 {@code HOLD_DISTANCE}）最远的那个采样步，被绑定玩家的碰撞箱放得下，并且脚下有支撑，即碰撞箱下方
+     * {@code HOLD_SUPPORT_DEPTH} 格之内存在方块碰撞。遇到第一个不满足任一条件的采样步即停止。没有任何一步满足时（紧贴墙、紧邻落差，
+     * 或持有者自己身在空中、各步之下空无一物）取持有者自己的位置：被绑定的玩家就悬在持有者所在之处，绝不会越过他。
+     */
     static Vec3d holdSpot(ServerPlayerEntity holder, ServerPlayerEntity target) {
         double yaw = Math.toRadians(holder.getYaw());
         Vec3d forward = new Vec3d(-Math.sin(yaw), 0.0D, Math.cos(yaw));
@@ -323,10 +335,16 @@ public final class OraFistService {
         Vec3d spot = origin;
         for (int step = 1; step <= OraFistRules.HOLD_STEPS; step++) {
             Vec3d offset = forward.multiply(OraFistRules.HOLD_DISTANCE * step / OraFistRules.HOLD_STEPS);
+            Box there = box.offset(offset).contract(1.0E-4D);
             // Blocks only: players are solid to each other here, and the holder's own body must not count as a wall.
             // 只看方块：这里玩家之间互为实体碰撞，持有者自己的身体不能算作墙。
-            if (holder.getWorld().getBlockCollisions(target, box.offset(offset).contract(1.0E-4D)).iterator()
-                    .hasNext()) {
+            if (holder.getWorld().getBlockCollisions(target, there).iterator().hasNext()) {
+                break;
+            }
+            // No ground under this step: the last supported step is the spot. / 这一步脚下没有地面：最后一个有支撑的采样步即为位置。
+            Box under = new Box(there.minX, there.minY - OraFistRules.HOLD_SUPPORT_DEPTH, there.minZ,
+                    there.maxX, there.minY, there.maxZ);
+            if (!holder.getWorld().getBlockCollisions(target, under).iterator().hasNext()) {
                 break;
             }
             spot = origin.add(offset);

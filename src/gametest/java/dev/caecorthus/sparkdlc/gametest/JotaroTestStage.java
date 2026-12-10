@@ -13,6 +13,8 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.item.Item;
@@ -41,6 +43,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -61,6 +64,7 @@ final class JotaroTestStage implements AutoCloseable {
     private final Map<UUID, ServerPlayerEntity> online;
     private final List<ServerPlayerEntity> playerList;
     private final List<ServerPlayerEntity> cast = new ArrayList<>();
+    private final Map<BlockPos, BlockState> floorBefore = new LinkedHashMap<>();
     private final GameWorldComponent.GameStatus statusBefore;
     private final boolean modeBefore;
     private final boolean tickFrozenBefore;
@@ -130,8 +134,27 @@ final class JotaroTestStage implements AutoCloseable {
         player.prevHeadYaw = yaw;
     }
 
+    /**
+     * Lays a stone floor under the cast's feet, the layer y 1 of the test structure, from ({@code x0}, {@code z0}) to
+     * ({@code x1}, {@code z1}) inclusive; {@link #close} puts back what was there. The empty structure has none: the
+     * cast stands in the air, which only matters to what looks for ground.
+     * 在演员脚下（测试结构的 y 1 层）铺一层石头地面，范围从（{@code x0}，{@code z0}）到（{@code x1}，{@code z1}）含端点；
+     * {@link #close} 会恢复原状。空结构没有地面：演员悬在空中，这只对查找地面的逻辑有影响。
+     */
+    void floor(int x0, int z0, int x1, int z1) {
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                BlockPos pos = context.getAbsolutePos(new BlockPos(x, 1, z));
+                floorBefore.putIfAbsent(pos, world.getBlockState(pos));
+                world.setBlockState(pos, Blocks.STONE.getDefaultState());
+            }
+        }
+    }
+
     @Override
     public void close() {
+        floorBefore.forEach(world::setBlockState);
+        floorBefore.clear();
         // A test that started a time stop must not leave the server's tick manager frozen for the next one.
         // 开始过时停的测试不得让服务器的 tick 管理器在下一个测试时仍处于冻结。
         TimeStopService.endOn(world.getServer());

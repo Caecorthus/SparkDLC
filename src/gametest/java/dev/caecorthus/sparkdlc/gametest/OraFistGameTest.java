@@ -58,6 +58,9 @@ public final class OraFistGameTest implements FabricGameTest {
     private static final float EAST = -90.0F;
 
     private static ServerPlayerEntity holder(JotaroTestStage stage, Role role, List<String> heard) {
+        // The hold spot needs ground under it (it never hangs the bound player over a drop). / 固定位置需要脚下有地面
+        // （绝不把被绑定的玩家悬在落差之上）。
+        stage.floor(0, 0, 7, 7);
         ServerPlayerEntity holder = stage.join("holder", role, 2.5, 4.5, EAST, heard);
         holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.oraFist()));
         return holder;
@@ -127,6 +130,51 @@ public final class OraFistGameTest implements FabricGameTest {
             holder.setStackInHand(Hand.MAIN_HAND, ItemStack.EMPTY);
             tick(stage, 5);
             check(OraFistHold.isRushing(holder) && OraFistHold.isHeld(target), "switching items does not let go");
+        }
+        context.complete();
+    }
+
+    /**
+     * The bound player is never hung over a drop: with the floor ending 0.5 blocks in front of the holder (an open
+     * train door, a roof edge) he is held at the last sampled step that still has ground under his box, not 1.6
+     * blocks out; a holder who is himself in the air with nothing under the way keeps him at the holder's own
+     * position; back on the floor he is carried at 1.6 blocks again.
+     * 被绑定的玩家绝不会被悬在落差之上：地面在持有者前方 0.5 格处结束时（打开的车门、车顶边缘），他被固定在碰撞箱脚下仍有地面的最后
+     * 一个采样步，而不是 1.6 格之外；持有者自己身在空中、路径之下空无一物时，他留在持有者自己的位置；回到地面后又被带在 1.6 格处。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theBoundPlayerIsNeverHeldOverADrop(TestContext context) {
+        try (JotaroTestStage stage = new JotaroTestStage(context, "ol", false)) {
+            // Ground for x 0..2 only: the ledge is at x 3, the holder stands at x 2.5 looking east over it.
+            // 只有 x 0..2 有地面：边缘在 x 3，持有者站在 x 2.5 面向东，朝向边缘之外。
+            stage.floor(0, 0, 2, 7);
+            ServerPlayerEntity holder = stage.join("holder", WatheRoles.CIVILIAN, 2.5, 4.5, EAST, null);
+            holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.oraFist()));
+            ServerPlayerEntity target = stage.join("target", WatheRoles.KILLER, 4.5, 4.5, 0.0F, null);
+            click(holder);
+            check(OraFistHold.isRushing(holder) && OraFistHold.isHeld(target), "the click bound the player over the drop");
+            double out = target.getX() - holder.getX();
+            // Steps of 0.2: the box (0.6 wide) leaves the floor after the third. / 每步 0.2：碰撞箱（宽 0.6）在第三步之后离开地面。
+            check(Math.abs(out - 0.6) < 1.0E-3 && Math.abs(target.getY() - holder.getY()) < 1.0E-6
+                    && Math.abs(target.getZ() - holder.getZ()) < 1.0E-6,
+                    "he is held at the last step with ground under him, not over the drop: " + target.getPos());
+            check(target.getBoundingBox().minX < stage.at(3.0, 0.0).x, "his box still stands on the floor");
+            tick(stage, 3);
+            check(Math.abs(target.getX() - holder.getX() - 0.6) < 1.0E-3 && GameFunctions.isPlayerPlayingAndAlive(target),
+                    "he stays there while the rush runs: " + target.getPos());
+
+            // The holder in the air beyond the ledge (a jump off the edge): nothing under any step.
+            // 持有者在边缘之外的空中（从边缘跳出）：任何一步之下都空无一物。
+            holder.setPosition(stage.at(5.5, 4.5).add(0.0, 1.0, 0.0));
+            tick(stage, 1);
+            check(target.getPos().distanceTo(holder.getPos()) < 1.0E-3,
+                    "with no ground under the way he stays at the holder's own position: " + target.getPos());
+
+            // Back on the floor, looking along it. / 回到地面上，沿地面方向看。
+            holder.setPosition(stage.at(0.5, 4.5));
+            tick(stage, 1);
+            check(target.getPos().distanceTo(holder.getPos().add(1.6, 0.0, 0.0)) < 1.0E-3,
+                    "on solid ground he is carried 1.6 blocks in front again: " + target.getPos());
         }
         context.complete();
     }

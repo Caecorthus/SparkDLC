@@ -499,6 +499,13 @@ sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/
 sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/barbarian/*.java
 sparkdlc:barbarian	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/barbarian/*.java
 sparkdlc:barbarian	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/barbarianknife/*.java
+sparkdlc:jotaro	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/jotaro/JotaroRules.java
+sparkdlc:jotaro	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/jotaro/*.java
+sparkdlc:jotaro	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/jotaro/*.java
+sparkdlc:jotaro	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/timestop/**
+sparkdlc:jotaro	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/orafist/*.java
+sparkdlc:jotaro	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/ripple/*.java
+sparkdlc:jotaro	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/item/orafist/*.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/RivalBladesRules.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/*.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/net/*.java

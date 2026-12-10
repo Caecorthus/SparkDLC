@@ -636,9 +636,18 @@ The following files contain adapted code:
   same directory (the rule only; the dealing code is SparkDLC's), from the companion binding in
   `src/main/java/org/agmas/noellesroles/init/InitModRolesMax.java`
 - `src/main/java/dev/caecorthus/sparkdlc/item/orafist/`, from
-  `src/main/java/org/agmas/noellesroles/content/item/BowenBadgeItem.java`
+  `src/main/java/org/agmas/noellesroles/content/item/BowenBadgeItem.java` and
+  `src/main/java/org/agmas/noellesroles/content/item/ora/OraPunchManager.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/item/orafist/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/item/orafist/`, from
+  `src/main/java/org/agmas/noellesroles/client/OraGoldArmRenderer.java`, `OraGoldArmFeatureRenderer.java` in the same
+  directory and `src/main/java/org/agmas/noellesroles/mixin/client/roles/jojo/`
 - `src/main/java/dev/caecorthus/sparkdlc/item/ripple/`, from
-  `src/main/java/org/agmas/noellesroles/content/item/HamoonItem.java`
+  `src/main/java/org/agmas/noellesroles/content/item/HamoonItem.java` and
+  `src/main/java/org/agmas/noellesroles/client/HamoonClientFx.java`
+- Jotaro's services in `src/main/java/dev/caecorthus/sparkdlc/role/civilian/jotaro/` (start kit, shop, time stop, gun
+  cooldown, revolver drop) also draw on `RoleInitialItems`, `RoleShopHandler`, `ModRolesInitialEventRegister`,
+  `NRCombatEvents` and `NRDeathEvents` of the same upstream tree
 
 The following files are copied unchanged:
 

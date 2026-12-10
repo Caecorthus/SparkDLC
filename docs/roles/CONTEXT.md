@@ -4674,6 +4674,37 @@ Current build baseline:
     blinded, the 7 s lifetime and the round end, the forced-cooldown store), `ModeParityGameTest`
     (`BarbarianProtectionParityFixture`), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest` (the 【联动-残月】
     order). Guide page: `guidebook/roles/sparkdlc/barbarian.json`.
+- `role/civilian/jotaro/`: Jotaro (`sparkdlc:jotaro`, 承太郎, color `0xFFFF00`, StarRailExpress's jojo, 2026-12-09),
+  the police-side half of the Dio pair (the deal and the registration are in the overview above). Hub
+  `JotaroFeatureService` (listRoles category, the time-stop mover rule, then the services below in this order); every
+  number is in `JotaroRules`.
+  - Start kit (`JotaroLoadoutService`, the Maid Sakuya's pattern): one Ora Fist to a Jotaro who holds none, at the
+    round start (an after-default `ON_FINISH_INITIALIZE` phase) and on a `RoleAssigned` to the role in an ACTIVE round.
+    No gun (owner: "初始不自带枪"). Nothing is ever taken away.
+  - Coins (`JotaroEconomyService`, the Maid Sakuya's): the balance is overwritten to 100 at the round start, +50 per
+    task, +5 every 200 ticks without a cap, coins shown while playing and alive.
+  - Shop (`JotaroShopService`): one row, `sparkdlc_jotaro_ripple`, the Ripple for 50 through the Charisma discount,
+    trait entries kept. `ShopPurchase.BEFORE` (the Blind's ComTac precedent) refuses the row while a Ripple is carried
+    (`message.sparkdlc.jotaro.ripple.already_owned`) and while the Ripple item cools down (`...ripple.cooling`); a
+    purchase puts the item on a 90 s cooldown (StarRailExpress: the same item cooldown as the 60 s of a use, so a
+    bought Ripple cannot be used for 90 s).
+  - Time stop, 白金之星 世界 (`JotaroTimeStopService`, `JotaroComponent` = `sparkdlc:jotaro_player`, owner-synced
+    ready tick, `UseJotaroTimeStopC2SPacket` = `sparkdlc:use_jotaro_time_stop`, classified like the Maid Sakuya's in
+    `config/payload-policy/actions.tsv`): the Maid Sakuya's scaffold line for line. The shared ability key asks
+    `TimeStops.start(jotaro, 100, "白金之星 The World" gold bold)`; only a time stop that started spends the 240 s;
+    another one running is refused with `message.sparkdlc.jotaro.time_stop.busy` and costs nothing. No opening
+    cooldown. A Jotaro who answers for a death (`DeathCause.of`) while any time stop runs loses his freedom for the
+    rest of it (`TimeStops.revokeMovement`). Forced-cooldown store 47, `sparkdlc:jotaro_time_stop`.
+  - Passives (`JotaroPassiveService`): one `SparkTraitsApi.registerItemCooldownModifier` doubles a cooldown written
+    for a Jotaro, in an ACTIVE round, on an item in `wathe:guns` or `sparkdlc:pistols` (the round-start gun lock is
+    written while STARTING and keeps its length; exact writes are never asked); a `KillPlayer.AFTER` observer drops
+    one Wathe revolver at a Jotaro whose death was committed, on top of what Wathe's own death loop drops.
+  - Client (`client/role/civilian/jotaro/`): the G-key request and `JotaroTimeStopHud`, the owner-only bottom-right
+    ready / cooldown line with the Fiend Dash line's layout (`JotaroTimeStopHudRules`).
+  - The Ora Fist (`item/orafist/`) and the Ripple (`item/ripple/`) are items of no role (see "Any-holder items").
+  - Tests: `JotaroGameTest` (kit, coins, the police traits he stays outside, the time stop and its kill penalty, the
+    doubled gun cooldown, the revolver, the shop), `OraFistGameTest`, `RippleGameTest` (both used by other roles),
+    `DioJotaroPairingGameTest`. Guide page: `guidebook/roles/sparkdlc/jotaro.json` (it also describes the two items).
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
@@ -7142,6 +7173,40 @@ player is deleted, and `PlayerEntityBarbarianKnifeDropMixin` keeps it from being
 living holder, `BoundItemRules.keepRefusedDrop`). What stays with the role: the form's grant, the hold in the main
 hand and the take-back of that one blade when the form ends. `BarbarianBerserkGameTest.anyHolderStabsWithTheBlade` has
 a holder of another role stab with it.
+The Ora Fist (`item/orafist/`, 2026-12-09, Jotaro's starter item; StarRailExpress's `bowen_badge`): everything reads
+the held stack, the round and the two players, never a role. Doors (`OraFistDoors` on Wathe's `DoorInteraction.EVENT`,
+both sides): the fist in the main hand opens a closed door that is neither blasted nor jammed, in a running round,
+when it is a train door or a small door that asks for a key (StarRailExpress's lockpick branch; the lockpick's sound,
+no tamper mark, no cost, no cooldown); everything else passes to Wathe. The rush (`OraFistService`, server only): a
+right click (`OraFistItem.use`; never while the item cools down) by a living participant in an ACTIVE round who is
+not held or controlled (`RopeTargeting.isControlled`) and not weapon-locked, whose 4-block aim ray (the Taser's
+geometry on lag-compensated volumes) hits another participant the faction core lets him affect (action id
+`sparkdlc:ora_fist`), who passes the Rope's `staysVictim` and is in no strangle and no rush, binds him; Close Quarters
+may answer at that click. That click is punch 1. The bound player is held through the Control Expert stun seam
+(`OraFistHold.isHeld` in `ControlExpertStun.isStunned`: no movement keys, no item, no skill; the holder is free) and
+put every server tick 1.6 blocks in front of the holder along the holder's horizontal look, the way there sampled
+from the holder outwards in 8 steps against blocks only, teleported only when he is not there
+(`OraFistNetworkHandlerMixin` zeroes his floating counter). Later clicks count when the ray hits the bound player and
+at least 2 server ticks have passed; each only shows (`BodyHurt.showSwing`, alternating hand swings, particles, two
+sounds). Punch 20 is one attack, `Attacks.strike` of an outright `BodyHit` (no part aimed at, nothing pierced or
+ignored) with death reason `sparkdlc:ora_fist` (a BLUNT wound, the Prophet's BLUNT group, lethal force to a Knight
+duel, blocked by the Bodyguard like the bat) and the holder as killer, then 12 s on the item whatever the outcome. A
+rush that reaches 120 server ticks without it lets go with 6 s on the item. The holder's or the bound player's death
+(`KillPlayer.AFTER`), a disconnect, a reset, the round's end, either one leaving the round or the bound player losing
+`staysVictim` let go without a cooldown; changing the held item does not. The count runs on the service's own
+server-tick counter, so it goes on in a time stop and a frozen player can be bound. State: the transient
+`sparkdlc:ora_fist` component (`OraFistComponent`: NONE / RUSHING / BOUND, synced to every tracker), which locks the
+bound client's keys and drives the flurry; the holder's count line is an action-bar message from the server. Client
+(`client/item/orafist/`, four mixins in `client/mixin/item/orafist/`): the stack is not drawn in the hand, the arm
+that holds it carries a pulsing gold layer in first and third person, both arms flurry during a rush. No replay line
+of its own besides the death. `OraFistGameTest` has a Civilian, a Killer and a Maid Sakuya use it.
+The Ripple (`item/ripple/`, 2026-12-09, sold in Jotaro's shop; StarRailExpress's `hamoon`): `RippleService.use` asks
+for an ACTIVE round, a living participant and the item's own cooldown, never a role. Every other living participant
+within 5 blocks (feet to feet, walls ignored, teammates included) gets a velocity of 1.15 towards the user on the
+horizontal plane (+0.28 up when on the ground, his own vertical speed otherwise), Slowness I for 100 ticks and
+`setMood(min(1, mood + 0.30))`; it is no attack. Gold ring particles and the beacon's activation sound come from the
+server. The item is used up and cools down 60 s. What stays with the role: the shop row, its price and its two
+purchase rules. `RippleGameTest` has a Civilian use it.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive
@@ -8995,16 +9060,21 @@ deliberate and kept:
    strike and 「角争」 (39–41), `sparkdlc:cat_necromancer_revive` (42) and `sparkdlc:remilia_convert` (43).
 44. and 45., described in the Sack Ghost's entry: `sparkdlc:sack_ghost_draw` (44) and `sparkdlc:sack_ghost_realm` (45).
 46. `sparkdlc:barbarian_smoke_breath` (`RoleForcedCooldowns#barbarianSmokeBreath`, 2026-12-09, appended after
-   the Sack Ghost's realm, last): the Barbarian's Smoke Breath, for the raw role in an ACTIVE round. Remaining time
+   the Sack Ghost's realm): the Barbarian's Smoke Breath, for the raw role in an ACTIVE round. Remaining time
    counts to the absolute ready tick in `BarbarianComponent`; there is no opening cooldown, and the nominal is
    `BarbarianRules.SMOKE_COOLDOWN_TICKS` (1200). Every write only moves the ready tick later through the
    owner-syncing `setSmokeReadyTick`. No item, so the admin `clearCooldown` does not reach it.
+47. `sparkdlc:jotaro_time_stop` (`RoleForcedCooldowns#jotaroTimeStop`, 2026-12-09, appended after the Barbarian's
+   Smoke Breath, last): Jotaro's time stop, for the raw role in an ACTIVE round. Remaining time counts to the
+   absolute ready tick in `JotaroComponent`; there is no opening cooldown, and the nominal is
+   `JotaroRules.TIME_STOP_COOLDOWN_TICKS` (4800). Every write only moves the ready tick later through the
+   owner-syncing `setTimeStopReadyTick`. No item, so the admin `clearCooldown` does not reach it.
 `RoleItemCooldownNominals` supplies the full post-use cooldown of every SparkWitch item that writes one (Taser,
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s
 written when a hook cycle ends), Feather Blade, Knockout Drug, Ceremonial Sword dash, Fire Poker, Shriek Gun,
 USEC rifle (the 2 s bolt), the 狮身豪 hand gun (5 s after a shot, 1 s after a load, the longer of the two), the
-Barbarian Blade (6 s after a blow), and the 1 s
+Barbarian Blade (6 s after a blow), the Ora Fist (12 s after the 20th punch), the Ripple (60 s after a use), and the 1 s
 anti-repeat writes of the potion launcher and the Rift Gate, which no current
 consumer reaches) and of NoellesRoles items with a public constant (Antidote, Repair Tool, Poison Needle) plus the
 200-tick neutral master key; round-start cooldowns are not nominals, and Wathe items fall through to Wathe's own

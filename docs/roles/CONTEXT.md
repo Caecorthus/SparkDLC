@@ -3436,6 +3436,67 @@ Current build baseline:
     rules, the Parasite's growth, the Effigy's split, the screen feedback's pulse and sway);
     `SackGhostRealmFxGameTest` (the realm music's sound event and its event-volume group). The geometry has no
     executable test.
+- `role/killer/dio/`: Dio's skills (`sparkdlc:dio`, 迪奥, color `0xFFD700`), owner 2026-12-09, adapted from
+  StarRailExpress's `dio` (`THIRD_PARTY_NOTICES.md`); the deal with Jotaro is described with the pair near the top of
+  this file. Not ported: the Road Roller, the round-start sound, the mutual instinct block, the egg-role chance and
+  the second killer slot. Server code `role/killer/dio/`, mixins `mixin/role/killer/dio/`, client
+  `client/role/killer/dio/`. Hub `DioFeatureService` (one line in `RoleEvents`): the listRoles category, the state
+  lifecycle, then `DioShopService`, `DioFeedService`, `DioTimeStopService`, `DioSunlightService`, `DioCarnival`.
+  - Rules: every id, number and pure verdict is in `DioRules` (`timeStopVerdict`, `feedVerdict`, `sunBurns`,
+    `sunPoints`, `carnivalAnswers`).
+  - State: `DioComponent` (`sparkdlc:dio_player`, NEVER_COPY, synced to its owner, saved): feeds, charges, uses, the
+    time stop's absolute ready tick, Carnival unlocked / spent / absolute end tick, the sun exposure; the feed
+    channel's ticks are not saved. `DioFedBodyComponent` (`sparkdlc:dio_fed_body`, on `PlayerBodyEntity`, synced to
+    everyone, saved) is the "fed on" mark. Both are appended last in `SparkDlcComponents`. `RoleAssigned` clears the
+    role's state but keeps "Carnival used this round" (`clearRole`); `ResetPlayer` and `ON_FINISH_FINALIZE` clear
+    everything (`clearAll`). Ticks are world time, which stands still in every time stop: the cooldown and the
+    Carnival's timer pause there.
+  - Shop (`DioShopService`): the killer shop is replaced by `sparkdlc_dio_throwing_knife` 120 (the any-holder
+    Throwing Knife, unchanged), `sparkdlc_dio_lockpick` 95 and `sparkdlc_dio_blackout` 175 (its own id, Wathe's
+    `useBlackout`, 3 s row cooldown); trait rows stay (`TraitShopEntries`), the static rope deployer is excluded,
+    Charisma discounts apply.
+  - Feed (`DioFeedService`, `UseEntityCallback` in the phase `sparkdlc:dio_feed` after the default one, the Cat
+    Necromancer's model): main hand, EMPTY, on a `PlayerBodyEntity` within 3 blocks that is real (owner listed dead,
+    no Charon / Fiend / feigning / Magician decoy / fake-death / Partygoer body, `CanTargetBody` agrees) and not fed
+    on. The start marks the body (it stays), starts the 60-tick channel, roots Dio (`sparkdlc:dio_feed_root`, speed
+    × 0) and, in a running Carnival, adds 30 s. `DioComponent.serverTick` counts the channel: it is dropped when Dio
+    is no living Dio of an ACTIVE round, waits while he is frozen by a time stop, and at 0 pays: feed +1, 30 coins,
+    Speed II 5 s, a charge on feeds 1, 4, 7... (at most 5 held), the Carnival unlocked on feed 8.
+    `mixin.role.killer.dio.PlayerEntityDioFeedMixin` holds the swimming pose and stops jumping on both sides
+    (`DioFeedPose`). No cancel.
+  - Time stop (`DioTimeStopService`, `sparkdlc:use_dio_time_stop`, classified like the Maid Sakuya's in
+    `config/payload-policy/actions.tsv`): silent refusals first (role, round, alive, swallowed, stunned, role skills
+    blocked), then "busy" while any time stop runs, the cooldown, "no charges", Fear. `TimeStops.start(dio, 200 + 10
+    × uses, 「世界」)`; only a stop that started spends a charge, counts a use and sets the ready tick 300 ticks of
+    world time ahead, that is 15 s from the stop's end. The core ends a stop when its owner dies. Forced-cooldown
+    store `sparkdlc:dio_time_stop` (store 48) only raises the ready tick.
+  - Daylight (`DioSunlightService`): every 20 server ticks, for a living Dio of an ACTIVE round, never in a time
+    stop (the count holds): `World#isDay` and only air and barriers above the eyes' block means exposed:
+    `PotionShellBurn.ignite` (harmless fire) and exposure +1; otherwise exposure −1. The harm is one attack with no
+    killer and the reason `sparkdlc:dio_sunlight` (wound kind OTHER, Prophet group SUPERNATURAL), built the
+    Incendiary Grenade's way: where `Attacks.landsOnPool`, each exposed second lands `DioRules.sunPoints` unarmoured
+    (20 s empty a fresh pool); elsewhere the same strike is the kill call when the count reaches 20, and the count
+    starts again. Protections and death-savers answer it like any attack.
+  - Final Carnival (`DioCarnival`), a death-saver in both modes, one a round. The save is
+    `GameFunctionsDioCarnivalSaveMixin` (HEAD of `killPlayer`, mixin priority 1045: after the wraps and the HEAD
+    immunities up to the Otherworld void, before every shield hook, the pardon and Stands Firm): unlocked, unused,
+    a living Dio, not forced, not trait-terminal, not a death of position (train fall, escape, drowning), not
+    swallowed. It starts 30 s (`carnivalEndTick`), +30 % speed (`sparkdlc:dio_final_carnival_speed`,
+    ADD_MULTIPLIED_TOTAL, re-applied by the ticker), resets poison, ends a Knight duel, stops the bleeding and
+    resets the sun exposure. Pierce floor `sparkdlc:dio_final_carnival_ready`: while the Carnival is ready an
+    attack on Dio pierces every absorbing layer, so on the pool no shield stands in front of the saver either (the
+    layers it pierces are spent, which classic mode does not do). During the Carnival: pool exclusion
+    `sparkdlc:dio_final_carnival` (the weapon's own kill call runs in both modes) and
+    `GameFunctionsDioCarnivalStrikeMixin` (a `@WrapMethod` at 2500, inside the attack core's 3000) runs a
+    non-forced, non-terminal kill of his inside `AttackScope.runAnswered`, so no immunity and no shield takes it;
+    the commit-point savers (Tofana's elixir, Last Escape) still answer. The end (`settle`, end of the server
+    tick): time up for a living participant: state cleared, then `killPlayer(dio, true, null,
+    sparkdlc:dio_final_carnival_end, true)` (trait-terminal, Prophet group PENALTY); held in spectator mode: waits;
+    no living Dio: cleaned up. A real death clears the Carnival and a feed under way in `KillPlayer.AFTER`.
+  - Client (`DioClientModule`, `DioHud`, `DioHudRules`): two corner rows (`SaintHudLayoutRules.ownsTwoCornerRows`):
+    the time stop below (key hint and charges / cooldown / none), feeds or the Carnival's seconds above; under the
+    crosshair "右键吸食" on a body in reach that is not fed on, with an empty main hand, and "吸食中" while feeding.
+  - Tests: `gametest.DioGameTest`.
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client
@@ -8999,6 +9060,12 @@ deliberate and kept:
    counts to the absolute ready tick in `BarbarianComponent`; there is no opening cooldown, and the nominal is
    `BarbarianRules.SMOKE_COOLDOWN_TICKS` (1200). Every write only moves the ready tick later through the
    owner-syncing `setSmokeReadyTick`. No item, so the admin `clearCooldown` does not reach it.
+47. is left for Jotaro's store.
+48. `sparkdlc:dio_time_stop` (`RoleForcedCooldowns#dioTimeStop`, 2026-12-09, appended last): Dio's time stop, for
+   the raw role in an ACTIVE round. Remaining time counts to the absolute ready tick in `DioComponent`; there is no
+   opening cooldown, and the nominal is `DioRules.TIME_STOP_COOLDOWN_TICKS` (300). Every write only moves the ready
+   tick later through the owner-syncing `setTimeStopReadyTick`; the charges are never touched. No item, so the
+   admin `clearCooldown` does not reach it.
 `RoleItemCooldownNominals` supplies the full post-use cooldown of every SparkWitch item that writes one (Taser,
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s

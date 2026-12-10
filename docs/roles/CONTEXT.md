@@ -84,7 +84,8 @@ that item gets a machine with the same goods.
 sanity never drains on its own and never returns from tasks, and whose shared ability key (G) paints a random reward
 from one of two tables chosen by her sanity, with a 60 s cooldown.
 The Ragpicker (`sparkdlc:ragpicker`, 拾荒者, contributed in PR #184) is an ordinary civilian that sees dropped items
-through walls and takes one item from a corpse with the shared ability key (G).
+through walls, takes one item from a corpse with the shared ability key (G), carries up to two such items, trades
+unwanted loot for 50 coins and buys a cooldown cut and the Dissection Bag from its shop.
 The Accountant (`sparkdlc:accountant`, 会计, contributed in PR #195) is an ordinary task civilian with no active skill
 that earns coins from tasks and over time and keeps them in a shop-bought passbook (存折).
 BEAR (`sparkdlc:bear`, 2026-11-05) is an ordinary civilian (never a police variant) with USEC's stamina and coins that
@@ -5325,8 +5326,8 @@ Current build baseline:
   every number lives in `JunkerRules`.
   - Registration: a SparkFactionAPI civilian (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no appearance
     condition) registered after Noa, before the Dominator and the Insider, and guessed in the civilian block
-    right before the Perfumer. Not police, no coins or shop, no witch skill, never in the `gui.sparkdlc.skills`
-    panel.
+    right before the Perfumer. Not police, no witch skill, never in the `gui.sparkdlc.skills` panel. It has a shop
+    since 2026-12-09 (see Shop below); its only income is trading loot in.
   - State: `JunkerPlayerComponent` (`sparkdlc:ragpicker_player`, `NEVER_COPY`, owner-synced search progress and
     absolute ready tick) and the world component `JunkerLootWorldComponent` (`sparkdlc:ragpicker_loot`: death
     snapshots and searched corpses), appended last in the CCA list after Noa's.
@@ -5337,12 +5338,20 @@ Current build baseline:
     snapshot into a free hotbar slot (moved, never copied). The Tablet and Wathe's letter are never lootable
     (`JunkerLoot.isUseless`, PR #13), so a body that holds nothing else is an empty corpse. An empty corpse is marked searched at once; the owner
     accepts that instant "nothing on the body" line as a fake-corpse tell. A refusal costs nothing.
-  - Cooldown: 45 s at round start and 60 s after a successful search, kept as the ready tick and exposed as the
+  - Cooldown: 45 s at round start and 70 s after a successful search (owner 2026-12-09; 60 s before), kept as the ready tick and exposed as the
     SparkFactionAPI role-skill store `sparkdlc:ragpicker_search` (`cooldown/provider/RoleForcedCooldowns`).
-  - Loot (`JunkerLoot`, custom-data marker `sparkdlc:ragpicker_loot`): unspent loot blocks the next search and is
-    spent only by a real use (`JunkerLootSpend`) or a sneak right-click destroy. Room keys, walkie-talkies and the
+  - Loot (`JunkerLoot`, custom-data marker `sparkdlc:ragpicker_loot`): up to `MAX_CARRIED_LOOT` = 2 unspent
+    blocking stacks may be carried (owner 2026-12-09; 1 before); the search is refused only at that count. Loot is
+    spent only by a real use (`JunkerLootSpend`) or by the Ragpicker's own trade-in: sneak + right-click at air with
+    it in the main hand removes the whole stack and pays 50 coins once through `addToBalance` (owner 2026-12-09: "如果
+    搜刮的物品无法使用 可以选择直接变换成 50金币"; it was a plain destroy of one item before; nothing judges
+    "unusable", any destroyable loot can be traded, room keys included). Room keys, walkie-talkies and the
     NoellesRoles neutral master key never block a search; walkie-talkies and the master key are never spent, and a
     looted room key is spent when it opens a door.
+  - Shop (`JunkerShopService`, owner 2026-12-09; both rows through the Charisma discount): "search cooldown −30 s"
+    for 50 coins (`sparkdlc:ragpicker_cooldown_cut`, a clock icon; `onBuy` moves the ready tick 30 s earlier, never
+    before now, and refuses for free when no cooldown is left or the buyer is not a living Ragpicker) and the 解剖袋
+    Dissection Bag for 200 coins (`sparkdlc:dissection_bag`, an any-holder item, see "Any-holder items").
   - Replay (`JunkerReplay`): Wathe `skill_use` records with `action` `search`/`found` and `victim`; `found` stores the
     item registry id and `count`, rendered as a translatable item name, never a server-language string.
   - Client (`client/role/civilian/junker/JunkerClientModule`, `client/hud/JunkerHudRenderer`): drops within 8 blocks glow through

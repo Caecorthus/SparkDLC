@@ -134,6 +134,20 @@ otherwise); Wathe and NoellesRoles sounds are in it only where listed. An event 
 or Wathe audio is listed by event id only, so that audio keeps its volume wherever else it plays.
 _Avoid_: all mod sounds, auto-discovered sounds
 
+**Streamed sound buffer**:
+Every streamed sound (music, long ambience, of any mod) is read into memory on the worker thread that opens it
+(`client.sound.StreamedSoundBuffer`, `client.mixin.minecraft.SoundLoaderStreamedBufferMixin`). Vanilla interrupts the
+sound thread on every `SoundSystem#stopAll` (joining, changing world or server), and an interrupted read closes the
+one file channel of the mod jar it reads from: nothing in that jar loads again until the game restarts, so every sound
+of that mod that had not played yet is silent. With the buffer the sound thread reads no jar for any stream opened by
+`SoundLoader#loadStreamed`; a sound instance that supplies its own stream (Fabric's `getAudioStream`) is not covered.
+_Avoid_: preload, sound cache
+
+**Sound load failure log**:
+One warning per sound file whose load fails (`client.sound.SoundLoadFailureLog`, hooked at the two loads of
+`SoundSystem#play`). Vanilla drops such a sound without a log line.
+_Avoid_: missing sound warning (vanilla's, for an event without a sounds.json entry)
+
 **Client sound runtime**:
 The client playback path where SparkAssist recognizes cataloged sounds, applies
 event sound volume, and refreshes active sound categories.

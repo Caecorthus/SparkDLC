@@ -538,7 +538,8 @@
     "role.civilian.tomatohead.TomatoFormPerspectiveMixin",
     "role.civilian.tomatohead.TomatoFormCameraMixin",
     "role.civilian.tomatohead.TomatoFormInstinctVetoMixin",
-    "item.tomato.TomatoSauceHudMixin"
+    "item.tomato.TomatoSauceHudMixin",
+    "role.civilian.tomatohead.TomatoFormFovMixin"
   ],
   "injectors": {
     "defaultRequire": 1

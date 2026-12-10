@@ -13,6 +13,7 @@ import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -82,6 +83,27 @@ public final class TomatoThrows {
     /** The 20 s cooldown on the Tomato item of {@code player}. / {@code player} 的西红柿物品 20 秒冷却。 */
     public static void coolDown(ServerPlayerEntity player) {
         player.getItemCooldownManager().set(SparkDlcItems.tomato(), TomatoRules.COOLDOWN_TICKS);
+    }
+
+    /**
+     * Server side, for a tomato {@code dropper} laid down by hand with ownership retained (a drop through the
+     * inventory screen where Wathe lets it through, i.e. with the train HUD off; vanilla {@code PlayerEntity#dropItem}, {@code PlayerEntityTomatoDropMixin}): when the dropper
+     * is a participant it counts as their throw. The ground tomato remembers them (vanilla set the thrower; set again
+     * here so the rule does not lean on it), so the walk-over gives them the thrower's longer grace and the shared
+     * cooldown, and their own 20 s cooldown starts, as after a throw. Outside the participant profile a tomato is an
+     * ordinary item and nothing happens. No role is read.
+     * 服务端，处理 {@code dropper} 亲手放下且保留归属的西红柿（在 Wathe 放行之处，即列车 HUD 关闭时，经背包界面丢出；原版 {@code PlayerEntity#dropItem}，见
+     * {@code PlayerEntityTomatoDropMixin}）：丢弃者是参与者时，这算作其一次投掷。地上的西红柿记住该玩家（原版已设置投掷者；此处再设
+     * 一次，使规则不依赖于它），因此走过判定会给予其投掷者的更长宽限与共同冷却，并且与投掷后一样开始其自身的 20 秒冷却。不满足参与者
+     * 档案时西红柿只是普通物品，什么也不发生。不读取任何职业。
+     */
+    public static void laidDown(PlayerEntity dropper, @Nullable ItemEntity drop) {
+        if (drop == null || !(dropper instanceof ServerPlayerEntity player) || !TomatoRules.isTomato(drop.getStack())
+                || !TomatoRules.PARTICIPANT.test(player)) {
+            return;
+        }
+        drop.setThrower(player);
+        coolDown(player);
     }
 
     /**

@@ -4,29 +4,50 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownSlot;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
 import dev.caecorthus.sparkdlc.entity.TomatoProjectileEntity;
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
+import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxRules;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
+import dev.caecorthus.sparkdlc.health.hitbox.BodyPartHit;
+import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
+import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoEffects;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoRules;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoThrows;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoVictimComponent;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStatusComponent;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStunRules;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoForm;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadComponent;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadPunchService;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules.Verdict;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadTransformService;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
+import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandTrait;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerMoodComponent;
+import dev.doctor4t.wathe.cca.TrainWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -39,8 +60,10 @@ import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.projectile.ProjectileUtil;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
@@ -50,6 +73,7 @@ import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
@@ -61,6 +85,7 @@ import net.minecraft.test.TestContext;
 import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
+import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
@@ -71,13 +96,15 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /**
  * The Tomato Head (特码头, owner 2026-12-09) and the Tomato (西红柿, an item of no role): the transform's gates, price
- * and cooldown, the tomato form (small box, input hold, shrunken part hitboxes, its ends), the step-on trip, the
+ * and cooldown, the tomato form (small box, input and walking hold, its one hit volume, its ends and where they leave
+ * the player), the step-on trip, the
  * knockback any player's left click gives, the tomato dropped at death, and the Tomato thrown by players of other
  * roles: the hit that hands it over with the sauce, the landing as a ground item, the walk-over with its graces, and
  * nothing of it outside an ACTIVE round. Nothing here hurts anyone, in either damage mode.
@@ -86,8 +113,8 @@ import java.util.UUID;
  * test and a {@code finally} that puts every global back. World time stands still inside a test, so entities are
  * ticked by hand and the time gates are also checked as pure rules.</p>
  *
- * 特码头（所有者 2026-12-09）与西红柿（不属于任何职业的物品）：变身的门槛、价格与冷却，西红柿形态（小碰撞箱、输入定身、缩小的部位
- * 判定箱、各种结束方式），踩踏绊倒，任何玩家左键造成的击退，死亡时掉落的西红柿，以及由其他职业的玩家投出的西红柿：砸中后交给对方并
+ * 特码头（所有者 2026-12-09）与西红柿（不属于任何职业的物品）：变身的门槛、价格与冷却，西红柿形态（小碰撞箱、输入与行走定身、唯一的
+ * 命中体积、各种结束方式及结束后玩家的位置），踩踏绊倒，任何玩家左键造成的击退，死亡时掉落的西红柿，以及由其他职业的玩家投出的西红柿：砸中后交给对方并
  * 糊上番茄酱、落地成为掉落物、走过触发及其宽限，以及 ACTIVE 回合之外这一切都不发生。两种伤害模式下这里都不会伤害任何人。
  *
  * <p>测试支架沿用 {@code BarbarianSmokeGameTest}：从未加入的真实服务端玩家，每个测试一个服务器任务，并在 {@code finally} 中恢复
@@ -143,6 +170,32 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 "20 for the thrower");
         check(!TomatoRules.walkOverTrips(40, false, true, true), "a held walker is spared");
         check(!TomatoRules.walkOverTrips(40, false, false, false), "no free slot, no trip");
+
+        // The light hold's keys: what a tomato may still press. / 轻定身的按键：西红柿仍可按下的键。
+        check(lightKey("key.categories.multiplayer", "key.chat") && lightKey("key.categories.multiplayer", "key.command")
+                && lightKey("key.categories.multiplayer", "key.playerlist"), "chat, command and the player list");
+        check(lightKey("key.categories.misc", "key.screenshot") && lightKey("key.categories.misc", "key.fullscreen"),
+                "screenshot and the other miscellaneous keys");
+        check(lightKey(ControlExpertStunRules.EXEMPT_KEY_CATEGORY, "key.push_to_talk"), "voice, as under every stun");
+        check(!lightKey("key.categories.misc", "key.togglePerspective"), "not the perspective: the form forces its own");
+        for (String key : List.of("key.forward", "key.back", "key.left", "key.right", "key.jump", "key.sneak",
+                "key.sprint")) {
+            check(!lightKey("key.categories.movement", key), "no movement: " + key);
+        }
+        for (String key : List.of("key.attack", "key.use", "key.pickItem")) {
+            check(!lightKey("key.categories.gameplay", key), "no gameplay key: " + key);
+        }
+        for (String key : List.of("key.inventory", "key.drop", "key.swapOffhand", "key.hotbar.1", "key.hotbar.9")) {
+            check(!lightKey("key.categories.inventory", key), "no inventory key: " + key);
+        }
+        check(!lightKey("category.wathe.keybinds", "key.sparkdlc.hotbar_wheel")
+                && !lightKey("category.wathe.keybinds", "key.noellesroles.ability")
+                && !lightKey("key.categories.creative", "key.saveToolbarActivator") && !lightKey(null, null),
+                "no mod key (skills, the hotbar wheel), no creative key, no unknown key");
+        check(!ControlExpertStunRules.isExemptKeyCategory("key.categories.multiplayer")
+                && !ControlExpertStunRules.isExemptKeyCategory("key.categories.misc")
+                && ControlExpertStunRules.isExemptKeyCategory(ControlExpertStunRules.EXEMPT_KEY_CATEGORY),
+                "a full stun lets through the voice category alone, as before");
 
         check(TomatoHeadRules.hiddenFromInstinct(true, true, true), "a tomato is hidden from a living killer");
         check(!TomatoHeadRules.hiddenFromInstinct(false, true, true)
@@ -257,8 +310,8 @@ public final class TomatoHeadGameTest implements FabricGameTest {
     // ---- The form / 形态 ----
 
     /**
-     * In the form: the 0.25 box with eyes at 0.18, the input hold (no item use, no throw), part hitboxes shrunk to the
-     * tomato. Out of it everything is back. In both damage modes.
+     * In the form: the 0.25 box with eyes at 0.18, the input hold (no item use, no throw; a light hold), the walking
+     * hold on the server, one hit volume. Out of it everything is back. In both damage modes.
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theFormShrinksAndHoldsThePlayer(TestContext context) {
@@ -270,7 +323,9 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 ServerPlayerEntity civilian = stage.join("to_other" + tag, WatheRoles.CIVILIAN, 3.0, 0.0, null);
                 check(Math.abs(tomato.getDimensions(EntityPose.STANDING).height() - 1.8F) < 1.0E-4, "a player first");
                 check(!ControlExpertStun.isStunned(tomato), "not held first");
-                double fullScale = BodyHitboxes.poseOf(tomato, 0.0F).scale();
+                double walkingSpeed = tomato.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED);
+                check(BodyHitboxes.poseOf(tomato, 0.0F).whole() == null && walkingSpeed > 0.0
+                        && !TomatoHeadTransformService.isWalkingHeld(tomato), "a figure that walks first");
 
                 long now = stage.world.getTime();
                 tomato.setVelocity(0.3, 0.4, 0.2);
@@ -290,9 +345,33 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                         "the input hold is the tomato's alone");
                 check(UseItemCallback.EVENT.invoker().interact(tomato, stage.world, Hand.MAIN_HAND).getResult()
                         != ActionResult.PASS, "a tomato uses no item");
-                check(Math.abs(BodyHitboxes.poseOf(tomato, 0.0F).scale() - fullScale * 0.25 / 1.8) < 1.0E-6,
-                        "the part hitboxes shrink to the tomato: " + BodyHitboxes.poseOf(tomato, 0.0F).scale());
-                check(BodyHitboxes.poseOf(civilian, 0.0F).scale() == fullScale, "nobody else's do");
+                check(ControlExpertStun.isLightHold(tomato) && !ControlExpertStun.isLightHold(civilian),
+                        "a light hold: chat and the player list stay");
+                // A full stun on top is a full hold again. / 叠加完整眩晕后恢复为完整定身。
+                ControlExpertStatusComponent.KEY.get(tomato).stun(20);
+                check(ControlExpertStun.isStunned(tomato) && !ControlExpertStun.isLightHold(tomato),
+                        "a stunned tomato is fully held");
+                ControlExpertStatusComponent.KEY.get(tomato).clear();
+                check(ControlExpertStun.isLightHold(tomato), "and lightly again when the stun is gone");
+                // The server's own "cannot move": walking speed 0, whatever else is on the attribute.
+                // 服务端自己的“无法移动”：无论属性上还有什么，行走速度都是 0。
+                check(TomatoHeadTransformService.isWalkingHeld(tomato)
+                        && tomato.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED) == 0.0
+                        && !TomatoHeadTransformService.isWalkingHeld(civilian), "the tomato cannot walk");
+                tomato.setSprinting(true);
+                check(tomato.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED) == 0.0,
+                        "nor sprint: " + tomato.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED));
+                tomato.setSprinting(false);
+                // One hit volume, the vanilla box, in place of the nine parts. / 一个命中体积（原版碰撞箱）取代九个部位。
+                Box whole = BodyHitboxes.poseOf(tomato, 0.0F).whole();
+                check(whole != null && Math.abs(whole.getLengthX() - 0.25) < 1.0E-6
+                        && Math.abs(whole.getLengthY() - 0.25) < 1.0E-6 && Math.abs(whole.minY) < 1.0E-9
+                        && Math.abs(whole.minX + 0.125) < 1.0E-6, "the tomato's one hit volume is its box: " + whole);
+                check(BodyHitboxRules.boxes(BodyHitboxes.currentPose(tomato)).size() == 1
+                        && BodyHitboxRules.boxes(BodyHitboxes.currentPose(tomato)).getFirst().part() == BodyPart.CHEST,
+                        "counted as the chest");
+                check(BodyHitboxes.poseOf(civilian, 0.0F).whole() == null
+                        && BodyHitboxRules.boxes(BodyHitboxes.currentPose(civilian)).size() == 9, "nobody else's");
 
                 // A tomato throws no Tomato and picks nothing up. / 西红柿不能投出西红柿，也捡不起东西。
                 hold(tomato, new ItemStack(SparkDlcItems.tomato()));
@@ -304,14 +383,25 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                         new ItemStack(Items.BREAD));
                 bread.setPickupDelay(0);
                 check(stage.world.spawnEntity(bread), "bread on the ground");
+                // Bread is no Tomato, so the Tomato's own walk-over rule passes: what refuses here is the form's pickup
+                // lock (ItemEntityTomatoFormPickupMixin) alone.
+                // 面包不是西红柿，西红柿自己的走过规则放行：这里拒绝拾取的只有形态的拾取锁（ItemEntityTomatoFormPickupMixin）。
+                check(!TomatoThrows.walkOver(tomato, bread), "the Tomato's rule does not answer for bread");
                 bread.onPlayerCollision(tomato);
                 check(!bread.isRemoved() && tomato.getInventory().isEmpty(), "a tomato picks nothing up");
-                bread.discard();
 
                 TomatoHeadTransformService.end(tomato, false);
                 check(!TomatoForm.isInForm(tomato) && !ControlExpertStun.isStunned(tomato)
+                        && !ControlExpertStun.isLightHold(tomato)
                         && Math.abs(tomato.getBoundingBox().getLengthY() - 1.8) < 1.0E-4
-                        && BodyHitboxes.poseOf(tomato, 0.0F).scale() == fullScale, "a player again");
+                        && BodyHitboxes.poseOf(tomato, 0.0F).whole() == null, "a player again");
+                check(!TomatoHeadTransformService.isWalkingHeld(tomato)
+                        && tomato.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED) == walkingSpeed,
+                        "who walks again");
+                // The same bread, the same touch, no form: picked up. / 同一块面包、同一次接触、没有形态：被捡起。
+                bread.onPlayerCollision(tomato);
+                check(bread.isRemoved() && tomato.getInventory().count(Items.BREAD) == 1,
+                        "out of the form the same touch picks the bread up");
             } finally {
                 stage.restore();
             }
@@ -337,26 +427,229 @@ public final class TomatoHeadGameTest implements FabricGameTest {
             check(state.formEndTick() == 0L && heard.contains(TomatoHeadTransformService.FORM_END_KEY),
                     "at its end tick the form ends with the line: " + heard);
             check(Math.abs(tomato.getBoundingBox().getLengthY() - 1.8) < 1.0E-4, "full size again");
+            check(!TomatoHeadTransformService.isWalkingHeld(tomato), "and walking again");
 
             heard.clear();
-            TomatoHeadTransformService.start(tomato, now + 600);
+            startHeld(tomato, now + 600);
             RoleAssigned.EVENT.invoker().assignRole(tomato, SparkDlcRoles.tomatoHead());
-            check(state.formEndTick() == 0L && heard.isEmpty(), "a role assignment ends it silently");
+            check(state.formEndTick() == 0L && heard.isEmpty() && !TomatoHeadTransformService.isWalkingHeld(tomato),
+                    "a role assignment ends it silently");
 
-            TomatoHeadTransformService.start(tomato, now + 600);
+            startHeld(tomato, now + 600);
             stage.game.addRole(tomato, WatheRoles.CIVILIAN);
             TomatoHeadTransformService.tick(stage.world.getServer());
-            check(state.formEndTick() == 0L && heard.isEmpty(), "so does no longer being a Tomato Head");
+            check(state.formEndTick() == 0L && heard.isEmpty() && !TomatoHeadTransformService.isWalkingHeld(tomato),
+                    "so does no longer being a Tomato Head");
             stage.game.addRole(tomato, SparkDlcRoles.tomatoHead());
 
-            TomatoHeadTransformService.start(tomato, now + 600);
-            GameEvents.ON_FINISH_FINALIZE.invoker().onFinishFinalize(stage.world, stage.game);
-            check(state.formEndTick() == 0L && heard.isEmpty(), "and the round's end");
+            startHeld(tomato, now + 600);
+            dev.doctor4t.wathe.api.event.ResetPlayer.EVENT.invoker().onReset(tomato);
+            check(state.formEndTick() == 0L && heard.isEmpty() && !TomatoHeadTransformService.isWalkingHeld(tomato),
+                    "a Wathe reset");
 
-            TomatoHeadTransformService.start(tomato, now + 600);
+            startHeld(tomato, now + 600);
+            GameEvents.ON_FINISH_FINALIZE.invoker().onFinishFinalize(stage.world, stage.game);
+            check(state.formEndTick() == 0L && heard.isEmpty() && !TomatoHeadTransformService.isWalkingHeld(tomato),
+                    "and the round's end");
+
+            // A relog: the modifier is transient and comes back with the form; without a form a stale one goes.
+            // 重新登录：修饰符是临时的，随形态一起恢复；没有形态时残留的修饰符被移除。
+            startHeld(tomato, now + 600);
+            tomato.getAttributeInstance(EntityAttributes.GENERIC_MOVEMENT_SPEED)
+                    .removeModifier(TomatoHeadRules.FORM_HOLD_MODIFIER_ID);
+            TomatoHeadTransformService.resume(tomato);
+            check(TomatoHeadTransformService.isWalkingHeld(tomato) && TomatoForm.isInForm(tomato),
+                    "a join with a saved form puts the walking hold back");
+            state.setFormEndTick(0L);
+            check(TomatoHeadTransformService.isWalkingHeld(tomato), "a stale hold, for the test");
+            TomatoHeadTransformService.resume(tomato);
+            check(!TomatoHeadTransformService.isWalkingHeld(tomato), "a join without a form takes a stale hold off");
+
+            startHeld(tomato, now + 600);
             GameFunctions.killPlayer(tomato, true, null, GameConstants.DeathReasons.GENERIC);
             check(!GameFunctions.isPlayerPlayingAndAlive(tomato), "the tomato died");
-            check(state.formEndTick() == 0L, "a death ends the form");
+            check(state.formEndTick() == 0L && !TomatoHeadTransformService.isWalkingHeld(tomato),
+                    "a death ends the form");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Health mode kills through the attack protocol: a lethal strike on a tomato ends the form and drops the one
+     * Tomato, and so does a bleed-out of a wound it took before.
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void healthModeDeathsEndTheFormAndDropTheTomato(TestContext context) {
+        Stage stage = new Stage(context, true);
+        try {
+            ServerPlayerEntity struck = stage.join("hd_struck", SparkDlcRoles.tomatoHead(), 0.0, 0.0, null);
+            ServerPlayerEntity bled = stage.join("hd_bled", SparkDlcRoles.tomatoHead(), 0.0, 4.0, null);
+            ServerPlayerEntity killer = stage.join("hd_killer", WatheRoles.KILLER, -3.0, 0.0, null);
+            long now = stage.world.getTime();
+            check(Attacks.landsOnPool(struck), "health mode: an attack lands on the pool");
+
+            startHeld(struck, now + 600);
+            AttackOutcome outcome = strike(stage, killer, struck, 20.0F);
+            check(outcome == AttackOutcome.LETHAL && !GameFunctions.isPlayerPlayingAndAlive(struck),
+                    "a lethal strike kills the tomato: " + outcome);
+            check(TomatoHeadComponent.KEY.get(struck).formEndTick() == 0L
+                    && !TomatoHeadTransformService.isWalkingHeld(struck), "the strike's death ends the form");
+            List<ItemEntity> dropped = groundTomatoes(stage);
+            check(dropped.size() == 1 && dropped.getFirst().getOwner() == struck
+                    && dropped.getFirst().getPos().squaredDistanceTo(struck.getPos().add(0.0, 0.2, 0.0)) < 1.0E-6,
+                    "and drops its one Tomato: " + dropped.size());
+            dropped.getFirst().discard();
+
+            // A wound that only bleeds, then the form, then the bleed-out. / 只造成流血的伤口，然后进入形态，再流血致死。
+            check(strike(stage, killer, bled, 7.0F) == AttackOutcome.WOUNDED, "a 7-point chest hit only wounds");
+            BodyConditionService.settleWounds();
+            BodyConditionComponent condition = BodyConditionComponent.KEY.get(bled);
+            check(condition.isBleeding(BodyPart.CHEST), "the chest bleeds");
+            check(groundTomatoes(stage).isEmpty(), "a wound drops nothing");
+            startHeld(bled, now + 600);
+            BodyHealthComponent.KEY.get(bled).setHealth(BodyPart.CHEST, 1);
+            int interval = BodyConditionRules.bleedInterval(condition.bleedingTier(BodyPart.CHEST));
+            for (int tick = 0; tick < interval && GameFunctions.isPlayerPlayingAndAlive(bled); tick++) {
+                BodyConditionService.tick(bled);
+            }
+            DeathCause cause = DeathCause.last(bled);
+            check(!GameFunctions.isPlayerPlayingAndAlive(bled) && cause != null
+                    && cause.kind() == DeathCause.Kind.BLED_OUT, "the tomato bled out: " + cause);
+            check(TomatoHeadComponent.KEY.get(bled).formEndTick() == 0L
+                    && !TomatoHeadTransformService.isWalkingHeld(bled), "the bleed-out ends the form");
+            dropped = groundTomatoes(stage);
+            check(dropped.size() == 1 && dropped.getFirst().getOwner() == bled, "and drops one Tomato: " + dropped.size());
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A form that ends in a tight place: under a ledge the player crawls (the pose vanilla falls back to), against a
+     * wall it is moved clear by the width it grew, and where no pose fits it returns to where the form began.
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFormThatEndsInATightPlaceSettlesThePlayer(TestContext context) {
+        Stage stage = new Stage(context, false);
+        BlockPos ledge = new BlockPos(6, 4, 2);
+        try {
+            ServerPlayerEntity tomato = stage.join("tg_tomato", SparkDlcRoles.tomatoHead(), 0.0, 0.0, null);
+            TomatoHeadComponent state = TomatoHeadComponent.KEY.get(tomato);
+            Vec3d began = tomato.getPos();
+            long now = stage.world.getTime();
+            context.setBlockState(ledge, Blocks.STONE);
+            BlockPos block = context.getAbsolutePos(ledge);
+            Vec3d under = new Vec3d(block.getX() + 0.5, block.getY(), block.getZ() + 0.5);
+
+            // In the open: nothing moves, the player stands. / 空旷处：不移动，玩家站立。
+            TomatoHeadTransformService.start(tomato, now + 600);
+            check(began.equals(state.formStart()), "the form remembers where it began: " + state.formStart());
+            TomatoHeadTransformService.end(tomato, false);
+            check(tomato.getPos().squaredDistanceTo(began) < 1.0E-10 && tomato.getPose() == EntityPose.STANDING
+                    && state.formStart() == null, "in the open the player stands where it is");
+
+            // One block of air under the ledge: too low to stand or sneak, enough to crawl.
+            // 檐下一格空气：站立与潜行都太矮，足够匍匐。
+            TomatoHeadTransformService.start(tomato, now + 600);
+            Vec3d crawlSpot = under.add(0.0, -1.0, 0.0);
+            tomato.setPosition(crawlSpot);
+            check(stage.world.isSpaceEmpty(tomato, tomato.getBoundingBox()), "the tomato fits under the ledge");
+            TomatoHeadTransformService.end(tomato, false);
+            check(tomato.getPose() == EntityPose.SWIMMING && tomato.getPos().squaredDistanceTo(crawlSpot) < 1.0E-10,
+                    "under a 1-block ledge the player crawls in place: " + tomato.getPose() + " at " + tomato.getPos());
+            check(stage.world.isSpaceEmpty(tomato, tomato.getBoundingBox().contract(1.0E-7))
+                    && Math.abs(tomato.getBoundingBox().getLengthY() - 0.6) < 1.0E-4, "inside no block");
+            tomato.setPose(EntityPose.STANDING);
+
+            // Half a block of air: no pose fits, back to where the form began. / 半格空气：任何姿势都容不下，回到形态开始处。
+            tomato.setPosition(began);
+            TomatoHeadTransformService.start(tomato, now + 600);
+            tomato.setPosition(under.add(0.0, -0.5, 0.0));
+            check(stage.world.isSpaceEmpty(tomato, tomato.getBoundingBox()), "the tomato fits in half a block");
+            TomatoHeadTransformService.end(tomato, false);
+            check(tomato.getPos().squaredDistanceTo(began) < 1.0E-10 && tomato.getPose() == EntityPose.STANDING,
+                    "where no pose fits the player returns to the form's start: " + tomato.getPos());
+
+            // Against a wall: the wider box is moved clear, by less than its own width.
+            // 贴墙：变宽的碰撞箱被移开，移动距离小于其自身宽度。
+            TomatoHeadTransformService.start(tomato, now + 600);
+            Vec3d atWall = new Vec3d(block.getX() - 0.125, block.getY(), block.getZ() + 0.5);
+            tomato.setPosition(atWall);
+            check(stage.world.isSpaceEmpty(tomato, tomato.getBoundingBox().contract(1.0E-7)),
+                    "the tomato touches the wall");
+            TomatoHeadTransformService.end(tomato, false);
+            check(tomato.getPose() == EntityPose.STANDING && Math.abs(tomato.getX() - (block.getX() - 0.3)) < 1.0E-4
+                    && Math.abs(tomato.getY() - atWall.y) < 1.0E-4 && Math.abs(tomato.getZ() - atWall.z) < 1.0E-4,
+                    "against a wall the player is moved clear of it: " + tomato.getPos());
+            check(stage.world.isSpaceEmpty(tomato, tomato.getBoundingBox().contract(1.0E-7)), "inside no block");
+
+            // A death is no settling: the dead player stays where it died. / 死亡不做安置：死者留在死亡处。
+            tomato.setPosition(began);
+            TomatoHeadTransformService.start(tomato, now + 600);
+            Vec3d died = under.add(0.0, -0.5, 0.0);
+            tomato.setPosition(died);
+            GameFunctions.killPlayer(tomato, true, null, GameConstants.DeathReasons.GENERIC);
+            check(state.formEndTick() == 0L && tomato.getPos().squaredDistanceTo(died) < 1.0E-10,
+                    "a dead tomato is not sent back: " + tomato.getPos());
+        } finally {
+            context.setBlockState(ledge, Blocks.AIR);
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Health mode: a tomato is hit where the tomato is. The crosshair's pick (vanilla {@code ProjectileUtil.raycast},
+     * wrapped for health mode) enters the 0.25 box off its centre and names the chest; where the head of the player
+     * used to be it finds nothing. A thrown Tomato's own pick hits it too.
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRealPickHitsATomatoInHealthMode(TestContext context) {
+        Stage stage = new Stage(context, true);
+        try {
+            ServerPlayerEntity tomato = stage.join("tk_tomato", SparkDlcRoles.tomatoHead(), 2.0, 0.0, null);
+            ServerPlayerEntity attacker = stage.join("tk_attacker", WatheRoles.CIVILIAN, 0.0, 0.0, null);
+            Vec3d feet = tomato.getPos();
+            Vec3d eyes = attacker.getEyePos();
+            Vec3d atHead = feet.add(0.0, 1.6, 0.0);
+            // 0.1 off the centre: inside the 0.25 box, outside a figure scaled into it. / 偏离中心 0.1：在 0.25 的箱内，却在缩进其中的人形之外。
+            Vec3d offCentre = feet.add(0.0, 0.2, 0.1);
+            check(PlayerHitVolumes.usesBodyParts(stage.world), "health mode: players are hit through their parts");
+            check(pick(stage, attacker, tomato, eyes, atHead) != null, "a standing player is hit at the head");
+
+            TomatoHeadTransformService.start(tomato, stage.world.getTime() + 600);
+            List<Box> volumes = PlayerHitVolumes.current(tomato);
+            Box box = tomato.getBoundingBox();
+            check(volumes.size() == 1 && Math.abs(volumes.getFirst().minX - box.minX) < 1.0E-6
+                    && Math.abs(volumes.getFirst().maxX - box.maxX) < 1.0E-6
+                    && Math.abs(volumes.getFirst().minY - box.minY) < 1.0E-6
+                    && Math.abs(volumes.getFirst().maxY - box.maxY) < 1.0E-6
+                    && Math.abs(volumes.getFirst().minZ - box.minZ) < 1.0E-6
+                    && Math.abs(volumes.getFirst().maxZ - box.maxZ) < 1.0E-6,
+                    "the tomato's one hit volume is its vanilla box: " + volumes);
+            EntityHitResult hit = pick(stage, attacker, tomato, eyes, offCentre);
+            check(hit != null && hit.getEntity() == tomato && box.expand(1.0E-6).contains(hit.getPos()),
+                    "the crosshair's pick enters the tomato off its centre: " + (hit == null ? null : hit.getPos()));
+            check(pick(stage, attacker, tomato, eyes, atHead) == null, "and finds nothing where the head was");
+            Vec3d along = offCentre.subtract(eyes).normalize();
+            BodyPartHit part = BodyHitboxes.resolve(attacker, tomato, eyes, offCentre.add(along));
+            check(part.part() == BodyPart.CHEST && part.direct(), "the hit is the chest's: " + part);
+
+            // The click that pick carries is the knockback. / 该选取所承载的点击就是击退。
+            tomato.setVelocity(Vec3d.ZERO);
+            check(AttackEntityCallback.EVENT.invoker().interact(attacker, stage.world, Hand.MAIN_HAND, hit.getEntity(),
+                    hit) == ActionResult.SUCCESS && tomato.getVelocity().x > 0.3, "and knocks the tomato back");
+
+            // A thrown Tomato's pick. / 投出的西红柿的选取。
+            tomato.setVelocity(Vec3d.ZERO);
+            TomatoProjectileEntity projectile = projectileAt(stage, attacker, offCentre.add(-1.0, 0.0, 0.0),
+                    new Vec3d(2.0, 0.0, 0.0));
+            projectile.tick();
+            check(projectile.isRemoved() && TomatoEffects.sauceTicksLeft(tomato) == 60,
+                    "a thrown Tomato hits the tomato");
         } finally {
             stage.restore();
         }
@@ -450,7 +743,23 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 hold(armed, new ItemStack(SparkDlcItems.barbarianKnife()));
                 check(!TomatoHeadPunchService.punch(armed, stage.world, tomato)
                         && tomato.getVelocity().equals(Vec3d.ZERO), "nor is another blade");
-                // A plain item in hand is a bare click. / 手持普通物品等同空手。
+                // A blank Rival Longblade carries no attack damage and answers in its own listener, registered after the
+                // roles: the knockback's phase lets it answer first, so the click stays the blade's (here an uncharged
+                // swing, which strikes nothing) and the knockback's gate is not even touched.
+                // 白板对立长刀不带攻击伤害，在自己的监听器中作答，且注册晚于各职业：击退所在的阶段让它先行作答，因此这次点击仍归长刀
+                // （这里是未蓄满的一挥，什么也打不中），击退的门槛甚至没有被碰到。
+                ItemStack longblade = RivalLongbladeItem.createBlank();
+                check(RivalLongbladeItem.isBlank(longblade) && !TomatoHeadPunchService.heldItemAttacks(longblade),
+                        "a blank longblade has no attack damage of its own");
+                hold(armed, longblade);
+                armed.resetLastAttackedTicks();
+                tomato.setVelocity(Vec3d.ZERO);
+                check(AttackEntityCallback.EVENT.invoker().interact(armed, stage.world, Hand.MAIN_HAND, tomato, null)
+                        == ActionResult.FAIL, "a blank longblade's click is the longblade's");
+                check(tomato.getVelocity().equals(Vec3d.ZERO) && GameFunctions.isPlayerPlayingAndAlive(tomato),
+                        "and no knockback replaces its strike: " + tomato.getVelocity());
+                // A plain item in hand is a bare click, and the gate is still open: the longblade's click used none.
+                // 手持普通物品等同空手，且门槛仍然开着：长刀的那次点击没有占用它。
                 hold(armed, new ItemStack(Items.BREAD));
                 check(TomatoHeadPunchService.punch(armed, stage.world, tomato), "bread in hand still knocks back");
 
@@ -497,11 +806,15 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 ServerPlayerEntity civilian = stage.join("td_civ" + tag, WatheRoles.CIVILIAN, 3.0, 0.0, null);
                 ServerPlayerEntity killer = stage.join("td_kil" + tag, WatheRoles.KILLER, -3.0, 0.0, null);
                 Vec3d feet = tomato.getPos();
-                GameFunctions.killPlayer(civilian, true, killer, GameConstants.DeathReasons.KNIFE);
-                check(!GameFunctions.isPlayerPlayingAndAlive(civilian) && groundTomatoes(stage).isEmpty(),
-                        "a Civilian's death drops nothing");
-                GameFunctions.killPlayer(tomato, true, killer, GameConstants.DeathReasons.KNIFE);
-                check(!GameFunctions.isPlayerPlayingAndAlive(tomato), "the Tomato Head died");
+                // Through the attack protocol: an outright kill in classic mode, a lethal chest hit on the pool.
+                // 经由攻击协议：经典模式下直接击杀，血量模式下对胸部的致命一击。
+                check(Attacks.landsOnPool(tomato) == healthMode, "the mode decides where an attack lands");
+                AttackOutcome first = strike(stage, killer, civilian, 20.0F);
+                check(first == AttackOutcome.LETHAL && !GameFunctions.isPlayerPlayingAndAlive(civilian)
+                        && groundTomatoes(stage).isEmpty(), "a Civilian's death drops nothing: " + first);
+                AttackOutcome second = strike(stage, killer, tomato, 20.0F);
+                check(second == AttackOutcome.LETHAL && !GameFunctions.isPlayerPlayingAndAlive(tomato),
+                        "the Tomato Head died: " + second);
                 List<ItemEntity> dropped = groundTomatoes(stage);
                 check(dropped.size() == 1 && dropped.getFirst().getStack().getCount() == 1,
                         "one Tomato on the ground: " + dropped.size());
@@ -509,6 +822,43 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                         "at the feet, 0.2 up: " + dropped.getFirst().getPos());
                 check(dropped.getFirst().getOwner() == tomato, "remembered as the dead player's");
             } finally {
+                stage.restore();
+            }
+        }
+        context.complete();
+    }
+
+    /**
+     * A death Last Stand intercepts is no death yet: the form ends, but no Tomato drops (the player stands up again
+     * and would drop a second one at its real death).
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aLastStandInterceptedDeathDropsNoTomato(TestContext context) {
+        for (boolean healthMode : new boolean[]{false, true}) {
+            Stage stage = new Stage(context, healthMode);
+            ServerPlayerEntity tomato = null;
+            try {
+                String tag = healthMode ? "_h" : "";
+                // The only civilian of the round, at full mood, killed by a killer: Last Stand always answers.
+                // 本局唯一的平民，满理智，被杀手击杀：背水一战必定触发。
+                tomato = stage.join("tl_tomato" + tag, SparkDlcRoles.tomatoHead(), 0.0, 0.0, null);
+                ServerPlayerEntity killer = stage.join("tl_killer" + tag, WatheRoles.KILLER, -3.0, 0.0, null);
+                SparkTraitsApi.restoreActiveTraitsForRuntime(tomato, List.of(LastStandTrait.ID), List.of());
+                check(SparkTraitsApi.hasActiveTrait(tomato, LastStandTrait.ID), "the Tomato Head has Last Stand");
+                PlayerMoodComponent.KEY.get(tomato).setMood(1.0F);
+                startHeld(tomato, stage.world.getTime() + 600);
+
+                strike(stage, killer, tomato, 20.0F);
+                check(SparkTraitsApi.isLastStandDeathIntercepted(tomato) && SparkTraitsApi.isLastStandPending(tomato),
+                        "Last Stand intercepted the death");
+                check(TomatoHeadComponent.KEY.get(tomato).formEndTick() == 0L
+                        && !TomatoHeadTransformService.isWalkingHeld(tomato), "the form ends at the fake death");
+                check(groundTomatoes(stage).isEmpty(), "but no Tomato drops: " + groundTomatoes(stage).size());
+            } finally {
+                if (tomato != null) {
+                    LastStandService.clearPlayer(tomato);
+                    stage.traits.clearRoundState();
+                }
                 stage.restore();
             }
         }
@@ -558,6 +908,65 @@ public final class TomatoHeadGameTest implements FabricGameTest {
             } finally {
                 stage.restore();
             }
+        }
+        context.complete();
+    }
+
+    /**
+     * Wathe refuses a drop through the inventory screen while the train HUD is on. Where it lets one through (HUD
+     * off), a Tomato dropped by a throw click on its slot is its dropper's throw: the 20 s cooldown starts and the
+     * ground Tomato remembers the dropper, so the thrower's 20-tick grace applies. Any role; outside an ACTIVE round
+     * it is an ordinary drop.
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aTomatoDroppedThroughTheScreenCountsAsAThrow(TestContext context) {
+        Stage stage = new Stage(context, false);
+        TrainWorldComponent train = TrainWorldComponent.KEY.get(stage.world);
+        boolean hudBefore = train.hasHud();
+        try {
+            ServerPlayerEntity dropper = stage.join("ts_dropper", WatheRoles.KILLER, 0.0, 0.0, null);
+            ServerPlayerEntity idle = stage.join("ts_idle", WatheRoles.CIVILIAN, 0.0, 6.0, null);
+            hold(dropper, new ItemStack(SparkDlcItems.tomato()));
+            // The train HUD is on: Wathe refuses the click. / 列车 HUD 开启：Wathe 拒绝这次点击。
+            train.setHud(true);
+            screenDrop(dropper);
+            check(TomatoRules.isTomato(dropper.getMainHandStack()) && groundTomatoes(stage).isEmpty()
+                    && !dropper.getItemCooldownManager().isCoolingDown(SparkDlcItems.tomato()),
+                    "with the train HUD Wathe refuses the screen drop");
+            // The train HUD is off: the click drops, and the drop is a throw. / 列车 HUD 关闭：点击丢出，且算作投掷。
+            train.setHud(false);
+            screenDrop(dropper);
+            List<ItemEntity> ground = groundTomatoes(stage);
+            check(dropper.getMainHandStack().isEmpty() && ground.size() == 1 && projectiles(stage).isEmpty(),
+                    "without it the screen drops the Tomato: " + ground.size());
+            ItemEntity item = ground.getFirst();
+            check(item.getOwner() == dropper, "it remembers its dropper");
+            check(dropper.getItemCooldownManager().isCoolingDown(SparkDlcItems.tomato()),
+                    "the dropper's 20 s cooldown runs");
+            age(item, 19);
+            check(TomatoThrows.walkOver(dropper, item) && !item.isRemoved() && !TomatoEffects.isTripped(dropper),
+                    "the dropper has the thrower's 20-tick grace");
+            age(item, 20);
+            check(TomatoThrows.walkOver(dropper, item) && item.isRemoved() && TomatoEffects.isTripped(dropper),
+                    "and trips over its own Tomato after it");
+
+            // A drop nobody owns (a death drop, an overflow) is nobody's throw. / 无归属的丢弃（死亡掉落、溢出）不是任何人的投掷。
+            ItemEntity unowned = idle.dropItem(new ItemStack(SparkDlcItems.tomato()), true, false);
+            check(unowned != null && unowned.getOwner() == null
+                    && !idle.getItemCooldownManager().isCoolingDown(SparkDlcItems.tomato()), "an unowned drop: nothing");
+            unowned.discard();
+
+            // Outside an ACTIVE round: an ordinary drop. / ACTIVE 回合之外：普通丢弃。
+            hold(idle, new ItemStack(SparkDlcItems.tomato()));
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.STARTING);
+            screenDrop(idle);
+            stage.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            check(idle.getMainHandStack().isEmpty()
+                    && !idle.getItemCooldownManager().isCoolingDown(SparkDlcItems.tomato()),
+                    "no cooldown outside an ACTIVE round");
+        } finally {
+            train.setHud(hudBefore);
+            stage.restore();
         }
         context.complete();
     }
@@ -684,10 +1093,30 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                         "the thrower has a longer grace");
 
                 // A tomato-form player and a full walker leave it lying. / 西红柿形态的玩家与背包已满的行人会把它留在原地。
+                // Two locks answer a tomato-form walker; each is asked alone. The Tomato's own rule (walkOver, the held
+                // check of walkOverTrips) takes the touch and leaves the item; the same call on the same player out
+                // of the form trips. The form's pickup lock (ItemEntityTomatoFormPickupMixin) is asked with bread in
+                // theFormShrinksAndHoldsThePlayer, where the Tomato's rule does not answer.
+                // 西红柿形态的行人有两把锁，这里分别单独询问。西红柿自己的规则（walkOver，即 walkOverTrips 的定身判断）接管这次接触并
+                // 把物品留在原地；同一名玩家离开形态后，同样的调用会绊倒。形态的拾取锁（ItemEntityTomatoFormPickupMixin）在
+                // theFormShrinksAndHoldsThePlayer 中用面包单独询问，那里西红柿的规则不作答。
                 TomatoHeadTransformService.start(form, now + 600);
+                check(TomatoThrows.walkOver(form, item) && !item.isRemoved() && !TomatoEffects.isTripped(form)
+                        && form.getInventory().count(SparkDlcItems.tomato()) == 0
+                        && !form.getItemCooldownManager().isCoolingDown(SparkDlcItems.tomato()),
+                        "the Tomato's own rule spares a held walker");
+                check(!TomatoRules.walkOverTrips(item.getItemAge(), false, ControlExpertStun.isStunned(form), true)
+                        && TomatoRules.walkOverTrips(item.getItemAge(), false, false, true),
+                        "and it is the hold that spares it");
                 item.onPlayerCollision(form);
                 check(!item.isRemoved() && !TomatoEffects.isTripped(form), "a tomato does not trip over a Tomato");
                 TomatoHeadTransformService.end(form, false);
+                ItemEntity second = TomatoThrows.spawnGroundDrop(stage.world, stage.centre.add(0.0, 1.0, 0.0),
+                        Vec3d.ZERO, thrower);
+                age(second, 8);
+                check(TomatoThrows.walkOver(form, second) && second.isRemoved() && TomatoEffects.isTripped(form),
+                        "out of the form the same player trips over the same kind of Tomato");
+                TomatoEffects.clear(form);
                 for (int slot = 0; slot < walker.getInventory().size(); slot++) {
                     walker.getInventory().setStack(slot, new ItemStack(Items.BREAD));
                 }
@@ -746,6 +1175,47 @@ public final class TomatoHeadGameTest implements FabricGameTest {
         return TomatoHeadRules.verdict(role, round, alive, swallowed, stunned, blocked, inForm, ready, feared, coins);
     }
 
+    private static boolean lightKey(@Nullable String category, @Nullable String translationKey) {
+        return ControlExpertStunRules.isLightHoldExemptKey(category, translationKey);
+    }
+
+    /** Starts the form and checks the walking hold came with it. / 开始形态并确认行走定身随之生效。 */
+    private static void startHeld(ServerPlayerEntity player, long endTick) {
+        TomatoHeadTransformService.start(player, endTick);
+        check(TomatoForm.isInForm(player) && TomatoHeadTransformService.isWalkingHeld(player),
+                player.getGameProfile().getName() + " is a tomato that cannot walk");
+    }
+
+    /**
+     * A chest hit of {@code amount} by {@code attacker} through the attack protocol: an outright kill in classic mode,
+     * {@code amount} × 10 points on the pool in health mode (7 wounds, 20 kills).
+     * {@code attacker} 经由攻击协议对胸部造成 {@code amount} 的一击：经典模式下直接击杀，血量模式下对部位池造成 {@code amount} × 10
+     * 点（7 只造成伤势，20 致命）。
+     */
+    private static AttackOutcome strike(Stage stage, ServerPlayerEntity attacker, ServerPlayerEntity victim,
+                                        float amount) {
+        BodyHit hit = BodyHit.of(victim, stage.world.getDamageSources().playerAttack(attacker), attacker,
+                        GameConstants.DeathReasons.KNIFE)
+                .on(EnumSet.of(BodyPart.CHEST), amount)
+                .build();
+        return Attacks.strike(hit, () -> GameFunctions.killPlayer(victim, true, attacker,
+                GameConstants.DeathReasons.KNIFE));
+    }
+
+    /** The crosshair's pick of {@code attacker} along {@code from → through}, 6 blocks long. / {@code attacker} 准星沿该射线的选取，长 6 格。 */
+    private static @Nullable EntityHitResult pick(Stage stage, ServerPlayerEntity attacker, ServerPlayerEntity target,
+                                                  Vec3d from, Vec3d through) {
+        Vec3d end = from.add(through.subtract(from).normalize().multiply(6.0));
+        return ProjectileUtil.raycast(attacker, from, end, new Box(from, end).expand(1.0),
+                entity -> entity == target, from.squaredDistanceTo(end));
+    }
+
+    /** A throw click on the selected hotbar slot of the player's own inventory screen. / 在玩家自己的背包界面中对当前快捷栏槽位的丢弃点击。 */
+    private static void screenDrop(ServerPlayerEntity player) {
+        player.playerScreenHandler.onSlotClick(36 + player.getInventory().selectedSlot, 0, SlotActionType.THROW,
+                player);
+    }
+
     private static void hold(ServerPlayerEntity player, ItemStack stack) {
         player.getInventory().selectedSlot = 0;
         player.getInventory().setStack(0, stack);
@@ -802,6 +1272,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
         final ServerWorld world;
         final GameWorldComponent game;
         final HealthModeComponent mode;
+        final TraitWorldComponent traits;
         final Vec3d centre;
         private final Map<UUID, ServerPlayerEntity> online;
         private final List<ServerPlayerEntity> playerList;
@@ -813,6 +1284,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
             world = context.getWorld();
             game = GameWorldComponent.KEY.get(world);
             mode = HealthModeComponent.KEY.get(world.getServer().getScoreboard());
+            traits = TraitWorldComponent.KEY.get(world);
             online = onlinePlayers(world);
             playerList = playerList(world);
             statusBefore = game.getGameStatus();

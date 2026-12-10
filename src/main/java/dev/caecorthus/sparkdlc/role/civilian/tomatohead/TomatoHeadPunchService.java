@@ -5,12 +5,14 @@
  */
 package dev.caecorthus.sparkdlc.role.civilian.tomatohead;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoRules;
 import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.index.WatheItems;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.entity.Entity;
@@ -18,6 +20,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.ActionResult;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
 
@@ -32,24 +35,34 @@ import java.util.UUID;
  *
  * <p>Wathe seam: Wathe wraps {@code PlayerEntity.attack} and lets a click on a player through only for a creative
  * attacker, its knife, or an item an {@code AllowPlayerPunching} listener allows; every other click does nothing. The
- * knockback takes exactly the clicks that would do nothing ({@link TomatoHeadRules#punchKnocksBack}): a default-phase
- * {@link AttackEntityCallback} listener registered with the role, after every weapon's own listener and after the
- * lock phases (a stunned, dazed, controlled or tomato-form attacker never reaches it), which answers SUCCESS on the
- * server so the refused vanilla attack is not even called. A click with a weapon (an item Wathe lets through, or one
- * carrying its own main-hand attack damage: bat, blades, tomahawk ...) passes and stays that weapon's. The attacker's
- * item is read, never anyone's role but the victim's. Works on a Tomato Head in tomato form too.</p>
+ * knockback takes exactly the clicks that would do nothing ({@link TomatoHeadRules#punchKnocksBack}): an
+ * {@link AttackEntityCallback} listener in a phase of its own, {@link #PUNCH_PHASE}, ordered after Fabric's default
+ * phase. Registration order decides nothing: every default-phase listener (each weapon's own, wherever in start-up it
+ * registers; the Rival Longblade registers after the roles and carries no attack damage) and every lock phase before
+ * it (a stunned, dazed, controlled or tomato-form attacker) has answered first, and the knockback only sees a click
+ * all of them passed. It then answers SUCCESS on the server so the refused vanilla attack is not even called. A second
+ * net for a weapon with no listener of its own: a click with an item Wathe lets through, or one carrying its own
+ * main-hand attack damage (bat, blades, tomahawk ...), passes and stays that weapon's. The attacker's item is read,
+ * never anyone's role but the victim's. Works on a Tomato Head in tomato form too.</p>
  * “任意玩家都可以左键把你击退”（所有者 2026-12-09）：ACTIVE 回合中，存活参与者对存活特码头的左键会将其击退，水平方向背离攻击者，
  * 强度 {@link TomatoHeadRules#PUNCH_KNOCKBACK}，每名攻击者每 {@link TomatoHeadRules#PUNCH_GATE_TICKS} 刻至多一次。两种伤害模式下
  * 都不造成伤害：这不是攻击。
  *
  * <p>Wathe 接缝：Wathe 包装了 {@code PlayerEntity.attack}，只有创造模式攻击者、它的小刀或被 {@code AllowPlayerPunching} 监听器放行
- * 的物品才能对玩家点击生效；其余点击什么也不做。击退恰好接管这些本来无效的点击（{@link TomatoHeadRules#punchKnocksBack}）：随职业
- * 注册的默认阶段 {@link AttackEntityCallback} 监听器，排在所有武器自己的监听器与各锁阶段之后（被眩晕、晕眩、控制或处于西红柿形态的
- * 攻击者到不了这里），在服务端返回 SUCCESS，于是那次本会被拒绝的原版攻击根本不会被调用。持武器的点击（被 Wathe 放行的物品，或自带
- * 主手攻击伤害的物品：球棒、各类刀、战斧……）直接放行，仍归该武器。读取的是攻击者的物品，除受害者外不读任何人的职业。对处于西红柿
- * 形态的特码头同样有效。</p>
+ * 的物品才能对玩家点击生效；其余点击什么也不做。击退恰好接管这些本来无效的点击（{@link TomatoHeadRules#punchKnocksBack}）：
+ * {@link AttackEntityCallback} 监听器位于自己的阶段 {@link #PUNCH_PHASE}，排在 Fabric 默认阶段之后。注册顺序不起任何作用：所有默认
+ * 阶段的监听器（各武器自己的监听器，无论它在启动流程的何处注册；对立长刀在职业之后注册且不带攻击伤害）以及更早的各锁阶段（被眩晕、
+ * 晕眩、控制或处于西红柿形态的攻击者）都已先行作答，击退只会看到它们全部放行的点击。随后它在服务端返回 SUCCESS，于是那次本会被拒绝
+ * 的原版攻击根本不会被调用。针对没有自己监听器的武器还有第二道网：持有被 Wathe 放行的物品，或自带主手攻击伤害的物品（球棒、各类刀、
+ * 战斧……）的点击直接放行，仍归该武器。读取的是攻击者的物品，除受害者外不读任何人的职业。对处于西红柿形态的特码头同样有效。</p>
  */
 public final class TomatoHeadPunchService {
+    /**
+     * The knockback's own {@link AttackEntityCallback} phase, after {@link Event#DEFAULT_PHASE}: the last word on a
+     * click nothing else took. / 击退自己的 {@link AttackEntityCallback} 阶段，位于 {@link Event#DEFAULT_PHASE} 之后：
+     * 只对没有任何其他监听器接管的点击作最后回答。
+     */
+    public static final Identifier PUNCH_PHASE = SparkDLC.id("tomato_head_punch");
     /** Attacker → the first world tick it may knock back again; server thread. / 攻击者 → 可再次击退的最早世界刻；仅服务端线程。 */
     private static final Map<UUID, Long> NEXT_PUNCH = new HashMap<>();
     private static boolean registered;
@@ -62,7 +75,8 @@ public final class TomatoHeadPunchService {
             return;
         }
         registered = true;
-        AttackEntityCallback.EVENT.register((attacker, world, hand, entity, hitResult) ->
+        AttackEntityCallback.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, PUNCH_PHASE);
+        AttackEntityCallback.EVENT.register(PUNCH_PHASE, (attacker, world, hand, entity, hitResult) ->
                 punch(attacker, world, entity) ? ActionResult.SUCCESS : ActionResult.PASS);
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> NEXT_PUNCH.clear());
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> NEXT_PUNCH.clear());
@@ -113,12 +127,13 @@ public final class TomatoHeadPunchService {
     }
 
     /**
-     * Whether {@code held} has a melee attack of its own: it carries a main-hand attack-damage modifier (every melee
-     * weapon of the mod and of Wathe does, {@code health.MeleeAttackDamage}), so its click is the weapon's.
-     * {@code held} 是否自带近战攻击：带有主手攻击伤害修饰符（本模组与 Wathe 的每件近战武器都有，见
-     * {@code health.MeleeAttackDamage}），因此这次点击归该武器。
+     * Whether {@code held} has a melee attack of its own: it carries a main-hand attack-damage modifier
+     * ({@code health.MeleeAttackDamage}), so its click is the weapon's. Not every melee weapon does (the Rival
+     * Longblade has none and answers in its own listener, which the phase lets go first); this is the second net.
+     * {@code held} 是否自带近战攻击：带有主手攻击伤害修饰符（见 {@code health.MeleeAttackDamage}），因此这次点击归该武器。并非每件
+     * 近战武器都有（对立长刀没有，它在自己的监听器中作答，阶段顺序保证其先行）；这里是第二道网。
      */
-    static boolean heldItemAttacks(ItemStack held) {
+    public static boolean heldItemAttacks(ItemStack held) {
         return !held.isEmpty() && MeleeAttackDamage.of(held) != MeleeAttackDamage.of(ItemStack.EMPTY);
     }
 }

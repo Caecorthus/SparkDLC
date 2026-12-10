@@ -47,8 +47,13 @@ public final class TomatoHeadRules {
     public static final float FORM_WIDTH = 0.25F;
     public static final float FORM_HEIGHT = 0.25F;
     public static final float FORM_EYE_HEIGHT = 0.18F;
-    /** Height of the standing player the part hitboxes are drawn for. / 部位判定箱所依据的站立玩家身高。 */
-    public static final double STANDING_HEIGHT = 1.8D;
+    /**
+     * Id of the form's transient ×0 {@code GENERIC_MOVEMENT_SPEED} modifier, the server's own "无法移动"
+     * ({@code TomatoHeadTransformService#hold}); the client reads it to keep the speed out of the FOV.
+     * 形态的临时 ×0 {@code GENERIC_MOVEMENT_SPEED} 修饰符 id，即服务端自己的“无法移动”（{@code TomatoHeadTransformService#hold}）；
+     * 客户端读取它以免该移速影响视野。
+     */
+    public static final Identifier FORM_HOLD_MODIFIER_ID = SparkDLC.id("tomato_head_form_hold");
     /** The tomato's box grown by this is what a walker steps on. / 西红柿碰撞箱按此放大后即“踩到”的范围。 */
     public static final double STEP_INFLATE_XZ = 0.15D;
     public static final double STEP_INFLATE_Y = 0.25D;

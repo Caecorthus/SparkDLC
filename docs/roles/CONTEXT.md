@@ -3981,7 +3981,8 @@ Current build baseline:
   guards, the stun payload deny-list and its derived guards, role-skill refusals, the client key lock with free mouse
   look). Besides a real Taser stun it answers true for the Raven landing hold, the rope strangle hold, the Noose hold
   (`NooseHold`, a player riding a `NooseEntity`, 2026-12-04), the Tomato Head's tomato form (`TomatoForm.isHeld`,
-  2026-12-09) and, since PR #21, the Ninja's Focus self-hold: `ControlExpertStatusComponent.inputHold` (owner-synced, never saved) is set by
+  2026-12-09; a light hold, `isLightHold`: the client lock leaves chat, the player list and the miscellaneous keys
+  when nothing else holds the player) and, since PR #21, the Ninja's Focus self-hold: `ControlExpertStatusComponent.inputHold` (owner-synced, never saved) is set by
   `NinjaSecondSkill` and read only through `isStunned`, so every consumer treats the self-hold as a Control Expert
   stun (owner design). It brings no Taser Blindness or Slowness, and readers of the component's own
   `isStunned()` (the status HUD) do not see it.
@@ -4669,15 +4670,21 @@ Current build baseline:
     and max-1 are not ported), registered after the Barbarian and before the Insider, which stays last. Good-role
     money (`RoleEconomyRules.isGoodMoneyRole`: starts at 0, +50 per task, coins shown). Assassin-guess order: right
     after the Barbarian. Hub `TomatoHeadFeatureService` is one line in `RoleEvents` after the Barbarian's and before
-    USEC's; it assigns `RoleListCategories.CROSSOVER_STARRAIL`, registers the body scale (below), then
+    USEC's; it assigns `RoleListCategories.CROSSOVER_STARRAIL`, registers the whole-body hit volume (below), then
     `TomatoHeadTransformService`, `TomatoHeadPunchService`, and last the death drop.
   - State: `TomatoHeadComponent` (`sparkdlc:tomato_head_player`, `NEVER_COPY`, appended in the CCA list after the
     Barbarian's): the form's absolute end tick, synced to EVERY client (0 = no form), and the transform's ready tick,
-    written for the owner only. Saved to NBT (a relog keeps both); cleared by every role assignment and Wathe reset.
-    `TomatoForm.isInForm(PlayerEntity)` is the one side-neutral predicate every seam asks (false for a spectator);
-    a client whose copy flips recomputes the player's dimensions in `applySyncPacket`.
-  - Knockback (`TomatoHeadPunchService`, "任意玩家都可以左键把你击退"): a default-phase Fabric `AttackEntityCallback`
-    listener registered with the role, so after every weapon's own listener and after the lock phases. Wathe wraps
+    written for the owner only, and where the form began (`formStart`, server only, never synced; `startForm` sets
+    it, a zero end tick clears it). Saved to NBT (a relog keeps all three); cleared by every role assignment and
+    Wathe reset. `TomatoForm.isInForm(PlayerEntity)` is the one side-neutral predicate every seam asks (false for a
+    spectator); a client recomputes the player's dimensions in `applySyncPacket` when its copy flips or the end
+    tick changes (a form restarted before the old end was seen as over).
+  - Knockback (`TomatoHeadPunchService`, "任意玩家都可以左键把你击退"): a Fabric `AttackEntityCallback` listener in
+    its own phase `sparkdlc:tomato_head_punch`, ordered after the default phase, so after every weapon's own
+    listener wherever it is registered (the Rival Longblade's is registered after the roles and answers a blank
+    blade's click, which carries no attack damage) and after the lock phases. The Junker's effective-attack phase
+    is also after the default one and unordered against this one; it acts only for a bat, which carries attack
+    damage, so the two never want the same click. Wathe wraps
     `PlayerEntity.attack` and lets a click on a player through only for a creative attacker, its knife or an
     `AllowPlayerPunching` item; the knockback takes exactly the clicks that would do nothing
     (`TomatoHeadRules.punchKnocksBack`): ACTIVE round, attacker and victim both `TomatoRules.PARTICIPANT`, victim's
@@ -4696,37 +4703,65 @@ Current build baseline:
   - Tomato form: what `TomatoForm.isInForm` switches on.
     - Input hold: `ControlExpertStun.isStunned` answers true (`TomatoForm.isHeld`, the Rope's and the Noose's
       precedent), so the stun's five server interaction guards, the STUN payload deny-list, every role-skill refusal
-      and the owner's client key lock apply (no movement, jump, attack, use, inventory or drop key; mouse look stays
-      free; gameplay screens are closed). The server also ends an item use and a ride, closes the open container and
-      zeroes the horizontal velocity at the start. There is no server-side movement guard (no stun has one).
+      and the owner's client key lock apply. It is a light hold (`ControlExpertStun.isLightHold`: the form and no
+      full hold on top): for 30 s the player keeps chat, command, the player list, social interactions, screenshot
+      and the other miscellaneous keys besides voice (`ControlExpertStunRules.isLightHoldExemptKey`: vanilla's
+      multiplayer category, and the misc category without the perspective toggle), and an open chat screen is not
+      closed. Movement, jump, sneak, sprint, attack, use, pick, drop, swap, hotbar, inventory, every mod key (skills,
+      the hotbar wheel, whose picks are hotbar-key presses) stay locked and gameplay screens are closed; mouse look
+      stays free. The server also ends an item use and a ride, closes the open container and zeroes the horizontal
+      velocity at the start.
+    - Walking hold (server): for as long as the form runs the player carries the transient
+      `GENERIC_MOVEMENT_SPEED` modifier `sparkdlc:tomato_head_form_hold` (×0, `ADD_MULTIPLIED_TOTAL` -1, applied
+      last, so sprint and every other modifier end at 0; `TomatoHeadTransformService.hold` / `isWalkingHeld`). Every
+      end path takes it off, and `JOIN` puts it back with a saved form or removes a stale one. Knockback is a
+      velocity and still moves a tomato. Vanilla movement is client-authoritative: the attribute stops an honest
+      client's ground movement; air and water steering do not read it. The owner's FOV would halve at speed 0, so
+      `TomatoFormFovMixin` (`AbstractClientPlayerEntity.getFovMultiplier`, the read of the speed attribute) answers
+      the base value while the modifier is on.
     - Box: `mixin/role/civilian/tomatohead/PlayerEntityTomatoFormMixin` (`getBaseDimensions` HEAD: 0.25 × 0.25, eyes
       at 0.18, for every pose, both sides; `jump` HEAD cancelled). `EntityTomatoFormPushMixin` (`Entity#pushAwayFrom`
       HEAD) skips the mutual push when either party is a tomato. `ItemEntityTomatoFormPickupMixin` refuses every
       ground pickup.
-    - Health mode: `health.hitbox.BodyHitboxes.registerBodyScale` (a both-sides registry that names no feature; the
-      factors multiply onto the entity scale in `poseOf`) gets `TomatoForm::bodyScale`, 0.25 / 1.8 in the form, so the
-      nine part boxes shrink into the tomato's box at the player's feet and every pick, the pose history and the debug
-      boxes follow.
+    - Health mode: `health.hitbox.BodyHitboxes.registerWholeBody` (a both-sides registry that names no feature) gets
+      `TomatoForm::isInForm`: while it holds, `poseOf` carries the player's vanilla box (`BodyPose.whole`) and
+      `BodyHitboxRules.boxes` answers that one box, counted as the chest (`WHOLE_BODY_PART`), in place of the nine
+      parts. A hit anywhere on the 0.25 box lands, and every pick, the pose history, the lag-compensated volumes and
+      the debug boxes follow.
     - Step-on trip (end of every server tick, `TomatoHeadRules.stepTrips`): a `TomatoRules.PARTICIPANT` other than the
       tomato and not a tomato itself whose box meets the tomato's box grown by (0.15, 0.25, 0.15) trips for 3 s
       (`TomatoEffects.trip`); the same tomato does not trip the same player again for 3 s.
-    - Ends: at its end tick with the action-bar line; silently on death (`KillPlayer.AFTER`), any role assignment, a
-      Wathe reset, the round's end and as soon as the player is no living Tomato Head of an ACTIVE round. A relog
-      resumes it (`JOIN`).
+    - Ends: at its end tick with the action-bar line; silently on death (`KillPlayer.AFTER`, a death Last Stand
+      intercepts included), any role assignment, a Wathe reset, the round's end and as soon as the player is no
+      living Tomato Head of an ACTIVE round. A relog resumes it (`JOIN`).
+    - Settling (`TomatoHeadTransformService.settle`, for a playing, living player of an ACTIVE round): the box grows
+      back from 0.25 to the player's own, and vanilla corrects no player for that. For standing, then crouching, then
+      swimming (vanilla's own fallback order) the nearest free place within the width the box grew is taken
+      (`findClosestCollision`): the pose is set and the player moved by a teleport if it is not where it stands (a
+      tomato resting against a wall steps clear of it). Where no pose fits the player returns to `formStart`,
+      standing, without velocity.
     - Instinct: `TomatoHeadRules.hiddenFromInstinct(targetInForm, viewerOnKillerTeam, viewerAlive)` is the rule for
       the client's instinct gate (a living killer-team viewer gets no outline of a tomato).
   - Death drop (the hub's `KillPlayer.AFTER` listener, after the transform's): a Tomato Head that really dies in an
     ACTIVE round, whatever the cause, leaves one ground Tomato 0.2 above its feet, with itself as the item entity's
-    thrower. Wathe discards every item entity when the round stops and when the map resets.
+    thrower. A death Last Stand intercepts (`SparkTraitsApi.isLastStandDeathIntercepted`) drops nothing: the player
+    stands up again and drops its one Tomato at its real death. Wathe discards every item entity when the round stops and when the map resets.
   - Tomato: `item/tomato/`, an item of no role (see "Any-holder items").
     - `TomatoItem` (max stack 1; the use key does nothing, StarRailExpress's charged throw is not ported).
     - Throw (`mixin/item/tomato/ServerPlayNetworkHandlerTomatoDropMixin`, the Throwing Knife's seam: priority 1100
       `@WrapMethod` on `onPlayerAction`): a drop or drop-stack action of a participant holding a Tomato throws it
-      (`TomatoThrows.throwOnDropKey`) and never calls on, so in a round a Tomato leaves the hand only by the throw; a
+      (`TomatoThrows.throwOnDropKey`) and never calls on, so in a round the drop key never drops a Tomato; a
       declined throw resyncs the handler. `TomatoProjectileEntity` (`sparkdlc:tomato`, `ThrownItemEntity`, 0.25 box,
       snowball tracking, never saved) leaves the eyes at 2.35 with divergence 0.4, the snowball sound at 0.6 / 0.7,
       and the thrower's Tomato item cools down 20 s (vanilla `ItemCooldownManager`; nominal in
       `RoleItemCooldownNominals`).
+    - Screen drop (`mixin/item/tomato/PlayerEntityTomatoDropMixin`, `PlayerEntity#dropItem(ItemStack, boolean,
+      boolean)` RETURN, appended last in the common config; `TomatoThrows.laidDown`): Wathe refuses the inventory
+      screen's drops (a throw click on a slot, a click outside the window; `wathe$preventInScreenDrop`) only while
+      the train HUD is on, and puts the cursor stack back when a screen closes. A Tomato a participant drops through
+      the screen where Wathe lets it (HUD off), with ownership retained, counts as its throw: the ground Tomato
+      remembers the dropper (the 20-tick grace) and the dropper's 20 s cooldown starts. A drop without ownership and
+      any drop outside the participant profile is an ordinary drop.
     - Hit: never the owner. A participant hit receives the Tomato (`LimitedInventoryDelivery.insertInShownSlot`, else
       a ground item at the feet), gets 3 s of sauce, and target and thrower get the 20 s cooldown. Anything else, a
       block included, leaves a ground Tomato at the impact (moved clear of the block face it struck) with 0.15 of the
@@ -4772,9 +4807,12 @@ Current build baseline:
       and every other RETURN hook still work on the result) then turns the camera around a point 0.7 above the feet
       (kept 0.1 under a block right above the tomato, never below the eyes), 3 blocks behind it, clipped by vanilla's
       `clipToSpace`: around the 0.18 eyes the camera would lie on the floor.
-    - Lock: nothing of its own. `ControlExpertStunClient` (keys read released except voice chat, hotbar scroll,
-      item use and mining dropped, gameplay screens closed at the start) runs because `ControlExpertStun.isStunned`
-      is true in the form; mouse look stays free.
+    - Lock: nothing of its own. `ControlExpertStunClient` runs because `ControlExpertStun.isStunned` is true in the
+      form, with its `Hold.LIGHT` (`ControlExpertStun.isLightHold`; a full stun on top is `Hold.FULL` again): keys
+      read released except voice chat and the light hold's keys (`blocksKey(KeyBinding)` by category and translation
+      key), hotbar scroll, item use and mining dropped, gameplay screens closed at the start but a chat screen kept;
+      mouse look stays free. `TomatoFormFovMixin` (appended last in the client config) keeps the FOV under the
+      walking hold.
     - Box: `TomatoHeadClientModule` recomputes a player's dimensions at the end of the client tick in which its form
       flipped. The component does it when a sync flips the form, but the form is read against the client's world
       clock, which can pass the end tick before the server's "ended" sync arrives; that sync then flips nothing.
@@ -4794,9 +4832,11 @@ Current build baseline:
     player's crawl reaches other clients through vanilla's pose data (the server forces the pose); its own client
     forces it from the owner-synced component.
   - Tests: `TomatoHeadGameTest` (the pure rules, the price and cooldown, refused requests, the forced-cooldown store,
-    the form's box, hold and hitbox scale, its ends, the step-on trip, the knockback and the weapons it leaves alone,
-    the death drop, the throw by a Civilian and a Killer, the hit, the miss, the walk-over with its graces, nothing
-    outside an ACTIVE round; both damage modes), `TomatoHeadClientGameTest` (the client's pure rules: the corner
+    the light hold's keys, the form's box, input and walking hold and one hit volume, its ends (each taking the
+    walking hold off), settling in a tight place, a real pick in health mode, the step-on trip, the knockback and the
+    weapons it leaves alone (a blank Rival Longblade's click included), the death drop by a strike and by a bleed-out,
+    none at a Last Stand fake death, the throw by a Civilian and a Killer, the screen drop, the hit, the miss, the
+    walk-over with its graces, nothing outside an ACTIVE round; both damage modes), `TomatoHeadClientGameTest` (the client's pure rules: the corner
     line and its gate, the look, the label, the forced view and its camera point, the sauce's gate and fade, the HUD
     texts in both languages), `ApprenticeWandGameTest` (the 【联动-残月】 order). Guide page:
     `guidebook/roles/sparkdlc/tomato_head.json`.
@@ -7277,9 +7317,11 @@ Fabric's `UseItemCallback` locks, not carried by a Partygoer), the hit (`TomatoP
 the owner), the landing and the walk-over (`ItemEntityTomatoWalkOverMixin`, `TomatoThrows.walkOver`) read the stack,
 the round and the player's locks, never anyone's role. The trip and the sauce (`TomatoEffects`,
 `TomatoVictimComponent`) are states of whoever the tomato struck. Nothing takes a tomato from a living holder; in a
-round it leaves the hand only through the throw (Wathe already refuses plain drops). What stays with the role: the
+round the drop key throws it, Wathe refuses a drop through the inventory screen while the train HUD is on, and one it
+lets through (`PlayerEntityTomatoDropMixin`, `TomatoThrows.laidDown`) counts as the dropper's throw: cooldown and thrower's grace, for any participant. What stays with the role: the
 death drop, the transform and being knocked back. `TomatoHeadGameTest.playersOfOtherRolesThrowTheTomato` has a Civilian
-and a Killer throw it; the hit and walk-over tests use no Tomato Head either.
+and a Killer throw it, `aTomatoDroppedThroughTheScreenCountsAsAThrow` has a Killer drop it through the screen; the hit
+and walk-over tests use no Tomato Head either.
 Its client half (`client/item/tomato/`: the drop-key pass by `TomatoRules.mayThrow`, the sauce overlay from the
 victim's own `TomatoVictimComponent`) reads the stack and the local player's state, never a role.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its

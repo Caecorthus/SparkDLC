@@ -8,9 +8,9 @@ import net.minecraft.util.Formatting;
 
 /**
  * Pays the killer side for sabotage work (owner, 2026-12-04; amounts 2026-12-10): +25 for prying a junction box
- * open, +25 for hacking one, +25 for triggering a sabotage ({@link KillerActionRewardRules}). A completed
+ * open, +25 for hacking one, +50 for triggering a sabotage ({@link KillerActionRewardRules}). A completed
  * killer-channel link pays nothing (owner, 2026-12-10). Server thread only.
- * 杀手阵营的破坏收入（所有者，2026-12-04；金额 2026-12-10）：撬开接线箱 +25，入侵接线箱 +25，触发一次破坏 +25。完成杀手
+ * 杀手阵营的破坏收入（所有者，2026-12-04；金额 2026-12-10）：撬开接线箱 +25，入侵接线箱 +25，触发一次破坏 +50。完成杀手
  * 频道互认不发放金币（所有者，2026-12-10）。仅限服务端线程。
  *
  * <p>Only living genuine killer-team members are paid ({@link KillerTeamEconomyService#isLivingMember}); an Undercover

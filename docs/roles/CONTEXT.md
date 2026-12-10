@@ -8177,7 +8177,7 @@ cooldown) to every other living holder (`handlesDoorUse`; it took only a Coroner
 while the Engineer's door notices and highlight stay with the Engineer and that disguise. Stays
 with the sabotage identity (`canUse` / `canHack` / `canTrigger`): the tablet page, the notices, the hack, the instinct
 outline of the boxes, triggering, and a weapon hit that counts as prying (`JunctionBoxService.damageByWeapon`, the
-Hunter's shotgun). The Impostor's starter pry tool and the Undercover's +100 hack reward stay with them.
+Hunter's shotgun). The Impostor's starter pry tool and the Undercover's +50 hack reward stay with them.
 `AnyHolderToolsGameTest` has a civilian and a stage-2 Undercover pry, the civilian repair, neither start a hack (the
 civilian's tablet click falls through to the tablet), and a killer hack.
 The capsule, capture device, antidote, Iron Man vial and base spirit in a Coroner's hands: the inverse disguise gate

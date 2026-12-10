@@ -12,8 +12,13 @@ package dev.caecorthus.sparkdlc.role.civilian.undercover;
 public final class UndercoverRules {
     /** CQCM mask in the Undercover's shop. / 卧底商店里的 CQCM 面具。 */
     public static final int MASK_PRICE = 150;
-    /** Paid when an Undercover completes a junction box hack (task money is RoleEconomyRules'). / 卧底完成接线箱入侵的奖励。 */
-    public static final int HACK_REWARD = 100;
+    /**
+     * Paid when an Undercover completes a junction box hack (task money is RoleEconomyRules'); 50 since 2026-12-10
+     * (owner; it was 100). A killer's own hack pays 25 ({@code KillerActionRewardRules.BOX_HACKED}); the two are set
+     * separately.
+     * 卧底完成接线箱入侵的奖励；自 2026-12-10 起为 50（所有者；原为 100）。杀手自己入侵得 25，两者各自设定。
+     */
+    public static final int HACK_REWARD = 50;
 
     /** A stage-2 Undercover in view shows in the role's own colour. / 视野内的二阶段卧底显示为职业色。 */
     public static final int HIGHLIGHT_COLOR = 0xC0C0C0;

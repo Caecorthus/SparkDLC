@@ -82,14 +82,6 @@ of his own. Hubs `role.killer.dio.DioFeatureService` and `role.civilian.jotaro.J
 `item.ripple`. listRoles lists both in 【联动-残月】. Tests: `gametest.DioJotaroPairingGameTest`,
 `trait.assignment.ConscienceCompensationKillerGameTest`,
 `gamemode.dualselect.DualSelectGameTest.aPlannedJotaroWithoutHisDioIsDealtAgain`.
-The Priest (`sparkdlc:priest`, 神父, 2026-12-09) is the eleventh StarRailExpress crossover (the Dio and
-Jotaro pair above, merged first, is the tenth): a civilian that is never dealt.
-A living Time Keeper who holds the hidden trait 神的使命 (`sparkdlc:gods_mission`, rolled at 30 % per round from 12
-starting players, Time Keeper only) becomes the Priest when the round is down to that Time Keeper and exactly one
-other living civilian. The Priest walks through doors and blocks (the floor stays solid), collides with nobody, and
-runs up to 500 % speed the longer it moves. It types fifteen lines, then chants for 25 s; if it is not killed, the
-round clock runs to zero in 30 s with everyone held still, and 8 s later the passengers win. listRoles lists it third
-in 【联动-残月】; switching it off there switches the trait off too.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -117,7 +109,8 @@ that item gets a machine with the same goods.
 sanity never drains on its own and never returns from tasks, and whose shared ability key (G) paints a random reward
 from one of two tables chosen by her sanity, with a 60 s cooldown.
 The Ragpicker (`sparkdlc:ragpicker`, 拾荒者, contributed in PR #184) is an ordinary civilian that sees dropped items
-through walls and takes one item from a corpse with the shared ability key (G).
+through walls, takes one item from a corpse with the shared ability key (G), carries up to two such items, trades
+unwanted loot for 50 coins and buys a cooldown cut and the Dissection Bag from its shop.
 The Accountant (`sparkdlc:accountant`, 会计, contributed in PR #195) is an ordinary task civilian with no active skill
 that earns coins from tasks and over time and keeps them in a shop-bought passbook (存折).
 BEAR (`sparkdlc:bear`, 2026-11-05) is an ordinary civilian (never a police variant) with USEC's stamina and coins that
@@ -2590,7 +2583,7 @@ Current build baseline:
     false, so no deal and no mid-round random pick makes one: only the revival does. Hubs `CatNecromancerFeatureService`
     and `CatKillerFeatureService` are the two lines in `RoleEvents` after the Rival Blades'; both assign
     `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】; the section follows `WatheRoles.ROLES`, where the two stand
-    ahead of every other crossover role but the Barbarian, the Tomato Head and the Priest, civilians listed before the killers
+    ahead of every other crossover role but the Barbarian and the Tomato Head, civilians listed before the killers
     since 2026-12-09). The
     Necromancer starts with Wathe's
     normal killer coins; both are ordinary killer-team members of the killer purse (no `WalletRule`).
@@ -2861,8 +2854,8 @@ Current build baseline:
     corpse clicks, the mark and its exclusions, the accepted rise, refusals and stale answers, the forced-cooldown
     store, the expiry, water and light, the use lock on a servant and on a Civilian with the same status, the
     knife-only shop), `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`
-    (the 【联动-残月】 order: Barbarian, Tomato Head, Priest, Cat Necromancer, Cat Killer, Remilia, Remilia's Servant,
-    Sack Ghost, Dio, Magic Apprentice, Maid Sakuya, Jotaro, Rival Blades, Lone Walker, the Devil's Sister).
+    (the 【联动-残月】 order: Barbarian, Tomato Head, Cat Necromancer, Cat Killer, Remilia, Remilia's Servant, Sack Ghost, Magic
+    Apprentice, Maid Sakuya, Rival Blades, Lone Walker, the Devil's Sister).
   - Open (lead's calls, not confirmed by the owner): Remilia is drawn from 12 players; the cause change needs an empty
     main hand, has no cooldown the player sees (only a silent 1 s gap between two changes by one Remilia,
     `RemiliaRules.DEATH_CAUSE_CLICK_GAP_TICKS` in the transient `RemiliaComponent.deathCauseReadyTick`, so a held right
@@ -3401,7 +3394,7 @@ Current build baseline:
       `sparkdlc_sack_ghost_realm`, uniforms `Strength`, `RealmTime`, `Pressure`, `Condemned`, `Entry`; the time is not
       called `Time` because vanilla's pass overwrites a uniform of that name; unrelated to the Specter's
       `otherworld`), a private `ManagedPostEffect` run from `WorldPostEffectsMixin`. **Order there:** Pain, Jester
-      grayscale, Noose, Cooling Oil blur, **realm**, Undercover thermal, the Priest's heaven screen, time stop: the realm is the world's look, so
+      grayscale, Noose, Cooling Oil blur, **realm**, Undercover thermal, time stop: the realm is the world's look, so
       its cracks and grain lie over the blur, the thermal image replaces the picture, the time stop greys it with the
       rest. It stands down for the Blind (`BlindView.isActive`), and under an Iris shader pack or after a failed load,
       when `renderHudFallback` lays a vanilla vignette and a faint dark-red veil under the HUD instead (the time
@@ -4974,171 +4967,6 @@ Current build baseline:
   - Tests: `JotaroGameTest` (kit, coins, the police traits he stays outside, the time stop and its kill penalty, the
     doubled gun cooldown, the revolver, the shop), `OraFistGameTest`, `RippleGameTest` (both used by other roles),
     `DioJotaroPairingGameTest`. Guide page: `guidebook/roles/sparkdlc/jotaro.json` (it also describes the two items).
-- `role/civilian/priest/`: the Priest (`sparkdlc:priest`, 神父, color `0xF4E8C0`, StarRailExpress's own colour, kept
-  by the crossover exception of the role-colour rule), added 2026-12-09 on the owner's request and adapted from
-  StarRailExpress's 神父 (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Priest"), together with the trait
-  `trait/civilian/godsmission/GodsMissionTrait` (`sparkdlc:gods_mission`, 神的使命, color `0xF4E4A6`). Every number
-  lives in `PriestRules` and `PriestMobility`; the lines of the chant in `PriestLyrics`.
-  - Registration: a SparkFactionAPI civilian, Wathe-native civilian, REAL mood, unlimited sprint (`-1`), sees the
-    round clock, appearance condition always false (never dealt, never a mid-round pick); registered after the
-    Tomato Head and right before the Insider (Jotaro and Dio are registered earlier, after the Sack Ghost); after
-    `tomatoHead` in the assassin-guess order. Hub
-    `PriestFeatureService` is the line in `RoleEvents` after Dio's (before USEC); it assigns
-    `RoleListCategories.CROSSOVER_STARRAIL`. In the Black Raven's disguise `DENYLIST`. No shop of its own, no row in
-    `RoleEconomyRules`, no key-bound skill, no item.
-  - Trait: hidden (the holder is not told), unique per round, weight 0 (never a slot candidate, never a mid-round
-    replacement), holdable only by a NoellesRoles Time Keeper (`GodsMissionTrait.canHold`) and only while the Priest
-    is enabled in the role list. Its roll is its own step, last in `TraitAssignmentService.planBeforeRoleAssigned`
-    (`rollGodsMission`): nothing is drawn unless the trait is enabled, no plan holds it yet, the round started with
-    at least 12 players and at least one plan can take it; then one `nextFloat() < 0.30` and one `nextInt` that
-    picks the holder among the eligible Time Keepers. So it is exactly 30 % per round with an eligible Time Keeper,
-    and it shifts no other trait's rolls. It lands as a forced random trait and takes no slot. An admin lock
-    (`/sparkdlc trait`) puts it on a Time Keeper regardless of the chance and the player count.
-  - Conversion (`PriestConversion`): checked once per second in an ACTIVE murder round (`PriestHeavenService.tick`)
-    and at the moment another result would end the round. Census: exactly one living player whose real role
-    (`getRole`, never a disguise) is the Time Keeper, who holds the trait and is an effective civilian, and exactly
-    one other living effective civilian (playing and alive, has a role, not settlement-excluded,
-    `SparkTraitsApi.isEffectiveCivilian`). Steps: spend the trait, `addRole` under the replay cause
-    `sparkdlc:gods_mission`, re-check, `RoleAssigned`, rebuild the shop for the new role with the balance kept, swap
-    traits the Priest cannot hold, announce the role, record `sparkdlc:gods_mission_fired`, begin the sequence. No
-    item is taken (iron rule: the Dying Watch stays with whoever holds it). One sequence per round.
-  - Sequence (`PriestHeavenService`, one static session per server; phases in `PriestHeavenPhase`, whose ordinals
-    are on the wire): TRANSFORMED (the Priest submits each line with `sparkdlc:submit_priest_chant`; the server
-    checks it against the next line in Simplified Chinese, Traditional Chinese or English, blanks collapsed, English
-    ignoring case; a wrong line changes nothing) → CHANTING 500 ticks → ACCELERATING 600 ticks → FINALE 160 ticks →
-    PASSENGERS win. In TRANSFORMED and CHANTING the Priest's death, leaving, or any role change cancels the sequence
-    for good (the alive check runs in the tick and in the win check; no `KillPlayer` listener). From ACCELERATING on
-    nothing stops it, not the Priest's death either. Every change, the sync ticks (CHANTING every 20, ACCELERATING
-    every 2 and every tick in its last 15 s, FINALE every 10) and a join send `sparkdlc:priest_heaven_state`
-    (`phase, lyricIndex, chantRemain, accelElapsed, visualTime, cue`) to the whole world; titles and chat lines are
-    sent by the server with StarRailExpress's timings.
-  - The round's end. Before ACCELERATING every other mechanic keeps its priority; the sequence only vetoes, through
-    the core's `RoundEndClaims.registerVeto` (asked in `TraitAssignmentAndWinMixin` where Wathe announces a winner),
-    a final result that is neither PASSENGERS nor TIME while its Priest lives. Those two end the round as always.
-    With no sequence yet, the same veto converts the Time Keeper on the spot if the census is met. From ACCELERATING
-    on the sequence owns the end (`RoundEndClaims.registerOwner`): its `CheckWinCondition` listener in the phase
-    `sparkdlc:priest_heaven_win`, ordered before the Dual-Faced's phase and the default phase, blocks every result
-    until the finale is over and then allows PASSENGERS; Last Stand's Final Moment neither starts nor times out
-    meanwhile, and neither a pending Last Stand nor a Final Moment Loose End vetoes that end. Other timed mechanics
-    (a Refugee's return, a Lone Walker Moment) are not suspended during the acceleration; they just cannot end the
-    round. An admin stop works at any time.
-  - Clock and freeze. During ACCELERATING and FINALE Wathe's round clock skips its natural tick on both sides (the
-    core's `RoundClockHolds`, asked by `mixin/sabotage/GameTimeComponentHaltMixin`; a client reads the state packet
-    mirrored into `PriestHeavenView`), and the server writes `GameTimeComponent.time` along `PriestRules.clockAt`
-    (StarRailExpress's cubic ease-out), then zero every tick of the finale. World day time is never written (the
-    sky's fast-forward is the client's drawing of `accelElapsed`). Every living participant who is neither spectator
-    nor creative is held through the time stop's server seams (`TimeStops.registerHoldRule`: movement packets,
-    drop / swap, STUN-class payloads and interactions refused; `TimeStops.holdStill` once at the start) without a
-    time stop: the world ticks, nothing is greyed, voice works, `TimeStops.isFrozen` stays false.
-  - Mobility (`PriestMobility.isMobile`: real role Priest, round running, not dead, not spectator; the same answer
-    on both sides because the role is synced).
-    - Blocks: `mixin/role/civilian/priest/PriestBlockPassingMixin` (`AbstractBlockState#getCollisionShape` RETURN):
-      for the Priest's own collision queries a block keeps only the collision boxes whose top is at most 0.6 above
-      the Priest's feet (`passableShape`): the floor, a slab, a carpet and the next half-step of a staircase stay
-      solid; walls, doors, windows and ceilings are air. Rays (`RaycastShapeScope`) keep the real shape. Upstream
-      only opens doors; the owner's text says doors and blocks. The shapes depend on the feet height, and vanilla's
-      check of an applied move packet (`ServerPlayNetworkHandler#isPlayerNotCollidingWithBlocks`) runs after the
-      server moved the player: `mixin/role/civilian/priest/PriestMoveValidationMixin` wraps it so that, for a mobile
-      Priest, the shapes are decided by the height the move started from (`PriestMobility.feetY`), as the client
-      decided them; otherwise a jump or a fast step onto a slab or stair into a wall is teleported back.
-    - Entities: `SparkFactionApi.registerEntityCollisionExemption`. Suffocation: `ALLOW_DAMAGE` refuses `IN_WALL`.
-    - Speed: `mixin/role/civilian/priest/PriestSpeedMixin` multiplies `PlayerEntity#getMovementSpeed` by
-      `1 + 4 × ramp`; the ramp (`PriestComponent.sprintTicks`, 0..80) gains 1 per moving tick and loses 2 per idle
-      tick, counted by each side for itself (the client from input, the server from the accepted position) and never
-      synced. Upstream's code has ×10; the owner's text says 500 %.
-  - State: `PriestComponent` (`sparkdlc:priest_player`, NEVER_COPY, never saved, synced to the owner only):
-    `lyricIndex` and `autoSprint`. As upstream, nothing raises `autoSprint` (dead flag kept for the speed floor).
-  - Replay: role change cause `sparkdlc:gods_mission`; global events `sparkdlc:gods_mission_fired` and
-    `sparkdlc:priest_acceleration_started`.
-  - Client (`client/role/civilian/priest/`, mixins in `client/mixin/role/civilian/priest/`, appended last in the
-    client config; `PriestClientModule.init` is the line after Dio's in `SparkDLCClient`). Presentation
-    and input only; every pure number is in `PriestHeavenViewRules`.
-    - State: the receiver mirrors every `sparkdlc:priest_heaven_state` into `PriestHeavenView` and keeps what only a
-      client needs in `PriestHeavenClient` (its own acceleration clock between packets, which a late packet never
-      steps back; the chant countdown; the eased filter strength). Reset on JOIN and DISCONNECT.
-    - Chant screen (`PriestChantScreen`): no backdrop, no pause, one line at a time; Enter pre-checks with
-      `PriestLyrics.matches` and sends `sparkdlc:submit_priest_chant`; every key press is consumed, so typing reaches
-      no key binding; it closes itself when `PriestHeavenClient.opensChantScreen` (the local player is a mobile
-      Priest and the phase is TRANSFORMED) stops being true. It opens by itself 10 ticks after the transform cue
-      (only into the bare game view) and again on the shared ability key: `PriestClientModule.ownsAbilityKey` is the
-      branch after Dio's in `SparkDLCClient`, real role only, TRANSFORMED only; otherwise the press falls
-      through. Nothing but typed lines is sent.
-    - Cinematic, for everyone in ACCELERATING and FINALE. `PriestHeavenCameraMixin` (`Camera.update` RETURN, mixin
-      priority 2000: after Wathe's train shake, the Rival Blades intro and roll cameras and the tomato camera) puts
-      the camera on the path eye → 16 blocks above the feet, looking straight down, smoothstep over 40 ticks; the
-      anchor is taken once and again only when the camera follows another entity (a spectator switching target). It
-      raises `Camera.thirdPerson` for the frame once the camera is out of the head, so the followed entity is drawn
-      without touching the perspective option. No clamp to open air: under a roof the shot shows the roof (as
-      upstream). `PriestHeavenHandMixin` cancels `GameRenderer.renderHand` at HEAD (hands, and the player's in-wall /
-      fire / water overlays). Input: `PriestHeavenClient.locksLocalInput` (`PriestHeavenView.holdsStill` of the local
-      player) is OR-ed into `ClientKeyGate`'s three stun rules, and `PriestHeavenMouseMixin` blocks mouse look and the
-      hotbar wheel (the time stop's seams); spectators and creative players stay free. The run's leftover horizontal
-      velocity is dropped once when the lock begins.
-    - HUD (`PriestHeavenHud`, one confirmed-server `HudRenderCallback`): the chanting countdown at the top in
-      CHANTING; in ACCELERATING the clock face (disc, two rings, 60 marks, three hands, 3.2 → 18.7 °/tick), the
-      golden flash, the round clock `mm:ss` at the top and, in the last 15 s, that clock at 2.6 → 8.8× shaking in
-      the middle; in FINALE the stopped face and "time stop".
-    - Screen filter (`PriestHeavenShader`, `shaders/post/priest_heaven.json`, program `sparkdlc_priest_heaven`,
-      upstream's `made_in_heaven`): strength 0.16 / 0.28 / 0.72–0.90 / 0.88 by phase, eased per tick. Run from
-      `WorldPostEffectsMixin` after the Undercover thermal and before the time stop. Under an Iris pack or after a
-      failed load only a faint golden veil is drawn on the HUD.
-    - Sky: `PriestSkyTimeMixin` adds `PriestHeavenClient.skyOffset` (the sum of upstream's `80 + eased·2800` per
-      tick, interpolated per frame, held in FINALE, 0 otherwise) to what `ClientWorld.Properties.getTimeOfDay`
-      reports; the stored value is never changed, so the server's time updates and the end of the sequence need no
-      restoring. `PriestSkyTimeTickMixin` gives `ClientWorld.tickTime` the stored value for its read-then-write.
-    - Sounds: vanilla events with upstream's pitches per cue (`cueSound` / `cuePitch`), the ending cue included.
-    - Walking through blocks: `PriestInWallOverlayMixin` answers "no block" to `InGameOverlayRenderer`'s in-wall
-      question for a mobile Priest. No FOV mixin: the ramp multiplies `getMovementSpeed`, and vanilla's FOV reads
-      the movement-speed attribute, which the ramp never touches.
-    - No corner line (the Priest has no cooldown), no top-left line, no role-owned texture. Guide pages:
-      `guidebook/roles/sparkdlc/priest.json`, `guidebook/traits/sparkdlc/gods_mission.json`.
-  - Not ported from upstream: the role's `canSeeCoin` / instinct-and-night-vision flags, the server packet that
-    opens the chant screen (the client opens it from the transform cue and the ability key), server-side day-time
-    changes (drawn by the client), the client's forced auto-run (nothing raises `autoSprint`).
-  - Tests: `PriestClientGameTest` (the client's pure rules: camera blend and pose, the local acceleration clock,
-    the sky curve, the clock HUD's numbers, the filter's ease, cue sounds, who opens the chant screen, the texts),
-    `PriestGameTest` (the trait gate, the census, the spent trait and kept item, the chant in three
-    languages, each phase and its length, the veto and the ownership of the round's end, the freeze, the clock
-    curve, the kill that stops it, the conversion in place of another ending, the pure block and speed rules),
-    `GodsMissionRollGameTest` (30 %, 12 players, Time Keeper only, no draw when it cannot land),
-    `ApprenticeWandGameTest` (the 【联动-残月】 order).
-- `role/civilian/conductor/`: the mod's addition to the NoellesRoles Conductor (`noellesroles:conductor`, 列车长; owner
-  2026-12-09, "列车长 加强"): the door control, one key-bound skill with two variants. Rules and numbers in
-  `ConductorRules`: 20 s (`DOOR_CONTROL_TICKS`), 120 s cooldown counted from the cast and shared by both variants, no
-  opening cooldown, the raw role only (neither the Black Raven's disguise nor the Coroner's casts it).
-    - Request: `ConductorDoorControlC2SPacket(open)` (`sparkdlc:conductor_door_control`, one row in
-      `config/payload-policy/actions.tsv`), `open = true` from the shared ability key (the `SparkDLCClient` dispatcher
-      branch, the last role branch; NoellesRoles gives its Conductor no use of that key), `false` from Role Skill 2
-      (`SecondaryAbilityRegistry`, `client/role/civilian/conductor/ConductorClientModule`).
-      `ConductorDoorControlService.tryUse` re-checks `ConductorRules.verdict` on the server (ACTIVE round, alive, not
-      swallowed, stunned, role-skill blocked or silenced; cooldown with its hint; a control already running answers
-      "busy" and costs nothing; Fear last), then starts the world control, the cooldown, the action-bar line every
-      player of the world gets, and the replay skill `sparkdlc:conductor_door_control` (`ConductorReplay`, opened or
-      shut).
-    - State: world component `sparkdlc:conductor_door_control` (`ConductorDoorControlComponent`: mode NONE / OPEN /
-      CLOSED and ticks left, synced to every client, never saved; ends with its timer or when no round runs, cleared
-      in `RoleKitEvents` at round start and end; it keeps running if the Conductor dies) and player component
-      `sparkdlc:conductor_player` (`ConductorComponent`: the absolute ready tick, owner only). Forced-cooldown store
-      50. The Timekeeper's refresh readies it (`TimekeeperWatchService.clearAbilityCooldowns`).
-    - Hold: every server tick of the control, `ConductorDoorControlService.hold` scans the play area's loaded chunks
-      for Wathe doors (`SmallDoorBlockEntity` lower halves: room doors and the five steel train doors, the owner's
-      "铁门"; each leaf of a pair on its own) and puts every one a crowbar has not broken (`isBlasted`) where the mode
-      wants it through `SmallDoorBlock.toggleDoor`, which asks neither key nor jam; in OPEN mode it also refills the
-      door's close countdown, so opened doors close by Wathe's own 5 s timer after the control. Key names, jam timers
-      and the broken state are never written. Vanilla `DoorBlock`s (Wathe's metal sheet and cockpit doors) have no
-      block entity and are outside the control and the lock.
-    - Lock: while a control runs nobody but a creative player does anything to a door. Phase
-      `sparkdlc:conductor_door_control_lock`, ordered before the default phase, on `UseBlockCallback` (FAIL on any
-      `DoorPartBlock` and on a `WatheButtonBlock` with a door in its 3x3x3 cube: hand, keys, lockpick, crowbar, repair
-      tool, tomahawk; registered in common code, so the client, which reads the synced component, predicts nothing)
-      and on Wathe's `DoorInteraction` (DENY: the Seeker's car and the Black Raven's crow call that event without a
-      block use). `PartygoerBrain.openDoor` fires no event and asks `ConductorDoorControlService.locksDoors` itself.
-      Whatever still gets through (a Wathe button struck by a projectile, `/wathe:updateDoors`) is undone by the next
-      tick's hold.
-    - Client: `ConductorDoorControlHud` / `ConductorDoorControlHudRules`, the owner-only bottom-right line (ready with
-      both keys, or the cooldown), on the Maid Sakuya's layout.
-    - The Conductor's tablet section 「配电监控」 is `sabotage/PowerMonitorTabletSnapshots` (below, with the tablet
-      sections). Tests: `ConductorDoorControlGameTest`, `ConductorPowerMonitorGameTest`.
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
@@ -5359,28 +5187,6 @@ Current build baseline:
   `TabletMedicalShopPainter` (one row per item: icon, name, effect line, price, Buy, scrolling), the spendable
   balance only when Wathe's `CanSeeMoney` allows it, the personal balance plus the shown killer team purse
   (`KillerTeamEconomyClientHooks.shownTeamBalance`), rail glyph `TabletIcons.medical`, accent `TabletTheme.MEDICAL`.
-- `sabotage/PowerMonitorTabletSnapshots` (owner 2026-12-09, "列车长可以用平板实时观测电箱/动力箱是否被破坏"): the Conductor's
-  tablet section 「配电监控」. `TabletFeature.POWER_MONITOR` (`"power_monitor"`, wire 7, after MEDICAL's 6) is granted by
-  `TabletChannelResolver.features` through `hasPowerMonitor`: a playing and alive player whose real round role is
-  `noellesroles:conductor` (`NoellesRoleIds.CONDUCTOR`), or a Coroner currently disguised as the Conductor
-  (`CoronerService.hasConductorDisguise`, the door monitor's rule; `CoronerLoanedGear` lends a tablet when the Coroner
-  has none; a Black Raven's disguise gets nothing). The tablet item reads no role; the section is the role's.
-  `TabletUiSession.Section.POWER_MONITOR` (`screen.sparkdlc.tablet.tab.power_monitor`) is appended last. `rows(world)`
-  is the same for every viewer and empty until `SabotageWorldComponent.isMapReady`: a lights card (out while a lights
-  outage is on or Wathe's own blackout is active), an engine card only where `SabotageType.ENGINE.availableOn` (0 =
-  normal, else the `EnginePhase` wire), then one row per junction box wired to lights or engine (engine boxes only on a
-  map with engine units; `NONE` boxes never), numbered from 1 within its circuit in x, z, y order, with the block's
-  `JunctionBoxState` (closed / pried open / hacked). Boxes have no location label: the mod has no room or carriage name
-  for a block position. Nothing killer-private is in it: no actor, no unlock, arming or cooldown timer, no log. It
-  travels as `TabletSnapshot.PowerRow` (box flag, circuit wire, number, state wire; a larger state is worse), appended
-  to the snapshot, hence `sync_tablet_snapshot_v14`. Real time: `JunctionBoxService.breakOpen` and `onRepair` and
-  `LightsSabotageService.finish` now call `TabletStateService.syncToTabletHolders` (a hack, a trigger and every engine
-  transition already did); Wathe's own blackout follows on the 20-tick sync. A real Conductor gets the chat line
-  `message.sparkdlc.tablet.conductor_granted` (`TabletShopRules.CONDUCTOR_GRANTED_KEY`) with the tablet. Client:
-  `client/tablet/screen/TabletPowerMonitorPage` and `TabletPowerMonitorPainter` (read-only, no widget, no packet: the
-  system cards on top, the boxes as a scrolling list, a red "fault" header chip while anything is off), rail glyph
-  `TabletIcons.meter`, accent `TabletTheme.POWER`; `TabletClientState.hasUnreadPower` puts a red dot on the rail tab
-  when a row reads worse than when the page was last on screen. Tests: `ConductorPowerMonitorGameTest`.
 - `tablet/TabletAccess.carriesTablet` (owner 2026-12-05, "平板放到第二行就能在警频道里消失"): a player holds the tablet for
   every tablet roster, push, chat, meeting and page action when it is in either shown row of the limited inventory, the
   hotbar (0-8) or the second row (27-35, `LimitedInventoryRows`). It used to be the hotbar alone (`hasTabletInHotbar`),
@@ -5646,8 +5452,8 @@ Current build baseline:
   every number lives in `JunkerRules`.
   - Registration: a SparkFactionAPI civilian (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no appearance
     condition) registered after Noa, before the Dominator and the Insider, and guessed in the civilian block
-    right before the Perfumer. Not police, no coins or shop, no witch skill, never in the `gui.sparkdlc.skills`
-    panel.
+    right before the Perfumer. Not police, no witch skill, never in the `gui.sparkdlc.skills` panel. It has a shop
+    since 2026-12-09 (see Shop below); its only income is trading loot in.
   - State: `JunkerPlayerComponent` (`sparkdlc:ragpicker_player`, `NEVER_COPY`, owner-synced search progress and
     absolute ready tick) and the world component `JunkerLootWorldComponent` (`sparkdlc:ragpicker_loot`: death
     snapshots and searched corpses), appended last in the CCA list after Noa's.
@@ -5658,12 +5464,22 @@ Current build baseline:
     snapshot into a free hotbar slot (moved, never copied). The Tablet and Wathe's letter are never lootable
     (`JunkerLoot.isUseless`, PR #13), so a body that holds nothing else is an empty corpse. An empty corpse is marked searched at once; the owner
     accepts that instant "nothing on the body" line as a fake-corpse tell. A refusal costs nothing.
-  - Cooldown: 45 s at round start and 60 s after a successful search, kept as the ready tick and exposed as the
+  - Cooldown: 45 s at round start and 70 s after a successful search (owner 2026-12-09; 60 s before), kept as the ready tick and exposed as the
     SparkFactionAPI role-skill store `sparkdlc:ragpicker_search` (`cooldown/provider/RoleForcedCooldowns`).
-  - Loot (`JunkerLoot`, custom-data marker `sparkdlc:ragpicker_loot`): unspent loot blocks the next search and is
-    spent only by a real use (`JunkerLootSpend`) or a sneak right-click destroy. Room keys, walkie-talkies and the
+  - Loot (`JunkerLoot`, custom-data marker `sparkdlc:ragpicker_loot`): up to `MAX_CARRIED_LOOT` = 2 unspent
+    blocking stacks may be carried (owner 2026-12-09; 1 before); the search is refused only at that count. Loot is
+    spent only by a real use (`JunkerLootSpend`) or by the Ragpicker's own trade-in: sneak + right-click at air with
+    it in the main hand removes the whole stack and pays 50 coins once through `addToBalance` (owner 2026-12-09: "如果
+    搜刮的物品无法使用 可以选择直接变换成 50金币"; it was a plain destroy of one item before; nothing judges
+    "unusable", any destroyable loot can be traded, room keys included). Room keys, walkie-talkies and the
     NoellesRoles neutral master key never block a search; walkie-talkies and the master key are never spent, and a
     looted room key is spent when it opens a door.
+  - Shop (`JunkerShopService`, owner 2026-12-09; both rows through the Charisma discount): "search cooldown −30 s"
+    for 50 coins (`sparkdlc:ragpicker_cooldown_cut`, a clock icon; `onBuy` moves the ready tick 30 s earlier, never
+    before now, and refuses for free when no cooldown is left or the buyer is not a living Ragpicker) and the 解剖袋
+    Dissection Bag for 200 coins (`sparkdlc:dissection_bag`, an any-holder item, see "Any-holder items"). A stack the bag
+    takes is marked loot like a searched one, so in a Ragpicker's inventory it counts towards the carry limit.
+    Covered by `DissectionBagGameTest` (both the bag and the Ragpicker's carry limit, trade-in and cooldown cut).
   - Replay (`JunkerReplay`): Wathe `skill_use` records with `action` `search`/`found` and `victim`; `found` stores the
     item registry id and `count`, rendered as a translatable item name, never a server-language string.
   - Client (`client/role/civilian/junker/JunkerClientModule`, `client/hud/JunkerHudRenderer`): drops within 8 blocks glow through
@@ -7201,14 +7017,14 @@ against the same list before it lands. Themed UI accents that once copied a role
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
 values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
 the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1), the Rival Blades (#E63946), the Cat Necromancer (#FFAEC9),
-the Cat Killer (#FF508C), the Sack Ghost (#4B0082), the Barbarian (#6A4C30), the Tomato Head (#DC3030), Dio (#FFD700),
-Jotaro (#FFFF00) and the Priest (#F4E8C0) keep their StarRailExpress colours even where they sit
+the Cat Killer (#FF508C), the Sack Ghost (#4B0082), the Barbarian (#6A4C30), the Tomato Head (#DC3030), Dio (#FFD700)
+and Jotaro (#FFFF00) keep their StarRailExpress colours even where they sit
 closer than ΔE 10 to another role.
 身份色（所有者 2026-12-07）。每个 SparkDLC 职业的颜色与游戏中其他所有职业颜色（其余 SparkDLC 职业、Wathe 的五个职业、
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
 点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
-（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）、野人（#6A4C30）、特码头（#DC3030）、迪奥（#FFD700）、承太郎（#FFFF00）与神父（#F4E8C0）保留残月身份色，即使与其他职业的色差不足 10。
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）、野人（#6A4C30）、特码头（#DC3030）、迪奥（#FFD700）与承太郎（#FFFF00）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no
@@ -7682,6 +7498,26 @@ horizontal plane (+0.28 up when on the ground, his own vertical speed otherwise)
 `setMood(min(1, mood + 0.30))`; it is no attack. Gold ring particles and the beacon's activation sound come from the
 server. The item is used up and cools down 60 s. What stays with the role: the shop row, its price and its two
 purchase rules. `RippleGameTest` has a Civilian use it.
+The Dissection Bag (`item/dissectionbag/`, `sparkdlc:dissection_bag`, 解剖袋, owner 2026-12-09, max stack 1, sold in
+the Ragpicker's shop for 200 coins): held in the main hand, a right-click on a `PlayerBodyEntity`
+(`DissectionBagItem.useOnEntity`) makes `DissectionBagService.open` send the holder `sparkdlc:open_dissection_bag`
+(the corpse entity UUID and copies of the corpse's stacks, `JunkerLootWorldComponent.listLoot`); a click on a stack in
+`client/item/dissectionbag/DissectionBagScreen` sends `sparkdlc:dissection_bag_pick` (corpse UUID and the clicked
+stack), and `DissectionBagService.pick` checks everything again, takes the corpse's first equal stack
+(`JunkerLootWorldComponent.takeLoot(owner, wanted)`: transferred, never copied), marks it as loot (`JunkerLoot.mark`,
+so `JunkerLootSpend` spends it after one real use, for any holder), records the search's `found` replay line, puts it
+into the first empty hotbar slot and spends one bag. What decides its use is `DissectionBagService.mayUse` (an ACTIVE
+round, playing and alive, no spectator, the bag in the main hand; the screen asks the same gate to stay open) and the
+target rules: a real corpse (a fake one is refused silently, `FeigningVictims.isFakeBody`) within 4.5 blocks that
+still holds an equal stack. Never a role, on either side. Nothing is spent by a refusal: an empty corpse answers
+`tip.sparkdlc.ragpicker.empty` without a screen, a full hotbar `tip.sparkdlc.ragpicker.hotbar_full` (unless the bag is
+the last of its stack, whose slot then takes the loot), and a stack that is gone meanwhile shows the corpse again. It
+is not the Ragpicker's search: it ignores and never sets the corpse's "searched" flag, the search cooldown and the
+carry limit. The pick payload is on the stun, Seeker, Rift, safe-time and daze lists like the passbook's withdraw
+(a held-item action; Fear allows it, since it is no role skill). Nothing strips the bag: no role-change hook, no death
+hook; a dead holder keeps it in the inventory like any shop-bought tool, where the corpse ledger can yield it. What
+stays with the Ragpicker is the shop row (`JunkerShopService`, `JunkerRules.DISSECTION_BAG_*`).
+`DissectionBagGameTest` has a plain Civilian open a corpse and take the chosen stack.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive
@@ -8544,7 +8380,7 @@ opens, moves, use, recall), placing, the breaker mark.
 - The list. `SeekerSharedCameras.list(viewer)`: live cameras in the viewer's world that their owner of record
   still lists, the viewer's own first by label, then the other Seekers' by owner UUID and label; `find`
   validates one id, and an untargeted open walks that order after the last-viewed camera. It reaches clients
-  in the per-viewer tablet snapshot (`sync_tablet_snapshot_v14`, `TabletSnapshot.CameraRow`: entity id, label,
+  in the per-viewer tablet snapshot (`sync_tablet_snapshot_v13`, `TabletSnapshot.CameraRow`: entity id, label,
   the owner's number among camera-owning Seekers, and the owner's name only when the police channel's
   identity rule reveals that member to this viewer; never a UUID) for holders of `TabletFeature.CAMERAS`
   (wire 4): a living police-network member while at least one camera stands in their world, so a round
@@ -9554,11 +9390,6 @@ deliberate and kept:
    opening cooldown, and the nominal is `DioRules.TIME_STOP_COOLDOWN_TICKS` (300). Every write only moves the ready
    tick later through the owner-syncing `setTimeStopReadyTick`; the charges are never touched. No item, so the
    admin `clearCooldown` does not reach it.
-50. `sparkdlc:conductor_door_control` (`RoleForcedCooldowns#conductorDoorControl`, 2026-12-09, appended after
-   Dio's time stop, last): the Conductor's door control, for the raw role in an ACTIVE round. Remaining time
-   counts to the absolute ready tick in `ConductorComponent`; there is no opening cooldown, and the nominal is
-   `ConductorRules.DOOR_CONTROL_COOLDOWN_TICKS` (2400). Every write only moves the ready tick later through the
-   syncing `setReadyTick`. No item, so the admin `clearCooldown` does not reach it.
 `RoleItemCooldownNominals` supplies the full post-use cooldown of every SparkWitch item that writes one (Taser,
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s

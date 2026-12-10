@@ -86,12 +86,6 @@ public final class TimeStopService {
      */
     public static final Identifier LOCK_PHASE = SparkDLC.id("time_stop");
     private static final List<TimeStops.MoverRule> MOVER_RULES = new CopyOnWriteArrayList<>();
-    /**
-     * Rules of other features that hold a player still the way a stop does, without a stop ({@link TimeStops
-     * #registerHoldRule}). / 其他功能登记的规则：像时停那样让玩家停住，但并不发起时停（{@link TimeStops#registerHoldRule}）。
-     */
-    private static final List<java.util.function.Predicate<ServerPlayerEntity>> HOLD_RULES =
-            new CopyOnWriteArrayList<>();
     private static volatile @Nullable Session session;
     private static boolean registered;
 
@@ -148,9 +142,7 @@ public final class TimeStopService {
         // own keys are already released by the client half).
         // 五个原版交互回调拒绝被冻结的玩家，先于其他所有监听器；可行动者与时停之外的玩家始终得到 PASS。服务端权威（客户端玩家
         // 在这里永远不算被冻结；其按键已由客户端部分松开）。
-        // The same lock also refuses a player a registered hold rule holds (isHeld).
-        // 同一把锁也拒绝被已登记的定身规则定住的玩家（isHeld）。
-        InteractionLockGuards.register(LOCK_PHASE, TimeStopService::isHeldServerPlayer,
+        InteractionLockGuards.register(LOCK_PHASE, TimeStopService::isFrozenServerPlayer,
                 InteractionLockGuards.BareHandBlockUse.REFUSED);
     }
 
@@ -211,37 +203,6 @@ public final class TimeStopService {
         Session running = session;
         return running != null && player != null && player.getServer() == running.server()
                 && TimeStopRules.isFrozen(player, true, running.movers());
-    }
-
-    /** See {@link TimeStops#registerHoldRule}. / 见 {@link TimeStops#registerHoldRule}。 */
-    public static void registerHoldRule(java.util.function.Predicate<ServerPlayerEntity> rule) {
-        HOLD_RULES.add(java.util.Objects.requireNonNull(rule, "rule"));
-    }
-
-    /**
-     * Whether the player's movement and actions are refused right now: frozen by the running time stop, or held by a
-     * registered hold rule. The three server seams of the freeze ask this (move packets, drop and hand swap, the
-     * floating counter in {@code TimeStopNetworkHandlerMixin}; action payloads in {@code TimeStopPayloadGuardMixin}; the
-     * interaction lock). Everything that belongs to a real stop only (the tick manager, the round clock, voice, the
-     * features that ask {@link TimeStops#isFrozen}) keeps asking {@link #isFrozen}.
-     * 玩家此刻的移动与行动是否被拒绝：被进行中的时停冻结，或被已登记的定身规则定住。冻结的三处服务端接缝询问它（
-     * {@code TimeStopNetworkHandlerMixin} 中的移动包、丢弃与换手、悬空计数；{@code TimeStopPayloadGuardMixin} 中的动作数据包；
-     * 交互锁）。只属于真正时停的部分（tick 管理器、对局时钟、语音、询问 {@link TimeStops#isFrozen} 的功能）仍询问
-     * {@link #isFrozen}。
-     */
-    public static boolean isHeld(@Nullable ServerPlayerEntity player) {
-        if (player == null) {
-            return false;
-        }
-        if (isFrozen(player)) {
-            return true;
-        }
-        for (java.util.function.Predicate<ServerPlayerEntity> rule : HOLD_RULES) {
-            if (rule.test(player)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /** See {@link TimeStops#revokeMovement}. / 见 {@link TimeStops#revokeMovement}。 */
@@ -368,15 +329,15 @@ public final class TimeStopService {
         return false;
     }
 
-    private static boolean isHeldServerPlayer(PlayerEntity player) {
-        return player instanceof ServerPlayerEntity serverPlayer && isHeld(serverPlayer);
+    private static boolean isFrozenServerPlayer(PlayerEntity player) {
+        return player instanceof ServerPlayerEntity serverPlayer && isFrozen(serverPlayer);
     }
 
     /**
      * A newly frozen player lets go of what it uses, wakes up and stops where it stands (StarRailExpress
      * {@code triggerStart}). / 刚被冻结的玩家松开正在使用的物品、醒来并停在原地（StarRailExpress {@code triggerStart}）。
      */
-    public static void holdStill(ServerPlayerEntity player) {
+    private static void holdStill(ServerPlayerEntity player) {
         player.stopUsingItem();
         if (player.isSleeping()) {
             player.wakeUp();

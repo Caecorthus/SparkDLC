@@ -27,12 +27,6 @@ public final class NoellesRoleIds {
      * 备用钥匙。
      */
     public static final Identifier ATTENDANT = Identifier.of(NAMESPACE, "attendant");
-    /**
-     * NoellesRoles Conductor (列车长), keyed by id; the tablet's power monitor belongs to the role
-     * ({@code PowerMonitorTabletSnapshots.hasPowerMonitor}).
-     * NoellesRoles 列车长，按 id 识别；平板的配电监控属于该职业（PowerMonitorTabletSnapshots.hasPowerMonitor）。
-     */
-    public static final Identifier CONDUCTOR = Identifier.of(NAMESPACE, "conductor");
     public static final Identifier VOODOO_CURSE_DEATH_REASON = Identifier.of(NAMESPACE, "voodoo");
 
     private NoellesRoleIds() {
@@ -58,11 +52,6 @@ public final class NoellesRoleIds {
     /** Exact real-role check by id; never a disguise. / 仅按 id 判断真实职业，从不看伪装。 */
     public static boolean isAttendant(@Nullable Role role) {
         return hasId(role, ATTENDANT);
-    }
-
-    /** Exact real-role check by id; never a disguise. / 仅按 id 判断真实职业，从不看伪装。 */
-    public static boolean isConductor(@Nullable Role role) {
-        return hasId(role, CONDUCTOR);
     }
 
     public static boolean hasId(@Nullable Role role, Identifier id) {

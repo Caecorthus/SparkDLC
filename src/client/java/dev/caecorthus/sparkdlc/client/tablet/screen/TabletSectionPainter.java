@@ -58,7 +58,7 @@ final class TabletSectionPainter {
     private TabletSectionPainter() {
     }
 
-    enum EmptyIcon { MEMBERS, CHAT, SHIELD, DOOR, DRONE, CAMERA, MEDICAL, METER }
+    enum EmptyIcon { MEMBERS, CHAT, SHIELD, DOOR, DRONE, CAMERA, MEDICAL }
 
     /**
      * DANGER_SOFT: danger tint + danger ink that an inactive button keeps, so an alarm reason (a drone out of control)
@@ -136,7 +136,6 @@ final class TabletSectionPainter {
                 case DRONE -> TabletIcons.drone(c, cx - half, cy - half, EMPTY_ICON, TabletTheme.TEXT_3);
                 case CAMERA -> TabletIcons.eye(c, cx - half, cy - half, EMPTY_ICON, TabletTheme.TEXT_3);
                 case MEDICAL -> TabletIcons.medical(c, cx - half, cy - half, EMPTY_ICON, TabletTheme.TEXT_3);
-                case METER -> TabletIcons.meter(c, cx - half, cy - half, EMPTY_ICON, TabletTheme.TEXT_3);
             }
             top += EMPTY_DISC + EMPTY_GAP;
         }

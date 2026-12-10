@@ -41,15 +41,7 @@ public enum TabletFeature {
      * 医疗商城：用金币购买 SparkDLC 的全部医疗物品，血量模式开启时面向每名存活的局内玩家（所有者 2026-12-05；见
      * {@link TabletMedicalShopRules}）。
      */
-    MEDICAL("medical", 6),
-    /**
-     * The Conductor's power monitor: whether the lights and the engine run, and the look of every wired junction box
-     * (intact, pried open, hacked), for a living real Conductor (owner 2026-12-09; see
-     * {@code PowerMonitorTabletSnapshots}). It names nobody and carries no killer timer.
-     * 列车长的配电监控：灯光与动力是否正常，以及每个已接线的接线箱的样子（完好、已被撬开、已被入侵），面向存活的真实列车长
-     * （所有者 2026-12-09；见 PowerMonitorTabletSnapshots）。它不指名任何人，也不带杀手的计时。
-     */
-    POWER_MONITOR("power_monitor", 7);
+    MEDICAL("medical", 6);
 
     private final String id;
     private final int wire;

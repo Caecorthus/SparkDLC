@@ -11,7 +11,6 @@ import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
 import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
 import dev.caecorthus.sparkdlc.sabotage.net.CloseBreakerRepairS2CPacket;
 import dev.caecorthus.sparkdlc.record.BlackoutRecorder;
-import dev.caecorthus.sparkdlc.tablet.TabletStateService;
 import dev.doctor4t.wathe.cca.WorldBlackoutComponent;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -185,10 +184,6 @@ public final class LightsSabotageService {
             }
         }
         SabotageService.markStatusDirty(world);
-        // Every ending (breaker repair, timer, round end): the sabotage page and the Conductor's power monitor follow
-        // at once instead of on the next periodic sync.
-        // 每一种结束方式（修好电闸、计时结束、对局结束）：破坏页与列车长的配电监控立即更新，而不是等下一次周期同步。
-        TabletStateService.syncToTabletHolders(world);
     }
 
     private static void setBreakersTripped(ServerWorld world, SabotageWorldComponent sabotage, boolean tripped) {

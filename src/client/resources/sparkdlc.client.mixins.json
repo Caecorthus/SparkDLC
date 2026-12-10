@@ -543,13 +543,7 @@
     "item.orafist.OraFistFirstPersonMixin",
     "item.orafist.OraFistArmMixin",
     "item.orafist.OraFistThirdPersonMixin",
-    "item.orafist.OraFistRushPoseMixin",
-    "role.civilian.priest.PriestHeavenCameraMixin",
-    "role.civilian.priest.PriestHeavenHandMixin",
-    "role.civilian.priest.PriestHeavenMouseMixin",
-    "role.civilian.priest.PriestSkyTimeMixin",
-    "role.civilian.priest.PriestSkyTimeTickMixin",
-    "role.civilian.priest.PriestInWallOverlayMixin"
+    "item.orafist.OraFistRushPoseMixin"
   ],
   "injectors": {
     "defaultRequire": 1

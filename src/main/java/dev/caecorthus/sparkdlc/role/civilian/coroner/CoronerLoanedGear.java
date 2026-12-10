@@ -199,14 +199,6 @@ final class CoronerLoanedGear {
         }
         if (CoronerRules.grantsConductorMasterKey(role)) {
             giveTemporaryItem(player, ModItems.MASTER_KEY, disguiseUuid, snapshot.roleId(), "master_key");
-            /*
-             * Conductor disguise also grants the tablet power monitor (TabletChannelResolver#features). As for the
-             * Attendant disguise, a marked tablet is lent only when the Coroner has none.
-             * 列车长伪装同时获得平板配电监控；与乘务员伪装一样，只在验尸官没有任何平板时借出带标记的临时平板。
-             */
-            if (!hasTabletAnywhere(player)) {
-                giveTemporaryItem(player, SparkDlcItems.tablet(), disguiseUuid, snapshot.roleId(), "tablet");
-            }
         }
         if (CoronerRules.grantsNeutralMasterKey(role)) {
             giveTemporaryItem(player, ModItems.NEUTRAL_MASTER_KEY, disguiseUuid, snapshot.roleId(), "neutral_master_key");

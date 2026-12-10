@@ -26,9 +26,6 @@ import org.spongepowered.asm.mixin.injection.At;
  * 被冻结期间于服务端主线程丢弃眩晕会丢弃的数据包（{@code config/payload-policy/actions.tsv} 的 STUN 列：Wathe 的致命行为与商店，
  * 以及所有已知的职业技能数据包；仅界面用途的数据包仍放行）。与各定身闸门使用同一接缝（{@code ControlExpertStunPayloadGuardMixin}、
  * {@code EngineerStunPayloadGuardMixin}），各包装串联，其他数据包原样调度。
- *
- * <p>A player a registered hold rule holds is treated the same ({@code TimeStopService#isHeld}, 2026-12-09).
- * 被已登记的定身规则定住的玩家同样处理（{@code TimeStopService#isHeld}，2026-12-09）。</p>
  */
 @Mixin(value = ServerPlayNetworkAddon.class, remap = false)
 public abstract class TimeStopPayloadGuardMixin {
@@ -53,7 +50,7 @@ public abstract class TimeStopPayloadGuardMixin {
             return;
         }
         original.call(server, (Runnable) () -> {
-            if (!TimeStopService.isHeld(context.player())) {
+            if (!TimeStopService.isFrozen(context.player())) {
                 handler.run();
             }
         });

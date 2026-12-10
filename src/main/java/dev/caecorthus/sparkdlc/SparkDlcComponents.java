@@ -33,7 +33,6 @@ import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerCompon
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
-import dev.caecorthus.sparkdlc.role.civilian.priest.PriestComponent;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadComponent;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoVictimComponent;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroComponent;
@@ -668,19 +667,6 @@ public final class SparkDlcComponents
         registry.registerFor(PlayerBodyEntity.class,
                 dev.caecorthus.sparkdlc.role.killer.dio.DioFedBodyComponent.KEY,
                 dev.caecorthus.sparkdlc.role.killer.dio.DioFedBodyComponent::new);
-        // Priest (2026-12-09): the typed chant lines and the auto-run flag, synced to the owner only, and each side's
-        // own speed ramp; never saved. Appended last, after Dio's.
-        // 神父（2026-12-09）：已打出的咏诵句数与自动奔跑标记（只同步给本人），以及两端各自的加速累计；从不存盘。追加在最后，
-        // 位于迪奥的组件之后。
-        registry.beginRegistration(PlayerEntity.class, PriestComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PriestComponent::new);
-        // The Conductor's door control (owner 2026-12-09): the ready tick, sent to the owner only. Appended last,
-        // after the Priest's. / 列车长的车门控制（所有者 2026-12-09）：就绪刻，只发给本人。追加在最后，位于神父的组件之后。
-        registry.beginRegistration(PlayerEntity.class,
-                        dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent::new);
     }
 
     @Override
@@ -741,12 +727,6 @@ public final class SparkDlcComponents
         // last, after the Cat Necromancer's pool.
         // 恶魔之妹（2026-12-09）：本局是否已经缩短过倒计时，同步给所有人；追加在最后，位于猫娘召唤师的复活池之后。
         registry.register(FurandoruWorldComponent.KEY, FurandoruWorldComponent::new);
-        // The Conductor's running door control (owner 2026-12-09): mode and ticks left, synced to everyone because
-        // door clicks are decided on both sides; appended last, after the Devil's Sister's.
-        // 列车长进行中的车门控制（所有者 2026-12-09）：模式与剩余刻数，同步给所有人，因为点门在两端都要判定；追加在最后，位于
-        // 恶魔之妹的组件之后。
-        registry.register(dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlComponent.KEY,
-                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlComponent::new);
     }
 
     @Override

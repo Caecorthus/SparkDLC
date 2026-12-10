@@ -9,9 +9,7 @@ import net.minecraft.client.world.ClientWorld;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -41,9 +39,6 @@ public final class TabletClientState {
     private static long chatSeenSignature = 0L;
     private static int lastLiveChannelWire = TabletChannel.NO_CHANNEL_WIRE;
     private static int doorLogSeenId;
-    // Power-monitor state last seen per row (see powerKey); a row that reads worse than this is unread.
-    // 配电监控每一行上次看到的状态（见 powerKey）；比它更糟的行即未读。
-    private static final Map<Integer, Integer> powerSeen = new HashMap<>();
     private static long snapshotAppliedAtTick;
     private static @Nullable TabletUiSession.Section resumeSection;
     private static final EnumMap<TabletChannel, Integer> unreadCounts = new EnumMap<>(TabletChannel.class);
@@ -79,12 +74,6 @@ public final class TabletClientState {
         if (newestDoorLogId > 0 && newestDoorLogId < doorLogSeenId) {
             doorLogSeenId = 0;
         }
-        // A row that got better lowers its seen state, so getting worse again raises the dot again; rows that are gone
-        // (feature lost, new round) are forgotten.
-        // 好转的行会降低其已读状态，这样再次变糟时会再次亮起红点；已不存在的行（失去功能、新的一局）被忘掉。
-        Map<Integer, Integer> powerNow = powerStates(snapshot);
-        powerSeen.keySet().retainAll(powerNow.keySet());
-        powerSeen.replaceAll((key, seen) -> Math.min(seen, powerNow.get(key)));
         // Unread marks only survive for networks the holder still belongs to. 未读标记只保留在持有者仍所属的网络上。
         if (!snapshot.localHasTablet()) {
             unreadCounts.clear();
@@ -256,38 +245,6 @@ public final class TabletClientState {
     }
 
     /**
-     * True when a power-monitor row (a system card or a junction box) reads worse than when the page was last on
-     * screen: a box pried open or hacked, the lights out, the engine damaged or further gone.
-     * 配电监控的某一行（系统卡片或接线箱）比上次显示该页时更糟时为 true：箱子被撬开或入侵、熄灯、动力受损或进一步恶化。
-     */
-    public static boolean hasUnreadPower(TabletSnapshot current) {
-        for (Map.Entry<Integer, Integer> entry : powerStates(current).entrySet()) {
-            if (entry.getValue() > powerSeen.getOrDefault(entry.getKey(), TabletSnapshot.PowerRow.NORMAL)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Called while the power monitor section is on screen. 配电监控分区显示期间调用。 */
-    public static void markPowerSeen(TabletSnapshot current) {
-        powerSeen.clear();
-        powerSeen.putAll(powerStates(current));
-    }
-
-    /** State per row, keyed by (card or box, circuit, number); empty without the feature. 每行的状态；无此功能时为空。 */
-    private static Map<Integer, Integer> powerStates(TabletSnapshot current) {
-        if (current == null || !current.hasFeature(TabletFeature.POWER_MONITOR) || current.power().isEmpty()) {
-            return Map.of();
-        }
-        Map<Integer, Integer> states = new HashMap<>();
-        for (TabletSnapshot.PowerRow row : current.power()) {
-            states.put((row.index() << 9) | (row.circuitWire() & 0xFF) << 1 | (row.box() ? 1 : 0), row.stateWire());
-        }
-        return states;
-    }
-
-    /**
      * One-shot: the next tablet screen opens on {@code section} (if still visible). Set when a drone link starts, since
      * the pilot client closes the tablet; reopening it after the flight lands back on the drone list.
      * 一次性：下一次打开平板时停在该分区（若仍可见）。在发起无人机连接时设置，因为驾驶客户端会关闭平板；飞行后再打开时回到无人机列表。
@@ -313,7 +270,6 @@ public final class TabletClientState {
         chatSeenSignature = 0L;
         lastLiveChannelWire = TabletChannel.NO_CHANNEL_WIRE;
         doorLogSeenId = 0;
-        powerSeen.clear();
         resumeSection = null;
         unreadCounts.clear();
         localChatCooldownEndTick = 0L;

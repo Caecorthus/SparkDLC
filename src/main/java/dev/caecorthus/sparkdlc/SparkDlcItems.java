@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
 import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeItem;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoItem;
+import dev.caecorthus.sparkdlc.item.dissectionbag.DissectionBagItem;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.item.orafist.OraFistItem;
@@ -1074,6 +1075,12 @@ public final class SparkDlcItems {
      * 波纹之力（所有者 2026-12-09）：在承太郎的商店出售；不属于任何职业的物品。
      */
     public static final Identifier RIPPLE_ID = SparkDLC.id("ripple");
+    /**
+     * The Dissection Bag (解剖袋, owner 2026-12-09): right-click a corpse to open its inventory and take one stack;
+     * sold in the Ragpicker's shop, an item of no role.
+     * 解剖袋（所有者 2026-12-09）：对尸体右键打开其背包并拿走一组物品；在拾荒者商店出售，不属于任何职业的物品。
+     */
+    public static final Identifier DISSECTION_BAG_ID = SparkDLC.id("dissection_bag");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1201,6 +1208,7 @@ public final class SparkDlcItems {
     private static Item tomato;
     private static Item oraFist;
     private static Item ripple;
+    private static Item dissectionBag;
 
     private static boolean roleItemsRegistered;
 
@@ -1903,6 +1911,15 @@ public final class SparkDlcItems {
                 RIPPLE_ID,
                 new RippleItem(RippleItem.createSettings())
         );
+        // The Dissection Bag (owner 2026-12-09), appended after the Ripple so earlier raw ids keep their order. Sold
+        // in the Ragpicker's shop; an item of no role: any holder opens a corpse with it.
+        // 解剖袋（所有者 2026-12-09），追加在波纹之力之后，保持既有 id 顺序不变。在拾荒者商店出售；不属于任何职业的物品：
+        // 任何持有者都能用它打开尸体的背包。
+        dissectionBag = Registry.register(
+                Registries.ITEM,
+                DISSECTION_BAG_ID,
+                new DissectionBagItem(new Item.Settings().maxCount(1))
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1962,6 +1979,13 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return shisiye;
+    }
+
+    public static Item dissectionBag() {
+        if (dissectionBag == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return dissectionBag;
     }
 
     public static Item tomato() {

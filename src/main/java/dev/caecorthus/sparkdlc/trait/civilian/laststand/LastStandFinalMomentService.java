@@ -17,7 +17,6 @@ import dev.caecorthus.sparkdlc.faction.api.FactionDefinition;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
-import dev.caecorthus.sparkdlc.round.end.RoundEndClaims;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -165,10 +164,7 @@ public final class LastStandFinalMomentService {
         // 每 tick 都会从胜负判定进入：先排除常见情况，再为每位本局玩家生成快照。
         if (gameComponent.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
                 || traitWorld.isFinalMomentActive()
-                || !LastStandService.hasAnyTriggeredThisRound(world)
-                // A sequence that owns the round's end lets nothing else start (RoundEndClaims).
-                // 接管了对局结束的流程不允许其他机制开始（RoundEndClaims）。
-                || RoundEndClaims.isOwned(world)) {
+                || !LastStandService.hasAnyTriggeredThisRound(world)) {
             return false;
         }
         List<PlayerState> players = snapshotPlayers(world, gameComponent);
@@ -268,10 +264,7 @@ public final class LastStandFinalMomentService {
                 || gameComponent == null
                 || currentStatus != GameFunctions.WinStatus.TIME
                 || gameComponent.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
-                || !TraitWorldComponent.KEY.get(world).isFinalMomentActive()
-                // The owner of the round's end drives the clock to zero itself: no timeout deaths (RoundEndClaims).
-                // 接管对局结束的流程自己把时钟推到零：不触发超时暴毙（RoundEndClaims）。
-                || RoundEndClaims.isOwned(world)) {
+                || !TraitWorldComponent.KEY.get(world).isFinalMomentActive()) {
             return currentStatus;
         }
         for (ServerPlayerEntity player : livingPlayers(world, gameComponent)) {

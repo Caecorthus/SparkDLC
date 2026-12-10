@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.civilian.coroner;
 
-import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopRules;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
@@ -24,7 +23,7 @@ public final class CoronerRules {
     public static final Identifier WATHE_NO_ROLE_ID = Identifier.of("wathe", "no_role");
     public static final Identifier WATHE_VETERAN_ID = Identifier.of("wathe", "veteran");
     public static final Identifier WATHE_VIGILANTE_ID = Identifier.of("wathe", "vigilante");
-    public static final Identifier NOELLES_CONDUCTOR_ID = NoellesRoleIds.CONDUCTOR;
+    public static final Identifier NOELLES_CONDUCTOR_ID = Identifier.of("noellesroles", "conductor");
     public static final Identifier NOELLES_WAITER_ID = Identifier.of("noellesroles", "waiter");
     public static final Identifier NOELLES_CORRUPT_COP_ID = Identifier.of("noellesroles", "corrupt_cop");
     public static final Identifier NOELLES_SCAVENGER_ID = Identifier.of("noellesroles", "scavenger");

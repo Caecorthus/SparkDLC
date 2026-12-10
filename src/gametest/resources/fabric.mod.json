@@ -76,7 +76,6 @@
       "dev.caecorthus.sparkdlc.gametest.AnyHolderGearGameTest",
       "dev.caecorthus.sparkdlc.gametest.AnyHolderFiveItemsGameTest",
       "dev.caecorthus.sparkdlc.gametest.AnyHolderToolsGameTest",
-      "dev.caecorthus.sparkdlc.gametest.ConductorPowerMonitorGameTest",
       "dev.caecorthus.sparkdlc.item.crowbar.CrowbarWindowGameTest",
       "dev.caecorthus.sparkdlc.gametest.BoundSetAnyHolderGameTest",
       "dev.caecorthus.sparkdlc.gametest.DeathCauseConsumersGameTest",
@@ -124,10 +123,7 @@
       "dev.caecorthus.sparkdlc.gametest.OraFistGameTest",
       "dev.caecorthus.sparkdlc.gametest.RippleGameTest",
       "dev.caecorthus.sparkdlc.gametest.DioGameTest",
-      "dev.caecorthus.sparkdlc.role.civilian.priest.PriestGameTest",
-      "dev.caecorthus.sparkdlc.gametest.PriestClientGameTest",
-      "dev.caecorthus.sparkdlc.trait.assignment.GodsMissionRollGameTest",
-      "dev.caecorthus.sparkdlc.gametest.ConductorDoorControlGameTest"
+      "dev.caecorthus.sparkdlc.gametest.DissectionBagGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

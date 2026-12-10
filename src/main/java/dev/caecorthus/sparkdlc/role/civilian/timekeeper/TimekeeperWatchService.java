@@ -246,9 +246,6 @@ public final class TimekeeperWatchService {
         PlannerComponent.KEY.get(player).setSkillReadyTick(0L);
         AthleteComponent.KEY.get(player).setDashReadyTick(0L);
         NoaComponent.KEY.get(player).setPaintReadyTick(0L);
-        // The Conductor's door control (2026-12-09); a control already running is world state and keeps running.
-        // 列车长的车门控制（2026-12-09）；已经在进行的控制是世界状态，照常跑完。
-        dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY.get(player).setReadyTick(0L);
     }
 
     private static void rewardAliveTimekeepers(ServerPlayerEntity victim) {

@@ -95,11 +95,6 @@ public final class CoronerDisguises {
         return CoronerRules.isAttendant(activeDisguiseRole(player));
     }
 
-    /** A Coroner currently disguised as the Conductor (tablet power monitor). / 当前伪装成列车长的验尸官（平板配电监控）。 */
-    public static boolean hasConductorDisguise(PlayerEntity player) {
-        return CoronerRules.isConductor(activeDisguiseRole(player));
-    }
-
     public static boolean hasTimekeeperDisguise(PlayerEntity player) {
         return CoronerRules.isTimekeeper(activeDisguiseRole(player));
     }

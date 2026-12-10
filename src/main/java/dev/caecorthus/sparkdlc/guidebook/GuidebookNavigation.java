@@ -42,7 +42,7 @@ public final class GuidebookNavigation {
                 "prophet", "wind_spirit", "guardian_angel", "vendetta", "emma", "judge", "control_expert",
                 "seeker", "usec", "black_raven", "fisher", "blind", "ragpicker", "bear", "hanna", "sherry",
                 "planner_master", "knight", "savior", "athlete", "discoverer", "accountant", "medium", "noa",
-                "recruit", "fruit_vendor", "magic_apprentice", "maid_sakuya", "barbarian");
+                "recruit", "fruit_vendor", "magic_apprentice", "maid_sakuya", "barbarian", "tomato_head");
         assign(ROLE_GROUPS, "roles.killer", "wathe", "killer", "secret_killer");
         assign(ROLE_GROUPS, "roles.killer", "noellesroles",
                 "phantom", "swapper", "the_insane_damned_paranoid_killer", "morphling", "assassin",

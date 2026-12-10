@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.neutral.vulture;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoFormView;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostFormRenderer;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -108,6 +109,8 @@ public final class SkateboardRenderer {
      * 视图去掉该身体的附加层时跳过（{@link SparkRoleApi#hidesFeaturesFromBlind}）。其附加层循环闸门已经去掉普通身体的
      * 滑板，因此这里让骑板的猪也不会在盲人的线稿与轮廓中露出滑板。猪形轮廓本身保留（所有者 2026-10-07）。处于布袋鬼形态的玩家
      * （身体被替换为不绘制或黑雾）脚下同样跳过：那里的滑板会像隐身骑手脚下的滑板一样暴露它。
+     * A player drawn as a tomato (the Tomato Head's form) gets no board either: a dropped item rides none.
+     * 绘制为西红柿的玩家（特码头的形态）同样不画滑板：掉落物不会踩着滑板。
      */
     public static void renderUnderReplacedBody(
             PlayerEntityRenderer renderer,
@@ -119,7 +122,8 @@ public final class SkateboardRenderer {
     ) {
         float scale = player.getScale();
         if (player.isInvisible() || scale <= 0.0F || !standsOnBoard(player)
-                || SparkRoleApi.hidesFeaturesFromBlind(player) || SackGhostFormRenderer.replacesBody(player)) {
+                || SparkRoleApi.hidesFeaturesFromBlind(player) || SackGhostFormRenderer.replacesBody(player)
+                || TomatoFormView.replacesBody(player)) {
             return;
         }
         float bodyYaw = MathHelper.lerpAngleDegrees(tickDelta, player.prevBodyYaw, player.bodyYaw);

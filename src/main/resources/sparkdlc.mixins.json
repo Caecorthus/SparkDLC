@@ -662,7 +662,14 @@
     "role.killer.sackghost.GameFunctionsSackGhostEscapeMixin",
     "role.civilian.barbarian.BarbarianGunPickupMixin",
     "role.civilian.barbarian.BarbarianPsychoMixin",
-    "item.barbarianknife.PlayerEntityBarbarianKnifeDropMixin"
+    "item.barbarianknife.PlayerEntityBarbarianKnifeDropMixin",
+    "role.civilian.tomatohead.PlayerEntityTomatoFormMixin",
+    "role.civilian.tomatohead.EntityTomatoFormPushMixin",
+    "role.civilian.tomatohead.ItemEntityTomatoFormPickupMixin",
+    "item.tomato.ServerPlayNetworkHandlerTomatoDropMixin",
+    "item.tomato.ItemEntityTomatoWalkOverMixin",
+    "item.tomato.PlayerEntityTomatoTripMixin",
+    "item.tomato.PlayerEntityTomatoDropMixin"
   ],
   "injectors": {
     "defaultRequire": 1

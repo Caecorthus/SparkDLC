@@ -202,6 +202,13 @@ public final class SparkDLC implements ModInitializer {
         // appended last so every earlier listener keeps its place.
         // 野人利刃（不属于任何职业的物品，2026-12-09）：其刀刃配置、死亡与对局结束时的删除，追加在最后，所有更早的监听器位置不变。
         dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeService.register();
+        // The Tomato (an item of no role, 2026-12-09): its splat sound, registered last so no earlier sound's raw id
+        // moves, then the end of trips and sauce at a reset or a death and the round-end sweep of flying tomatoes,
+        // appended last so every earlier listener keeps its place.
+        // 西红柿（不属于任何职业的物品，2026-12-09）：碎裂声最后注册，更早的声音原始 id 都不移动；然后是重置或死亡时结束摔倒与
+        // 番茄酱、回合结束时清除飞行中的西红柿，追加在最后，所有更早的监听器位置不变。
+        SparkDlcSounds.registerTomatoSounds();
+        dev.caecorthus.sparkdlc.item.tomato.TomatoService.register();
     }
 
     /**

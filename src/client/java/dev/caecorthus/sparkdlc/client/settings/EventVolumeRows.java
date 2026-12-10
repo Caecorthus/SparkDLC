@@ -239,6 +239,9 @@ final class EventVolumeRows {
             role(EventSoundGroup.KNIGHT_DUEL, Section.ROLE_CIVILIAN, OWN,
                     "announcement.role.knight", "Knight", 0xFFE9B0,
                     sample("sparkdlc:duel.sf", SoundCategory.MASTER)),
+            role(EventSoundGroup.TOMATO, Section.ROLE_CIVILIAN, OWN,
+                    "announcement.role.tomato_head", "Tomato Head", 0xDC3030,
+                    sample("sparkdlc:item.tomato.splat", SoundCategory.PLAYERS)),
 
             role(EventSoundGroup.LAST_STAND_FINAL_MOMENT, Section.TRAIT_CIVILIAN, OWN,
                     "trait.sparkdlc.last_stand.name", "Last Stand", 0xFFFFFF,

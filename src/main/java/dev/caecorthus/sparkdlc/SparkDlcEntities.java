@@ -20,6 +20,7 @@ import dev.caecorthus.sparkdlc.item.noose.NooseEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseProjectileEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseRules;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianSmokeEntity;
+import dev.caecorthus.sparkdlc.entity.TomatoProjectileEntity;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeBookFangEntity;
@@ -289,6 +290,8 @@ public final class SparkDlcEntities {
     public static final Identifier SACK_GHOST_EFFIGY_ID = SackGhostRules.EFFIGY_ENTITY_ID;
     /** The smoke ball of the Barbarian's Smoke Breath (2026-12-09). / 野人烟雾吐息的烟雾球（2026-12-09）。 */
     public static final Identifier BARBARIAN_SMOKE_ID = SparkDLC.id("barbarian_smoke");
+    /** A thrown Tomato (2026-12-09). / 投出的西红柿（2026-12-09）。 */
+    public static final Identifier TOMATO_ID = SparkDLC.id("tomato");
 
     private static EntityType<NinjaShurikenEntity> ninjaShuriken;
     private static EntityType<MagicianPlaybackEntity> magicianPlayback;
@@ -305,6 +308,7 @@ public final class SparkDlcEntities {
     private static EntityType<AreaGrenadeEntity> incendiaryGrenade;
     private static EntityType<SackGhostEffigyEntity> sackGhostEffigy;
     private static EntityType<BarbarianSmokeEntity> barbarianSmoke;
+    private static EntityType<TomatoProjectileEntity> tomatoProjectile;
     private static boolean roleEntitiesRegistered;
 
     public static synchronized void registerRoleEntities() {
@@ -542,6 +546,19 @@ public final class SparkDlcEntities {
                         .disableSummon()
                         .build(BARBARIAN_SMOKE_ID.toString())
         );
+        // The thrown Tomato (2026-12-09), appended last: vanilla thrown-item box and tracking (the snowball's), never
+        // saved: a tomato in the air belongs to its round.
+        // 投出的西红柿（2026-12-09），追加在最后：原版投掷物的碰撞箱与追踪参数（同雪球），从不存盘：空中的西红柿只属于所在对局。
+        tomatoProjectile = Registry.register(
+                Registries.ENTITY_TYPE,
+                TOMATO_ID,
+                EntityType.Builder.<TomatoProjectileEntity>create(TomatoProjectileEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.25F, 0.25F)
+                        .maxTrackingRange(4)
+                        .trackingTickInterval(10)
+                        .disableSaving()
+                        .build(TOMATO_ID.toString())
+        );
         roleEntitiesRegistered = true;
     }
 
@@ -640,6 +657,13 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return sackGhostEffigy;
+    }
+
+    public static EntityType<TomatoProjectileEntity> tomatoProjectile() {
+        if (tomatoProjectile == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return tomatoProjectile;
     }
 
     public static EntityType<BarbarianSmokeEntity> barbarianSmoke() {

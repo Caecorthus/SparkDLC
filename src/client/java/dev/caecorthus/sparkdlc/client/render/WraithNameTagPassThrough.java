@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.render;
 
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.crow.BlackRavenCrowBodyVisibility;
+import dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoFormView;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostFormRenderer;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -46,6 +47,10 @@ public final class WraithNameTagPassThrough {
         return candidate instanceof PlayerEntity target
                 && WraithViewerRules.shouldHideFromOrdinaryViewer(viewer, target)
                 || BlackRavenCrowBodyVisibility.nameTagPassesThrough(viewer, candidate)
-                || SackGhostFormRenderer.nameTagPassesThrough(candidate);
+                || SackGhostFormRenderer.nameTagPassesThrough(candidate)
+                // And a player in the Tomato Head's tomato form, drawn as a dropped item, which has no name; a viewer
+                // who may see spectator information still gets it.
+                // 以及处于特码头西红柿形态的玩家：绘制为掉落物，而掉落物没有名字；可查看旁观信息的观察者仍能看到。
+                || TomatoFormView.nameTagPassesThrough(viewer, candidate);
     }
 }

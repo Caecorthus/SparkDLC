@@ -16,6 +16,8 @@ import java.util.Optional;
  * 原版 Hitbox 了，不然会导致打不到的问题" — an arm outside the 0.6-wide box, a sneaking, crawling or sleeping body did not
  * take the shots it visibly took); with it off it is the vanilla box, so every method here answers exactly what the
  * vanilla box answered before. The collision box itself never changes: movement, collisions and areas keep it.
+ * A player a feature draws as something else ({@link BodyHitboxes#registerWholeBody}, the tomato form) has one volume
+ * with health mode on as well: its vanilla box, counted as the chest.
  *
  * <p>Both sides. On the server the pose is the one {@link BodyPoseHistory} tracks (the body yaw the clients draw); on a
  * client it is the body yaw that client draws. Everything that picks a player by a ray asks here: vanilla's own ray
@@ -26,7 +28,8 @@ import java.util.Optional;
  * 玩家被命中所依据的体积，集中于一处。健康模式（{@link HealthModeComponent}）开启时，它是九个身体部位箱体
  * （{@link BodyHitboxRules}），而非原版碰撞箱（所有者 2026-12-03：“在 healthMode 下就不要使用原版 Hitbox 了，不然会导致打不到
  * 的问题”——伸出 0.6 宽碰撞箱的手臂、潜行、爬行或睡觉的身体，明明看着被打中却没有受击）；关闭时它就是原版碰撞箱，因此这里的
- * 每个方法都与此前原版碰撞箱的回答完全一致。碰撞箱本身从不改变：移动、碰撞与区域判定仍使用它。
+ * 每个方法都与此前原版碰撞箱的回答完全一致。碰撞箱本身从不改变：移动、碰撞与区域判定仍使用它。被某功能绘制成别的东西的玩家
+ * （{@link BodyHitboxes#registerWholeBody}，西红柿形态）在健康模式开启时同样只有一个体积：其原版碰撞箱，记为胸部。
  *
  * <p>两端通用。服务端的姿态取 {@link BodyPoseHistory} 推算的姿态（客户端所绘制的身体偏航角）；客户端取它自己绘制的身体
  * 偏航角。凡是用射线选取玩家之处都询问这里：原版自身的射线选取（{@code ProjectileUtil}，承载 Wathe 的枪与刀、准星、近战与

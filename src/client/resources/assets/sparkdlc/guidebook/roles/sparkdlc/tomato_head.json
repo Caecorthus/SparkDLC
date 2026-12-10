@@ -1,0 +1,70 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:tomato_head",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.tomato_head",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是好人。你能变成一颗西红柿，踩到你的人会摔倒。谁都可以用左键把你打退。"
+            },
+            {
+              "type": "section",
+              "text": "变成西红柿",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "按技能一（默认按 G），花 100 金币，变成一颗西红柿，持续 30 秒。用完要等 90 秒才能再用。"
+            },
+            {
+              "type": "bullet",
+              "text": "变成西红柿后，你只能从身后看着自己。你动不了，用不了东西，也打不开背包。你会变得很小，别人撞不到你。"
+            },
+            {
+              "type": "bullet",
+              "text": "踩到你的人会摔倒 3 秒。"
+            },
+            {
+              "type": "section",
+              "text": "西红柿",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "你死后会掉下一颗【西红柿】。"
+            },
+            {
+              "type": "bullet",
+              "text": "拿着它按丢弃键（默认按 Q），可以把它扔出去。砸中人时，【西红柿】会到他手里，他的屏幕会被番茄酱糊住 3 秒。"
+            },
+            {
+              "type": "bullet",
+              "text": "没砸中人的【西红柿】会落在地上。走过它的人会摔倒 2 秒，并把它捡起来。这时扔的人和摔倒的人都要等 20 秒才能再扔。"
+            },
+            {
+              "type": "section",
+              "text": "其他",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "每做完一个任务得 50 金币。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#DC3030",
+      "order": 32
+    }
+  ]
+}

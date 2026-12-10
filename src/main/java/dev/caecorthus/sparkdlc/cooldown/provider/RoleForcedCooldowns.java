@@ -82,6 +82,8 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadComponent;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
@@ -289,8 +291,32 @@ public final class RoleForcedCooldowns {
                 // The Barbarian's Smoke Breath (shared key G, 2026-12-09), store 46, appended after the Sack
                 // Ghost's realm.
                 // 野人的烟雾吐息（共享 G 键，2026-12-09），第 46 个存储，追加在布袋鬼的里世界之后。
-                barbarianSmokeBreath()
+                barbarianSmokeBreath(),
+                // The Tomato Head's transform (shared key G, 2026-12-09), store 47, appended after the Barbarian's
+                // Smoke Breath.
+                // 特码头的变身（共享 G 键，2026-12-09），第 47 个存储，追加在野人的烟雾吐息之后。
+                tomatoHeadTransform()
         );
+    }
+
+    /**
+     * The Tomato Head's transform cooldown (2026-12-09, store 47), kept as an absolute ready tick in the
+     * {@code sparkdlc:tomato_head_player} component (the ready tick goes to the owner only). An ACTIVE round and the
+     * raw role (the {@code TomatoHeadTransformService} role and round gates). No opening cooldown; nominal 90 s after
+     * a transform, counted from the cast. Writes only raise the ready tick.
+     * 特码头变身的冷却（2026-12-09，存储 47），以绝对就绪刻保存在 {@code sparkdlc:tomato_head_player} 组件中（就绪刻只发给本人）。
+     * ACTIVE 回合且为真实职业（与 TomatoHeadTransformService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次变身之后的 90 秒，
+     * 自施放起算。写入只会推后就绪刻。
+     */
+    static SimpleRoleSkillCooldownStore tomatoHeadTransform() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                TomatoHeadRules.TRANSFORM_SKILL_ID,
+                whileActive((game, player) -> TomatoHeadRules.isTomatoHead(game.getRole(player))),
+                player -> TomatoHeadComponent.KEY.get(player).cooldownRemaining(player.getServerWorld().getTime()),
+                () -> TomatoHeadRules.TRANSFORM_COOLDOWN_TICKS,
+                player -> TomatoHeadComponent.KEY.get(player),
+                TomatoHeadComponent::readyTick,
+                TomatoHeadComponent::setReadyTick);
     }
 
     /**

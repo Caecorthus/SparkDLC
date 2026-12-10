@@ -639,15 +639,27 @@ The time stop ("The World") is a shared service a role starts; it names no role.
 
 - **Contract** `timestop.api.TimeStops`: `start(owner, ticks, title)` (refused while a stop runs, outside an ACTIVE
   round, for a non-positive length, or when the owner is not a living participant in survival or adventure),
-  `isActive`, `isFrozen`, `revokeMovement`, `remainingTicks`, `registerMoverRule`, and for a freeze without a time
-  stop `registerHoldRule` / `isHeld` / `holdStill`: a player a hold rule names is refused movement, drop / swap,
-  STUN-class payloads and interactions by the same server seams as a frozen one (`isHeld` = frozen or held), while
-  `isFrozen`, the world, the screen and voice are untouched (the Priest's acceleration). Mover rules are asked once, at
-  the start, for every other living participant; a role admits its own players there (the shared core never asks
-  for a role).
+  `isActive`, `isFrozen`, `revokeMovement`, `grantMovement`, `remainingTicks`, `registerMoverRule`, and for a freeze
+  without a time stop `registerHoldRule` / `isHeld` / `holdStill`: a player a hold rule names is refused movement,
+  drop / swap, STUN-class payloads and interactions by the same server seams as a frozen one (`isHeld` = frozen or
+  held), while `isFrozen`, the world, the screen and voice are untouched (the Priest's acceleration); a mover of a
+  running stop whom a hold rule names is held too. `canAffect(player)` is the both-sides "living participant, not
+  spectator, not creative" read (`TimeStopRules.isAffected`) for a hold rule and its client half. Mover rules are
+  asked once, at the start, for every other living participant; a role admits its own players there (the shared core
+  never asks for a role).
 - **Who.** Movers: the owner and the rule-admitted. Frozen: every other living participant (not spectator, not
   creative, `isPlayerPlayingAndAlive`). The dead, spectators and non-participants are untouched. `revokeMovement`
   takes a mover (the owner too) out of the movers for the rest of the stop and syncs it; the stop goes on.
+  `grantMovement` is its inverse: it adds a player to the movers for the rest of the stop and syncs it, for a
+  feature whose rule starts to hold for someone mid-stop.
+- **Mover rules today** (owner 2026-12-09: "钟表匠、承太郎、女仆长咲夜、背水一战亡命徒、大魔女、救世主在时间停止期间可以移动";
+  SparkDLC has no 钟表匠), for every stop whoever owns it, each registered by its own feature and judged by the raw
+  role: the Maid Sakuya (`role.civilian.maidsakuya.MaidSakuyaTimeStopService`), Jotaro
+  (`role.civilian.jotaro.JotaroFeatureService`), the Grand Witch (`role.witch.grandwitch.GrandWitchFeatureService`),
+  the Savior (`role.civilian.savior.SaviorTimeStopService`) and the Final-Moment Loose End
+  (`trait.civilian.laststand.LastStandFinalMomentService`, which also calls `grantMovement` for each Loose End when a
+  Final Moment begins inside a running stop: the Final Moment is always top priority). Dio has no rule: he moves in
+  his own stop as its owner and is frozen by anyone else's.
 - **World.** The server `TickManager` is frozen (non-player entities, block entities, block ticks and the day cycle
   stand still; players keep ticking). Its earlier state is remembered and put back: an admin `/tick freeze` from
   before survives; one typed during the stop is lifted with it.
@@ -673,12 +685,13 @@ The time stop ("The World") is a shared service a role starts; it names no role.
   section Gear), the title as a `MomentTitle` to everyone at the start, and a grey screen filter for everyone
   (`time_stop.json` post effect: a grey ripple from the screen centre, then grey until the colour comes back over
   the last 1.4 s). Under an Iris shader pack the post pass is skipped and a plain grey overlay is drawn on the HUD.
-- **Sync.** `sparkdlc:time_stop_sync` (S2C: active, movers, remaining and total ticks) at the start, on each revoke,
-  at the end and to a player who joins mid-stop.
+- **Sync.** `sparkdlc:time_stop_sync` (S2C: active, movers, remaining and total ticks) at the start, on each revoke and
+  grant, at the end and to a player who joins mid-stop.
 - **Ends.** Length used up, the round no longer ACTIVE, the owner offline or no longer a living participant (death
   ends it), Wathe's round finalize and initialize, and server stop. Every end puts the tick manager back, syncs the
   clock, plays the resume sound and tells every client.
-- Tests: `gametest.TimeStopGameTest`.
+- Tests: `gametest.TimeStopGameTest` (the core, the five mover rules, `grantMovement`),
+  `trait.civilian.laststand.LastStandFinalMomentShieldGameTest` (a Final Moment that begins inside a stop).
 
 ## Current Dependency Picture
 

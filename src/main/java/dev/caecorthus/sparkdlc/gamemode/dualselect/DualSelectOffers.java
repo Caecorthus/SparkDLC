@@ -138,10 +138,12 @@ final class DualSelectOffers {
      * Roles dealt or played together with another player's role, so neither side of a switch: the Hunter always
      * brings an Orthopedist ({@code HunterOrthopedistPairingService}); the Bodyguard is dealt only with a Serial Killer
      * and guards its target; the Murderous Witch belongs to the Witch factions, which keep their dealt roles, although
-     * its Wathe faction is the neutral one.
+     * its Wathe faction is the neutral one; Dio always brings a Jotaro and Jotaro exists only as Dio's partner
+     * ({@code DioJotaroPairingService}), so a switch into or out of either would leave half a pair.
      * 与其他玩家的身份一起发放或一起运作的身份，因此不出现在换选的任何一侧：猎人总会带来一名骨科大夫
      * （{@code HunterOrthopedistPairingService}）；保镖只随连环杀手发放并守护其目标；杀意魔女属于魔女阵营（魔女阵营保留发到的
-     * 身份），尽管它的 Wathe 阵营是中立。
+     * 身份），尽管它的 Wathe 阵营是中立；迪奥总会带来一名承太郎，承太郎只作为迪奥的搭档存在
+     * （{@code DioJotaroPairingService}），换入或换出其中任何一个都会留下半对搭档。
      */
     private static Set<Role> tiedRoles() {
         return Set.of(
@@ -149,7 +151,9 @@ final class DualSelectOffers {
                 SparkDlcRoles.orthopedist(),
                 Noellesroles.SERIAL_KILLER,
                 Noellesroles.BODYGUARD,
-                SparkDlcRoles.murderousWitch()
+                SparkDlcRoles.murderousWitch(),
+                SparkDlcRoles.dio(),
+                SparkDlcRoles.jotaro()
         );
     }
 }

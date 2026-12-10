@@ -493,9 +493,15 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
         // 分区沿用 WatheRoles.ROLES 的顺序（刺客猜测顺序）：野人（2026-12-09）位于开头的平民段、紧随水果商，因此排在最前；
         // 然后是杀手职业，再后是靠后的平民与中立职业。
         // The Tomato Head (2026-12-09) follows the Barbarian in that block. / 特码头（2026-12-09）在该段中紧随野人。
-        // The Priest (2026-12-09) follows the Tomato Head. / 神父（2026-12-09）紧随特码头。
+        // Dio (2026-12-09), a killer: after the Sack Ghost. Jotaro (2026-12-09), police side: after the Maid Sakuya.
+        // The Priest (2026-12-09), a civilian: after the Tomato Head.
+        // 迪奥（2026-12-09），杀手：排在布袋鬼之后。承太郎（2026-12-09），警察一侧：排在女仆长咲夜之后。
+        // 神父（2026-12-09），平民：紧随特码头。
+        Role dio = SparkDlcRoles.dio();
+        Role jotaro = SparkDlcRoles.jotaro();
         List<Role> crossoverRoles = List.of(SparkDlcRoles.barbarian(), SparkDlcRoles.tomatoHead(),
-                SparkDlcRoles.priest(), catNecromancer, catKiller, remilia, remiliaServant, sackGhost, apprentice, sakuya, rivalBlades, loneWalker, furandoru);
+                SparkDlcRoles.priest(), catNecromancer, catKiller, remilia, remiliaServant, sackGhost, dio, apprentice,
+                sakuya, jotaro, rivalBlades, loneWalker, furandoru);
         check(FactionIds.CIVILIAN.equals(SparkFactionApi.resolveBaseFaction(apprentice))
                         && FactionIds.CIVILIAN.equals(SparkFactionApi.resolveBaseFaction(sakuya)),
                 "the Magic Apprentice's base faction is the civilian one: " + SparkFactionApi.resolveBaseFaction(apprentice));
@@ -518,14 +524,16 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
                         && own.entries().get(5).clickCommand().contains("enableRole remilia")
                         && own.entries().get(6).clickCommand().contains("enableRole remilia_blood_servant")
                         && own.entries().get(7).clickCommand().contains("enableRole sack_ghost")
-                        && own.entries().get(8).clickCommand().contains("enableRole magic_apprentice")
-                        && own.entries().get(9).clickCommand().contains("enableRole maid_sakuya")
-                        && own.entries().get(10).clickCommand().contains("enableRole rival_blades")
-                        && own.entries().get(11).clickCommand().contains("enableRole lone_walker")
-                        && own.entries().get(12).clickCommand().contains("enableRole furandoru"),
-                "the crossover section lists the Barbarian, the Tomato Head, the Priest, the Cat Necromancer, the Cat Killer, Remilia, her servant, "
-                        + "the Sack Ghost, the Magic Apprentice, the Maid Sakuya, the Rival Blades, the Lone Walker, "
-                        + "then the Devil's Sister, toggleable: " + own);
+                        && own.entries().get(8).clickCommand().contains("enableRole dio")
+                        && own.entries().get(9).clickCommand().contains("enableRole magic_apprentice")
+                        && own.entries().get(10).clickCommand().contains("enableRole maid_sakuya")
+                        && own.entries().get(11).clickCommand().contains("enableRole jotaro")
+                        && own.entries().get(12).clickCommand().contains("enableRole rival_blades")
+                        && own.entries().get(13).clickCommand().contains("enableRole lone_walker")
+                        && own.entries().get(14).clickCommand().contains("enableRole furandoru"),
+                "the crossover section lists the Barbarian, the Tomato Head, the Priest, the Cat Necromancer, the Cat "
+                        + "Killer, Remilia, her servant, the Sack Ghost, Dio, the Magic Apprentice, the Maid Sakuya, "
+                        + "Jotaro, the Rival Blades, the Lone Walker, then the Devil's Sister, toggleable: " + own);
 
         int ownIndex = sections.indexOf(own);
         int lastFaction = -1;

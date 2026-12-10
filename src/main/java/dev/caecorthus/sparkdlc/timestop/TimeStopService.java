@@ -101,7 +101,8 @@ public final class TimeStopService {
      * @param server              the server it runs on / 所在服务器
      * @param world               the owner's world, whose round and clock it follows / 发起者所在世界，时停跟随其对局与时钟
      * @param owner               the player who stopped time / 停止时间的玩家
-     * @param movers              who moves; {@link #revokeMovement} removes from it / 可行动者；{@link #revokeMovement} 从中移除
+     * @param movers              who moves; {@link #revokeMovement} removes from it, {@link #grantMovement} adds to it
+     *                            / 可行动者；{@link #revokeMovement} 从中移除，{@link #grantMovement} 向其中添加
      * @param totalTicks          the stop's length / 时停总时长
      * @param tickManagerWasFrozen the tick manager's frozen state before the stop / 时停前 tick 管理器是否已冻结
      */
@@ -252,6 +253,16 @@ public final class TimeStopService {
         }
         if (isFrozen(player)) {
             holdStill(player);
+        }
+        broadcast(running, syncOf(running));
+    }
+
+    /** See {@link TimeStops#grantMovement}. / 见 {@link TimeStops#grantMovement}。 */
+    public static void grantMovement(@Nullable ServerPlayerEntity player) {
+        Session running = session;
+        if (running == null || player == null || player.getServer() != running.server()
+                || !running.movers().add(player.getUuid())) {
+            return;
         }
         broadcast(running, syncOf(running));
     }

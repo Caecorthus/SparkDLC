@@ -670,6 +670,11 @@
     "item.tomato.ItemEntityTomatoWalkOverMixin",
     "item.tomato.PlayerEntityTomatoTripMixin",
     "item.tomato.PlayerEntityTomatoDropMixin",
+    "role.killer.dio.DioJotaroPairingMixin",
+    "item.orafist.OraFistNetworkHandlerMixin",
+    "role.killer.dio.PlayerEntityDioFeedMixin",
+    "role.killer.dio.GameFunctionsDioCarnivalSaveMixin",
+    "role.killer.dio.GameFunctionsDioCarnivalStrikeMixin",
     "role.civilian.priest.PriestBlockPassingMixin",
     "role.civilian.priest.PriestSpeedMixin",
     "role.civilian.priest.PriestMoveValidationMixin"

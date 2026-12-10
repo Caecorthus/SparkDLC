@@ -718,6 +718,63 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 sound included, remains covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3
 section 13. A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Dio and Jotaro
+
+The Dio role (迪奥, StarRailExpress's `dio`) and the Jotaro role (承太郎, StarRailExpress's `jojo`) — their identity
+colours and role flags and the rule that Dio is only dealt together with a Jotaro — and the Ora Fist (欧拉一拳,
+StarRailExpress's `bowen_badge`) and the Ripple (波纹之力, StarRailExpress's `hamoon`) were adapted or copied from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/dio/` and
+  `src/main/java/dev/caecorthus/sparkdlc/role/civilian/jotaro/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role/ModRoles.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/DioJotaroPairingRules.java` and `DioJotaroPairingService.java` in the
+  same directory (the rule only; the dealing code is SparkDLC's), from the companion binding in
+  `src/main/java/org/agmas/noellesroles/init/InitModRolesMax.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/orafist/`, from
+  `src/main/java/org/agmas/noellesroles/content/item/BowenBadgeItem.java` and
+  `src/main/java/org/agmas/noellesroles/content/item/ora/OraPunchManager.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/item/orafist/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/item/orafist/`, from
+  `src/main/java/org/agmas/noellesroles/client/OraGoldArmRenderer.java`, `OraGoldArmFeatureRenderer.java` in the same
+  directory and `src/main/java/org/agmas/noellesroles/mixin/client/roles/jojo/`
+- `src/main/java/dev/caecorthus/sparkdlc/item/ripple/`, from
+  `src/main/java/org/agmas/noellesroles/content/item/HamoonItem.java` and
+  `src/main/java/org/agmas/noellesroles/client/HamoonClientFx.java`
+- Jotaro's services in `src/main/java/dev/caecorthus/sparkdlc/role/civilian/jotaro/` (start kit, shop, time stop, gun
+  cooldown, revolver drop) also draw on `RoleInitialItems`, `RoleShopHandler`, `ModRolesInitialEventRegister`,
+  `NRCombatEvents` and `NRDeathEvents` of the same upstream tree
+- Dio's skills in `src/main/java/dev/caecorthus/sparkdlc/role/killer/dio/` (`DioRules.java`, `DioComponent.java`,
+  `DioFeedService.java`, `DioTimeStopService.java`, `DioSunlightService.java`, `DioCarnival.java`,
+  `DioShopService.java`), `src/main/java/dev/caecorthus/sparkdlc/mixin/role/killer/dio/PlayerEntityDioFeedMixin.java`
+  and `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/dio/` (the corner lines and the feed hint), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/DIORoleData.java`, the corpse branch of
+  `src/main/java/org/agmas/noellesroles/register/RiceEventRegister.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/time_stop/DioSwimPoseMixin.java`, the DIO shop in
+  `RoleShopHandler.java` and the DIO lines of `CommonClientHudRenderer.java` and `PlayerBodyHud.java`
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/ora_fist.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/bowen_badge.png`
+- `src/main/resources/assets/sparkdlc/textures/item/ripple.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/hamoon.png`
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, give Dio one killer slot
+instead of two, deal Jotaro on a seat that would otherwise be a civilian's at SparkDLC's pre-civilian pairing seam,
+make the Ora Fist and the Ripple items that work for whoever holds them, and use SparkDLC identifiers. For Dio's
+skills they make the daylight burn and the Final Carnival's end attacks and deaths of SparkDLC's attack protocol in
+both damage modes with reasons of their own, run the time stop on SparkDLC's time-stop core, keep the state in
+SparkDLC components behind the mod's forced-cooldown machinery, and leave out the Road Roller, the round-start
+sound and the mutual instinct block.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.priest;
 
-import dev.caecorthus.sparkdlc.timestop.TimeStopRules;
+import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
@@ -67,6 +67,6 @@ public final class PriestHeavenView {
      * 玩家的移动与行动；其客户端必须自行停住。
      */
     public static boolean holdsStill(@Nullable PlayerEntity player) {
-        return player != null && isCinematic(player.getWorld()) && TimeStopRules.isAffected(player);
+        return player != null && isCinematic(player.getWorld()) && TimeStops.canAffect(player);
     }
 }

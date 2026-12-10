@@ -9,7 +9,6 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedService;
 import dev.caecorthus.sparkdlc.round.clock.RoundClockHolds;
 import dev.caecorthus.sparkdlc.round.end.RoundEndClaims;
-import dev.caecorthus.sparkdlc.timestop.TimeStopRules;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
@@ -381,7 +380,7 @@ public final class PriestHeavenService {
         Text subtitle = Text.translatable(ACCEL_SUBTITLE_KEY).formatted(Formatting.GOLD);
         Text broadcast = Text.translatable(ACCEL_BROADCAST_KEY).formatted(Formatting.LIGHT_PURPLE, Formatting.BOLD);
         for (ServerPlayerEntity player : world.getPlayers()) {
-            if (TimeStopRules.isAffected(player)) {
+            if (TimeStops.canAffect(player)) {
                 // Held from this tick on: let go, wake up, stop (the time stop's own step). / 自本 tick 起被定住：松手、醒来、停下。
                 TimeStops.holdStill(player);
                 player.setSprinting(false);

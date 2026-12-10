@@ -1,8 +1,11 @@
 package dev.caecorthus.sparkdlc.timestop.api;
 
+import dev.caecorthus.sparkdlc.timestop.TimeStopRules;
 import dev.caecorthus.sparkdlc.timestop.TimeStopService;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Contract of the time stop feature (adapted from StarRailExpress, owner 2026-12-08): one time stop at a time on the
@@ -57,9 +60,22 @@ public final class TimeStops {
     }
 
     /**
+     * Makes a player a mover for the rest of the running time stop, the inverse of {@link #revokeMovement}: for a
+     * feature whose mover rule starts to hold for someone in the middle of a stop (the rules themselves are asked only
+     * when a stop starts). Does nothing when no time stop runs or the player already moves; every client is told.
+     * 让某名玩家在当前时停剩余时间里成为可行动者，与 {@link #revokeMovement} 相反：供可行动规则在时停中途才对某人成立的功能使用
+     * （规则本身只在时停开始时询问）。没有时停或该玩家本就能行动时不做任何事；会通知所有客户端。
+     */
+    public static void grantMovement(ServerPlayerEntity player) {
+        TimeStopService.grantMovement(player);
+    }
+
+    /**
      * Registers a mover rule; call at start-up only. Rules are asked when a stop starts, for each living participant
-     * other than the owner; one yes is enough.
-     * 注册可行动规则；只在启动时调用。时停开始时，对发起者以外的每名存活参与者询问各规则，任一规则同意即可行动。
+     * other than the owner; one yes is enough. A feature whose rule can start to hold mid-stop also calls
+     * {@link #grantMovement} at that moment.
+     * 注册可行动规则；只在启动时调用。时停开始时，对发起者以外的每名存活参与者询问各规则，任一规则同意即可行动。规则可能在时停中途
+     * 才成立的功能，还要在那一刻调用 {@link #grantMovement}。
      */
     public static void registerMoverRule(MoverRule rule) {
         TimeStopService.registerMoverRule(rule);
@@ -79,6 +95,18 @@ public final class TimeStops {
      */
     public static void registerHoldRule(java.util.function.Predicate<ServerPlayerEntity> rule) {
         TimeStopService.registerHoldRule(rule);
+    }
+
+    /**
+     * Whether a time stop or a hold rule can touch this player at all: a living round participant who is neither a
+     * spectator nor in creative; the dead, spectators, creative admins and players outside the round never are. A pure
+     * read of synced state, so both sides give the same answer: a hold rule and its client half ask it to decide whom
+     * they hold (the Priest's time acceleration, 2026-12-09).
+     * 时停或定身规则究竟能否影响该玩家：存活的对局参与者，且既非旁观也非创造模式；死者、旁观者、创造模式的管理员与对局之外的玩家
+     * 永远不受影响。只读取已同步的状态，因此两端答案一致：定身规则及其客户端部分用它决定定住谁（神父的时间加速，2026-12-09）。
+     */
+    public static boolean canAffect(@Nullable PlayerEntity player) {
+        return TimeStopRules.isAffected(player);
     }
 
     /**

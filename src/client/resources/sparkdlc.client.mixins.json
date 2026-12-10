@@ -556,7 +556,8 @@
     "role.civilian.decreemage.MinecraftClientDecreeInventoryMixin",
     "role.civilian.decreemage.ClientPlayerInteractionManagerDecreeHandsMixin",
     "minecraft.SoundLoaderStreamedBufferMixin",
-    "minecraft.SoundSystemLoadFailureMixin"
+    "minecraft.SoundSystemLoadFailureMixin",
+    "minecraft.SoundListenerGainMixin"
   ],
   "injectors": {
     "defaultRequire": 1

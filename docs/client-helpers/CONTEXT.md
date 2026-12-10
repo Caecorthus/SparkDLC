@@ -148,6 +148,13 @@ One warning per sound file whose load fails (`client.sound.SoundLoadFailureLog`,
 `SoundSystem#play`). Vanilla drops such a sound without a log line.
 _Avoid_: missing sound warning (vanilla's, for an event without a sounds.json entry)
 
+**Listener gain guard**:
+The master gain is handed to OpenAL only as a value it accepts (`client.sound.ListenerGain`, at vanilla's
+`SoundListener#setVolume`): below zero becomes silence, a value that is not finite leaves the gain as it was. Wathe's
+round fade asks for a negative gain for about two seconds at each round start and end; OpenAL's refusal used to stay
+in the context, and the next sound to start was dropped and its source leaked.
+_Avoid_: volume clamp (the category sliders are clamped elsewhere, by vanilla)
+
 **Client sound runtime**:
 The client playback path where SparkAssist recognizes cataloged sounds, applies
 event sound volume, and refreshes active sound categories.

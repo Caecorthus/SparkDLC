@@ -66,6 +66,38 @@ public final class TimeStops {
     }
 
     /**
+     * Registers a hold rule; call at start-up only. While a rule says yes for a player, the server refuses that
+     * player's movement and actions through the time stop's own seams (move packets ignored without a teleport back,
+     * drop and hand swap refused, no floating kick, the stun-column action payloads dropped, item, block and entity use
+     * and attacks refused), but no time stop runs: the world, the round clock, voice and {@link #isFrozen} are
+     * untouched, and nothing is shown. The rule's owner tells its own clients to stand still. The rule is asked on the
+     * server thread for every such packet, so it must be a cheap read. (The Priest's time acceleration, 2026-12-09.)
+     * 注册定身规则；只在启动时调用。规则对某玩家成立期间，服务端通过时停自己的接缝拒绝该玩家的移动与行动（忽略移动包且不传送
+     * 回去、拒绝丢弃与换手、不因悬空踢出、丢弃眩晕列的动作数据包、拒绝使用物品、方块、实体与攻击），但并没有时停在进行：世界、
+     * 对局时钟、语音与 {@link #isFrozen} 都不受影响，也不显示任何东西。规则的所属功能自行通知其客户端停住。每个此类数据包都会在
+     * 服务端线程询问规则，因此它必须是廉价读取。（神父的时间加速，2026-12-09。）
+     */
+    public static void registerHoldRule(java.util.function.Predicate<ServerPlayerEntity> rule) {
+        TimeStopService.registerHoldRule(rule);
+    }
+
+    /**
+     * Whether the server refuses this player's movement and actions right now: frozen by the running time stop or held
+     * by a registered hold rule. / 服务端此刻是否拒绝该玩家的移动与行动：被进行中的时停冻结，或被已登记的定身规则定住。
+     */
+    public static boolean isHeld(ServerPlayerEntity player) {
+        return TimeStopService.isHeld(player);
+    }
+
+    /**
+     * A newly held player lets go of what it uses, wakes up and stops where it stands, as at the start of a stop.
+     * 刚被定住的玩家松开正在使用的物品、醒来并停在原地，与时停开始时相同。
+     */
+    public static void holdStill(ServerPlayerEntity player) {
+        TimeStopService.holdStill(player);
+    }
+
+    /**
      * Ticks left in the time stop running on this player's server, or 0 when none runs.
      * 该玩家所在服务器上进行中的时停还剩多少刻；没有时停时为 0。
      */

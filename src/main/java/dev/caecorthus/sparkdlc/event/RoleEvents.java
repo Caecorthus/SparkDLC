@@ -35,6 +35,7 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.KnightKillService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.priest.PriestFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaFeatureService;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFeatureService;
@@ -561,6 +562,11 @@ public final class RoleEvents {
         // 特码头（所有者 2026-12-09，残月的特码头）：位于野人之后、USEC 之前，USEC 保持最后；各服务的顺序由其注册中心固定
         // （击退的攻击监听器排在所有武器之后）。
         TomatoHeadFeatureService.register();
+        // 神父 (owner 2026-12-09, StarRailExpress's Priest): after the Tomato Head and before USEC, which stays last.
+        // Its win-check listener has its own phase ahead of every other one, so this place does not order it.
+        // 神父（所有者 2026-12-09，残月的神父）：位于特码头之后、USEC 之前，USEC 保持最后。它的胜负判定监听器有自己的阶段并排在
+        // 所有其他阶段之前，因此这里的位置并不决定其顺序。
+        PriestFeatureService.register();
         // USEC (police variant): appended last so every existing listener keeps its order; the hub fixes the order of
         // the USEC services. / USEC（警察变体）：追加在最后，使所有既有监听器保持顺序；USEC 各服务的顺序由注册中心固定。
         UsecFeatureService.register();

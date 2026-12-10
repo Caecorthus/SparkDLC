@@ -33,6 +33,7 @@ import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerCompon
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
+import dev.caecorthus.sparkdlc.role.civilian.priest.PriestComponent;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadComponent;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoVictimComponent;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
@@ -645,6 +646,13 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, TomatoVictimComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(TomatoVictimComponent::new);
+        // Priest (2026-12-09): the typed chant lines and the auto-run flag, synced to the owner only, and each side's
+        // own speed ramp; never saved. Appended last, after the Tomato's.
+        // 神父（2026-12-09）：已打出的咏诵句数与自动奔跑标记（只同步给本人），以及两端各自的加速累计；从不存盘。追加在最后，
+        // 位于西红柿的组件之后。
+        registry.beginRegistration(PlayerEntity.class, PriestComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(PriestComponent::new);
     }
 
     @Override

@@ -669,7 +669,9 @@
     "item.tomato.ServerPlayNetworkHandlerTomatoDropMixin",
     "item.tomato.ItemEntityTomatoWalkOverMixin",
     "item.tomato.PlayerEntityTomatoTripMixin",
-    "item.tomato.PlayerEntityTomatoDropMixin"
+    "item.tomato.PlayerEntityTomatoDropMixin",
+    "role.civilian.priest.PriestBlockPassingMixin",
+    "role.civilian.priest.PriestSpeedMixin"
   ],
   "injectors": {
     "defaultRequire": 1

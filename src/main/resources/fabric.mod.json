@@ -192,7 +192,8 @@
       "sparkdlc:sack_ghost_victim",
       "sparkdlc:barbarian_player",
       "sparkdlc:tomato_head_player",
-      "sparkdlc:tomato_victim"
+      "sparkdlc:tomato_victim",
+      "sparkdlc:priest_player"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

@@ -8,6 +8,9 @@ import dev.caecorthus.sparkdlc.item.orafist.OraFistComponent;
 import dev.caecorthus.sparkdlc.item.orafist.OraFistHold;
 import dev.caecorthus.sparkdlc.item.orafist.OraFistRules;
 import dev.caecorthus.sparkdlc.item.orafist.OraFistService;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decree;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeDomainService;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianBerserkService;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
@@ -106,6 +109,17 @@ public final class OraFistGameTest implements FabricGameTest {
             ServerPlayerEntity holder = holder(stage, WatheRoles.CIVILIAN, heard);
             ServerPlayerEntity target = stage.join("target", WatheRoles.KILLER, 4.5, 4.5, 0.0F, null);
             ServerPlayerEntity aside = stage.join("aside", WatheRoles.CIVILIAN, 2.5, 6.5, 0.0F, null);
+            // 禁止使用物品 (Decree Mage, 2026-12-09): a holder bound by such a domain binds nobody; the same click
+            // binds once the domain is gone. / “禁止使用物品”（律令法师，2026-12-09）：被该领域约束的持有者绑定不了任何人；
+            // 领域消失后同样的点击即可绑定。
+            DecreeDomainService.cast(aside, Decree.ITEM_USE);
+            check(Decrees.isRestricted(holder, Decree.ITEM_USE), "the holder stands bound in the domain");
+            click(holder);
+            check(!OraFistHold.isRushing(holder) && !OraFistHold.isHeld(target)
+                            && cooldownTicks(holder, SparkDlcItems.oraFist()) == 0,
+                    "a bound holder's fist binds nobody and costs no cooldown");
+            DecreeDomainService.end(aside.getUuid());
+            DecreeDomainService.tick(stage.world);
             click(holder);
             check(OraFistHold.isRushing(holder) && OraFistHold.isHeld(target) && !OraFistHold.isHeld(aside),
                     "the click bound the player on the ray, nobody else");

@@ -3489,7 +3489,9 @@ Current build baseline:
     on. The start marks the body (it stays), starts the 60-tick channel, roots Dio (`sparkdlc:dio_feed_root`, speed
     × 0) and, in a running Carnival, adds 30 s. `DioComponent.serverTick` counts the channel: it is dropped when Dio
     is no living Dio of an ACTIVE round, waits while he is frozen by a time stop, and at 0 pays: feed +1, 30 coins,
-    Speed II 5 s, a charge on feeds 1, 4, 7... (at most 5 held), the Carnival unlocked on feed 8.
+    Speed II 5 s, a charge on feeds 1, 4, 7... (at most 5 held), the Carnival unlocked on feed 8. No feed starts
+    while `SparkTraitsApi.isRoleSkillBlocked` (since the Decree Mage merge, 2026-12-09: 禁止释放技能, and with it Last
+    Escape, a silenced killer and the Lone Walker Moment, as for his time stop); a running channel is not ended.
     `mixin.role.killer.dio.PlayerEntityDioFeedMixin` holds the swimming pose and stops jumping on both sides
     (`DioFeedPose`). No cancel.
   - Time stop (`DioTimeStopService`, `sparkdlc:use_dio_time_stop`, classified like the Maid Sakuya's in
@@ -5207,7 +5209,14 @@ Current build baseline:
     `BLINDNESS` removes Blindness and Darkness from those it binds every tick and beats an overlapping `LIGHT` (no
     lease of the two is taken).
   - `SKILL`: the hub registers `SparkTraitsApi.registerRoleSkillBlock(p -> Decrees.isRestricted(p, Decree.SKILL))`,
-    so every role skill that asks `isRoleSkillBlocked` is off on both sides.
+    so every role skill that asks `isRoleSkillBlocked` is off on both sides. Of the roles merged on 2026-12-09,
+    Jotaro's and Dio's time stops and the Conductor's door control ask it themselves; Dio's feed asks it
+    since the merge (no feed starts; a running channel goes on). Not asked: the Priest's chant (typed lines of a win
+    sequence, and no other skill of that role asks; lead's call, not confirmed by the owner), passives
+    (the Priest's walk and speed, Dio's daylight burn and Final Carnival, Jotaro's passives), and the Ragpicker's
+    trade-in (an item use: `ITEM_USE`).
+    A time stop (Sakuya, Jotaro, Dio) freezes the world's time, and a domain's end is a world tick: a domain does
+    not run down while time stands still, and goes on binding whoever stands in it, movers included.
   - Black Raven: `BlackRavenDisguiseRules` lists `sparkdlc:decree_mage` in the denylist.
   - Not ported: StarRailExpress's per-decree ban effects (`VOICE_SILENCE`, `CHAT_BAN`, `INVENTORY_BANED`,
     `SKILL_BANED`, `USED_BANED`; the component is the state here), its domain state packet (the component syncs),
@@ -5228,7 +5237,9 @@ Current build baseline:
     reason is added to that set. **Judged when the attack lands**: a bullet or a blade in flight and the Charon's
     replay of a held kill (the replay asks every protection after the pardon again, this one included) are voided
     when the attacker stands bound at that moment and land when he has left or the domain is over, wherever he stood
-    when he struck.
+    when he struck. Merged on 2026-12-09 and needing no row: the Ora Fist's 20th punch (`sparkdlc:ora_fist`) is an
+    instant attack by its holder, voided like any other when he stands bound at that punch; Dio's daylight burn
+    (`sparkdlc:dio_sunlight`) has no killer and the end of his Final Carnival is forced, so both pass.
   - `GUN`, `KNIFE`, `ITEM_USE`: one predicate, `DecreeItemUse.blocks(player, stack)` (both sides; the owner-synced
     domains and the stack, never a role): `ITEM_USE` forbids every non-empty stack, `GUN` a gun, `KNIFE` a knife; bare
     hands are never forbidden, so doors, buttons and punches stay.
@@ -5250,7 +5261,11 @@ Current build baseline:
       `GunShootPayload` (`LastEscapeGunReceiverMixin`, the main-hand stack) and `KnifeStabPayload`
       (`CloseQuartersKnifeReceiverMixin`, after the release is consumed), NoellesRoles' Demon Hunter shot
       (`DemonHunterShootPacketMixin`), `serial_pistol_shoot`, `bandit_revolver_shoot` and `cross_sword_stab`. No
-      payload-policy column. Paths that only poll `blocksWeaponAction` refuse without the action-bar line.
+      payload-policy column. Paths that only poll `blocksWeaponAction` refuse without the action-bar line. The Ora
+      Fist asks it when it binds (and every punch is a vanilla item use, below); it and the Ripple are neither gun
+      nor knife, so only `ITEM_USE` stops them; Dio's shop sells the Throwing Knife, a knife already.
+    - Item actions with a packet of their own: the Dissection Bag's pick (`DissectionBagService.pick` refuses and
+      tells; `mayUse` answers no on both sides, so the open corpse screen closes).
     - Vanilla interactions (`DecreeItemUse.register`, phase `sparkdlc:decree_item_use` before the default phase, both
       sides): `UseItemCallback`, `UseBlockCallback`, `UseEntityCallback` FAIL for a blocked stack in that hand,
       `AttackEntityCallback` for a blocked main-hand stack; the server tells the player. Eating, drinking, throwing,
@@ -5270,10 +5285,12 @@ Current build baseline:
     - `MOVEMENT`: besides the leased Slowness IV (Wathe's in-round speed override keeps the ratio of the attribute to
       its base, so the effect slows as in vanilla), `PlayerEntity.jump` HEAD cancel on both sides
       (`PlayerEntityDecreeHandsMixin`; Wathe's jump gate and stamina cost sit in `LivingEntity.jump`, never reached).
-      Swimming up and climbing are no jumps; the jump key is not released.
+      Swimming up and climbing are no jumps; the jump key is not released. The Priest's speed ramp multiplies the
+      final speed, so the Slowness slows a Priest in proportion; passing through blocks is untouched.
     - `SPRINT`: `LivingEntity.setSprinting(true)` HEAD cancel and a `PlayerEntity.tickMovement` HEAD clear, both
       sides (`LivingEntityDecreeHandsMixin`, `PlayerEntityDecreeHandsMixin`), plus the sprint key on the client.
-      Stamina regenerates as for anyone not sprinting.
+      Stamina regenerates as for anyone not sprinting. The Priest's ramp counts any movement, not sprinting, and
+      is not a sprint: it keeps building (its auto-run `setSprinting(true)` is refused like any other).
     - `BLINDNESS`: `LivingEntity.addStatusEffect(StatusEffectInstance, Entity)` HEAD returns false for Blindness and
       Darkness (`LivingEntityDecreeHandsMixin`), next to `DecreeEffects`' per-tick removal and its not leasing
       `LIGHT`'s two effects. A HEAD refusal never reaches `onApplied`, so `BlackoutBlindnessLedger` and
@@ -5301,7 +5318,8 @@ Current build baseline:
       round start) are untouched.
     - `INVENTORY`: client `MinecraftClientDecreeInventoryMixin`: `setScreen` HEAD cancel for
       `DecreeInputClient.isInventoryLike` (any `ScreenHandlerProvider`: vanilla containers and Wathe's
-      `LimitedInventoryScreen` with its shop and skill panels; `MoodleEffectsScreen`; `VendingShopScreen`), a `tick`
+      `LimitedInventoryScreen` with its shop and skill panels; `MoodleEffectsScreen`; `VendingShopScreen`; the
+      Dissection Bag's `DissectionBagScreen`), a `tick`
       HEAD close of one already open, and the inventory key. Chat, pause, settings, the guidebook, the word list and
       every role screen stay. Server: every `onClickSlot`, `onButtonClick`, `onCraftRequest` refused with
       `syncState()`, `ServerPlayerEntity.openHandledScreen` returns empty (`ServerPlayerEntityDecreeInventoryMixin`),
@@ -5339,6 +5357,9 @@ Current build baseline:
       hold), door safety, dual select, Hiro's Return (a death-saver), the Jester Moment shuffle, the Taotie release,
       the Tomato Head's settle, the Sack Ghost realm's end, the Fisher's spirit exit, the Partygoer release, the Rival
       duel rescue, a Rift exit and the Rift Swapper crush's own moves. StarRailExpress's 幻音者 does not exist here.
+      Merged on 2026-12-09, all outside it: the Ora Fist's hold of the bound player (a hold every tick, as the
+      Kidnapper's carry), the Ripple's pull (a velocity), the Priest's walk through blocks (movement) and the hold of
+      its finale (a position lock).
     - `MORPH` (禁止变身), only STARTING a look is refused, turning back to oneself and anything that ends a form never
       asks: the NoellesRoles Morphling (its packet can only start a morph; the Voodoo's use of the same packet and the
       corpse-mode toggle, which changes no living look, are untouched); the Morph Remote (`MorphlingService.useDevice`:
@@ -5348,7 +5369,8 @@ Current build baseline:
       and Raven Form (`BlackRavenCrowSkillService.toggle`, entering only); the Sack Ghost's realm ghost form
       (`SackGhostRealmService.tryOpen`); the Tomato Head's transform (`tryUse`, last, before coins and cooldown).
       Outside it: the Barbarian's berserk (a kill triggers it), the Jester Moment's global look, the Sack Ghost's
-      shade (a death-saver) and its Shroud art (invisibility: `INVISIBILITY`'s business, not a look).
+      shade (a death-saver) and its Shroud art (invisibility: `INVISIBILITY`'s business, not a look), the Time
+      Keeper's conversion into the Priest (a role change nobody asks for, not a look), Dio's feeding pose.
     - `REVIVAL` (禁止复活), refused when the reviver is bound or the corpse the dead would stand up at lies in a domain
       (`DecreeDomainService.isRestrictedAt`; a dead player is never bound), asked at the request and again when the
       dead player's answer arrives: the T-Virus (any holder; the dose is kept) and the Cat Necromancer (no revive and
@@ -5360,7 +5382,8 @@ Current build baseline:
       and the Refugee's comeback (`RefugeeComponent.tickQueue` keeps the entry and asks again every tick while the
       place the Refugee fell at lies in a domain). `RevivalOffers` (shared core) and `BodyRevival.standUpAs` ask
       nothing themselves. Not revivals, never asked: the Lone Walker rewind, Last Stand, Depression, the feigns, the
-      Schrödinger spectre, the NoellesRoles Jester, the Wraith conversion. `FinalDeaths` is not used.
+      Schrödinger spectre, the NoellesRoles Jester, the Wraith conversion, Dio's Final Carnival (a death-saver: he
+      never died). `FinalDeaths` is not used.
   - Client (`client/role/civilian/decreemage/`, hub `DecreeMageClientModule.init`, the last line of
     `SparkDLCClient.registerOwnRoleClient`, after the Dissection Bag). Everything is display: the server decides every cast.
     - Key and list: the shared ability key reaches `onAbilityKey` by REAL role (the branch after the Conductor's).
@@ -5434,7 +5457,10 @@ Current build baseline:
     Coroner with the way back, the NoellesRoles Morphling and the Sack Ghost realm; `REVIVAL` on the Cat Necromancer
     and the T-Virus at the click and at the answer, by the corpse's place with the reviver outside, and the put-off
     rise of Remilia's servant),
-    `ApprenticeWandGameTest` (the 【联动-残月】 order).
+    `ApprenticeWandGameTest` (the 【联动-残月】 order). In the tests of what was merged on 2026-12-09:
+    `OraFistGameTest.anotherRoleBindsAndCarriesTheTarget` (`ITEM_USE` on the bind),
+    `DissectionBagGameTest.aCivilianTakesTheChosenStackFromACorpse` (`ITEM_USE` on the gate, the open and the pick),
+    `DioGameTest.feedingPaysCoinsSpeedAndCharges` (`SKILL` on the feed).
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
@@ -7997,7 +8023,8 @@ stack), and `DissectionBagService.pick` checks everything again, takes the corps
 (`JunkerLootWorldComponent.takeLoot(owner, wanted)`: transferred, never copied), marks it as loot (`JunkerLoot.mark`,
 so `JunkerLootSpend` spends it after one real use, for any holder), records the search's `found` replay line, puts it
 into the first empty hotbar slot and spends one bag. What decides its use is `DissectionBagService.mayUse` (an ACTIVE
-round, playing and alive, no spectator, the bag in the main hand; the screen asks the same gate to stay open) and the
+round, playing and alive, no spectator, the bag in the main hand, and no decree that forbids using it where the
+holder stands, `DecreeItemUse.blocks`; the screen asks the same gate to stay open) and the
 target rules: a real corpse (a fake one is refused silently, `FeigningVictims.isFakeBody`) within 4.5 blocks that
 still holds an equal stack. Never a role, on either side. Nothing is spent by a refusal: an empty corpse answers
 `tip.sparkdlc.ragpicker.empty` without a screen, a full hotbar `tip.sparkdlc.ragpicker.hotbar_full` (unless the bag is

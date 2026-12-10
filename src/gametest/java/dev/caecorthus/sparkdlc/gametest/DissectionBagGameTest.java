@@ -5,6 +5,9 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.item.dissectionbag.DissectionBagService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.net.OpenDissectionBagS2CPacket;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decree;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeDomainService;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerLoot;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerLootWorldComponent;
 import dev.doctor4t.wathe.api.Role;
@@ -113,6 +116,22 @@ public final class DissectionBagGameTest implements FabricGameTest {
             DissectionBagService.pick(user, body.getUuid(), new ItemStack(Items.APPLE, 2));
             check(countOf(dead, Items.APPLE) == 2 && bag.getCount() == 1, "and takes nothing");
             stage.alive(user);
+
+            // 禁止使用物品 (Decree Mage, 2026-12-09): a bound holder may not use the bag, and a pick from a screen opened
+            // earlier takes nothing and keeps the bag. / “禁止使用物品”（律令法师，2026-12-09）：被约束的持有者不能使用解剖袋，
+            // 此前打开的界面里的拿取什么也拿不到，袋子保留。
+            DecreeDomainService.cast(user, Decree.ITEM_USE);
+            check(Decrees.isRestricted(user, Decree.ITEM_USE) && !DissectionBagService.mayUse(user),
+                    "a holder bound by 禁止使用物品 may not use the bag");
+            check(bagItem.useOnEntity(bag, user, body, Hand.MAIN_HAND) == ActionResult.PASS && ears.views.isEmpty(),
+                    "and opens nothing");
+            DissectionBagService.pick(user, body.getUuid(), new ItemStack(Items.APPLE, 2));
+            check(countOf(dead, Items.APPLE) == 2 && bag.getCount() == 1, "the bound holder's pick takes nothing");
+            check(ears.heard.contains(Decrees.BLOCKED_KEY), "and the holder is told: " + ears.heard);
+            DecreeDomainService.end(user.getUuid());
+            DecreeDomainService.tick(stage.world);
+            check(DissectionBagService.mayUse(user), "free again once the domain is gone");
+            ears.heard.clear();
 
             // The off hand never opens it. / 副手永远打不开。
             check(bagItem.useOnEntity(bag, user, body, Hand.OFF_HAND) == ActionResult.PASS && ears.views.isEmpty(),

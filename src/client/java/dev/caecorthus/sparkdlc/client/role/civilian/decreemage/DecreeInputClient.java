@@ -5,6 +5,7 @@
  */
 package dev.caecorthus.sparkdlc.client.role.civilian.decreemage;
 
+import dev.caecorthus.sparkdlc.client.item.dissectionbag.DissectionBagScreen;
 import dev.caecorthus.sparkdlc.client.block.vending.VendingShopScreen;
 import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleEffectsScreen;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands;
@@ -83,7 +84,10 @@ public final class DecreeInputClient {
     public static boolean isInventoryLike(@Nullable Screen screen) {
         return screen instanceof ScreenHandlerProvider<?>
                 || screen instanceof MoodleEffectsScreen
-                || screen instanceof VendingShopScreen;
+                || screen instanceof VendingShopScreen
+                // The Dissection Bag's corpse view (2026-12-09): a bag of stacks to take, without a handler.
+                // 解剖袋的尸体界面（2026-12-09）：可拿取物品的袋子，没有处理器。
+                || screen instanceof DissectionBagScreen;
     }
 
     /** {@code MinecraftClient#setScreen} HEAD: whether opening {@code screen} is refused. / 是否拒绝打开 {@code screen}。 */

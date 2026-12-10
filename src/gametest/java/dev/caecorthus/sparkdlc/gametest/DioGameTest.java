@@ -17,6 +17,9 @@ import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decree;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeDomainService;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelEffects;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioComponent;
@@ -292,6 +295,15 @@ public final class DioGameTest implements FabricGameTest {
 
             check(DioFeedService.tryFeed(civilian, first) == ActionResult.PASS && !DioFedBodyComponent.isFed(first)
                     && !DioComponent.KEY.get(civilian).isFeeding(), "a Civilian does not feed");
+
+            // 禁止释放技能 (Decree Mage, 2026-12-09): inside such a domain no feed starts and the body stays unfed.
+            // “禁止释放技能”（律令法师，2026-12-09）：在该领域内不会开始吸食，尸体保持未被吸食。
+            DecreeDomainService.cast(civilian, Decree.SKILL);
+            check(Decrees.isRestricted(dio, Decree.SKILL), "Dio stands bound in the domain");
+            check(DioFeedService.tryFeed(dio, first) == ActionResult.PASS && !state.isFeeding()
+                    && !DioFedBodyComponent.isFed(first), "a Dio bound by 禁止释放技能 starts no feed");
+            DecreeDomainService.end(civilian.getUuid());
+            DecreeDomainService.tick(table.world);
 
             ActionResult used = UseEntityCallback.EVENT.invoker().interact(dio, table.world, Hand.MAIN_HAND, first,
                     new EntityHitResult(first));

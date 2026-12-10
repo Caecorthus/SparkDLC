@@ -5,6 +5,8 @@
  */
 package dev.caecorthus.sparkdlc.role.killer.dio;
 
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decree;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.role.FeigningVictims;
@@ -131,6 +133,16 @@ public final class DioFeedService {
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(dio.getWorld());
         if (!DioRules.isDio(game.getRole(dio))) {
+            return ActionResult.PASS;
+        }
+        // 禁止释放技能 (Decree Mage) and every other role-skill block (Last Escape, a silenced killer, the Lone Walker
+        // Moment), as for Dio's time stop: no feed starts, the body stays unfed; a channel already running goes on.
+        // “禁止释放技能”（律令法师）以及其他所有职业技能封锁（脱险、被沉默的杀手、孤行者时刻），与迪奥的时停相同：不会开始
+        // 吸食，尸体保持未被吸食；已在进行的引导照常继续。
+        if (SparkTraitsApi.isRoleSkillBlocked(dio)) {
+            if (Decrees.isRestricted(dio, Decree.SKILL)) {
+                Decrees.notifyBlocked(dio);
+            }
             return ActionResult.PASS;
         }
         DioComponent state = DioComponent.KEY.get(dio);

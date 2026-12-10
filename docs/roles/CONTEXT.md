@@ -3375,7 +3375,7 @@ Current build baseline:
       `sparkdlc_sack_ghost_realm`, uniforms `Strength`, `RealmTime`, `Pressure`, `Condemned`, `Entry`; the time is not
       called `Time` because vanilla's pass overwrites a uniform of that name; unrelated to the Specter's
       `otherworld`), a private `ManagedPostEffect` run from `WorldPostEffectsMixin`. **Order there:** Pain, Jester
-      grayscale, Noose, Cooling Oil blur, **realm**, Undercover thermal, time stop: the realm is the world's look, so
+      grayscale, Noose, Cooling Oil blur, **realm**, Undercover thermal, the Priest's heaven screen, time stop: the realm is the world's look, so
       its cracks and grain lie over the blur, the thermal image replaces the picture, the time stop greys it with the
       rest. It stands down for the Blind (`BlindView.isActive`), and under an Iris shader pack or after a failed load,
       when `renderHudFallback` lays a vanilla vignette and a faint dark-red veil under the HUD instead (the time
@@ -4918,9 +4918,54 @@ Current build baseline:
     `lyricIndex` and `autoSprint`. As upstream, nothing raises `autoSprint` (dead flag kept for the speed floor).
   - Replay: role change cause `sparkdlc:gods_mission`; global events `sparkdlc:gods_mission_fired` and
     `sparkdlc:priest_acceleration_started`.
-  - Not ported from upstream: the role's `canSeeCoin` / instinct-and-night-vision flags, the G-key skill that
-    reopens the chant screen (the client half decides how the screen opens), server-side day-time changes.
-  - Tests: `PriestGameTest` (the trait gate, the census, the spent trait and kept item, the chant in three
+  - Client (`client/role/civilian/priest/`, mixins in `client/mixin/role/civilian/priest/`, appended last in the
+    client config; `PriestClientModule.init` is the line after the Tomato Head's in `SparkDLCClient`). Presentation
+    and input only; every pure number is in `PriestHeavenViewRules`.
+    - State: the receiver mirrors every `sparkdlc:priest_heaven_state` into `PriestHeavenView` and keeps what only a
+      client needs in `PriestHeavenClient` (its own acceleration clock between packets, which a late packet never
+      steps back; the chant countdown; the eased filter strength). Reset on JOIN and DISCONNECT.
+    - Chant screen (`PriestChantScreen`): no backdrop, no pause, one line at a time; Enter pre-checks with
+      `PriestLyrics.matches` and sends `sparkdlc:submit_priest_chant`; every key press is consumed, so typing reaches
+      no key binding; it closes itself when `PriestHeavenClient.opensChantScreen` (the local player is a mobile
+      Priest and the phase is TRANSFORMED) stops being true. It opens by itself 10 ticks after the transform cue
+      (only into the bare game view) and again on the shared ability key: `PriestClientModule.ownsAbilityKey` is the
+      branch after the Tomato Head's in `SparkDLCClient`, real role only, TRANSFORMED only; otherwise the press falls
+      through. Nothing but typed lines is sent.
+    - Cinematic, for everyone in ACCELERATING and FINALE. `PriestHeavenCameraMixin` (`Camera.update` RETURN, mixin
+      priority 2000: after Wathe's train shake, the Rival Blades intro and roll cameras and the tomato camera) puts
+      the camera on the path eye → 16 blocks above the feet, looking straight down, smoothstep over 40 ticks; the
+      anchor is taken once and again only when the camera follows another entity (a spectator switching target). It
+      raises `Camera.thirdPerson` for the frame once the camera is out of the head, so the followed entity is drawn
+      without touching the perspective option. No clamp to open air: under a roof the shot shows the roof (as
+      upstream). `PriestHeavenHandMixin` cancels `GameRenderer.renderHand` at HEAD (hands, and the player's in-wall /
+      fire / water overlays). Input: `PriestHeavenClient.locksLocalInput` (`PriestHeavenView.holdsStill` of the local
+      player) is OR-ed into `ClientKeyGate`'s three stun rules, and `PriestHeavenMouseMixin` blocks mouse look and the
+      hotbar wheel (the time stop's seams); spectators and creative players stay free. The run's leftover horizontal
+      velocity is dropped once when the lock begins.
+    - HUD (`PriestHeavenHud`, one confirmed-server `HudRenderCallback`): the chanting countdown at the top in
+      CHANTING; in ACCELERATING the clock face (disc, two rings, 60 marks, three hands, 3.2 → 18.7 °/tick), the
+      golden flash, the round clock `mm:ss` at the top and, in the last 15 s, that clock at 2.6 → 8.8× shaking in
+      the middle; in FINALE the stopped face and "time stop".
+    - Screen filter (`PriestHeavenShader`, `shaders/post/priest_heaven.json`, program `sparkdlc_priest_heaven`,
+      upstream's `made_in_heaven`): strength 0.16 / 0.28 / 0.72–0.90 / 0.88 by phase, eased per tick. Run from
+      `WorldPostEffectsMixin` after the Undercover thermal and before the time stop. Under an Iris pack or after a
+      failed load only a faint golden veil is drawn on the HUD.
+    - Sky: `PriestSkyTimeMixin` adds `PriestHeavenClient.skyOffset` (the sum of upstream's `80 + eased·2800` per
+      tick, interpolated per frame, held in FINALE, 0 otherwise) to what `ClientWorld.Properties.getTimeOfDay`
+      reports; the stored value is never changed, so the server's time updates and the end of the sequence need no
+      restoring. `PriestSkyTimeTickMixin` gives `ClientWorld.tickTime` the stored value for its read-then-write.
+    - Sounds: vanilla events with upstream's pitches per cue (`cueSound` / `cuePitch`), the ending cue included.
+    - Walking through blocks: `PriestInWallOverlayMixin` answers "no block" to `InGameOverlayRenderer`'s in-wall
+      question for a mobile Priest. No FOV mixin: the ramp multiplies `getMovementSpeed`, and vanilla's FOV reads
+      the movement-speed attribute, which the ramp never touches.
+    - No corner line (the Priest has no cooldown), no top-left line, no role-owned texture. Guide pages:
+      `guidebook/roles/sparkdlc/priest.json`, `guidebook/traits/sparkdlc/gods_mission.json`.
+  - Not ported from upstream: the role's `canSeeCoin` / instinct-and-night-vision flags, the server packet that
+    opens the chant screen (the client opens it from the transform cue and the ability key), server-side day-time
+    changes (drawn by the client), the client's forced auto-run (nothing raises `autoSprint`).
+  - Tests: `PriestClientGameTest` (the client's pure rules: camera blend and pose, the local acceleration clock,
+    the sky curve, the clock HUD's numbers, the filter's ease, cue sounds, who opens the chant screen, the texts),
+    `PriestGameTest` (the trait gate, the census, the spent trait and kept item, the chant in three
     languages, each phase and its length, the veto and the ownership of the round's end, the freeze, the clock
     curve, the kill that stops it, the conversion in place of another ending, the pure block and speed rules),
     `GodsMissionRollGameTest` (30 %, 12 players, Time Keeper only, no draw when it cannot land),

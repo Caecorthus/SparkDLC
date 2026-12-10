@@ -642,6 +642,17 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/role/ModRoles.java`
 - `src/main/java/dev/caecorthus/sparkdlc/trait/civilian/godsmission/GodsMissionTrait.java`, from the `gods_mission`
   modifier's registration and roll in StarRailExpress
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/priest/` (`PriestHeavenViewRules`,
+  `PriestHeavenClient`, `PriestHeavenHud`, `PriestHeavenShader`, `PriestChantScreen`) and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/priest/` (`PriestHeavenCameraMixin`,
+  `PriestHeavenHandMixin`), from `src/main/java/org/agmas/noellesroles/client/PriestHeavenClient.java`,
+  `src/main/java/org/agmas/noellesroles/client/screen/PriestChantScreen.java`,
+  `src/main/java/org/agmas/noellesroles/client/ImmersiveFilterShader.java` (the `made_in_heaven` pass) and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/priest/` (`PriestHeavenCameraMixin`,
+  `PriestHeavenHandMixin`, `PriestLocalPlayerMixin`, `PriestChantInputMixin`)
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_priest_heaven.fsh` and `.json` and
+  `src/client/resources/assets/sparkdlc/shaders/post/priest_heaven.json`, from
+  `src/main/resources/assets/minecraft/shaders/program/made_in_heaven.fsh` and `.json`
 - The chant lines and the title, chat and HUD texts under the `screen.sparkdlc.priest.*`, `message.sparkdlc.priest.*`
   and `hud.sparkdlc.priest.*` keys of `src/main/resources/assets/sparkdlc/lang/`, from
   `src/main/resources/assets/noellesroles/lang/`

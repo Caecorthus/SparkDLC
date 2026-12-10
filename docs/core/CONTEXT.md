@@ -665,6 +665,8 @@ The time stop ("The World") is a shared service a role starts; it names no role.
   `ClientKeyGate` (shared with the Engineer stun), mouse look and scroll are ignored (the look delta is discarded,
   so nothing jumps afterwards), and the held item is released every tick. Other frozen players are drawn still
   (no interpolation, no limb swing); a frozen viewer sees every other player still, as in StarRailExpress.
+  The Priest's sequence holds its players through the same two client seams without a time stop
+  (`PriestHeavenClient.locksLocalInput` in `ClientKeyGate`, `PriestHeavenMouseMixin`).
 - **Voice.** Simple Voice Chat at top priority: a frozen player's microphone is dropped and nothing is played to a
   frozen listener (entity, locational and static sounds).
 - **Presentation.** `sparkdlc:time_stop` and `sparkdlc:time_start` to every player (volume group `time_stop`,

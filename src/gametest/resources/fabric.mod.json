@@ -118,6 +118,7 @@
       "dev.caecorthus.sparkdlc.gametest.TomatoHeadGameTest",
       "dev.caecorthus.sparkdlc.gametest.TomatoHeadClientGameTest",
       "dev.caecorthus.sparkdlc.role.civilian.priest.PriestGameTest",
+      "dev.caecorthus.sparkdlc.gametest.PriestClientGameTest",
       "dev.caecorthus.sparkdlc.trait.assignment.GodsMissionRollGameTest"
     ],
     "main": [

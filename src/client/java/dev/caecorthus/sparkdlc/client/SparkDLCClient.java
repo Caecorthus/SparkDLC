@@ -810,6 +810,15 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 位置不变；请求走共享技能键，以西红柿代替玩家绘制、强制第三人称与本能拦截都是 mixin，不新增监听器。随后是西红柿（不属于
         // 任何职业的物品）：与飞刀一样放行丢弃键以投出；它的番茄酱覆盖层是一个 InGameHud mixin。
         dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.init();
+        // The Priest (2026-12-09: the state receiver that mirrors the sequence into the common PriestHeavenView, the
+        // reset on join and disconnect, the per-tick clocks and the full-screen clock HUD), appended right after the
+        // Tomato Head, so every earlier client listener keeps its place; the chant screen rides the shared ability
+        // key, and the overhead camera, the hidden hands, the input lock, the day-time fast-forward and the missing
+        // in-wall overlay are mixins that add no listener.
+        // 神父（2026-12-09：把流程镜像到通用 PriestHeavenView 的状态接收器、加入与断开连接时的重置、每刻推进的时钟与全屏时钟 HUD），
+        // 紧接在特码头之后追加，所有更早的客户端监听器位置不变；咏诵界面走共享技能键，俯视镜头、隐藏的手、输入锁、昼夜快进与取消的
+        // 墙内遮挡都是 mixin，不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule.init();
         dev.caecorthus.sparkdlc.client.item.tomato.TomatoClient.register();
     }
 
@@ -1107,6 +1116,14 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // request; the server owns the cooldown, the coins and every lock.
                     // 变成西红柿（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
                     dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule
+                        .ownsAbilityKey(client, role)) {
+                    // The chant screen again (2026-12-09, the shared ability key), real role only (getRole stays
+                    // raw) and only while the lines are being typed; in every other phase the press falls through.
+                    // Nothing is sent: the screen sends each typed line and the server checks it.
+                    // 重新打开咏诵界面（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份），且仅在逐句打台词期间；其他阶段
+                    // 这次按下继续向下判定。不发送任何请求：界面发送每一句打出的台词，由服务端校验。
+                    dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule.onAbilityKey(client);
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());

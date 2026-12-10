@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.input;
 
 import dev.caecorthus.sparkdlc.client.role.killer.bomber.DronePilotClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.engineer.EngineerStunClient;
+import dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestHeavenClient;
 import dev.caecorthus.sparkdlc.client.timestop.TimeStopClient;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerTaotieClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.perfumer.PerfumerClientEffects;
@@ -19,7 +20,8 @@ import java.util.function.BooleanSupplier;
  * <ol>
  *   <li>{@code onKeyPressed} HEAD: an Engineer stun drops the press, so nothing is queued. A player frozen by a time
  *   stop is held exactly like an Engineer-stunned one in steps 1, 2 and 5 (StarRailExpress {@code CantControlMixin},
- *   2026-12-08).</li>
+ *   2026-12-08), and so is a player the Priest's sequence holds still ({@code PriestHeavenClient#locksLocalInput},
+ *   2026-12-09: ACCELERATING and FINALE, living participants only); the three are an OR.</li>
  *   <li>{@code isPressed} / {@code wasPressed} HEAD: an Engineer stun reads every key as released and
  *   {@code wasPressed} drains the queue, so nothing fires when the stun ends. The call returns at once: nothing below,
  *   and no RETURN hook of another mixin, sees it.</li>
@@ -42,7 +44,8 @@ import java.util.function.BooleanSupplier;
  * 只负责转发。顺序与被取代的各个钩子原先的执行顺序一致（同一 mixin 配置中同一注入点的注入器按配置顺序执行），因此结果与
  * 副作用都不变：
  * 1. onKeyPressed 的 HEAD：工程师定身时丢弃按下，不入队。被时停冻结的玩家在第 1、2、5 步与被工程师定身者完全相同
- * （StarRailExpress {@code CantControlMixin}，2026-12-08）。
+ * （StarRailExpress {@code CantControlMixin}，2026-12-08）。被神父流程定住的玩家（{@code PriestHeavenClient#locksLocalInput}，2026-12-09：加速与终章阶段，
+ * 仅存活参与者）同样如此；三者是“或”的关系。
  * 2. isPressed / wasPressed 的 HEAD：工程师定身时所有按键读作未按下，wasPressed 还会清空队列，定身结束时不会补发。调用立即
  * 返回：下面的规则以及其他 mixin 的 RETURN 钩子都看不到这次调用。
  * 3. isPressed 的 RETURN（held）：在平板聊天中打字时松开行走/跳跃/疾跑键（从不涉及本能键）；然后无人机驾驶、风油精、熄灯依次松开
@@ -63,7 +66,8 @@ public final class ClientKeyGate {
 
     /** {@code onKeyPressed} HEAD: true drops the press. / 为 true 时丢弃这次按下。 */
     public static boolean dropsPress() {
-        return EngineerStunClient.isLocalPlayerStunned() || TimeStopClient.isLocalPlayerFrozen();
+        return EngineerStunClient.isLocalPlayerStunned() || TimeStopClient.isLocalPlayerFrozen()
+                || PriestHeavenClient.locksLocalInput();
     }
 
     /**
@@ -71,7 +75,8 @@ public final class ClientKeyGate {
      * 为 true 时按键读作未按下（并清空其队列）。
      */
     public static boolean releasesEveryKey() {
-        return EngineerStunClient.isLocalPlayerStunned() || TimeStopClient.isLocalPlayerFrozen();
+        return EngineerStunClient.isLocalPlayerStunned() || TimeStopClient.isLocalPlayerFrozen()
+                || PriestHeavenClient.locksLocalInput();
     }
 
     /** {@code isPressed} RETURN. / isPressed 的 RETURN。 */
@@ -115,6 +120,7 @@ public final class ClientKeyGate {
     /** {@code StickyKeyBinding#setPressed} HEAD: true ignores the call. / 为 true 时忽略这次调用。 */
     public static boolean ignoresStickyPress(boolean pressed, BooleanSupplier toggled) {
         return pressed && toggled.getAsBoolean()
-                && (EngineerStunClient.isLocalPlayerStunned() || TimeStopClient.isLocalPlayerFrozen());
+                && (EngineerStunClient.isLocalPlayerStunned() || TimeStopClient.isLocalPlayerFrozen()
+                        || PriestHeavenClient.locksLocalInput());
     }
 }

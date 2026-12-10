@@ -240,6 +240,8 @@ public final class DecreeDomainService {
             }
             DecreeBoundComponent.KEY.get(player).setDomains(around);
             DecreeEffects.apply(player, around, now);
+            // 禁止打开背包 closes a container that is open. / “禁止打开背包”关闭已打开的容器。
+            DecreeHands.tickBound(player);
             if (around.isEmpty()) {
                 BOUND.remove(id);
             } else {

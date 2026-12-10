@@ -777,6 +777,11 @@ public final class SparkDLC implements ModInitializer {
     }
 
     private static boolean mayUseTextChat(ServerPlayerEntity sender) {
+        // 禁止发言 (Decree Mage): a player bound by it sends no chat and no /me or /say, and is told so.
+        // “禁止发言”（律令法师）：被其约束的玩家无法发送聊天以及 /me、/say，并收到提示。
+        if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands.refusesText(sender)) {
+            return false;
+        }
         if (!WraithStateService.isActive(sender)) {
             return true;
         }

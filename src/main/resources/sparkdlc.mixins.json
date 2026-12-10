@@ -671,7 +671,14 @@
     "item.tomato.PlayerEntityTomatoTripMixin",
     "item.tomato.PlayerEntityTomatoDropMixin",
     "role.civilian.decreemage.NoellesRolesDecreeGateMixin",
-    "role.civilian.decreemage.EnderPearlEntityDecreeMixin"
+    "role.civilian.decreemage.EnderPearlEntityDecreeMixin",
+    "role.civilian.decreemage.LivingEntityDecreeHandsMixin",
+    "role.civilian.decreemage.PlayerEntityDecreeHandsMixin",
+    "role.civilian.decreemage.PlayerInventoryDecreeHotbarMixin",
+    "role.civilian.decreemage.ServerPlayNetworkHandlerDecreeHandsMixin",
+    "role.civilian.decreemage.ServerPlayerEntityDecreeInventoryMixin",
+    "role.civilian.decreemage.MessageCommandDecreeSpeechMixin",
+    "role.civilian.decreemage.TeamMsgCommandDecreeSpeechMixin"
   ],
   "injectors": {
     "defaultRequire": 1

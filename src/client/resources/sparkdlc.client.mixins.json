@@ -541,7 +541,10 @@
     "item.tomato.TomatoSauceHudMixin",
     "role.civilian.tomatohead.TomatoFormFovMixin",
     "role.civilian.decreemage.DecreeCameraPressureMixin",
-    "role.civilian.decreemage.WatheClientDecreeOutlineMixin"
+    "role.civilian.decreemage.WatheClientDecreeOutlineMixin",
+    "role.civilian.decreemage.KeyBindingDecreeHandsMixin",
+    "role.civilian.decreemage.MinecraftClientDecreeInventoryMixin",
+    "role.civilian.decreemage.ClientPlayerInteractionManagerDecreeHandsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -221,6 +221,11 @@ public final class TabletStateService {
     }
 
     public static void sendChat(ServerPlayerEntity sender, int expectedChannelWire, String rawMessage) {
+        // 禁止发言 (Decree Mage): a player bound by it posts in no tablet channel; reading is untouched.
+        // “禁止发言”（律令法师）：被其约束的玩家无法在任何平板频道发言；阅读不受影响。
+        if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands.refusesText(sender)) {
+            return;
+        }
         if (!TabletAccess.carriesTablet(sender)) {
             sender.sendMessage(Text.translatable("message.sparkdlc.tablet.no_tablet"), true);
             return;

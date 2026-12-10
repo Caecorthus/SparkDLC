@@ -120,7 +120,8 @@
       "dev.caecorthus.sparkdlc.gametest.DecreeMageGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeMageClientGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeCombatGameTest",
-      "dev.caecorthus.sparkdlc.gametest.DecreeGatesGameTest"
+      "dev.caecorthus.sparkdlc.gametest.DecreeGatesGameTest",
+      "dev.caecorthus.sparkdlc.gametest.DecreeHandsGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

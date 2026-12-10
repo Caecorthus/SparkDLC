@@ -4962,8 +4962,56 @@ Current build baseline:
       dropping, reloading and attachments, flying a drone that is already up, and what an item does by being carried
       or worn. Nothing is taken from a holder.
     - Tests: `DecreeCombatGameTest`, `ModeParityGameTest`, `ImmunityParityGameTest`.
-  - TODO(decree-mage: movement, hotbar, inventory and speech mixins): `MOVEMENT` (no jump), `SPRINT`, `HOTBAR`,
-    `INVENTORY`, `SPEECH` (chat and voice), and the veto of new Blindness / Darkness under `BLINDNESS`.
+  - Body and hands (`DecreeHands`, both sides; every answer is `Decrees.isRestricted` only, the mixins in
+    `mixin.role.civilian.decreemage` / `client.mixin.role.civilian.decreemage` forward to it, the client input rules
+    are `client.role.civilian.decreemage.DecreeInputClient`):
+    - `MOVEMENT`: besides the leased Slowness IV (Wathe's in-round speed override keeps the ratio of the attribute to
+      its base, so the effect slows as in vanilla), `PlayerEntity.jump` HEAD cancel on both sides
+      (`PlayerEntityDecreeHandsMixin`; Wathe's jump gate and stamina cost sit in `LivingEntity.jump`, never reached).
+      Swimming up and climbing are no jumps; the jump key is not released.
+    - `SPRINT`: `LivingEntity.setSprinting(true)` HEAD cancel and a `PlayerEntity.tickMovement` HEAD clear, both
+      sides (`LivingEntityDecreeHandsMixin`, `PlayerEntityDecreeHandsMixin`), plus the sprint key on the client.
+      Stamina regenerates as for anyone not sprinting.
+    - `BLINDNESS`: `LivingEntity.addStatusEffect(StatusEffectInstance, Entity)` HEAD returns false for Blindness and
+      Darkness (`LivingEntityDecreeHandsMixin`), next to `DecreeEffects`' per-tick removal and its not leasing
+      `LIGHT`'s two effects. A HEAD refusal never reaches `onApplied`, so `BlackoutBlindnessLedger` and
+      `ControlExpertOwnedEffects` record nothing. Sources that give the effect again and again have it back when the
+      player is free (Wathe's blackout, `LIGHT`, Black Raven Perception, Natsume's hypnosis, the Barbarian's smoke,
+      the Sack Ghost realm's pressure); a one-shot source loses it for good, as in StarRailExpress (Control Expert
+      stun, Grand Witch spell, Shriek Gun, Potion shells, Noa's dog, Sherry, the Taotie head, Specter, fire poker,
+      Close Quarters, the Fangs, Ghost Art Veil, both opening Darknesses, the snapshot restores of Last Stand,
+      Depression and the Refugee, NoellesRoles' cocktail, and the effect a `LIGHT` lease would give back). Known
+      edge: Black Raven Perception decides at its start whether the Blindness is its own, so a domain in between can
+      leave up to 2 s of it behind or take a later one-shot away. Custom dark views (the Blind, blackout line sight,
+      smoke, pain, realm fog) are no status effect and stay.
+    - `HOTBAR` ("switching the held item"): server `ServerPlayNetworkHandlerDecreeHandsMixin`, every hook right
+      after `forceMainThread`: `onUpdateSelectedSlot` for another slot is dropped and `UpdateSelectedSlotS2CPacket`
+      of the selected slot sent back (a request for the selected slot passes: that is a client's answer to a
+      server-forced selection; Wathe's psycho wrap, `PsychoHotbarServerMixin` and the Serial Killer's HEAD lock all
+      run before it), `onPickFromInventory`, `onPlayerAction` `SWAP_ITEM_WITH_OFFHAND` / `DROP_ITEM` /
+      `DROP_ALL_ITEMS`, and `onClickSlot` by `DecreeHands.refusesClick` (the selected slot or the off-hand slot of
+      the player's own inventory, `SWAP`, `QUICK_MOVE`, `PICKUP_ALL`), each with `syncState()`. Client:
+      `PlayerInventory.scrollInHotbar` HEAD cancel (common mixin `PlayerInventoryDecreeHotbarMixin`), the hotbar,
+      pick-item, swap-hands and drop keys (`KeyBindingDecreeHandsMixin`, RETURN hooks on `isPressed` / `wasPressed`;
+      the hotbar wheel's pick is a hotbar key press, so it is covered; no server code selects a slot on a player's
+      request other than the vanilla packet), and `ClientPlayerInteractionManager.clickSlot` HEAD with the same
+      `refusesClick`. Selections a feature forces from the server (Barbarian, Serial Killer, Jester, Depression,
+      round start) are untouched.
+    - `INVENTORY`: client `MinecraftClientDecreeInventoryMixin`: `setScreen` HEAD cancel for
+      `DecreeInputClient.isInventoryLike` (any `ScreenHandlerProvider`: vanilla containers and Wathe's
+      `LimitedInventoryScreen` with its shop and skill panels; `MoodleEffectsScreen`; `VendingShopScreen`), a `tick`
+      HEAD close of one already open, and the inventory key. Chat, pause, settings, the guidebook, the word list and
+      every role screen stay. Server: every `onClickSlot`, `onButtonClick`, `onCraftRequest` refused with
+      `syncState()`, `ServerPlayerEntity.openHandledScreen` returns empty (`ServerPlayerEntityDecreeInventoryMixin`),
+      and `DecreeHands.tickBound`, called from the domain service's per-player pass, closes an open container. Shop
+      and vending purchases are not refused on the server.
+    - `SPEECH`: `SparkDLC.mayUseTextChat` (the existing `ALLOW_CHAT_MESSAGE` / `ALLOW_COMMAND_MESSAGE` listeners, so
+      chat, `/me`, `/say`), `/msg` `/tell` `/w` (`MessageCommandDecreeSpeechMixin`) and `/teammsg` `/tm`
+      (`TeamMsgCommandDecreeSpeechMixin`), the tablet's chat (`TabletStateService.sendChat`), and the voice:
+      `SparkDlcVoiceChatPlugin.blockWraithSpeaker` cancels the bound speaker's `MicrophonePacketEvent` at the highest
+      priority, before Wathe's walkie-talkie relay. The player still hears and reads everything.
+    - Refusals on the server call `Decrees.notifyBlocked` (not the voice one: it runs on the voice thread).
+    - Tests: `DecreeHandsGameTest`.
   - `TELEPORT`, `MORPH` and `REVIVAL` have no hub: each feature asks `DecreeEntryGates` at its own entry point, on the
     server, before it spends coins, mana, a charge, an item or its cooldown (`blocks…` answers, `refuse…` also calls
     `Decrees.notifyBlocked` for the actor). No check reads the bound player's role; the NoellesRoles receivers read the

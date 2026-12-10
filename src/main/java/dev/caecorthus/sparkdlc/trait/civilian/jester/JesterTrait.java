@@ -6,17 +6,18 @@ import dev.caecorthus.sparkdlc.trait.api.TraitAudience;
 import dev.caecorthus.sparkdlc.trait.api.TraitSelectionContext;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandTrait;
+import dev.caecorthus.sparkdlc.trait.global.StandsFirmTrait;
 import net.minecraft.util.Identifier;
 
 import java.util.Set;
 
 /**
  * Hidden civilian trait that turns one qualifying good-player gunshot into NoellesRoles' real Jester. It is invisible
- * to its owner at start, unique per game, incompatible with Last Stand and Impostor, and uses Last Stand's
+ * to its owner at start, unique per game, incompatible with Last Stand, Impostor and Stands Firm, and uses Last Stand's
  * eligibility gate (with its own threat count, {@link #MIN_THREAT_PLAYERS}) and roll weight. Until triggered it keeps
  * its original civilian alignment.
- * 隐藏平民天赋：被好人用枪击中时转化为 NoellesRoles 的真正小丑。开局对本人隐藏、每局唯一、与背水一战和内鬼互斥，
- * 并沿用背水一战的资格门槛（威胁人数用自己的 {@link #MIN_THREAT_PLAYERS}）与抽取权重。触发前保持原本的好人阵营。
+ * 隐藏平民天赋：被好人用枪击中时转化为 NoellesRoles 的真正小丑。开局对本人隐藏、每局唯一、与背水一战、内鬼和立场坚定
+ * 互斥，并沿用背水一战的资格门槛（威胁人数用自己的 {@link #MIN_THREAT_PLAYERS}）与抽取权重。触发前保持原本的好人阵营。
  */
 public final class JesterTrait implements Trait {
     public static final Identifier ID = SparkDLC.id("jester");
@@ -56,7 +57,7 @@ public final class JesterTrait implements Trait {
 
     @Override
     public Set<Identifier> incompatibleTraits() {
-        return Set.of(LastStandTrait.ID, ImpostorTrait.ID);
+        return Set.of(LastStandTrait.ID, ImpostorTrait.ID, StandsFirmTrait.ID);
     }
 
     @Override

@@ -7,11 +7,12 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
 /**
- * Pays the killer side for sabotage work and tablet links (owner, 2026-12-04): +75 for prying a junction box open, +75
- * for hacking one, +150 for triggering a sabotage, and for each completed killer-channel link both sides get
- * 150 / opening killer-faction size, rounded up ({@link KillerActionRewardRules}). Server thread only.
- * 杀手阵营的破坏与互认收入（所有者，2026-12-04）：撬开接线箱 +75，入侵接线箱 +75，触发一次破坏 +150；每完成一次杀手频道互认，
- * 双方各得 150 / 开局杀手阵营人数（向上取整）。仅限服务端线程。
+ * Pays the killer side for sabotage work and tablet links (owner, 2026-12-04; sabotage amounts 2026-12-10): +25 for
+ * prying a junction box open, +25 for hacking one, +25 for triggering a sabotage, and for each completed
+ * killer-channel link both sides get 150 / opening killer-faction size, rounded up ({@link KillerActionRewardRules}).
+ * Server thread only.
+ * 杀手阵营的破坏与互认收入（所有者，2026-12-04；破坏金额 2026-12-10）：撬开接线箱 +25，入侵接线箱 +25，触发一次破坏 +25；
+ * 每完成一次杀手频道互认，双方各得 150 / 开局杀手阵营人数（向上取整）。仅限服务端线程。
  *
  * <p>Only living genuine killer-team members are paid ({@link KillerTeamEconomyService#isLivingMember}); an Undercover
  * on the killer network earns nothing here (its own hack reward is {@code UndercoverService.onHackCompleted}). Each

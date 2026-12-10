@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -248,6 +249,13 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
                 // Brought back some other way in the meantime: the comeback is spent. / 期间以其他方式复活：归来作废。
                 pendingRevivals.remove(data);
                 changed = true;
+                continue;
+            }
+            if (now >= data.revivalTick()
+                    && DecreeEntryGates.blocksRevival(null, serverWorld, data.deathPos())) {
+                // Decree Mage 禁止复活: the Refugee fell where a domain now lies, so the comeback is put off, not
+                // spent; this queue asks again every tick until the domain is gone.
+                // 律令法师“禁止复活”：难民倒下的地方此刻位于领域内，归来被暂缓而不是作废；本队列每刻再问，直到领域消失。
                 continue;
             }
             if (now >= data.revivalTick()) {

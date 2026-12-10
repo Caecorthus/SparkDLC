@@ -4914,13 +4914,65 @@ Current build baseline:
   - TODO(decree-mage: weapons and items): `GUN`, `KNIFE`, `ITEM_USE`.
   - TODO(decree-mage: movement, hotbar, inventory and speech mixins): `MOVEMENT` (no jump), `SPRINT`, `HOTBAR`,
     `INVENTORY`, `SPEECH` (chat and voice), and the veto of new Blindness / Darkness under `BLINDNESS`.
-  - TODO(decree-mage: teleport, morph and revival): `TELEPORT`, `MORPH`, `REVIVAL`, `INVISIBILITY`.
+  - `TELEPORT`, `MORPH` and `REVIVAL` have no hub: each feature asks `DecreeEntryGates` at its own entry point, on the
+    server, before it spends coins, mana, a charge, an item or its cooldown (`blocks…` answers, `refuse…` also calls
+    `Decrees.notifyBlocked` for the actor). No check reads the bound player's role; the NoellesRoles receivers read the
+    role only to know whose skill the shared packet is. The three NoellesRoles receivers are HEAD guards of
+    `mixin.role.civilian.decreemage.NoellesRolesDecreeGateMixin` (`lambda$registerPackets$4` / `$5` / `$0`,
+    `require = 1`, default priority, so before the Rift occupant crush at 1100; rows in
+    `gradle/verify/upstream-selectors.gradle`).
+    - `TELEPORT` (禁止传送), refused when the one who asks or anyone who would be moved is bound: the NoellesRoles
+      Swapper (the whole swap, when the Swapper or either target is bound); the NoellesRoles Recaller (only the press
+      that teleports, before the coins; setting the mark stays allowed and the mark is kept); the Rift Gate entry
+      (`RiftSessionService.tryEnter`, before the entry fee; hops and exits are not asked, an occupant is a spectator and
+      an exit must always work); the Witches' Sabbath (a bound caster cannot cast, a bound teammate is not a target);
+      the Dream Pearl (the throw in `DreamPearlItem.use`, on both sides, and the landing in
+      `EnderPearlEntityDecreeMixin`, which breaks any ender pearl whose thrower is bound when it lands); the Sack
+      Ghost's Echo art (both legs; a pending Echo runs out where the holder stands), Seize (not cast when the holder or
+      the target is bound) and Push (the SAN is still taken, but nobody is carried when the holder is bound, and a
+      bound target is not carried); the Black Raven's homing feather (a bound owner stays at the body; the feather is
+      spent with the session). Deliberately outside the decree, as movement rather than teleportation: the Athlete's
+      dash, the Ceremonial Sword dash, the rope pull, the Kidnapper's carry (`teleportToController`, a hold every
+      tick), the Partygoer's carry. Deliberately outside it as lifecycle or system moves: revival placement, the Lone
+      Walker rewind, the feign anchors (Fiend, Charon, Dancer, Hiro's victim), the Schrödinger spectre, Last Stand,
+      Depression, the Wraith room, the position locks (Engineer stun, Pig God, Ninja hold, the Black Raven landing
+      hold), door safety, dual select, Hiro's Return (a death-saver), the Jester Moment shuffle, the Taotie release,
+      the Tomato Head's settle, the Sack Ghost realm's end, the Fisher's spirit exit, the Partygoer release, the Rival
+      duel rescue, a Rift exit and the Rift Swapper crush's own moves. StarRailExpress's 幻音者 does not exist here.
+    - `MORPH` (禁止变身), only STARTING a look is refused, turning back to oneself and anything that ends a form never
+      asks: the NoellesRoles Morphling (its packet can only start a morph; the Voodoo's use of the same packet and the
+      corpse-mode toggle, which changes no living look, are untouched); the Morph Remote (`MorphlingService.useDevice`:
+      a bound user cannot press it, a bound marked player keeps the mark and is not morphed by that press; marking with
+      the Reagent starts no look and is not asked); the Coroner's disguise (`selectDisguise`, another body's identity,
+      also from one disguise to another); the Black Raven's disguise mask (`requestSwitch`, except back to the Raven)
+      and Raven Form (`BlackRavenCrowSkillService.toggle`, entering only); the Sack Ghost's realm ghost form
+      (`SackGhostRealmService.tryOpen`); the Tomato Head's transform (`tryUse`, last, before coins and cooldown).
+      Outside it: the Barbarian's berserk (a kill triggers it), the Jester Moment's global look, the Sack Ghost's
+      shade (a death-saver) and its Shroud art (invisibility: `INVISIBILITY`'s business, not a look).
+    - `REVIVAL` (禁止复活), refused when the reviver is bound or the corpse the dead would stand up at lies in a domain
+      (`DecreeDomainService.isRestrictedAt`; a dead player is never bound), asked at the request and again when the
+      dead player's answer arrives: the T-Virus (any holder; the dose is kept) and the Cat Necromancer (no revive and
+      no cooldown spent), both in their `handle…` and in the consent callback; Charon's Soul Moment (the souls rise
+      where the Charon stands: `requestPurchase` denies with the decree's line before anyone is asked, `tryStart`
+      refuses the replayed purchase, so nothing is charged). The two revivals nobody performs by hand are put off, not
+      spent: Remilia's servant (`RemiliaConversionService.tick` re-arms `riseTick` by `SERVANT_RISE_RETRY_TICKS`
+      while the corpse lies in a domain, and a "yes" that arrives inside one re-arms it as well, keeping the master),
+      and the Refugee's comeback (`RefugeeComponent.tickQueue` keeps the entry and asks again every tick while the
+      place the Refugee fell at lies in a domain). `RevivalOffers` (shared core) and `BodyRevival.standUpAs` ask
+      nothing themselves. Not revivals, never asked: the Lone Walker rewind, Last Stand, Depression, the feigns, the
+      Schrödinger spectre, the NoellesRoles Jester, the Wraith conversion. `FinalDeaths` is not used.
+  - TODO(decree-mage: invisibility): `INVISIBILITY`.
   - TODO(decree-mage: client): the G key and the word list screen, the HUD line, the impact flash, sound and voice,
     the domain's look, the guidebook page and its `tools/guidebook-source/map.tsv` rows.
   - Tests: `DecreeMageGameTest` (the word table and the pure rules, the role's registration and money, the opening
     cooldown, the price, the 65 s and the used mark with every refusal that speaks, silent refusals, the
     forced-cooldown store, who a domain binds and frees with the Slowness given back, a place, the spared `LIGHT`
     caster, `BLINDNESS` over `LIGHT`, the `SKILL` block, every end of a domain and the recast),
+    `DecreeGatesGameTest` (`DecreeEntryGates` by place; `TELEPORT` on the Echo and Push arts and, by calling the
+    NoellesRoles receivers through reflection, on the Swapper and the Recaller; `MORPH` on the Tomato Head, the
+    Coroner with the way back, the NoellesRoles Morphling and the Sack Ghost realm; `REVIVAL` on the Cat Necromancer
+    and the T-Virus at the click and at the answer, by the corpse's place with the reviver outside, and the put-off
+    rise of Remilia's servant),
     `ApprenticeWandGameTest` (the 【联动-残月】 order).
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.

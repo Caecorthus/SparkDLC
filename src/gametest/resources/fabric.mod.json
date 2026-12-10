@@ -117,7 +117,8 @@
       "dev.caecorthus.sparkdlc.gametest.BarbarianBerserkGameTest",
       "dev.caecorthus.sparkdlc.gametest.TomatoHeadGameTest",
       "dev.caecorthus.sparkdlc.gametest.TomatoHeadClientGameTest",
-      "dev.caecorthus.sparkdlc.gametest.DecreeMageGameTest"
+      "dev.caecorthus.sparkdlc.gametest.DecreeMageGameTest",
+      "dev.caecorthus.sparkdlc.gametest.DecreeGatesGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

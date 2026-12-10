@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.witch.riftwalker.session;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.ApprenticeResonance;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
@@ -117,6 +118,13 @@ public final class RiftSessionService {
         RiftSessionRules.EntryDenial denial = RiftSessionRules.entryDenial(facts);
         if (denial != null) {
             sendEntryDenial(player, denial, user, session);
+            return ActionResult.FAIL;
+        }
+        // Decree Mage 禁止传送: a bound player cannot step into a gate; asked before the entry fee, so nothing is spent
+        // and no cooldown starts. Hops and exits are not asked: an occupant is a spectator, whom no domain binds, and
+        // an exit must always be possible. / 律令法师“禁止传送”：受约束的玩家不能进门；在入场费之前询问，因此不消耗、不进冷却。
+        // 跳门与出门不询问：门内玩家是旁观模式，不受任何领域约束，而出门必须始终可行。
+        if (DecreeEntryGates.refuseTeleport(player)) {
             return ActionResult.FAIL;
         }
         // C1: charged per ENTRY, only after every other gate passed; hops inside are free.

@@ -6,6 +6,7 @@ package dev.caecorthus.sparkdlc.role.killer.sackghost.art;
 
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.item.firepoker.FirePokerFallAttributionService;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArtItem;
@@ -112,6 +113,13 @@ public final class GhostArtCasting {
             sound(world, holder.getPos(), SoundEvents.ENTITY_ENDERMAN_TELEPORT, SoundCategory.PLAYERS, 0.4F, 1.6F);
             return true;
         }
+        // Decree Mage 禁止传送: the Echo is a blink out and back, so neither leg is cast by a bound holder (nothing is
+        // spent; a pending Echo just runs out where the holder stands). The item reads where its holder stands, never
+        // a role. / 律令法师“禁止传送”：回响是一去一回的瞬移，受约束的持有者两段都不能施放（不消耗任何东西；待返回的回响只会在
+        // 原地到期）。物品只读取持有者所处的位置，从不读取职业。
+        if (art == GhostArt.ECHO && DecreeEntryGates.refuseTeleport(holder)) {
+            return false;
+        }
         if (art == GhostArt.ECHO && GhostArtUpkeep.echoPending(holder)) {
             return returnEcho(holder, world, game, state);
         }
@@ -213,7 +221,11 @@ public final class GhostArtCasting {
             Vec3d destination = GhostArtGeometry.walk(world, target, away, SackGhostRules.MOTION_STEP,
                     SackGhostRules.PUSH_DISTANCE);
             drain(holder, target, GhostArt.PUSH.baseSan());
-            if (destination.squaredDistanceTo(target.getPos()) > 0.01D) {
+            // Decree Mage 禁止传送: the Push carries its targets by server teleports, so a bound target (or anyone, when
+            // the holder is bound) loses the SAN but is not moved. / 律令法师“禁止传送”：推走靠服务端传送带动目标，因此受约束的
+            // 目标（持有者受约束时则是所有人）照常损失 SAN，但不会被移动。
+            if (destination.squaredDistanceTo(target.getPos()) > 0.01D
+                    && !DecreeEntryGates.blocksTeleportOf(holder, target)) {
                 GhostArtMotions.start(holder, target, destination, SackGhostRules.PUSH_MOTION_TICKS,
                         GhostArt.PUSH);
                 // A push off the train is the pusher's kill. / 把人推下车算推人者的击杀。
@@ -342,6 +354,12 @@ public final class GhostArtCasting {
                 GhostArt.SEIZE);
         if (target == null) {
             return fail(holder, NO_TARGET_KEY);
+        }
+        // Decree Mage 禁止传送: the Seize only moves its target (by server teleports), so it is not cast at all when
+        // the holder or the target is bound; nothing is spent. / 律令法师“禁止传送”：夺魄只做一件事，即（靠服务端传送）移动目标，
+        // 因此持有者或目标受约束时根本不施放；不消耗任何东西。
+        if (DecreeEntryGates.refuseTeleport(holder, target)) {
+            return null;
         }
         Vec3d direction = GhostArtGeometry.horizontalLook(holder);
         if (direction == null) {

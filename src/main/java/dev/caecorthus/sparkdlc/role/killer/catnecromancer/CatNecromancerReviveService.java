@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.role.BodyRevival;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
@@ -231,6 +232,13 @@ public final class CatNecromancerReviveService {
                 if (owner == null) {
                     return ActionResult.FAIL;
                 }
+                // Decree Mage 禁止复活: nobody is raised while she is bound or the corpse lies in the domain. Asked at
+                // the click and again when the answer arrives (a domain may open or end in those 15 s); no revive and
+                // no cooldown is spent. / 律令法师“禁止复活”：她受约束或尸体位于领域内时不能复活任何人。点击时询问一次，答复到达时
+                // 再问一次（这 15 秒内领域可能出现或结束）；不消耗复活次数，也不进冷却。
+                if (DecreeEntryGates.refuseRevival(user, world, body.getPos())) {
+                    return ActionResult.FAIL;
+                }
                 if (accepted) {
                     // The answer can come up to 15 s after the click: the user must still be within reach of the body
                     // (the interaction range plus one block), as for the T-Virus, or nothing happens and nothing is
@@ -245,7 +253,8 @@ public final class CatNecromancerReviveService {
                 }
                 UUID token = RevivalOffers.offer(owner, consent -> {
                     if (consent) {
-                        if (handle(user, body, true) != ActionResult.SUCCESS) {
+                        if (handle(user, body, true) != ActionResult.SUCCESS
+                                && !DecreeEntryGates.blocksRevival(user, world, body.getPos())) {
                             tell(user, Text.translatable(FAILED_KEY));
                         }
                     } else {

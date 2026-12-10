@@ -9,6 +9,7 @@ package dev.caecorthus.sparkdlc.role.killer.sackghost;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDamageRules;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackManager;
@@ -270,6 +271,12 @@ public final class SackGhostRealmService {
         }
         if (state.realmCooldown() > 0) {
             tell(player, Text.translatable(KEY + "cooldown", TickTime.ceilSeconds(state.realmCooldown())));
+            return;
+        }
+        // Decree Mage 禁止变身: opening the realm turns the Sack Ghost into its ghost form, so a bound one cannot open
+        // it (no cooldown starts). The shade of a substitute death is a death-saver and never asks.
+        // 律令法师“禁止变身”：开启里世界会让布袋鬼变为鬼形态，因此受约束时无法开启（不进冷却）。替死后的鬼影属于免死，从不询问。
+        if (DecreeEntryGates.refuseMorph(player)) {
             return;
         }
         if (!open(player, state, game)) {

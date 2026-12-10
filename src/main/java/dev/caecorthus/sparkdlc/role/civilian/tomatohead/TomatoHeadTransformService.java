@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoEffects;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoRules;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.TickTime;
@@ -176,7 +177,13 @@ public final class TomatoHeadTransformService {
                 GrandWitchFearService.isPlayerFeared(player),
                 shop.getBalance() >= TomatoHeadRules.TRANSFORM_COST);
         switch (verdict) {
-            case USE -> transform(player, shop, state, now);
+            // Decree Mage 禁止变身: a bound Tomato Head cannot transform; asked last, before the coins and the
+            // cooldown. / 律令法师“禁止变身”：受约束的特码头不能变身；最后询问，早于扣金币与冷却。
+            case USE -> {
+                if (!DecreeEntryGates.refuseMorph(player)) {
+                    transform(player, shop, state, now);
+                }
+            }
             case COOLING_DOWN -> refuse(player, Text.translatable(COOLDOWN_KEY, TickTime.ceilSeconds(cooldown)));
             case FEARED -> GrandWitchFearService.sendSkillBlocked(player);
             case NO_COINS -> refuse(player, Text.translatable(NO_COINS_KEY, TomatoHeadRules.TRANSFORM_COST));

@@ -4744,12 +4744,61 @@ Current build baseline:
       `sparkdlc:item.tomato.splat`) clears both at a Wathe reset and a death and discards flying Tomatoes at round end.
   - Black Raven: `BlackRavenDisguiseRules` lists `sparkdlc:tomato_head` in the denylist.
   - Not ported: the charged right-click throw, the spawn chance and max-1, the tomato-form and sauce status effects
-    (component state instead). Client half (the tomato drawn in place of the player, forced third person, the sauce
-    overlay, the HUD line, the G-key branch, the drop-key pass, the instinct gate): `client/role/civilian/tomatohead/`.
+    (component state instead).
+  - Client, role (`client/role/civilian/tomatohead/`, mixins in `client/mixin/role/civilian/tomatohead/`, appended
+    last in the client config; `TomatoHeadClientModule.init` is appended after the Barbarian's in `SparkDLCClient`):
+    - Key and line: `SparkDLCClient`'s G-key branch for the real role (after the Barbarian's) sends the empty request.
+      `TomatoHeadHud` / `TomatoHeadHudRules`: the owner-only bottom-right line with the Fiend Dash line's layout, the
+      Barbarian's gates (own client, playing and alive, ACTIVE round after the fade, train HUD shown, F1 off, not
+      swallowed): "tomato form: N s" while the form runs, else the transform's ready (with the key) / cooldown. It is a
+      skill line: the Tomato item's cooldown is not there (owner 2026-12-09), the hotbar sweep shows it.
+    - Look (`TomatoFormView`, pure rules in `TomatoFormViewRules`): `TomatoFormPlayerRendererMixin`
+      (`PlayerEntityRenderer.render` HEAD, priority 910: after the Sack Ghost's form at 900, before the Pig trait's
+      cancel and every default HEAD hook) cancels the player render of anyone in the form and draws the dropped
+      `sparkdlc:tomato` in its place with the item renderer itself (no second entity render, so
+      `verifyEntityRenderProtocol` has nothing to list), bobbing and spinning as `ItemEntityRenderer` does, age =
+      the player's, phase from the player's UUID. No model, armour, held item, cape, feature layer or vanilla name tag;
+      a player invisible to the viewer draws nothing. Every pass that goes through the player renderer (world,
+      outline, `EntityRedraw`) gets the tomato, so an outline is tomato-shaped. `TomatoFormShadowMixin`
+      (`LivingEntityRenderer.getShadowRadius` RETURN) gives the 0.15 shadow of a ground item. Wathe's looked-at name
+      (`RoleNameRenderer`) and the labels cast like it skip a tomato through `client/render/WraithNameTagPassThrough`,
+      except for a viewer who may see spectator information. `SkateboardRenderer.renderUnderReplacedBody` draws no
+      board under one.
+    - View: `TomatoFormPerspectiveMixin` (`GameOptions.getPerspective` `@ModifyReturnValue`, priority 1100, after
+      Wathe's own modifier, which answers FIRST_PERSON to everyone outside creative mode) answers THIRD_PERSON_BACK
+      while the local player is a tomato on a confirmed server and the camera is its own. Only the read changes, the
+      stored option never does, so the player's perspective is back by itself when the form ends.
+      `TomatoFormCameraMixin` (`Camera.update`, right after vanilla's third-person `moveBy`, so Wathe's train shake
+      and every other RETURN hook still work on the result) then turns the camera around a point 0.7 above the feet
+      (kept 0.1 under a block right above the tomato, never below the eyes), 3 blocks behind it, clipped by vanilla's
+      `clipToSpace`: around the 0.18 eyes the camera would lie on the floor.
+    - Lock: nothing of its own. `ControlExpertStunClient` (keys read released except voice chat, hotbar scroll,
+      item use and mining dropped, gameplay screens closed at the start) runs because `ControlExpertStun.isStunned`
+      is true in the form; mouse look stays free.
+    - Box: `TomatoHeadClientModule` recomputes a player's dimensions at the end of the client tick in which its form
+      flipped. The component does it when a sync flips the form, but the form is read against the client's world
+      clock, which can pass the end tick before the server's "ended" sync arrives; that sync then flips nothing.
+    - Instinct: `TomatoFormInstinctVetoMixin` (`WatheClient.getInstinctHighlight` `@WrapMethod`, priority 2900, the
+      Sphinx Hao's veto pattern, pinned in `gradle/verify/upstream-selectors.gradle`) answers -1 for a tomato when the
+      local viewer is playing, alive and of the killers' effective faction
+      (`SparkFactionApi.resolveEffectiveFaction`). Every other viewer's outline is the tomato's shape.
+  - Client, item (`client/item/tomato/`, an item's client half: no role is read): `TomatoClient` lets Wathe's
+    suppressed drop key through (`ShouldAllowSuppressedKey`, the Throwing Knife's listener) while the main hand holds
+    a Tomato that `TomatoRules.mayThrow` allows and no screen is open; vanilla predicts the drop and the swing.
+    `TomatoSauceOverlay` / `TomatoSauceRules` (`client/mixin/item/tomato/TomatoSauceHudMixin`, `InGameHud.render` HEAD,
+    the Perfumer overlays' place: over the world, under every HUD layer and screen, not cleared by F1) stretches
+    `textures/gui/tomato_sauce.png` over the screen of a playing, living local player while
+    `TomatoEffects.sauceTicksLeft` runs: in over 12 ticks, out over 16, at most 0.88 (StarRailExpress's curve); a hit
+    while sauce is on keeps the running splat's start, so the screen does not clear and fade in again. The thrown
+    Tomato's `FlyingItemEntityRenderer` is registered with the other thrown items in `SparkDLCClient`. A tripped
+    player's crawl reaches other clients through vanilla's pose data (the server forces the pose); its own client
+    forces it from the owner-synced component.
   - Tests: `TomatoHeadGameTest` (the pure rules, the price and cooldown, refused requests, the forced-cooldown store,
     the form's box, hold and hitbox scale, its ends, the step-on trip, the knockback and the weapons it leaves alone,
     the death drop, the throw by a Civilian and a Killer, the hit, the miss, the walk-over with its graces, nothing
-    outside an ACTIVE round; both damage modes), `ApprenticeWandGameTest` (the 【联动-残月】 order). Guide page:
+    outside an ACTIVE round; both damage modes), `TomatoHeadClientGameTest` (the client's pure rules: the corner
+    line and its gate, the look, the label, the forced view and its camera point, the sauce's gate and fade, the HUD
+    texts in both languages), `ApprenticeWandGameTest` (the 【联动-残月】 order). Guide page:
     `guidebook/roles/sparkdlc/tomato_head.json`.
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
@@ -7231,6 +7280,8 @@ the round and the player's locks, never anyone's role. The trip and the sauce (`
 round it leaves the hand only through the throw (Wathe already refuses plain drops). What stays with the role: the
 death drop, the transform and being knocked back. `TomatoHeadGameTest.playersOfOtherRolesThrowTheTomato` has a Civilian
 and a Killer throw it; the hit and walk-over tests use no Tomato Head either.
+Its client half (`client/item/tomato/`: the drop-key pass by `TomatoRules.mayThrow`, the sauce overlay from the
+victim's own `TomatoVictimComponent`) reads the stack and the local player's state, never a role.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive
@@ -9742,7 +9793,9 @@ whose synced Wraith state is active is skipped when
 `WraithViewerRules.shouldHideFromOrdinaryViewer` hides it. Wathe-dead spectators
 (not a living Rift Gate occupant), killers viewing the promoted Saboteur, the
 witch faction viewing the promoted Curser, and the bound killer viewing its
-Vendetta keep selecting it.
+Vendetta keep selecting it. The same filter skips a player in a Sack Ghost form
+and a player in the Tomato Head's tomato form (drawn as a dropped item, which
+has no name; a viewer who may see spectator information still selects it).
 
 `WraithViewerRules.shouldRevealCurserToWitch` is the one rule for the witch
 faction (`WitchFactionRules.isWitchFactionMember` viewer) seeing the promoted

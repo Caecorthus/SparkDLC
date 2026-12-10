@@ -1323,6 +1323,19 @@ def watheClientMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
                 providerMethod: "isInstinctEnabledAndIsKiller",
                 providerDescriptor: "()Z"
+        ],
+        [
+                // The Tomato Head's tomato form (2026-12-09): a living killer-faction viewer's instinct never outlines
+                // a tomato; a veto-only wrap at Hanna's priority. / 特码头的西红柿形态（2026-12-09）：杀手阵营存活观察者的
+                // 本能永不勾勒西红柿；与汉娜同优先级的纯否决包装。
+                configName: "role.civilian.tomatohead.TomatoFormInstinctVetoMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/civilian/tomatohead/TomatoFormInstinctVetoMixin.class",
+                handler: "sparkdlc\$vetoTomatoFormInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "getInstinctHighlight(Lnet/minecraft/class_1297;)I",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "getInstinctHighlight",
+                providerDescriptor: "(Lnet/minecraft/class_1297;)I"
         ]
 ]
 

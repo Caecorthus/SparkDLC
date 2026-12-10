@@ -532,7 +532,13 @@
     "role.killer.sackghost.GhostArtThirdPersonMixin",
     "role.killer.sackghost.GhostArtArmPoseMixin",
     "role.killer.sackghost.SackGhostRealmInstinctMixin",
-    "role.civilian.barbarian.BarbarianSmokeInstinctGateMixin"
+    "role.civilian.barbarian.BarbarianSmokeInstinctGateMixin",
+    "role.civilian.tomatohead.TomatoFormPlayerRendererMixin",
+    "role.civilian.tomatohead.TomatoFormShadowMixin",
+    "role.civilian.tomatohead.TomatoFormPerspectiveMixin",
+    "role.civilian.tomatohead.TomatoFormCameraMixin",
+    "role.civilian.tomatohead.TomatoFormInstinctVetoMixin",
+    "item.tomato.TomatoSauceHudMixin"
   ],
   "injectors": {
     "defaultRequire": 1

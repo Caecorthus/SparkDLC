@@ -115,7 +115,8 @@
       "dev.caecorthus.sparkdlc.role.neutral.cat.SchrodingersCatKillerPoolGameTest",
       "dev.caecorthus.sparkdlc.gametest.BarbarianSmokeGameTest",
       "dev.caecorthus.sparkdlc.gametest.BarbarianBerserkGameTest",
-      "dev.caecorthus.sparkdlc.gametest.TomatoHeadGameTest"
+      "dev.caecorthus.sparkdlc.gametest.TomatoHeadGameTest",
+      "dev.caecorthus.sparkdlc.gametest.TomatoHeadClientGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

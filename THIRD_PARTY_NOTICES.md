@@ -646,10 +646,15 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/mixin/roles/tomato_head/SwimPoseEffectMixin.java`, the trip and the tomato
   sauce of `src/main/java/org/agmas/noellesroles/role_data/innocence/TomatoHeadRoleData.java`, and the tomato's
   branch of `src/main/java/org/agmas/noellesroles/mixin/client/general/ThrowItemMixin.java`
-- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/tomatohead/` (the forced view, the tomato drawn in
-  place of the player and the tomato sauce over the screen), from
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/tomatohead/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/tomatohead/` (the forced view, the tomato drawn
+  in place of the player and the instinct rule), from
   `src/main/java/org/agmas/noellesroles/client/TomatoHeadClientHandle.java`,
-  `src/main/java/org/agmas/noellesroles/client/TomatoHeadDisguiseRenderer.java`, and
+  `src/main/java/org/agmas/noellesroles/client/TomatoHeadDisguiseRenderer.java`, the tomato's branch of
+  `src/main/java/org/agmas/noellesroles/mixin/client/entity/EntityDisguisePlayerRenderMixin.java`, and the Tomato
+  Head's rule in `src/main/java/org/agmas/noellesroles/client/RoleInstinctRegister.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/item/tomato/TomatoSauceOverlay.java` and `TomatoSauceRules.java`
+  (the tomato sauce over the screen), from
   `src/main/java/org/agmas/noellesroles/client/hud/roles/TomatoSauceHud.java`
 
 The following files are copied unchanged:

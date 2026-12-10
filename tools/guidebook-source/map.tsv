@@ -426,6 +426,10 @@ sparkdlc:ragpicker	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/
 sparkdlc:ragpicker	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/junker/*.java
 sparkdlc:ragpicker	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/hud/JunkerHudRenderer.java
 sparkdlc:ragpicker	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/role/civilian/junker/*.java
+sparkdlc:ragpicker	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/item/dissectionbag/*.java
+sparkdlc:ragpicker	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/net/DissectionBagPickC2SPacket.java
+sparkdlc:ragpicker	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/net/OpenDissectionBagS2CPacket.java
+sparkdlc:ragpicker	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/item/dissectionbag/*.java
 sparkdlc:recruit	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/recruit/RecruitRules.java
 sparkdlc:recruit	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/recruit/*.java
 sparkdlc:recruit	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/recruit/*.java

@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.role.civilian.junker;
 
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.util.ShopStacks;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -42,6 +44,20 @@ final class JunkerShopService {
             return;
         }
         context.addEntry(SparkTraitsApi.discountShopEntryForCharisma(player, cooldownCut()));
+        context.addEntry(SparkTraitsApi.discountShopEntryForCharisma(player, dissectionBag()));
+    }
+
+    /**
+     * The 解剖袋 Dissection Bag row: a plain item purchase through Wathe's default delivery. Only the row is the
+     * Ragpicker's; the bag itself works for whoever holds it ({@code item.dissectionbag}).
+     * 解剖袋条目：经 Wathe 默认发放的普通物品购买。只有这一条目属于拾荒者；袋子本身谁持有谁能用（{@code item.dissectionbag}）。
+     */
+    private static ShopEntry dissectionBag() {
+        return new ShopEntry.Builder(JunkerRules.DISSECTION_BAG_ENTRY_ID,
+                ShopStacks.display(SparkDlcItems.dissectionBag().getDefaultStack(), "shop.sparkdlc.dissection_bag"),
+                JunkerRules.DISSECTION_BAG_PRICE, ShopEntry.Type.TOOL)
+                .actualStack(SparkDlcItems.dissectionBag().getDefaultStack())
+                .build();
     }
 
     /**

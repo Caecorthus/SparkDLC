@@ -280,6 +280,9 @@ public final class SparkDlcPackets {
         PayloadTypeRegistry.playC2S().register(JunkerSearchC2SPacket.ID, JunkerSearchC2SPacket.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(JunkerSearchC2SPacket.ID,
                 (payload, context) -> JunkerService.handleSearchRequest(context.player(), payload.bodyUuid()));
+        // Dissection Bag (an item of no role, sold in the Ragpicker's shop): the corpse view sent to its holder and
+        // the pick of one stack. / 解剖袋（不属于任何职业的物品，在拾荒者商店出售）：发给持有者的尸体视图，以及拿走一组物品。
+        dev.caecorthus.sparkdlc.item.dissectionbag.DissectionBagService.registerPayloads();
         // Accountant passbook left-click withdraw: a held-item action (not a role skill), on the stun, Seeker and Rift
         // lists like the potion launcher fire. / 会计存折左键取钱：手持物品操作（不是职业技能），与炮筒开火一样列入眩晕、
         // 搜寻者与裂隙名单。

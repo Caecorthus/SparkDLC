@@ -811,6 +811,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 任何职业的物品）：与飞刀一样放行丢弃键以投出；它的番茄酱覆盖层是一个 InGameHud mixin。
         dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.init();
         dev.caecorthus.sparkdlc.client.item.tomato.TomatoClient.register();
+        // The Dissection Bag (2026-12-09, an item of no role): only the receiver that opens its corpse screen, kept
+        // per payload id. / 解剖袋（2026-12-09，不属于任何职业的物品）：只有打开其尸体界面的接收器，按数据包 id 保存。
+        dev.caecorthus.sparkdlc.client.item.dissectionbag.DissectionBagClient.register();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

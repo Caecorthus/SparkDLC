@@ -7324,6 +7324,26 @@ and a Killer throw it, `aTomatoDroppedThroughTheScreenCountsAsAThrow` has a Kill
 and walk-over tests use no Tomato Head either.
 Its client half (`client/item/tomato/`: the drop-key pass by `TomatoRules.mayThrow`, the sauce overlay from the
 victim's own `TomatoVictimComponent`) reads the stack and the local player's state, never a role.
+The Dissection Bag (`item/dissectionbag/`, `sparkdlc:dissection_bag`, 解剖袋, owner 2026-12-09, max stack 1, sold in
+the Ragpicker's shop for 200 coins): held in the main hand, a right-click on a `PlayerBodyEntity`
+(`DissectionBagItem.useOnEntity`) makes `DissectionBagService.open` send the holder `sparkdlc:open_dissection_bag`
+(the corpse entity UUID and copies of the corpse's stacks, `JunkerLootWorldComponent.listLoot`); a click on a stack in
+`client/item/dissectionbag/DissectionBagScreen` sends `sparkdlc:dissection_bag_pick` (corpse UUID and the clicked
+stack), and `DissectionBagService.pick` checks everything again, takes the corpse's first equal stack
+(`JunkerLootWorldComponent.takeLoot(owner, wanted)`: transferred, never copied), marks it as loot (`JunkerLoot.mark`,
+so `JunkerLootSpend` spends it after one real use, for any holder), records the search's `found` replay line, puts it
+into the first empty hotbar slot and spends one bag. What decides its use is `DissectionBagService.mayUse` (an ACTIVE
+round, playing and alive, no spectator, the bag in the main hand; the screen asks the same gate to stay open) and the
+target rules: a real corpse (a fake one is refused silently, `FeigningVictims.isFakeBody`) within 4.5 blocks that
+still holds an equal stack. Never a role, on either side. Nothing is spent by a refusal: an empty corpse answers
+`tip.sparkdlc.ragpicker.empty` without a screen, a full hotbar `tip.sparkdlc.ragpicker.hotbar_full` (unless the bag is
+the last of its stack, whose slot then takes the loot), and a stack that is gone meanwhile shows the corpse again. It
+is not the Ragpicker's search: it ignores and never sets the corpse's "searched" flag, the search cooldown and the
+carry limit. The pick payload is on the stun, Seeker, Rift, safe-time and daze lists like the passbook's withdraw
+(a held-item action; Fear allows it, since it is no role skill). Nothing strips the bag: no role-change hook, no death
+hook; a dead holder keeps it in the inventory like any shop-bought tool, where the corpse ledger can yield it. What
+stays with the Ragpicker is the shop row (`JunkerShopService`, `JunkerRules.DISSECTION_BAG_*`).
+`DissectionBagGameTest` has a plain Civilian open a corpse and take the chosen stack.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive

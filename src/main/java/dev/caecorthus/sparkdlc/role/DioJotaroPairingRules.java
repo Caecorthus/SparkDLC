@@ -26,7 +26,8 @@ public final class DioJotaroPairingRules {
      * What the deal does once killers, police and neutrals are seated and before the civilians are:
      * <ul>
      *   <li>no Dio, or a Jotaro is already seated (a forced one, or the dual-select plan of this same pair): nothing.
-     *   A Jotaro an admin forced without a Dio is left as forced, like every forced role;</li>
+     *   A Jotaro an admin forced without a Dio is left as forced, like every forced role; any other Jotaro without a
+     *   Dio has been sent back to "no role yet" before this is asked ({@link #loneJotaroReturns});</li>
      *   <li>a Dio without a Jotaro, Jotaro enabled and a seat still free: one free seat becomes Jotaro (however many
      *   Dios were forced, one Jotaro);</li>
      *   <li>otherwise every Dio falls back to the plain killer, so the killer count stays what it was.</li>
@@ -34,7 +35,8 @@ public final class DioJotaroPairingRules {
      * 杀手、警察与中立入座之后、平民入座之前，发牌要做的事：
      * <ul>
      *   <li>没有迪奥，或已有承太郎入座（被强制指定，或同一对搭档的双选方案）：什么都不做。管理员在没有迪奥时强制指定的承太郎
-     *   照强制结果保留，与其他强制身份一样；</li>
+     *   照强制结果保留，与其他强制身份一样；其他没有迪奥的承太郎在询问本规则之前已被退回“尚无身份”
+     *   （{@link #loneJotaroReturns}）；</li>
      *   <li>有迪奥而没有承太郎、承太郎已启用且还有空座位：一个空座位成为承太郎（无论强制了多少名迪奥，都只发一名承太郎）；</li>
      *   <li>否则每名迪奥都退回普通杀手，杀手人数保持不变。</li>
      * </ul>
@@ -45,6 +47,18 @@ public final class DioJotaroPairingRules {
             return PairingAction.NONE;
         }
         return jotaroEnabled && availablePlayers > 0 ? PairingAction.ASSIGN_JOTARO : PairingAction.DEMOTE_DIOS;
+    }
+
+    /**
+     * Whether a seated Jotaro goes back to "no role yet" at the pairing seam, so the civilian pass seats his player:
+     * no Dio was dealt and no admin forced him. The one way there is the dual-select plan of a pair whose Dio left or
+     * was forced into another role between the preview and the real deal; Jotaro never exists without a Dio unless an
+     * admin says so.
+     * 已入座的承太郎是否在配对接缝处退回“尚无身份”，由平民分配为其玩家安排座位：没有发出迪奥，且他不是管理员强制指定的。唯一的
+     * 来路是双选方案中的一对搭档，其迪奥在预览与真正发牌之间离开或被强制改为其他身份；除非管理员指定，承太郎不会脱离迪奥存在。
+     */
+    public static boolean loneJotaroReturns(int dioCount, boolean adminForced) {
+        return dioCount <= 0 && !adminForced;
     }
 
     public enum PairingAction {

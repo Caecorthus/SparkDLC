@@ -116,7 +116,10 @@
       "dev.caecorthus.sparkdlc.gametest.BarbarianSmokeGameTest",
       "dev.caecorthus.sparkdlc.gametest.BarbarianBerserkGameTest",
       "dev.caecorthus.sparkdlc.gametest.DioJotaroPairingGameTest",
-      "dev.caecorthus.sparkdlc.trait.assignment.ConscienceCompensationKillerGameTest"
+      "dev.caecorthus.sparkdlc.trait.assignment.ConscienceCompensationKillerGameTest",
+      "dev.caecorthus.sparkdlc.gametest.JotaroGameTest",
+      "dev.caecorthus.sparkdlc.gametest.OraFistGameTest",
+      "dev.caecorthus.sparkdlc.gametest.RippleGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

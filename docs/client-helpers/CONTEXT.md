@@ -192,6 +192,10 @@ does nothing while a text field has the keyboard (the creative search box, the r
 `client.mixin.guidebook.RecipeBookWidgetAccessor`). The physical keyboard press is observed before vanilla routes shared
 keys: the default X also loads creative toolbars, and rebuilding that map otherwise sends every X press to the
 vanilla binding. The physical edge and binding queue coalesce into one opening on the client tick.
+Wathe's map vote screen (`MapVotingScreen`, opened by Wathe over everything when a vote starts) carries the same key
+and the inventory's book button in its top-right corner (`GuidebookInventoryButton.addToMapVote`), with the vote
+screen as the guide's parent; both are off during the roulette (`GuidebookEntryPoint.onMapVote`), when Wathe puts its
+screen back every tick.
 _Avoid_: per-inventory auto-jump, changing the centered guide
 
 **Guidebook decoration**:

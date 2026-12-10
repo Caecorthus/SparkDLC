@@ -801,6 +801,12 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 野人的烟雾吐息（2026-12-09：烟雾球渲染器与职业自有的冷却行），在本步骤中追加在布袋鬼之后，所有更早的客户端监听器
         // 位置不变；请求本身走共享技能键，“烟雾内无本能”的拦截是一个 WatheClient mixin，不新增监听器。
         dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.init();
+        // 承太郎 Jotaro and 迪奥 Dio (2026-12-09), appended last in this step after the Barbarian, Jotaro first as in the
+        // role registration, so every earlier client listener keeps its place; each module registers its own listeners.
+        // 承太郎与迪奥（2026-12-09），在本步骤中追加在野人之后，与职业注册顺序一致、承太郎在前，所有更早的客户端监听器位置不变；
+        // 各模块自行注册监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.jotaro.JotaroClientModule.init();
+        dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -1092,6 +1098,16 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // request; the server owns the cooldown, the coins and every lock.
                     // 烟雾吐息（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
                     dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules.isJotaro(role)) {
+                    // Jotaro's Role Skill 1 (2026-12-09, the shared ability key), real role only (getRole stays raw);
+                    // the server decides use. / 承太郎的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是
+                    // 真实身份）；是否生效由服务端决定。
+                    dev.caecorthus.sparkdlc.client.role.civilian.jotaro.JotaroClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.killer.dio.DioRules.isDio(role)) {
+                    // Dio's Role Skill 1 (2026-12-09, the shared ability key), real role only (getRole stays raw); the
+                    // server decides use. / 迪奥的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）；
+                    // 是否生效由服务端决定。
+                    dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.onAbilityKey(client);
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());

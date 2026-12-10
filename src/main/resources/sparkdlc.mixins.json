@@ -662,7 +662,8 @@
     "role.killer.sackghost.GameFunctionsSackGhostEscapeMixin",
     "role.civilian.barbarian.BarbarianGunPickupMixin",
     "role.civilian.barbarian.BarbarianPsychoMixin",
-    "item.barbarianknife.PlayerEntityBarbarianKnifeDropMixin"
+    "item.barbarianknife.PlayerEntityBarbarianKnifeDropMixin",
+    "role.killer.dio.DioJotaroPairingMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -51,6 +51,27 @@ player is stopped once and starts the 30 s berserk form (魔了形态): psycho m
 Blade (`sparkdlc:barbarian_knife`, 野人利刃, a blade that works for whoever holds it); another attack kills it, and so
 does the end of the form. The shared ability key (G) spends 100 coins on Smoke Breath, a 7 s smoke ball in which
 everyone is blinded and has no instinct. listRoles lists it first in 【联动-残月】.
+Dio (`sparkdlc:dio`, 迪奥, 2026-12-09) and Jotaro (`sparkdlc:jotaro`, 承太郎, 2026-12-09) are StarRailExpress
+crossover roles dealt as a pair (owner: "与承太郎(警长阵营)绑定生成", "与迪奥(杀手阵营)绑定生成"). Dio is an ordinary special
+killer in ONE killer slot (owner: "不再占用两个杀手位"; fake mood, unlimited sprint, sees the time), drawn at every player
+count of two or more while Jotaro is enabled. Jotaro is a civilian of the police side (`PoliceRoles`: tablet, no
+Conscience draft, no dual-select seat) who is never drawn: his appearance condition is false, he is in no cop-slot
+list (`PoliceSlotAssignmentService`), starts without a gun and is kept from the four gun police traits
+(`PoliceRoleCategory`). The deal is `role.DioJotaroPairingService` / `DioJotaroPairingRules` through
+`mixin.role.killer.dio.DioJotaroPairingMixin`, at the Hunter + Orthopedist seam (after Wathe's killer, police and
+neutral passes, before the civilians and before anything is announced, equipped or given traits): a Dio without a
+Jotaro turns one not-yet-seated player, a would-be civilian, into Jotaro, so the killer, police and neutral counts
+are untouched; with no free seat or with Jotaro switched off every Dio falls back to `wathe:killer`. A Jotaro an
+admin forced without a Dio is left as forced. Lists that know the pair: `DualSelectOffers.tiedRoles` (neither side
+of a switch), `SchrodingersCatKillerPool.completesMidRound` and the Conscience compensation killer pick in
+`TraitAssignmentService` (no Dio from a mid-round or post-pairing conversion, both through
+`DioJotaroPairingService.bringsPartnerAtDeal`); the Black Raven needs no row (Jotaro is refused as police and never
+listed). Jotaro moves in every time stop (mover rule in `JotaroFeatureService`); Dio does not, except as the owner
+of his own. Hubs `role.killer.dio.DioFeatureService` and `role.civilian.jotaro.JotaroFeatureService`, client modules
+`client.role.killer.dio.DioClientModule` and `client.role.civilian.jotaro.JotaroClientModule`; the Ora Fist
+(`sparkdlc:ora_fist`, 欧拉一拳) and the Ripple (`sparkdlc:ripple`, 波纹之力) are items of no role in `item.orafist` and
+`item.ripple`. listRoles lists both in 【联动-残月】. Tests: `gametest.DioJotaroPairingGameTest`,
+`trait.assignment.ConscienceCompensationKillerGameTest`.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -4539,6 +4560,8 @@ Current build baseline:
     CCA list) keeps the absolute ready tick synced to the owner; `RoleAssigned` and `ResetPlayer` clear it; the
     forced-cooldown store `sparkdlc:maid_sakuya_time_stop` (store 38) only raises it.
   - Mover rule: at start-up `TimeStops.registerMoverRule` admits every Maid Sakuya (raw role) in any time stop.
+    The other mover rules (Jotaro, the Grand Witch, the Savior, the Final-Moment Loose End) are registered by their
+    own features and listed under "Time stop" in `docs/core/CONTEXT.md`.
   - Kill penalty ("当你在时停时击杀他人后，你也会进入时停状态", owner confirmed 2026-12-08: "对，就这样"): a `KillPlayer.AFTER`
     listener resolves `DeathCause.of(victim, reason).attacker()`; when that is a Maid Sakuya other than the victim
     (`MaidSakuyaRules.killCanCostMovement`, checked before the core is asked anything) and a time stop runs, it calls
@@ -6691,14 +6714,14 @@ against the same list before it lands. Themed UI accents that once copied a role
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
 values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
 the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1), the Rival Blades (#E63946), the Cat Necromancer (#FFAEC9),
-the Cat Killer (#FF508C), the Sack Ghost (#4B0082) and the Barbarian (#6A4C30) keep their StarRailExpress colours
-even where they sit
+the Cat Killer (#FF508C), the Sack Ghost (#4B0082), the Barbarian (#6A4C30), Dio (#FFD700) and Jotaro (#FFFF00)
+keep their StarRailExpress colours even where they sit
 closer than ΔE 10 to another role.
 身份色（所有者 2026-12-07）。每个 SparkDLC 职业的颜色与游戏中其他所有职业颜色（其余 SparkDLC 职业、Wathe 的五个职业、
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
 点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
-（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）与野人（#6A4C30）保留残月身份色，即使与其他职业的色差不足 10。
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）、野人（#6A4C30）、迪奥（#FFD700）与承太郎（#FFFF00）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no

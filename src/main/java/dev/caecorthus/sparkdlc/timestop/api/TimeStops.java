@@ -57,9 +57,22 @@ public final class TimeStops {
     }
 
     /**
+     * Makes a player a mover for the rest of the running time stop, the inverse of {@link #revokeMovement}: for a
+     * feature whose mover rule starts to hold for someone in the middle of a stop (the rules themselves are asked only
+     * when a stop starts). Does nothing when no time stop runs or the player already moves; every client is told.
+     * 让某名玩家在当前时停剩余时间里成为可行动者，与 {@link #revokeMovement} 相反：供可行动规则在时停中途才对某人成立的功能使用
+     * （规则本身只在时停开始时询问）。没有时停或该玩家本就能行动时不做任何事；会通知所有客户端。
+     */
+    public static void grantMovement(ServerPlayerEntity player) {
+        TimeStopService.grantMovement(player);
+    }
+
+    /**
      * Registers a mover rule; call at start-up only. Rules are asked when a stop starts, for each living participant
-     * other than the owner; one yes is enough.
-     * 注册可行动规则；只在启动时调用。时停开始时，对发起者以外的每名存活参与者询问各规则，任一规则同意即可行动。
+     * other than the owner; one yes is enough. A feature whose rule can start to hold mid-stop also calls
+     * {@link #grantMovement} at that moment.
+     * 注册可行动规则；只在启动时调用。时停开始时，对发起者以外的每名存活参与者询问各规则，任一规则同意即可行动。规则可能在时停中途
+     * 才成立的功能，还要在那一刻调用 {@link #grantMovement}。
      */
     public static void registerMoverRule(MoverRule rule) {
         TimeStopService.registerMoverRule(rule);

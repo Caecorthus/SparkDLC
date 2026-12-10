@@ -11,6 +11,8 @@ import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeItem;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
+import dev.caecorthus.sparkdlc.item.orafist.OraFistItem;
+import dev.caecorthus.sparkdlc.item.ripple.RippleItem;
 import dev.caecorthus.sparkdlc.item.shisiye.ShisiyeItem;
 import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeItem;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeItem;
@@ -1056,6 +1058,16 @@ public final class SparkDlcItems {
      * role. / 野人利刃（所有者 2026-12-09）：野人魔了形态发放的刀；不属于任何职业的物品。
      */
     public static final Identifier BARBARIAN_KNIFE_ID = SparkDLC.id("barbarian_knife");
+    /**
+     * The Ora Fist (欧拉一拳, owner 2026-12-09): Jotaro's starter item; an item of no role.
+     * 欧拉一拳（所有者 2026-12-09）：承太郎的开局物品；不属于任何职业的物品。
+     */
+    public static final Identifier ORA_FIST_ID = SparkDLC.id("ora_fist");
+    /**
+     * The Ripple (波纹之力, owner 2026-12-09): sold in Jotaro's shop; an item of no role.
+     * 波纹之力（所有者 2026-12-09）：在承太郎的商店出售；不属于任何职业的物品。
+     */
+    public static final Identifier RIPPLE_ID = SparkDLC.id("ripple");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1180,6 +1192,8 @@ public final class SparkDlcItems {
     /** The eight ghost arts by kind, see {@link #ghostArt}. / 按种类索引的八件诡物，见 {@link #ghostArt}。 */
     private static final Map<GhostArt, Item> GHOST_ARTS = new EnumMap<>(GhostArt.class);
     private static Item barbarianKnife;
+    private static Item oraFist;
+    private static Item ripple;
 
     private static boolean roleItemsRegistered;
 
@@ -1858,6 +1872,21 @@ public final class SparkDlcItems {
                 BARBARIAN_KNIFE_ID,
                 new BarbarianKnifeItem(BarbarianKnifeItem.createSettings())
         );
+        // The Ora Fist and the Ripple (owner 2026-12-09, adapted from StarRailExpress), appended after the Barbarian
+        // Blade so earlier raw ids keep their order. Jotaro starts with the fist and buys the Ripple; items of no
+        // role: any holder uses them.
+        // 欧拉一拳与波纹之力（所有者 2026-12-09，改编自 StarRailExpress），追加在野人利刃之后，保持既有 id 顺序不变。承太郎开局
+        // 带欧拉一拳、在商店购买波纹之力；不属于任何职业的物品：任何持有者都能使用。
+        oraFist = Registry.register(
+                Registries.ITEM,
+                ORA_FIST_ID,
+                new OraFistItem(OraFistItem.createSettings())
+        );
+        ripple = Registry.register(
+                Registries.ITEM,
+                RIPPLE_ID,
+                new RippleItem(RippleItem.createSettings())
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1924,6 +1953,20 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return barbarianKnife;
+    }
+
+    public static Item oraFist() {
+        if (oraFist == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return oraFist;
+    }
+
+    public static Item ripple() {
+        if (ripple == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return ripple;
     }
 
     public static Item rivalLongblade() {

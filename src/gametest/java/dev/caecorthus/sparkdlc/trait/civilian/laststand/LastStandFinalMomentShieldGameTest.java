@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.trait.civilian.laststand;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.timestop.TimeStopService;
+import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
@@ -29,6 +31,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
@@ -146,6 +149,38 @@ public final class LastStandFinalMomentShieldGameTest implements FabricGameTest 
             table.checkLooseEnd(ironClad, 2, "a Loose End who had Iron Man");
             table.checkLooseEnd(tipsy, 2, "a Loose End who had one whiskey level");
             table.checkUnshielded(killers);
+        }
+        context.complete();
+    }
+
+    /**
+     * A Final Moment that begins inside a running time stop lets its Loose End move at once (owner 2026-12-09: the
+     * Final-Moment Loose End moves in every time stop, and the Final Moment is always top priority): mover rules are
+     * asked only when a stop starts, so the trigger grants the movement itself. Nobody else is let go.
+     * 在时停期间开始的终局时刻会立刻放行其亡命徒（所有者 2026-12-09：终局亡命徒在任何时停中都能行动，终局时刻始终最优先）：
+     * 可行动规则只在时停开始时询问，因此由触发入口自己放行。其他人不会被放行。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFinalMomentBeginningInATimeStopLetsItsLooseEndMove(TestContext context) {
+        try (Table table = new Table(context, "time_stop")) {
+            ServerPlayerEntity looseEnd = table.lastStand("last_stand");
+            List<ServerPlayerEntity> killers = table.killers(4);
+            ServerPlayerEntity owner = killers.get(0);
+            boolean tickFrozenBefore = table.world.getServer().getTickManager().isFrozen();
+            table.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            try {
+                check(TimeStops.start(owner, 200, Text.literal("The World")), "a killer stops time");
+                check(TimeStops.isFrozen(looseEnd) && !TimeStops.isFrozen(owner) && TimeStops.isFrozen(killers.get(1)),
+                        "before the moment the Last Stand player is frozen like everyone but the owner");
+                table.trigger();
+                check(TimeStops.isActive(owner), "the time stop goes on through the Final Moment's start");
+                check(!TimeStops.isFrozen(looseEnd), "the Final Moment Loose End moves at once");
+                check(TimeStops.isFrozen(killers.get(1)) && TimeStops.isFrozen(killers.get(2)) && !TimeStops.isFrozen(owner),
+                        "nobody else is let go, and the owner still moves");
+            } finally {
+                TimeStopService.endOn(table.world.getServer());
+                table.world.getServer().getTickManager().setFrozen(tickFrozenBefore);
+            }
         }
         context.complete();
     }

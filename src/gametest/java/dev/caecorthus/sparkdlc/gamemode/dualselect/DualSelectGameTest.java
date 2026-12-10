@@ -342,7 +342,9 @@ public final class DualSelectGameTest implements FabricGameTest {
                 SparkDlcRoles.orthopedist(),
                 Noellesroles.SERIAL_KILLER,
                 Noellesroles.BODYGUARD,
-                SparkDlcRoles.murderousWitch()
+                SparkDlcRoles.murderousWitch(),
+                SparkDlcRoles.dio(),
+                SparkDlcRoles.jotaro()
         );
     }
 

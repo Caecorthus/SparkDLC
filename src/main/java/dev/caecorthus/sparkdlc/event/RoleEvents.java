@@ -35,12 +35,14 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.KnightKillService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaFeatureService;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostFeatureService;
 import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorBlackoutService;
@@ -48,6 +50,7 @@ import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorDomainService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorLoadoutService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorObservationService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorSanityService;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorTimeStopService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeRuntime;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerService;
@@ -257,6 +260,9 @@ public final class RoleEvents {
         SaviorSanityService.register();
         SaviorObservationService.register();
         SaviorBlackoutService.register();
+        // The Savior's time-stop mover rule (owner 2026-12-09); it only joins the core's rule list, so no listener
+        // order moves. / 救世主的时停可行动规则（所有者 2026-12-09）；只加入核心的规则列表，不改变任何监听器顺序。
+        SaviorTimeStopService.register();
         // The Magic Apprentice (owner 2026-12-08), right after the Savior (role registration order); the hub registers
         // its starter wand, coins, spell shop and listRoles category. / 魔法学徒（所有者 2026-12-08），紧随救世主（与职业
         // 注册顺序一致）；注册中心登记其开局法杖、金币、法术商店与 listRoles 分类。
@@ -555,6 +561,13 @@ public final class RoleEvents {
         // which stays last; the hub ends with its protection's classic hook.
         // 野人（所有者 2026-12-09，残月的野人）：位于布袋鬼之后、USEC 之前，USEC 保持最后；注册中心以其保护的原模式钩子结尾。
         BarbarianFeatureService.register();
+        // 承太郎 Jotaro and 迪奥 Dio (owner 2026-12-09, StarRailExpress's jojo and dio, dealt as a pair by
+        // role.DioJotaroPairingService): after the Barbarian and before USEC, which stays last; Jotaro first, as in
+        // the role registration. Each hub fixes the order of its own services.
+        // 承太郎与迪奥（所有者 2026-12-09，残月的 jojo 与 dio，由 role.DioJotaroPairingService 成对发放）：位于野人之后、
+        // USEC 之前，USEC 保持最后；与职业注册顺序一致，承太郎在前。各服务的顺序由各自的注册中心固定。
+        JotaroFeatureService.register();
+        DioFeatureService.register();
         // USEC (police variant): appended last so every existing listener keeps its order; the hub fixes the order of
         // the USEC services. / USEC（警察变体）：追加在最后，使所有既有监听器保持顺序；USEC 各服务的顺序由注册中心固定。
         UsecFeatureService.register();

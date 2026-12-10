@@ -114,7 +114,9 @@
       "dev.caecorthus.sparkdlc.gametest.SackGhostClientGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.cat.SchrodingersCatKillerPoolGameTest",
       "dev.caecorthus.sparkdlc.gametest.BarbarianSmokeGameTest",
-      "dev.caecorthus.sparkdlc.gametest.BarbarianBerserkGameTest"
+      "dev.caecorthus.sparkdlc.gametest.BarbarianBerserkGameTest",
+      "dev.caecorthus.sparkdlc.gametest.DioJotaroPairingGameTest",
+      "dev.caecorthus.sparkdlc.trait.assignment.ConscienceCompensationKillerGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

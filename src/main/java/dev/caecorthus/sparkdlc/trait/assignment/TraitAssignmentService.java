@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.trait.assignment;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.DioJotaroPairingService;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
@@ -407,7 +408,12 @@ public final class TraitAssignmentService {
                 && !traits.contains(ConscienceTrait.ID);
     }
 
-    private static Role chooseConscienceCompensationKillerRole(
+    /**
+     * The killer role a compensation civilian becomes: a random special killer the round start could still deal
+     * (enabled, appearance condition met, unheld), the plain killer when none is left. Dio is left out, see below.
+     * 补偿平民变成的杀手职业：开局仍可发放的随机特殊杀手（已启用、满足出现条件、无人担任），一个都不剩时为普通杀手。迪奥被排除，见下。
+     */
+    static Role chooseConscienceCompensationKillerRole(
             GameWorldComponent gameComponent,
             RoleSelectionContext selectionContext,
             Random random
@@ -415,6 +421,11 @@ public final class TraitAssignmentService {
         Role basicKillerFallback = null;
         List<Role> specialKillerCandidates = new ArrayList<>();
         for (Role role : WatheRoles.ROLES) {
+            // Dio is dealt only together with a Jotaro, and this pick runs after that pairing: a compensation Dio
+            // would have none. / 迪奥只会与承太郎一同发放，而这里的选取在配对之后执行：补偿得到的迪奥不会有承太郎。
+            if (DioJotaroPairingService.bringsPartnerAtDeal(role)) {
+                continue;
+            }
             if (!canUseAsConscienceCompensationKiller(
                     role,
                     gameComponent.isRoleEnabled(role),

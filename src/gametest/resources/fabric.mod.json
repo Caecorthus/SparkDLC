@@ -117,6 +117,12 @@
       "dev.caecorthus.sparkdlc.gametest.BarbarianBerserkGameTest",
       "dev.caecorthus.sparkdlc.gametest.TomatoHeadGameTest",
       "dev.caecorthus.sparkdlc.gametest.TomatoHeadClientGameTest",
+      "dev.caecorthus.sparkdlc.gametest.DioJotaroPairingGameTest",
+      "dev.caecorthus.sparkdlc.trait.assignment.ConscienceCompensationKillerGameTest",
+      "dev.caecorthus.sparkdlc.gametest.JotaroGameTest",
+      "dev.caecorthus.sparkdlc.gametest.OraFistGameTest",
+      "dev.caecorthus.sparkdlc.gametest.RippleGameTest",
+      "dev.caecorthus.sparkdlc.gametest.DioGameTest",
       "dev.caecorthus.sparkdlc.gametest.DissectionBagGameTest"
     ],
     "main": [

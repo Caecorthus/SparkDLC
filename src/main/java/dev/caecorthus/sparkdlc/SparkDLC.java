@@ -209,6 +209,11 @@ public final class SparkDLC implements ModInitializer {
         // 番茄酱、回合结束时清除飞行中的西红柿，追加在最后，所有更早的监听器位置不变。
         SparkDlcSounds.registerTomatoSounds();
         dev.caecorthus.sparkdlc.item.tomato.TomatoService.register();
+        // The Ora Fist and the Ripple (items of no role, 2026-12-09): the fist's doors, rush and its endings, then the
+        // Ripple, appended last so every earlier listener keeps its place.
+        // 欧拉一拳与波纹之力（不属于任何职业的物品，2026-12-09）：欧拉一拳的开门、连打及其结束，然后是波纹之力，追加在最后，所有
+        // 更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.item.orafist.OraFistService.register();
     }
 
     /**
@@ -602,6 +607,18 @@ public final class SparkDLC implements ModInitializer {
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldService.TARGET_VOID_PROTECTION,
                 dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldService::answer);
+        // 9a. The save of Dio's Final Carnival (HEAD 1045; owner 2026-12-09): an attack that would kill a Dio whose
+        //     Carnival is ready (every classic attack; on the pool a hit that would leave it lethal, as for the pardon)
+        //     is blocked and starts 30 s of temporary life. After 1-9, which decide who may hurt whom, and before every
+        //     shield in both modes: the Carnival is spent first and that hit asks and spends no shield layer. A wound
+        //     and a death it refuses (forced, terminal, positional, swallowed) pass on to 10-21 and the shields.
+        //     迪奥「最后的狂欢」的保命（HEAD 1045；所有者 2026-12-09）：会杀死狂欢已就绪的迪奥的攻击（原模式的每次攻击；血量池上
+        //     为会让其致死的受击，与宽恕相同）被挡下并开启 30 秒临时生命。排在决定“谁能伤害谁”的 1-9 之后、两种模式下所有护盾
+        //     之前：狂欢最先被用掉，那一击不询问、不消耗任何护盾层。伤势与它拒绝的死亡（强制、终结、位置性、被吞下）继续交给
+        //     10-21 与护盾。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival.SAVE_PROTECTION,
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival::answer);
         // 10. The dormant Fiend (HEAD 1090), a barrier: the attack is blocked, the attacker pays a kill's price and the
         //     Fiend reacts. / 休眠魔人（HEAD 1090），一道屏障：攻击被挡下，攻击者付出击杀的代价，魔人作出反应。
         Protections.registerImmunity(dev.caecorthus.sparkdlc.role.neutral.fiend.FiendImmunityService.DORMANT_PROTECTION,
@@ -764,6 +781,17 @@ public final class SparkDLC implements ModInitializer {
         Attacks.registerPoolExclusion(
                 dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService.NON_LETHAL_SHOT_POOL_EXCLUSION,
                 dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService::isNonLethalShot);
+
+        // Dio's Final Carnival (owner 2026-12-09), the temporary life: the pool does not take the hits of a Dio living
+        // on it, so every attack on him is its weapon's own kill call in both modes, which his 2500 wrap runs past
+        // every shield (AttackScope.runPastShields): one hit that lands kills, the immunities still answer. The save
+        // itself is immunity 9a above.
+        // 迪奥的最后的狂欢（所有者 2026-12-09）的临时生命：血量池不接靠它活着的迪奥的受击，因此两种模式下对他的每次攻击都是武器
+        // 自己的击杀调用，由他的 2500 包装越过所有护盾执行（AttackScope.runPastShields）：落下的一击即致死，免疫照常作答。
+        // 保命本身是上面的免疫 9a。
+        Attacks.registerPoolExclusion(
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival.POOL_EXCLUSION,
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival::keepsOffPool);
     }
 
     private static boolean mayUseTextChat(ServerPlayerEntity sender) {

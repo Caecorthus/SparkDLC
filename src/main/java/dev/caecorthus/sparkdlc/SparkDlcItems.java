@@ -13,6 +13,8 @@ import dev.caecorthus.sparkdlc.item.tomato.TomatoItem;
 import dev.caecorthus.sparkdlc.item.dissectionbag.DissectionBagItem;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
+import dev.caecorthus.sparkdlc.item.orafist.OraFistItem;
+import dev.caecorthus.sparkdlc.item.ripple.RippleItem;
 import dev.caecorthus.sparkdlc.item.shisiye.ShisiyeItem;
 import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeItem;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeItem;
@@ -1064,6 +1066,16 @@ public final class SparkDlcItems {
      */
     public static final Identifier TOMATO_ID = SparkDLC.id("tomato");
     /**
+     * The Ora Fist (欧拉一拳, owner 2026-12-09): Jotaro's starter item; an item of no role.
+     * 欧拉一拳（所有者 2026-12-09）：承太郎的开局物品；不属于任何职业的物品。
+     */
+    public static final Identifier ORA_FIST_ID = SparkDLC.id("ora_fist");
+    /**
+     * The Ripple (波纹之力, owner 2026-12-09): sold in Jotaro's shop; an item of no role.
+     * 波纹之力（所有者 2026-12-09）：在承太郎的商店出售；不属于任何职业的物品。
+     */
+    public static final Identifier RIPPLE_ID = SparkDLC.id("ripple");
+    /**
      * The Dissection Bag (解剖袋, owner 2026-12-09): right-click a corpse to open its inventory and take one stack;
      * sold in the Ragpicker's shop, an item of no role.
      * 解剖袋（所有者 2026-12-09）：对尸体右键打开其背包并拿走一组物品；在拾荒者商店出售，不属于任何职业的物品。
@@ -1194,6 +1206,8 @@ public final class SparkDlcItems {
     private static final Map<GhostArt, Item> GHOST_ARTS = new EnumMap<>(GhostArt.class);
     private static Item barbarianKnife;
     private static Item tomato;
+    private static Item oraFist;
+    private static Item ripple;
     private static Item dissectionBag;
 
     private static boolean roleItemsRegistered;
@@ -1882,9 +1896,24 @@ public final class SparkDlcItems {
                 TOMATO_ID,
                 new TomatoItem(TomatoItem.createSettings())
         );
-        // The Dissection Bag (owner 2026-12-09), appended after the Tomato so earlier raw ids keep their order. Sold
+        // The Ora Fist and the Ripple (owner 2026-12-09, adapted from StarRailExpress), appended after the Tomato so
+        // earlier raw ids keep their order. Jotaro starts with the fist and buys the Ripple; items of no
+        // role: any holder uses them.
+        // 欧拉一拳与波纹之力（所有者 2026-12-09，改编自 StarRailExpress），追加在西红柿之后，保持既有 id 顺序不变。承太郎开局
+        // 带欧拉一拳、在商店购买波纹之力；不属于任何职业的物品：任何持有者都能使用。
+        oraFist = Registry.register(
+                Registries.ITEM,
+                ORA_FIST_ID,
+                new OraFistItem(OraFistItem.createSettings())
+        );
+        ripple = Registry.register(
+                Registries.ITEM,
+                RIPPLE_ID,
+                new RippleItem(RippleItem.createSettings())
+        );
+        // The Dissection Bag (owner 2026-12-09), appended after the Ripple so earlier raw ids keep their order. Sold
         // in the Ragpicker's shop; an item of no role: any holder opens a corpse with it.
-        // 解剖袋（所有者 2026-12-09），追加在西红柿之后，保持既有 id 顺序不变。在拾荒者商店出售；不属于任何职业的物品：
+        // 解剖袋（所有者 2026-12-09），追加在波纹之力之后，保持既有 id 顺序不变。在拾荒者商店出售；不属于任何职业的物品：
         // 任何持有者都能用它打开尸体的背包。
         dissectionBag = Registry.register(
                 Registries.ITEM,
@@ -1971,6 +2000,20 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return barbarianKnife;
+    }
+
+    public static Item oraFist() {
+        if (oraFist == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return oraFist;
+    }
+
+    public static Item ripple() {
+        if (ripple == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return ripple;
     }
 
     public static Item rivalLongblade() {

@@ -100,6 +100,10 @@ public final class BlackRavenDisguiseRules {
             wathe("discovery_civilian")
     );
 
+    // Jotaro (2026-12-09) needs no row in either list: he is refused as police through PoliceRoles, and his appearance
+    // condition is false, so the pool never lists him. Dio is a killer and no disguise target at all.
+    // 承太郎（2026-12-09）在两份名单中都不需要条目：他经 PoliceRoles 作为警察被拒绝，且出现条件恒为 false，名单从不列出他。
+    // 迪奥是杀手，本就不是伪装对象。
     /** Literal police ids, checked alongside the faction API's PoliceRoles. / 与阵营 API 的 PoliceRoles 并行检查的警察 id。 */
     public static final Set<Identifier> POLICE_IDS = orderedSet(
             wathe("vigilante"),

@@ -1,0 +1,100 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:dio",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.dio",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是杀手，和承太郎一起出现。你怕太阳，靠吸食尸体变强，还能让时间停下。"
+            },
+            {
+              "type": "section",
+              "text": "怕太阳",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "白天，头顶没有东西挡着时，你会着火。一直晒大约 20 秒就会死。"
+            },
+            {
+              "type": "bullet",
+              "text": "时间停下时不会被晒。"
+            },
+            {
+              "type": "section",
+              "text": "吸食",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "空手右键 3 格内的尸体，趴下吸食 3 秒，期间不能动。每具尸体只能吸一次。"
+            },
+            {
+              "type": "bullet",
+              "text": "每吸完一次，得到 30 金币，并加速 5 秒。"
+            },
+            {
+              "type": "section",
+              "text": "时停",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "第 1 次吸食得到 1 次时停，之后每吸 3 次再得 1 次，最多存 5 次。"
+            },
+            {
+              "type": "bullet",
+              "text": "按技能一（默认按 G）停下时间 10 秒。每用一次，下一次多 0.5 秒。时间恢复后要等 15 秒才能再用。"
+            },
+            {
+              "type": "section",
+              "text": "最后的狂欢",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "吸食 8 次后，你能躲过一次死亡，进入 30 秒的最后的狂欢。每局只有一次。"
+            },
+            {
+              "type": "bullet",
+              "text": "狂欢里你跑得更快，但再被打中一次就会死。每开始吸食一次，多 30 秒。"
+            },
+            {
+              "type": "bullet",
+              "text": "时间到了你会死。"
+            },
+            {
+              "type": "section",
+              "text": "商店",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "【飞刀】120 金币"
+            },
+            {
+              "type": "bullet",
+              "text": "【撬锁器】95 金币"
+            },
+            {
+              "type": "bullet",
+              "text": "【停电】175 金币"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#FFD700",
+      "order": 479
+    }
+  ]
+}

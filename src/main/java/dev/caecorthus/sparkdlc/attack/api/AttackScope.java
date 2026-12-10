@@ -115,6 +115,29 @@ public final class AttackScope {
     }
 
     /**
+     * For a wrap of {@code killPlayer} inside the core's own wrap: runs {@code kill}, the rest of the classic kill call
+     * open for {@code victim}, as the kill of an attack that goes past every shield, the victim's side of
+     * {@code ignoringShields} (a state of the victim under which no shield may save it): no shield rule is asked or
+     * spent and the native layers stand down, exactly as for an attack declared so; every immunity and every
+     * death-saver answers it as any kill. Unlike {@link #runAnswered} it pre-answers nothing of the immunity stage.
+     * Outside a classic kill call of {@code victim} (no attack open, or the kill of a pool hit) it only runs
+     * {@code kill}: keep such a victim off the pool with a {@link PoolExclusion}, so that both modes run the classic
+     * call.
+     * 供位于核心自身包装之内的 {@code killPlayer} 包装使用：把 {@code kill}（为 {@code victim} 打开的原模式击杀调用的其余部分）作为
+     * 越过所有护盾的攻击的击杀来执行，即 {@code ignoringShields} 在受害者一侧的对应物（受害者处于任何护盾都不得救它的状态）：
+     * 不询问、不消耗任何护盾规则，原生护盾层让位，与如此声明的攻击完全相同；每项免疫与每项救死机制像对待任何击杀一样作答。与
+     * {@link #runAnswered} 不同，它不预先替免疫阶段作答。不在 {@code victim} 的原模式击杀调用之内时（没有打开的攻击，或处于血量池
+     * 受击的击杀之中）只执行 {@code kill}：应以 {@link PoolExclusion} 让这类受害者不进入血量池，使两种模式执行的都是原模式调用。
+     */
+    public static void runPastShields(ServerPlayerEntity victim, Runnable kill) {
+        AttackFrames.Frame frame = AttackFrames.innermost(victim);
+        if (frame != null && frame.classic() != null) {
+            frame.classic().goPastShields();
+        }
+        kill.run();
+    }
+
+    /**
      * For a landing only: opens the frame of {@link #runAnswered} for a kill somebody else makes later, until
      * {@link #close}. / 仅供落点使用：为他人稍后发起的击杀打开 {@link #runAnswered} 的帧，直到 {@link #close}。
      */

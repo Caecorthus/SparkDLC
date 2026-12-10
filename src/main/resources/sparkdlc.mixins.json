@@ -669,7 +669,12 @@
     "item.tomato.ServerPlayNetworkHandlerTomatoDropMixin",
     "item.tomato.ItemEntityTomatoWalkOverMixin",
     "item.tomato.PlayerEntityTomatoTripMixin",
-    "item.tomato.PlayerEntityTomatoDropMixin"
+    "item.tomato.PlayerEntityTomatoDropMixin",
+    "role.killer.dio.DioJotaroPairingMixin",
+    "item.orafist.OraFistNetworkHandlerMixin",
+    "role.killer.dio.PlayerEntityDioFeedMixin",
+    "role.killer.dio.GameFunctionsDioCarnivalSaveMixin",
+    "role.killer.dio.GameFunctionsDioCarnivalStrikeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

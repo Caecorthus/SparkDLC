@@ -177,7 +177,9 @@ public final class SchrodingersCatKillerPoolGameTest implements FabricGameTest {
                         && !SparkTraitsApi.hasRoleRequiredTrait(WatheRoles.KILLER)
                         && !SparkTraitsApi.hasRoleRequiredTrait(null),
                 "the Ninja, the Hunter, the plain killer and null have none");
-        for (Role left : List.of(SparkDlcRoles.hunter(), commander(), natsume())) {
+        // Dio (2026-12-09) is dealt only with a Jotaro, like the Hunter with an Orthopedist.
+        // 迪奥（2026-12-09）只与承太郎一同发放，与猎人和骨科大夫的关系相同。
+        for (Role left : List.of(SparkDlcRoles.hunter(), SparkDlcRoles.dio(), commander(), natsume())) {
             check(!SchrodingersCatKillerPool.completesMidRound(left), left.identifier() + " is not given mid-round");
         }
         for (Role whole : List.of(SparkDlcRoles.ninja(), SparkDlcRoles.kidnapper(), SparkDlcRoles.catNecromancer(),
@@ -207,8 +209,10 @@ public final class SchrodingersCatKillerPoolGameTest implements FabricGameTest {
             Role hunter = SparkDlcRoles.hunter();
             Role swapper = Noellesroles.SWAPPER;
             // The Hunter appears only while the Orthopedist is enabled. / 猎人只在骨科大夫启用时才会出现。
-            for (Role on : List.of(ninja, hunter, SparkDlcRoles.orthopedist(), commander(), natsume(), swapper,
-                    SparkDlcRoles.catNecromancer())) {
+            // Dio appears only while Jotaro is enabled. / 迪奥只在承太郎启用时才会出现。
+            Role dio = SparkDlcRoles.dio();
+            for (Role on : List.of(ninja, hunter, SparkDlcRoles.orthopedist(), dio, SparkDlcRoles.jotaro(), commander(),
+                    natsume(), swapper, SparkDlcRoles.catNecromancer())) {
                 game.setRoleEnabled(on, true);
             }
             game.setRoleEnabled(kidnapper, false);
@@ -222,15 +226,16 @@ public final class SchrodingersCatKillerPoolGameTest implements FabricGameTest {
                     roundStart.add(role);
                 }
             }
-            check(roundStart.containsAll(List.of(ninja, hunter, commander(), natsume(), SparkDlcRoles.catNecromancer())),
-                    "the round start could deal the Ninja, the Hunter, the Commander, Natsume and the Necromancer: "
+            check(roundStart.containsAll(List.of(ninja, hunter, dio, commander(), natsume(),
+                            SparkDlcRoles.catNecromancer())),
+                    "the round start could deal the Ninja, the Hunter, Dio, the Commander, Natsume and the Necromancer: "
                             + ids(roundStart));
             check(!roundStart.contains(kidnapper) && !roundStart.contains(swapper)
                             && !roundStart.contains(SparkDlcRoles.catKiller())
                             && !roundStart.contains(SparkDlcRoles.saboteur()),
                     "but no switched-off, held or never-dealt role: " + ids(roundStart));
             Set<Role> expected = new LinkedHashSet<>(roundStart);
-            expected.removeAll(List.of(hunter, commander(), natsume()));
+            expected.removeAll(List.of(hunter, dio, commander(), natsume()));
 
             Set<Role> drawn = new LinkedHashSet<>();
             for (int draw = 0; draw < 200 * expected.size(); draw++) {
@@ -242,7 +247,7 @@ public final class SchrodingersCatKillerPoolGameTest implements FabricGameTest {
                 drawn.add(role);
             }
             for (Role never : List.of(WatheRoles.KILLER, SparkDlcRoles.catKiller(), SparkDlcRoles.saboteur(), hunter,
-                    commander(), natsume(), kidnapper, swapper)) {
+                    dio, commander(), natsume(), kidnapper, swapper)) {
                 check(!drawn.contains(never), never.identifier() + " is never drawn");
             }
             check(drawn.equals(expected), "every other role of the round start's pool is drawn and nothing else: drawn "

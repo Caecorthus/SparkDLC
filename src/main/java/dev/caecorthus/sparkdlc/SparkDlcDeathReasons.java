@@ -234,6 +234,29 @@ public final class SparkDlcDeathReasons {
      * 没有击杀者，并登记为词条终结死因。由 {@code role/civilian/barbarian} 发出。
      */
     public static final Identifier BARBARIAN_BERSERK_END = SparkDLC.id("barbarian_berserk_end");
+    /**
+     * The 20th punch of an Ora Fist rush (owner 2026-12-09): an outright kill, the holder is the killer.
+     * 欧拉一拳连打的第 20 拳（所有者 2026-12-09）：直接击杀，持有者为击杀者。
+     */
+    public static final Identifier ORA_FIST = SparkDLC.id("ora_fist");
+
+    /**
+     * A Dio burned by daylight (白天自燃, owner 2026-12-09): an attack with no killer, a per-second unarmoured hit on
+     * the pool and one kill call after 20 s of sun elsewhere; protections and death-savers answer it like any
+     * attack. Issued by {@code role/killer/dio}.
+     * 被日光灼烧的迪奥（白天自燃，所有者 2026-12-09）：一次没有凶手的攻击，在血量池上是每秒一次的无护甲受击，否则是日晒满
+     * 20 秒后的一次击杀调用；各项保护与保命效果像对待任何攻击一样对它作答。由 {@code role/killer/dio} 发出。
+     */
+    public static final Identifier DIO_SUNLIGHT = SparkDLC.id("dio_sunlight");
+
+    /**
+     * A Dio whose Final Carnival (最后的狂欢) ran out (owner 2026-12-09, StarRailExpress
+     * {@code cancelFinalCarnival}). A death of the role's own rule, not an attack: forced, no killer, registered
+     * trait-terminal. Issued by {@code role/killer/dio}.
+     * 最后的狂欢时间耗尽的迪奥（所有者 2026-12-09，StarRailExpress {@code cancelFinalCarnival}）。职业自身规则造成的死亡，
+     * 不是攻击：强制、没有击杀者，并登记为词条终结死因。由 {@code role/killer/dio} 发出。
+     */
+    public static final Identifier DIO_FINAL_CARNIVAL_END = SparkDLC.id("dio_final_carnival_end");
 
     private SparkDlcDeathReasons() {
     }

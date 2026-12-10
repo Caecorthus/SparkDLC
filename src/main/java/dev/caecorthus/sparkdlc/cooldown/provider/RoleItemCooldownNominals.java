@@ -8,6 +8,8 @@ import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.block.ScheduleBlock;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
+import dev.caecorthus.sparkdlc.item.orafist.OraFistRules;
+import dev.caecorthus.sparkdlc.item.ripple.RippleRules;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandRules;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordItem;
 import dev.caecorthus.sparkdlc.item.crowbar.CrowbarRules;
@@ -117,6 +119,11 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             entries.put(SparkDlcItems.BARBARIAN_KNIFE_ID, BarbarianRules.KNIFE_COOLDOWN_TICKS);
             // The Tomato (2026-12-09): after a throw, a hit received and a trip. / 西红柿（2026-12-09）：投出、被砸中、被绊倒之后。
             entries.put(SparkDlcItems.TOMATO_ID, TomatoRules.COOLDOWN_TICKS);
+            // The Ora Fist (the 12 s after the 20th punch, not the 6 s of a timeout) and the Ripple (the 60 s of a use,
+            // not the 90 s of a purchase), 2026-12-09.
+            // 欧拉一拳（第 20 拳之后的 12 秒，而非超时的 6 秒）与波纹之力（使用后的 60 秒，而非购买的 90 秒），2026-12-09。
+            entries.put(SparkDlcItems.ORA_FIST_ID, OraFistRules.KILL_COOLDOWN_TICKS);
+            entries.put(SparkDlcItems.RIPPLE_ID, RippleRules.USE_COOLDOWN_TICKS);
             // Grappling Hook: written when a hook cycle ends, not the 90 s round-start lock. / 钩爪：循环结束时写入，而非开局 90 秒锁定。
             entries.put(SparkDlcItems.NINJA_GRAPPLING_HOOK_ID, NinjaRules.GRAPPLING_HOOK_COOLDOWN_TICKS);
             entries.put(SparkDlcItems.FEATHER_BLADE_ID, BlackRavenRules.FEATHER_COOLDOWN_TICKS);

@@ -811,9 +811,27 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 任何职业的物品）：与飞刀一样放行丢弃键以投出；它的番茄酱覆盖层是一个 InGameHud mixin。
         dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.init();
         dev.caecorthus.sparkdlc.client.item.tomato.TomatoClient.register();
+        // 承太郎 Jotaro and 迪奥 Dio (2026-12-09), appended last in this step after the Tomato, Jotaro first as in the
+        // role registration, so every earlier client listener keeps its place; each module registers its own listeners.
+        // 承太郎与迪奥（2026-12-09），在本步骤中追加在西红柿之后，与职业注册顺序一致、承太郎在前，所有更早的客户端监听器位置不变；
+        // 各模块自行注册监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.jotaro.JotaroClientModule.init();
+        // The Ora Fist's client half (an item of no role, 2026-12-09): the gold arm layer on every player renderer.
+        // 欧拉一拳的客户端部分（不属于任何职业的物品，2026-12-09）：每个玩家渲染器上的金色手臂层。
+        dev.caecorthus.sparkdlc.client.item.orafist.OraFistClient.init();
+        dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.init();
+        // The Priest (2026-12-09: the state receiver that mirrors the sequence into the common PriestHeavenView, the
+        // reset on join and disconnect, the per-tick clocks and the full-screen clock HUD), appended last in this
+        // step after Dio, so every earlier client listener keeps its place; the chant screen rides the shared ability
+        // key, and the overhead camera, the hidden hands, the input lock, the day-time fast-forward and the missing
+        // in-wall overlay are mixins that add no listener.
+        // 神父（2026-12-09：把流程镜像到通用 PriestHeavenView 的状态接收器、加入与断开连接时的重置、每刻推进的时钟与全屏时钟 HUD），
+        // 在本步骤中追加在迪奥之后，所有更早的客户端监听器位置不变；咏诵界面走共享技能键，俯视镜头、隐藏的手、输入锁、昼夜快进与取消的
+        // 墙内遮挡都是 mixin，不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule.init();
         // The Conductor's door control (owner 2026-12-09: role-owned corner line, and Role Skill 2 for "close"),
-        // appended last in this step after the Tomato, so every earlier client listener keeps its place.
-        // 列车长的车门控制（所有者 2026-12-09：职业自有的角落行，以及用于“关门”的职业技能 2），在本步骤中追加在西红柿之后，所有
+        // appended last in this step after the Priest, so every earlier client listener keeps its place.
+        // 列车长的车门控制（所有者 2026-12-09：职业自有的角落行，以及用于“关门”的职业技能 2），在本步骤中追加在神父之后，所有
         // 更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.role.civilian.conductor.ConductorClientModule.init();
     }
@@ -1112,6 +1130,24 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // request; the server owns the cooldown, the coins and every lock.
                     // 变成西红柿（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
                     dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules.isJotaro(role)) {
+                    // Jotaro's Role Skill 1 (2026-12-09, the shared ability key), real role only (getRole stays raw);
+                    // the server decides use. / 承太郎的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是
+                    // 真实身份）；是否生效由服务端决定。
+                    dev.caecorthus.sparkdlc.client.role.civilian.jotaro.JotaroClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.killer.dio.DioRules.isDio(role)) {
+                    // Dio's Role Skill 1 (2026-12-09, the shared ability key), real role only (getRole stays raw); the
+                    // server decides use. / 迪奥的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）；
+                    // 是否生效由服务端决定。
+                    dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule
+                        .ownsAbilityKey(client, role)) {
+                    // The chant screen again (2026-12-09, the shared ability key), real role only (getRole stays
+                    // raw) and only while the lines are being typed; in every other phase the press falls through.
+                    // Nothing is sent: the screen sends each typed line and the server checks it.
+                    // 重新打开咏诵界面（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份），且仅在逐句打台词期间；其他阶段
+                    // 这次按下继续向下判定。不发送任何请求：界面发送每一句打出的台词，由服务端校验。
+                    dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule.onAbilityKey(client);
                 } else if (dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.isConductor(role)) {
                     // The Conductor's door control (owner 2026-12-09), real role only: the shared key asks to force
                     // every door open (Role Skill 2 asks to shut them). NoellesRoles gives its Conductor no use of

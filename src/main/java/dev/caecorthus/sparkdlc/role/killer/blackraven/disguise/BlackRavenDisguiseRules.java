@@ -94,12 +94,20 @@ public final class BlackRavenDisguiseRules {
             // click and the tomato form read the real role, so a disguise would have neither.
             // 特码头（2026-12-09）出于同样的原因不可伪装：被任何人左键击退与西红柿形态都读取真实职业，伪装者两样都没有。
             sparkdlc("tomato_head"),
+            // The Priest (2026-12-09), never claimable: it is never dealt, and passing through blocks, the speed ramp and
+            // the chant all read the real role, so a disguise would have none of them.
+            // 神父（2026-12-09）不可伪装：它从不发放，穿墙、加速与咏诵都读取真实职业，伪装者一样也没有。
+            sparkdlc("priest"),
             noelles("demon_hunter"),
             noelles("undercover"),
             wathe("civilian"),
             wathe("discovery_civilian")
     );
 
+    // Jotaro (2026-12-09) needs no row in either list: he is refused as police through PoliceRoles, and his appearance
+    // condition is false, so the pool never lists him. Dio is a killer and no disguise target at all.
+    // 承太郎（2026-12-09）在两份名单中都不需要条目：他经 PoliceRoles 作为警察被拒绝，且出现条件恒为 false，名单从不列出他。
+    // 迪奥是杀手，本就不是伪装对象。
     /** Literal police ids, checked alongside the faction API's PoliceRoles. / 与阵营 API 的 PoliceRoles 并行检查的警察 id。 */
     public static final Set<Identifier> POLICE_IDS = orderedSet(
             wathe("vigilante"),

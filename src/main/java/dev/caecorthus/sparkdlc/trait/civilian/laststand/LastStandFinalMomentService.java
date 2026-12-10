@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveFactionFlip;
 import dev.caecorthus.sparkdlc.trait.replay.TraitReplayEvents;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceTrait;
 import dev.caecorthus.sparkdlc.mixin.trait.RoleHistoryComponentAccessor;
@@ -16,6 +17,7 @@ import dev.caecorthus.sparkdlc.faction.api.FactionDefinition;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
+import dev.caecorthus.sparkdlc.round.end.RoundEndClaims;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -87,6 +89,12 @@ public final class LastStandFinalMomentService {
     public static void register() {
         CheckWinCondition.EVENT.register(LastStandFinalMomentService::checkWin);
         BlackoutEffect.BEFORE.register(LastStandFinalMomentService::beforeBlackoutEffect);
+        // A Final Moment Loose End moves in every time stop (owner 2026-12-09: "背水一战亡命徒…在时间停止期间可以移动";
+        // the Final Moment is always top priority). The rule covers a stop that starts during the moment;
+        // triggerFinalMoment covers a moment that begins during a stop.
+        // 终局亡命徒在任何时停中都能行动（所有者 2026-12-09：“背水一战亡命徒…在时间停止期间可以移动”；终局时刻始终最优先）。
+        // 这条规则管终局时刻期间开始的时停；triggerFinalMoment 管时停期间开始的终局时刻。
+        TimeStops.registerMoverRule((player, owner) -> isFinalMomentLooseEnd(player));
     }
 
     private static CheckWinCondition.WinResult checkWin(
@@ -157,7 +165,10 @@ public final class LastStandFinalMomentService {
         // 每 tick 都会从胜负判定进入：先排除常见情况，再为每位本局玩家生成快照。
         if (gameComponent.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
                 || traitWorld.isFinalMomentActive()
-                || !LastStandService.hasAnyTriggeredThisRound(world)) {
+                || !LastStandService.hasAnyTriggeredThisRound(world)
+                // A sequence that owns the round's end lets nothing else start (RoundEndClaims).
+                // 接管了对局结束的流程不允许其他机制开始（RoundEndClaims）。
+                || RoundEndClaims.isOwned(world)) {
             return false;
         }
         List<PlayerState> players = snapshotPlayers(world, gameComponent);
@@ -257,7 +268,10 @@ public final class LastStandFinalMomentService {
                 || gameComponent == null
                 || currentStatus != GameFunctions.WinStatus.TIME
                 || gameComponent.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE
-                || !TraitWorldComponent.KEY.get(world).isFinalMomentActive()) {
+                || !TraitWorldComponent.KEY.get(world).isFinalMomentActive()
+                // The owner of the round's end drives the clock to zero itself: no timeout deaths (RoundEndClaims).
+                // 接管对局结束的流程自己把时钟推到零：不触发超时暴毙（RoundEndClaims）。
+                || RoundEndClaims.isOwned(world)) {
             return currentStatus;
         }
         for (ServerPlayerEntity player : livingPlayers(world, gameComponent)) {
@@ -597,6 +611,9 @@ public final class LastStandFinalMomentService {
                     && GameFunctions.isPlayerPlayingAndAlive(player)) {
                 traitWorld.markFinalMomentLooseEnd(uuid);
                 convertToLooseEnd(world, gameComponent, player, shieldLayers);
+                // Mover rules are asked only when a stop starts: a Loose End whose moment begins inside a running
+                // time stop is let go now. / 可行动规则只在时停开始时询问：终局时刻在时停期间开始的亡命徒，此刻放行。
+                TimeStops.grantMovement(player);
             }
         }
         gameComponent.sync();

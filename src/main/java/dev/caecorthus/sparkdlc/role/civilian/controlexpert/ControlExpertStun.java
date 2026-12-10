@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.controlexpert;
 
 import dev.caecorthus.sparkdlc.item.noose.NooseHold;
+import dev.caecorthus.sparkdlc.item.orafist.OraFistHold;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleHold;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoForm;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowLandingHold;
@@ -95,6 +96,10 @@ public final class ControlExpertStun {
             return true;
         }
         if (NooseHold.isHeld(player)) {
+            return true;
+        }
+        // The player bound by an Ora Fist rush (not the one who punches). / 被欧拉一拳连打绑定的玩家（不是出拳者）。
+        if (OraFistHold.isHeld(player)) {
             return true;
         }
         ControlExpertStatusComponent status = ControlExpertStatusComponent.KEY.get(player);

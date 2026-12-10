@@ -84,6 +84,10 @@ import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadComponent;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroComponent;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioComponent;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioRules;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
@@ -296,19 +300,25 @@ public final class RoleForcedCooldowns {
                 // Smoke Breath.
                 // 特码头的变身（共享 G 键，2026-12-09），第 47 个存储，追加在野人的烟雾吐息之后。
                 tomatoHeadTransform(),
+                // Jotaro's time stop (shared key G, 2026-12-09), store 48, appended after the Tomato Head's transform.
+                // 承太郎的时停（共享 G 键，2026-12-09），第 48 个存储，追加在特码头的变身之后。
+                jotaroTimeStop(),
+                // Dio's time stop (shared key G, 2026-12-09), store 49, appended after Jotaro's.
+                // 迪奥的时停（共享 G 键，2026-12-09），第 49 个存储，追加在承太郎的之后。
+                dioTimeStop(),
                 // The Conductor's door control (shared key G to open, Role Skill 2 to close, owner 2026-12-09),
-                // store 48, appended after the Tomato Head's transform.
-                // 列车长的车门控制（共享 G 键开门，职业技能 2 关门，所有者 2026-12-09），第 48 个存储，追加在特码头的变身之后。
+                // store 50, appended after Dio's time stop.
+                // 列车长的车门控制（共享 G 键开门，职业技能 2 关门，所有者 2026-12-09），第 50 个存储，追加在迪奥的时停之后。
                 conductorDoorControl()
         );
     }
 
     /**
-     * The Conductor's door-control cooldown (owner 2026-12-09, store 48), kept as an absolute ready tick in the
+     * The Conductor's door-control cooldown (owner 2026-12-09, store 50), kept as an absolute ready tick in the
      * owner-synced {@code sparkdlc:conductor_player} component. An ACTIVE round and the raw role (the
      * {@code ConductorDoorControlService} role and round gates). No opening cooldown; nominal 120 s, counted from the
      * cast. Writes only raise the ready tick.
-     * 列车长车门控制的冷却（所有者 2026-12-09，存储 48），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:conductor_player}
+     * 列车长车门控制的冷却（所有者 2026-12-09，存储 50），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:conductor_player}
      * 组件中。ACTIVE 回合且为真实职业（与 ConductorDoorControlService 的职业与回合门控一致）。没有开局冷却；标准冷却 120 秒，
      * 自施放起算。写入只会推后就绪刻。
      */
@@ -343,6 +353,45 @@ public final class RoleForcedCooldowns {
                 player -> TomatoHeadComponent.KEY.get(player),
                 TomatoHeadComponent::readyTick,
                 TomatoHeadComponent::setReadyTick);
+    }
+
+    /**
+     * Jotaro's time-stop cooldown (2026-12-09, store 48), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:jotaro_player} component. An ACTIVE round and the raw role (the {@code JotaroTimeStopService} role
+     * and round gates). There is no opening cooldown; the nominal is the 240 s after a time stop that started. Writes
+     * only move the ready tick later. The skill has no item, so the admin {@code clearCooldown} (held item only) does
+     * not reach it.
+     * 承太郎时停的冷却（2026-12-09，存储 48），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:jotaro_player} 组件中。ACTIVE 回合
+     * 且为真实职业（与 JotaroTimeStopService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功开始的时停之后的 240 秒。
+     * 写入只把就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
+     */
+    static SimpleRoleSkillCooldownStore jotaroTimeStop() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                JotaroRules.TIME_STOP_SKILL_ID,
+                whileActive((game, player) -> JotaroRules.isJotaro(game.getRole(player))),
+                player -> JotaroComponent.KEY.get(player).timeStopCooldownRemaining(player.getServerWorld().getTime()),
+                () -> JotaroRules.TIME_STOP_COOLDOWN_TICKS,
+                player -> JotaroComponent.KEY.get(player),
+                JotaroComponent::timeStopReadyTick,
+                JotaroComponent::setTimeStopReadyTick);
+    }
+
+    /**
+     * Dio's time-stop cooldown (2026-12-09, store 49), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:dio_player} component. An ACTIVE round and the raw role decide; a forced cooldown only ever
+     * raises the ready tick, and never touches the charges.
+     * 迪奥时停的冷却（2026-12-09，存储 49），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:dio_player} 组件中。由 ACTIVE
+     * 回合与真实职业决定；强制冷却只会把就绪刻推后，从不改动充能。
+     */
+    static SimpleRoleSkillCooldownStore dioTimeStop() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                DioRules.TIME_STOP_SKILL_ID,
+                whileActive((game, player) -> DioRules.isDio(game.getRole(player))),
+                player -> DioComponent.KEY.get(player).timeStopCooldownRemaining(player.getServerWorld().getTime()),
+                () -> DioRules.TIME_STOP_COOLDOWN_TICKS,
+                player -> DioComponent.KEY.get(player),
+                DioComponent::timeStopReadyTick,
+                DioComponent::setTimeStopReadyTick);
     }
 
     /**

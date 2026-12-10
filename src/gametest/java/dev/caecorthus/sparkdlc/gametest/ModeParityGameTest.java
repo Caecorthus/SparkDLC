@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.gametest.parity.BarbarianProtectionParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.BellRingerLayerParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.StowawayShieldParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.CatKillerProtectionParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.DioCarnivalSaveParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.FurandoruProtectionParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.SackGhostFormParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.RemiliaServantProtectionParityFixture;
@@ -114,6 +115,7 @@ public final class ModeParityGameTest implements FabricGameTest {
             RavenCrowKillLinkParityFixture::new,
             RopeInterruptParityFixture::new,
             OtherworldTargetVoidParityFixture::new,
+            DioCarnivalSaveParityFixture::new,
             DormantFiendParityFixture::new,
             CharonPardonParityFixture::new,
             HannaInterruptParityFixture::new,

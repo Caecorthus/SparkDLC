@@ -23,6 +23,10 @@
               "text": "演示：列车长怎么用万能钥匙"
             },
             {
+              "type": "bullet",
+              "text": "你的平板电脑可以监视接线箱是否被破坏。"
+            },
+            {
               "type": "section",
               "text": "万能钥匙",
               "tone": "item"
@@ -38,6 +42,23 @@
             {
               "type": "bullet",
               "text": "你死后，钥匙会掉在地上。"
+            },
+            {
+              "type": "section",
+              "text": "车门控制",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "按技能键使用，打开或关闭全列车的门。持续20秒，冷却120秒。"
+            },
+            {
+              "type": "bullet",
+              "text": "期间门无法被交互。"
+            },
+            {
+              "type": "bullet",
+              "text": "无法控制被撬棍破坏的门。"
             }
           ]
         }

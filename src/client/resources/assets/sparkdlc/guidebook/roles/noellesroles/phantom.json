@@ -31,10 +31,6 @@
               "text": "隐身时你跑得更快，谁都没法隔墙看到你。终局时刻除外。"
             },
             {
-              "type": "bullet",
-              "text": "隐身时，别人还是碰得到你。你疾跑时脚下的粒子，别人看得见。"
-            },
-            {
               "type": "demo",
               "scene": "sparkdlc:roles/noellesroles/phantom",
               "text": "演示：隐身摸到人身后"

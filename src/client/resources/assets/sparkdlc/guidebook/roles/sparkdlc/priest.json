@@ -1,0 +1,74 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:priest",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.priest",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是好人。开局不会有人是神父。带着神的使命的计时员，在场上只剩他和另一名平民活着时，会变成神父。"
+            },
+            {
+              "type": "section",
+              "text": "你的本领",
+              "tone": "good"
+            },
+            {
+              "type": "bullet",
+              "text": "你能穿过门和方块，但不会掉到地板下面。别人也撞不到你。"
+            },
+            {
+              "type": "bullet",
+              "text": "一直跑会越跑越快，最快是平时的 5 倍。"
+            },
+            {
+              "type": "section",
+              "text": "咏诵",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "变成神父后，屏幕上会出现一句台词。把它打出来，按回车，再打下一句，一共 15 句。关掉了可以按技能一（默认按 G）再打开。"
+            },
+            {
+              "type": "bullet",
+              "text": "15 句打完，你开始咏诵 25 秒。所有人都能看到倒计时。"
+            },
+            {
+              "type": "bullet",
+              "text": "打台词和咏诵的时候，别的阵营赢不了。但你被杀死，一切就停下。"
+            },
+            {
+              "type": "section",
+              "text": "时间加速",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "咏诵完你还活着，世界时间和对局时间就开始加速，谁也停不下来。"
+            },
+            {
+              "type": "bullet",
+              "text": "这时所有人都动不了，从天上往下看着自己。"
+            },
+            {
+              "type": "bullet",
+              "text": "对局时间变成 0 后，好人获胜。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#F4E8C0",
+      "order": 33
+    }
+  ]
+}

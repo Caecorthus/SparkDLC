@@ -323,6 +323,10 @@ public final class SparkDlcRoles {
         return SparkDlcRoleRegistry.dio();
     }
 
+    public static Role priest() {
+        return SparkDlcRoleRegistry.priest();
+    }
+
     public static Role recruit() {
         return SparkDlcRoleRegistry.recruit();
     }

@@ -196,7 +196,10 @@
       "sparkdlc:jotaro_player",
       "sparkdlc:ora_fist",
       "sparkdlc:dio_player",
-      "sparkdlc:dio_fed_body"
+      "sparkdlc:dio_fed_body",
+      "sparkdlc:priest_player",
+      "sparkdlc:conductor_player",
+      "sparkdlc:conductor_door_control"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

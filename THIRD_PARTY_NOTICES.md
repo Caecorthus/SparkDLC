@@ -619,6 +619,47 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Priest
+
+The Priest role (神父, StarRailExpress's `noellesroles:priest`) — its numbers, the conversion of the Time Keeper who
+holds the trait 神的使命 (`gods_mission`), the fifteen lines of the chant and how a typed line is compared, the phases
+of the sequence (chant, time acceleration, finale) with their lengths, sync cadence, cues, titles and the clock's
+ease-out curve, the state packet, the speed ramp and the missing entity collision — was adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/civilian/priest/` (`PriestRules`, `PriestLyrics`, `PriestMobility`,
+  `PriestConversion`, `PriestHeavenService`, `PriestHeavenStateS2CPacket`) and
+  `src/main/java/dev/caecorthus/sparkdlc/mixin/role/civilian/priest/PriestSpeedMixin.java`, primarily from
+  `src/main/java/org/agmas/noellesroles/game/roles/neutral/priest/PriestHeavenManager.java`,
+  `PriestLyrics.java`, `PriestRole.java` and `PriestEventHandler.java` in the same directory,
+  `src/main/java/org/agmas/noellesroles/role_data/neutral/PriestRoleData.java`,
+  `src/main/java/org/agmas/noellesroles/packet/PriestHeavenStateS2CPacket.java`,
+  `src/main/java/org/agmas/noellesroles/packet/PriestChantC2SPacket.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/roles/priest/PriestSpeedMixin.java`, and
+  `src/main/java/org/agmas/noellesroles/role/ModRoles.java`
+- `src/main/java/dev/caecorthus/sparkdlc/trait/civilian/godsmission/GodsMissionTrait.java`, from the `gods_mission`
+  modifier's registration and roll in StarRailExpress
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/priest/` (`PriestHeavenViewRules`,
+  `PriestHeavenClient`, `PriestHeavenHud`, `PriestHeavenShader`, `PriestChantScreen`) and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/priest/` (`PriestHeavenCameraMixin`,
+  `PriestHeavenHandMixin`), from `src/main/java/org/agmas/noellesroles/client/PriestHeavenClient.java`,
+  `src/main/java/org/agmas/noellesroles/client/screen/PriestChantScreen.java`,
+  `src/main/java/org/agmas/noellesroles/client/ImmersiveFilterShader.java` (the `made_in_heaven` pass) and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/priest/` (`PriestHeavenCameraMixin`,
+  `PriestHeavenHandMixin`, `PriestLocalPlayerMixin`, `PriestChantInputMixin`)
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_priest_heaven.fsh` and `.json` and
+  `src/client/resources/assets/sparkdlc/shaders/post/priest_heaven.json`, from
+  `src/main/resources/assets/minecraft/shaders/program/made_in_heaven.fsh` and `.json`
+- The chant lines and the title, chat and HUD texts under the `screen.sparkdlc.priest.*`, `message.sparkdlc.priest.*`
+  and `hud.sparkdlc.priest.*` keys of `src/main/resources/assets/sparkdlc/lang/`, from
+  `src/main/resources/assets/noellesroles/lang/`
+
+The upstream project is licensed under GPL-3.0-only. SparkDLC's adaptations are licensed under AGPL-3.0-only.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Tomato Head
 
 The Tomato Head role (特码头, StarRailExpress's `noellesroles:tomato_head`) — its numbers, the knockback any

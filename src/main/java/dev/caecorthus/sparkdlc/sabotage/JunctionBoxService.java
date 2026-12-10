@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.sabotage.net.ChannelProgressS2CPacket;
+import dev.caecorthus.sparkdlc.tablet.TabletStateService;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverService;
 import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -221,6 +222,8 @@ public final class JunctionBoxService {
         if (repairedType != null) {
             sabotage.log(world.getTime(), SabotageWorldComponent.LogKind.BOX_REPAIRED, repairedType);
         }
+        // The killers' box counts and the Conductor's power monitor follow at once. / 杀手的接线箱统计与列车长的配电监控立即更新。
+        TabletStateService.syncToTabletHolders(world);
     }
 
     /**
@@ -464,6 +467,8 @@ public final class JunctionBoxService {
                     player.getGameProfile().getName(), type);
         }
         KillerActionRewardService.onBoxPried(player);
+        // The Conductor's power monitor shows the opened box at once. / 列车长的配电监控立即显示被撬开的箱子。
+        TabletStateService.syncToTabletHolders(world);
     }
 
     /**

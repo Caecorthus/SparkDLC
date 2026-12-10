@@ -85,6 +85,13 @@ public final class TabletTheme {
      */
     public static final Accent MEDICAL = new Accent(0xFF3FB58A, 0xFFB6EBD3, 0xFF2A8A66);
 
+    /**
+     * The Conductor's power monitor: switchboard lime, clear of the sabotage yellow, the public and medical greens and
+     * the success/warning/danger colours its rows use.
+     * 列车长的配电监控：配电盘的青柠色，与破坏黄、公共频道与医疗的绿色以及各行使用的成功/警告/危险色区分。
+     */
+    public static final Accent POWER = new Accent(0xFFB5D94A, 0xFFE1F0B0, 0xFF7FA024);
+
     private TabletTheme() {
     }
 
@@ -111,6 +118,7 @@ public final class TabletTheme {
             case CAMERAS -> POLICE;
             case LIVE -> LIVE;
             case MEDICAL -> MEDICAL;
+            case POWER_MONITOR -> POWER;
         };
     }
 

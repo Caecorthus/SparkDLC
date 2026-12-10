@@ -521,6 +521,11 @@ sparkdlc:jotaro	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/mixin/it
 sparkdlc:jotaro	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/DioJotaroPairingRules.java
 sparkdlc:jotaro	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/DioJotaroPairingService.java
 sparkdlc:jotaro	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/role/killer/dio/DioJotaroPairingMixin.java
+sparkdlc:priest	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/priest/PriestRules.java
+sparkdlc:priest	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/priest/*.java
+sparkdlc:priest	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/role/civilian/priest/*.java
+sparkdlc:priest	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/priest/*.java
+sparkdlc:priest	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/priest/*.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/RivalBladesRules.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/*.java
 sparkdlc:rival_blades	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/rivalblades/net/*.java
@@ -864,6 +869,8 @@ sparkdlc:last_stand	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/mixi
 sparkdlc:refugee	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/refugee/RefugeeTrait.java
 sparkdlc:refugee	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/RefugeeComponent.java
 sparkdlc:refugee	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/LoneWalkerMomentManager.java
+sparkdlc:gods_mission	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/godsmission/GodsMissionTrait.java
+sparkdlc:gods_mission	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/priest/PriestConversion.java
 sparkdlc:manic	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/killer/KillerTraits.java
 sparkdlc:manic	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/killer/KillerTraitService.java
 sparkdlc:manic	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/KillerTraitLivingEntityMixin.java
@@ -1213,6 +1220,11 @@ noellesroles:bomber	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/B
 noellesroles:bomber	noellesroles	src/main/java/org/agmas/noellesroles/mixin/bomber/BomberGrenadeCooldownMixin.java
 noellesroles:conductor	noellesroles	src/main/java/org/agmas/noellesroles/item/MasterKeyItem.java
 noellesroles:conductor	noellesroles	src/main/java/org/agmas/noellesroles/Noellesroles.java
+noellesroles:conductor	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/sabotage/PowerMonitorTabletSnapshots.java
+noellesroles:conductor	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletShopRules.java
+noellesroles:conductor	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/tablet/screen/TabletPowerMonitorPage.java
+noellesroles:conductor	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/conductor/*.java
+noellesroles:conductor	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/conductor/*.java
 noellesroles:coroner	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/coroner/CoronerRules.java
 noellesroles:coroner	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/coroner/CoronerService.java
 noellesroles:coroner	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/civilian/coroner/CoronerEconomyService.java

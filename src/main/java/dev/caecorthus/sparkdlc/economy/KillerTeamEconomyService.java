@@ -137,7 +137,6 @@ public final class KillerTeamEconomyService {
         if (KillerTeamEconomyRules.formsTeam(openingKillers)) {
             purse.initializeRound(openingMembers);
         }
-        purse.setOpeningKillerFaction(openingMembers);
         syncWorld(world);
     }
 

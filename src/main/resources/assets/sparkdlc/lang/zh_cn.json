@@ -1525,7 +1525,6 @@
   "message.sparkdlc.killer_reward.box_pried": "撬开接线箱，+%s 金币",
   "message.sparkdlc.killer_reward.box_hacked": "入侵接线箱，+%s 金币",
   "message.sparkdlc.killer_reward.sabotage_triggered": "造成破坏，+%s 金币",
-  "message.sparkdlc.killer_reward.linked": "身份互认完成，+%s 金币",
   "message.sparkdlc.undercover.hack_reward": "入侵成功，+%s 金币",
   "message.sparkdlc.undercover.sabotage_ready": "[破坏] 你的破坏已就绪：可以在平板上开灯光或动力破坏。",
   "message.sparkdlc.undercover.cannot_assassinate": "目标无法被刺杀。",

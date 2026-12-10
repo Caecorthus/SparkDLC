@@ -1525,7 +1525,6 @@
   "message.sparkdlc.killer_reward.box_pried": "Junction box pried open, +%s coins",
   "message.sparkdlc.killer_reward.box_hacked": "Junction box hacked, +%s coins",
   "message.sparkdlc.killer_reward.sabotage_triggered": "Sabotage triggered, +%s coins",
-  "message.sparkdlc.killer_reward.linked": "Identity link complete, +%s coins",
   "message.sparkdlc.undercover.hack_reward": "Hack complete, +%s coins",
   "message.sparkdlc.undercover.sabotage_ready": "[Sabotage] Your sabotage is ready: lights or engine, from the tablet.",
   "message.sparkdlc.undercover.cannot_assassinate": "This target cannot be assassinated.",

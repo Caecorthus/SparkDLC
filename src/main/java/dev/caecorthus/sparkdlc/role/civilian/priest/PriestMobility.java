@@ -135,6 +135,43 @@ public final class PriestMobility {
     // ---- Blocks / 方块 ----
 
     /**
+     * Server thread only: the player whose accepted move vanilla is checking right now, and the feet height that move
+     * started from ({@link #beginMoveValidation}). Read on both threads, but only the server thread ever holds this
+     * very player object, so a client thread never matches it.
+     * 仅服务端线程：原版此刻正在校验其移动的玩家，以及该次移动开始时的脚底高度（{@link #beginMoveValidation}）。两个线程都会读取，
+     * 但只有服务端线程持有这个玩家对象，客户端线程永远不会与之相等。
+     */
+    private static volatile @Nullable PlayerEntity validatedPlayer;
+    private static volatile double validatedFeetY;
+
+    /**
+     * The feet height the Priest's passable shapes are decided by: the player's own, except during vanilla's check of
+     * a move packet the server already applied ({@code ServerPlayNetworkHandler#isPlayerNotCollidingWithBlocks}).
+     * That check asks for the shapes after the player was moved, while the client and the server's own
+     * {@code move} decided them at the height the move started from; a move that rises (a jump, a step onto a slab or
+     * a stair) would turn a wall it entered solid in between, and the server would send the Priest back. For the
+     * length of that check the height is the one the move started from.
+     * 决定神父可穿过形状的脚底高度：通常是玩家自身的高度；但在原版校验一个服务端已应用的移动包时
+     * （{@code ServerPlayNetworkHandler#isPlayerNotCollidingWithBlocks}）例外。该校验在玩家已被移动之后查询形状，而客户端与
+     * 服务端自己的 {@code move} 是按移动开始时的高度判定的；上升的移动（跳跃、迈上台阶砖或楼梯）会让途中进入的墙在两者之间变成
+     * 实心，服务端就会把神父拉回去。在该校验期间，高度取移动开始时的那个。
+     */
+    public static double feetY(PlayerEntity player) {
+        return player == validatedPlayer ? validatedFeetY : player.getY();
+    }
+
+    /** Server thread: vanilla starts checking a move of {@code player} that began at {@code feetBeforeMove}. / 开始校验。 */
+    public static void beginMoveValidation(PlayerEntity player, double feetBeforeMove) {
+        validatedFeetY = feetBeforeMove;
+        validatedPlayer = player;
+    }
+
+    /** Server thread: the check is over. / 校验结束。 */
+    public static void endMoveValidation() {
+        validatedPlayer = null;
+    }
+
+    /**
      * The part of a block's collision shape a Priest whose feet are at {@code feetY} still collides with; see the class
      * comment, "Blocks". {@code shape} is in block-local coordinates, {@code blockY} the block's Y.
      * 脚底位于 {@code feetY} 的神父仍会与之碰撞的那部分方块碰撞形状；见类注释“方块”。{@code shape} 为方块局部坐标，

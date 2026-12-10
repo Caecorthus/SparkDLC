@@ -4908,7 +4908,11 @@ Current build baseline:
       for the Priest's own collision queries a block keeps only the collision boxes whose top is at most 0.6 above
       the Priest's feet (`passableShape`): the floor, a slab, a carpet and the next half-step of a staircase stay
       solid; walls, doors, windows and ceilings are air. Rays (`RaycastShapeScope`) keep the real shape. Upstream
-      only opens doors; the owner's text says doors and blocks.
+      only opens doors; the owner's text says doors and blocks. The shapes depend on the feet height, and vanilla's
+      check of an applied move packet (`ServerPlayNetworkHandler#isPlayerNotCollidingWithBlocks`) runs after the
+      server moved the player: `mixin/role/civilian/priest/PriestMoveValidationMixin` wraps it so that, for a mobile
+      Priest, the shapes are decided by the height the move started from (`PriestMobility.feetY`), as the client
+      decided them; otherwise a jump or a fast step onto a slab or stair into a wall is teleported back.
     - Entities: `SparkFactionApi.registerEntityCollisionExemption`. Suffocation: `ALLOW_DAMAGE` refuses `IN_WALL`.
     - Speed: `mixin/role/civilian/priest/PriestSpeedMixin` multiplies `PlayerEntity#getMovementSpeed` by
       `1 + 4 × ramp`; the ramp (`PriestComponent.sprintTicks`, 0..80) gains 1 per moving tick and loses 2 per idle

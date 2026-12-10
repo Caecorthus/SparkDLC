@@ -47,7 +47,7 @@ public abstract class PriestBlockPassingMixin {
                 && entityContext.getEntity() instanceof PlayerEntity player
                 && PriestMobility.isMobile(player)
                 && !RaycastShapeScope.isRaycast()) {
-            return PriestMobility.passableShape(original, pos.getY(), player.getY());
+            return PriestMobility.passableShape(original, pos.getY(), PriestMobility.feetY(player));
         }
         return original;
     }

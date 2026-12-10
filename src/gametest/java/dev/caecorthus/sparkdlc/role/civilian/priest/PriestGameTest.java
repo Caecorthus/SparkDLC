@@ -23,9 +23,11 @@ import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -286,6 +288,51 @@ public final class PriestGameTest implements FabricGameTest {
         test.complete();
     }
 
+    /**
+     * A rising move into a wall is accepted as the client made it: vanilla's check of the applied move decides the
+     * Priest's shapes by the height the move started from, not by the one it ended at.
+     * 上升着进入墙体的移动按客户端的结果被接受：原版对已应用移动的校验按移动开始时的高度判定神父的形状，而不是结束时的高度。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRisingMoveIntoAWallIsNotSentBack(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity priest = round.priestAndOneCivilian();
+            ServerPlayerEntity civilian = round.players.get(1);
+            BlockPos floor = round.anchor.add(0, 4, 0);
+            for (int dx = 0; dx <= 1; dx++) {
+                round.place(floor.add(dx, 0, 0));
+            }
+            BlockPos wall = floor.add(1, 1, 0);
+            round.place(wall);
+            Vec3d start = Vec3d.ofBottomCenter(floor.up());
+            // Half a block east and 0.45 up: the box enters the wall block while the feet pass "top - 0.6".
+            // 向东半格、上升 0.45：碰撞箱进入墙方块，同时脚底越过“顶面 - 0.6”。
+            Vec3d target = start.add(0.5, 0.45, 0.0);
+
+            priest.refreshPositionAndAngles(start.x, start.y, start.z, 0, 0);
+            test.assertTrue(PriestMobility.passableShape(VoxelShapes.fullCube(), wall.getY(), start.y).isEmpty()
+                            && !PriestMobility.passableShape(VoxelShapes.fullCube(), wall.getY(), target.y).isEmpty(),
+                    "the wall is air from the start height and solid from the end height");
+            move(priest, target);
+            test.assertTrue(priest.getPos().distanceTo(target) < 1.0E-6,
+                    "the Priest's rising move into the wall lands: " + priest.getPos());
+            test.assertTrue(PriestMobility.feetY(priest) == priest.getY(), "the start height is forgotten after the check");
+
+            civilian.refreshPositionAndAngles(start.x, start.y, start.z, 0, 0);
+            move(civilian, target);
+            test.assertTrue(civilian.getPos().distanceTo(target) > 0.1,
+                    "anyone else is still stopped by the wall: " + civilian.getPos());
+        }
+        test.complete();
+    }
+
+    private static void move(ServerPlayerEntity player, Vec3d to) {
+        // Start the anti-cheat's last-tick position where the player stands, as the handler's tick does.
+        // 让反作弊的上一刻位置从玩家所在处开始，与处理器每刻所做的相同。
+        player.networkHandler.syncWithPlayerPosition();
+        player.networkHandler.onPlayerMove(new PlayerMoveC2SPacket.PositionAndOnGround(to.x, to.y, to.z, false));
+    }
+
     private static Role timeKeeper() {
         return WatheRoles.getRole(NoellesRoleIds.TIMEKEEPER);
     }
@@ -301,6 +348,7 @@ public final class PriestGameTest implements FabricGameTest {
         final int previousTime;
         final Box previousPlayArea;
         final List<FakePlayer> players = new ArrayList<>();
+        final List<BlockPos> placed = new ArrayList<>();
 
         Round(TestContext test) {
             world = test.getWorld();
@@ -343,6 +391,12 @@ public final class PriestGameTest implements FabricGameTest {
             return keeper;
         }
 
+        /** A stone block the test put there, taken away on close. / 测试放置的石头，关闭时移除。 */
+        void place(BlockPos pos) {
+            world.setBlockState(pos, Blocks.STONE.getDefaultState());
+            placed.add(pos);
+        }
+
         void advance(int ticks) {
             for (int i = 0; i < ticks; i++) {
                 PriestHeavenService.tick(world);
@@ -365,6 +419,9 @@ public final class PriestGameTest implements FabricGameTest {
                 online.remove(player.getUuid(), player);
                 list.remove(player);
                 world.removePlayer(player, Entity.RemovalReason.DISCARDED);
+            }
+            for (BlockPos pos : placed) {
+                world.setBlockState(pos, Blocks.AIR.getDefaultState());
             }
             map.setPlayArea(previousPlayArea);
             clock.setTime(previousTime);

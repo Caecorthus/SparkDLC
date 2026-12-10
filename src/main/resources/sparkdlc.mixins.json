@@ -671,7 +671,8 @@
     "item.tomato.PlayerEntityTomatoTripMixin",
     "item.tomato.PlayerEntityTomatoDropMixin",
     "role.civilian.priest.PriestBlockPassingMixin",
-    "role.civilian.priest.PriestSpeedMixin"
+    "role.civilian.priest.PriestSpeedMixin",
+    "role.civilian.priest.PriestMoveValidationMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -1,5 +1,9 @@
 package dev.caecorthus.sparkdlc.client.role.killer.dio;
 
+import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
+import dev.caecorthus.sparkdlc.role.killer.dio.UseDioTimeStopC2SPacket;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 
 /**
@@ -22,6 +26,11 @@ public final class DioClientModule {
             return;
         }
         initialized = true;
+        HudRenderCallback.EVENT.register((context, tickCounter) -> {
+            if (SparkDlcServerConnection.isConfirmedServer()) {
+                DioHud.render(context);
+            }
+        });
     }
 
     /**
@@ -29,5 +38,10 @@ public final class DioClientModule {
      * 本地玩家的真实职业是迪奥时，由 {@code SparkDLCClient} 的共享技能键分发器调用。
      */
     public static void onAbilityKey(MinecraftClient client) {
+        // Skips the send only when the server has no receiver for the request (fail closed).
+        // 仅在服务端没有该请求的接收器时跳过发送（故障时关闭）。
+        if (client != null && client.player != null && ClientPlayNetworking.canSend(UseDioTimeStopC2SPacket.ID)) {
+            ClientPlayNetworking.send(new UseDioTimeStopC2SPacket());
+        }
     }
 }

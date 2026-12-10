@@ -528,6 +528,10 @@ sparkdlc:sack_ghost	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/s
 sparkdlc:sack_ghost	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/*.java
 sparkdlc:sack_ghost	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/*.java
 sparkdlc:sack_ghost	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/*.java
+sparkdlc:dio	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/dio/DioRules.java
+sparkdlc:dio	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/dio/*.java
+sparkdlc:dio	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/killer/dio/*.java
+sparkdlc:dio	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/role/killer/dio/*.java
 sparkdlc:furandoru	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/furandoru/FurandoruRules.java
 sparkdlc:furandoru	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/furandoru/*.java
 sparkdlc:furandoru	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/role/neutral/furandoru/*.java

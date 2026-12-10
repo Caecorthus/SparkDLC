@@ -829,6 +829,11 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 在本步骤中追加在迪奥之后，所有更早的客户端监听器位置不变；咏诵界面走共享技能键，俯视镜头、隐藏的手、输入锁、昼夜快进与取消的
         // 墙内遮挡都是 mixin，不新增监听器。
         dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule.init();
+        // The Conductor's door control (owner 2026-12-09: role-owned corner line, and Role Skill 2 for "close"),
+        // appended last in this step after the Priest, so every earlier client listener keeps its place.
+        // 列车长的车门控制（所有者 2026-12-09：职业自有的角落行，以及用于“关门”的职业技能 2），在本步骤中追加在神父之后，所有
+        // 更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.role.civilian.conductor.ConductorClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -1143,6 +1148,12 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // 重新打开咏诵界面（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份），且仅在逐句打台词期间；其他阶段
                     // 这次按下继续向下判定。不发送任何请求：界面发送每一句打出的台词，由服务端校验。
                     dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.isConductor(role)) {
+                    // The Conductor's door control (owner 2026-12-09), real role only: the shared key asks to force
+                    // every door open (Role Skill 2 asks to shut them). NoellesRoles gives its Conductor no use of
+                    // this key. / 列车长的车门控制（所有者 2026-12-09），仅真实职业：共享技能键请求强行打开所有门（职业技能 2
+                    // 请求关上）。NoellesRoles 没有给列车长的这个键安排任何用途。
+                    dev.caecorthus.sparkdlc.client.role.civilian.conductor.ConductorClientModule.onAbilityKey(client);
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());

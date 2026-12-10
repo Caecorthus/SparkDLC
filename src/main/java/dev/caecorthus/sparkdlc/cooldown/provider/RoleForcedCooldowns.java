@@ -305,8 +305,34 @@ public final class RoleForcedCooldowns {
                 jotaroTimeStop(),
                 // Dio's time stop (shared key G, 2026-12-09), store 49, appended after Jotaro's.
                 // 迪奥的时停（共享 G 键，2026-12-09），第 49 个存储，追加在承太郎的之后。
-                dioTimeStop()
+                dioTimeStop(),
+                // The Conductor's door control (shared key G to open, Role Skill 2 to close, owner 2026-12-09),
+                // store 50, appended after Dio's time stop.
+                // 列车长的车门控制（共享 G 键开门，职业技能 2 关门，所有者 2026-12-09），第 50 个存储，追加在迪奥的时停之后。
+                conductorDoorControl()
         );
+    }
+
+    /**
+     * The Conductor's door-control cooldown (owner 2026-12-09, store 50), kept as an absolute ready tick in the
+     * owner-synced {@code sparkdlc:conductor_player} component. An ACTIVE round and the raw role (the
+     * {@code ConductorDoorControlService} role and round gates). No opening cooldown; nominal 120 s, counted from the
+     * cast. Writes only raise the ready tick.
+     * 列车长车门控制的冷却（所有者 2026-12-09，存储 50），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:conductor_player}
+     * 组件中。ACTIVE 回合且为真实职业（与 ConductorDoorControlService 的职业与回合门控一致）。没有开局冷却；标准冷却 120 秒，
+     * 自施放起算。写入只会推后就绪刻。
+     */
+    static SimpleRoleSkillCooldownStore conductorDoorControl() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.DOOR_CONTROL_SKILL_ID,
+                whileActive((game, player) -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules
+                        .isConductor(game.getRole(player))),
+                player -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY.get(player)
+                        .cooldownRemaining(player.getServerWorld().getTime()),
+                () -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.DOOR_CONTROL_COOLDOWN_TICKS,
+                player -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY.get(player),
+                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent::readyTick,
+                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent::setReadyTick);
     }
 
     /**

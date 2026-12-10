@@ -434,6 +434,20 @@ public final class TabletIcons {
         }
     }
 
+    /**
+     * Meter (power monitor): dial ring centred (8,8.4) r6.2, hub r1.5, needle from the hub to (11.4,5.0).
+     * 仪表（配电监控）：以 (8,8.4) 为中心、半径 6.2 的表盘圆环，中心轴半径 1.5，指针从中心指向 (11.4,5.0)。
+     */
+    public static void meter(TabletCanvas canvas, float x, float y, float size, int color) {
+        float u = size / GRID;
+        float stroke = stroke(canvas, size);
+        float cx = x + 8f * u;
+        float cy = y + 8.4f * u;
+        canvas.ring(cx, cy, 6.2f * u, stroke, color);
+        canvas.circle(cx, cy, 1.5f * u, color);
+        canvas.capsule(cx + 1.3f * u, cy - 1.3f * u, x + 11.4f * u, y + 5.0f * u, stroke, color);
+    }
+
     /** Location arrow pointing up-right: notch (7.4,8.6), tail (2.4,7.4), tip (13.6,2.4), wing (8.6,13.6). */
     public static void locate(TabletCanvas canvas, float x, float y, float size, int color) {
         float u = size / GRID;

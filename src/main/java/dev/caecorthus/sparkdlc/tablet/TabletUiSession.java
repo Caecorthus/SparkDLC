@@ -18,6 +18,7 @@ public final class TabletUiSession {
     private int doorLogFirstRow;
     private int droneFirstRow;
     private int cameraFirstRow;
+    private int powerFirstRow;
     private int chatScroll;
 
     public TabletUiSession(String initialDraft) {
@@ -228,6 +229,27 @@ public final class TabletUiSession {
         );
     }
 
+    public int powerFirstRow() {
+        return powerFirstRow;
+    }
+
+    public void scrollPower(double verticalAmount, int totalRows, int visibleRows) {
+        powerFirstRow = TabletMeetingScrollRules.scrollFirstRow(
+                powerFirstRow,
+                verticalAmount,
+                totalRows,
+                visibleRows
+        );
+    }
+
+    public void clampPower(int totalRows, int visibleRows) {
+        powerFirstRow = TabletMeetingScrollRules.clampFirstRow(
+                powerFirstRow,
+                totalRows,
+                visibleRows
+        );
+    }
+
     /**
      * Chat scroll in logical pixels measured from the bottom: 0 pins the newest message in view, larger values reveal
      * older messages. Positive {@code deltaPixels} scrolls towards older messages (mouse wheel up).
@@ -268,7 +290,9 @@ public final class TabletUiSession {
         // Last, so the sections that existed before it keep their rail slots. 放在最后，此前已有的分区保持原有的侧栏位置。
         LIVE("screen.sparkdlc.tablet.tab.live", false, TabletFeature.LIVE),
         // Last, so the sections that existed before it keep their rail slots. 放在最后，此前已有的分区保持原有的侧栏位置。
-        MEDICAL("screen.sparkdlc.tablet.tab.medical", false, TabletFeature.MEDICAL);
+        MEDICAL("screen.sparkdlc.tablet.tab.medical", false, TabletFeature.MEDICAL),
+        // Last, so the sections that existed before it keep their rail slots. 放在最后，此前已有的分区保持原有的侧栏位置。
+        POWER_MONITOR("screen.sparkdlc.tablet.tab.power_monitor", false, TabletFeature.POWER_MONITOR);
 
         private final String translationKey;
         private final boolean requiresMeetingFeatures;

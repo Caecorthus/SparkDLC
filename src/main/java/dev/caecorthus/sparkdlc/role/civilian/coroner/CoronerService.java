@@ -289,6 +289,10 @@ public final class CoronerService {
         return CoronerDisguises.hasAttendantDisguise(player);
     }
 
+    public static boolean hasConductorDisguise(PlayerEntity player) {
+        return CoronerDisguises.hasConductorDisguise(player);
+    }
+
     public static boolean hasTimekeeperDisguise(PlayerEntity player) {
         return CoronerDisguises.hasTimekeeperDisguise(player);
     }

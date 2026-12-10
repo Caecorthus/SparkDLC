@@ -147,6 +147,7 @@ public final class TabletScreen extends Screen {
         pages.put(Section.CAMERAS, new TabletCamerasPage(this));
         pages.put(Section.LIVE, new TabletLivePage(this));
         pages.put(Section.MEDICAL, new TabletMedicalShopPage(this));
+        pages.put(Section.POWER_MONITOR, new TabletPowerMonitorPage(this));
         Section resume = TabletClientState.consumeResumeSection();
         if (resume != null) {
             // init() falls back to the first visible section if it is gone. 若该分区已不可见，init() 会回退到第一个可见分区。

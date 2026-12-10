@@ -24,7 +24,7 @@
             },
             {
               "type": "bullet",
-              "text": "熄灯对你没有影响。跳闸的电闸和坏掉的动力装置，你也看得到。"
+              "text": "熄灯对你没有影响。"
             },
             {
               "type": "section",
@@ -57,10 +57,6 @@
               "type": "section",
               "text": "金币",
               "tone": "money"
-            },
-            {
-              "type": "bullet",
-              "text": "开局带一根【盲杖】。"
             },
             {
               "type": "bullet",

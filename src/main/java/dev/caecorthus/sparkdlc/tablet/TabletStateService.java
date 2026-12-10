@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.tablet.net.TabletChatNotifyS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.net.TabletSnapshot;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.DoorLogTabletSnapshots;
+import dev.caecorthus.sparkdlc.sabotage.PowerMonitorTabletSnapshots;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerSharedCameras;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneTabletSnapshots;
 import dev.caecorthus.sparkdlc.role.neutral.jester.JesterMomentService;
@@ -230,6 +231,11 @@ public final class TabletStateService {
     }
 
     public static void sendChat(ServerPlayerEntity sender, int expectedChannelWire, String rawMessage) {
+        // 禁止发言 (Decree Mage): a player bound by it posts in no tablet channel; reading is untouched.
+        // “禁止发言”（律令法师）：被其约束的玩家无法在任何平板频道发言；阅读不受影响。
+        if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands.refusesText(sender)) {
+            return;
+        }
         if (!TabletAccess.carriesTablet(sender)) {
             sender.sendMessage(Text.translatable("message.sparkdlc.tablet.no_tablet"), true);
             return;
@@ -825,7 +831,8 @@ public final class TabletStateService {
                 access.hasFeature(TabletFeature.CAMERAS)
                         ? SeekerSharedCameras.tabletRows(viewer, owner -> TabletIdentityRules.revealsIdentity(
                                 TabletChannel.POLICE, viewerUuid, owner, links, tasksDone))
-                        : List.of()
+                        : List.of(),
+                access.hasFeature(TabletFeature.POWER_MONITOR) ? PowerMonitorTabletSnapshots.rows(world) : List.of()
         );
     }
 

@@ -342,6 +342,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         dev.caecorthus.sparkdlc.client.timestop.TimeStopClient.register();
         // Append the editor after existing client listeners to preserve their registration order.
         dev.caecorthus.sparkdlc.client.mapedit.MapEditClient.register();
+        // The Barbarian's berserk form (2026-12-09): the end-of-tick hold of the blade's hotbar slot, appended last so
+        // every earlier client listener keeps its place.
+        // 野人的魔了形态（2026-12-09）：刻末保持利刃所在的快捷栏格，追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianBerserkClient.register();
         // TACZ Refabricated (optional): the two ways to stand up from its prone position, registered only when it is
         // loaded and appended last so every earlier client listener keeps its place. / TACZ Refabricated（可选）：
         // 从它的趴下姿态起身的两条出路，仅在加载了它时注册，追加在最后，所有更早的客户端监听器位置不变。
@@ -796,6 +800,61 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 那一对 mixin，恶魔之妹自己的本能是通用本能策略加 InstinctLightGateMixin 的一行；它们都不新增客户端监听器。
         dev.caecorthus.sparkdlc.client.role.killer.remilia.RemiliaClientModule.init();
         dev.caecorthus.sparkdlc.client.role.killer.remiliaservant.RemiliaServantClientModule.init();
+        // 布袋鬼 the Sack Ghost (2026-12-09: its two payload receivers, the realm state's tick and its Role Skill 2
+        // handler), appended after Remilia's servant so every earlier client listener keeps its place.
+        // 布袋鬼（2026-12-09：两个数据包接收器、里世界状态的 tick 以及职业技能 2 处理器），追加在大小姐的仆从之后，所有更早的
+        // 客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostClientModule.init();
+        // The Barbarian's Smoke Breath (2026-12-09: the smoke ball's renderer and the role-owned cooldown line),
+        // appended last in this step after the Sack Ghost, so every earlier client listener keeps its place; the
+        // request itself rides the shared ability key, and the "no instinct inside the smoke" gate is a WatheClient
+        // mixin that adds no listener.
+        // 野人的烟雾吐息（2026-12-09：烟雾球渲染器与职业自有的冷却行），在本步骤中追加在布袋鬼之后，所有更早的客户端监听器
+        // 位置不变；请求本身走共享技能键，“烟雾内无本能”的拦截是一个 WatheClient mixin，不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.init();
+        // The Tomato Head (2026-12-09: the role-owned corner line and the per-tick refresh of every tomato's box),
+        // appended last in this step after the Barbarian, so every earlier client listener keeps its place; the
+        // request rides the shared ability key, and the tomato drawn in place of the player, the forced third person
+        // and the instinct gate are mixins that add no listener. Then the Tomato (an item of no role): lets the drop
+        // key through to throw it, like the Throwing Knife; its sauce overlay is an InGameHud mixin.
+        // 特码头（2026-12-09：职业自有的角落行，以及每刻刷新每颗西红柿的碰撞箱），在本步骤中追加在野人之后，所有更早的客户端监听器
+        // 位置不变；请求走共享技能键，以西红柿代替玩家绘制、强制第三人称与本能拦截都是 mixin，不新增监听器。随后是西红柿（不属于
+        // 任何职业的物品）：与飞刀一样放行丢弃键以投出；它的番茄酱覆盖层是一个 InGameHud mixin。
+        dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.init();
+        dev.caecorthus.sparkdlc.client.item.tomato.TomatoClient.register();
+        // 承太郎 Jotaro and 迪奥 Dio (2026-12-09), appended last in this step after the Tomato, Jotaro first as in the
+        // role registration, so every earlier client listener keeps its place; each module registers its own listeners.
+        // 承太郎与迪奥（2026-12-09），在本步骤中追加在西红柿之后，与职业注册顺序一致、承太郎在前，所有更早的客户端监听器位置不变；
+        // 各模块自行注册监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.jotaro.JotaroClientModule.init();
+        // The Ora Fist's client half (an item of no role, 2026-12-09): the gold arm layer on every player renderer.
+        // 欧拉一拳的客户端部分（不属于任何职业的物品，2026-12-09）：每个玩家渲染器上的金色手臂层。
+        dev.caecorthus.sparkdlc.client.item.orafist.OraFistClient.init();
+        dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.init();
+        // The Priest (2026-12-09: the state receiver that mirrors the sequence into the common PriestHeavenView, the
+        // reset on join and disconnect, the per-tick clocks and the full-screen clock HUD), appended last in this
+        // step after Dio, so every earlier client listener keeps its place; the chant screen rides the shared ability
+        // key, and the overhead camera, the hidden hands, the input lock, the day-time fast-forward and the missing
+        // in-wall overlay are mixins that add no listener.
+        // 神父（2026-12-09：把流程镜像到通用 PriestHeavenView 的状态接收器、加入与断开连接时的重置、每刻推进的时钟与全屏时钟 HUD），
+        // 在本步骤中追加在迪奥之后，所有更早的客户端监听器位置不变；咏诵界面走共享技能键，俯视镜头、隐藏的手、输入锁、昼夜快进与取消的
+        // 墙内遮挡都是 mixin，不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule.init();
+        // The Conductor's door control (owner 2026-12-09: role-owned corner line, and Role Skill 2 for "close"),
+        // appended last in this step after the Priest, so every earlier client listener keeps its place.
+        // 列车长的车门控制（所有者 2026-12-09：职业自有的角落行，以及用于“关门”的职业技能 2），在本步骤中追加在神父之后，所有
+        // 更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.role.civilian.conductor.ConductorClientModule.init();
+        // The Dissection Bag (2026-12-09, an item of no role): only the receiver that opens its corpse screen, kept
+        // per payload id. / 解剖袋（2026-12-09，不属于任何职业的物品）：只有打开其尸体界面的接收器，按数据包 id 保存。
+        dev.caecorthus.sparkdlc.client.item.dissectionbag.DissectionBagClient.register();
+        // The Decree Mage (2026-12-09: the role-owned corner line, the domain banners, the cast's flash, sound and
+        // voice, and the reveal of an invisible Phantom under 禁止隐身), appended last in this step after the Dissection Bag,
+        // so every earlier client listener keeps its place; the word list rides the shared ability key, and the
+        // domain outlines and the camera tremble are mixins that add no listener.
+        // 律令法师（2026-12-09：职业自有的角落行、领域横幅、施放的闪光、音效与念白，以及“禁止隐身”下对隐身幽灵的揭示），在本步骤中
+        // 追加在解剖袋之后，所有更早的客户端监听器位置不变；词库走共享技能键，领域描边与镜头震颤都是 mixin，不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.decreemage.DecreeMageClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -1077,6 +1136,51 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // cooldown and coins and answers with the candidate panel.
                     // 推演（共享技能键），仅限真实职业：空请求，服务端检查尸体、冷却与金币后以候选面板应答。
                     SherryClient.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules.isSackGhost(role)) {
+                    // The Sack Ghost's draw (the shared ability key), real role only: empty request, the server
+                    // checks the cooldown and the art cap.
+                    // 布袋鬼的抽取（共享技能键），仅限真实职业：空请求，冷却与诡物上限由服务端检查。
+                    dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules.isBarbarian(role)) {
+                    // Smoke Breath (2026-12-09, the shared ability key), real role only (getRole stays raw): an empty
+                    // request; the server owns the cooldown, the coins and every lock.
+                    // 烟雾吐息（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
+                    dev.caecorthus.sparkdlc.client.role.civilian.barbarian.BarbarianClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules.isTomatoHead(role)) {
+                    // 变成西红柿 (2026-12-09, the shared ability key), real role only (getRole stays raw): an empty
+                    // request; the server owns the cooldown, the coins and every lock.
+                    // 变成西红柿（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
+                    dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules.isJotaro(role)) {
+                    // Jotaro's Role Skill 1 (2026-12-09, the shared ability key), real role only (getRole stays raw);
+                    // the server decides use. / 承太郎的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是
+                    // 真实身份）；是否生效由服务端决定。
+                    dev.caecorthus.sparkdlc.client.role.civilian.jotaro.JotaroClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.killer.dio.DioRules.isDio(role)) {
+                    // Dio's Role Skill 1 (2026-12-09, the shared ability key), real role only (getRole stays raw); the
+                    // server decides use. / 迪奥的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）；
+                    // 是否生效由服务端决定。
+                    dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule
+                        .ownsAbilityKey(client, role)) {
+                    // The chant screen again (2026-12-09, the shared ability key), real role only (getRole stays
+                    // raw) and only while the lines are being typed; in every other phase the press falls through.
+                    // Nothing is sent: the screen sends each typed line and the server checks it.
+                    // 重新打开咏诵界面（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份），且仅在逐句打台词期间；其他阶段
+                    // 这次按下继续向下判定。不发送任何请求：界面发送每一句打出的台词，由服务端校验。
+                    dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.isConductor(role)) {
+                    // The Conductor's door control (owner 2026-12-09), real role only: the shared key asks to force
+                    // every door open (Role Skill 2 asks to shut them). NoellesRoles gives its Conductor no use of
+                    // this key. / 列车长的车门控制（所有者 2026-12-09），仅真实职业：共享技能键请求强行打开所有门（职业技能 2
+                    // 请求关上）。NoellesRoles 没有给列车长的这个键安排任何用途。
+                    dev.caecorthus.sparkdlc.client.role.civilian.conductor.ConductorClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageRules.isDecreeMage(role)) {
+                    // 颁布律令 (2026-12-09, the shared ability key), real role only (getRole stays raw): opens the word
+                    // list and sends nothing; confirming a word there sends the cast, which the server decides.
+                    // 颁布律令（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：打开词库，不发送任何东西；在其中确认词语
+                    // 才发送施放请求，由服务端判定。
+                    dev.caecorthus.sparkdlc.client.role.civilian.decreemage.DecreeMageClientModule.onAbilityKey(client);
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());
@@ -1134,6 +1238,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         dev.caecorthus.sparkdlc.client.role.civilian.vendetta.VendettaKnifeClientUse.register();
         dev.caecorthus.sparkdlc.client.role.civilian.knight.CrossSwordClientStab.registerBlade();
         dev.caecorthus.sparkdlc.client.role.civilian.fisher.SwordfishClientUse.register();
+        // The Barbarian Blade (2026-12-09): always ready, so no BladeClientStabs entry; only its release hook.
+        // 野人利刃（2026-12-09）：随时可刺，因此没有 BladeClientStabs 登记；只有它的松手钩子。
+        dev.caecorthus.sparkdlc.client.item.barbarianknife.BarbarianKnifeClientUse.register();
     }
 
     /**
@@ -1368,6 +1475,13 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 投出的粘液弹与燃烧弹像原版投掷物一样渲染其物品。
         EntityRendererRegistry.register(SparkDlcEntities.slimeGrenade(), FlyingItemEntityRenderer::new);
         EntityRendererRegistry.register(SparkDlcEntities.incendiaryGrenade(), FlyingItemEntityRenderer::new);
+        // The thrown Tomato (2026-12-09) renders its item stack like a vanilla thrown item.
+        // 投出的西红柿（2026-12-09）像原版投掷物一样渲染其物品。
+        EntityRendererRegistry.register(SparkDlcEntities.tomatoProjectile(), FlyingItemEntityRenderer::new);
+        // The Effigy ghost art's decoy: the player model with its owner's skin.
+        // 替身草人诡物的诱饵：带主人皮肤的玩家模型。
+        EntityRendererRegistry.register(SparkDlcEntities.sackGhostEffigy(),
+                dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostEffigyEntityRenderer::new);
     }
 
     private static void registerGrandWitchCeremonialSwordBgm() {

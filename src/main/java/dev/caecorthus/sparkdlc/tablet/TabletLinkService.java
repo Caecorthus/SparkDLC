@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.tablet;
 
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
-import dev.caecorthus.sparkdlc.economy.KillerActionRewardService;
 import dev.caecorthus.sparkdlc.sabotage.BlackoutSightService;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
@@ -99,7 +98,6 @@ public final class TabletLinkService {
                 overlay(target, "message.sparkdlc.tablet.link.linked", name(actor));
                 TabletStateService.syncPair(actor, target);
                 BlackoutSightService.linked(actor, target);
-                KillerActionRewardService.onLinked(actor, target);
             }
             case IGNORE_PENDING -> {
                 // Held right-click re-fires every 4 ticks; keep the original window and prompt.

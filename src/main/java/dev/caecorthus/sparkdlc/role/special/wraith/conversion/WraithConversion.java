@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.special.wraith.conversion;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
@@ -107,7 +108,8 @@ public final class WraithConversion {
             WraithSwapperFallAttribution.consumeResponsibleUuid(victim);
         }
         WraithDeathSnapshot snapshot = CAPTURED.remove(victim.getUuid());
-        if (snapshot != null) {
+        // A final death (round.revive.FinalDeaths) converts into no Wraith. / 终局死亡不会转化为冤魂。
+        if (snapshot != null && !FinalDeaths.isSealed(victim.getUuid())) {
             PENDING.put(victim.getUuid(), new PendingDeath(deathReason, snapshot));
         }
     }

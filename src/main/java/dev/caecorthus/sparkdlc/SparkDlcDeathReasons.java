@@ -195,6 +195,68 @@ public final class SparkDlcDeathReasons {
      * 攻击：没有击杀者。由 {@code role/killer/remiliaservant} 发出。
      */
     public static final Identifier REMILIA_SERVANT_EXPIRED = SparkDLC.id("remilia_servant_expired");
+    /**
+     * The Sack Ghost's soul devour (魂噬, owner 2026-12-09, StarRailExpress {@code soul_devour}): its melee kill of an
+     * enemy at 15 SAN or less. An attack of the Sack Ghost. Issued by {@code role/killer/sackghost}.
+     * 布袋鬼的魂噬（所有者 2026-12-09，StarRailExpress {@code soul_devour}）：对心情值不高于 15 的敌人的近战击杀。布袋鬼的攻击。
+     * 由 {@code role/killer/sackghost} 发出。
+     */
+    public static final Identifier SOUL_DEVOUR = SparkDLC.id("soul_devour");
+    /**
+     * The Parasite ghost art's execution (寄生噬魂, StarRailExpress {@code sack_ghost_parasite}): the art drained its
+     * victim to 0 SAN. An attack of whoever used the art. Issued by {@code role/killer/sackghost}.
+     * 寄生诡物的处决（寄生噬魂，StarRailExpress {@code sack_ghost_parasite}）：诡物把受害者的心情值削到了 0。使用诡物者的攻击。
+     * 由 {@code role/killer/sackghost} 发出。
+     */
+    public static final Identifier SACK_GHOST_PARASITE = SparkDLC.id("sack_ghost_parasite");
+    /**
+     * The realm's verdict (里世界判死): a player marked in the Sack Ghost's realm when the realm ends by itself. A
+     * forced death of the role's own rule, credited to the ghost, and a trait-terminal reason (registered by
+     * {@code SackGhostFeatureService}): trait protections do not answer it.
+     * 里世界判死：里世界自然结束时仍带有标记的玩家。职业自身规则造成的强制死亡，记在布袋鬼名下，并且是词条终结死因（由
+     * {@code SackGhostFeatureService} 登记）：词条保护不对它作答。
+     */
+    public static final Identifier SACK_GHOST_CONDEMNED = SparkDLC.id("sack_ghost_condemned");
+    /**
+     * A stab of the Barbarian Blade (owner 2026-12-09, StarRailExpress {@code BarbarianKnifeItem}). One attack through
+     * {@code Attacks.strike}, credited to the holder, with a reason of its own so that the punishments keyed on the
+     * Wathe knife never read it: a kill with the blade carries no penalty. Issued by {@code item/barbarianknife}.
+     * 野人利刃的一刺（所有者 2026-12-09，StarRailExpress {@code BarbarianKnifeItem}）。经 {@code Attacks.strike} 的一次攻击，
+     * 记在持有者名下；使用独立死因，因此按 Wathe 小刀判定的各项惩罚都读不到它：用利刃击杀不受任何惩罚。由
+     * {@code item/barbarianknife} 发出。
+     */
+    public static final Identifier BARBARIAN_KNIFE = SparkDLC.id("barbarian_knife");
+    /**
+     * A Barbarian whose berserk form (魔了形态) ran out (owner 2026-12-09, StarRailExpress {@code finishBerserk}). A death
+     * of the role's own rule, not an attack: forced, no killer, registered trait-terminal. Issued by
+     * {@code role/civilian/barbarian}.
+     * 魔了形态结束的野人（所有者 2026-12-09，StarRailExpress {@code finishBerserk}）。职业自身规则造成的死亡，不是攻击：强制、
+     * 没有击杀者，并登记为词条终结死因。由 {@code role/civilian/barbarian} 发出。
+     */
+    public static final Identifier BARBARIAN_BERSERK_END = SparkDLC.id("barbarian_berserk_end");
+    /**
+     * The 20th punch of an Ora Fist rush (owner 2026-12-09): an outright kill, the holder is the killer.
+     * 欧拉一拳连打的第 20 拳（所有者 2026-12-09）：直接击杀，持有者为击杀者。
+     */
+    public static final Identifier ORA_FIST = SparkDLC.id("ora_fist");
+
+    /**
+     * A Dio burned by daylight (白天自燃, owner 2026-12-09): an attack with no killer, a per-second unarmoured hit on
+     * the pool and one kill call after 20 s of sun elsewhere; protections and death-savers answer it like any
+     * attack. Issued by {@code role/killer/dio}.
+     * 被日光灼烧的迪奥（白天自燃，所有者 2026-12-09）：一次没有凶手的攻击，在血量池上是每秒一次的无护甲受击，否则是日晒满
+     * 20 秒后的一次击杀调用；各项保护与保命效果像对待任何攻击一样对它作答。由 {@code role/killer/dio} 发出。
+     */
+    public static final Identifier DIO_SUNLIGHT = SparkDLC.id("dio_sunlight");
+
+    /**
+     * A Dio whose Final Carnival (最后的狂欢) ran out (owner 2026-12-09, StarRailExpress
+     * {@code cancelFinalCarnival}). A death of the role's own rule, not an attack: forced, no killer, registered
+     * trait-terminal. Issued by {@code role/killer/dio}.
+     * 最后的狂欢时间耗尽的迪奥（所有者 2026-12-09，StarRailExpress {@code cancelFinalCarnival}）。职业自身规则造成的死亡，
+     * 不是攻击：强制、没有击杀者，并登记为词条终结死因。由 {@code role/killer/dio} 发出。
+     */
+    public static final Identifier DIO_FINAL_CARNIVAL_END = SparkDLC.id("dio_final_carnival_end");
 
     private SparkDlcDeathReasons() {
     }

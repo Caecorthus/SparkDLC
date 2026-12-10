@@ -163,6 +163,65 @@ public final class JunkerLootWorldComponent implements Component {
         return taken;
     }
 
+    /**
+     * Server only: copies of everything {@link #takeLoot} could return for this corpse, in a stable order (empty when
+     * the owner is not lootable). The Dissection Bag shows this list.
+     * 仅服务端：该尸体上 {@link #takeLoot} 可能给出的全部物品的副本，顺序稳定（主人不可搜刮时为空）。解剖袋展示这份列表。
+     */
+    public List<ItemStack> listLoot(UUID ownerUuid) {
+        ServerPlayerEntity owner = onlineOwner(ownerUuid);
+        if (!yieldsLoot(ownerUuid, owner)) {
+            return List.of();
+        }
+        if (owner != null) {
+            return copyLootable(owner.getInventory());
+        }
+        List<ItemStack> loot = snapshots.get(ownerUuid);
+        List<ItemStack> copies = new ArrayList<>();
+        if (loot != null) {
+            for (ItemStack stack : loot) {
+                copies.add(stack.copy());
+            }
+        }
+        return copies;
+    }
+
+    /**
+     * Server only: like {@link #takeLoot}, but takes the first stack equal to {@code wanted} (item, components and
+     * count) instead of a random one; empty when the corpse no longer holds such a stack.
+     * 仅服务端：与 {@link #takeLoot} 相同，但取走第一组与 {@code wanted} 相同（物品、组件与数量）的物品而不是随机一组；
+     * 尸体上已没有这样一组物品时返回空。
+     */
+    public ItemStack takeLoot(UUID ownerUuid, ItemStack wanted) {
+        ServerPlayerEntity owner = onlineOwner(ownerUuid);
+        if (wanted.isEmpty() || !yieldsLoot(ownerUuid, owner)) {
+            return ItemStack.EMPTY;
+        }
+        if (owner != null) {
+            PlayerInventory inventory = owner.getInventory();
+            for (int slot : lootSlots(inventory)) {
+                if (ItemStack.areEqual(inventory.getStack(slot), wanted)) {
+                    ItemStack taken = inventory.removeStack(slot);
+                    inventory.markDirty();
+                    return taken;
+                }
+            }
+            return ItemStack.EMPTY;
+        }
+        List<ItemStack> loot = snapshots.get(ownerUuid);
+        if (loot == null) {
+            return ItemStack.EMPTY;
+        }
+        for (int i = 0; i < loot.size(); i++) {
+            if (ItemStack.areEqual(loot.get(i), wanted)) {
+                ItemStack taken = loot.remove(i);
+                pendingRemovals.computeIfAbsent(ownerUuid, uuid -> new ArrayList<>()).add(taken.copy());
+                return taken;
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
     public boolean wasSearched(UUID deadPlayerUuid) {
         return searched.contains(deadPlayerUuid);
     }

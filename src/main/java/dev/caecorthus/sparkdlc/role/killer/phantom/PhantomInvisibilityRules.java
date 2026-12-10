@@ -7,6 +7,11 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Predicate;
+
 /**
  * What an invisible Phantom gets (owner, 2026-12-04): no highlight of any kind outside the Final Moment, and Speed III.
  * "Invisible" is the vanilla invisibility flag, whatever gave it (the Phantom's own ability key or another Phantom's
@@ -21,6 +26,9 @@ public final class PhantomInvisibilityRules {
     public static final int SPEED_DURATION_TICKS = 40;
     /** A grant is renewed once this much of it is left. / 单次速度剩余这么多时续期。 */
     public static final int SPEED_REFRESH_AT_OR_BELOW_TICKS = 20;
+
+    /** See {@link #registerReveal}. / 见 {@link #registerReveal}。 */
+    private static final List<Predicate<Entity>> REVEALS = new CopyOnWriteArrayList<>();
 
     private PhantomInvisibilityRules() {
     }
@@ -39,11 +47,36 @@ public final class PhantomInvisibilityRules {
 
     /**
      * Whether every highlight of the target is suppressed: an invisible Phantom, except during the Final Moment,
-     * which reveals everyone.
-     * 目标的一切高亮是否被压制：隐身幽灵会被压制，终局时刻除外（终局时刻会显示所有人）。
+     * which reveals everyone, and except where a registered reveal shows it ({@link #registerReveal}).
+     * 目标的一切高亮是否被压制：隐身幽灵会被压制，终局时刻除外（终局时刻会显示所有人），已注册的揭示条件显示它时也除外
+     * （{@link #registerReveal}）。
      */
     public static boolean suppressesHighlight(@Nullable Entity target) {
-        return isInvisiblePhantom(target) && !SparkTraitsApi.isFinalMomentActive(target.getWorld());
+        return isInvisiblePhantom(target) && !SparkTraitsApi.isFinalMomentActive(target.getWorld())
+                && !isRevealed(target);
+    }
+
+    /**
+     * Adds a reveal: while it answers true for an invisible Phantom, that Phantom may be highlighted like any other
+     * invisible player. For a rule that depends on who is looking, which this common class cannot know: the client
+     * registers it and answers for its own local viewer (the Decree Mage's 禁止隐身 domain,
+     * {@code DecreeOutline#revealsInvisible}). Nothing registers on a dedicated server, where nothing asks either.
+     * Call once at start-up; a reveal is never removed.
+     * 添加一个揭示条件：它对某名隐身幽灵回答 true 期间，该幽灵可以像其他隐身玩家一样被高亮。用于取决于“谁在看”的规则——这个通用类
+     * 无法得知观察者：由客户端注册，并针对自己的本地观察者作答（律令法师的“禁止隐身”领域，{@code DecreeOutline#revealsInvisible}）。
+     * 独立服务端上没有任何注册，那里也没有任何调用方。在启动时调用一次；揭示条件从不移除。
+     */
+    public static void registerReveal(Predicate<Entity> reveal) {
+        REVEALS.add(Objects.requireNonNull(reveal, "reveal"));
+    }
+
+    private static boolean isRevealed(Entity target) {
+        for (Predicate<Entity> reveal : REVEALS) {
+            if (reveal.test(target)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

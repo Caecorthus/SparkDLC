@@ -432,6 +432,15 @@
       }
     ]
   },
+  "ambient.sack_ghost_realm_music": {
+    "subtitle": "subtitles.sparkdlc.ambient.sack_ghost_realm_music",
+    "sounds": [
+      {
+        "name": "sparkdlc:ambient/sack_ghost_realm_music",
+        "stream": true
+      }
+    ]
+  },
   "ambient.saint_bell": {
     "subtitle": "subtitles.sparkdlc.ambient.saint_bell",
     "sounds": [
@@ -955,6 +964,12 @@
         "name": "sparkdlc:music/lone_walker",
         "stream": true
       }
+    ]
+  },
+  "item.tomato.splat": {
+    "subtitle": "subtitle.sparkdlc.item.tomato.splat",
+    "sounds": [
+      "sparkdlc:item/tomato_splat"
     ]
   }
 }

@@ -32,6 +32,14 @@ import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterSniffPlayerC
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
+import dev.caecorthus.sparkdlc.role.civilian.priest.PriestComponent;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeBoundComponent;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageComponent;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadComponent;
+import dev.caecorthus.sparkdlc.item.tomato.TomatoVictimComponent;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroComponent;
+import dev.caecorthus.sparkdlc.item.orafist.OraFistComponent;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
@@ -39,6 +47,9 @@ import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponen
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatReviveWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantComponent;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostFormComponent;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostVictimComponent;
 import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.emma.EmmaRoundComponent;
@@ -608,6 +619,81 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, RemiliaServantComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(RemiliaServantComponent::new);
+        // The Sack Ghost (2026-12-09): its own state (synced to its owner only, saved), the form every tracker sees
+        // (realm ghost / shade / Shroud) and what its powers do to a victim (synced to the victim only); appended
+        // last, after Remilia's.
+        // 布袋鬼（2026-12-09）：自身状态（只同步给本人，会保存）、所有追踪者可见的形态（里世界鬼形态 / 鬼影 / 隐身）以及其能力
+        // 对受害者的影响（只同步给受害者）；追加在最后，位于蕾米莉亚的组件之后。
+        registry.beginRegistration(PlayerEntity.class, SackGhostComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(SackGhostComponent::new);
+        registry.beginRegistration(PlayerEntity.class, SackGhostFormComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(SackGhostFormComponent::new);
+        registry.beginRegistration(PlayerEntity.class, SackGhostVictimComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(SackGhostVictimComponent::new);
+        // Barbarian (2026-12-09): the berserk form's end tick and Smoke Breath's ready tick, synced to the owner only;
+        // appended last, after the Sack Ghost's.
+        // 野人（2026-12-09）：魔了形态结束刻与烟雾吐息就绪刻，只同步给本人；追加在最后，位于布袋鬼的组件之后。
+        registry.beginRegistration(PlayerEntity.class, BarbarianComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(BarbarianComponent::new);
+        // Tomato Head (2026-12-09): the tomato form's end tick, synced to every client, and the transform's ready
+        // tick, sent to the owner only; then what a Tomato did to a player of any role (trip and sauce end ticks,
+        // owner only, never saved). Appended last, after the Barbarian's.
+        // 特码头（2026-12-09）：西红柿形态结束刻（同步给所有客户端）与变身就绪刻（只发给本人）；随后是西红柿对任意职业玩家造成的
+        // 效果（摔倒与番茄酱结束刻，只同步给本人，从不存盘）。追加在最后，位于野人的组件之后。
+        registry.beginRegistration(PlayerEntity.class, TomatoHeadComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(TomatoHeadComponent::new);
+        registry.beginRegistration(PlayerEntity.class, TomatoVictimComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(TomatoVictimComponent::new);
+        // Jotaro (2026-12-09): the time stop's ready tick, synced to the owner only; then the Ora Fist's rush side
+        // (who punches, who is bound), transient and synced to everyone. Appended last, after the Tomato's.
+        // 承太郎（2026-12-09）：时停就绪刻，只同步给本人；然后是欧拉一拳连打的角色（谁出拳、谁被绑定），不保存并同步给所有人。追加在
+        // 最后，位于西红柿的组件之后。
+        registry.beginRegistration(PlayerEntity.class, JotaroComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(JotaroComponent::new);
+        registry.beginRegistration(PlayerEntity.class, OraFistComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(OraFistComponent::new);
+        // Dio (2026-12-09): feeds, time-stop charges and cooldown, the Final Carnival and the feed channel, synced
+        // to the owner only; and the mark on a body he fed on, synced to everyone. Appended last.
+        // 迪奥（2026-12-09）：吸食次数、时停充能与冷却、最后的狂欢与吸食引导，只同步给本人；以及他吸食过的尸体上的标记，同步给
+        // 所有人。追加在最后。
+        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.role.killer.dio.DioComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(dev.caecorthus.sparkdlc.role.killer.dio.DioComponent::new);
+        registry.registerFor(PlayerBodyEntity.class,
+                dev.caecorthus.sparkdlc.role.killer.dio.DioFedBodyComponent.KEY,
+                dev.caecorthus.sparkdlc.role.killer.dio.DioFedBodyComponent::new);
+        // Priest (2026-12-09): the typed chant lines and the auto-run flag, synced to the owner only, and each side's
+        // own speed ramp; never saved. Appended last, after Dio's.
+        // 神父（2026-12-09）：已打出的咏诵句数与自动奔跑标记（只同步给本人），以及两端各自的加速累计；从不存盘。追加在最后，
+        // 位于迪奥的组件之后。
+        registry.beginRegistration(PlayerEntity.class, PriestComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(PriestComponent::new);
+        // The Conductor's door control (owner 2026-12-09): the ready tick, sent to the owner only. Appended last,
+        // after the Priest's. / 列车长的车门控制（所有者 2026-12-09）：就绪刻，只发给本人。追加在最后，位于神父的组件之后。
+        registry.beginRegistration(PlayerEntity.class,
+                        dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent::new);
+        // Decree Mage (2026-12-09): the mage's cast ready tick and used decrees, synced to the owner only; then the
+        // decree domains a player of any role stands in (owner only, never saved), the state every decree
+        // restriction reads on both sides. Appended last, after the Conductor's.
+        // 律令法师（2026-12-09）：法师的施放就绪刻与已用律令，只同步给本人；随后是任意职业玩家所处的律令领域（只同步给本人，从不
+        // 存盘），即两端所有律令限制读取的状态。追加在最后，位于列车长的组件之后。
+        registry.beginRegistration(PlayerEntity.class, DecreeMageComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(DecreeMageComponent::new);
+        registry.beginRegistration(PlayerEntity.class, DecreeBoundComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(DecreeBoundComponent::new);
         // Team fight (owner 2026-12-05): the loadout a player composed, saved and kept across deaths; appended last.
         // 团队战（所有者 2026-12-05）：玩家编排的配装，写入存档并在死亡后保留；追加在最后。
         registry.beginRegistration(PlayerEntity.class,
@@ -674,6 +760,12 @@ public final class SparkDlcComponents
         // last, after the Cat Necromancer's pool.
         // 恶魔之妹（2026-12-09）：本局是否已经缩短过倒计时，同步给所有人；追加在最后，位于猫娘召唤师的复活池之后。
         registry.register(FurandoruWorldComponent.KEY, FurandoruWorldComponent::new);
+        // The Conductor's running door control (owner 2026-12-09): mode and ticks left, synced to everyone because
+        // door clicks are decided on both sides; appended last, after the Devil's Sister's.
+        // 列车长进行中的车门控制（所有者 2026-12-09）：模式与剩余刻数，同步给所有人，因为点门在两端都要判定；追加在最后，位于
+        // 恶魔之妹的组件之后。
+        registry.register(dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlComponent.KEY,
+                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlComponent::new);
         // Team fight (owner 2026-12-05), appended last: the running round of a map (teams, truce, clock and kills; synced,
         // saved like Wathe's game) and the map's set-up (team spawn points, team limit, zone centre; saved, never synced).
         // 团队战（所有者 2026-12-05），追加在最后：地图上进行中的对局（队伍、非交战状态、时钟与击杀数；同步，与 Wathe 的游戏一样存档）以及地图的设置

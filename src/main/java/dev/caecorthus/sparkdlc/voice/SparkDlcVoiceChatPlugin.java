@@ -598,6 +598,14 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
             event.cancel();
             return;
         }
+        if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands.isSilenced(speaker)) {
+            // 禁止发言 (Decree Mage): a player bound by it is muted but still hears. Cancelled here, at the highest
+            // priority, so the voice reaches neither Wathe's walkie-talkie relay nor any later listener.
+            // “禁止发言”（律令法师）：被其约束的玩家被静音但仍能听见。在最高优先级的这里取消，声音既不会进入 Wathe 的对讲机转发，
+            // 也不会到达任何后续监听器。
+            event.cancel();
+            return;
+        }
         Role role = GameWorldComponent.KEY.get(speaker.getServerWorld()).getRole(speaker);
         if (WraithCommunicationPolicy.shouldBlockCommunication(
                 WraithStateService.isActive(speaker),

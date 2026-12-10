@@ -13,6 +13,7 @@ import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerSharedCameras;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
+import dev.caecorthus.sparkdlc.sabotage.PowerMonitorTabletSnapshots;
 import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -157,6 +158,12 @@ public final class TabletChannelResolver {
      * but cannot buy), and the section is gone.
      * 医疗：血量模式开启时局内存活的任何玩家，与职业、阵营或伪装无关（TabletMedicalShopRules.isOpen）；每次购买由
      * TabletMedicalShopService.buy 再次校验。血量模式关闭、玩家死亡或处于旁观（被吞下的玩家仍存活但不能购买）时，该分区随之消失。</p>
+     *
+     * <p>Power monitor: an ALIVE player whose REAL round role is the Conductor, or a Coroner currently disguised as
+     * the Conductor ({@code PowerMonitorTabletSnapshots.hasPowerMonitor}, the door monitor's disguise rule; a Black
+     * Raven's disguise gets nothing). The page is read-only.
+     * 配电监控：真实局内身份为列车长且仍存活，或当前伪装成列车长的验尸官（PowerMonitorTabletSnapshots.hasPowerMonitor，
+     * 与房门监控相同的伪装规则；黑鸦的伪装什么都得不到）。该页只读。</p>
      */
     public static EnumSet<TabletFeature> features(ServerPlayerEntity player) {
         EnumSet<TabletFeature> features = EnumSet.noneOf(TabletFeature.class);
@@ -181,6 +188,10 @@ public final class TabletChannelResolver {
         if (TabletMedicalShopRules.isOpen(HealthModeComponent.isEnabled(player.getWorld()),
                 GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator())) {
             features.add(TabletFeature.MEDICAL);
+        }
+        if (PowerMonitorTabletSnapshots.hasPowerMonitor(realRole, CoronerService.hasConductorDisguise(player),
+                GameFunctions.isPlayerPlayingAndAlive(player))) {
+            features.add(TabletFeature.POWER_MONITOR);
         }
         return features;
     }

@@ -1,0 +1,16 @@
+{
+  "replace": false,
+  "values": [
+    "#wathe:guns",
+    "#sparkdlc:pistols",
+    "#sparkdlc:fire_button_guns",
+    "sparkdlc:axmc",
+    "sparkdlc:m1903a4",
+    "sparkdlc:m16a4",
+    "sparkdlc:m32a1",
+    "sparkdlc:anti_tank_launcher",
+    "sparkdlc:taser",
+    "sparkdlc:shriek_gun",
+    "sparkdlc:wither_gohei"
+  ]
+}

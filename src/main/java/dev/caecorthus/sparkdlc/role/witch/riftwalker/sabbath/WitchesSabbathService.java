@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.witch.riftwalker.sabbath;
 
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillUseContext;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillUseResult;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
@@ -72,7 +74,14 @@ public final class WitchesSabbathService {
         if (refusal != null) {
             return WitchSkillUseResult.fail(refusal.messageKey());
         }
-        List<ServerPlayerEntity> targets = WitchesSabbathTargets.collect(world, caster, game);
+        // Decree Mage 禁止传送: a bound caster cannot call the Sabbath (no mana, no cooldown), and a bound teammate is
+        // simply not pulled, as if they were not a target. / 律令法师“禁止传送”：受约束的施放者不能发动集会（不耗魔力、不进冷却），
+        // 受约束的队友则不会被召集，等同于不是目标。
+        if (DecreeEntryGates.blocksTeleportOf(caster)) {
+            return WitchSkillUseResult.fail(Decrees.BLOCKED_KEY);
+        }
+        List<ServerPlayerEntity> targets = new ArrayList<>(WitchesSabbathTargets.collect(world, caster, game));
+        targets.removeIf(target -> DecreeEntryGates.blocksTeleportOf(target));
         if (targets.isEmpty()) {
             return WitchSkillUseResult.fail(WitchesSabbathRules.NO_TARGETS);
         }

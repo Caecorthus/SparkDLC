@@ -29,6 +29,7 @@ public final class TabletShopRules {
     public static final String UNDERCOVER_GRANTED_KEY = "message.sparkdlc.tablet.undercover_granted";
     public static final String ATTENDANT_GRANTED_KEY = "message.sparkdlc.tablet.attendant_granted";
     public static final String BOMBER_GRANTED_KEY = "message.sparkdlc.tablet.bomber_granted";
+    public static final String CONDUCTOR_GRANTED_KEY = "message.sparkdlc.tablet.conductor_granted";
     public static final String PUBLIC_GRANTED_KEY = "message.sparkdlc.tablet.public_granted";
     public static final String TEAM_GRANTED_KEY = "message.sparkdlc.tablet.team_granted";
     /** Police-network suspect highlight; tablets never outline channel members. / 义警网络嫌疑人高亮色；平板从不描边频道成员。 */
@@ -90,17 +91,21 @@ public final class TabletShopRules {
     /**
      * Private chat lines sent with a granted tablet: the public-channel line, one for the faction networks (Undercover
      * keeps its own killer line), the team-channel line for a member of a team fight team, then the Attendant's
-     * door-monitor line, then the Bomber's drone line. Empty for an ineligible player.
+     * door-monitor line, then the Bomber's drone line, then the Conductor's power-monitor line. Empty for an
+     * ineligible player.
      * 发放平板时发送的私聊提示：先发公共频道提示，再发阵营频道提示（卧底保留其专属的杀手频道提示），团队战队伍成员再发团队频道提示，
-     * 然后是乘务员房门监控提示，最后是炸弹客无人机提示；无资格者为空。
+     * 然后是乘务员房门监控提示、炸弹客无人机提示，最后是列车长配电监控提示；无资格者为空。
+     *
+     * @param realConductor real round role is the Conductor / 真实局内身份为列车长
      */
     public static List<String> grantMessageKeys(
             @Nullable Set<TabletChannel> channels,
             boolean undercover,
             boolean realAttendant,
-            boolean realBomber
+            boolean realBomber,
+            boolean realConductor
     ) {
-        List<String> keys = new ArrayList<>(4);
+        List<String> keys = new ArrayList<>(6);
         if (channels != null && channels.contains(TabletChannel.PUBLIC)) {
             keys.add(PUBLIC_GRANTED_KEY);
         }
@@ -116,6 +121,9 @@ public final class TabletShopRules {
         }
         if (realBomber) {
             keys.add(BOMBER_GRANTED_KEY);
+        }
+        if (realConductor) {
+            keys.add(CONDUCTOR_GRANTED_KEY);
         }
         return List.copyOf(keys);
     }

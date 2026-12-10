@@ -1,0 +1,96 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:dio",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.dio",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是杀手，和承太郎一起出现。你怕太阳，靠吸食尸体变强，还能让时间停下。"
+            },
+            {
+              "type": "section",
+              "text": "怕太阳",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "白天，头顶没有东西挡着时，你会着火。大约 20 秒就会死。"
+            },
+            {
+              "type": "bullet",
+              "text": "时间停止时不会被晒。"
+            },
+            {
+              "type": "section",
+              "text": "吸食",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "空手右键尸体，趴下吸食 3 秒，期间不能动。每具尸体只能吸一次。"
+            },
+            {
+              "type": "bullet",
+              "text": "每吸完一次，得到 30 金币，并加速 5 秒。"
+            },
+            {
+              "type": "section",
+              "text": "时停",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "第 1 次吸食得到 1 次时停，之后每吸 3 次再得 1 次，最多存 5 次。"
+            },
+            {
+              "type": "bullet",
+              "text": "按技能一（默认按 G）时间停止 10 秒。每用一次，下一次多 0.5 秒。冷却15秒。"
+            },
+            {
+              "type": "section",
+              "text": "最后的狂欢",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "吸食 8 次后，你能免死一次，免死后进入 30 秒的最后的狂欢。"
+            },
+            {
+              "type": "bullet",
+              "text": "狂欢里你跑得更快。每吸食一次，多 30 秒。"
+            },
+            {
+              "type": "bullet",
+              "text": "时间到了或再被打中你就会死。"
+            },
+            {
+              "type": "section",
+              "text": "商店",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "【飞刀】"
+            },
+            {
+              "type": "bullet",
+              "text": "【撬锁器】"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#FFD700",
+      "order": 479
+    }
+  ]
+}

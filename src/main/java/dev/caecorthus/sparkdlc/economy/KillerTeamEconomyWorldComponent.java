@@ -22,14 +22,6 @@ public final class KillerTeamEconomyWorldComponent implements Component {
     private boolean initialized;
     private int openingMembers;
     private int balance;
-    /**
-     * Genuine killer-team members dealt at the round start, recorded whether or not a purse forms; the divisor of the
-     * link reward ({@link KillerActionRewardRules#linkReward}). A Schrödinger's Cat only joins the killers mid-round, so
-     * it is never counted.
-     * 回合开始时发到的真实杀手阵营成员数，无论团队资金是否成立都会记录；即互认奖励的除数。薛定谔之猫只会在回合中途倒向杀手，
-     * 因此永远不计入。
-     */
-    private int openingKillerFaction;
 
     public KillerTeamEconomyWorldComponent(World world) {
     }
@@ -52,15 +44,6 @@ public final class KillerTeamEconomyWorldComponent implements Component {
         initialized = false;
         openingMembers = 0;
         balance = 0;
-        openingKillerFaction = 0;
-    }
-
-    public int openingKillerFaction() {
-        return openingKillerFaction;
-    }
-
-    public void setOpeningKillerFaction(int members) {
-        openingKillerFaction = Math.max(0, members);
     }
 
     public boolean recordIncome(long actualIncome) {
@@ -98,16 +81,11 @@ public final class KillerTeamEconomyWorldComponent implements Component {
         tag.putBoolean("Initialized", initialized);
         tag.putInt("OpeningMembers", openingMembers);
         tag.putInt("Balance", balance);
-        tag.putInt("OpeningKillerFaction", openingKillerFaction);
     }
 
     @Override
     public void readFromNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
         clearRoundState();
-        // Independent of the purse: a round without a purse still pays links. / 与团队资金无关：没有团队资金的回合也发放互认奖励。
-        if (tag.contains("OpeningKillerFaction", NbtElement.INT_TYPE)) {
-            setOpeningKillerFaction(tag.getInt("OpeningKillerFaction"));
-        }
         // Older saves must wait for a genuine new round; never reconstruct N from mid-round survivors.
         // 旧存档必须等待真正的新回合，绝不使用回合中途的幸存者人数重建 N。
         if (!tag.contains("Initialized", NbtElement.BYTE_TYPE)

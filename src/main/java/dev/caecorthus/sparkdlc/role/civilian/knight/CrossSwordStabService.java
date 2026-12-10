@@ -217,6 +217,11 @@ public final class CrossSwordStabService {
                 || ControlExpertStun.isStunned(player)) {
             return;
         }
+        // A registered weapon-action block (the Decree Mage's 禁止使用刀具 / 禁止使用物品) refuses the stab; the rule
+        // tells the holder. / 已登记的武器动作封锁（律令法师的“禁止使用刀具 / 物品”）拒绝这一刺；由规则提示持有者。
+        if (SparkTraitsApi.refusesWeaponActionByRule(player, stack)) {
+            return;
+        }
         // Only a duel blow (owner 2026-12-02): the holder and the target are the two duelists of the active duel, in
         // either direction. No role and no seat of the duel is read (owner 2026-12-01), so a third player's sword
         // stabs nobody and a duelist's sword stabs nobody but the other duelist.

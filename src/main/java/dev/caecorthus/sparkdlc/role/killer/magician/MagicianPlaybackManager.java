@@ -14,12 +14,14 @@ import dev.doctor4t.wathe.index.WatheSounds;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.sound.SoundCategory;
+import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +38,14 @@ public final class MagicianPlaybackManager {
      */
     private static final Map<UUID, RecordingData> READY = new ConcurrentHashMap<>();
     private static final Map<UUID, Active> ACTIVE = new ConcurrentHashMap<>();
+    /**
+     * Held puppets: puppet entities another feature keeps standing (or lying) as its own body, with no playback
+     * session behind them; see {@link #spawnHeldPuppet}. Keyed by the entity, so a held puppet never meets the
+     * owner-keyed {@link #ACTIVE} table of real playbacks.
+     * 被持有的皮套：由其他功能当作自己的“身体”保留在场上（站立或躺卧）的皮套实体，背后没有播放会话；见
+     * {@link #spawnHeldPuppet}。以实体为键，因此被持有的皮套与按主人为键的真实播放表 {@link #ACTIVE} 互不相干。
+     */
+    private static final Map<MagicianPlaybackEntity, Held> HELD = new ConcurrentHashMap<>();
     private static boolean initialized;
     private MagicianPlaybackManager() {}
     public static void init() {
@@ -52,6 +62,9 @@ public final class MagicianPlaybackManager {
             if (owner != null) finish(owner, false, MagicianReplayEvents.PLAYBACK_FINISHED, null);
             return true;
         }));
+        // A held puppet that was removed by anything (its chunk, a kill command) leaves the table; its host notices on
+        // its own tick. / 被任何原因移除的被持有皮套（区块卸载、kill 指令）离开登记表；其持有方在自己的 tick 中察觉。
+        ServerTickEvents.END_SERVER_TICK.register(server -> HELD.keySet().removeIf(MagicianPlaybackEntity::isRemoved));
         // Fabric may fire DISCONNECT on the Netty thread; the cleanup runs on the server thread.
         // Fabric 可能在 Netty 线程触发 DISCONNECT；清理在服务端线程执行。
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -109,6 +122,8 @@ public final class MagicianPlaybackManager {
      */
     public static boolean isLive(@Nullable MagicianPlaybackEntity puppet) {
         if (puppet == null || puppet.isRemoved() || puppet.getWorld().isClient()) return false;
+        // A held puppet is live for as long as its host keeps it. / 被持有的皮套在持有方保留期间一直算活皮套。
+        if (HELD.containsKey(puppet)) return true;
         UUID owner = puppet.owner();
         Active active = owner == null ? null : ACTIVE.get(owner);
         return active != null && active.entity == puppet;
@@ -128,7 +143,72 @@ public final class MagicianPlaybackManager {
         for (Active active : ACTIVE.values()) {
             if (active.entity.getWorld() == world && !active.entity.isRemoved()) puppets.add(active.entity);
         }
+        // Held puppets are hit by area weapons and rays like any puppet. / 被持有的皮套与其他皮套一样会被范围武器与射线命中。
+        for (MagicianPlaybackEntity held : HELD.keySet()) {
+            if (held.getWorld() == world && !held.isRemoved()) puppets.add(held);
+        }
         return puppets;
+    }
+
+    // ==================== held puppets / 被持有的皮套 ====================
+
+    /**
+     * What a feature that holds a puppet hears when a validated weapon hit reaches it (every weapon seam of
+     * {@link MagicianPuppetHits} ends in {@link #endPuppet}). The host decides what the hit means and removes the
+     * puppet itself when it should go ({@link #discardHeldPuppet}); {@code true} = the weapon hit (it pays its cost),
+     * {@code false} = the weapon sees a miss.
+     * 持有皮套的功能在一次经校验的武器命中到达皮套时收到的回调（{@link MagicianPuppetHits} 的每个武器接缝都汇入
+     * {@link #endPuppet}）。命中意味着什么由持有方决定，皮套该消失时也由它自己移除（{@link #discardHeldPuppet}）；
+     * 返回 {@code true} 表示武器命中（付出代价），{@code false} 表示武器按未命中处理。
+     */
+    @FunctionalInterface
+    public interface HeldPuppetHost {
+        boolean onWeaponHit(MagicianPlaybackEntity puppet, @Nullable ServerPlayerEntity attacker,
+                            Identifier deathReason, @Nullable String weaponKey);
+    }
+
+    /**
+     * Spawns a puppet that is {@code owner}'s own body (it wears the owner's own skin and name, copies the owner's
+     * body scale, holds no equipment) at {@code pos}, in {@code pose}, and keeps it until {@link #discardHeldPuppet},
+     * a round end ({@link #clearAll}) or the owner's disconnect. It is no playback: nothing is recorded or replayed,
+     * the Magician component of the owner is never touched, and a weapon hit goes to {@code host} instead of the
+     * Magician's payout, decoy corpse and replay line. For {@link EntityPose#SLEEPING} the position is the pillow
+     * point and {@code yaw} the direction from the feet to the head (see {@link MagicianPuppetBodySize#lyingBox}).
+     * Returns null when the entity could not be added to the world.
+     * 生成一具作为 {@code owner} 本人身体的皮套（使用主人自己的皮肤与名字，复制主人的体型缩放，不带装备），位于 {@code pos}、
+     * 姿态为 {@code pose}，并一直保留到 {@link #discardHeldPuppet}、回合结束（{@link #clearAll}）或主人断线。它不是播放：
+     * 不录制也不回放，不触碰主人的魔术师组件；武器命中交给 {@code host}，而不是魔术师的奖励、诱饵尸体与回放记录。
+     * {@link EntityPose#SLEEPING} 时位置为枕头点，{@code yaw} 为脚指向头的方向（见 {@link MagicianPuppetBodySize#lyingBox}）。
+     * 实体无法加入世界时返回 null。
+     */
+    public static @Nullable MagicianPlaybackEntity spawnHeldPuppet(ServerPlayerEntity owner, Vec3d pos, float yaw,
+                                                                 EntityPose pose, HeldPuppetHost host) {
+        java.util.Objects.requireNonNull(host, "host");
+        ServerWorld world = owner.getServerWorld();
+        MagicianPlaybackEntity entity = new MagicianPlaybackEntity(SparkDlcEntities.magicianPlayback(), world);
+        entity.setIdentity(owner.getUuid(), owner.getUuid(), owner.getGameProfile().getName());
+        MagicianPuppetBodySize.copyOnto(entity, world, owner.getUuid());
+        entity.refreshPositionAndAngles(pos.x, pos.y, pos.z, yaw, 0.0F);
+        entity.setHeadYaw(yaw);
+        entity.setBodyYaw(yaw);
+        entity.prevYaw = yaw;
+        entity.prevHeadYaw = yaw;
+        entity.prevBodyYaw = yaw;
+        entity.setPose(pose);
+        entity.setPosition(pos); // re-seats the box for the pose / 按姿态重新放置碰撞箱
+        if (!world.spawnEntity(entity)) return null;
+        HELD.put(entity, new Held(owner.getUuid(), host));
+        return entity;
+    }
+
+    /** Whether this puppet is a held one (server only). / 该皮套是否为被持有的皮套（仅服务端）。 */
+    public static boolean isHeld(@Nullable MagicianPlaybackEntity puppet) {
+        return puppet != null && HELD.containsKey(puppet);
+    }
+
+    /** Removes a held puppet; a puppet that is not held is left alone. / 移除被持有的皮套；不是被持有的皮套则不动。 */
+    public static void discardHeldPuppet(@Nullable MagicianPlaybackEntity puppet) {
+        if (puppet != null && HELD.remove(puppet) != null) puppet.discard();
     }
 
     /**
@@ -145,6 +225,10 @@ public final class MagicianPlaybackManager {
     public static boolean endPuppet(MagicianPlaybackEntity puppet, @Nullable ServerPlayerEntity attacker,
                                     Identifier deathReason, @Nullable String weaponName) {
         if (!isLive(puppet)) return false;
+        // A held puppet's hit belongs to its host: no payout, no decoy corpse, no Magician replay line.
+        // 被持有皮套的命中归其持有方处理：没有奖励，没有诱饵尸体，也不写魔术师的回放记录。
+        Held held = HELD.get(puppet);
+        if (held != null) return held.host.onWeaponHit(puppet, attacker, deathReason, weaponName);
         Active active = ACTIVE.get(puppet.owner());
         if (active == null) return false;
         ServerPlayerEntity owner = active.owner;
@@ -163,6 +247,7 @@ public final class MagicianPlaybackManager {
         for (Map.Entry<UUID, Active> entry : List.copyOf(ACTIVE.entrySet())) {
             if (ACTIVE.remove(entry.getKey(), entry.getValue())) entry.getValue().entity.discard();
         }
+        for (MagicianPlaybackEntity held : List.copyOf(HELD.keySet())) discardHeldPuppet(held);
         READY.clear();
     }
 
@@ -173,6 +258,9 @@ public final class MagicianPlaybackManager {
     static void onDisconnect(UUID id) {
         Active active = ACTIVE.remove(id);
         if (active != null) active.entity.discard();
+        for (Map.Entry<MagicianPlaybackEntity, Held> entry : List.copyOf(HELD.entrySet())) {
+            if (entry.getValue().owner.equals(id)) discardHeldPuppet(entry.getKey());
+        }
         READY.remove(id);
         MagicianAbility.forget(id);
     }
@@ -250,6 +338,7 @@ public final class MagicianPlaybackManager {
             CoronerService.recordBodyRole(body, WatheRoles.CIVILIAN.identifier());
         }
     }
+    private record Held(UUID owner, HeldPuppetHost host) {}
     private record RecordingData(List<MagicianReplayFrame> frames, List<MagicianRecordedAction> actions) {
         private static RecordingData from(MagicianPlayerComponent component) {
             List<MagicianReplayFrame> frames = component.frames();

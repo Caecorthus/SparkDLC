@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.trait.assignment;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.DioJotaroPairingService;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
@@ -39,6 +40,7 @@ import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceTrait;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.caecorthus.sparkdlc.trait.killer.escape.LastEscapeService;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionRules;
+import dev.caecorthus.sparkdlc.trait.civilian.godsmission.GodsMissionTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.CivilianTraits;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceRoleCategory;
@@ -132,6 +134,8 @@ public final class TraitAssignmentService {
         forcePigOntoPigGod(gameComponent, traitWorld, plans);
         forceRoleRequiredTraits(gameComponent, traitWorld, plans);
         enforceRandomDepressionCap(plans, players.size());
+        // Last, so its two draws change no other trait's roll. / 放在最后，它的两次随机数不改变其他词条的抽取。
+        rollGodsMission(world, gameComponent, traitWorld, plans, random, players.size());
         return new RoundPlan(plans);
     }
 
@@ -407,7 +411,12 @@ public final class TraitAssignmentService {
                 && !traits.contains(ConscienceTrait.ID);
     }
 
-    private static Role chooseConscienceCompensationKillerRole(
+    /**
+     * The killer role a compensation civilian becomes: a random special killer the round start could still deal
+     * (enabled, appearance condition met, unheld), the plain killer when none is left. Dio is left out, see below.
+     * 补偿平民变成的杀手职业：开局仍可发放的随机特殊杀手（已启用、满足出现条件、无人担任），一个都不剩时为普通杀手。迪奥被排除，见下。
+     */
+    static Role chooseConscienceCompensationKillerRole(
             GameWorldComponent gameComponent,
             RoleSelectionContext selectionContext,
             Random random
@@ -415,6 +424,11 @@ public final class TraitAssignmentService {
         Role basicKillerFallback = null;
         List<Role> specialKillerCandidates = new ArrayList<>();
         for (Role role : WatheRoles.ROLES) {
+            // Dio is dealt only together with a Jotaro, and this pick runs after that pairing: a compensation Dio
+            // would have none. / 迪奥只会与承太郎一同发放，而这里的选取在配对之后执行：补偿得到的迪奥不会有承太郎。
+            if (DioJotaroPairingService.bringsPartnerAtDeal(role)) {
+                continue;
+            }
             if (!canUseAsConscienceCompensationKiller(
                     role,
                     gameComponent.isRoleEnabled(role),
@@ -543,6 +557,50 @@ public final class TraitAssignmentService {
                 }
             }
         }
+    }
+
+    /**
+     * God's Mission (神的使命) is no slot trait (roll weight 0): it is rolled here, once per round, with StarRailExpress's
+     * numbers. Nothing happens, and no random number is drawn, when the trait is disabled, a plan already holds it (an
+     * admin lock), the round started with fewer than {@code GodsMissionTrait.MIN_STARTING_PLAYERS} players, or no plan
+     * is an eligible Time Keeper that can still take it. Otherwise one {@code GodsMissionTrait.ROLL_CHANCE} roll
+     * decides, and a second draw picks the holder among the eligible plans. It lands as a forced random trait: it
+     * spends no slot and removes nothing.
+     * 神的使命不是槽位词条（抽取权重为 0）：在这里每局掷一次，沿用 StarRailExpress 的数值。词条被禁用、已有方案持有它（管理员
+     * 锁定）、开局人数少于 {@code GodsMissionTrait.MIN_STARTING_PLAYERS}，或没有仍可接收它的合格计时员时，什么都不做，也不消耗
+     * 随机数。否则掷一次 {@code GodsMissionTrait.ROLL_CHANCE}，再用第二个随机数在合格方案中选出持有者。它以强制随机词条落地：
+     * 不占槽位，也不移除任何词条。
+     */
+    static void rollGodsMission(
+            ServerWorld world,
+            GameWorldComponent gameComponent,
+            TraitWorldComponent traitWorld,
+            List<PlayerPlan> plans,
+            java.util.random.RandomGenerator random,
+            int startingPlayerCount
+    ) {
+        Identifier traitId = GodsMissionTrait.ID;
+        Trait trait = TraitRegistry.get(traitId);
+        if (trait == null
+                || !traitWorld.isTraitEnabled(traitId)
+                || containsTrait(plans, traitId)
+                || !GodsMissionTrait.rollsWith(startingPlayerCount)) {
+            return;
+        }
+        List<PlayerPlan> eligible = new ArrayList<>();
+        for (PlayerPlan plan : plans) {
+            Role role = gameComponent.getRole(plan.player());
+            if (TraitRoleEligibility.canReceiveTrait(role, trait)
+                    && plan.canAcceptForcedRandomTrait(traitId)
+                    && trait.canApply(new TraitSelectionContext(world, gameComponent, plan.player(), role,
+                            new LinkedHashSet<>(plan.traits()), startingPlayerCount, true))) {
+                eligible.add(plan);
+            }
+        }
+        if (eligible.isEmpty() || random.nextFloat() >= GodsMissionTrait.ROLL_CHANCE) {
+            return;
+        }
+        eligible.get(random.nextInt(eligible.size())).addForcedRandomTrait(traitId);
     }
 
     static boolean shouldForcePigOntoPigGod(Role role) {

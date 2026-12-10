@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven.disguise;
 
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenInventoryRules;
@@ -118,6 +119,12 @@ public final class BlackRavenDisguiseService {
 
         Identifier from = identityId(state.acting());
         boolean reverting = RAVEN.equals(target);
+        // Decree Mage 禁止变身: a bound Black Raven cannot put on another identity; taking the mask off is always
+        // allowed. Asked after every other gate and before the swap, so no switch cooldown starts.
+        // 律令法师“禁止变身”：受约束的黑鸦不能换上其他身份；摘下面具始终允许。在其他门槛之后、交换之前询问，因此不进入切换冷却。
+        if (!reverting && DecreeEntryGates.refuseMorph(player)) {
+            return;
+        }
         SwapResult result = swap(player, component, target,
                 reverting ? DisguiseExitReason.REVERT : DisguiseExitReason.SWITCH, now);
         if (result == null) {

@@ -64,6 +64,7 @@ import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionGunnerEntitie
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateEntities;
 import dev.caecorthus.sparkdlc.round.antifastround.AntiFastRoundBootstrap;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetBootstrap;
+import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.round.start.RoundStartHandGuard;
 import dev.caecorthus.sparkdlc.skill.BuiltInWitchSkills;
@@ -197,6 +198,22 @@ public final class SparkDLC implements ModInitializer {
         // 攻击分派、死亡与对局结束时的删除，追加在最后，所有更早的监听器位置不变。
         SparkDlcSounds.registerRivalBladesSounds();
         dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeService.register();
+        // The Barbarian Blade (an item of no role, 2026-12-09): its blade profile, death and round-end deletion,
+        // appended last so every earlier listener keeps its place.
+        // 野人利刃（不属于任何职业的物品，2026-12-09）：其刀刃配置、死亡与对局结束时的删除，追加在最后，所有更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeService.register();
+        // The Tomato (an item of no role, 2026-12-09): its splat sound, registered last so no earlier sound's raw id
+        // moves, then the end of trips and sauce at a reset or a death and the round-end sweep of flying tomatoes,
+        // appended last so every earlier listener keeps its place.
+        // 西红柿（不属于任何职业的物品，2026-12-09）：碎裂声最后注册，更早的声音原始 id 都不移动；然后是重置或死亡时结束摔倒与
+        // 番茄酱、回合结束时清除飞行中的西红柿，追加在最后，所有更早的监听器位置不变。
+        SparkDlcSounds.registerTomatoSounds();
+        dev.caecorthus.sparkdlc.item.tomato.TomatoService.register();
+        // The Ora Fist and the Ripple (items of no role, 2026-12-09): the fist's doors, rush and its endings, then the
+        // Ripple, appended last so every earlier listener keeps its place.
+        // 欧拉一拳与波纹之力（不属于任何职业的物品，2026-12-09）：欧拉一拳的开门、连打及其结束，然后是波纹之力，追加在最后，所有
+        // 更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.item.orafist.OraFistService.register();
         // Team fight mode (owner 2026-12-05): the mode, its payloads, its truce and instinct rules, the kill reward,
         // the kit hand-out and the Operator shop, appended last: its ON_FINISH_INITIALIZE listener must run after the
         // tablet grant and its BuildShopEntries listener after every other one, and it hooks nothing that runs
@@ -232,6 +249,8 @@ public final class SparkDLC implements ModInitializer {
         // Revival offers: expiry, disconnect and round-boundary listeners; the payloads are in the packet hub.
         // 复活邀请：过期、断线与回合边界监听器；数据包在数据包注册中心。
         RevivalOffers.register();
+        // Final deaths: the round and server boundaries that empty the set. / 终局死亡：清空集合的回合与服务器边界。
+        FinalDeaths.register();
         CaecorthusTeamSync.start();
     }
 
@@ -352,6 +371,14 @@ public final class SparkDLC implements ModInitializer {
         // 泽渡可可：应援棒与小分屏手持时对他人隐藏，既不暴露她的商店，也不暴露她的观众。
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.kokoLightstick());
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.kokoSplitScreen());
+        // Ghost arts: hidden in hand for whoever holds one (by item, never by role). The client half, which also
+        // empties the holder's own hand and a spectator's view, is client.role.killer.sackghost.GhostArtHandVisibility.
+        // 诡物：无论谁手持都隐藏（按物品，从不按职业）。客户端部分（同时清空持有者自己手中以及旁观者视角中的模型）见
+        // client.role.killer.sackghost.GhostArtHandVisibility。
+        for (dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt art
+                : dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt.values()) {
+            NoellesHiddenEquipmentRegistry.register(SparkDlcItems.ghostArt(art));
+        }
     }
 
     /**
@@ -592,6 +619,18 @@ public final class SparkDLC implements ModInitializer {
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldService.TARGET_VOID_PROTECTION,
                 dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldService::answer);
+        // 9a. The save of Dio's Final Carnival (HEAD 1045; owner 2026-12-09): an attack that would kill a Dio whose
+        //     Carnival is ready (every classic attack; on the pool a hit that would leave it lethal, as for the pardon)
+        //     is blocked and starts 30 s of temporary life. After 1-9, which decide who may hurt whom, and before every
+        //     shield in both modes: the Carnival is spent first and that hit asks and spends no shield layer. A wound
+        //     and a death it refuses (forced, terminal, positional, swallowed) pass on to 10-21 and the shields.
+        //     迪奥「最后的狂欢」的保命（HEAD 1045；所有者 2026-12-09）：会杀死狂欢已就绪的迪奥的攻击（原模式的每次攻击；血量池上
+        //     为会让其致死的受击，与宽恕相同）被挡下并开启 30 秒临时生命。排在决定“谁能伤害谁”的 1-9 之后、两种模式下所有护盾
+        //     之前：狂欢最先被用掉，那一击不询问、不消耗任何护盾层。伤势与它拒绝的死亡（强制、终结、位置性、被吞下）继续交给
+        //     10-21 与护盾。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival.SAVE_PROTECTION,
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival::answer);
         // 10. The dormant Fiend (HEAD 1090), a barrier: the attack is blocked, the attacker pays a kill's price and the
         //     Fiend reacts. / 休眠魔人（HEAD 1090），一道屏障：攻击被挡下，攻击者付出击杀的代价，魔人作出反应。
         Protections.registerImmunity(dev.caecorthus.sparkdlc.role.neutral.fiend.FiendImmunityService.DORMANT_PROTECTION,
@@ -657,6 +696,33 @@ public final class SparkDLC implements ModInitializer {
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruProtection.PROTECTION,
                 dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruProtection::answer);
+        // 20. The Sack Ghost's two untouchable forms (KillPlayer.BEFORE, the roles' step, registered after the Devil's
+        //     Sister's; owner 2026-12-09): the realm ghost voids every attack but true damage (the Savior Pistol, the
+        //     Savior Lightsaber, the Ceremonial Sword) and a hit that came through its lying body; the shade of the
+        //     substitute death voids every attack.
+        //     布袋鬼的两种不可触碰形态（KillPlayer.BEFORE，职业步骤，注册在恶魔之妹之后；所有者 2026-12-09）：里世界鬼形态下，
+        //     除真实伤害（救世主手枪、救世主光剑、仪式剑）与经由其躺卧本体而来的命中外，一切攻击无效；替死的鬼影下，一切攻击无效。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection.PROTECTION,
+                dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection::answer);
+        // 21. The Barbarian's wild guard (KillPlayer.BEFORE, the roles' step, registered after the Sack Ghost's;
+        //     owner 2026-12-09): an attack a killer-team player answers for on a Barbarian who holds 150 coins and is
+        //     not in the berserk form is stopped, and starts the form.
+        //     野人的野性抵挡（KillPlayer.BEFORE，职业步骤，注册在布袋鬼之后；所有者 2026-12-09）：由杀手阵营玩家负责、落在
+        //     持有 150 金币且不在魔了形态中的野人身上的攻击被挡下，并开始该形态。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection.PROTECTION,
+                dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection::answer);
+        // 22. The Decree Mage's 禁止杀人 (KillPlayer.BEFORE, the roles' step, registered after the Barbarian's; owner
+        //     2026-12-09): every attack whose answering player stands bound in such a domain when it lands is voided,
+        //     except forced and trait-terminal ones and harm set up earlier (poison, bleed-out, the Tofana backlash,
+        //     fused explosives, burning areas, traps, curses). Keep it the last immunity before the resistance.
+        //     律令法师的“禁止杀人”（KillPlayer.BEFORE，职业步骤，注册在野人之后；所有者 2026-12-09）：攻击落下时，为它负责的
+        //     玩家若被该领域约束，攻击即判无效；强制与词条终结的攻击，以及此前已种下的伤害（中毒、失血、托法娜反噬、带引信的
+        //     爆炸物、燃烧区域、陷阱、诅咒）除外。保持它是抗性之前的最后一项免疫。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMurderProtection.PROTECTION,
+                dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMurderProtection::answer);
 
         // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
         // The Democracy Shield first, as the owner fixed for kills ("Democracy shield → everything else"); then the
@@ -737,9 +803,25 @@ public final class SparkDLC implements ModInitializer {
         Attacks.registerPoolExclusion(
                 dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService.NON_LETHAL_SHOT_POOL_EXCLUSION,
                 dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService::isNonLethalShot);
+
+        // Dio's Final Carnival (owner 2026-12-09), the temporary life: the pool does not take the hits of a Dio living
+        // on it, so every attack on him is its weapon's own kill call in both modes, which his 2500 wrap runs past
+        // every shield (AttackScope.runPastShields): one hit that lands kills, the immunities still answer. The save
+        // itself is immunity 9a above.
+        // 迪奥的最后的狂欢（所有者 2026-12-09）的临时生命：血量池不接靠它活着的迪奥的受击，因此两种模式下对他的每次攻击都是武器
+        // 自己的击杀调用，由他的 2500 包装越过所有护盾执行（AttackScope.runPastShields）：落下的一击即致死，免疫照常作答。
+        // 保命本身是上面的免疫 9a。
+        Attacks.registerPoolExclusion(
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival.POOL_EXCLUSION,
+                dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival::keepsOffPool);
     }
 
     private static boolean mayUseTextChat(ServerPlayerEntity sender) {
+        // 禁止发言 (Decree Mage): a player bound by it sends no chat and no /me or /say, and is told so.
+        // “禁止发言”（律令法师）：被其约束的玩家无法发送聊天以及 /me、/say，并收到提示。
+        if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands.refusesText(sender)) {
+            return false;
+        }
         if (!WraithStateService.isActive(sender)) {
             return true;
         }

@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.role.BodyRevival;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantComponent;
@@ -171,7 +172,15 @@ public final class RemiliaConversionService {
         for (ServerPlayerEntity player : List.copyOf(world.getPlayers())) {
             RemiliaServantComponent pending = RemiliaServantComponent.KEY.get(player);
             if (pending.awaitingRise() && now >= pending.riseTick()) {
-                if (risingBody(player) != null && RevivalOffers.hasOpenOffer(player)) {
+                PlayerBodyEntity corpse = risingBody(player);
+                if (corpse != null && DecreeEntryGates.blocksRevival(null, world, corpse.getPos())) {
+                    // Decree Mage 禁止复活: the corpse lies in the domain, so the rise is put off, not lost; it is asked
+                    // again shortly, for as long as the domain lasts. / 律令法师“禁止复活”：尸体位于领域内，站起被暂缓而不是
+                    // 作废；领域持续期间每隔片刻再问一次。
+                    pending.setRiseTick(now + RemiliaRules.SERVANT_RISE_RETRY_TICKS);
+                    continue;
+                }
+                if (corpse != null && RevivalOffers.hasOpenOffer(player)) {
                     // Another revival is asking them right now (one offer at a time): wait for its answer. Accepting
                     // it assigns a role, which ends this wait; refusing it leaves this one to come.
                     // 另一种复活此刻正在询问他们（同一时间只有一份邀请）：等它有了答复。接受会分配身份，从而结束这次等待；拒绝则
@@ -207,6 +216,15 @@ public final class RemiliaConversionService {
      * 死者的答复（超时、断线与回合结束都算“否”）。已站起时为 true。
      */
     private static boolean answered(ServerPlayerEntity dead, boolean consent) {
+        PlayerBodyEntity corpse = consent ? risingBody(dead) : null;
+        if (corpse != null && DecreeEntryGates.blocksRevival(null, dead.getWorld(), corpse.getPos())) {
+            // Decree Mage 禁止复活: a domain reached the corpse while they were deciding. The "yes" is not spent: they
+            // wait again and are asked anew once the tick finds the corpse free.
+            // 律令法师“禁止复活”：死者考虑期间领域覆盖了尸体。这次“同意”不作数：重新等待，待世界刻发现尸体不在领域内时再次询问。
+            RemiliaServantComponent.KEY.get(dead).setRiseTick(
+                    dead.getWorld().getTime() + RemiliaRules.SERVANT_RISE_RETRY_TICKS);
+            return false;
+        }
         if (consent && rise(dead)) {
             return true;
         }

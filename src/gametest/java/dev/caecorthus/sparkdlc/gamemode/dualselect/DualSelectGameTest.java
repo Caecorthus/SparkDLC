@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.mixin.wathe.MurderGameModeAccessor;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
+import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheGameModes;
@@ -239,6 +240,83 @@ public final class DualSelectGameTest implements FabricGameTest {
         test.complete();
     }
 
+    /**
+     * The Dio + Jotaro pair of a plan whose Dio is gone at the real deal (he left, or an admin forced him into another
+     * role): the planned Jotaro is dealt no Jotaro, he gets a seat of the civilian pass, since Jotaro exists only
+     * beside a Dio. With his Dio still there the pair is dealt whole; a Jotaro an admin forced stays without a Dio.
+     * 方案中的迪奥 + 承太郎搭档，在真正发牌时迪奥已不在（离开，或被管理员强制改为其他身份）：方案中的承太郎不会被发为承太郎，而是
+     * 得到平民分配的座位，因为承太郎只与迪奥一同存在。迪奥仍在时，这对搭档完整发出；管理员强制指定的承太郎即使没有迪奥也保留。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aPlannedJotaroWithoutHisDioIsDealtAgain(TestContext test) {
+        Role dio = SparkDlcRoles.dio();
+        Role jotaro = SparkDlcRoles.jotaro();
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            boolean dioEnabledBefore = table.game.isRoleEnabled(dio);
+            try {
+                // No fresh Dio from Wathe's killer pass: the planned one is the only way to a Dio here.
+                // Wathe 的杀手分配不会再抽出新的迪奥：这里只有方案能带来迪奥。
+                table.game.setRoleEnabled(dio, false);
+                List<ServerPlayerEntity> players = table.add(8);
+                ServerPlayerEntity a = players.get(0);
+                ServerPlayerEntity b = players.get(1);
+                Map<UUID, Vec3d> anchors = new LinkedHashMap<>();
+                players.forEach(player -> anchors.put(player.getUuid(), player.getPos()));
+                Map<UUID, DualRoleSelectionComponent.Offer> offers = new LinkedHashMap<>();
+                offers.put(a.getUuid(), new DualRoleSelectionComponent.Offer(dio, null));
+                offers.put(b.getUuid(), new DualRoleSelectionComponent.Offer(jotaro, null));
+
+                // The pair is whole: both are dealt as planned. / 搭档完整：两人都按方案发牌。
+                table.pick.begin(table.world, offers, anchors);
+                countDownToReady(table.pick, table);
+                MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+                require(table.game.getRole(a) == dio && table.game.getRole(b) == jotaro,
+                        "the planned pair is dealt whole: " + id(table.game.getRole(a)) + ", " + id(table.game.getRole(b)));
+
+                // Dio left before the real deal. / 迪奥在真正发牌之前离开。
+                List<ServerPlayerEntity> withoutA = new ArrayList<>(players);
+                withoutA.remove(a);
+                table.pick.begin(table.world, offers, anchors);
+                countDownToReady(table.pick, table);
+                MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, withoutA, table.game);
+                requireNoLoneJotaro(table, withoutA, b, "Dio left");
+
+                // An admin forced Dio's player into another role meanwhile. / 管理员在此期间把迪奥的玩家强制改为其他身份。
+                table.pick.begin(table.world, offers, anchors);
+                countDownToReady(table.pick, table);
+                table.selector.addForcedRole(WatheRoles.CIVILIAN, a.getUuid());
+                MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+                require(table.game.getRole(a) == WatheRoles.CIVILIAN, "the forced role wins over the plan");
+                requireNoLoneJotaro(table, players, b, "Dio was forced into another role");
+
+                // An admin's forced Jotaro stays, Dio or not. / 管理员强制指定的承太郎保留，无论有没有迪奥。
+                table.pick.begin(table.world, offers, anchors);
+                countDownToReady(table.pick, table);
+                table.selector.addForcedRole(jotaro, b.getUuid());
+                MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, withoutA, table.game);
+                require(table.game.getRole(b) == jotaro, "an admin's forced Jotaro is left as forced: "
+                        + id(table.game.getRole(b)));
+            } finally {
+                table.game.setRoleEnabled(dio, dioEnabledBefore);
+            }
+        }
+        test.complete();
+    }
+
+    private static void requireNoLoneJotaro(Table table, List<ServerPlayerEntity> dealt, ServerPlayerEntity planned,
+                                            String when) {
+        Role jotaro = SparkDlcRoles.jotaro();
+        for (ServerPlayerEntity player : dealt) {
+            Role role = table.game.getRole(player);
+            require(role != null && role != WatheRoles.NO_ROLE, when + ": everybody is seated");
+            require(role != jotaro && role != SparkDlcRoles.dio(), when + ": no Jotaro without a Dio, but "
+                    + player.getName().getString() + " is " + id(role));
+        }
+        require(table.game.getRole(planned).getFaction() == Faction.CIVILIAN,
+                when + ": the planned Jotaro gets a seat of the civilian pass: " + id(table.game.getRole(planned)));
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void picksAreOnlyTakenWhileOpen(TestContext test) {
         try (Table table = new Table(test)) {
@@ -342,7 +420,9 @@ public final class DualSelectGameTest implements FabricGameTest {
                 SparkDlcRoles.orthopedist(),
                 Noellesroles.SERIAL_KILLER,
                 Noellesroles.BODYGUARD,
-                SparkDlcRoles.murderousWitch()
+                SparkDlcRoles.murderousWitch(),
+                SparkDlcRoles.dio(),
+                SparkDlcRoles.jotaro()
         );
     }
 

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeClientState;
+import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeCohortSight;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeGlErrors;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeOcclusion;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeSpectatorSight;
@@ -12,8 +13,10 @@ import net.minecraft.client.gl.Framebuffer;
 import net.minecraft.client.gl.SimpleFramebuffer;
 import net.minecraft.client.render.BuiltBuffer;
 import net.minecraft.client.render.Camera;
+import net.minecraft.client.render.OutlineVertexConsumerProvider;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormatElement;
+import net.minecraft.entity.Entity;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
@@ -46,13 +49,21 @@ import java.util.List;
  *   below runs.</li>
  *   <li>After the chain: {@code outline_mask.fsh} scales the alpha of every outline pixel in those regions by the
  *   smoke visibility at its silhouette distance: linear in the optical depth decoded from the checkpoint texel, so a
- *   thin veil fades a highlight in proportion. Tracked regions are blended in place; the whole-rectangle fallback
- *   copies the colour aside first.</li>
+ *   thin veil fades a highlight in proportion. Tracked regions are blended in place; the whole-rectangle fallback, and
+ *   a pass with a draw bounded through the eye-plane clip ({@link SmokeOutlineRegions#eyeClipped()}), copy the colour
+ *   aside first.</li>
  * </ol>
  * Every composite of the target ({@code drawEntityOutlinesFramebuffer}: vanilla, the Black Raven, Seeker and Rift
  * filters, the scope lens) therefore reads the masked result. If the GL pipeline fails, the smoke rectangle of the
  * outline target is cleared instead (fail closed). A viewer who sees spectator information
  * ({@code SmokeSpectatorSight}) is never masked: the pass is not armed for them.
+ * A teammate's outline is kept ({@code SmokeCohortSight}, owner 2026-12-09): {@link #drawKeptOutline} flushes the
+ * outline batch around that entity so its silhouettes are drawn alone, at depth 0 ({@code glDepthRange(0, 0)}), and
+ * {@code outline_mask.fsh} leaves a pixel untouched when its silhouette depth is 0 and no other body's silhouette lies
+ * within its search radius (the sobel/blur chain mixes outlines that far); near another body the pixel is masked by
+ * that body's distance, so a teammate never carries another outline through smoke. Depth 0 also wins the
+ * {@code LEQUAL} test, so where a teammate and another body overlap on screen the teammate's colour is kept. When the
+ * mask fails closed, teammates are cleared with everything else.
  * 逐像素擦掉原版实体描边目标中烟后的一切高亮（所有者 2026-11-05：任何阵营都不能透过烟看到玩家；身体一半在烟后只丢
  * 那一半的高亮）。本能、职业透视、阵营颜色、尸体、掉落物、原版发光与 M67 警示都画进这同一个目标，遮住它即覆盖全部；
  * 盲人回声定位与服务端视线判定不受影响。每次 {@code WorldRenderer#render} 调用（主画面与瞄具镜内相同）：
@@ -63,15 +74,24 @@ import java.util.List;
  * 上求出边界（{@link #noteOutlineDraw}，{@link SmokeOutlineRegions}）。3. entity_outline 后处理链之前：换回目标自己的深度
  * （后处理清除的是它，因此剪影无需拷贝），只在描边区域与烟雾矩形相交处步进遮挡纹理（描边无法求界时为整个烟雾矩形）；
  * 烟中没有描边时以下步骤都不运行。4. 后处理之后：{@code outline_mask.fsh} 按这些区域内每个描边像素所属剪影距离处的烟雾
- * 可见度缩放其 alpha（与从检查点纹素解出的光学厚度成线性，薄烟按比例变淡）。已跟踪的区域原地混合；整个烟雾矩形的退路
- * 先另存颜色。因此该目标的所有合成
+ * 可见度缩放其 alpha（与从检查点纹素解出的光学厚度成线性，薄烟按比例变淡）。已跟踪的区域原地混合；整个烟雾矩形的退路，
+ * 以及含经眼平面裁剪求界之绘制的渲染（{@link SmokeOutlineRegions#eyeClipped()}），先另存颜色。因此该目标的所有合成
  * （原版、黑羽鸦、探索者与隙行者滤镜、瞄具镜内的 {@code drawEntityOutlinesFramebuffer}）读到的都是遮罩后的结果。GL 管线
  * 失败时改为清空描边目标中的烟雾矩形（失败即遮挡）。可查看旁观信息的观察者（{@code SmokeSpectatorSight}）从不被遮罩：
- * 对他们本次渲染不进入就绪状态。
+ * 对他们本次渲染不进入就绪状态。队友的描边予以保留（{@code SmokeCohortSight}，所有者 2026-12-09）：{@link #drawKeptOutline}
+ * 在该实体前后冲刷描边批次，使其剪影单独以深度 0 绘制（{@code glDepthRange(0, 0)}）；像素的剪影深度为 0 且搜索半径内没有
+ * 其他身体的剪影时（sobel/模糊会把这个范围内的描边混在一起），{@code outline_mask.fsh} 不做任何改动；靠近其他身体时按该身体
+ * 的距离遮罩，因此队友绝不会把其他描边带出烟。深度 0 也会赢得 {@code LEQUAL} 测试，因此队友与其他身体在屏幕上重叠处保留
+ * 队友的颜色。遮罩失败即遮挡时，队友与其他一切一起被清空。
  */
 public final class SmokeOutlineMask {
     private static boolean armed;
     private static boolean masking;
+    /**
+     * The outline draws now running belong to a teammate ({@link #drawKeptOutline}); they mark their silhouettes with
+     * depth 0. Render thread only. / 当前运行的描边绘制属于队友（{@link #drawKeptOutline}），以深度 0 标记其剪影。仅渲染线程。
+     */
+    private static boolean keptDraw;
     /**
      * Between {@link #beginPass} and {@link #endPass}: a world render is in progress, so {@link #coverage} tells
      * whether smoke can touch it ({@link SmokeHeatMask} relies on it). / 处于 {@link #beginPass} 与 {@link #endPass} 之间：
@@ -128,6 +148,7 @@ public final class SmokeOutlineMask {
         restoreOutlineDepth();
         armed = false;
         masking = false;
+        keptDraw = false;
         coverage = null;
         passOpen = true;
         OUTLINES.reset();
@@ -149,6 +170,36 @@ public final class SmokeOutlineMask {
     /** True while outline layers must keep the nearest silhouette depth. / 描边层需要保留最近剪影深度时为 true。 */
     public static boolean capturingSilhouetteDepth() {
         return armed;
+    }
+
+    /**
+     * Whether {@code entity}'s outline draws must be kept apart from the rest of this armed pass: a teammate of the
+     * local viewer ({@link SmokeCohortSight}) while the mask works. A failing mask clears the smoke anyway, so it keeps
+     * nothing apart. / 本次已就绪渲染中 {@code entity} 的描边绘制是否需要与其余描边分开：遮罩正常工作时本地观察者的队友
+     * （{@link SmokeCohortSight}）。遮罩失败时无论如何都会清空烟雾区域，因此不再分开。
+     */
+    public static boolean keepsOutlineOf(Entity entity) {
+        return armed && !broken && SmokeCohortSight.keepsOutline(entity);
+    }
+
+    /**
+     * Renders one teammate ({@code WorldRenderer#renderEntity}, {@code SmokeOutlineWorldRendererMixin}) with its outline
+     * draws alone: the outline batch is drawn first, so what is pending belongs to others, then the entity, then the
+     * batch again while {@link #keptDraw} is set. Only the outline batch is flushed; the entity's own layers still
+     * batch as usual.
+     * 单独绘制一名队友的描边（{@code WorldRenderer#renderEntity}，{@code SmokeOutlineWorldRendererMixin}）：先绘制描边批次，
+     * 使待绘制的内容都属于他人；再渲染该实体，并在 {@link #keptDraw} 置位期间再次绘制批次。只冲刷描边批次；实体自己的
+     * 图层照常合批。
+     */
+    public static void drawKeptOutline(OutlineVertexConsumerProvider outlines, Runnable render) {
+        outlines.draw();
+        keptDraw = true;
+        try {
+            render.run();
+            outlines.draw();
+        } finally {
+            keptDraw = false;
+        }
     }
 
     /**
@@ -178,20 +229,31 @@ public final class SmokeOutlineMask {
 
     /**
      * Runs one outline-layer draw with {@code LEQUAL} depth test and depth writes on, then restores the depth state
-     * it found (vanilla's {@code ALWAYS} phase leaves it untouched).
+     * it found (vanilla's {@code ALWAYS} phase leaves it untouched). A teammate's draw ({@link #keptDraw}) is written
+     * at depth 0 through {@code glDepthRange}, which no tracked state caches, so the range it found is put back.
      * 以 {@code LEQUAL} 深度测试并开启深度写入执行一次描边层绘制，然后恢复原有深度状态（原版 {@code ALWAYS} 阶段不改动它）。
+     * 队友的绘制（{@link #keptDraw}）经 {@code glDepthRange} 以深度 0 写入；任何状态缓存都不记录深度范围，因此恢复原有范围。
      */
     public static void drawWithSilhouetteDepth(Runnable draw) {
         boolean depthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         int depthFunc = GlStateManager._getInteger(GL11.GL_DEPTH_FUNC);
         boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        float[] depthRange = null;
         RenderSystem.enableDepthTest();
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
         RenderSystem.depthMask(true);
         attachSilhouetteDepth();
+        if (keptDraw) {
+            depthRange = new float[2];
+            GL11.glGetFloatv(GL11.GL_DEPTH_RANGE, depthRange);
+            GL11.glDepthRange(0.0, 0.0);
+        }
         try {
             draw.run();
         } finally {
+            if (depthRange != null) {
+                GL11.glDepthRange(depthRange[0], depthRange[1]);
+            }
             if (!depthTest) {
                 RenderSystem.disableDepthTest();
             }
@@ -288,9 +350,12 @@ public final class SmokeOutlineMask {
             if (regions.isEmpty()) {
                 return;
             }
-            // Tight regions: evaluating every pixel costs less than the blit of a colour copy.
-            // 区域很紧：逐像素计算比为颜色拷贝做一次 blit 更省。
-            maskInPlace = true;
+            // Tight regions: evaluating every pixel costs less than the blit of a colour copy. A pass bounded through
+            // the eye-plane clip used to be masked over the whole smoke rectangle from a colour copy; it keeps that
+            // copy path, so its pixels come out bit for bit as then (blending may round the alpha differently).
+            // 区域很紧：逐像素计算比为颜色拷贝做一次 blit 更省。经眼平面裁剪求界的渲染过去以颜色拷贝遮罩整个烟雾矩形；
+            // 它仍走拷贝路径，使其像素与过去逐位相同（混合对 alpha 的舍入可能不同）。
+            maskInPlace = !OUTLINES.eyeClipped();
         }
         boolean prepared = SmokeOcclusionMarch.prepare(coverage, passWidth, passHeight, regions);
         if (!prepared) {
@@ -365,6 +430,7 @@ public final class SmokeOutlineMask {
     public static void endPass() {
         restoreOutlineDepth();
         armed = false;
+        keptDraw = false;
         masking = false;
         passOpen = false;
         maskRegions = List.of();

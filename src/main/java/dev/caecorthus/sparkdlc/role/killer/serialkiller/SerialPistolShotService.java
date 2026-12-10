@@ -94,6 +94,12 @@ public final class SerialPistolShotService {
         if (stack == null) {
             return;
         }
+        // A registered weapon-action block (the Decree Mage's 禁止使用枪械 / 禁止使用物品) refuses the shot before any
+        // side effect; the rule tells the shooter. / 已登记的武器动作封锁（律令法师的“禁止使用枪械 / 物品”）在任何副作用之前拒绝
+        // 这一枪；由规则提示射手。
+        if (SparkTraitsApi.refusesWeaponActionByRule(shooter, stack)) {
+            return;
+        }
         ServerPlayerEntity candidate = claimedTarget(shooter, targetId);
         // The faction core drops a revolver shot at a protected player outright: no sound, record or cooldown.
         // 阵营核心对受保护玩家的左轮射击整包丢弃：无声音、无记录、无冷却。

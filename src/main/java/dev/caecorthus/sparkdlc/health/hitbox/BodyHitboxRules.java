@@ -102,6 +102,15 @@ public final class BodyHitboxRules {
     private static final double SUPINE_EYE_GAP = 0.1;
 
     private static final Vec3d UP = new Vec3d(0.0, 1.0, 0.0);
+    private static final Vec3d WORLD_X = new Vec3d(1.0, 0.0, 0.0);
+    private static final Vec3d WORLD_Z = new Vec3d(0.0, 0.0, 1.0);
+    /**
+     * The part a hit on a whole-body volume ({@link BodyPose#whole}) lands on: the chest, the middle of the trunk and
+     * the largest pool. There is no figure to aim at, so every hit on such a body is the same hit.
+     * 命中整体体积（{@link BodyPose#whole}）时所落在的部位：胸部，即躯干中部、上限最高的部位。此时没有人形可供瞄准，因此对这样的
+     * 身体的每次命中都是同一种命中。
+     */
+    public static final BodyPart WHOLE_BODY_PART = BodyPart.CHEST;
     private static final int NEAREST_SEARCH_STEPS = 48;
 
     private BodyHitboxRules() {
@@ -158,8 +167,15 @@ public final class BodyHitboxRules {
         }
     }
 
-    /** The frame of a pose. / 某个姿态的坐标系。 */
+    /**
+     * The frame of a pose. A whole-body pose ({@link BodyPose#whole}) has the world's own axes at its position, so
+     * its one box is the axis-aligned box it was given.
+     * 某个姿态的坐标系。整体体积姿态（{@link BodyPose#whole}）在其位置处采用世界自身的坐标轴，因此它唯一的箱体就是给定的轴对齐箱体。
+     */
     public static Frame frame(BodyPose pose) {
+        if (pose.whole() != null) {
+            return new Frame(pose.position(), WORLD_X, UP, WORLD_Z);
+        }
         double yaw = Math.toRadians(pose.bodyYaw());
         Vec3d forward = new Vec3d(-Math.sin(yaw), 0.0, Math.cos(yaw));
         Vec3d left = new Vec3d(Math.cos(yaw), 0.0, Math.sin(yaw));
@@ -186,8 +202,16 @@ public final class BodyHitboxRules {
         };
     }
 
-    /** The nine boxes of a pose, in its {@link #frame}, in {@link BodyPart} order. / 某个姿态在其 {@link #frame} 中的九个箱体，按 {@link BodyPart} 顺序。 */
+    /**
+     * The boxes of a pose, in its {@link #frame}: the nine parts in {@link BodyPart} order, or for a whole-body pose
+     * ({@link BodyPose#whole}) that one box as {@link #WHOLE_BODY_PART}.
+     * 某个姿态在其 {@link #frame} 中的箱体：按 {@link BodyPart} 顺序的九个部位；整体体积姿态（{@link BodyPose#whole}）则只有那
+     * 一个箱体，记为 {@link #WHOLE_BODY_PART}。
+     */
     public static List<PartBox> boxes(BodyPose pose) {
+        if (pose.whole() != null) {
+            return List.of(new PartBox(WHOLE_BODY_PART, pose.whole()));
+        }
         return boxes(pose.stance(), pose.child(), pose.scale());
     }
 

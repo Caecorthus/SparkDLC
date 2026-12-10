@@ -432,6 +432,389 @@ The upstream README and root license declare GPL-3.0-only. The upstream-derived 
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
 
+## StarRailExpress Sack Ghost
+
+The Sack Ghost (布袋鬼, StarRailExpress's `noellesroles:ma_chen_xu`) and its eight ghost arts (诡物) — the stages
+and their fear thresholds, the erosion, the sanity drain, the draw and its pool, the realm, the substitute death, the
+arts' numbers and the names and parameters of the role's world effects — are being adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostRules.java` and `GhostArt.java`, from
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostRules.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/GhostArt.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostRole.java`, and
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostRealmService.java` (the realm: opening, bed
+  search, upkeep, melee, marks and the two ends) and `SackGhostEscape.java` (the substitute death), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostActors.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/magician/MagicianPuppetBodySize.java` (`lyingBox`, the lying
+  body's box), from `src/main/java/org/agmas/noellesroles/content/entity/PuppeteerBodyEntity.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostEffect.java` (the effect names and their
+  parameters), from `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`
+- the world effects and the private screen feedback, in
+  `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/fx/`:
+  `SackGhostWorldEffects.java` (the effect store and the geometry of the twelve effects), `SackGhostInk.java` (rings,
+  shards, the ground face, mist puffs, the ghost and hand draws), `SackGhostFxRules.java` (limits, budgets, cull
+  distances, lifetimes, parameter layout) and `SackGhostScreenFeedback.java` (claw marks, edge bands), from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`, `SackGhostMist.java` (`puff`, `cloud`) and
+  `SackGhostRenderer.java` (`draw`); `SackGhostFxClock.java`, from `SackGhostClient.java` (`playable`, `clockRunning`,
+  `visualPartial`, `visualTime`); `SackGhostModel.java` and `SackGhostHandModel.java`, from the files of the same
+  names; `SackGhostSkinFigure.java` and `SackGhostEffigyLunge.java`, from `SackGhostEffigyRenderer.java`; the wave
+  of the pressured view's sway (`SackGhostFxRules.shakeYaw` / `shakePitch`), from
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/dream/client/DreamClientHandler.java` (the tremble)
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostService.java` (the role's ticker, the
+  erosion, the stage announcements, the draw, the soul devour and the target line), `SackGhostThreat.java` (the gun
+  warning) and `SackGhostLoadoutService.java` (the starting kit), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/roles/stalker/StalkerLeftClickKillMixin.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/SackGhostShopService.java` (the lockpick-only shop),
+  from `src/main/java/org/agmas/noellesroles/init/RoleShopHandler.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmFx.java`, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostRealmFx.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmShader.java`, from
+  `src/main/java/org/agmas/noellesroles/client/OtherworldShader.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/OtherworldShaderMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmGlyphs.java`, from
+  `src/main/java/org/agmas/noellesroles/client/OtherworldSceneManager.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostBlockChanges.java` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/SackGhostBlockUpdateMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostBlockChanges.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/SackGhostBlockUpdateMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmOutline.java` (the
+  same-realm outline and its colour), from
+  `src/main/java/org/agmas/noellesroles/mixin/client/general/BackworldOutlineGlowMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmFog.java` (the realm's
+  fog distances for non-killers), from
+  `src/main/java/io/wifi/starrailexpress/mixin/client/scenery/WorldRendererMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/realm/SackGhostRealmMusic.java` (the realm
+  music's volume, fades and condition), from
+  `src/main/java/org/agmas/noellesroles/client/NoellesrolesClientAmbientSounds.java`
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_sack_ghost_realm.fsh`, from
+  `src/main/resources/assets/minecraft/shaders/program/otherworld.fsh` (comments, and the time uniform `Time` renamed
+  `RealmTime` so that vanilla's post pass does not overwrite it)
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_sack_ghost_realm.json`, from
+  `src/main/resources/assets/minecraft/shaders/program/otherworld.json` (the fragment shader's name and that uniform)
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/art/GhostArtCasting.java`, `GhostArtGeometry.java`,
+  `GhostArtMotions.java`, `GhostArtShroud.java` and `GhostArtUpkeep.java` (the arts' cast path, their effects, the
+  landing and path checks, the forced movements and the per-tick upkeep), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/game/roles/killer/ma_chen_xu/SackGhostActions.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/sackghost/art/GhostArtEffigy.java` (the effigy's hunt and
+  pounce), from `src/main/java/org/agmas/noellesroles/content/entity/SackGhostEffigyEntity.java` and
+  `src/main/java/org/agmas/noellesroles/role_data/killer/MaChenXuRoleData.java`
+- (client, UI) `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/sackghost/SackGhostHudRules.java` and
+  `SackGhostHud.java` (the status panel, the gun warning and the Veil's hands), from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostClient.java` and
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffects.java`
+- (client, UI) `SackGhostFormRules.java`, `SackGhostFormRenderer.java` and `SackGhostMist.java` (the mist body's
+  eyes and trail; its puffs are drawn by `fx/SackGhostInk.java`, above) in the same package, and `SackGhostPlayerRendererMixin.java`, `SackGhostGameRendererMixin.java` and
+  `SackGhostEdgeMistHudMixin.java` in
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/sackghost/`, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostMist.java`,
+  `src/main/java/org/agmas/noellesroles/client/SackGhostRenderer.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/SackGhostPlayerRenderMixin.java` and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/ma_chen_xu/SackGhostHandRenderMixin.java`
+- (client, UI) `SackGhostEffigyEntityRenderer.java` in the same package, from
+  `src/main/java/org/agmas/noellesroles/client/SackGhostEffigyRenderer.java`
+- (client, UI) `SackGhostInstinctRules.java`, `SackGhostInstinct.java` and
+  `client/mixin/role/killer/sackghost/SackGhostRealmInstinctMixin.java`, from
+  `src/main/java/org/agmas/noellesroles/client/utils/InstinctManager.java`
+- (client, UI) `GhostArtHandVisibility.java`, from `src/main/java/org/agmas/noellesroles/client/InvisbleHandItem.java`;
+  `GhostArtFirstPersonMixin.java`, `GhostArtThirdPersonMixin.java` and `GhostArtArmPoseMixin.java` in
+  `client/mixin/role/killer/sackghost/`, from
+  `src/main/java/io/wifi/starrailexpress/mixin/client/ItemInHandRendererMixin.java`,
+  `src/main/java/io/wifi/starrailexpress/mixin/client/items/HeldItemFeatureRendererMixin.java` and
+  `src/main/java/io/wifi/starrailexpress/mixin/client/PlayerEntityRendererMixin.java`
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/entity/sack_ghost.png`, from
+  `src/main/resources/assets/noellesroles/textures/entity/sack_ghost.png`
+- `src/main/resources/assets/sparkdlc/textures/item/ghost_art_echo.png`, `ghost_art_effigy.png`,
+  `ghost_art_parasite.png`, `ghost_art_push.png`, `ghost_art_seize.png`, `ghost_art_veil.png` and
+  `ghost_art_wail.png`, from the files of the same names in
+  `src/main/resources/assets/noellesroles/textures/item/`
+
+`src/main/resources/assets/sparkdlc/textures/item/ghost_art_shroud.png` is SparkDLC's own drawing (upstream has no
+texture for that art).
+
+`src/main/resources/assets/sparkdlc/sounds/ambient/sack_ghost_realm_music.ogg` (the realm's looped music, sound event
+`sparkdlc:ambient.sack_ghost_realm_music`) is copied unchanged from `assets/noellesroles/sounds/clock.ogg` (sound
+event `noellesroles:noellesroles.clock`, which StarRailExpress loops in the realm) of the StarRailExpress library mod srelib
+([sre-lib on Modrinth](https://modrinth.com/mod/sre-lib) version 1.0.4, jar `sre-lib-1.0.3.jar`, mod id
+`sre_resource`, by wifi-left, catmoon and haiman233). srelib licenses its code under the Business Source License 1.1
+and its resources under
+[Creative Commons Attribution-NonCommercial 4.0 International](https://creativecommons.org/licenses/by-nc/4.0/)
+(CC BY-NC 4.0); this file stays under that license, and may not be used for commercial purposes. No srelib code is
+used. A verbatim copy of srelib's license file is included at `licenses/sre-lib-LICENSE.txt`.
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, drop the companion role 诡客
+with its relic and ward, the 游客 swap, the time rewind and the Glitch Robot rule, make every ghost art an item that
+works for whoever holds it, never let a drain cause a breakdown, keep the state in SparkDLC components, and use
+SparkDLC identifiers. The realm's presentation is driven by SparkDLC's synced realm state instead of mob effects,
+runs its shader through SparkDLC's shared post-effect hook (standing down for the Blind and under Iris, with a HUD
+fallback), drops the relic's rescue line from the timer panel, makes the same-realm outline a fill-absence fallback
+of Wathe's instinct highlight instead of vanilla glowing, and plays the music on the ambient category with its own
+volume group.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Barbarian
+
+The Barbarian role (野人, StarRailExpress's `barbarian`) — its numbers, the berserk form a killer's attack starts
+while it holds 150 coins, the form's Speed, blade and death at its end, the gun-pickup ban, Smoke Breath with its
+smoke ball, blindness and instinct block, and the psycho skin — and the Barbarian Blade (野人利刃) were adapted or
+copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/civilian/barbarian/` and
+  `src/main/java/dev/caecorthus/sparkdlc/mixin/role/civilian/barbarian/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role_data/innocence/BarbarianRoleData.java`,
+  `src/main/java/org/agmas/noellesroles/role/bouns/roles/BarbarianRole.java`,
+  `src/main/java/org/agmas/noellesroles/role/ModRoles.java`,
+  `src/main/java/org/agmas/noellesroles/init/ModRolesInitialEventRegister.java`, and, for
+  `BarbarianSmokeEntity.java` and `BarbarianSmokeRules.java`, the Barbarian's branch of
+  `src/main/java/org/agmas/noellesroles/content/entity/YouluSmokeBallEntity.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/barbarianknife/`,
+  `src/main/java/dev/caecorthus/sparkdlc/mixin/item/barbarianknife/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/item/barbarianknife/`, from
+  `src/main/java/org/agmas/noellesroles/content/item/BarbarianKnifeItem.java` and `onUseKnifeHit` in
+  `src/main/java/org/agmas/noellesroles/role/bouns/roles/BarbarianRole.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/barbarian/BarbarianSmokeRenderer.java` and
+  `BarbarianSmokeRenderRules.java` in the same directory, from
+  `src/main/java/org/agmas/noellesroles/client/renderer/YouluSmokeBallRenderer.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/barbarian/SmokeSphereMesh.java`, from
+  `src/main/java/org/agmas/noellesroles/client/renderer/SphereRenderHelper.java`
+- the rest of `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/barbarian/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/barbarian/` (the cooldown line, the blade kept
+  in hand, the form's instinct light and the smoke's instinct block), from the role's rules in
+  `src/main/java/org/agmas/noellesroles/role_data/innocence/BarbarianRoleData.java` and
+  `src/main/java/org/agmas/noellesroles/role/bouns/roles/BarbarianRole.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/psychoskin/` (the Barbarian's row of the role psycho
+  skin, shared with the Cat Killer and Remilia), from the role's psycho skin in
+  `src/main/java/org/agmas/noellesroles/role/bouns/roles/BarbarianRole.java`
+
+The following file is copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/entity/custom_psycho/barbarian.png`, from
+  `src/main/resources/assets/starrailexpress/textures/entity/custom_psycho/barbarian.png`
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make the stopped attack a
+rule of SparkDLC's attack protocol in both damage modes, run the form on Wathe's psycho mode without the bat, make
+the Barbarian Blade an item of its own that works for whoever holds it and stabs through SparkDLC's blade mechanic
+with its own death reason, give the smoke ball an entity of its own without the other role's solid core and with
+the Vendetta, Last Escape and spectator rules of SparkDLC, keep the state in a SparkDLC component behind the mod's
+forced-cooldown machinery, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Priest
+
+The Priest role (神父, StarRailExpress's `noellesroles:priest`) — its numbers, the conversion of the Time Keeper who
+holds the trait 神的使命 (`gods_mission`), the fifteen lines of the chant and how a typed line is compared, the phases
+of the sequence (chant, time acceleration, finale) with their lengths, sync cadence, cues, titles and the clock's
+ease-out curve, the state packet, the speed ramp and the missing entity collision — was adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/civilian/priest/` (`PriestRules`, `PriestLyrics`, `PriestMobility`,
+  `PriestConversion`, `PriestHeavenService`, `PriestHeavenStateS2CPacket`) and
+  `src/main/java/dev/caecorthus/sparkdlc/mixin/role/civilian/priest/PriestSpeedMixin.java`, primarily from
+  `src/main/java/org/agmas/noellesroles/game/roles/neutral/priest/PriestHeavenManager.java`,
+  `PriestLyrics.java`, `PriestRole.java` and `PriestEventHandler.java` in the same directory,
+  `src/main/java/org/agmas/noellesroles/role_data/neutral/PriestRoleData.java`,
+  `src/main/java/org/agmas/noellesroles/packet/PriestHeavenStateS2CPacket.java`,
+  `src/main/java/org/agmas/noellesroles/packet/PriestChantC2SPacket.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/roles/priest/PriestSpeedMixin.java`, and
+  `src/main/java/org/agmas/noellesroles/role/ModRoles.java`
+- `src/main/java/dev/caecorthus/sparkdlc/trait/civilian/godsmission/GodsMissionTrait.java`, from the `gods_mission`
+  modifier's registration and roll in StarRailExpress
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/priest/` (`PriestHeavenViewRules`,
+  `PriestHeavenClient`, `PriestHeavenHud`, `PriestHeavenShader`, `PriestChantScreen`) and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/priest/` (`PriestHeavenCameraMixin`,
+  `PriestHeavenHandMixin`), from `src/main/java/org/agmas/noellesroles/client/PriestHeavenClient.java`,
+  `src/main/java/org/agmas/noellesroles/client/screen/PriestChantScreen.java`,
+  `src/main/java/org/agmas/noellesroles/client/ImmersiveFilterShader.java` (the `made_in_heaven` pass) and
+  `src/main/java/org/agmas/noellesroles/mixin/client/roles/priest/` (`PriestHeavenCameraMixin`,
+  `PriestHeavenHandMixin`, `PriestLocalPlayerMixin`, `PriestChantInputMixin`)
+- `src/client/resources/assets/minecraft/shaders/program/sparkdlc_priest_heaven.fsh` and `.json` and
+  `src/client/resources/assets/sparkdlc/shaders/post/priest_heaven.json`, from
+  `src/main/resources/assets/minecraft/shaders/program/made_in_heaven.fsh` and `.json`
+- The chant lines and the title, chat and HUD texts under the `screen.sparkdlc.priest.*`, `message.sparkdlc.priest.*`
+  and `hud.sparkdlc.priest.*` keys of `src/main/resources/assets/sparkdlc/lang/`, from
+  `src/main/resources/assets/noellesroles/lang/`
+
+The upstream project is licensed under GPL-3.0-only. SparkDLC's adaptations are licensed under AGPL-3.0-only.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Tomato Head
+
+The Tomato Head role (特码头, StarRailExpress's `noellesroles:tomato_head`) — its numbers, the knockback any
+player's left click gives it, the tomato form (the forced third-person view, the dropped-item look, the bans on
+moving, using items and opening the inventory, the small box without collision, the trip of whoever steps on it) and
+the tomato dropped at its death — and the Tomato (西红柿: the throw on the drop key, the landing as a dropped item,
+the trip and pickup of whoever walks over it, the shared cooldown, and the hit that hands the tomato over and covers
+the screen in tomato sauce) were adapted or copied from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/civilian/tomatohead/` and
+  `src/main/java/dev/caecorthus/sparkdlc/mixin/role/civilian/tomatohead/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role_data/innocence/TomatoHeadRoleData.java`,
+  `src/main/java/org/agmas/noellesroles/content/effects/TomatoFormMobEffect.java`, and
+  `src/main/java/org/agmas/noellesroles/role/ModRoles.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/tomato/`,
+  `src/main/java/dev/caecorthus/sparkdlc/mixin/item/tomato/` and
+  `src/main/java/dev/caecorthus/sparkdlc/entity/TomatoProjectileEntity.java`, from
+  `src/main/java/org/agmas/noellesroles/content/item/TomatoItem.java`,
+  `src/main/java/org/agmas/noellesroles/content/entity/TomatoProjectileEntity.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/roles/tomato_head/TomatoItemEntityPickupMixin.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/roles/tomato_head/SwimPoseEffectMixin.java`, the trip and the tomato
+  sauce of `src/main/java/org/agmas/noellesroles/role_data/innocence/TomatoHeadRoleData.java`, and the tomato's
+  branch of `src/main/java/org/agmas/noellesroles/mixin/client/general/ThrowItemMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/tomatohead/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/tomatohead/` (the forced view, the tomato drawn
+  in place of the player and the instinct rule), from
+  `src/main/java/org/agmas/noellesroles/client/TomatoHeadClientHandle.java`,
+  `src/main/java/org/agmas/noellesroles/client/TomatoHeadDisguiseRenderer.java`, the tomato's branch of
+  `src/main/java/org/agmas/noellesroles/mixin/client/entity/EntityDisguisePlayerRenderMixin.java`, and the Tomato
+  Head's rule in `src/main/java/org/agmas/noellesroles/client/RoleInstinctRegister.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/item/tomato/TomatoSauceOverlay.java` and `TomatoSauceRules.java`
+  (the tomato sauce over the screen), from
+  `src/main/java/org/agmas/noellesroles/client/hud/roles/TomatoSauceHud.java`
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/tomato.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/tomato.png`
+- `src/main/resources/assets/sparkdlc/textures/gui/tomato_sauce.png`, from
+  `src/main/resources/assets/noellesroles/textures/gui/tomato_sauce.png`
+- `src/main/resources/assets/sparkdlc/sounds/item/tomato_splat.ogg`, from
+  `src/main/resources/assets/noellesroles/sounds/noellesroles/tomato_splat.ogg`
+
+`src/main/resources/assets/sparkdlc/models/item/tomato.json` is
+`src/main/resources/assets/noellesroles/models/item/tomato.json` with the texture's SparkDLC identifier.
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, put the skill on the role
+skill key behind the mod's cooldown machinery, keep the state in SparkDLC components, make the Tomato an item that
+works for whoever holds it, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion, the copied textures and
+sound included, remains covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3
+section 13. A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Dio and Jotaro
+
+The Dio role (迪奥, StarRailExpress's `dio`) and the Jotaro role (承太郎, StarRailExpress's `jojo`) — their identity
+colours and role flags and the rule that Dio is only dealt together with a Jotaro — and the Ora Fist (欧拉一拳,
+StarRailExpress's `bowen_badge`) and the Ripple (波纹之力, StarRailExpress's `hamoon`) were adapted or copied from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/killer/dio/` and
+  `src/main/java/dev/caecorthus/sparkdlc/role/civilian/jotaro/`, primarily from
+  `src/main/java/org/agmas/noellesroles/role/ModRoles.java`
+- `src/main/java/dev/caecorthus/sparkdlc/role/DioJotaroPairingRules.java` and `DioJotaroPairingService.java` in the
+  same directory (the rule only; the dealing code is SparkDLC's), from the companion binding in
+  `src/main/java/org/agmas/noellesroles/init/InitModRolesMax.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/orafist/`, from
+  `src/main/java/org/agmas/noellesroles/content/item/BowenBadgeItem.java` and
+  `src/main/java/org/agmas/noellesroles/content/item/ora/OraPunchManager.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/item/orafist/` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/item/orafist/`, from
+  `src/main/java/org/agmas/noellesroles/client/OraGoldArmRenderer.java`, `OraGoldArmFeatureRenderer.java` in the same
+  directory and `src/main/java/org/agmas/noellesroles/mixin/client/roles/jojo/`
+- `src/main/java/dev/caecorthus/sparkdlc/item/ripple/`, from
+  `src/main/java/org/agmas/noellesroles/content/item/HamoonItem.java` and
+  `src/main/java/org/agmas/noellesroles/client/HamoonClientFx.java`
+- Jotaro's services in `src/main/java/dev/caecorthus/sparkdlc/role/civilian/jotaro/` (start kit, shop, time stop, gun
+  cooldown, revolver drop) also draw on `RoleInitialItems`, `RoleShopHandler`, `ModRolesInitialEventRegister`,
+  `NRCombatEvents` and `NRDeathEvents` of the same upstream tree
+- Dio's skills in `src/main/java/dev/caecorthus/sparkdlc/role/killer/dio/` (`DioRules.java`, `DioComponent.java`,
+  `DioFeedService.java`, `DioTimeStopService.java`, `DioSunlightService.java`, `DioCarnival.java`,
+  `DioShopService.java`), `src/main/java/dev/caecorthus/sparkdlc/mixin/role/killer/dio/PlayerEntityDioFeedMixin.java`
+  and `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/dio/` (the corner lines and the feed hint), from
+  `src/main/java/org/agmas/noellesroles/role_data/killer/DIORoleData.java`, the corpse branch of
+  `src/main/java/org/agmas/noellesroles/register/RiceEventRegister.java`,
+  `src/main/java/org/agmas/noellesroles/mixin/time_stop/DioSwimPoseMixin.java`, the DIO shop in
+  `RoleShopHandler.java` and the DIO lines of `CommonClientHudRenderer.java` and `PlayerBodyHud.java`
+
+The following files are copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/item/ora_fist.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/bowen_badge.png`
+- `src/main/resources/assets/sparkdlc/textures/item/ripple.png`, from
+  `src/main/resources/assets/noellesroles/textures/item/hamoon.png`
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, give Dio one killer slot
+instead of two, deal Jotaro on a seat that would otherwise be a civilian's at SparkDLC's pre-civilian pairing seam,
+make the Ora Fist and the Ripple items that work for whoever holds them, and use SparkDLC identifiers. For Dio's
+skills they make the daylight burn and the Final Carnival's end attacks and deaths of SparkDLC's attack protocol in
+both damage modes with reasons of their own, run the time stop on SparkDLC's time-stop core, keep the state in
+SparkDLC components behind the mod's forced-cooldown machinery, and leave out the Road Roller, the round-start
+sound and the mutual instinct block.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
+covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
+A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Decree Mage
+
+The Decree Mage role (律令法师, StarRailExpress's `noellesroles:decree_mage`) — its word list with the prices and
+durations, the cooldowns and the once-per-round rule, the 15-block domain that moves with its caster and binds
+whoever stands in it (the caster too, 禁止光明 excepted), the short leases of status effects that give back what a
+player had before, and 禁止盲视 beating 禁止光明 — was adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/role/civilian/decreemage/`, primarily from
+  `src/main/java/org/agmas/noellesroles/game/roles/innocence/decree/Decree.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/innocence/decree/DecreeEffects.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/innocence/decree/DecreeService.java`,
+  `src/main/java/org/agmas/noellesroles/game/roles/innocence/decree/DecreeMageRole.java`,
+  `src/main/java/org/agmas/noellesroles/role_data/innocence/DecreeMageRoleData.java`, and
+  `src/main/java/org/agmas/noellesroles/packet/DecreeC2SPacket.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/decreemage/` (the word list screen, the domain
+  banners, the cast's flash, sound and voice, the domain outlines), primarily from
+  `src/main/java/org/agmas/noellesroles/client/screen/DecreeScreen.java`,
+  `src/main/java/org/agmas/noellesroles/client/decree/DecreeClient.java` and
+  `src/main/java/org/agmas/noellesroles/client/decree/DecreeVoice.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/decreemage/DecreeCameraPressureMixin.java`,
+  from `src/main/java/org/agmas/noellesroles/mixin/client/decree/DecreeCameraMixin.java`
+
+The following file is copied unchanged:
+
+- `src/main/resources/assets/sparkdlc/textures/mob_effect/decree_range.png`, from
+  `src/main/resources/assets/noellesroles/textures/mob_effect/decree_range.png`
+
+SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, keep the mage's state and
+the domains a player stands in in SparkDLC components (the second one synced to its owner, so both sides read one
+state), put the cast behind the mod's cooldown machinery and payload policy, lengthen the effect leases, bind living
+participants only, and use SparkDLC identifiers.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion, the copied texture
+included, remains covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3
+section 13. A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress Perception grayscale
 
 `src/client/resources/assets/minecraft/shaders/program/sparkdlc_perception.fsh` adapts the

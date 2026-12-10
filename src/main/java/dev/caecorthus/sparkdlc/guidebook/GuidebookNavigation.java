@@ -42,7 +42,8 @@ public final class GuidebookNavigation {
                 "prophet", "wind_spirit", "guardian_angel", "vendetta", "emma", "judge", "control_expert",
                 "seeker", "usec", "black_raven", "fisher", "blind", "ragpicker", "bear", "hanna", "sherry",
                 "planner_master", "knight", "savior", "athlete", "discoverer", "accountant", "medium", "noa",
-                "recruit", "fruit_vendor", "magic_apprentice", "maid_sakuya");
+                "recruit", "fruit_vendor", "magic_apprentice", "maid_sakuya", "barbarian", "tomato_head",
+                "jotaro", "priest", "decree_mage", "xia_ke");
         assign(ROLE_GROUPS, "roles.killer", "wathe", "killer", "secret_killer");
         assign(ROLE_GROUPS, "roles.killer", "noellesroles",
                 "phantom", "swapper", "the_insane_damned_paranoid_killer", "morphling", "assassin",
@@ -50,12 +51,13 @@ public final class GuidebookNavigation {
         assign(ROLE_GROUPS, "roles.killer", "sparkdlc",
                 "hunter", "ninja", "kidnapper", "witch_maiden", "saboteur", "bell_ringer", "time_stealer",
                 "magician", "nikaido_hiro", "dominator", "natsume_anan", "specter", "cat_necromancer", "cat_killer",
-                "remilia", "remilia_blood_servant");
+                "remilia", "remilia_blood_servant", "sack_ghost", "dio", "dream", "commander");
         assign(ROLE_GROUPS, "roles.witch", "sparkdlc", "grand_witch", "bewitched", "accomplice",
                 "abyss_listener", "riftwalker", "potion_gunner", "curser");
         assign(ROLE_GROUPS, "roles.neutral", "wathe", "loose_end");
         assign(ROLE_GROUPS, "roles.neutral", "sparkdlc", "murderous_witch", "fiend", "koko", "charon",
-                "lost_soul", "criminal_reasoner", "schrodingers_cat", "stowaway", "rival_blades", "furandoru");
+                "lost_soul", "criminal_reasoner", "schrodingers_cat", "stowaway", "rival_blades", "furandoru",
+                "lone_walker", "dual_faced", "shadow_gunner", "shadow_blade", "dual_faced_avenger", "lone_dancer");
         assign(ROLE_GROUPS, "roles.neutral", "noellesroles",
                 "taotie", "pathogen", "vulture", "jester", "shadow_jester");
         // Team Jiahao is its own Wathe faction since 2026-11-04; the Corrupt Cop is on it in every round, with the
@@ -68,7 +70,7 @@ public final class GuidebookNavigation {
                 "economy", "preparefull", "sensitive", "stands_firm");
         assign(TRAIT_GROUPS, "traits.civilian", "sparkdlc", "last_stand", "impostor", "extroverted",
                 "introverted", "money_tree", "focus", "depression", "anxiety", "dopamine", "minimalism",
-                "self_esteem", "jester");
+                "self_esteem", "jester", "gods_mission");
         assign(TRAIT_GROUPS, "traits.police", "sparkdlc", "marksman", "fast_reload", "heavy_artillery",
                 "niko", "well_trained", "going_dark");
         assign(TRAIT_GROUPS, "traits.killer", "sparkdlc", "conscience", "bloodthirsty", "the_showman",

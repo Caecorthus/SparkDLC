@@ -8,8 +8,13 @@ import dev.caecorthus.sparkdlc.health.medical.MedicalItem;
 import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
 import dev.caecorthus.sparkdlc.health.medical.MedkitItem;
 import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
+import dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeItem;
+import dev.caecorthus.sparkdlc.item.tomato.TomatoItem;
+import dev.caecorthus.sparkdlc.item.dissectionbag.DissectionBagItem;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
+import dev.caecorthus.sparkdlc.item.orafist.OraFistItem;
+import dev.caecorthus.sparkdlc.item.ripple.RippleItem;
 import dev.caecorthus.sparkdlc.item.shisiye.ShisiyeItem;
 import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeItem;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeItem;
@@ -145,6 +150,8 @@ import dev.caecorthus.sparkdlc.role.killer.kidnapper.KnockoutDrugItem;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeMischiefPencilItem;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeShopRules;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonRules;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArtItem;
 import dev.caecorthus.sparkdlc.role.killer.specter.GhostTriggerItem;
 import dev.caecorthus.sparkdlc.role.killer.specter.PeachwoodSwordItem;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeGiftWatchItem;
@@ -1048,6 +1055,32 @@ public final class SparkDlcItems {
      * starter item. / 破坏撬棍（所有者 2026-12-09）：冷却 10 秒的 Wathe 撬棍，恶魔之妹的开局物品。
      */
     public static final Identifier DESTRUCTION_CROWBAR_ID = SparkDLC.id("destruction_crowbar");
+    /**
+     * The Barbarian Blade (野人利刃, owner 2026-12-09): the blade the Barbarian's berserk form grants; an item of no
+     * role. / 野人利刃（所有者 2026-12-09）：野人魔了形态发放的刀；不属于任何职业的物品。
+     */
+    public static final Identifier BARBARIAN_KNIFE_ID = SparkDLC.id("barbarian_knife");
+    /**
+     * The Tomato (西红柿, owner 2026-12-09): dropped by a dead Tomato Head, thrown with the drop key; an item of no
+     * role. / 西红柿（所有者 2026-12-09）：特码头死亡时掉落，用丢弃键投出；不属于任何职业的物品。
+     */
+    public static final Identifier TOMATO_ID = SparkDLC.id("tomato");
+    /**
+     * The Ora Fist (欧拉一拳, owner 2026-12-09): Jotaro's starter item; an item of no role.
+     * 欧拉一拳（所有者 2026-12-09）：承太郎的开局物品；不属于任何职业的物品。
+     */
+    public static final Identifier ORA_FIST_ID = SparkDLC.id("ora_fist");
+    /**
+     * The Ripple (波纹之力, owner 2026-12-09): sold in Jotaro's shop; an item of no role.
+     * 波纹之力（所有者 2026-12-09）：在承太郎的商店出售；不属于任何职业的物品。
+     */
+    public static final Identifier RIPPLE_ID = SparkDLC.id("ripple");
+    /**
+     * The Dissection Bag (解剖袋, owner 2026-12-09): right-click a corpse to open its inventory and take one stack;
+     * sold in the Ragpicker's shop, an item of no role.
+     * 解剖袋（所有者 2026-12-09）：对尸体右键打开其背包并拿走一组物品；在拾荒者商店出售，不属于任何职业的物品。
+     */
+    public static final Identifier DISSECTION_BAG_ID = SparkDLC.id("dissection_bag");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1169,6 +1202,13 @@ public final class SparkDlcItems {
     private static Item slimeGrenade;
     private static Item incendiaryGrenade;
     private static Item destructionCrowbar;
+    /** The eight ghost arts by kind, see {@link #ghostArt}. / 按种类索引的八件诡物，见 {@link #ghostArt}。 */
+    private static final Map<GhostArt, Item> GHOST_ARTS = new EnumMap<>(GhostArt.class);
+    private static Item barbarianKnife;
+    private static Item tomato;
+    private static Item oraFist;
+    private static Item ripple;
+    private static Item dissectionBag;
 
     private static boolean roleItemsRegistered;
 
@@ -1826,6 +1866,60 @@ public final class SparkDlcItems {
                 new DestructionCrowbarItem(DestructionCrowbarItem.createSettings())
         );
         GameConstants.ITEM_COOLDOWNS.put(destructionCrowbar, CrowbarRules.DESTRUCTION_COOLDOWN_TICKS);
+        // The eight ghost arts (owner 2026-12-09, sparkdlc:ghost_art_<id> in GhostArt's order), appended after the
+        // Destruction Crowbar so earlier raw ids keep their order. The Sack Ghost draws them; items of no role: any
+        // holder casts them.
+        // 八件诡物（所有者 2026-12-09，sparkdlc:ghost_art_<id>，按 GhostArt 的顺序），追加在破坏撬棍之后，保持既有 id 顺序不变。
+        // 由布袋鬼抽取；不属于任何职业的物品：任何持有者都能施放。
+        for (GhostArt art : GhostArt.values()) {
+            GHOST_ARTS.put(art, Registry.register(
+                    Registries.ITEM,
+                    art.itemId(),
+                    new GhostArtItem(art, GhostArtItem.createSettings())
+            ));
+        }
+        // The Barbarian Blade (owner 2026-12-09, adapted from StarRailExpress), appended after the ghost arts so earlier
+        // raw ids keep their order. Granted by the Barbarian's berserk form; an item of no role: any holder stabs
+        // with it. / 野人利刃（所有者 2026-12-09，改编自 StarRailExpress），追加在诡物之后，保持既有 id 顺序不变。由野人的魔了形态
+        // 发放；不属于任何职业的物品：任何持有者都能用它刺击。
+        barbarianKnife = Registry.register(
+                Registries.ITEM,
+                BARBARIAN_KNIFE_ID,
+                new BarbarianKnifeItem(BarbarianKnifeItem.createSettings())
+        );
+        // The Tomato (owner 2026-12-09, adapted from StarRailExpress), appended after the Barbarian Blade so earlier
+        // raw ids keep their order. A dead Tomato Head drops one; an item of no role: any holder throws it.
+        // 西红柿（所有者 2026-12-09，改编自 StarRailExpress），追加在野人利刃之后，保持既有 id 顺序不变。特码头死亡时掉落一颗；
+        // 不属于任何职业的物品：任何持有者都能投出。
+        tomato = Registry.register(
+                Registries.ITEM,
+                TOMATO_ID,
+                new TomatoItem(TomatoItem.createSettings())
+        );
+        // The Ora Fist and the Ripple (owner 2026-12-09, adapted from StarRailExpress), appended after the Tomato so
+        // earlier raw ids keep their order. Jotaro starts with the fist and buys the Ripple; items of no
+        // role: any holder uses them.
+        // 欧拉一拳与波纹之力（所有者 2026-12-09，改编自 StarRailExpress），追加在西红柿之后，保持既有 id 顺序不变。承太郎开局
+        // 带欧拉一拳、在商店购买波纹之力；不属于任何职业的物品：任何持有者都能使用。
+        oraFist = Registry.register(
+                Registries.ITEM,
+                ORA_FIST_ID,
+                new OraFistItem(OraFistItem.createSettings())
+        );
+        ripple = Registry.register(
+                Registries.ITEM,
+                RIPPLE_ID,
+                new RippleItem(RippleItem.createSettings())
+        );
+        // The Dissection Bag (owner 2026-12-09), appended after the Ripple so earlier raw ids keep their order. Sold
+        // in the Ragpicker's shop; an item of no role: any holder opens a corpse with it.
+        // 解剖袋（所有者 2026-12-09），追加在波纹之力之后，保持既有 id 顺序不变。在拾荒者商店出售；不属于任何职业的物品：
+        // 任何持有者都能用它打开尸体的背包。
+        dissectionBag = Registry.register(
+                Registries.ITEM,
+                DISSECTION_BAG_ID,
+                new DissectionBagItem(new Item.Settings().maxCount(1))
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1887,6 +1981,41 @@ public final class SparkDlcItems {
         return shisiye;
     }
 
+    public static Item dissectionBag() {
+        if (dissectionBag == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return dissectionBag;
+    }
+
+    public static Item tomato() {
+        if (tomato == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return tomato;
+    }
+
+    public static Item barbarianKnife() {
+        if (barbarianKnife == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return barbarianKnife;
+    }
+
+    public static Item oraFist() {
+        if (oraFist == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return oraFist;
+    }
+
+    public static Item ripple() {
+        if (ripple == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return ripple;
+    }
+
     public static Item rivalLongblade() {
         if (rivalLongblade == null) {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
@@ -1908,6 +2037,18 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return incendiaryGrenade;
+    }
+
+    /**
+     * A ghost art (诡物), {@code sparkdlc:ghost_art_<id>}; the id is {@link GhostArt#itemId()}.
+     * 诡物 {@code sparkdlc:ghost_art_<id>}；其 id 为 {@link GhostArt#itemId()}。
+     */
+    public static Item ghostArt(GhostArt art) {
+        Item item = GHOST_ARTS.get(art);
+        if (item == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return item;
     }
 
     /** The Destruction Crowbar (破坏撬棍), {@code sparkdlc:destruction_crowbar}. / 破坏撬棍。 */
@@ -2259,6 +2400,11 @@ public final class SparkDlcItems {
         // （VendettaKnifeService.mayPunch）。
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
                 attacker.getMainHandStack().isOf(vendettaKnife) && VendettaKnifeService.mayPunch(attacker, victim)
+        );
+        // The Barbarian Blade keeps the knife's left-click punching contract for every holder (reads the item only).
+        // 野人利刃对每名持有者都沿用小刀的左键攻击规则（只看物品）。
+        AllowPlayerPunching.EVENT.register((attacker, victim) ->
+                attacker.getMainHandStack().isOf(barbarianKnife)
         );
         // Shuriken kills through its explicit server path and must never fall back to vanilla melee damage.
         // 手里剑只通过明确的服务端路径击杀，不能回退为原版近战伤害。

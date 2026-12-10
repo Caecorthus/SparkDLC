@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.trait.effective.EffectiveWinService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
 import dev.caecorthus.sparkdlc.trait.assignment.TraitAssignmentService;
+import dev.caecorthus.sparkdlc.round.end.RoundEndClaims;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -201,8 +202,16 @@ public abstract class TraitAssignmentAndWinMixin {
     ) {
         // Cancel before Wathe announces and stores a winner; event ordering may already have skipped our blocker.
         // 在 wathe 宣布并写入胜利者前取消；事件顺序可能已经跳过了亡命徒阻止器。
-        if (LastStandService.shouldCancelRoundEndFinalization(LastStandService.hasPendingInWorld(serverWorld))
-                || LastStandFinalMomentService.shouldCancelRoundEndFinalization(serverWorld, gameWorldComponent, winStatus)) {
+        // A sequence that owns the round's end (RoundEndClaims, the Priest's time acceleration) is not vetoed by a
+        // pending Last Stand or a Final Moment Loose End; a registered veto (the Priest's chant before that) is asked
+        // here too, with the final result every listener agreed on.
+        // 接管了对局结束的流程（RoundEndClaims，神父的时间加速）不会被背水一战的待复活或终局亡命徒否决；已注册的否决规则
+        // （此前的神父咏诵）也在这里以所有监听器得出的最终结果被询问。
+        boolean owned = RoundEndClaims.isOwned(serverWorld);
+        boolean vetoed = RoundEndClaims.vetoes(serverWorld, gameWorldComponent, winStatus);
+        if (vetoed || !owned
+                && (LastStandService.shouldCancelRoundEndFinalization(LastStandService.hasPendingInWorld(serverWorld))
+                || LastStandFinalMomentService.shouldCancelRoundEndFinalization(serverWorld, gameWorldComponent, winStatus))) {
             EffectiveWinService.killUnsupportedImpostorsIfNoRealKillers(serverWorld, gameWorldComponent);
             ci.cancel();
         }

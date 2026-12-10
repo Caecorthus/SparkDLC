@@ -28,6 +28,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 检查前把原版“未启用飞行”计数归零，没有人会因在 5 秒时停中悬空而被踢出（沿用静力绳的先例
  * {@code ServerPlayNetworkHandlerStaticRopeMixin}）。可行动者与时停之外的玩家不受影响。使用物品、方块、实体与攻击由时停的交互锁
  * 拒绝，动作数据包由 {@code TimeStopPayloadGuardMixin} 丢弃。
+ *
+ * <p>The same three hunks serve a player a registered hold rule holds ({@code TimeStopService#isHeld}, 2026-12-09).
+ * 同样的三处也作用于被已登记的定身规则定住的玩家（{@code TimeStopService#isHeld}，2026-12-09）。</p>
  */
 @Mixin(ServerPlayNetworkHandler.class)
 public abstract class TimeStopNetworkHandlerMixin {
@@ -41,7 +44,7 @@ public abstract class TimeStopNetworkHandlerMixin {
     private void sparkdlc$holdFrozenPlayer(PlayerMoveC2SPacket packet, CallbackInfo ci) {
         // HEAD also runs on the Netty thread before vanilla reschedules; decide only on the main-thread pass.
         // HEAD 也会在原版转交主线程前于网络线程执行；只在主线程那一次判定。
-        if (player.getServerWorld().getServer().isOnThread() && TimeStopService.isFrozen(player)) {
+        if (player.getServerWorld().getServer().isOnThread() && TimeStopService.isHeld(player)) {
             ci.cancel();
         }
     }
@@ -53,14 +56,14 @@ public abstract class TimeStopNetworkHandlerMixin {
         }
         PlayerActionC2SPacket.Action action = packet.getAction();
         if ((action == PlayerActionC2SPacket.Action.DROP_ITEM || action == PlayerActionC2SPacket.Action.DROP_ALL_ITEMS
-                || action == PlayerActionC2SPacket.Action.SWAP_ITEM_WITH_OFFHAND) && TimeStopService.isFrozen(player)) {
+                || action == PlayerActionC2SPacket.Action.SWAP_ITEM_WITH_OFFHAND) && TimeStopService.isHeld(player)) {
             ci.cancel();
         }
     }
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void sparkdlc$noFloatingKickWhileFrozen(CallbackInfo ci) {
-        if (TimeStopService.isFrozen(player)) {
+        if (TimeStopService.isHeld(player)) {
             floatingTicks = 0;
         }
     }

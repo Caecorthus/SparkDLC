@@ -25,6 +25,7 @@ import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerRules;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeRules;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.role.civilian.priest.PriestRules;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
@@ -162,6 +163,7 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier TOMATO_HEAD_ID = TomatoHeadRules.ROLE_ID;
     public static final Identifier JOTARO_ID = JotaroRules.ROLE_ID;
     public static final Identifier DIO_ID = DioRules.ROLE_ID;
+    public static final Identifier PRIEST_ID = PriestRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
     public static final Identifier LONE_WALKER_ID =
@@ -242,6 +244,7 @@ public final class SparkDlcRoleRegistry {
     private static Role tomatoHead;
     private static Role jotaro;
     private static Role dio;
+    private static Role priest;
     private static Role ferryman;
     private static Role loneWalker;
     private static Role lostSoul;
@@ -644,6 +647,11 @@ public final class SparkDlcRoleRegistry {
     public static Role dio() {
         ensureRegistered();
         return dio;
+    }
+
+    public static Role priest() {
+        ensureRegistered();
+        return priest;
     }
 
     public static Role ferryman() {
@@ -1730,6 +1738,22 @@ public final class SparkDlcRoleRegistry {
                 .canSeeTime(false)
                 .nativeWatheFaction(Faction.CIVILIAN)
                 .build());
+        // The Priest (owner 2026-12-09, StarRailExpress's 神父): a civilian no pass ever deals (the appearance condition
+        // is always false). The only way in is the conversion of a living Time Keeper who holds the hidden trait
+        // 神的使命 (role/civilian/priest/PriestConversion). StarRailExpress's numbers: REAL mood, unlimited sprint, sees
+        // the round clock. Registered after the Tomato Head and right before the Insider, which stays last, so only
+        // the Insider's own index shifts. Not a police variant, never a Witch-skill role.
+        // 神父（所有者 2026-12-09，残月的神父）：任何分配都不会发放的平民（出场条件恒为 false）。唯一的途径是持有隐藏词条
+        // “神的使命”的存活计时员的转变（role/civilian/priest/PriestConversion）。数值与残月相同：真实理智、无限体力、可见对局
+        // 时钟。注册在特码头之后、紧挨内应之前（内应仍为最后一个），因此只有内应自身的下标改变。不是警察变体，不是魔女技能职业。
+        priest = SparkFactionApi.registerRole(FactionRoleDefinition.builder(PRIEST_ID, FactionIds.CIVILIAN)
+                .color(PriestRules.ROLE_COLOR)
+                .moodType(Role.MoodType.REAL)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .appearanceCondition(context -> false)
+                .nativeWatheFaction(Faction.CIVILIAN)
+                .build());
         // Appended last so existing registration order stays unchanged; a Team Jiahao member (native Wathe JIAHAO) with
         // the Corrupt Cop's profile (FAKE mood with tasks, civilian stamina, round clock). Never drawn by a Wathe pass:
         // the third-faction draw deals it beside the Corrupt Cop when Team Jiahao has a second slot
@@ -1816,6 +1840,9 @@ public final class SparkDlcRoleRegistry {
                 // The Tomato Head (2026-12-09) follows the Barbarian; presentation only.
                 // 特码头（2026-12-09）排在野人之后；仅影响展示顺序。
                 tomatoHead,
+                // The Priest (2026-12-09) follows the Tomato Head; presentation only.
+                // 神父（2026-12-09）排在特码头之后；仅影响展示顺序。
+                priest,
                 pigGod,
                 tarotReader,
                 fisher,

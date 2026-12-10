@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.api;
 
+import dev.caecorthus.sparkdlc.trait.civilian.godsmission.GodsMissionTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits;
 import dev.caecorthus.sparkdlc.trait.civilian.refugee.RefugeeTrait;
@@ -54,6 +55,11 @@ public final class TraitIds {
     /** Refugee (难民), hidden civilian: the Lone Walker revival queue asks for it at a death and spends it at the
      *  revival. / 难民，隐藏平民词条：孤行者复活队列在死亡时查询它，并在复活时消耗它。 */
     public static final Identifier REFUGEE = RefugeeTrait.ID;
+
+    /** God's Mission (神的使命), hidden, the Time Keeper's only: the Priest conversion asks for it every second and
+     *  spends it when the Time Keeper becomes the Priest. / 神的使命，隐藏词条，仅计时员：神父转变每秒查询它，并在计时员变成
+     *  神父时消耗它。 */
+    public static final Identifier GODS_MISSION = GodsMissionTrait.ID;
 
     private TraitIds() {
     }

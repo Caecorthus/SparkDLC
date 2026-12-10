@@ -29,8 +29,8 @@ import java.util.UUID;
  * 别名翻译键作为名字（仍无 UUID），connections 中加入一行 UUID 为全零、名字为该键的合成 {@link PlayerRow}。字节布局不变，
  * 只是多了这些取值。</p>
  *
- * <p>Wire layout (v13, in order; changing it requires a new sync payload id):
- * 线上布局（v13，按顺序；修改它必须更换同步包 id）：
+ * <p>Wire layout (v14, in order; changing it requires a new sync payload id):
+ * 线上布局（v14，按顺序；修改它必须更换同步包 id）：
  * <ol>
  *   <li>bool localHasTablet, varint channelWire, varint allowedChannelMask, bool canSend,
  *   varlong channelSwitchCooldownEndTick (varint seconds before v10), bool channelLocked</li>
@@ -64,6 +64,9 @@ import java.util.UUID;
  *   <li>v13: list cameras ({@link CameraRow}) appended: the Seekers' wall cameras a viewer holding
  *   {@link TabletFeature#CAMERAS} may watch.
  *   v13：追加 list cameras（{@link CameraRow}）：拥有 {@link TabletFeature#CAMERAS} 的查看者可以观看的搜寻者摄像头。</li>
+ *   <li>v14: list power ({@link PowerRow}) appended: the Conductor's power monitor, non-empty only for a viewer holding
+ *   {@link TabletFeature#POWER_MONITOR}.
+ *   v14：追加 list power（{@link PowerRow}）：列车长的配电监控，只对拥有 {@link TabletFeature#POWER_MONITOR} 的查看者非空。</li>
  * </ol>
  * Lists are a varint count followed by the rows.
  * 列表为 varint 数量后接各行。</p>
@@ -101,7 +104,8 @@ public record TabletSnapshot(
         int cooldownChannelMask,
         long chatCooldownEndTick,
         int chatIntervalTicks,
-        List<CameraRow> cameras
+        List<CameraRow> cameras,
+        List<PowerRow> power
 ) {
     public TabletSnapshot {
         chatIntervalTicks = Math.max(0, chatIntervalTicks);
@@ -110,6 +114,7 @@ public record TabletSnapshot(
         sabotage = sabotage == null ? List.of() : List.copyOf(sabotage);
         sabotageLog = sabotageLog == null ? List.of() : List.copyOf(sabotageLog);
         cameras = cameras == null ? List.of() : List.copyOf(cameras);
+        power = power == null ? List.of() : List.copyOf(power);
     }
 
     /** v10 shape: no chat send interval and no cameras. / v10 的形状：没有聊天发送间隔，也没有摄像头。 */
@@ -138,7 +143,7 @@ public record TabletSnapshot(
         this(localHasTablet, channelWire, allowedChannelMask, canSend, channelSwitchCooldownEndTick, channelLocked,
                 localMeetingParticipant, meetingCooldownEndTick, localMeetingCallsRemaining, connections, chat, meeting, suspects,
                 featureMask, doorLog, identityTasksRemaining, drones, sabotage, sabotageLog, cooldownChannelMask, 0L, 0,
-                List.of());
+                List.of(), List.of());
     }
 
     /** Pre-v9 shape: no channel is blocked by the switch cooldown. / v9 之前的形状：没有频道被切换冷却阻止。 */
@@ -165,7 +170,7 @@ public record TabletSnapshot(
     ) {
         this(localHasTablet, channelWire, allowedChannelMask, canSend, channelSwitchCooldownEndTick, channelLocked,
                 localMeetingParticipant, meetingCooldownEndTick, localMeetingCallsRemaining, connections, chat, meeting, suspects,
-                featureMask, doorLog, identityTasksRemaining, drones, sabotage, sabotageLog, 0, 0L, 0, List.of());
+                featureMask, doorLog, identityTasksRemaining, drones, sabotage, sabotageLog, 0, 0L, 0, List.of(), List.of());
     }
 
     public static TabletSnapshot empty() {
@@ -270,6 +275,7 @@ public record TabletSnapshot(
         buf.writeVarLong(chatCooldownEndTick);
         buf.writeVarInt(chatIntervalTicks);
         writeList(buf, cameras, (targetBuf, row) -> row.write(targetBuf));
+        writeList(buf, power, (targetBuf, row) -> row.write(targetBuf));
     }
 
     public static TabletSnapshot read(PacketByteBuf buf) {
@@ -296,7 +302,8 @@ public record TabletSnapshot(
                 buf.readVarInt(),
                 buf.readVarLong(),
                 buf.readVarInt(),
-                readList(buf, CameraRow::read)
+                readList(buf, CameraRow::read),
+                readList(buf, PowerRow::read)
         );
     }
 
@@ -685,6 +692,53 @@ public record TabletSnapshot(
 
         private static CameraRow read(PacketByteBuf buf) {
             return new CameraRow(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readString(32767));
+        }
+    }
+
+    /**
+     * One line of the Conductor's power monitor for a viewer holding {@link TabletFeature#POWER_MONITOR}: a system
+     * card (the lights, the engine) or one junction box. System cards come first, then the boxes by circuit and
+     * number. It names nobody and carries no timer.
+     * 拥有 {@link TabletFeature#POWER_MONITOR} 的查看者看到的列车长配电监控的一行：一张系统卡片（灯光、动力）或一个接线箱。
+     * 系统卡片在前，随后是按线路与编号排列的接线箱。它不指名任何人，也不带任何计时。
+     *
+     * @param box         false for a system card, true for a junction box / 系统卡片为 false，接线箱为 true
+     * @param circuitWire {@code SabotageType} wire of the circuit / 线路的 SabotageType wire 值
+     * @param index       a box's number within its circuit, from 1; 0 for a system card / 接线箱在其线路内的编号（从 1
+     *                    开始）；系统卡片为 0
+     * @param stateWire   0 = normal. Lights card: {@link #LIGHTS_OUT}. Engine card: the {@code EnginePhase} wire. Box:
+     *                    {@link #BOX_BROKEN} or {@link #BOX_HACKED}. A larger value is always worse or later /
+     *                    0 为正常。灯光卡片：LIGHTS_OUT。动力卡片：EnginePhase 的 wire 值。接线箱：BOX_BROKEN 或
+     *                    BOX_HACKED。数值越大越糟或越靠后
+     */
+    public record PowerRow(boolean box, int circuitWire, int index, int stateWire) {
+        public static final int NORMAL = 0;
+        public static final int LIGHTS_OUT = 1;
+        public static final int BOX_BROKEN = 1;
+        public static final int BOX_HACKED = 2;
+
+        public PowerRow {
+            index = Math.max(0, index);
+            stateWire = Math.max(0, stateWire);
+        }
+
+        public static PowerRow system(int circuitWire, int stateWire) {
+            return new PowerRow(false, circuitWire, 0, stateWire);
+        }
+
+        public static PowerRow box(int circuitWire, int index, int stateWire) {
+            return new PowerRow(true, circuitWire, index, stateWire);
+        }
+
+        private void write(PacketByteBuf buf) {
+            buf.writeBoolean(box);
+            buf.writeVarInt(circuitWire);
+            buf.writeVarInt(index);
+            buf.writeVarInt(stateWire);
+        }
+
+        private static PowerRow read(PacketByteBuf buf) {
+            return new PowerRow(buf.readBoolean(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
         }
     }
 

@@ -43,7 +43,7 @@ public final class GuidebookNavigation {
                 "seeker", "usec", "black_raven", "fisher", "blind", "ragpicker", "bear", "hanna", "sherry",
                 "planner_master", "knight", "savior", "athlete", "discoverer", "accountant", "medium", "noa",
                 "recruit", "fruit_vendor", "magic_apprentice", "maid_sakuya", "barbarian", "tomato_head",
-                "jotaro");
+                "jotaro", "priest");
         assign(ROLE_GROUPS, "roles.killer", "wathe", "killer", "secret_killer");
         assign(ROLE_GROUPS, "roles.killer", "noellesroles",
                 "phantom", "swapper", "the_insane_damned_paranoid_killer", "morphling", "assassin",
@@ -69,7 +69,7 @@ public final class GuidebookNavigation {
                 "economy", "preparefull", "sensitive", "stands_firm");
         assign(TRAIT_GROUPS, "traits.civilian", "sparkdlc", "last_stand", "impostor", "extroverted",
                 "introverted", "money_tree", "focus", "depression", "anxiety", "dopamine", "minimalism",
-                "self_esteem", "jester");
+                "self_esteem", "jester", "gods_mission");
         assign(TRAIT_GROUPS, "traits.police", "sparkdlc", "marksman", "fast_reload", "heavy_artillery",
                 "niko", "well_trained", "going_dark");
         assign(TRAIT_GROUPS, "traits.killer", "sparkdlc", "conscience", "bloodthirsty", "the_showman",

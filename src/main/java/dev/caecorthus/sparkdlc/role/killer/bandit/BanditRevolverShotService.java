@@ -74,6 +74,12 @@ public final class BanditRevolverShotService {
         if (gun == null) {
             return;
         }
+        // A registered weapon-action block (the Decree Mage's 禁止使用枪械 / 禁止使用物品) refuses the shot before any
+        // side effect; the rule tells the shooter. / 已登记的武器动作封锁（律令法师的“禁止使用枪械 / 物品”）在任何副作用之前拒绝
+        // 这一枪；由规则提示射手。
+        if (SparkTraitsApi.refusesWeaponActionByRule(shooter, gun)) {
+            return;
+        }
         BanditRevolverState state = BanditRevolverItem.state(gun);
         BanditAmmo ammo = state.nextRound();
         if (state.rounds().isEmpty()) {

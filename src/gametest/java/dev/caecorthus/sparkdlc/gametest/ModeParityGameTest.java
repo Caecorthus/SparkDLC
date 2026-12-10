@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.gametest.parity.BarbarianProtectionParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.BellRingerLayerParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.StowawayShieldParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.CatKillerProtectionParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.DecreeMurderParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.FurandoruProtectionParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.SackGhostFormParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.RemiliaServantProtectionParityFixture;
@@ -126,6 +127,7 @@ public final class ModeParityGameTest implements FabricGameTest {
             FurandoruProtectionParityFixture::new,
             SackGhostFormParityFixture::new,
             BarbarianProtectionParityFixture::new,
+            DecreeMurderParityFixture::new,
             // Shields and native layers, in registry order. / 护盾与原生护盾层，按登记顺序。
             DemocracyShieldParityFixture::new,
             IronManWhiskeyParityFixture::new,

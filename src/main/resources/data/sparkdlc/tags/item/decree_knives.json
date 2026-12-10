@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "#sparkdlc:thrust_weapons",
+    "sparkdlc:ninja_shuriken",
+    "sparkdlc:throwing_knife",
+    "sparkdlc:swordfish",
+    "sparkdlc:cross_sword",
+    "sparkdlc:vendetta_knife",
+    "sparkdlc:barbarian_knife",
+    "sparkdlc:outlaw_knife",
+    "sparkdlc:rival_longblade",
+    "sparkdlc:ceremonial_sword",
+    "sparkdlc:blade_of_justice",
+    "sparkdlc:peachwood_sword",
+    "sparkdlc:savior_lightsaber"
+  ]
+}

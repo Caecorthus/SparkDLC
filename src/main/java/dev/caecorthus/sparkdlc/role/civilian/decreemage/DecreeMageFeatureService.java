@@ -56,5 +56,15 @@ public final class DecreeMageFeatureService {
         // DecreeBoundComponent only). The mage's own cast obeys it as well.
         // “禁止释放技能”：被约束玩家的所有职业技能失效，两端一致（谓词只读取同步给本人的 DecreeBoundComponent）。法师自己的施放同样服从。
         SparkTraitsApi.registerRoleSkillBlock(player -> Decrees.isRestricted(player, Decree.SKILL));
+        // 禁止使用物品 / 禁止使用枪械 / 禁止使用刀具: the weapon-action block and the interaction guards, on both sides.
+        // “禁止使用物品 / 枪械 / 刀具”：武器动作封锁与交互守卫，两端一致。
+        DecreeItemUse.register();
+        // 禁止杀人: the classic hook of DecreeMurderProtection, a KillPlayer.BEFORE listener of the roles' step after
+        // the Barbarian's rule (the last immunity in SparkDLC.registerProtections). No protection hook of this hub may
+        // be registered before it.
+        // “禁止杀人”：DecreeMurderProtection 的原模式钩子，职业步骤中排在野人规则之后的 KillPlayer.BEFORE 监听
+        // （SparkDLC.registerProtections 中的最后一项免疫）。本中心的任何保护钩子都不得注册在它之前。
+        dev.doctor4t.wathe.api.event.KillPlayer.BEFORE.register(dev.caecorthus.sparkdlc.attack.api.ClassicProtection
+                .before(DecreeMurderProtection.PROTECTION));
     }
 }

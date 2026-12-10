@@ -4910,8 +4910,58 @@ Current build baseline:
   - Not ported: StarRailExpress's per-decree ban effects (`VOICE_SILENCE`, `CHAT_BAN`, `INVENTORY_BANED`,
     `SKILL_BANED`, `USED_BANED`; the component is the state here), its domain state packet (the component syncs),
     the spawn chance.
-  - TODO(decree-mage: kill protection): `MURDER`, the bound killer's instant kills as a rule of the attack protocol.
-  - TODO(decree-mage: weapons and items): `GUN`, `KNIFE`, `ITEM_USE`.
+  - `MURDER` (`DecreeMurderProtection`, immunity 22, `sparkdlc:decree_no_killing`, the last immunity: after the
+    Barbarian's wild guard, before the medical resistance; classic hook `KillPlayer.BEFORE`, a line of the hub after
+    which no protection hook of the hub may come; parity fixture `DecreeMurderParityFixture`): `voided` for every
+    attack whose `killer()` is another player than the victim and stands bound in a `MURDER` domain, whatever the
+    weapon, the victim and the damage mode (on the pool the hit is voided before it lands, so it does not wound
+    either), and the attacker is told. It reads where the attacker stands, never a role and nothing of the victim: a
+    victim inside dies to an attacker outside. It passes for an attack nobody answers for, a forced one, a
+    trait-terminal reason, and harm set up earlier, listed one by one in `DELAYED_REASONS` (StarRailExpress matches
+    substrings of the reason): `wathe:poison` (also the needle, the gas, the Hunter's trap), `sparkdlc:bleed_out`,
+    `sparkdlc:tofana_elixir`, `wathe:grenade` (Wathe's grenade and the M67), `noellesroles:bomb` (the timed bomb; a
+    drone's bomb shares the reason), `sparkdlc:incendiary_grenade`, `sparkdlc:apprentice_fire_field`,
+    `sparkdlc:mischief_pencil`, `noellesroles:voodoo`, `sparkdlc:sack_ghost_parasite`, `noellesroles:digested`, and
+    `noellesroles:bodyguard_sacrifice` (where an attack already let through ends, not a new attack). A new delayed
+    reason is added to that set. **Judged when the attack lands**: a bullet or a blade in flight and the Charon's
+    replay of a held kill (the replay asks every protection after the pardon again, this one included) are voided
+    when the attacker stands bound at that moment and land when he has left or the domain is over, wherever he stood
+    when he struck.
+  - `GUN`, `KNIFE`, `ITEM_USE`: one predicate, `DecreeItemUse.blocks(player, stack)` (both sides; the owner-synced
+    domains and the stack, never a role): `ITEM_USE` forbids every non-empty stack, `GUN` a gun, `KNIFE` a knife; bare
+    hands are never forbidden, so doors, buttons and punches stay.
+    - What a gun and a knife are (`DecreeWeapons`, the item alone): item tag `sparkdlc:decree_guns` (`#wathe:guns`,
+      `#sparkdlc:pistols`, `#sparkdlc:fire_button_guns`, AXMC, M1903A4, M16A4, M32A1, the Potion Gunner's launcher,
+      Taser, Shriek Gun, Wither Gohei, whose skull counts as a gunshot elsewhere) or `SackGhostThreat.isGun`; item tag
+      `sparkdlc:decree_knives` (`#sparkdlc:thrust_weapons`, Ninja Shuriken, Throwing Knife, Swordfish, Cross Sword,
+      Vendetta Knife, Barbarian Blade, Outlaw Knife, Rival Longblade, Ceremonial Sword, Blade of Justice, Peachwood
+      Sword, Savior Lightsaber) or any item with a blade profile. No gun: bows, drones, the capture device, thrown
+      things; the Murderous Witch's death ray is a role skill without an item (`SKILL` is its decree). No knife: axes,
+      the bat, the fire poker.
+    - Weapon actions: `SparkTraitsApi.registerWeaponActionBlock(DecreeItemUse::blocks, Decrees::notifyBlocked)`, a
+      list `blocksWeaponAction` consults on both sides, so every weapon path that asks it obeys the decree with its
+      client prediction (the AXMC, M1903A4, M32A1, Potion launcher, crimson skull, Savior Pistol and Lightsaber,
+      Sphinx hand gun, Shriek Gun, Taser, double-barrel shotgun, Swordfish, Vendetta Knife, Barbarian Blade, Ninja
+      Knife and Shuriken, Feather Blade, Throwing Knife, Tomato, area grenades, Rival Longblade, the blade stance, and
+      the knives of puppets, crows, drones and Partygoers, judged by their controller). The receivers that did not ask
+      it now ask `refusesWeaponActionByRule` (the same list, and the rule tells the player): Wathe's
+      `GunShootPayload` (`LastEscapeGunReceiverMixin`, the main-hand stack) and `KnifeStabPayload`
+      (`CloseQuartersKnifeReceiverMixin`, after the release is consumed), NoellesRoles' Demon Hunter shot
+      (`DemonHunterShootPacketMixin`), `serial_pistol_shoot`, `bandit_revolver_shoot` and `cross_sword_stab`. No
+      payload-policy column. Paths that only poll `blocksWeaponAction` refuse without the action-bar line.
+    - Vanilla interactions (`DecreeItemUse.register`, phase `sparkdlc:decree_item_use` before the default phase, both
+      sides): `UseItemCallback`, `UseBlockCallback`, `UseEntityCallback` FAIL for a blocked stack in that hand,
+      `AttackEntityCallback` for a blocked main-hand stack; the server tells the player. Eating, drinking, throwing,
+      placing and the guns fired by item use (M16A4, Outlaw Gun, shotgun, the fire-button guns on either button) go
+      through these.
+    - A use already running is ended on the next server tick without its release (`endRunningUse`,
+      `clearActiveItem`: a raised knife does not stab, a bow does not shoot, the M67's own upkeep cancels its pull);
+      under `ITEM_USE` a treatment from the inventory is refused (`MedicalSessions.start`) and a running one
+      interrupted.
+    - Not an item use: buying (shops, the vending machine, the tablet), selecting a slot or the hotbar wheel,
+      dropping, reloading and attachments, flying a drone that is already up, and what an item does by being carried
+      or worn. Nothing is taken from a holder.
+    - Tests: `DecreeCombatGameTest`, `ModeParityGameTest`, `ImmunityParityGameTest`.
   - TODO(decree-mage: movement, hotbar, inventory and speech mixins): `MOVEMENT` (no jump), `SPRINT`, `HOTBAR`,
     `INVENTORY`, `SPEECH` (chat and voice), and the veto of new Blindness / Darkness under `BLINDNESS`.
   - `TELEPORT`, `MORPH` and `REVIVAL` have no hub: each feature asks `DecreeEntryGates` at its own entry point, on the

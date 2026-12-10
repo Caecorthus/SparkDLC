@@ -531,12 +531,86 @@ public final class SparkTraitsApi {
     }
 
     /** New action gate, not a kill-source filter: emitted projectiles and marks keep resolving. True while killer
-     * interactions are blocked (Last Escape) or the weapon is under a forced melee cooldown. Null-safe, both sides.
-     * 仅拦截新动作，不过滤击杀来源；已发出的投射物与标记继续结算。杀手交互被禁用（脱险）或该武器处于强制近战冷却时为
-     * true。支持空值，两端均可调用。 */
+     * interactions are blocked (Last Escape), the weapon is under a forced melee cooldown, or a block registered with
+     * {@link #registerWeaponActionBlock} answers for this player and stack. Null-safe, both sides.
+     * 仅拦截新动作，不过滤击杀来源；已发出的投射物与标记继续结算。杀手交互被禁用（脱险）、该武器处于强制近战冷却，或经
+     * {@link #registerWeaponActionBlock} 登记的封锁对该玩家与物品堆作答时为 true。支持空值，两端均可调用。 */
     public static boolean blocksWeaponAction(PlayerEntity player, ItemStack weapon) {
-        return isKillerInteractionBlocked(player) || getForcedMeleeCooldownTicks(player, weapon) > 0;
+        return isKillerInteractionBlocked(player) || getForcedMeleeCooldownTicks(player, weapon) > 0
+                || blocksWeaponActionByRule(player, weapon);
     }
+
+    /**
+     * Registers a block every weapon action obeys while it answers true for the acting player and the stack acted with
+     * (the Decree Mage's 禁止使用枪械 / 禁止使用刀具 / 禁止使用物品). {@link #blocksWeaponAction} asks it on both sides,
+     * for every weapon path of the mod and often every tick, so the predicate must be cheap, free of side effects, and
+     * read synced state and the stack only; the stack is never null (an absent one arrives as
+     * {@link ItemStack#EMPTY}). {@code refused} runs on the server when a receiver that asks
+     * {@link #refusesWeaponActionByRule} turns an action down for this rule (its notice to the player); it may be
+     * rate-limited by the rule itself. Call once at start-up.
+     * 登记一条所有武器动作都服从的封锁：对行动玩家与其所用物品堆返回 true 期间生效（律令法师的“禁止使用枪械 / 刀具 / 物品”）。
+     * {@link #blocksWeaponAction} 在两端、为本模组的每条武器路径询问它，且常常每刻询问，因此谓词必须廉价、无副作用，并且只读取
+     * 已同步的状态与该物品堆；物品堆不为 null（没有时传入 {@link ItemStack#EMPTY}）。当经
+     * {@link #refusesWeaponActionByRule} 询问的接收器因本规则拒绝一次动作时，{@code refused} 在服务端执行（对玩家的提示），
+     * 规则可自行限频。在启动时调用一次。
+     */
+    public static void registerWeaponActionBlock(java.util.function.BiPredicate<PlayerEntity, ItemStack> block,
+                                                 java.util.function.Consumer<ServerPlayerEntity> refused) {
+        WEAPON_ACTION_BLOCKS.add(new WeaponActionBlock(java.util.Objects.requireNonNull(block, "block"),
+                java.util.Objects.requireNonNull(refused, "refused")));
+    }
+
+    /** {@link #registerWeaponActionBlock(java.util.function.BiPredicate, java.util.function.Consumer)} without a
+     * notice. / 不带提示的登记。 */
+    public static void registerWeaponActionBlock(java.util.function.BiPredicate<PlayerEntity, ItemStack> block) {
+        registerWeaponActionBlock(block, player -> { });
+    }
+
+    /**
+     * Only the registered blocks of {@link #registerWeaponActionBlock}, without Last Escape and the forced melee
+     * cooldown. Both sides, no side effect. / 只看 {@link #registerWeaponActionBlock} 登记的封锁，不含脱险与强制近战冷却。
+     * 两端通用，无副作用。
+     */
+    public static boolean blocksWeaponActionByRule(PlayerEntity player, ItemStack weapon) {
+        if (player == null || WEAPON_ACTION_BLOCKS.isEmpty()) {
+            return false;
+        }
+        ItemStack stack = weapon == null ? ItemStack.EMPTY : weapon;
+        for (WeaponActionBlock rule : WEAPON_ACTION_BLOCKS) {
+            if (rule.block().test(player, stack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Server only, for the receiver of a weapon packet (Wathe's gun and knife, NoellesRoles' Demon Hunter shot, this
+     * mod's own shots and stabs): {@link #blocksWeaponActionByRule}, and the blocking rule tells the player. Call it
+     * where the action is turned down, never to poll.
+     * 仅服务端，供武器数据包的接收器使用（Wathe 的枪与刀、NoellesRoles 的猎魔人射击、本模组自己的射击与刺击）：即
+     * {@link #blocksWeaponActionByRule}，并由拦下它的规则提示玩家。只在拒绝动作之处调用，不要用于轮询。
+     */
+    public static boolean refusesWeaponActionByRule(ServerPlayerEntity player, ItemStack weapon) {
+        if (player == null || WEAPON_ACTION_BLOCKS.isEmpty()) {
+            return false;
+        }
+        ItemStack stack = weapon == null ? ItemStack.EMPTY : weapon;
+        for (WeaponActionBlock rule : WEAPON_ACTION_BLOCKS) {
+            if (rule.block().test(player, stack)) {
+                rule.refused().accept(player);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private record WeaponActionBlock(java.util.function.BiPredicate<PlayerEntity, ItemStack> block,
+                                     java.util.function.Consumer<ServerPlayerEntity> refused) {
+    }
+
+    private static final List<WeaponActionBlock> WEAPON_ACTION_BLOCKS =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
 
     /**
      * Call after normal target validation but before an immediate melee action spends resources.

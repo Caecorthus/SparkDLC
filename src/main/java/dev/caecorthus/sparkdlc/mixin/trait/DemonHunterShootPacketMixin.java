@@ -25,7 +25,13 @@ public abstract class DemonHunterShootPacketMixin {
         // Phase rejection must precede even restriction feedback, not just ammo, cooldown and hit resolution.
         // 脱险禁用先于限制提示、弹药、冷却及命中结算，不影响既有延迟攻击。
         if (LastEscapeService.isActive(context.player())
-                || SilencedKillerRestrictionService.denyActiveAbilityIfRestricted(context.player())) {
+                || SilencedKillerRestrictionService.denyActiveAbilityIfRestricted(context.player())
+                // The registered weapon-action blocks (the Decree Mage's 禁止使用枪械 / 禁止使用物品), asked about the
+                // held pistol; the rule tells the shooter. / 已登记的武器动作封锁（律令法师的“禁止使用枪械 / 物品”），针对手持的
+                // 手枪询问；由规则提示射手。
+                || dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi.refusesWeaponActionByRule(context.player(),
+                        context.player().getMainHandStack().isEmpty()
+                                ? context.player().getOffHandStack() : context.player().getMainHandStack())) {
             ci.cancel();
         }
     }

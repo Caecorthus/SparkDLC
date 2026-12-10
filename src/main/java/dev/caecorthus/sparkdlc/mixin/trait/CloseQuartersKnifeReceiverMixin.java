@@ -28,7 +28,14 @@ public abstract class CloseQuartersKnifeReceiverMixin {
         if (LastEscapeService.isActive(attacker)
                 || target instanceof ServerPlayerEntity victim && LastEscapeService.isActive(victim)
                 || ForcedMeleeCooldownService.remainingTicks(attacker, WatheItems.KNIFE) > 0
-                || !CloseQuartersService.consumeKnifeRelease(attacker)) ci.cancel();
+                || !CloseQuartersService.consumeKnifeRelease(attacker)
+                // After the release is consumed, the registered weapon-action blocks (the Decree Mage's 禁止使用刀具 /
+                // 禁止使用物品), asked about the knife that stabs; the rule tells the attacker.
+                // 松手被消耗之后，询问已登记的武器动作封锁（律令法师的“禁止使用刀具 / 物品”），针对出刀的那把刀；由规则提示攻击者。
+                || dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi.refusesWeaponActionByRule(attacker,
+                        !attacker.getMainHandStack().isOf(WatheItems.KNIFE)
+                                && attacker.getOffHandStack().isOf(WatheItems.KNIFE)
+                                ? attacker.getOffHandStack() : attacker.getMainHandStack())) ci.cancel();
     }
 
     @Inject(method = "receive(Ldev/doctor4t/wathe/util/KnifeStabPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context;)V",

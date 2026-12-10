@@ -111,6 +111,7 @@ def killHooks = [
         "role/neutral/furandoru/FurandoruFeatureService"                       : ["protection", "the Devil's Sister cannot hurt Remilia or the Maid Sakuya (a KillPlayer.BEFORE listener)"],
         "role/killer/sackghost/SackGhostFeatureService"                        : ["protection", "the Sack Ghost's realm ghost and shade are untouchable, true damage and a body hit excepted (a KillPlayer.BEFORE listener)"],
         "role/civilian/barbarian/BarbarianFeatureService"                      : ["protection", "a killer's attack on a Barbarian holding 150 coins starts the berserk form instead (a KillPlayer.BEFORE listener)"],
+        "role/civilian/decreemage/DecreeMageFeatureService"                    : ["protection", "the Decree Mage's 禁止杀人: an attack whose attacker stands bound in such a domain is voided, delayed harm excepted (a KillPlayer.BEFORE listener)"],
         "role/killer/ninja/NinjaFeatureService"                                : ["protection", "the Ninja's parry; AFTER: strips the dead's Ninja gear, pays the dark-kill bounty"],
         "role/neutral/rivalblades/combat/RivalBladesCombatService"             : ["protection", "the Rival Blades' gun evasion (a KillPlayer.BEFORE listener); AFTER: ends the dead's clash and lunge"],
         "trait/global/StandsFirmService"                                       : ["protection", "Stands Firm: voids an attack by the victim's own faction"],

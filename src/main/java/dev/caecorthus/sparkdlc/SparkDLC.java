@@ -684,6 +684,16 @@ public final class SparkDLC implements ModInitializer {
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection.PROTECTION,
                 dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection::answer);
+        // 22. The Decree Mage's 禁止杀人 (KillPlayer.BEFORE, the roles' step, registered after the Barbarian's; owner
+        //     2026-12-09): every attack whose answering player stands bound in such a domain when it lands is voided,
+        //     except forced and trait-terminal ones and harm set up earlier (poison, bleed-out, the Tofana backlash,
+        //     fused explosives, burning areas, traps, curses). Keep it the last immunity before the resistance.
+        //     律令法师的“禁止杀人”（KillPlayer.BEFORE，职业步骤，注册在野人之后；所有者 2026-12-09）：攻击落下时，为它负责的
+        //     玩家若被该领域约束，攻击即判无效；强制与词条终结的攻击，以及此前已种下的伤害（中毒、失血、托法娜反噬、带引信的
+        //     爆炸物、燃烧区域、陷阱、诅咒）除外。保持它是抗性之前的最后一项免疫。
+        Protections.registerImmunity(
+                dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMurderProtection.PROTECTION,
+                dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMurderProtection::answer);
 
         // Shields, in the order they are asked and spent. / 护盾，按询问与消耗的顺序。
         // The Democracy Shield first, as the owner fixed for kills ("Democracy shield → everything else"); then the

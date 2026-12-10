@@ -118,6 +118,7 @@
       "dev.caecorthus.sparkdlc.gametest.TomatoHeadGameTest",
       "dev.caecorthus.sparkdlc.gametest.TomatoHeadClientGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeMageGameTest",
+      "dev.caecorthus.sparkdlc.gametest.DecreeCombatGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeGatesGameTest"
     ],
     "main": [

@@ -57,6 +57,11 @@ public final class DecreeImpactFx {
         VOICE.clear();
     }
 
+    /** Client start: warms the voice engine off-thread. / 客户端启动：在后台线程预热语音引擎。 */
+    static void initialize() {
+        VOICE.initialize();
+    }
+
     static void destroy() {
         VOICE.destroy();
     }

@@ -5415,10 +5415,13 @@ Current build baseline:
       `BLOCK_BEACON_ACTIVATE` as a UI sound at pitch 0.65 and volume 0.3 (what StarRailExpress's
       `forUI(sound, 0.65F, 0.3F)` really plays: that method takes pitch, then volume), and the spoken line
       "此地，禁止%s。" (`speech.sparkdlc.decree_mage`) through `DecreeVoice`: Minecraft's bundled text-to-speech
-      (`com.mojang.text2speech.Narrator`) on one daemon thread started by the first line, `say(text, true)`, silent
-      when `Narrator.active()` is false, destroyed at `CLIENT_STOPPING`; independent of the game's Narrator option,
-      as in StarRailExpress. Not ported: StarRailExpress's own Windows SAPI client that picked a male voice (raw COM
-      calls); the system's default voice speaks.
+      (`com.mojang.text2speech.Narrator`) on one daemon thread, warmed at client start (`initialize`),
+      `say(text, true)`, silent when `Narrator.active()` is false, destroyed at `CLIENT_STOPPING`; independent of the
+      game's Narrator option. The voice is StarRailExpress's (owner 2026-12-10: "朗读声音用残月那套"): on Windows a
+      `NarratorWindows` subclass picks the first installed Chinese male voice (`Gender=Male;Language=804`; classic SAPI
+      and OneCore libraries, machine then user; raw COM vtable calls through JNA, read-only, the system default is not
+      changed) and sets the rate to -2; without such a voice, when SAPI fails, and on every other platform the
+      system's default voice speaks. The Windows path cannot run on the development Mac and is untested there.
     - Outlines (`DecreeOutline` / `DecreeOutlineRules`, behind `WatheClientDecreeOutlineMixin`), without the instinct
       key, for a viewer who stands in a running domain (their own `domainsAround`; a dead or spectating viewer is in
       none): that domain's caster in the role's gold `0xEED796`, and under `INVISIBILITY` every other player with

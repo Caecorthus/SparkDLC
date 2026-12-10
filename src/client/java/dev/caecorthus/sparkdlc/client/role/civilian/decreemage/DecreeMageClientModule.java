@@ -62,6 +62,7 @@ public final class DecreeMageClientModule {
             DecreeBannerHud.clear();
             DecreeImpactFx.clear();
         });
+        DecreeImpactFx.initialize();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> DecreeImpactFx.destroy());
         // 禁止隐身 shows an invisible Phantom like any other invisible player. The Phantom's rule is common code and
         // cannot know the local viewer, so the client hands it the answer.

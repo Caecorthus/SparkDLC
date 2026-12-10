@@ -122,7 +122,10 @@
       "dev.caecorthus.sparkdlc.gametest.JotaroGameTest",
       "dev.caecorthus.sparkdlc.gametest.OraFistGameTest",
       "dev.caecorthus.sparkdlc.gametest.RippleGameTest",
-      "dev.caecorthus.sparkdlc.gametest.DioGameTest"
+      "dev.caecorthus.sparkdlc.gametest.DioGameTest",
+      "dev.caecorthus.sparkdlc.role.civilian.priest.PriestGameTest",
+      "dev.caecorthus.sparkdlc.gametest.PriestClientGameTest",
+      "dev.caecorthus.sparkdlc.trait.assignment.GodsMissionRollGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

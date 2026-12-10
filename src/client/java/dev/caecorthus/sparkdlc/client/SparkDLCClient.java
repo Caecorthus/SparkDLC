@@ -820,6 +820,15 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 欧拉一拳的客户端部分（不属于任何职业的物品，2026-12-09）：每个玩家渲染器上的金色手臂层。
         dev.caecorthus.sparkdlc.client.item.orafist.OraFistClient.init();
         dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.init();
+        // The Priest (2026-12-09: the state receiver that mirrors the sequence into the common PriestHeavenView, the
+        // reset on join and disconnect, the per-tick clocks and the full-screen clock HUD), appended last in this
+        // step after Dio, so every earlier client listener keeps its place; the chant screen rides the shared ability
+        // key, and the overhead camera, the hidden hands, the input lock, the day-time fast-forward and the missing
+        // in-wall overlay are mixins that add no listener.
+        // 神父（2026-12-09：把流程镜像到通用 PriestHeavenView 的状态接收器、加入与断开连接时的重置、每刻推进的时钟与全屏时钟 HUD），
+        // 在本步骤中追加在迪奥之后，所有更早的客户端监听器位置不变；咏诵界面走共享技能键，俯视镜头、隐藏的手、输入锁、昼夜快进与取消的
+        // 墙内遮挡都是 mixin，不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -1126,6 +1135,14 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // server decides use. / 迪奥的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）；
                     // 是否生效由服务端决定。
                     dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule
+                        .ownsAbilityKey(client, role)) {
+                    // The chant screen again (2026-12-09, the shared ability key), real role only (getRole stays
+                    // raw) and only while the lines are being typed; in every other phase the press falls through.
+                    // Nothing is sent: the screen sends each typed line and the server checks it.
+                    // 重新打开咏诵界面（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份），且仅在逐句打台词期间；其他阶段
+                    // 这次按下继续向下判定。不发送任何请求：界面发送每一句打出的台词，由服务端校验。
+                    dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestClientModule.onAbilityKey(client);
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());

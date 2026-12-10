@@ -119,7 +119,8 @@
       "dev.caecorthus.sparkdlc.trait.assignment.ConscienceCompensationKillerGameTest",
       "dev.caecorthus.sparkdlc.gametest.JotaroGameTest",
       "dev.caecorthus.sparkdlc.gametest.OraFistGameTest",
-      "dev.caecorthus.sparkdlc.gametest.RippleGameTest"
+      "dev.caecorthus.sparkdlc.gametest.RippleGameTest",
+      "dev.caecorthus.sparkdlc.gametest.DioGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

@@ -2334,6 +2334,36 @@ def watheCommonMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/game/GameFunctions.class",
                 providerMethod: "killPlayer",
                 providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
+        ],
+        [
+                // Dio's Final Carnival, the save: HEAD 1045, after the HEAD immunities up to the 1040 Otherworld void and
+                // before every shield hook (1050 ricochet, 1090 Fiend, 1100 vest) and the 1200 pardon.
+                // 迪奥最后的狂欢的保命：HEAD 1045，位于直到 1040 里世界作废为止的 HEAD 免疫之后，先于所有护盾钩子（1050 跳弹、
+                // 1090 魔人、1100 防弹衣）与 1200 宽恕。
+                configName: "role.killer.dio.GameFunctionsDioCarnivalSaveMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/killer/dio/GameFunctionsDioCarnivalSaveMixin.class",
+                handler: "sparkdlc\$startFinalCarnivalInsteadOfDying",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "killPlayer(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V",
+                priority: 1045,
+                providerEntry: "dev/doctor4t/wathe/game/GameFunctions.class",
+                providerMethod: "killPlayer",
+                providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
+        ],
+        [
+                // Dio's Final Carnival, "hit once and he dies": a wrap at 2500, inside the attack core's 3000 and outside
+                // the traits' 2000 and everything else that could stop the kill.
+                // 迪奥最后的狂欢的“被击中一次直接死亡”：优先级 2500 的包装，位于攻击核心的 3000 之内，词条的 2000 及其他一切可能
+                // 挡下击杀的环节之外。
+                configName: "role.killer.dio.GameFunctionsDioCarnivalStrikeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/killer/dio/GameFunctionsDioCarnivalStrikeMixin.class",
+                handler: "sparkdlc\$strikeThroughDuringFinalCarnival",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "killPlayer(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V",
+                priority: 2500,
+                providerEntry: "dev/doctor4t/wathe/game/GameFunctions.class",
+                providerMethod: "killPlayer",
+                providerDescriptor: "(Lnet/minecraft/class_3222;ZLnet/minecraft/class_3222;Lnet/minecraft/class_2960;Z)V"
         ]
 ]
 

@@ -135,6 +135,11 @@ public enum ProphetDeathCauseGroup {
             // Barbarian berserk end (2026-12-09): the role's own form runs out, grouped with the Cat Killer's expiry.
             // 野人魔了形态结束（2026-12-09）：职业自身的形态到时，与猫娘杀手到期同组。
             entry("sparkdlc:barbarian_berserk_end", PENALTY),
+            // Dio (2026-12-09): burning in daylight is a death by what he is; the Final Carnival running out is the
+            // role's own time limit, grouped with the Barbarian's.
+            // 迪奥（2026-12-09）：在日光下燃烧是死于他自身的本质；最后的狂欢到时是职业自身的时限，与野人的同组。
+            entry("sparkdlc:dio_sunlight", SUPERNATURAL),
+            entry("sparkdlc:dio_final_carnival_end", PENALTY),
             // Knight rule deaths (self-execution, lost duel, pushing a good player off) are penalties like Wathe's
             // shot_innocent.
             // 骑士规则死亡（自裁、决斗失败、推好人下车）与 Wathe 的 shot_innocent 一样属于惩罚。

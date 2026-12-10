@@ -92,7 +92,9 @@ public final class BodyWoundKinds {
             // Burning in an Apprentice Wand Fire field neither bleeds nor breaks. / 在见习法杖火焰域中燃烧既不出血也不骨折。
             Map.entry(SparkDlcDeathReasons.APPRENTICE_FIRE_FIELD, BodyWoundKind.OTHER),
             // The Incendiary Grenade's burn (2026-12-08): fire, like the Fire field. / 燃烧弹的灼烧（2026-12-08）：火焰，与火焰域相同。
-            Map.entry(SparkDlcDeathReasons.INCENDIARY_GRENADE, BodyWoundKind.OTHER)
+            Map.entry(SparkDlcDeathReasons.INCENDIARY_GRENADE, BodyWoundKind.OTHER),
+            // Dio's daylight burn (2026-12-09): fire, like the Incendiary Grenade's. / 迪奥的日光灼烧（2026-12-09）：火焰，与燃烧弹相同。
+            Map.entry(SparkDlcDeathReasons.DIO_SUNLIGHT, BodyWoundKind.OTHER)
     );
 
     private BodyWoundKinds() {

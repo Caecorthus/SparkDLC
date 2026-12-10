@@ -192,7 +192,9 @@
       "sparkdlc:sack_ghost_victim",
       "sparkdlc:barbarian_player",
       "sparkdlc:jotaro_player",
-      "sparkdlc:ora_fist"
+      "sparkdlc:ora_fist",
+      "sparkdlc:dio_player",
+      "sparkdlc:dio_fed_body"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

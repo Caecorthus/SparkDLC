@@ -5011,9 +5011,70 @@ Current build baseline:
       place the Refugee fell at lies in a domain). `RevivalOffers` (shared core) and `BodyRevival.standUpAs` ask
       nothing themselves. Not revivals, never asked: the Lone Walker rewind, Last Stand, Depression, the feigns, the
       Schrödinger spectre, the NoellesRoles Jester, the Wraith conversion. `FinalDeaths` is not used.
-  - TODO(decree-mage: invisibility): `INVISIBILITY`.
-  - TODO(decree-mage: client): the G key and the word list screen, the HUD line, the impact flash, sound and voice,
-    the domain's look, the guidebook page and its `tools/guidebook-source/map.tsv` rows.
+  - Client (`client/role/civilian/decreemage/`, hub `DecreeMageClientModule.init`, the last line of
+    `SparkDLCClient.registerOwnRoleClient`, after the Tomato). Everything is display: the server decides every cast.
+    - Key and list: the shared ability key reaches `onAbilityKey` by REAL role (the branch after the Tomato Head's).
+      `DecreeScreenRules.mayOpen` (a living, playing Decree Mage of an ACTIVE round, no screen open,
+      `canSend(sparkdlc:decree_cast)`); while the decree cools down the key opens nothing and puts the server's own
+      `message.sparkdlc.decree_mage.cooldown` on the action bar. `DecreeScreen` (StarRailExpress's layout: a dark
+      panel at most 620 x 350 with the role's gold, title "此地禁止______", a text field, the sixteen words as buttons
+      "word · price" / "word · 已用" in four or two columns, scrolling when fewer rows fit, the status line, the
+      Wathe balance, the confirm button and Enter). A word is chosen by a click or by typing it exactly
+      (`DecreeWords.match`: equality with the translated word, no trimming, no case folding); a button is off when the
+      decree is used (`DecreeMageComponent.isUsed`) or costs more than the balance. Confirm sends ONE
+      `DecreeCastC2SPayload(decree.id())` and closes. The status line is `DecreeScreenRules.status`; "unavailable"
+      (confirm off) when the mage cools down or `SparkTraitsApi.isRoleSkillBlocked` (a `SKILL` domain around the mage
+      included). The screen closes itself when the player is no longer a living mage of an ACTIVE round. Not a pause
+      screen; `INVENTORY` does not close it (it is no inventory).
+    - Corner line (`DecreeMageHud` / `DecreeMageHudRules`, the Tomato Head's line as is): "律令就绪：按 G" in the
+      role's gold or "律令冷却中：N秒" from `DecreeMageComponent.cooldownRemaining`. Skill cooldown only.
+    - Domain banners (`DecreeBannerHud` / `DecreeBannerRules`, StarRailExpress's numbers): one per entry of
+      `Decrees.domainsAround(localPlayer)` (a spared caster's own `LIGHT` included), read every client tick from the
+      synced `DecreeBoundComponent`; no packet drives them. "此地已被禁止%s行为" typed two characters a tick over a
+      breathing gold glow (alpha 22 ± 5) with "剩余%s秒" under it, fading in by 0.12 a tick and, once the domain is
+      no longer around the player, out by 0.08 a tick. 26 px a row, as many rows as fit above the middle of the
+      screen, then columns of at most 400 px. The first row stands at y 20, or under the task compass
+      (`TaskNavigationHud.reachBottom`) and the Sack Ghost's realm timer (`SackGhostRealmFx.panelBottom`). Hidden
+      with F1; only on a confirmed SparkDLC server.
+    - The cast (`DecreeImpactFx`, receiver of `sparkdlc:decree_impact`): a white-gold wash `0xFFF2CC` for 0.65 s
+      (alpha 42 falling by a square; drawn with F1 too), 0.45 s of camera tremble of at most 2.2 cm
+      (`DecreeCameraPressureMixin`, `Camera.update` RETURN, the local player's camera only), vanilla's
+      `BLOCK_BEACON_ACTIVATE` as a UI sound at pitch 0.65 and volume 0.3 (what StarRailExpress's
+      `forUI(sound, 0.65F, 0.3F)` really plays: that method takes pitch, then volume), and the spoken line
+      "此地，禁止%s。" (`speech.sparkdlc.decree_mage`) through `DecreeVoice`: Minecraft's bundled text-to-speech
+      (`com.mojang.text2speech.Narrator`) on one daemon thread started by the first line, `say(text, true)`, silent
+      when `Narrator.active()` is false, destroyed at `CLIENT_STOPPING`; independent of the game's Narrator option,
+      as in StarRailExpress. Not ported: StarRailExpress's own Windows SAPI client that picked a male voice (raw COM
+      calls); the system's default voice speaks.
+    - Outlines (`DecreeOutline` / `DecreeOutlineRules`, behind `WatheClientDecreeOutlineMixin`), without the instinct
+      key, for a viewer who stands in a running domain (their own `domainsAround`; a dead or spectating viewer is in
+      none): that domain's caster in the role's gold `0xEED796`, and under `INVISIBILITY` every other player with
+      vanilla's invisible flag, not a spectator, within 15 blocks of the caster's position on this client, in
+      white-gold `0xFFF2CC` (a caster this client has not loaded reveals nobody). Outline only: the body, armour and
+      held item of an invisible player stay hidden. The target must be a living participant who is not swallowed.
+      The mixin is the innermost `@WrapMethod` of `WatheClient.getInstinctHighlight` (priority 100) and fills only a
+      -1, so a colour any other rule gives stays. Unlike the Sack Ghost realm's return hook (450) it also fills the
+      -1 of a cancelling HEAD inject: the traits' hook answers that way for every viewer with Conscience, for a
+      target hidden from killer instinct and for an invisible Conscience Phantom. Everything written as a wrap stays
+      outside it and still wins: Fear / Obscure / swallow (1500), the blackout, Cooling Oil, the stage-2 Undercover
+      arbiter (400), the 2900 vetoes (Hanna, the tomato form, Sphinx Hao, the Lost Soul, the Stowaway), the Black
+      Raven (3000), and on `MinecraftClient.hasOutline` smoke (1800), the Black Raven (1900), the Blind's view
+      (2000) and the stage-2 Undercover (2500). The instinct cloaks (USEC, Furandoru, the realm ghost) close the
+      keyed instinct only and do not concern it. An explicit `skip()` of the highlight event is honoured.
+    - The invisible Phantom: `PhantomInvisibilityRules.suppressesHighlight` has a second exception beside the Final
+      Moment, `registerReveal(Predicate<Entity>)`. The rule is common code and cannot know who looks, so the client
+      module registers `DecreeOutline::revealsInvisible` (the local viewer stands in an `INVISIBILITY` domain and the
+      Phantom is within 15 blocks of its caster); nothing registers on a dedicated server. All four readers follow
+      it: the two Phantom vetoes (`PhantomOutlineVetoMixin`, `PhantomInstinctVetoMixin`), the Blind's echo view and
+      the Undercover's thermal image then treat that Phantom like any other invisible player.
+    - Guide page `guidebook/roles/sparkdlc/decree_mage.json` (order 33, `roles.civilian` in `GuidebookNavigation`,
+      three rows in `tools/guidebook-source/map.tsv`). Texts: `screen.sparkdlc.decree_mage.*`,
+      `hud.sparkdlc.decree_mage.*`, `speech.sparkdlc.decree_mage`.
+    - Tests: `DecreeMageClientGameTest` (pure rules: the exact-word match in both languages, the list's gate, status
+      and grid, the corner line, the banners' typing, fading and stacking, the flash and the tremble, the outline
+      decision, every text with its argument count, the guide page's sixteen prices),
+      `PhantomInvisibilityGameTest.aRegisteredRevealLiftsTheSuppression`. Not covered by a test: the screen, the HUD
+      drawing, the voice and the two mixins at work (no client is run; `runClientAudit` applies the mixins).
   - Tests: `DecreeMageGameTest` (the word table and the pure rules, the role's registration and money, the opening
     cooldown, the price, the 65 s and the used mark with every refusal that speaks, silent refusals, the
     forced-cooldown store, who a domain binds and frees with the Slowness given back, a place, the spared `LIGHT`

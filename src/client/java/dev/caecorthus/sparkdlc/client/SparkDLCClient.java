@@ -811,6 +811,13 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 任何职业的物品）：与飞刀一样放行丢弃键以投出；它的番茄酱覆盖层是一个 InGameHud mixin。
         dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.init();
         dev.caecorthus.sparkdlc.client.item.tomato.TomatoClient.register();
+        // The Decree Mage (2026-12-09: the role-owned corner line, the domain banners, the cast's flash, sound and
+        // voice, and the reveal of an invisible Phantom under 禁止隐身), appended last in this step after the Tomato,
+        // so every earlier client listener keeps its place; the word list rides the shared ability key, and the
+        // domain outlines and the camera tremble are mixins that add no listener.
+        // 律令法师（2026-12-09：职业自有的角落行、领域横幅、施放的闪光、音效与念白，以及“禁止隐身”下对隐身幽灵的揭示），在本步骤中
+        // 追加在西红柿之后，所有更早的客户端监听器位置不变；词库走共享技能键，领域描边与镜头震颤都是 mixin，不新增监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.decreemage.DecreeMageClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -1107,6 +1114,12 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // request; the server owns the cooldown, the coins and every lock.
                     // 变成西红柿（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
                     dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageRules.isDecreeMage(role)) {
+                    // 颁布律令 (2026-12-09, the shared ability key), real role only (getRole stays raw): opens the word
+                    // list and sends nothing; confirming a word there sends the cast, which the server decides.
+                    // 颁布律令（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：打开词库，不发送任何东西；在其中确认词语
+                    // 才发送施放请求，由服务端判定。
+                    dev.caecorthus.sparkdlc.client.role.civilian.decreemage.DecreeMageClientModule.onAbilityKey(client);
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());

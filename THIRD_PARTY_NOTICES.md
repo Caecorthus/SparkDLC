@@ -695,6 +695,13 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/game/roles/innocence/decree/DecreeMageRole.java`,
   `src/main/java/org/agmas/noellesroles/role_data/innocence/DecreeMageRoleData.java`, and
   `src/main/java/org/agmas/noellesroles/packet/DecreeC2SPacket.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/civilian/decreemage/` (the word list screen, the domain
+  banners, the cast's flash, sound and voice, the domain outlines), primarily from
+  `src/main/java/org/agmas/noellesroles/client/screen/DecreeScreen.java`,
+  `src/main/java/org/agmas/noellesroles/client/decree/DecreeClient.java` and
+  `src/main/java/org/agmas/noellesroles/client/decree/DecreeVoice.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/decreemage/DecreeCameraPressureMixin.java`,
+  from `src/main/java/org/agmas/noellesroles/mixin/client/decree/DecreeCameraMixin.java`
 
 The following file is copied unchanged:
 

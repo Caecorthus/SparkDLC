@@ -1336,6 +1336,19 @@ def watheClientMixinContracts = [
                 providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
                 providerMethod: "getInstinctHighlight",
                 providerDescriptor: "(Lnet/minecraft/class_1297;)I"
+        ],
+        [
+                // The Decree Mage's domain outlines (2026-12-09): the caster, and invisible players under 禁止隐身;
+                // the innermost wrap (priority 100), filling only a -1. / 律令法师领域的描边（2026-12-09）：施法者，以及
+                // “禁止隐身”下的隐身玩家；最内层包装（优先级 100），只填补 -1。
+                configName: "role.civilian.decreemage.WatheClientDecreeOutlineMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/civilian/decreemage/WatheClientDecreeOutlineMixin.class",
+                handler: "sparkdlc\$decreeDomainOutline",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "getInstinctHighlight(Lnet/minecraft/class_1297;)I",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "getInstinctHighlight",
+                providerDescriptor: "(Lnet/minecraft/class_1297;)I"
         ]
 ]
 

@@ -1,9 +1,11 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
@@ -198,6 +200,122 @@ public final class TimeStopGameTest implements FabricGameTest {
             check(TimeStops.isFrozen(other), "revoking a frozen player changes nothing");
         } finally {
             ADMITTED.clear();
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Who moves in a stop somebody else started (owner 2026-12-09), each through its own feature's mover rule: Jotaro,
+     * the Grand Witch, the Savior, the Final Moment Loose End and the Maid Sakuya. A Loose End outside a Final
+     * Moment, a Dio in another player's stop and an ordinary killer are frozen. In Dio's own stop he moves as its
+     * owner, and the same five still move.
+     * 别人发起的时停中谁能行动（所有者 2026-12-09），各自经由所属功能的可行动规则：承太郎、大魔女、救世主、终局亡命徒与女仆长咲夜。
+     * 不在终局时刻中的亡命徒、别人时停中的迪奥与普通杀手都被冻结。迪奥自己发起的时停中，他作为发起者行动，上述五者照样能行动。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theExemptRolesMoveInAnyonesStop(TestContext context) {
+        Stage stage = new Stage(context);
+        TraitWorldComponent traits = TraitWorldComponent.KEY.get(stage.world);
+        try {
+            check(!traits.isFinalMomentActive(), "no Final Moment is left from another round");
+            ServerPlayerEntity owner = stage.join("ex_owner", WatheRoles.CIVILIAN, -2.0, -2.0);
+            ServerPlayerEntity jotaro = stage.join("ex_jotaro", SparkDlcRoles.jotaro(), 0.0, -2.0);
+            ServerPlayerEntity grandWitch = stage.join("ex_witch", SparkDlcRoles.grandWitch(), 2.0, -2.0);
+            ServerPlayerEntity savior = stage.join("ex_savior", SparkDlcRoles.savior(), -2.0, 0.0);
+            ServerPlayerEntity finalLooseEnd = stage.join("ex_final", WatheRoles.LOOSE_END, 0.0, 0.0);
+            ServerPlayerEntity sakuya = stage.join("ex_sakuya", SparkDlcRoles.maidSakuya(), 2.0, 0.0);
+            ServerPlayerEntity plainLooseEnd = stage.join("ex_loose", WatheRoles.LOOSE_END, -2.0, 2.0);
+            ServerPlayerEntity dio = stage.join("ex_dio", SparkDlcRoles.dio(), 0.0, 2.0);
+            ServerPlayerEntity killer = stage.join("ex_killer", WatheRoles.KILLER, 2.0, 2.0);
+            // The Final Moment's own record: the moment runs and this Loose End is one of its own.
+            // 终局时刻自身的记录：终局时刻进行中，且这名亡命徒属于它。
+            traits.setFinalMomentActive(true);
+            traits.markFinalMomentLooseEnd(finalLooseEnd.getUuid());
+            List<ServerPlayerEntity> movers = List.of(jotaro, grandWitch, savior, finalLooseEnd, sakuya);
+
+            check(TimeStops.start(owner, 100, TITLE), "a civilian's stop starts");
+            for (ServerPlayerEntity mover : movers) {
+                check(!TimeStops.isFrozen(mover), mover.getNameForScoreboard() + " moves in another player's stop");
+                Vec3d before = mover.getPos();
+                move(mover, before.add(0.3, 0.0, 0.0));
+                check(mover.getPos().distanceTo(before) > 0.2,
+                        mover.getNameForScoreboard() + "'s move lands: " + mover.getPos());
+            }
+            check(TimeStops.isFrozen(plainLooseEnd), "a Loose End who is not the Final Moment's is frozen");
+            check(TimeStops.isFrozen(dio), "Dio is frozen by another player's stop");
+            check(TimeStops.isFrozen(killer), "an ordinary killer is frozen");
+            Vec3d dioBefore = dio.getPos();
+            move(dio, dioBefore.add(0.3, 0.0, 0.0));
+            check(dio.getPos().distanceTo(dioBefore) < 1.0E-6, "the frozen Dio's move is ignored: " + dio.getPos());
+
+            TimeStopService.endOn(stage.server);
+            check(TimeStops.start(dio, 100, TITLE), "Dio's own stop starts");
+            check(!TimeStops.isFrozen(dio), "Dio moves in his own stop, as its owner");
+            for (ServerPlayerEntity mover : movers) {
+                check(!TimeStops.isFrozen(mover), mover.getNameForScoreboard() + " moves in Dio's stop too");
+            }
+            check(TimeStops.isFrozen(owner) && TimeStops.isFrozen(plainLooseEnd) && TimeStops.isFrozen(killer),
+                    "everyone else is frozen by Dio's stop");
+
+            TimeStopService.endOn(stage.server);
+            check(TimeStops.start(jotaro, 100, TITLE), "Jotaro's own stop starts");
+            check(!TimeStops.isFrozen(jotaro) && TimeStops.isFrozen(dio) && !TimeStops.isFrozen(sakuya)
+                            && !TimeStops.isFrozen(savior),
+                    "Jotaro's stop freezes Dio and lets the other exempt roles move");
+        } finally {
+            // As the next round's start does for a world without a running round (LastStandFinalMomentShieldGameTest).
+            // 与下一局开始时对没有进行中对局的世界所做的一样（见 LastStandFinalMomentShieldGameTest）。
+            traits.clearRoundState();
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * {@link TimeStops#grantMovement}: a frozen player becomes a mover for the rest of the stop, and can be revoked
+     * again; granting a mover, or granting with no stop running, changes nothing and does not leak into the next stop.
+     * {@link TimeStops#grantMovement}：被冻结的玩家在时停剩余时间里成为可行动者，之后仍可被收回；对可行动者授予、或在没有时停时
+     * 授予都不产生变化，也不会带入下一次时停。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void grantedMovementFreesAFrozenPlayerMidStop(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity owner = stage.join("gr_owner", WatheRoles.CIVILIAN, -2.0, 0.0);
+            ServerPlayerEntity late = stage.join("gr_late", WatheRoles.CIVILIAN, 0.0, 2.0);
+            ServerPlayerEntity other = stage.join("gr_other", WatheRoles.KILLER, 2.0, 0.0);
+
+            TimeStops.grantMovement(late);
+            check(!TimeStops.isActive(owner), "granting with no stop running starts nothing");
+            check(TimeStops.start(owner, 100, TITLE), "the stop starts");
+            check(TimeStops.isFrozen(late) && TimeStops.isFrozen(other),
+                    "a grant made before the stop is not carried into it");
+
+            Vec3d before = late.getPos();
+            move(late, before.add(0.3, 0.0, 0.0));
+            check(late.getPos().distanceTo(before) < 1.0E-6, "frozen: the move is ignored");
+            TimeStops.grantMovement(late);
+            check(!TimeStops.isFrozen(late) && TimeStops.isFrozen(other) && TimeStops.isActive(owner),
+                    "the granted player moves, nobody else does, and the stop goes on");
+            check(TimeStops.remainingTicks(owner) == 100, "a grant costs the stop no time");
+            move(late, before.add(0.3, 0.0, 0.0));
+            check(late.getPos().distanceTo(before) > 0.2, "its move lands now: " + late.getPos());
+            check(UseItemCallback.EVENT.invoker().interact(late, stage.world, Hand.MAIN_HAND).getResult()
+                    != ActionResult.FAIL, "and its item use is no longer refused");
+
+            TimeStops.grantMovement(late);
+            TimeStops.grantMovement(owner);
+            check(!TimeStops.isFrozen(late) && !TimeStops.isFrozen(owner), "granting a mover changes nothing");
+            TimeStops.revokeMovement(late);
+            check(TimeStops.isFrozen(late), "a granted mover can be revoked again");
+            TimeStops.grantMovement(late);
+            check(!TimeStops.isFrozen(late), "and granted once more");
+
+            TimeStopService.endOn(stage.server);
+            check(TimeStops.start(owner, 100, TITLE), "a new stop starts");
+            check(TimeStops.isFrozen(late), "a grant lasts only for the stop it was made in");
+        } finally {
             stage.restore();
         }
         context.complete();

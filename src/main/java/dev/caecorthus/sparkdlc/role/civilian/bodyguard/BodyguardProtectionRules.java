@@ -51,6 +51,8 @@ public final class BodyguardProtectionRules {
             Map.entry(Identifier.of("wathe", "knife_stab"), new Protection(true, BLOCK, Source.MELEE)),
             Map.entry(Identifier.of("wathe", "gun_shot"), PHYSICAL),
             Map.entry(Identifier.of("wathe", "bat_hit"), new Protection(true, BLOCK, Source.MELEE)),
+            // The Ora Fist's 20th punch (2026-12-09): a melee kill like the bat. / 欧拉一拳的第 20 拳（2026-12-09）：与球棒相同的近战击杀。
+            Map.entry(Identifier.of("sparkdlc", "ora_fist"), new Protection(true, BLOCK, Source.MELEE)),
             // The stage-2 Undercover's tactical tomahawk: a melee kill like the knife. / 二阶段卧底的战术斧：与刀相同的近战击杀。
             Map.entry(Identifier.of("sparkdlc", "tomahawk"), new Protection(true, BLOCK, Source.MELEE)),
             Map.entry(Identifier.of("wathe", "grenade"), new Protection(false, BLOCK, Source.BLAST)),

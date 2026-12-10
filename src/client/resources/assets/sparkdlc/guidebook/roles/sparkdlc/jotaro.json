@@ -1,0 +1,91 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:jotaro",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.jotaro",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是好人，也是警察。你开局带着【欧拉一拳】和 100 金币，没有枪。你能让时间停下来。"
+            },
+            {
+              "type": "section",
+              "text": "白金之星 The World",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "按技能一（默认按 G），时间会停下 5 秒。时间停下时，别人都动不了，你还能动。用完要等 240 秒才能再用。"
+            },
+            {
+              "type": "bullet",
+              "text": "时间已经停下时，不能再停一次。"
+            },
+            {
+              "type": "bullet",
+              "text": "时间停下时，如果你杀了人，你也会被定住，直到时间恢复。"
+            },
+            {
+              "type": "section",
+              "text": "欧拉一拳",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "右键锁着的门，能把它打开。被卡住的门打不开。"
+            },
+            {
+              "type": "bullet",
+              "text": "右键打中 4 格内的人，就把他定在你面前。他动不了，也用不了东西，你还能走。"
+            },
+            {
+              "type": "bullet",
+              "text": "6 秒内再右键打中他 19 次，就能打倒他，之后要等 12 秒才能再用。没打完他就会挣脱，要等 6 秒才能再用。"
+            },
+            {
+              "type": "section",
+              "text": "商店",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "【波纹之力】（50 金币）：右键使用，把 5 格内的人拉向你，让他们变慢 5 秒，理智提高 30%。用完就没了，要等 60 秒才能再用下一个。"
+            },
+            {
+              "type": "bullet",
+              "text": "身上只能带一个【波纹之力】。买完要等 90 秒，才能用它，也才能再买。"
+            },
+            {
+              "type": "section",
+              "text": "其他",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "你用枪时，要等的时间是别人的两倍。"
+            },
+            {
+              "type": "bullet",
+              "text": "你死后会掉下一把【左轮手枪】。"
+            },
+            {
+              "type": "bullet",
+              "text": "做任务能得到金币，金币也会慢慢自己变多。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#FFFF00",
+      "order": 32
+    }
+  ]
+}

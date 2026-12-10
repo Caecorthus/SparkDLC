@@ -57,6 +57,31 @@ civilian whom any player's bare left click knocks back. The shared ability key (
 falls for 3 s. At its death it drops a Tomato (`sparkdlc:tomato`, 西红柿, an item that works for whoever holds it): the
 drop key throws it; a hit hands it to the target with 3 s of tomato sauce over the screen, a miss leaves it on the
 ground, where it trips whoever walks over it for 2 s and is picked up. listRoles lists it second in 【联动-残月】.
+Dio (`sparkdlc:dio`, 迪奥, 2026-12-09) and Jotaro (`sparkdlc:jotaro`, 承太郎, 2026-12-09) are StarRailExpress
+crossover roles dealt as a pair (owner: "与承太郎(警长阵营)绑定生成", "与迪奥(杀手阵营)绑定生成"). Dio is an ordinary special
+killer in ONE killer slot (owner: "不再占用两个杀手位"; fake mood, unlimited sprint, sees the time), drawn at every player
+count of two or more while Jotaro is enabled. Jotaro is a civilian of the police side (`PoliceRoles`: tablet, no
+Conscience draft, no dual-select seat) who is never drawn: his appearance condition is false, he is in no cop-slot
+list (`PoliceSlotAssignmentService`), starts without a gun and is kept from the four gun police traits
+(`PoliceRoleCategory`). The deal is `role.DioJotaroPairingService` / `DioJotaroPairingRules` through
+`mixin.role.killer.dio.DioJotaroPairingMixin`, at the Hunter + Orthopedist seam (after Wathe's killer, police and
+neutral passes, before the civilians and before anything is announced, equipped or given traits): a Dio without a
+Jotaro turns one not-yet-seated player, a would-be civilian, into Jotaro, so the killer, police and neutral counts
+are untouched; with no free seat or with Jotaro switched off every Dio falls back to `wathe:killer`. A Jotaro an
+admin forced without a Dio is left as forced (the mixin's second injector remembers the forced Jotaros right before
+Wathe's forced-role pass empties its list); any other Jotaro without a Dio, which only the dual-select plan of a pair
+whose Dio left or was forced into another role before the real deal can produce, goes back to "no role yet" at the
+seam and is seated by the civilian pass (`DioJotaroPairingRules.loneJotaroReturns`). Lists that know the pair: `DualSelectOffers.tiedRoles` (neither side
+of a switch), `SchrodingersCatKillerPool.completesMidRound` and the Conscience compensation killer pick in
+`TraitAssignmentService` (no Dio from a mid-round or post-pairing conversion, both through
+`DioJotaroPairingService.bringsPartnerAtDeal`); the Black Raven needs no row (Jotaro is refused as police and never
+listed). Jotaro moves in every time stop (mover rule in `JotaroFeatureService`); Dio does not, except as the owner
+of his own. Hubs `role.killer.dio.DioFeatureService` and `role.civilian.jotaro.JotaroFeatureService`, client modules
+`client.role.killer.dio.DioClientModule` and `client.role.civilian.jotaro.JotaroClientModule`; the Ora Fist
+(`sparkdlc:ora_fist`, 欧拉一拳) and the Ripple (`sparkdlc:ripple`, 波纹之力) are items of no role in `item.orafist` and
+`item.ripple`. listRoles lists both in 【联动-残月】. Tests: `gametest.DioJotaroPairingGameTest`,
+`trait.assignment.ConscienceCompensationKillerGameTest`,
+`gamemode.dualselect.DualSelectGameTest.aPlannedJotaroWithoutHisDioIsDealtAgain`.
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -3422,6 +3447,74 @@ Current build baseline:
     rules, the Parasite's growth, the Effigy's split, the screen feedback's pulse and sway);
     `SackGhostRealmFxGameTest` (the realm music's sound event and its event-volume group). The geometry has no
     executable test.
+- `role/killer/dio/`: Dio's skills (`sparkdlc:dio`, 迪奥, color `0xFFD700`), owner 2026-12-09, adapted from
+  StarRailExpress's `dio` (`THIRD_PARTY_NOTICES.md`); the deal with Jotaro is described with the pair near the top of
+  this file. Not ported: the Road Roller, the round-start sound, the mutual instinct block, the egg-role chance and
+  the second killer slot. Server code `role/killer/dio/`, mixins `mixin/role/killer/dio/`, client
+  `client/role/killer/dio/`. Hub `DioFeatureService` (one line in `RoleEvents`): the listRoles category, the state
+  lifecycle, then `DioShopService`, `DioFeedService`, `DioTimeStopService`, `DioSunlightService`, `DioCarnival`.
+  - Rules: every id, number and pure verdict is in `DioRules` (`timeStopVerdict`, `feedVerdict`, `sunBurns`,
+    `sunPoints`, `carnivalAnswers`).
+  - State: `DioComponent` (`sparkdlc:dio_player`, NEVER_COPY, synced to its owner, saved): feeds, charges, uses, the
+    time stop's absolute ready tick, Carnival unlocked / spent / absolute end tick, the sun exposure; the feed
+    channel's ticks are not saved. `DioFedBodyComponent` (`sparkdlc:dio_fed_body`, on `PlayerBodyEntity`, synced to
+    everyone, saved) is the "fed on" mark. Both are appended last in `SparkDlcComponents`. `RoleAssigned` clears the
+    role's state but keeps "Carnival used this round" (`clearRole`); `ResetPlayer` and `ON_FINISH_FINALIZE` clear
+    everything (`clearAll`). Ticks are world time, which stands still in every time stop: the cooldown and the
+    Carnival's timer pause there.
+  - Shop (`DioShopService`): the killer shop is replaced by `sparkdlc_dio_throwing_knife` 120 (the any-holder
+    Throwing Knife, unchanged), `sparkdlc_dio_lockpick` 95 and `sparkdlc_dio_blackout` 175 (its own id, Wathe's
+    `useBlackout`, 3 s row cooldown); trait rows stay (`TraitShopEntries`), the static rope deployer is excluded,
+    Charisma discounts apply.
+  - Feed (`DioFeedService`, `UseEntityCallback` in the phase `sparkdlc:dio_feed` after the default one, the Cat
+    Necromancer's model): main hand, EMPTY, on a `PlayerBodyEntity` within 3 blocks that is real (owner listed dead,
+    no Charon / Fiend / feigning / Magician decoy / fake-death / Partygoer body, `CanTargetBody` agrees) and not fed
+    on. The start marks the body (it stays), starts the 60-tick channel, roots Dio (`sparkdlc:dio_feed_root`, speed
+    × 0) and, in a running Carnival, adds 30 s. `DioComponent.serverTick` counts the channel: it is dropped when Dio
+    is no living Dio of an ACTIVE round, waits while he is frozen by a time stop, and at 0 pays: feed +1, 30 coins,
+    Speed II 5 s, a charge on feeds 1, 4, 7... (at most 5 held), the Carnival unlocked on feed 8.
+    `mixin.role.killer.dio.PlayerEntityDioFeedMixin` holds the swimming pose and stops jumping on both sides
+    (`DioFeedPose`). No cancel.
+  - Time stop (`DioTimeStopService`, `sparkdlc:use_dio_time_stop`, classified like the Maid Sakuya's in
+    `config/payload-policy/actions.tsv`): silent refusals first (role, round, alive, swallowed, stunned, role skills
+    blocked), then "busy" while any time stop runs, the cooldown, "no charges", Fear. `TimeStops.start(dio, 200 + 10
+    × uses, 「世界」)`; only a stop that started spends a charge, counts a use and sets the ready tick 300 ticks of
+    world time ahead, that is 15 s from the stop's end. The core ends a stop when its owner dies. Forced-cooldown
+    store `sparkdlc:dio_time_stop` (store 49) only raises the ready tick.
+  - Daylight (`DioSunlightService`): every 20 server ticks, for a living Dio of an ACTIVE round, never in a time
+    stop (the count holds): `World#isDay` and only air and barriers above the eyes' block means exposed:
+    `PotionShellBurn.ignite` (harmless fire) and exposure +1; otherwise exposure −1. The harm is one attack with no
+    killer and the reason `sparkdlc:dio_sunlight` (wound kind OTHER, Prophet group SUPERNATURAL), built the
+    Incendiary Grenade's way: where `Attacks.landsOnPool`, each exposed second lands `DioRules.sunPoints` unarmoured
+    (20 s empty a fresh pool); elsewhere the same strike is the kill call when the count reaches 20, and the count
+    starts again. Protections and death-savers answer it like any attack.
+  - Final Carnival (`DioCarnival`), one a round, the same in both damage modes. The save is a protection: the
+    immunity `sparkdlc:dio_final_carnival_save` (`DioCarnival.answer`), registered right after the Otherworld target
+    void, with the classic hook `GameFunctionsDioCarnivalSaveMixin` (HEAD of `killPlayer`, mixin priority 1045, one
+    `ClassicProtection` line: after the wraps and the HEAD immunities up to the Otherworld void, before every shield
+    hook, the dormant Fiend, the pardon and Stands Firm) and the fixture `DioCarnivalSaveParityFixture`. It blocks an
+    attack that would kill (every classic kill call; on the pool a hit that `BodyDamageService.wouldBeLethal`, the
+    Charon's pardon's precedent; a bleed-out through its kill call) on a living Dio whose Carnival is unlocked and
+    unused, when it is not forced, not trait-terminal, not a death of position (train fall, escape, drowning) and he
+    is not swallowed. The Carnival is spent BEFORE the shields: the hit it answers asks and spends no shield layer
+    in either mode, and on the pool it never lands. A hit that would not kill, and a death it refuses, go on to the
+    later immunities and the shields exactly as for a Dio without it. It starts 30 s (`carnivalEndTick`), +30 %
+    speed (`sparkdlc:dio_final_carnival_speed`, ADD_MULTIPLIED_TOTAL, re-applied by the ticker), resets poison, ends
+    a Knight duel, stops the bleeding and resets the sun exposure. During the Carnival ("期间被击中一次直接死亡"):
+    pool exclusion `sparkdlc:dio_final_carnival` (every attack is its weapon's own kill call in both modes) and
+    `GameFunctionsDioCarnivalStrikeMixin` (a `@WrapMethod` at 2500, inside the attack core's 3000) runs a
+    non-forced, non-terminal kill call on him through `AttackScope.runPastShields`: no shield, the native layers
+    included, is asked or spent, so an attack that lands kills outright; every immunity is still asked and can
+    refuse (the faction veto, the duel rules, the Otherworld void, Stands Firm: who may hurt whom), and the
+    commit-point savers (Tofana's elixir, Last Escape) still answer. Both seams read the live role
+    (`DioRules.isDio`), so a flag left on another role never matters. The end (`settle`, end of the server
+    tick): time up for a living participant: state cleared, then `killPlayer(dio, true, null,
+    sparkdlc:dio_final_carnival_end, true)` (trait-terminal, Prophet group PENALTY); held in spectator mode: waits;
+    no living Dio: cleaned up. A real death clears the Carnival and a feed under way in `KillPlayer.AFTER`.
+  - Client (`DioClientModule`, `DioHud`, `DioHudRules`): two corner rows (`SaintHudLayoutRules.ownsTwoCornerRows`):
+    the time stop below (key hint and charges / cooldown / none), feeds or the Carnival's seconds above; under the
+    crosshair "右键吸食" on a body in reach that is not fed on, with an empty main hand, and "吸食中" while feeding.
+  - Tests: `gametest.DioGameTest`.
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server
   services here, the 「“手”枪」 in `gun/`, the two empty C2S records in `net/`; mixins in `mixin/role/jiahao/sphinxhao/`; client
@@ -4548,6 +4641,8 @@ Current build baseline:
     CCA list) keeps the absolute ready tick synced to the owner; `RoleAssigned` and `ResetPlayer` clear it; the
     forced-cooldown store `sparkdlc:maid_sakuya_time_stop` (store 38) only raises it.
   - Mover rule: at start-up `TimeStops.registerMoverRule` admits every Maid Sakuya (raw role) in any time stop.
+    The other mover rules (Jotaro, the Grand Witch, the Savior, the Final-Moment Loose End) are registered by their
+    own features and listed under "Time stop" in `docs/core/CONTEXT.md`.
   - Kill penalty ("当你在时停时击杀他人后，你也会进入时停状态", owner confirmed 2026-12-08: "对，就这样"): a `KillPlayer.AFTER`
     listener resolves `DeathCause.of(victim, reason).attacker()`; when that is a Maid Sakuya other than the victim
     (`MaidSakuyaRules.killCanCostMovement`, checked before the core is asked anything) and a time stop runs, it calls
@@ -4756,7 +4851,7 @@ Current build baseline:
       and the thrower's Tomato item cools down 20 s (vanilla `ItemCooldownManager`; nominal in
       `RoleItemCooldownNominals`).
     - Screen drop (`mixin/item/tomato/PlayerEntityTomatoDropMixin`, `PlayerEntity#dropItem(ItemStack, boolean,
-      boolean)` RETURN, appended last in the common config; `TomatoThrows.laidDown`): Wathe refuses the inventory
+      boolean)` RETURN, the last of the Tomato's entries in the common config; `TomatoThrows.laidDown`): Wathe refuses the inventory
       screen's drops (a throw click on a slot, a click outside the window; `wathe$preventInScreenDrop`) only while
       the train HUD is on, and puts the cursor stack back when a screen closes. A Tomato a participant drops through
       the screen where Wathe lets it (HUD off), with ownership retained, counts as its throw: the ground Tomato
@@ -4775,13 +4870,13 @@ Current build baseline:
       saved): the trip (end tick, Slowness IV, the crawl pose forced by `PlayerEntityTomatoTripMixin` on the server
       and the victim's own client, the action-bar line, the splat) and the sauce end tick
       (`TomatoEffects.sauceTicksLeft` is what the client overlay reads). Neither is an attack or a status effect of
-      its own. `TomatoService` (registered last in `SparkDLC`'s item step, after the splat sound
+      its own. `TomatoService` (registered in `SparkDLC`'s item step after the Barbarian Blade's service and the splat sound
       `sparkdlc:item.tomato.splat`) clears both at a Wathe reset and a death and discards flying Tomatoes at round end.
   - Black Raven: `BlackRavenDisguiseRules` lists `sparkdlc:tomato_head` in the denylist.
   - Not ported: the charged right-click throw, the spawn chance and max-1, the tomato-form and sauce status effects
     (component state instead).
   - Client, role (`client/role/civilian/tomatohead/`, mixins in `client/mixin/role/civilian/tomatohead/`, appended
-    last in the client config; `TomatoHeadClientModule.init` is appended after the Barbarian's in `SparkDLCClient`):
+    after the Barbarian's in the client config; `TomatoHeadClientModule.init` is appended after the Barbarian's in `SparkDLCClient`):
     - Key and line: `SparkDLCClient`'s G-key branch for the real role (after the Barbarian's) sends the empty request.
       `TomatoHeadHud` / `TomatoHeadHudRules`: the owner-only bottom-right line with the Fiend Dash line's layout, the
       Barbarian's gates (own client, playing and alive, ACTIVE round after the fade, train HUD shown, F1 off, not
@@ -4811,7 +4906,7 @@ Current build baseline:
       form, with its `Hold.LIGHT` (`ControlExpertStun.isLightHold`; a full stun on top is `Hold.FULL` again): keys
       read released except voice chat and the light hold's keys (`blocksKey(KeyBinding)` by category and translation
       key), hotbar scroll, item use and mining dropped, gameplay screens closed at the start but a chat screen kept;
-      mouse look stays free. `TomatoFormFovMixin` (appended last in the client config) keeps the FOV under the
+      mouse look stays free. `TomatoFormFovMixin` (the last of the Tomato Head's entries in the client config) keeps the FOV under the
       walking hold.
     - Box: `TomatoHeadClientModule` recomputes a player's dimensions at the end of the client tick in which its form
       flipped. The component does it when a sync flips the form, but the form is read against the client's world
@@ -4840,6 +4935,37 @@ Current build baseline:
     line and its gate, the look, the label, the forced view and its camera point, the sauce's gate and fade, the HUD
     texts in both languages), `ApprenticeWandGameTest` (the 【联动-残月】 order). Guide page:
     `guidebook/roles/sparkdlc/tomato_head.json`.
+- `role/civilian/jotaro/`: Jotaro (`sparkdlc:jotaro`, 承太郎, color `0xFFFF00`, StarRailExpress's jojo, 2026-12-09),
+  the police-side half of the Dio pair (the deal and the registration are in the overview above). Hub
+  `JotaroFeatureService` (listRoles category, the time-stop mover rule, then the services below in this order); every
+  number is in `JotaroRules`.
+  - Start kit (`JotaroLoadoutService`, the Maid Sakuya's pattern): one Ora Fist to a Jotaro who holds none, at the
+    round start (an after-default `ON_FINISH_INITIALIZE` phase) and on a `RoleAssigned` to the role in an ACTIVE round.
+    No gun (owner: "初始不自带枪"). Nothing is ever taken away.
+  - Coins (`JotaroEconomyService`, the Maid Sakuya's): the balance is overwritten to 100 at the round start, +50 per
+    task, +5 every 200 ticks without a cap, coins shown while playing and alive.
+  - Shop (`JotaroShopService`): one row, `sparkdlc_jotaro_ripple`, the Ripple for 50 through the Charisma discount,
+    trait entries kept. `ShopPurchase.BEFORE` (the Blind's ComTac precedent) refuses the row while a Ripple is carried
+    (`message.sparkdlc.jotaro.ripple.already_owned`) and while the Ripple item cools down (`...ripple.cooling`); a
+    purchase puts the item on a 90 s cooldown (StarRailExpress: the same item cooldown as the 60 s of a use, so a
+    bought Ripple cannot be used for 90 s).
+  - Time stop, 白金之星 世界 (`JotaroTimeStopService`, `JotaroComponent` = `sparkdlc:jotaro_player`, owner-synced
+    ready tick, `UseJotaroTimeStopC2SPacket` = `sparkdlc:use_jotaro_time_stop`, classified like the Maid Sakuya's in
+    `config/payload-policy/actions.tsv`): the Maid Sakuya's scaffold line for line. The shared ability key asks
+    `TimeStops.start(jotaro, 100, "白金之星 The World" gold bold)`; only a time stop that started spends the 240 s;
+    another one running is refused with `message.sparkdlc.jotaro.time_stop.busy` and costs nothing. No opening
+    cooldown. A Jotaro who answers for a death (`DeathCause.of`) while any time stop runs loses his freedom for the
+    rest of it (`TimeStops.revokeMovement`). Forced-cooldown store 48, `sparkdlc:jotaro_time_stop`.
+  - Passives (`JotaroPassiveService`): one `SparkTraitsApi.registerItemCooldownModifier` doubles a cooldown written
+    for a Jotaro, in an ACTIVE round, on an item in `wathe:guns` or `sparkdlc:pistols` (the round-start gun lock is
+    written while STARTING and keeps its length; exact writes are never asked); a `KillPlayer.AFTER` observer drops
+    one Wathe revolver at a Jotaro whose death was committed, on top of what Wathe's own death loop drops.
+  - Client (`client/role/civilian/jotaro/`): the G-key request and `JotaroTimeStopHud`, the owner-only bottom-right
+    ready / cooldown line with the Fiend Dash line's layout (`JotaroTimeStopHudRules`).
+  - The Ora Fist (`item/orafist/`) and the Ripple (`item/ripple/`) are items of no role (see "Any-holder items").
+  - Tests: `JotaroGameTest` (kit, coins, the police traits he stays outside, the time stop and its kill penalty, the
+    doubled gun cooldown, the revolver, the shop), `OraFistGameTest`, `RippleGameTest` (both used by other roles),
+    `DioJotaroPairingGameTest`. Guide page: `guidebook/roles/sparkdlc/jotaro.json` (it also describes the two items).
 - `role/civilian/recruit/`: the Recruit (`sparkdlc:recruit`, 新兵, color `0x608A30`), contributed in PR #176; the
   PR description is the spec, every number lives in `RecruitRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, 10 s `maxSprintTime`, no
@@ -6880,15 +7006,14 @@ against the same list before it lands. Themed UI accents that once copied a role
 screen gold, the Judge's selection panel, Koko's live page, the Black Raven ledger, the M32 HUD) kept their old
 values: they are art, not identity. Crossover roles are the exception (owner 2026-12-08: "联动角色保持在残月的身份色好了"):
 the Magic Apprentice (#3E8FD2), the Maid Sakuya (#A4ADC1), the Rival Blades (#E63946), the Cat Necromancer (#FFAEC9),
-the Cat Killer (#FF508C), the Sack Ghost (#4B0082), the Barbarian (#6A4C30) and the Tomato Head (#DC3030) keep their
-StarRailExpress colours
-even where they sit
+the Cat Killer (#FF508C), the Sack Ghost (#4B0082), the Barbarian (#6A4C30), the Tomato Head (#DC3030), Dio (#FFD700)
+and Jotaro (#FFFF00) keep their StarRailExpress colours even where they sit
 closer than ΔE 10 to another role.
 身份色（所有者 2026-12-07）。每个 SparkDLC 职业的颜色与游戏中其他所有职业颜色（其余 SparkDLC 职业、Wathe 的五个职业、
 固定版本 NoellesRoles jar 中的全部职业；Wathe 与 NoellesRoles 的颜色从不修改）的 CIEDE2000 色差至少为 10。当天改了
 42 个颜色，每个都换成满足间距的最近颜色，大多保持原色相。新职业或改色前要对照同一列表检查。曾照抄职业色的主题界面
 点缀色（先知预言界面金色、法官选择面板、可可直播页、黑鸦账本、M32 HUD）保留旧值：它们是美术，不是身份。联动职业例外
-（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）、野人（#6A4C30）与特码头（#DC3030）保留残月身份色，即使与其他职业的色差不足 10。
+（所有者 2026-12-08）：魔法学徒（#3E8FD2）、女仆长咲夜（#A4ADC1）、对立双刃（#E63946）、猫娘召唤师（#FFAEC9）、猫娘杀手（#FF508C）、布袋鬼（#4B0082）、野人（#6A4C30）、特码头（#DC3030）、迪奥（#FFD700）与承太郎（#FFFF00）保留残月身份色，即使与其他职业的色差不足 10。
 
 Blast cover (owner 2026-11-27). The player check shared by the Wathe grenade (radius 3), the M67 (5), the
 Bomber's bomb drone (4) and the Perfumer's cooling oil (2.5), `item/grenade/GrenadeBlastService.filterVictims`, no
@@ -7324,6 +7449,44 @@ and a Killer throw it, `aTomatoDroppedThroughTheScreenCountsAsAThrow` has a Kill
 and walk-over tests use no Tomato Head either.
 Its client half (`client/item/tomato/`: the drop-key pass by `TomatoRules.mayThrow`, the sauce overlay from the
 victim's own `TomatoVictimComponent`) reads the stack and the local player's state, never a role.
+The Ora Fist (`item/orafist/`, 2026-12-09, Jotaro's starter item; StarRailExpress's `bowen_badge`): everything reads
+the held stack, the round and the two players, never a role. Doors (`OraFistDoors` on Wathe's `DoorInteraction.EVENT`,
+both sides): the fist in the main hand opens a closed door that is neither blasted nor jammed, in a running round,
+when it is a train door or a small door that asks for a key (StarRailExpress's lockpick branch; the lockpick's sound,
+no tamper mark, no cost, no cooldown); everything else passes to Wathe. The rush (`OraFistService`, server only): a
+right click (`OraFistItem.use`; never while the item cools down) by a living participant in an ACTIVE round who is
+not held or controlled (`RopeTargeting.isControlled`) and not weapon-locked, whose 4-block aim ray (the Taser's
+geometry on lag-compensated volumes) hits another participant the faction core lets him affect (action id
+`sparkdlc:ora_fist`), who passes the Rope's `staysVictim` and is in no strangle and no rush, binds him; Close Quarters
+may answer at that click. That click is punch 1. The bound player is held through the Control Expert stun seam
+(`OraFistHold.isHeld` in `ControlExpertStun.isStunned`: no movement keys, no item, no skill; the holder is free) and
+put every server tick 1.6 blocks in front of the holder along the holder's horizontal look, the way there sampled
+from the holder outwards in 8 steps against blocks only and stopped before the first step his box does not fit in or
+that has no ground under it (no block collision within 2 blocks below his box, `OraFistRules.HOLD_SUPPORT_DEPTH`), so
+he is never pushed through a wall nor hung over a drop (an open train door, a roof edge) to fall out of the train
+unpunched; with no step passing (also a holder in the air over nothing) he is at the holder's own position. He is
+teleported only when he is not there
+(`OraFistNetworkHandlerMixin` zeroes his floating counter). Later clicks count when the ray hits the bound player and
+at least 2 server ticks have passed; each only shows (`BodyHurt.showSwing`, alternating hand swings, particles, two
+sounds). Punch 20 is one attack, `Attacks.strike` of an outright `BodyHit` (no part aimed at, nothing pierced or
+ignored) with death reason `sparkdlc:ora_fist` (a BLUNT wound, the Prophet's BLUNT group, lethal force to a Knight
+duel, blocked by the Bodyguard like the bat) and the holder as killer, then 12 s on the item whatever the outcome. A
+rush that reaches 120 server ticks without it lets go with 6 s on the item. The holder's or the bound player's death
+(`KillPlayer.AFTER`), a disconnect, a reset, the round's end, either one leaving the round or the bound player losing
+`staysVictim` let go without a cooldown; changing the held item does not. The count runs on the service's own
+server-tick counter, so it goes on in a time stop and a frozen player can be bound. State: the transient
+`sparkdlc:ora_fist` component (`OraFistComponent`: NONE / RUSHING / BOUND, synced to every tracker), which locks the
+bound client's keys and drives the flurry; the holder's count line is an action-bar message from the server. Client
+(`client/item/orafist/`, four mixins in `client/mixin/item/orafist/`): the stack is not drawn in the hand, the arm
+that holds it carries a pulsing gold layer in first and third person, both arms flurry during a rush. No replay line
+of its own besides the death. `OraFistGameTest` has a Civilian, a Killer and a Maid Sakuya use it.
+The Ripple (`item/ripple/`, 2026-12-09, sold in Jotaro's shop; StarRailExpress's `hamoon`): `RippleService.use` asks
+for an ACTIVE round, a living participant and the item's own cooldown, never a role. Every other living participant
+within 5 blocks (feet to feet, walls ignored, teammates included) gets a velocity of 1.15 towards the user on the
+horizontal plane (+0.28 up when on the ground, his own vertical speed otherwise), Slowness I for 100 ticks and
+`setMood(min(1, mood + 0.30))`; it is no attack. Gold ring particles and the beacon's activation sound come from the
+server. The item is used up and cools down 60 s. What stays with the role: the shop row, its price and its two
+purchase rules. `RippleGameTest` has a Civilian use it.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive
@@ -9177,21 +9340,32 @@ deliberate and kept:
    strike and 「角争」 (39–41), `sparkdlc:cat_necromancer_revive` (42) and `sparkdlc:remilia_convert` (43).
 44. and 45., described in the Sack Ghost's entry: `sparkdlc:sack_ghost_draw` (44) and `sparkdlc:sack_ghost_realm` (45).
 46. `sparkdlc:barbarian_smoke_breath` (`RoleForcedCooldowns#barbarianSmokeBreath`, 2026-12-09, appended after
-   the Sack Ghost's realm, last): the Barbarian's Smoke Breath, for the raw role in an ACTIVE round. Remaining time
+   the Sack Ghost's realm): the Barbarian's Smoke Breath, for the raw role in an ACTIVE round. Remaining time
    counts to the absolute ready tick in `BarbarianComponent`; there is no opening cooldown, and the nominal is
    `BarbarianRules.SMOKE_COOLDOWN_TICKS` (1200). Every write only moves the ready tick later through the
    owner-syncing `setSmokeReadyTick`. No item, so the admin `clearCooldown` does not reach it.
 47. `sparkdlc:tomato_head_transform` (`RoleForcedCooldowns#tomatoHeadTransform`, 2026-12-09, appended after the
-   Barbarian's Smoke Breath, last): the Tomato Head's transform, for the raw role in an ACTIVE round. Remaining time
+   Barbarian's Smoke Breath): the Tomato Head's transform, for the raw role in an ACTIVE round. Remaining time
    counts to the absolute ready tick in `TomatoHeadComponent`; there is no opening cooldown, and the nominal is
    `TomatoHeadRules.TRANSFORM_COOLDOWN_TICKS` (1800). Every write only moves the ready tick later through the
    syncing `setReadyTick`. No item, so the admin `clearCooldown` does not reach it.
+48. `sparkdlc:jotaro_time_stop` (`RoleForcedCooldowns#jotaroTimeStop`, 2026-12-09, appended after the Tomato Head's
+   transform): Jotaro's time stop, for the raw role in an ACTIVE round. Remaining time counts to the
+   absolute ready tick in `JotaroComponent`; there is no opening cooldown, and the nominal is
+   `JotaroRules.TIME_STOP_COOLDOWN_TICKS` (4800). Every write only moves the ready tick later through the
+   owner-syncing `setTimeStopReadyTick`. No item, so the admin `clearCooldown` does not reach it.
+49. `sparkdlc:dio_time_stop` (`RoleForcedCooldowns#dioTimeStop`, 2026-12-09, appended last): Dio's time stop, for
+   the raw role in an ACTIVE round. Remaining time counts to the absolute ready tick in `DioComponent`; there is no
+   opening cooldown, and the nominal is `DioRules.TIME_STOP_COOLDOWN_TICKS` (300). Every write only moves the ready
+   tick later through the owner-syncing `setTimeStopReadyTick`; the charges are never touched. No item, so the
+   admin `clearCooldown` does not reach it.
 `RoleItemCooldownNominals` supplies the full post-use cooldown of every SparkWitch item that writes one (Taser,
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s
 written when a hook cycle ends), Feather Blade, Knockout Drug, Ceremonial Sword dash, Fire Poker, Shriek Gun,
 USEC rifle (the 2 s bolt), the 狮身豪 hand gun (5 s after a shot, 1 s after a load, the longer of the two), the
-Barbarian Blade (6 s after a blow), the Tomato (20 s after a throw, a hit received and a trip), and the 1 s
+Barbarian Blade (6 s after a blow), the Tomato (20 s after a throw, a hit received and a trip), the Ora Fist (12 s after the 20th punch), the Ripple
+(60 s after a use), and the 1 s
 anti-repeat writes of the potion launcher and the Rift Gate, which no current
 consumer reaches) and of NoellesRoles items with a public constant (Antidote, Repair Tool, Poison Needle) plus the
 200-tick neutral master key; round-start cooldowns are not nominals, and Wathe items fall through to Wathe's own

@@ -2,7 +2,10 @@ package dev.caecorthus.sparkdlc.role.witch.grandwitch;
 
 import dev.caecorthus.sparkdlc.role.witch.accomplice.variant.AccompliceVariantRoundComponent;
 import dev.caecorthus.sparkdlc.role.witch.accomplice.variant.AccompliceVariants;
+import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.factor.WitchFactorService;
+import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
@@ -54,5 +57,10 @@ public final class GrandWitchFeatureService {
                 }
             }
         });
+        // The Grand Witch moves in every time stop (owner 2026-12-09: "大魔女…在时间停止期间可以移动"), by her real role,
+        // through the core's mover rule list. / 大魔女在任何时停中都能行动（所有者 2026-12-09：“大魔女…在时间停止期间可以移动”），
+        // 按真实职业判定，经由核心的可行动规则列表。
+        TimeStops.registerMoverRule((player, owner) -> WitchFactionRules.isGrandWitch(
+                GameWorldComponent.KEY.get(player.getWorld()).getRole(player)));
     }
 }

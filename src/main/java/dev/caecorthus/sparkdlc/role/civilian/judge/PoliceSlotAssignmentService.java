@@ -31,6 +31,10 @@ public final class PoliceSlotAssignmentService {
     /** Literal on purpose, like USEC_ID (owner 2026-12-08). / 与 USEC_ID 相同刻意使用字面量（所有者 2026-12-08）。 */
     public static final Identifier MAID_SAKUYA_ID = Identifier.of("sparkdlc", "maid_sakuya");
     private static final Identifier VIGILANTE_ID = Identifier.of("wathe", "vigilante");
+    // Jotaro (sparkdlc:jotaro) is police by classification only and is deliberately NOT a variant: this list is what
+    // deals a police role on its own, and he exists only as Dio's partner (role.DioJotaroPairingService).
+    // 承太郎（sparkdlc:jotaro）只在分类上属于警察，刻意不列为变体：这份名单会单独发放警察职业，而他只作为迪奥的搭档存在
+    // （role.DioJotaroPairingService）。
     private static final List<Identifier> VARIANT_IDS =
             List.of(JudgeRules.ROLE_ID, EMMA_ID, CONTROL_EXPERT_ID, SEEKER_ID, USEC_ID, BLACK_RAVEN_ID, KNIGHT_ID,
                     SAVIOR_ID, MAGIC_APPRENTICE_ID, MAID_SAKUYA_ID);

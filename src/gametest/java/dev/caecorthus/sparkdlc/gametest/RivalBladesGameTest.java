@@ -142,8 +142,10 @@ public final class RivalBladesGameTest implements FabricGameTest {
     }
 
     /**
-     * {@code listRoles}: in the toggleable 【联动-残月】 section after the Maid Sakuya, in no faction section.
-     * {@code listRoles}：位于可切换的【联动-残月】分区、女仆长咲夜之后，不在任何阵营分区中。
+     * {@code listRoles}: in the toggleable 【联动-残月】 section after the police-side crossover roles (the Maid Sakuya,
+     * then Jotaro since 2026-12-09), in no faction section.
+     * {@code listRoles}：位于可切换的【联动-残月】分区、警察一侧的联动职业（女仆长咲夜，2026-12-09 起其后还有承太郎）之后，
+     * 不在任何阵营分区中。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void listRolesPutsTheRivalBladesInTheCrossoverSection(TestContext context) {
@@ -156,7 +158,9 @@ public final class RivalBladesGameTest implements FabricGameTest {
             if (crossover) {
                 check(CROSSOVER_HEADER.equals(section.headerTranslationKey()) && section.toggleable(), "the header");
                 int sakuya = roles.indexOf(SparkDlcRoles.maidSakuya());
-                check(sakuya >= 0 && roles.indexOf(role) == sakuya + 1, "right after the Maid Sakuya: " + roles);
+                check(sakuya >= 0 && roles.indexOf(SparkDlcRoles.jotaro()) == sakuya + 1
+                                && roles.indexOf(role) == sakuya + 2,
+                        "right after the Maid Sakuya and Jotaro: " + roles.stream().map(Role::identifier).toList());
             } else {
                 check(!roles.contains(role), "in no other section: " + section.factionId());
             }

@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveFactionFlip;
 import dev.caecorthus.sparkdlc.trait.replay.TraitReplayEvents;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceTrait;
 import dev.caecorthus.sparkdlc.mixin.trait.RoleHistoryComponentAccessor;
@@ -87,6 +88,12 @@ public final class LastStandFinalMomentService {
     public static void register() {
         CheckWinCondition.EVENT.register(LastStandFinalMomentService::checkWin);
         BlackoutEffect.BEFORE.register(LastStandFinalMomentService::beforeBlackoutEffect);
+        // A Final Moment Loose End moves in every time stop (owner 2026-12-09: "背水一战亡命徒…在时间停止期间可以移动";
+        // the Final Moment is always top priority). The rule covers a stop that starts during the moment;
+        // triggerFinalMoment covers a moment that begins during a stop.
+        // 终局亡命徒在任何时停中都能行动（所有者 2026-12-09：“背水一战亡命徒…在时间停止期间可以移动”；终局时刻始终最优先）。
+        // 这条规则管终局时刻期间开始的时停；triggerFinalMoment 管时停期间开始的终局时刻。
+        TimeStops.registerMoverRule((player, owner) -> isFinalMomentLooseEnd(player));
     }
 
     private static CheckWinCondition.WinResult checkWin(
@@ -597,6 +604,9 @@ public final class LastStandFinalMomentService {
                     && GameFunctions.isPlayerPlayingAndAlive(player)) {
                 traitWorld.markFinalMomentLooseEnd(uuid);
                 convertToLooseEnd(world, gameComponent, player, shieldLayers);
+                // Mover rules are asked only when a stop starts: a Loose End whose moment begins inside a running
+                // time stop is let go now. / 可行动规则只在时停开始时询问：终局时刻在时停期间开始的亡命徒，此刻放行。
+                TimeStops.grantMovement(player);
             }
         }
         gameComponent.sync();

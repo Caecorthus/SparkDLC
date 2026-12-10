@@ -811,6 +811,15 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 任何职业的物品）：与飞刀一样放行丢弃键以投出；它的番茄酱覆盖层是一个 InGameHud mixin。
         dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.init();
         dev.caecorthus.sparkdlc.client.item.tomato.TomatoClient.register();
+        // 承太郎 Jotaro and 迪奥 Dio (2026-12-09), appended last in this step after the Tomato, Jotaro first as in the
+        // role registration, so every earlier client listener keeps its place; each module registers its own listeners.
+        // 承太郎与迪奥（2026-12-09），在本步骤中追加在西红柿之后，与职业注册顺序一致、承太郎在前，所有更早的客户端监听器位置不变；
+        // 各模块自行注册监听器。
+        dev.caecorthus.sparkdlc.client.role.civilian.jotaro.JotaroClientModule.init();
+        // The Ora Fist's client half (an item of no role, 2026-12-09): the gold arm layer on every player renderer.
+        // 欧拉一拳的客户端部分（不属于任何职业的物品，2026-12-09）：每个玩家渲染器上的金色手臂层。
+        dev.caecorthus.sparkdlc.client.item.orafist.OraFistClient.init();
+        dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -1107,6 +1116,16 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // request; the server owns the cooldown, the coins and every lock.
                     // 变成西红柿（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；冷却、金币与所有锁都在服务端。
                     dev.caecorthus.sparkdlc.client.role.civilian.tomatohead.TomatoHeadClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules.isJotaro(role)) {
+                    // Jotaro's Role Skill 1 (2026-12-09, the shared ability key), real role only (getRole stays raw);
+                    // the server decides use. / 承太郎的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是
+                    // 真实身份）；是否生效由服务端决定。
+                    dev.caecorthus.sparkdlc.client.role.civilian.jotaro.JotaroClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.killer.dio.DioRules.isDio(role)) {
+                    // Dio's Role Skill 1 (2026-12-09, the shared ability key), real role only (getRole stays raw); the
+                    // server decides use. / 迪奥的职业技能一（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）；
+                    // 是否生效由服务端决定。
+                    dev.caecorthus.sparkdlc.client.role.killer.dio.DioClientModule.onAbilityKey(client);
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());

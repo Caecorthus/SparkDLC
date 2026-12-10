@@ -26,6 +26,7 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.KnightRules;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeRules;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.hanna.HannaRules;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
@@ -53,6 +54,7 @@ import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerRules;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenRules;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorRules;
 import dev.caecorthus.sparkdlc.role.killer.hiro.HiroRules;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KidnapperRules;
@@ -158,6 +160,8 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier SACK_GHOST_ID = SackGhostRules.ROLE_ID;
     public static final Identifier BARBARIAN_ID = BarbarianRules.ROLE_ID;
     public static final Identifier TOMATO_HEAD_ID = TomatoHeadRules.ROLE_ID;
+    public static final Identifier JOTARO_ID = JotaroRules.ROLE_ID;
+    public static final Identifier DIO_ID = DioRules.ROLE_ID;
     public static final Identifier FERRYMAN_ID = FerrymanRules.ROLE_ID;
     public static final Identifier LOST_SOUL_ID = SparkDLC.id("lost_soul");
     public static final Identifier LONE_WALKER_ID =
@@ -236,6 +240,8 @@ public final class SparkDlcRoleRegistry {
     private static Role sackGhost;
     private static Role barbarian;
     private static Role tomatoHead;
+    private static Role jotaro;
+    private static Role dio;
     private static Role ferryman;
     private static Role loneWalker;
     private static Role lostSoul;
@@ -315,6 +321,14 @@ public final class SparkDlcRoleRegistry {
         // PoliceSlotAssignmentService. She carries a Wathe revolver, so she keeps the gun police traits.
         // 与其他义警变体相同的警察分类（警察词条、平板）；警位由 PoliceSlotAssignmentService 分配。她带 Wathe 左轮，因此保留枪械警类词条。
         PoliceRoles.register(MAID_SAKUYA_ID);
+        // Jotaro (owner 2026-12-09): police classification like the Maid Sakuya (tablet, never a Conscience draft or a
+        // dual-select seat), but never a cop slot: he is dealt only as Dio's partner (DioJotaroPairingService), so he
+        // stays out of PoliceSlotAssignmentService. He starts without a gun, so PoliceRoleCategory keeps the four gun
+        // police traits from him.
+        // 承太郎（所有者 2026-12-09）：与女仆长咲夜相同的警察分类（平板，不会被善良补偿选中，也不是双选座位），但从不占用警位：
+        // 他只作为迪奥的搭档发放（DioJotaroPairingService），因此不进入 PoliceSlotAssignmentService。他开局不带枪，
+        // 因此 PoliceRoleCategory 不让他抽到四个枪械警类词条。
+        PoliceRoles.register(JOTARO_ID);
         PoliceRoles.register(BLACK_RAVEN_ID);
         // Plan v2 §3.3: the Black Raven never counts as alive in the settlement counts of other features either.
         // 计划 v2 §3.3：黑羽鸦在其他功能的结算计数中同样不算存活。
@@ -620,6 +634,16 @@ public final class SparkDlcRoleRegistry {
     public static Role tomatoHead() {
         ensureRegistered();
         return tomatoHead;
+    }
+
+    public static Role jotaro() {
+        ensureRegistered();
+        return jotaro;
+    }
+
+    public static Role dio() {
+        ensureRegistered();
+        return dio;
     }
 
     public static Role ferryman() {
@@ -1247,6 +1271,44 @@ public final class SparkDlcRoleRegistry {
                 .canSeeTime(true)
                 .nativeWatheFaction(Faction.KILLER)
                 .build());
+        // 承太郎 Jotaro and 迪奥 Dio (owner 2026-12-09, StarRailExpress crossover roles: StarRailExpress's
+        // noellesroles:jojo and noellesroles:dio): registered after the Sack Ghost and before the Stowaway, so every
+        // earlier role keeps its place in WatheRoles.ROLES. Jotaro first, because Dio's appearance condition reads
+        // the jotaro field (the Orthopedist precedes the Hunter for the same reason).
+        // Jotaro is a civilian of the police side who is never drawn (appearance condition false, like the Cat
+        // Killer): the only thing that deals him is DioJotaroPairingService, in the deal that dealt a Dio.
+        // StarRailExpress's numbers: REAL mood, the civilian sprint, does not see the time.
+        // Dio is an ordinary special killer taking ONE killer slot (owner: "不再占用两个杀手位") at every player count
+        // that leaves a seat for his partner, drawn only while Jotaro is enabled; fake mood, unlimited sprint, sees
+        // the time. Neither is a Witch-skill role: both stay out of isRegisteredSkillRole. Their rules and services
+        // are in role/civilian/jotaro and role/killer/dio.
+        // 承太郎与迪奥（所有者 2026-12-09，StarRailExpress 联动职业，即残月的 noellesroles:jojo 与 noellesroles:dio）：注册在
+        // 布袋鬼之后、偷渡客之前，此前的职业在 WatheRoles.ROLES 中的位置都不变。承太郎在前，因为迪奥的出现条件读取 jotaro 字段
+        // （骨科大夫排在猎人之前也是同样的原因）。
+        // 承太郎是警察一侧的平民，从不被抽取（出现条件恒为 false，与猫娘杀手相同）：只有 DioJotaroPairingService 会在发出迪奥的
+        // 同一次发牌中发放他。残月数值：真实情绪、平民冲刺、看不到时间。
+        // 迪奥是只占一个杀手位的普通特殊杀手（所有者：“不再占用两个杀手位”），只要人数还能给搭档留一个座位就可抽到，且仅在
+        // 承太郎启用时抽取；伪装情绪、无限冲刺、可见时间。两者都不是魔女技能职业：不加入 isRegisteredSkillRole。规则与服务位于
+        // role/civilian/jotaro 与 role/killer/dio。
+        jotaro = SparkFactionApi.registerRole(FactionRoleDefinition.builder(JOTARO_ID, FactionIds.CIVILIAN)
+                .color(JotaroRules.ROLE_COLOR)
+                .moodType(Role.MoodType.REAL)
+                .maxSprintTime(GameConstants.getInTicks(0, 10))
+                .canSeeTime(false)
+                .nativeWatheFaction(Faction.CIVILIAN)
+                .appearanceCondition(context -> false)
+                .build());
+        dio = SparkFactionApi.registerRole(FactionRoleDefinition.builder(DIO_ID, FactionIds.KILLER)
+                .color(DioRules.ROLE_COLOR)
+                .moodType(Role.MoodType.FAKE)
+                .maxSprintTime(-1)
+                .canSeeTime(true)
+                .nativeWatheFaction(Faction.KILLER)
+                .appearanceCondition(context -> DioJotaroPairingRules.canRandomDioAppear(
+                        context.gameComponent().isRoleEnabled(jotaro),
+                        context.totalPlayerCount()
+                ))
+                .build());
         // Registered before the Recruit and the Insider (nothing may follow the Insider). A Wathe-native neutral with
         // tasks and fake mood, available at every player count. It never blocks any win; at round end a living Stowaway
         // joins the winning team, and a dead one loses.
@@ -1793,6 +1855,9 @@ public final class SparkDlcRoleRegistry {
                 // 布袋鬼 (2026-12-09) joins the killer block after 大小姐的仆从; presentation only.
                 // 布袋鬼（2026-12-09）加入杀手段，排在大小姐的仆从之后；仅影响展示。
                 sackGhost,
+                // 迪奥 Dio (2026-12-09) joins the killer block after 布袋鬼; presentation only.
+                // 迪奥（2026-12-09）加入杀手段，排在布袋鬼之后；仅影响展示。
+                dio,
                 murderousWitch,
                 accomplice,
                 abyssListener,
@@ -1820,6 +1885,9 @@ public final class SparkDlcRoleRegistry {
                 // The Maid Sakuya (2026-12-08) follows the Magic Apprentice; presentation only, as above.
                 // 女仆长咲夜（2026-12-08）紧随魔法学徒；与上面相同，仅影响展示。
                 maidSakuya,
+                // 承太郎 Jotaro (2026-12-09) follows the Maid Sakuya at the end of the police block; presentation only.
+                // 承太郎（2026-12-09）紧随女仆长咲夜、位于警察段末尾；仅影响展示。
+                jotaro,
                 fiend,
                 insider,
                 // 狮身豪 (2026-11-17) follows its Team Jiahao partner, the Insider. / 狮身豪（2026-11-17）紧随嘉豪阵营同伴内应。

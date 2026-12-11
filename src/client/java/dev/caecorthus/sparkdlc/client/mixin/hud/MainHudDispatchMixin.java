@@ -4,7 +4,6 @@ import dev.caecorthus.sparkdlc.client.hud.RoleHudDispatcher;
 import dev.caecorthus.sparkdlc.client.role.killer.bomber.DronePilotHud;
 import dev.caecorthus.sparkdlc.client.role.jiahao.corruptcop.CorruptCopAbilityHud;
 import dev.caecorthus.sparkdlc.client.role.civilian.demonhunter.DemonHunterSniffHudRenderer;
-import dev.caecorthus.sparkdlc.client.role.civilian.detective.DetectiveMagnifierHudRenderer;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerHud;
 import dev.caecorthus.sparkdlc.client.role.civilian.spiritualist.SpiritPossessionHud;
 import dev.caecorthus.sparkdlc.client.role.neutral.taotie.TaotieHeadHudRenderer;
@@ -62,7 +61,6 @@ public abstract class MainHudDispatchMixin {
         if (player != null) {
             TaotieHeadHudRenderer.render(context, player);
             PartygoerHud.render(client.textRenderer, player, context);
-            DetectiveMagnifierHudRenderer.render(context, player);
             DemonHunterSniffHudRenderer.render(context, player);
             VultureSuperCurseHud.render(client.textRenderer, player, context);
         }

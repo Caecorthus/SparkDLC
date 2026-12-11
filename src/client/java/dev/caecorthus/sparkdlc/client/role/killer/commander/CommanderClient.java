@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.killer.commander;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.commander.CommanderPackets;
@@ -54,10 +55,12 @@ public final class CommanderClient {
         // 共享的右下角行（魔人疾驰布局）：会伸入快捷栏时抬升到其上方。
         int width = context.getScaledWindowWidth();
         int textWidth = client.textRenderer.getWidth(line);
-        context.drawTextWithShadow(client.textRenderer, line, FiendDashHudRules.rowX(width, textWidth),
-                FiendDashHudRules.rowY(width, context.getScaledWindowHeight(), textWidth,
-                        client.textRenderer.fontHeight, false),
+        int y = FiendDashHudRules.rowY(width, context.getScaledWindowHeight(), textWidth,
+                client.textRenderer.fontHeight, false);
+        context.drawTextWithShadow(client.textRenderer, line, FiendDashHudRules.rowX(width, textWidth), y,
                 seconds > 0 ? 0xA0A0A0 : 0xFF9B36);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     public static Integer instinctColor(PlayerEntity viewer, PlayerEntity target, GameWorldComponent game) {

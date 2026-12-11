@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.witchmaiden;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityHandler;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityRegistry;
@@ -107,6 +108,8 @@ public final class MiniWitherClient {
                                  int bottomY) {
         Text line = hudLine(player);
         context.drawTextWithShadow(renderer, line, rightX - renderer.getWidth(line), bottomY, WitchMaidenRules.COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, bottomY);
     }
 
     static Text hudLine(ClientPlayerEntity player) {

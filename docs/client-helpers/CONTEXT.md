@@ -39,6 +39,21 @@ with F1 off; the `roleCard` setting (General, "Role card") turns it off. It read
 predicts nothing and sends nothing.
 _Avoid_: role popup, intro screen (it takes no input)
 
+**Bottom-right HUD portal**:
+The one layout of the bottom-right corner (`client.hud.corner.CornerHudStack`), in two zones stacked from the bottom
+edge up: the skill zone (active skills, cooldowns, role status) and above it the equipment zone (readouts of the item in
+hand: the AXMC ammo line, the magnifier's case, the Apprentice Wand's block) (owner, 2026-12-10: equipment on top,
+skills below). A corner feature
+registers an element (`register(id, zone, order, element)`) during client start-up; once per frame, at
+`InGameHud.render` TAIL, the portal hands each element a slot, skill zone first and lower `order` nearer the bottom, and
+the element asks the slot for a row (`row(height[, ceilingBottom])`) only when it has something to show. The skill lines
+that predate the portal still draw themselves from three seams of the same pass and only report their top
+(`reportSkill`); the portal stacks every registered row above the highest report of this frame or the last (the frame
+rolls over at `render` HEAD), and reserves the rows NoellesRoles draws itself by role
+(`SaintHudLayoutRules.noellesRolesReservedHeight`). A new corner line registers an element; it never computes its
+height from other features' lines.
+_Avoid_: shared corner line, corner slot reservation (the per-role guesses the portal replaces)
+
 **Round-start map briefing**:
 `mapintro` captures the server map's configured name and description, starting participant count and effective jump
 rule once on `ON_FINISH_INITIALIZE`, then sends one public `map_intro` snapshot. `client.hud.mapintro` waits for the

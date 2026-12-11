@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.detective;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseService;
 import net.minecraft.client.MinecraftClient;
@@ -11,16 +12,16 @@ import net.minecraft.item.Item;
 import net.minecraft.text.Text;
 
 /**
- * Shows the holder's selected case above the bottom-right ability row while a magnifier is held, whatever the
- * holder's role (owner 2026-12-01: the kit works for whoever holds it).
- * 手持放大镜时，在右下角技能行上方显示持有者当前调查的命案，不论持有者的身份（所有者 2026-12-01：谁持有谁能用）。
+ * Shows the holder's selected case in the equipment zone of the bottom-right HUD stack (above every skill line) while
+ * a magnifier is held, whatever the holder's role (owner 2026-12-01: the kit works for whoever holds it).
+ * 手持放大镜时，在右下角 HUD 堆叠的装备区（所有技能行之上）显示持有者当前调查的命案，不论持有者的身份（所有者
+ * 2026-12-01：谁持有谁能用）。
  *
  * <p>Reads only the owner-synced case component; the server stays authoritative for cases and the limit.
  * 仅读取同步给本人的命案组件；命案与上限均以服务端为准。</p>
  */
 public final class DetectiveMagnifierHudRenderer {
     private static final int RIGHT_PADDING = 5;
-    private static final int BOTTOM_PADDING = 5;
     private static final int ROW_GAP = 4;
     private static final int TEXT_COLOR = 0x6495ED;
     // Hotbar footprint: x in [w/2 - 91, w/2 + 91], top at h - 22. / 快捷栏范围：x ∈ [w/2 - 91, w/2 + 91]，顶部在 h - 22。
@@ -42,7 +43,10 @@ public final class DetectiveMagnifierHudRenderer {
     private DetectiveMagnifierHudRenderer() {
     }
 
-    public static void render(DrawContext context, ClientPlayerEntity player) {
+    /** An equipment element of the bottom-right HUD portal. / 右下角 HUD 接口的装备区元素。 */
+    public static void render(CornerHudStack.Slot slot) {
+        DrawContext context = slot.context();
+        ClientPlayerEntity player = MinecraftClient.getInstance().player;
         // Spectators (e.g. Taotie-swallowed) cannot use the magnifier server-side. / 旁观者（如被饕餮吞下）无法使用放大镜。
         if (!DetectiveCaseService.canUseKit(player) || !isHoldingMagnifier(player)) {
             return;
@@ -50,19 +54,18 @@ public final class DetectiveMagnifierHudRenderer {
 
         TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
         int screenWidth = context.getScaledWindowWidth();
-        int screenHeight = context.getScaledWindowHeight();
         // The usual row shares its height with the hotbar, so the line must fit between the hotbar and the right edge.
         // 常规行与快捷栏同高，文字须放在快捷栏与屏幕右缘之间。
         int budget = screenWidth - RIGHT_PADDING - (screenWidth / 2 + HOTBAR_HALF_WIDTH + HOTBAR_CLEARANCE);
         Text line = stateText(DetectiveCasePlayerComponent.KEY.get(player), renderer, budget);
         int lineWidth = renderer.getWidth(line);
         int x = screenWidth - RIGHT_PADDING - lineWidth;
-        int y = screenHeight - BOTTOM_PADDING - (renderer.fontHeight * 2) - ROW_GAP;
-        // Only when even the fixed text cannot fit there, lift the line above every Wathe row over the hotbar.
-        // 仅当固定文字本身也放不下时，才把整行抬到快捷栏上方所有 Wathe 行之上。
-        if (lineWidth > budget) {
-            y = Math.min(y, screenHeight - watheRowsTop(renderer) - ROW_GAP - renderer.fontHeight);
-        }
+        // Equipment zone of the bottom-right HUD stack: above every skill line. Only when even the fixed text cannot
+        // fit beside the hotbar, lift the line above every Wathe row over the hotbar too.
+        // 右下角 HUD 堆叠的装备区：位于所有技能行之上。仅当固定文字本身也放不下快捷栏旁时，才把整行同时抬到快捷栏上方所有
+        // Wathe 行之上。
+        int ceilingBottom = lineWidth > budget ? watheRowsTop(renderer) + ROW_GAP : 0;
+        int y = slot.row(renderer.fontHeight, ceilingBottom);
         context.drawTextWithShadow(renderer, line, x, y, TEXT_COLOR);
     }
 

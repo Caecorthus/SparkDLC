@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.trait.hud;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -57,5 +58,7 @@ public final class ConscienceSerialKillerHud {
         int x = context.getScaledWindowWidth() - cachedWidth - RIGHT_MARGIN;
         int y = context.getScaledWindowHeight() - BOTTOM_MARGIN;
         context.drawTextWithShadow(renderer, cachedText, Math.max(RIGHT_MARGIN, x), y, TEXT_COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 }

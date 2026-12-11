@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.medium;
 
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
@@ -105,6 +106,8 @@ public final class MediumHudRenderer {
         InventoryCardPaint.iconText(context, renderer, upperText, upperX, upperY, upper.color(), true);
         InventoryCardPaint.iconText(context, renderer, lowerText, lowerX, lowerY, lower.color(), true);
         drawChips(context, renderer, chips, lowerX - MediumHudRules.CHIPS_TO_TEXT - chipStrip, lowerY);
+        // Skill zone of the bottom-right HUD stack; the upper row is the top. / 右下角 HUD 堆叠的技能区；上行即顶部。
+        CornerHudStack.reportSkill(context, upperY);
     }
 
     /**

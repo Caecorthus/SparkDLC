@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.partyanimal;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyAnimalSkillComponent;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerMenuC2SPacket;
@@ -41,6 +42,8 @@ public final class PartygoerHud {
         int x = context.getScaledWindowWidth() - renderer.getWidth(text);
         int y = context.getScaledWindowHeight() - renderer.fontHeight * ROW_FROM_BOTTOM;
         context.drawTextWithShadow(renderer, text, x, y, role.color());
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static Text line(PartyAnimalSkillComponent skill) {

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.emma;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.witch.grandwitch.factor.WitchFactorOutlineRules;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.EmmaFactorC2SPacket;
@@ -49,8 +50,11 @@ public final class EmmaClientModule {
             case TRANSFER -> Text.translatable("hud.sparkdlc.emma.factor.transfer", EmmaVisibleName.of(target));
         };
         var renderer = MinecraftClient.getInstance().textRenderer;
+        int y = context.getScaledWindowHeight() - 5 - renderer.fontHeight;
         context.drawTextWithShadow(renderer, line,
                 context.getScaledWindowWidth() - 5 - renderer.getWidth(line),
-                context.getScaledWindowHeight() - 5 - renderer.fontHeight, WitchFactorOutlineRules.EMMA_COLOR);
+                y, WitchFactorOutlineRules.EMMA_COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 }

@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.usec;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
-import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecCooldowns;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecMagazineItem;
@@ -25,16 +25,16 @@ import net.minecraft.util.Language;
 import java.util.List;
 
 /**
- * Role-owned presentation: the USEC's bottom-right ammo line (S2), registered as its own {@code HudRenderCallback}
- * like the Seeker's status line, so no shared HUD dispatcher changes. It reads only the local player's own held rifle
- * stack (synced {@code CUSTOM_DATA}), the bolt classifier of its synced item cooldown ({@code UsecBoltWatchClient},
- * for the chamber slot's {@code 拉栓中}) and the local zoom; the server stays authoritative. It draws no cooldown: the
+ * Role-owned presentation: the USEC's bottom-right ammo line (S2), an equipment element of the bottom-right HUD portal
+ * ({@code CornerHudStack}), so it sits above every skill line. It reads only the local player's own held rifle stack
+ * (synced {@code CUSTOM_DATA}), the bolt classifier of its synced item cooldown ({@code UsecBoltWatchClient}, for the
+ * chamber slot's {@code 拉栓中}) and the local zoom; the server stays authoritative. It draws no cooldown: the
  * progress bar under the chamber slot is gone (owner 2026-12-09: item cooldowns left the bottom-right corner, which
  * shows active-skill cooldowns only; the rifle's cooldown stays on its hotbar slot). Any holder sees it, off-match
  * included (owner, 2026-11-05; gates in {@link UsecAmmoHudRules#visible}). It hides under F1 or, in a live round,
  * without Wathe's HUD, and it is never part of the witch skill inventory panel.
- * 职业自有展示：USEC 右下角弹药行（S2），与搜寻者状态行一样注册为独立的 {@code HudRenderCallback}，不改动任何共享 HUD
- * 分发。只读取本地玩家自己手持步枪的物品数据（已同步的 {@code CUSTOM_DATA}）、对其已同步物品冷却的拉栓分类
+ * 职业自有展示：USEC 右下角弹药行（S2），作为右下角 HUD 接口（{@code CornerHudStack}）的装备区元素，位于所有技能行
+ * 之上。只读取本地玩家自己手持步枪的物品数据（已同步的 {@code CUSTOM_DATA}）、对其已同步物品冷却的拉栓分类
  * （{@code UsecBoltWatchClient}，用于弹膛位置的 {@code 拉栓中}）与本地倍率；服务端保持权威。它不绘制任何冷却：弹膛标记
  * 下方的进度条已移除（所有者 2026-12-09：物品冷却不再显示在右下角，右下角统一只显示主动技能的冷却；步枪的冷却仍显示在
  * 它的快捷栏格子上）。任何持有者都能看到，含对局外（所有者 2026-11-05；门槛见 {@link UsecAmmoHudRules#visible}）。
@@ -65,7 +65,9 @@ public final class UsecAmmoHud {
     private UsecAmmoHud() {
     }
 
-    static void render(DrawContext context, RenderTickCounter tickCounter) {
+    static void render(CornerHudStack.Slot slot) {
+        DrawContext context = slot.context();
+        RenderTickCounter tickCounter = slot.tickCounter();
         MinecraftClient client = MinecraftClient.getInstance();
         ClientPlayerEntity player = client.player;
         if (player == null || client.world == null) {
@@ -119,13 +121,12 @@ public final class UsecAmmoHud {
         // 布局按最宽的标签形式预留宽度，倍率缓动时该行不会跳动。
         int rowWidth = lineWidth + (zoom == null ? 0 : Math.max(cachedZoomWidth, cachedZoomSampleWidth)
                 + UsecAmmoHudRules.ZOOM_TAG_GAP);
-        WitchPlayerComponent witch = WitchPlayerComponent.KEY.get(player);
-        boolean sharedLineOccupied = witch.getActiveSkillId() != null
-                || witch.getSaintState().karmaCooldownTicks() > 0;
+        // A row of the portal's equipment zone: above every skill line, whatever role draws them.
+        // 接口装备区中的一行：位于所有技能行之上，无论由哪个职业绘制。
         int screenWidth = context.getScaledWindowWidth();
         int x = UsecAmmoHudRules.rowX(screenWidth, lineWidth);
-        int y = UsecAmmoHudRules.rowY(screenWidth, context.getScaledWindowHeight(), rowWidth, renderer.fontHeight,
-                sharedLineOccupied);
+        int y = slot.row(UsecAmmoHudRules.rowHeight(renderer.fontHeight),
+                UsecAmmoHudRules.ceilingBottom(screenWidth, rowWidth));
         context.drawTextWithShadow(renderer, line, x, y, UsecAmmoHudRules.TEXT_COLOR);
         if (zoomText != null) {
             context.drawTextWithShadow(renderer, zoomText,

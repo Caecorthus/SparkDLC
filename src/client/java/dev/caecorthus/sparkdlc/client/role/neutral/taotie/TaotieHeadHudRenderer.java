@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.neutral.taotie;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadPlayerComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -54,6 +55,8 @@ public final class TaotieHeadHudRenderer {
                 - renderer.getWrappedLinesHeight(line, WRAP_WIDTH);
         int x = context.getScaledWindowWidth() - renderer.getWidth(line);
         context.drawTextWithShadow(renderer, line, x, y, Noellesroles.TAOTIE.color());
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static @Nullable Text stateText(int cooldownTicks, int swallowedCount) {

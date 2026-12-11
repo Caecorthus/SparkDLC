@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.hud;
 
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHud;
 import dev.caecorthus.sparkdlc.client.health.spectator.SpectatorHealthHud;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.BlackRavenHudRenderer;
@@ -256,6 +257,8 @@ public final class RoleHudDispatcher {
                     reservedHeight
             );
             context.drawTextWithShadow(textRenderer, line, drawX, drawY, SaintRules.COLOR);
+            // Skill zone of the bottom-right HUD stack; each line sits above the last. / 右下角 HUD 堆叠的技能区；逐行上叠。
+            CornerHudStack.reportSkill(context, drawY);
             reservedHeight = context.getScaledWindowHeight() - drawY;
         }
     }

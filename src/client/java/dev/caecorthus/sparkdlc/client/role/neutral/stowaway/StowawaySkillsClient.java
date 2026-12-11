@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.neutral.stowaway;
 
 import dev.caecorthus.sparkdlc.client.hooks.AbilityKeyBridge;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityRegistry;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -45,6 +46,8 @@ public final class StowawaySkillsClient {
         if (state.shieldLayers() > 0 && StowawaySkills.livingParticipant(client.player)) {
             draw(context, client, Text.translatable("hud.sparkdlc.stowaway.shield_layers", state.shieldLayers()),
                     bottom - 3 * lineHeight);
+            // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+            CornerHudStack.reportSkill(context, bottom - 3 * lineHeight);
         }
         if (!StowawaySkills.active(client.player)) return;
         long now = client.player.getWorld().getTime();
@@ -70,6 +73,7 @@ public final class StowawaySkillsClient {
         draw(context, client, camouflage, bottom);
         draw(context, client, whistle, bottom - lineHeight);
         draw(context, client, Text.translatable("hud.sparkdlc.stowaway.heartbeat", state.heartbeat()), bottom - 2 * lineHeight);
+        CornerHudStack.reportSkill(context, bottom - 2 * lineHeight);
     }
 
     private static void draw(DrawContext context, MinecraftClient client, Text line, int y) {

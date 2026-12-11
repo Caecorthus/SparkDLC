@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.jiahao.corruptcop;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopAbilityComponent;
 import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopRules;
 import dev.doctor4t.wathe.api.Role;
@@ -38,6 +39,8 @@ public final class CorruptCopAbilityHud {
                     ability.completedTasks(),
                     ability.requiredTasks()
             ), y);
+            // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+            CornerHudStack.reportSkill(context, y);
             return;
         }
 
@@ -46,6 +49,7 @@ public final class CorruptCopAbilityHud {
                 : "tip.sparkdlc.corrupt_cop.inactive";
         Text text = Text.translatable(key, NoellesrolesClient.abilityBind.getBoundKeyLocalizedText());
         drawRightAligned(renderer, context, text, y);
+        CornerHudStack.reportSkill(context, y);
 
         int remainingSeconds = CorruptCopMusicController.remainingResumeSeconds();
         if (!ability.isActive() && remainingSeconds > 0) {
@@ -54,6 +58,7 @@ public final class CorruptCopAbilityHud {
                     remainingSeconds
             );
             drawRightAligned(renderer, context, resumeText, y - renderer.fontHeight);
+            CornerHudStack.reportSkill(context, y - renderer.fontHeight);
         }
     }
 

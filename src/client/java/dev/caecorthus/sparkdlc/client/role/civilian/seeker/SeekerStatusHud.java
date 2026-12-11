@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.seeker;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.remote.SeekerRemoteViewClient;
 import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -103,6 +104,8 @@ public final class SeekerStatusHud {
         int x = SeekerHudRules.lineX(width, cachedWidth);
         int y = SeekerHudRules.lineY(width, context.getScaledWindowHeight(), x, renderer.fontHeight);
         context.drawTextWithShadow(renderer, line, x, y, SeekerHudRules.BASE_COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     static Text compose(List<SeekerHudRules.Segment> segments) {

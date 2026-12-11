@@ -54,6 +54,16 @@ public final class SaintHudLayoutRules {
         if ("sparkdlc".equals(roleId.getNamespace()) && (hasRoleSkill || ownsCornerSkillLine(roleId))) {
             return fontHeight + OWN_HUD_BOTTOM_PADDING;
         }
+        return noellesRolesReservedHeight(roleId, fontHeight);
+    }
+
+    /**
+     * Height from the bottom edge of the corner rows the bundled NoellesRoles draws itself for {@code roleId}; 0 for
+     * any other role. These rows cannot report to the client's bottom-right HUD stack, so it reserves them from here.
+     * 内置 NoellesRoles 为 {@code roleId} 自行绘制的右下角行距底边的高度；其他职业为 0。这些行无法向客户端右下角 HUD 堆叠
+     * 上报，因此由此处预留。
+     */
+    public static int noellesRolesReservedHeight(Identifier roleId, int fontHeight) {
         if (!"noellesroles".equals(roleId.getNamespace())) {
             return 0;
         }

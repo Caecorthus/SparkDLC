@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.ninja;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -57,8 +58,9 @@ public final class NinjaFocusHud {
         // 位于忍者共享魔女技能行之上一行（魔人疾驰布局），必要时抬升到快捷栏上方。
         int width = context.getScaledWindowWidth();
         int textWidth = renderer.getWidth(line);
-        context.drawTextWithShadow(renderer, line, FiendDashHudRules.rowX(width, textWidth),
-                FiendDashHudRules.rowY(width, context.getScaledWindowHeight(), textWidth, renderer.fontHeight, true),
-                NinjaRules.COLOR);
+        int y = FiendDashHudRules.rowY(width, context.getScaledWindowHeight(), textWidth, renderer.fontHeight, true);
+        context.drawTextWithShadow(renderer, line, FiendDashHudRules.rowX(width, textWidth), y, NinjaRules.COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 }

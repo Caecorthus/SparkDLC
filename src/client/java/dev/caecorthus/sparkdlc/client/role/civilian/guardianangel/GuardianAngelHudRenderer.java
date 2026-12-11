@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.guardianangel;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelHudRules;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelRules;
@@ -25,6 +26,8 @@ public final class GuardianAngelHudRenderer {
         int x = context.getScaledWindowWidth() - RIGHT_PADDING - renderer.getWidth(line);
         int y = context.getScaledWindowHeight() - BOTTOM_PADDING - renderer.fontHeight;
         context.drawTextWithShadow(renderer, line, x, y, GuardianAngelRules.COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     static Text stateText(ClientPlayerEntity player) {

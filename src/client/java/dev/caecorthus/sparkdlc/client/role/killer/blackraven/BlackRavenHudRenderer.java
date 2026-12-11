@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.blackraven;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.crow.BlackRavenCrowHud;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenRules;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.disguise.BlackRavenDisguiseSyncCodec;
@@ -49,6 +50,9 @@ public final class BlackRavenHudRenderer {
                 : height - BOTTOM_PADDING - renderer.fontHeight * 2 - ROW_GAP;
         int x = context.getScaledWindowWidth() - RIGHT_PADDING - renderer.getWidth(line);
         context.drawTextWithShadow(renderer, line, x, y, BlackRavenRules.COLOR);
+        // Skill zone of the bottom-right HUD stack; the crow row is the highest of the two.
+        // 右下角 HUD 堆叠的技能区；化鸦行是两行中最高的一行。
+        CornerHudStack.reportSkill(context, y);
     }
 
     /**
@@ -73,5 +77,6 @@ public final class BlackRavenHudRenderer {
                 ROW_GAP
         );
         context.drawTextWithShadow(renderer, line, x, y, BlackRavenRules.COLOR);
+        CornerHudStack.reportSkill(context, y);
     }
 }

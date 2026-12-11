@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.vendetta;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaPresentationRules;
 import net.minecraft.client.MinecraftClient;
@@ -22,6 +23,8 @@ public final class VendettaHudRenderer {
         int x = context.getScaledWindowWidth() - RIGHT_PADDING - renderer.getWidth(line);
         int y = context.getScaledWindowHeight() - BOTTOM_PADDING - renderer.fontHeight;
         context.drawTextWithShadow(renderer, line, x, y, VendettaPresentationRules.KILLER_HIGHLIGHT_COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     static Text stateText(ClientPlayerEntity player) {

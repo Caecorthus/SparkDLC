@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hud;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.role.neutral.criminalreasoner.CriminalReasonerClientModule;
 import dev.caecorthus.sparkdlc.client.role.neutral.criminalreasoner.CriminalReasonerHudRules;
@@ -86,6 +87,8 @@ public final class CriminalReasonerHudRenderer {
         draw(context, renderer, INVISIBILITY, invisible, width, bottomY, 0);
         draw(context, renderer, PROGRESS, progress, width, bottomY, 1);
         draw(context, renderer, REASONING, reasoning, width, bottomY, 2);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, CriminalReasonerHudRules.rowY(bottomY, renderer.fontHeight, 2));
     }
 
     private static void draw(DrawContext context, TextRenderer renderer,

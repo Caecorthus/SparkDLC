@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.neutral.koko;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.hud.CachedHudText;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.neutral.koko.live.KokoLiveClientState;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
@@ -102,6 +103,12 @@ public final class KokoStreamHud {
             CachedHudText<KokoStreamHudRules.Line> cache = CACHES.get(line.slot());
             context.drawTextWithShadow(renderer, cache.text(), KokoStreamHudRules.rowX(width, cache.width()),
                     KokoStreamHudRules.rowY(bottomY, lines.size() - 1 - index, renderer.fontHeight), line.color());
+        }
+        if (!lines.isEmpty()) {
+            // Skill zone of the bottom-right HUD stack: the first line is the highest row.
+            // 右下角 HUD 堆叠的技能区：第一行位于最上方。
+            CornerHudStack.reportSkill(context, KokoStreamHudRules.rowY(bottomY, lines.size() - 1,
+                    renderer.fontHeight));
         }
     }
 

@@ -5,6 +5,7 @@
 package dev.caecorthus.sparkdlc.client.role.killer.catnecromancer;
 
 import dev.caecorthus.sparkdlc.client.hud.CachedHudText;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
@@ -78,6 +79,8 @@ public final class CatNecromancerReviveHud {
         int y = CatNecromancerReviveHudRules.rowY(width, context.getScaledWindowHeight(), measured,
                 renderer.fontHeight, sharedLineOccupied);
         context.drawTextWithShadow(renderer, text, x, y, line.color());
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static Text text(CatNecromancerReviveHudRules.Line line, int number, Text keyText) {

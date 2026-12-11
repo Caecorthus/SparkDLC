@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.blind.kit;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindClientStatus;
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindView;
 import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
@@ -94,6 +95,8 @@ final class BlindKitHud {
             int y = BlindKitHudRules.rowY(context.getScaledWindowHeight(), renderer.fontHeight, index, built.length,
                     bottomOffset);
             context.drawTextWithShadow(renderer, line.text(), x, y, line.line().color());
+            // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+            CornerHudStack.reportSkill(context, y);
         }
     }
 

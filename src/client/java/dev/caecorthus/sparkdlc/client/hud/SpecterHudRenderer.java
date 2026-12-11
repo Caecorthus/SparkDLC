@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.hud;
 
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.civilian.emma.EmmaVisibleName;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -56,8 +57,10 @@ public final class SpecterHudRenderer {
         TextRenderer renderer = client.textRenderer;
         int bottomY = context.getScaledWindowHeight() - BOTTOM_PADDING - renderer.fontHeight;
         drawRight(context, renderer, skillOneText(player, SpecterPlayerComponent.KEY.get(player)), bottomY);
-        drawRight(context, renderer, otherworldText(SpecterSecondSkillComponent.KEY.get(player)),
-                bottomY - renderer.fontHeight - LINE_GAP);
+        int topY = bottomY - renderer.fontHeight - LINE_GAP;
+        drawRight(context, renderer, otherworldText(SpecterSecondSkillComponent.KEY.get(player)), topY);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, topY);
     }
 
     /**

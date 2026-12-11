@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.killer.dio;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.hud.CachedHudText;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioComponent;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioFedBodyComponent;
@@ -77,8 +78,11 @@ public final class DioHud {
         int widest = Math.max(TIME_STOP.measuredWidth(), CARNIVAL.measuredWidth());
         context.drawTextWithShadow(renderer, TIME_STOP.text(), DioHudRules.rowX(width, TIME_STOP.width()),
                 DioHudRules.rowY(0, width, height, widest, renderer.fontHeight), lower.color());
-        context.drawTextWithShadow(renderer, CARNIVAL.text(), DioHudRules.rowX(width, CARNIVAL.width()),
-                DioHudRules.rowY(1, width, height, widest, renderer.fontHeight), upper.color());
+        int upperY = DioHudRules.rowY(1, width, height, widest, renderer.fontHeight);
+        context.drawTextWithShadow(renderer, CARNIVAL.text(), DioHudRules.rowX(width, CARNIVAL.width()), upperY,
+                upper.color());
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, upperY);
 
         Text hint = hint(client, player, state);
         if (hint != null) {

@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.role.civilian.sherry;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.hud.CachedHudText;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
@@ -74,6 +75,8 @@ public final class SherryHud {
                 upperY, deduction.color());
         context.drawTextWithShadow(renderer, MIGHTY.text(), SherryHudRules.rowX(width, MIGHTY.width()), lowerY,
                 mighty.color());
+        // Skill zone of the bottom-right HUD stack; the upper row is the top. / 右下角 HUD 堆叠的技能区；上行即顶部。
+        CornerHudStack.reportSkill(context, upperY);
     }
 
     /** Key name first when the row has one, then its number when it has one. / 有按键时按键名在前，其后是数字（如果有）。 */

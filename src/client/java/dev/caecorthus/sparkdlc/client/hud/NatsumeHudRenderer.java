@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hud;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
 import dev.caecorthus.sparkdlc.client.role.killer.natsume.NatsumeClientState;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
@@ -72,8 +73,10 @@ public final class NatsumeHudRenderer {
         int measured = Math.max(client.textRenderer.getWidth(hypnosis), client.textRenderer.getWidth(fangs));
         int bottomY = FiendDashHudRules.rowY(width, context.getScaledWindowHeight(), measured, fontHeight, false);
         drawRight(context, client, hypnosis, bottomY, hypnosisReady ? COLOR : COOLDOWN_COLOR);
-        drawRight(context, client, fangs, bottomY - fontHeight - FiendDashHudRules.ROW_GAP,
-                fangsReady ? COLOR : COOLDOWN_COLOR);
+        int topY = bottomY - fontHeight - FiendDashHudRules.ROW_GAP;
+        drawRight(context, client, fangs, topY, fangsReady ? COLOR : COOLDOWN_COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, topY);
     }
 
     private static void drawRight(DrawContext context, MinecraftClient client, Text line, int y, int color) {

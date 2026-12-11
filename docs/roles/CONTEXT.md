@@ -2560,22 +2560,45 @@ Current build baseline:
     `trait.api` (`TraitIds.REFUGEE`, `SparkTraitsApi.heldTraitAtDeath`).
   - `LoneWalkerRules`: ids and the role's numbers (Speed II, Water Breathing, Dolphin's Grace; shields
     `clamp(livingOthers / 6, 1, 3)`; knife dash and gun beam). `LoneWalkerMomentRules`: the revival and Moment numbers
-    (120 s delay, 150 s Moment, +120 s on the round clock, 3 s camera focus, 5 min glow).
+    (120 s delay, 150 s Moment, +120 s on the round clock, 3 s camera focus, 5 min glow, 5 s entrance blackout).
   - `LoneWalkerService.promote` makes the Lone Walker (role through `RoleAssigned`, the kit once, buffs, round-long
     NoellesRoles whiskey layers as its shield, so no protection of its own); a keyed instinct policy shows everyone in
     the role colour; its win rule makes a lone living Lone Walker the winner and blocks every other win but TIME while
     one lives. Its `KillPlayer.AFTER` kill effect is a bookkeeping hook in `damage-parity.gradle`.
+  - Immune to blackouts, every one of them (owner 2026-12-11): `LoneWalkerService.beforeBlackoutEffect`
+    (`BlackoutEffect.BEFORE`, the Devil's Sister's pattern) takes the Blindness away and gives Night Vision for the
+    blackout, and `client/sabotage/BlackoutSightClient` counts the Lone Walker among the exempt viewers, so its keyed
+    instinct keeps working in the dark (one colour for everybody: what is outlined names no team). It is not in the
+    instinct light gate (`InstinctLightGateMixin`): the Night Vision is its light.
   - `RefugeeComponent` (world CCA `sparkdlc:refugee`, synced: pending countdowns and the Moment window, ticked by CCA):
     a dead Refugee is queued (also deaths that never reach `killPlayer`), revived through the house path (Last Stand's
     `revive`: dead list, adventure, body pool reset, voice group), promoted, and the Moment starts
     (`LoneWalkerMomentManager`: blackout, glow, darkness / night vision, titles, camera focus, the AMBIENT music on the
-    client while the window is open). `PlayerStatsBeforeRefugee` snapshots every other living player (position,
+    client while the window is open). The entrance blackout is Wathe's own, cut to 5 s on every lamp and on the world
+    timer (`openingBlackout`, owner 2026-12-11; it was Wathe's 30-40 s): Wathe's tick then relights the lamps and
+    removes the effects by itself, on a breaker map too (no sabotage outage is opened); a blackout already running
+    and a map without lamps are left alone. `PlayerStatsBeforeRefugee` snapshots every other living player (position,
     inventory, money, mood, health, effects, role and the whole CCA container except the trait component and the crow
     form). The last Lone Walker's death, or the Moment's forced timeout kill (`sparkdlc:lone_walker_timeout`, a direct
     kill listed in `damage-parity.gradle`), rewinds: clock back, snapshotted players restored or revived, their bodies
     from the Moment removed, roles restored through `withRoleChangeCause` (`sparkdlc:lone_walker_rewind`).
   - While the Moment runs, `SparkTraitsApi.registerRoleSkillBlock` makes `isRoleSkillBlocked` true for everyone, which
     also closes the NoellesRoles skill packets (`NoellesRolesPacketMixin`). The Outlaw items do not ask it.
+  - The Moment's watchers (owner 2026-12-11): a snapshotted player who is on Wathe's dead list, so killed during the
+    Moment and due back at the rewind, must not scout the train as a ghost. `LoneWalkerMomentManager.tickWatchers`
+    (every tick of the Moment) keeps the set in `RefugeeComponent` (synced, one immutable set swapped in whole: the
+    client reads it from several threads) and puts each watcher's camera on the living Lone Walker (the focus first);
+    `ServerPlayerEntityLoneWalkerWatcherMixin` replaces the argument of every `setCameraEntity` of a watcher who is
+    still dead (`heldCamera`), which covers the sneak key, a click on another entity, the spectator teleport menu
+    (the next tick moves the player back) and vanilla's own resets. A watcher alive again by any revival (off the
+    dead list first, the house way) passes the hook at once and is released on the next tick; the rewind and the
+    round stopping release everyone before anybody is put back. Players dead before the Moment are no watchers. On
+    the client (`client/lonewalker/LoneWalkerWatcherClient`) a watcher has no instinct at all
+    (`LoneWalkerWatcherInstinctMixin`: `getInstinctHighlight` answers -1 and both keyed gates false, veto-only
+    `@WrapMethod`s at priority 2950, rows in `upstream-selectors.gradle`) and no vanilla spectator outlines
+    (`LoneWalkerWatcherOutlineMixin`: the one read of `spectatorOutlinesKey` in `MinecraftClient#hasOutline` answers
+    released); vanilla Glowing stays, so the Lone Walker's own glow still shows. A feigning player is not on the dead
+    list and is never a watcher.
   - The rewind and the Sack Ghost (`role.killer.sackghost.SackGhostRewind`, called by `LoneWalkerMomentManager`;
     robustness, not an owner ruling; `SackGhostCountersGameTest`). The Lone Walker gets no way through the Sack
     Ghost's forms (the counter is the Final Moment's Loose End, another role). A realm that is open when the Moment
@@ -2591,7 +2614,8 @@ Current build baseline:
     state was cleared, kept in memory like the Moment's own snapshots). An execution by the realm inside the Moment
     is undone like every other death of the Moment and its seal lifted (`FinalDeaths.lift`).
   - `LoneWalkerMomentGameTest` and `LoneWalkerCombatGameTest` cover the trait gate, revival, clock, skill block, rewind,
-    timeout, shields, win and both items in both damage modes.
+    timeout, the 5 s entrance blackout with a real lamp, the blackout immunity, the watchers (held camera, sync,
+    release by rewind, revival and round stop), shields, win and both items in both damage modes.
 - `role/killer/catnecromancer/` and `role/killer/catkiller/`: the Cat Necromancer (`sparkdlc:cat_necromancer`,
   猫娘召唤师, color `0xFFAEC9`) and the Cat Killer (`sparkdlc:cat_killer`, 猫娘杀手, color `0xFF508C`), owner 2026-12-09:
   crossover killers adapted from StarRailExpress's `cat_necromancer` / `cat_killer` (`THIRD_PARTY_NOTICES.md`), both
@@ -2973,7 +2997,8 @@ Current build baseline:
     kind of rule (a keyed result needs no killer rights; no client listener). A `BlackoutEffect.BEFORE` listener takes
     Blindness away, gives Night Vision for the blackout and cancels Wathe's Blindness (what Wathe gives its killers).
     In a blackout `BlackoutSightRules.team` reads her as `ALONE`, like every lone neutral, so `BlackoutSightClient`
-    evaluates the other players with her key released and the green outlines wait for the lights.
+    evaluates the other players with her key released and the green outlines wait for the lights (unlike the Lone
+    Walker, whom the owner made an exempt viewer on 2026-12-11).
   - Protection (`FurandoruProtection`, immunity 19, `sparkdlc:furandoru_spares_mansion`, after the servant's rule,
     before vanilla Resistance): an attack whose attacker's raw role is the Devil's Sister on a victim whose raw role
     is Remilia or the Maid Sakuya is voided, any weapon, both modes; every other pair passes. Classic hook: a
@@ -11257,8 +11282,9 @@ Blackout sight (sabotage feature, `sabotage/BlackoutSight*`, `sabotage/BlackoutL
 (`SyncBlackoutSightS2CPacket`: `active`, `lineSight`, then the receiver's own tablet links), carries both halves:
 - **Instinct.** `BlackoutSightRules.keyMayReveal`: in the dark the instinct key reveals only teammates who already
   know each other (killer tablet links, the witch faction, the Corrupt Cop with Team Jiahao); the client releases the
-  key per target (`BlackoutSightClient.highlight`). Dead viewers, spectators and Wraiths are exempt; a Rift Gate
-  occupant, a living spectator who keeps instinct, is not (`RiftSessionService.isInside`).
+  key per target (`BlackoutSightClient.highlight`). Dead viewers, spectators, Wraiths and the Lone Walker (immune to
+  blackouts, owner 2026-12-11; one colour for everybody) are exempt; a Rift Gate occupant, a living spectator who
+  keeps instinct, is not (`RiftSessionService.isInside`).
 - **Line vision** (owner 2026-12-02). A player the blackout itself leaves in the dark gets an 8-block line view of
   blocks, drawn on the client when `BlackoutSightClient.lineSightGranted()`. The server decides, in one of two ways.
   A plain Wathe blackout (`BlackoutLineSightRules.granted`): a Wathe blackout is on, the player is

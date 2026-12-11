@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
+import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
+import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
@@ -44,6 +46,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -54,10 +57,11 @@ import java.util.UUID;
  * the Moment runs, and at the rewind. The state lives in {@link RefugeeComponent}, which calls in here from its tick.
  * <ul>
  *     <li>Open: the Seeker's remote sessions end, every living player is snapshotted, the round clock becomes the time
- *     it had plus 120 s, the Refugee is revived through the house revival and promoted, the lights go out, and the
- *     entrance plays for everyone (titles, sounds, Darkness and Night Vision, the music on the clients).</li>
+ *     it had plus 120 s, the Refugee is revived through the house revival and promoted, the lights go out for five
+ *     seconds, and the entrance plays for everyone (titles, sounds, Darkness and Night Vision, the music on the clients).</li>
  *     <li>Run: every role skill is blocked ({@link #register}), everyone else's camera turns to the Lone Walker for three
- *     seconds, and 150 s after the revival the Lone Walker dies ({@link LoneWalkerMomentRules#TIMEOUT_DEATH_REASON}).</li>
+ *     seconds, whoever is killed watches through the Lone Walker's eyes until the rewind ({@link #tickWatchers}), and
+ *     150 s after the revival the Lone Walker dies ({@link LoneWalkerMomentRules#TIMEOUT_DEATH_REASON}).</li>
  *     <li>Rewind, when the last Lone Walker died: the clock goes back, every snapshotted player comes back as captured
  *     (the dead through the house revival, their Moment bodies removed), the Lone Walker stays dead. A Lone Walker who
  *     wins ends the round normally: nothing is rewound. Everyone killed during the Moment comes back, a final death
@@ -65,8 +69,8 @@ import java.util.UUID;
  *     ({@code SackGhostRewind}): its realm is interrupted, it comes back in no form, and no cooldown gets shorter.</li>
  * </ul>
  * 孤行者时刻，即 StarRailExpress 的亡命徒归来：难民到期时、时刻进行中与回溯时发生的事。状态在 {@link RefugeeComponent}，由它的 tick
- * 调用这里。开启：搜寻者的遥控会话结束，给所有存活玩家拍快照，回合时钟设为原有时间加 120 秒，难民经统一复活流程复活并转化，熄灯，
- * 全场登场演出（标题、音效、黑暗与夜视，客户端播放音乐）。进行：所有职业技能被封锁，其他人的镜头转向孤行者三秒，复活 150 秒后
+ * 调用这里。开启：搜寻者的遥控会话结束，给所有存活玩家拍快照，回合时钟设为原有时间加 120 秒，难民经统一复活流程复活并转化，熄灯五秒，
+ * 全场登场演出（标题、音效、黑暗与夜视，客户端播放音乐）。进行：所有职业技能被封锁，其他人的镜头转向孤行者三秒，被杀的人在回溯前只能以孤行者的视角观看（{@link #tickWatchers}），复活 150 秒后
  * 孤行者死亡。回溯（最后一名孤行者死亡时）：时钟拨回，所有拍过快照的玩家按快照归来（死者经统一复活流程，时刻中的尸体移除），
  * 孤行者保持死亡。孤行者获胜则对局正常结束，不做任何回溯。时刻中被杀的人都会活过来，终局死亡（{@code FinalDeaths}）也不例外，其封存
  * 随之解除。布袋鬼在回溯中有自己的规则（{@code SackGhostRewind}）：里世界被中断，归来时不处于任何形态，任何冷却都不会变短。
@@ -111,8 +115,7 @@ public final class LoneWalkerMomentManager {
         reviveRefugee(world, game, refugee, data);
         component.addLoneWalker(refugee.getUuid());
         try {
-            // Wathe's own default blackout; false when one is already running. / Wathe 自身的默认停电；已在停电时返回 false。
-            WorldBlackoutComponent.KEY.get(world).triggerBlackout();
+            openingBlackout(world);
         } catch (RuntimeException exception) {
             SparkDLC.LOGGER.warn("Lone Walker Moment: could not turn the lights off", exception);
         }
@@ -120,6 +123,33 @@ public final class LoneWalkerMomentManager {
                 LoneWalkerMomentRules.GLOW_TICKS, 0, false, false));
         RefugeeDesperadoFx.playSpawn(world, refugee);
         announceStart(world, refugee);
+    }
+
+    /**
+     * The entrance blackout: Wathe's own blackout, cut to {@link LoneWalkerMomentRules#OPENING_BLACKOUT_TICKS} on every
+     * lamp and on the world timer, so five seconds later Wathe's own tick relights the lamps (with its flicker) and
+     * takes the Blindness and Night Vision away; nobody has to repair anything, on a map with breakers either (this is
+     * no lights sabotage: no outage is opened, no breaker trips). A blackout that is already running is somebody
+     * else's and is left as it is ({@code triggerBlackout} answers false), and so is a map without lamps (nothing goes
+     * dark there).
+     * 登场停电：Wathe 自身的停电，把每盏灯与世界计时都截短为 {@link LoneWalkerMomentRules#OPENING_BLACKOUT_TICKS}，于是五秒后由 Wathe
+     * 自己的 tick 让灯亮回（带它的闪烁）并移除失明与夜视；不需要任何人维修，有电闸的地图也一样（这不是灯光破坏：不开启熄灯记录，
+     * 电闸不跳）。已经在进行的停电属于别人，保持原样（{@code triggerBlackout} 返回 false）；没有灯的地图同样不动（那里本就不会变暗）。
+     */
+    private static void openingBlackout(ServerWorld world) {
+        WorldBlackoutComponent blackout = WorldBlackoutComponent.KEY.get(world);
+        if (!blackout.triggerBlackout()) {
+            return;
+        }
+        WorldBlackoutComponentAccessor accessor = (WorldBlackoutComponentAccessor) blackout;
+        if (accessor.sparkdlc$getTicks() <= LoneWalkerMomentRules.OPENING_BLACKOUT_TICKS) {
+            return;
+        }
+        for (WorldBlackoutComponent.BlackoutDetails detail : accessor.sparkdlc$getBlackouts()) {
+            BlackoutDetailsAccessor lamp = (BlackoutDetailsAccessor) detail;
+            lamp.sparkdlc$setTime(Math.min(lamp.sparkdlc$getTime(), LoneWalkerMomentRules.OPENING_BLACKOUT_TICKS));
+        }
+        accessor.sparkdlc$setTicks(LoneWalkerMomentRules.OPENING_BLACKOUT_TICKS);
     }
 
     /**
@@ -268,6 +298,73 @@ public final class LoneWalkerMomentManager {
     }
 
     /**
+     * Keeps the Moment's watchers ({@link RefugeeComponent#isWatcher}): every snapshotted player who is dead now and no
+     * Lone Walker, while a Lone Walker lives. A watcher's camera is put on the living Lone Walker (the focus first) and
+     * held there by {@link #heldCamera}; a watcher who is alive again by any revival, or gone from this world, is
+     * released and gets their own view back. Players dead before the Moment opened are no watchers: they do not come
+     * back at the rewind and spectate as ever.
+     * 维护时刻的观看者（{@link RefugeeComponent#isWatcher}）：只要有孤行者存活，每个拍过快照、此刻已死亡且不是孤行者的玩家都是。观看者的
+     * 镜头被放到存活的孤行者身上（焦点优先），并由 {@link #heldCamera} 固定在那里；经任何复活重新存活或已离开本世界的观看者被释放，
+     * 拿回自己的视角。时刻开启前就已死亡的玩家不是观看者：他们不会在回溯时归来，照常旁观。
+     */
+    static void tickWatchers(ServerWorld world, RefugeeComponent component) {
+        ServerPlayerEntity loneWalker = component.livingLoneWalker(world);
+        Set<UUID> watching = new LinkedHashSet<>();
+        if (loneWalker != null) {
+            GameWorldComponent game = GameWorldComponent.KEY.get(world);
+            for (UUID uuid : component.snapshotIds()) {
+                ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(uuid);
+                if (player != null && !player.isDisconnected() && player.getServerWorld() == world
+                        && !component.isLoneWalkerOfMoment(uuid) && game.isPlayerDead(uuid)) {
+                    watching.add(uuid);
+                }
+            }
+        }
+        releaseWatchers(world, component.setWatchers(watching));
+        for (UUID uuid : watching) {
+            ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(uuid);
+            if (player != null && player.getCameraEntity() != loneWalker) {
+                player.setCameraEntity(loneWalker);
+            }
+        }
+    }
+
+    /**
+     * Gives former watchers their own view back, once they are watchers no longer (so {@link #heldCamera} lets the
+     * change through). / 把自己的视角还给曾经的观看者；此时他们已不再是观看者（因此 {@link #heldCamera} 放行这次切换）。
+     */
+    static void releaseWatchers(ServerWorld world, Set<UUID> released) {
+        for (UUID uuid : released) {
+            ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(uuid);
+            if (player != null && !player.isDisconnected() && player.getCameraEntity() != player) {
+                player.setCameraEntity(player);
+            }
+        }
+    }
+
+    /**
+     * The camera a player's {@code setCameraEntity} really gets ({@code ServerPlayerEntityLoneWalkerWatcherMixin}): a watcher of the
+     * running Moment who is still dead stays on the living Lone Walker, whatever asked for another view (the sneak key
+     * that leaves a spectated entity, the spectator teleport menu, a click on another entity, vanilla's own reset).
+     * Everyone else, and a watcher being revived (off Wathe's dead list first, the house way), gets {@code requested}.
+     * 玩家的 {@code setCameraEntity} 实际得到的镜头（{@code ServerPlayerEntityLoneWalkerWatcherMixin}）：当前时刻中仍然死亡的观看者始终留在存活的孤行者
+     * 身上，无论是什么要求换视角（离开被旁观实体的潜行键、旁观者传送菜单、点击别的实体、原版自身的重置）。其他所有人，以及正在被复活的
+     * 观看者（按统一方式先移出 Wathe 死亡名单），得到 {@code requested}。
+     */
+    public static @Nullable Entity heldCamera(ServerPlayerEntity player, @Nullable Entity requested) {
+        if (!(player.getWorld() instanceof ServerWorld world)) {
+            return requested;
+        }
+        RefugeeComponent component = RefugeeComponent.KEY.getNullable(world);
+        if (component == null || !component.isWatcher(player.getUuid())
+                || !GameWorldComponent.KEY.get(world).isPlayerDead(player.getUuid())) {
+            return requested;
+        }
+        ServerPlayerEntity loneWalker = component.livingLoneWalker(world);
+        return loneWalker == null ? requested : loneWalker;
+    }
+
+    /**
      * 150 s after the revival every living Lone Walker of the Moment dies: forced (no shield, saver or trait stops it)
      * and no attack (listed in damage-parity.gradle). The death then rewinds like any other Lone Walker death.
      * 复活 150 秒后，时刻中所有存活的孤行者死亡：强制（护盾、救援与词条都拦不住），且不是攻击（已列入 damage-parity.gradle）。
@@ -301,7 +398,11 @@ public final class LoneWalkerMomentManager {
         int clock = component.lastTime();
         Set<UUID> loneWalkers = component.loneWalkers();
         Map<UUID, PlayerStatsBeforeRefugee> snapshots = component.snapshots();
+        Set<UUID> watchers = component.watchers();
         component.endMoment();
+        // Before anybody is put back: a watcher who is not restored below (offline snapshot, a failed restore) must
+        // not stay on the dead Lone Walker's view. / 放回任何人之前：下面没有被恢复的观看者（快照离线、恢复失败）不能留在已死孤行者的视角上。
+        releaseWatchers(world, watchers);
 
         GameTimeComponent.KEY.get(world).setTime(clock);
         // Before anybody is put back: open Sack Ghost realms end as interrupted (no execution) and shades end.

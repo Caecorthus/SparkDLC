@@ -2,6 +2,9 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
+import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
+import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -11,23 +14,31 @@ import dev.caecorthus.sparkdlc.trait.civilian.refugee.RefugeeTrait;
 import dev.caecorthus.sparkdlc.trait.selection.TraitRules;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.api.event.BlackoutEffect;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
+import dev.doctor4t.wathe.cca.WorldBlackoutComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheBlocks;
 import dev.doctor4t.wathe.index.WatheEntities;
+import dev.doctor4t.wathe.index.WatheProperties;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.state.property.Properties;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.math.BlockPos;
@@ -195,6 +206,192 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             test.assertFalse(component.isMomentActive(), "and ends the Moment");
             test.assertEquals(round.clock.getTime(), 800, "the clock went back");
             test.assertTrue(survivor.getPos().squaredDistanceTo(spot) < 0.01, "the survivor is back where they stood");
+        }
+        test.complete();
+    }
+
+    /**
+     * The entrance blackout (owner 2026-12-11): Wathe's blackout cut to five seconds on the lamp and on the world timer,
+     * after which Wathe's own tick relights the lamp and takes the Blindness away. The Lone Walker is immune to it as to
+     * every blackout: no Blindness, Night Vision instead; a civilian is blinded and gets no answer from the rule.
+     * 登场停电（所有者 2026-12-11）：Wathe 的停电在灯与世界计时上都被截短为五秒，之后由 Wathe 自己的 tick 让灯亮回并移除失明。孤行者
+     * 免疫这次停电，也免疫所有停电：没有失明，改为夜视；好人会失明，且该规则不为其应答。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theEntranceBlackoutLastsFiveSecondsAndSparesTheLoneWalker(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity refugee = round.add("Refugee", WatheRoles.CIVILIAN);
+            ServerPlayerEntity bystander = round.add("Bystander", WatheRoles.CIVILIAN);
+            round.add("Killer", WatheRoles.KILLER);
+            WorldBlackoutComponent blackout = WorldBlackoutComponent.KEY.get(round.world);
+            test.assertFalse(blackout.isBlackoutActive(), "no blackout is on when the test starts");
+            BlockPos lampPos = round.anchor.up(3);
+            BlockState before = round.world.getBlockState(lampPos);
+            try {
+                // One lit Wathe lamp inside the play area: without a lamp nothing goes dark. / 游戏区内放一盏点亮的 Wathe 灯：没有灯就不会变暗。
+                round.world.setBlockState(lampPos, WatheBlocks.NEON_PILLAR.getDefaultState()
+                        .with(Properties.LIT, true).with(WatheProperties.ACTIVE, true));
+                round.map.setPlayArea(new Box(round.anchor).stretch(0, 3, 0));
+                long now = round.world.getTime();
+                GameFunctions.killPlayer(refugee, true, null, GameConstants.DeathReasons.KNIFE, true);
+                round.component.queue(refugee, now - LoneWalkerMomentRules.REVIVE_DELAY_TICKS);
+                round.component.tickAt(round.world, now);
+                test.assertTrue(round.component.isMomentActive(), "the Moment opened");
+
+                WorldBlackoutComponentAccessor accessor = (WorldBlackoutComponentAccessor) blackout;
+                test.assertTrue(blackout.isBlackoutActive(), "the lights went out");
+                test.assertEquals(accessor.sparkdlc$getTicks(), LoneWalkerMomentRules.OPENING_BLACKOUT_TICKS,
+                        "for five seconds on the world timer");
+                test.assertFalse(accessor.sparkdlc$getBlackouts().isEmpty(), "the lamp is part of the blackout");
+                for (WorldBlackoutComponent.BlackoutDetails lamp : accessor.sparkdlc$getBlackouts()) {
+                    test.assertEquals(((BlackoutDetailsAccessor) lamp).sparkdlc$getTime(),
+                            LoneWalkerMomentRules.OPENING_BLACKOUT_TICKS, "and five seconds on the lamp");
+                }
+                test.assertFalse(round.world.getBlockState(lampPos).get(Properties.LIT), "the lamp is dark");
+                test.assertTrue(bystander.hasStatusEffect(StatusEffects.BLINDNESS), "a civilian is blinded");
+                test.assertFalse(refugee.hasStatusEffect(StatusEffects.BLINDNESS), "the Lone Walker is not blinded");
+                test.assertTrue(refugee.hasStatusEffect(StatusEffects.NIGHT_VISION), "and sees in the dark");
+
+                for (int tick = 0; tick < LoneWalkerMomentRules.OPENING_BLACKOUT_TICKS - 1; tick++) {
+                    blackout.serverTick();
+                }
+                test.assertTrue(blackout.isBlackoutActive(), "still dark one tick before the five seconds are over");
+                test.assertFalse(refugee.hasStatusEffect(StatusEffects.BLINDNESS),
+                        "the Lone Walker stays unblinded through the blackout");
+                blackout.serverTick();
+                // The tick after the timer ran out is the one that takes the effects away. / 计时归零后的那一 tick 才移除效果。
+                blackout.serverTick();
+                test.assertFalse(blackout.isBlackoutActive(), "the lights are back by themselves");
+                test.assertTrue(round.world.getBlockState(lampPos).get(Properties.LIT), "the lamp is lit again");
+                test.assertFalse(bystander.hasStatusEffect(StatusEffects.BLINDNESS), "the Blindness is gone");
+                test.assertTrue(round.component.isMomentActive(), "the Moment goes on in the light");
+
+                // Any later blackout: the same rule, asked by Wathe for everyone outside its killer branch.
+                // 之后的任何停电：同一条规则，Wathe 会为杀手分支之外的每个人询问。
+                refugee.addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, 600));
+                BlackoutEffect.BlackoutResult answer = LoneWalkerService.beforeBlackoutEffect(refugee, 600);
+                test.assertTrue(answer != null && answer.cancelled(), "the Lone Walker's rule cancels the Blindness");
+                test.assertFalse(refugee.hasStatusEffect(StatusEffects.BLINDNESS), "and takes it away");
+                StatusEffectInstance vision = refugee.getStatusEffect(StatusEffects.NIGHT_VISION);
+                test.assertTrue(vision != null && vision.getDuration() == 600, "Night Vision for the blackout");
+                test.assertTrue(LoneWalkerService.beforeBlackoutEffect(bystander, 600) == null,
+                        "the rule does not answer for a civilian");
+            } finally {
+                blackout.reset();
+                round.world.setBlockState(lampPos, before);
+            }
+        }
+        test.complete();
+    }
+
+    /**
+     * The Moment's watchers (owner 2026-12-11): a player killed during the Moment is held on the Lone Walker's view,
+     * whatever asks for another one, and is synced as a watcher; a player who was dead before the Moment spectates as
+     * ever; the rewind gives the view back.
+     * 时刻的观看者（所有者 2026-12-11）：在时刻中被杀的玩家被固定在孤行者的视角上，无论是什么要求换视角，并作为观看者同步；时刻之前就已
+     * 死亡的玩家照常旁观；回溯把视角还回去。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theMomentsDeadWatchThroughTheLoneWalker(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity refugee = round.add("Refugee", WatheRoles.CIVILIAN);
+            ServerPlayerEntity victim = round.add("Victim", WatheRoles.CIVILIAN);
+            ServerPlayerEntity earlier = round.add("Earlier", WatheRoles.CIVILIAN);
+            ServerPlayerEntity killer = round.add("Killer", WatheRoles.KILLER);
+            long now = round.world.getTime();
+            RefugeeComponent component = round.component;
+
+            GameFunctions.killPlayer(earlier, true, null, GameConstants.DeathReasons.KNIFE, true);
+            GameFunctions.killPlayer(refugee, true, null, GameConstants.DeathReasons.KNIFE, true);
+            component.queue(refugee, now - LoneWalkerMomentRules.REVIVE_DELAY_TICKS);
+            component.tickAt(round.world, now);
+            test.assertTrue(component.isMomentActive(), "the Moment opened");
+            test.assertFalse(component.isWatcher(victim.getUuid()), "a living player is no watcher");
+            test.assertFalse(RefugeeComponent.isWatcher(earlier), "nor is a player who died before the Moment");
+
+            GameFunctions.killPlayer(victim, true, null, GameConstants.DeathReasons.KNIFE, true);
+            component.tickAt(round.world, now + 1);
+            test.assertTrue(RefugeeComponent.isWatcher(victim), "killed during the Moment: a watcher");
+            test.assertTrue(victim.getCameraEntity() == refugee, "who looks through the Lone Walker's eyes");
+            test.assertFalse(component.isWatcher(earlier.getUuid()), "the earlier dead are left alone");
+            test.assertTrue(earlier.getCameraEntity() == earlier, "with their own view");
+            test.assertFalse(component.isWatcher(killer.getUuid()), "the living too");
+
+            // What vanilla does on the sneak key, on a click on another entity, on its own reset.
+            // 原版在潜行键、点击别的实体、自身重置时所做的事。
+            victim.setCameraEntity(victim);
+            test.assertTrue(victim.getCameraEntity() == refugee, "the watcher cannot leave the view");
+            victim.setCameraEntity(killer);
+            test.assertTrue(victim.getCameraEntity() == refugee, "nor take somebody else's");
+            victim.setCameraEntity(null);
+            test.assertTrue(victim.getCameraEntity() == refugee, "nor be reset to their own");
+            earlier.setCameraEntity(killer);
+            test.assertTrue(earlier.getCameraEntity() == killer, "everybody else's camera is untouched");
+            earlier.setCameraEntity(earlier);
+
+            // What the clients get. / 客户端收到的内容。
+            NbtCompound synced = new NbtCompound();
+            component.writeToNbt(synced, round.world.getRegistryManager());
+            RefugeeComponent client = new RefugeeComponent(round.world);
+            client.readFromNbt(synced, round.world.getRegistryManager());
+            test.assertTrue(client.isWatcher(victim.getUuid()), "the watcher is synced");
+            test.assertFalse(client.isWatcher(earlier.getUuid()) || client.isWatcher(refugee.getUuid()),
+                    "and nobody else");
+
+            GameFunctions.killPlayer(refugee, true, null, GameConstants.DeathReasons.KNIFE, true);
+            component.tickAt(round.world, now + 2);
+            test.assertFalse(component.isMomentActive(), "the Moment is over");
+            test.assertTrue(GameFunctions.isPlayerPlayingAndAlive(victim), "the victim is back");
+            test.assertFalse(RefugeeComponent.isWatcher(victim), "and no watcher any more");
+            test.assertTrue(victim.getCameraEntity() == victim, "with their own view back");
+            victim.setCameraEntity(killer);
+            test.assertTrue(victim.getCameraEntity() == killer, "nothing holds the camera after the Moment");
+            victim.setCameraEntity(victim);
+        }
+        test.complete();
+    }
+
+    /**
+     * A watcher is let go without a rewind too: one who is alive again by any other revival (off Wathe's dead list, the
+     * house way) gets their own view on the next tick, and so does everyone when the round stops.
+     * 没有回溯时观看者同样会被放开：经其他任何复活重新存活的观看者（按统一方式移出 Wathe 死亡名单）在下一 tick 拿回自己的视角；对局
+     * 停止时所有人也一样。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aWatcherIsLetGoWhenRevivedOrWhenTheRoundStops(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity refugee = round.add("Refugee", WatheRoles.CIVILIAN);
+            ServerPlayerEntity revived = round.add("Revived", WatheRoles.CIVILIAN);
+            ServerPlayerEntity dead = round.add("Dead", WatheRoles.CIVILIAN);
+            round.add("Killer", WatheRoles.KILLER);
+            long now = round.world.getTime();
+            RefugeeComponent component = round.component;
+
+            GameFunctions.killPlayer(refugee, true, null, GameConstants.DeathReasons.KNIFE, true);
+            component.queue(refugee, now - LoneWalkerMomentRules.REVIVE_DELAY_TICKS);
+            component.tickAt(round.world, now);
+            GameFunctions.killPlayer(revived, true, null, GameConstants.DeathReasons.KNIFE, true);
+            GameFunctions.killPlayer(dead, true, null, GameConstants.DeathReasons.KNIFE, true);
+            component.tickAt(round.world, now + 1);
+            test.assertTrue(revived.getCameraEntity() == refugee && dead.getCameraEntity() == refugee,
+                    "both watch through the Lone Walker");
+
+            // A revival's first two steps: off the dead list, then the own camera. / 复活的头两步：移出死亡名单，再把视角设回自身。
+            ((GameWorldComponentAccessor) round.game).sparkdlc$getDeadPlayers().remove(revived.getUuid());
+            revived.setCameraEntity(revived);
+            test.assertTrue(revived.getCameraEntity() == revived, "a revival gets the camera back at once");
+            revived.setCameraEntity(refugee);
+            component.tickAt(round.world, now + 2);
+            test.assertFalse(component.isWatcher(revived.getUuid()), "the revived player is no watcher");
+            test.assertTrue(revived.getCameraEntity() == revived, "and is taken off the Lone Walker's view");
+            test.assertTrue(component.isWatcher(dead.getUuid()) && dead.getCameraEntity() == refugee,
+                    "the one still dead keeps watching");
+
+            round.game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+            component.tickAt(round.world, now + 3);
+            test.assertFalse(component.isMomentActive(), "the round stopped: no Moment");
+            test.assertFalse(component.isWatcher(dead.getUuid()), "no watcher");
+            test.assertTrue(dead.getCameraEntity() == dead, "and the own view back");
         }
         test.complete();
     }

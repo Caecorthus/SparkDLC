@@ -1325,6 +1325,39 @@ def watheClientMixinContracts = [
                 providerDescriptor: "()Z"
         ],
         [
+                // A watcher of a Lone Walker Moment (killed during it, back at the rewind; owner 2026-12-11) has no
+                // instinct at all: a veto-only wrap of the highlight and of both keyed gates. / 孤行者时刻的观看者（在时刻中
+                // 被杀、回溯时归来；所有者 2026-12-11）完全没有本能：对描边与两个按键入口的纯否决包装。
+                configName: "role.neutral.lonewalker.LoneWalkerWatcherInstinctMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/neutral/lonewalker/LoneWalkerWatcherInstinctMixin.class",
+                handler: "sparkdlc\$vetoLoneWalkerWatcherInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "getInstinctHighlight(Lnet/minecraft/class_1297;)I",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "getInstinctHighlight",
+                providerDescriptor: "(Lnet/minecraft/class_1297;)I"
+        ],
+        [
+                configName: "role.neutral.lonewalker.LoneWalkerWatcherInstinctMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/neutral/lonewalker/LoneWalkerWatcherInstinctMixin.class",
+                handler: "sparkdlc\$gateLoneWalkerWatcherInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabled()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabled",
+                providerDescriptor: "()Z"
+        ],
+        [
+                configName: "role.neutral.lonewalker.LoneWalkerWatcherInstinctMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/neutral/lonewalker/LoneWalkerWatcherInstinctMixin.class",
+                handler: "sparkdlc\$gateLoneWalkerWatcherKillerInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabledAndIsKiller()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabledAndIsKiller",
+                providerDescriptor: "()Z"
+        ],
+        [
                 // The Tomato Head's tomato form (2026-12-09): a living killer-faction viewer's instinct never outlines
                 // a tomato; a veto-only wrap at Hanna's priority. / 特码头的西红柿形态（2026-12-09）：杀手阵营存活观察者的
                 // 本能永不勾勒西红柿；与汉娜同优先级的纯否决包装。

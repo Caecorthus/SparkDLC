@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.sabotage.net.SyncBlackoutSightS2CPacket;
 import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopRules;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerVisibilityRules;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
 import dev.caecorthus.sparkdlc.sabotage.BlackoutSightRules;
 import dev.doctor4t.wathe.api.Role;
@@ -165,10 +166,14 @@ public final class BlackoutSightClient {
         // A Rift Gate occupant is a living spectator who keeps instinct, so it stays bound by the blackout like
         // everyone outside a gate; otherwise a witch in a gate saw every player through walls in the dark.
         // 裂隙门内玩家是保留本能的存活旁观者，因此与门外一样受熄灯限制；否则门内的魔女在黑暗中能隔墙看到所有玩家。
+        Role role = game.getRole(viewer);
+        // The Lone Walker is immune to blackouts and keeps its instinct in the dark (owner 2026-12-11). Its instinct
+        // shows every living player in one colour, so what is outlined names no team.
+        // 孤行者免疫停电，在黑暗中保留本能（所有者 2026-12-11）。它的本能把每名存活玩家都画成同一种颜色，描边不会暴露任何阵营。
         boolean exempt = !GameFunctions.isPlayerPlayingAndAlive(viewer)
                 || GameFunctions.isPlayerSpectatingOrCreative(viewer) && !RiftSessionService.isInside(viewer)
-                || SparkRoleApi.isWraithActive(viewer);
-        Role role = game.getRole(viewer);
+                || SparkRoleApi.isWraithActive(viewer)
+                || LoneWalkerRules.isLoneWalker(role);
         BlackoutSightRules.Team team = BlackoutSightRules.team(
                 SparkTraitsApi.isEffectiveKiller(role, viewer),
                 CorruptCopRules.isCorruptCop(role) || CorruptCopRules.isCorruptCopTeammate(role),

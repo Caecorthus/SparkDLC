@@ -23,6 +23,11 @@ public final class LoneWalkerMomentRules {
     /** Everyone: Darkness at the entrance, then Night Vision to see it. / 全员：登场时黑暗，随后夜视以看清登场。 */
     public static final int DARKNESS_TICKS = 40;
     public static final int NIGHT_VISION_TICKS = 100;
+    /**
+     * The entrance blackout lasts five seconds, then every lamp comes back by itself (owner 2026-12-11; it was Wathe's
+     * own 30-40 s). / 登场停电持续五秒，随后所有灯自行亮回（所有者 2026-12-11；原为 Wathe 自身的 30-40 秒）。
+     */
+    public static final int OPENING_BLACKOUT_TICKS = 5 * 20;
 
     /** The timeout death: no attack, forced, trait-terminal. / 超时死亡：不是攻击，强制，天赋终结。 */
     public static final Identifier TIMEOUT_DEATH_REASON = SparkDlcDeathReasons.LONE_WALKER_TIMEOUT;

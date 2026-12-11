@@ -557,7 +557,9 @@
     "role.civilian.decreemage.ClientPlayerInteractionManagerDecreeHandsMixin",
     "minecraft.SoundLoaderStreamedBufferMixin",
     "minecraft.SoundSystemLoadFailureMixin",
-    "minecraft.SoundListenerGainMixin"
+    "minecraft.SoundListenerGainMixin",
+    "role.neutral.lonewalker.LoneWalkerWatcherInstinctMixin",
+    "role.neutral.lonewalker.LoneWalkerWatcherOutlineMixin"
   ],
   "injectors": {
     "defaultRequire": 1

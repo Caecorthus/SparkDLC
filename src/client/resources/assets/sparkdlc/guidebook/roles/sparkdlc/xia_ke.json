@@ -1,0 +1,120 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:xia_ke",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.xia_ke",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是好人，也是警察。开局带着【义之剑】和【仁之枪】。你还能对着尸体猜凶手，猜对了凶手会被处决。"
+            },
+            {
+              "type": "section",
+              "text": "义之剑",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "左键砍人。要蓄满力再砍，没蓄满的不算。"
+            },
+            {
+              "type": "bullet",
+              "text": "第一下：他走得慢 3 秒，身上的东西 2 秒内用不了。"
+            },
+            {
+              "type": "bullet",
+              "text": "5 秒内再砍中同一个人，他就会死。砍死人后，要等 30 秒才能再砍。"
+            },
+            {
+              "type": "bullet",
+              "text": "用它杀死好人，会受到和开枪误杀一样的惩罚。"
+            },
+            {
+              "type": "bullet",
+              "text": "血量模式下不会直接砍死：第一下打 0.5 点伤害，第二下打 7 点伤害。"
+            },
+            {
+              "type": "section",
+              "text": "仁之枪",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "能打到 30 格内的人，子弹能穿过 3 格方块。它不伤人。"
+            },
+            {
+              "type": "bullet",
+              "text": "被打中的人 5 秒内会发光、走得很慢，身上的东西也用不了。"
+            },
+            {
+              "type": "bullet",
+              "text": "开局要等 60 秒才能开第一枪。之后每开一枪，要等 10 秒。"
+            },
+            {
+              "type": "section",
+              "text": "验尸判定",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "对准 4.5 格内的尸体，按技能一（默认按 G）。"
+            },
+            {
+              "type": "bullet",
+              "text": "你要选三样：死因、凶手、凶手杀人时的身份。选好后花 150 金币确认。"
+            },
+            {
+              "type": "bullet",
+              "text": "三样全对：凶手会收到警告，5 秒后被处决，护盾挡不住。"
+            },
+            {
+              "type": "bullet",
+              "text": "有一样不对：什么也不会发生。金币不退，可以再猜。"
+            },
+            {
+              "type": "bullet",
+              "text": "凶手是好人或你自己时，猜对了也不处决，金币不退。"
+            },
+            {
+              "type": "bullet",
+              "text": "假尸体和不是被人杀死的尸体不能猜。选的凶手已经死了，就不会扣金币。"
+            },
+            {
+              "type": "section",
+              "text": "金币",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "每做完一个任务得 50 金币。"
+            },
+            {
+              "type": "section",
+              "text": "其他",
+              "tone": "muted"
+            },
+            {
+              "type": "bullet",
+              "text": "侠客每局最多一个，只在 18 人以上的对局出现，会顶替一名老兵。"
+            },
+            {
+              "type": "bullet",
+              "text": "你捡不了别人的枪。你死后会掉下一把【左轮手枪】。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#12725A",
+      "order": 35
+    }
+  ]
+}

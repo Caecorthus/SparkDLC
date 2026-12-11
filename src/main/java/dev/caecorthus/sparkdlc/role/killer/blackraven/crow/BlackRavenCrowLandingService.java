@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven.crow;
 
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.util.RoundParticipants;
 import net.minecraft.network.packet.s2c.play.PositionFlag;
 import net.minecraft.server.MinecraftServer;
@@ -54,6 +55,12 @@ public final class BlackRavenCrowLandingService {
         BlackRavenCrowLandingRules.Landing landing = BlackRavenCrowLandingRules.landing(
                 reason.usesHomingFeather(), feather != null, isParticipant(owner));
         if (landing != BlackRavenCrowLandingRules.Landing.FEATHER) {
+            return;
+        }
+        // Decree Mage 禁止传送: the homing feather is a teleport its owner set up, so a bound owner is not carried to
+        // it and stays where the body is (the feather is spent with the session all the same).
+        // 律令法师“禁止传送”：归巢羽毛是主人自己布置的传送，因此受约束的主人不会被带过去，留在本体所在处（羽毛仍随会话一并用掉）。
+        if (DecreeEntryGates.refuseTeleport(owner)) {
             return;
         }
         Vec3d spot = BlackRavenCrowLandingSafety.findSpot(owner, owner.getServerWorld(), feather);

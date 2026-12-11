@@ -305,7 +305,7 @@ final class SparkCivilianScenes {
         ItemStack rod = stack("sparkdlc:fishing_rod");
         ItemStack salmon = stack("sparkdlc:salmon");
         ItemStack keyFish = stack("sparkdlc:key_fish");
-        ElementLink<ActorElement> fisher = Actors.enter(scene, RoleColors.of("sparkdlc:fisher", 0x2A9D8F),
+        ElementLink<ActorElement> fisher = Actors.enter(scene, RoleColors.of("sparkdlc:fisher", 0x06A8AE),
                 Text.literal("钓鱼佬"), new Vec3d(2.9, 1, 1.5), WEST, Direction.DOWN);
         Actors.hold(scene, fisher, rod);
         scene.idle(15);
@@ -394,7 +394,7 @@ final class SparkCivilianScenes {
                 new Vec3d(1.0, 1, 1.5), SOUTH, Direction.DOWN);
         Actors.hold(scene, hider, stack("wathe:knife"));
         scene.idle(10);
-        ElementLink<ActorElement> usec = Actors.enter(scene, RoleColors.of("sparkdlc:usec", 0xC8A96A),
+        ElementLink<ActorElement> usec = Actors.enter(scene, RoleColors.of("sparkdlc:usec", 0xC69C72),
                 Text.literal("USEC"), feet, WEST, Direction.DOWN);
         Actors.hold(scene, usec, rifle);
         scene.idle(15);
@@ -588,7 +588,7 @@ final class SparkCivilianScenes {
         BlockPos door = util.grid().at(3, 1, 3);
         ItemStack cameraItem = stack("sparkdlc:seeker_camera");
         ItemStack carItem = stack("sparkdlc:seeker_car");
-        ElementLink<ActorElement> seeker = Actors.enter(scene, RoleColors.of("sparkdlc:seeker", 0x5C9EFF),
+        ElementLink<ActorElement> seeker = Actors.enter(scene, RoleColors.of("sparkdlc:seeker", 0x9696FC),
                 Text.literal("搜寻者"), new Vec3d(1.5, 1, 1.0), SOUTH, Direction.DOWN);
         Actors.hold(scene, seeker, cameraItem);
         scene.idle(15);
@@ -700,7 +700,7 @@ final class SparkCivilianScenes {
                 new Vec3d(2.6, 1, 4.4), SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, victim, stack("wathe:knife"));
         scene.idle(5);
-        int ravenColor = RoleColors.of("sparkdlc:black_raven", 0x51445F);
+        int ravenColor = RoleColors.of("sparkdlc:black_raven", 0x72546C);
         ElementLink<ActorElement> raven = Actors.enter(scene, ravenColor, Text.literal("黑羽鸦"),
                 new Vec3d(5.8, 1, 1.2), SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, raven, stack("sparkdlc:feather_blade"));
@@ -859,7 +859,7 @@ final class SparkCivilianScenes {
         ItemStack revolver = stack("wathe:revolver");
         ItemStack flash = stack("sparkdlc:holy_flash");
         Vec3d shooterFeet = new Vec3d(5.8, 1, 1.2);
-        ElementLink<ActorElement> saint = Actors.enter(scene, RoleColors.of("sparkdlc:saint", 0xEEBC78),
+        ElementLink<ActorElement> saint = Actors.enter(scene, RoleColors.of("sparkdlc:saint", 0xFCC690),
                 Text.literal("圣徒"), shooterFeet, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, saint, revolver);
         ElementLink<ActorElement> target = Actors.enter(scene, RoleColors.KILLER, Text.literal("杀手"),
@@ -958,7 +958,7 @@ final class SparkCivilianScenes {
     private static void orthopedist(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_orthopedist", "骨科大夫：正骨抵掉捕兽夹骨折");
         WatheItemScenes.stage(scene);
-        int olive = RoleColors.of("sparkdlc:orthopedist", 0x90B358);
+        int olive = RoleColors.of("sparkdlc:orthopedist", 0x90AE48);
         Vec3d feet = new Vec3d(5.2, 1, 1.6);
         Actors.enter(scene, olive, Text.literal("骨科大夫"), feet, SCREEN_RIGHT, Direction.DOWN);
         // A plain civilian: Vigilantes, Veterans, Corrupt Cops and Engineers see a trap in sight (HunterRules).
@@ -1032,7 +1032,7 @@ final class SparkCivilianScenes {
         Vec3d feet = new Vec3d(1.2, 1, 2.8);
         Vec3d overHead = feet.add(0, 2.6, 0);
         ElementLink<ActorElement> apprentice = Actors.enter(scene,
-                RoleColors.of("sparkdlc:apprentice_witch", 0x75EDFA), Text.literal("预备魔女"), feet, EAST,
+                RoleColors.of("sparkdlc:apprentice_witch", 0x00BAFC), Text.literal("预备魔女"), feet, EAST,
                 Direction.DOWN);
         scene.idle(15);
         SceneCaptions.keyframeCaption(scene, 80, "预备魔女开局一般随机得到五种技能之一，用技能键（默认 G）发动");
@@ -1178,7 +1178,7 @@ final class SparkCivilianScenes {
         WatheItemScenes.stage(scene);
         ItemStack essence = stack("sparkdlc:perfume_essence");
         ItemStack oil = stack("sparkdlc:cooling_oil");
-        int rose = RoleColors.of("sparkdlc:perfumer", 0xF2A4A4);
+        int rose = RoleColors.of("sparkdlc:perfumer", 0xE4969C);
         ElementLink<ActorElement> perfumer = Actors.enter(scene, rose, Text.literal("调香师"), new Vec3d(5.6, 1, 1.4),
                 SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, perfumer, essence);
@@ -1274,7 +1274,7 @@ final class SparkCivilianScenes {
         scene.title("role_fiend", "魔人：挨打攒钱，买下魔人时刻");
         WatheItemScenes.setStage(scene, util);
         BlockPos door = util.grid().at(3, 1, 3);
-        int crimson = RoleColors.of("sparkdlc:fiend", 0x8E1B3A);
+        int crimson = RoleColors.of("sparkdlc:fiend", 0xA2066C);
         ItemStack knife = stack("wathe:knife");
         ItemStack revolver = stack("wathe:revolver");
         ItemStack crowbar = stack("wathe:crowbar");
@@ -1413,7 +1413,7 @@ final class SparkCivilianScenes {
         ItemStack cane = stack("sparkdlc:white_cane");
         Vec3d feet = new Vec3d(4.6, 1, 1.4);
         Vec3d overHead = feet.add(0, 2.6, 0);
-        ElementLink<ActorElement> blind = Actors.enter(scene, RoleColors.of("sparkdlc:blind", 0xB8C7D9),
+        ElementLink<ActorElement> blind = Actors.enter(scene, RoleColors.of("sparkdlc:blind", 0xC0CCE4),
                 Text.literal("盲人"), feet, SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, blind, cane);
         ElementLink<ActorElement> civilian = Actors.enter(scene, RoleColors.CIVILIAN, Text.literal("平民"),

@@ -5,11 +5,16 @@ import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * The body-part hitboxes of a player: reads a player into a {@link BodyPose} (both sides) and, on the server, tells
@@ -28,7 +33,47 @@ import java.util.List;
  * 调用方自行判断。它不涉及任何武器或职业；由武器来调用它。</p>
  */
 public final class BodyHitboxes {
+    /** Registered whole-body rules by id, in registration order. / 按 id 登记的整体体积规则，保持登记顺序。 */
+    private static final Map<Identifier, Predicate<PlayerEntity>> WHOLE_BODIES = new LinkedHashMap<>();
+
     private BodyHitboxes() {
+    }
+
+    /**
+     * Both sides, at start-up: a feature whose state draws something else in a player's place, filling the player's
+     * own (resized) vanilla box (the Tomato Head's tomato form, 2026-12-09), registers when that holds. Such a player
+     * is hit through ONE volume, its vanilla box, counted as {@link BodyHitboxRules#WHOLE_BODY_PART}, instead of the
+     * nine part boxes of a figure nobody sees: a figure merely scaled into a 0.25 box would leave a target a tenth of
+     * a block wide. {@code whole} answers false for a player it does not concern and reads synced state only, since
+     * the server and every client build the same pose; the answer is part of {@link #poseOf}, and with it reaches
+     * every pick, the pose history, blasts and the debug boxes. One cheap call per rule and pose for everyone else.
+     * This class names no feature: the feature registers.
+     * 两端，启动时调用：某功能的状态会在玩家的位置绘制别的东西、并填满玩家自己（已改变尺寸）的原版碰撞箱时（特码头的西红柿形态，
+     * 2026-12-09），在此登记该状态何时成立。这样的玩家只通过一个体积被命中，即其原版碰撞箱，记为
+     * {@link BodyHitboxRules#WHOLE_BODY_PART}，而不是没有人看得见的人形的九个部位箱：仅把人形缩进 0.25 的碰撞箱只会留下十分之一格
+     * 宽的目标。{@code whole} 对与己无关的玩家返回 false，且只读取同步状态，因为服务端与所有客户端构建的是同一姿态；其结果是
+     * {@link #poseOf} 的一部分，并由此作用于每次选取、姿态历史、爆炸与调试箱。对其他所有人而言，每条规则每次构建姿态只多一次廉价
+     * 调用。本类不提及任何功能：由功能自行登记。
+     */
+    public static synchronized void registerWholeBody(Identifier id, Predicate<PlayerEntity> whole) {
+        if (WHOLE_BODIES.putIfAbsent(id, whole) != null) {
+            throw new IllegalStateException("Whole-body rule " + id + " is registered twice");
+        }
+    }
+
+    /**
+     * The one volume of {@code player} relative to its position when a registered rule holds, else null: the box of
+     * its current dimensions, computed fresh so a cached size that lags the state cannot matter.
+     * 已登记的规则成立时 {@code player} 相对于其位置的唯一体积，否则为 null：按其当前尺寸得到的箱体，每次重新计算，因此滞后于状态的
+     * 缓存尺寸不会造成影响。
+     */
+    private static @Nullable Box wholeBody(PlayerEntity player) {
+        for (Predicate<PlayerEntity> rule : WHOLE_BODIES.values()) {
+            if (rule.test(player)) {
+                return player.getDimensions(player.getPose()).getBoxAt(Vec3d.ZERO);
+            }
+        }
+        return null;
     }
 
     /**
@@ -106,9 +151,10 @@ public final class BodyHitboxes {
 
     /**
      * Both sides: the pose of {@code player} as if it stood at {@code position} with that body yaw and pitch, for a
-     * caller that interpolates them itself (a renderer). Stance, proportions and scale are read from the player.
+     * caller that interpolates them itself (a renderer). Stance, proportions, scale and a whole-body volume
+     * ({@link #registerWholeBody}) are read from the player.
      * 两端通用：假设 {@code player} 位于 {@code position}、采用该身体偏航角与俯仰角时的姿态，供自行插值的调用方（渲染器）
-     * 使用。姿势、比例与缩放读自玩家。
+     * 使用。姿势、比例、缩放与整体体积（{@link #registerWholeBody}）读自玩家。
      */
     public static BodyPose poseOf(PlayerEntity player, Vec3d position, float bodyYaw, float pitch) {
         BodyStance stance = stanceOf(player);
@@ -128,7 +174,7 @@ public final class BodyHitboxes {
             }
         }
         return new BodyPose(stance, SparkTraitsApi.hasChildishBody(player), position, yaw, bodyPitch,
-                player.getScale());
+                player.getScale(), wholeBody(player));
     }
 
     /**

@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.client.role.civilian.blind.render;
 
 import dev.caecorthus.sparkdlc.client.role.civilian.blind.BlindPerceptionClientState;
 import dev.caecorthus.sparkdlc.role.civilian.blind.net.BlindPulseS2CPayload;
+import net.minecraft.util.math.Box;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 
@@ -16,12 +18,15 @@ import java.util.function.ToDoubleFunction;
  * doubles before narrowing, so far-from-origin worlds keep sub-block precision. Layout (must match the shader):
  * {@code PulseData} = 16 x {x, y, z, radius, age s, duration s, expand s, kind};
  * {@code PlayerData} = 16 x {x, y, z, strength} (perceived body centres); {@code PlayerHidden} = 16 x hidden weight;
- * {@code BlurRange} = blocks the blur passes must reach (0 = skip them).
+ * {@code BlurRange} = blocks the blur passes must reach (0 = skip them);
+ * {@code LineAreaMin} / {@code LineAreaMax} = the camera-relative box outside which no line is drawn, with
+ * {@code LineAreaOn} 0 when there is none.
  * 面向 {@code sparkdlc_blind_echo} 的纯 uniform 打包：复用标量 {@code float[]}（原版以 {@code glUniform1fv} 上传）
  * 以及相机相对视图矩阵的逆矩阵。坐标先以 double 减去相机位置再收窄为 float，远离原点时仍保持亚方块精度。布局必须与着色器一致：
  * {@code PulseData} = 16 x {x, y, z, 半径, 已过秒数, 持续秒数, 扩张秒数, 类型}；
  * {@code PlayerData} = 16 x {x, y, z, 强度}（被感知身体中心）；{@code PlayerHidden} = 16 x 被遮挡权重；
- * {@code BlurRange} = 模糊 pass 需要覆盖的格数（0 表示跳过）。
+ * {@code BlurRange} = 模糊 pass 需要覆盖的格数（0 表示跳过）；
+ * {@code LineAreaMin} / {@code LineAreaMax} = 相机相对的范围盒，盒外不画任何线条；没有范围时 {@code LineAreaOn} 为 0。
  */
 public final class BlindEchoUniforms {
     public static final int MAX_PULSES = BlindPerceptionClientState.CAPACITY;
@@ -48,6 +53,11 @@ public final class BlindEchoUniforms {
     static final float HIDDEN_FULL = 1.0f;
     /** A hit this close to the body point is the body's own footing, not an occluder. / 距身体点这么近的命中视为脚下方块而非遮挡。 */
     static final float OCCLUDER_SLACK = 0.3f;
+    /**
+     * Blocks added around Wathe's play area before lines are cut off, so the hull on its edge keeps its lines.
+     * 截断线条前在 Wathe 游戏区域四周加宽的格数，使位于边缘的车体仍保留线条。
+     */
+    public static final double LINE_AREA_MARGIN = 1.0;
     private static final double NANOS_PER_SECOND = 1_000_000_000.0;
     private static final double ECHO_TIME_WRAP_SECONDS = 3600.0;
 
@@ -57,6 +67,8 @@ public final class BlindEchoUniforms {
     private int pulseCount;
     private int playerCount;
     private float blurRange;
+    private final float[] lineArea = new float[6];
+    private boolean lineAreaOn;
     private final Matrix4f viewProjection = new Matrix4f();
     private final Matrix4f inverseViewProjection = new Matrix4f();
 
@@ -138,6 +150,36 @@ public final class BlindEchoUniforms {
     public void setView(Matrix4fc projection, Matrix4fc viewRotation) {
         viewProjection.set(projection).mul(viewRotation);
         viewProjection.invert(inverseViewProjection);
+    }
+
+    /**
+     * The box outside which the echo pass draws no line (owner 2026-12-07: nothing outside the play area, so the
+     * passing scenery never shows), camera-relative and widened by {@link #LINE_AREA_MARGIN}; {@code null} (no map
+     * configured) draws lines everywhere.
+     * 回声 pass 不画线条的范围之外（所有者 2026-12-07：游戏区域外什么都不画，因此窗外经过的远景不会显示），相机相对坐标，
+     * 并加宽 {@link #LINE_AREA_MARGIN}；{@code null}（未配置地图）时各处都画线。
+     */
+    public void setLineArea(@Nullable Box area, double cameraX, double cameraY, double cameraZ) {
+        lineAreaOn = area != null;
+        if (area == null) {
+            Arrays.fill(lineArea, 0.0f);
+            return;
+        }
+        lineArea[0] = (float) (area.minX - LINE_AREA_MARGIN - cameraX);
+        lineArea[1] = (float) (area.minY - LINE_AREA_MARGIN - cameraY);
+        lineArea[2] = (float) (area.minZ - LINE_AREA_MARGIN - cameraZ);
+        lineArea[3] = (float) (area.maxX + LINE_AREA_MARGIN - cameraX);
+        lineArea[4] = (float) (area.maxY + LINE_AREA_MARGIN - cameraY);
+        lineArea[5] = (float) (area.maxZ + LINE_AREA_MARGIN - cameraZ);
+    }
+
+    /** {min x, min y, min z, max x, max y, max z}, camera-relative. / 相机相对的 {最小 x, y, z, 最大 x, y, z}。 */
+    public float[] lineArea() {
+        return lineArea;
+    }
+
+    public boolean lineAreaOn() {
+        return lineAreaOn;
     }
 
     public float[] pulseData() {

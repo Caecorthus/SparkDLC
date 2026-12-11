@@ -16,6 +16,8 @@ import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRoles;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPair;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererComponent;
 import dev.caecorthus.sparkdlc.role.civilian.discoverer.DiscovererRules;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaComponent;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaRules;
 import dev.caecorthus.sparkdlc.role.civilian.noa.NoaComponent;
 import dev.caecorthus.sparkdlc.role.civilian.noa.NoaRules;
 import dev.caecorthus.sparkdlc.role.civilian.blind.BlindParticipants;
@@ -75,6 +77,26 @@ import org.agmas.noellesroles.assassin.AssassinPlayerComponent;
 import java.util.List;
 import java.util.Set;
 
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageComponent;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageRules;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadComponent;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadRules;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroComponent;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroRules;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioComponent;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioRules;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
+
 import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.anyGameStatus;
 import static dev.caecorthus.sparkdlc.cooldown.provider.SimpleRoleSkillCooldownStore.whileActive;
 
@@ -124,6 +146,7 @@ public final class RoleForcedCooldowns {
     static final Identifier SPHINX_HAO_ROAR_ID = SphinxHaoRules.ROAR_SKILL_ID;
     static final Identifier DISCOVERER_NIGHT_VISION_ID = DiscovererRules.NIGHT_VISION_SKILL_ID;
     static final Identifier NATSUME_BOOK_FANGS_ID = NatsumeRules.FANGS_SKILL_ID;
+    static final Identifier MAID_SAKUYA_TIME_STOP_ID = MaidSakuyaRules.TIME_STOP_SKILL_ID;
 
     private static final Set<Identifier> NOELLES_ASSASSIN_ROLES = Set.of(NOELLES_ASSASSIN_ROLE_ID);
 
@@ -248,7 +271,322 @@ public final class RoleForcedCooldowns {
                         DualFacedPair::revealReady, DualFacedPair::setRevealReady),
                 // 夏目安安 Book Fangs (Role Skill 2, 2026-12-04), store 37, appended after the Dual-Faced Avenger reveal.
                 // 夏目安安书页尖牙（职业技能 2，2026-12-04），第 37 个存储，追加在双面人复仇者揭示之后。
-                natsumeBookFangs()
+                natsumeBookFangs(),
+                // Maid Sakuya time stop (shared key G, 2026-12-08), store 38, appended after 夏目安安's Book Fangs.
+                // 女仆长咲夜时停（共享 G 键，2026-12-08），第 38 个存储，追加在夏目安安书页尖牙之后。
+                maidSakuyaTimeStop(),
+                // Rival Blades dodge (shared key G), heavy blow (Role Skill 2) and 「角争」 (shared key G after the win),
+                // stores 39-41, appended after the Maid Sakuya's time stop.
+                // 对立双刃闪避（共享 G 键）、重击（职业技能 2）与「角争」（胜出后的共享 G 键），第 39-41 个存储，追加在女仆长
+                // 咲夜时停之后。
+                rivalBladesDodge(),
+                rivalBladesHeavy(),
+                rivalBladesJiaoZheng(),
+                // Cat Necromancer revival (right-click on a corpse, 2026-12-09), store 42, appended after 「角争」.
+                // 猫娘召唤师复活（右键尸体，2026-12-09），第 42 个存储，追加在「角争」之后。
+                catNecromancerRevive(),
+                // Remilia's conversion (her kill makes a servant, 2026-12-09), store 43, appended after the Cat
+                // Necromancer's revival.
+                // 蕾米莉亚的转换（她的击杀产生仆从，2026-12-09），第 43 个存储，追加在猫娘召唤师复活之后。
+                remiliaConvert(),
+                // The Sack Ghost's draw (shared ability key) and realm (Role Skill 2), 2026-12-09, stores 44-45,
+                // appended after Remilia's conversion.
+                // 布袋鬼的抽取（共享技能键）与里世界（职业技能 2），2026-12-09，第 44-45 个存储，追加在蕾米莉亚的转换之后。
+                sackGhostDraw(),
+                sackGhostRealm(),
+                // The Barbarian's Smoke Breath (shared key G, 2026-12-09), store 46, appended after the Sack
+                // Ghost's realm.
+                // 野人的烟雾吐息（共享 G 键，2026-12-09），第 46 个存储，追加在布袋鬼的里世界之后。
+                barbarianSmokeBreath(),
+                // The Tomato Head's transform (shared key G, 2026-12-09), store 47, appended after the Barbarian's
+                // Smoke Breath.
+                // 特码头的变身（共享 G 键，2026-12-09），第 47 个存储，追加在野人的烟雾吐息之后。
+                tomatoHeadTransform(),
+                // Jotaro's time stop (shared key G, 2026-12-09), store 48, appended after the Tomato Head's transform.
+                // 承太郎的时停（共享 G 键，2026-12-09），第 48 个存储，追加在特码头的变身之后。
+                jotaroTimeStop(),
+                // Dio's time stop (shared key G, 2026-12-09), store 49, appended after Jotaro's.
+                // 迪奥的时停（共享 G 键，2026-12-09），第 49 个存储，追加在承太郎的之后。
+                dioTimeStop(),
+                // The Conductor's door control (shared key G to open, Role Skill 2 to close, owner 2026-12-09),
+                // store 50, appended after Dio's time stop.
+                // 列车长的车门控制（共享 G 键开门，职业技能 2 关门，所有者 2026-12-09），第 50 个存储，追加在迪奥的时停之后。
+                conductorDoorControl(),
+                // The Decree Mage's cast (shared key G opens the list, 2026-12-09), store 51, appended after the
+                // Conductor's door control.
+                // 律令法师的施放（共享 G 键打开词库，2026-12-09），第 51 个存储，追加在列车长的车门控制之后。
+                decreeMageCast()
+        );
+    }
+
+    /**
+     * The Conductor's door-control cooldown (owner 2026-12-09, store 50), kept as an absolute ready tick in the
+     * owner-synced {@code sparkdlc:conductor_player} component. An ACTIVE round and the raw role (the
+     * {@code ConductorDoorControlService} role and round gates). No opening cooldown; nominal 120 s, counted from the
+     * cast. Writes only raise the ready tick.
+     * 列车长车门控制的冷却（所有者 2026-12-09，存储 50），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:conductor_player}
+     * 组件中。ACTIVE 回合且为真实职业（与 ConductorDoorControlService 的职业与回合门控一致）。没有开局冷却；标准冷却 120 秒，
+     * 自施放起算。写入只会推后就绪刻。
+     */
+    static SimpleRoleSkillCooldownStore conductorDoorControl() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.DOOR_CONTROL_SKILL_ID,
+                whileActive((game, player) -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules
+                        .isConductor(game.getRole(player))),
+                player -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY.get(player)
+                        .cooldownRemaining(player.getServerWorld().getTime()),
+                () -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorRules.DOOR_CONTROL_COOLDOWN_TICKS,
+                player -> dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent.KEY.get(player),
+                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent::readyTick,
+                dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorComponent::setReadyTick);
+    }
+
+    /**
+     * The Decree Mage's cast cooldown (2026-12-09, store 51), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:decree_mage_player} component. An ACTIVE round and the raw role (the
+     * {@code DecreeMageCastService} role and round gates). Remaining time counts to the ready tick, so it includes
+     * the 80 s opening cooldown; the nominal is the 65 s after an issued decree. Writes only raise the ready tick.
+     * 律令法师施放的冷却（2026-12-09，存储 51），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:decree_mage_player} 组件中。
+     * ACTIVE 回合且为真实职业（与 DecreeMageCastService 的职业与回合门控一致）。剩余时间计到就绪刻，因此包含 80 秒开局冷却；
+     * 标准冷却为每次颁布律令之后的 65 秒。写入只会推后就绪刻。
+     */
+    static SimpleRoleSkillCooldownStore decreeMageCast() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                DecreeMageRules.CAST_SKILL_ID,
+                whileActive((game, player) -> DecreeMageRules.isDecreeMage(game.getRole(player))),
+                player -> DecreeMageComponent.KEY.get(player).cooldownRemaining(player.getServerWorld().getTime()),
+                () -> DecreeMageRules.CAST_COOLDOWN_TICKS,
+                player -> DecreeMageComponent.KEY.get(player),
+                DecreeMageComponent::readyTick,
+                DecreeMageComponent::setReadyTick);
+    }
+
+    /**
+     * The Tomato Head's transform cooldown (2026-12-09, store 47), kept as an absolute ready tick in the
+     * {@code sparkdlc:tomato_head_player} component (the ready tick goes to the owner only). An ACTIVE round and the
+     * raw role (the {@code TomatoHeadTransformService} role and round gates). No opening cooldown; nominal 90 s after
+     * a transform, counted from the cast. Writes only raise the ready tick.
+     * 特码头变身的冷却（2026-12-09，存储 47），以绝对就绪刻保存在 {@code sparkdlc:tomato_head_player} 组件中（就绪刻只发给本人）。
+     * ACTIVE 回合且为真实职业（与 TomatoHeadTransformService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次变身之后的 90 秒，
+     * 自施放起算。写入只会推后就绪刻。
+     */
+    static SimpleRoleSkillCooldownStore tomatoHeadTransform() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                TomatoHeadRules.TRANSFORM_SKILL_ID,
+                whileActive((game, player) -> TomatoHeadRules.isTomatoHead(game.getRole(player))),
+                player -> TomatoHeadComponent.KEY.get(player).cooldownRemaining(player.getServerWorld().getTime()),
+                () -> TomatoHeadRules.TRANSFORM_COOLDOWN_TICKS,
+                player -> TomatoHeadComponent.KEY.get(player),
+                TomatoHeadComponent::readyTick,
+                TomatoHeadComponent::setReadyTick);
+    }
+
+    /**
+     * Jotaro's time-stop cooldown (2026-12-09, store 48), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:jotaro_player} component. An ACTIVE round and the raw role (the {@code JotaroTimeStopService} role
+     * and round gates). There is no opening cooldown; the nominal is the 240 s after a time stop that started. Writes
+     * only move the ready tick later. The skill has no item, so the admin {@code clearCooldown} (held item only) does
+     * not reach it.
+     * 承太郎时停的冷却（2026-12-09，存储 48），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:jotaro_player} 组件中。ACTIVE 回合
+     * 且为真实职业（与 JotaroTimeStopService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功开始的时停之后的 240 秒。
+     * 写入只把就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
+     */
+    static SimpleRoleSkillCooldownStore jotaroTimeStop() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                JotaroRules.TIME_STOP_SKILL_ID,
+                whileActive((game, player) -> JotaroRules.isJotaro(game.getRole(player))),
+                player -> JotaroComponent.KEY.get(player).timeStopCooldownRemaining(player.getServerWorld().getTime()),
+                () -> JotaroRules.TIME_STOP_COOLDOWN_TICKS,
+                player -> JotaroComponent.KEY.get(player),
+                JotaroComponent::timeStopReadyTick,
+                JotaroComponent::setTimeStopReadyTick);
+    }
+
+    /**
+     * Dio's time-stop cooldown (2026-12-09, store 49), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:dio_player} component. An ACTIVE round and the raw role decide; a forced cooldown only ever
+     * raises the ready tick, and never touches the charges.
+     * 迪奥时停的冷却（2026-12-09，存储 49），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:dio_player} 组件中。由 ACTIVE
+     * 回合与真实职业决定；强制冷却只会把就绪刻推后，从不改动充能。
+     */
+    static SimpleRoleSkillCooldownStore dioTimeStop() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                DioRules.TIME_STOP_SKILL_ID,
+                whileActive((game, player) -> DioRules.isDio(game.getRole(player))),
+                player -> DioComponent.KEY.get(player).timeStopCooldownRemaining(player.getServerWorld().getTime()),
+                () -> DioRules.TIME_STOP_COOLDOWN_TICKS,
+                player -> DioComponent.KEY.get(player),
+                DioComponent::timeStopReadyTick,
+                DioComponent::setTimeStopReadyTick);
+    }
+
+    /**
+     * The Barbarian's Smoke Breath cooldown (2026-12-09, store 46), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:barbarian_player} component. An ACTIVE round and the raw role (the {@code BarbarianSmokeService}
+     * role and round gates). There is no opening cooldown; the nominal is the 60 s after a breath that happened.
+     * Writes only move the ready tick later. The skill has no item, so the admin {@code clearCooldown} (held item only)
+     * does not reach it.
+     * 野人烟雾吐息的冷却（2026-12-09，存储 46），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:barbarian_player} 组件中。ACTIVE
+     * 回合且为真实职业（与 BarbarianSmokeService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功吐息之后的 60 秒。写入只把
+     * 就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
+     */
+    static SimpleRoleSkillCooldownStore barbarianSmokeBreath() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                BarbarianRules.SMOKE_SKILL_ID,
+                whileActive((game, player) -> BarbarianRules.isBarbarian(game.getRole(player))),
+                player -> BarbarianComponent.KEY.get(player).smokeCooldownRemaining(player.getServerWorld().getTime()),
+                () -> BarbarianRules.SMOKE_COOLDOWN_TICKS,
+                player -> BarbarianComponent.KEY.get(player),
+                BarbarianComponent::smokeReadyTick,
+                BarbarianComponent::setSmokeReadyTick);
+    }
+
+    /**
+     * The Cat Necromancer's revival cooldown (2026-12-09), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:cat_necromancer_player} component. An ACTIVE round and the raw role (the
+     * {@code CatNecromancerReviveService} role and round gates). There is no opening cooldown; the nominal is the 120 s
+     * after a revival that happened. Writes only move the ready tick later. The skill has no item, so the admin
+     * {@code clearCooldown} (held item only) does not reach it.
+     * 猫娘召唤师复活的冷却（2026-12-09），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:cat_necromancer_player} 组件中。ACTIVE
+     * 回合且为真实职业（与 CatNecromancerReviveService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功复活之后的 120 秒。
+     * 写入只把就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
+     */
+    static SimpleRoleSkillCooldownStore catNecromancerRevive() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                CatNecromancerRules.REVIVE_SKILL_ID,
+                whileActive((game, player) -> CatNecromancerRules.isCatNecromancer(game.getRole(player))),
+                player -> CatNecromancerComponent.KEY.get(player)
+                        .reviveCooldownRemaining(player.getServerWorld().getTime()),
+                () -> CatNecromancerRules.REVIVE_COOLDOWN_TICKS,
+                player -> CatNecromancerComponent.KEY.get(player),
+                CatNecromancerComponent::reviveReadyTick,
+                CatNecromancerComponent::setReviveReadyTick
+        );
+    }
+
+    /**
+     * Remilia's conversion: the 120 s between two players she turns into servants (store 43). The clock is her own
+     * {@code RemiliaComponent}; a forced value never shortens it (raised ready tick, as the Cat Necromancer's).
+     * 蕾米莉亚的转换：两次把玩家变成仆从之间的 120 秒（存储 43）。时钟是她自己的 {@code RemiliaComponent}；强制值从不缩短它
+     * （抬高就绪时刻，与猫娘召唤师的相同）。
+     */
+    static SimpleRoleSkillCooldownStore remiliaConvert() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                RemiliaRules.CONVERT_SKILL_ID,
+                whileActive((game, player) -> RemiliaRules.isRemilia(game.getRole(player))),
+                player -> RemiliaComponent.KEY.get(player).convertCooldownRemaining(player.getServerWorld().getTime()),
+                () -> RemiliaRules.CONVERT_COOLDOWN_TICKS,
+                player -> RemiliaComponent.KEY.get(player),
+                RemiliaComponent::convertReadyTick,
+                RemiliaComponent::setConvertReadyTick);
+    }
+
+    /**
+     * The Sack Ghost's draw (store 44): the time until its ability key hands out the next ghost art, kept as
+     * counting-down ticks in the owner-synced {@code sparkdlc:sack_ghost_player} component on the role's own clock. An
+     * ACTIVE round, the raw role and a component the round started. Remaining time includes the full cooldown the
+     * round starts with. The real cooldown is {@code max(20, 50 - N)} s for N starting players; the store has no
+     * player to ask for its nominal, so the nominal is that formula at 20 players (30 s). The setter is exact
+     * (floored at 0) and syncs the owner. The skill has no item, so the admin {@code clearCooldown} (held item only)
+     * does not reach it.
+     * 布袋鬼的抽取（存储 44）：距技能键发放下一件诡物的时间，以倒计时刻数保存在只同步给本人的 {@code sparkdlc:sack_ghost_player}
+     * 组件中，走职业自己的时钟。ACTIVE 回合、真实职业且组件已被本局启动。剩余时间包含开局时的完整冷却。实际冷却为
+     * {@code max(20, 50 - N)} 秒（N 为开局人数）；存储取标准冷却时没有玩家可问，因此标准冷却按 20 人代入公式（30 秒）。setter 为
+     * 精确写入（下限为 0）并同步给本人。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）触及不到它。
+     */
+    static SimpleRoleSkillCooldownStore sackGhostDraw() {
+        return SimpleRoleSkillCooldownStore.exact(
+                SackGhostRules.DRAW_SKILL_ID,
+                whileActive((game, player) -> SackGhostRules.isSackGhost(game.getRole(player))
+                        && SackGhostComponent.KEY.get(player).started()),
+                player -> SackGhostComponent.KEY.get(player).drawCooldown(),
+                () -> SackGhostRules.DRAW_COOLDOWN_NOMINAL_TICKS,
+                (player, ticks) -> SackGhostComponent.KEY.get(player).setDrawCooldown(ticks)
+        );
+    }
+
+    /**
+     * The Sack Ghost's realm (store 45), kept as counting-down ticks in the same component and counted from the end
+     * of a realm. An ACTIVE round, the raw role, a started component and no open realm: a running realm is never
+     * forced (the Dominator's running mark precedent) and its cooldown is written when it ends. The nominal is the
+     * 120 s after a realm. The setter is exact (floored at 0) and syncs the owner. The stage gate (3 or more) is
+     * not part of the store: below it the counter is 0 and a forced value simply waits for the unlock.
+     * 布袋鬼的里世界（存储 45），以倒计时刻数保存在同一组件中，从里世界结束时起算。ACTIVE 回合、真实职业、组件已启动且没有开启中的
+     * 里世界：进行中的里世界绝不强制（支配者进行中标记的先例），其冷却在结束时写入。标准冷却为里世界之后的 120 秒。setter 为精确
+     * 写入（下限为 0）并同步给本人。阶段门槛（不低于 3）不属于存储：未达阶段时计数为 0，被强制的值只是等到解锁。
+     */
+    static SimpleRoleSkillCooldownStore sackGhostRealm() {
+        return SimpleRoleSkillCooldownStore.exact(
+                SackGhostRules.REALM_SKILL_ID,
+                whileActive((game, player) -> SackGhostRules.isSackGhost(game.getRole(player))
+                        && SackGhostComponent.KEY.get(player).started()
+                        && !SackGhostComponent.KEY.get(player).realmOpen()),
+                player -> SackGhostComponent.KEY.get(player).realmCooldown(),
+                () -> SackGhostRules.REALM_COOLDOWN_TICKS,
+                (player, ticks) -> SackGhostComponent.KEY.get(player).setRealmCooldown(ticks)
+        );
+    }
+
+    /**
+     * The Rival Blades' dodge cooldown, an absolute ready tick in the owner-synced {@code sparkdlc:rival_blades_player}
+     * component. An ACTIVE round and a running duel (the duel row, not the role: the dodge is a duel skill). The nominal
+     * is the base dodge cooldown (the peak tier's is shorter). Writes only move the ready tick later, and sync.
+     * 对立双刃闪避的冷却，以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:rival_blades_player} 组件中。ACTIVE 回合且处于进行中
+     * 的决斗（按决斗行而非职业：闪避是决斗技能）。标准冷却为基础闪避冷却（巅峰阶位更短）。写入只把就绪刻推后，并同步。
+     */
+    static SimpleRoleSkillCooldownStore rivalBladesDodge() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                RivalBladesRules.DODGE_SKILL_ID,
+                whileActive((game, player) -> RivalDuelWorldComponent.isDueling(player)),
+                player -> RivalBladesPlayerComponent.KEY.get(player)
+                        .dodgeCooldownRemaining(player.getServerWorld().getTime()),
+                () -> RivalBladesRules.DODGE_COOLDOWN_TICKS,
+                player -> RivalBladesPlayerComponent.KEY.get(player),
+                RivalBladesPlayerComponent::dodgeReadyTick,
+                (state, tick) -> {
+                    state.setDodgeReadyTick(tick);
+                    state.sync();
+                }
+        );
+    }
+
+    /** The heavy blow's cooldown, as the dodge's. / 重击的冷却，同闪避。 */
+    static SimpleRoleSkillCooldownStore rivalBladesHeavy() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                RivalBladesRules.HEAVY_SKILL_ID,
+                whileActive((game, player) -> RivalDuelWorldComponent.isDueling(player)),
+                player -> RivalBladesPlayerComponent.KEY.get(player)
+                        .heavyCooldownRemaining(player.getServerWorld().getTime()),
+                () -> RivalBladesRules.HEAVY_COOLDOWN_TICKS,
+                player -> RivalBladesPlayerComponent.KEY.get(player),
+                RivalBladesPlayerComponent::heavyReadyTick,
+                (state, tick) -> {
+                    state.setHeavyReadyTick(tick);
+                    state.sync();
+                }
+        );
+    }
+
+    /**
+     * 「角争」's 45 s cooldown: an ACTIVE round and a duel winner (a row past DUELING, whatever its side, a Killer now
+     * included). / 「角争」的 45 秒冷却：ACTIVE 回合且为决斗胜者（阶段已过 DUELING 的行，不论阵营，包括已成为杀手者）。
+     */
+    static SimpleRoleSkillCooldownStore rivalBladesJiaoZheng() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                RivalBladesRules.JIAO_ZHENG_SKILL_ID,
+                whileActive((game, player) -> {
+                    RivalDuelWorldComponent.Duellist row = RivalDuelWorldComponent.entry(player);
+                    return row != null && !row.dueling();
+                }),
+                player -> RivalBladesPlayerComponent.KEY.get(player)
+                        .jiaoZhengCooldownRemaining(player.getServerWorld().getTime()),
+                () -> RivalBladesRules.JIAO_ZHENG_COOLDOWN_TICKS,
+                player -> RivalBladesPlayerComponent.KEY.get(player),
+                RivalBladesPlayerComponent::jiaoZhengReadyTick,
+                (state, tick) -> {
+                    state.setJiaoZhengReadyTick(tick);
+                    state.sync();
+                }
         );
     }
 
@@ -804,6 +1142,30 @@ public final class RoleForcedCooldowns {
                 player -> NatsumeComponent.KEY.get(player),
                 NatsumeComponent::fangsCooldownReadyTick,
                 NatsumeComponent::setFangsCooldownReadyTick
+        );
+    }
+
+    /**
+     * The Maid Sakuya's time-stop cooldown (2026-12-08), kept as an absolute ready tick in the owner-synced
+     * {@code sparkdlc:maid_sakuya_player} component. An ACTIVE round and the raw role (the
+     * {@code MaidSakuyaTimeStopService} role and round gates). There is no opening cooldown; the nominal is the 240 s
+     * after a time stop that started. Writes only move the ready tick later through {@code setTimeStopReadyTick}. The
+     * skill has no item, so the admin {@code clearCooldown} (held item only) does not reach it.
+     * 女仆长咲夜时停的冷却（2026-12-08），以绝对就绪刻保存在只同步给本人的 {@code sparkdlc:maid_sakuya_player} 组件中。ACTIVE 回合
+     * 且为真实职业（与 MaidSakuyaTimeStopService 的职业与回合门控一致）。没有开局冷却；标准冷却为一次成功开始的时停之后的 240 秒。
+     * 写入只经 {@code setTimeStopReadyTick} 把就绪刻推后。该技能没有物品，因此管理员 {@code clearCooldown}（只清手持物品）
+     * 触及不到它。
+     */
+    static SimpleRoleSkillCooldownStore maidSakuyaTimeStop() {
+        return SimpleRoleSkillCooldownStore.raisedReadyTick(
+                MAID_SAKUYA_TIME_STOP_ID,
+                whileActive((game, player) -> MaidSakuyaRules.isMaidSakuya(game.getRole(player))),
+                player -> MaidSakuyaComponent.KEY.get(player)
+                        .timeStopCooldownRemaining(player.getServerWorld().getTime()),
+                () -> MaidSakuyaRules.TIME_STOP_COOLDOWN_TICKS,
+                player -> MaidSakuyaComponent.KEY.get(player),
+                MaidSakuyaComponent::timeStopReadyTick,
+                MaidSakuyaComponent::setTimeStopReadyTick
         );
     }
 

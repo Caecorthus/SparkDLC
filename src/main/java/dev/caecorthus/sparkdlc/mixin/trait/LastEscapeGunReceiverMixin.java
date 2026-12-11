@@ -15,6 +15,12 @@ public abstract class LastEscapeGunReceiverMixin {
     @Inject(method = "receive(Ldev/doctor4t/wathe/util/GunShootPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context;)V",
             at = @At("HEAD"), cancellable = true, remap = false)
     private void sparkdlc$blockPhaseShot(GunShootPayload payload, ServerPlayNetworking.Context context, CallbackInfo ci) {
-        if (LastEscapeService.isActive(context.player())) ci.cancel();
+        // Then the registered weapon-action blocks (SparkTraitsApi.registerWeaponActionBlock: the Decree Mage's
+        // 禁止使用枪械 / 禁止使用物品), asked about the gun Wathe fires, the main-hand stack; the rule tells the shooter.
+        // 其后是已登记的武器动作封锁（SparkTraitsApi.registerWeaponActionBlock：律令法师的“禁止使用枪械 / 物品”），以 Wathe
+        // 开火所用的主手物品堆询问；由规则提示射手。
+        if (LastEscapeService.isActive(context.player())
+                || dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi.refusesWeaponActionByRule(
+                        context.player(), context.player().getMainHandStack())) ci.cancel();
     }
 }

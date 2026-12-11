@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.mixin.compat.tacz;
 
+import dev.caecorthus.sparkdlc.client.compat.tacz.TaczLocalCrawl;
 import dev.caecorthus.sparkdlc.client.item.staticrope.PowerAscenderClient;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -14,6 +15,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@code LocalPlayerCrawl.crawl(true)}; here that call does nothing while clipped, with no message: the key is simply
  * dead. {@code crawl(false)} always passes, so standing up is never blocked. A crawl that was already on when the
  * player clipped on is ended by {@code PowerAscenderClient}, and the server enforces the same rule by itself.
+ *
+ * <p>The same refusal holds in a round of a mode without prone ({@code compat.tacz.TaczCrawlModes}: murder, owner
+ * 2026-12-07); there a crawl already on is ended by {@code TaczCrawl}'s client tick.
+ * 不能趴下的模式的对局中（{@code compat.tacz.TaczCrawlModes}：谋杀模式，所有者 2026-12-07）同样拒绝；已有的趴下由
+ * {@code TaczCrawl} 的客户端 tick 结束。</p>
  *
  * <p>Not a public API of TACZ: {@code @Pseudo}, {@code remap = false}, {@code require = 0}. Without TACZ, or with a
  * renamed seam, nothing is applied.</p>
@@ -30,7 +36,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class TaczLocalPlayerCrawlMixin {
     @Inject(method = "crawl(Z)V", at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void sparkdlc$noCrawlOnStaticRope(boolean isCrawl, CallbackInfo ci) {
-        if (isCrawl && PowerAscenderClient.isClipped()) {
+        if (isCrawl && (PowerAscenderClient.isClipped() || TaczLocalCrawl.forbiddenByMode())) {
             ci.cancel();
         }
     }

@@ -163,6 +163,20 @@ public final class MagicianPuppetHits {
      */
     public static boolean onAddonGunShot(ServerPlayerEntity shooter, @Nullable Entity target, ItemStack gun,
                                          double maxDistance) {
+        return onAddonGunShot(shooter, target, gun, maxDistance, GameConstants.DeathReasons.GUN);
+    }
+
+    /**
+     * {@link #onAddonGunShot(ServerPlayerEntity, Entity, ItemStack, double)} for a gun whose kills have their own
+     * death reason (the Savior Pistol): a HELD puppet's host hears {@code heldReason}, because that host turns the
+     * hit into the weapon's own attack on the body's owner and must know which weapon it was. A Magician's decoy still
+     * ends as {@code GUN}, as before.
+     * {@link #onAddonGunShot(ServerPlayerEntity, Entity, ItemStack, double)} 的变体，用于击杀有自己死因的枪（救世主手枪）：
+     * 被持有皮套的持有方收到 {@code heldReason}，因为它会把这次命中变成该武器对身体主人的攻击，必须知道是哪件武器。魔术师的
+     * 诱饵仍与从前一样按 {@code GUN} 结束。
+     */
+    public static boolean onAddonGunShot(ServerPlayerEntity shooter, @Nullable Entity target, ItemStack gun,
+                                         double maxDistance, Identifier heldReason) {
         if (shooter == null || shooter.getWorld().isClient() || shooter.isSpectator()
                 || !(target instanceof MagicianPlaybackEntity puppet) || gun == null || gun.isEmpty()
                 || !(maxDistance > 0.0) || !hittableBy(shooter, puppet)) {
@@ -175,7 +189,8 @@ public final class MagicianPuppetHits {
                 shooter.getRotationVec(1.0F), max, box, box.expand(puppet.getTargetingMargin()), shooter)) {
             return false;
         }
-        return MagicianPlaybackManager.endPuppet(puppet, shooter, GameConstants.DeathReasons.GUN,
+        return MagicianPlaybackManager.endPuppet(puppet, shooter,
+                MagicianPlaybackManager.isHeld(puppet) ? heldReason : GameConstants.DeathReasons.GUN,
                 gun.getTranslationKey());
     }
 
@@ -555,13 +570,27 @@ public final class MagicianPuppetHits {
      */
     public static boolean onShurikenHit(Entity shuriken, @Nullable Entity thrower, EntityHitResult hit,
                                         ItemStack weapon) {
+        return onThrownBladeHit(shuriken, thrower, hit, weapon, SparkDlcDeathReasons.NINJA_SHURIKEN_KILL);
+    }
+
+    /**
+     * Throwing Knife entity hit: the shuriken's entry with the knife's own reason ({@code sparkdlc:throwing_knife}).
+     * 飞刀实体命中：与手里剑相同的入口，使用飞刀自己的死因（{@code sparkdlc:throwing_knife}）。
+     */
+    public static boolean onThrowingKnifeHit(Entity knife, @Nullable Entity thrower, EntityHitResult hit,
+                                             ItemStack weapon) {
+        return onThrownBladeHit(knife, thrower, hit, weapon, SparkDlcDeathReasons.THROWING_KNIFE);
+    }
+
+    private static boolean onThrownBladeHit(Entity shuriken, @Nullable Entity thrower, EntityHitResult hit,
+                                            ItemStack weapon, Identifier reason) {
         if (shuriken == null || hit == null || !(shuriken.getWorld() instanceof ServerWorld world)
                 || !(hit.getEntity() instanceof MagicianPlaybackEntity puppet)
                 || !(thrower instanceof ServerPlayerEntity attacker) || !hittableBy(attacker, puppet)) {
             return false;
         }
         Vec3d at = hit.getPos();
-        if (!MagicianPlaybackManager.endPuppet(puppet, attacker, SparkDlcDeathReasons.NINJA_SHURIKEN_KILL,
+        if (!MagicianPlaybackManager.endPuppet(puppet, attacker, reason,
                 weapon == null ? null : weapon.getTranslationKey())) {
             return false;
         }

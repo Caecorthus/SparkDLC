@@ -1,0 +1,143 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:decree_mage",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.decree_mage",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是好人。你能颁布律令：在一小段时间里，你身边的人都不能做某一件事。"
+            },
+            {
+              "type": "section",
+              "text": "颁布律令",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "按技能一（默认按 G）打开词库。点一个词，或者把这个词完整打出来，再确认。"
+            },
+            {
+              "type": "bullet",
+              "text": "开局冷却 80 秒。之后冷却 65 秒。"
+            },
+            {
+              "type": "bullet",
+              "text": "每条律令每局只能用一次，要花金币。"
+            },
+            {
+              "type": "section",
+              "text": "领域",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "律令影响身边 15 格内的所有人，你自己也一样。只有“光明”不影响你自己。你走到哪，领域就跟到哪。"
+            },
+            {
+              "type": "bullet",
+              "text": "“杀人”持续7 秒，其他律令管持续11 秒。"
+            },
+            {
+              "type": "bullet",
+              "text": "不同律令可以同时生效。"
+            },
+            {
+              "type": "bullet",
+              "text": "在领域里的人，能透视到你。"
+            },
+            {
+              "type": "section",
+              "text": "律令",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "杀人（275 金币）：不能杀人。"
+            },
+            {
+              "type": "bullet",
+              "text": "移动（300 金币）：走得很慢，不能跳。"
+            },
+            {
+              "type": "bullet",
+              "text": "说话（100 金币）：不能说话。"
+            },
+            {
+              "type": "bullet",
+              "text": "传送（100 金币）：不能传送。"
+            },
+            {
+              "type": "bullet",
+              "text": "隐身（150 金币）：隐身的人会被看到轮廓。"
+            },
+            {
+              "type": "bullet",
+              "text": "使用物品（200 金币）：不能用东西。"
+            },
+            {
+              "type": "bullet",
+              "text": "打开背包（125 金币）：不能打开背包。"
+            },
+            {
+              "type": "bullet",
+              "text": "释放技能（140 金币）：不能用技能。"
+            },
+            {
+              "type": "bullet",
+              "text": "变形（150 金币）：不能变成别的样子。"
+            },
+            {
+              "type": "bullet",
+              "text": "开枪（175 金币）：不能开枪。"
+            },
+            {
+              "type": "bullet",
+              "text": "使用刀（175 金币）：不能用刀。"
+            },
+            {
+              "type": "bullet",
+              "text": "盲视（80 金币）：清除失明和黑暗。"
+            },
+            {
+              "type": "bullet",
+              "text": "奔跑（100 金币）：不能跑。"
+            },
+            {
+              "type": "bullet",
+              "text": "复活（140 金币）：不能复活。"
+            },
+            {
+              "type": "bullet",
+              "text": "切换物品（125 金币）：不能换手里拿的东西。"
+            },
+            {
+              "type": "bullet",
+              "text": "光明（125 金币）：除了你，大家都会失明。"
+            },
+            {
+              "type": "section",
+              "text": "其他",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "每做完一个任务得 50 金币。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#EED796",
+      "order": 34
+    }
+  ]
+}

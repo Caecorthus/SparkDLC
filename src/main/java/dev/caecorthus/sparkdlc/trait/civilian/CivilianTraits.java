@@ -62,6 +62,13 @@ public final class CivilianTraits {
         TraitRegistry.register(new MinimalismTrait());
         TraitRegistry.register(new DopamineTrait());
         TraitRegistry.register(new SelfEsteemTrait());
+        // Refugee: hidden, unique, only drawn when at least three killers are in the round.
+        // 难民：隐藏、唯一，只有场上至少三名杀手时才会被抽到。
+        TraitRegistry.register(new dev.caecorthus.sparkdlc.trait.civilian.refugee.RefugeeTrait());
+        // God's Mission: hidden, unique, the Time Keeper's only; never a slot candidate, rolled once per round by
+        // TraitAssignmentService.rollGodsMission. / 神的使命：隐藏、唯一、仅计时员；从不作为槽位候选，由
+        // TraitAssignmentService.rollGodsMission 每局掷一次。
+        TraitRegistry.register(new dev.caecorthus.sparkdlc.trait.civilian.godsmission.GodsMissionTrait());
     }
 
     private static TraitDefinition.Builder base(Identifier id, int color) {

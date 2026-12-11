@@ -1,0 +1,44 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:cat_killer",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.cat_killer",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是杀手，是被猫娘召唤师复活的猫娘。你复活时有 200 金币。"
+            },
+            {
+              "type": "section",
+              "text": "疯魔",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "你会立刻进入疯魔模式，比正常疯魔时间久。疯魔模式结束时，你就会死。"
+            },
+            {
+              "type": "bullet",
+              "text": "你疯魔的时候，所有人都会听到猫猫音乐。"
+            },
+            {
+              "type": "bullet",
+              "text": "你伤不到猫娘召唤师。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#FF508C",
+      "order": 475
+    }
+  ]
+}

@@ -2,7 +2,9 @@ package dev.caecorthus.sparkdlc.client.compat.tacz;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.compat.tacz.TaczCrawlControl;
+import dev.caecorthus.sparkdlc.compat.tacz.TaczCrawlModes;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import org.jetbrains.annotations.Nullable;
 
@@ -58,6 +60,15 @@ public final class TaczLocalCrawl {
             failed = true;
             SparkDLC.LOGGER.warn("TACZ crawl could not be ended; a prone local player is no longer stood up", failure);
         }
+    }
+
+    /**
+     * Whether the local world is in a round whose mode forbids TACZ's crawl ({@link TaczCrawlModes}). Client thread.
+     * 本地世界是否正处于禁止 TACZ 趴下的模式的对局中（{@link TaczCrawlModes}）。客户端线程。
+     */
+    public static boolean forbiddenByMode() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        return client.world != null && TaczCrawlModes.forbidsCrawl(client.world);
     }
 
     /** The TACZ seams, resolved when first asked. / TACZ 接缝，首次询问时解析。 */

@@ -48,7 +48,7 @@ public final class BuiltInWitchSkills {
         registered = true;
         WitchSkillRegistry.register(new WitchSkillDefinition(
                 WitchFactorService.SKILL_ID,
-                0xF2DFF7,
+                0xEADEF6,
                 1,
                 0,
                 WitchFactorService.COOLDOWN_TICKS,
@@ -215,7 +215,7 @@ public final class BuiltInWitchSkills {
         // 巨幕的酿造（PR #21）：追加在最后，因为注册表按插入顺序遍历。
         WitchSkillRegistry.register(new WitchSkillDefinition(
                 dev.caecorthus.sparkdlc.role.killer.dream.DreamRole.BREW,
-                0x62C935, 1, 0, 1200, 0,
+                0x4EBA12, 1, 0, 1200, 0,
                 context -> dev.caecorthus.sparkdlc.role.killer.dream.DreamRole.ID.equals(context.role().identifier()),
                 context -> dev.caecorthus.sparkdlc.role.killer.dream.DreamRole.brew(context.player())
                         ? dev.caecorthus.sparkdlc.skill.api.WitchSkillUseResult.success(1200, "message.sparkdlc.dream.brewed")

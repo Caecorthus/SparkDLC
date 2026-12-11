@@ -755,10 +755,10 @@ public final class TeamFightGameTest implements FabricGameTest {
     }
 
     /**
-     * {@code /sparkdlc:teamFight} through the dispatcher, on a map whose three areas are known: the spawn points and
+     * {@code /sparkdlc teamFight} through the dispatcher, on a map whose three areas are known: the spawn points and
      * the zone centre it stores (as given inside the play area, moved from the template and the ready area, refused
      * elsewhere), the team limit, the Operator's part maxima, and who may run what.
-     * 经由命令分发器执行 {@code /sparkdlc:teamFight}，所用地图的三个区域已知：它保存的出生点与缩圈圆心（位于游玩区域内的原样保存，
+     * 经由命令分发器执行 {@code /sparkdlc teamFight}，所用地图的三个区域已知：它保存的出生点与缩圈圆心（位于游玩区域内的原样保存，
      * 位于模板或准备区域内的经平移保存，其余位置拒绝）、队伍上限、干员的部位上限，以及谁可以执行什么。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -785,109 +785,120 @@ public final class TeamFightGameTest implements FabricGameTest {
             ServerCommandSource admin = source(world, 4, standing, facing, answers);
             ServerCommandSource plain = source(world, 0, standing, facing, new ArrayList<>());
 
-            require(run(dispatcher, admin, "sparkdlc:teamFight spawnPoint 110 61 190.5") == 1,
+            require(run(dispatcher, admin, "sparkdlc teamFight spawnPoint 110 61 190.5") == 1,
                     "the first spawn point is team 1's");
             require(map.spawnPoints().equals(List.of(spawnPoint(110.0, 61.0, 190.5, facing))),
                     "typed coordinates inside the play area, the administrator's facing: " + map.spawnPoints());
-            require(failure(dispatcher, admin, "sparkdlc:teamFight teams 2") != null && map.teams() == 0,
+            require(failure(dispatcher, admin, "sparkdlc teamFight teams 2") != null && map.teams() == 0,
                     "two teams are refused on a map with one team spawn point");
 
-            require(run(dispatcher, admin, "sparkdlc:teamFight spawnPoint") == 2, "the second spawn point is team 2's");
+            require(run(dispatcher, admin, "sparkdlc teamFight spawnPoint") == 2, "the second spawn point is team 2's");
             require(map.spawnPoints().get(1).equals(spawnPoint(150.5, 70.0, 150.5, facing)),
                     "without coordinates it is where the administrator stands: " + map.spawnPoints().get(1));
-            require(run(dispatcher, admin, "sparkdlc:teamFight spawnPoint 120.5") == 3
+            require(run(dispatcher, admin, "sparkdlc teamFight spawnPoint 120.5") == 3
                             && map.spawnPoints().get(2).equals(spawnPoint(120.5, 70.0, 150.5, facing)),
                     "a coordinate left out is the administrator's own: " + map.spawnPoints());
 
-            require(run(dispatcher, admin, "sparkdlc:teamFight teams 3") == 3 && map.teams() == 3,
+            require(run(dispatcher, admin, "sparkdlc teamFight teams 3") == 3 && map.teams() == 3,
                     "as many teams as team spawn points are accepted");
-            require(failure(dispatcher, admin, "sparkdlc:teamFight teams 4") != null && map.teams() == 3,
+            require(failure(dispatcher, admin, "sparkdlc teamFight teams 4") != null && map.teams() == 3,
                     "more teams than team spawn points are refused");
-            require(failure(dispatcher, admin, "sparkdlc:teamFight teams 1") != null && map.teams() == 3,
+            require(failure(dispatcher, admin, "sparkdlc teamFight teams 1") != null && map.teams() == 3,
                     "fewer than two teams are refused");
-            require(run(dispatcher, admin, "sparkdlc:teamFight spawnPoint list") == 3, "the list counts the spawn points");
+            require(run(dispatcher, admin, "sparkdlc teamFight spawnPoint list") == 3, "the list counts the spawn points");
 
             // Given in the reset template or in the ready area: stored where that place is in the play area.
             // 在重置模板或准备区域内给出的点：按该位置在游玩区域中的对应位置保存。
-            require(run(dispatcher, admin, "sparkdlc:teamFight spawnPoint 150.5 20 350.5") == 4
+            require(run(dispatcher, admin, "sparkdlc teamFight spawnPoint 150.5 20 350.5") == 4
                             && map.spawnPoints().get(3).equals(spawnPoint(150.5, 70.0, 150.5, facing)),
                     "a spawn point typed in the reset template is moved by the paste offset: " + map.spawnPoints());
             ServerCommandSource inTemplate = source(world, 4, new Vec3d(160.5, 20.0, 360.5), facing, new ArrayList<>());
-            require(run(dispatcher, inTemplate, "sparkdlc:teamFight spawnPoint") == 5
+            require(run(dispatcher, inTemplate, "sparkdlc teamFight spawnPoint") == 5
                             && map.spawnPoints().get(4).equals(spawnPoint(160.5, 70.0, 160.5, facing)),
                     "so is the place of an administrator who stands in the template: " + map.spawnPoints());
-            require(run(dispatcher, admin, "sparkdlc:teamFight spawnPoint -490 2 -490") == 6
+            require(run(dispatcher, admin, "sparkdlc teamFight spawnPoint -490 2 -490") == 6
                             && map.spawnPoints().get(5).equals(spawnPoint(130.0, 64.0, 130.0, facing)),
                     "a spawn point in the ready area is moved by the play-area offset: " + map.spawnPoints());
             List<TeamFightMapComponent.SpawnPoint> stored = List.copyOf(map.spawnPoints());
-            for (String outside : List.of("sparkdlc:teamFight spawnPoint 0 0 0", "sparkdlc:teamFight spawnPoint 150 95 150")) {
+            for (String outside : List.of("sparkdlc teamFight spawnPoint 0 0 0", "sparkdlc teamFight spawnPoint 150 95 150")) {
                 require(refused(dispatcher, admin, outside) && map.spawnPoints().equals(stored),
                         "'" + outside + "' is outside every area and refused");
             }
             ServerCommandSource nowhere = source(world, 4, Vec3d.ZERO, facing, new ArrayList<>());
-            require(refused(dispatcher, nowhere, "sparkdlc:teamFight spawnPoint") && map.spawnPoints().equals(stored),
+            require(refused(dispatcher, nowhere, "sparkdlc teamFight spawnPoint") && map.spawnPoints().equals(stored),
                     "an administrator who stands outside every area adds no spawn point");
 
-            require(run(dispatcher, admin, "sparkdlc:teamFight teams 6") == 6 && map.teams() == 6,
+            require(run(dispatcher, admin, "sparkdlc teamFight teams 6") == 6 && map.teams() == 6,
                     "every team spawn point may have its team");
-            require(run(dispatcher, admin, "sparkdlc:teamFight spawnPoint remove 1") == 1
+            require(run(dispatcher, admin, "sparkdlc teamFight spawnPoint remove 1") == 1
                             && map.spawnPoints().equals(stored.subList(1, 6)) && map.teams() == 5,
                     "removing team 1's spawn point moves the others up and shrinks the limit: " + map.spawnPoints());
-            require(failure(dispatcher, admin, "sparkdlc:teamFight spawnPoint remove 9") != null
+            require(failure(dispatcher, admin, "sparkdlc teamFight spawnPoint remove 9") != null
                     && map.spawnPoints().size() == 5, "a team without a spawn point has none to remove");
-            require(run(dispatcher, admin, "sparkdlc:teamFight spawnPoint clear") == 5
+            require(run(dispatcher, admin, "sparkdlc teamFight spawnPoint clear") == 5
                     && map.spawnPoints().isEmpty() && map.teams() == 0, "clear removes every spawn point and the limit");
-            require(run(dispatcher, admin, "sparkdlc:teamFight spawnPoint list") == 0, "an empty map lists nothing");
+            require(run(dispatcher, admin, "sparkdlc teamFight spawnPoint list") == 0, "an empty map lists nothing");
 
-            require(run(dispatcher, admin, "sparkdlc:teamFight zoneCenter 150.5 120.25") == 1
+            require(run(dispatcher, admin, "sparkdlc teamFight zoneCenter 150.5 120.25") == 1
                             && new TeamFightMapComponent.ZoneCenter(150.5, 120.25).equals(map.zoneCenter()),
                     "the typed zone centre is stored: " + map.zoneCenter());
-            require(run(dispatcher, admin, "sparkdlc:teamFight zoneCenter") == 1
+            require(run(dispatcher, admin, "sparkdlc teamFight zoneCenter") == 1
                             && new TeamFightMapComponent.ZoneCenter(150.5, 150.5).equals(map.zoneCenter()),
                     "without coordinates the zone centre is where the administrator stands: " + map.zoneCenter());
-            require(run(dispatcher, admin, "sparkdlc:teamFight zoneCenter 110 350") == 1
+            require(run(dispatcher, admin, "sparkdlc teamFight zoneCenter 110 350") == 1
                             && new TeamFightMapComponent.ZoneCenter(110.0, 150.0).equals(map.zoneCenter()),
                     "a zone centre in the reset template is moved by the paste offset: " + map.zoneCenter());
-            require(run(dispatcher, admin, "sparkdlc:teamFight zoneCenter -490 -490") == 1
+            require(run(dispatcher, admin, "sparkdlc teamFight zoneCenter -490 -490") == 1
                             && new TeamFightMapComponent.ZoneCenter(130.0, 130.0).equals(map.zoneCenter()),
                     "a zone centre in the ready area is moved by the play-area offset: " + map.zoneCenter());
-            require(refused(dispatcher, admin, "sparkdlc:teamFight zoneCenter 0 0")
+            require(refused(dispatcher, admin, "sparkdlc teamFight zoneCenter 0 0")
                             && new TeamFightMapComponent.ZoneCenter(130.0, 130.0).equals(map.zoneCenter()),
                     "a zone centre outside every area is refused: " + map.zoneCenter());
-            require(run(dispatcher, admin, "sparkdlc:teamFight zoneCenter clear") == 1 && map.zoneCenter() == null,
+            require(run(dispatcher, admin, "sparkdlc teamFight zoneCenter clear") == 1 && map.zoneCenter() == null,
                     "the zone centre is cleared");
-            require(failure(dispatcher, admin, "sparkdlc:teamFight zoneCenter clear") != null,
+            require(failure(dispatcher, admin, "sparkdlc teamFight zoneCenter clear") != null,
                     "there is no zone centre to clear twice");
 
-            require(run(dispatcher, admin, "sparkdlc:teamFight healthSet chest 150") == 150
+            require(run(dispatcher, admin, "sparkdlc teamFight healthSet chest 150") == 150
                             && settings.partMax(BodyPart.CHEST) == 150 && settings.partMax(BodyPart.HEAD) == 45,
                     "healthSet changes one part: " + Arrays.toString(settings.partMax()));
             int[] afterHealthSet = settings.partMax();
-            for (String refused : List.of("sparkdlc:teamFight healthSet nose 10", "sparkdlc:teamFight healthSet chest 0",
-                    "sparkdlc:teamFight healthSet chest " + (BodyHealthRules.MAX_BASE + 1))) {
+            for (String refused : List.of("sparkdlc teamFight healthSet nose 10", "sparkdlc teamFight healthSet chest 0",
+                    "sparkdlc teamFight healthSet chest " + (BodyHealthRules.MAX_BASE + 1))) {
                 require(failure(dispatcher, admin, refused) != null && Arrays.equals(settings.partMax(), afterHealthSet),
                         "'" + refused + "' is refused");
             }
 
             answers.clear();
-            require(run(dispatcher, admin, "sparkdlc:teamFight") == 1 && !answers.isEmpty(),
+            require(run(dispatcher, admin, "sparkdlc teamFight") == 1 && !answers.isEmpty(),
                     "the bare command reports the set-up: " + answers);
 
             // Permissions: the set-up is the administrators', the loadout screen is everybody's.
             // 权限：设置属于管理员，配装界面属于所有人。
             map.setZoneCenter(null);
-            CommandSyntaxException denied = failure(dispatcher, plain, "sparkdlc:teamFight zoneCenter 1 2");
-            require(denied != null && denied.getType() == CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand()
-                    && map.zoneCenter() == null, "a player without the permission does not have the command: " + denied);
-            CommandSyntaxException editorNeedsPlayer = failure(dispatcher, admin, "sparkdlc:teamFight armorSet");
+            // Under the shared /sparkdlc root a refused subcommand is an unknown argument; its old colon root, an
+            // alias that carries the same requirement, is an unknown command.
+            // 在共用的 /sparkdlc 根节点下，被拒绝的子命令是未知参数；它的旧冒号根节点是带有同一权限要求的别名，表现为未知命令。
+            CommandSyntaxException denied = failure(dispatcher, plain, "sparkdlc teamFight zoneCenter 1 2");
+            require(denied != null
+                            && denied.getType() == CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownArgument()
+                            && map.zoneCenter() == null,
+                    "a player without the permission does not have the command: " + denied);
+            CommandSyntaxException deniedOldRoot = failure(dispatcher, plain, "sparkdlc:teamFight zoneCenter 1 2");
+            require(deniedOldRoot != null
+                            && deniedOldRoot.getType()
+                            == CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand()
+                            && map.zoneCenter() == null,
+                    "a player without the permission does not have the old colon root either: " + deniedOldRoot);
+            CommandSyntaxException editorNeedsPlayer = failure(dispatcher, admin, "sparkdlc teamFight armorSet");
             require(editorNeedsPlayer != null
                             && editorNeedsPlayer.getType() == ServerCommandSource.REQUIRES_PLAYER_EXCEPTION,
                     "the armor set editor opens for a player only: " + editorNeedsPlayer);
-            CommandSyntaxException screenNeedsPlayer = failure(dispatcher, plain, "sparkdlc:loadOut");
+            CommandSyntaxException screenNeedsPlayer = failure(dispatcher, plain, "sparkdlc loadOut");
             require(screenNeedsPlayer != null
                             && screenNeedsPlayer.getType() == ServerCommandSource.REQUIRES_PLAYER_EXCEPTION,
                     "loadOut needs no permission, only a player: " + screenNeedsPlayer);
-            require(run(dispatcher, plain.withEntity(new Actor(world, "tf-screen", 0)), "sparkdlc:loadOut") == 1,
+            require(run(dispatcher, plain.withEntity(new Actor(world, "tf-screen", 0)), "sparkdlc loadOut") == 1,
                     "any player opens the loadout screen");
         } finally {
             map.readFromNbt(mapBefore, lookup);

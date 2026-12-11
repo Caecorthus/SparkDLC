@@ -21,7 +21,9 @@ import net.minecraft.util.Identifier;
  * things in different kinds ({@code sparktraits:wraith} is a retired trait AND an old role alias).
  *
  * <p>It also holds the few {@code sparkdlc:} ids the fused mod renamed after publishing them (the AXMC's
- * {@code sparkdlc:usec_rifle} became {@code sparkdlc:axmc} on 2026-12-04): their old name is still in saves.</p>
+ * {@code sparkdlc:usec_rifle} became {@code sparkdlc:axmc} on 2026-12-04): their old name is still in saves. The new
+ * name of a {@code command} row is the command's path with a space ({@code sparkdlc setMana}); the colon roots
+ * published in 2.0.1 ({@code sparkdlc:setMana}) are rows too, see {@link LegacyCommandAliases}.</p>
  *
  * <p>The table is {@code tools/unify/legacy-ids.tsv} (kind, old id, new id), bundled into the jar as
  * {@code /sparkdlc/legacy-ids.tsv}. Parsing uses the JDK only, so plain unit tests can read it.</p>
@@ -33,7 +35,8 @@ import net.minecraft.util.Identifier;
  * （{@code sparktraits:wraith} 既是已退役的词条，也是旧的职业别名）。
  *
  * <p>表中还有融合后的模组在发布之后改名的少数 {@code sparkdlc:} id（AXMC 的 {@code sparkdlc:usec_rifle} 于 2026-12-04
- * 改为 {@code sparkdlc:axmc}）：存档里仍有它们的旧名。</p>
+ * 改为 {@code sparkdlc:axmc}）：存档里仍有它们的旧名。{@code command} 行的新名字是带空格的命令路径
+ * （{@code sparkdlc setMana}），其中包括 2.0.1 发布的冒号根节点（{@code sparkdlc:setMana}），见 {@link LegacyCommandAliases}。</p>
  *
  * <p>对照表即 {@code tools/unify/legacy-ids.tsv}（种类、旧 id、新 id），打包进 jar 后位于
  * {@code /sparkdlc/legacy-ids.tsv}。解析只用 JDK，普通单元测试也能读取。</p>

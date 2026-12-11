@@ -128,7 +128,9 @@ buttons is never taken as a mouse binding.
 _Avoid_: rebind popup, key dialog, settings page (it is no part of the **SparkDLC settings screen**)
 
 **Event sound volume**:
-A user-facing `0.0..1.0` multiplier applied only to cataloged event sounds after vanilla sound category volume.
+A user-facing `0.0..2.0` multiplier (a 0-200 % slider) applied only to cataloged event sounds after vanilla sound
+category volume. Above 1 the sound's OpenAL `AL_MAX_GAIN` is raised to match (`client.mixin.settings.SoundSourceMixin`),
+since OpenAL otherwise caps a source at 1.
 _Avoid_: master volume, music volume, global sound volume
 
 **Event sound group**:
@@ -136,12 +138,13 @@ A named settings row that maps one assist volume slider to one family of event s
 _Avoid_: sound category, channel
 
 **Event sound master volume**:
-One more `0.0..1.0` multiplier applied on top of every **Event sound group**'s volume; like the groups, it never
-touches a sound outside the **Event sound catalog**.
+One more `0.0..2.0` multiplier applied on top of every **Event sound group**'s volume; like the groups, it never
+touches a sound outside the **Event sound catalog**. Group times master is capped at 2.
 _Avoid_: master volume (vanilla's), global volume
 
 **Audio page section**:
-How the **SparkDLC settings screen** lays out **Event sound group** rows: train and round sounds, then role moments by
+How the **SparkDLC settings screen** lays out **Event sound group** rows: train and round sounds, the rest of Wathe's
+own sounds (doors, locks, blocks and machinery, knife and bat, revolver and derringer, grenades, shop), then role moments by
 faction (any role, then the mod's gear and sabotage that belong to no one role, killers, neutrals, Team Jiahao,
 civilians, witch faction), then traits by category. A role row reads "role ·
 sound" with the role's guide colour; it is shown only while the mod that plays those sounds is installed and the sound
@@ -157,6 +160,27 @@ otherwise); Wathe and NoellesRoles sounds are in it only where listed. An event 
 or Wathe audio is listed by event id only, so that audio keeps its volume wherever else it plays.
 _Avoid_: all mod sounds, auto-discovered sounds
 
+**Streamed sound buffer**:
+Every streamed sound (music, long ambience, of any mod) is read into memory on the worker thread that opens it
+(`client.sound.StreamedSoundBuffer`, `client.mixin.minecraft.SoundLoaderStreamedBufferMixin`). Vanilla interrupts the
+sound thread on every `SoundSystem#stopAll` (joining, changing world or server), and an interrupted read closes the
+one file channel of the mod jar it reads from: nothing in that jar loads again until the game restarts, so every sound
+of that mod that had not played yet is silent. With the buffer the sound thread reads no jar for any stream opened by
+`SoundLoader#loadStreamed`; a sound instance that supplies its own stream (Fabric's `getAudioStream`) is not covered.
+_Avoid_: preload, sound cache
+
+**Sound load failure log**:
+One warning per sound file whose load fails (`client.sound.SoundLoadFailureLog`, hooked at the two loads of
+`SoundSystem#play`). Vanilla drops such a sound without a log line.
+_Avoid_: missing sound warning (vanilla's, for an event without a sounds.json entry)
+
+**Listener gain guard**:
+The master gain is handed to OpenAL only as a value it accepts (`client.sound.ListenerGain`, at vanilla's
+`SoundListener#setVolume`): below zero becomes silence, a value that is not finite leaves the gain as it was. Wathe's
+round fade asks for a negative gain for about two seconds at each round start and end; OpenAL's refusal used to stay
+in the context, and the next sound to start was dropped and its source leaked.
+_Avoid_: volume clamp (the category sliders are clamped elsewhere, by vanilla)
+
 **Client sound runtime**:
 The client playback path where SparkAssist recognizes cataloged sounds, applies
 event sound volume, and refreshes active sound categories.
@@ -166,6 +190,35 @@ _Avoid_: server sound playback, sound registration
 Identifier-based support for known Wathe, NoellesRoles, SparkWitch, and
 SparkTraits sounds without owning those mods' role or talent logic.
 _Avoid_: required sibling mod, shared role system
+
+**Personal inventory guide**:
+A non-modal floating role reader at the left edge of Wathe's live inventory, following role changes. It keeps a
+translucent mahogany surface, subtle grain, faction watermark, role gem and the complete original chapter artwork
+fitted proportionally as a long banner. Existing green/red/blue/purple/gold text categories retain their semantic
+hierarchy with dark-surface luminance; the authored descriptions are unchanged. The role title is
+rendered at twice the body font size and wraps long names. Chapter headings fold independently (the first starts
+open), with pixel-drawn plus/minus controls separated from the rule. Top-right Role / Traits tabs switch the left
+drawer between the current role and observed round-trait descriptions; the first trait defaults open and the rest
+closed, with independent remembered fold choices (in memory only, reset when the game restarts). The tabs hide when
+the drawer closes. A small attached control with a continuous outline sits at the moving edge's vertical centre; its
+tooltip names the **Full guide key**, the only way to the whole guide from this inventory. Opening and closing slide
+horizontally over 200 ms. Once closed, only that control remains visible and clickable. Dragging the right edge reflows text and remembers the chosen width across inventory reopens. The page
+starts at the top margin (the HUD corner reserves nothing, since 2026-12-07 the body figure is drawn beside the
+equipment slots); the body figure and all inventory/shop controls remain clear. GUI scale 3 uses a 1.5x reading canvas so its text, images and spacing match GUI scale 2 in physical pixels.
+The original right-hand owner trait/skill card keeps its native sizing and presentation.
+_Avoid_: embedded full guide, modal shade
+
+**Full guide key**:
+X (rebindable in controls) opens the existing centered guide in play and from inventories. Its first opening in a
+round selects the current role; later openings restore the browsed entry and scroll, including after a role change.
+Opening an inventory does not consume that first-opening selection. Escape, the inventory key (E), the guide key
+(X) and both close buttons exit the complete guide directly, preserving the browsed page. A focused search field
+keeps every key instead, so a query can contain E or X; Escape then only leaves the field. In an inventory the key
+does nothing while a text field has the keyboard (the creative search box, the recipe book's search through
+`client.mixin.guidebook.RecipeBookWidgetAccessor`). The physical keyboard press is observed before vanilla routes shared
+keys: the default X also loads creative toolbars, and rebuilding that map otherwise sends every X press to the
+vanilla binding. The physical edge and binding queue coalesce into one opening on the client tick.
+_Avoid_: per-inventory auto-jump, changing the centered guide
 
 **Guidebook decoration**:
 Faction-keyed ornaments drawn on and around the guide's panels and the owner info card: chapter plate,
@@ -217,6 +270,47 @@ _Avoid_: world seed, random
 The role card's and the trait card's call into the guidebook's `GuidebookDecorApi` (each through its own
 `GuidebookCardDecor`) at two points of their card draw; a failure disables that card's decoration for the session.
 _Avoid_: dependency, mixin
+
+**Page source** ("查看源码"):
+The source code behind a guidebook page, read in the game: the full guide ends an article with a "查看源码" button when
+`client.guidebook.source.GuidebookSources.has(entry id)`. The files come from one generated client resource,
+`assets/sparkdlc/guidebook_source/sources.zip` (`index.json` + `files/<origin>/<path>`; a zip because a resource id
+cannot hold an upper-case Java file name), packed at build time by `bundleGuidebookSource`
+(`gradle/guidebook-source.gradle`) and never committed. The resource reload only remembers the resource; the zip is
+read on first use and one file is unpacked when first shown; a missing or broken zip means no page has source, never a
+crash. Pure model in `guidebook.source`: `SourceIndex`, `SourceArchive` (random access to the zip in memory) and
+`JavaHighlighter`, a hand-written lexer that colours by spelling and never throws.
+To add a page's source: add rows `entry id <TAB> origin <TAB> path or glob` to `tools/guidebook-source/map.tsv`
+(format at its top; origin `sparkdlc` for this repository, `wathe` / `noellesroles` for a file kept under
+`tools/guidebook-source/upstream/<origin>/` with the upstream licence and a `SOURCE.json` whose version is the pinned
+one), then `./gradlew build verifyGuidebookSource`.
+The button is appended by `GuidebookScreen` (the typesetter's `sourceLabel`; ornament kind `SOURCE`, the demo button's
+strip with a `</>` plate), after the last block and above the tailpiece; never on the credits page, and not in the
+inventory drawer. Clicking it turns the reader pane into the **source view**: same frame and band (band text
+"title › File.java"), a dark editor panel where the paper is, no watermark, plate, seal or ribbon. State and input are
+`client.guidebook.source.SourceView`, drawing is `client.guidebook.ui.SourcePainter`, geometry and the character grid
+are the pure `guidebook.source.SourceViewLayout` / `SourceGrid`. The view is never persisted: a reopened guide shows
+the article, and leaving the view restores the article's scroll.
+- File strip: "返回正文", the file tab (click for a drop-down list of every file, scrolling when long), "n / m",
+  previous / next. An upstream file shows its origin's name beside the file name and in the list, and its tab
+  underline takes the origin colour; on a narrow strip the back label, then the count, then the name's tail are given
+  up, in that order.
+- Code: line numbers, no wrapping, colours per `SourceTokenKind` (Darcula-like). The font is the built-in
+  `minecraft:uniform` (GNU Unifont, covers CJK), each character drawn alone and centred on a 4 x 9 px cell, two cells
+  for a wide glyph: the game's fonts are proportional, so a line drawn as one string would not keep its columns.
+  A file is highlighted and laid on its grid when first shown and kept for the life of the screen; only visible lines
+  and columns are drawn. A file whose text is missing shows one muted line.
+- Status line: origin name and version, licence, path (leading folders dropped first when it does not fit).
+- Input: wheel scrolls lines, Shift + wheel or a horizontal wheel scrolls columns, the vertical thumb drags;
+  Page Up / Page Down / Home / End; Left / Right or `[` / `]` switch file. Escape closes the file list, then leaves the
+  view, and only then (pressed again) closes the guide; the guide and inventory keys keep their meaning. Choosing an
+  entry in the directory leaves the view for that entry's article.
+_Avoid_: authoring the button in the page JSON, committing the zip, a row for an entry id no page has, drawing a code line as one string
+
+**Source origin**:
+Where a bundled file comes from, shown beside it with version, repository and licence: `sparkdlc` (this mod, the
+project version) or a pinned upstream snapshot.
+_Avoid_: mod id, namespace
 
 **Hidden achievement**:
 A local achievement that is invisible until earned: no icon, title, placeholder, count or progress before that.
@@ -295,6 +389,37 @@ _Avoid_: NPC, mannequin, armor stand
 The structure a **Demo** plays on (`assets/sparkdlc/ponder/**.nbt`, y = 0 is Ponder's base plate), built from
 Wathe blocks by a local generator script.
 _Avoid_: map, schematic world
+
+**Hotbar wheel**:
+A client-only radial view of the hotbar (`client.hotbar`, owner 2026-12-07: "按一个键可以调用一个轮盘出来（数量为快捷栏
+数量）。轮盘就是快捷栏"). Holding its key (`key.sparkdlc.hotbar_wheel`, default Z (R is Iris's shader reload), in Wathe's key category) opens one
+ring segment per hotbar slot on the wheel around the crosshair, clockwise from twelve o'clock, each with its item (count,
+durability and cooldown drawn as on the hotbar) and its hotbar key; the slot in hand has a brass rim, the highlighted
+one is brass, and the hub shows the highlighted item's name (else the one in hand, else "空手"). The mouse moves a
+pointer instead of the camera; letting go of the key picks the segment pointed at, or nothing if the mouse never
+aimed. A tap (under 250 ms, no aim) leaves it open until a left click or another press picks; a left click always
+picks, a right click closes, the scroll wheel steps the highlight. Walking is untouched; attack, use, pick-block and
+the hotbar scroll never see a press while it is open (`client.mixin.hotbar.HotbarWheelMouseMixin`, priority 500 so its
+HEAD hooks run first; side buttons and a mouse button the wheel key is bound to pass), and the camera stays still
+(`HotbarWheelLookMixin`, priority 1100, the outermost wrapper of `changeLookDirection`, so scope scaling and the
+Perfumer drift never move the pointer). Once any screen is open the wheel neither takes input nor draws. A pick is one press of that slot's vanilla hotbar key
+(`HotbarKeyPressAccessor` on `KeyBinding.timesPressed`) at the start of the tick, read by `handleInputEvents` in the
+same tick, so every lock on the number keys (Kidnapper, Partygoer carry, Serial Killer, M67, stuns, remote views,
+Last Escape) applies unchanged and nothing is sent of its own. Closed by any screen, the F1 HUD toggle, losing the
+mouse, death, spectating and every connection edge; a wheel closed with its key still down stays shut until release.
+Which slots are on the wheel, and in which order, is the player's (owner 2026-12-07: "进入轮盘 UI，然后让他们自己绑定对应
+的快捷格（就是 1-9，或者别的）"): `hotbarWheelSlots` in `config/sparkdlc.json`, nine positions clockwise from twelve
+o'clock, each a hotbar slot (stored 0-based, 0 to 8) or empty (-1), no slot twice (`HotbarWheelBindings`; default
+slot 1 to 9, stored `[0, …, 8]`). The wheel in play shows
+only the positions that pick a slot, in that order, so emptying positions leaves fewer, larger segments; with none
+left it does not open. Edited in `HotbarWheelEditScreen` (Settings, General, Controls, "快捷栏轮盘", a `ScreenOption`
+row that takes part in Undo and Reset page): click a position, then a hotbar cell under the wheel or that slot's
+hotbar key (a key also moves on to the next position, its repeats are ignored); right click, Delete or the empty cell
+clears it; a slot already at another position swaps with it. Nothing is focused when it opens, so the Enter that
+opened it never lands on Reset; coming back, the settings screen focuses the row again. State machine `HotbarWheelSession` (no Minecraft classes, segments only;
+`HotbarWheel` maps segments to slots), drawing `HotbarWheelHud`, shapes and colours shared with the editor in
+`HotbarWheelRing`.
+_Avoid_: weapon wheel (it holds every hotbar item), radial menu screen (it is no `Screen`)
 
 **Safety rule for unrelated roles/talents/sounds**:
 The rule that anything outside the named assist case must keep previous behavior.

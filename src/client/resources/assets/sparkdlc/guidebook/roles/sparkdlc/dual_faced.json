@@ -1,0 +1,92 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:dual_faced",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.dual_faced",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是中立。你有一个搭档，他也是双面怜人。你们可以一起立誓，也可以背叛对方。你一直能隔着墙看到搭档。"
+            },
+            {
+              "type": "section",
+              "text": "四个任务",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "第一次拿到任务时，你会同时拿到四个：睡觉、呼吸新鲜空气、吃东西、喝饮品。"
+            },
+            {
+              "type": "bullet",
+              "text": "四个都做完，你得到【未决之刃】。这时所有人会听到一声钟响。"
+            },
+            {
+              "type": "section",
+              "text": "未决之刃",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "它只能用来刺你的搭档，刺别人没有用。"
+            },
+            {
+              "type": "section",
+              "text": "立誓",
+              "tone": "good"
+            },
+            {
+              "type": "bullet",
+              "text": "你和搭档都做完四个任务后，在 3 格内对准搭档，按技能一（默认按 G）提议立誓。搭档也对准你按一下，就立誓成功。"
+            },
+            {
+              "type": "bullet",
+              "text": "先按的人变成影铳，后按的人变成影刃。"
+            },
+            {
+              "type": "section",
+              "text": "立誓前搭档死了",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "是你杀的：你变成独舞者。"
+            },
+            {
+              "type": "bullet",
+              "text": "是别的玩家杀的：你变成复仇者。"
+            },
+            {
+              "type": "bullet",
+              "text": "不是被人杀的（比如掉下列车）：你也会死。"
+            },
+            {
+              "type": "section",
+              "text": "其他",
+              "tone": "muted"
+            },
+            {
+              "type": "bullet",
+              "text": "双面怜人总是两个人，只在 18 人以上的对局出现。"
+            },
+            {
+              "type": "bullet",
+              "text": "只当双面怜人赢不了。变成影铳、影刃或独舞者后，才有机会获胜。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#D68CB9",
+      "order": 720
+    }
+  ]
+}

@@ -73,7 +73,7 @@ import java.util.UUID;
  * mode adds:
  * <ul>
  *     <li><b>Sides</b>: one team attacks, the other defends. The attacking team is the map's
- *     ({@code /sparkdlc:teamFight attackers <team>}, team 1 when unset); players are dealt into the teams as in a
+ *     ({@code /sparkdlc teamFight attackers <team>}, team 1 when unset); players are dealt into the teams as in a
  *     team fight.</li>
  *     <li><b>Opening</b>: the truce lasts {@link DemolitionRules#TRUCE_TICKS} (10 s) here, and for as long nobody
  *     can walk or jump (two transient attribute modifiers); looking around, the loadout and the refit stay open,
@@ -113,7 +113,7 @@ import java.util.UUID;
  * 爆破模式 {@code sparkdlc:demolition}（所有者 2026-12-06），建立在团队战之上：干员、配装、商店、关闭友伤与开局的非交战时间都沿用
  * {@link TeamFightService}，且恰好两支队伍。本模式增加的内容：
  * <ul>
- *     <li><b>攻守</b>：一队进攻，另一队防守。进攻队伍由地图决定（{@code /sparkdlc:teamFight attackers <team>}，未设置时为第 1 队）；
+ *     <li><b>攻守</b>：一队进攻，另一队防守。进攻队伍由地图决定（{@code /sparkdlc teamFight attackers <team>}，未设置时为第 1 队）；
  *     玩家分队方式与团队战相同。</li>
  *     <li><b>开局</b>：本模式的非交战时间为 {@link DemolitionRules#TRUCE_TICKS}（10 秒），期间任何人都不能行走或跳跃（两个
  *     临时属性修饰符）；视角、配装与改枪照常可用，这段时间正是为此准备的。</li>

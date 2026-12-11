@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.morphling;
 
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
@@ -157,7 +159,15 @@ public final class MorphlingService {
             return TypedActionResult.fail(stack);
         }
 
+        // Decree Mage 禁止变身: the Remote starts the morphs, so a bound user cannot press it, and a marked player who
+        // is bound keeps the mark and is not morphed by this press. Read from where the user and the marked player
+        // stand, never from a role. / 律令法师“禁止变身”：遥控器负责开始变形，因此受约束的使用者不能按下它；受约束的被标记玩家保留
+        // 标记，这次按下不会让其变形。只读取使用者与被标记玩家所处的位置，从不读取职业。
+        if (DecreeEntryGates.refuseMorph(morphling)) {
+            return TypedActionResult.fail(stack);
+        }
         int activated = 0;
+        boolean forbidden = false;
         for (ServerPlayerEntity target : morphling.getServer().getPlayerManager().getPlayerList()) {
             MorphMarkPlayerComponent component = MorphMarkPlayerComponent.KEY.get(target);
             if (!component.isPending() || !component.isMarkedBy(morphling.getUuid())) {
@@ -169,12 +179,20 @@ public final class MorphlingService {
                 component.clear();
                 continue;
             }
+            if (DecreeEntryGates.blocksMorph(target)) {
+                forbidden = true;
+                continue;
+            }
             if (component.activate()) {
                 activated++;
                 recordTrigger(target, component);
             }
         }
 
+        if (activated <= 0 && forbidden) {
+            Decrees.notifyBlocked(morphling);
+            return TypedActionResult.fail(stack);
+        }
         if (activated <= 0) {
             sendMorphlingMessage(morphling, "message.sparkdlc.morphling.no_marks");
             return TypedActionResult.fail(stack);

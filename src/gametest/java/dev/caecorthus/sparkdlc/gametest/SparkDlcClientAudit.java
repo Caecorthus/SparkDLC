@@ -47,6 +47,8 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
             // Files and key bindings planted under the old names before launch (LegacyClientNamesFixture).
             // 启动前以旧名字布置的文件与按键绑定（LegacyClientNamesFixture）。
             LegacyClientNamesCheck.run(client);
+            // What tab completion offers for the old command spellings. / 旧命令写法在 Tab 补全中的表现。
+            LegacyCommandSuggestionsCheck.run();
             compileWorldPostEffects(client);
             // Key combinations ("Alt + key") on two vanilla bindings. / 在两个原版绑定上检查组合键（“Alt + 按键”）。
             KeyComboCheck.run(client);
@@ -85,7 +87,10 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
             "sparkdlc:shaders/post/body_pain_vision.json",
             "sparkdlc:shaders/post/jester_grayscale.json",
             "sparkdlc:shaders/post/perfumer_blur.json",
-            "sparkdlc:shaders/post/undercover_thermal.json"
+            "sparkdlc:shaders/post/sack_ghost_realm.json",
+            "sparkdlc:shaders/post/undercover_thermal.json",
+            "sparkdlc:shaders/post/priest_heaven.json",
+            "sparkdlc:shaders/post/time_stop.json"
     };
 
     private static void compileWorldPostEffects(MinecraftClient client) {

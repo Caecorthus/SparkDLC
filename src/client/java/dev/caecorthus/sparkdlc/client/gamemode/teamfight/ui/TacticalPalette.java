@@ -1,11 +1,11 @@
 package dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui;
 
 /**
- * The colours of the team fight screens (the loadout screen and the armor-set editor): the cool "blueprint" recipe of
- * the USEC attachment screen, kept here so the two screens stay one look. ARGB, drawn with fills only and the vanilla
- * font without shadow.
- * 团队战各界面（配装界面与护甲套编辑界面）的配色：沿用 USEC 改装界面冷色调的“蓝图”配方，集中放在这里以保持两个界面观感一致。
- * ARGB；只用填充绘制，文字用不带阴影的原版字体。
+ * The colours of the dual role pick: the cool "blueprint" recipe of the USEC attachment screen. The team fight
+ * screens left it for the grey {@code TeamFightPalette} (owner 2026-12-07). ARGB, drawn with
+ * fills only and the vanilla font without shadow.
+ * 双身份选择界面的配色：沿用 USEC 改装界面冷色调的“蓝图”配方。团队战各界面已改用灰色的
+ * {@code TeamFightPalette}（所有者 2026-12-07）。ARGB；只用填充绘制，文字用不带阴影的原版字体。
  */
 public final class TacticalPalette {
     public static final int SCRIM = 0xB003080F;

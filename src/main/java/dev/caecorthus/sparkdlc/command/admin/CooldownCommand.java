@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.command.admin;
 
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.caecorthus.sparkdlc.cooldown.api.AdminCooldownClear;
 import net.minecraft.command.argument.EntityArgumentType;
 import net.minecraft.entity.player.ItemCooldownManager;
@@ -19,8 +19,8 @@ public final class CooldownCommand {
     private CooldownCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:clearCooldown")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("clearCooldown")
                 .requires(SparkDlcPermissions.admin())
                 .executes(context -> clearCooldown(
                         context.getSource(),
@@ -30,7 +30,7 @@ public final class CooldownCommand {
                         .executes(context -> clearCooldown(
                                 context.getSource(),
                                 EntityArgumentType.getPlayers(context, "targets")
-                        ))));
+                        ))).build());
     }
 
     private static int clearCooldown(ServerCommandSource source, Collection<ServerPlayerEntity> targets) {

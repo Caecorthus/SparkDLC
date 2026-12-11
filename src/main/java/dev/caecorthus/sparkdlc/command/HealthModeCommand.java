@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.command;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
@@ -26,7 +26,7 @@ import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * {@code /sparkdlc:healthMode [on|off | set <targets> <part> <value> | reset <targets>]}: shows or changes the
+ * {@code /sparkdlc healthMode [on|off | set <targets> <part> <value> | reset <targets>]}: shows or changes the
  * server-wide switch of the body-health system, and edits the stored body health of players. {@code set} and
  * {@code reset} work whether the switch is on or off, because the values are kept either way. {@code set} refuses 0
  * for a vital part (head, chest): the pool would be lethal with nobody killed, and the next hit of any kind, a bleed
@@ -36,7 +36,7 @@ import java.util.concurrent.CompletableFuture;
  * (node {@code sparkdlc.command.admin}); it sits outside {@code command.admin} because that package is shared core
  * and must not name this feature. Feedback uses translation keys with English fallbacks so dedicated-server consoles
  * stay readable.
- * {@code /sparkdlc:healthMode [on|off | set <targets> <part> <value> | reset <targets>]}：查看或修改部位血量系统的全服
+ * {@code /sparkdlc healthMode [on|off | set <targets> <part> <value> | reset <targets>]}：查看或修改部位血量系统的全服
  * 开关，并编辑玩家已存储的部位血量。{@code set} 与 {@code reset} 不受开关影响，因为无论开关如何数值都会保留。{@code set} 拒绝把
  * 要害部位（头部、胸部）设为 0：那样血量池已处于致死状态却没有人被击杀，下一次任何受击（包括一次出血）都会以那次受击的死因击杀。
  * {@code reset} 做的是 Wathe 的 {@code ResetPlayer} 对身体所做的事，不涉及对局：所有部位与上限恢复为基础值
@@ -64,8 +64,8 @@ public final class HealthModeCommand {
     private HealthModeCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:healthMode")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("healthMode")
                 .requires(SparkDlcPermissions.admin())
                 .executes(context -> showStatus(context.getSource()))
                 .then(CommandManager.literal("on")
@@ -85,7 +85,7 @@ public final class HealthModeCommand {
                                 .executes(context -> reset(
                                         context.getSource(),
                                         EntityArgumentType.getPlayers(context, "targets")
-                                )))));
+                                )))).build());
     }
 
     private static int showStatus(ServerCommandSource source) {
@@ -121,26 +121,30 @@ public final class HealthModeCommand {
 
     private static int setHealth(CommandContext<ServerCommandSource> context) throws CommandSyntaxException {
         ServerCommandSource source = context.getSource();
-        // Part and value (against the base maximum) are checked before the selector runs, so a mistyped part or a
-        // value above the base is reported as such even when the selector finds nobody.
-        // 先校验部位与数值（按基础上限）再解析选择器，这样即使选择器没有选中任何人，写错的部位或超过基础上限的数值也会如实报错。
+        // Part and value (against the highest maximum a part may have, BodyHealthRules#maxCeiling) are checked before
+        // the selector runs, so a mistyped part or a value no player could hold is reported as such even when the
+        // selector finds nobody.
+        // 先校验部位与数值（按部位可能拥有的最高上限，BodyHealthRules#maxCeiling）再解析选择器，这样即使选择器没有选中任何人，
+        // 写错的部位或任何玩家都不可能拥有的数值也会如实报错。
         BodyPart part = part(context);
         int value = IntegerArgumentType.getInteger(context, "value");
-        // A round may have raised its players' maximum above the base (BodyHealthComponent#baseMaxHealth, team fight):
-        // a value above the base passes when every target's own maximum allows it. With nobody selected the base is
-        // the bound, as before.
-        // 对局可能把其玩家的上限提高到基础上限之上（BodyHealthComponent#baseMaxHealth，团队战）：只要每个目标自己的上限允许，
-        // 超过基础上限的数值就可以通过。没有选中任何人时仍以基础上限为界，与之前相同。
-        if (!BodyHealthRules.isInRange(part, value) && !withinEveryTargetMaximum(context, part, value)) {
-            throw OUT_OF_RANGE.create(part.id(), part.maxHealth(), value);
+        // A round may have given its players a base above that ceiling (BodyHealthComponent#baseMaxHealth, team fight):
+        // a value above the ceiling passes when every target's own maximum allows it. With nobody selected the ceiling
+        // is the bound.
+        // 对局可能给其玩家设定高于该最高上限的基础上限（BodyHealthComponent#baseMaxHealth，团队战）：只要每个目标自己的上限
+        // 允许，超过该最高上限的数值就可以通过。没有选中任何人时仍以该最高上限为界。
+        int ceiling = BodyHealthRules.maxCeiling(part);
+        if (!BodyHealthRules.isWithin(ceiling, value) && !withinEveryTargetMaximum(context, part, value)) {
+            throw OUT_OF_RANGE.create(part.id(), ceiling, value);
         }
         if (part.vital() && value == 0) {
             throw VITAL_ZERO.create(part.id(), part.maxHealth());
         }
         Collection<ServerPlayerEntity> targets = EntityArgumentType.getPlayers(context, "targets");
-        // Each target's own maximum may be lower than the base (BodyHealthComponent#maxHealth): every target is checked
-        // before anyone is changed, and the lowest maximum is the one named. 每个目标自己的上限可能低于基础上限：先校验全部
-        // 目标再修改，报错时给出最低的那个上限。
+        // Each target's own maximum may be lower or higher than the base (BodyHealthComponent#maxHealth), and in a round
+        // with its own base higher than the ceiling above: every target is checked before anyone is changed, and the
+        // lowest maximum is the one named. 每个目标自己的上限可能低于或高于基础上限，在自带基础上限的对局中还可能高于上面的
+        // 最高上限：先校验全部目标再修改，报错时给出最低的那个上限。
         int lowestMax = Integer.MAX_VALUE;
         for (ServerPlayerEntity target : targets) {
             lowestMax = Math.min(lowestMax, BodyHealthComponent.KEY.get(target).maxHealth(part));

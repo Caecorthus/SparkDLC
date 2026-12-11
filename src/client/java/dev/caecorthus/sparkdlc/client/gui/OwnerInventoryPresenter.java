@@ -78,6 +78,13 @@ public final class OwnerInventoryPresenter {
     // The screen whose card laid out every hero row of the skill section in its last frame; the skill HUD hides for it.
     // 上一帧卡片完整排出技能分节全部技能行的界面；此时技能 HUD 隐藏。
     private static Screen skillSectionScreen;
+    private static Screen guideObstacleScreen;
+    private static dev.caecorthus.sparkdlc.client.gui.card.InventoryCardLayout.Rect guideObstacle;
+
+    /** The skill card's actual drawn bounds, reserved by inventory readers. / 阅读区避让实际绘制的技能卡。 */
+    public static dev.caecorthus.sparkdlc.client.gui.card.InventoryCardLayout.Rect guideObstacle(Screen screen) {
+        return screen == guideObstacleScreen ? guideObstacle : null;
+    }
     // Presentation caches (spec-v2 §4): the skill section is rebuilt only when its SkillKey changes, the traits section
     // only when the owner's trait entries differ from the cached ones. Gauges stay live through InventoryInfoCard.Gauge.
     // 展示缓存：技能分节仅在键变化时重建，天赋分节仅在本人天赋条目与缓存不同时重建；进度条通过 Gauge 保持实时。
@@ -164,6 +171,8 @@ public final class OwnerInventoryPresenter {
     public static void draw(Screen screen, PlayerEntity player, TextRenderer font, DrawContext context, int mouseX, int mouseY) {
         manaTailScreen = null;
         skillSectionScreen = null;
+        guideObstacleScreen = null;
+        guideObstacle = null;
         if (cardFailed) return;
         Frame frame = current();
         try {
@@ -174,6 +183,8 @@ public final class OwnerInventoryPresenter {
                 card = Card.INSTANCE.prepare(screen, font, skill == null ? List.of() : List.of(skill), false);
             }
             Card.INSTANCE.draw(context, font, card, mouseX, mouseY, screen.width, screen.height);
+            guideObstacleScreen = screen;
+            guideObstacle = card.layout().bounds();
             if (showsManaTail(card)) manaTailScreen = screen;
             if (showsSkillSection(card)) skillSectionScreen = screen;
         } catch (RuntimeException | LinkageError failure) {

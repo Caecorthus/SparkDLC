@@ -1,5 +1,9 @@
 package dev.caecorthus.sparkdlc.net;
 
+import dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeService;
+import dev.caecorthus.sparkdlc.item.barbarianknife.UseBarbarianKnifeC2SPacket;
+import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandService;
+import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandSwitchC2SPayload;
 import dev.caecorthus.sparkdlc.block.ShiningNeonPillarPackets;
 import dev.caecorthus.sparkdlc.block.vending.VendingMachinePackets;
 import dev.caecorthus.sparkdlc.economy.SyncKillerTeamEconomyS2CPacket;
@@ -162,6 +166,17 @@ public final class SparkDlcPackets {
         // 说话玩家列表：逐听者发送的可听见且可识别的说话者列表（仅服务端到客户端）。
         PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityPayload.ID,
                 dev.caecorthus.sparkdlc.voice.hud.SpeakerActivityPayload.CODEC);
+        // Apprentice Wand (an item of no role): the shared ability key (G) with the wand in the main hand cycles its spell.
+        // 见习法杖（不属于任何职业的物品）：主手持法杖时按共享技能键（G）切换法术。
+        PayloadTypeRegistry.playC2S().register(ApprenticeWandSwitchC2SPayload.ID, ApprenticeWandSwitchC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(ApprenticeWandSwitchC2SPayload.ID,
+                (payload, context) -> ApprenticeWandService.switchSpell(context.player()));
+        // Time stop (「The World」, 2026-12-08): who moves and how long is left, sent to every client.
+        // 时停（「The World」，2026-12-08）：谁可以行动、还剩多久，发给每个客户端。
+        PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.timestop.net.TimeStopSyncS2CPayload.ID,
+                dev.caecorthus.sparkdlc.timestop.net.TimeStopSyncS2CPayload.CODEC);
+        // Administrator editing sessions and shared-draft state.
+        dev.caecorthus.sparkdlc.mapedit.MapEditPackets.register();
     }
 
     /** Civilian roles. / 平民职业。 */
@@ -234,6 +249,14 @@ public final class SparkDlcPackets {
         ServerPlayNetworking.registerGlobalReceiver(UseVendettaKnifeC2SPacket.ID,
                 (payload, context) -> VendettaKnifeService.use(
                         context.player(), payload.targetEntityId()));
+        // The Barbarian Blade's stab (an item of no role, 2026-12-09). / 野人利刃的刺击（不属于任何职业的物品，2026-12-09）。
+        PayloadTypeRegistry.playC2S().register(
+                UseBarbarianKnifeC2SPacket.ID,
+                UseBarbarianKnifeC2SPacket.CODEC
+        );
+        ServerPlayNetworking.registerGlobalReceiver(UseBarbarianKnifeC2SPacket.ID,
+                (payload, context) -> BarbarianKnifeService.use(
+                        context.player(), payload.targetEntityId()));
         // Fisher: the Swordfish stab. / 钓鱼佬：剑鱼刺击。
         PayloadTypeRegistry.playC2S().register(
                 SwordfishStabC2SPayload.ID,
@@ -257,6 +280,9 @@ public final class SparkDlcPackets {
         PayloadTypeRegistry.playC2S().register(JunkerSearchC2SPacket.ID, JunkerSearchC2SPacket.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(JunkerSearchC2SPacket.ID,
                 (payload, context) -> JunkerService.handleSearchRequest(context.player(), payload.bodyUuid()));
+        // Dissection Bag (an item of no role, sold in the Ragpicker's shop): the corpse view sent to its holder and
+        // the pick of one stack. / 解剖袋（不属于任何职业的物品，在拾荒者商店出售）：发给持有者的尸体视图，以及拿走一组物品。
+        dev.caecorthus.sparkdlc.item.dissectionbag.DissectionBagService.registerPayloads();
         // Accountant passbook left-click withdraw: a held-item action (not a role skill), on the stun, Seeker and Rift
         // lists like the potion launcher fire. / 会计存折左键取钱：手持物品操作（不是职业技能），与炮筒开火一样列入眩晕、
         // 搜寻者与裂隙名单。

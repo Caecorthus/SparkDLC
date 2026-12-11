@@ -6,8 +6,8 @@ package dev.caecorthus.sparkdlc.gamemode.demolition;
  */
 public final class DemolitionRules {
     /**
-     * The length of one round of the match when {@code /wathe:start} names none.
-     * {@code /wathe:start} 未指定时，比赛中每一回合的时长。
+     * The length of one round of the match when {@code /wathe start} names none.
+     * {@code /wathe start} 未指定时，比赛中每一回合的时长。
      */
     public static final int DEFAULT_MINUTES = 5;
     public static final int MIN_PLAYERS = 2;

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.knight.duel;
 
+import dev.caecorthus.sparkdlc.item.crowbar.CrowbarRules;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownSlot;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
@@ -152,14 +153,14 @@ public final class KnightDuelSeal {
     }
 
     /**
-     * Items a duelist keeps: letters, keys, lockpick, crowbar, the Wathe knife, the derringer, the cross sword,
-     * cocktails, NoellesRoles master keys, the tablet and vanilla non-weapons. Everything else is sealed.
-     * 决斗者保留的物品：信件、钥匙、撬锁器、撬棍、Wathe 小刀、德林加、十字剑、鸡尾酒、NoellesRoles 万能钥匙、
+     * Items a duelist keeps: letters, keys, lockpick, crowbar (either one), the Wathe knife, the derringer, the cross
+     * sword, cocktails, NoellesRoles master keys, the tablet and vanilla non-weapons. Everything else is sealed.
+     * 决斗者保留的物品：信件、钥匙、撬锁器、撬棍（两根皆可）、Wathe 小刀、德林加、十字剑、鸡尾酒、NoellesRoles 万能钥匙、
      * 平板与原版非武器。其余全部封印。
      */
     public static boolean whitelisted(Item item) {
         if (item == WatheItems.LETTER || item == WatheItems.KEY || item == WatheItems.LOCKPICK
-                || item == WatheItems.CROWBAR || item == WatheItems.KNIFE || item == WatheItems.DERRINGER
+                || CrowbarRules.isCrowbar(item) || item == WatheItems.KNIFE || item == WatheItems.DERRINGER
                 || item == SparkDlcItems.crossSword() || item == SparkDlcItems.tablet()
                 || item instanceof CocktailItem) {
             return true;

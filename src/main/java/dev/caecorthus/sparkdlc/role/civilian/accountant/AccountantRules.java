@@ -27,8 +27,8 @@ public final class AccountantRules {
     public static final Identifier ROLE_ID = SparkDLC.id("accountant");
     public static final Identifier PASSBOOK_ID = SparkDLC.id("accountant_passbook");
 
-    /** Identity colour FFFFC5. / 身份色 FFFFC5。 */
-    public static final int COLOR = 0xFFFFC5;
+    /** Identity colour EAF6BA. / 身份色 EAF6BA。 */
+    public static final int COLOR = 0xEAF6BA;
 
     // ---- Income / 收入 ----
 

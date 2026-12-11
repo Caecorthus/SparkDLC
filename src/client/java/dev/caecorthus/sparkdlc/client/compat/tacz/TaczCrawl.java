@@ -59,11 +59,24 @@ public final class TaczCrawl {
         if (!FabricLoader.getInstance().isModLoaded(MOD_ID)) {
             return;
         }
-        ClientTickEvents.END_CLIENT_TICK.register(TaczCrawl::checkHeldKey);
+        ClientTickEvents.END_CLIENT_TICK.register(TaczCrawl::endTick);
         ShouldAllowSuppressedKey.EVENT.register(keyBinding -> {
             MinecraftClient client = MinecraftClient.getInstance();
             return client.player != null && keyBinding == client.options.jumpKey && isProne(client);
         });
+    }
+
+    /**
+     * The held-key check, then the stand-up in a round without prone (owner 2026-12-07, {@code compat.tacz.
+     * TaczCrawlModes}): a crawl that was on when the round started, or that slipped past the refused key, ends here.
+     * 先做按住键检查，再在不能趴下的对局中让玩家起身（所有者 2026-12-07，{@code compat.tacz.TaczCrawlModes}）：开局时已有的
+     * 趴下，或绕过了被拒按键的趴下，在这里结束。
+     */
+    private static void endTick(MinecraftClient client) {
+        checkHeldKey(client);
+        if (client.player != null && TaczLocalCrawl.forbiddenByMode()) {
+            TaczLocalCrawl.stop(client.player);
+        }
     }
 
     private static void checkHeldKey(MinecraftClient client) {

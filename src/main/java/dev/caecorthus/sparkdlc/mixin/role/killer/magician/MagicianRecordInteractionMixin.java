@@ -20,7 +20,7 @@ public abstract class MagicianRecordInteractionMixin {
  @Inject(method="interactBlock",at=@At("RETURN")) private void sparkdlc$recordBlock(ServerPlayerEntity p,World world,ItemStack stack,Hand hand,BlockHitResult hit,CallbackInfoReturnable<ActionResult> cir){
   // Crowbar 的 Wathe 实现完成开门后返回 PASS，不能只看 ActionResult，否则该动作永远不会进入录制。
   boolean watheDoorTool = stack.isOf(dev.doctor4t.wathe.index.WatheItems.LOCKPICK)
-          || stack.isOf(dev.doctor4t.wathe.index.WatheItems.CROWBAR);
+          || dev.caecorthus.sparkdlc.item.crowbar.CrowbarRules.isCrowbar(stack);
   if((cir.getReturnValue().isAccepted() || watheDoorTool)&&!MagicianServerHooks.skipGenericUse(stack)) MagicianServerHooks.recordBlockUse(player,hand,hit);
  }
 }

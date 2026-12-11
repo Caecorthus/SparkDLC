@@ -33,11 +33,27 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.KnightEconomyService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.KnightKillService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
+import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.priest.PriestFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroFeatureService;
+import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaFeatureService;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostFeatureService;
+import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorBlackoutService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorDomainService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorLoadoutService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorObservationService;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorSanityService;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorTimeStopService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeRuntime;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerService;
@@ -247,6 +263,17 @@ public final class RoleEvents {
         SaviorSanityService.register();
         SaviorObservationService.register();
         SaviorBlackoutService.register();
+        // The Savior's time-stop mover rule (owner 2026-12-09); it only joins the core's rule list, so no listener
+        // order moves. / 救世主的时停可行动规则（所有者 2026-12-09）；只加入核心的规则列表，不改变任何监听器顺序。
+        SaviorTimeStopService.register();
+        // The Magic Apprentice (owner 2026-12-08), right after the Savior (role registration order); the hub registers
+        // its starter wand, coins, spell shop and listRoles category. / 魔法学徒（所有者 2026-12-08），紧随救世主（与职业
+        // 注册顺序一致）；注册中心登记其开局法杖、金币、法术商店与 listRoles 分类。
+        MagicApprenticeFeatureService.register();
+        // The Maid Sakuya (owner 2026-12-08), right after the Magic Apprentice (role registration order); the hub
+        // registers her listRoles category, starter revolver, coins, shop and time stop. / 女仆长咲夜（所有者 2026-12-08），
+        // 紧随魔法学徒（与职业注册顺序一致）；注册中心登记其 listRoles 分类、开局左轮、金币、商店与时停。
+        MaidSakuyaFeatureService.register();
         SeekerFeatureService.register();
         FisherFeatureService.register();
         FiendFeatureService.register();
@@ -510,6 +537,56 @@ public final class RoleEvents {
         // 顺序不变。
         dev.caecorthus.sparkdlc.role.killer.dream.DreamRole.register();
         dev.caecorthus.sparkdlc.role.killer.commander.CommanderRole.register();
+        // 对立双刃 Rival Blades (neutral, owner 2026-12-08): its hub fixes the order of its services (listRoles category,
+        // payloads, pairing and duel state); registered before USEC, which stays last, so every existing listener keeps
+        // its order. / 对立双刃（中立，所有者 2026-12-08）：各服务（listRoles 分类、数据包、配对与决斗状态）的顺序由其注册中心
+        // 固定；注册在 USEC 之前，USEC 保持最后，所有既有监听器的顺序不变。
+        RivalBladesFeatureService.register();
+        // 猫娘召唤师 / 猫娘杀手 (killers, owner 2026-12-09): each hub fixes the order of its services (listRoles category,
+        // revival, psycho, shop, protection); registered after the Rival Blades and before USEC, which stays last.
+        // 猫娘召唤师 / 猫娘杀手（杀手，所有者 2026-12-09）：各服务（listRoles 分类、复活、狂暴、商店、保护）的顺序由各自的注册
+        // 中心固定；注册在对立双刃之后、USEC 之前，USEC 保持最后。
+        CatNecromancerFeatureService.register();
+        CatKillerFeatureService.register();
+        // 蕾米莉亚 / 大小姐的仆从 / 恶魔之妹 (owner 2026-12-09, StarRailExpress's Scarlet Devil Mansion roles): each hub fixes
+        // the order of its services; registered after the Cat Killer and before USEC, which stays last. The servant's
+        // and the sister's hubs end with their protection's classic hook, in that order.
+        // 蕾米莉亚 / 大小姐的仆从 / 恶魔之妹（所有者 2026-12-09，残月的红魔馆身份）：各服务的顺序由各自的注册中心固定；注册在猫娘
+        // 杀手之后、USEC 之前，USEC 保持最后。仆从与恶魔之妹的注册中心都以各自保护的原模式钩子结尾，顺序如此。
+        RemiliaFeatureService.register();
+        RemiliaServantFeatureService.register();
+        FurandoruFeatureService.register();
+        // 布袋鬼 the Sack Ghost (owner 2026-12-09, StarRailExpress's ma_chen_xu): its hub fixes the order of its
+        // services; registered after the Devil's Sister and before USEC, which stays last.
+        // 布袋鬼（所有者 2026-12-09，残月的 ma_chen_xu）：各服务的顺序由其注册中心固定；注册在恶魔之妹之后、USEC 之前，USEC 保持最后。
+        SackGhostFeatureService.register();
+        // 野人 (owner 2026-12-09, StarRailExpress's Barbarian): after the Sack Ghost and before USEC,
+        // which stays last; the hub ends with its protection's classic hook.
+        // 野人（所有者 2026-12-09，残月的野人）：位于布袋鬼之后、USEC 之前，USEC 保持最后；注册中心以其保护的原模式钩子结尾。
+        BarbarianFeatureService.register();
+        // 特码头 (owner 2026-12-09, StarRailExpress's Tomato Head): after the Barbarian and before USEC, which stays
+        // last; its hub fixes the order of its services (the knockback's attack listener comes after every weapon's).
+        // 特码头（所有者 2026-12-09，残月的特码头）：位于野人之后、USEC 之前，USEC 保持最后；各服务的顺序由其注册中心固定
+        // （击退的攻击监听器排在所有武器之后）。
+        TomatoHeadFeatureService.register();
+        // 承太郎 Jotaro and 迪奥 Dio (owner 2026-12-09, StarRailExpress's jojo and dio, dealt as a pair by
+        // role.DioJotaroPairingService): after the Tomato Head and before USEC, which stays last; Jotaro first, as in
+        // the role registration. Each hub fixes the order of its own services.
+        // 承太郎与迪奥（所有者 2026-12-09，残月的 jojo 与 dio，由 role.DioJotaroPairingService 成对发放）：位于特码头之后、
+        // USEC 之前，USEC 保持最后；与职业注册顺序一致，承太郎在前。各服务的顺序由各自的注册中心固定。
+        JotaroFeatureService.register();
+        DioFeatureService.register();
+        // 神父 (owner 2026-12-09, StarRailExpress's Priest): after Jotaro and Dio and before USEC, which stays last.
+        // Its win-check listener has its own phase ahead of every other one, so this place does not order it.
+        // 神父（所有者 2026-12-09，残月的神父）：位于承太郎与迪奥之后、USEC 之前，USEC 保持最后。它的胜负判定监听器有自己的阶段并排在
+        // 所有其他阶段之前，因此这里的位置并不决定其顺序。
+        PriestFeatureService.register();
+        // 律令法师 (owner 2026-12-09, StarRailExpress's Decree Mage): after the Priest and before USEC, which
+        // stays last; its hub fixes the order of its steps (the marker effect, the cast payload, the domains, the
+        // role-skill block of 禁止释放技能).
+        // 律令法师（所有者 2026-12-09，残月的律令法师）：位于神父之后、USEC 之前，USEC 保持最后；各步骤的顺序由其注册中心固定
+        // （标记效果、施放数据包、领域、“禁止释放技能”的职业技能封锁）。
+        DecreeMageFeatureService.register();
         // USEC (police variant): appended last so every existing listener keeps its order; the hub fixes the order of
         // the USEC services. / USEC（警察变体）：追加在最后，使所有既有监听器保持顺序；USEC 各服务的顺序由注册中心固定。
         UsecFeatureService.register();

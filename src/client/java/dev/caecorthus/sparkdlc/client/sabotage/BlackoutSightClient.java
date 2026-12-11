@@ -35,22 +35,31 @@ import java.util.function.IntSupplier;
  * 路径、词条、阵营策略、其他监听器）都会消失，而不用按键就显示的描边原样保留。之所以模拟松开按键而不是直接
  * 返回 -1，正是为了保留技能描边；USEC 隐匿用的也是这种做法。
  *
- * <p>Render thread only. The viewer's team is cached per world tick, since outlines are asked for every entity every
- * frame.
- * 仅在渲染线程使用。观察者的阵营按世界 tick 缓存，因为每帧每个实体都要查询描边。</p>
+ * <p>Asked from several threads at once: the outline check runs on the client thread and on others (Entity Culling's
+ * CullThread, T-0017). The key-released state is therefore per thread ({@link BlackoutKeyRelease}), the synced state
+ * is written by the client thread alone and read as it is, and the viewer's team, cached per world tick since
+ * outlines are asked for every entity every frame, is one immutable value swapped in whole.
+ * 会同时被多个线程询问：描边判定既在客户端线程上运行，也在其他线程上运行（Entity Culling 的 CullThread，T-0017）。因此“按键视为松开”
+ * 的状态按线程保存（{@link BlackoutKeyRelease}）；同步来的状态只由客户端线程写入、其他线程照原样读取；观察者的阵营按世界 tick 缓存
+ * （每帧每个实体都要查询描边），缓存是一个整体替换的不可变值。</p>
  */
 public final class BlackoutSightClient {
-    private static boolean blackout;
-    private static boolean lineSight;
-    private static Set<UUID> linkedPartners = Set.of();
-    /** Key-less evaluations in progress (Magician stand-ins nest). / 正在进行的“松开按键”计算层数（魔术师替身会嵌套）。 */
-    private static int keyReleasedDepth;
+    private static volatile boolean blackout;
+    private static volatile boolean lineSight;
+    private static volatile Set<UUID> linkedPartners = Set.of();
 
-    private static @Nullable World cachedWorld;
-    private static long cachedTick = Long.MIN_VALUE;
-    private static @Nullable UUID cachedViewer;
-    private static boolean cachedExempt;
-    private static BlackoutSightRules.Team cachedTeam = BlackoutSightRules.Team.ALONE;
+    /**
+     * The viewer's facts for one world tick. Immutable and replaced in whole, so a thread never reads one tick's
+     * key with another tick's answer.
+     * 观察者在一个世界 tick 内的事实。不可变且整体替换，因此任何线程都不会读到“这一 tick 的键配上另一 tick 的结果”。
+     */
+    private record ViewerFacts(World world, long tick, UUID viewer, boolean exempt, BlackoutSightRules.Team team) {
+        boolean covers(World world, long tick, UUID viewer) {
+            return this.world == world && this.tick == tick && this.viewer.equals(viewer);
+        }
+    }
+
+    private static volatile @Nullable ViewerFacts cachedFacts;
 
     private BlackoutSightClient() {
     }
@@ -76,9 +85,7 @@ public final class BlackoutSightClient {
         blackout = false;
         lineSight = false;
         linkedPartners = Set.of();
-        keyReleasedDepth = 0;
-        cachedWorld = null;
-        cachedViewer = null;
+        cachedFacts = null;
     }
 
     /** Whether the server granted blackout line vision to this client. / 服务端是否给予本客户端熄灯线条视野。 */
@@ -88,24 +95,19 @@ public final class BlackoutSightClient {
 
     /** Whether {@code key} must read as released right now. / 此刻 key 是否必须视为未按下。 */
     public static boolean releasesKey(KeyBinding key) {
-        return keyReleasedDepth > 0 && key == WatheClient.instinctKeybind;
+        return key == WatheClient.instinctKeybind && BlackoutKeyRelease.open();
     }
 
     /** Whether Wathe's instinct gates must read false right now. / 此刻 Wathe 的本能入口是否必须返回 false。 */
     public static boolean releasesKey() {
-        return keyReleasedDepth > 0;
+        return BlackoutKeyRelease.open();
     }
 
     public static int highlight(Entity target, IntSupplier original) {
-        if (keyReleasedDepth > 0 || !restricts(target)) {
+        if (BlackoutKeyRelease.open() || !restricts(target)) {
             return original.getAsInt();
         }
-        keyReleasedDepth++;
-        try {
-            return original.getAsInt();
-        } finally {
-            keyReleasedDepth--;
-        }
+        return BlackoutKeyRelease.evaluate(original);
     }
 
     private static boolean restricts(Entity target) {
@@ -120,17 +122,17 @@ public final class BlackoutSightClient {
             return false;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(viewer.getWorld());
-        refreshViewer(viewer, game);
-        if (cachedExempt) {
+        ViewerFacts facts = viewerFacts(viewer, game);
+        if (facts.exempt()) {
             return false;
         }
-        BlackoutSightRules.Team targetTeam = switch (cachedTeam) {
+        BlackoutSightRules.Team targetTeam = switch (facts.team()) {
             // Only these teams compare roles; skip the faction lookup for the rest.
             // 只有这两个阵营需要比较身份；其余阵营跳过阵营查询。
             case WITCH, CORRUPT_COP -> targetTeam(game.getRole(targetPlayer));
             case KILLER, ALONE -> BlackoutSightRules.Team.ALONE;
         };
-        return !BlackoutSightRules.keyMayReveal(true, false, cachedTeam, targetTeam,
+        return !BlackoutSightRules.keyMayReveal(true, false, facts.team(), targetTeam,
                 linkedPartners.contains(targetPlayer.getUuid()));
     }
 
@@ -146,32 +148,34 @@ public final class BlackoutSightClient {
         if (viewer == null) {
             return false;
         }
-        refreshViewer(viewer, GameWorldComponent.KEY.get(viewer.getWorld()));
+        ViewerFacts facts = viewerFacts(viewer, GameWorldComponent.KEY.get(viewer.getWorld()));
         UUID owner = PartygoerOwnerComponent.ownerOf(partygoer);
-        return !PartygoerVisibilityRules.blackoutMayReveal(true, cachedExempt, cachedTeam,
+        return !PartygoerVisibilityRules.blackoutMayReveal(true, facts.exempt(), facts.team(),
                 viewer.getUuid().equals(owner), owner != null && linkedPartners.contains(owner));
     }
 
-    private static void refreshViewer(ClientPlayerEntity viewer, GameWorldComponent game) {
+    private static ViewerFacts viewerFacts(ClientPlayerEntity viewer, GameWorldComponent game) {
         World world = viewer.getWorld();
         long tick = world.getTime();
-        if (world == cachedWorld && tick == cachedTick && viewer.getUuid().equals(cachedViewer)) {
-            return;
+        UUID viewerId = viewer.getUuid();
+        ViewerFacts cached = cachedFacts;
+        if (cached != null && cached.covers(world, tick, viewerId)) {
+            return cached;
         }
-        cachedWorld = world;
-        cachedTick = tick;
-        cachedViewer = viewer.getUuid();
         // A Rift Gate occupant is a living spectator who keeps instinct, so it stays bound by the blackout like
         // everyone outside a gate; otherwise a witch in a gate saw every player through walls in the dark.
         // 裂隙门内玩家是保留本能的存活旁观者，因此与门外一样受熄灯限制；否则门内的魔女在黑暗中能隔墙看到所有玩家。
-        cachedExempt = !GameFunctions.isPlayerPlayingAndAlive(viewer)
+        boolean exempt = !GameFunctions.isPlayerPlayingAndAlive(viewer)
                 || GameFunctions.isPlayerSpectatingOrCreative(viewer) && !RiftSessionService.isInside(viewer)
                 || SparkRoleApi.isWraithActive(viewer);
         Role role = game.getRole(viewer);
-        cachedTeam = BlackoutSightRules.team(
+        BlackoutSightRules.Team team = BlackoutSightRules.team(
                 SparkTraitsApi.isEffectiveKiller(role, viewer),
                 CorruptCopRules.isCorruptCop(role) || CorruptCopRules.isCorruptCopTeammate(role),
                 WitchFactionRoles.isWitchFactionRole(role));
+        ViewerFacts facts = new ViewerFacts(world, tick, viewerId, exempt, team);
+        cachedFacts = facts;
+        return facts;
     }
 
     private static BlackoutSightRules.Team targetTeam(@Nullable Role role) {

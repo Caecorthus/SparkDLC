@@ -26,7 +26,7 @@ public final class MediumRules {
     // ---- Role ----
     public static final Identifier ROLE_ID = SparkDLC.id("medium");
     /** Ghost-fire teal. / 鬼火青绿。 */
-    public static final int COLOR = 0x54E0B8;
+    public static final int COLOR = 0x0CAE72;
 
     // ---- Economy (owner: start at 0, +50 per task, no passive income; USEC/Accountant task-pay model) ----
     public static final int INITIAL_MONEY = 0;

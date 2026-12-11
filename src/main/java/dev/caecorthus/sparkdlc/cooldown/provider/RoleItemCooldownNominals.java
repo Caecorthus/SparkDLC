@@ -1,11 +1,16 @@
 package dev.caecorthus.sparkdlc.cooldown.provider;
 
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.item.tomato.TomatoRules;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.wither.MiniWitherRules;
 import dev.caecorthus.sparkdlc.cooldown.api.ItemCooldownNominalProvider;
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.block.ScheduleBlock;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
+import dev.caecorthus.sparkdlc.item.orafist.OraFistRules;
+import dev.caecorthus.sparkdlc.item.ripple.RippleRules;
+import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandRules;
 import dev.caecorthus.sparkdlc.item.ceremonialsword.CeremonialSwordItem;
 import dev.caecorthus.sparkdlc.item.crowbar.CrowbarRules;
 import dev.caecorthus.sparkdlc.item.defense.DefenseVialRules;
@@ -29,6 +34,8 @@ import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterRules;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KidnapperRules;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaRules;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerRules;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
@@ -108,6 +115,15 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             // Ninja, Black Raven, Kidnapper. / 忍者、黑羽鸦、绑架者。
             entries.put(SparkDlcItems.NINJA_SHURIKEN_ID, NinjaShurikenItem.SHURIKEN_COOLDOWN_TICKS);
             entries.put(SparkDlcItems.NINJA_KNIFE_ID, NinjaKnifeItem.KNIFE_COOLDOWN_TICKS);
+            // The Barbarian Blade (2026-12-09). / 野人利刃（2026-12-09）。
+            entries.put(SparkDlcItems.BARBARIAN_KNIFE_ID, BarbarianRules.KNIFE_COOLDOWN_TICKS);
+            // The Tomato (2026-12-09): after a throw, a hit received and a trip. / 西红柿（2026-12-09）：投出、被砸中、被绊倒之后。
+            entries.put(SparkDlcItems.TOMATO_ID, TomatoRules.COOLDOWN_TICKS);
+            // The Ora Fist (the 12 s after the 20th punch, not the 6 s of a timeout) and the Ripple (the 60 s of a use,
+            // not the 90 s of a purchase), 2026-12-09.
+            // 欧拉一拳（第 20 拳之后的 12 秒，而非超时的 6 秒）与波纹之力（使用后的 60 秒，而非购买的 90 秒），2026-12-09。
+            entries.put(SparkDlcItems.ORA_FIST_ID, OraFistRules.KILL_COOLDOWN_TICKS);
+            entries.put(SparkDlcItems.RIPPLE_ID, RippleRules.USE_COOLDOWN_TICKS);
             // Grappling Hook: written when a hook cycle ends, not the 90 s round-start lock. / 钩爪：循环结束时写入，而非开局 90 秒锁定。
             entries.put(SparkDlcItems.NINJA_GRAPPLING_HOOK_ID, NinjaRules.GRAPPLING_HOOK_COOLDOWN_TICKS);
             entries.put(SparkDlcItems.FEATHER_BLADE_ID, BlackRavenRules.FEATHER_COOLDOWN_TICKS);
@@ -167,6 +183,18 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             // Wathe 撬棍（所有者 2026-12-05）：本模组在撬门、撬通风口或砸窗后写入 30 秒以取代 Wathe 的 10 秒，因此标准冷却
             // 取此值，而非 Wathe 的表。
             entries.put(Identifier.of("wathe", "crowbar"), CrowbarRules.COOLDOWN_TICKS);
+            // The Destruction Crowbar (owner 2026-12-09): the 10 s after a door, vent or window; the crowbar mixins
+            // are its only writers. / 破坏撬棍（所有者 2026-12-09）：撬门、撬通风口或砸窗后的 10 秒；撬棍 mixin 是唯一写入方。
+            entries.put(SparkDlcItems.DESTRUCTION_CROWBAR_ID, CrowbarRules.DESTRUCTION_COOLDOWN_TICKS);
+            // Apprentice Wand (owner 2026-12-08): the 12 s after a cast that happened; ApprenticeWandCasting is its only
+            // writer. / 见习法杖（所有者 2026-12-08）：成功施法后的 12 秒；ApprenticeWandCasting 是唯一写入方。
+            entries.put(SparkDlcItems.APPRENTICE_WAND_ID, ApprenticeWandRules.COOLDOWN_TICKS);
+            // Ghost arts (owner 2026-12-09): the 25 s after a cast, the Shroud's 30 s after it ends or breaks; the
+            // arts' casting code is their only writer.
+            // 诡物（所有者 2026-12-09）：施放后的 25 秒，隐身在结束或被打破后的 30 秒；诡物的施放代码是唯一写入方。
+            for (GhostArt art : GhostArt.values()) {
+                entries.put(art.itemId(), SackGhostRules.artCooldownTicks(art));
+            }
             // NoellesRoles items: public constants of the pinned 1.7.6 jar, plus the master key, which both
             // NoellesRoles (literal) and the Insider door path write as 200 ticks. The timed bomb stays exempt in
             // the cooldown core itself (ItemCooldownCatalog; Bomber pass gate).

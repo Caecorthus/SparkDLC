@@ -14,7 +14,7 @@ import net.minecraft.util.Identifier;
 public final class RiftwalkerRules {
     public static final Identifier ROLE_ID = SparkDLC.id("riftwalker");
     /** Role theme color (indigo, D1); distinct from every other accomplice color. / 职业主题色（靛蓝，D1）。 */
-    public static final int COLOR = 0x5B6CFF;
+    public static final int COLOR = 0x3660FC;
 
     // --- Rift Gate item, entity and shop entry / 裂隙门物品、实体与商店条目 ---
     public static final Identifier GATE_ITEM_ID = SparkDLC.id("rift_gate");

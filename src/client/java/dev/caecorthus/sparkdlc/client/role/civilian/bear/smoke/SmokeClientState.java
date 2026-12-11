@@ -27,6 +27,12 @@ public final class SmokeClientState {
     private static final List<SmokeHole> TUNNELS = new ArrayList<>();
     private static long revision;
     private static long densityRevision;
+    /**
+     * World time and revision right after the last {@link #prune}; -1 matches no revision (it starts at 0 and only
+     * grows). / 上次 {@link #prune} 刚结束时的世界时间与版本；-1 不与任何版本相等（版本从 0 起只增不减）。
+     */
+    private static long prunedTime;
+    private static long prunedRevision = -1L;
 
     private SmokeClientState() {
     }
@@ -79,8 +85,16 @@ public final class SmokeClientState {
         }
     }
 
-    /** Drops clouds, holes and tunnels that can no longer show anything. / 丢弃已不可能显示的烟团、空洞与通道。 */
+    /**
+     * Drops clouds, holes and tunnels that can no longer show anything. Every smoke pass calls it, several times a
+     * frame; a repeat at the same world time with no write since (the revision unchanged) would drop nothing, so it
+     * returns at once. / 丢弃已不可能显示的烟团、空洞与通道。每个烟雾步骤都会调用，每帧多次；同一世界时间、此后又没有写入
+     * （版本未变）的重复调用什么也不会丢弃，因此直接返回。
+     */
     public static void prune(long worldTime) {
+        if (worldTime == prunedTime && revision == prunedRevision) {
+            return;
+        }
         boolean dense = CLOUDS.values().removeIf(cloud -> SmokeTimeline.expired(worldTime - cloud.spawnTime()));
         dense |= HOLES.removeIf(hole -> hole.expired(worldTime));
         boolean tunnels = TUNNELS.removeIf(tunnel -> tunnel.expired(worldTime));
@@ -90,6 +104,8 @@ public final class SmokeClientState {
         if (dense) {
             densityRevision++;
         }
+        prunedTime = worldTime;
+        prunedRevision = revision;
     }
 
     public static Collection<SmokeCloudSnapshot> clouds() {

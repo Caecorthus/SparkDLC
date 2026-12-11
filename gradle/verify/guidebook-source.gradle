@@ -1,0 +1,138 @@
+// The guidebook's bundled source ("查看源码"): the hand-kept map, the upstream snapshots and the zip in the jar.
+// gradle/guidebook-source.gradle holds the map reader and the bundle task; this is its strict check.
+// 指南书的随包源码（“查看源码”）：手工维护的对照表、上游快照以及 jar 中的 zip。对照表的读取与打包任务在
+// gradle/guidebook-source.gradle；这里是对它的严格校验。
+
+def remappedModJar = verifySupport.remappedModJar
+def guidebookSource = project.ext.guidebookSource
+
+// - every row of tools/guidebook-source/map.tsv matches at least one file, and every entry id it names is the id of an
+//   entry in a guidebook page JSON (a page renamed or removed must take its rows along);
+// - an upstream snapshot is exactly what the map needs: SOURCE.json whose version is the one pinned in
+//   gradle.properties (the source shown must be the source of the jar the mod runs against), a licence file when its
+//   source is bundled, and no .java file that no row names;
+// - the built jar holds the zip, and the zip is what the map says: the same entries, files and origins, every file
+//   present with the bytes of the working tree.
+// - tools/guidebook-source/map.tsv 的每一行至少匹配一个文件，且其中的条目 id 都是某个指南页面 JSON 中条目的 id
+//   （页面改名或删除时，对应的行必须一并处理）；
+// - 上游快照恰好是对照表所需：SOURCE.json 的 version 等于 gradle.properties 中固定的版本（展示的源码必须就是模组运行时所依赖
+//   jar 的源码），其源码被打包时带有许可证文件，且没有任何行都未点名的 .java 文件；
+// - 构建出的 jar 含有该 zip，且 zip 与对照表一致：条目、文件与出处相同，每个文件都在，字节与工作区一致。
+tasks.register("verifyGuidebookSource") {
+    group = "verification"
+    description = "Checks the guidebook source map, the upstream snapshots and the sources.zip in the built jar."
+    dependsOn(remappedModJar)
+    def pageTree = fileTree("src/client/resources/assets/sparkdlc/guidebook") { include "**/*.json" }
+    inputs.files(pageTree, guidebookSource.mapFile)
+
+    doLast {
+        def problems = []
+        def resolved = guidebookSource.resolveMap()
+        problems.addAll(resolved.problems)
+        // The map names source; an empty one means the reader no longer finds its rows.
+        // 对照表必然点名了源码；一条都没有说明读取已经失效。
+        if (resolved.entries.isEmpty()) {
+            throw new GradleException("${project.relativePath(guidebookSource.mapFile)} names no file; the check would look at nothing" +
+                    (problems.isEmpty() ? "" : ":\n  " + problems.join("\n  ")))
+        }
+
+        def pageIds = [] as Set
+        pageTree.files.each { File page ->
+            (new groovy.json.JsonSlurper().parse(page, "UTF-8").entries ?: []).each { pageIds << it.id?.toString() }
+        }
+        if (pageIds.isEmpty()) {
+            throw new GradleException("No guidebook entry under src/client/resources/assets/sparkdlc/guidebook; the check would look at nothing")
+        }
+        (resolved.entries.keySet() - pageIds).each {
+            problems << "entry `${it}` is not the id of an entry in a guidebook page JSON"
+        }
+
+        guidebookSource.upstreamOrigins.each { String origin, String pinned ->
+            File base = guidebookSource.originBase(origin)
+            if (!base.isDirectory()) {
+                return
+            }
+            def source = guidebookSource.readUpstreamSource(origin)
+            def where = project.relativePath(base)
+            if (source == null) {
+                problems << "${where}: no SOURCE.json"
+            } else if (source.version?.toString() != pinned) {
+                problems << "${where}/SOURCE.json: version ${source.version} is not the pinned ${pinned}"
+            }
+            def used = resolved.entries.values().flatten().findAll { it.origin == origin }.collect { it.path } as Set
+            if (!used.isEmpty() && guidebookSource.licenseFiles(origin).isEmpty()) {
+                problems << "${where}: source is bundled without the upstream licence file (LICENSE* or COPYING*)"
+            }
+            def basePath = base.toPath()
+            def unnamed = []
+            base.eachFileRecurse(groovy.io.FileType.FILES) { File found ->
+                def relative = basePath.relativize(found.toPath()).join("/")
+                if (relative.endsWith(".java") && !used.contains(relative)) {
+                    unnamed << relative
+                }
+            }
+            if (!unnamed.isEmpty()) {
+                problems << "${where}: ${unnamed.size()} .java file(s) no map row names, e.g. ${unnamed.sort().take(3).join(', ')}"
+            }
+        }
+
+        def jarFile = remappedModJar.get().archiveFile.get().asFile
+        def packed = new LinkedHashMap<String, byte[]>()
+        def jar = new java.util.zip.ZipFile(jarFile)
+        try {
+            def zipEntry = jar.getEntry(guidebookSource.zipResource)
+            if (zipEntry == null) {
+                problems << "${jarFile.name} does not hold ${guidebookSource.zipResource}"
+            } else {
+                new java.util.zip.ZipInputStream(jar.getInputStream(zipEntry)).withCloseable { zip ->
+                    for (def entry = zip.nextEntry; entry != null; entry = zip.nextEntry) {
+                        packed[entry.name] = zip.readAllBytes()
+                    }
+                }
+            }
+        } finally {
+            jar.close()
+        }
+        if (!packed.isEmpty()) {
+            if (!packed.containsKey("index.json")) {
+                problems << "${guidebookSource.zipResource} has no index.json"
+            } else {
+                def index = new groovy.json.JsonSlurper().parse(packed["index.json"], "UTF-8")
+                (index.entries ?: [:]).each { entry, files ->
+                    files.each { source ->
+                        if (index.origins?.get(source.origin) == null) {
+                            problems << "index.json: `${entry}` names the unknown origin `${source.origin}`"
+                        }
+                        if (!packed.containsKey("files/${source.origin}/${source.path}".toString())) {
+                            problems << "index.json: `${entry}` names files/${source.origin}/${source.path}, which the zip does not hold"
+                        }
+                    }
+                }
+                // Compared as plain JSON text, so GStrings, key order and map types cannot make a difference.
+                // 以 JSON 文本比较，避免 GString、键顺序与 Map 类型带来差异。
+                def canonical = { value -> groovy.json.JsonOutput.toJson(new groovy.json.JsonSlurper().parseText(groovy.json.JsonOutput.toJson(value))) }
+                def expected = [origins: resolved.origins, entries: resolved.entries]
+                if (canonical(index) != canonical(expected)) {
+                    def differing = ((index.entries ?: [:]).keySet() + resolved.entries.keySet()).findAll {
+                        canonical(index.entries?.get(it)) != canonical(resolved.entries.get(it))
+                    }.sort()
+                    problems << "index.json in ${jarFile.name} is not what the map resolves to now (rebuild the jar); " +
+                            (differing.isEmpty() ? "the origins differ" : "entries that differ: ${differing.take(5).join(', ')}")
+                }
+            }
+            resolved.entries.values().flatten().unique().each { source ->
+                def name = "files/${source.origin}/${source.path}".toString()
+                def current = new File(guidebookSource.originBase(source.origin), source.path).bytes
+                if (packed.containsKey(name) && !Arrays.equals(packed[name], current)) {
+                    problems << "${name} in ${jarFile.name} differs from the working tree (rebuild the jar)"
+                }
+            }
+        }
+
+        if (!problems.isEmpty()) {
+            throw new GradleException("Guidebook source check failed:\n  " + problems.join("\n  "))
+        }
+        logger.lifecycle("Guidebook source verified: ${resolved.entries.size()} entries, " +
+                "${resolved.entries.values().flatten().unique().size()} files, origins ${resolved.origins.keySet().join(', ')}.")
+    }
+}

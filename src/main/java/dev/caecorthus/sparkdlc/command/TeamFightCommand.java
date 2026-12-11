@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.command;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -12,6 +11,7 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionRules;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapPoints;
@@ -30,7 +30,7 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * {@code /sparkdlc:teamFight} (administrators; owner 2026-12-05): the set-up of the team fight mode
+ * {@code /sparkdlc teamFight} (administrators; owner 2026-12-05): the set-up of the team fight mode
  * ({@code gamemode.teamfight}) and of the demolition mode built on it ({@code gamemode.demolition}). Team spawn
  * points, the team limit, the zone centre and the attacking team belong to the map the command is run in (a Wathe
  * map is a dimension); the part maxima and the armor sets are server-wide.
@@ -48,7 +48,7 @@ import java.util.concurrent.CompletableFuture;
  *     <li>{@code attackers <team>}: which of the two teams attacks in a demolition round here (owner 2026-12-06:
  *     chosen by the administrator, not drawn); team 1 when never set.</li>
  * </ul>
- * {@code /sparkdlc:teamFight}（管理员；所有者 2026-12-05）：团队战模式（{@code gamemode.teamfight}）及建立在其上的爆破模式
+ * {@code /sparkdlc teamFight}（管理员；所有者 2026-12-05）：团队战模式（{@code gamemode.teamfight}）及建立在其上的爆破模式
  * （{@code gamemode.demolition}）的设置。团队出生点、队伍上限、缩圈圆心与进攻队伍属于执行命令时所在的地图（一张 Wathe 地图就是
  * 一个维度）；部位上限与护甲套全服通用。
  * <ul>
@@ -88,8 +88,8 @@ public final class TeamFightCommand {
     private TeamFightCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:teamFight")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("teamFight")
                 .requires(SparkDlcPermissions.admin())
                 .executes(context -> info(context.getSource()))
                 .then(CommandManager.literal("healthSet")
@@ -131,7 +131,7 @@ public final class TeamFightCommand {
                 .then(CommandManager.literal("attackers")
                         .then(CommandManager.argument("team",
                                         IntegerArgumentType.integer(1, DemolitionRules.TEAMS))
-                                .executes(TeamFightCommand::setAttackers))));
+                                .executes(TeamFightCommand::setAttackers))).build());
     }
 
     private static int info(ServerCommandSource source) {

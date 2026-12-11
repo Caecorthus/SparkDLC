@@ -27,6 +27,8 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
 
     private final Scoreboard scoreboard;
     private int progress = LobbyMapResetRules.INACTIVE;
+    private long loadDurationMillis = -1;
+    private boolean autoStartHeld;
 
     public LobbyMapResetComponent(Scoreboard scoreboard) {
         this.scoreboard = scoreboard;
@@ -41,14 +43,42 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
         return progress;
     }
 
+    /** Actual native map preparation time; -1 until a measured load has completed. */
+    public long getLoadDurationMillis() {
+        return loadDurationMillis;
+    }
+
     public boolean isResetting() {
         return LobbyMapResetRules.isResetting(progress);
     }
 
+    /**
+     * Whether the server parks the lobby's auto-start countdown at its start value (no selected map that can host a
+     * round, a round running, no ready area). Clients tick their own copy of the countdown and park it on this.
+     * 服务端是否把大厅的自动开局倒计时停在起始值（没有可开局的选中地图、对局进行中、没有准备区）。客户端自行 tick
+     * 倒计时副本，并据此停住它。
+     */
+    public boolean isAutoStartHeld() {
+        return autoStartHeld;
+    }
+
+    public void setAutoStartHeld(boolean held) {
+        if (held != autoStartHeld) {
+            autoStartHeld = held;
+            KEY.sync(scoreboard);
+        }
+    }
+
     public void setProgress(int progress) {
+        setProgress(progress, -1);
+    }
+
+    public void setProgress(int progress, long loadDurationMillis) {
         int clamped = Math.max(LobbyMapResetRules.INACTIVE, Math.min(LobbyMapResetRules.COMPLETE, progress));
-        if (clamped != this.progress) {
+        long measured = Math.max(-1, loadDurationMillis);
+        if (clamped != this.progress || measured != this.loadDurationMillis) {
             this.progress = clamped;
+            this.loadDurationMillis = measured;
             KEY.sync(scoreboard);
         }
     }
@@ -65,6 +95,8 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
     @Override
     public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
         buf.writeVarInt(progress + 1);
+        buf.writeVarLong(loadDurationMillis + 1);
+        buf.writeBoolean(autoStartHeld);
     }
 
     @Override
@@ -73,6 +105,9 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
                 LobbyMapResetRules.INACTIVE,
                 Math.min(LobbyMapResetRules.COMPLETE, buf.readVarInt() - 1)
         );
+        loadDurationMillis = buf.isReadable() ? Math.max(-1, buf.readVarLong() - 1) : -1;
+        // Appended field: a packet from a server without it simply ends here. / 追加字段：没有它的服务端发来的包到此为止。
+        autoStartHeld = buf.isReadable() && buf.readBoolean();
     }
 
     @Override

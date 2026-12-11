@@ -1,0 +1,75 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:barbarian",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.barbarian",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是好人。被杀手攻击时，你能魔怔反击一阵子，然后死去。你捡不起枪。"
+            },
+            {
+              "type": "section",
+              "text": "魔怔形态",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "有 150 金币时，被杀手阵营的人攻击，你会挡下这次攻击，并进入 30 秒的魔怔形态。金币不会被扣掉。"
+            },
+            {
+              "type": "bullet",
+              "text": "魔怔形态里你跑得非常快，手里有一把【野人利刃】。按住本能键获得夜视，但无法透视别人。"
+            },
+            {
+              "type": "bullet",
+              "text": "魔怔形态里再被攻击，或者 30 秒到了，你都会死。"
+            },
+            {
+              "type": "section",
+              "text": "野人利刃",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "用法和【刀】一样。每砍中一次，要等 6 秒才能再砍。"
+            },
+            {
+              "type": "section",
+              "text": "烟雾吐息",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "按技能一（默认按 G），花 100 金币，在脚下吐出一团烟雾，持续 7 秒。用完要等 60 秒才能再用。"
+            },
+            {
+              "type": "bullet",
+              "text": "烟雾里的人（包括你）会看不见，也用不了本能。"
+            },
+            {
+              "type": "section",
+              "text": "其他",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "每做完一个任务得 50 金币。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#6A4C30",
+      "order": 31
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:shadow_blade",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.shadow_blade",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是中立。开局不会有人是影刃。你是同意立誓的双面怜人，搭档是影铳。你们要一起把别人都杀光。"
+            },
+            {
+              "type": "section",
+              "text": "影誓",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "你们有一个人死了，另一个马上也会死。"
+            },
+            {
+              "type": "bullet",
+              "text": "你一直能隔着墙看到搭档。按住本能键，能隔着墙看到所有活着的人。"
+            },
+            {
+              "type": "section",
+              "text": "影誓之刃",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "立誓时你得到它。它能刺任何人。每刺一次要等 10 秒。"
+            },
+            {
+              "type": "bullet",
+              "text": "搭档用【影誓之枪】打中人，你马上可以再刺。你刺中人，搭档也马上可以再开枪。"
+            },
+            {
+              "type": "section",
+              "text": "终局",
+              "tone": "info"
+            },
+            {
+              "type": "paragraph",
+              "text": "终局有两种，你们只会进入其中一种。进入时，所有人都会看到大字、听到音乐。"
+            },
+            {
+              "type": "bullet",
+              "text": "谢幕时刻：立誓后你们杀够人就进入。18 到 23 人的对局要杀 4 个，每多 6 人多杀 1 个。你再得到【影誓之枪】和【撬棍】，还有 1 层护盾。你跑得更快，跑步不会累。"
+            },
+            {
+              "type": "bullet",
+              "text": "收割时刻：人还没杀够，但活着的人里已经没有好人，或者已经没有杀手，就进入。你身上的东西全部清空，换成【德林加手枪】、【刀】和【撬棍】。你跑得快一点，跑步不会累。"
+            },
+            {
+              "type": "section",
+              "text": "获胜",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "进入终局后，只要你们两个都活着，别人就赢不了。对局时间用完除外。"
+            },
+            {
+              "type": "bullet",
+              "text": "别的人都死了，你们两个获胜。偷渡客这类不算胜负的身份不用杀。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#C489B9",
+      "order": 722
+    }
+  ]
+}

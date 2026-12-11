@@ -57,6 +57,12 @@ public final class BodyWoundKinds {
             Map.entry(SparkDlcDeathReasons.SWORDFISH_STAB, BodyWoundKind.SHARP),
             Map.entry(SparkDlcDeathReasons.NINJA_KNIFE_KILL, BodyWoundKind.SHARP),
             Map.entry(SparkDlcDeathReasons.NINJA_SHURIKEN_KILL, BodyWoundKind.SHARP),
+            Map.entry(SparkDlcDeathReasons.THROWING_KNIFE, BodyWoundKind.SHARP),
+            // The Rival Blades longblade (2026-12-08). / 对立双刃的长刀（2026-12-08）。
+            Map.entry(SparkDlcDeathReasons.RIVAL_LONGBLADE, BodyWoundKind.SHARP),
+            Map.entry(SparkDlcDeathReasons.BARBARIAN_KNIFE, BodyWoundKind.SHARP),
+            // The Ora Fist's 20th punch (2026-12-09). / 欧拉一拳的第 20 拳（2026-12-09）。
+            Map.entry(SparkDlcDeathReasons.ORA_FIST, BodyWoundKind.BLUNT),
             Map.entry(SparkDlcDeathReasons.CEREMONIAL_BLADE, BodyWoundKind.SHARP),
             Map.entry(TOMAHAWK, BodyWoundKind.SHARP),
             Map.entry(LIGHTSABER, BodyWoundKind.SHARP),
@@ -76,12 +82,20 @@ public final class BodyWoundKinds {
             Map.entry(SparkDlcDeathReasons.POTION_SHELL, BodyWoundKind.BLAST),
             Map.entry(SparkDlcDeathReasons.POTION_BACKBLAST, BodyWoundKind.BLAST),
             Map.entry(SparkDlcDeathReasons.DEMOLITION_BOMB, BodyWoundKind.BLAST),
+            // The Apprentice Wand's Fireball bursts on the body. / 见习法杖的火球术在身上炸开。
+            Map.entry(SparkDlcDeathReasons.APPRENTICE_FIREBALL, BodyWoundKind.BLAST),
             // Blunt blows. / 钝器打击。
             Map.entry(GameConstants.DeathReasons.BAT, BodyWoundKind.BLUNT),
             Map.entry(SparkDlcDeathReasons.MIGHTY_FORCE, BodyWoundKind.BLUNT),
             Map.entry(SparkDlcDeathReasons.SPHINX_HAO_FIST, BodyWoundKind.BLUNT),
             // Choking is no wound that bleeds or breaks a limb. / 窒息不是会出血或折断肢体的伤口。
-            Map.entry(SparkDlcDeathReasons.STRANGLED, BodyWoundKind.OTHER)
+            Map.entry(SparkDlcDeathReasons.STRANGLED, BodyWoundKind.OTHER),
+            // Burning in an Apprentice Wand Fire field neither bleeds nor breaks. / 在见习法杖火焰域中燃烧既不出血也不骨折。
+            Map.entry(SparkDlcDeathReasons.APPRENTICE_FIRE_FIELD, BodyWoundKind.OTHER),
+            // The Incendiary Grenade's burn (2026-12-08): fire, like the Fire field. / 燃烧弹的灼烧（2026-12-08）：火焰，与火焰域相同。
+            Map.entry(SparkDlcDeathReasons.INCENDIARY_GRENADE, BodyWoundKind.OTHER),
+            // Dio's daylight burn (2026-12-09): fire, like the Incendiary Grenade's. / 迪奥的日光灼烧（2026-12-09）：火焰，与燃烧弹相同。
+            Map.entry(SparkDlcDeathReasons.DIO_SUNLIGHT, BodyWoundKind.OTHER)
     );
 
     private BodyWoundKinds() {

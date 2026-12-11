@@ -25,6 +25,13 @@ public final class Plates {
     public static final int MIN_WIDTH = 160;
     /** Radius of the clean disc the emblem sits on. 徽记所在净色圆盘的半径。 */
     public static final int DISC = 12;
+    /**
+     * Source width of the procedural scene when a sidebar banner paints it as a stand-in for missing art: the
+     * scenes are resolution-independent, so they are composed at the hand-made art's width and scaled the same way,
+     * keeping every banner at one aspect ratio. 没有手绘扉画时程序化景的作画宽度：景与分辨率无关，按手绘宽度作画并
+     * 同样缩放，所有长条保持同一宽高比。
+     */
+    public static final int BANNER_SOURCE_WIDTH = PlateArt.WIDTH;
 
     /** How a scene frames its focal disc. 景对焦点圆盘的装框方式。 */
     enum Focal { MOON, SUN, PLAIN }
@@ -55,6 +62,23 @@ public final class Plates {
     }
 
     /**
+     * Height of a full, uncropped plate strip scaled to {@code width}: the strip is {@code sourceWidth + 2*MARGIN}
+     * by {@code HEIGHT + 2*MARGIN} (picture plus frame margin), scaled uniformly so its full width lands on the
+     * target width — {@code round((HEIGHT + 2*MARGIN) * width / (sourceWidth + 2*MARGIN))}. Widths at or below zero
+     * scale to nothing. The same factor scales the strip in the sidebar banner, so a caller that lays out exactly
+     * this height shows the whole strip.
+     * 完整未裁切长条缩放到 width 后的高度：整条为 (sourceWidth + 2*MARGIN) × (HEIGHT + 2*MARGIN)（画面加画框边距），
+     * 统一按宽缩放 — round((HEIGHT + 2*MARGIN) * width / (sourceWidth + 2*MARGIN))。宽度不大于 0 时高度为 0。
+     * 侧栏长条按同一系数缩放整条，调用方恰好留出这个高度就能完整显示整条。
+     */
+    public static int bannerHeight(int width, int sourceWidth) {
+        if (width <= 0) {
+            return 0;
+        }
+        return Math.round((float) (HEIGHT + 2 * MARGIN) * width / (sourceWidth + 2 * MARGIN));
+    }
+
+    /**
      * Picture plus frame, with the picture's top-left at (x, y) and width {@code w}; the frame uses the 3 px
      * margin around it. The sink should extend {@link #MARGIN} beyond the picture on every side.
      * 画面左上角在 (x, y)、宽 w 的扉画连同画框；画框占用画面四周的 3 像素。落笔面应比画面四周各大 MARGIN。
@@ -71,8 +95,10 @@ public final class Plates {
     /**
      * A page's own hand-made plate with its frame: the picture cropped to {@code w} around its focus, the theme
      * tones inked with {@code themeRgb}, and the emblem printed on the carrier the picture leaves for it (when the
-     * crop shows it).
+     * crop shows it). Painting at {@code w == art.width()} crops nothing: the whole picture is printed as-is, which
+     * is how the sidebar banner composes the full strip before scaling it down.
      * 页面自己的手绘扉画连同画框：围绕 focus 裁成 w 宽，主题色阶用 themeRgb 着色，徽记印在画里留出的底上（裁切后可见时）。
+     * 以 w 等于画宽作画时不裁切：整幅画原样印出，侧栏长条正是这样先画满整条再缩小。
      */
     public static void art(PixelSink sink, PlateArt art, String[] emblem, int x, int y, int w, int themeRgb) {
         Palette p = Palette.of(themeRgb);

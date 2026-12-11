@@ -79,13 +79,13 @@ import java.util.List;
  * 开关意图：{@link BlackoutSightClient#isBlackoutActive()} 成立期间 HUD 只是停止绘制。</p>
  *
  * <p>Like every {@code HudRenderCallback} row in this mod it steps aside with F1, with any open screen and while the
- * map hides the HUD (Wathe's {@code hasHud()}, set by {@code /wathe:setVisual hud false}). SEARCHING and NO_ROUTE
+ * map hides the HUD (Wathe's {@code hasHud()}, set by {@code /wathe setVisual hud false}). SEARCHING and NO_ROUTE
  * change nothing on screen: a background search never writes a status line over the strip, so the compass the player
  * already has simply keeps scrolling while the route is recomputed — and the secondary markers no longer depend on
  * the primary route's projection at all, so a recompute of the main route never takes the other confirmed targets
  * down with it.
  * 与本模组所有 {@code HudRenderCallback} 行一样，它在 F1、任何打开的界面以及地图隐藏 HUD 时（Wathe 的 {@code hasHud()}，
- * 由 {@code /wathe:setVisual hud false} 设置）收起。SEARCHING 与 NO_ROUTE 不改变任何画面：后台寻路不会在刻度带上写状态行，
+ * 由 {@code /wathe setVisual hud false} 设置）收起。SEARCHING 与 NO_ROUTE 不改变任何画面：后台寻路不会在刻度带上写状态行，
  * 玩家已有的方位条在重新计算路线时只是照常滚动——次要标记也不再依赖主路线的投影，因此主路线的重算绝不会把其余已确认
  * 目标一并带走。</p>
  */
@@ -219,6 +219,8 @@ public final class TaskNavigationHud {
     private static long animationClockMs = -1L;
     private static List<TargetView> exitTargets = List.of();
     private static boolean exitArrived;
+    /** See {@link #reachBottom()}. / 见 {@link #reachBottom()}。 */
+    private static int reachBottom;
 
     /**
      * One target as the strip draws it: the task ordinal, the goal centre, whether it is the primary route's own
@@ -230,6 +232,20 @@ public final class TaskNavigationHud {
     }
 
     private TaskNavigationHud() {
+    }
+
+    /**
+     * How far down the screen the compass reached when it was last asked to draw: the screen y just under its strip,
+     * or under its row of icons and distances when it has targets, growing with the entrance and shrinking with the
+     * exit; 0 while it draws nothing. For a HUD element at the top centre that has to stand under the compass (the
+     * Sack Ghost's realm timer panel). {@code HudRenderCallback} listeners run in registration order, so a reader
+     * sees this frame's value or the previous frame's.
+     * 罗盘最近一次被要求绘制时向下到达的位置：刻度带下方的屏幕 y，有目标时为图标与距离那一排的下方，随入场增大、随退场减小；
+     * 不绘制时为 0。供需要排在罗盘下方的顶部正中 HUD 元素使用（布袋鬼里世界的倒计时面板）。{@code HudRenderCallback} 的监听者按
+     * 注册顺序运行，因此读取方看到的是本帧或上一帧的值。
+     */
+    public static int reachBottom() {
+        return reachBottom;
     }
 
     /** Drops the render-thread caches with the session, animation included. / 随会话丢弃渲染线程缓存，含动画。 */
@@ -251,6 +267,7 @@ public final class TaskNavigationHud {
         animationClockMs = -1L;
         exitTargets = List.of();
         exitArrived = false;
+        reachBottom = 0;
     }
 
     public static void render(DrawContext context, RenderTickCounter tickCounter) {
@@ -258,6 +275,7 @@ public final class TaskNavigationHud {
         ClientPlayerEntity player = client.player;
         float tickDelta = tickCounter.getTickDelta(false);
         long now = Util.getMeasuringTimeMs();
+        reachBottom = 0;
         long elapsed = animationClockMs < 0L ? 0L : Math.min(now - animationClockMs, MAX_FRAME_MS);
         animationClockMs = now;
 
@@ -335,6 +353,7 @@ public final class TaskNavigationHud {
             if (!targets.isEmpty()) {
                 drawTargets(context, centreX, top, player, renderer, targets, arrived, halfWidth, tickDelta, eased);
             }
+            reachBottom = Placement.reachBottom(top, !targets.isEmpty(), renderer.fontHeight, eased);
         } finally {
             context.getMatrices().pop();
         }
@@ -492,6 +511,21 @@ public final class TaskNavigationHud {
         static int top(int screenHeight, int cornerBottom, boolean beside) {
             int top = Math.max(MIN_TOP, (int) Math.round(screenHeight * TOP_FRACTION));
             return beside ? top : Math.max(top, cornerBottom + CORNER_GAP + 1);
+        }
+
+        /**
+         * {@link TaskNavigationHud#reachBottom()} for a strip whose top edge is {@code top} (compass coordinates):
+         * the frame's bottom hairline, or with targets the icon row and the distance line under it, in screen pixels,
+         * scaled by the entrance's eased progress so that whatever stands under the compass gives way smoothly.
+         * 上边缘为 {@code top}（罗盘坐标）的刻度带的 {@link TaskNavigationHud#reachBottom()}：边框下沿细线，有目标时为图标排及其下方
+         * 的距离行，单位为屏幕像素，并乘以入场的缓动进度，使排在罗盘下方的元素平滑让位。
+         */
+        static int reachBottom(int top, boolean targets, int fontHeight, float eased) {
+            int bottom = top + STRIP_HEIGHT + 1;
+            if (targets) {
+                bottom += MARKER_GAP - 1 + ICON_SIZE + 1 + MathHelper.ceil(fontHeight * TEXT_SCALE);
+            }
+            return MathHelper.ceil(bottom * HUD_SCALE * MathHelper.clamp(eased, 0.0F, 1.0F));
         }
     }
 

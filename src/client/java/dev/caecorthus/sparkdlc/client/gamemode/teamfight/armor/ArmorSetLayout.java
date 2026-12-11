@@ -25,11 +25,8 @@ public final class ArmorSetLayout {
     public static final int PANEL_H = 250;
     public static final int SCREEN_MARGIN = 4;
     public static final int INNER = 3;
-    public static final int ZONE_STEP = 40;
     public static final int TITLE_RULE_Y = 19;
-    public static final int TITLE_ICON_X = 7;
-    public static final int TITLE_ICON_Y = 5;
-    public static final int TITLE_X = 20;
+    public static final int TITLE_X = 8;
     public static final int TITLE_Y = 6;
     public static final int TITLE_RIGHT = 412;
     public static final int DIVIDER_X = 140;

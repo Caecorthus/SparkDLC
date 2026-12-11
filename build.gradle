@@ -44,6 +44,35 @@ sourceSets.gametest {
     runtimeClasspath += sourceSets.client.runtimeClasspath + sourceSets.client.output
 }
 
+// Isolated map suites own server-wide state and run separately: -PmapWorkflowSuite=editor.
+def mapWorkflowSuite = project.findProperty("mapWorkflowSuite")
+def mapWorkflowTests = [
+        native: "dev.caecorthus.sparkdlc.round.mapreset.SlimeNativeStorageGameTest",
+        saveddata: "dev.caecorthus.sparkdlc.round.mapreset.SlimeSavedDataGameTest",
+        editor: "dev.caecorthus.sparkdlc.round.mapreset.SlimeMapEditGameTest",
+        editorvote: "dev.caecorthus.sparkdlc.round.mapreset.SlimeEditorVoteGameTest",
+        flow: "dev.caecorthus.sparkdlc.round.mapreset.SlimeMapFlowGameTest",
+        imports: "dev.caecorthus.sparkdlc.round.mapreset.SlimeHotImportGameTest",
+        retirement: "dev.caecorthus.sparkdlc.round.mapreset.SlimeSourceRetirementGameTest",
+        reset: "dev.caecorthus.sparkdlc.gametest.SlimeMapEditsResetGameTest",
+        commands: "dev.caecorthus.sparkdlc.gametest.SparkDlcCommandTest",
+        control: "dev.caecorthus.sparkdlc.gametest.MapControlGameTest",
+        service: "dev.caecorthus.sparkdlc.gametest.MapEditServiceGameTest"
+]
+if (mapWorkflowSuite != null && !mapWorkflowTests.containsKey(mapWorkflowSuite)) {
+    throw new GradleException("Unknown mapWorkflowSuite: ${mapWorkflowSuite}")
+}
+tasks.named("processGametestResources") {
+    inputs.property("mapWorkflowSuite", mapWorkflowSuite ?: "default")
+    doLast {
+        if (mapWorkflowSuite == null) return
+        def manifest = project.layout.buildDirectory.file("resources/gametest/fabric.mod.json").get().asFile
+        def metadata = new groovy.json.JsonSlurper().parse(manifest)
+        metadata.entrypoints["fabric-gametest"] = [mapWorkflowTests[mapWorkflowSuite]]
+        manifest.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata)) + "\n", "UTF-8")
+    }
+}
+
 // `-PstartupOrderDump=<directory>` makes runGameTest / runClientAudit write what the start-up registered, in order
 // (gametest StartupOrderDump); two builds are then compared with a plain diff. In a development run Fabric Loader
 // shuffles the mods on purpose, which moves other mods' listeners around ours from run to run; the shuffle is
@@ -63,6 +92,7 @@ loom {
         // Same DEBUG_INJECTORS reason as clientAudit below. / 与下方 clientAudit 相同的 DEBUG_INJECTORS 原因。
         gameTest {
             vmArg "-Dmixin.debug=false"
+            runDir(mapWorkflowSuite == null ? "build/run/gameTest" : "build/run/map-workflow-${mapWorkflowSuite}")
             startupOrderDump(it)
         }
         clientAudit {
@@ -92,11 +122,18 @@ loom {
         // quoted for zsh).
         // `-PhudSnapshotMode=noose` shoots the Noose scenes (`NooseSnapshotScene`: the item in the world, a hanged
         // player, the victim's view and HUD, the rescuer's bar, the instinct outline) instead of every case;
-        // `-PhudSnapshotCases` then names scenes. `-PhudSnapshotMode=teamfight` shoots the two team fight screens
-        // (`TeamFightSnapshotScene`, the `tf_` scenes: the loadout screen and the armor-set editor, opened with made-up
-        // server data and driven through their own input) at GUI scale 2, where their 420x250 sheet is drawn 1:1, plus
-        // `tf_loadout_primary@3` and `tf_armor_sets@3` at GUI scale 3, where it must shrink; a scene name ending in `*`
-        // is a prefix here too (`'-PhudSnapshotCases=tf_armor*'`). Not a check: nothing here is named `verify*`.
+        // `-PhudSnapshotMode=wheel` shoots the hotbar wheel scenes (`WheelSnapshotScene`: just opened, aimed at an item,
+        // aimed at an empty slot, a pick by letting go of the key, which fails the run unless the slot ends up in hand,
+        // and the aimed wheel again at GUI scale 2; then `wheel_custom_aim` / `wheel_custom_pick`, the same on a wheel
+        // bound to four slots only, `wheel_single_aim` on a wheel bound to one slot (one closed ring), and
+        // `wheel_editor` / `wheel_editor_bound`, the wheel editor as it opens and after a
+        // hotbar key and Delete, which fails the run unless the saved positions are as expected).
+        // `-PhudSnapshotMode=teamfight` shoots the two team fight screens (`TeamFightSnapshotScene`, the `tf_` scenes:
+        // the loadout screen and the armor-set editor, opened with made-up server data and driven through their own
+        // input) at GUI scale 2, where their 420x250 sheet is drawn 1:1, plus `tf_loadout_primary@3` and
+        // `tf_armor_sets@3` at GUI scale 3, where it must shrink. In each of these modes `-PhudSnapshotCases` names
+        // scenes, and a scene name ending in `*` is a prefix in the team fight mode too
+        // (`'-PhudSnapshotCases=tf_armor*'`). Not a check: nothing here is named `verify*`.
         // 仅供开发使用的对局左上角 HUD 截图（gametest 的 `hudsnapshot` 包）：`./gradlew runHudSnapshot` 在独立运行目录中
         // 启动真实的 1280x720 客户端，创建一次性虚空世界，在内置服务器上伪造一局进行中的谋杀对局，为每个用例保存一张 PNG
         // （外加左上角的 2 倍裁剪图）到 build/run/hudSnapshot/snapshots，然后自行关闭；有用例未保存时退出码非零。
@@ -106,11 +143,16 @@ loom {
         // 尺寸下保存旁观者血量 HUD，并带角落裁剪图；`spec_card_en` 以英文拍摄，其余用例均为简体中文。`-PhudSnapshotCases=hud`、
         // `=inv` 或 `=spec` 选择其中一组，以 `*` 结尾的名称按前缀匹配（`'-PhudSnapshotCases=inv_conditions*'`，zsh 中需加引号）。
         // `-PhudSnapshotMode=noose` 改为拍摄套绳场景（`NooseSnapshotScene`：世界中的道具、被吊的玩家、受害者的画面与 HUD、
-        // 解救者的进度条、本能描边），此时 `-PhudSnapshotCases` 指定场景名。`-PhudSnapshotMode=teamfight` 改为拍摄两个团队战界面
-        // （`TeamFightSnapshotScene`，即 `tf_` 场景：配装界面与护甲套编辑界面，用编造的服务端数据打开，并通过界面自身的输入驱动），
-        // 使用 GUI 缩放 2（其 420x250 的图纸按 1:1 绘制），另有 GUI 缩放 3 下的 `tf_loadout_primary@3` 与 `tf_armor_sets@3`
-        // （图纸必须缩小）；这里以 `*` 结尾的场景名同样按前缀匹配（`'-PhudSnapshotCases=tf_armor*'`）。它不是校验：这里没有任何以
-        // `verify` 命名的东西。
+        // 解救者的进度条、本能描边）；`-PhudSnapshotMode=wheel` 改为拍摄快捷栏轮盘场景（`WheelSnapshotScene`：刚打开、瞄准一件
+        // 物品、瞄准空槽、松开按键选中——该槽位没有到手中时运行失败，以及 GUI 缩放 2 下再拍一次瞄准的轮盘；然后是
+        // `wheel_custom_aim` / `wheel_custom_pick`，即只绑定四个槽位的轮盘上的同样操作，`wheel_single_aim`，即只绑定一个槽位的
+        // 轮盘（一整圈闭合圆环），以及 `wheel_editor` /
+        // `wheel_editor_bound`，即刚打开的轮盘编辑界面与按下一个快捷栏数字键和 Delete 之后的编辑界面——位置设定不符合预期时
+        // 运行失败）。`-PhudSnapshotMode=teamfight` 改为拍摄两个团队战界面（`TeamFightSnapshotScene`，即 `tf_` 场景：配装界面与
+        // 护甲套编辑界面，用编造的服务端数据打开，并通过界面自身的输入驱动），使用 GUI 缩放 2（其 420x250 的图纸按 1:1 绘制），
+        // 另有 GUI 缩放 3 下的 `tf_loadout_primary@3` 与 `tf_armor_sets@3`（图纸必须缩小）。这几种模式下 `-PhudSnapshotCases`
+        // 都指定场景名，团队战模式下以 `*` 结尾的场景名同样按前缀匹配（`'-PhudSnapshotCases=tf_armor*'`）。它不是校验：这里没有
+        // 任何以 `verify` 命名的东西。
         // Dev-only interactive sandbox (gametest `sandbox` package): `./gradlew runSandbox` opens a client that builds a
         // fresh superflat world with a shooting range and joins it, as USEC with the rifle in a faked murder round with
         // health mode on, and with Fear (so Tremor). `/sandbox round [role]` fakes the round again for the caller,
@@ -151,6 +193,16 @@ loom {
             programArgs "--width", "1280", "--height", "720"
             runDir "build/run/hudSnapshot"
         }
+    }
+}
+
+if (mapWorkflowSuite != null) {
+    tasks.named("runGameTest") {
+        workingDir = file("build/run/map-workflow-${mapWorkflowSuite}")
+        minHeapSize = "64m"
+        maxHeapSize = "768m"
+        jvmArgs "-XX:+UseSerialGC", "-XX:ActiveProcessorCount=2"
+        doFirst { workingDir.mkdirs() }
     }
 }
 
@@ -299,6 +351,10 @@ dependencies {
     localRuntime "com.electronwill.night-config:core:3.8.0"
     localRuntime "com.electronwill.night-config:toml:3.8.0"
 
+    // Opaque map snapshots use bounded Zstd frames; JNI is bundled with the mod.
+    implementation "com.github.luben:zstd-jni:1.5.7-28"
+    include "com.github.luben:zstd-jni:1.5.7-28"
+
     testImplementation "org.junit.jupiter:junit-jupiter:5.10.3"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }
@@ -327,6 +383,10 @@ processResources {
         into "sparkdlc"
     }
 }
+
+// The source code behind guidebook pages, packed into one client resource (see the script).
+// 指南页面背后的源码，打包为一个客户端资源（见该脚本）。
+apply from: file("gradle/guidebook-source.gradle")
 
 def noticeFiles = {
     from("LICENSE") {
@@ -402,7 +462,8 @@ def verifyScripts = [
         "black-raven"       : ["verifyBlackRavenSeams"],
         "entity-render"     : ["verifyEntityRenderProtocol"],
         "assets"            : ["verifySoundAssets", "verifyEventSoundCoverage"],
-        "damage-parity"     : ["verifyDamageModeParity"]
+        "damage-parity"     : ["verifyDamageModeParity"],
+        "guidebook-source"  : ["verifyGuidebookSource"]
 ]
 verifyScripts.keySet().each { script ->
     apply from: file("gradle/verify/${script}.gradle")

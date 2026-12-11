@@ -3,7 +3,7 @@ package dev.caecorthus.sparkdlc.role.civilian.knight;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
-import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
@@ -155,11 +155,12 @@ public final class CrossSwordStabService {
      * 血量模式与决斗状态回答同一个问题，因此不会预测出服务端会拒绝的命中。
      */
     public static boolean mayPunch(PlayerEntity attacker, PlayerEntity victim) {
-        // The server asks the attack core's gate of the pool; the client reads the two synced facts that gate is made
-        // of. / 服务端询问攻击核心的血量池关口；客户端读取构成该关口的两项同步状态。
+        // The server asks the attack core's gate of the pool; the client asks the pool's coverage, which reads only
+        // synced state (the switch, the coverage rules, Wathe's liveness). / 服务端询问攻击核心的血量池关口；客户端询问
+        // 血量池的覆盖，它只读取同步状态（开关、覆盖规则、Wathe 的存活判定）。
         boolean poolCoversVictim = victim instanceof ServerPlayerEntity target
                 ? Attacks.landsOnPool(target)
-                : HealthModeComponent.isEnabled(victim.getWorld()) && GameFunctions.isPlayerPlayingAndAlive(victim);
+                : BodyPoolCoverage.covers(victim);
         return CrossSwordRules.clickLands(attacker == victim, poolCoversVictim, isDuelBlow(attacker, victim));
     }
 
@@ -214,6 +215,11 @@ public final class CrossSwordStabService {
         if (!RoundParticipants.LIVING_SURVIVOR.test(player)
                 || player.getItemCooldownManager().isCoolingDown(stack.getItem())
                 || ControlExpertStun.isStunned(player)) {
+            return;
+        }
+        // A registered weapon-action block (the Decree Mage's 禁止使用刀具 / 禁止使用物品) refuses the stab; the rule
+        // tells the holder. / 已登记的武器动作封锁（律令法师的“禁止使用刀具 / 物品”）拒绝这一刺；由规则提示持有者。
+        if (SparkTraitsApi.refusesWeaponActionByRule(player, stack)) {
             return;
         }
         // Only a duel blow (owner 2026-12-02): the holder and the target are the two duelists of the active duel, in

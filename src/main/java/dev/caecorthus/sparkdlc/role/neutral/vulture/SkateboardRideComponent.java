@@ -14,16 +14,16 @@ import org.ladysnake.cca.api.v3.component.sync.PlayerSyncPredicate;
 
 /**
  * The Vulture's skateboard ride, synced to every tracking client. The server's VultureSkateboardService owns it; the
- * client only reads it (board under the feet, frozen legs, rolling sound, HUD). Speed itself comes from a temporary
+ * client only reads it (board under the feet, frozen legs, rolling sound, slot sweep). Speed itself comes from a temporary
  * movement-speed modifier, which vanilla syncs on its own.
  * 秃鹫的滑板滑行状态，同步给所有追踪该玩家的客户端。由服务端 VultureSkateboardService 维护；客户端只读取
- * （脚下滑板、固定腿部、滚轮声、HUD）。速度本身来自临时移速修饰符，由原版自行同步。
+ * （脚下滑板、固定腿部、滚轮声、栏位冷却条）。速度本身来自临时移速修饰符，由原版自行同步。
  *
  * <p>It also carries the board's current lock (round-start lock, or ride + cooldown) as a world-time window, sent to
- * the owner only (whoever holds a board or rides one, of any role, since 2026-11-30). The owner's HUD line and slot sweep are drawn from that window, so they follow the server's clock;
+ * the owner only (whoever holds a board or rides one, of any role, since 2026-11-30). The owner's slot sweep is drawn from that window, so it follows the server's clock (the board has had no HUD line since 2026-12-09);
  * a vanilla item cooldown alone counts down on the client's own clock and drifts whenever the server runs slow.
  * 它还以世界时间区间携带滑板当前的锁（开局锁，或滑行 + 冷却），仅发送给本人（2026-11-30 起为任何持有滑板或正在滑行的
- * 玩家，不论身份）。本人的 HUD 行与栏位冷却条都按该区间绘制，
+ * 玩家，不论身份）。本人的栏位冷却条按该区间绘制（滑板自 2026-12-09 起没有 HUD 行），
  * 因此跟随服务端时钟；单靠原版物品冷却只会按客户端自己的时钟倒数，服务端一变慢就会跑偏。</p>
  */
 public final class SkateboardRideComponent implements AutoSyncedComponent {

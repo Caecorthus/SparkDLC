@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.command.admin;
 
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -36,18 +36,18 @@ public final class TaskCommand {
     private TaskCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        registerTaskCommand(dispatcher, "sparkdlc:addTask", TaskAction.ADD);
-        registerTaskCommand(dispatcher, "sparkdlc:deleteTask", TaskAction.DELETE);
-        registerTaskCommand(dispatcher, "sparkdlc:completeTask", TaskAction.COMPLETE);
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        registerTaskCommand(sparkdlc, "addTask", TaskAction.ADD);
+        registerTaskCommand(sparkdlc, "deleteTask", TaskAction.DELETE);
+        registerTaskCommand(sparkdlc, "completeTask", TaskAction.COMPLETE);
     }
 
     private static void registerTaskCommand(
-            CommandDispatcher<ServerCommandSource> dispatcher,
+            LiteralCommandNode<ServerCommandSource> sparkdlc,
             String literal,
             TaskAction action
     ) {
-        dispatcher.register(CommandManager.literal(literal)
+        sparkdlc.addChild(CommandManager.literal(literal)
                 .requires(SparkDlcPermissions.admin())
                 .then(CommandManager.argument("task", StringArgumentType.word())
                         .suggests(TaskCommand::suggestTasks)
@@ -63,7 +63,7 @@ public final class TaskCommand {
                                         EntityArgumentType.getPlayers(context, "targets"),
                                         taskMode(context),
                                         action
-                                )))));
+                                )))).build());
     }
 
     private static int updateTasks(

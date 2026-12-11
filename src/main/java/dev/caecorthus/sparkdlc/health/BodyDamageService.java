@@ -261,19 +261,21 @@ public final class BodyDamageService {
     }
 
     /**
-     * Whether damage to {@code victim} goes to the body-health pool: health mode is on and Wathe counts the player
-     * as playing and alive, which is exactly when Wathe discards the vanilla health loss. This is the gate every
+     * Whether damage to {@code victim} goes to the body-health pool: health mode is on for the player (the server-wide
+     * switch, or a registered coverage rule: {@link BodyPoolCoverage#covers}) and Wathe counts the player as playing
+     * and alive, which is exactly when Wathe discards the vanilla health loss. This is the gate every
      * caller asks before it lands a hit, so a player outside a round, or a dead one, never takes body damage. It
      * does not look at the game mode: a player who is alive to Wathe but in spectator mode (a feigned death, a
      * spectre, a swallowed player) is covered, and the landing point itself turns a hit on such a player into
      * nothing ({@link #land}).
-     * 对 {@code victim} 的伤害是否计入部位血量池：血量模式已开启，且 Wathe 认定该玩家在局中存活——这正是 Wathe 丢弃原版
+     * 对 {@code victim} 的伤害是否计入部位血量池：血量模式对该玩家开启（全服开关，或已注册的覆盖规则：
+     * {@link BodyPoolCoverage#covers}），且 Wathe 认定该玩家在局中存活——这正是 Wathe 丢弃原版
      * 扣血的条件。所有调用方在让受击落下之前都会询问这个开关，因此对局之外或已死亡的玩家绝不会受到部位伤害。它不查看游戏模式：
      * 在 Wathe 看来存活却处于旁观模式的玩家（假死、幽灵形态、被吞噬者）仍被覆盖，落点自身会让针对这类玩家的受击化为乌有
      * （{@link #land}）。
      */
     public static boolean applies(ServerPlayerEntity victim) {
-        return HealthModeComponent.isEnabled(victim.getWorld()) && GameFunctions.isPlayerPlayingAndAlive(victim);
+        return BodyPoolCoverage.covers(victim);
     }
 
     /**
@@ -482,6 +484,9 @@ public final class BodyDamageService {
         // they were asked (one ask per attack). / 致死受击的击杀不再询问任何保护：免疫已作答，护盾被询问过时也已作答（每次攻击
         // 只问一次）。
         AttackScope.runAnswered(hit, decision.shieldsAsked(), kill);
+        // The lethal overflow of this hit is for its kill only (a death-saver's KillPlayer.BEFORE listener).
+        // 这一击的致死溢出只供它的击杀读取（救死机制的 KillPlayer.BEFORE 监听器）。
+        pool.forgetLethalOverflow();
         AttackOutcome outcome = takeBack(victim, pool, before) ? AttackOutcome.KILL_TAKEN_BACK : AttackOutcome.LETHAL;
         settled(hit, pool, before);
         return Landed.now(outcome);
@@ -506,6 +511,7 @@ public final class BodyDamageService {
         // 伤病状态不是攻击（所有者裁决 1，2026-12-03：护盾不能救流血至死的玩家）：任何护盾都不对其击杀作答；免疫与救死机制
         // 照旧作答。
         AttackScope.runWithoutShields(hit, kill);
+        pool.forgetLethalOverflow();
         return takeBack(victim, pool, before) ? AttackOutcome.KILL_TAKEN_BACK : AttackOutcome.LETHAL;
     }
 
@@ -667,6 +673,7 @@ public final class BodyDamageService {
             frames.pop();
             for (DeferredKill deferred : frame) {
                 AttackScope.close(deferred.scope());
+                deferred.pool().forgetLethalOverflow();
                 boolean takenBack = takeBack(deferred.hit().victim(), deferred.pool(), deferred.before());
                 settled(deferred.hit(), deferred.pool(), deferred.before());
                 deferred.hit().settledOnPool(takenBack ? AttackOutcome.KILL_TAKEN_BACK : AttackOutcome.LETHAL);

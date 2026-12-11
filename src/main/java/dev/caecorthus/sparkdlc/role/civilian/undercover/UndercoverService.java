@@ -186,7 +186,7 @@ public final class UndercoverService {
         return !stack.isEmpty() && stack.isIn(WatheItemTags.GUNS) && UndercoverRoles.isLivingStage2(player);
     }
 
-    /** +100 for a completed junction box hack (only stage 1 may hack). / 完成接线箱入侵 +100（只有第一阶段能入侵）。 */
+    /** +50 for a completed junction box hack (only stage 1 may hack). / 完成接线箱入侵 +50（只有第一阶段能入侵）。 */
     public static void onHackCompleted(ServerPlayerEntity player) {
         if (!UndercoverRoles.isUndercover(player) || UndercoverPlayerComponent.KEY.get(player).isStage2()) {
             return;

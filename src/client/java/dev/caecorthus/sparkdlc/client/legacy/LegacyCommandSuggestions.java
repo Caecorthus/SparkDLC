@@ -1,42 +1,83 @@
 package dev.caecorthus.sparkdlc.client.legacy;
 
+import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.tree.RootCommandNode;
 import dev.caecorthus.sparkdlc.legacy.LegacyCommandAliases;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
- * Keeps the old command names out of tab completion. The server still sends them in the command tree, so a typed
- * {@code /sparkwitch:setMana} is recognised (not shown as an unknown command), its arguments are suggested like
- * those of {@code /sparkdlc:setMana}, and it runs; only the old root names themselves are no longer offered, so
- * {@code /spark} + Tab lists the current names once instead of every command twice.
+ * Keeps the old command spellings out of tab completion: the colon roots {@code sparkdlc:setMana} and
+ * {@code wathe:start} and the names of the five former mods ({@code sparkwitch:setMana}). The server still sends
+ * them in the command tree, so a typed {@code /sparkwitch:setMana} or {@code /wathe:start} is recognised (not shown
+ * as an unknown command), its arguments are suggested like those of {@code /sparkdlc setMana} and
+ * {@code /wathe start}, and it runs; only the old root names themselves are no longer offered, so {@code /} + Tab
+ * lists {@code sparkdlc} and {@code wathe} once instead of every command two or three times.
  *
  * <p>Brigadier has no "hidden" flag and the command tree packet has none either: a literal that is in the client's
  * tree is always suggested, and one that is not in the tree gets no argument suggestions. The only place where both
  * can be had is the client's suggestion list, which is what this filters.</p>
  *
- * 让旧命令名不出现在 Tab 补全中。服务器仍会在命令树里发送它们，因此输入的 {@code /sparkwitch:setMana} 能被识别（不会显示为
- * 未知命令），参数补全与 {@code /sparkdlc:setMana} 相同，并且可以执行；只是不再提示旧的根命令名，这样 {@code /spark} + Tab
- * 只列出一遍当前名字，而不是每条命令出现两次。
+ * <p>Only the suggestions for a command root are filtered ({@link #atCommandRoot}). An old root looks like an id,
+ * and ids are what many arguments complete ({@code /sparkdlc addTrait sparkdlc:...}, Wathe's role and map ids), so a
+ * name is hidden where it is a command name and nowhere else.</p>
+ *
+ * 让旧的命令写法不出现在 Tab 补全中：冒号根节点 {@code sparkdlc:setMana}、{@code wathe:start}，以及五个旧模组的命令名
+ * （{@code sparkwitch:setMana}）。服务器仍会在命令树里发送它们，因此输入的 {@code /sparkwitch:setMana} 或 {@code /wathe:start}
+ * 能被识别（不会显示为未知命令），参数补全与 {@code /sparkdlc setMana}、{@code /wathe start} 相同，并且可以执行；只是不再提示
+ * 旧的根命令名，这样 {@code /} + Tab 只列出一遍 {@code sparkdlc} 与 {@code wathe}，而不是每条命令出现两三次。
  *
  * <p>Brigadier 没有“隐藏”标记，命令树数据包也没有：位于客户端命令树中的字面量一定会被提示，不在树中的字面量则得不到参数补全。
  * 唯一能两者兼得的位置是客户端的补全列表，本类过滤的正是它。</p>
+ *
+ * <p>只过滤命令根位置的补全（{@link #atCommandRoot}）。旧根节点看起来像 id，而许多参数补全的正是 id
+ * （{@code /sparkdlc addTrait sparkdlc:...}、Wathe 的职业与地图 id），因此一个名字只在它作为命令名的位置被隐藏。</p>
  */
 public final class LegacyCommandSuggestions {
     private LegacyCommandSuggestions() {
     }
 
+    /**
+     * The suggestions for the text at {@code cursor} without the old command names; anything suggested for an
+     * argument is returned as it is.
+     * {@code cursor} 处文本的补全结果，去掉旧命令名；为参数给出的补全原样返回。
+     */
+    public static Suggestions withoutLegacyNames(Suggestions suggestions, ParseResults<?> parse, int cursor) {
+        return atCommandRoot(parse, cursor) ? withoutLegacyNames(suggestions) : suggestions;
+    }
+
     /** The suggestions without the old command names. / 去掉旧命令名之后的补全结果。 */
     public static Suggestions withoutLegacyNames(Suggestions suggestions) {
-        return without(suggestions, LegacyCommandAliases.names().keySet());
+        return without(suggestions, LegacyCommandAliases::isOldRoot);
+    }
+
+    /**
+     * Whether the node whose children are suggested at {@code cursor} is a root of the command tree: the start of
+     * the command, or the position after a redirect to the root ({@code execute ... run}). Brigadier answers this
+     * itself; when it cannot place the cursor it has no suggestions to filter.
+     * 在 {@code cursor} 处被补全子节点的那个节点是否为命令树的根：命令的开头，或重定向回根之后的位置（{@code execute ... run}）。
+     * 这由 Brigadier 自己回答；它无法定位光标时也就没有可过滤的补全。
+     */
+    static boolean atCommandRoot(ParseResults<?> parse, int cursor) {
+        try {
+            return parse.getContext().findSuggestionContext(cursor).parent instanceof RootCommandNode<?>;
+        } catch (IllegalStateException noNodeBeforeCursor) {
+            return false;
+        }
     }
 
     static Suggestions without(Suggestions suggestions, Set<String> hidden) {
+        return without(suggestions, hidden::contains);
+    }
+
+    private static Suggestions without(Suggestions suggestions, Predicate<String> hidden) {
         List<Suggestion> kept = new ArrayList<>(suggestions.getList().size());
         for (Suggestion suggestion : suggestions.getList()) {
-            if (!hidden.contains(suggestion.getText())) {
+            if (!hidden.test(suggestion.getText())) {
                 kept.add(suggestion);
             }
         }

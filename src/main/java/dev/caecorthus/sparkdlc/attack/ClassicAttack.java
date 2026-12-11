@@ -55,6 +55,12 @@ public final class ClassicAttack implements Attack {
          * 下标；它及其之前的每一项都已作答。否则为 -1。
          */
         int answeredThrough = -1;
+        /**
+         * Set by {@code AttackScope.runPastShields} during the call: this attack goes past every shield from then on,
+         * as one declared {@code ignoringShields}. / 由 {@code AttackScope.runPastShields} 在调用期间设置：此后这次攻击越过
+         * 所有护盾，与声明为 {@code ignoringShields} 的攻击相同。
+         */
+        boolean pastShields;
     }
 
     private final ServerPlayerEntity victim;
@@ -192,6 +198,17 @@ public final class ClassicAttack implements Attack {
     }
 
     /**
+     * From now on this attack goes past every shield, as one declared {@code ignoringShields}: no shield rule is
+     * asked ({@link #ask}) and the native layers stand down for it as for the rope. Shared by every view of the attack
+     * ({@link #as}). For {@code AttackScope.runPastShields} only.
+     * 此后这次攻击越过所有护盾，与声明为 {@code ignoringShields} 的攻击相同：不询问任何护盾规则（{@link #ask}），原生护盾层像对
+     * 绳索一样为它让位。这次攻击的每个视图（{@link #as}）共享。仅供 {@code AttackScope.runPastShields} 使用。
+     */
+    public void goPastShields() {
+        state.pastShields = true;
+    }
+
+    /**
      * A native layer (one the mod does not own) asks one pierce of this attack: true, and the layer counts as spent,
      * if one was left. / 原生护盾层（本模组并不拥有的）向这次攻击要一次穿透：有剩余时为 true，该层记为已消耗。
      */
@@ -324,12 +341,12 @@ public final class ClassicAttack implements Attack {
 
     @Override
     public boolean ignoresShields() {
-        return ignoresShields;
+        return ignoresShields || state.pastShields;
     }
 
     @Override
     public boolean offeredToShields() {
-        return !ignoresShields && (killer != null || weapon);
+        return !ignoresShields() && (killer != null || weapon);
     }
 
     @Override

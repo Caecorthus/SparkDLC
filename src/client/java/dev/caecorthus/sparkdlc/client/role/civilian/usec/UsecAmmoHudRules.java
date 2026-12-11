@@ -12,15 +12,19 @@ import java.util.List;
 
 /**
  * Pure presentation rules for the holder-only AXMC ammo line (any holder since 2026-11-05) (S2, WP6 mockup {@code s2_ammo_hud_states.png}):
- * {@code <chamber> » [<magazine in firing order>] · 消音}, a tan magnification tag ({@code 3.4×}) left of it while
- * scoped, and a 2-px progress bar under the chamber token while the rifle cools down. The chamber token is the round
- * label in its own colour, {@code 空膛}, or {@code 拉栓中} while the bolt cycles; without a magazine the feed reads
- * {@code · 无弹匣}. It is role-owned, bottom-right, and never part of the witch skill inventory panel (AGENTS.md).
- * Colours are opaque ARGB.
+ * {@code <chamber> » [<magazine in firing order>] · 消音} and a tan magnification tag ({@code 3.4×}) left of it while
+ * scoped. The chamber token is the round label in its own colour, {@code 空膛}, or {@code 拉栓中} while the bolt
+ * cycles (the chamber's state: the bolt is being worked; not a cooldown readout); without a magazine the feed reads
+ * {@code · 无弹匣}. The line shows no cooldown: the 2-px progress bar that ran under the chamber token during the
+ * rifle's item cooldown is gone (owner 2026-12-09: item cooldowns left the bottom-right corner, which shows
+ * active-skill cooldowns only; the rifle's cooldown stays on its hotbar slot). It is role-owned, bottom-right, and
+ * never part of the witch skill inventory panel (AGENTS.md). Colours are opaque ARGB.
  * 仅持有者可见的 AXMC 弹药行的纯展示规则（2026-11-05 起任何持有者）（S2，WP6 样稿 {@code s2_ammo_hud_states.png}）：
- * {@code <弹膛> » [<按发射顺序的弹匣>] · 消音}，开镜时左侧有沙色倍率标签（{@code 3.4×}），步枪冷却期间弹膛标记下方有
- * 2 像素进度条。弹膛标记为自身颜色的弹种标签、{@code 空膛}，或拉栓时的 {@code 拉栓中}；没有弹匣时显示 {@code · 无弹匣}。
- * 属于职业自有的右下角展示，从不进入魔女技能背包面板（AGENTS.md）。颜色为不透明 ARGB。
+ * {@code <弹膛> » [<按发射顺序的弹匣>] · 消音}，开镜时左侧有沙色倍率标签（{@code 3.4×}）。弹膛标记为自身颜色的弹种
+ * 标签、{@code 空膛}，或拉栓时的 {@code 拉栓中}（这是弹膛的状态：正在拉栓；不是冷却读数）；没有弹匣时显示
+ * {@code · 无弹匣}。该行不显示冷却：原先步枪物品冷却期间弹膛标记下方的 2 像素进度条已移除（所有者 2026-12-09：物品冷却
+ * 不再显示在右下角，右下角统一只显示主动技能的冷却；步枪的冷却仍显示在它的快捷栏格子上）。属于职业自有的右下角展示，
+ * 从不进入魔女技能背包面板（AGENTS.md）。颜色为不透明 ARGB。
  */
 public final class UsecAmmoHudRules {
     public static final String ZOOM_KEY = "hud.sparkdlc.usec.zoom";
@@ -41,11 +45,6 @@ public final class UsecAmmoHudRules {
     public static final int TEXT_COLOR = 0xFFE0E0E0;
     public static final int MUTED_COLOR = 0xFFAAAAAA;
     public static final int TAN_COLOR = 0xFF000000 | UsecRules.COLOR;
-    public static final int BAR_TRACK_COLOR = 0x96000000;
-    public static final int BAR_FILL_COLOR = TAN_COLOR;
-    /** Lower fill row: tan 40% darker. / 下行填充：沙色加深 40%。 */
-    public static final int BAR_FILL_SHADE_COLOR = 0xFF78653F;
-    public static final int BAR_HEIGHT = 2;
     public static final int ZOOM_TAG_GAP = 6;
     /**
      * The widest zoom tag form (one decimal), so the row's placement does not jump while the decimal comes and goes.
@@ -96,9 +95,8 @@ public final class UsecAmmoHudRules {
     }
 
     /**
-     * The line's parts, left to right, separators included. The first part is always the chamber token (the bar sits
-     * under it).
-     * 该行自左向右的片段（含分隔符）。第一个片段总是弹膛标记（进度条位于其下方）。
+     * The line's parts, left to right, separators included. The first part is always the chamber token.
+     * 该行自左向右的片段（含分隔符）。第一个片段总是弹膛标记。
      */
     public static List<Part> line(Snapshot snapshot) {
         List<Part> parts = new ArrayList<>(6);
@@ -150,24 +148,6 @@ public final class UsecAmmoHudRules {
         return tenths % 10 == 0 ? Long.toString(tenths / 10) : (tenths / 10) + "." + (tenths % 10);
     }
 
-    /** The bar shows during any rifle cooldown. / 步枪任何冷却期间都显示进度条。 */
-    public static boolean showsBar(int remainingTicks) {
-        return remainingTicks > 0;
-    }
-
-    /**
-     * Filled pixels of a bar as wide as the chamber token, growing left to right as the cooldown runs out
-     * ({@code remainingShare} 1 = just started); at least 1 px while shown.
-     * 与弹膛标记等宽的进度条的填充像素，随冷却结束自左向右增长（{@code remainingShare} 1 = 刚开始）；显示时至少 1 像素。
-     */
-    public static int barFill(float remainingShare, int width) {
-        if (width <= 0) {
-            return 0;
-        }
-        float share = Float.isFinite(remainingShare) ? Math.max(0.0F, Math.min(1.0F, remainingShare)) : 1.0F;
-        return Math.max(1, Math.round((1.0F - share) * width));
-    }
-
     /** Left x of the right-aligned row; never negative. / 右对齐行的左侧 x；不为负。 */
     public static int rowX(int scaledWidth, int rowWidth) {
         return Math.max(0, scaledWidth - RIGHT_PADDING - Math.max(0, rowWidth));
@@ -199,15 +179,15 @@ public final class UsecAmmoHudRules {
     /**
      * Local snapshot of the held rifle. {@code cooldown} is the shared exact classifier
      * ({@link UsecBoltWatchClient#status}), which alone decides {@code 拉栓中} (A2: never estimated from the interpolated
-     * share, which flickered; never from the length alone, so a short forced lock shows the chambered round and the
-     * bar); {@code cooldownProgress} is vanilla's smooth remaining share (1 just started, 0 done) and
-     * only fills the bar. {@code magnification} is the shown (eased) scope magnification, 1-6.
+     * share, which flickered; never from the length alone, so a short forced lock keeps showing the chambered round);
+     * only its {@code bolt()} answer is read, the remaining time is not shown. {@code magnification} is the shown
+     * (eased) scope magnification, 1-6.
      * 手持步枪的本地快照。{@code cooldown} 为共用的精确分类器（{@link UsecBoltWatchClient#status}），只由它决定是否显示
-     * {@code 拉栓中}（A2：不再从会闪烁的插值比例估算；也不只凭时长，因此短暂的强制锁定显示膛内子弹与进度条）；{@code cooldownProgress} 为原版平滑的剩余比例（1 为刚开始，0 为结束），
-     * 只用于填充进度条。{@code magnification} 为显示（缓动后）的瞄准镜倍率，1-6。
+     * {@code 拉栓中}（A2：不再从会闪烁的插值比例估算；也不只凭时长，因此短暂的强制锁定仍显示膛内子弹）；只读取它的
+     * {@code bolt()} 结果，不显示剩余时间。{@code magnification} 为显示（缓动后）的瞄准镜倍率，1-6。
      */
     public record Snapshot(@Nullable UsecAmmoType chamber, @Nullable UsecMagazineContents magazine,
-                           boolean suppressor, UsecCooldowns.Status cooldown, float cooldownProgress, boolean scoped,
+                           boolean suppressor, UsecCooldowns.Status cooldown, boolean scoped,
                            double magnification) {
         public Snapshot {
             cooldown = cooldown == null ? UsecCooldowns.Status.NONE : cooldown;

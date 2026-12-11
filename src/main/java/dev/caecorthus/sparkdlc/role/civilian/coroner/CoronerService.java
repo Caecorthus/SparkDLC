@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.coroner;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerBodySnapshotComponent;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerPlayerComponent;
@@ -191,6 +192,11 @@ public final class CoronerService {
             return true;
         }
 
+        // Decree Mage 禁止变身: a bound Coroner cannot put on another body's identity; turning back to oneself (above)
+        // is always allowed. / 律令法师“禁止变身”：受约束的验尸官不能换上另一具尸体的身份；变回自己（上方）始终允许。
+        if (DecreeEntryGates.refuseMorph(coroner)) {
+            return false;
+        }
         if (!component.knowsDisguise(targetUuid)) {
             return false;
         }
@@ -287,6 +293,10 @@ public final class CoronerService {
 
     public static boolean hasAttendantDisguise(PlayerEntity player) {
         return CoronerDisguises.hasAttendantDisguise(player);
+    }
+
+    public static boolean hasConductorDisguise(PlayerEntity player) {
+        return CoronerDisguises.hasConductorDisguise(player);
     }
 
     public static boolean hasTimekeeperDisguise(PlayerEntity player) {

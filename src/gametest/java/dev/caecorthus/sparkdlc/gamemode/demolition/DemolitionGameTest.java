@@ -473,16 +473,18 @@ public final class DemolitionGameTest implements FabricGameTest {
             ServerCommandSource plain = source(world, 0);
             require(map.attackers() == 0, "a fresh map names no attacking team");
 
-            require(run(dispatcher, admin, "sparkdlc:teamFight attackers 2") == 2 && map.attackers() == 2,
+            require(run(dispatcher, admin, "sparkdlc teamFight attackers 2") == 2 && map.attackers() == 2,
                     "team 2 attacks on this map: " + map.attackers());
-            require(run(dispatcher, admin, "sparkdlc:teamFight attackers 1") == 1 && map.attackers() == 1,
+            require(run(dispatcher, admin, "sparkdlc teamFight attackers 1") == 1 && map.attackers() == 1,
                     "team 1 attacks again: " + map.attackers());
-            for (String refused : List.of("sparkdlc:teamFight attackers 0", "sparkdlc:teamFight attackers 3",
-                    "sparkdlc:teamFight attackers")) {
+            for (String refused : List.of("sparkdlc teamFight attackers 0", "sparkdlc teamFight attackers 3",
+                    "sparkdlc teamFight attackers")) {
                 require(failure(dispatcher, admin, refused) != null && map.attackers() == 1, "'" + refused + "' is refused");
             }
-            CommandSyntaxException denied = failure(dispatcher, plain, "sparkdlc:teamFight attackers 2");
-            require(denied != null && denied.getType() == CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand()
+            // Under the shared /sparkdlc root a refused subcommand is an unknown argument, not an unknown command.
+            // 在共用的 /sparkdlc 根节点下，被拒绝的子命令是未知参数，而不是未知命令。
+            CommandSyntaxException denied = failure(dispatcher, plain, "sparkdlc teamFight attackers 2");
+            require(denied != null && denied.getType() == CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownArgument()
                     && map.attackers() == 1, "a player without the permission does not have the command: " + denied);
         } finally {
             map.readFromNbt(mapBefore, lookup);

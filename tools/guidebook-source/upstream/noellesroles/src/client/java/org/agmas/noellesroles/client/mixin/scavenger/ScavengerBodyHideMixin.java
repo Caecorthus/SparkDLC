@@ -1,0 +1,54 @@
+package org.agmas.noellesroles.client.mixin.scavenger;
+
+import dev.doctor4t.wathe.api.Faction;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.client.WatheClient;
+import dev.doctor4t.wathe.client.render.entity.PlayerBodyEntityRenderer;
+import dev.doctor4t.wathe.entity.PlayerBodyEntity;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.render.VertexConsumerProvider;
+import net.minecraft.client.util.math.MatrixStack;
+import org.agmas.noellesroles.scavenger.HiddenBodiesWorldComponent;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.util.UUID;
+
+/**
+ * 清道夫尸体隐藏Mixin
+ * 使清道夫杀死的尸体对大部分玩家不可见
+ * 但秃鹫、中立角色和旁观者可以看到
+ */
+@Mixin(PlayerBodyEntityRenderer.class)
+public class ScavengerBodyHideMixin {
+
+    @Inject(method = "render(Ldev/doctor4t/wathe/entity/PlayerBodyEntity;FFLnet/minecraft/client/util/math/MatrixStack;Lnet/minecraft/client/render/VertexConsumerProvider;I)V", at = @At("HEAD"), cancellable = true)
+    private void hideScavengerBodies(PlayerBodyEntity body, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, CallbackInfo ci) {
+        ClientPlayerEntity localPlayer = MinecraftClient.getInstance().player;
+        if (localPlayer == null || localPlayer.getWorld() == null) return;
+
+        // 旁观者和创造模式始终可以看到所有尸体
+        if (WatheClient.canSeeSpectatorInformation()) {
+            return;
+        }
+
+        UUID deadPlayerUuid = body.getPlayerUuid();
+
+        // 检查尸体是否被清道夫隐藏
+        HiddenBodiesWorldComponent hiddenBodies = HiddenBodiesWorldComponent.KEY.get(localPlayer.getWorld());
+        if (!hiddenBodies.isHidden(deadPlayerUuid)) {
+            return; // 不是清道夫的尸体，正常渲染
+        }
+
+        // 中立可以看到
+        GameWorldComponent gameWorldComponent = GameWorldComponent.KEY.get(localPlayer.getWorld());
+        if (gameWorldComponent.getRole(localPlayer).getFaction() == Faction.KILLER || gameWorldComponent.getRole(localPlayer).getFaction() == Faction.NEUTRAL) {
+            return;
+        }
+
+        ci.cancel();
+    }
+}

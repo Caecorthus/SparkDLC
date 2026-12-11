@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.role.neutral.ferryman;
 
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
@@ -149,6 +151,12 @@ public final class FerrymanMomentService {
         if (PlayerShopComponent.KEY.get(owner).getBalance() < entry.price()) {
             return ShopPurchase.PurchaseResult.deny("shop.error.purchase_failed");
         }
+        // Decree Mage 禁止复活: the souls rise where the Charon stands, so a bound Charon cannot call them; nobody is
+        // asked and nothing is charged. tryStart asks again when the answers are in.
+        // 律令法师“禁止复活”：亡魂在卡戎所在处起身，因此受约束的卡戎无法召唤它们；不询问任何人，也不扣费。答复齐备后 tryStart 会再问一次。
+        if (DecreeEntryGates.blocksRevival(owner, world, owner.getPos())) {
+            return ShopPurchase.PurchaseResult.deny(Decrees.BLOCKED_KEY);
+        }
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         var candidates = eligibleSouls(world, game, FerrymanPlayerComponent.KEY.get(owner));
         if (candidates.isEmpty()) return ShopPurchase.PurchaseResult.deny(DENIED_KEY);
@@ -218,6 +226,12 @@ public final class FerrymanMomentService {
         }
         Invitation invite = INVITATIONS.get(world);
         if (invite == null || !invite.paying || invite.owner != ferryman) return false;
+        // Decree Mage 禁止复活, asked again now that the answers are in (the domain may have opened meanwhile): the
+        // purchase is refused, so nothing is charged and no soul rises.
+        // 律令法师“禁止复活”，答复齐备后再问一次（期间领域可能已出现）：购买被拒绝，因此不扣费，也没有亡魂起身。
+        if (DecreeEntryGates.refuseRevival(ferryman, world, ferryman.getPos())) {
+            return false;
+        }
         eligible.removeIf(soul -> !invite.accepted.contains(soul.getUuid()));
         int wanted = invite.wanted;
         Set<UUID> revived = new LinkedHashSet<>();

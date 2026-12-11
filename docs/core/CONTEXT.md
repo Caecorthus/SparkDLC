@@ -88,7 +88,7 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   cooldowns on carried items. A `CooldownSlot` is a read-only snapshot; writes
   re-read the live value.
 - **Anti-fast-round safe time**: an opt-in window of N seconds, set with
-  `/sparkdlc:antifastround`, that opens at Wathe
+  `/sparkdlc antifastround`, that opens at Wathe
   `GameEvents.ON_FINISH_INITIALIZE` and closes on time, at `ON_FINISH_FINALIZE`,
   or when an administrator disables the feature. It applies to players alive in
   a running round who are not creative or spectators: item use (right-click use,
@@ -99,10 +99,52 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   shop stay allowed. The N seconds count from the end of Wathe's ~3 s fade-in
   (the lock already holds during it). Notices use the action bar because Wathe
   hides chat in-game. Clients stay locked until the server's close sync arrives.
-- **Lobby map reset**: the gradual reset of a map's play area to its Wathe
+- **Shared lobby and published arenas**: `round/mapreset/slime/SlimeMaps` keeps voting and countdown in the
+  overworld, locks its ready-area roster at full black and starts a pinned native Slime match copy. Finalization
+  returns players to the same lobby; mid-round joins spectate. `SharedLobbyConfig` persists the public ready area
+  separately from match geometry. `mapedit` supplies administrator-authorized shared editing copies, automatically
+  persisted drafts and explicit atomic publication; existing matches retain their original archive pins.
+  Templates use only `.sparkmap` v2 (2 MiB Zstd frames, dense index, container SHA-256 and entry CRC32).
+  Anvil input is captured directly; old container readers and automatic migrations have been removed. Map positions are absolute.
+  - **A map that cannot host a round never holds the lobby.** A map is out of the vote while it has no template
+    (`MapControl.PREPARING_REASON`), failed to capture, load or start (`FAILED_REASON`) or fails the editor's
+    validation (`INCOMPLETE_REASON`, and it is closed like an unconfigured import): `SlimeMaps.voteBlock`, installed
+    as `MapControl.playabilityGate`. When the selected map becomes one, `SlimeMaps.reopenVote` opens a vote without
+    it as soon as the lobby is idle, a participant is online and another map is votable; until then it stays the
+    nominal selection so a retry or a publish resumes by itself. A round start that throws takes everyone back to
+    the lobby reset; the second in a row fails the map. Players get one plain line; causes go to the log and to
+    online holders of the admin node only.
+  - **Rounds initialise only in match copies.** `SlimeMaps.interceptInitialize` lets Wathe's `initializeGame` run
+    for the copy being dispatched and nowhere else: a STARTING status in the lobby without a pending start, in a
+    legacy map dimension or in an editing copy is put back to INACTIVE. A start without enough ready players is
+    refused in `interceptStart` with Wathe's own notice, because Wathe's own count includes players in tool mode.
+    At SERVER_STOPPING a running round is finalized (`GameFunctions.finalizeGame`) before its copy is disposed, and
+    no vote is opened.
+  - **Legacy maps, once, at first capture** (`slime/LegacyMapMigration`): the capture waits for the source to be
+    INACTIVE, runs Wathe's own `tryResetTrain` paste on it when a reset template is configured (chunks held by a
+    ticket, 60 s wall clock, three attempts, then captured as it stands with a warning), and derives the absolute
+    match spawn of a map without rooms from the legacy spawn or ready area moved by `playAreaOffset`. The captured
+    configuration then passes `MapEditValidation` or the map is closed as needing configuration
+    (`/sparkdlc slimeMap status` names the problems). A template captured before this existed is migrated in memory
+    when its match copy is created and validated when it is prepared.
+  - **Nobody stays in a legacy map dimension**: a join inside one is routed to the lobby two ticks later
+    (`SlimeMaps.joined`), a converted source is emptied every tick and unloaded once after its first capture.
+  - **`sparkdlc/lobby.nbt`** is adopted once from the overworld's existing ready area and spawn when the file has
+    never existed (`SharedLobbyConfig.adoptLegacyLobby`): a ready area somebody set, or Wathe's untouched defaults
+    when the overworld is itself a registered map. Otherwise (invalid area, or untouched defaults in an overworld
+    that is no map) the lobby starts "not configured", so the default train geometry starts no round on a fresh server.
+  - **Mixin order that is behaviour**: `sabotage.TrainResetSabotageMixin` (`@WrapMethod tryResetTrain`) must stay
+    AFTER `round.mapreset.GameFunctionsMapResetMixin` in `sparkdlc.mixins.json`. The later wrapper is the outer one,
+    so the sabotage scan sees the `false` ("done") the map-reset wrapper returns for a managed world without the
+    block copy running. Swapped, the scan would sit inside and never run for match copies.
+  - The auto-start hold of the lobby is synced (`LobbyMapResetComponent#isAutoStartHeld`) because clients tick their
+    own copy of Wathe's countdown. Wathe's join-time inventory wipe no longer runs; what followed it registers with
+    `round.mapreset.api.SlimeRuntimeAccess.onJoinInventoryWipe` (the headset slot does).
+- **Preserved legacy reset implementation**: the diff-copy code below remains for its existing callers and tests;
+  the Slime bootstrap does not wire it into managed-arena starts. Its gradual reset restores a map's play area from its Wathe
   reset template (`resetTemplateArea` moved by `resetPasteOffset`) while
   players wait in the lobby. It starts when a game start that Wathe would
-  accept (the auto-start countdown reaching zero, `/wathe:start` or the train
+  accept (the auto-start countdown reaching zero, `/wathe start` or the train
   horn) finds the world not prepared: the start is deferred, and once the reset
   ends it is replayed with the same mode, effect and time. It ends where
   Wathe's `GameFunctions.tryResetTrain` ends but rewrites only what differs
@@ -123,18 +165,23 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   A play area that already equals the template is a successful reset; only a
   template of nothing but barriers fails, as in Wathe. One reset runs at a
   time; other starts are refused while it runs.
-- **Closed map**: a map of Wathe's map registry that an administrator turned
-  off with `/sparkdlc:mapControl <map> off` (node `sparkdlc.command.admin`,
-  op level 2 by default). It never enters a map vote, so it can be neither
-  voted for, drawn by the roulette, nor picked as the only eligible map.
-  `/sparkdlc:mapControl` alone lists every map with its state.
+- **Closed map**: a map of Wathe's registry disabled in the editor's map-voting settings or with
+  `/sparkdlc mapControl <map> off` (node `sparkdlc.command.admin`, op level 2 by default). The command is the
+  entry for the console, RCON and command blocks: `/sparkdlc mapControl` alone lists every map with its state,
+  `on` / `off` go through the same server call as the editor's packet
+  (`MapMaintenanceService.updateVoteAvailability`, then the editor map list is re-broadcast), and a refused `on`
+  prints one line per validation reason. `/sparkdlc:mapControl` is its old spelling (a legacy alias).
+  Disabled maps never enter a vote or roulette. Logical registration IDs and dimension IDs resolve to
+  one closed state stored under the dimension; earlier logical-ID entries are still recognized and cleared on open.
+  Opening validates the published template through `SlimeMapImports.validateOpen`; incomplete maps stay registered
+  and editable while closed for voting.
 - **Prepared map**: a world whose lobby map reset finished and whose reset
   template area and paste offset still equal the ones that reset copied. A
   start on a prepared world goes straight to Wathe, whose start-of-round copy
   is narrowed to one probe block; that copy consumes the state. Anything else
   is not prepared and gets Wathe's original full copy: a failed or aborted
   reset, a template area or paste offset changed since the reset, a narrowed
-  copy that asked for a retry, or any `/wathe:mapVariables set ...` run outside
+  copy that asked for a retry, or any `/wathe mapVariables set ...` run outside
   a reset.
 - **Round-start empty hand**: `round/start/RoundStartHandGuard`. Wathe hides the round-start items only on the
   client (its client selects hotbar slot 8 when it sees the round running), so until that client's selected-slot
@@ -142,6 +189,22 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   held item (T-0052, "漏刀"). At `ON_FINISH_INITIALIZE` the server selects slot 8 for every living round player and
   sends it to the client; for the 40-tick fade-out after the start, a stack that lands in that still-selected slot is
   moved to the leftmost free hotbar slot. A slot the player selects is left alone.
+- **Final deaths**: `round/revive/FinalDeaths`, the round's set of players whose death nothing may undo (emptied when
+  a round finishes initializing, at finalize and at server stop). A feature seals its final kill (`seal`, right
+  before the kill; the Sack Ghost's realm execution); every way back for the dead asks `isSealed`: `RevivalOffers`
+  offers nothing to a sealed player and treats their acceptance as a refusal, the Refugee queues no return and a
+  sealed death converts into no Wraith. `lift` takes a seal back, only for a rule that rewinds the round itself and
+  so undoes the death altogether (the Lone Walker Moment's rewind); no revival may call it. It names no role and is
+  part of the core's contract (`layering.gradle`).
+- **Round-end claims**: `round/end/RoundEndClaims`, two rule lists a role sequence registers into (the Priest's).
+  `isOwned(world)`: a sequence owns this round's end, so Last Stand's Final Moment neither starts nor times out and
+  neither a pending Last Stand nor a Final Moment Loose End vetoes the end (`LastStandFinalMomentService`,
+  `TraitAssignmentAndWinMixin`). `vetoes(world, game, status)`: asked with the final result at the one place Wathe
+  announces a winner; every rule is asked, any `true` keeps the round going. Names no role; part of the core's
+  contract (`layering.gradle`).
+- **Round clock holds**: `round/clock/RoundClockHolds`, a both-sides rule list; while a rule answers `true` Wathe's
+  `GameTimeComponent` skips its natural tick (`mixin/sabotage/GameTimeComponentHaltMixin`, next to the engine
+  sabotage's own halt). The registrant writes the clock itself. Part of the core's contract.
 - **Revival offer**: `round/revive/RevivalOffers` (payloads in `RevivalOfferPackets`, screen in
   `client/round/RevivalOfferClient`). A role that wants to bring a dead round player back first asks them: a
   confirm screen ("你感受到一股低语..." / "You sense a whisper...") that names nobody. One open offer per player;
@@ -267,15 +330,16 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   key reads as its default and a stored value below the floor is raised to it.
   Read once per round. Written by `SparkFactionApi.setThirdFactionDividend` /
   `setThirdFactionMinPlayers` (`IllegalArgumentException` below 3 / below 0) and
-  by `/wathe:gameSettings set roleDividend third_faction <dividend>`
+  by `/wathe gameSettings set roleDividend third_faction <dividend>`
   (`IntegerArgumentType.integer(3)`, like Wathe's vigilante/neutral options),
   which a `@Inject` at TAIL of Wathe's `GameSettingsCommand.register` grafts onto
-  Wathe's own `wathe:gameSettings` → `set` → `roleDividend` node, so Wathe's
+  Wathe's registration-time `wathe:gameSettings` → `set` → `roleDividend` node
+  (the same node object is then also reached as `/wathe gameSettings set roleDividend`), so Wathe's
   permission requirement on the root still applies; a missing node logs one WARN
   and adds nothing. Its feedback key is
   `commands.sparkdlc.thirdfaction.dividend.set` (with an English
   fallback). The minimum-players command belongs to SparkWitch
-  (`/sparkdlc:thirdFactionMinRequirement`), which writes through the API.
+  (`/sparkdlc thirdFactionMinRequirement`), which writes through the API.
 - NoellesRoles Scavenger hidden bodies (D3, client only, pinned to
   noellesroles-1.7.6-h1.5.6-spark, sha256 fcb0da69...): NoellesRoles' two
   `KILLER || NEUTRAL` faction gates, the only ones in that jar, read
@@ -497,7 +561,7 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   Wathe's generic "unavailable". A change applies from the next vote.
 - The lobby map reset is triggered at `GameFunctions.startGame` HEAD, before
   Wathe stores the mode, effect or time. Wathe calls it only from the
-  auto-start countdown reaching zero, `/wathe:start` and the train horn. A
+  auto-start countdown reaching zero, `/wathe start` and the train horn. A
   start Wathe would accept (`INACTIVE`, no vote active, ready players at least
   the game mode's `minPlayerCount`) on a world that is not prepared and has a
   reset template area and paste offset is cancelled, begins the reset, and
@@ -515,9 +579,11 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   fired, waits at zero on both sides until the replayed start takes over, and
   still restarts when the ready area drops below the minimum; commands executed
   through `CommandManager.execute` (players, console, command blocks) whose
-  literal chain contains `wathe:mapvote`, or `wathe:mapVariables` directly
-  followed by `set`, are refused, also behind `execute ... run`. Matching is
-  exact and case-sensitive; `/wathe:mapVariables help` stays available.
+  literal chain contains `wathe` followed by `mapvote`, or `wathe mapVariables`
+  directly followed by `set`, are refused, also behind `execute ... run`; the old
+  spellings `wathe:mapvote` and `wathe:mapVariables set` are the same commands and
+  are read as the same chain (`LobbyMapResetRules.canonicalWatheRoots`). Matching is
+  exact and case-sensitive; `/wathe mapVariables help` stays available.
   Datapack functions skip `CommandManager.execute`, so
   `MapVotingComponent.startVoting` is also refused at HEAD (logged); a
   map-variables write from a function is caught afterwards by the prepared-map
@@ -566,6 +632,67 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   Obfuscated text and names matching no player are left as they are. Wathe's
   letter name strips both E780 and E784.
 
+## Time stop
+
+The time stop ("The World") is a shared service a role starts; it names no role. Ported from StarRailExpress
+(`THIRD_PARTY_NOTICES.md`, "StarRailExpress time stop") and adapted to Wathe rounds.
+
+- **Contract** `timestop.api.TimeStops`: `start(owner, ticks, title)` (refused while a stop runs, outside an ACTIVE
+  round, for a non-positive length, or when the owner is not a living participant in survival or adventure),
+  `isActive`, `isFrozen`, `revokeMovement`, `grantMovement`, `remainingTicks`, `registerMoverRule`, and for a freeze
+  without a time stop `registerHoldRule` / `isHeld` / `holdStill`: a player a hold rule names is refused movement,
+  drop / swap, STUN-class payloads and interactions by the same server seams as a frozen one (`isHeld` = frozen or
+  held), while `isFrozen`, the world, the screen and voice are untouched (the Priest's acceleration); a mover of a
+  running stop whom a hold rule names is held too. `canAffect(player)` is the both-sides "living participant, not
+  spectator, not creative" read (`TimeStopRules.isAffected`) for a hold rule and its client half. Mover rules are
+  asked once, at the start, for every other living participant; a role admits its own players there (the shared core
+  never asks for a role).
+- **Who.** Movers: the owner and the rule-admitted. Frozen: every other living participant (not spectator, not
+  creative, `isPlayerPlayingAndAlive`). The dead, spectators and non-participants are untouched. `revokeMovement`
+  takes a mover (the owner too) out of the movers for the rest of the stop and syncs it; the stop goes on.
+  `grantMovement` is its inverse: it adds a player to the movers for the rest of the stop and syncs it, for a
+  feature whose rule starts to hold for someone mid-stop.
+- **Mover rules today** (owner 2026-12-09: "钟表匠、承太郎、女仆长咲夜、背水一战亡命徒、大魔女、救世主在时间停止期间可以移动";
+  SparkDLC has no 钟表匠), for every stop whoever owns it, each registered by its own feature and judged by the raw
+  role: the Maid Sakuya (`role.civilian.maidsakuya.MaidSakuyaTimeStopService`), Jotaro
+  (`role.civilian.jotaro.JotaroFeatureService`), the Grand Witch (`role.witch.grandwitch.GrandWitchFeatureService`),
+  the Savior (`role.civilian.savior.SaviorTimeStopService`) and the Final-Moment Loose End
+  (`trait.civilian.laststand.LastStandFinalMomentService`, which also calls `grantMovement` for each Loose End when a
+  Final Moment begins inside a running stop: the Final Moment is always top priority). Dio has no rule: he moves in
+  his own stop as its owner and is frozen by anyone else's.
+- **World.** The server `TickManager` is frozen (non-player entities, block entities, block ticks and the day cycle
+  stand still; players keep ticking). Its earlier state is remembered and put back: an admin `/tick freeze` from
+  before survives; one typed during the stop is lifted with it.
+- **Round clock.** Cardinal Components ticks world components even on a frozen tick manager, so Wathe's
+  `GameTimeComponent` would keep counting. Both sides hold it still one tick at a time (`time++` at the start of the
+  tick, before the worlds tick) and the server syncs it once at the end, so the stop costs the round no time.
+  StarRailExpress added the stop's length up front instead.
+- **Frozen players, server.** Move packets are dropped before vanilla handles them (no correction teleport, no
+  rubber-band), the floating counter is reset (no flying kick), drop / drop-all / hand swap are refused, item, block
+  and entity use and attacks fail through `InteractionLockGuards` phase `sparkdlc:time_stop`, and every C2S payload
+  in the stun column of the payload policy (`GeneratedPayloadPolicy.STUN`: gun shots, knife stabs, shop, role
+  skills, the NoellesRoles ability) is dropped. At the start they stop using items, wake up and lose their velocity.
+  Damage to them stays allowed.
+- **Frozen players, client.** Movement, jump, sneak, sprint and the other key presses are released through
+  `ClientKeyGate` (shared with the Engineer stun), mouse look and scroll are ignored (the look delta is discarded,
+  so nothing jumps afterwards), and the held item is released every tick. Other frozen players are drawn still
+  (no interpolation, no limb swing); a frozen viewer sees every other player still, as in StarRailExpress.
+  The Priest's sequence holds its players through the same two client seams without a time stop
+  (`PriestHeavenClient.locksLocalInput` in `ClientKeyGate`, `PriestHeavenMouseMixin`).
+- **Voice.** Simple Voice Chat at top priority: a frozen player's microphone is dropped and nothing is played to a
+  frozen listener (entity, locational and static sounds).
+- **Presentation.** `sparkdlc:time_stop` and `sparkdlc:time_start` to every player (volume group `time_stop`,
+  section Gear), the title as a `MomentTitle` to everyone at the start, and a grey screen filter for everyone
+  (`time_stop.json` post effect: a grey ripple from the screen centre, then grey until the colour comes back over
+  the last 1.4 s). Under an Iris shader pack the post pass is skipped and a plain grey overlay is drawn on the HUD.
+- **Sync.** `sparkdlc:time_stop_sync` (S2C: active, movers, remaining and total ticks) at the start, on each revoke and
+  grant, at the end and to a player who joins mid-stop.
+- **Ends.** Length used up, the round no longer ACTIVE, the owner offline or no longer a living participant (death
+  ends it), Wathe's round finalize and initialize, and server stop. Every end puts the tick manager back, syncs the
+  clock, plays the resume sound and tells every client.
+- Tests: `gametest.TimeStopGameTest` (the core, the five mover rules, `grantMovement`),
+  `trait.civilian.laststand.LastStandFinalMomentShieldGameTest` (a Final Moment that begins inside a stop).
+
 ## Current Dependency Picture
 
 - Wathe is the hard host dependency and exact mixin target.
@@ -596,9 +723,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   with its own code. What the mod adds is display only (slot ids, clicks, packets and purchase indexes stay Wathe's):
   - The second row (slots 27-35) directly above the hotbar: `client/mixin/inventory/LimitedHandledScreenSecondRowMixin`
     lets Wathe draw, hit-test and click it, and `LimitedInventoryScreenSecondRowMixin` builds the two-row frame from
-    slices of Wathe's strip texture, the second row in a blue recolour (`client/inventory/SecondRowTexture`, generated
-    in memory by `SecondRowPalette` from whatever strip the resource packs provide; the divider and the hotbar keep
-    Wathe's gold). Geometry: `client/inventory/LimitedInventorySecondRow`.
+    slices of Wathe's strip texture, both rows in Wathe's own colours (owner 2026-12-07: "把背包的上面一行从蓝色改为相同的颜色";
+    the blue recolour of the second row, generated in memory, was removed). Geometry:
+    `client/inventory/LimitedInventorySecondRow`.
   - Wathe's shop row: `client/mixin/wathe/ShopPageMixin` (priority 900) puts the second-page entries of a split shop
     (the Bandit's, `client/gui/shop/ShopPages`, the page kept across reopening) behind a `ShopPageSwitchWidget`; then
     `ShopRowOverflowMixin` wraps a row wider than the screen into further rows stacking upward (it only moves the
@@ -624,12 +751,15 @@ This glossary describes the runtime contract vocabulary used by code and tests.
     slots 5..8 and 46), always all five for every player (22x94). Look (`LimitedInventoryArmorPanel`, no brass): a
     borderless translucent dark backdrop with its corners cut, each slot a dark square in a 1 px grey outline with the
     slot's own vanilla empty icon, the item drawn through Wathe's own `drawSlot`, vanilla's white slot highlight; a
-    hovered slot becomes Wathe's `focusedSlot`, so the item tooltip and number-key swaps work on it. The panel draws no
-    body figure: the body health stays in the top-left HUD figure (`client/health/BodyHealthHud`, root `CONTEXT.md`
-    Body health), which is drawn under the inventory screen as on the bare HUD; the mixin also adds the figure's
-    32x64 rectangle as a second inactive `LimitedInventoryArmorPanel`, shown while `BodyHealthHudRules.visible` holds
-    (re-read every frame), which repaints the figure above Wathe's dimming background and is an obstacle the info card
-    and the guidebook's collapsed button route around.
+    hovered slot becomes Wathe's `focusedSlot`, so the item tooltip and number-key swaps work on it. The body health
+    figure (`client/health/BodyHealthHud`, root `CONTEXT.md` Body health) moves here while the screen is open (owner
+    2026-12-07: "健康小人…在装备栏左边显示吧"): `BodyHealthHud.render` skips the HUD corner while the gate is open (the
+    corner stays reserved, so the flag and task rows do not move), and the figure's 32x64 rectangle
+    (`LimitedInventoryArmorLayout.Panel.figure`) sits 4 px left of the panel, its top 1 px below the slot column's so
+    the head lines up with the helmet slot, with no backdrop of its own (owner 2026-12-07: "人物血量就不需要黑色底边了"). While
+    `BodyHealthHudRules.visible` holds (re-read every frame) a second inactive `LimitedInventoryArmorPanel` over that
+    rectangle draws the figure and is an obstacle the info card and the guidebook drawer route around; a Touchscreen
+    tap on it stays inside (`Panel.covers`).
     Seams: `client/mixin/inventory/LimitedInventoryArmorSlotsMixin` on `LimitedHandledScreen` caches the gate at
     `init` TAIL (`LimitedInventoryArmorSlots.applies`: Wathe's player inventory on a confirmed SparkDLC server; every
     equipment seam reads it through `LimitedInventoryArmorSlots.Gate`, and `panelOf` recomputes the panel on each call)
@@ -638,14 +768,16 @@ This glossary describes the runtime contract vocabulary used by code and tests.
     inside, turns an eligible shift-click into one vanilla `SWAP` (or `PICKUP` clicks to and from the second row),
     refuses taking a worn piece onto an empty cursor while no shown slot is free, and puts a cursor piece back into its
     empty slot before a close would send it to the hidden main inventory; the server validates every click with the
-    vanilla armour-slot rules and `HeadsetSlot.canInsert`. With the gate open and the HUD figure shown
-    (`BodyHealthHudRules.visible`), the same `render` TAIL lets the HUD figure answer the mouse
-    (`BodyHealthHudRules.partAt`, screen pixels): the part under it is outlined pale yellow
+    vanilla armour-slot rules and `HeadsetSlot.canInsert`. With the gate open and the figure shown
+    (`BodyHealthHudRules.visible`), the same `render` TAIL lets the figure beside the slots answer the mouse
+    (`BodyHealthHudRules.partAt` at `Panel.figure`'s origin): the part under it is outlined pale yellow
     (`BodyHealthHud.paintHovered`) and, with an empty cursor, shows its name, `HP current / max` and the
     `client/health/BodyPartStatusLines` right of the figure, following the mouse up and down
     (`BodyHealthHud.partTooltip`, `BodyHealthHudRules.tooltipMouseX`). With a medical stack on the cursor a left press on
     a figure part is a medical use (`client/health/medical/InventoryMedicalUse`, `MedicalPortraitOverlay`: a light blue
-    progress ring in the one-pixel gap round the part; Medical items row of the root `CONTEXT.md`).
+    progress ring in the one-pixel gap round the part; Medical items row of the root `CONTEXT.md`). The HUD corner is
+    also left empty under the AXMC attachment sheet, which draws the inventory beneath itself
+    (`LimitedInventoryArmorSlots.DrawsInventoryBelow`, `showsGatedInventory`).
     The Medium's 招魂 drawer starts 4 px right of the panel (`MediumHauntDrawer.minLeft`).
 - `round/settlement/SettlementExclusions`: SparkWitch registers
   `sparkdlc:black_raven`, `sparkdlc:stowaway` and

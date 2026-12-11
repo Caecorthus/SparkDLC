@@ -20,7 +20,7 @@ import java.util.Set;
  */
 public final class SchrodingersCatRules {
     public static final Identifier ROLE_ID = SparkDLC.id("schrodingers_cat");
-    public static final int COLOR = 0xB07CD8;
+    public static final int COLOR = 0xC084E4;
 
     /** Coins for each finished task. / 每完成一个任务获得的金币。 */
     public static final int TASK_MONEY_REWARD = 25;
@@ -50,7 +50,12 @@ public final class SchrodingersCatRules {
         TEAM_JIAHAO,
         /** Any Witch-faction member killer: the cat becomes a Bewitched (owner 2026-11-04). / 魔女阵营成员所杀：猫变为魔化使（所有者 2026-11-04）。 */
         WITCH,
-        /** Effective killer faction: the cat becomes a plain killer. / 有效阵营为杀手：猫变为普通杀手。 */
+        /**
+         * Effective killer faction: the cat becomes a random unheld special killer, the plain killer only when none
+         * is left ({@code SchrodingersCatKillerPool}, owner 2026-12-09).
+         * 有效阵营为杀手：猫变为随机未被占用的特殊杀手，一个都不剩时才变为普通杀手（{@code SchrodingersCatKillerPool}，
+         * 所有者 2026-12-09）。
+         */
         KILLER,
         /** Effective civilian faction: the cat becomes a random unheld police role. / 有效阵营为乘客：猫变为随机未被占用的警职。 */
         CIVILIAN,

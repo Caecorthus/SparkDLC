@@ -5,8 +5,15 @@ import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.attack.api.AttackScope;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.attack.api.Protections;
+import dev.caecorthus.sparkdlc.gametest.parity.BarbarianProtectionParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.BellRingerLayerParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.StowawayShieldParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.CatKillerProtectionParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.DecreeMurderParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.DioCarnivalSaveParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.FurandoruProtectionParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.SackGhostFormParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.RemiliaServantProtectionParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.CharonPardonParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.CurtainShieldParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.DemocracyShieldParityFixture;
@@ -25,6 +32,7 @@ import dev.caecorthus.sparkdlc.gametest.parity.NinjaParryParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.OtherworldShieldParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.OtherworldTargetVoidParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.PigGodChaseFreezeParityFixture;
+import dev.caecorthus.sparkdlc.gametest.parity.RivalBladesEvasionParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.ProtectionParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.PsychoArmourParityFixture;
 import dev.caecorthus.sparkdlc.gametest.parity.RavenCrowKillLinkParityFixture;
@@ -108,12 +116,20 @@ public final class ModeParityGameTest implements FabricGameTest {
             RavenCrowKillLinkParityFixture::new,
             RopeInterruptParityFixture::new,
             OtherworldTargetVoidParityFixture::new,
+            DioCarnivalSaveParityFixture::new,
             DormantFiendParityFixture::new,
             CharonPardonParityFixture::new,
             HannaInterruptParityFixture::new,
             JesterStasisParityFixture::new,
             StandsFirmParityFixture::new,
             PigGodChaseFreezeParityFixture::new,
+            RivalBladesEvasionParityFixture::new,
+            CatKillerProtectionParityFixture::new,
+            RemiliaServantProtectionParityFixture::new,
+            FurandoruProtectionParityFixture::new,
+            SackGhostFormParityFixture::new,
+            BarbarianProtectionParityFixture::new,
+            DecreeMurderParityFixture::new,
             // Shields and native layers, in registry order. / 护盾与原生护盾层，按登记顺序。
             DemocracyShieldParityFixture::new,
             IronManWhiskeyParityFixture::new,

@@ -51,6 +51,8 @@ public final class BodyguardProtectionRules {
             Map.entry(Identifier.of("wathe", "knife_stab"), new Protection(true, BLOCK, Source.MELEE)),
             Map.entry(Identifier.of("wathe", "gun_shot"), PHYSICAL),
             Map.entry(Identifier.of("wathe", "bat_hit"), new Protection(true, BLOCK, Source.MELEE)),
+            // The Ora Fist's 20th punch (2026-12-09): a melee kill like the bat. / 欧拉一拳的第 20 拳（2026-12-09）：与球棒相同的近战击杀。
+            Map.entry(Identifier.of("sparkdlc", "ora_fist"), new Protection(true, BLOCK, Source.MELEE)),
             // The stage-2 Undercover's tactical tomahawk: a melee kill like the knife. / 二阶段卧底的战术斧：与刀相同的近战击杀。
             Map.entry(Identifier.of("sparkdlc", "tomahawk"), new Protection(true, BLOCK, Source.MELEE)),
             Map.entry(Identifier.of("wathe", "grenade"), new Protection(false, BLOCK, Source.BLAST)),
@@ -64,6 +66,8 @@ public final class BodyguardProtectionRules {
             Map.entry(Identifier.of("sparkdlc", "potion_backblast"), new Protection(false, BLOCK, Source.ATTACKER)),
             Map.entry(Identifier.of("sparkdlc", "ninja_knife_kill"), PHYSICAL),
             Map.entry(Identifier.of("sparkdlc", "ninja_shuriken_kill"), PHYSICAL),
+            // The Throwing Knife (2026-12-08): a thrown blade, as the shuriken. / 飞刀（2026-12-08）：投掷利刃，与手里剑相同。
+            Map.entry(Identifier.of("sparkdlc", "throwing_knife"), PHYSICAL),
             Map.entry(Identifier.of("sparkdlc", "swordfish_stab"), PHYSICAL),
             Map.entry(Identifier.of("sparkdlc", "mighty_force"), PHYSICAL),
             // The Witch Maiden's crimson wither skull: a gunshot for protections (owner 2026-10-20).

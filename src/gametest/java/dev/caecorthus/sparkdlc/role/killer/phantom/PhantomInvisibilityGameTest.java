@@ -83,6 +83,40 @@ public final class PhantomInvisibilityGameTest implements FabricGameTest {
         test.complete();
     }
 
+    // The Phantom a test's reveal answers for; null outside that test, so the reveal (never removed) stays silent.
+    // 测试中的揭示条件所针对的幽灵；测试之外为 null，因此（从不移除的）揭示条件保持沉默。
+    private static volatile Entity revealedForTest;
+    private static boolean revealRegistered;
+
+    /**
+     * A registered reveal (the Decree Mage's 禁止隐身 on a client) lifts the suppression for the Phantom it names only.
+     * 已注册的揭示条件（客户端上律令法师的“禁止隐身”）只对它点名的幽灵解除压制。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRegisteredRevealLiftsTheSuppression(TestContext test) throws ReflectiveOperationException {
+        synchronized (PhantomInvisibilityGameTest.class) {
+            if (!revealRegistered) {
+                revealRegistered = true;
+                PhantomInvisibilityRules.registerReveal(entity -> entity == revealedForTest);
+            }
+        }
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity phantom = round.add(Noellesroles.PHANTOM, 0);
+            ServerPlayerEntity other = round.add(Noellesroles.PHANTOM, 2);
+            phantom.setInvisible(true);
+            other.setInvisible(true);
+            test.assertTrue(PhantomInvisibilityRules.suppressesHighlight(phantom), "no reveal: suppressed");
+            revealedForTest = phantom;
+            test.assertFalse(PhantomInvisibilityRules.suppressesHighlight(phantom), "the reveal shows this Phantom");
+            test.assertTrue(PhantomInvisibilityRules.suppressesHighlight(other), "and no other");
+            phantom.setInvisible(false);
+            test.assertFalse(PhantomInvisibilityRules.suppressesHighlight(phantom), "a visible Phantom was never suppressed");
+        } finally {
+            revealedForTest = null;
+        }
+        test.complete();
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void speedRefreshRule(TestContext test) {
         int full = PhantomInvisibilityRules.SPEED_DURATION_TICKS;

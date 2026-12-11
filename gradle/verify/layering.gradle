@@ -67,7 +67,7 @@ def rootPath = verifySupport.rootPath
 // 共享核心：阵营、对局、冷却、管理命令与攻击（各项保护、攻击唯一的入口与死因，2026-12-03），以及它们的 mixin 与客户端部分。魔女阵营（`faction.witch`）与各职业的冷却提供方
 // （`cooldown.provider`）是接入核心的职业功能，不属于核心。
 def sharedCore = [
-        include: ["faction/", "round/", "cooldown/", "command/admin/", "attack/",
+        include: ["faction/", "round/", "cooldown/", "command/admin/", "attack/", "mapedit/", "client/mapedit/",
                   "mixin/faction/", "mixin/round/", "mixin/cooldown/", "mixin/attack/",
                   "client/round/", "client/mixin/faction/"],
         except : ["faction/witch/", "cooldown/provider/", "mixin/faction/witch/", "mixin/cooldown/provider/",
@@ -79,6 +79,9 @@ def sharedCoreSupport = [
         "SparkDLC"                           : "the mod id, the logger and id(...)",
         "command/SparkDlcPermissions"        : "the one permission table every command asks",
         "command/settings/GameSettingsCommandRules"  : "the rules the core's mixin on Wathe's game-settings command applies",
+        "command/WatheGhostDividendCommand" : "the Wathe settings mixin retains the ghost-dividend branch under the new command root",
+        "net/version/SparkDlcServerConnection": "the map editor opens only on a server with the matching DLC protocol",
+        "client/render/entity/EntityRedraw": "the shared sanctioned redraw protocol owns editor mannequin rendering as it owns all secondary entity passes",
         "command/settings/ThirdFactionDividendCommand": "the third-faction dividend setting the core's mixin adds to that command",
         "component/AntiFastRoundComponent"   : "the core's own Cardinal Component; components live in the shared `component` package",
         "component/FactionRoundEndComponent" : "the core's own Cardinal Component",
@@ -110,12 +113,20 @@ def roleFeatures = [
 // contract packages; SettlementExclusions is the settlement rule list roles and traits register into; RoundEndRows is
 // the Wathe round-end row builder the traits' effective-win writer shares with the core's custom-win writer; the
 // cooldown accessors are the mod-wide accessor interfaces on ItemCooldownManager; RevivalOffers asks a dead player for
-// one revival decision (the T-Virus and the Charon's Soul Moment call it and revive in its callback).
+// one revival decision (the T-Virus and the Charon's Soul Moment call it and revive in its callback); FinalDeaths is
+// the round's set of deaths nothing may undo (a role seals its final kill, every way back for the dead asks it).
 // 核心的契约：职业功能可以引用的核心内容。`faction.api`、`cooldown.api` 与 `attack.api` 是契约包；SettlementExclusions
 // 是职业与词条向其注册的结算规则列表；RoundEndRows 是词条有效胜利写入方与核心自定义胜利写入方共用的 Wathe 结算行构造器；冷却访问器是全模组共用的
-// ItemCooldownManager 访问器接口；RevivalOffers 向死者询问一次是否复活（T病毒与卡戎的亡魂时刻调用它，并在其回调中复活）。
+// ItemCooldownManager 访问器接口；RevivalOffers 向死者询问一次是否复活（T病毒与卡戎的亡魂时刻调用它，并在其回调中复活）；
+// FinalDeaths 是本局中不可撤销的死亡集合（职业封存自己的终局击杀，让死者归来的每条途径都先询问它）。
+// RoundEndClaims is the rule list a role registers into to own or veto the round's end (the Priest's sequence; the
+// traits' Last Stand / Final Moment hooks ask it); RoundClockHolds is the rule list that holds Wathe's round clock's
+// natural tick (the Priest's sequence registers, the engine sabotage's clock mixin asks it).
+// RoundEndClaims 是职业为接管或否决对局结束而注册的规则列表（神父的流程注册；词条的背水一战 / 终局时刻钩子询问它）；
+// RoundClockHolds 是停住 Wathe 对局时钟自然 tick 的规则列表（神父的流程注册，动力破坏的时钟 mixin 询问它）。
 def sharedCoreContract = ["faction/api/", "cooldown/api/", "attack/api/", "round/settlement/SettlementExclusions",
-                          "round/end/RoundEndRows", "round/revive/RevivalOffers", "mixin/cooldown/"]
+                          "round/end/RoundEndRows", "round/revive/RevivalOffers", "round/revive/FinalDeaths", "round/mapreset/api/", "mixin/cooldown/",
+                          "round/end/RoundEndClaims", "round/clock/RoundClockHolds"]
 // Role-feature classes that name a core class outside the contract, each with the classes it may name and why.
 // 引用了契约之外核心类的职业功能类，各自列出允许引用的类及原因。
 def sharedCoreContractExceptions = [

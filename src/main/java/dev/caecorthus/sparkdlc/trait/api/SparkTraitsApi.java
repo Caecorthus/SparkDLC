@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveInstinctService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.RoundEndTraitResolver;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
+import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
 import dev.caecorthus.sparkdlc.trait.civilian.police.GoingDarkRules;
 import dev.caecorthus.sparkdlc.trait.global.CautiousTrait;
@@ -217,6 +218,17 @@ public final class SparkTraitsApi {
     }
 
     /**
+     * Whether a rule registered through {@link #registerRoleRequiredTrait} names this role. Such a trait is handed out
+     * only by the round's trait planning, so a mid-round role pick (Schrödinger's Cat) leaves these roles out rather
+     * than give one without the trait its kit is built on. Null-safe.
+     * 是否有通过 {@link #registerRoleRequiredTrait} 登记的规则指向该职业。这类天赋只在开局的天赋规划中发放，因此对局中途的
+     * 职业抽取（薛定谔之猫）会跳过这些职业，而不是发出一个缺少其核心天赋的职业。可传入 null。
+     */
+    public static boolean hasRoleRequiredTrait(@Nullable Role role) {
+        return dev.caecorthus.sparkdlc.trait.assignment.RoleRequiredTraits.appliesToAny(role);
+    }
+
+    /**
      * Registers an item cooldown waiver, asked on both sides with a non-null player and item. While it answers true,
      * every server cooldown write for that item lands as zero (exact writes included), forced melee floors do not
      * apply to it and {@link #getForcedMeleeCooldownTicks} reads 0. Registering the same instance twice has no extra
@@ -271,12 +283,71 @@ public final class SparkTraitsApi {
         return dev.caecorthus.sparkdlc.trait.lifecycle.TerminalDeathRules.contains(reason);
     }
 
-    /** Last Escape or silenced effective killer. The trait feature gates NoellesRoles' skill packets itself; every
-     * other role's own skill packets must ask this themselves.
-     * 脱险或被沉默的有效杀手。词条功能只自行拦截 NoellesRoles 的技能数据包；其余职业自有的技能数据包必须自行查询。 */
+    /** Last Escape, silenced effective killer, or a registered round-wide block (the Lone Walker Moment). The trait
+     * feature gates NoellesRoles' skill packets itself; every other role's own skill packets must ask this themselves.
+     * Both sides: a registered block must read synced state only.
+     * 脱险、被沉默的有效杀手，或已登记的全局封锁（孤行者时刻）。词条功能只自行拦截 NoellesRoles 的技能数据包；其余职业自有的
+     * 技能数据包必须自行查询。两端通用：登记的封锁只能读取已同步的状态。 */
     public static boolean isRoleSkillBlocked(PlayerEntity player) {
         return player != null && (isKillerInteractionBlocked(player)
-                || dev.caecorthus.sparkdlc.trait.compat.noellesroles.SilencedKillerRestrictionService.isRestricted(player));
+                || dev.caecorthus.sparkdlc.trait.compat.noellesroles.SilencedKillerRestrictionService.isRestricted(player)
+                || isRoleSkillBlockedByRule(player));
+    }
+
+    /**
+     * Registers a block every role skill obeys while it answers true (StarRailExpress' one global
+     * {@code isSkillAvailable}: the Lone Walker Moment turns every role skill off). The predicate runs on both sides for
+     * every skill use, so it must be cheap and read synced state only. Call once at start-up.
+     * 登记一条所有职业技能都服从的封锁，返回 true 期间生效（StarRailExpress 的全局 {@code isSkillAvailable}：孤行者时刻会关闭
+     * 所有职业技能）。谓词在两端每次使用技能时执行，因此必须廉价且只读取已同步的状态。在启动时调用一次。
+     */
+    public static void registerRoleSkillBlock(Predicate<PlayerEntity> block) {
+        ROLE_SKILL_BLOCKS.add(java.util.Objects.requireNonNull(block, "block"));
+    }
+
+    /**
+     * Only the registered round-wide blocks of {@link #registerRoleSkillBlock}; the NoellesRoles skill-packet gate adds
+     * them to its own Last Escape / silence checks.
+     * 只看 {@link #registerRoleSkillBlock} 登记的全局封锁；NoellesRoles 技能数据包拦截在自身的脱险 / 沉默判定之外加上它们。
+     */
+    public static boolean isRoleSkillBlockedByRule(PlayerEntity player) {
+        if (player == null) {
+            return false;
+        }
+        for (Predicate<PlayerEntity> block : ROLE_SKILL_BLOCKS) {
+            if (block.test(player)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final List<Predicate<PlayerEntity>> ROLE_SKILL_BLOCKS =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /**
+     * Server only, for a {@code KillPlayer.AFTER} listener: whether the victim of the death being settled held the trait
+     * at that death. Right on either side of the trait feature's own AFTER listener, which snapshots the victim's traits
+     * and then wipes them: before it the active set answers, after it the death snapshot it just wrote.
+     * 仅服务端，供 {@code KillPlayer.AFTER} 监听器使用：正在结算的这次死亡中，死者死亡时是否持有该词条。无论在词条功能自己的
+     * AFTER 监听器（先快照死者词条、再清空）之前还是之后调用都正确：之前由当前词条回答，之后由它刚写下的死亡快照回答。
+     */
+    public static boolean heldTraitAtDeath(ServerPlayerEntity victim, Identifier traitId) {
+        return victim != null && traitId != null
+                && (hasActiveTrait(victim, traitId)
+                || TraitWorldComponent.KEY.get(victim.getWorld()).getDeathTraitSnapshot(victim.getUuid())
+                .contains(traitId));
+    }
+
+    /**
+     * Whether a player Cardinal Component is the trait feature's trait list. Its state is restored through
+     * {@link #restoreActiveTraitsForRuntime} (which reruns the traits' own hooks), never by replaying its NBT: the NBT
+     * holds the trait lists but resets the runtime flags (pig body, hidden instinct, Depression) to their defaults.
+     * 玩家 Cardinal 组件是否为词条功能的词条列表。其状态通过 {@link #restoreActiveTraitsForRuntime}（会重新执行词条自身钩子）恢复，
+     * 绝不靠回放其 NBT：NBT 存有词条列表，但会把运行时标记（猪体型、隐藏直觉、抑郁）重置为默认值。
+     */
+    public static boolean isTraitPlayerComponent(org.ladysnake.cca.api.v3.component.ComponentKey<?> key) {
+        return key == TraitPlayerComponent.KEY;
     }
 
     private SparkTraitsApi() {
@@ -362,6 +433,30 @@ public final class SparkTraitsApi {
     }
 
     /**
+     * Whether this side knows {@code player} to hold the Impostor trait, for a caller that looks at ANOTHER player.
+     * Another player's traits are not synced, so on a client {@link #hasActiveTrait} and {@link #isEffectiveKiller}
+     * read "no trait" for them; an effective killer's client (and a spectator's) receives the two alignment flips as
+     * flags instead, the ones the killers' instinct colours by. True on the server and for the player's own client
+     * whenever the trait is active; always false on the client of anyone outside that set. Null-safe.
+     * 本端是否知道 {@code player} 拥有内鬼词条，供观察另一名玩家的调用方使用。其他玩家的词条不会同步，因此在客户端上
+     * {@link #hasActiveTrait} 与 {@link #isEffectiveKiller} 对他们读到的是“没有词条”；有效杀手（以及旁观者）的客户端改为收到两个
+     * 阵营翻转标记，也就是杀手本能着色所依据的标记。在服务端以及该玩家自己的客户端上，只要词条生效即为 true；不在上述范围内的客户端
+     * 恒为 false。可传入空值。
+     */
+    public static boolean isImpostorVisibleToInstinct(PlayerEntity player) {
+        return EffectiveInstinctService.isImpostorVisibleToInstinct(player);
+    }
+
+    /**
+     * The Conscience counterpart of {@link #isImpostorVisibleToInstinct}. With both flags Impostor decides, as in
+     * {@link #isEffectiveKiller}. / {@link #isImpostorVisibleToInstinct} 的善良词条版本。两个标记同时存在时由内鬼决定，与
+     * {@link #isEffectiveKiller} 一致。
+     */
+    public static boolean isConscienceVisibleToInstinct(PlayerEntity player) {
+        return EffectiveInstinctService.isConscienceVisibleToInstinct(player);
+    }
+
+    /**
      * Whether a kill of NoellesRoles' Jester by {@code killer}, whose role is {@code killerRole}, starts her moment
      * (her fake death), by this mod's rule rather than NoellesRoles' raw {@code Role.isInnocent()}: an original
      * innocent without the Impostor trait. The same rule the kill-time redirect inside NoellesRoles' listener applies
@@ -436,12 +531,86 @@ public final class SparkTraitsApi {
     }
 
     /** New action gate, not a kill-source filter: emitted projectiles and marks keep resolving. True while killer
-     * interactions are blocked (Last Escape) or the weapon is under a forced melee cooldown. Null-safe, both sides.
-     * 仅拦截新动作，不过滤击杀来源；已发出的投射物与标记继续结算。杀手交互被禁用（脱险）或该武器处于强制近战冷却时为
-     * true。支持空值，两端均可调用。 */
+     * interactions are blocked (Last Escape), the weapon is under a forced melee cooldown, or a block registered with
+     * {@link #registerWeaponActionBlock} answers for this player and stack. Null-safe, both sides.
+     * 仅拦截新动作，不过滤击杀来源；已发出的投射物与标记继续结算。杀手交互被禁用（脱险）、该武器处于强制近战冷却，或经
+     * {@link #registerWeaponActionBlock} 登记的封锁对该玩家与物品堆作答时为 true。支持空值，两端均可调用。 */
     public static boolean blocksWeaponAction(PlayerEntity player, ItemStack weapon) {
-        return isKillerInteractionBlocked(player) || getForcedMeleeCooldownTicks(player, weapon) > 0;
+        return isKillerInteractionBlocked(player) || getForcedMeleeCooldownTicks(player, weapon) > 0
+                || blocksWeaponActionByRule(player, weapon);
     }
+
+    /**
+     * Registers a block every weapon action obeys while it answers true for the acting player and the stack acted with
+     * (the Decree Mage's 禁止使用枪械 / 禁止使用刀具 / 禁止使用物品). {@link #blocksWeaponAction} asks it on both sides,
+     * for every weapon path of the mod and often every tick, so the predicate must be cheap, free of side effects, and
+     * read synced state and the stack only; the stack is never null (an absent one arrives as
+     * {@link ItemStack#EMPTY}). {@code refused} runs on the server when a receiver that asks
+     * {@link #refusesWeaponActionByRule} turns an action down for this rule (its notice to the player); it may be
+     * rate-limited by the rule itself. Call once at start-up.
+     * 登记一条所有武器动作都服从的封锁：对行动玩家与其所用物品堆返回 true 期间生效（律令法师的“禁止使用枪械 / 刀具 / 物品”）。
+     * {@link #blocksWeaponAction} 在两端、为本模组的每条武器路径询问它，且常常每刻询问，因此谓词必须廉价、无副作用，并且只读取
+     * 已同步的状态与该物品堆；物品堆不为 null（没有时传入 {@link ItemStack#EMPTY}）。当经
+     * {@link #refusesWeaponActionByRule} 询问的接收器因本规则拒绝一次动作时，{@code refused} 在服务端执行（对玩家的提示），
+     * 规则可自行限频。在启动时调用一次。
+     */
+    public static void registerWeaponActionBlock(java.util.function.BiPredicate<PlayerEntity, ItemStack> block,
+                                                 java.util.function.Consumer<ServerPlayerEntity> refused) {
+        WEAPON_ACTION_BLOCKS.add(new WeaponActionBlock(java.util.Objects.requireNonNull(block, "block"),
+                java.util.Objects.requireNonNull(refused, "refused")));
+    }
+
+    /** {@link #registerWeaponActionBlock(java.util.function.BiPredicate, java.util.function.Consumer)} without a
+     * notice. / 不带提示的登记。 */
+    public static void registerWeaponActionBlock(java.util.function.BiPredicate<PlayerEntity, ItemStack> block) {
+        registerWeaponActionBlock(block, player -> { });
+    }
+
+    /**
+     * Only the registered blocks of {@link #registerWeaponActionBlock}, without Last Escape and the forced melee
+     * cooldown. Both sides, no side effect. / 只看 {@link #registerWeaponActionBlock} 登记的封锁，不含脱险与强制近战冷却。
+     * 两端通用，无副作用。
+     */
+    public static boolean blocksWeaponActionByRule(PlayerEntity player, ItemStack weapon) {
+        if (player == null || WEAPON_ACTION_BLOCKS.isEmpty()) {
+            return false;
+        }
+        ItemStack stack = weapon == null ? ItemStack.EMPTY : weapon;
+        for (WeaponActionBlock rule : WEAPON_ACTION_BLOCKS) {
+            if (rule.block().test(player, stack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Server only, for the receiver of a weapon packet (Wathe's gun and knife, NoellesRoles' Demon Hunter shot, this
+     * mod's own shots and stabs): {@link #blocksWeaponActionByRule}, and the blocking rule tells the player. Call it
+     * where the action is turned down, never to poll.
+     * 仅服务端，供武器数据包的接收器使用（Wathe 的枪与刀、NoellesRoles 的猎魔人射击、本模组自己的射击与刺击）：即
+     * {@link #blocksWeaponActionByRule}，并由拦下它的规则提示玩家。只在拒绝动作之处调用，不要用于轮询。
+     */
+    public static boolean refusesWeaponActionByRule(ServerPlayerEntity player, ItemStack weapon) {
+        if (player == null || WEAPON_ACTION_BLOCKS.isEmpty()) {
+            return false;
+        }
+        ItemStack stack = weapon == null ? ItemStack.EMPTY : weapon;
+        for (WeaponActionBlock rule : WEAPON_ACTION_BLOCKS) {
+            if (rule.block().test(player, stack)) {
+                rule.refused().accept(player);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private record WeaponActionBlock(java.util.function.BiPredicate<PlayerEntity, ItemStack> block,
+                                     java.util.function.Consumer<ServerPlayerEntity> refused) {
+    }
+
+    private static final List<WeaponActionBlock> WEAPON_ACTION_BLOCKS =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
 
     /**
      * Call after normal target validation but before an immediate melee action spends resources.
@@ -644,6 +813,17 @@ public final class SparkTraitsApi {
     }
 
     /**
+     * Server only: ends the Depression psycho of a living {@code player} the way a survivor leaves it (the stashed
+     * inventory, the earlier Speed, stamina and mood come back, Wathe's psycho stops), for a role form that takes the
+     * psycho over (the Barbarian's berserk form, 2026-12-09). False, and nothing changes, when none is running.
+     * 仅服务端：按幸存者退出的方式结束存活 {@code player} 的抑郁疯魔（暂存的背包、先前的速度、体力与理智都恢复，Wathe 的疯魔停止），
+     * 供接管疯魔的职业形态使用（野人的魔了形态，2026-12-09）。没有抑郁疯魔在进行时返回 false，且不做任何改动。
+     */
+    public static boolean endDepressionPsycho(ServerPlayerEntity player) {
+        return player != null && DepressionTraitService.endPsychoForLastEscape(player);
+    }
+
+    /**
      * Captures Wraith-preserved trait state as an opaque, ordered NBT payload for the Wraith role.
      * 将冤魂保留的天赋状态保存为供冤魂职业使用的不透明有序 NBT 载荷。
      */
@@ -747,6 +927,16 @@ public final class SparkTraitsApi {
     public static boolean isFinalMomentActive(World world) {
         return world != null
                 && TraitWorldComponent.KEY.get(world).isFinalMomentActive();
+    }
+
+    /**
+     * Returns whether this player is one of the Loose Ends the running final moment made (never true outside one).
+     * Both sides. A feature whose own win or clock rule must give way to the final moment asks this.
+     * 返回该玩家是否为进行中的终局时刻所产生的亡命徒之一（终局时刻之外永远为 false）。双端可用。自身的胜利或倒计时规则必须给终局
+     * 时刻让路的功能询问这里。
+     */
+    public static boolean isFinalMomentLooseEnd(PlayerEntity player) {
+        return LastStandFinalMomentService.isFinalMomentLooseEnd(player);
     }
 
     /**

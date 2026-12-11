@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.pathogen;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphBodyDisguiseWorldComponent;
@@ -99,6 +100,14 @@ public final class PathogenReviveService {
             user.sendMessage(Text.translatable("message.sparkdlc.pathogen.revive_failed"), true);
             return false;
         }
+        // Decree Mage 禁止复活: nobody is raised while the user is bound or the corpse lies in the domain. Asked at the
+        // request and again when the answer arrives (a domain may open or end in those 15 s); the dose is kept. Read
+        // from where the user stands and the corpse lies, never from a role.
+        // 律令法师“禁止复活”：使用者受约束或尸体位于领域内时不能复活任何人。发起时询问一次，答复到达时再问一次（这 15 秒内领域可能
+        // 出现或结束）；病毒保留。只读取使用者所处的位置与尸体的位置，从不读取职业。
+        if (DecreeEntryGates.refuseRevival(user, world, body.getPos())) {
+            return false;
+        }
         if (accepted) {
             // The answer can come up to 15 s after the use: the user must still be within reach of the body (the
             // interaction range plus one block), or nothing happens and the dose is kept (owner 2026-12-03).
@@ -114,7 +123,8 @@ public final class PathogenReviveService {
         }
         UUID token = RevivalOffers.offer(owner, consent -> {
             if (consent) {
-                if (!handleTVirus(user, body, dose, true)) {
+                if (!handleTVirus(user, body, dose, true)
+                        && !DecreeEntryGates.blocksRevival(user, body.getWorld(), body.getPos())) {
                     user.sendMessage(Text.translatable("message.sparkdlc.pathogen.revive_failed"), true);
                 }
             } else {

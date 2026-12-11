@@ -5,12 +5,14 @@ import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
 import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.role.NonPlayerTargetWeapons;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranRules;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedWeapons;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.OutlawKnifeItem;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -20,6 +22,7 @@ import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.math.Vec3d;
@@ -90,7 +93,17 @@ public final class WatheKnife {
     /** Wathe's server reach of a knife stab. / Wathe 刀刺的服务端距离。 */
     public static final double REACH = 3.0;
 
-    public static final BladeProfile PROFILE = BladeProfile.of(WatheItems.KNIFE, GameConstants.DeathReasons.KNIFE)
+    /**
+     * The Wathe knife's profile. It also takes the Outlaw Knife ({@code role.neutral.lonewalker.OutlawKnifeItem}), a
+     * {@code KnifeItem} of its own whose normal charge-stab is the Wathe knife's in every way (2026-12-08, PR #53): the
+     * stance, its three stabs, the plain click, and the cooldown on the knife that stabbed ({@link #knifeOf}).
+     * Wathe 小刀的配置。它同样接纳亡命徒之刀（{@code role.neutral.lonewalker.OutlawKnifeItem}）——一把独立的
+     * {@code KnifeItem}，其普通蓄力刺击在各方面都是 Wathe 小刀的（2026-12-08，PR #53）：架势、架势的三刺、普通左键，以及记在
+     * 出刺那把刀上的冷却（{@link #knifeOf}）。
+     */
+    public static final BladeProfile PROFILE = BladeProfile.of(
+                    stack -> stack.isOf(WatheItems.KNIFE) || stack.getItem() instanceof OutlawKnifeItem,
+                    GameConstants.DeathReasons.KNIFE)
             .stabDamage(BladeRules.KNIFE_STAB_DAMAGE)
             .reach(REACH)
             .stanceTicks(BladeRules.STANCE_TICKS)
@@ -222,11 +235,12 @@ public final class WatheKnife {
     public static AttackOutcome receiverStab(ServerPlayerEntity attacker, ServerPlayerEntity victim, boolean standIn,
                                              Runnable kill) {
         boolean[] struck = {false};
+        Item knife = knifeOf(attacker, WatheItems.KNIFE);
         AttackOutcome blow = stab(attacker, victim)
                 .throughStandIn(standIn)
                 .whenKillIsPaid(() -> {
                     if (struck[0]) {
-                        NonPlayerTargetWeapons.applyKnifeStabCooldown(attacker, new ItemStack(WatheItems.KNIFE));
+                        NonPlayerTargetWeapons.applyKnifeStabCooldown(attacker, new ItemStack(knife));
                     }
                 })
                 .strike(kill);
@@ -243,6 +257,20 @@ public final class WatheKnife {
      * （{@code NonPlayerTargetWeapons.knifeStabCooldownTicks}）；击杀跳过原生小刀冷却的双面人之刃——舞者之刃与影誓刀——没有
      * （{@code DualFacedWeapons.killSkipsNativeCooldown}；影誓刀使用自己的计时）。只读取物品堆，从不读取职业。
      */
+    /**
+     * The knife item a stab of {@code attacker} charges its cooldown to: the item of the blade the mechanic reads
+     * ({@code BladeStance.bladeStack}) when this profile takes it (the Wathe knife or the Outlaw Knife), else
+     * {@code fallback} (Wathe's receiver names the Wathe knife, and accepts a stab without any knife in hand). Reads the
+     * stacks, never the role.
+     * {@code attacker} 的一刺把冷却记在哪件小刀物品上：本配置接纳机制所读那只手中的刀（{@code BladeStance.bladeStack}，即 Wathe
+     * 小刀或亡命徒之刀）时为该刀的物品，否则为 {@code fallback}（Wathe 的接收器写的是 Wathe 小刀，且手中无刀也接受刺击）。
+     * 只读取物品堆，从不读取身份。
+     */
+    public static Item knifeOf(PlayerEntity attacker, Item fallback) {
+        ItemStack blade = BladeStance.bladeStack(attacker);
+        return PROFILE.matches(blade) ? blade.getItem() : fallback;
+    }
+
     private static int killCooldownTicks(ServerPlayerEntity holder, ItemStack blade) {
         return DualFacedWeapons.killSkipsNativeCooldown(blade) ? 0 : NonPlayerTargetWeapons.knifeStabCooldownTicks(holder);
     }
@@ -253,11 +281,14 @@ public final class WatheKnife {
         if (veteran != null) {
             return veteran;
         }
+        // A plain click is the main hand's: its knife pays. / 普通左键属于主手：由主手的刀支付。
+        ItemStack mainHand = attacker.getMainHandStack();
+        Item knife = PROFILE.matches(mainHand) ? mainHand.getItem() : WatheItems.KNIFE;
         return costsAKill -> {
             if (costsAKill) {
                 // Wathe's formula; none for an instant-knife Coroner, in creative or in Loose Ends.
                 // Wathe 的公式；验尸官瞬发刀、创造模式与 Loose Ends 没有冷却。
-                NonPlayerTargetWeapons.applyKnifeStabCooldown(attacker, new ItemStack(WatheItems.KNIFE));
+                NonPlayerTargetWeapons.applyKnifeStabCooldown(attacker, new ItemStack(knife));
             }
         };
     }

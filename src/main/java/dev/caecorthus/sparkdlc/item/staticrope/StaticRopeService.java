@@ -75,6 +75,8 @@ public final class StaticRopeService {
     private static final Map<UUID, Integer> CLIPPED = new ConcurrentHashMap<>();
     /** Shops whose rows appear mid-round; see {@link #registerLateRows}. / 会在局中出现条目的商店；见 {@link #registerLateRows}。 */
     private static final CopyOnWriteArrayList<LateRows> LATE_ROWS = new CopyOnWriteArrayList<>();
+    /** Killer shops that never sell the deployer; see {@link #registerExclusion}. / 永不出售放置器的杀手商店；见 {@link #registerExclusion}。 */
+    private static final CopyOnWriteArrayList<Predicate<PlayerEntity>> EXCLUSIONS = new CopyOnWriteArrayList<>();
 
     private record LateRows(Predicate<PlayerEntity> shop, Set<String> entryIds) {
     }
@@ -362,12 +364,13 @@ public final class StaticRopeService {
 
     /**
      * Appends the deployer to the final shop list of a killer by original role (the killer shop's own access rule,
-     * {@code FactionShopAccessRules#canUseKillerShop}) that does not have Conscience and whose shop is open at all.
+     * {@code FactionShopAccessRules#canUseKillerShop}) that does not have Conscience, whose shop is open at all and
+     * that no {@link #registerExclusion} keeps out.
      * Appended after every other step of the final list, so every earlier index is unchanged (before a shop's mid-round
      * rows, {@link #registerLateRows}, so it keeps its own index too); asked on both sides,
      * because purchases resolve by index, and both inputs (the role and the owner's own traits) are synced.
-     * 把放置器追加到原始职业为杀手（沿用杀手商店自身的准入规则 {@code FactionShopAccessRules#canUseKillerShop}）、不带善良且商店本就
-     * 开放的玩家的最终商店列表末尾。它排在最终列表的所有其他步骤之后，此前所有条目的下标都不变；两端都会询问，因为购买按下标解析，
+     * 把放置器追加到原始职业为杀手（沿用杀手商店自身的准入规则 {@code FactionShopAccessRules#canUseKillerShop}）、不带善良、商店本就
+     * 开放且未被 {@link #registerExclusion} 排除的玩家的最终商店列表末尾。它排在最终列表的所有其他步骤之后，此前所有条目的下标都不变；两端都会询问，因为购买按下标解析，
      * 而两项输入（职业与本人的词条）都已同步。
      */
     public static List<ShopEntry> appendToFinalEntries(PlayerEntity player, List<ShopEntry> entries) {
@@ -375,6 +378,11 @@ public final class StaticRopeService {
                 || !hasKillerShopRole(player)
                 || SparkTraitsApi.hasActiveTrait(player, TraitIds.CONSCIENCE)) {
             return entries;
+        }
+        for (Predicate<PlayerEntity> exclusion : EXCLUSIONS) {
+            if (exclusion.test(player)) {
+                return entries;
+            }
         }
         for (ShopEntry entry : entries) {
             if (StaticRopeRules.SHOP_ENTRY_ID.equals(entry.id())) {
@@ -418,6 +426,21 @@ public final class StaticRopeService {
      */
     public static void registerLateRows(Predicate<PlayerEntity> shop, Set<String> entryIds) {
         LATE_ROWS.add(new LateRows(Objects.requireNonNull(shop), Set.copyOf(entryIds)));
+    }
+
+    /**
+     * Registers a killer shop that never sells the deployer (a role whose shop is the lockpick alone, the Cat
+     * Necromancer and the Cat Killer, owner 2026-12-09). The deployer is appended after every {@code BuildShopEntries}
+     * listener, so a role shop cannot remove it there; it registers here instead, as for the M67
+     * ({@code M67ShopService.registerExclusion}). Asked on both sides, because purchases resolve by index; it must
+     * answer the same on client and server. Registering the same instance twice has no extra effect.
+     * 登记一个永不出售放置器的杀手商店（商店只有开锁器的职业：猫娘召唤师与猫娘杀手，所有者 2026-12-09）。放置器在所有
+     * {@code BuildShopEntries} 监听器之后追加，职业商店无法在那里移除它，因此与 M67 一样改为在此登记
+     * （{@code M67ShopService.registerExclusion}）。两端都会询问它，因为购买按下标解析，客户端与服务端的回答必须一致。重复登记同一
+     * 实例没有额外效果。
+     */
+    public static void registerExclusion(Predicate<PlayerEntity> exclusion) {
+        EXCLUSIONS.addIfAbsent(Objects.requireNonNull(exclusion));
     }
 
     private static int deployerRowIndex(PlayerEntity player, List<ShopEntry> entries) {

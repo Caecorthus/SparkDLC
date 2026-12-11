@@ -9,20 +9,26 @@ import dev.caecorthus.sparkdlc.entity.DroneEntity;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
 import dev.caecorthus.sparkdlc.entity.NinjaGrapplingHookEntity;
 import dev.caecorthus.sparkdlc.entity.NinjaShurikenEntity;
+import dev.caecorthus.sparkdlc.entity.ThrowingKnifeEntity;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.entity.PlantedBombEntity;
 import dev.caecorthus.sparkdlc.entity.RealityAnchorEntity;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
 import dev.caecorthus.sparkdlc.entity.StaticRopeEntity;
 import dev.caecorthus.sparkdlc.entity.TaotieHeadEntity;
+import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseProjectileEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseRules;
+import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianSmokeEntity;
+import dev.caecorthus.sparkdlc.entity.TomatoProjectileEntity;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeBookFangEntity;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeMischiefPencilEntity;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeShopRules;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostEffigyEntity;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnGroup;
@@ -276,6 +282,17 @@ public final class SparkDlcEntities {
     public static final Identifier NOOSE_PROJECTILE_ID = NooseRules.PROJECTILE_ENTITY_ID;
     public static final Identifier NATSUME_BOOK_FANG_ID = SparkDLC.id("natsume_book_fang");
     public static final Identifier NATSUME_MISCHIEF_PENCIL_ID = NatsumeShopRules.MISCHIEF_ID;
+    /** The thrown Throwing Knife (2026-12-08). / 投出的飞刀（2026-12-08）。 */
+    public static final Identifier THROWING_KNIFE_ID = SparkDLC.id("throwing_knife");
+    /** The thrown Slime and Incendiary Grenades (2026-12-08). / 投出的粘液弹与燃烧弹（2026-12-08）。 */
+    public static final Identifier SLIME_GRENADE_ID = SparkDLC.id("slime_grenade");
+    public static final Identifier INCENDIARY_GRENADE_ID = SparkDLC.id("incendiary_grenade");
+    /** The Effigy ghost art's decoy (2026-12-09). / 替身草人诡物的诱饵（2026-12-09）。 */
+    public static final Identifier SACK_GHOST_EFFIGY_ID = SackGhostRules.EFFIGY_ENTITY_ID;
+    /** The smoke ball of the Barbarian's Smoke Breath (2026-12-09). / 野人烟雾吐息的烟雾球（2026-12-09）。 */
+    public static final Identifier BARBARIAN_SMOKE_ID = SparkDLC.id("barbarian_smoke");
+    /** A thrown Tomato (2026-12-09). / 投出的西红柿（2026-12-09）。 */
+    public static final Identifier TOMATO_ID = SparkDLC.id("tomato");
     /** The demolition mode's planted bomb (owner 2026-12-06). / 爆破模式中已安放的炸弹（所有者 2026-12-06）。 */
     public static final Identifier PLANTED_BOMB_ID = SparkDLC.id("planted_bomb");
 
@@ -289,6 +306,12 @@ public final class SparkDlcEntities {
     private static EntityType<NooseProjectileEntity> nooseProjectile;
     private static EntityType<NatsumeBookFangEntity> natsumeBookFang;
     private static EntityType<NatsumeMischiefPencilEntity> natsumeMischiefPencil;
+    private static EntityType<ThrowingKnifeEntity> throwingKnife;
+    private static EntityType<AreaGrenadeEntity> slimeGrenade;
+    private static EntityType<AreaGrenadeEntity> incendiaryGrenade;
+    private static EntityType<SackGhostEffigyEntity> sackGhostEffigy;
+    private static EntityType<BarbarianSmokeEntity> barbarianSmoke;
+    private static EntityType<TomatoProjectileEntity> tomatoProjectile;
     private static EntityType<PlantedBombEntity> plantedBomb;
     private static boolean roleEntitiesRegistered;
 
@@ -455,6 +478,91 @@ public final class SparkDlcEntities {
                         .disableSummon()
                         .build(NATSUME_MISCHIEF_PENCIL_ID.toString())
         );
+        // The thrown Throwing Knife (2026-12-08), appended last. Box and tracking of the shuriken (a thrown blade from
+        // the same StarRailExpress entity), synced every tick so a fast knife is drawn where it is.
+        // 投出的飞刀（2026-12-08），追加在最后。碰撞箱与追踪参数同手里剑（源自同一个 StarRailExpress 实体的投掷利刃），每刻同步，
+        // 使快速飞行的飞刀画在它实际所在的位置。
+        throwingKnife = Registry.register(
+                Registries.ENTITY_TYPE,
+                THROWING_KNIFE_ID,
+                EntityType.Builder.<ThrowingKnifeEntity>create(ThrowingKnifeEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.25F, 0.25F)
+                        .maxTrackingRange(4)
+                        .trackingTickInterval(1)
+                        .build(THROWING_KNIFE_ID.toString())
+        );
+        // The thrown Slime and Incendiary Grenades (2026-12-08), appended last: vanilla thrown-item tracking (snowball
+        // box, 4-chunk range, 10-tick updates), as StarRailExpress registered them. They belong to their round, so
+        // they are never saved.
+        // 投出的粘液弹与燃烧弹（2026-12-08），追加在最后：原版投掷物追踪参数（雪球碰撞箱、4 区块范围、每 10 刻更新），与
+        // StarRailExpress 的注册一致。它们只属于所在的对局，因此从不存盘。
+        slimeGrenade = Registry.register(
+                Registries.ENTITY_TYPE,
+                SLIME_GRENADE_ID,
+                EntityType.Builder.<AreaGrenadeEntity>create(AreaGrenadeEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.25F, 0.25F)
+                        .maxTrackingRange(4)
+                        .trackingTickInterval(10)
+                        .disableSaving()
+                        .build(SLIME_GRENADE_ID.toString())
+        );
+        incendiaryGrenade = Registry.register(
+                Registries.ENTITY_TYPE,
+                INCENDIARY_GRENADE_ID,
+                EntityType.Builder.<AreaGrenadeEntity>create(AreaGrenadeEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.25F, 0.25F)
+                        .maxTrackingRange(4)
+                        .trackingTickInterval(10)
+                        .disableSaving()
+                        .build(INCENDIARY_GRENADE_ID.toString())
+        );
+        // The Effigy ghost art's decoy (owner 2026-12-09), appended after the grenades so earlier raw ids keep their
+        // order. A LivingEntity with a player's size that only the art spawns; never saved, never summoned.
+        // 替身草人诡物的诱饵（所有者 2026-12-09），追加在手雷之后，保持既有 id 顺序不变。玩家体型的 LivingEntity，只由诡物生成；
+        // 从不保存，不可召唤。
+        sackGhostEffigy = Registry.register(
+                Registries.ENTITY_TYPE,
+                SACK_GHOST_EFFIGY_ID,
+                EntityType.Builder.<SackGhostEffigyEntity>create(SackGhostEffigyEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.6F, 1.8F)
+                        .maxTrackingRange(16)
+                        .trackingTickInterval(1)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(SACK_GHOST_EFFIGY_ID.toString())
+        );
+        // A custom LivingEntity needs its default attribute container (see the Magician puppet above).
+        // 自定义 LivingEntity 必须有默认属性容器（见上方的魔术师皮套）。
+        FabricDefaultAttributeRegistry.register(sackGhostEffigy, SackGhostEffigyEntity.createAttributes());
+        // The Barbarian's smoke ball (2026-12-09), appended last: a still entity of its round, tracked to 8 chunks
+        // (the ball has a radius of 6 blocks and seen from afar), never saved, never summoned. Its small box is not what is
+        // drawn or what blinds: the tracked radius is.
+        // 野人的烟雾球（2026-12-09），追加在最后：只属于所在对局的静止实体，追踪 8 区块（烟雾球半径 6 格，远处也要看得到），从不
+        // 存盘，也不可召唤。绘制与致盲用的都不是它的小碰撞箱，而是同步的半径。
+        barbarianSmoke = Registry.register(
+                Registries.ENTITY_TYPE,
+                BARBARIAN_SMOKE_ID,
+                EntityType.Builder.<BarbarianSmokeEntity>create(BarbarianSmokeEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.5F, 0.5F)
+                        .maxTrackingRange(8)
+                        .trackingTickInterval(20)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(BARBARIAN_SMOKE_ID.toString())
+        );
+        // The thrown Tomato (2026-12-09), appended last: vanilla thrown-item box and tracking (the snowball's), never
+        // saved: a tomato in the air belongs to its round.
+        // 投出的西红柿（2026-12-09），追加在最后：原版投掷物的碰撞箱与追踪参数（同雪球），从不存盘：空中的西红柿只属于所在对局。
+        tomatoProjectile = Registry.register(
+                Registries.ENTITY_TYPE,
+                TOMATO_ID,
+                EntityType.Builder.<TomatoProjectileEntity>create(TomatoProjectileEntity::new, SpawnGroup.MISC)
+                        .dimensions(0.25F, 0.25F)
+                        .maxTrackingRange(4)
+                        .trackingTickInterval(10)
+                        .disableSaving()
+                        .build(TOMATO_ID.toString())
+        );
         // The demolition mode's planted bomb (owner 2026-12-06), appended last. It belongs to its round, whose
         // component keeps where it stands and puts it back, so it is never saved and cannot be summoned. Tracked far:
         // the attackers see it through walls from across the map.
@@ -548,5 +656,48 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return natsumeMischiefPencil;
+    }
+
+    public static EntityType<ThrowingKnifeEntity> throwingKnife() {
+        if (throwingKnife == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return throwingKnife;
+    }
+
+    public static EntityType<AreaGrenadeEntity> slimeGrenade() {
+        if (slimeGrenade == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return slimeGrenade;
+    }
+
+    public static EntityType<AreaGrenadeEntity> incendiaryGrenade() {
+        if (incendiaryGrenade == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return incendiaryGrenade;
+    }
+
+    /** The Effigy ghost art's decoy, {@code sparkdlc:sack_ghost_effigy}. / 替身草人诡物的诱饵。 */
+    public static EntityType<SackGhostEffigyEntity> sackGhostEffigy() {
+        if (sackGhostEffigy == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return sackGhostEffigy;
+    }
+
+    public static EntityType<TomatoProjectileEntity> tomatoProjectile() {
+        if (tomatoProjectile == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return tomatoProjectile;
+    }
+
+    public static EntityType<BarbarianSmokeEntity> barbarianSmoke() {
+        if (barbarianSmoke == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return barbarianSmoke;
     }
 }

@@ -49,6 +49,20 @@ public final class SparkDlcRoles {
     public static final Identifier BEWITCHED_ID = SparkDlcRoleRegistry.BEWITCHED_ID;
     public static final Identifier USEC_ID = SparkDlcRoleRegistry.USEC_ID;
     public static final Identifier KNIGHT_ID = SparkDlcRoleRegistry.KNIGHT_ID;
+    public static final Identifier MAGIC_APPRENTICE_ID = SparkDlcRoleRegistry.MAGIC_APPRENTICE_ID;
+    public static final Identifier MAID_SAKUYA_ID = SparkDlcRoleRegistry.MAID_SAKUYA_ID;
+    public static final Identifier RIVAL_BLADES_ID = SparkDlcRoleRegistry.RIVAL_BLADES_ID;
+    public static final Identifier CAT_NECROMANCER_ID = SparkDlcRoleRegistry.CAT_NECROMANCER_ID;
+    public static final Identifier CAT_KILLER_ID = SparkDlcRoleRegistry.CAT_KILLER_ID;
+    public static final Identifier REMILIA_ID = SparkDlcRoleRegistry.REMILIA_ID;
+    public static final Identifier REMILIA_SERVANT_ID = SparkDlcRoleRegistry.REMILIA_SERVANT_ID;
+    public static final Identifier FURANDORU_ID = SparkDlcRoleRegistry.FURANDORU_ID;
+    public static final Identifier SACK_GHOST_ID = SparkDlcRoleRegistry.SACK_GHOST_ID;
+    public static final Identifier JOTARO_ID = SparkDlcRoleRegistry.JOTARO_ID;
+    public static final Identifier DIO_ID = SparkDlcRoleRegistry.DIO_ID;
+    public static final Identifier BARBARIAN_ID = SparkDlcRoleRegistry.BARBARIAN_ID;
+    public static final Identifier TOMATO_HEAD_ID = SparkDlcRoleRegistry.TOMATO_HEAD_ID;
+    public static final Identifier DECREE_MAGE_ID = SparkDlcRoleRegistry.DECREE_MAGE_ID;
     public static final Identifier FERRYMAN_ID = SparkDlcRoleRegistry.FERRYMAN_ID;
     public static final Identifier LOST_SOUL_ID = SparkDlcRoleRegistry.LOST_SOUL_ID;
 
@@ -257,6 +271,70 @@ public final class SparkDlcRoles {
 
     public static Role savior() {
         return SparkDlcRoleRegistry.savior();
+    }
+
+    public static Role magicApprentice() {
+        return SparkDlcRoleRegistry.magicApprentice();
+    }
+
+    public static Role maidSakuya() {
+        return SparkDlcRoleRegistry.maidSakuya();
+    }
+
+    public static Role rivalBlades() {
+        return SparkDlcRoleRegistry.rivalBlades();
+    }
+
+    public static Role loneWalker() {
+        return SparkDlcRoleRegistry.loneWalker();
+    }
+
+    public static Role catNecromancer() {
+        return SparkDlcRoleRegistry.catNecromancer();
+    }
+
+    public static Role catKiller() {
+        return SparkDlcRoleRegistry.catKiller();
+    }
+
+    public static Role remilia() {
+        return SparkDlcRoleRegistry.remilia();
+    }
+
+    public static Role remiliaServant() {
+        return SparkDlcRoleRegistry.remiliaServant();
+    }
+
+    public static Role furandoru() {
+        return SparkDlcRoleRegistry.furandoru();
+    }
+
+    public static Role sackGhost() {
+        return SparkDlcRoleRegistry.sackGhost();
+    }
+
+    public static Role barbarian() {
+        return SparkDlcRoleRegistry.barbarian();
+    }
+
+    public static Role tomatoHead() {
+        return SparkDlcRoleRegistry.tomatoHead();
+    }
+
+    public static Role jotaro() {
+        return SparkDlcRoleRegistry.jotaro();
+    }
+
+    public static Role dio() {
+        return SparkDlcRoleRegistry.dio();
+    }
+
+    public static Role priest() {
+        return SparkDlcRoleRegistry.priest();
+    }
+
+    public static Role decreeMage() {
+        return SparkDlcRoleRegistry.decreeMage();
     }
 
     public static Role recruit() {

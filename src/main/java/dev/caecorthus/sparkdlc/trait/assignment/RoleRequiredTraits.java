@@ -30,6 +30,16 @@ public final class RoleRequiredTraits {
         return List.copyOf(RULES);
     }
 
+    /** Whether any rule names this role; null-safe. / 是否有规则指向该职业；可传入 null。 */
+    public static boolean appliesToAny(Role role) {
+        for (Rule rule : RULES) {
+            if (rule.appliesTo(role)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     record Rule(Predicate<Role> role, Identifier traitId) {
         boolean appliesTo(Role candidate) {
             return candidate != null && role.test(candidate);

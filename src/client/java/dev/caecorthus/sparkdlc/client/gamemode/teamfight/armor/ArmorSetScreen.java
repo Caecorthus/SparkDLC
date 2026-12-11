@@ -38,10 +38,10 @@ import java.util.List;
 import java.util.Locale;
 
 import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.armor.ArmorSetLayout.*;
-import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TacticalPalette.*;
+import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TeamFightPalette.*;
 
 /**
- * Client only. The administrator's armor-set editor ({@code /sparkdlc:teamFight armorSet}), an "armory ledger" in the
+ * Client only. The administrator's armor-set editor ({@code /sparkdlc teamFight armorSet}), an "armory ledger" in the
  * team fight blueprint look: the list of sets on the left; on the right the selected set (name, and its five places
  * head, chest, legs, boots, headset as drop tiles) above the administrator's own inventory (worn armor, worn headset,
  * off hand, main inventory, hotbar), read live. Any item may go in any place: the administrator drags a stack from an
@@ -51,7 +51,7 @@ import static dev.caecorthus.sparkdlc.client.gamemode.teamfight.ui.TacticalPalet
  * Right-click empties a place. Save sends the whole list once as {@link SaveArmorSetsC2SPayload} and closes; Cancel
  * and Esc close without sending. The server validates again and answers in chat. State is {@link ArmorSetModel},
  * geometry {@link ArmorSetLayout}, shapes {@link ArmorSetPaint}; all text uses {@code gui.sparkdlc.team_fight.armor_sets.*}.
- * 仅客户端。管理员的护甲套编辑界面（{@code /sparkdlc:teamFight armorSet}），团队战蓝图风格的「军械登记簿」：左侧为套装列表；
+ * 仅客户端。管理员的护甲套编辑界面（{@code /sparkdlc teamFight armorSet}），团队战蓝图风格的「军械登记簿」：左侧为套装列表；
  * 右侧上方为所选套装（名称，以及头部、胸部、腿部、靴子、耳机五个可放置的位置格），下方为实时读取的管理员自己的背包（穿戴的护甲、
  * 佩戴的耳机、副手、主背包、快捷栏）。任何物品都可以放在任何位置：管理员把物品堆从背包格拖到某个位置上，或单击格子拿起其物品堆、
  * 再单击某个位置放下（单击其他地方、右键或 Esc 会放开）。背包只是来源，从不被改动：位置只记录栏位（{@link ArmorSetEdit}），保存时
@@ -529,17 +529,14 @@ public final class ArmorSetScreen extends Screen {
             // Vanilla's own item tooltip, at full scale and clamped to the window. / 原版物品提示框，按原始比例并限制在窗口内。
             List<Text> lines = new ArrayList<>(Screen.getTooltipFromItem(client, tipStack));
             if (tipExtra != null) {
-                lines.add(Text.empty().append(tipExtra).formatted(Formatting.DARK_AQUA));
+                lines.add(Text.empty().append(tipExtra).formatted(Formatting.GRAY));
             }
             context.drawTooltip(textRenderer, lines, tipStack.getTooltipData(), mouseX, mouseY);
         }
     }
 
     private void renderTitle(DrawContext context) {
-        Text sub = Text.translatable(KEY + "subtitle");
-        int subX = TITLE_RIGHT - textRenderer.getWidth(sub);
-        text(context, sub, subX, TITLE_Y, FAINT);
-        text(context, fit(title, subX - 8 - TITLE_X), TITLE_X, TITLE_Y, TEXT_HI);
+        text(context, fit(title, TITLE_RIGHT - TITLE_X), TITLE_X, TITLE_Y, TEXT_HI);
     }
 
     // ---- set list / 套装列表 ----
@@ -586,7 +583,7 @@ public final class ArmorSetScreen extends Screen {
         boolean selected = index == model.selected();
         boolean invalid = model.problem(index) != NameProblem.NONE;
         ArmorSetPaint.listRow(context, row, selected, hovered, invalid);
-        int indexColor = invalid ? ALERT : selected ? CYAN : FAINT;
+        int indexColor = invalid ? ALERT : selected ? TEXT : FAINT;
         text(context, Text.literal(String.format(Locale.ROOT, "%02d", index + 1)), row.x() + ROW_INDEX_X,
                 row.y() + ROW_NAME_Y, indexColor);
         String raw = model.name(index).strip();
@@ -722,7 +719,7 @@ public final class ArmorSetScreen extends Screen {
                 drawStack(context, stack, well.x() + 2, well.y() + 2);
                 boolean stored = origin == Origin.STORED;
                 centered(context, Text.translatable(KEY + (stored ? "place.stored" : "place.upload")), from, to, tagY,
-                        stored ? FAINT : CYAN);
+                        stored ? FAINT : TEXT_HI);
                 if (hovered && !holding) {
                     tipStack = stack;
                     tipExtra = stored ? Text.translatable(KEY + "place.stored")
@@ -788,7 +785,7 @@ public final class ArmorSetScreen extends Screen {
             if (shown == HINT_LINES - 1) {
                 break;
             }
-            text(context, line, PANE_X, y, model.holding() ? CYAN : MUTED);
+            text(context, line, PANE_X, y, model.holding() ? TEXT_HI : MUTED);
             y += HINT_PITCH;
             shown++;
         }

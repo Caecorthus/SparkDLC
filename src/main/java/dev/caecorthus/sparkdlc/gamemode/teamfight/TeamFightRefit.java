@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunSlot;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.EndRefitC2SPayload;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.OpenRefitS2CPayload;
+import dev.caecorthus.sparkdlc.gamemode.teamfight.net.RefitApplyC2SPayload;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.RefitInstallC2SPayload;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.net.StartRefitC2SPayload;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
@@ -44,7 +45,8 @@ import java.util.UUID;
  * for. {@link #start} stores the loadout like a save and puts the preview gun into the selected hotbar slot, or an
  * empty one that it then selects, or in place of the held stack, which is kept in the player's saved
  * {@link TeamFightLoadoutComponent} meanwhile. {@link #install} is a click in the screen's list of everything the
- * catalog offers; taking an attachment off is TACZ's own unload message. {@link #end} reads the attachments off the
+ * catalog offers; taking an attachment off is TACZ's own unload message; {@link #apply} replaces the preview gun by
+ * a preset or refit code, possibly another gun of the same place. {@link #end} reads the attachments off the
  * preview gun into the stored loadout, through the same sanitizing as a save, takes the gun back, returns the held
  * stack and opens the loadout screen again.
  * <p>
@@ -61,7 +63,8 @@ import java.util.UUID;
  * 改枪界面操作的是玩家手中的枪，因此界面打开期间由服务端借出一把预览枪（{@link TaczGuns#refitPreviewGun}）：未上锁、无弹药，且每个
  * 配件都带有标记，TACZ 卸下它们时不返还任何东西。{@link #start} 像保存一样存下配装，并把预览枪放进选中的快捷栏位；该栏位非空时放进
  * 一个空的快捷栏位并选中它；都没有时顶替手持的物品堆，后者暂存在玩家存档的 {@link TeamFightLoadoutComponent} 中。{@link #install}
- * 对应在界面“目录提供的全部配件”列表中的一次点击；卸下配件走 TACZ 自己的卸载消息。{@link #end} 把预览枪上的配件读入已保存的配装
+ * 对应在界面“目录提供的全部配件”列表中的一次点击；卸下配件走 TACZ 自己的卸载消息；{@link #apply} 按改枪方案或改枪码替换预览枪，
+ * 也可以换成同一位置的另一把枪。{@link #end} 把预览枪上的配件读入已保存的配装
  * （与保存经过同样的校正），收回预览枪，归还手持的物品堆，并重新打开配装界面。
  * <p>
  * 所在世界没有 Wathe 对局时可以改装；旁观者随时可以改装（所有者 2026-12-06）；团队战对局中，存活的干员在非交战时间内可以改装。改装不会超出这一范围：玩家死亡、上述条件不再
@@ -99,6 +102,9 @@ public final class TeamFightRefit {
         PayloadTypeRegistry.playC2S().register(RefitInstallC2SPayload.ID, RefitInstallC2SPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(RefitInstallC2SPayload.ID, (payload, context) ->
                 install(context.player(), payload.slot(), payload.attachment()));
+        PayloadTypeRegistry.playC2S().register(RefitApplyC2SPayload.ID, RefitApplyC2SPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(RefitApplyC2SPayload.ID, (payload, context) ->
+                apply(context.player(), payload.choice()));
         PayloadTypeRegistry.playC2S().register(EndRefitC2SPayload.ID, EndRefitC2SPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(EndRefitC2SPayload.ID, (payload, context) ->
                 end(context.player()));
@@ -196,6 +202,43 @@ public final class TeamFightRefit {
         if (TaczGuns.installVirtual(gun, attachment, player.getRegistryManager())) {
             TaczGuns.refitChanged(player, gun);
         }
+    }
+
+    /**
+     * A refit preset or refit code applied in the screen (owner 2026-12-09): the preview gun is replaced by one built
+     * from {@code wish}, every slot at once. The gun may change to another the catalog grants in the same place
+     * (primary or secondary), and the loadout then takes that gun when the refit ends; attachments the catalog does
+     * not offer that gun are dropped, as a save drops them. Ignored without a session, for a gun of the other place
+     * or one the catalog does not list.
+     * 在界面中应用改枪方案或改枪码（所有者 2026-12-09）：预览枪被替换为按 {@code wish} 构建的一把，所有槽位一次到位。枪可以换成目录在
+     * 同一位置（主武器或副武器）准许的另一把，改装结束时配装便采用这把枪；目录没有为该枪提供的配件会被去掉，与保存时相同。没有会话、
+     * 枪属于另一位置或目录未列出该枪时忽略。
+     */
+    static void apply(ServerPlayerEntity player, GunChoice wish) {
+        Session session = SESSIONS.get(player.getUuid());
+        if (session == null) {
+            return;
+        }
+        PlayerInventory inventory = player.getInventory();
+        if (!TaczGuns.isRefitPreview(inventory.getStack(session.slot()))) {
+            return;
+        }
+        GunChoice granted = TeamFightLoadouts.sanitizeGun(wish, TeamFightLoadouts.catalog(), session.secondary())
+                .orElse(null);
+        if (granted == null) {
+            return;
+        }
+        ItemStack preview = TaczGuns.refitPreviewGun(granted.gunId(), granted.attachmentsByName(),
+                player.getRegistryManager());
+        if (preview.isEmpty()) {
+            return;
+        }
+        inventory.setStack(session.slot(), preview);
+        if (!granted.gunId().equals(session.gunId())) {
+            SESSIONS.put(player.getUuid(), new Session(session.server(), session.slot(), session.selectedBefore(),
+                    session.secondary(), granted.gunId(), session.startTick()));
+        }
+        TaczGuns.refitChanged(player, preview);
     }
 
     /** The refit screen closed. / 改枪界面已关闭。 */

@@ -1,0 +1,71 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:remilia_blood_servant",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.remilia_blood_servant",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是杀手，是被蕾米莉亚杀死后变成的仆从。你只能活 180 秒。"
+            },
+            {
+              "type": "section",
+              "text": "你站起来时",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "你的背包清空，换成一把【刀】和一台【平板电脑】。"
+            },
+            {
+              "type": "section",
+              "text": "蕾米莉亚",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "你伤不到蕾米莉亚。"
+            },
+            {
+              "type": "bullet",
+              "text": "本能透视只认得出蕾米莉亚。别的人看起来都一样。"
+            },
+            {
+              "type": "section",
+              "text": "怕水，怕光",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "接触到水时，你走得很慢，用不了物品"
+            },
+            {
+              "type": "bullet",
+              "text": "在亮的地方，你走得很慢。停电时不会。"
+            },
+            {
+              "type": "section",
+              "text": "商店",
+              "tone": "money"
+            },
+            {
+              "type": "bullet",
+              "text": "【刀】"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#716279",
+      "order": 477
+    }
+  ]
+}

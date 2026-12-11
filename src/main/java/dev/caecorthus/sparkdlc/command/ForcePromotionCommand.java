@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.command;
 
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
@@ -30,7 +30,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
-/** Registers /sparkdlc:forcePromotion for future Wraith promotion locks. */
+/** Registers /sparkdlc forcePromotion for future Wraith promotion locks. */
 public final class ForcePromotionCommand {
     private static final DynamicCommandExceptionType UNKNOWN_ROLE = new DynamicCommandExceptionType(
             id -> Text.translatable("command.sparkdlc.force_promotion.unknown_role", id)
@@ -49,8 +49,8 @@ public final class ForcePromotionCommand {
     private ForcePromotionCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:forcePromotion")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("forcePromotion")
                 .requires(LegacyPermissions.require(
                         SparkDlcPermissions.COMMAND_FORCE_PROMOTION,
                         SparkDlcPermissions.DEFAULT_COMMAND_LEVEL
@@ -63,7 +63,7 @@ public final class ForcePromotionCommand {
                                         requireRole(normalizeRoleId(IdentifierArgumentType.getIdentifier(
                                                 context, "promotionRole"))),
                                         EntityArgumentType.getPlayers(context, "players")
-                                )))));
+                                )))).build());
     }
 
     private static int execute(

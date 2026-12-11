@@ -2,9 +2,12 @@ package dev.caecorthus.sparkdlc.client.settings;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
+import dev.caecorthus.sparkdlc.client.hotbar.HotbarWheelBindings;
+import dev.caecorthus.sparkdlc.client.hotbar.HotbarWheelEditScreen;
 import dev.caecorthus.sparkdlc.client.scope.ScopeSettingsEditor;
 import dev.caecorthus.sparkdlc.config.BloodAppearance;
 import dev.caecorthus.sparkdlc.config.ChargeIndicatorStyle;
+import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GuidebookDecor;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GunFireButton;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.InstinctKeyMode;
@@ -80,6 +83,29 @@ public final class SparkDlcSettingsPages {
                 GunFireButton.RIGHT,
                 button -> Text.translatable(button.getTranslationKey()))
                 .describeValues(button -> Text.translatable(button.getTranslationKey() + ".description"));
+        // The wheel's positions as a list, so Undo and "Reset page" compare them by value.
+        // 轮盘各位置以列表表示，使撤销与「恢复本页默认」按值比较。
+        ScreenOption<List<Integer>> hotbarWheel = new ScreenOption<>(
+                "hotbar_wheel_slots",
+                Text.translatable("option.sparkdlc.hotbar_wheel_slots"),
+                Text.translatable("option.sparkdlc.hotbar_wheel_slots.description"),
+                OWN,
+                SparkDlcClientSettings.STORE,
+                () -> boxed(SparkDlcClientSettings.hotbarWheelSlots()),
+                slots -> SparkDlcClientSettings.setHotbarWheelSlots(
+                        slots.stream().mapToInt(Integer::intValue).toArray()),
+                boxed(SparkDlcClientConfig.defaultHotbarWheelSlots()),
+                slots -> {
+                    int[] positions = slots.stream().mapToInt(Integer::intValue).toArray();
+                    int shown = HotbarWheelBindings.visible(positions, positions.length).length;
+                    // With every position empty the wheel never opens. 所有位置都空时轮盘不会打开。
+                    return HotbarWheelBindings.isDefault(positions)
+                            ? Text.translatable("option.sparkdlc.hotbar_wheel_slots.default")
+                            : shown == 0 ? Text.translatable("option.sparkdlc.hotbar_wheel_slots.off")
+                            : Text.translatable("option.sparkdlc.hotbar_wheel_slots.custom", shown);
+                },
+                Text.translatable("option.sparkdlc.hotbar_wheel_slots.default_value"),
+                HotbarWheelEditScreen::new);
         ChoiceOption<GuidebookDecor> decor = new ChoiceOption<>(
                 "guidebook_decor",
                 Text.translatable("option.sparkdlc.guidebook_decor"),
@@ -122,13 +148,17 @@ public final class SparkDlcSettingsPages {
                 true);
         return new SettingsPage(GENERAL, Text.translatable("screen.sparkdlc.settings.page.general"), List.of(
                 new SettingsPage.Group("controls", Text.translatable("screen.sparkdlc.settings.group.controls"),
-                        List.of(instinct, fireButton)),
+                        List.of(instinct, fireButton, hotbarWheel)),
                 new SettingsPage.Group("role_card", Text.translatable("screen.sparkdlc.settings.group.role_card"),
                         List.of(roleCard)),
                 new SettingsPage.Group("voice", Text.translatable("screen.sparkdlc.settings.group.voice"),
                         List.of(voiceSpeakers)),
                 new SettingsPage.Group("guidebook", Text.translatable("screen.sparkdlc.settings.group.guidebook"),
                         List.of(decor, foliage))));
+    }
+
+    private static List<Integer> boxed(int[] values) {
+        return Arrays.stream(values).boxed().toList();
     }
 
     private static SettingsPage audio() {
@@ -139,7 +169,7 @@ public final class SparkDlcSettingsPages {
                 Text.translatable("option.sparkdlc.event_sound_volume.master.description"),
                 OWN,
                 SparkDlcClientSettings.STORE,
-                0, 100, 1,
+                0, 200, 1,
                 () -> (int) Math.round(SparkDlcClientSettings.eventSoundMasterVolume() * 100.0D),
                 percent -> SparkDlcClientSettings.setEventSoundMasterVolume(percent / 100.0D),
                 100,
@@ -171,7 +201,7 @@ public final class SparkDlcSettingsPages {
                 Text.translatable(group.translationKey() + ".description"),
                 modName(row.mod()),
                 SparkDlcClientSettings.STORE,
-                0, 100, 1,
+                0, 200, 1,
                 () -> (int) Math.round(SparkDlcClientSettings.eventSoundVolume(group) * 100.0D),
                 percent -> SparkDlcClientSettings.setEventSoundVolume(group, percent / 100.0D),
                 100,

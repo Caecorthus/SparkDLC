@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven.crow;
 
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerSessionMode;
@@ -76,7 +77,13 @@ public final class BlackRavenCrowSkillService {
         }
         BlackRavenCrowRules.ToggleVerdict verdict = BlackRavenCrowRules.toggleVerdict(facts(player, component));
         switch (verdict) {
-            case START -> BlackRavenCrowSessions.start(player, component);
+            // Decree Mage 禁止变身: a bound player cannot enter Raven Form; ending it (above) is always allowed.
+            // 律令法师“禁止变身”：受约束的玩家不能进入渡鸦形态；结束形态（上方）始终允许。
+            case START -> {
+                if (!DecreeEntryGates.refuseMorph(player)) {
+                    BlackRavenCrowSessions.start(player, component);
+                }
+            }
             case FEARED -> GrandWitchFearService.sendSkillBlocked(player);
             case LOCKED -> player.sendMessage(Text.translatable(verdict.messageKey(),
                     component.getCompletedTasks(), BlackRavenCrowRules.UNLOCK_TASKS), true);

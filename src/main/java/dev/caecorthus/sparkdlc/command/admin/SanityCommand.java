@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.command.admin;
 
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
-import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.command.argument.EntityArgumentType;
@@ -17,8 +17,8 @@ public final class SanityCommand {
     private SanityCommand() {
     }
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc:setSanity")
+    public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
+        sparkdlc.addChild(CommandManager.literal("setSanity")
                 .requires(SparkDlcPermissions.admin())
                 .then(CommandManager.argument("value", FloatArgumentType.floatArg(-100.0f, 125.0f))
                         .executes(context -> setSanity(
@@ -31,7 +31,7 @@ public final class SanityCommand {
                                         context.getSource(),
                                         EntityArgumentType.getPlayers(context, "targets"),
                                         FloatArgumentType.getFloat(context, "value")
-                                )))));
+                                )))).build());
     }
 
     private static int setSanity(ServerCommandSource source, Collection<ServerPlayerEntity> targets, float sanityPercent) {

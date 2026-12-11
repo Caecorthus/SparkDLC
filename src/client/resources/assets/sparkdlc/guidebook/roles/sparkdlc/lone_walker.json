@@ -1,0 +1,116 @@
+{
+  "entries": [
+    {
+      "id": "sparkdlc:lone_walker",
+      "tab": "ROLE",
+      "sourceModId": "sparkdlc",
+      "nameKey": "announcement.role.sparkdlc.lone_walker",
+      "summaryKey": "guidebook.sparkdlc.content.role.overview",
+      "pages": [
+        {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "你是中立。你本来是难民，死后两分钟，变成孤行者回来了。杀光其他所有人，你就赢了。"
+            },
+            {
+              "type": "section",
+              "text": "你回来时",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "你在自己的房间醒来。找不到房间时，在你死的地方醒来。"
+            },
+            {
+              "type": "bullet",
+              "text": "列车上的灯全部熄灭。你发光 5 分钟。"
+            },
+            {
+              "type": "bullet",
+              "text": "所有人的视线会被拉到你身上 3 秒，并听到孤行者时刻的配乐。"
+            },
+            {
+              "type": "bullet",
+              "text": "列车时间多 2 分钟。"
+            },
+            {
+              "type": "section",
+              "text": "你的能力",
+              "tone": "good"
+            },
+            {
+              "type": "bullet",
+              "text": "你跑得更快，在水里也能呼吸、游得快。"
+            },
+            {
+              "type": "bullet",
+              "text": "护盾：场上每有 6 个活人就多一层，最少 1 层，最多 3 层。"
+            },
+            {
+              "type": "bullet",
+              "text": "拥有本能透视。"
+            },
+            {
+              "type": "section",
+              "text": "你的背包清空，换成",
+              "tone": "item"
+            },
+            {
+              "type": "bullet",
+              "text": "【亡命徒之刀】：按住右键，松开向前冲刺，撞到的第一个人会被刺中。也能像普通的刀一样蓄力刺人。"
+            },
+            {
+              "type": "bullet",
+              "text": "【亡命徒之枪】：朝前开一枪。弹道旁边的人会变得很慢，持续 3 秒。"
+            },
+            {
+              "type": "bullet",
+              "text": "【撬棍】"
+            },
+            {
+              "type": "section",
+              "text": "孤行者时刻",
+              "tone": "danger"
+            },
+            {
+              "type": "bullet",
+              "text": "你回来后，所有人都不能用技能，直到孤行者时刻结束。"
+            },
+            {
+              "type": "bullet",
+              "text": "杀光其他所有人，你独自获胜。你还活着时，别的阵营都赢不了。"
+            },
+            {
+              "type": "bullet",
+              "text": "你死了，或者 150 秒后还没杀光所有人（这时你会死），时间会倒流。"
+            },
+            {
+              "type": "section",
+              "text": "时间倒流",
+              "tone": "info"
+            },
+            {
+              "type": "bullet",
+              "text": "活着的人回到你复活那一刻的位置，物品、金币、理智和大部分状态也变回那一刻的样子。"
+            },
+            {
+              "type": "bullet",
+              "text": "被杀的人都会活过来。"
+            },
+            {
+              "type": "bullet",
+              "text": "只有你不会活过来。"
+            }
+          ]
+        }
+      ],
+      "ownerRoleIds": [],
+      "requiredModIds": [
+        "sparkdlc"
+      ],
+      "color": "#9F0000",
+      "order": 700
+    }
+  ]
+}

@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.usec;
 
-import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -28,13 +27,18 @@ import java.util.List;
 /**
  * Role-owned presentation: the USEC's bottom-right ammo line (S2), registered as its own {@code HudRenderCallback}
  * like the Seeker's status line, so no shared HUD dispatcher changes. It reads only the local player's own held rifle
- * stack (synced {@code CUSTOM_DATA}), its synced vanilla item cooldown and the local zoom; the server stays
- * authoritative. Any holder sees it, off-match included (owner, 2026-11-05; gates in {@link UsecAmmoHudRules#visible}).
- * It hides under F1 or, in a live round, without Wathe's HUD, and it is never part of the witch skill inventory panel.
+ * stack (synced {@code CUSTOM_DATA}), the bolt classifier of its synced item cooldown ({@code UsecBoltWatchClient},
+ * for the chamber slot's {@code 拉栓中}) and the local zoom; the server stays authoritative. It draws no cooldown: the
+ * progress bar under the chamber slot is gone (owner 2026-12-09: item cooldowns left the bottom-right corner, which
+ * shows active-skill cooldowns only; the rifle's cooldown stays on its hotbar slot). Any holder sees it, off-match
+ * included (owner, 2026-11-05; gates in {@link UsecAmmoHudRules#visible}). It hides under F1 or, in a live round,
+ * without Wathe's HUD, and it is never part of the witch skill inventory panel.
  * 职业自有展示：USEC 右下角弹药行（S2），与搜寻者状态行一样注册为独立的 {@code HudRenderCallback}，不改动任何共享 HUD
- * 分发。只读取本地玩家自己手持步枪的物品数据（已同步的 {@code CUSTOM_DATA}）、已同步的原版物品冷却与本地倍率；服务端保持
- * 权威。任何持有者都能看到，含对局外（所有者 2026-11-05；门槛见 {@link UsecAmmoHudRules#visible}）。F1 时，或进行中的对局里
- * Wathe HUD 隐藏时不显示，且从不属于魔女技能背包面板。
+ * 分发。只读取本地玩家自己手持步枪的物品数据（已同步的 {@code CUSTOM_DATA}）、对其已同步物品冷却的拉栓分类
+ * （{@code UsecBoltWatchClient}，用于弹膛位置的 {@code 拉栓中}）与本地倍率；服务端保持权威。它不绘制任何冷却：弹膛标记
+ * 下方的进度条已移除（所有者 2026-12-09：物品冷却不再显示在右下角，右下角统一只显示主动技能的冷却；步枪的冷却仍显示在
+ * 它的快捷栏格子上）。任何持有者都能看到，含对局外（所有者 2026-11-05；门槛见 {@link UsecAmmoHudRules#visible}）。
+ * F1 时，或进行中的对局里 Wathe HUD 隐藏时不显示，且从不属于魔女技能背包面板。
  */
 public final class UsecAmmoHud {
     // Render-thread caches. Item components are immutable, so one CUSTOM_DATA instance always decodes to the same rifle
@@ -53,7 +57,6 @@ public final class UsecAmmoHud {
     private static List<UsecAmmoHudRules.Part> cachedLineParts;
     private static Text cachedLine;
     private static int cachedLineWidth;
-    private static int cachedTokenWidth;
     private static UsecAmmoHudRules.Part cachedZoomPart;
     private static Text cachedZoomText;
     private static int cachedZoomWidth;
@@ -82,12 +85,8 @@ public final class UsecAmmoHud {
         }
         UsecRifleState state = rifleState(rifle);
         UsecCooldowns.Status cooldown = UsecBoltWatchClient.status(player);
-        float progress = cooldown.coolingDown()
-                ? player.getItemCooldownManager().getCooldownProgress(SparkDlcItems.usecRifle(),
-                tickCounter.getTickDelta(true))
-                : 0.0F;
         UsecAmmoHudRules.Snapshot snapshot = new UsecAmmoHudRules.Snapshot(state.chamber(), state.magazine(),
-                state.suppressor(), cooldown, progress, UsecScopeProfile.isActive(), UsecZoomState.magnification());
+                state.suppressor(), cooldown, UsecScopeProfile.isActive(), UsecZoomState.magnification());
 
         TextRenderer renderer = client.textRenderer;
         Language language = Language.getInstance();
@@ -106,7 +105,6 @@ public final class UsecAmmoHud {
             cachedLineParts = parts;
             cachedLine = compose(parts);
             cachedLineWidth = renderer.getWidth(cachedLine);
-            cachedTokenWidth = renderer.getWidth(text(parts.getFirst()));
         }
         Text line = cachedLine;
         int lineWidth = cachedLineWidth;
@@ -132,15 +130,6 @@ public final class UsecAmmoHud {
         if (zoomText != null) {
             context.drawTextWithShadow(renderer, zoomText,
                     x - UsecAmmoHudRules.ZOOM_TAG_GAP - cachedZoomWidth, y, UsecAmmoHudRules.TAN_COLOR);
-        }
-        if (UsecAmmoHudRules.showsBar(cooldown.remaining())) {
-            // Directly under the chamber token, as wide as it. / 紧贴弹膛标记下方，与其等宽。
-            int width = cachedTokenWidth;
-            int barY = y + renderer.fontHeight;
-            context.fill(x, barY, x + width, barY + UsecAmmoHudRules.BAR_HEIGHT, UsecAmmoHudRules.BAR_TRACK_COLOR);
-            int fill = UsecAmmoHudRules.barFill(progress, width);
-            context.fill(x, barY, x + fill, barY + 1, UsecAmmoHudRules.BAR_FILL_COLOR);
-            context.fill(x, barY + 1, x + fill, barY + 2, UsecAmmoHudRules.BAR_FILL_SHADE_COLOR);
         }
     }
 

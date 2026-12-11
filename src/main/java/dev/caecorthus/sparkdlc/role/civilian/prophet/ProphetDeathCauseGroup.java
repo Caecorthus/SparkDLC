@@ -43,6 +43,12 @@ public enum ProphetDeathCauseGroup {
             // 夏目安安's Mischief pencil (2026-12-04): a pencil stab, grouped with the blades.
             // 夏目安安的捣蛋鬼（2026-12-04）：铅笔的一刺，与利刃同组。
             entry("sparkdlc:mischief_pencil", BLADE),
+            // The Rival Blades longblade (2026-12-08). / 对立双刃的长刀（2026-12-08）。
+            entry("sparkdlc:rival_longblade", BLADE),
+            // The Barbarian Blade (2026-12-09). / 野人利刃（2026-12-09）。
+            entry("sparkdlc:barbarian_knife", BLADE),
+            // The Ora Fist's 20th punch (2026-12-09): fists, with the blunt weapons. / 欧拉一拳的第 20 拳（2026-12-09）：拳头，与钝器同组。
+            entry("sparkdlc:ora_fist", BLUNT),
             entry("wathe:gun_shot", GUNSHOT),
             entry("wathe:gun_shot_backfire", GUNSHOT),
             entry("sparkdlc:savior_pistol_kill", GUNSHOT),
@@ -53,6 +59,8 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:crimson_wither_skull", GUNSHOT),
             entry("sparkdlc:ninja_shuriken_kill", THROWN),
             entry("noellesroles:throwing_axe", THROWN),
+            // The Throwing Knife (2026-12-08), a thrown blade like the shuriken. / 飞刀（2026-12-08），与手里剑一样的投掷利刃。
+            entry("sparkdlc:throwing_knife", THROWN),
             entry("wathe:bat_hit", BLUNT),
             entry("sparkdlc:mighty_force", BLUNT),
             // 二阶堂希罗's Rope strangle (2026-11-11): a bare-hands kill without a blade, grouped with the blunt ones.
@@ -64,6 +72,9 @@ public enum ProphetDeathCauseGroup {
             // 药炮手 TR 炮弹与炮筒尾焰；药炮手为责任人（所有者 2026-10-03）。
             entry("sparkdlc:potion_shell", EXPLOSION),
             entry("sparkdlc:potion_backblast", EXPLOSION),
+            // The Incendiary Grenade (2026-12-08): a thrown grenade, grouped with Wathe's grenade.
+            // 燃烧弹（2026-12-08）：投掷的手雷，与 Wathe 手雷同组。
+            entry("sparkdlc:incendiary_grenade", EXPLOSION),
             entry("wathe:poison", POISON),
             entry("sparkdlc:tofana_elixir", POISON),
             entry("wathe:fell_out_of_train", ACCIDENT),
@@ -95,12 +106,40 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:pardon_expired", SUPERNATURAL),
             entry("sparkdlc:ferryman_feign", SUPERNATURAL),
             entry("sparkdlc:ferryman_moment_lost", SUPERNATURAL),
+            // The Apprentice Wand's Fireball and Fire field (2026-12-08): spells, grouped with the other magic kills.
+            // 见习法杖的火球术与火焰域（2026-12-08）：法术，与其他魔法击杀同组。
+            entry("sparkdlc:apprentice_fireball", SUPERNATURAL),
+            entry("sparkdlc:apprentice_fire_field", SUPERNATURAL),
             entry("wathe:shot_innocent", PENALTY),
             entry("noellesroles:assassin_misfire", PENALTY),
             entry("noellesroles:jester_timeout", PENALTY),
             entry("noellesroles:commander_suicide", PENALTY),
             entry("noellesroles:bodyguard_sacrifice", PENALTY),
             entry("sparkdlc:self_realization", PENALTY),
+            // Rival Blades out-of-combat drain (2026-12-08): the duel's own rule kills a duellist who stops fighting.
+            // 对立双刃脱战惩罚（2026-12-08）：决斗自身规则处死停止战斗的决斗者。
+            entry("sparkdlc:rival_out_of_combat", PENALTY),
+            // Lone Walker Moment timeout (2026-12-08): the Moment's own rule kills the Lone Walker, like the Jester's
+            // timeout. / 孤行者时刻超时（2026-12-08）：时刻自身规则处死孤行者，与小丑超时一样。
+            entry("sparkdlc:lone_walker_timeout", PENALTY),
+            // Cat Killer expiry (2026-12-09): the role's own timer runs out, grouped with the Jester's timeout.
+            // 猫娘杀手到期（2026-12-09）：职业自身的计时结束，与小丑超时同组。
+            entry("sparkdlc:cat_killer_expired", PENALTY),
+            entry("sparkdlc:remilia_servant_expired", PENALTY),
+            // The Sack Ghost (2026-12-09): the soul devour, the Parasite's execution and the realm's verdict are all
+            // deaths by a ghost's power.
+            // 布袋鬼（2026-12-09）：魂噬、寄生处决与里世界判死都是死于鬼的力量。
+            entry("sparkdlc:soul_devour", SUPERNATURAL),
+            entry("sparkdlc:sack_ghost_parasite", SUPERNATURAL),
+            entry("sparkdlc:sack_ghost_condemned", SUPERNATURAL),
+            // Barbarian berserk end (2026-12-09): the role's own form runs out, grouped with the Cat Killer's expiry.
+            // 野人魔了形态结束（2026-12-09）：职业自身的形态到时，与猫娘杀手到期同组。
+            entry("sparkdlc:barbarian_berserk_end", PENALTY),
+            // Dio (2026-12-09): burning in daylight is a death by what he is; the Final Carnival running out is the
+            // role's own time limit, grouped with the Barbarian's.
+            // 迪奥（2026-12-09）：在日光下燃烧是死于他自身的本质；最后的狂欢到时是职业自身的时限，与野人的同组。
+            entry("sparkdlc:dio_sunlight", SUPERNATURAL),
+            entry("sparkdlc:dio_final_carnival_end", PENALTY),
             // Knight rule deaths (self-execution, lost duel, pushing a good player off) are penalties like Wathe's
             // shot_innocent.
             // 骑士规则死亡（自裁、决斗失败、推好人下车）与 Wathe 的 shot_innocent 一样属于惩罚。

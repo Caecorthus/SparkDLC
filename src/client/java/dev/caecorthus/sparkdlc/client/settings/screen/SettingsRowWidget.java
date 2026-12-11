@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.settings.screen;
 
 import dev.caecorthus.sparkdlc.client.settings.ChoiceOption;
+import dev.caecorthus.sparkdlc.client.settings.ScreenOption;
 import dev.caecorthus.sparkdlc.client.settings.SettingsOption;
 import dev.caecorthus.sparkdlc.client.settings.SliderOption;
 import dev.caecorthus.sparkdlc.client.settings.SoundPreview;
@@ -17,10 +18,11 @@ import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * One option row: the name on the left, its control on the right. Left click toggles, cycles forward or grabs the
- * slider; right click cycles back; arrows and Enter do the same from the keyboard (Shift moves a slider ten steps).
- * 一行选项：左侧名称，右侧控件。左键切换开关、向后切换选项或抓取滑块；右键向前切换；键盘方向键与回车同理（按住
- * Shift 时滑块一次移动十格）。
+ * One option row: the name on the left, its control on the right. Left click toggles, cycles forward, grabs the
+ * slider or opens the row's own editing screen; right click cycles back; arrows and Enter do the same from the keyboard
+ * (Shift moves a slider ten steps).
+ * 一行选项：左侧名称，右侧控件。左键切换开关、向后切换选项、抓取滑块或打开该行自己的编辑界面；右键向前切换；键盘方向键与
+ * 回车同理（按住 Shift 时滑块一次移动十格）。
  */
 final class SettingsRowWidget extends ClickableWidget {
     static final int HEIGHT = 20;
@@ -44,6 +46,9 @@ final class SettingsRowWidget extends ClickableWidget {
 
         /** A value changed; {@code finished} saves it now, otherwise on release. 值已改变；finished 为真时立即保存。 */
         void changed(SettingsOption option, boolean finished);
+
+        /** The row is about to open its own editing screen. 该行即将打开自己的编辑界面。 */
+        void opening(SettingsOption option);
     }
 
     SettingsRowWidget(int x, int y, int width, SettingsOption option, Host host) {
@@ -92,6 +97,12 @@ final class SettingsRowWidget extends ClickableWidget {
             dragging = true;
             slider.setFraction(trackFraction(mouseX));
             host.changed(option, false);
+        } else if (option instanceof ScreenOption<?> screen && !back) {
+            // The sound first: opening the screen removes this row. 先播放声音：打开界面后本行即被移除。
+            this.playDownSound(MinecraftClient.getInstance().getSoundManager());
+            host.opening(option);
+            screen.open(MinecraftClient.getInstance().currentScreen);
+            return true;
         } else {
             return true;
         }
@@ -143,6 +154,10 @@ final class SettingsRowWidget extends ClickableWidget {
             // 按住方向键会连发，因此松开按键时才保存一次。
             nudged = true;
             host.changed(option, false);
+            return true;
+        } else if (option instanceof ScreenOption<?> screen && press) {
+            host.opening(option);
+            screen.open(MinecraftClient.getInstance().currentScreen);
             return true;
         } else if (press && option.preview() != null) {
             option.preview().toggle();
@@ -246,6 +261,11 @@ final class SettingsRowWidget extends ClickableWidget {
             color = SettingsPalette.TEXT;
         }
         int valueX = right - font.getWidth(value);
+        if (option instanceof ScreenOption<?>) {
+            // A chevron: the row opens a screen of its own. 右箭头：该行会打开单独的界面。
+            arrow(context, right - 3, y + height / 2, 1, hot ? SettingsPalette.TEXT : SettingsPalette.TEXT_MUTED);
+            valueX -= 7;
+        }
         if (option instanceof ChoiceOption<?> && hot) {
             int arrowY = y + height / 2;
             arrow(context, valueX - 7, arrowY, -1, SettingsPalette.TEXT_MUTED);
@@ -299,7 +319,9 @@ final class SettingsRowWidget extends ClickableWidget {
         builder.put(NarrationPart.TITLE, Text.translatable("screen.sparkdlc.settings.narration.row",
                 option.title(), option.valueText()));
         if (option.enabled()) {
-            builder.put(NarrationPart.USAGE, Text.translatable(option.preview() != null
+            builder.put(NarrationPart.USAGE, Text.translatable(option instanceof ScreenOption<?>
+                    ? "screen.sparkdlc.settings.narration.usage_open"
+                    : option.preview() != null
                     ? "screen.sparkdlc.settings.narration.usage_preview"
                     : "screen.sparkdlc.settings.narration.usage"));
         }

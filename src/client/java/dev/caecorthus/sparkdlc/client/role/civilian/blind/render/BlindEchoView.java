@@ -14,6 +14,7 @@ import dev.caecorthus.sparkdlc.client.render.BlockEntityDepthPass;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
 import dev.caecorthus.sparkdlc.client.render.entity.SecondaryWorldPass;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.ShapeContext;
@@ -410,6 +411,9 @@ public final class BlindEchoView {
         UNIFORMS.packPulses(BlindPerceptionClientState.get().activePulses(now), now, cameraX, cameraY, cameraZ);
         UNIFORMS.packPlayers(BODY_CENTRES, cameraX, cameraY, cameraZ);
         UNIFORMS.setView(PROJECTION, VIEW_ROTATION);
+        UNIFORMS.setLineArea(client.world == null ? null : MapVariablesWorldComponent.KEY.get(client.world).getPlayArea(),
+                cameraX, cameraY, cameraZ);
+        float[] lineArea = UNIFORMS.lineArea();
         float echoTime = BlindEchoUniforms.echoTime(now);
         boolean bodies = UNIFORMS.playerCount() > 0;
         boolean blur = UNIFORMS.blurRange() > 0.0f;
@@ -439,6 +443,9 @@ public final class BlindEchoView {
                 program.getUniformByNameOrDummy("PlayerHidden").set(UNIFORMS.playerHidden());
                 program.getUniformByNameOrDummy("BlurRange").set(UNIFORMS.blurRange());
                 program.getUniformByNameOrDummy("EchoTime").set(echoTime);
+                program.getUniformByNameOrDummy("LineAreaMin").set(lineArea[0], lineArea[1], lineArea[2]);
+                program.getUniformByNameOrDummy("LineAreaMax").set(lineArea[3], lineArea[4], lineArea[5]);
+                program.getUniformByNameOrDummy("LineAreaOn").set(UNIFORMS.lineAreaOn() ? 1.0f : 0.0f);
                 pass.render(0.0F);
             }
         } catch (RuntimeException exception) {

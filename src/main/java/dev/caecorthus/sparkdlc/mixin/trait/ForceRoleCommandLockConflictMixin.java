@@ -18,21 +18,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.Collection;
 
 /**
- * Skips {@code /wathe:forcerole} targets whose next-round locks conflict with the forced role: a pending trait lock
+ * Skips {@code /wathe forceRole} targets whose next-round locks conflict with the forced role: a pending trait lock
  * ({@code TraitLockValidationService}) or a forced witch skill that the forced role cannot have
- * ({@code WitchSkillLockValidationService}, the skill locked by {@code /sparkdlc:forceAbility}).
- * 跳过下局锁定与强制身份冲突的 {@code /wathe:forcerole} 目标：已锁定的待生效词条（{@code TraitLockValidationService}），
- * 或该身份不能拥有的已锁定魔女技能（{@code WitchSkillLockValidationService}，即 {@code /sparkdlc:forceAbility} 锁定的技能）。
+ * ({@code WitchSkillLockValidationService}, the skill locked by {@code /sparkdlc forceAbility}).
+ * 跳过下局锁定与强制身份冲突的 {@code /wathe forceRole} 目标：已锁定的待生效词条（{@code TraitLockValidationService}），
+ * 或该身份不能拥有的已锁定魔女技能（{@code WitchSkillLockValidationService}，即 {@code /sparkdlc forceAbility} 锁定的技能）。
  *
  * <p>The handler replaces Wathe's loop for a forceable role name and checks each target in this order: trait lock,
  * then forced skill; the first conflict skips the target with its message, others are forced as Wathe does. Owner
- * decision 2026-11-20 ("要，也检查"): {@code /sparkdlc:forceAbility} already refused a skill that conflicts with a
- * locked role, and now {@code /wathe:forcerole} refuses a role that conflicts with a locked skill. Before that the
+ * decision 2026-11-20 ("要，也检查"): {@code /sparkdlc forceAbility} already refused a skill that conflicts with a
+ * locked role, and now {@code /wathe forceRole} refuses a role that conflicts with a locked skill. Before that the
  * skill check sat in a second handler that never ran, because this one always returned first. This is the only mixin
  * on {@code ForceRoleCommand} (of this mod, Wathe or NoellesRoles).
  * 对可锁定的身份名，此处理器代替 Wathe 的循环，按以下顺序检查每个目标：先词条锁定，再强制技能；遇到第一个冲突就带提示跳过该目标，
- * 其余目标照 Wathe 的方式锁定。所有者决定 2026-11-20（“要，也检查”）：{@code /sparkdlc:forceAbility} 原本就会拒绝与已锁定身份冲突的
- * 技能，现在 {@code /wathe:forcerole} 也会拒绝与已锁定技能冲突的身份。此前技能检查位于第二个处理器中，因为本处理器总是先返回，
+ * 其余目标照 Wathe 的方式锁定。所有者决定 2026-11-20（“要，也检查”）：{@code /sparkdlc forceAbility} 原本就会拒绝与已锁定身份冲突的
+ * 技能，现在 {@code /wathe forceRole} 也会拒绝与已锁定技能冲突的身份。此前技能检查位于第二个处理器中，因为本处理器总是先返回，
  * 它从未运行过。这是 {@code ForceRoleCommand} 上唯一的 mixin（本模组、Wathe 与 NoellesRoles 中）。
  */
 @Mixin(value = ForceRoleCommand.class, remap = false)

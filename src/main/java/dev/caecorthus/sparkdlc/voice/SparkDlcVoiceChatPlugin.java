@@ -37,6 +37,7 @@ import dev.caecorthus.sparkdlc.role.special.wraith.WraithCommunicationPolicy;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
 import dev.caecorthus.sparkdlc.role.witch.curser.CurserFeatureService;
+import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
 import dev.doctor4t.wathe.api.Role;
@@ -124,7 +125,34 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         // 说话玩家列表，追加在最后：最低优先级且从不取消的观察者，因此更早的处理器位置都不变。
         dev.caecorthus.sparkdlc.voice.hud.SpeakerVoiceObserver.register(registration);
         ClientVoiceReceivers.registerSpeakerHudOnClient(registration);
+        registerTimeStopVoiceRules(registration);
         VoicechatPlugin.super.registerEvents(registration);
+    }
+
+    /**
+     * Time stop (2026-12-08, StarRailExpress' voice plugin): a frozen player neither speaks nor hears. Highest priority
+     * like the other mutes, so a frozen voice never reaches Wathe's walkie-talkie relay or any other relay; appended
+     * after every earlier handler, which all keep their place (equal-priority handlers only cancel).
+     * 时停（2026-12-08，参照 StarRailExpress 的语音插件）：被冻结的玩家既不能说话也听不见。与其他静音一样使用最高优先级，被冻结者的
+     * 声音不会进入 Wathe 对讲机或任何转发；追加在所有更早的处理器之后，它们的位置都不变（同优先级的处理器都只做取消）。
+     */
+    private void registerTimeStopVoiceRules(EventRegistration registration) {
+        registration.registerEvent(MicrophonePacketEvent.class, this::blockFrozenSpeaker, Integer.MAX_VALUE);
+        registration.registerEvent(EntitySoundPacketEvent.class, this::blockFrozenListener, Integer.MAX_VALUE);
+        registration.registerEvent(LocationalSoundPacketEvent.class, this::blockFrozenListener, Integer.MAX_VALUE);
+        registration.registerEvent(StaticSoundPacketEvent.class, this::blockFrozenListener, Integer.MAX_VALUE);
+    }
+
+    private void blockFrozenSpeaker(MicrophonePacketEvent event) {
+        if (TimeStopService.isFrozen(resolveServerPlayer(event.getSenderConnection()))) {
+            event.cancel();
+        }
+    }
+
+    private void blockFrozenListener(PacketEvent<?> event) {
+        if (TimeStopService.isFrozen(resolveServerPlayer(event.getReceiverConnection()))) {
+            event.cancel();
+        }
     }
 
     /** Jester moment, muted Pathogen, Morphling disguise and Reporter relays. / 小丑时刻、病原体静音、变形伪装与记者转发。 */
@@ -569,6 +597,14 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         if (BlackRavenCrowForm.isInCrowForm(speaker)) {
             // A Black Raven in Raven Form is muted but still hears (owner Q6), like a Rift Gate occupant: no voice may
             // leave the hidden body. / 化鸦中的黑羽鸦被静音但仍能听见（所有者 Q6），与裂隙门内玩家相同：隐藏的本体不得传出人声。
+            event.cancel();
+            return;
+        }
+        if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands.isSilenced(speaker)) {
+            // 禁止发言 (Decree Mage): a player bound by it is muted but still hears. Cancelled here, at the highest
+            // priority, so the voice reaches neither Wathe's walkie-talkie relay nor any later listener.
+            // “禁止发言”（律令法师）：被其约束的玩家被静音但仍能听见。在最高优先级的这里取消，声音既不会进入 Wathe 的对讲机转发，
+            // 也不会到达任何后续监听器。
             event.cancel();
             return;
         }

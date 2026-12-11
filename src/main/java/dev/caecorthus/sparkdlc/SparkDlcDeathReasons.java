@@ -127,6 +127,138 @@ public final class SparkDlcDeathReasons {
      */
     public static final Identifier MISCHIEF_PENCIL = SparkDLC.id("mischief_pencil");
     /**
+     * The Apprentice Wand's Fireball hit a player (owner 2026-12-08: "命中玩家会使玩家死亡"). One non-forced outright
+     * attack in both damage modes, credited to the caster; issued by {@code item/apprenticewand/ApprenticeWandCasting}.
+     * 见习法杖的火球术命中玩家（所有者 2026-12-08：“命中玩家会使玩家死亡”）。两种伤害模式下都是一次非强制的直接击杀攻击，记在施法者
+     * 名下；由 {@code item/apprenticewand/ApprenticeWandCasting} 发出。
+     */
+    public static final Identifier APPRENTICE_FIREBALL = SparkDLC.id("apprentice_fireball");
+    /**
+     * A player burned 5 s in an Apprentice Wand Fire field. One non-forced outright attack, credited to the caster only
+     * while the caster is online, playing and alive; issued by {@code item/apprenticewand/ApprenticeWandFields}.
+     * 玩家在见习法杖的火焰域中燃烧满 5 秒。一次非强制的直接击杀攻击，只在施法者在线、在局且存活时记在其名下；由
+     * {@code item/apprenticewand/ApprenticeWandFields} 发出。
+     */
+    public static final Identifier APPRENTICE_FIRE_FIELD = SparkDLC.id("apprentice_fire_field");
+    /**
+     * A thrown Throwing Knife hit a player (owner 2026-12-08). One non-forced attack through {@code Attacks.strike},
+     * credited to the thrower: outright in classic mode, 8.5 on the part its flight enters in health mode (the
+     * shuriken's number). Issued by {@code entity/ThrowingKnifeEntity}.
+     * 投出的飞刀命中玩家（所有者 2026-12-08）。经 {@code Attacks.strike} 的一次非强制攻击，记在投掷者名下：原模式直接击杀，血量模式
+     * 对其飞行轨迹进入的部位造成 8.5（与手里剑相同）。由 {@code entity/ThrowingKnifeEntity} 发出。
+     */
+    public static final Identifier THROWING_KNIFE = SparkDLC.id("throwing_knife");
+    /**
+     * A Rival Blades duellist's longblade blow (combo step, lunge, heavy strike, lost clash) or a blank longblade's
+     * melee hit (owner 2026-12-08). One attack through {@code Attacks.strike}, credited to the striker. Issued by
+     * {@code item/rivallongblade} and {@code role/neutral/rivalblades}.
+     * 对立双刃决斗者的长刀攻击（连招、突进、重击、拼刀落败）或白板长刀的近战命中（所有者 2026-12-08）。经 {@code Attacks.strike}
+     * 的一次攻击，记在出手者名下。由 {@code item/rivallongblade} 与 {@code role/neutral/rivalblades} 发出。
+     */
+    public static final Identifier RIVAL_LONGBLADE = SparkDLC.id("rival_longblade");
+    /**
+     * A Rival Blades duellist who stayed out of combat too long and had fewer than two shields left (owner 2026-12-08).
+     * A death of the duel's own rule, not an attack: no killer. Issued by {@code role/neutral/rivalblades}.
+     * 对立双刃决斗者长时间脱战且剩余护盾不足两层（所有者 2026-12-08）。决斗自身规则造成的死亡，不是攻击：没有击杀者。由
+     * {@code role/neutral/rivalblades} 发出。
+     */
+    public static final Identifier RIVAL_OUT_OF_COMBAT = SparkDLC.id("rival_out_of_combat");
+    /**
+     * A player burned in an Incendiary Grenade's area (2026-12-08). Non-forced attacks through {@code Attacks.strike},
+     * credited to the thrower while he is alive and playing: classic mode kills after 2 s inside without leaving, health
+     * mode burns every part, unarmoured, every 5 ticks inside (a full base pool dies at 2 s). Issued by
+     * {@code item/areagrenade/AreaGrenadeAreas}.
+     * 在燃烧弹区域里被烧（2026-12-08）。经 {@code Attacks.strike} 的非强制攻击，投掷者存活且在局时记在其名下：原模式在区域内不离开
+     * 地待满 2 秒即击杀，血量模式在区域内每 5 刻对每个部位造成不经护甲的灼烧（满额基础血量池在 2 秒时死亡）。由
+     * {@code item/areagrenade/AreaGrenadeAreas} 发出。
+     */
+    public static final Identifier INCENDIARY_GRENADE = SparkDLC.id("incendiary_grenade");
+    /**
+     * The Lone Walker Moment ran its 150 s (StarRailExpress' Loose End timeout): the Lone Walker dies. A death of the
+     * Moment's own rule, not an attack: forced, body kept, no killer, registered trait-terminal; the death then rewinds
+     * the round like any Lone Walker death. Issued by {@code role/neutral/lonewalker}.
+     * 孤行者时刻满 150 秒（StarRailExpress 的亡命徒超时）：孤行者死亡。时刻自身规则造成的死亡，不是攻击：强制、保留尸体、没有
+     * 击杀者，并登记为天赋终结死因；这次死亡随后像任何孤行者死亡一样触发整局回溯。由 {@code role/neutral/lonewalker} 发出。
+     */
+    public static final Identifier LONE_WALKER_TIMEOUT = SparkDLC.id("lone_walker_timeout");
+    /**
+     * A Cat Killer whose psycho mode ran out (owner 2026-12-09, StarRailExpress {@code wifi:cat_killer}, "猫娘阳寿已尽").
+     * A death of the role's own rule, not an attack: no killer. Issued by {@code role/killer/catkiller}.
+     * 狂暴结束的猫娘杀手（所有者 2026-12-09，StarRailExpress {@code wifi:cat_killer}，“猫娘阳寿已尽”）。职业自身规则造成的死亡，
+     * 不是攻击：没有击杀者。由 {@code role/killer/catkiller} 发出。
+     */
+    public static final Identifier CAT_KILLER_EXPIRED = SparkDLC.id("cat_killer_expired");
+    /**
+     * A servant of Remilia whose 180 s ran out (owner 2026-12-09, StarRailExpress {@code DeathReasons.TIMEOUT}). A
+     * death of the role's own rule, not an attack: no killer. Issued by {@code role/killer/remiliaservant}.
+     * 180 秒耗尽的大小姐的仆从（所有者 2026-12-09，StarRailExpress {@code DeathReasons.TIMEOUT}）。职业自身规则造成的死亡，不是
+     * 攻击：没有击杀者。由 {@code role/killer/remiliaservant} 发出。
+     */
+    public static final Identifier REMILIA_SERVANT_EXPIRED = SparkDLC.id("remilia_servant_expired");
+    /**
+     * The Sack Ghost's soul devour (魂噬, owner 2026-12-09, StarRailExpress {@code soul_devour}): its melee kill of an
+     * enemy at 15 SAN or less. An attack of the Sack Ghost. Issued by {@code role/killer/sackghost}.
+     * 布袋鬼的魂噬（所有者 2026-12-09，StarRailExpress {@code soul_devour}）：对心情值不高于 15 的敌人的近战击杀。布袋鬼的攻击。
+     * 由 {@code role/killer/sackghost} 发出。
+     */
+    public static final Identifier SOUL_DEVOUR = SparkDLC.id("soul_devour");
+    /**
+     * The Parasite ghost art's execution (寄生噬魂, StarRailExpress {@code sack_ghost_parasite}): the art drained its
+     * victim to 0 SAN. An attack of whoever used the art. Issued by {@code role/killer/sackghost}.
+     * 寄生诡物的处决（寄生噬魂，StarRailExpress {@code sack_ghost_parasite}）：诡物把受害者的心情值削到了 0。使用诡物者的攻击。
+     * 由 {@code role/killer/sackghost} 发出。
+     */
+    public static final Identifier SACK_GHOST_PARASITE = SparkDLC.id("sack_ghost_parasite");
+    /**
+     * The realm's verdict (里世界判死): a player marked in the Sack Ghost's realm when the realm ends by itself. A
+     * forced death of the role's own rule, credited to the ghost, and a trait-terminal reason (registered by
+     * {@code SackGhostFeatureService}): trait protections do not answer it.
+     * 里世界判死：里世界自然结束时仍带有标记的玩家。职业自身规则造成的强制死亡，记在布袋鬼名下，并且是词条终结死因（由
+     * {@code SackGhostFeatureService} 登记）：词条保护不对它作答。
+     */
+    public static final Identifier SACK_GHOST_CONDEMNED = SparkDLC.id("sack_ghost_condemned");
+    /**
+     * A stab of the Barbarian Blade (owner 2026-12-09, StarRailExpress {@code BarbarianKnifeItem}). One attack through
+     * {@code Attacks.strike}, credited to the holder, with a reason of its own so that the punishments keyed on the
+     * Wathe knife never read it: a kill with the blade carries no penalty. Issued by {@code item/barbarianknife}.
+     * 野人利刃的一刺（所有者 2026-12-09，StarRailExpress {@code BarbarianKnifeItem}）。经 {@code Attacks.strike} 的一次攻击，
+     * 记在持有者名下；使用独立死因，因此按 Wathe 小刀判定的各项惩罚都读不到它：用利刃击杀不受任何惩罚。由
+     * {@code item/barbarianknife} 发出。
+     */
+    public static final Identifier BARBARIAN_KNIFE = SparkDLC.id("barbarian_knife");
+    /**
+     * A Barbarian whose berserk form (魔了形态) ran out (owner 2026-12-09, StarRailExpress {@code finishBerserk}). A death
+     * of the role's own rule, not an attack: forced, no killer, registered trait-terminal. Issued by
+     * {@code role/civilian/barbarian}.
+     * 魔了形态结束的野人（所有者 2026-12-09，StarRailExpress {@code finishBerserk}）。职业自身规则造成的死亡，不是攻击：强制、
+     * 没有击杀者，并登记为词条终结死因。由 {@code role/civilian/barbarian} 发出。
+     */
+    public static final Identifier BARBARIAN_BERSERK_END = SparkDLC.id("barbarian_berserk_end");
+    /**
+     * The 20th punch of an Ora Fist rush (owner 2026-12-09): an outright kill, the holder is the killer.
+     * 欧拉一拳连打的第 20 拳（所有者 2026-12-09）：直接击杀，持有者为击杀者。
+     */
+    public static final Identifier ORA_FIST = SparkDLC.id("ora_fist");
+
+    /**
+     * A Dio burned by daylight (白天自燃, owner 2026-12-09): an attack with no killer, a per-second unarmoured hit on
+     * the pool and one kill call after 20 s of sun elsewhere; protections and death-savers answer it like any
+     * attack. Issued by {@code role/killer/dio}.
+     * 被日光灼烧的迪奥（白天自燃，所有者 2026-12-09）：一次没有凶手的攻击，在血量池上是每秒一次的无护甲受击，否则是日晒满
+     * 20 秒后的一次击杀调用；各项保护与保命效果像对待任何攻击一样对它作答。由 {@code role/killer/dio} 发出。
+     */
+    public static final Identifier DIO_SUNLIGHT = SparkDLC.id("dio_sunlight");
+
+    /**
+     * A Dio whose Final Carnival (最后的狂欢) ran out (owner 2026-12-09, StarRailExpress
+     * {@code cancelFinalCarnival}). A death of the role's own rule, not an attack: forced, no killer, registered
+     * trait-terminal. Issued by {@code role/killer/dio}.
+     * 最后的狂欢时间耗尽的迪奥（所有者 2026-12-09，StarRailExpress {@code cancelFinalCarnival}）。职业自身规则造成的死亡，
+     * 不是攻击：强制、没有击杀者，并登记为词条终结死因。由 {@code role/killer/dio} 发出。
+     */
+    public static final Identifier DIO_FINAL_CARNIVAL_END = SparkDLC.id("dio_final_carnival_end");
+
+    /**
      * Caught in the blast of the demolition mode's bomb ({@code gamemode/demolition/DemolitionService}). One
      * non-forced kill per victim, credited to nobody: the bomb spares neither side and rewards no one.
      * 被爆破模式的炸弹炸死（{@code gamemode/demolition/DemolitionService}）。每名受害者一次非强制击杀，不记在任何人名下：炸弹不分

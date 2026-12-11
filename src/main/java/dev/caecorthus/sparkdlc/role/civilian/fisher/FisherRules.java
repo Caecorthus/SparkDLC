@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class FisherRules {
     public static final Identifier ROLE_ID = SparkDLC.id("fisher");
-    public static final int COLOR = 0x2A9D8F;
+    public static final int COLOR = 0x06A8AE;
 
     public static final Identifier FISHING_ROD_ID = SparkDLC.id("fishing_rod");
     public static final Identifier BAIT_ID = SparkDLC.id("fish_bait");

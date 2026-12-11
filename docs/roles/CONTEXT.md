@@ -4680,8 +4680,8 @@ Current build baseline:
     `cycle()` and sends `sparkdlc:apprentice_wand_switch`; a refused switch re-sends the slots. On a holder's death (Last
     Stand interceptions excepted) or live-round disconnect, every wand becomes one dropped Wathe revolver
     (`ApprenticeWandService`). Replay: `ApprenticeWandReplay` item-use lines.
-  - Client: `client/item/apprenticewand/` (bottom-right HUD of the held wand: spell, mana bar, switch hint; hidden
-    with F1; the wand's 12 s item cooldown is on its hotbar slot only since 2026-12-09, see "Corner HUD"), the
+  - Client: `client/item/apprenticewand/` (bottom-right HUD of the held wand: spell, mana bar in StarRailExpress's
+    purple with its mana potion icon left of it (2026-12-11), switch hint; hidden with F1; the wand's 12 s item cooldown is on its hotbar slot only since 2026-12-09, see "Corner HUD"), the
     `ChargeItems` ring.
   - Open (owner calls): the Fireball and the fire field kill `outright()` in health mode until they get pool damage; the
     spells do not join the other ray hooks (Black Raven crows, Magician puppets, Seeker / Partygoer / drone devices,

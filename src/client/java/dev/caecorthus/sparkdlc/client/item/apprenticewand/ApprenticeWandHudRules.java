@@ -34,8 +34,20 @@ public final class ApprenticeWandHudRules {
     public static final int TEXT_COLOR = 0xFFE0E0E0;
     public static final int MUTED_COLOR = 0xFFAAAAAA;
     public static final int BAR_TRACK_COLOR = 0x96000000;
-    public static final int BAR_FILL_COLOR = 0xFF5B8DEF;
-    public static final int BAR_FILL_SHADE_COLOR = 0xFF37558F;
+    /**
+     * StarRailExpress's mana bar purple ({@code 0xFF8A4DFF}, the potion icon's colour) and a darker row under it.
+     * StarRailExpress 法力条的紫色（{@code 0xFF8A4DFF}，即药水图标的颜色），以及其下方较暗的一行。
+     */
+    public static final int BAR_FILL_COLOR = 0xFF8A4DFF;
+    public static final int BAR_FILL_SHADE_COLOR = 0xFF532E99;
+    /**
+     * StarRailExpress's mana potion icon, drawn 9 px square 4 px left of the bar (its numbers); here its bottom sits on
+     * the bar's bottom so that it stays clear of the switch hint under the bar.
+     * StarRailExpress 的法力药水图标，按其数值以 9 像素见方绘制在法力条左侧 4 像素处；这里图标底边与法力条底边对齐，避开
+     * 法力条下方的切换提示。
+     */
+    public static final int ICON_SIZE = 9;
+    public static final int ICON_GAP = 4;
     public static final int BAR_HEIGHT = 2;
     /** The mana bar is at least this wide, so short numbers still show a readable bar. / 魔力条的最小宽度。 */
     public static final int MIN_BAR_WIDTH = 50;
@@ -83,6 +95,11 @@ public final class ApprenticeWandHudRules {
 
     public static int barWidth(int manaTextWidth) {
         return Math.max(MIN_BAR_WIDTH, manaTextWidth);
+    }
+
+    /** The bar row with its icon. / 法力条一行连同图标的宽度。 */
+    public static int barRowWidth(int barWidth) {
+        return barWidth + ICON_GAP + ICON_SIZE;
     }
 
     /** Left x of a right-aligned row; never negative. / 右对齐行的左侧 x；不为负。 */

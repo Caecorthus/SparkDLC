@@ -88,13 +88,14 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/role_data/vigilante/MagicApprenticeRoleData.java`, and
   `src/main/java/org/agmas/noellesroles/game/roles/vigilante/magic_apprentice/MagicApprenticeRole.java`
 
-The following file is copied unchanged:
+The following files are copied unchanged:
 
 - `src/main/resources/assets/sparkdlc/textures/item/apprentice_wand.png`, from
   `src/main/resources/assets/noellesroles/textures/item/apprentice_wand.png`
+- `src/client/resources/assets/sparkdlc/textures/gui/sprites/hud/mana_potion_icon.png` (the mana bar's icon), from
+  `src/main/resources/assets/noellesroles/textures/gui/sprites/stamina/mana_potion_icon.png`
 
-The following file is a copied item model with the namespace changed and the parent switched to
-`minecraft:item/handheld`:
+The following file is a copied item model with the namespace changed:
 
 - `src/main/resources/assets/sparkdlc/models/item/apprentice_wand.json`, from
   `src/main/resources/assets/noellesroles/models/item/apprentice_wand.json`

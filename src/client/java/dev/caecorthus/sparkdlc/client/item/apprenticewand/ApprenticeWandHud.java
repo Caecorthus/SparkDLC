@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.item.apprenticewand;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.hooks.AbilityKeyBridge;
 import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
@@ -15,6 +16,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.Language;
 
 import java.util.Objects;
@@ -31,6 +33,14 @@ import java.util.Objects;
  * 切换会立即显示。
  */
 public final class ApprenticeWandHud {
+    /**
+     * StarRailExpress's mana potion icon ({@code noellesroles:stamina/mana_potion_icon}, copied unchanged), a GUI atlas
+     * sprite at {@code textures/gui/sprites/hud/mana_potion_icon.png}.
+     * StarRailExpress 的法力药水图标（{@code noellesroles:stamina/mana_potion_icon}，原样复制），GUI 图集 sprite，位于
+     * {@code textures/gui/sprites/hud/mana_potion_icon.png}。
+     */
+    private static final Identifier MANA_ICON = SparkDLC.id("hud/mana_potion_icon");
+
     // Render-thread caches. The component value is an immutable record, so one instance always yields the same lines;
     // the Texts and widths are rebuilt only when it, the key name, the Language (replaced on every resource reload), the
     // font renderer or the glyph options change.
@@ -98,7 +108,7 @@ public final class ApprenticeWandHud {
 
         int fontHeight = renderer.fontHeight;
         int barWidth = ApprenticeWandHudRules.barWidth(manaWidth);
-        int blockWidth = Math.max(Math.max(spellWidth, barWidth), hintWidth);
+        int blockWidth = Math.max(Math.max(spellWidth, ApprenticeWandHudRules.barRowWidth(barWidth)), hintWidth);
         int screenWidth = context.getScaledWindowWidth();
         int right = screenWidth - ApprenticeWandHudRules.RIGHT_PADDING;
         // A block of the portal's equipment zone: above every skill line, whatever role draws them.
@@ -119,6 +129,9 @@ public final class ApprenticeWandHud {
         int fill = ApprenticeWandHudRules.manaFill(state.mana(), barWidth);
         context.fill(barX, y, barX + fill, y + 1, ApprenticeWandHudRules.BAR_FILL_COLOR);
         context.fill(barX, y + 1, barX + fill, y + 2, ApprenticeWandHudRules.BAR_FILL_SHADE_COLOR);
+        context.drawGuiTexture(MANA_ICON, barX - ApprenticeWandHudRules.ICON_GAP - ApprenticeWandHudRules.ICON_SIZE,
+                y + ApprenticeWandHudRules.BAR_HEIGHT - ApprenticeWandHudRules.ICON_SIZE,
+                ApprenticeWandHudRules.ICON_SIZE, ApprenticeWandHudRules.ICON_SIZE);
         y -= fontHeight;
         context.drawTextWithShadow(renderer, manaText, ApprenticeWandHudRules.rowX(screenWidth, manaWidth), y,
                 ApprenticeWandHudRules.TEXT_COLOR);

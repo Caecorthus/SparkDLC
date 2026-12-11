@@ -1879,7 +1879,9 @@ Current build baseline:
   `.mcmeta`).
   - Role flags (`ROLE_FLAGS`, by role id): Grand Witch only (owner: the other witch roles keep Wathe's flag until their
     art exists), Bewitched, Murderous Witch, Insider, NoellesRoles Corrupt Cop, Fiend, and NoellesRoles Jester,
-    Pathogen, Taotie and Vulture (literal ids, no class reference). The Shadow Jester has no flag.
+    Pathogen, Taotie and Vulture (literal ids, no class reference). The Shadow Jester has no flag. The Devil's Sister
+    and the Lone Walker (2026-12-11) use StarRailExpress's own flags for them (`mood_furandoru`, `mood_loose_end`,
+    copied unchanged).
   - Trait flags, through `SparkTraitsApi` (public `SparkTraitsApi.hasActiveTrait` only; absent or
     failing reads as false): Conscience (owner art `Kindness`) on `renderCivilian`'s icon, Impostor on
     `renderKiller`'s. A role flag wins over a trait flag; Natsume's and Noa's role-owned icons win over Conscience.
@@ -4682,8 +4684,10 @@ Current build baseline:
   - Client (`client/role/civilian/maidsakuya/`): `SparkDLCClient`'s G-key branch right after the Savior's sends the
     request; `MaidSakuyaTimeStopHud` draws the owner-only bottom-right ready / cooldown line with the Discoverer line's
     gates and layout. Guide page: `guidebook/roles/sparkdlc/maid_sakuya.json` (no plate).
-  - Open (owner calls): no replay line of its own for the time stop (the core's);
-    StarRailExpress sold its own knife model variant (custom model data 1) in her shop, SparkDLC sells the plain item.
+  - Her shop's knife carries her own look (2026-12-11, owner: the crossover roles' textures are the StarRailExpress
+    originals): `ThrowingKnifeItem.withSakuyaLook` sets custom model data 1, StarRailExpress's variant, which the item
+    model's override draws with `throwing_knife_sakuya`; a knife from anywhere else (Dio's shop) is the plain one.
+  - Open (owner calls): no replay line of its own for the time stop (the core's).
 - `role/civilian/barbarian/`: the Barbarian (`sparkdlc:barbarian`, 野人, color `0x6A4C30`, StarRailExpress's own
   brown; a crossover role keeps its StarRailExpress colour, owner 2026-12-08), owner 2026-12-09: a crossover role
   adapted from StarRailExpress's 野人 (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Barbarian"). An ordinary task
@@ -5849,8 +5853,9 @@ Current build baseline:
     (`SeekerDeviceHits.onThrowingKnifeSweep`, `SeekerBreakSource.THROWING_KNIFE` appended last), Magician puppets
     (`MagicianPuppetHits.onThrowingKnifeHit`), Raven Form crows, the Vendetta target rule, `RangedOriginScope`, the
     drone and Partygoer projectile tags. Its reason is in the Prophet's THROWN group, `BodyWoundKinds` SHARP, the
-    Bodyguard's PHYSICAL row, the Knight's `HUMAN_LETHAL_REASONS` and BEAR's `RANGED_REASONS`. Rendered as its item
-    sprite (`FlyingItemEntityRenderer`, as the shuriken). During a time stop it freezes with the world and flies on
+    Bodyguard's PHYSICAL row, the Knight's `HUMAN_LETHAL_REASONS` and BEAR's `RANGED_REASONS`. Rendered as StarRailExpress
+    draws it (2026-12-11): vanilla's arrow shape with `textures/entity/throwing_knife.png`
+    (`client/render/entity/ThrowingKnifeEntityRenderer`), whichever look the thrown stack had. During a time stop it freezes with the world and flies on
     after it; no code of its own for that.
   - 十四夜 (`sparkdlc:shisiye`, Shisiye): a Wathe `CocktailItem` with Wathe's cocktail settings (one per stack, the
     honey bottle's food values), so it counts as a drink everywhere a cocktail does; drinking it gives Speed X
@@ -7922,7 +7927,8 @@ The Slime Grenade and the Incendiary Grenade (`item/areagrenade/`, 2026-12-08, t
 own area never touching him) read no role. What stays with the role: when and which of them it is granted.
 `AreaGrenadeGameTest` has a Civilian and a Killer throw both.
 The Lone Walker's Outlaw Knife and Outlaw Gun (2026-12-08, PR #53; `LoneWalkerCombatGameTest` has an any-holder test
-of each in both damage modes): the knife is a Wathe knife to the blade mechanic (`WatheKnife.PROFILE`, so its plain
+of each in both damage modes; they look like Wathe's knife and derringer, as StarRailExpress's `desperado_knife` and
+`desperado_gun` do: their models only inherit `wathe:item/knife` and `wathe:item/derringer`, 2026-12-11): the knife is a Wathe knife to the blade mechanic (`WatheKnife.PROFILE`, so its plain
 stab, stance and three-stab price are the knife's, and the stab's cooldown goes on the stabbing knife,
 `WatheKnife.knifeOf`), and its charged dash (`OutlawKnifeItem.onStoppedUsing`) strikes the first body in its path with
 the knife's stab for any non-spectator holder who is playing and alive; the gun (`OutlawGunItem.use`, in

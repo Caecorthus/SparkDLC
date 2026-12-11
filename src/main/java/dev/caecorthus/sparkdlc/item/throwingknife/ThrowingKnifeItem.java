@@ -4,6 +4,8 @@
  */
 package dev.caecorthus.sparkdlc.item.throwingknife;
 
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.CustomModelDataComponent;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
@@ -40,6 +42,22 @@ public class ThrowingKnifeItem extends Item {
 
     public static Settings createSettings() {
         return new Settings().maxCount(1);
+    }
+
+    /**
+     * The custom model data of the Maid Sakuya's look, StarRailExpress's {@code CustomModelData(1)}: the item model's
+     * override draws {@code throwing_knife_sakuya} for it, a knife without it draws the plain knife (StarRailExpress's
+     * two textures). A look only: no rule reads it, and the thrown knife's item sprite is not drawn in flight.
+     * 女仆长咲夜外观的自定义模型数据，即 StarRailExpress 的 {@code CustomModelData(1)}：物品模型的 override 为它绘制
+     * {@code throwing_knife_sakuya}，没有它的飞刀绘制普通飞刀（StarRailExpress 的两张贴图）。仅是外观：没有规则读取它，
+     * 飞行中也不绘制飞刀的物品图片。
+     */
+    public static final int SAKUYA_MODEL_DATA = 1;
+
+    /** {@code stack} with the Maid Sakuya's look. / 带女仆长咲夜外观的 {@code stack}。 */
+    public static ItemStack withSakuyaLook(ItemStack stack) {
+        stack.set(DataComponentTypes.CUSTOM_MODEL_DATA, new CustomModelDataComponent(SAKUYA_MODEL_DATA));
+        return stack;
     }
 
     /**

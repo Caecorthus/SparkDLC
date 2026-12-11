@@ -7,6 +7,8 @@ import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.civilian.noa.NoaRules;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules;
+import dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruRules;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -69,6 +71,14 @@ public final class MoodFlags {
     public static final Identifier NO_SANITY = flag("no_sanity");
     /** 泽渡可可 (PR #223): the contributor's recolour of Wathe's face in her lavender. / 泽渡可可（PR #223）：贡献者把 Wathe 表情重新染成她的淡紫色。 */
     public static final Identifier KOKO = flag("koko");
+    /**
+     * The Devil's Sister and the Lone Walker (2026-12-11): StarRailExpress's own flags for the two roles
+     * ({@code noellesroles:hud/mood_furandoru}, {@code mood_loose_end}), copied unchanged.
+     * 恶魔之妹与孤行者（2026-12-11）：StarRailExpress 为这两个职业自绘的旗帜（{@code noellesroles:hud/mood_furandoru}、
+     * {@code mood_loose_end}），原样复制。
+     */
+    public static final Identifier FURANDORU = flag("furandoru");
+    public static final Identifier LONE_WALKER = flag("lone_walker");
 
     /**
      * Role id to its own flag. NoellesRoles ids are literal (no class reference), pinned to the shipped jar.
@@ -82,6 +92,8 @@ public final class MoodFlags {
             Map.entry(InsiderRules.CORRUPT_COP_ID, CORRUPT_COP),
             Map.entry(SparkDlcRoles.FIEND_ID, FIEND),
             Map.entry(SparkDlcRoles.KOKO_ID, KOKO),
+            Map.entry(FurandoruRules.ROLE_ID, FURANDORU),
+            Map.entry(LoneWalkerRules.ROLE_ID, LONE_WALKER),
             Map.entry(Identifier.of("noellesroles", "jester"), JESTER),
             Map.entry(Identifier.of("noellesroles", "pathogen"), PATHOGEN),
             Map.entry(Identifier.of("noellesroles", "taotie"), TAOTIE),

@@ -111,8 +111,8 @@ A verbatim copy of the upstream license is included at `licenses/StarRailExpress
 
 ## StarRailExpress Maid Sakuya items
 
-The Throwing Knife and 十四夜 (Shisiye), with their item textures and the knife's item model, were
-adapted or copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress)
+The Throwing Knife and 十四夜 (Shisiye), with their item textures, the knife's item models and the thrown
+knife's texture, were adapted or copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress)
 at commit `398b503c46e278a11b310343c47264121cebacea`, credited upstream to the Catmoon Train Team.
 
 The following files contain adapted code:
@@ -127,19 +127,23 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/content/entity/ThrowingKnifeEntity.java`
 - `src/main/java/dev/caecorthus/sparkdlc/item/shisiye/ShisiyeItem.java`, from
   `src/main/java/org/agmas/noellesroles/content/item/ShisiyeItem.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/render/entity/ThrowingKnifeEntityRenderer.java`, from
+  `src/main/java/org/agmas/noellesroles/client/renderer/ThrowingKnifeRenderer.java`
 
 The following files are copied unchanged:
 
-- `src/main/resources/assets/sparkdlc/textures/item/throwing_knife.png`, from
-  `src/main/resources/assets/noellesroles/textures/item/throwing_knife_sakuya.png`
+- `src/main/resources/assets/sparkdlc/textures/item/throwing_knife.png` (the plain knife),
+  `src/main/resources/assets/sparkdlc/textures/item/throwing_knife_sakuya.png` (the Maid Sakuya's look, custom
+  model data 1) and `src/main/resources/assets/sparkdlc/textures/entity/throwing_knife.png` (the knife in flight),
+  from the files of the same names in `src/main/resources/assets/noellesroles/textures/item/` and
+  `src/main/resources/assets/noellesroles/textures/entity/`
 - `src/main/resources/assets/sparkdlc/textures/item/shisiye.png`, from
   `src/main/resources/assets/noellesroles/textures/item/shisiye.png`
 
-The following file is a copied item model with the namespace changed and its custom-model-data override
-removed:
+The following files are copied item models with the namespace changed:
 
-- `src/main/resources/assets/sparkdlc/models/item/throwing_knife.json`, from
-  `src/main/resources/assets/noellesroles/models/item/throwing_knife.json`
+- `src/main/resources/assets/sparkdlc/models/item/throwing_knife.json` and `throwing_knife_sakuya.json`, from the
+  files of the same names in `src/main/resources/assets/noellesroles/models/item/`
 
 SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make both items
 work for whoever holds them, throw the knife on the vanilla drop action instead of a custom packet, route
@@ -289,6 +293,12 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/content/item/DesperadoKnifeItem.java` and
   `src/main/java/org/agmas/noellesroles/content/item/DesperadoGunItem.java`
 
+`src/client/resources/assets/sparkdlc/textures/gui/sprites/hud/mood_flag/lone_walker.png` (the Lone Walker's mood
+flag) is copied unchanged from
+`src/main/resources/assets/noellesroles/textures/gui/sprites/hud/mood_loose_end.png`. The two weapons have no texture
+of their own: as upstream's `desperado_knife` and `desperado_gun` models do, theirs inherit Wathe's knife and
+derringer models.
+
 SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, rename the role so it does not
 clash with Wathe's Loose End, give the Refugee trait SparkDLC's hidden-civilian eligibility, make both weapons work for
 whoever holds them and route their hits through SparkDLC's attack protocol, use NoellesRoles' whiskey layers as the
@@ -422,6 +432,10 @@ The following file is copied unchanged:
 - `src/main/resources/assets/sparkdlc/textures/entity/custom_psycho/remilia.png`, from
   `src/main/resources/assets/starrailexpress/textures/entity/custom_psycho/remilia.png`
 
+`src/client/resources/assets/sparkdlc/textures/gui/sprites/hud/mood_flag/furandoru.png` (the Devil's Sister's mood
+flag) is copied unchanged from
+`src/main/resources/assets/noellesroles/textures/gui/sprites/hud/mood_furandoru.png`.
+
 SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make the servant a killer
 (SparkDLC has no "neutral for the killers"), drop every Patchouli clause (that role is not ported), ask the killed
 player before the conversion, make the faster crowbar an item of its own, leave out the Devil's Sister's fake
@@ -540,8 +554,9 @@ The following files are copied unchanged:
   `ghost_art_wail.png`, from the files of the same names in
   `src/main/resources/assets/noellesroles/textures/item/`
 
-`src/main/resources/assets/sparkdlc/textures/item/ghost_art_shroud.png` is SparkDLC's own drawing (upstream has no
-texture for that art).
+`src/main/resources/assets/sparkdlc/textures/item/ghost_art_shroud.png` is copied unchanged from
+`src/main/resources/assets/noellesroles/textures/item/doremy_ghost.png`, the texture upstream's
+`models/item/ghost_art_shroud.json` draws for that art (upstream has no texture named after it).
 
 `src/main/resources/assets/sparkdlc/sounds/ambient/sack_ghost_realm_music.ogg` (the realm's looped music, sound event
 `sparkdlc:ambient.sack_ghost_realm_music`) is copied unchanged from `assets/noellesroles/sounds/clock.ogg` (sound

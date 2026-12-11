@@ -160,6 +160,7 @@ def killHooks = [
         // 记账：在击杀之后（或外围），从不决定击杀是否发生。
         "event/RoleEvents"                                                     : ["bookkeeping", "on a death: Wraith snapshot, Witch mana and economy, Dominator uses, role state cleared"],
         "item/apprenticewand/ApprenticeWandService"                            : ["bookkeeping", "on a death: the dead's Apprentice Wands turn into dropped revolvers"],
+        "item/apprenticewand/ApprenticeWandFriendlyFire"                       : ["bookkeeping", "the wand's caster dies (小脑) when a good player its poison killed or its gust pushed off the train dies"],
         "event/RoleKitEvents"                                                  : ["bookkeeping", "on a death: Noisemaker glow, Coroner / Morphling records, role gear removed"],
         "health/BodyHealthService"                                             : ["bookkeeping", "restores the dead's body-health pool"],
         "health/condition/BodyConditionService"                                : ["bookkeeping", "clears the dead's body conditions"],
@@ -296,9 +297,9 @@ def directKills = [
         // classic landing. / 一次出手自身的击杀：交给 Attacks.strike（或转交给它的辅助方法）的 Runnable 是这次攻击的原模式落点。
         "entity/M67GrenadeEntity"                                              : "the M67 blast's kill passed into Attacks.strike (BlastVictims.settle)",
         "entity/NinjaShurikenEntity"                                           : "the shuriken's kill passed into Attacks.strike",
-        "entity/ThrowingKnifeEntity"                                           : "the Throwing Knife's kill passed into Attacks.strike",
-        "item/apprenticewand/ApprenticeWandCasting"                            : "the Fireball's kill passed into Attacks.strike (outright in both modes until the owner gives it pool damage)",
-        "item/apprenticewand/ApprenticeWandFields"                             : "the Fire field's burn kill passed into Attacks.strike (outright in both modes until the owner gives it pool damage)",
+        "entity/ThrowingKnifeEntity"                                           : "the Throwing Knife's kill passed into Attacks.strike; its 小脑 is item/InnocentKillPunishment's",
+        "item/apprenticewand/ApprenticeWandCasting"                            : "the Fireball's kill passed into Attacks.strike (outright in both modes until the owner gives it pool damage); its 小脑 is item/InnocentKillPunishment's",
+        "item/apprenticewand/ApprenticeWandFields"                             : "the Fire field's burn kill passed into Attacks.strike (outright in both modes until the owner gives it pool damage); its 小脑 is item/InnocentKillPunishment's",
         "item/areagrenade/AreaGrenadeAreas"                                    : "the Incendiary Grenade's burn kill passed into Attacks.strike (pool burns every 5 ticks, classic kill after 2 s)",
         "item/ceremonialsword/CeremonialSwordCombatService"                    : "the Ceremonial Sword's kill passed into Attacks.strike (BladeStrike.strike)",
         "item/m1903a4/M1903A4Combat"                                           : "the M1903A4 round's kill passed into Attacks.strike",
@@ -311,7 +312,7 @@ def directKills = [
         "role/civilian/knight/CrossSwordStabService"                           : "the Cross Sword stab's kill passed into Attacks.strike (BladeStrike.stab)",
         "role/civilian/vendetta/VendettaKnifeService"                          : "the Vendetta knife's kill passed into Attacks.strike (BladeStrike.stab)",
         "item/barbarianknife/BarbarianKnifeService"                            : "the Barbarian Blade's kill passed into Attacks.strike (BladeStrike.stab)",
-        "item/orafist/OraFistService"                                          : "the Ora Fist's 20th punch, the kill passed into Attacks.strike (outright in both modes: no part is aimed at)",
+        "item/orafist/OraFistService"                                          : "the Ora Fist's 20th punch, the kill passed into Attacks.strike (outright in both modes: no part is aimed at); its 小脑 is item/InnocentKillPunishment's",
         "role/killer/natsume/NatsumeFangsService"                              : "Natsume's Book Fangs kill passed into Attacks.strike",
         "role/killer/natsume/NatsumeMischiefPencilEntity"                      : "the Mischief pencil's kill passed into Attacks.strike",
         "role/civilian/xiake/XiaKe"                                            : "both Blade of Justice kills passed into Attacks.strike",
@@ -352,6 +353,7 @@ def directKills = [
         // Punishing the attacker: the one who attacked dies for it. / 惩罚攻击者：发起攻击的人为此而死。
         "faction/gun/FactionGunPunishmentAdapter"                              : "punishing the shooter: a custom faction's KILL_SHOOTER for shooting an innocent",
         "item/gun/WatheGunPunishments"                                         : "punishing the shooter: the held backfire for shooting an innocent",
+        "item/InnocentKillPunishment"                                          : "punishing the attacker: a civilian-side holder of the Apprentice Wand, the Throwing Knife or the Ora Fist who kills a civilian-side player dies (小脑)",
         "item/tofana/TofanaProtectionService"                                  : "punishing the attacker: Tofana's retaliation on whoever killed the holder",
         "role/civilian/knight/KnightKillService"                               : "punishing the attacker: the Knight dies when a good player he pushed off falls",
         "role/civilian/knight/duel/KnightDuelInterference"                     : "punishing the attacker: a duel interferer dies; a stolen duel kills the Knight",

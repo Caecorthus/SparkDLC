@@ -14,10 +14,12 @@ import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianBerserkService;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelEffects;
 import dev.caecorthus.sparkdlc.role.civilian.maidsakuya.MaidSakuyaTimeStopService;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.block.SmallDoorBlock;
 import dev.doctor4t.wathe.block_entity.SmallDoorBlockEntity;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
@@ -28,16 +30,19 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.enums.DoubleBlockHalf;
+import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,13 +57,30 @@ import static dev.caecorthus.sparkdlc.gametest.JotaroTestStage.invokeStatic;
  * 20 punches that kill in both damage modes with the fist's death reason and the holder as killer, a protection that
  * answers that kill, the timeout and both cooldowns, the endings without a cooldown, a time-frozen target, and the
  * doors.
+ *
+ * <p>Friendly fire (owner 2026-12-11, {@code InnocentKillPunishment}): a holder of the civilian side whose twentieth
+ * punch really kills a player of the civilian side dies of {@code wathe:shot_innocent} right after, with no killer. The
+ * rule reads the two sides, never the role: one Jotaro holds the fist here only to show that he is judged like a plain
+ * Civilian. A killer's fist, a fist that kills a killer and a punch a shield took cost the holder nothing.</p>
+ *
  * 欧拉一拳（所有者 2026-12-09）在“不是”承太郎的玩家手中（铁令：物品谁拿着谁就能用）：靠瞄准射线绑定、对被绑定玩家的定身及其在
  * 持有者前方的位置、两种伤害模式下以欧拉一拳死因与持有者为击杀者的 20 拳击杀、应答这次击杀的防护、超时与两种冷却、不进入冷却的
  * 结束方式、被时停冻结的目标，以及门。
+ *
+ * <p>误杀（所有者 2026-12-11，{@code InnocentKillPunishment}）：平民一方的持有者的第二十拳真正杀死平民一方的玩家后，持有者随即
+ * 死于 {@code wathe:shot_innocent}，没有击杀者。规则只读取双方阵营，从不读取职业：这里有一名承太郎拿着拳头，只为证明他与普通平民
+ * 受到同样的判定。杀手的拳、杀死杀手的拳以及被护盾接下的一拳都不让持有者付出代价。</p>
  */
 public final class OraFistGameTest implements FabricGameTest {
     /** Holder at x 2.5 looking east (yaw -90), target two blocks in front. / 持有者面向东，目标在前方两格。 */
     private static final float EAST = -90.0F;
+    /** Every death Wathe committed while recording, in order. / 记录期间 Wathe 落定的每一次死亡，按先后顺序。 */
+    private static final List<Kill> KILLS = new ArrayList<>();
+    private static boolean listening;
+    private static boolean recording;
+
+    private record Kill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason) {
+    }
 
     private static ServerPlayerEntity holder(JotaroTestStage stage, Role role, List<String> heard) {
         // The hold spot needs ground under it (it never hangs the bound player over a drop). / 固定位置需要脚下有地面
@@ -93,6 +115,49 @@ public final class OraFistGameTest implements FabricGameTest {
                 check(OraFistService.punches(holder) == before + 1, "a punch two ticks later counts");
             }
         }
+    }
+
+    /** The binding click, then punches two ticks apart until the twentieth. / 绑定的一击，随后每隔两刻出一拳直到第二十拳。 */
+    private static void twentyPunches(JotaroTestStage stage, ServerPlayerEntity holder) {
+        click(holder);
+        punchUpTo(stage, holder, 19);
+        check(OraFistService.punches(holder) == 19, "nineteen punches landed: " + OraFistService.punches(holder));
+        tick(stage, OraFistRules.MIN_PUNCH_INTERVAL_TICKS);
+        click(holder);
+    }
+
+    /** {@code target} killed by {@code holder} with the fist's reason. / {@code target} 被 {@code holder} 以欧拉一拳死因击杀。 */
+    private static boolean fistKill(Kill kill, ServerPlayerEntity target, ServerPlayerEntity holder) {
+        return kill.victim() == target && kill.killer() == holder
+                && SparkDlcDeathReasons.ORA_FIST.equals(kill.reason());
+    }
+
+    /**
+     * The friendly-fire punishment of {@code holder}: dead of Wathe's {@code shot_innocent}, by nobody.
+     * {@code holder} 的误杀惩罚：死于 Wathe 的 {@code shot_innocent}，没有击杀者。
+     */
+    private static boolean punished(Kill kill, ServerPlayerEntity holder) {
+        return kill.victim() == holder && kill.killer() == null
+                && GameConstants.DeathReasons.SHOT_INNOCENT.equals(kill.reason());
+    }
+
+    /** Starts keeping {@link #KILLS}; the listener is registered once and idle otherwise. / 开始记录；监听器只注册一次。 */
+    private static synchronized void startRecording() {
+        if (!listening) {
+            listening = true;
+            KillPlayer.AFTER.register((victim, killer, reason) -> {
+                if (recording) {
+                    KILLS.add(new Kill(victim, killer, reason));
+                }
+            });
+        }
+        recording = true;
+        KILLS.clear();
+    }
+
+    private static synchronized void stopRecording() {
+        recording = false;
+        KILLS.clear();
     }
 
     /**
@@ -195,31 +260,136 @@ public final class OraFistGameTest implements FabricGameTest {
 
     /**
      * Twenty punches kill, in classic mode and in health mode alike: the fist's death reason, the holder as killer,
-     * then 12 s on the item.
-     * 二十拳击杀，经典模式与健康模式相同：欧拉一拳死因、持有者为击杀者，随后物品冷却 12 秒。
+     * then 12 s on the item. The target is a Killer, so the Civilian holder is not punished: one death, and he lives.
+     * 二十拳击杀，经典模式与健康模式相同：欧拉一拳死因、持有者为击杀者，随后物品冷却 12 秒。目标是杀手，因此平民持有者不受罚：
+     * 只有一次死亡，他活着。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void twentyPunchesKillInBothDamageModes(TestContext context) {
-        for (boolean healthMode : new boolean[]{false, true}) {
-            try (JotaroTestStage stage = new JotaroTestStage(context, healthMode ? "oh" : "oc", healthMode)) {
-                ServerPlayerEntity holder = holder(stage, WatheRoles.CIVILIAN, null);
-                ServerPlayerEntity target = stage.join("target", WatheRoles.KILLER, 4.5, 4.5, 0.0F, null);
-                click(holder);
-                punchUpTo(stage, holder, 19);
-                check(OraFistService.punches(holder) == 19 && GameFunctions.isPlayerPlayingAndAlive(target),
-                        "nineteen punches do not kill (health mode " + healthMode + ")");
-                check(target.getHealth() == target.getMaxHealth(), "and do no damage");
-                tick(stage, OraFistRules.MIN_PUNCH_INTERVAL_TICKS);
-                click(holder);
-                check(stage.game.isPlayerDead(target.getUuid()), "the twentieth kills (health mode " + healthMode
-                        + ")");
-                DeathCause cause = DeathCause.last(target);
-                check(cause != null && SparkDlcDeathReasons.ORA_FIST.equals(cause.weapon())
-                        && cause.attacker() == holder, "the fist's reason, the holder as killer: " + cause);
-                check(!OraFistHold.isRushing(holder) && !OraFistHold.isHeld(target), "the rush is over");
-                check(cooldownTicks(holder, SparkDlcItems.oraFist()) == 12 * 20, "12 s on the item: "
-                        + cooldownTicks(holder, SparkDlcItems.oraFist()));
+        startRecording();
+        try {
+            for (boolean healthMode : new boolean[]{false, true}) {
+                try (JotaroTestStage stage = new JotaroTestStage(context, healthMode ? "oh" : "oc", healthMode)) {
+                    ServerPlayerEntity holder = holder(stage, WatheRoles.CIVILIAN, null);
+                    ServerPlayerEntity target = stage.join("target", WatheRoles.KILLER, 4.5, 4.5, 0.0F, null);
+                    KILLS.clear();
+                    click(holder);
+                    punchUpTo(stage, holder, 19);
+                    check(OraFistService.punches(holder) == 19 && GameFunctions.isPlayerPlayingAndAlive(target),
+                            "nineteen punches do not kill (health mode " + healthMode + ")");
+                    check(target.getHealth() == target.getMaxHealth(), "and do no damage");
+                    tick(stage, OraFistRules.MIN_PUNCH_INTERVAL_TICKS);
+                    click(holder);
+                    check(stage.game.isPlayerDead(target.getUuid()), "the twentieth kills (health mode " + healthMode
+                            + ")");
+                    DeathCause cause = DeathCause.last(target);
+                    check(cause != null && SparkDlcDeathReasons.ORA_FIST.equals(cause.weapon())
+                            && cause.attacker() == holder, "the fist's reason, the holder as killer: " + cause);
+                    check(KILLS.size() == 1 && fistKill(KILLS.get(0), target, holder)
+                                    && GameFunctions.isPlayerPlayingAndAlive(holder),
+                            "a Civilian who killed a Killer is not punished: one death, the holder lives (health mode "
+                                    + healthMode + "): " + KILLS);
+                    check(!OraFistHold.isRushing(holder) && !OraFistHold.isHeld(target), "the rush is over");
+                    check(cooldownTicks(holder, SparkDlcItems.oraFist()) == 12 * 20, "12 s on the item: "
+                            + cooldownTicks(holder, SparkDlcItems.oraFist()));
+                }
             }
+        } finally {
+            stopRecording();
+        }
+        context.complete();
+    }
+
+    /**
+     * Friendly fire, in both damage modes: a Civilian whose twentieth punch kills a Civilian dies of
+     * {@code shot_innocent} right after, by nobody (two deaths, in that order). The rule reads the sides, not the roles:
+     * a Maid Sakuya who kills a Civilian and a Jotaro who kills a Maid Sakuya pay the same.
+     * 误杀，两种伤害模式皆然：第二十拳杀死平民的平民随即死于 {@code shot_innocent}，没有击杀者（两次死亡，按此顺序）。规则只读取
+     * 阵营，不读取职业：杀死平民的女仆长咲夜与杀死女仆长咲夜的承太郎付出同样的代价。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aCivilianSideHolderWhoKillsACivilianSidePlayerDiesOfShotInnocent(TestContext context) {
+        startRecording();
+        try {
+            killsHimselfToo(context, "ofc", false, WatheRoles.CIVILIAN, WatheRoles.CIVILIAN);
+            killsHimselfToo(context, "ofh", true, WatheRoles.CIVILIAN, WatheRoles.CIVILIAN);
+            killsHimselfToo(context, "ofs", false, SparkDlcRoles.maidSakuya(), WatheRoles.CIVILIAN);
+            killsHimselfToo(context, "ofj", false, SparkDlcRoles.jotaro(), SparkDlcRoles.maidSakuya());
+        } finally {
+            stopRecording();
+        }
+        context.complete();
+    }
+
+    private static void killsHimselfToo(TestContext context, String name, boolean healthMode, Role holderRole,
+                                        Role targetRole) {
+        try (JotaroTestStage stage = new JotaroTestStage(context, name, healthMode)) {
+            ServerPlayerEntity holder = holder(stage, holderRole, null);
+            ServerPlayerEntity target = stage.join("target", targetRole, 4.5, 4.5, 0.0F, null);
+            String who = holderRole.identifier() + " on " + targetRole.identifier() + " (health mode " + healthMode
+                    + "): ";
+            KILLS.clear();
+            twentyPunches(stage, holder);
+            check(KILLS.size() == 2 && fistKill(KILLS.get(0), target, holder) && punished(KILLS.get(1), holder),
+                    who + "the target dies by the fist, then the holder of shot_innocent: " + KILLS);
+            check(stage.game.isPlayerDead(target.getUuid()) && stage.game.isPlayerDead(holder.getUuid()),
+                    who + "both are dead");
+            check(!OraFistHold.isRushing(holder) && !OraFistHold.isHeld(target), who + "the rush is over");
+        }
+    }
+
+    /**
+     * A Killer's twentieth punch on a Civilian is an ordinary kill in both damage modes: one death, the holder lives.
+     * 杀手对平民打出的第二十拳在两种伤害模式下都是普通击杀：只有一次死亡，持有者活着。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aKillerWhoPunchesACivilianToDeathIsNotPunished(TestContext context) {
+        startRecording();
+        try {
+            for (boolean healthMode : new boolean[]{false, true}) {
+                try (JotaroTestStage stage = new JotaroTestStage(context, healthMode ? "okh" : "okc", healthMode)) {
+                    ServerPlayerEntity holder = holder(stage, WatheRoles.KILLER, null);
+                    ServerPlayerEntity target = stage.join("target", WatheRoles.CIVILIAN, 4.5, 4.5, 0.0F, null);
+                    KILLS.clear();
+                    twentyPunches(stage, holder);
+                    check(KILLS.size() == 1 && fistKill(KILLS.get(0), target, holder),
+                            "a Killer's fist kills the Civilian and nobody else (health mode " + healthMode + "): "
+                                    + KILLS);
+                    check(GameFunctions.isPlayerPlayingAndAlive(holder), "a Killer's fist is never punished");
+                }
+            }
+        } finally {
+            stopRecording();
+        }
+        context.complete();
+    }
+
+    /**
+     * A Civilian whose twentieth punch a shield takes (the Guardian Angel's, on a Civilian) killed nobody: the shield is
+     * spent, both live, and nothing is paid.
+     * 平民的第二十拳被护盾接下时（平民身上的守护天使护盾）没有杀死任何人：护盾被消耗，双方都活着，不付出任何代价。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aCivilianSavedFromTheTwentiethPunchCostsTheHolderNothing(TestContext context) {
+        startRecording();
+        try (JotaroTestStage stage = new JotaroTestStage(context, "osh", false)) {
+            ServerPlayerEntity holder = holder(stage, WatheRoles.CIVILIAN, null);
+            ServerPlayerEntity target = stage.join("target", WatheRoles.CIVILIAN, 4.5, 4.5, 0.0F, null);
+            target.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+            try {
+                check(target.hasStatusEffect(GuardianAngelEffects.guardianShield()), "the target carries the shield");
+                twentyPunches(stage, holder);
+                check(!target.hasStatusEffect(GuardianAngelEffects.guardianShield()),
+                        "the shield took the twentieth punch and is spent");
+                check(KILLS.isEmpty() && GameFunctions.isPlayerPlayingAndAlive(target)
+                                && GameFunctions.isPlayerPlayingAndAlive(holder),
+                        "a saved target costs the holder nothing: " + KILLS);
+                check(!OraFistHold.isRushing(holder) && !OraFistHold.isHeld(target), "the rush is over");
+            } finally {
+                target.removeStatusEffect(GuardianAngelEffects.guardianShield());
+            }
+        } finally {
+            stopRecording();
         }
         context.complete();
     }

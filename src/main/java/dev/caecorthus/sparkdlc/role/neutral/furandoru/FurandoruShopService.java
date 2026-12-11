@@ -9,8 +9,6 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitShopEntries;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.cca.PlayerShopComponent;
-import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.minecraft.entity.player.PlayerEntity;
@@ -22,24 +20,24 @@ import java.util.List;
 
 /**
  * The Devil's Sister's shop (owner text: "可购买刀、假枪、裹尸袋、德林加手枪、关灯、风弹"), her own rows at StarRailExpress's
- * prices: Wathe's knife 130, Wathe's body bag at Wathe's 100, Wathe's derringer 400, a blackout at Wathe's price
- * ({@code GameConstants.getBlackoutPrice}) with Wathe's five-minute row cooldown, and a vanilla wind charge 50. The
+ * prices: Wathe's knife 130, Wathe's body bag at Wathe's 100, Wathe's derringer 400 and a vanilla wind charge 50. The
  * role alone decides, on both sides (the Maid Sakuya's pattern): trait rows are kept, the Charisma discount applies.
  * The fake revolver ("假枪") is not sold: no such item exists in Spark-era Wathe, NoellesRoles or this mod
  * ({@link FurandoruRules#FAKE_REVOLVER_PRICE}).
  *
- * <p>The blackout row has its own id: every row whose id is exactly {@code blackout} is removed from every final shop
- * list ({@code SabotageShopFilter}: the killers' lights sabotage lives on their tablet). She is no killer and has no
- * tablet, so her row buys Wathe's own blackout ({@code PlayerShopComponent.useBlackout}), not the sabotage outage.</p>
+ * <p>The blackout ("关灯") is not sold either (owner 2026-12-11): the lights sabotage was reworked into the sabotage
+ * page of the killer tablet, and no shop sells Wathe's old blackout any more ({@code SabotageShopFilter} takes
+ * Wathe's row out of every final shop list). Until then she had a row of her own that bought Wathe's raw blackout
+ * past the sabotage system. She is no killer, so she has no sabotage page: she turns no lights off.</p>
  *
  * 恶魔之妹的商店（所有者原文：“可购买刀、假枪、裹尸袋、德林加手枪、关灯、风弹”），使用自己的条目与 StarRailExpress 的价格：Wathe 的
- * 刀 130、Wathe 的裹尸袋（Wathe 的 100）、Wathe 的德林加 400、按 Wathe 价格（{@code GameConstants.getBlackoutPrice}）并带 Wathe
- * 五分钟条目冷却的停电、原版风弹 50。只按职业判定，两端一致（女仆长咲夜的写法）：保留词条条目，魅力折扣生效。假左轮（“假枪”）不出售：
- * Spark 版 Wathe、NoellesRoles 与本模组都没有这件物品（{@link FurandoruRules#FAKE_REVOLVER_PRICE}）。
+ * 刀 130、Wathe 的裹尸袋（Wathe 的 100）、Wathe 的德林加 400、原版风弹 50。只按职业判定，两端一致（女仆长咲夜的写法）：保留词条
+ * 条目，魅力折扣生效。假左轮（“假枪”）不出售：Spark 版 Wathe、NoellesRoles 与本模组都没有这件物品
+ * （{@link FurandoruRules#FAKE_REVOLVER_PRICE}）。
  *
- * <p>停电一行使用自己的 id：id 恰为 {@code blackout} 的行会被从所有最终商店列表移除（{@code SabotageShopFilter}：杀手的灯光破坏在
- * 他们的平板上）。她不是杀手，也没有平板，因此她的这一行购买的是 Wathe 自己的停电（{@code PlayerShopComponent.useBlackout}），
- * 而不是破坏系统的熄灯。</p>
+ * <p>停电（“关灯”）同样不出售（所有者 2026-12-11）：灯光破坏已重做为杀手平板的破坏页，任何商店都不再出售 Wathe 的旧停电
+ * （{@code SabotageShopFilter} 把 Wathe 的那一行从所有最终商店列表移除）。在此之前她有一行自己的条目，绕过破坏系统购买 Wathe 的
+ * 原始停电。她不是杀手，因此没有破坏页：她无法关灯。</p>
  */
 public final class FurandoruShopService {
     private static boolean registered;
@@ -76,11 +74,6 @@ public final class FurandoruShopService {
         // 她的德林加沿用残月的：带标记的物品堆射程 20 格、命中即装填，谁持有谁生效。
         add(player, context, new ShopEntry.Builder(FurandoruRules.DERRINGER_ENTRY_ID, DestructionDerringer.stack(),
                 FurandoruRules.DERRINGER_PRICE, ShopEntry.Type.WEAPON).build());
-        add(player, context, item(FurandoruRules.BLACKOUT_ENTRY_ID, WatheItems.BLACKOUT,
-                GameConstants.getBlackoutPrice(game.getStartingKillerCount()), ShopEntry.Type.TOOL)
-                .cooldown(FurandoruRules.BLACKOUT_ROW_COOLDOWN_TICKS)
-                .onBuy(PlayerShopComponent::useBlackout)
-                .build());
         add(player, context, item(FurandoruRules.WIND_CHARGE_ENTRY_ID, Items.WIND_CHARGE,
                 FurandoruRules.WIND_CHARGE_PRICE, ShopEntry.Type.WEAPON).build());
         TraitShopEntries.restore(context, preservedTraitEntries);

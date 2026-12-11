@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyHurt;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.item.InnocentKillPunishment;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleHold;
 import dev.caecorthus.sparkdlc.item.rope.RopeTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertTaserTargeting;
@@ -248,9 +249,12 @@ public final class OraFistService {
 
     /**
      * Punch 20: one attack, outright in both damage modes (no part is aimed at, so it carries no pool damage and lands
-     * as the kill), offered to every protection; nothing is pierced or ignored.
+     * as the kill), offered to every protection; nothing is pierced or ignored. A holder of the civilian side who
+     * kills a player of the civilian side with it dies of {@code wathe:shot_innocent} ({@link InnocentKillPunishment},
+     * StarRailExpress's 小脑 for its {@code bowen}).
      * 第 20 拳：一次攻击，在两种伤害模式下都是直接击杀（没有瞄准任何部位，因此不带血量池伤害，按击杀落下），交给所有防护应答；
-     * 不穿透、不无视任何防护。
+     * 不穿透、不无视任何防护。平民一方的持有者用它杀死平民一方的玩家时，死于 {@code wathe:shot_innocent}
+     * （{@link InnocentKillPunishment}，即 StarRailExpress 对其 {@code bowen} 的小脑）。
      */
     private static void strike(ServerPlayerEntity holder, ServerPlayerEntity target) {
         Attacks.strike(BodyHit
@@ -259,6 +263,7 @@ public final class OraFistService {
                         .onEachPart(new float[BodyPart.values().length])
                         .from(holder.getEyePos())
                         .outright()
+                        .whenVictimDies(InnocentKillPunishment.before(holder, target))
                         .build(),
                 () -> GameFunctions.killPlayer(target, true, holder, SparkDlcDeathReasons.ORA_FIST));
     }

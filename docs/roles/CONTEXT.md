@@ -3003,13 +3003,12 @@ Current build baseline:
     own rows in this order: Wathe's knife 130 (`sparkdlc_furandoru_knife`, WEAPON), Wathe's body bag 100
     (`sparkdlc_furandoru_body_bag`, Wathe's own price), the marked derringer 400 (`sparkdlc_furandoru_derringer`,
     WEAPON: `DestructionDerringer.stack()`, a `wathe:derringer` that reaches 20 blocks and reloads on a hit, for
-    whoever holds it; see `item/gun/DestructionDerringer` and "Any-holder items"), a blackout
-    (`sparkdlc_furandoru_blackout`: Wathe's `BLACKOUT` stack, `GameConstants.getBlackoutPrice(starting killers)`, a
-    5 min row cooldown, `onBuy` = `PlayerShopComponent.useBlackout`) and a vanilla wind charge 50
-    (`sparkdlc_furandoru_wind_charge`). No stock limits (StarRailExpress has none). The blackout row has its own id
-    because `SabotageShopFilter` removes every row whose id is exactly `blackout` from every final shop list; it buys
-    Wathe's own blackout (30–40 s, Blindness for whoever is not immune), not the tablet's lights sabotage, which she
-    has no tablet for. StarRailExpress's fake revolver row (假枪, 50, `FAKE_REVOLVER_PRICE` kept for it) is not sold:
+    whoever holds it; see `item/gun/DestructionDerringer` and "Any-holder items") and a vanilla wind charge 50
+    (`sparkdlc_furandoru_wind_charge`). No stock limits (StarRailExpress has none). No blackout row (owner
+    2026-12-11: the lights sabotage was remade as the killer tablet's Sabotage page, and no shop sells Wathe's old
+    blackout any more; until then she sold it under the id `sparkdlc_furandoru_blackout`, which `SabotageShopFilter`,
+    matching the id `blackout` only, did not remove). She has no killer tablet channel, so she turns no lights off.
+    StarRailExpress's fake revolver row (假枪, 50, `FAKE_REVOLVER_PRICE` kept for it) is not sold:
     no such item exists in the pinned Wathe and NoellesRoles jars or in this mod.
   - Sight (`FurandoruSightService`): her own instinct is one common instinct policy
     (`SparkFactionApi.registerInstinctPolicy`, priority 90, keyed) that shows every other player who is not
@@ -3061,8 +3060,7 @@ Current build baseline:
     item (the Destruction Crowbar) because of the iron rule, so anyone who holds it gets the 10 s, and the two
     character modifiers Wathe's crowbar already had (Conscience's two minutes, the Fiend Moment's 5 s) apply to it
     as well; when a Final Moment's clock reaches zero with her alive, that is her win ("存活到倒计时结束"), not the
-    killers'; her blackout row
-    buys Wathe's raw blackout and so bypasses the sabotage system (no tablet, no sabotage cooldown or cost rules);
+    killers';
     假枪 is not sold (no such item); her win phase comes after the other custom winners', she answers `TIME`, and two
     sisters left alone block each other; passive 2 counts every non-neutral faction as a side (third factions too),
     waits while her role skills are blocked, and drops StarRailExpress's "clock already short" trigger and wind-charge
@@ -3533,10 +3531,12 @@ Current build baseline:
     everything (`clearAll`). Ticks are world time, which stands still in every time stop: the cooldown and the
     Carnival's timer pause there.
   - Shop (`DioShopService`): the killer shop is replaced by `sparkdlc_dio_throwing_knife` 120 (the any-holder
-    Throwing Knife, unchanged), `sparkdlc_dio_lockpick` 95 and `sparkdlc_dio_blackout` 175 (its own id, Wathe's
-    `useBlackout`, 3 s row cooldown); trait rows stay (`TraitShopEntries`), the static rope deployer is excluded,
-    Charisma discounts apply. The final list sells the three 30% off (`role/CrossoverKillerShopDiscount`: 84, 67 and
-    123), which is what the role letter states.
+    Throwing Knife, unchanged) and `sparkdlc_dio_lockpick` 95; trait rows stay (`TraitShopEntries`), the static rope
+    deployer is excluded, Charisma discounts apply. The final list sells the two 30% off
+    (`role/CrossoverKillerShopDiscount`: 84 and 67), which is what the role letter states. No blackout row (owner
+    2026-12-11: the lights sabotage is the tablet's Sabotage page, which Dio has as any killer; the row
+    `sparkdlc_dio_blackout` 175 of 2026-12-09 called Wathe's `useBlackout` under its own id and so escaped
+    `SabotageShopFilter`).
   - Feed (`DioFeedService`, `UseEntityCallback` in the phase `sparkdlc:dio_feed` after the default one, the Cat
     Necromancer's model): main hand, EMPTY, on a `PlayerBodyEntity` within 3 blocks that is real (owner listed dead,
     no Charon / Fiend / feigning / Magician decoy / fake-death / Partygoer body, `CanTargetBody` agrees) and not fed
@@ -4683,7 +4683,15 @@ Current build baseline:
     it. The spell switch is the shared ability key (G) with a wand in the main hand, for any holder: the client predicts
     `cycle()` and sends `sparkdlc:apprentice_wand_switch`; a refused switch re-sends the slots. On a holder's death (Last
     Stand interceptions excepted) or live-round disconnect, every wand becomes one dropped Wathe revolver
-    (`ApprenticeWandService`). Replay: `ApprenticeWandReplay` item-use lines.
+    (`ApprenticeWandService`). 小脑 (owner 2026-12-11, StarRailExpress's `XiaoNaoHandler`): a civilian-side holder
+    whose wand kills a civilian-side player dies of Wathe's `shot_innocent` (`item/InnocentKillPunishment`, effective
+    factions, a real death only, any holder). The Fireball and the fire field carry it on their own hit
+    (`whenVictimDies`); `ApprenticeWandFriendlyFire` (`KillPlayer.AFTER`) answers the two deaths that land later: a
+    `wathe:poison` death whose killer is the caster recorded at the cast (victim → caster; a later poisoning by
+    somebody else changes Wathe's poisoner and is then not the wand's) and a `fell_out_of_train` death that
+    `FirePokerFallAttributionService` credits to the wand's gust (`creditedWeaponOfSettlingFall`). Other deaths after
+    a gust (a fall that is not out of the train, water) have no attribution and no punishment. Replay:
+    `ApprenticeWandReplay` item-use lines.
   - Client: `client/item/apprenticewand/` (bottom-right HUD of the held wand: spell, mana bar in StarRailExpress's
     purple with its mana potion icon left of it (2026-12-11), switch hint; hidden with F1; the wand's 12 s item cooldown is on its hotbar slot only since 2026-12-09, see "Corner HUD"), the
     `ChargeItems` ring.
@@ -5949,7 +5957,11 @@ Current build baseline:
     (`sparkdlc:throwing_knife`, credited to the thrower): classic mode kills outright, health mode lands
     `ThrowingKnifeRules.DAMAGE` 10.5, 1.5 times a knife stab (owner 2026-12-11; 8.5, the shuriken's, before), on the
     part the flight enters; a Raven Form crow's owner
-    dies outright as by the shuriken. It carries the shuriken's seams: the Seeker device sweep
+    dies outright as by the shuriken. 小脑 (owner 2026-12-11, StarRailExpress's `throwing_knife` row of
+    `XiaoNaoHandler`): a civilian-side thrower whose knife kills a civilian-side player dies of Wathe's
+    `shot_innocent` (`item/InnocentKillPunishment` through `whenVictimDies`: effective factions, a real death only,
+    a later bleed-out included); a killer who throws it (Dio) is never punished, and its stab is a Wathe knife's, with
+    the Wathe knife's own rule. It carries the shuriken's seams: the Seeker device sweep
     (`SeekerDeviceHits.onThrowingKnifeSweep`, `SeekerBreakSource.THROWING_KNIFE` appended last), Magician puppets
     (`MagicianPuppetHits.onThrowingKnifeHit`), Raven Form crows, the Vendetta target rule, `RangedOriginScope`, the
     drone and Partygoer projectile tags. Its reason is in the Prophet's THROWN group, `BodyWoundKinds` SHARP, the
@@ -8000,7 +8012,10 @@ wand keeps what was unlocked on it. The cast (`ApprenticeWandItem.onStoppedUsing
 `ApprenticeWandCasting.CASTER`, a living survivor of an ACTIVE round who is no active Wraith, the trait weapon lock and
 the cooldown), the regeneration (`inventoryTick`, the same profile), the spell switch (`ApprenticeWandService.switchSpell`,
 shared ability key G, main hand) and the death conversion (every wand of a dead holder, or of a living participant who disconnects, becomes
-one dropped Wathe revolver, Last Stand interceptions excepted) read the stack and round state only. What stays with
+one dropped Wathe revolver, Last Stand interceptions excepted) read the stack and round state only. So does its 小脑
+(2026-12-11): `item/InnocentKillPunishment` reads the two effective factions, as the Swordfish's rule does, so any
+civilian-side holder who kills a civilian-side player with the wand, the Throwing Knife or the Ora Fist dies of
+`shot_innocent`, and no killer-side or neutral holder does. What stays with
 the role: the starter grant, the shop rows that unlock spells on the wand, the coins.
 The Maid Sakuya's Throwing Knife and 十四夜 (`item/throwingknife/`, `item/shisiye/`, 2026-12-08, her shop items):
 the knife stab (a Wathe knife to the blade mechanic, `WatheKnife.PROFILE`), the throw by the drop key
@@ -8121,7 +8136,9 @@ teleported only when he is not there
 at least 2 server ticks have passed; each only shows (`BodyHurt.showSwing`, alternating hand swings, particles, two
 sounds). Punch 20 is one attack, `Attacks.strike` of an outright `BodyHit` (no part aimed at, nothing pierced or
 ignored) with death reason `sparkdlc:ora_fist` (a BLUNT wound, the Prophet's BLUNT group, lethal force to a Knight
-duel, blocked by the Bodyguard like the bat) and the holder as killer, then 12 s on the item whatever the outcome. A
+duel, blocked by the Bodyguard like the bat) and the holder as killer, then 12 s on the item whatever the outcome; a
+civilian-side holder whose punch kills a civilian-side player dies of Wathe's `shot_innocent` (小脑, owner 2026-12-11,
+StarRailExpress's `bowen` row of `XiaoNaoHandler`; `item/InnocentKillPunishment`). A
 rush that reaches 120 server ticks without it lets go with 6 s on the item. The holder's or the bound player's death
 (`KillPlayer.AFTER`), a disconnect, a reset, the round's end, either one leaving the round or the bound player losing
 `staysVictim` let go without a cooldown; changing the held item does not. The count runs on the service's own

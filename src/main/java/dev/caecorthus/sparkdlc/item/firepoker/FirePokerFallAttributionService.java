@@ -26,6 +26,11 @@ import java.util.UUID;
  */
 public final class FirePokerFallAttributionService {
     private static final Ledger<Item> LEDGER = new Ledger<>();
+    /**
+     * The weapon of the push that the fall being settled right now is credited to; null outside such a kill.
+     * 此刻正在结算的坠车所记入的那次推击的武器；不在这样的击杀之中时为 null。
+     */
+    private static @Nullable Item settlingWeapon;
 
     private FirePokerFallAttributionService() {
     }
@@ -65,7 +70,28 @@ public final class FirePokerFallAttributionService {
         dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution.runWith(
                 victim.getServerWorld(), responsible,
                 pusher == null ? kill
-                        : () -> SparkTraitsApi.runWithNonFinalKillWeapon(credit.weapon(), kill));
+                        : () -> SparkTraitsApi.runWithNonFinalKillWeapon(credit.weapon(),
+                                () -> settleWith(credit.weapon(), kill)));
+    }
+
+    /**
+     * Inside a fall kill credited to a push (so in its {@code KillPlayer} listeners): the weapon that pushed, by which
+     * a pushing weapon tells its own falls from another weapon's; null anywhere else. Server thread only.
+     * 在记给某次推击的坠车击杀之中（即其 {@code KillPlayer} 监听器内）：推人所用的武器，推人武器据此分辨自己造成的坠落与其他武器
+     * 造成的坠落；其他任何时候为 null。仅服务端线程。
+     */
+    public static @Nullable Item creditedWeaponOfSettlingFall() {
+        return settlingWeapon;
+    }
+
+    private static void settleWith(Item weapon, Runnable kill) {
+        Item outer = settlingWeapon;
+        settlingWeapon = weapon;
+        try {
+            kill.run();
+        } finally {
+            settlingWeapon = outer;
+        }
     }
 
     public static void clearPlayer(ServerPlayerEntity player) {

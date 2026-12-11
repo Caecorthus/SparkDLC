@@ -35,6 +35,7 @@ import dev.caecorthus.sparkdlc.role.killer.dio.DioRules.FeedVerdict;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioRules.TimeStopVerdict;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioSunlightService;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioTimeStopService;
+import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
 import dev.caecorthus.sparkdlc.sound.EventSoundGroup;
 import dev.caecorthus.sparkdlc.sound.EventSoundVolumeRules;
 import dev.caecorthus.sparkdlc.timestop.TimeStopService;
@@ -153,8 +154,7 @@ public final class DioGameTest implements FabricGameTest {
                 SparkDlcRoles.jotaro())) {
             check(!DioRules.isDio(other), other.identifier() + " is no Dio");
         }
-        check(DioRules.THROWING_KNIFE_PRICE == 120 && DioRules.LOCKPICK_PRICE == 95 && DioRules.BLACKOUT_PRICE == 175
-                && DioRules.BLACKOUT_ROW_COOLDOWN_TICKS == 60, "the shop's prices and the blackout row's 3 s");
+        check(DioRules.THROWING_KNIFE_PRICE == 120 && DioRules.LOCKPICK_PRICE == 95, "the shop's prices");
         check(DioRules.FEED_RANGE == 3.0D && DioRules.FEED_TICKS == 60 && DioRules.FEED_COINS == 30
                 && DioRules.FEED_SPEED_TICKS == 100 && DioRules.FEED_SPEED_AMPLIFIER == 1, "the feed's numbers");
         for (int feed = 1; feed <= 16; feed++) {
@@ -236,14 +236,16 @@ public final class DioGameTest implements FabricGameTest {
     // ---- Shop / 商店 ----
 
     /**
-     * Dio's shop is the Throwing Knife, the lockpick and the blackout, in that order and nothing else of the killer
-     * shop, at StarRailExpress's 120 / 95 / 175 less the 【联动-残月】 killers' 30%: 84, 67 and 123; buying hands out
+     * Dio's shop is the Throwing Knife and the lockpick, in that order and nothing else of the killer shop, at
+     * StarRailExpress's 120 / 95 less the 【联动-残月】 killers' 30%: 84 and 67; no row sells a blackout, under any id
+     * (owner 2026-12-11: the lights sabotage lives on the killer tablet, which Dio has as a killer); buying hands out
      * the real item for its price; no other role has the rows.
-     * 迪奥的商店依次是飞刀、撬锁器、停电，杀手商店的其他条目一概没有；价格为 StarRailExpress 的 120 / 95 / 175 再减去【联动-残月】
-     * 杀手的 30%：84、67、123；购买按价发放真实物品；其他职业没有这些条目。
+     * 迪奥的商店依次是飞刀、撬锁器，杀手商店的其他条目一概没有；价格为 StarRailExpress 的 120 / 95 再减去【联动-残月】杀手的
+     * 30%：84、67；没有任何出售停电的行，无论用什么 id（所有者 2026-12-11：灯光破坏在杀手平板上，迪奥作为杀手拥有它）；购买按价
+     * 发放真实物品；其他职业没有这些条目。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
-    public void theShopSellsTheKnifeTheLockpickAndTheBlackout(TestContext context) {
+    public void theShopSellsTheKnifeAndTheLockpickAndNoBlackout(TestContext context) {
         try (Table table = new Table(context, "shop")) {
             ServerPlayerEntity dio = table.join("dio", SparkDlcRoles.dio(), DIO_POS, EAST, null);
             ServerPlayerEntity killer = table.join("killer", WatheRoles.KILLER, new BlockPos(3, 2, 1), EAST, null);
@@ -251,22 +253,22 @@ public final class DioGameTest implements FabricGameTest {
             table.begin(false);
             List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(dio);
             List<String> ids = entries.stream().map(ShopEntry::id).toList();
-            check(ids.equals(List.of(DioRules.THROWING_KNIFE_ENTRY_ID, DioRules.LOCKPICK_ENTRY_ID,
-                    DioRules.BLACKOUT_ENTRY_ID)), "exactly the three rows, in order: " + ids);
-            check(DioRules.THROWING_KNIFE_PRICE == 120 && DioRules.LOCKPICK_PRICE == 95 && DioRules.BLACKOUT_PRICE == 175,
+            check(ids.equals(List.of(DioRules.THROWING_KNIFE_ENTRY_ID, DioRules.LOCKPICK_ENTRY_ID)),
+                    "exactly the two rows, in order: " + ids);
+            check(DioRules.THROWING_KNIFE_PRICE == 120 && DioRules.LOCKPICK_PRICE == 95,
                     "StarRailExpress's prices, before the discount");
-            check(entries.get(0).price() == 84 && entries.get(1).price() == 67 && entries.get(2).price() == 123
+            check(entries.get(0).price() == 84 && entries.get(1).price() == 67
                             && entries.get(0).price() == CrossoverKillerShopDiscount.discountedPrice(DioRules.THROWING_KNIFE_PRICE)
-                            && entries.get(1).price() == CrossoverKillerShopDiscount.discountedPrice(DioRules.LOCKPICK_PRICE)
-                            && entries.get(2).price() == CrossoverKillerShopDiscount.discountedPrice(DioRules.BLACKOUT_PRICE),
+                            && entries.get(1).price() == CrossoverKillerShopDiscount.discountedPrice(DioRules.LOCKPICK_PRICE),
                     "the prices, 30% off: " + entries.stream().map(ShopEntry::price).toList());
             check(entries.get(0).stack().isOf(SparkDlcItems.throwingKnife())
                     && entries.get(1).stack().isOf(WatheItems.LOCKPICK), "the real items");
-            check(entries.get(2).cooldownTicks() == 60, "the blackout row cools down 3 s: " + entries.get(2).cooldownTicks());
+            check(entries.stream().noneMatch(entry -> entry.stack().isOf(WatheItems.BLACKOUT)),
+                    "no row of Dio's shop sells a blackout: " + ids);
+            check(SabotageAccess.hasSabotageIdentity(dio), "Dio has the sabotage page of the killer tablet");
             for (ServerPlayerEntity other : List.of(killer, civilian)) {
                 List<String> otherIds = ShopUtils.getShopEntriesForPlayer(other).stream().map(ShopEntry::id).toList();
-                check(!otherIds.contains(DioRules.THROWING_KNIFE_ENTRY_ID) && !otherIds.contains(DioRules.LOCKPICK_ENTRY_ID)
-                        && !otherIds.contains(DioRules.BLACKOUT_ENTRY_ID),
+                check(!otherIds.contains(DioRules.THROWING_KNIFE_ENTRY_ID) && !otherIds.contains(DioRules.LOCKPICK_ENTRY_ID),
                         other.getNameForScoreboard() + " has none of Dio's rows: " + otherIds);
             }
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(dio);

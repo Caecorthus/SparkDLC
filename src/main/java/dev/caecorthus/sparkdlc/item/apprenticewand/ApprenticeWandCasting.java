@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.item.InnocentKillPunishment;
 import dev.caecorthus.sparkdlc.item.firepoker.FirePokerFallAttributionService;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Rules;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
@@ -130,10 +131,13 @@ public final class ApprenticeWandCasting {
      * The Fireball's blow, an attack through {@code Attacks.strike} (2026-12-03, mode parity). OUTRIGHT in both damage
      * modes (owner 2026-12-08: "命中玩家会使玩家死亡"); its pool damage is the owner's to set later (then drop
      * {@code outright()} and give {@code onRay} that value). The source names the caster as attacker with no direct
-     * source, so it is never read as a hand-held blow (the Death Ray's precedent).
+     * source, so it is never read as a hand-held blow (the Death Ray's precedent). A caster of the civilian side who
+     * kills a player of the civilian side with it dies of {@code wathe:shot_innocent} ({@link InnocentKillPunishment},
+     * StarRailExpress's 小脑).
      * 火球术的一击，经 {@code Attacks.strike} 的一次攻击（2026-12-03，模式互通）。两种伤害模式下都是<b>直接击杀</b>（所有者
      * 2026-12-08：“命中玩家会使玩家死亡”）；其血量池伤害有待所有者给出（届时去掉 {@code outright()} 并把数值交给 {@code onRay}）。
-     * 伤害来源以施法者为攻击者、没有直接来源，因此绝不会被当作手持武器的一击（沿用死亡射线先例）。
+     * 伤害来源以施法者为攻击者、没有直接来源，因此绝不会被当作手持武器的一击（沿用死亡射线先例）。平民一方的施法者用它杀死
+     * 平民一方的玩家时，死于 {@code wathe:shot_innocent}（{@link InnocentKillPunishment}，即 StarRailExpress 的小脑）。
      */
     private static void strikeFireball(ServerWorld world, ServerPlayerEntity caster, ServerPlayerEntity target,
                                        Vec3d start, Vec3d end) {
@@ -142,6 +146,7 @@ public final class ApprenticeWandCasting {
                 .of(target, world.getDamageSources().create(DamageTypes.PLAYER_ATTACK, null, caster), caster, reason)
                 .onRay(caster, start, end, 0.0F)
                 .outright()
+                .whenVictimDies(InnocentKillPunishment.before(caster, target))
                 .build(), () -> GameFunctions.killPlayer(target, true, caster, reason));
     }
 
@@ -172,6 +177,7 @@ public final class ApprenticeWandCasting {
             // replay.poisoned.sparkdlc.apprentice_poison(.by). / Wathe 中毒：耗尽时致死，记在施法者名下。
             PlayerPoisonComponent.KEY.get(ray.target).setPoisonTicks(ApprenticeWandRules.POISON_TICKS,
                     caster.getUuid(), ApprenticeWandSpellRules.POISON_SOURCE);
+            ApprenticeWandFriendlyFire.poisoned(caster, ray.target);
         }
         return true;
     }

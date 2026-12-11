@@ -48,21 +48,15 @@ public final class DioRules {
     }
 
     // ---- shop (owner 2026-12-09: "商店可购买飞刀、停电、撬锁器"; StarRailExpress's prices, before the 【联动-残月】
-    // killers' 30% off, role.CrossoverKillerShopDiscount) ----
+    // killers' 30% off, role.CrossoverKillerShopDiscount). No blackout row since 2026-12-11 (owner): the lights
+    // sabotage lives on the killer tablet and no shop sells the old blackout. ----
     // ---- 商店（所有者 2026-12-09：“商店可购买飞刀、停电、撬锁器”；沿用 StarRailExpress 的价格，未计【联动-残月】杀手的 7 折，
-    // role.CrossoverKillerShopDiscount）----
+    // role.CrossoverKillerShopDiscount）。自 2026-12-11 起没有停电一行（所有者）：灯光破坏在杀手平板上，任何商店都不再出售
+    // 旧停电。----
     public static final String THROWING_KNIFE_ENTRY_ID = "sparkdlc_dio_throwing_knife";
     public static final int THROWING_KNIFE_PRICE = 120;
     public static final String LOCKPICK_ENTRY_ID = "sparkdlc_dio_lockpick";
     public static final int LOCKPICK_PRICE = 95;
-    /**
-     * An id of its own: a row called {@code blackout} is taken out of every shop by the sabotage filter.
-     * 使用自己的 id：名为 {@code blackout} 的条目会被破坏过滤器从所有商店中移除。
-     */
-    public static final String BLACKOUT_ENTRY_ID = "sparkdlc_dio_blackout";
-    public static final int BLACKOUT_PRICE = 175;
-    /** The row's own cooldown after a purchase, 3 s (StarRailExpress). / 购买后该条目自身的冷却，3 秒（StarRailExpress）。 */
-    public static final int BLACKOUT_ROW_COOLDOWN_TICKS = 60;
 
     // ---- feeding (吸食尸体) ----
     public static final double FEED_RANGE = 3.0D;

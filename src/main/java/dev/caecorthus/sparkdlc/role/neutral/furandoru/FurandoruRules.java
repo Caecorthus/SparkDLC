@@ -68,21 +68,15 @@ public final class FurandoruRules {
     public static final int DERRINGER_PRICE = 400;
     public static final int WIND_CHARGE_PRICE = 50;
     /**
-     * Her blackout row's cooldown, Wathe's five minutes ({@code KillerShopBuilder}); its price is Wathe's too,
-     * {@code GameConstants.getBlackoutPrice}. / 她的停电一行的冷却，Wathe 的五分钟；价格同样取 Wathe 的。
-     */
-    public static final int BLACKOUT_ROW_COOLDOWN_TICKS = 5 * 60 * 20;
-    /**
      * Her shop rows, in order. Own ids: Wathe's {@code knife} / {@code body_bag} / {@code derringer} rows carry
-     * Wathe's stock and price rules, and every row whose id is exactly {@code blackout} is taken out of every shop
-     * (the lights sabotage moved to the killer tablet, {@code SabotageShopFilter}).
+     * Wathe's stock and price rules. No blackout row (owner 2026-12-11): the lights sabotage moved to the killer
+     * tablet and no shop sells the old blackout ({@code FurandoruShopService}).
      * 她的商店各行，按顺序。使用自己的 id：Wathe 的 {@code knife} / {@code body_bag} / {@code derringer} 行带有 Wathe 的库存与
-     * 价格规则，而 id 恰为 {@code blackout} 的行会被从所有商店移除（灯光破坏已移到杀手平板，{@code SabotageShopFilter}）。
+     * 价格规则。没有停电一行（所有者 2026-12-11）：灯光破坏已移到杀手平板，任何商店都不再出售旧停电（{@code FurandoruShopService}）。
      */
     public static final String KNIFE_ENTRY_ID = "sparkdlc_furandoru_knife";
     public static final String BODY_BAG_ENTRY_ID = "sparkdlc_furandoru_body_bag";
     public static final String DERRINGER_ENTRY_ID = "sparkdlc_furandoru_derringer";
-    public static final String BLACKOUT_ENTRY_ID = "sparkdlc_furandoru_blackout";
     public static final String WIND_CHARGE_ENTRY_ID = "sparkdlc_furandoru_wind_charge";
     /** Her keyed instinct outranks the generic rules, like the Lone Walker's. / 她需按键的直觉优先于通用规则，与孤行者相同。 */
     public static final int INSTINCT_PRIORITY = 90;

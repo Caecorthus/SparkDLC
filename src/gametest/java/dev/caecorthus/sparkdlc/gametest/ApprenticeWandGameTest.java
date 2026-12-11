@@ -10,11 +10,13 @@ import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandFields;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandRules;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandSpellRules;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandState;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWands;
 import dev.caecorthus.sparkdlc.item.apprenticewand.WandSpell;
+import dev.caecorthus.sparkdlc.item.firepoker.FirePokerFallAttributionService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeLoadoutService;
 import dev.caecorthus.sparkdlc.role.civilian.magicapprentice.MagicApprenticeRules;
@@ -67,6 +69,7 @@ import net.minecraft.world.level.ServerWorldProperties;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -82,7 +85,11 @@ import java.util.UUID;
  * in front: the Fireball kills (health mode off and on), spends 5 mana and starts the 12 s cooldown; too little mana
  * does nothing; a ray that misses still spends, a gust at nobody does not; the Frostball slows and does not kill;
  * Poison goes through a wall the Fireball stops at; a holder's death turns every wand into a dropped revolver; mana
- * regenerates +15 on the 30 s beat up to 100 while a living participant carries it. The role's own parts: the spell
+ * regenerates +15 on the 30 s beat up to 100 while a living participant carries it. Friendly fire (2026-12-11,
+ * StarRailExpress's 小脑): a holder of the civilian side whose wand kills a player of the civilian side (the Fireball,
+ * the Fire field, the Poison running out, a gust off the train) dies of {@code wathe:shot_innocent}; a Killer holder,
+ * a Killer victim, a hit a shield took, a poison somebody else replaced and a fall the wand did not cause punish
+ * nobody. The role's own parts: the spell
  * shop unlocks the bit on the buyer's wand and charges coins (no wand: refused, nothing charged, and no other role
  * sees the entries), the starter wand comes once at round start and on a mid-round assignment, and
  * {@code listRoles} puts the role in its own crossover section.
@@ -95,7 +102,9 @@ import java.util.UUID;
  * 见习法杖谁持有谁能用（所有者 2026-12-01：单独作为物品的东西永远不绑定角色），而属于魔法学徒职业的部分仍归职业。平民与杀手
  * 对准面前的玩家蓄力并松开：火球术击杀（血量模式关闭与开启），花费 5 点魔力并进入 12 秒冷却；魔力不够什么都不发生；射线未命中
  * 也会花费，气流没对着任何人则不花费；冰球术减速且不致死；毒术能穿过挡住火球术的墙；持有者死亡时每根法杖都变成一把掉落的左轮；
- * 存活参与者携带时魔力每 30 秒节拍 +15，封顶 100。职业自身的部分：法术商店在购买者的法杖上解锁该位并扣金币（没有法杖：拒绝且
+ * 存活参与者携带时魔力每 30 秒节拍 +15，封顶 100。误杀惩罚（2026-12-11，即 StarRailExpress 的小脑）：平民一方的持有者用法杖
+ * 杀死平民一方的玩家（火球术、火焰域、毒术毒发、气流推下车）时死于 {@code wathe:shot_innocent}；杀手持有者、杀手受害者、被护盾
+ * 接下的一击、被别人替换的毒以及不是法杖造成的坠落都不惩罚任何人。职业自身的部分：法术商店在购买者的法杖上解锁该位并扣金币（没有法杖：拒绝且
  * 不扣钱，其他职业看不到这些条目）；开局与局中分配时各发一根开局法杖且只发一根；{@code listRoles} 把该职业列在独立的联动分区。
  *
  * <p>测试支架沿用 {@code AnyHolderFiveItemsGameTest}：从未加入的真实服务端玩家，被放入世界并在测试期间列为在线；每个测试在一个
@@ -156,23 +165,455 @@ public final class ApprenticeWandGameTest implements FabricGameTest {
                 release(caster, ApprenticeWandRules.CHARGE_TICKS);
                 check(stage.game.isPlayerDead(target.getUuid()), role.identifier() + "'s Fireball kills the target"
                         + (healthMode ? " in health mode" : " in classic mode"));
-                check(KILLS.size() == 1 && KILLS.get(0).victim() == target && KILLS.get(0).killer() == caster
+                check(!KILLS.isEmpty() && KILLS.get(0).victim() == target && KILLS.get(0).killer() == caster
                                 && SparkDlcDeathReasons.APPRENTICE_FIREBALL.equals(KILLS.get(0).reason()),
                         "as the caster's kill with the Fireball's reason: " + KILLS);
-                check(mana(wand) == ApprenticeWandRules.MAX_MANA - WandSpell.FIREBALL.manaCost(),
-                        "the cast spends 5 mana: " + mana(wand));
-                check(ExactItemCooldowns.remainingTicks(caster, wand.getItem()) == ApprenticeWandRules.COOLDOWN_TICKS,
-                        "and starts the 12 s cooldown: " + ExactItemCooldowns.remainingTicks(caster, wand.getItem()));
+                if (role == WatheRoles.CIVILIAN) {
+                    // Friendly fire (2026-12-11): the civilian-side caster pays for the civilian-side target right
+                    // after it, with Wathe's shot_innocent and no killer. The wand died with its holder (a revolver
+                    // lies there instead), so its mana and cooldown are nobody's to read any more.
+                    // 误杀惩罚（2026-12-11）：平民一方的施法者紧随平民一方的目标之后偿命，死因为 Wathe 的 shot_innocent、没有凶手。
+                    // 法杖随持有者一同结束（原地留下一把左轮），其魔力与冷却已无人可读。
+                    check(KILLS.size() == 2 && KILLS.get(1).victim() == caster && KILLS.get(1).killer() == null
+                                    && GameConstants.DeathReasons.SHOT_INNOCENT.equals(KILLS.get(1).reason()),
+                            "then the Civilian caster dies of shot_innocent, nobody's kill: " + KILLS);
+                    check(stage.game.isPlayerDead(caster.getUuid()), "the Civilian caster is dead");
+                    check(wands(caster) == 0 && dropped(stage, caster, WatheItems.REVOLVER) == 1
+                                    && dropped(stage, caster, SparkDlcItems.apprenticeWand()) == 0,
+                            "and the wand became a revolver: " + dropped(stage, caster, WatheItems.REVOLVER));
+                } else {
+                    check(KILLS.size() == 1 && GameFunctions.isPlayerPlayingAndAlive(caster),
+                            "a Killer's Fireball on a Civilian is no friendly fire: " + KILLS);
+                    check(mana(wand) == ApprenticeWandRules.MAX_MANA - WandSpell.FIREBALL.manaCost(),
+                            "the cast spends 5 mana: " + mana(wand));
+                    check(ExactItemCooldowns.remainingTicks(caster, wand.getItem()) == ApprenticeWandRules.COOLDOWN_TICKS,
+                            "and starts the 12 s cooldown: " + ExactItemCooldowns.remainingTicks(caster, wand.getItem()));
 
-                // Cooling down: the wand does not even charge. / 冷却中：法杖连蓄力都不会开始。
-                TypedActionResult<ItemStack> cooling = wand.use(stage.world, caster, Hand.MAIN_HAND);
-                check(!caster.isUsingItem() && !cooling.getResult().isAccepted(), "a cooling wand does not charge");
+                    // Cooling down: the wand does not even charge. / 冷却中：法杖连蓄力都不会开始。
+                    TypedActionResult<ItemStack> cooling = wand.use(stage.world, caster, Hand.MAIN_HAND);
+                    check(!caster.isUsingItem() && !cooling.getResult().isAccepted(), "a cooling wand does not charge");
+                    check(wands(caster) == 1, "and the Killer keeps the wand");
+                }
                 check(stage.game.getRole(caster) == role, "the caster's role is untouched");
+                // The next pair starts with no revolver lying about. / 下一对开始时地上没有左轮。
+                discardDrops(stage);
             }
         } finally {
+            discardDrops(stage);
             stage.restore();
         }
         context.complete();
+    }
+
+    // ---- Friendly fire / 误杀惩罚 ----
+
+    /**
+     * The Fire field: a player who burns in it for 5 s dies as the living caster's kill, and not a tick earlier. A
+     * Civilian caster then dies of {@code shot_innocent} for a Civilian victim; a Killer caster does not.
+     * 火焰域：在其中燃烧满 5 秒的玩家死亡，记为存活施法者的击杀，早一刻都不会。受害者是平民时，平民施法者随后死于
+     * {@code shot_innocent}；杀手施法者不会。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aCivilianCastersFireFieldKillIsPunishedAndAKillersIsNot(TestContext context) {
+        Stage stage = new Stage(context, false);
+        try {
+            for (Role role : List.of(WatheRoles.CIVILIAN, WatheRoles.KILLER)) {
+                boolean civilian = role == WatheRoles.CIVILIAN;
+                String tag = civilian ? "civ" : "kil";
+                // Each pair on its own line, 4 blocks apart: outside the other pair's 2-block field.
+                // 每一对站在各自的线上，相距 4 格：在另一对半径 2 格的领域之外。
+                double south = civilian ? -2.0 : 2.0;
+                ServerPlayerEntity caster = stage.join("ff_" + tag + "_caster", role, -2.0, south, null);
+                ServerPlayerEntity target = stage.join("ff_" + tag + "_target", WatheRoles.CIVILIAN, 2.0, south, null);
+
+                KILLS.clear();
+                ItemStack wand = castEast(caster, WandSpell.FIRE_FIELD);
+                check(mana(wand) == ApprenticeWandRules.MAX_MANA - WandSpell.FIRE_FIELD.manaCost() && coolingDown(caster),
+                        "the Fire field opens at the target's feet for 75 mana: " + mana(wand));
+
+                tickFields(stage, ApprenticeWandRules.FIRE_FIELD_KILL_TICKS - 1);
+                check(GameFunctions.isPlayerPlayingAndAlive(target) && GameFunctions.isPlayerPlayingAndAlive(caster)
+                        && KILLS.isEmpty(), role.identifier() + ": a tick short of 5 s nobody has died: " + KILLS);
+                tickFields(stage, 1);
+                check(stage.game.isPlayerDead(target.getUuid()), role.identifier() + "'s Fire field kills at 5 s");
+                check(!KILLS.isEmpty() && KILLS.get(0).victim() == target && KILLS.get(0).killer() == caster
+                                && SparkDlcDeathReasons.APPRENTICE_FIRE_FIELD.equals(KILLS.get(0).reason()),
+                        "as the living caster's kill with the Fire field's reason: " + KILLS);
+                if (civilian) {
+                    check(KILLS.size() == 2, "the Civilian caster's death follows the victim's: " + KILLS);
+                    checkPunished(stage, caster, "a Civilian burnt by a Civilian's Fire field");
+                    check(KILLS.get(1).victim() == caster, "the victim first, then the caster: " + KILLS);
+                    check(wands(caster) == 0 && dropped(stage, caster, WatheItems.REVOLVER) == 1,
+                            "and the dead caster's wand became a revolver");
+                } else {
+                    check(KILLS.size() == 1 && GameFunctions.isPlayerPlayingAndAlive(caster) && wands(caster) == 1,
+                            "a Killer's Fire field on a Civilian is no friendly fire: " + KILLS);
+                }
+                discardDrops(stage);
+            }
+        } finally {
+            try {
+                clearFields(stage);
+            } finally {
+                discardDrops(stage);
+                stage.restore();
+            }
+        }
+        context.complete();
+    }
+
+    /**
+     * The Poison spell's Wathe poison running out: the target dies of {@code wathe:poison} as the caster's kill. A
+     * Civilian caster then dies of {@code shot_innocent} for a Civilian target; a Killer caster does not.
+     * 毒术造成的 Wathe 中毒毒发：目标死于 {@code wathe:poison}，记为施法者的击杀。目标是平民时，平民施法者随后死于
+     * {@code shot_innocent}；杀手施法者不会。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aCivilianCastersPoisonRunningOutIsPunishedAndAKillersIsNot(TestContext context) {
+        Stage stage = new Stage(context, false);
+        try {
+            for (Role role : List.of(WatheRoles.CIVILIAN, WatheRoles.KILLER)) {
+                boolean civilian = role == WatheRoles.CIVILIAN;
+                String tag = civilian ? "civ" : "kil";
+                double south = civilian ? -2.0 : 2.0;
+                ServerPlayerEntity caster = stage.join("po_" + tag + "_caster", role, -2.0, south, null);
+                ServerPlayerEntity target = stage.join("po_" + tag + "_target", WatheRoles.CIVILIAN, 2.0, south, null);
+
+                KILLS.clear();
+                castEast(caster, WandSpell.POISON);
+                PlayerPoisonComponent poison = PlayerPoisonComponent.KEY.get(target);
+                check(poison.poisonTicks == ApprenticeWandRules.POISON_TICKS && caster.getUuid().equals(poison.poisoner),
+                        role.identifier() + "'s Poison poisons the target: " + poison.poisonTicks);
+                check(KILLS.isEmpty() && GameFunctions.isPlayerPlayingAndAlive(caster),
+                        "poisoning alone punishes nobody: " + KILLS);
+
+                runOut(poison);
+                check(stage.game.isPlayerDead(target.getUuid()), "the poison runs out and kills the target");
+                Kill death = deathOf(target);
+                check(death.killer() == caster && GameConstants.DeathReasons.POISON.equals(death.reason()),
+                        "of wathe:poison, as the caster's kill: " + death);
+                if (civilian) {
+                    // The punishment is settled inside the victim's KillPlayer.AFTER, so the two deaths are recorded
+                    // in either order. / 惩罚在受害者的 KillPlayer.AFTER 之内结算，因此两次死亡的记录顺序不定。
+                    check(KILLS.size() == 2, "the target and the Civilian caster die: " + KILLS);
+                    checkPunished(stage, caster, "a Civilian poisoned to death by a Civilian's wand");
+                    check(wands(caster) == 0 && dropped(stage, caster, WatheItems.REVOLVER) == 1,
+                            "and the dead caster's wand became a revolver");
+                } else {
+                    check(KILLS.size() == 1 && GameFunctions.isPlayerPlayingAndAlive(caster) && wands(caster) == 1,
+                            "a Killer's Poison on a Civilian is no friendly fire: " + KILLS);
+                }
+                discardDrops(stage);
+            }
+        } finally {
+            discardDrops(stage);
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A target the wand poisoned whom somebody else poisons again: Wathe keeps the latest poisoner only, so the death
+     * is that poisoner's and the wand's Civilian caster is not punished for it.
+     * 被法杖下毒的目标又被别人下毒：Wathe 只保留最近的下毒者，因此这次死亡算那名下毒者的，法杖的平民施法者不为此受罚。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aPoisonSomebodyElseReplacedIsNotTheWands(TestContext context) {
+        Stage stage = new Stage(context, false);
+        try {
+            ServerPlayerEntity caster = stage.join("pr_caster", WatheRoles.CIVILIAN, -2.0, 0.0, null);
+            ServerPlayerEntity target = stage.join("pr_target", WatheRoles.CIVILIAN, 2.0, 0.0, null);
+            // Behind the caster, off the ray. / 在施法者身后，不在射线上。
+            ServerPlayerEntity other = stage.join("pr_other", WatheRoles.KILLER, -4.0, 3.0, null);
+
+            castEast(caster, WandSpell.POISON);
+            PlayerPoisonComponent poison = PlayerPoisonComponent.KEY.get(target);
+            check(poison.poisonTicks == ApprenticeWandRules.POISON_TICKS && caster.getUuid().equals(poison.poisoner),
+                    "the wand poisons the target first: " + poison.poisonTicks);
+
+            // Wathe's own entry, as a poisoned plate would: the Killer is the poisoner now.
+            // Wathe 自身的入口，如同一盘下了毒的食物：现在下毒者是杀手。
+            poison.setPoisonTicks(40, other.getUuid(), GameConstants.PoisonSources.FOOD);
+            check(poison.poisonTicks == 40 && other.getUuid().equals(poison.poisoner),
+                    "the Killer's poison replaces the wand's: " + poison.poisonTicks + " " + poison.poisoner);
+
+            KILLS.clear();
+            runOut(poison);
+            check(stage.game.isPlayerDead(target.getUuid()), "the replaced poison kills the target");
+            Kill death = deathOf(target);
+            check(death.killer() == other && GameConstants.DeathReasons.POISON.equals(death.reason()),
+                    "as the later poisoner's kill: " + death);
+            check(KILLS.size() == 1 && GameFunctions.isPlayerPlayingAndAlive(caster) && wands(caster) == 1,
+                    "the wand's caster is not punished for a death that is no longer the wand's: " + KILLS);
+        } finally {
+            discardDrops(stage);
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The gust off the train: a pushed player's {@code fell_out_of_train} death inside the push window is the caster's
+     * kill, credited to the wand. A Civilian caster then dies of {@code shot_innocent} for a Civilian victim; a Killer
+     * caster does not. The fall is settled as Wathe's world tick settles it, through
+     * {@code FirePokerFallAttributionService.resolveFallKill} (what {@code FirePokerFallKillMixin} turns Wathe's kill
+     * call into), with Wathe's own arguments: no body, no killer.
+     * 气流把人推下车：被推玩家在推击窗口内的 {@code fell_out_of_train} 死亡是施法者的击杀，记给法杖。受害者是平民时，平民施法者
+     * 随后死于 {@code shot_innocent}；杀手施法者不会。坠落按 Wathe 世界刻的方式结算：经
+     * {@code FirePokerFallAttributionService.resolveFallKill}（即 {@code FirePokerFallKillMixin} 把 Wathe 的击杀调用改成的那个入口），
+     * 使用 Wathe 自己的参数：不生成尸体，没有凶手。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aGustOffTheTrainIsPunishedForACivilianCasterOnly(TestContext context) {
+        Stage stage = new Stage(context, false);
+        try {
+            for (Role role : List.of(WatheRoles.CIVILIAN, WatheRoles.KILLER)) {
+                boolean civilian = role == WatheRoles.CIVILIAN;
+                String tag = civilian ? "civ" : "kil";
+                double south = civilian ? -2.0 : 2.0;
+                ServerPlayerEntity caster = stage.join("gu_" + tag + "_caster", role, -2.0, south, null);
+                ServerPlayerEntity target = stage.join("gu_" + tag + "_target", WatheRoles.CIVILIAN, 2.0, south, null);
+
+                KILLS.clear();
+                ItemStack wand = castEast(caster, WandSpell.KNOCKBACK);
+                check(target.velocityModified
+                                && mana(wand) == ApprenticeWandRules.MAX_MANA - WandSpell.KNOCKBACK.manaCost(),
+                        role.identifier() + "'s gust pushes the target: " + mana(wand));
+                check(KILLS.isEmpty() && GameFunctions.isPlayerPlayingAndAlive(caster),
+                        "the push alone punishes nobody: " + KILLS);
+
+                FirePokerFallAttributionService.resolveFallKill(target, false, null,
+                        GameConstants.DeathReasons.FELL_OUT_OF_TRAIN);
+                check(stage.game.isPlayerDead(target.getUuid()), "the pushed target falls out of the train");
+                Kill death = deathOf(target);
+                check(death.killer() == caster && GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.equals(death.reason()),
+                        "a fall credited to the caster who pushed: " + death);
+                if (civilian) {
+                    // Settled inside the victim's KillPlayer.AFTER: the two deaths are recorded in either order.
+                    // 在受害者的 KillPlayer.AFTER 之内结算：两次死亡的记录顺序不定。
+                    check(KILLS.size() == 2, "the target and the Civilian caster die: " + KILLS);
+                    checkPunished(stage, caster, "a Civilian pushed off the train by a Civilian's gust");
+                    check(wands(caster) == 0 && dropped(stage, caster, WatheItems.REVOLVER) == 1,
+                            "and the dead caster's wand became a revolver");
+                } else {
+                    check(KILLS.size() == 1 && GameFunctions.isPlayerPlayingAndAlive(caster) && wands(caster) == 1,
+                            "a Killer's gust on a Civilian is no friendly fire: " + KILLS);
+                }
+                discardDrops(stage);
+            }
+        } finally {
+            discardDrops(stage);
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A fall the wand did not cause punishes nobody: with no push recorded the fall is nobody's kill; and when a
+     * Civilian's Fire Poker pushes after the wand's gust, the latest push takes the credit, so the fall is the Fire
+     * Poker's and the wand's Civilian caster is not punished.
+     * 不是法杖造成的坠落不惩罚任何人：没有推击记录时坠落不算任何人的击杀；平民的烧火棍在法杖的气流之后再推一次时，最近一次推击
+     * 取得归属，因此这次坠落算烧火棍的，法杖的平民施法者不受罚。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFallTheWandDidNotCausePunishesNobody(TestContext context) {
+        Stage stage = new Stage(context, false);
+        try {
+            ServerPlayerEntity caster = stage.join("fl_caster", WatheRoles.CIVILIAN, -2.0, 0.0, null);
+            // Both behind the caster, out of its gust. / 两人都在施法者身后，气流之外。
+            ServerPlayerEntity poker = stage.join("fl_poker", WatheRoles.CIVILIAN, -4.0, 0.0, null);
+            ServerPlayerEntity unpushed = stage.join("fl_unpushed", WatheRoles.CIVILIAN, -4.0, 2.0, null);
+            ItemStack wand = new ItemStack(SparkDlcItems.apprenticeWand());
+            hold(caster, wand);
+
+            KILLS.clear();
+            FirePokerFallAttributionService.resolveFallKill(unpushed, false, null,
+                    GameConstants.DeathReasons.FELL_OUT_OF_TRAIN);
+            check(stage.game.isPlayerDead(unpushed.getUuid()), "a player nobody pushed falls out of the train");
+            Kill alone = deathOf(unpushed);
+            check(alone.killer() == null && GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.equals(alone.reason()),
+                    "nobody's kill: " + alone);
+            check(KILLS.size() == 1 && GameFunctions.isPlayerPlayingAndAlive(caster) && wands(caster) == 1,
+                    "and the wand's holder standing by is not punished: " + KILLS);
+
+            ServerPlayerEntity target = stage.join("fl_target", WatheRoles.CIVILIAN, 2.0, 0.0, null);
+            ApprenticeWands.setState(wand, select(ApprenticeWandState.INITIAL, WandSpell.KNOCKBACK));
+            aimEast(caster);
+            release(caster, ApprenticeWandRules.CHARGE_TICKS);
+            check(target.velocityModified && mana(wand) == ApprenticeWandRules.MAX_MANA - WandSpell.KNOCKBACK.manaCost()
+                            && poker.getVelocity().lengthSquared() < 1.0e-6,
+                    "the gust pushes the target and nobody behind the caster: " + mana(wand) + " " + poker.getVelocity());
+            FirePokerFallAttributionService.recordPush(poker, target, SparkDlcItems.firePoker());
+
+            KILLS.clear();
+            FirePokerFallAttributionService.resolveFallKill(target, false, null,
+                    GameConstants.DeathReasons.FELL_OUT_OF_TRAIN);
+            check(stage.game.isPlayerDead(target.getUuid()), "the target pushed twice falls out of the train");
+            Kill death = deathOf(target);
+            check(death.killer() == poker && GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.equals(death.reason()),
+                    "a fall credited to the later push, the Fire Poker's: " + death);
+            check(KILLS.size() == 1 && GameFunctions.isPlayerPlayingAndAlive(caster) && wands(caster) == 1
+                            && GameFunctions.isPlayerPlayingAndAlive(poker),
+                    "the wand's caster is not punished for the Fire Poker's fall: " + KILLS);
+        } finally {
+            discardDrops(stage);
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A Civilian caster's Fireball on a Killer: one death, the Killer's, and no punishment.
+     * 平民施法者的火球术命中杀手：只有杀手这一次死亡，没有惩罚。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aCivilianCastersFireballOnAKillerIsNotPunished(TestContext context) {
+        Stage stage = new Stage(context, false);
+        try {
+            ServerPlayerEntity caster = stage.join("fk_caster", WatheRoles.CIVILIAN, -2.0, 0.0, null);
+            ServerPlayerEntity target = stage.join("fk_target", WatheRoles.KILLER, 2.0, 0.0, null);
+
+            KILLS.clear();
+            ItemStack wand = castEast(caster, WandSpell.FIREBALL);
+            check(stage.game.isPlayerDead(target.getUuid()), "the Civilian's Fireball kills the Killer");
+            check(KILLS.size() == 1 && KILLS.get(0).victim() == target && KILLS.get(0).killer() == caster
+                            && SparkDlcDeathReasons.APPRENTICE_FIREBALL.equals(KILLS.get(0).reason()),
+                    "the only death is the Killer's, the caster's kill: " + KILLS);
+            check(GameFunctions.isPlayerPlayingAndAlive(caster) && wands(caster) == 1,
+                    "killing a Killer is no friendly fire: the caster lives and keeps the wand");
+            check(mana(wand) == ApprenticeWandRules.MAX_MANA - WandSpell.FIREBALL.manaCost() && coolingDown(caster),
+                    "the cast costs what it always costs: " + mana(wand));
+        } finally {
+            discardDrops(stage);
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A Fireball a shield layer takes kills nobody, so nobody is punished; the next one, with the layer spent, kills
+     * the Civilian target and the Civilian caster pays for it.
+     * 被一层护盾接下的火球术不致死，因此无人受罚；护盾耗尽后的下一发杀死平民目标，平民施法者为此偿命。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFireballAShieldTakesIsNotPunished(TestContext context) {
+        Stage stage = new Stage(context, false);
+        ServerPlayerEntity shielded = null;
+        try {
+            ServerPlayerEntity caster = stage.join("sd_caster", WatheRoles.CIVILIAN, -2.0, 0.0, null);
+            ServerPlayerEntity target = stage.join("sd_target", WatheRoles.CIVILIAN, 2.0, 0.0, null);
+            shielded = target;
+            ScriptedLayers.give(target, 1);
+
+            KILLS.clear();
+            ItemStack wand = castEast(caster, WandSpell.FIREBALL);
+            check(ScriptedLayers.left(target) == 0, "the layer takes the Fireball: " + ScriptedLayers.left(target));
+            check(KILLS.isEmpty() && GameFunctions.isPlayerPlayingAndAlive(target)
+                            && GameFunctions.isPlayerPlayingAndAlive(caster) && wands(caster) == 1,
+                    "nobody died, so nobody is punished: " + KILLS);
+            check(mana(wand) == ApprenticeWandRules.MAX_MANA - WandSpell.FIREBALL.manaCost() && coolingDown(caster),
+                    "the absorbed cast still costs its mana and cooldown: " + mana(wand));
+
+            caster.getItemCooldownManager().remove(wand.getItem());
+            release(caster, ApprenticeWandRules.CHARGE_TICKS);
+            check(stage.game.isPlayerDead(target.getUuid()), "with the layer spent the next Fireball kills");
+            check(KILLS.size() == 2 && KILLS.get(0).victim() == target && KILLS.get(0).killer() == caster,
+                    "the target and then the caster die: " + KILLS);
+            checkPunished(stage, caster, "a Civilian killed by a Civilian's Fireball once unshielded");
+        } finally {
+            if (shielded != null) {
+                ScriptedLayers.clear(shielded);
+            }
+            discardDrops(stage);
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A fresh wand with {@code spell} unlocked and selected, held, aimed east and cast once; returns the wand.
+     * 一根解锁并选中 {@code spell} 的新法杖：拿在手上、朝东瞄准并施放一次；返回该法杖。
+     */
+    private static ItemStack castEast(ServerPlayerEntity caster, WandSpell spell) {
+        ItemStack wand = new ItemStack(SparkDlcItems.apprenticeWand());
+        ApprenticeWands.setState(wand, select(ApprenticeWandState.INITIAL, spell));
+        hold(caster, wand);
+        aimEast(caster);
+        release(caster, ApprenticeWandRules.CHARGE_TICKS);
+        return wand;
+    }
+
+    /**
+     * Ticks Wathe's poison component as the server does each tick, until the poison has run out.
+     * 像服务端每刻那样推进 Wathe 的中毒组件，直到毒发。
+     */
+    private static void runOut(PlayerPoisonComponent poison) {
+        check(poison.poisonTicks > 0, "there is a poison to run out: " + poison.poisonTicks);
+        for (int guard = 0; poison.poisonTicks > 0 && guard <= ApprenticeWandRules.POISON_TICKS; guard++) {
+            poison.serverTick();
+        }
+        check(poison.poisonTicks <= 0, "the poison has run out: " + poison.poisonTicks);
+    }
+
+    /**
+     * {@code ticks} end-of-tick steps of the wand's fields: {@code ApprenticeWandFields.tick}, the body of its
+     * {@code END_WORLD_TICK} listener; reflection, since production keeps it private and the rules forbid a test-only
+     * accessor (the {@link #grantRoundStartWands} precedent). Firing Fabric's {@code END_WORLD_TICK} itself would step
+     * every other end-of-tick service of the mod on this faked round, and waiting 100 real ticks would leave the faked
+     * round running under the other tests.
+     * 法杖领域的 {@code ticks} 次刻末推进：即其 {@code END_WORLD_TICK} 监听器的主体 {@code ApprenticeWandFields.tick}；生产代码保持
+     * 其私有，规则又禁止只为测试添加访问器，因此通过反射调用（沿用 {@link #grantRoundStartWands} 先例）。直接触发 Fabric 的
+     * {@code END_WORLD_TICK} 会让本模组其他所有刻末服务在这场伪造对局上推进，而等待 100 个真实刻会让伪造对局在其他测试进行期间
+     * 一直开着。
+     */
+    private static void tickFields(Stage stage, int ticks) {
+        try {
+            Method tick = ApprenticeWandFields.class.getDeclaredMethod("tick", ServerWorld.class);
+            tick.setAccessible(true);
+            for (int i = 0; i < ticks; i++) {
+                tick.invoke(null, stage.world);
+            }
+        } catch (InvocationTargetException e) {
+            throw new IllegalStateException("a step of the wand's fields failed", e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("ApprenticeWandFields.tick is gone; update this test", e);
+        }
+    }
+
+    /**
+     * Drops every live field of the world: one field step with no round running clears them all (the way
+     * {@code AreaGrenadeGameTest} clears its areas).
+     * 移除世界中所有存活的领域：在没有对局进行时推进一步即可全部清除（与 {@code AreaGrenadeGameTest} 清除区域的方式相同）。
+     */
+    private static void clearFields(Stage stage) {
+        GameWorldComponent.GameStatus status = stage.game.getGameStatus();
+        stage.game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+        try {
+            tickFields(stage, 1);
+        } finally {
+            stage.game.setGameStatus(status);
+        }
+    }
+
+    /**
+     * The one death of {@code victim} recorded since {@link #KILLS} was last cleared.
+     * 自上次清空 {@link #KILLS} 以来记录到的 {@code victim} 的唯一一次死亡。
+     */
+    private static Kill deathOf(ServerPlayerEntity victim) {
+        List<Kill> deaths = KILLS.stream().filter(kill -> kill.victim() == victim).toList();
+        check(deaths.size() == 1, victim.getGameProfile().getName() + " died once: " + KILLS);
+        return deaths.get(0);
+    }
+
+    /**
+     * The friendly-fire punishment: {@code caster} is dead, of Wathe's {@code shot_innocent} and as nobody's kill.
+     * 误杀惩罚：{@code caster} 已死，死因为 Wathe 的 {@code shot_innocent}，且不算任何人的击杀。
+     */
+    private static void checkPunished(Stage stage, ServerPlayerEntity caster, String what) {
+        check(stage.game.isPlayerDead(caster.getUuid()), what + ": the caster dies too");
+        Kill death = deathOf(caster);
+        check(death.killer() == null && GameConstants.DeathReasons.SHOT_INNOCENT.equals(death.reason()),
+                what + ": the caster dies of shot_innocent, nobody's kill: " + death);
     }
 
     // ---- Mana and misses / 魔力与未命中 ----

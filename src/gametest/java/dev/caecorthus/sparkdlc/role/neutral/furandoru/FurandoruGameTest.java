@@ -799,10 +799,12 @@ public final class FurandoruGameTest implements FabricGameTest {
 
     /**
      * Her rows in order with their prices and real items, the derringer row alone the marked derringer
-     * ({@code item.gun.DestructionDerringer}); no row with Wathe's {@code blackout} id (it would be filtered out); a
-     * civilian's and a killer's shop have none of her rows; buying hands out the item and charges.
-     * 她的各行按顺序、带价格与真实物品，其中只有德林加一行是带标记的德林加（{@code item.gun.DestructionDerringer}）；没有使用 Wathe
-     * {@code blackout} id 的行（会被过滤掉）；平民与杀手的商店没有她的任何一行；购买发放物品并扣款。
+     * ({@code item.gun.DestructionDerringer}); no row sells a blackout, under any id (owner 2026-12-11: the lights
+     * sabotage lives on the killer tablet, no shop sells the old blackout); a civilian's and a killer's shop have none
+     * of her rows; buying hands out the item and charges.
+     * 她的各行按顺序、带价格与真实物品，其中只有德林加一行是带标记的德林加（{@code item.gun.DestructionDerringer}）；没有任何出售
+     * 停电的行，无论用什么 id（所有者 2026-12-11：灯光破坏在杀手平板上，任何商店都不再出售旧停电）；平民与杀手的商店没有她的任何
+     * 一行；购买发放物品并扣款。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
     public void herShopSellsHerRowsAtHerPrices(TestContext context) {
@@ -814,13 +816,12 @@ public final class FurandoruGameTest implements FabricGameTest {
             List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(sister);
             List<String> ids = entries.stream().map(ShopEntry::id).toList();
             List<String> expected = List.of(FurandoruRules.KNIFE_ENTRY_ID, FurandoruRules.BODY_BAG_ENTRY_ID,
-                    FurandoruRules.DERRINGER_ENTRY_ID, FurandoruRules.BLACKOUT_ENTRY_ID,
-                    FurandoruRules.WIND_CHARGE_ENTRY_ID);
-            check(ids.equals(expected), "her five rows in order: " + ids);
-            int blackoutPrice = GameConstants.getBlackoutPrice(table.game.getStartingKillerCount());
-            int[] prices = {130, 100, 400, blackoutPrice, 50};
-            Item[] items = {WatheItems.KNIFE, WatheItems.BODY_BAG, WatheItems.DERRINGER, WatheItems.BLACKOUT,
-                    Items.WIND_CHARGE};
+                    FurandoruRules.DERRINGER_ENTRY_ID, FurandoruRules.WIND_CHARGE_ENTRY_ID);
+            check(ids.equals(expected), "her four rows in order: " + ids);
+            check(entries.stream().noneMatch(entry -> entry.stack().isOf(WatheItems.BLACKOUT)),
+                    "no row of her shop sells a blackout: " + ids);
+            int[] prices = {130, 100, 400, 50};
+            Item[] items = {WatheItems.KNIFE, WatheItems.BODY_BAG, WatheItems.DERRINGER, Items.WIND_CHARGE};
             for (int i = 0; i < expected.size(); i++) {
                 check(entries.get(i).price() == prices[i], ids.get(i) + " costs " + prices[i] + ", not "
                         + entries.get(i).price());
@@ -832,7 +833,6 @@ public final class FurandoruGameTest implements FabricGameTest {
                                 && DestructionDerringer.is(entries.get(i).getActualStack()) == derringerRow,
                         ids.get(i) + (derringerRow ? " is the marked derringer" : " is not the marked derringer"));
             }
-            check(blackoutPrice >= 400, "the blackout row takes Wathe's price: " + blackoutPrice);
 
             for (ServerPlayerEntity other : List.of(civilian, killer)) {
                 List<String> otherIds = ShopUtils.getShopEntriesForPlayer(other).stream().map(ShopEntry::id).toList();
@@ -845,7 +845,7 @@ public final class FurandoruGameTest implements FabricGameTest {
             shop.setBalance(1000);
             shop.tryBuy(0);
             check(shop.getBalance() == 870 && count(sister, WatheItems.KNIFE) == 1, "a knife for 130: " + shop.getBalance());
-            shop.tryBuy(4);
+            shop.tryBuy(3);
             check(shop.getBalance() == 820 && count(sister, Items.WIND_CHARGE) == 1,
                     "a wind charge for 50: " + shop.getBalance());
         }

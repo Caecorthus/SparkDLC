@@ -192,6 +192,9 @@ public final class WeaponDamageTooltips {
         // 刀刃刺击（普通左键由属性行显示）、仪式剑冲刺，以及能击穿护盾层的近战武器：救世主光剑，以及挥砍与冲刺都击穿所有护盾层的
         // 仪式剑（CeremonialSwordCombatService）。
         add(lines, WatheItems.KNIFE, Line.of(Kind.STAB, BladeRules.KNIFE_STAB_DAMAGE));
+        // The Throwing Knife stabs as a Wathe knife; its thrown line is with the thrown weapons above.
+        // 飞刀以 Wathe 小刀的方式刺击；其投掷行在上方的投掷武器中。
+        add(lines, SparkDlcItems.throwingKnife(), Line.of(Kind.STAB, BladeRules.KNIFE_STAB_DAMAGE));
         add(lines, SparkDlcItems.ninjaKnife(), Line.of(Kind.STAB, BladeRules.KUNAI_STAB_DAMAGE));
         add(lines, SparkDlcItems.vendettaKnife(), Line.of(Kind.STAB, BladeRules.VENDETTA_KNIFE_STAB_DAMAGE));
         add(lines, SparkDlcItems.crossSword(), Line.of(Kind.STAB, BladeRules.CROSS_SWORD_STAB_DAMAGE));

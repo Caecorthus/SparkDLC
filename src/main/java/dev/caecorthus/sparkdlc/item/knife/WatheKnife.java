@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
+import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeItem;
 import dev.caecorthus.sparkdlc.role.NonPlayerTargetWeapons;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeService;
@@ -96,13 +97,17 @@ public final class WatheKnife {
     /**
      * The Wathe knife's profile. It also takes the Outlaw Knife ({@code role.neutral.lonewalker.OutlawKnifeItem}), a
      * {@code KnifeItem} of its own whose normal charge-stab is the Wathe knife's in every way (2026-12-08, PR #53): the
-     * stance, its three stabs, the plain click, and the cooldown on the knife that stabbed ({@link #knifeOf}).
+     * stance, its three stabs, the plain click, and the cooldown on the knife that stabbed ({@link #knifeOf}). So does
+     * the Throwing Knife ({@code item.throwingknife.ThrowingKnifeItem}, owner 2026-12-11: its charge "当正常刀使用"),
+     * whose drop key throws it instead.
      * Wathe 小刀的配置。它同样接纳亡命徒之刀（{@code role.neutral.lonewalker.OutlawKnifeItem}）——一把独立的
      * {@code KnifeItem}，其普通蓄力刺击在各方面都是 Wathe 小刀的（2026-12-08，PR #53）：架势、架势的三刺、普通左键，以及记在
-     * 出刺那把刀上的冷却（{@link #knifeOf}）。
+     * 出刺那把刀上的冷却（{@link #knifeOf}）。飞刀（{@code item.throwingknife.ThrowingKnifeItem}，所有者 2026-12-11：蓄力
+     * “当正常刀使用”）同样如此，其丢弃键则把它投出。
      */
     public static final BladeProfile PROFILE = BladeProfile.of(
-                    stack -> stack.isOf(WatheItems.KNIFE) || stack.getItem() instanceof OutlawKnifeItem,
+                    stack -> stack.isOf(WatheItems.KNIFE) || stack.getItem() instanceof OutlawKnifeItem
+                            || stack.getItem() instanceof ThrowingKnifeItem,
                     GameConstants.DeathReasons.KNIFE)
             .stabDamage(BladeRules.KNIFE_STAB_DAMAGE)
             .reach(REACH)
@@ -259,11 +264,12 @@ public final class WatheKnife {
      */
     /**
      * The knife item a stab of {@code attacker} charges its cooldown to: the item of the blade the mechanic reads
-     * ({@code BladeStance.bladeStack}) when this profile takes it (the Wathe knife or the Outlaw Knife), else
+     * ({@code BladeStance.bladeStack}) when this profile takes it (the Wathe knife, the Outlaw Knife or the Throwing
+     * Knife), else
      * {@code fallback} (Wathe's receiver names the Wathe knife, and accepts a stab without any knife in hand). Reads the
      * stacks, never the role.
      * {@code attacker} 的一刺把冷却记在哪件小刀物品上：本配置接纳机制所读那只手中的刀（{@code BladeStance.bladeStack}，即 Wathe
-     * 小刀或亡命徒之刀）时为该刀的物品，否则为 {@code fallback}（Wathe 的接收器写的是 Wathe 小刀，且手中无刀也接受刺击）。
+     * 小刀、亡命徒之刀或飞刀）时为该刀的物品，否则为 {@code fallback}（Wathe 的接收器写的是 Wathe 小刀，且手中无刀也接受刺击）。
      * 只读取物品堆，从不读取身份。
      */
     public static Item knifeOf(PlayerEntity attacker, Item fallback) {

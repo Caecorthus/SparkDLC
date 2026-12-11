@@ -2219,7 +2219,7 @@
   "item.sparkdlc.ninja_shuriken": "手里剑",
   "item.sparkdlc.ninja_shuriken.desc": "至少蓄力0.2秒，松手后无声掷出。",
   "item.sparkdlc.throwing_knife": "飞刀",
-  "item.sparkdlc.throwing_knife.desc": "按住再松开，或按丢弃键，把它扔出去。",
+  "item.sparkdlc.throwing_knife.desc": "右键蓄力当匕首用；按丢弃键把它扔出去。",
   "entity.sparkdlc.throwing_knife": "飞刀",
   "item.sparkdlc.shisiye": "十四夜",
   "item.sparkdlc.shisiye.desc": "喝下后，20 秒内跑得飞快。",

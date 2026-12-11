@@ -5889,12 +5889,14 @@ Current build baseline:
 - `item/throwingknife/`, `entity/ThrowingKnifeEntity` and `item/shisiye/`: the Maid Sakuya's two shop items (owner
   2026-12-08), adapted from StarRailExpress (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Maid Sakuya items"); both
   work for whoever holds them (see "Any-holder items"). Prices and the shop rows belong to the role.
-  - Throwing Knife (`sparkdlc:throwing_knife`, 飞刀; numbers in `ThrowingKnifeRules`): one per stack, no cooldown
-    (StarRailExpress dropped it so that several knives fly in one time stop). Two triggers, one server path
-    (`ThrowingKnifeThrows.throwKnife`): raise it (use key, `UseAction.SPEAR`) and let go after more than 8 held ticks
-    (`MIN_CHARGE_TICKS` 9, StarRailExpress's `remainingUseTicks < getUseDuration - 8`; a throwable in
-    `sparkdlc:throwables`, so Herculean Strength shortens it, and a `ChargeItems` ring), or press the drop key with it in
-    the main hand. The drop key uses the Saint's gun-drop seam, no payload of the mod's: the client lets Wathe's
+  - Throwing Knife (`sparkdlc:throwing_knife`, 飞刀; numbers in `ThrowingKnifeRules`): one per stack. Its use key is
+    the Wathe knife's (owner 2026-12-11, "右键蓄力当正常刀使用"): `ThrowingKnifeItem` is a `KnifeItem` of its own, as the
+    Outlaw Knife is, carrying the knife's plain click, and `WatheKnife.PROFILE` takes it, so the charge-stab, the stance,
+    its three stabs and the knife cooldown (on this item, `WatheKnife.knifeOf`) are the knife's in both damage modes;
+    its `ChargeItems` ring is the knife's windup, and Herculean Strength, which still speeds the throw (it stays in
+    `sparkdlc:throwables`), leaves a `KnifeItem`'s windup alone. Only the drop key with it in the main hand throws
+    (`ThrowingKnifeThrows`), with no cooldown (StarRailExpress dropped it so that several knives fly in one time stop;
+    until 2026-12-11 a release after 9 held ticks threw too). The drop key uses the Saint's gun-drop seam, no payload of the mod's: the client lets Wathe's
     suppressed key through (`client/item/throwingknife/ThrowingKnifeClient`, `ShouldAllowSuppressedKey`, no screen
     open) and predicts the drop; `mixin/item/throwingknife/ServerPlayNetworkHandlerThrowingKnifeDropMixin` (a
     priority-1100 `@WrapMethod` on `onPlayerAction`, outside Wathe's drop refusal) throws instead of calling on, after
@@ -5906,7 +5908,8 @@ Current build baseline:
     straight (no gravity, no drag in water), is never picked up (`PickupPermission.DISALLOWED`; a thrown knife is
     spent) and is gone 8 s after the throw or at its hit. A hit is one attack through `Attacks.strike`
     (`sparkdlc:throwing_knife`, credited to the thrower): classic mode kills outright, health mode lands
-    `ThrowingKnifeRules.DAMAGE` 8.5 (the shuriken's number) on the part the flight enters; a Raven Form crow's owner
+    `ThrowingKnifeRules.DAMAGE` 10.5, 1.5 times a knife stab (owner 2026-12-11; 8.5, the shuriken's, before), on the
+    part the flight enters; a Raven Form crow's owner
     dies outright as by the shuriken. It carries the shuriken's seams: the Seeker device sweep
     (`SeekerDeviceHits.onThrowingKnifeSweep`, `SeekerBreakSource.THROWING_KNIFE` appended last), Magician puppets
     (`MagicianPuppetHits.onThrowingKnifeHit`), Raven Form crows, the Vendetta target rule, `RangedOriginScope`, the
@@ -7961,12 +7964,14 @@ shared ability key G, main hand) and the death conversion (every wand of a dead 
 one dropped Wathe revolver, Last Stand interceptions excepted) read the stack and round state only. What stays with
 the role: the starter grant, the shop rows that unlock spells on the wand, the coins.
 The Maid Sakuya's Throwing Knife and 十四夜 (`item/throwingknife/`, `item/shisiye/`, 2026-12-08, her shop items):
-the throw, by release or drop key (`ThrowingKnifeRules.mayThrow`: the stack, `ThrowingKnifeRules.THROWER` — a living
+the knife stab (a Wathe knife to the blade mechanic, `WatheKnife.PROFILE`), the throw by the drop key
+(`ThrowingKnifeRules.mayThrow`: the stack, `ThrowingKnifeRules.THROWER` — a living
 survivor of an ACTIVE round who is no active Wraith — and the trait weapon lock; the drop key also asks the
 `UseItemCallback` locks and the Partygoer carry), the client's drop-key pass (the same rule) and the hit
 (`entity/ThrowingKnifeEntity`, the thrower credited whatever his role) read no role; 十四夜 is a Wathe cocktail whose
 Speed X goes to whoever drinks it. What stays with the role: the shop rows and their prices. `ThrowingKnifeGameTest`
-has a Civilian and a Killer use both.
+has a Civilian and a Killer use both; `KnifeBladeGameTest.theThrowingKnifeStabsAsAWatheKnife` has a Civilian stab
+with the knife.
 The Rival Longblade (`item/rivallongblade/`, 2026-12-08, the Rival Blades' starter item): the awakened form's combo,
 block and blade clash land only between the two duellists of a pair while they are DUELING (`RivalDuelWorldComponent`:
 the duel state of holder and target, never the role; the Cross Sword's precedent), and any other blow with it does

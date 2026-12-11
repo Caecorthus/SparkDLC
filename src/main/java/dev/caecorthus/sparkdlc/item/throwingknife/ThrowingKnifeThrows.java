@@ -17,12 +17,13 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 
 /**
- * Server half of a Throwing Knife throw, shared by its two triggers: the release of a charged knife
- * ({@link ThrowingKnifeItem#onStoppedUsing}) and the drop key with a knife in the main hand
- * ({@link #throwOnDropKey}, from {@code ServerPlayNetworkHandlerThrowingKnifeDropMixin}). The knife leaves from the
+ * Server half of a Throwing Knife throw, whose one trigger is the drop key with a knife in the main hand
+ * ({@link #throwOnDropKey}, from {@code ServerPlayNetworkHandlerThrowingKnifeDropMixin}; owner 2026-12-11: the
+ * charged release is the Wathe knife's stab now, {@code ThrowingKnifeItem}). The knife leaves from the
  * thrower's eyes at 1.3 with a divergence of 1.0, the hand loses it, and everyone near hears the trident throw.
- * 飞刀投掷的服务端部分，由两种触发方式共用：蓄力飞刀的松手（{@link ThrowingKnifeItem#onStoppedUsing}）与主手持刀时按丢弃键
- * （{@link #throwOnDropKey}，来自 {@code ServerPlayNetworkHandlerThrowingKnifeDropMixin}）。飞刀从投掷者眼睛处以 1.3 的速度、
+ * 飞刀投掷的服务端部分，唯一的触发方式是主手持刀时按丢弃键（{@link #throwOnDropKey}，来自
+ * {@code ServerPlayNetworkHandlerThrowingKnifeDropMixin}；所有者 2026-12-11：蓄力松手现在是 Wathe 小刀的刺击，
+ * {@code ThrowingKnifeItem}）。飞刀从投掷者眼睛处以 1.3 的速度、
  * 1.0 的散布飞出，手中失去这把刀，附近所有人都能听到三叉戟投掷声。
  */
 public final class ThrowingKnifeThrows {

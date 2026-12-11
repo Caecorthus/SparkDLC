@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.trait.killer;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.doctor4t.wathe.item.KnifeItem;
 import dev.doctor4t.wathe.util.ShopEntry;
 import dev.doctor4t.wathe.util.ShopUtils;
 import net.minecraft.entity.Entity;
@@ -55,10 +56,13 @@ public final class HerculeanStrengthService {
         }
     }
 
-    /** For items that charge through vanilla item use: reports a longer charge at release.
-     *  适用于走原版使用流程蓄力的物品：松手时按更长的蓄力时间结算。 */
+    /** For items that charge through vanilla item use: reports a longer charge at release. A Wathe knife's charge is
+     *  a stab, not a throw, so a tagged throwable that is also a {@link KnifeItem} (the Throwing Knife, thrown by the
+     *  drop key alone) keeps its windup.
+     *  适用于走原版使用流程蓄力的物品：松手时按更长的蓄力时间结算。Wathe 小刀的蓄力是刺击而非投掷，因此同时是
+     *  {@link KnifeItem} 的已标记投掷物（飞刀，只由丢弃键投出）保持其前摇。 */
     public static int remainingUseTicksAtRelease(ItemStack stack, LivingEntity user, int remainingUseTicks) {
-        if (!(user instanceof PlayerEntity player) || !isThrowable(stack)
+        if (!(user instanceof PlayerEntity player) || !isThrowable(stack) || stack.getItem() instanceof KnifeItem
                 || !KillerTraitService.hasEligibleTrait(player, KillerTraits.HERCULEAN_STRENGTH)) {
             return remainingUseTicks;
         }

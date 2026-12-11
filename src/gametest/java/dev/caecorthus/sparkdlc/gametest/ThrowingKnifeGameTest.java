@@ -12,6 +12,8 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxRules;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
+import dev.caecorthus.sparkdlc.item.blade.BladeRules;
+import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.item.shisiye.ShisiyeItem;
 import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
@@ -64,21 +66,22 @@ import java.util.UUID;
 /**
  * The Maid Sakuya's two shop items work for whoever holds them (owner 2026-12-01: a standalone item is never bound to a
  * role); every thrower and drinker here is a plain Civilian or a Killer. 十四夜 is a Wathe cocktail that leaves the hand
- * and gives Speed X for 20 s. The Throwing Knife flies on a release after its charge (an earlier release throws
- * nothing) and on the drop key (the vanilla drop action through the real network handler), leaves the hand, cannot be
- * picked up, and its hit is one attack: an outright kill in classic mode credited to the thrower with
- * {@code sparkdlc:throwing_knife}, and in health mode 8.5 on the part its flight enters (a leg is wounded, the head
- * dies by the knife's own kill). Outside the round the drop key throws nothing.
+ * and gives Speed X for 20 s. The Throwing Knife is a Wathe knife to its use key (owner 2026-12-11: a charged release
+ * throws nothing; its stab is checked in {@code KnifeBladeGameTest}) and flies on the drop key (the vanilla drop action
+ * through the real network handler), leaves the hand, cannot be picked up, and its hit is one attack: an outright kill
+ * in classic mode credited to the thrower with {@code sparkdlc:throwing_knife}, and in health mode 1.5 times a knife
+ * stab (10.5) on the part its flight enters (a leg is wounded, the head dies by the knife's own kill). Outside the
+ * round the drop key throws nothing.
  *
  * <p>The harness is that of {@code ApprenticeWandGameTest}: real server players that never join, put into the world
  * and listed as online for the test's span; each test runs in one server task and a {@code finally} puts every global
  * back. A thrown knife is flown by ticking it by hand, as {@code ProjectileBodyHitGameTest} flies the shuriken.</p>
  *
  * 女仆长咲夜商店里的两件物品谁持有谁能用（所有者 2026-12-01：单独作为物品的东西永远不绑定角色）；这里的投掷者与饮用者都是普通
- * 平民或杀手。十四夜是 Wathe 的鸡尾酒，喝完离手并给予 20 秒速度 X。飞刀在蓄满后松手时飞出（更早松手什么都不投出），按丢弃键时
- * 也会飞出（经真实网络处理器的原版丢弃动作），离手、无法拾取，其命中是一次攻击：原模式下直接击杀，记在投掷者名下，死因
- * {@code sparkdlc:throwing_knife}；血量模式下对其飞行轨迹进入的部位造成 8.5（腿部受伤，头部经飞刀自身的击杀致死）。对局之外
- * 按丢弃键不会投出任何东西。
+ * 平民或杀手。十四夜是 Wathe 的鸡尾酒，喝完离手并给予 20 秒速度 X。飞刀的使用键是 Wathe 小刀的（所有者 2026-12-11：蓄满松手
+ * 不投出任何东西；其刺击在 {@code KnifeBladeGameTest} 中检验），按丢弃键时飞出（经真实网络处理器的原版丢弃动作），离手、无法
+ * 拾取，其命中是一次攻击：原模式下直接击杀，记在投掷者名下，死因 {@code sparkdlc:throwing_knife}；血量模式下对其飞行轨迹进入的
+ * 部位造成小刀刺击的 1.5 倍（10.5）（腿部受伤，头部经飞刀自身的击杀致死）。对局之外按丢弃键不会投出任何东西。
  *
  * <p>测试支架沿用 {@code ApprenticeWandGameTest}：从未加入的真实服务端玩家，被放入世界并在测试期间列为在线；每个测试在一个服务器
  * 任务中运行，并在 {@code finally} 中恢复所有全局状态。投出的飞刀由手动 tick 驱动飞行，与 {@code ProjectileBodyHitGameTest}
@@ -129,7 +132,7 @@ public final class ThrowingKnifeGameTest implements FabricGameTest {
         context.complete();
     }
 
-    // ---- Throwing Knife, release / 飞刀，松手投掷 ----
+    // ---- Throwing Knife, a release keeps it, the drop key throws it / 飞刀，松手留在手中，丢弃键投出 ----
 
     /** Health mode off: a Civilian's and a Killer's knife kill outright. / 血量模式关闭：平民与杀手的飞刀直接击杀。 */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -155,13 +158,14 @@ public final class ThrowingKnifeGameTest implements FabricGameTest {
                 hold(thrower, knife);
                 aimEast(thrower);
 
-                // Released before the charge: nothing flies. / 未蓄满就松手：什么都没飞出去。
-                release(thrower, ThrowingKnifeRules.MIN_CHARGE_TICKS - 1);
+                // A charged release is a Wathe knife's (owner 2026-12-11): nothing flies, the knife stays.
+                // 蓄满松手是 Wathe 小刀的松手（所有者 2026-12-11）：什么都没飞出去，飞刀留在手中。
+                release(thrower, WatheKnife.WINDUP_TICKS);
                 check(knives(stage, thrower).isEmpty() && thrower.getMainHandStack() == knife && knife.getCount() == 1,
-                        role.identifier() + ": an early release throws nothing");
+                        role.identifier() + ": a charged release throws nothing");
 
                 KILLS.clear();
-                release(thrower, ThrowingKnifeRules.MIN_CHARGE_TICKS);
+                drop(thrower);
                 check(thrower.getMainHandStack().isEmpty(), role.identifier() + ": the knife left the hand");
                 ThrowingKnifeEntity thrown = onlyKnife(stage, thrower);
                 check(thrown.pickupType == PersistentProjectileEntity.PickupPermission.DISALLOWED,
@@ -218,8 +222,9 @@ public final class ThrowingKnifeGameTest implements FabricGameTest {
     // ---- Throwing Knife on the body-health pool / 血量池上的飞刀 ----
 
     /**
-     * Health mode: a knife at the legs lands 8.5 on the leg it enters and kills nobody; a knife at the head kills by
-     * the knife's own kill. / 血量模式：打向腿部的飞刀对其进入的腿造成 8.5，不致死；打向头部的飞刀经飞刀自身的击杀致死。
+     * Health mode: a knife at the legs lands 10.5 (1.5 knife stabs) on the leg it enters and kills nobody; a knife at
+     * the head kills by the knife's own kill. / 血量模式：打向腿部的飞刀对其进入的腿造成 10.5（1.5 倍小刀刺击），不致死；
+     * 打向头部的飞刀经飞刀自身的击杀致死。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aKnifeLandsOnThePartItsFlightEnters(TestContext context) {
@@ -228,7 +233,8 @@ public final class ThrowingKnifeGameTest implements FabricGameTest {
             ServerPlayerEntity thrower = stage.join("pool_thrower", WatheRoles.CIVILIAN, -6.0, 0.0);
             ServerPlayerEntity victim = stage.join("pool_victim", WatheRoles.CIVILIAN, 2.0, 0.0);
             BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
-            check(ThrowingKnifeRules.DAMAGE == 8.5F, "the knife's damage is the shuriken's");
+            check(ThrowingKnifeRules.DAMAGE == 10.5F && ThrowingKnifeRules.DAMAGE == BladeRules.KNIFE_STAB_DAMAGE * 1.5F,
+                    "a thrown knife deals 1.5 knife stabs: " + ThrowingKnifeRules.DAMAGE);
             Vec3d motion = new Vec3d(0.0, 0.0, -2.5);
 
             Vec3d at = victim.getPos().add(0.1, LEG_HEIGHT, 2.0);

@@ -2219,7 +2219,7 @@
   "item.sparkdlc.ninja_shuriken": "Shuriken",
   "item.sparkdlc.ninja_shuriken.desc": "Hold for at least 0.2 seconds, then release to throw silently.",
   "item.sparkdlc.throwing_knife": "Throwing Knife",
-  "item.sparkdlc.throwing_knife.desc": "Hold it and let go, or press the drop key, to throw it.",
+  "item.sparkdlc.throwing_knife.desc": "Hold use to stab with it like a knife; press the drop key to throw it.",
   "entity.sparkdlc.throwing_knife": "Throwing Knife",
   "item.sparkdlc.shisiye": "Shisiye",
   "item.sparkdlc.shisiye.desc": "Drink it to run very fast for 20 seconds.",

@@ -5,7 +5,6 @@ import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandRules;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaShurikenItem;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeRules;
-import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeRules;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.civilian.knight.CrossSwordItem;
@@ -53,7 +52,6 @@ public final class ChargeItems {
     private static final int SHURIKEN_TICKS = NinjaShurikenItem.MIN_CHARGE_TICKS;
     private static final int M67_TICKS = M67Rules.CHARGE_TICKS;
     private static final int APPRENTICE_WAND_TICKS = ApprenticeWandRules.CHARGE_TICKS;
-    private static final int THROWING_KNIFE_TICKS = ThrowingKnifeRules.MIN_CHARGE_TICKS;
     private static final int AREA_GRENADE_FULL_TICKS = AreaGrenadeRules.FULL_CHARGE_TICKS;
 
     /** Looked up once per item instance; the map also remembers the items that are not on the list. 每个物品实例只查一次；不在清单上的物品同样被记住。 */
@@ -71,7 +69,7 @@ public final class ChargeItems {
     /** How long {@code player} has to hold this weapon, traits included. {@code player} 需要按住这件武器多久，已计入词条。 */
     public static Window window(Kind kind, PlayerEntity player, ItemStack stack) {
         return switch (kind) {
-            case KNIFE -> Window.of(TraitCharge.knifeWindup(player, stack, KNIFE_WINDUP_TICKS));
+            case KNIFE, THROWING_KNIFE -> Window.of(TraitCharge.knifeWindup(player, stack, KNIFE_WINDUP_TICKS));
             case VENDETTA_KNIFE -> Window.of(VENDETTA_KNIFE_TICKS);
             case SWORDFISH -> Window.of(SWORDFISH_TICKS);
             case BARBARIAN_KNIFE -> Window.of(BARBARIAN_KNIFE_TICKS);
@@ -82,7 +80,6 @@ public final class ChargeItems {
                     serverTimed(TraitCharge.throwCharge(player, AXE_MIN_TICKS)),
                     serverTimed(TraitCharge.throwCharge(player, AXE_FULL_TICKS)));
             case APPRENTICE_WAND -> Window.of(serverTimed(APPRENTICE_WAND_TICKS));
-            case THROWING_KNIFE -> Window.of(serverTimed(TraitCharge.throwCharge(player, THROWING_KNIFE_TICKS)));
             case SLIME_GRENADE, INCENDIARY_GRENADE -> new Window(1,
                     serverTimed(TraitCharge.throwCharge(player, AREA_GRENADE_FULL_TICKS)));
         };
@@ -113,8 +110,9 @@ public final class ChargeItems {
         /** Casts on release after 0.3 s; the hold is counted on the server. 按住 0.3 秒后松开施法；按住时长由服务端计时。 */
         APPRENTICE_WAND("sparkdlc", "apprentice_wand"),
         /**
-         * Throws on release after 0.45 s (a throwable, so Herculean Strength shortens it); the hold is counted on the
-         * server. 按住 0.45 秒后松开投出（属于投掷物，「力大无穷」会缩短）；按住时长由服务端计时。
+         * A Wathe knife of its own item (its drop key throws it): the knife's windup, traits included (2026-12-11; a
+         * throw on release before). 一把独立物品的 Wathe 小刀（丢弃键把它投出）：小刀的前摇，计入词条（2026-12-11；此前为
+         * 松手投掷）。
          */
         THROWING_KNIFE("sparkdlc", "throwing_knife"),
         /**

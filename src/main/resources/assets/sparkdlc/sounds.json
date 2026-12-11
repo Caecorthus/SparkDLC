@@ -441,6 +441,15 @@
       }
     ]
   },
+  "ambient.dio_entrance": {
+    "subtitle": "subtitles.sparkdlc.ambient.dio_entrance",
+    "sounds": [
+      {
+        "name": "sparkdlc:ambient/dio_entrance",
+        "stream": true
+      }
+    ]
+  },
   "ambient.saint_bell": {
     "subtitle": "subtitles.sparkdlc.ambient.saint_bell",
     "sounds": [

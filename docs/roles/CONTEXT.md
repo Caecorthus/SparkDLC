@@ -3466,10 +3466,10 @@ Current build baseline:
     executable test.
 - `role/killer/dio/`: Dio's skills (`sparkdlc:dio`, 迪奥, color `0xFFD700`), owner 2026-12-09, adapted from
   StarRailExpress's `dio` (`THIRD_PARTY_NOTICES.md`); the deal with Jotaro is described with the pair near the top of
-  this file. Not ported: the Road Roller, the round-start sound, the mutual instinct block, the egg-role chance and
-  the second killer slot. Server code `role/killer/dio/`, mixins `mixin/role/killer/dio/`, client
-  `client/role/killer/dio/`. Hub `DioFeatureService` (one line in `RoleEvents`): the listRoles category, the state
-  lifecycle, then `DioShopService`, `DioFeedService`, `DioTimeStopService`, `DioSunlightService`, `DioCarnival`.
+  this file. Not ported: the Road Roller, the mutual instinct block, the egg-role chance and the second killer
+  slot. Server code `role/killer/dio/`, mixins `mixin/role/killer/dio/`, client `client/role/killer/dio/`. Hub
+  `DioFeatureService` (one line in `RoleEvents`): the listRoles category, the state lifecycle, then
+  `DioShopService`, `DioFeedService`, `DioTimeStopService`, `DioSunlightService`, `DioCarnival`, `DioEntrance`.
   - Rules: every id, number and pure verdict is in `DioRules` (`timeStopVerdict`, `feedVerdict`, `sunBurns`,
     `sunPoints`, `carnivalAnswers`).
   - State: `DioComponent` (`sparkdlc:dio_player`, NEVER_COPY, synced to its owner, saved): feeds, charges, uses, the
@@ -3533,6 +3533,16 @@ Current build baseline:
   - Client (`DioClientModule`, `DioHud`, `DioHudRules`): two corner rows (`SaintHudLayoutRules.ownsTwoCornerRows`):
     the time stop below (key hint and charges / cooldown / none), feeds or the Carnival's seconds above; under the
     crosshair "右键吸食" on a body in reach that is not fed on, with an empty main hand, and "吸食中" while feeding.
+  - Entrance (`DioEntrance`, owner 2026-12-11: a round with a Dio "应该会播放一段迪奥跟承太郎之间的垃圾话"; the
+    StarRailExpress round-start sound, left out on 2026-12-09): every round starts a countdown of
+    `DioRules.ENTRANCE_DELAY_TICKS` (160, 8 s) world ticks at `ON_FINISH_INITIALIZE`; when it runs out, a round
+    that is still ACTIVE and whose role map holds a Dio (alive or not) plays `sparkdlc:ambient.dio_entrance`
+    (`SparkDlcSounds.DIO_ENTRANCE`) with `playSoundToPlayer` to every player of the world, spectators included,
+    in the players category at volume 0.5, so everyone learns that the round has a Dio, as in StarRailExpress.
+    `ON_FINISH_FINALIZE` drops the countdown; it is not saved. The clip (26.5 s, stereo, streamed,
+    `sounds/ambient/dio_entrance.ogg`) is sre-lib's `dio_spawn.ogg` (CC BY-NC 4.0, not under the mod's AGPL;
+    `THIRD_PARTY_NOTICES.md`, `licenses/sre-lib-LICENSE.txt`), with its own volume group `dio_entrance` in the
+    killer section of the event volume page. No client code.
   - Tests: `gametest.DioGameTest`.
 - `role/jiahao/sphinxhao/`: 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, color `0xFF7F50`, the toy pistol's coral), a
   Team Jiahao partner (owner spec and answers Q1–Q4 2026-11-17); every number and id lives in `SphinxHaoRules`. Server

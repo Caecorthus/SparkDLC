@@ -6680,5 +6680,8 @@
   "replay.death.sparkdlc.dio_sunlight.died": "%s was burned by §6daylight§r",
   "death_reason.sparkdlc.dio_final_carnival_end": "The Carnival ended",
   "replay.death.sparkdlc.dio_final_carnival_end.killed": "%s's §4Final Carnival§r ended",
-  "replay.death.sparkdlc.dio_final_carnival_end.died": "%s's §4Final Carnival§r ended"
+  "replay.death.sparkdlc.dio_final_carnival_end.died": "%s's §4Final Carnival§r ended",
+  "subtitles.sparkdlc.ambient.dio_entrance": "Dio and Jotaro face off",
+  "option.sparkdlc.event_sound_volume.dio_entrance": "Dio's entrance",
+  "option.sparkdlc.event_sound_volume.dio_entrance.description": "The exchange between Dio and Jotaro that everyone hears 8 seconds into a round that has a Dio."
 }

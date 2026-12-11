@@ -768,12 +768,33 @@ instead of two, deal Jotaro on a seat that would otherwise be a civilian's at Sp
 make the Ora Fist and the Ripple items that work for whoever holds them, and use SparkDLC identifiers. For Dio's
 skills they make the daylight burn and the Final Carnival's end attacks and deaths of SparkDLC's attack protocol in
 both damage modes with reasons of their own, run the time stop on SparkDLC's time-stop core, keep the state in
-SparkDLC components behind the mod's forced-cooldown machinery, and leave out the Road Roller, the round-start
-sound and the mutual instinct block.
+SparkDLC components behind the mod's forced-cooldown machinery, and leave out the Road Roller and the mutual
+instinct block. The round-start sound was added on 2026-12-11:
+`src/main/java/dev/caecorthus/sparkdlc/role/killer/dio/DioEntrance.java` adapts the `hasDio` branch of the
+game-start listener in `src/main/java/org/agmas/noellesroles/init/events/NRGameStateEvents.java` of the same
+upstream commit to SparkDLC's round events (see the next section for its audio).
 
 The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Dio entrance clip
+
+`src/main/resources/assets/sparkdlc/sounds/ambient/dio_entrance.ogg`, the clip every player hears 8 s into a round
+that has a Dio (sound event `sparkdlc:ambient.dio_entrance`, an exchange between Dio and Jotaro, about 27 s), is
+copied unchanged (SHA-256 `1544dea9f59702070a8dbe7ad787f2cc79ab77b8fa873a7e32ded45aa92c164b`) from
+`assets/noellesroles/sounds/dio_spawn.ogg` (sound event `noellesroles:noellesroles.dio_spawn`) of the
+StarRailExpress library mod srelib ([sre-lib on Modrinth](https://modrinth.com/mod/sre-lib) version 1.0.4, jar
+`sre-lib-1.0.3.jar`, mod id `sre_resource`, by wifi-left, catmoon and haiman233), added at the owner's request on
+2026-12-11. It is the file srelib's repository [catmoon-train/sre-resources](https://github.com/catmoon-train/sre-resources)
+keeps (Git LFS) at `src/main/resources/assets/noellesroles/sounds/dio_spawn.ogg` as of commit
+`626440f6fb626046ab336af62f5226ab963fa4f4`; that repository's later, recompressed copy is not used.
+
+srelib licenses its code under the Business Source License 1.1 and its resources under the Creative Commons
+Attribution-NonCommercial 4.0 International license
+([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/legalcode)); this file stays under that license, and
+may not be used for commercial purposes. No srelib code is used. A verbatim copy of srelib's license file is included
+at `licenses/sre-lib-LICENSE.txt`.
 
 ## StarRailExpress Decree Mage
 

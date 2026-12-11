@@ -6680,5 +6680,8 @@
   "replay.death.sparkdlc.dio_sunlight.died": "%s 被§6日光§r烧死",
   "death_reason.sparkdlc.dio_final_carnival_end": "狂欢结束",
   "replay.death.sparkdlc.dio_final_carnival_end.killed": "%s 的§4最后的狂欢§r结束了",
-  "replay.death.sparkdlc.dio_final_carnival_end.died": "%s 的§4最后的狂欢§r结束了"
+  "replay.death.sparkdlc.dio_final_carnival_end.died": "%s 的§4最后的狂欢§r结束了",
+  "subtitles.sparkdlc.ambient.dio_entrance": "迪奥与承太郎对峙",
+  "option.sparkdlc.event_sound_volume.dio_entrance": "迪奥出场语音",
+  "option.sparkdlc.event_sound_volume.dio_entrance.description": "本局有迪奥时，开局 8 秒后全场都能听到的迪奥与承太郎的对话。"
 }

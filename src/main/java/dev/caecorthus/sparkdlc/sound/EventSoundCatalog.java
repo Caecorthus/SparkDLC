@@ -591,6 +591,14 @@ final class EventSoundCatalog {
                                 "ambient/sack_ghost_realm_music"
                         )
                 ),
+                group(EventSoundGroup.DIO_ENTRANCE,
+                        eventIds("sparkdlc",
+                                "ambient.dio_entrance"
+                        ),
+                        resourceIds("sparkdlc",
+                                "ambient/dio_entrance"
+                        )
+                ),
                 group(EventSoundGroup.TOMATO,
                         eventIds("sparkdlc",
                                 "item.tomato.splat"

@@ -9,12 +9,12 @@ import net.minecraft.server.network.ServerPlayerEntity;
 
 /**
  * Dio registration hub: the single line in RoleEvents. Registers, in this order, the listRoles category, the state
- * lifecycle, the shop, the feed, the time stop skill, the daylight burn and the Final Carnival. The deal itself is
- * {@code role.DioJotaroPairingService}. Dio needs no mover rule: he moves in his own time stop as its owner and is
+ * lifecycle, the shop, the feed, the time stop skill, the daylight burn, the Final Carnival and the entrance clip. The
+ * deal itself is {@code role.DioJotaroPairingService}. Dio needs no mover rule: he moves in his own time stop as its owner and is
  * frozen by anyone else's. The Carnival's pool exclusion and pierce floor are registered with the other attack rules
  * in {@code SparkDLC.registerProtections}.
- * 迪奥注册中心：RoleEvents 中唯一的一行。依次注册 listRoles 分类、状态生命周期、商店、吸食、时停技能、日光灼烧与最后的狂欢。
- * 发牌本身在 {@code role.DioJotaroPairingService}。迪奥不需要可行动规则：自己发起的时停中他作为发起者行动，别人的时停会冻结他。
+ * 迪奥注册中心：RoleEvents 中唯一的一行。依次注册 listRoles 分类、状态生命周期、商店、吸食、时停技能、日光灼烧、最后的狂欢与
+ * 出场语音。发牌本身在 {@code role.DioJotaroPairingService}。迪奥不需要可行动规则：自己发起的时停中他作为发起者行动，别人的时停会冻结他。
  * 狂欢的血量池排除规则与穿透下限随其他攻击规则一起在 {@code SparkDLC.registerProtections} 中注册。
  */
 public final class DioFeatureService {
@@ -50,6 +50,7 @@ public final class DioFeatureService {
         DioTimeStopService.register();
         DioSunlightService.register();
         DioCarnival.register();
+        DioEntrance.register();
     }
 
     private static void reset(PlayerEntity player, boolean newRound) {

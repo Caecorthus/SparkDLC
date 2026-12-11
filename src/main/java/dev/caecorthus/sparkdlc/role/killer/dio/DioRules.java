@@ -28,6 +28,12 @@ public final class DioRules {
      * 2026-12-07 的 ΔE00 ≥ 10 规则。
      */
     public static final int ROLE_COLOR = 0xFFD700;
+    /**
+     * The entrance clip plays this long after the deal (StarRailExpress: 20 * 8) at this volume (0.5 there too).
+     * 出场语音在发牌后经过这么久播放（StarRailExpress：20 * 8），音量也与其相同（0.5）。
+     */
+    public static final int ENTRANCE_DELAY_TICKS = 160;
+    public static final float ENTRANCE_VOLUME = 0.5F;
 
     private DioRules() {
     }

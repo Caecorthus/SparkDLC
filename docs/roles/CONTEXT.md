@@ -96,17 +96,12 @@ it costs 80 to 300 coins and, for 11 s (7 s for 杀人), forbids that one thing 
 the mage, the mage included (only 光明 spares its caster); the sphere moves with the mage, and walking out of it frees.
 Each decree once per round per mage, 80 s before the first one and 65 s after each. listRoles lists it fourth in
 【联动-残月】.
-The 【联动-残月】 killers' own prices are 30% lower (owner 2026-12-11: "残月-联动所有杀手商店里物品价格 -30%（除了静力绳）",
-then "如果是 wathe 原价那就保持 wathe 原价"): `role/CrossoverKillerShopDiscount.discountedPrice` (`p - p * 30 / 100`,
-0.7p rounded up, the broken-engine discount's own rounding) is applied where a crossover killer's shop sets a price of
-its own: Dio's Throwing Knife and lockpick (120 / 95 → 84 / 67), the Sack Ghost's lockpick
-(75 → 53), the Cat Necromancer's lockpick (Wathe's + 20, then 30% off: 49 for 50) and the Cat Killer's (Wathe's ×
-1.25 rounded, then 30% off: 45 for 50). A row at the price every killer pays keeps it: Remilia's whole killer shop,
-Remilia's Servant's knife, the M67, the static rope deployer and a trait's row. The discount is in the listed price,
-so the broken-engine 20% and then Charisma apply on top. Every shop price in a crossover killer's own section below
-is the price before this discount. Tests: the shop tests of `CatNecromancerGameTest`, `DioGameTest`,
-`SackGhostCoreGameTest` and `RemiliaGameTest.theServantShopSellsTheKnifeAlone` (Remilia and the servant at Wathe's
-prices).
+The 【联动-残月】 killers' shops sell an item the mod (Wathe included) already had at the price it has everywhere else
+(owner 2026-12-11, after first asking for 30% off every row: "只要是 SparkDLC（wathe）有的物品的定价全跟着 SparkDLC 走",
+"原本有的物品"; crossover items are priced one by one). The lockpicks of Dio, the Sack Ghost, the Cat Necromancer and the Cat Killer are
+at Wathe's 50 (StarRailExpress sold them for 95, 75, Wathe's + 20 and Wathe's × 1.25); Remilia and Remilia's Servant
+sell Wathe's rows at Wathe's prices. Dio's Throwing Knife, a crossover item, is 85 (owner 2026-12-11; StarRailExpress
+120).
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -2690,12 +2685,12 @@ Current build baseline:
     `KillPlayer.BEFORE` `ClassicProtection.before` line in `CatKillerFeatureService` (roles' step, after the Rival
     Blades'); parity fixture `CatKillerProtectionParityFixture`.
   - Shops (`CatNecromancerShopService`, `CatKillerShopService`, both sides): in the default `BuildShopEntries` phase
-    the shop is cleared down to Wathe's `lockpick` row repriced under its own id (`sparkdlc_cat_necromancer_lockpick`,
-    Wathe's price + 20; `sparkdlc_cat_killer_lockpick`, Wathe's price × 1.25 rounded, 63 for 50), keeping Wathe's
-    stock of one and its callbacks; no row when Wathe built no lockpick row (no killer-shop access). The static rope
-    deployer, which `FinalShopEntriesMixin` appends to every killer shop, is kept out through
-    `StaticRopeService.registerExclusion` (new, the M67's twin); the Charisma discount still applies. Both prices
-    are then 30% off (`role/CrossoverKillerShopDiscount`: 49 and 45 for Wathe's 50).
+    the shop is cleared down to Wathe's `lockpick` row under its own id (`sparkdlc_cat_necromancer_lockpick`,
+    `sparkdlc_cat_killer_lockpick`), at Wathe's price read from its field (owner 2026-12-11; StarRailExpress sold it
+    for Wathe's + 20 and × 1.25), keeping Wathe's stock of one and its callbacks; no row when Wathe built no lockpick
+    row (no killer-shop access). The static rope deployer, which `FinalShopEntriesMixin` appends to every killer shop,
+    is kept out through `StaticRopeService.registerExclusion` (new, the M67's twin); the Charisma discount still
+    applies.
   - Client, Cat Necromancer (`client/role/killer/catnecromancer/`): `CatNecromancerClientModule.init()`, appended
     in the client roles step after `RivalBladesClient.init()`, registers one confirmed-server-gated `HudRenderCallback`;
     `CatNecromancerReviveHud` draws the owner-only bottom-right line with the Maid Sakuya line's gates (real role,
@@ -2750,9 +2745,8 @@ Current build baseline:
     `canSeeTime`). Remilia appears from 12 players (`MIN_PLAYERS`); the servant's appearance is always false, so only
     Remilia's conversion makes one. Hubs `RemiliaFeatureService` and `RemiliaServantFeatureService` are the two lines
     in `RoleEvents` after the Cat hubs; both assign `RoleListCategories.CROSSOVER_STARRAIL` (【联动-残月】, after the
-    Cat Killer). Remilia's shop and economy are an ordinary killer's, at Wathe's prices (the 【联动-残月】 killers'
-    30% off is for a crossover shop's own prices); the servant is an ordinary killer-team member of
-    the killer purse (no `WalletRule`), risen with a balance of 0.
+    Cat Killer). Remilia's shop and economy are an ordinary killer's, at Wathe's prices; the servant is an ordinary
+    killer-team member of the killer purse (no `WalletRule`), risen with a balance of 0.
   - Death-cause change (`RemiliaDeathCauseService`, owner: "右键尸体可更改其死因"): a vanilla right-click with an empty
     main hand on a `PlayerBodyEntity`, the Cat Necromancer's click shape (`UseEntityCallback`, own phase
     `sparkdlc:remilia_death_cause` after the default one; the client answers SUCCESS for a living Remilia's click in an
@@ -2837,8 +2831,7 @@ Current build baseline:
     `RemiliaServantProtectionParityFixture`.
   - Shop (`RemiliaServantShopService`, both sides; owner: "仅能购买刀和关灯"): in the default `BuildShopEntries` phase
     every row but Wathe's own `knife` and `blackout` rows is removed (`RemiliaServantRules.sells`); the two keep
-    Wathe's ids, prices, stock, cooldown and callbacks (Wathe's prices, so no 【联动-残月】 30% off). The static rope
-    deployer is kept out through
+    Wathe's ids, prices, stock, cooldown and callbacks. The static rope deployer is kept out through
     `StaticRopeService.registerExclusion`. `sabotage.SabotageShopFilter` then removes the `blackout` row from every
     final shop list (lights-off is the tablet's Sabotage page in this mod), so the shop a servant sees sells the knife
     alone and it turns the lights off with the tablet it is given, as every killer does. The guide page and the letter
@@ -3149,9 +3142,9 @@ Current build baseline:
     things and poisons, so a rifle added to that set warns the ghost too; `SackGhostCoreGameTest` sorts the whole set.
   - Target line: every 20 ticks `setTargetMoods` with the `roleEnemy` players within 64 blocks, nearest first, at most
     64: entity id to SAN, or `NO_REAL_MOOD` with the ghost's `virtualHealth(uuid)` for one without real mood.
-  - Shop, kit, economy: `SackGhostShopService` sells the lockpick alone for 75 coins (`sparkdlc_sack_ghost_lockpick`,
-    through `CatNecromancerShopService.lockpickOnly`), sold at 53 after the 【联动-残月】 killers' 30% off
-    (`role/CrossoverKillerShopDiscount`), and registers the static-rope exclusion.
+  - Shop, kit, economy: `SackGhostShopService` sells the lockpick alone at Wathe's 50 (`sparkdlc_sack_ghost_lockpick`,
+    through `CatNecromancerShopService.lockpickOnly`; owner 2026-12-11, StarRailExpress sold it for 75), and registers
+    the static-rope exclusion.
     `SackGhostLoadoutService.grant` (only from `startRound`) SETS the balance to 50 and hands one Veil and one Push
     the player does not hold yet (a shown slot first, any free slot otherwise, so the kit is never lost); nothing is
     ever taken back. No wallet rule: the ghost is an ordinary member of the killer team purse and sees coins like
@@ -3526,10 +3519,10 @@ Current build baseline:
     role's state but keeps "Carnival used this round" (`clearRole`); `ResetPlayer` and `ON_FINISH_FINALIZE` clear
     everything (`clearAll`). Ticks are world time, which stands still in every time stop: the cooldown and the
     Carnival's timer pause there.
-  - Shop (`DioShopService`): the killer shop is replaced by `sparkdlc_dio_throwing_knife` 120 (the any-holder
-    Throwing Knife, unchanged) and `sparkdlc_dio_lockpick` 95; trait rows stay (`TraitShopEntries`), the static rope
-    deployer is excluded, Charisma discounts apply. The two are sold 30% off
-    (`role/CrossoverKillerShopDiscount`: 84 and 67), which is what the role letter states. No blackout row (owner
+  - Shop (`DioShopService`): the killer shop is replaced by `sparkdlc_dio_throwing_knife` 85 (the any-holder
+    Throwing Knife, unchanged; owner 2026-12-11, StarRailExpress 120) and `sparkdlc_dio_lockpick` at Wathe's 50 (owner
+    2026-12-11, StarRailExpress 95); trait rows stay (`TraitShopEntries`), the static rope deployer is excluded,
+    Charisma discounts apply; the role letter states both prices. No blackout row (owner
     2026-12-11: the lights sabotage is the tablet's Sabotage page, which Dio has as any killer; the row
     `sparkdlc_dio_blackout` 175 of 2026-12-09 called Wathe's `useBlackout` under its own id and so escaped
     `SabotageShopFilter`).

@@ -947,11 +947,11 @@ public final class RemiliaGameTest implements FabricGameTest {
     /**
      * The servant's shop is Wathe's knife row alone, untouched (the lights-off is the tablet's in this mod and its row
      * leaves every shop): no revolver, no grenade, no lockpick, no static rope deployer. Wathe's killer and Remilia
-     * keep the whole killer shop at the same prices: the 【联动-残月】 killers' 30% off is for a crossover shop's own
-     * prices, never Wathe's (owner 2026-12-11).
+     * keep the whole killer shop at the same prices: an item the mod already had keeps its price in a crossover shop
+     * (owner 2026-12-11).
      * 仆从的商店只有 Wathe 的刀条目，原样不动（在本模组中关灯属于平板，其条目会从所有商店移除）：没有左轮、手雷、开锁器，也没有包芯
-     * 静力绳放置器。Wathe 杀手与蕾米莉亚保留完整的杀手商店，价格相同：【联动-残月】杀手的 7 折只针对联动商店自定的价格，从不针对
-     * Wathe 原价（所有者 2026-12-11）。
+     * 静力绳放置器。Wathe 杀手与蕾米莉亚保留完整的杀手商店，价格相同：本模组原本就有的物品在联动商店中沿用其价格（所有者
+     * 2026-12-11）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theServantShopSellsTheKnifeAlone(TestContext context) {

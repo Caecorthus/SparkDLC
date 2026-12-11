@@ -7,7 +7,6 @@ package dev.caecorthus.sparkdlc.role.killer.dio;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService;
-import dev.caecorthus.sparkdlc.role.CrossoverKillerShopDiscount;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitShopEntries;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
@@ -21,19 +20,19 @@ import net.minecraft.item.ItemStack;
 import java.util.List;
 
 /**
- * Dio's shop (owner 2026-12-09: "商店可购买飞刀、停电、撬锁器"), StarRailExpress's prices and order: the Throwing
- * Knife 120 and the lockpick 95, each 30% off as a 【联动-残月】 killer's own price (84, 67;
- * {@link CrossoverKillerShopDiscount}, owner 2026-12-11). The Throwing Knife is the existing any-holder item, sold
- * as it is. The blackout ("停电", 175 in StarRailExpress) is not sold (owner 2026-12-11): the lights sabotage was
+ * Dio's shop (owner 2026-12-09: "商店可购买飞刀、停电、撬锁器"), StarRailExpress's order: the Throwing Knife, a crossover
+ * item, at 85 (owner 2026-12-11; StarRailExpress sold it for 120), and the lockpick at Wathe's 50, the price every
+ * killer pays (owner 2026-12-11: an item the mod already had keeps its price in a crossover shop). The Throwing Knife is
+ * the existing any-holder item, sold as it is. The blackout ("停电", 175 in StarRailExpress) is not sold (owner 2026-12-11): the lights sabotage was
  * reworked into the sabotage page of the killer tablet, no shop sells Wathe's old blackout any more
  * ({@code SabotageShopFilter}), and Dio, a killer, turns the lights off on that page like every killer. Until then a
  * row with an id of its own bought Wathe's raw blackout past the sabotage system. Nothing of Wathe's killer shop is
  * kept, and the static rope deployer that follows every killer shop is excluded; rows a trait added (the Impostor's
  * revolver) stay. Role alone decides, never running state: Wathe builds the list on both sides and resolves a purchase
  * by row index.
- * 迪奥的商店（所有者 2026-12-09：“商店可购买飞刀、停电、撬锁器”），沿用 StarRailExpress 的价格与顺序：飞刀 120、撬锁器 95，
- * 作为【联动-残月】杀手的自定价格各打 7 折（84、67；{@link CrossoverKillerShopDiscount}，所有者 2026-12-11）。
- * 飞刀就是现有的“谁拿谁能用”物品，原样出售。停电（StarRailExpress 中为 175）不出售（所有者 2026-12-11）：灯光破坏已重做为杀手
+ * 迪奥的商店（所有者 2026-12-09：“商店可购买飞刀、停电、撬锁器”），沿用 StarRailExpress 的顺序：飞刀是联动物品，售价 85
+ * （所有者 2026-12-11；StarRailExpress 卖 120）；撬锁器按 Wathe 的 50，与每名杀手相同（所有者 2026-12-11：本模组原本就有的物品在
+ * 联动商店中沿用其价格）。飞刀就是现有的“谁拿谁能用”物品，原样出售。停电（StarRailExpress 中为 175）不出售（所有者 2026-12-11）：灯光破坏已重做为杀手
  * 平板的破坏页，任何商店都不再出售 Wathe 的旧停电（{@code SabotageShopFilter}）；迪奥是杀手，与每名杀手一样在该页关灯。在此之前
  * 有一行使用自己 id 的条目，绕过破坏系统购买 Wathe 的原始停电。Wathe 杀手商店的条目一概不保留，每个杀手商店之后追加的静力绳
  * 部署器也被排除；词条添加的条目（冒名顶替者的左轮）保留。只由职业决定，从不读取运行时状态：Wathe 在两端构建列表，并按行号结算
@@ -74,9 +73,7 @@ public final class DioShopService {
         context.addEntry(SparkTraitsApi.discountShopEntryForCharisma(player, entry));
     }
 
-    /** A row at Dio's own price, 30% off as a 【联动-残月】 killer's. / 以迪奥自定价格出售的条目，作为【联动-残月】杀手的价格打 7 折。 */
     private static ShopEntry.Builder item(String id, Item item, int price) {
-        return new ShopEntry.Builder(id, new ItemStack(item), CrossoverKillerShopDiscount.discountedPrice(price),
-                ShopEntry.Type.TOOL);
+        return new ShopEntry.Builder(id, new ItemStack(item), price, ShopEntry.Type.TOOL);
     }
 }

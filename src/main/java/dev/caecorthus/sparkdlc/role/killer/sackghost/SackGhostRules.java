@@ -230,11 +230,6 @@ public final class SackGhostRules {
     // ---- Start and shop / 开局与商店 ----
 
     public static final int START_BALANCE = 50;
-    /**
-     * StarRailExpress's price, before the 【联动-残月】 killers' 30% off ({@code role.CrossoverKillerShopDiscount}).
-     * StarRailExpress 的价格，未计【联动-残月】杀手的 7 折（{@code role.CrossoverKillerShopDiscount}）。
-     */
-    public static final int LOCKPICK_PRICE = 75;
 
     private SackGhostRules() {
     }

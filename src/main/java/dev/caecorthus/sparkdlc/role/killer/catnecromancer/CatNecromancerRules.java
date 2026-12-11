@@ -33,11 +33,6 @@ public final class CatNecromancerRules {
     /** Bare shop-entry id of its lockpick row. / 其开锁器条目的商店 id（不带命名空间）。 */
     public static final String LOCKPICK_ENTRY_ID = "sparkdlc_cat_necromancer_lockpick";
     /**
-     * StarRailExpress: Wathe's lockpick price + 20, before the 【联动-残月】 killers' 30% off.
-     * StarRailExpress：Wathe 开锁器价格 + 20，未计【联动-残月】杀手的 7 折。
-     */
-    public static final int LOCKPICK_PRICE_BONUS = 20;
-    /**
      * Forced-cooldown store id of the revival ({@code cooldown.provider.RoleForcedCooldowns}); not saved, not on the
      * wire. / 复活的强制冷却存储 id（{@code cooldown.provider.RoleForcedCooldowns}）；不保存，也不上线路。
      */
@@ -148,10 +143,5 @@ public final class CatNecromancerRules {
      */
     public static long readyTickAfterRevive(long now, long currentReadyTick) {
         return Math.max(currentReadyTick, now + REVIVE_COOLDOWN_TICKS);
-    }
-
-    /** Her lockpick price from Wathe's base price. / 由 Wathe 基础价格得到她的开锁器价格。 */
-    public static int lockpickPrice(int watheLockpickPrice) {
-        return watheLockpickPrice + LOCKPICK_PRICE_BONUS;
     }
 }

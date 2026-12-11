@@ -47,16 +47,24 @@ public final class DioRules {
         return role != null && isDioId(role.identifier());
     }
 
-    // ---- shop (owner 2026-12-09: "商店可购买飞刀、停电、撬锁器"; StarRailExpress's prices, before the 【联动-残月】
-    // killers' 30% off, role.CrossoverKillerShopDiscount). No blackout row since 2026-12-11 (owner): the lights
+    // ---- shop (owner 2026-12-09: "商店可购买飞刀、停电、撬锁器"). No blackout row since 2026-12-11 (owner): the lights
     // sabotage lives on the killer tablet and no shop sells the old blackout. ----
-    // ---- 商店（所有者 2026-12-09：“商店可购买飞刀、停电、撬锁器”；沿用 StarRailExpress 的价格，未计【联动-残月】杀手的 7 折，
-    // role.CrossoverKillerShopDiscount）。自 2026-12-11 起没有停电一行（所有者）：灯光破坏在杀手平板上，任何商店都不再出售
-    // 旧停电。----
+    // ---- 商店（所有者 2026-12-09：“商店可购买飞刀、停电、撬锁器”）。自 2026-12-11 起没有停电一行（所有者）：灯光破坏在
+    // 杀手平板上，任何商店都不再出售旧停电。----
     public static final String THROWING_KNIFE_ENTRY_ID = "sparkdlc_dio_throwing_knife";
-    public static final int THROWING_KNIFE_PRICE = 120;
+    /**
+     * The Throwing Knife, a crossover item: 85 (owner 2026-12-11; StarRailExpress sold it for 120).
+     * 飞刀（联动物品）：85（所有者 2026-12-11；StarRailExpress 卖 120）。
+     */
+    public static final int THROWING_KNIFE_PRICE = 85;
     public static final String LOCKPICK_ENTRY_ID = "sparkdlc_dio_lockpick";
-    public static final int LOCKPICK_PRICE = 95;
+    /**
+     * Wathe's lockpick price ({@code KillerShopBuilder}), as every killer pays (owner 2026-12-11: an item the mod already
+     * had keeps its price in a crossover shop; StarRailExpress sold it for 95).
+     * Wathe 的开锁器价格（{@code KillerShopBuilder}），与每名杀手相同（所有者 2026-12-11：本模组原本就有的物品在联动商店中沿用其价格；
+     * StarRailExpress 卖 95）。
+     */
+    public static final int LOCKPICK_PRICE = 50;
 
     // ---- feeding (吸食尸体) ----
     public static final double FEED_RANGE = 3.0D;

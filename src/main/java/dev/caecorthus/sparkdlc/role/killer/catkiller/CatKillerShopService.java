@@ -13,10 +13,11 @@ import net.minecraft.entity.player.PlayerEntity;
 /**
  * The Cat Killer's shop (owner 2026-12-09: "无法购买除了开锁器以外的杀手物品"): Wathe's lockpick row alone, at Wathe's price
  * × 1.25, rounded (StarRailExpress), built exactly as the Cat Necromancer's ({@code CatNecromancerShopService}); the
- * static rope deployer is kept out through its hook. Runs on both sides.
+ * static rope deployer is kept out through its hook, and the final list takes the 【联动-残月】 killers' 30% off the
+ * row ({@code role.CrossoverKillerShopDiscount}, owner 2026-12-11). Runs on both sides.
  * 猫娘杀手的商店（所有者 2026-12-09：“无法购买除了开锁器以外的杀手物品”）：只有 Wathe 的开锁器条目，价格为 Wathe 价格 × 1.25 四舍
- * 五入（StarRailExpress），构建方式与猫娘召唤师的完全相同（{@code CatNecromancerShopService}）；包芯静力绳放置器经其钩子排除。
- * 在双端执行。
+ * 五入（StarRailExpress），构建方式与猫娘召唤师的完全相同（{@code CatNecromancerShopService}）；包芯静力绳放置器经其钩子排除，
+ * 最终列表再为该条目打【联动-残月】杀手的 7 折（{@code role.CrossoverKillerShopDiscount}，所有者 2026-12-11）。在双端执行。
  */
 public final class CatKillerShopService {
     private static boolean registered;

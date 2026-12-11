@@ -19,6 +19,7 @@ import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.CrossoverKillerShopDiscount;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decree;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeDomainService;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
@@ -235,9 +236,11 @@ public final class DioGameTest implements FabricGameTest {
     // ---- Shop / 商店 ----
 
     /**
-     * Dio's shop is the Throwing Knife 120, the lockpick 95 and the blackout 175, in that order and nothing else of the
-     * killer shop; buying hands out the real item for its price; no other role has the rows.
-     * 迪奥的商店依次是飞刀 120、撬锁器 95、停电 175，杀手商店的其他条目一概没有；购买按价发放真实物品；其他职业没有这些条目。
+     * Dio's shop is the Throwing Knife, the lockpick and the blackout, in that order and nothing else of the killer
+     * shop, at StarRailExpress's 120 / 95 / 175 less the 【联动-残月】 killers' 30%: 84, 67 and 123; buying hands out
+     * the real item for its price; no other role has the rows.
+     * 迪奥的商店依次是飞刀、撬锁器、停电，杀手商店的其他条目一概没有；价格为 StarRailExpress 的 120 / 95 / 175 再减去【联动-残月】
+     * 杀手的 30%：84、67、123；购买按价发放真实物品；其他职业没有这些条目。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
     public void theShopSellsTheKnifeTheLockpickAndTheBlackout(TestContext context) {
@@ -250,8 +253,13 @@ public final class DioGameTest implements FabricGameTest {
             List<String> ids = entries.stream().map(ShopEntry::id).toList();
             check(ids.equals(List.of(DioRules.THROWING_KNIFE_ENTRY_ID, DioRules.LOCKPICK_ENTRY_ID,
                     DioRules.BLACKOUT_ENTRY_ID)), "exactly the three rows, in order: " + ids);
-            check(entries.get(0).price() == 120 && entries.get(1).price() == 95 && entries.get(2).price() == 175,
-                    "the prices");
+            check(DioRules.THROWING_KNIFE_PRICE == 120 && DioRules.LOCKPICK_PRICE == 95 && DioRules.BLACKOUT_PRICE == 175,
+                    "StarRailExpress's prices, before the discount");
+            check(entries.get(0).price() == 84 && entries.get(1).price() == 67 && entries.get(2).price() == 123
+                            && entries.get(0).price() == CrossoverKillerShopDiscount.discountedPrice(DioRules.THROWING_KNIFE_PRICE)
+                            && entries.get(1).price() == CrossoverKillerShopDiscount.discountedPrice(DioRules.LOCKPICK_PRICE)
+                            && entries.get(2).price() == CrossoverKillerShopDiscount.discountedPrice(DioRules.BLACKOUT_PRICE),
+                    "the prices, 30% off: " + entries.stream().map(ShopEntry::price).toList());
             check(entries.get(0).stack().isOf(SparkDlcItems.throwingKnife())
                     && entries.get(1).stack().isOf(WatheItems.LOCKPICK), "the real items");
             check(entries.get(2).cooldownTicks() == 60, "the blackout row cools down 3 s: " + entries.get(2).cooldownTicks());
@@ -265,10 +273,11 @@ public final class DioGameTest implements FabricGameTest {
             shop.initializeShop(entries);
             shop.setBalance(300);
             shop.tryBuy(0);
-            check(shop.getBalance() == 180 && count(dio, SparkDlcItems.throwingKnife()) == 1,
-                    "the knife costs 120 and is the real item: " + shop.getBalance());
+            check(shop.getBalance() == 216 && count(dio, SparkDlcItems.throwingKnife()) == 1,
+                    "the knife costs 84 and is the real item: " + shop.getBalance());
             shop.tryBuy(1);
-            check(shop.getBalance() == 85 && count(dio, WatheItems.LOCKPICK) == 1, "the lockpick costs 95");
+            check(shop.getBalance() == 149 && count(dio, WatheItems.LOCKPICK) == 1,
+                    "the lockpick costs 67: " + shop.getBalance());
         }
         context.complete();
     }

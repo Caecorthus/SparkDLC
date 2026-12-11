@@ -6660,7 +6660,7 @@
   "tip.letter.dio.tooltip4": "Your 1st feed gives 1 time stop, and every 3 feeds after it give 1 more. You can hold 5.",
   "tip.letter.dio.tooltip5": "Press Role Skill 1 (G by default) to stop time for 10 seconds. Each use makes the next one 0.5 seconds longer. After time resumes, wait 15 seconds to use it again.",
   "tip.letter.dio.tooltip6": "After 8 feeds you escape one death and enter the Final Carnival for 30 seconds: you run faster, but one more hit kills you. Each feed you start in it adds 30 seconds. You die when it runs out.",
-  "tip.letter.dio.tooltip7": "The shop sells the Throwing Knife (120 coins), the Lockpick (95 coins) and the Blackout (175 coins).",
+  "tip.letter.dio.tooltip7": "The shop sells the Throwing Knife (84 coins), the Lockpick (67 coins) and the Blackout (123 coins).",
   "title.sparkdlc.dio.the_world": "The World! Time has stopped!",
   "message.sparkdlc.dio.feed.start": "Feeding...",
   "message.sparkdlc.dio.feed.complete": "Fed! +%s coins",

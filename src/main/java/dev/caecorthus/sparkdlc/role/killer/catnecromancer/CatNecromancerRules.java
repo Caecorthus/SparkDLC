@@ -32,7 +32,10 @@ public final class CatNecromancerRules {
     public static final int REVIVE_COOLDOWN_TICKS = 120 * 20;
     /** Bare shop-entry id of its lockpick row. / 其开锁器条目的商店 id（不带命名空间）。 */
     public static final String LOCKPICK_ENTRY_ID = "sparkdlc_cat_necromancer_lockpick";
-    /** StarRailExpress: Wathe's lockpick price + 20. / StarRailExpress：Wathe 开锁器价格 + 20。 */
+    /**
+     * StarRailExpress: Wathe's lockpick price + 20, before the 【联动-残月】 killers' 30% off.
+     * StarRailExpress：Wathe 开锁器价格 + 20，未计【联动-残月】杀手的 7 折。
+     */
     public static final int LOCKPICK_PRICE_BONUS = 20;
     /**
      * Forced-cooldown store id of the revival ({@code cooldown.provider.RoleForcedCooldowns}); not saved, not on the

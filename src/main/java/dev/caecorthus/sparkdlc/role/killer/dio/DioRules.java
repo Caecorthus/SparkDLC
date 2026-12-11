@@ -47,8 +47,10 @@ public final class DioRules {
         return role != null && isDioId(role.identifier());
     }
 
-    // ---- shop (owner 2026-12-09: "商店可购买飞刀、停电、撬锁器"; StarRailExpress's prices) ----
-    // ---- 商店（所有者 2026-12-09：“商店可购买飞刀、停电、撬锁器”；沿用 StarRailExpress 的价格）----
+    // ---- shop (owner 2026-12-09: "商店可购买飞刀、停电、撬锁器"; StarRailExpress's prices, before the 【联动-残月】
+    // killers' 30% off, role.CrossoverKillerShopDiscount) ----
+    // ---- 商店（所有者 2026-12-09：“商店可购买飞刀、停电、撬锁器”；沿用 StarRailExpress 的价格，未计【联动-残月】杀手的 7 折，
+    // role.CrossoverKillerShopDiscount）----
     public static final String THROWING_KNIFE_ENTRY_ID = "sparkdlc_dio_throwing_knife";
     public static final int THROWING_KNIFE_PRICE = 120;
     public static final String LOCKPICK_ENTRY_ID = "sparkdlc_dio_lockpick";

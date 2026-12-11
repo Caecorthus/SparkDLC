@@ -50,6 +50,7 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
  * Stable, null-safe trait queries: the mod's public contract toward its other features and third-party add-ons.
@@ -750,6 +751,19 @@ public final class SparkTraitsApi {
             return null;
         }
         return KillerTraitService.applyCharismaDiscount(player, entry);
+    }
+
+    /**
+     * Reprices a row of a finished shop list under the Charisma discount: {@code listed} gets the row that carries
+     * the listed price (the row itself, or the one a Charisma wrapper wraps) and returns its replacement; a wrapped
+     * row is wrapped again, so Charisma is computed from the new price. For a step that changes listed prices after
+     * the Charisma phase ran ({@code role.CrossoverKillerShopDiscount}).
+     * 在魅力折扣之下为已构建完成的商店列表中的条目改价：{@code listed} 拿到带有上架价的条目（条目本身，或魅力包装之下的条目）
+     * 并返回替换它的条目；被包装的条目会重新包装，让魅力按新价格计算。供在魅力阶段之后才修改上架价的步骤使用
+     * （{@code role.CrossoverKillerShopDiscount}）。
+     */
+    public static ShopEntry mapListedShopEntry(ShopEntry entry, UnaryOperator<ShopEntry> listed) {
+        return KillerTraitService.mapListedShopEntry(entry, listed);
     }
 
     /**

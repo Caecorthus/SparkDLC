@@ -32,7 +32,10 @@ public final class CatKillerRules {
     public static final double PSYCHO_TIME_SCALE = 1.1D;
     /** Bare shop-entry id of its lockpick row. / 其开锁器条目的商店 id（不带命名空间）。 */
     public static final String LOCKPICK_ENTRY_ID = "sparkdlc_cat_killer_lockpick";
-    /** StarRailExpress: Wathe's lockpick price × 1.25, rounded. / StarRailExpress：Wathe 开锁器价格 × 1.25，四舍五入。 */
+    /**
+     * StarRailExpress: Wathe's lockpick price × 1.25, rounded, before the 【联动-残月】 killers' 30% off.
+     * StarRailExpress：Wathe 开锁器价格 × 1.25，四舍五入，未计【联动-残月】杀手的 7 折。
+     */
     public static final double LOCKPICK_PRICE_SCALE = 1.25D;
     /**
      * StarRailExpress's psycho skin {@code textures/entity/custom_psycho/cat_killer.png}, copied to the same path

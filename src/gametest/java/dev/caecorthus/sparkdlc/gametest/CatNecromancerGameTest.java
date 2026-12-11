@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.CrossoverKillerShopDiscount;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerExpiryService;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerProtection;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
@@ -528,9 +529,10 @@ public final class CatNecromancerGameTest implements FabricGameTest {
 
     /**
      * Each shop is Wathe's lockpick alone: the Necromancer's at Wathe's price + 20, the Cat Killer's at × 1.25 rounded,
-     * the real lockpick with Wathe's stock of one; no static rope deployer. Wathe's killer keeps its whole shop.
-     * 每个商店都只有 Wathe 的开锁器：召唤师的为 Wathe 价格 + 20，猫娘杀手的为 × 1.25 四舍五入，真实开锁器，保留 Wathe 的一件库存；
-     * 没有包芯静力绳放置器。Wathe 杀手的商店保持完整。
+     * both then 30% off as 【联动-残月】 killers, the real lockpick with Wathe's stock of one; no static rope deployer.
+     * Wathe's killer keeps its whole shop at Wathe's prices.
+     * 每个商店都只有 Wathe 的开锁器：召唤师的为 Wathe 价格 + 20，猫娘杀手的为 × 1.25 四舍五入，两者作为【联动-残月】杀手再打 7 折，
+     * 真实开锁器，保留 Wathe 的一件库存；没有包芯静力绳放置器。Wathe 杀手的商店保持完整，价格为 Wathe 原价。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void bothShopsSellTheLockpickAlone(TestContext context) {
@@ -547,15 +549,18 @@ public final class CatNecromancerGameTest implements FabricGameTest {
 
             ServerPlayerEntity necro = stage.join("cs_necro", SparkDlcRoles.catNecromancer(), -2.0, 0.0, null);
             ServerPlayerEntity cat = stage.join("cs_cat", SparkDlcRoles.catKiller(), 2.0, 0.0, null);
-            checkLockpickShop(necro, CatNecromancerRules.LOCKPICK_ENTRY_ID, base + CatNecromancerRules.LOCKPICK_PRICE_BONUS,
-                    watheLockpick);
-            checkLockpickShop(cat, CatKillerRules.LOCKPICK_ENTRY_ID, CatKillerRules.lockpickPrice(base), watheLockpick);
+            int necroPrice = CrossoverKillerShopDiscount.discountedPrice(base + CatNecromancerRules.LOCKPICK_PRICE_BONUS);
+            int catPrice = CrossoverKillerShopDiscount.discountedPrice(CatKillerRules.lockpickPrice(base));
+            check(necroPrice < base + CatNecromancerRules.LOCKPICK_PRICE_BONUS && catPrice < CatKillerRules.lockpickPrice(base),
+                    "the discount lowers both prices: " + necroPrice + " " + catPrice);
+            checkLockpickShop(necro, CatNecromancerRules.LOCKPICK_ENTRY_ID, necroPrice, watheLockpick);
+            checkLockpickShop(cat, CatKillerRules.LOCKPICK_ENTRY_ID, catPrice, watheLockpick);
 
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(necro);
             shop.initializeShop(ShopUtils.getShopEntriesForPlayer(necro));
             shop.setBalance(100);
             shop.tryBuy(0);
-            check(shop.getBalance() == 100 - CatNecromancerRules.lockpickPrice(base)
+            check(shop.getBalance() == 100 - necroPrice
                     && count(necro, WatheItems.LOCKPICK) == 1, "a lockpick for its price: " + shop.getBalance());
         } finally {
             stage.restore();

@@ -5,6 +5,7 @@
 package dev.caecorthus.sparkdlc.role.killer.catnecromancer;
 
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService;
+import dev.caecorthus.sparkdlc.role.CrossoverKillerShopDiscount;
 import dev.caecorthus.sparkdlc.mixin.wathe.ShopEntryAccessor;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -20,15 +21,15 @@ import java.util.function.IntUnaryOperator;
  * stay) under its own id. It appears only when Wathe built the killer shop at all (the native lockpick row exists), so
  * every access rule of the killer shop still decides whether there is a shop. The static rope deployer, which the final list
  * appends to every killer shop after every listener, is kept out through its hook (the M67 follows only a grenade row,
- * which this shop never has). The Charisma trait's discount, a later phase, still applies, and the final list then
- * takes the 【联动-残月】 killers' 30% off the row ({@code role.CrossoverKillerShopDiscount}, owner 2026-12-11). Runs
- * on both sides, as Wathe builds shops on both; the role is synced, so both answer the same.
+ * which this shop never has). That price is the role's own, so it is 30% off as a 【联动-残月】 killer's
+ * ({@link CrossoverKillerShopDiscount}, owner 2026-12-11: 49 for Wathe's 50). The Charisma trait's discount, a later
+ * phase, still applies. Runs on both sides, as Wathe builds shops on both; the role is synced, so both answer the same.
  * 猫娘召唤师的商店（所有者 2026-12-09：“无法购买除了开锁器以外的杀手物品”）：只有 Wathe 的开锁器条目，价格为 Wathe 价格 + 20
  * （StarRailExpress）。该条目是改了价格的 Wathe 原条目（保留一件库存与回调），使用自己的 id。只有 Wathe 本就构建了杀手商店（原生
  * 开锁器条目存在）时才出现，因此杀手商店的每条准入规则仍决定有没有商店。最终列表在所有监听器之后为每个杀手商店追加的包芯静力绳放置器经其
- * 钩子排除（M67 只跟随手雷条目，而本商店从不会有）。魅力词条的折扣位于更晚的阶段，照常生效；最终列表随后为该条目打【联动-残月】
- * 杀手的 7 折（{@code role.CrossoverKillerShopDiscount}，所有者 2026-12-11）。Wathe 在双端构建商店，因此在双端执行；职业已同步，
- * 两端回答一致。
+ * 钩子排除（M67 只跟随手雷条目，而本商店从不会有）。该价格是职业自己定的，因此作为【联动-残月】杀手的价格打 7 折
+ * （{@link CrossoverKillerShopDiscount}，所有者 2026-12-11：Wathe 价 50 时为 49）。魅力词条的折扣位于更晚的阶段，照常生效。
+ * Wathe 在双端构建商店，因此在双端执行；职业已同步，两端回答一致。
  */
 public final class CatNecromancerShopService {
     /** Wathe's own id of its lockpick row ({@code KillerShopBuilder}). / Wathe 开锁器条目自己的 id。 */
@@ -47,7 +48,8 @@ public final class CatNecromancerShopService {
         StaticRopeService.registerExclusion(CatNecromancerShopService::isCatNecromancer);
         BuildShopEntries.EVENT.register((player, context) -> {
             if (isCatNecromancer(player)) {
-                lockpickOnly(context, CatNecromancerRules.LOCKPICK_ENTRY_ID, CatNecromancerRules::lockpickPrice);
+                lockpickOnly(context, CatNecromancerRules.LOCKPICK_ENTRY_ID, wathePrice ->
+                        CrossoverKillerShopDiscount.discountedPrice(CatNecromancerRules.lockpickPrice(wathePrice)));
             }
         });
     }

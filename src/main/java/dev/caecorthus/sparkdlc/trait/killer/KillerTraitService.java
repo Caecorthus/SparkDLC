@@ -37,7 +37,6 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
 import java.util.function.BooleanSupplier;
-import java.util.function.UnaryOperator;
 
 /**
  * Shared runtime rules for killer-only traits.
@@ -486,21 +485,6 @@ public final class KillerTraitService {
         } else if (!active && attackSpeed.hasModifier(MANIC_ATTACK_SPEED_MODIFIER_ID)) {
             attackSpeed.removeModifier(MANIC_ATTACK_SPEED_MODIFIER_ID);
         }
-    }
-
-    /**
-     * {@code entry} with {@code listed} applied to the row that carries its listed price: {@code entry} itself, or,
-     * under a Charisma wrapper, the wrapped row, which is then wrapped again so Charisma is computed from the new
-     * price. Returns {@code entry} itself when {@code listed} returned the row it was given.
-     * 把 {@code listed} 作用到带有上架价的那个条目后的 {@code entry}：{@code entry} 本身，或魅力包装之下被包装的条目；后者随后
-     * 重新包装，让魅力按新价格计算。{@code listed} 原样返回传入的条目时，返回 {@code entry} 本身。
-     */
-    public static ShopEntry mapListedShopEntry(ShopEntry entry, UnaryOperator<ShopEntry> listed) {
-        if (entry instanceof DiscountedShopEntry discounted) {
-            ShopEntry mapped = listed.apply(discounted.delegate);
-            return mapped == discounted.delegate ? entry : discountedShopEntry(mapped);
-        }
-        return listed.apply(entry);
     }
 
     private static ShopEntry discountedShopEntry(ShopEntry entry) {

@@ -13,7 +13,6 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
-import dev.caecorthus.sparkdlc.role.CrossoverKillerShopDiscount;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatReviveWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaConversionService;
@@ -29,11 +28,6 @@ import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadRules;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOfferPackets;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
-import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
-import dev.caecorthus.sparkdlc.trait.api.TraitRemovalReason;
-import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
-import dev.caecorthus.sparkdlc.trait.killer.KillerTraitService;
-import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -951,11 +945,13 @@ public final class RemiliaGameTest implements FabricGameTest {
     // ---- Shop / 商店 ----
 
     /**
-     * The servant's shop is Wathe's knife row alone, 30% off as a 【联动-残月】 killer's and otherwise untouched (the
-     * lights-off is the tablet's in this mod and its row leaves every shop): no revolver, no grenade, no lockpick, no
-     * static rope deployer. Wathe's killer and Remilia keep the whole killer shop.
-     * 仆从的商店只有 Wathe 的刀条目，作为【联动-残月】杀手打 7 折，其余原样不动（在本模组中关灯属于平板，其条目会从所有商店移除）：
-     * 没有左轮、手雷、开锁器，也没有包芯静力绳放置器。Wathe 杀手与蕾米莉亚保留完整的杀手商店。
+     * The servant's shop is Wathe's knife row alone, untouched (the lights-off is the tablet's in this mod and its row
+     * leaves every shop): no revolver, no grenade, no lockpick, no static rope deployer. Wathe's killer and Remilia
+     * keep the whole killer shop at the same prices: the 【联动-残月】 killers' 30% off is for a crossover shop's own
+     * prices, never Wathe's (owner 2026-12-11).
+     * 仆从的商店只有 Wathe 的刀条目，原样不动（在本模组中关灯属于平板，其条目会从所有商店移除）：没有左轮、手雷、开锁器，也没有包芯
+     * 静力绳放置器。Wathe 杀手与蕾米莉亚保留完整的杀手商店，价格相同：【联动-残月】杀手的 7 折只针对联动商店自定的价格，从不针对
+     * Wathe 原价（所有者 2026-12-11）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theServantShopSellsTheKnifeAlone(TestContext context) {
@@ -973,107 +969,28 @@ public final class RemiliaGameTest implements FabricGameTest {
             check(ShopUtils.getShopEntriesForPlayer(remilia).stream().map(ShopEntry::id).toList().equals(killerIds),
                     "Remilia's shop is the killer shop: "
                             + ShopUtils.getShopEntriesForPlayer(remilia).stream().map(ShopEntry::id).toList());
+            check(ShopUtils.getShopEntriesForPlayer(remilia).stream().map(ShopEntry::price).toList()
+                            .equals(killerShop.stream().map(ShopEntry::price).toList()),
+                    "Remilia pays the killer's prices: "
+                            + ShopUtils.getShopEntriesForPlayer(remilia).stream().map(ShopEntry::price).toList());
 
             ServerPlayerEntity servant = stage.join("rs_servant", SparkDlcRoles.remiliaServant(), 2.0, 0.0, null);
             List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(servant);
             check(entries.size() == 1, "one row only: " + entries.stream().map(ShopEntry::id).toList());
             ShopEntry row = entries.get(0);
-            int knifePrice = CrossoverKillerShopDiscount.discountedPrice(watheKnife.price());
-            check("knife".equals(row.id()) && row.price() == knifePrice && knifePrice < watheKnife.price()
-                            && row.stack().isOf(WatheItems.KNIFE) && row.maxStock() == watheKnife.maxStock()
-                            && row.cooldownTicks() == watheKnife.cooldownTicks(),
-                    "Wathe's knife row, 30% off: " + row.id() + " " + row.price() + " stock " + row.maxStock());
+            check("knife".equals(row.id()) && row.price() == watheKnife.price() && row.stack().isOf(WatheItems.KNIFE)
+                            && row.maxStock() == watheKnife.maxStock(),
+                    "Wathe's knife row as it is: " + row.id() + " " + row.price() + " stock " + row.maxStock());
 
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(servant);
             shop.initializeShop(entries);
-            shop.setBalance(knifePrice + 5);
+            shop.setBalance(watheKnife.price() + 5);
             shop.tryBuy(0);
             check(shop.getBalance() == 5 && count(servant, WatheItems.KNIFE) == 1, "a knife for its price: " + shop.getBalance());
         } finally {
             stage.restore();
         }
         context.complete();
-    }
-
-    /**
-     * The 【联动-残月】 killers' discount (owner 2026-12-11) on a whole killer shop: every row of Remilia's shop is the
-     * Wathe killer's row at 0.7 of its price rounded up, with its id, place, stock and cooldown; the static rope
-     * deployer alone keeps its price. A purchase is charged the discounted price. With Charisma a row is 30% off
-     * first and Charisma is taken from that; the deployer has Charisma only.
-     * 【联动-残月】杀手的折扣（所有者 2026-12-11）作用在完整的杀手商店上：蕾米莉亚商店的每个条目都是 Wathe 杀手的条目，价格为其
-     * 0.7 倍向上取整，id、位置、库存与冷却不变；只有包芯静力绳放置器保持原价。购买按折扣价扣款。带魅力时，条目先打 7 折，再在此
-     * 基础上计算魅力；放置器只有魅力折扣。
-     */
-    @GameTest(templateName = EMPTY_STRUCTURE)
-    public void remiliaShopIsThirtyPercentOffButTheStaticRope(TestContext context) {
-        Stage stage = new Stage(context);
-        try {
-            check(CrossoverKillerShopDiscount.discountedPrice(100) == 70 && CrossoverKillerShopDiscount.discountedPrice(75) == 53
-                            && CrossoverKillerShopDiscount.discountedPrice(95) == 67
-                            && CrossoverKillerShopDiscount.discountedPrice(175) == 123
-                            && CrossoverKillerShopDiscount.discountedPrice(25) == 18
-                            && CrossoverKillerShopDiscount.discountedPrice(3) == 3
-                            && CrossoverKillerShopDiscount.discountedPrice(0) == 0,
-                    "0.7 of the price, rounded up");
-            check(!CrossoverKillerShopDiscount.applies(WatheRoles.KILLER) && !CrossoverKillerShopDiscount.applies(WatheRoles.CIVILIAN)
-                            && !CrossoverKillerShopDiscount.applies(SparkDlcRoles.jotaro())
-                            && !CrossoverKillerShopDiscount.applies(null)
-                            && CrossoverKillerShopDiscount.applies(SparkDlcRoles.remilia())
-                            && CrossoverKillerShopDiscount.applies(SparkDlcRoles.remiliaServant())
-                            && CrossoverKillerShopDiscount.applies(SparkDlcRoles.dio())
-                            && CrossoverKillerShopDiscount.applies(SparkDlcRoles.catNecromancer())
-                            && CrossoverKillerShopDiscount.applies(SparkDlcRoles.catKiller())
-                            && CrossoverKillerShopDiscount.applies(SparkDlcRoles.sackGhost()),
-                    "the six crossover killers, and no other killer and no crossover civilian");
-
-            ServerPlayerEntity killer = stage.join("cd_killer", WatheRoles.KILLER, 0.0, 2.0, null);
-            ServerPlayerEntity remilia = stage.join("cd_remilia", SparkDlcRoles.remilia(), -2.0, 0.0, null);
-            List<ShopEntry> killerShop = ShopUtils.getShopEntriesForPlayer(killer);
-            List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(remilia);
-            checkDiscountedShop(killerShop, entries, false);
-
-            int knifeRow = killerShop.stream().map(ShopEntry::id).toList().indexOf("knife");
-            int knifePrice = CrossoverKillerShopDiscount.discountedPrice(killerShop.get(knifeRow).price());
-            PlayerShopComponent shop = PlayerShopComponent.KEY.get(remilia);
-            shop.initializeShop(entries);
-            shop.setBalance(killerShop.get(knifeRow).price());
-            shop.tryBuy(knifeRow);
-            check(shop.getBalance() == killerShop.get(knifeRow).price() - knifePrice && count(remilia, WatheItems.KNIFE) == 1,
-                    "a knife for the discounted price: " + shop.getBalance());
-
-            TraitPlayerComponent.KEY.get(remilia).setActiveTraits(List.of(KillerTraits.CHARISMA), TraitAssignmentReason.COMMAND);
-            checkDiscountedShop(killerShop, ShopUtils.getShopEntriesForPlayer(remilia), true);
-            TraitPlayerComponent.KEY.get(remilia).clearActiveTraits(TraitRemovalReason.INTERNAL);
-        } finally {
-            stage.restore();
-        }
-        context.complete();
-    }
-
-    /**
-     * {@code entries} is {@code killerShop} row by row, every price 30% off but the static rope deployer's, then
-     * Charisma on every row when {@code charisma}.
-     * {@code entries} 与 {@code killerShop} 逐条对应，除包芯静力绳放置器外每个价格都打 7 折；{@code charisma} 为真时每个条目再计魅力。
-     */
-    private static void checkDiscountedShop(List<ShopEntry> killerShop, List<ShopEntry> entries, boolean charisma) {
-        check(entries.stream().map(ShopEntry::id).toList().equals(killerShop.stream().map(ShopEntry::id).toList()),
-                "the killer shop's rows, in place: " + entries.stream().map(ShopEntry::id).toList());
-        boolean rope = false;
-        boolean cheaper = false;
-        for (int i = 0; i < killerShop.size(); i++) {
-            ShopEntry base = killerShop.get(i);
-            ShopEntry row = entries.get(i);
-            boolean deployer = StaticRopeRules.SHOP_ENTRY_ID.equals(base.id());
-            int listed = deployer ? base.price() : CrossoverKillerShopDiscount.discountedPrice(base.price());
-            int expected = charisma ? KillerTraitService.charismaPrice(listed) : listed;
-            check(row.price() == expected && row.maxStock() == base.maxStock() && row.cooldownTicks() == base.cooldownTicks()
-                            && row.initialCooldownTicks() == base.initialCooldownTicks() && row.type() == base.type()
-                            && row.stack().isOf(base.stack().getItem()),
-                    base.id() + " costs " + expected + " (Wathe's killer pays " + base.price() + "): " + row.price());
-            rope |= deployer && base.price() == StaticRopeRules.SHOP_PRICE;
-            cheaper |= !deployer && listed < base.price();
-        }
-        check(rope && cheaper, "the shop has the static rope deployer at its price and discounted rows");
     }
 
     // ---- Helpers / 辅助 ----

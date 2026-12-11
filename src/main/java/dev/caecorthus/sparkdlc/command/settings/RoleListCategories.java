@@ -57,16 +57,6 @@ public final class RoleListCategories {
         return roleId == null ? null : ROLE_CATEGORIES.get(roleId);
     }
 
-    /**
-     * Whether {@code roleId} is listed in {@code category}. Also asked by a rule that covers "the roles of a section"
-     * ({@code role.CrossoverKillerShopDiscount}), so the section and that rule always name the same roles.
-     * {@code roleId} 是否列在 {@code category} 中。针对“某个分区的职业”的规则（{@code role.CrossoverKillerShopDiscount}）
-     * 也通过它查询，因此分区与该规则涵盖的职业始终一致。
-     */
-    public static synchronized boolean isListedIn(@Nullable Identifier roleId, Category category) {
-        return roleId != null && category != null && category.equals(ROLE_CATEGORIES.get(roleId));
-    }
-
     /** Categories in section order. / 按分区顺序排列的分类。 */
     static synchronized List<Category> categories() {
         return List.copyOf(ORDER);

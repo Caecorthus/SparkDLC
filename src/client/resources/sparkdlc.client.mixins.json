@@ -559,7 +559,9 @@
     "minecraft.SoundSystemLoadFailureMixin",
     "minecraft.SoundListenerGainMixin",
     "role.neutral.lonewalker.LoneWalkerWatcherInstinctMixin",
-    "role.neutral.lonewalker.LoneWalkerWatcherOutlineMixin"
+    "role.neutral.lonewalker.LoneWalkerWatcherOutlineMixin",
+    "item.gun.DestructionDerringerAimMixin",
+    "item.gun.DestructionDerringerCrosshairMixin"
   ],
   "injectors": {
     "defaultRequire": 1

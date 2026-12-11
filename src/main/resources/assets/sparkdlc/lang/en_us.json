@@ -6534,6 +6534,7 @@
   "role.desc.furandoru": "You win alone: be the last player alive, or stay alive until the clock runs out. You start with a Destruction Crowbar. You cannot hurt Remilia or the Maid Sakuya.",
   "item.sparkdlc.destruction_crowbar": "Destruction Crowbar",
   "item.sparkdlc.destruction_crowbar.desc": "Pries open doors and vents and breaks windows. Wait 10 seconds after each use.",
+  "item.sparkdlc.destruction_derringer.tooltip": "Reaches 20 blocks. A hit loads the next round.",
   "message.sparkdlc.furandoru.last_stand": "Some force has pushed the clock forward!",
   "replay.global.sparkdlc.furandoru_last_stand": "%s pushed the clock forward",
   "death_reason.sparkdlc.remilia_servant_expired": "The servant's time ran out",

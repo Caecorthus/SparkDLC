@@ -3001,9 +3001,11 @@ Current build baseline:
     through the role's `canSeeTime`.
   - Shop (`FurandoruShopService`, both sides, the role alone decides, trait rows kept, Charisma discount applied),
     own rows in this order: Wathe's knife 130 (`sparkdlc_furandoru_knife`, WEAPON), Wathe's body bag 100
-    (`sparkdlc_furandoru_body_bag`, Wathe's own price), Wathe's derringer 400 (`sparkdlc_furandoru_derringer`), a
-    blackout (`sparkdlc_furandoru_blackout`: Wathe's `BLACKOUT` stack, `GameConstants.getBlackoutPrice(starting
-    killers)`, a 5 min row cooldown, `onBuy` = `PlayerShopComponent.useBlackout`) and a vanilla wind charge 50
+    (`sparkdlc_furandoru_body_bag`, Wathe's own price), the marked derringer 400 (`sparkdlc_furandoru_derringer`,
+    WEAPON: `DestructionDerringer.stack()`, a `wathe:derringer` that reaches 20 blocks and reloads on a hit, for
+    whoever holds it; see `item/gun/DestructionDerringer` and "Any-holder items"), a blackout
+    (`sparkdlc_furandoru_blackout`: Wathe's `BLACKOUT` stack, `GameConstants.getBlackoutPrice(starting killers)`, a
+    5 min row cooldown, `onBuy` = `PlayerShopComponent.useBlackout`) and a vanilla wind charge 50
     (`sparkdlc_furandoru_wind_charge`). No stock limits (StarRailExpress has none). The blackout row has its own id
     because `SabotageShopFilter` removes every row whose id is exactly `blackout` from every final shop list; it buys
     Wathe's own blackout (30–40 s, Blindness for whoever is not immune), not the tablet's lights sabotage, which she
@@ -3050,9 +3052,11 @@ Current build baseline:
     settlement-excluded Black Raven, a dead sister answers nothing), two sisters (both win at TIME, block each other
     alone, the last one wins); passive 2 (not with two sides, once with one, never twice, the line reaches everyone;
     not with only neutrals, not without a living sister, a short clock is not raised, Jiahao's side is a side); coins
-    (kill bonus, task coins, coin HUD); shop rows, prices and purchases; the starter crowbar; instinct and blackout;
-    and the Destruction Crowbar used by a Civilian and a Killer on a room door, a vent hatch and a window.
-    `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest` (listRoles section).
+    (kill bonus, task coins, coin HUD); shop rows, prices and purchases (the derringer row sells the marked stack);
+    the starter crowbar; instinct and blackout; and the Destruction Crowbar used by a Civilian and a Killer on a room
+    door, a vent hatch and a window. `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order),
+    `ApprenticeWandGameTest` (listRoles section), `GunBodyShotGameTest` (the marked derringer's refill, see
+    `item/gun/DestructionDerringer`).
   - Open (lead's calls, not confirmed by the owner): she is drawn from 12 players; the 10 s crowbar is a separate
     item (the Destruction Crowbar) because of the iron rule, so anyone who holds it gets the 10 s, and the two
     character modifiers Wathe's crowbar already had (Conscience's two minutes, the Fiend Moment's 5 s) apply to it
@@ -5886,6 +5890,41 @@ Current build baseline:
     next to `wathe:crowbar`. Not copied: Wathe's `wathe:psychosis_items` tag (hallucinated items stay Wathe's list),
     the Fiend Moment's marker (`FiendMomentCrowbar` marks the Wathe crowbar it hands out) and Wathe's client
     cooldown tooltip (`WatheItemTooltips`), which is keyed on Wathe's own item.
+- `item/gun/DestructionDerringer` and `client/mixin/item/gun/`: the marked derringer, the one the Devil's Sister's
+  shop sells (owner 2026-12-11: "恶魔之妹的德林加有问题，对照残月代码修"), adapted from StarRailExpress's derringer
+  (`THIRD_PARTY_NOTICES.md`) and an item of no role (see "Any-holder items"). It is Wathe's own `wathe:derringer`
+  (same item, model, input path, ammo rule and name) whose stack carries the data component
+  `sparkdlc:destruction_derringer` (`SparkDlcDataComponents.DESTRUCTION_DERRINGER`, Boolean, persistent and synced,
+  the last entry of that class) and one grey lore line (`item.sparkdlc.destruction_derringer.tooltip`).
+  `DestructionDerringer.stack()` builds it loaded and only the shop row calls it; `is(stack)` reads the stack, never
+  its holder. To every other rule it is a `wathe:derringer`, and a derringer without the mark is unchanged. The mark
+  changes two things:
+  - Reach: 20 blocks (`DestructionDerringer.RANGE`) where Wathe's derringer has 7. Only the client knows a
+    derringer's reach, so it lives in two client mixins, appended at the end of `sparkdlc.client.mixins.json` and
+    gated on `SparkDlcServerConnection.isConfirmedServer()`. `DestructionDerringerAimMixin` is a cancelling HEAD
+    inject on `DerringerItem.getGunTarget`, priority 900 so that it answers before
+    `client/mixin/trait/MarksmanDerringerMixin` (default 1000, also a cancelling HEAD inject, built on the 7 blocks);
+    it applies the police gun traits itself on the 20-block base (`DestructionDerringer.aimRange`: Niko's fixed range
+    while sneaking, otherwise 20 x the Marksman multiplier, both through `SparkTraitsApi`). The aim wrappers of other
+    features (Seeker, Magician, Black Raven, drone, Wraith) call the selector and keep what it returns.
+    `DestructionDerringerCrosshairMixin` is a `@WrapMethod` on `CrosshairRenderer.getVisibleGunTarget` that hands 20
+    instead of 7 (`DestructionDerringer.range`), so the hint agrees with the aim; `MarksmanCrosshairMixin` runs
+    inside it and scales what it is handed. The server needs nothing: Wathe's receiver accepts any living target
+    under 65 blocks and casts no ray of its own, as for every plain derringer.
+  - Refill on a hit: `mixin/trait/GunShootPayloadMixin` declares `DestructionDerringer.declareHitRefill(shot,
+    shooter, mainHandStack)` on the shot's attack (`BodyHit.Builder.onOutcome`). When the gun is marked, every outcome
+    but `AttackOutcome.VOIDED` (`refillsOn`) sets Wathe's `USED` back to false and plays Wathe's reload sound to the
+    shooter, once: a stack Wathe's own kill refill already reloaded is left alone. So a shot a shield absorbed and a
+    shot that only wounded (health mode) give the round back; a miss and a shot an immunity voids (the Devil's
+    Sister's own at Remilia or the Maid Sakuya, `FurandoruProtection`) stay spent.
+  - What stays Wathe's: the refill on a kill (`GameFunctions.killPlayer`: every spent derringer of the killer,
+    whatever the weapon). The Knight's "a wrong derringer shot stays spent" still wins for a Knight holder
+    (`KnightPoliceGunMixin` wraps the target kill and re-spends the stack after it).
+  - Not ported: StarRailExpress refills at the entry of its kill procedure (`GameMode.killPlayer`, after its vetoes,
+    before armour and death prevention) for any attack by the holder. Here only the derringer's own shot refills on a
+    hit: a knife stab that a shield absorbs does not (a real knife kill does, by Wathe's rule).
+  - Tests: `GunBodyShotGameTest` (the marked derringer: wound, absorbed, kill, voided, miss, any holder) and
+    `FurandoruGameTest` (the shop row sells the marked stack).
 - `item/throwingknife/`, `entity/ThrowingKnifeEntity` and `item/shisiye/`: the Maid Sakuya's two shop items (owner
   2026-12-08), adapted from StarRailExpress (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Maid Sakuya items"); both
   work for whoever holds them (see "Any-holder items"). Prices and the shop rows belong to the role.
@@ -8120,6 +8159,16 @@ carry limit. The pick payload is on the stun, Seeker, Rift, safe-time and daze l
 hook; a dead holder keeps it in the inventory like any shop-bought tool, where the corpse ledger can yield it. What
 stays with the Ragpicker is the shop row (`JunkerShopService`, `JunkerRules.DISSECTION_BAG_*`).
 `DissectionBagGameTest` has a plain Civilian open a corpse and take the chosen stack.
+The marked derringer (`item/gun/DestructionDerringer`, 2026-12-11, sold in the Devil's Sister's shop): a
+`wathe:derringer` whose stack carries `sparkdlc:destruction_derringer`. What decides its use is the stack's mark
+(`DestructionDerringer.is`): the 20-block aim and crosshair hint (`DestructionDerringerAimMixin`,
+`DestructionDerringerCrosshairMixin`, the held stack on a confirmed server) and the refill on a hit
+(`DestructionDerringer.declareHitRefill`, the shot's main-hand stack and the attack's outcome) never read the
+holder's role; the gates are the ones Wathe's derringer has, and the police gun traits scale its reach as they do
+every derringer's. Nothing takes it from a holder. What stays with the role: the shop row and its price
+(`FurandoruShopService`); that her shot at Remilia or the Maid Sakuya is voided, and so not refilled, is
+`FurandoruProtection`, a rule about the attacker and the victim. `GunBodyShotGameTest` has a holder of another role
+fire it.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive

@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.crowbar.CrowbarRules;
 import dev.caecorthus.sparkdlc.item.crowbar.DestructionCrowbarItem;
+import dev.caecorthus.sparkdlc.item.gun.DestructionDerringer;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelSeal;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -797,10 +798,11 @@ public final class FurandoruGameTest implements FabricGameTest {
     // ---- Shop / 商店 ----
 
     /**
-     * Her rows in order with their prices and real items; no row with Wathe's {@code blackout} id (it would be
-     * filtered out); a civilian's and a killer's shop have none of her rows; buying hands out the item and charges.
-     * 她的各行按顺序、带价格与真实物品；没有使用 Wathe {@code blackout} id 的行（会被过滤掉）；平民与杀手的商店没有她的任何一行；
-     * 购买发放物品并扣款。
+     * Her rows in order with their prices and real items, the derringer row alone the marked derringer
+     * ({@code item.gun.DestructionDerringer}); no row with Wathe's {@code blackout} id (it would be filtered out); a
+     * civilian's and a killer's shop have none of her rows; buying hands out the item and charges.
+     * 她的各行按顺序、带价格与真实物品，其中只有德林加一行是带标记的德林加（{@code item.gun.DestructionDerringer}）；没有使用 Wathe
+     * {@code blackout} id 的行（会被过滤掉）；平民与杀手的商店没有她的任何一行；购买发放物品并扣款。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
     public void herShopSellsHerRowsAtHerPrices(TestContext context) {
@@ -823,6 +825,12 @@ public final class FurandoruGameTest implements FabricGameTest {
                 check(entries.get(i).price() == prices[i], ids.get(i) + " costs " + prices[i] + ", not "
                         + entries.get(i).price());
                 check(entries.get(i).stack().isOf(items[i]), ids.get(i) + " shows " + Registries.ITEM.getId(items[i]));
+                // The mark is on the stack shown and on the stack a purchase copies, and on no other row.
+                // 标记既在展示的物品堆上，也在购买时复制的物品堆上，其他行都没有。
+                boolean derringerRow = FurandoruRules.DERRINGER_ENTRY_ID.equals(ids.get(i));
+                check(DestructionDerringer.is(entries.get(i).stack()) == derringerRow
+                                && DestructionDerringer.is(entries.get(i).getActualStack()) == derringerRow,
+                        ids.get(i) + (derringerRow ? " is the marked derringer" : " is not the marked derringer"));
             }
             check(blackoutPrice >= 400, "the blackout row takes Wathe's price: " + blackoutPrice);
 

@@ -4,6 +4,7 @@
  */
 package dev.caecorthus.sparkdlc.role.neutral.furandoru;
 
+import dev.caecorthus.sparkdlc.item.gun.DestructionDerringer;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitShopEntries;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
@@ -71,7 +72,9 @@ public final class FurandoruShopService {
                 ShopEntry.Type.WEAPON).build());
         add(player, context, item(FurandoruRules.BODY_BAG_ENTRY_ID, WatheItems.BODY_BAG, FurandoruRules.BODY_BAG_PRICE,
                 ShopEntry.Type.TOOL).build());
-        add(player, context, item(FurandoruRules.DERRINGER_ENTRY_ID, WatheItems.DERRINGER,
+        // Her derringer is StarRailExpress's: the marked stack reaches 20 blocks and reloads on a hit, for any holder.
+        // 她的德林加沿用残月的：带标记的物品堆射程 20 格、命中即装填，谁持有谁生效。
+        add(player, context, new ShopEntry.Builder(FurandoruRules.DERRINGER_ENTRY_ID, DestructionDerringer.stack(),
                 FurandoruRules.DERRINGER_PRICE, ShopEntry.Type.WEAPON).build());
         add(player, context, item(FurandoruRules.BLACKOUT_ENTRY_ID, WatheItems.BLACKOUT,
                 GameConstants.getBlackoutPrice(game.getStartingKillerCount()), ShopEntry.Type.TOOL)

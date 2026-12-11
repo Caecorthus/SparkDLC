@@ -386,8 +386,8 @@ The roles Remilia (蕾米莉亚, StarRailExpress's 吸血鬼大小姐 `th_redhou
 `th_redhouse:remilia_blood_servant`) and the Devil's Sister (恶魔之妹, `th_redhouse:furandoru`) — the corpse's
 death-cause change, the conversion of a killed player into a servant with its cooldown, the servant's lifetime, its
 fear of water and light, its rule never to kill Remilia and its shop, the Devil's Sister's win, her faster crowbar,
-her clock cut with the glow, her shop and her instinct rules, the HUD lines and Remilia's psycho skin — were adapted
-from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+her derringer, her clock cut with the glow, her shop and her instinct rules, the HUD lines and Remilia's psycho skin
+— were adapted from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
 `eaabe9d95ea1073b6eab97c9ec0d1a0dcb25ceff`, credited upstream to the Catmoon Train Team. The characters come from the
 Touhou Project by Team Shanghai Alice.
 
@@ -413,6 +413,12 @@ The following files contain adapted code:
 - `src/main/java/dev/caecorthus/sparkdlc/item/crowbar/DestructionCrowbarItem.java` (the Devil's Sister's 10 s
   crowbar as an item of its own), from the role's crowbar cooldown in
   `src/main/java/io/wifi/starrailexpress/content/item/CrowbarItem.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/gun/DestructionDerringer.java`,
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/item/gun/DestructionDerringerAimMixin.java` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/item/gun/DestructionDerringerCrosshairMixin.java` (the
+  derringer's 20-block reach and its refill on a hit, as a marked derringer of its own), from `getGunTarget` in
+  `src/main/java/io/wifi/starrailexpress/content/item/RevolverItem.java` (shared by `DerringerItem`) and the
+  derringer refill in `killPlayer` in `src/main/java/io/wifi/starrailexpress/api/GameMode.java`
 - `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/remilia/`,
   `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/remiliaservant/`,
   `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/remiliaservant/`,

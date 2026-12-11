@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.mixin.trait;
 
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.item.gun.DestructionDerringer;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunPunishments;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunShot;
@@ -127,6 +128,9 @@ public abstract class GunShootPayloadMixin {
                 .outright(GunBodyShot.isStandIn(shooter, payload.target(), victim));
         WatheGunPunishments.declareOn(shot, victim);
         KnightKillService.declareWrongDerringerShot(shot, shooter, victim, shooter.getMainHandStack());
+        // The marked derringer (the Devil's Sister's shop) reloads on a hit; a voided shot stays spent.
+        // 带标记的德林加（恶魔之妹商店）命中即装填；被判无效的一枪保持已使用。
+        DestructionDerringer.declareHitRefill(shot, shooter, shooter.getMainHandStack());
         VigilanteVeteranTraitService.strikeGunShot(victim, spawnBody, shooter, deathReason, shot.build(),
                 () -> FakeDeathDerringerService.replenishAfterHit(shooter, victim));
     }

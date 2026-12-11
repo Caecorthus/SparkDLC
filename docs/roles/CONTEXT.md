@@ -2523,7 +2523,10 @@ Current build baseline:
     `client/mixin/role/neutral/rivalblades/`): `RivalBladesGlow` (side-coloured always-on outline of a glowing duellist,
     exempt from the Fear veto in `WatheClientFearInstinctMixin`, drawn past the player render distance; key-held gold
     see-all for `seesAll`; a duellist in a live duel has no keyed instinct), `RivalBladesCloakFeature` (cloak layer,
-    vanilla cape hidden), `RivalBladesHud` (duel lines above the moodle row, pick-a-side hint, clash bar),
+    vanilla cape hidden), `RivalBladesHud` (duel lines above the moodle row, pick-a-side hint, clash bar, and the
+    ready / cooldown rows of `RivalBladesSkillRows`, a skill-zone element of the bottom-right HUD portal: dodge from
+    tier I and heavy strike from tier IV in a duel, 「角争」 after the win plus the faction choice while pending, as
+    StarRailExpress's skill HUD lists them),
     `RivalBladesIntro` + `RivalBladesIntroPath` (client-driven 96-tick camera path and the 战斗开始 words),
     `RivalBladesFxClient` / `RivalBladesCombatFxClient` (particles, victory words, fireworks), `RivalBladesFeedback`
     (view shake, crosshair punch, edge flash, fade), `RivalBladesFactionScreen` (sends

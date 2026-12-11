@@ -5,8 +5,11 @@
 package dev.caecorthus.sparkdlc.client.role.neutral.rivalblades;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleRules;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
+import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
@@ -39,7 +42,9 @@ import java.util.UUID;
  *   tactical item and the combat time it still needs, and the out-of-combat state (no-penalty time left, the countdown to
  *   the next 2-shield loss, or the loss running);</li>
  *   <li>while the winner has not chosen: one line with the Role Skill 2 key that opens the choice again;</li>
- *   <li>during a clash: the tug bar from {@code sparkdlc:rival_blades_clash_state} with the key to press.</li>
+ *   <li>during a clash: the tug bar from {@code sparkdlc:rival_blades_clash_state} with the key to press;</li>
+ *   <li>bottom right, in the skill zone of {@link CornerHudStack}, one ready / cooldown row per skill StarRailExpress
+ *   shows ({@link RivalBladesSkillRows}).</li>
  * </ul>
  * Hidden with F1, outside an active round, for spectators, and while the opening camera runs.
  * 决斗者本人的 HUD（规格 §7.9），读取仅本人同步的 {@link RivalBladesPlayerComponent} 与决斗表：
@@ -47,7 +52,9 @@ import java.util.UUID;
  *   <li>决斗中：状态效果行上方的左下角区块，显示宿敌、护盾、阶位、下一件战术道具及还需交手的时间，以及脱战状态（剩余的不惩罚
  *   时间、距下次掉 2 层盾的倒计时，或惩罚进行中）；</li>
  *   <li>胜者尚未选择时：一行提示，写明重新打开选择的“职业技能 2”按键；</li>
- *   <li>拼刀时：依据 {@code sparkdlc:rival_blades_clash_state} 绘制的角力条与要按的键。</li>
+ *   <li>拼刀时：依据 {@code sparkdlc:rival_blades_clash_state} 绘制的角力条与要按的键；</li>
+ *   <li>右下角 {@link CornerHudStack} 的技能区：StarRailExpress 显示的每个技能各一行就绪 / 冷却提示
+ *   （{@link RivalBladesSkillRows}）。</li>
  * </ul>
  * 按 F1、不在进行中的对局、旁观时以及开场镜头期间隐藏。
  */
@@ -99,10 +106,7 @@ public final class RivalBladesHud {
             clash = null;
             return;
         }
-        GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
-        boolean trainHud = WatheClient.trainComponent != null && WatheClient.trainComponent.hasHud();
-        if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE || game.getFade() > 0 || !trainHud
-                || !GameFunctions.isPlayerPlayingAndAlive(player)) {
+        if (!showsHud(client, player)) {
             return;
         }
         TextRenderer font = client.textRenderer;
@@ -119,6 +123,73 @@ public final class RivalBladesHud {
         } else if (row.phase() == Phase.WON_PENDING) {
             drawLines(context, font, List.of(new Line(Text.translatable("hud.sparkdlc.rival_blades.pending",
                     SecondaryAbilityController.secondaryKeyText()), PENDING_COLOR)));
+        }
+    }
+
+    /**
+     * An active round past its fade, Wathe's train HUD shown, the player playing and alive.
+     * 对局进行中且淡入已结束、Wathe 列车 HUD 显示、本人参与且存活。
+     */
+    private static boolean showsHud(MinecraftClient client, ClientPlayerEntity player) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(client.world);
+        boolean trainHud = WatheClient.trainComponent != null && WatheClient.trainComponent.hasHud();
+        return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE && game.getFade() <= 0 && trainHud
+                && GameFunctions.isPlayerPlayingAndAlive(player);
+    }
+
+    /**
+     * The skill-zone element of {@link CornerHudStack}: the duellist's skill rows, bottom up, under the same gates as the
+     * rest of this HUD (confirmed server, no intro camera, an active round, alive). Each row claims its own slot row.
+     * {@link CornerHudStack} 技能区元素：决斗者的技能行，自下而上，门槛与本 HUD 其余部分相同（已确认服务器、无开场镜头、
+     * 进行中的对局、存活）。每行各自向槽位申请一行。
+     */
+    static void renderSkillRows(CornerHudStack.Slot slot) {
+        if (!SparkDlcServerConnection.isConfirmedServer() || RivalBladesIntro.cameraActive()) {
+            return;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        ClientPlayerEntity player = client.player;
+        if (player == null || client.world == null) {
+            return;
+        }
+        Duellist row = RivalDuelWorldComponent.entry(player);
+        if (row == null || !showsHud(client, player)) {
+            return;
+        }
+        TextRenderer font = client.textRenderer;
+        RivalBladesPlayerComponent duel = RivalBladesPlayerComponent.KEY.get(player);
+        long now = client.world.getTime();
+        List<RivalBladesSkillRows.Row> rows = RivalBladesSkillRows.rows(row.phase(), duel.tier(),
+                duel.dodgeCooldownRemaining(now), duel.heavyCooldownRemaining(now),
+                duel.jiaoZhengCooldownRemaining(now),
+                row.side() == RivalBladesRules.SIDE_AZURE ? TIER_AZURE : TIER_CRIMSON);
+        if (rows.isEmpty()) {
+            return;
+        }
+        List<Text> texts = new ArrayList<>(rows.size());
+        int widest = 0;
+        for (RivalBladesSkillRows.Row skill : rows) {
+            Text text;
+            if (skill.keyHint() == RivalBladesSkillRows.Key.ABILITY) {
+                text = Text.translatable(skill.key(), SparkDLCClient.abilityKeyText());
+            } else if (skill.keyHint() == RivalBladesSkillRows.Key.SECONDARY) {
+                text = Text.translatable(skill.key(), SecondaryAbilityController.secondaryKeyText());
+            } else {
+                text = Text.translatable(skill.key(), skill.seconds());
+            }
+            texts.add(text);
+            widest = Math.max(widest, font.getWidth(text));
+        }
+        DrawContext context = slot.context();
+        int width = context.getScaledWindowWidth();
+        // Every row keeps clear of the hotbar column when the widest would reach it, so the rows stay together.
+        // 最宽的一行会伸入快捷栏列时，各行都避开它，使这些行保持在一起。
+        int ceiling = RivalBladesSkillRows.ceilingBottom(width, widest);
+        for (int i = 0; i < texts.size(); i++) {
+            Text text = texts.get(i);
+            int y = slot.row(font.fontHeight, ceiling);
+            context.drawTextWithShadow(font, text, RivalBladesSkillRows.rowX(width, font.getWidth(text)), y,
+                    rows.get(i).color());
         }
     }
 

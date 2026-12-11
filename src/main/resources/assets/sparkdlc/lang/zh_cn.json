@@ -4735,7 +4735,7 @@
   "option.sparkdlc.event_sound_volume.jester_moment.description": "小丑复活时全服都能听到的笑声，以及小丑盛宴期间全场播放的配乐（NoellesRoles 原版的双影谢幕也用这段配乐）。",
   "option.sparkdlc.event_sound_volume.shadow_jester_finale.description": "SparkDLC 版双影谢幕期间全场播放的配乐。最后一名杀手死亡、而影子小丑组合仍然存活时开始。",
   "option.sparkdlc.event_sound_volume.vulture_curse.description": "秃鹫的「超级骂」（约 30 秒）和秃鹫死亡时的惨叫，约 32 格内的人都能听到。",
-  "option.sparkdlc.event_sound_volume.pig_chase.description": "皮革噶的施放「皮革追杀」时的音乐，施放处约 16 格内的人能听到。",
+  "option.sparkdlc.event_sound_volume.pig_chase.description": "皮革噶的施放「皮革追杀」时的音乐，全场玩家都能听到。",
   "option.sparkdlc.event_sound_volume.saint_bell.description": "杀死圣徒、因此被业火灼烧的凶手，只有他自己听得到的钟声。",
   "option.sparkdlc.event_sound_volume.holy_flash_tinnitus": "圣光弹耳鸣",
   "option.sparkdlc.event_sound_volume.holy_flash_tinnitus.description": "被圣光弹（圣徒商店的道具）闪到的玩家自己听到的耳鸣，随致盲时间渐弱，最长 10 秒。",

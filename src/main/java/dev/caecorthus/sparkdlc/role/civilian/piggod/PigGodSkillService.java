@@ -23,10 +23,10 @@ import java.util.UUID;
  */
 public final class PigGodSkillService {
     /**
-     * Players sent each caster's Pig Chase sound. The clip is stereo, so clients play it at full volume
-     * wherever they move; the stop must reach these exact players, not whoever is near the cast spot.
-     * 每个施放者的皮革追杀音效发给了哪些玩家。该音频为立体声，客户端不随距离衰减，
-     * 因此停止包必须发给这些玩家本身，而不是此刻在施放点附近的玩家。
+     * Players sent each caster's Pig Chase sound. The clip is stereo, so clients play it at full volume wherever they
+     * move; the stop must reach the players that received the packet, not whoever is near the cast spot later.
+     * 每个施放者的皮革追杀音效发给了哪些玩家。该音频为立体声，客户端不随距离衰减，因此停止包必须发给收到播放包的玩家，
+     * 而不是之后在施放点附近的玩家。
      */
     private static final Map<UUID, Set<UUID>> CHASE_SOUND_LISTENERS = new HashMap<>();
 
@@ -91,27 +91,23 @@ public final class PigGodSkillService {
 
     private static void playChaseSound(WitchSkillUseContext context) {
         ServerWorld serverWorld = context.world();
-        ServerPlayerEntity caster = context.player();
-        // Same recipients as ServerWorld#playSound -> PlayerManager#sendToAround below.
-        // 与下方 ServerWorld#playSound -> PlayerManager#sendToAround 的接收者完全一致。
-        double range = SparkDlcSounds.PIG_CHASE.getDistanceToTravel(PigGodRules.SOUND_VOLUME);
+        // Owner decision 2026-12-11: the chase is a map-wide threat, so every player in the world hears the music
+        // from the cast, wherever the Pig God starts or runs to. The clip is stereo and does not attenuate, so the
+        // packet goes to each player directly instead of being placed at the cast point, where the old 16-block
+        // radius left distant victims without any warning.
+        // 所有者 2026-12-11 决定：追杀是全图威胁，因此世界内每个玩家从施放起就听到音乐，无论皮革噶从哪里起跑、跑到哪。
+        // 音频为立体声且不随距离衰减，所以直接给每位玩家发包，而不是放在施放点——旧的 16 格半径会让远处的受害者毫无预警。
         Set<UUID> listeners = new HashSet<>();
         for (ServerPlayerEntity listener : serverWorld.getPlayers()) {
-            if (listener.squaredDistanceTo(caster.getX(), caster.getY(), caster.getZ()) < range * range) {
-                listeners.add(listener.getUuid());
-            }
+            listener.playSoundToPlayer(
+                    SparkDlcSounds.PIG_CHASE,
+                    SoundCategory.PLAYERS,
+                    PigGodRules.SOUND_VOLUME,
+                    PigGodRules.SOUND_PITCH
+            );
+            listeners.add(listener.getUuid());
         }
-        CHASE_SOUND_LISTENERS.put(caster.getUuid(), listeners);
-        serverWorld.playSound(
-                null,
-                caster.getX(),
-                caster.getY(),
-                caster.getZ(),
-                SparkDlcSounds.PIG_CHASE,
-                SoundCategory.PLAYERS,
-                PigGodRules.SOUND_VOLUME,
-                PigGodRules.SOUND_PITCH
-        );
+        CHASE_SOUND_LISTENERS.put(context.player().getUuid(), listeners);
     }
 
     /**

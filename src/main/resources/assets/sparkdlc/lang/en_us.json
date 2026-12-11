@@ -4735,7 +4735,7 @@
   "option.sparkdlc.event_sound_volume.jester_moment.description": "The laugh every player hears when the Jester rises, and the music everyone in the world hears during Jester's Feast (NoellesRoles' own Double Shadow Finale uses the same music).",
   "option.sparkdlc.event_sound_volume.shadow_jester_finale.description": "Music everyone in the world hears during SparkDLC's Double Shadow Finale, which starts when the last killer dies while a Shadow Jester pair is alive.",
   "option.sparkdlc.event_sound_volume.vulture_curse.description": "The Vulture's Super Curse (about 30 seconds) and the scream when a Vulture dies; anyone within about 32 blocks hears them.",
-  "option.sparkdlc.event_sound_volume.pig_chase.description": "The music when the Pig God casts Leather Chase; players within about 16 blocks of the cast hear it.",
+  "option.sparkdlc.event_sound_volume.pig_chase.description": "The music when the Pig God casts Leather Chase; every player in the game hears it.",
   "option.sparkdlc.event_sound_volume.saint_bell.description": "The bell only the killer hears when they kill the Saint and burn in her Hellfire.",
   "option.sparkdlc.event_sound_volume.holy_flash_tinnitus": "Holy Flash Ringing",
   "option.sparkdlc.event_sound_volume.holy_flash_tinnitus.description": "The ringing only a player caught by a Holy Flash (an item from the Saint's shop) hears, fading out with the blindness (up to 10 seconds).",

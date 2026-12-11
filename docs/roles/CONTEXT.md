@@ -5941,7 +5941,9 @@ Current build baseline:
     open) and predicts the drop; `mixin/item/throwingknife/ServerPlayNetworkHandlerThrowingKnifeDropMixin` (a
     priority-1100 `@WrapMethod` on `onPlayerAction`, outside Wathe's drop refusal) throws instead of calling on, after
     `throwOnDropKey` has asked Fabric's `UseItemCallback` (the shared lock listeners must answer PASS, the drop action
-    reaching none of them by itself) and refused a player a Partygoer carries; a declined throw resyncs the handler.
+    reaching none of them by itself; the blade stance's own refusal of a second charge sits out,
+    `BladeStance.askUseGateWithoutTheStance`, so a knife raised in the stance is thrown too) and refused a player a
+    Partygoer carries; a declined throw resyncs the handler.
     Outside an ACTIVE round the key drops the knife as any item. Every throw asks `ThrowingKnifeRules.mayThrow` (a knife,
     `THROWER` = a living survivor of an ACTIVE round who is no active Wraith, no trait weapon lock): the knife leaves
     from the eyes at 1.3 with divergence 1.0, the hand loses it, vanilla's trident throw sounds. The entity flies
@@ -5965,10 +5967,11 @@ Current build baseline:
   - 十四夜 (`sparkdlc:shisiye`, Shisiye): a Wathe `CocktailItem` with Wathe's cocktail settings (one per stack, the
     honey bottle's food values), so it counts as a drink everywhere a cocktail does; drinking it gives Speed X
     (amplifier 9) for 400 ticks (owner "速度10，持续20s").
-  - `ThrowingKnifeGameTest`: a Civilian and a Killer drink 十四夜 and throw the knife (release, both modes), a Civilian
-    throws it with the drop key, the leg wound and head kill in health mode, nothing thrown outside a round.
-  - Open: StarRailExpress's knife extended its knife item and stabbed a target in reach on release; here a release
-    always throws. No replay item-use line for a throw (the kill has its death line).
+  - `ThrowingKnifeGameTest`: a Civilian and a Killer drink 十四夜, a charged release throws nothing and the drop key
+    throws the knife (both modes, in health mode from the stance that release raised), a Civilian throws it with the
+    drop key, the leg wound and head kill in health mode, nothing thrown outside a round.
+    `KnifeBladeGameTest.theThrowingKnifeStabsAsAWatheKnife`: its stance stab and lethal stab are a Wathe knife's.
+  - Open: no replay item-use line for a throw (the kill has its death line).
 - `item/areagrenade/`: the Slime Grenade (`sparkdlc:slime_grenade`, 粘液弹) and the Incendiary Grenade
   (`sparkdlc:incendiary_grenade`, 燃烧弹), 2026-12-08, adapted from StarRailExpress (`THIRD_PARTY_NOTICES.md`,
   "StarRailExpress area grenades"); items of no role (see "Any-holder items"), made for the Rival Blades' grants. One

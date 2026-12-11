@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
 import org.jetbrains.annotations.Nullable;
@@ -75,6 +76,12 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class BladeStance {
     private static boolean registered;
+    /**
+     * Set while {@link #askUseGateWithoutTheStance} asks the use gate: the stance's own refusal ({@link #blocksUse})
+     * sits that question out. / 在 {@link #askUseGateWithoutTheStance} 询问使用门槛期间置位：架势自身的拒绝
+     * （{@link #blocksUse}）不参与这次询问。
+     */
+    private static final ThreadLocal<Boolean> ASKING_WITHOUT_THE_STANCE = ThreadLocal.withInitial(() -> false);
 
     private BladeStance() {
     }
@@ -91,8 +98,29 @@ public final class BladeStance {
         registered = true;
         UseItemCallback.EVENT.register((player, world, hand) -> {
             ItemStack stack = player.getStackInHand(hand);
-            return blocksUse(player, hand) ? TypedActionResult.fail(stack) : TypedActionResult.pass(stack);
+            return !ASKING_WITHOUT_THE_STANCE.get() && blocksUse(player, hand)
+                    ? TypedActionResult.fail(stack) : TypedActionResult.pass(stack);
         });
+    }
+
+    /**
+     * Both sides: Fabric's {@link UseItemCallback} answer for {@code hand} of {@code player}, asked by an action that
+     * is not a use of the key but must pass every use lock (the Throwing Knife's drop-key throw,
+     * {@code item.throwingknife.ThrowingKnifeThrows}). The stance's own refusal is left out: it only keeps the use key
+     * from starting another charge of the raised blade, which such an action never does; every other listener answers
+     * as usual.
+     * 两端通用：Fabric 的 {@link UseItemCallback} 对 {@code player} 的 {@code hand} 给出的答复，供并非按下使用键、却必须通过
+     * 每一道使用锁的动作询问（飞刀的丢弃键投掷，{@code item.throwingknife.ThrowingKnifeThrows}）。架势自身的拒绝不计入：它只是
+     * 阻止使用键让举起的刀再次开始蓄力，而这类动作从不如此；其余所有监听器照常作答。
+     */
+    public static ActionResult askUseGateWithoutTheStance(PlayerEntity player, Hand hand) {
+        boolean outer = ASKING_WITHOUT_THE_STANCE.get();
+        ASKING_WITHOUT_THE_STANCE.set(true);
+        try {
+            return UseItemCallback.EVENT.invoker().interact(player, player.getWorld(), hand).getResult();
+        } finally {
+            ASKING_WITHOUT_THE_STANCE.set(outer);
+        }
     }
 
     /** Both sides: whether {@code player} is in the stance. / 两端通用：{@code player} 是否处于架势中。 */

@@ -6,6 +6,7 @@
 package dev.caecorthus.sparkdlc.item.throwingknife;
 
 import dev.caecorthus.sparkdlc.entity.ThrowingKnifeEntity;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.item.ItemStack;
@@ -58,21 +59,25 @@ public final class ThrowingKnifeThrows {
      * knife in the main hand instead of dropping it, and answers whether it did. The drop action reaches no use
      * callback of its own, so the item-use gate every hand use passes through is asked here: Fabric's
      * {@link UseItemCallback} (the stun, daze and capture locks, Raven Form's frozen body, hypnosis, the Kidnapper's
-     * control, the Rift and Seeker sessions, the Knight's duel seal, safe time ...) must answer PASS, and a player
+     * control, the Rift and Seeker sessions, the Knight's duel seal, safe time ...) must answer PASS, except the
+     * blade stance's refusal of a second charge ({@code BladeStance.askUseGateWithoutTheStance}): a knife raised in
+     * the stance is thrown as well (owner 2026-12-11: the drop key throws it), and a player
      * carried by a Partygoer, whose drops and uses the network handler refuses inside the vanilla handler this throw
      * runs before, never throws.
      * 服务端线程，处理 {@code player} 的一次丢弃动作（{@code DROP_ITEM} 或 {@code DROP_ALL_ITEMS}）：把主手的飞刀投出而非丢下，
      * 并返回是否投出。丢弃动作本身不经过任何使用回调，因此这里询问每次手部使用都会经过的物品使用门槛：Fabric 的
      * {@link UseItemCallback}（眩晕、晕眩与捕捉锁、化鸦冻结的本体、催眠、绑架者的控制、裂隙与搜寻者会话、骑士的决斗封印、安全时间……）
-     * 必须返回 PASS；被派对客扛着的玩家，其丢弃与使用由网络处理器在原版处理内部拒绝，而本次投掷在那之前执行，因此永远不投出。
+     * 必须返回 PASS，刀刃架势对再次蓄力的拒绝除外（{@code BladeStance.askUseGateWithoutTheStance}）：架势中举起的飞刀同样投出
+     * （所有者 2026-12-11：丢弃键投出飞刀）；被派对客扛着的玩家，其丢弃与使用由网络处理器在原版处理内部拒绝，而本次投掷在那之前执行，因此永远不投出。
      */
     public static boolean throwOnDropKey(ServerPlayerEntity player) {
         if (!ThrowingKnifeRules.mayThrow(player, player.getMainHandStack()) || PartygoerCarry.isCarried(player)) {
             return false;
         }
         player.updateLastActionTime();
-        ActionResult gate = UseItemCallback.EVENT.invoker()
-                .interact(player, player.getServerWorld(), Hand.MAIN_HAND).getResult();
+        // The blade stance's own "no second charge" refusal sits this out: a knife raised for a stab is thrown too.
+        // 刀刃架势自身“不再次蓄力”的拒绝不参与此询问：为刺击而举起的飞刀同样可以投出。
+        ActionResult gate = BladeStance.askUseGateWithoutTheStance(player, Hand.MAIN_HAND);
         // A listener may have changed the hand; read it again. / 监听器可能改变了手中物品；重新读取。
         return gate == ActionResult.PASS && throwKnife(player, player.getMainHandStack(), Hand.MAIN_HAND);
     }

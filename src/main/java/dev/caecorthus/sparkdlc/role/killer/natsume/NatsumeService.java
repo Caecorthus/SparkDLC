@@ -49,6 +49,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -81,7 +82,10 @@ public final class NatsumeService {
         // Her kit is built on Close Quarters, and mania lifts the knife cooldown; both go through trait.api hooks so
         // the trait feature names no role. / 她的套路建立在狭路相逢之上，疯魔取消刀的冷却；两者都经 trait.api 钩子登记，
         // 使天赋功能不点名任何职业。
+        // She never gets Conscience (owner rule): her mania, hypnosis and tasks are killer-side only.
+        // 她永不获得善良（所有者规则）：疯魔、催眠与任务只按杀手方设计。
         SparkTraitsApi.registerRoleRequiredTrait(NatsumeRules::isNatsume, TraitIds.CLOSE_QUARTERS);
+        SparkTraitsApi.registerRoleExcludedTraits(NatsumeRules::isNatsume, Set.of(TraitIds.CONSCIENCE));
         SparkTraitsApi.registerItemCooldownWaiver((player, item) ->
                 item == WatheItems.KNIFE && NatsumeTasks.manic(player));
         RoleAssigned.EVENT.register(NatsumeService::onRoleAssigned);

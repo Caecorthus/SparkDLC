@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.neutral.dualfaced;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.hooks.AbilityKeyBridge;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedAbilityC2SPacket;
@@ -141,8 +142,11 @@ public final class DualFacedClient {
         } else {
             line = Text.translatable("hud.sparkdlc.dual_faced.offer", AbilityKeyBridge.keyText());
         }
+        int y = context.getScaledWindowHeight() - 19;
         context.drawTextWithShadow(client.textRenderer, line,
                 Math.max(2, context.getScaledWindowWidth() - client.textRenderer.getWidth(line) - 6),
-                context.getScaledWindowHeight() - 19, role.color());
+                y, role.color());
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 }

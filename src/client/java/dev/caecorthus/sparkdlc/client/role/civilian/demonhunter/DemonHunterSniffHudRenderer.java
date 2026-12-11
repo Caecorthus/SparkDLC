@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.demonhunter;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterSniffPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterSniffRules;
 import dev.doctor4t.wathe.api.Role;
@@ -43,6 +44,8 @@ public final class DemonHunterSniffHudRenderer {
         int x = context.getScaledWindowWidth() - RIGHT_PADDING - renderer.getWidth(line);
         int y = context.getScaledWindowHeight() - BOTTOM_PADDING - (renderer.fontHeight * 2) - ROW_GAP;
         context.drawTextWithShadow(renderer, line, x, y, Noellesroles.DEMON_HUNTER.color());
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static Text stateText(DemonHunterSniffPlayerComponent component) {

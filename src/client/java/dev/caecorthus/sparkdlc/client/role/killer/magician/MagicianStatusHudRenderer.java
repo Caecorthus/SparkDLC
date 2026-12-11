@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.killer.magician;
 
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlayerComponent;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -45,6 +46,8 @@ public final class MagicianStatusHudRenderer {
         // 高 GUI 缩放时右对齐的提示会压到快捷栏；此时改为绘制在快捷栏上方。
         if (x < width / 2 + HOTBAR_HALF_WIDTH) y -= HOTBAR_HEIGHT;
         context.drawTextWithShadow(renderer, line, x, y, 0x7E00C6);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
     private static int seconds(int ticks){ return Math.max(0, TickTime.ceilSecondsRaw(ticks)); }
 }

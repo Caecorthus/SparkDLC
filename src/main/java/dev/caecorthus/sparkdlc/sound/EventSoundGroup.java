@@ -104,7 +104,12 @@ public enum EventSoundGroup {
     /** The Sack Ghost realm's looped music (2026-12-09). 布袋鬼里世界的循环音乐（2026-12-09）。 */
     SACK_GHOST_REALM_MUSIC("sack_ghost_realm_music", "option.sparkdlc.event_sound_volume.sack_ghost_realm_music"),
     /** The Tomato's splat: a hit on a player and a trip (2026-12-09). 西红柿的碎裂声：砸中玩家与绊倒（2026-12-09）。 */
-    TOMATO("tomato", "option.sparkdlc.event_sound_volume.tomato");
+    TOMATO("tomato", "option.sparkdlc.event_sound_volume.tomato"),
+    /**
+     * Dio's entrance: the exchange with Jotaro heard by everyone at the start of a round that has a Dio (2026-12-11).
+     * 迪奥的出场语音：本局有迪奥时，开局全场都能听到的他与承太郎的对话（2026-12-11）。
+     */
+    DIO_ENTRANCE("dio_entrance", "option.sparkdlc.event_sound_volume.dio_entrance");
 
     private final String serializedName;
     private final String translationKey;

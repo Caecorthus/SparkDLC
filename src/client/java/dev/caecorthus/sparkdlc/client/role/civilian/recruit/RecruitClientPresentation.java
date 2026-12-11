@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.recruit;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.civilian.recruit.RecruitPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.recruit.RecruitRules;
@@ -68,5 +69,7 @@ public final class RecruitClientPresentation {
         int x = context.getScaledWindowWidth() - RIGHT_PADDING - renderer.getWidth(line);
         int y = context.getScaledWindowHeight() - BOTTOM_PADDING - renderer.fontHeight;
         context.drawTextWithShadow(renderer, line, x, y, RecruitRules.ROLE_COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 }

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.neutral.ferryman;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPlayerComponent;
@@ -101,6 +102,8 @@ public final class FerrymanHud {
                 pardon.color());
         context.drawTextWithShadow(renderer, cachedFerryText, FerrymanHudRules.rowX(width, cachedFerryWidth), lowerY,
                 ferry.color());
+        // Skill zone of the bottom-right HUD stack; the pardon row is the higher one. / 右下角 HUD 堆叠的技能区；宽恕行在上。
+        CornerHudStack.reportSkill(context, upperY);
     }
 
     private static Text text(FerrymanHudRules.Line line, int seconds, Text keyText) {

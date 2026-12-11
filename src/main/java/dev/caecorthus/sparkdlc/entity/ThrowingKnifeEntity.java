@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.item.InnocentKillPunishment;
 import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
@@ -138,10 +139,15 @@ public final class ThrowingKnifeEntity extends PersistentProjectileEntity implem
      * The knife's blow on {@code victim}: one attack through {@code Attacks.strike} in both damage modes. Classic mode
      * kills outright (StarRailExpress's {@code killPlayer}); on the body-health pool the part its flight enters takes
      * {@link ThrowingKnifeRules#DAMAGE} through the armour over it, and the kill runs only if that leaves the pool
-     * lethal. A crow's owner ({@code standIn}) is killed outright, as by the shuriken.
+     * lethal. A crow's owner ({@code standIn}) is killed outright, as by the shuriken. A thrower of the civilian side
+     * whose knife kills a player of the civilian side, at once or by the bleeding of its wound, dies of
+     * {@code wathe:shot_innocent} ({@link InnocentKillPunishment}, StarRailExpress's 小脑 for its
+     * {@code throwing_knife}); a killer's knife, as Dio's, is never punished.
      * 飞刀对 {@code victim} 的一击：两种伤害模式下都是经 {@code Attacks.strike} 的一次攻击。原模式直接击杀（StarRailExpress 的
      * {@code killPlayer}）；在部位血量池上，其飞行轨迹进入的部位经其上护甲承受 {@link ThrowingKnifeRules#DAMAGE}，只有血量池因此致死才
-     * 执行击杀。乌鸦的主人（{@code standIn}）与被手里剑命中时一样直接被击杀。
+     * 执行击杀。乌鸦的主人（{@code standIn}）与被手里剑命中时一样直接被击杀。平民一方的投掷者的飞刀杀死平民一方的玩家时（当场，或
+     * 因其伤口流血而死），投掷者死于 {@code wathe:shot_innocent}（{@link InnocentKillPunishment}，即 StarRailExpress 对其
+     * {@code throwing_knife} 的小脑）；杀手的飞刀（如迪奥的）永远不受罚。
      */
     private void strike(ServerWorld world, ServerPlayerEntity thrower, ServerPlayerEntity victim, boolean standIn) {
         Runnable kill = () -> GameFunctions.killPlayer(victim, true, thrower, SparkDlcDeathReasons.THROWING_KNIFE);
@@ -150,6 +156,7 @@ public final class ThrowingKnifeEntity extends PersistentProjectileEntity implem
                         SparkDlcDeathReasons.THROWING_KNIFE)
                 .onProjectile(getPos(), getVelocity(), ThrowingKnifeRules.DAMAGE)
                 .outright(standIn)
+                .whenVictimDies(InnocentKillPunishment.before(thrower, victim))
                 .build(), kill);
     }
 

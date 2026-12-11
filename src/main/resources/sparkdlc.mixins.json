@@ -690,7 +690,8 @@
     "compat.tacz.TaczBulletBodyPartHitMixin",
     "gamemode.demolition.ServerPlayNetworkHandlerBombDropMixin",
     "gamemode.demolition.ItemEntityBombPickupMixin",
-    "gamemode.demolition.ServerPlayerEntityTeamCameraMixin"
+    "gamemode.demolition.ServerPlayerEntityTeamCameraMixin",
+    "role.neutral.lonewalker.ServerPlayerEntityLoneWalkerWatcherMixin"
   ],
   "injectors": {
     "defaultRequire": 1

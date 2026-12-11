@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.apprentice.ApprenticeClientPresentation;
 import dev.caecorthus.sparkdlc.client.role.civilian.emma.EmmaClientModule;
 import dev.caecorthus.sparkdlc.client.gui.OwnerInventoryPresenter;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.civilian.judge.JudgeClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.judge.JudgeHudRenderer;
 import dev.caecorthus.sparkdlc.client.text.WitchSkillClientTexts;
@@ -92,12 +93,15 @@ public final class WitchSkillHudRenderer {
             context.drawTextWithShadow(renderer, purify,
                     context.getScaledWindowWidth() - RIGHT_PADDING - renderer.getWidth(purify),
                     y - renderer.fontHeight - LINE_GAP, ApprenticeClientPresentation.PURIFY_COLOR);
+            CornerHudStack.reportSkill(context, y - renderer.fontHeight - LINE_GAP);
         }
 
         int balance = PlayerShopComponent.KEY.get(player).getBalance();
         Text line = stateText(player, component, skillId, balance);
         int x = context.getScaledWindowWidth() - RIGHT_PADDING - renderer.getWidth(line);
         context.drawTextWithShadow(renderer, line, x, y, WitchSkillClientTexts.color(skillId));
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     /**
@@ -118,6 +122,7 @@ public final class WitchSkillHudRenderer {
                 : Text.translatable("hud.sparkdlc.prophet.sense.imminent");
         int x = context.getScaledWindowWidth() - RIGHT_PADDING - renderer.getWidth(line);
         context.drawTextWithShadow(renderer, line, x, y, ProphetRules.CORPSE_HIGHLIGHT_COLOR);
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static Text stateText(ClientPlayerEntity player, WitchPlayerComponent component, Identifier skillId, int balance) {

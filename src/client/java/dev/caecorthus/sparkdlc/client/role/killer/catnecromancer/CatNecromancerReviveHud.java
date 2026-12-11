@@ -5,11 +5,14 @@
 package dev.caecorthus.sparkdlc.client.role.killer.catnecromancer;
 
 import dev.caecorthus.sparkdlc.client.hud.CachedHudText;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatReviveWorldComponent;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -60,9 +63,13 @@ public final class CatNecromancerReviveHud {
                 NoellesTaotieSeekerBridge.isSwallowed(player))) {
             return;
         }
+        // A Conscience Necromancer counts the revivals she bought, not the shared pool (owner 2026-12-11); Conscience
+        // is synced to its owner. / 善良猫娘召唤师显示自己买下的复活次数而不是共用池（所有者 2026-12-11）；善良会同步给本人。
+        CatNecromancerComponent state = CatNecromancerComponent.KEY.get(player);
         CatNecromancerReviveHudRules.Line line = CatNecromancerReviveHudRules.line(
-                CatNecromancerComponent.KEY.get(player).reviveCooldownRemaining(client.world.getTime()),
-                CatReviveWorldComponent.KEY.get(client.world).available());
+                state.reviveCooldownRemaining(client.world.getTime()),
+                CatNecromancerRules.availableRevives(SparkTraitsApi.hasActiveTrait(player, TraitIds.CONSCIENCE),
+                        CatReviveWorldComponent.KEY.get(client.world).available(), state.boughtRevives()));
         // The corner row is taken by the shared witch skill line (defensive: a Cat Necromancer has no witch skill id)
         // or by the Saint's Karma line, which any killer of a Hellfire Saint can carry, drawn flush in the corner.
         // 右下角这一行可能被共享魔女技能行占用（防御性处理：猫娘召唤师没有魔女技能 id），或被圣徒业报行占用（任何在地狱火
@@ -78,6 +85,8 @@ public final class CatNecromancerReviveHud {
         int y = CatNecromancerReviveHudRules.rowY(width, context.getScaledWindowHeight(), measured,
                 renderer.fontHeight, sharedLineOccupied);
         context.drawTextWithShadow(renderer, text, x, y, line.color());
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static Text text(CatNecromancerReviveHudRules.Line line, int number, Text keyText) {

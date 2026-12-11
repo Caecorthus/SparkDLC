@@ -5,6 +5,7 @@ import com.google.gson.JsonParser;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKe;
@@ -66,9 +67,10 @@ public final class XiaKeClient {
         // 共享的右下角行（魔人疾驰布局）：会伸入快捷栏时抬升到其上方。
         int width = context.getScaledWindowWidth();
         int textWidth = renderer.getWidth(hint);
-        context.drawTextWithShadow(renderer, hint, FiendDashHudRules.rowX(width, textWidth),
-                FiendDashHudRules.rowY(width, context.getScaledWindowHeight(), textWidth, renderer.fontHeight, false),
-                role.color());
+        int y = FiendDashHudRules.rowY(width, context.getScaledWindowHeight(), textWidth, renderer.fontHeight, false);
+        context.drawTextWithShadow(renderer, hint, FiendDashHudRules.rowX(width, textWidth), y, role.color());
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     public static void request() {

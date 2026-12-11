@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.caecorthus.sparkdlc.client.role.civilian.priest.PriestHeavenViewRules;
 import dev.caecorthus.sparkdlc.role.civilian.priest.PriestHeavenPhase;
+import dev.caecorthus.sparkdlc.role.civilian.priest.PriestHeavenService;
 import dev.caecorthus.sparkdlc.role.civilian.priest.PriestHeavenStateS2CPacket;
 import dev.caecorthus.sparkdlc.role.civilian.priest.PriestLyrics;
 import dev.caecorthus.sparkdlc.role.civilian.priest.PriestRules;
@@ -13,6 +14,7 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Formatting;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -22,10 +24,10 @@ import java.nio.file.Path;
 /**
  * 神父 the Priest, the client part as pure rules (no client class is loaded: this runs on the test server): the
  * overhead camera's blend and pose, the client's own acceleration clock, the day-time fast-forward, the clock face,
- * the flash and the big time, the screen filter's strength, the cue sounds, who may open the chant screen, and that
- * every text the HUD and the screen show exists in both languages with the arguments they pass.
+ * the flash and the big time, the screen filter's strength, the cue sounds, the broadcast banner, who may open the
+ * chant screen, and that every text the HUD and the screen show exists in both languages with the arguments they pass.
  * 神父的客户端部分，以纯规则测试（不加载任何客户端类：运行在测试服务端上）：俯视镜头的过渡与姿态、客户端自己的加速时钟、昼夜快进、
- * 钟面、闪光与大号时间、画面滤镜强度、提示音、谁可以打开咏诵界面，以及 HUD 与界面显示的每条文字在两种语言中都存在且参数个数与传入的
+ * 钟面、闪光与大号时间、画面滤镜强度、提示音、播报横幅、谁可以打开咏诵界面，以及 HUD 与界面显示的每条文字在两种语言中都存在且参数个数与传入的
  * 一致。
  */
 public final class PriestClientGameTest implements FabricGameTest {
@@ -266,6 +268,49 @@ public final class PriestClientGameTest implements FabricGameTest {
     }
 
     /**
+     * The two moments StarRailExpress broadcasts put a banner at the top of every screen for 10 s (never a chat
+     * line): the conversion in gold, the start of the acceleration in light purple; the banner sits below the
+     * sequence's own top line while there is one.
+     * StarRailExpress 播报的两个时刻会在每个屏幕顶部显示 10 秒横幅（从不写入聊天栏）：转变为金色，加速开始为淡紫色；流程自己的顶部文字
+     * 显示期间，横幅位于那行文字下方。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theConversionAndTheAccelerationAreBroadcastOnABanner(TestContext context) {
+        check(PriestHeavenService.TRANSFORM_BROADCAST_KEY.equals(
+                        PriestHeavenViewRules.broadcastKey(PriestHeavenStateS2CPacket.CUE_TRANSFORM))
+                        && PriestHeavenViewRules.broadcastColor(PriestHeavenStateS2CPacket.CUE_TRANSFORM)
+                        == Formatting.GOLD,
+                "the conversion is broadcast in gold");
+        check(PriestHeavenService.ACCEL_BROADCAST_KEY.equals(
+                        PriestHeavenViewRules.broadcastKey(PriestHeavenStateS2CPacket.CUE_ACCEL))
+                        && PriestHeavenViewRules.broadcastColor(PriestHeavenStateS2CPacket.CUE_ACCEL)
+                        == Formatting.LIGHT_PURPLE,
+                "the start of the acceleration is broadcast in light purple");
+        for (int cue : new int[]{PriestHeavenStateS2CPacket.CUE_NONE, 0, PriestHeavenStateS2CPacket.CUE_LAST_LINE,
+                PriestHeavenStateS2CPacket.CUE_CHANTING, PriestHeavenStateS2CPacket.CUE_FINALE,
+                PriestHeavenStateS2CPacket.CUE_ENDING, 19, 99}) {
+            check(PriestHeavenViewRules.broadcastKey(cue) == null, "cue " + cue + " broadcasts nothing");
+        }
+        check(PriestHeavenViewRules.BROADCAST_TICKS == 200, "a broadcast stays 10 s");
+        check(PriestHeavenViewRules.broadcastTop(PriestHeavenPhase.TRANSFORMED, false)
+                        == PriestHeavenViewRules.BROADCAST_TOP
+                        && PriestHeavenViewRules.broadcastTop(PriestHeavenPhase.FINALE, false)
+                        == PriestHeavenViewRules.BROADCAST_TOP
+                        && PriestHeavenViewRules.broadcastTop(PriestHeavenPhase.ACCELERATING, true)
+                        == PriestHeavenViewRules.BROADCAST_TOP,
+                "with no top line the banner is at upstream's height");
+        check(PriestHeavenViewRules.broadcastTop(PriestHeavenPhase.CHANTING, false)
+                        == PriestHeavenViewRules.BROADCAST_TOP_BELOW_LINE
+                        && PriestHeavenViewRules.broadcastTop(PriestHeavenPhase.ACCELERATING, false)
+                        == PriestHeavenViewRules.BROADCAST_TOP_BELOW_LINE,
+                "the banner sits below the chanting countdown and the round clock");
+        // The box (4 px of padding) starts below the lower edge of a 9 px line drawn at 18. / 底框（4 像素内边距）从 18 处那行 9 像素文字的下沿之后开始。
+        check(PriestHeavenViewRules.BROADCAST_TOP_BELOW_LINE - PriestHeavenViewRules.BROADCAST_PADDING >= 18 + 9,
+                "the banner's box clears the top line");
+        context.complete();
+    }
+
+    /**
      * Only the living Priest itself, and only while the lines are being typed.
      * 只有存活的神父本人，且只在逐句打台词期间。
      */
@@ -297,6 +342,8 @@ public final class PriestClientGameTest implements FabricGameTest {
             expect(lang, language, "hud.sparkdlc.priest.chanting", 1);
             expect(lang, language, "hud.sparkdlc.priest.accel", 0);
             expect(lang, language, "hud.sparkdlc.priest.time_stop", 0);
+            expect(lang, language, PriestHeavenService.TRANSFORM_BROADCAST_KEY, 0);
+            expect(lang, language, PriestHeavenService.ACCEL_BROADCAST_KEY, 0);
             expect(lang, language, "screen.sparkdlc.priest.title", 0);
             expect(lang, language, "screen.sparkdlc.priest.input_hint", 0);
             expect(lang, language, "screen.sparkdlc.priest.progress", 2);

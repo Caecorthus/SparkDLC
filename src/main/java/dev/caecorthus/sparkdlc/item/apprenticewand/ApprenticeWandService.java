@@ -33,6 +33,7 @@ public final class ApprenticeWandService {
         registered = true;
         ApprenticeWandReplay.register();
         ApprenticeWandFields.register();
+        ApprenticeWandFriendlyFire.register();
         KillPlayer.AFTER.register((victim, killer, deathReason) -> {
             if (victim != null) {
                 afterKill(victim);

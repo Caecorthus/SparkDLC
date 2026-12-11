@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.attack.api.ClassicProtection;
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
@@ -20,6 +21,8 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
+
+import java.util.Set;
 
 /**
  * The Sack Ghost's feature hub (one line in {@code event.RoleEvents}): wires the role's payloads and listeners at
@@ -49,6 +52,10 @@ public final class SackGhostFeatureService {
 
         // ---- Foundation / 地基 ----
         RoleListCategories.assign(SackGhostRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
+        // Owner 2026-12-11: Conscience conflicts with every 【联动-残月】 role; only the Cat Necromancer may hold it
+        // (and passes it to the Cat Killers she raises). / 所有者 2026-12-11：善良与所有【联动-残月】职业冲突；只有猫娘召唤师
+        // 可以持有（并传给她复活的猫娘杀手）。
+        SparkTraitsApi.registerRoleExcludedTraits(SackGhostRules::isSackGhost, Set.of(TraitIds.CONSCIENCE));
 
         PayloadTypeRegistry.playC2S().register(UseSackGhostDrawC2SPacket.ID, UseSackGhostDrawC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(UseSackGhostRealmC2SPacket.ID, UseSackGhostRealmC2SPacket.CODEC);

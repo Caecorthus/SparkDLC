@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.spiritualist;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.role.civilian.spiritualist.SpiritPossessionPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.spiritualist.SpiritPossessionRules;
@@ -47,6 +48,8 @@ public final class SpiritPossessionHud {
                 - renderer.getWrappedLinesHeight(line, WRAP_WIDTH);
         int x = context.getScaledWindowWidth() - renderer.getWidth(line);
         context.drawTextWithShadow(renderer, line, x, y, Noellesroles.SPIRIT_WALKER.color());
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static @Nullable Text stateText(MinecraftClient client, ClientPlayerEntity player) {

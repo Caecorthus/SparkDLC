@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.role.jiahao.sphinxhao;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.hud.CachedHudText;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoPlayerComponent;
@@ -91,7 +92,10 @@ final class SphinxHaoHud {
         draw(context, renderer, width, INFECT, infect, SphinxHaoHudRules.rowY(bottomY, renderer.fontHeight, 0));
         draw(context, renderer, width, ROAR, roar, SphinxHaoHudRules.rowY(bottomY, renderer.fontHeight, 1));
         draw(context, renderer, width, INFECTED, infected, SphinxHaoHudRules.rowY(bottomY, renderer.fontHeight, 2));
-        draw(context, renderer, width, HAO, hao, SphinxHaoHudRules.rowY(bottomY, renderer.fontHeight, 3));
+        int haoY = SphinxHaoHudRules.rowY(bottomY, renderer.fontHeight, 3);
+        draw(context, renderer, width, HAO, hao, haoY);
+        // Skill zone of the bottom-right HUD stack: the hao row is the highest. / 右下角 HUD 堆叠的技能区：豪度值行最高。
+        CornerHudStack.reportSkill(context, haoY);
     }
 
     private static void draw(DrawContext context, TextRenderer renderer, int width,

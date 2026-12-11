@@ -18,11 +18,13 @@ import org.lwjgl.glfw.GLFW;
  * The rebindable "open guide" key. Reaching it differs by what is open: with no screen, presses are counted by the
  * keyboard handler and drained on the client tick; inside one of the two vanilla inventory screens the keybind is
  * registered per screen, because the screen itself must decide to pass the key (a text field owns it otherwise).
- * Wathe's limited inventory uses the same screen key hook beside its role and trait drawer.
+ * Wathe's limited inventory uses the same screen key hook beside its role and trait drawer, and so does Wathe's map
+ * vote screen while votes are taken ({@code GuidebookInventoryButton}).
  * The guide closes on the same key, like the inventory key on an inventory.
  * 可重绑的“打开指南”按键。触发路径取决于当前打开的内容：没有界面时按键由键盘处理计数并在客户端 tick 中消费；
  * 在背包界面内按键按界面注册，文本框聚焦时保留文字输入。Wathe 受限背包同样通过按键挂接打开完整指南，
- * 与左侧的身份与词条抽屉并存。指南也可用同一按键关闭，如同背包键关闭背包。
+ * 与左侧的身份与词条抽屉并存；Wathe 的地图投票界面在投票进行时也是如此（{@code GuidebookInventoryButton}）。
+ * 指南也可用同一按键关闭，如同背包键关闭背包。
  */
 public final class GuidebookKeybind {
     private static final String KEY_ID = "key.sparkdlc.open_guidebook";

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.detective;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.civilian.knight.KnightDuelPlayerButton;
 import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -35,6 +37,10 @@ public final class DetectiveDeductionClient {
                 marks = Set.copyOf(packet.targets()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> marks = Set.of());
         HudRenderCallback.EVENT.register((context, ticks) -> drawHint(context));
+        // The magnifier's case readout is an equipment row of the bottom-right HUD portal (above every skill line).
+        // 放大镜的命案读数是右下角 HUD 接口装备区中的一行（位于所有技能行之上）。
+        CornerHudStack.register(SparkDLC.id("detective_magnifier"), CornerHudStack.Zone.EQUIPMENT, 10,
+                DetectiveMagnifierHudRenderer::render);
         GetInstinctHighlight.EVENT.register(target -> {
             var viewer = MinecraftClient.getInstance().player;
             return viewer != null && DetectiveCombat.isDetective(viewer) && marks.contains(target.getUuid())
@@ -70,6 +76,8 @@ public final class DetectiveDeductionClient {
                 ? height - FiendDashHudRules.LIFTED_BOTTOM_OFFSET - renderer.fontHeight
                 : height - renderer.fontHeight - FiendDashHudRules.ROW_GAP - renderer.fontHeight;
         context.drawTextWithShadow(renderer, hint, x, y, 0xFFE45B86);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static final class DeductionScreen extends Screen {

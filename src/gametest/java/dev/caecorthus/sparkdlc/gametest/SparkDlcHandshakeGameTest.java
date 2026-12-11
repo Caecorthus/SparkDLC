@@ -21,6 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Function;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
@@ -49,6 +51,8 @@ public final class SparkDlcHandshakeGameTest implements FabricGameTest {
     private static final int C2S_HELLO = 0x00;
     private static final int C2S_CUSTOM_QUERY_ANSWER = 0x02;
     private static final int SOCKET_TIMEOUT_MILLIS = 15_000;
+    /** How long one tick of waiting for the logins lasts: a real tick. / 等待登录的每个 tick 的时长：一个真实 tick。 */
+    private static final int WAITING_TICK_MILLIS = 50;
 
     /** What one scripted client saw. / 一个脚本客户端看到的内容。 */
     private record Login(List<String> ownChannels, String serverVersion, int firstPacketAfterQueries, String kick) {
@@ -75,6 +79,14 @@ public final class SparkDlcHandshakeGameTest implements FabricGameTest {
         });
 
         context.addInstantFinalTask(() -> {
+            if (!logins.isDone()) {
+                // The test server does not wait for the clock between ticks, so the tick limit alone is no time
+                // limit: on a fast batch its 600 ticks pass before three socket logins can. Each waiting tick takes
+                // a real tick's time here, which makes the limit the 30 s it reads as.
+                // 测试服务器在两个 tick 之间不等待时钟，因此仅凭 tick 上限并不构成时间上限：批次跑得快时，600 个 tick 会在三次
+                // socket 登录完成之前耗尽。这里让每个等待中的 tick 占用一个真实 tick 的时长，使上限等同于它字面上的 30 秒。
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(WAITING_TICK_MILLIS));
+            }
             if (!logins.isDone()) {
                 throw new GameTestException("the scripted logins are still running");
             }

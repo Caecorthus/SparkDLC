@@ -12,9 +12,11 @@ import dev.caecorthus.sparkdlc.role.civilian.priest.PriestMobility;
 import dev.caecorthus.sparkdlc.role.civilian.priest.PriestRules;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.entity.Entity;
-import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvent;
+import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
@@ -23,13 +25,13 @@ import org.jetbrains.annotations.Nullable;
  * What this client knows and draws of the Priest's sequence (StarRailExpress {@code PriestHeavenClient}). The server's
  * last state packet lives in the common {@link PriestHeavenView} (the round-clock hold and the movement lock read it
  * there); this class adds what only a client needs: its own acceleration clock between packets, the overhead camera's
- * anchor, the eased screen-filter strength, the clock face's angle, the shown round clock, the cue sounds and the
- * delayed opening of the chant screen. Everything is client / render thread only; {@link #reset} runs on join and
- * disconnect.
+ * anchor, the eased screen-filter strength, the clock face's angle, the shown round clock, the cue sounds, the
+ * broadcast banner and the delayed opening of the chant screen. Everything is client / render thread only;
+ * {@link #reset} runs on join and disconnect.
  * 本客户端对神父流程的所知与所绘（StarRailExpress {@code PriestHeavenClient}）。服务端最近的状态包保存在通用的
  * {@link PriestHeavenView} 中（对局时钟的暂停与移动锁从那里读取）；本类补充只有客户端才需要的内容：数据包之间自己的加速时钟、俯视镜头
- * 的锚点、缓动的画面滤镜强度、钟面角度、显示的对局时钟、提示音，以及延迟打开咏诵界面。全部只在客户端 / 渲染线程上执行；加入与断开
- * 连接时执行 {@link #reset}。
+ * 的锚点、缓动的画面滤镜强度、钟面角度、显示的对局时钟、提示音、播报横幅，以及延迟打开咏诵界面。全部只在客户端 / 渲染线程上执行；
+ * 加入与断开连接时执行 {@link #reset}。
  */
 public final class PriestHeavenClient {
     /** The local acceleration clock, in ticks; counted each client tick. / 本地加速时钟（tick）；每个客户端刻计数。 */
@@ -43,6 +45,9 @@ public final class PriestHeavenClient {
     private static float filterTime;
     /** Ticks until the chant screen opens by itself; -1 for none. / 距咏诵界面自动打开的 tick 数；-1 表示没有。 */
     private static int chantScreenCountdown = -1;
+    /** The broadcast line on the banner, and the ticks it has left; null and 0 for none. / 横幅上的播报文字及其剩余 tick。 */
+    private static @Nullable Text broadcast;
+    private static int broadcastTicks;
     private static @Nullable Entity anchorEntity;
     private static @Nullable Vec3d anchorEye;
     private static @Nullable Vec3d anchorAbove;
@@ -84,6 +89,11 @@ public final class PriestHeavenClient {
         return (int) Math.max(0.0F, shownVisualTime);
     }
 
+    /** The broadcast line the banner shows now, or null. / 横幅此刻显示的播报文字；没有则为 null。 */
+    static @Nullable Text broadcast() {
+        return broadcast;
+    }
+
     /** A state packet arrived. / 收到状态包。 */
     static void accept(MinecraftClient client, PriestHeavenStateS2CPacket packet) {
         PriestHeavenPhase previous = phase();
@@ -96,6 +106,7 @@ public final class PriestHeavenClient {
             shownVisualTime = 0.0F;
             clockAngle = 0.0F;
             chantScreenCountdown = -1;
+            clearBroadcast();
             clearAnchor();
         } else {
             if (phase.cinematic()) {
@@ -115,6 +126,13 @@ public final class PriestHeavenClient {
             }
         }
         playCue(client, packet.cue());
+        String broadcastKey = PriestHeavenViewRules.broadcastKey(packet.cue());
+        if (broadcastKey != null) {
+            // StarRailExpress sent this line as its top broadcast; here the cue brings it. / 上游以顶部播报发送这句话；这里由提示带出。
+            broadcast = Text.translatable(broadcastKey)
+                    .formatted(PriestHeavenViewRules.broadcastColor(packet.cue()), Formatting.BOLD);
+            broadcastTicks = PriestHeavenViewRules.BROADCAST_TICKS;
+        }
         if (packet.cue() == PriestHeavenStateS2CPacket.CUE_TRANSFORM) {
             chantScreenCountdown = PriestHeavenViewRules.CHANT_SCREEN_OPEN_DELAY_TICKS;
         }
@@ -134,6 +152,9 @@ public final class PriestHeavenClient {
         }
         if (chantRemain > 0) {
             chantRemain--;
+        }
+        if (broadcastTicks > 0 && --broadcastTicks == 0) {
+            broadcast = null;
         }
         previousFilter = filter;
         filter = PriestHeavenViewRules.nextFilterStrength(filter,
@@ -179,7 +200,13 @@ public final class PriestHeavenClient {
         previousFilterTime = 0.0F;
         filterTime = 0.0F;
         chantScreenCountdown = -1;
+        clearBroadcast();
         clearAnchor();
+    }
+
+    private static void clearBroadcast() {
+        broadcast = null;
+        broadcastTicks = 0;
     }
 
     // ---- Input lock / 输入锁 ----
@@ -314,10 +341,20 @@ public final class PriestHeavenClient {
         }
     }
 
+    /**
+     * A cue's sound, in the master category at full volume and without a position. A sound at the player's feet (as
+     * StarRailExpress played it) is heard from the camera: during ACCELERATING and FINALE that is the overhead point
+     * {@link PriestHeavenViewRules#OVERHEAD_HEIGHT} blocks up, exactly where a sound of volume 1 has faded to nothing,
+     * so the acceleration's growl died as the camera rose and the finale and the outro were silent.
+     * 某个提示的声音：主音量类别、满音量、不带位置。放在玩家脚下的声音（StarRailExpress 的做法）是从镜头处听到的：加速与终章期间镜头位于
+     * 上方 {@link PriestHeavenViewRules#OVERHEAD_HEIGHT} 格的俯视点，恰好是音量为 1 的声音衰减到零的距离，于是加速的吼声随镜头升起而消失，
+     * 终章与尾奏完全无声。
+     */
     private static void playCue(MinecraftClient client, int cue) {
         SoundEvent sound = PriestHeavenViewRules.cueSound(cue);
         if (sound != null && client.player != null) {
-            client.player.playSoundToPlayer(sound, SoundCategory.MASTER, 1.0F, PriestHeavenViewRules.cuePitch(cue));
+            client.getSoundManager().play(
+                    PositionedSoundInstance.master(sound, PriestHeavenViewRules.cuePitch(cue), 1.0F));
         }
     }
 }

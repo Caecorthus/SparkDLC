@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.item.m67.M67ShopService;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatReviveWorldComponent;
@@ -106,7 +107,8 @@ import java.util.UUID;
  * to live), a refusal and an offer that cannot be made, the rise waiting while another revival's question is open, the
  * forced-cooldown store, the servant's death when its time is up (once, with its reason, never outside an ACTIVE round
  * and never for another role; a servant held in spectator mode keeps its timer, a dead one loses it), what water and
- * light do, the "cannot use" status locking whoever holds it and nobody else, and the knife-only shop.
+ * light do, the "cannot use" status locking whoever holds it and nobody else, and StarRailExpress's knife,
+ * revolver and grenade shop.
  *
  * <p>The accepted rise is driven as the consent callback drives it: a fake dead player cannot receive the offer screen,
  * so the private answer is reached by reflection (production keeps it private and the rules forbid a test-only
@@ -117,7 +119,7 @@ import java.util.UUID;
  * 起作用、她的击杀留下的标记（冷却从击杀开始、30 秒后站起）及其排除项、被接受的站起（在尸体处成为仆从：没有金币、一把刀和一台平板、
  * 存活 180 秒）、拒绝与无法发出的邀请、另一种复活的邀请未答时站起的等待、强制冷却存储、仆从时间耗尽时的死亡（只死一次、带其死因，
  * ACTIVE 回合之外与其他职业绝不致死；被留在旁观模式的仆从保留计时，已死亡的仆从失去计时）、
- * 水与光照的效果、“无法使用”状态锁住任何带有它的人而不锁其他人，以及只卖刀的商店。被接受的站起按确认回调的方式驱动：假死者收不到
+ * 水与光照的效果、“无法使用”状态锁住任何带有它的人而不锁其他人，以及与残月相同、卖刀、左轮与手雷的商店。被接受的站起按确认回调的方式驱动：假死者收不到
  * 确认界面，因此通过反射进入私有的答复方法（生产代码保持其私有，规则又禁止只为测试添加访问器），与 {@code CatNecromancerGameTest}
  * 相同。测试支架沿用该测试。
  */
@@ -243,11 +245,12 @@ public final class RemiliaGameTest implements FabricGameTest {
                         && !RemiliaServantRules.expires(true, false, true, 500L, 500L)
                         && !RemiliaServantRules.expires(true, true, false, 500L, 500L),
                 "only a living servant of an ACTIVE round with a timer that ran out");
-        check(RemiliaServantRules.sells("knife") && RemiliaServantRules.sells("blackout")
-                        && !RemiliaServantRules.sells("revolver") && !RemiliaServantRules.sells("grenade")
+        check(RemiliaServantRules.sells("knife") && RemiliaServantRules.sells("revolver")
+                        && RemiliaServantRules.sells("grenade") && RemiliaServantRules.sells("blackout")
+                        && !RemiliaServantRules.sells("psycho_mode") && !RemiliaServantRules.sells("poison_vial")
                         && !RemiliaServantRules.sells("lockpick") && !RemiliaServantRules.sells(StaticRopeRules.SHOP_ENTRY_ID)
-                        && !RemiliaServantRules.sells(null),
-                "the knife and the blackout only");
+                        && !RemiliaServantRules.sells(M67ShopService.ENTRY_ID) && !RemiliaServantRules.sells(null),
+                "StarRailExpress's four: the knife, the revolver, the grenade and the blackout");
         check(RemiliaServantRules.isEnvironmentCheckTick(0L) && RemiliaServantRules.isEnvironmentCheckTick(80L)
                 && !RemiliaServantRules.isEnvironmentCheckTick(41L), "every 40 ticks");
         check(RemiliaServantRules.fear(true, false) == Fear.WATER && RemiliaServantRules.fear(true, true) == Fear.WATER
@@ -484,8 +487,8 @@ public final class RemiliaGameTest implements FabricGameTest {
                     "both are told: " + deadHeard + " " + heard);
             check(RemiliaComponent.KEY.get(remilia).convertCooldownRemaining(now) == RemiliaRules.CONVERT_COOLDOWN_TICKS,
                     "her cooldown is the one the kill started");
-            check(ShopUtils.getShopEntriesForPlayer(dead).stream().map(ShopEntry::id).toList().equals(List.of("knife")),
-                    "its shop sells the knife");
+            check(ShopUtils.getShopEntriesForPlayer(dead).stream().map(ShopEntry::id).toList().equals(List.of("knife", "revolver", "grenade")),
+                    "its shop sells the knife, the revolver and the grenade");
             check(stage.game.getRole(remilia) == SparkDlcRoles.remilia() && stage.game.getRole(bystander) == WatheRoles.CIVILIAN
                     && GameFunctions.isPlayerPlayingAndAlive(remilia), "Remilia and a bystander are untouched");
             check(KILLS.stream().filter(kill -> kill.victim() == dead).count() == 1, "the rise kills nobody");
@@ -945,42 +948,59 @@ public final class RemiliaGameTest implements FabricGameTest {
     // ---- Shop / 商店 ----
 
     /**
-     * The servant's shop is Wathe's knife row alone, untouched (the lights-off is the tablet's in this mod and its row
-     * leaves every shop): no revolver, no grenade, no lockpick, no static rope deployer. Wathe's killer and Remilia
-     * keep the whole killer shop.
-     * 仆从的商店只有 Wathe 的刀条目，原样不动（在本模组中关灯属于平板，其条目会从所有商店移除）：没有左轮、手雷、开锁器，也没有包芯
-     * 静力绳放置器。Wathe 杀手与蕾米莉亚保留完整的杀手商店。
+     * The servant's shop is StarRailExpress's (owner 2026-12-11: "仆从的商店不全。与残月核对"): Wathe's knife, revolver
+     * and grenade rows in Wathe's order, untouched (the lights-off is the tablet's in this mod and its row leaves every
+     * shop): no mood item, no poison, no lockpick, no static rope deployer and no M67, although the grenade row is
+     * there. Wathe's killer and Remilia keep the whole killer shop at the same prices: an item the mod already had
+     * keeps its price in a crossover shop (owner 2026-12-11).
+     * 仆从的商店与残月相同（所有者 2026-12-11：“仆从的商店不全。与残月核对”）：按 Wathe 顺序的刀、左轮与手雷条目，原样不动（在本
+     * 模组中关灯属于平板，其条目会从所有商店移除）：没有疯魔、毒药、开锁器，没有包芯静力绳放置器，虽有手雷条目也没有 M67。Wathe
+     * 杀手与蕾米莉亚保留完整的杀手商店，价格相同：本模组原本就有的物品在联动商店中沿用其价格（所有者
+     * 2026-12-11）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theServantShopSellsTheKnifeAlone(TestContext context) {
+    public void theServantShopSellsKnifeRevolverAndGrenade(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity killer = stage.join("rs_killer", WatheRoles.KILLER, 0.0, 2.0, null);
             List<ShopEntry> killerShop = ShopUtils.getShopEntriesForPlayer(killer);
-            ShopEntry watheKnife = killerShop.stream().filter(entry -> "knife".equals(entry.id())).findFirst()
-                    .orElseThrow(() -> new GameTestException("Wathe's killer shop has its knife"));
             List<String> killerIds = killerShop.stream().map(ShopEntry::id).toList();
-            check(killerIds.size() > 2 && killerIds.contains("lockpick") && killerIds.contains(StaticRopeRules.SHOP_ENTRY_ID),
-                    "Wathe's killer keeps its whole shop: " + killerIds);
+            check(killerIds.size() > 3 && killerIds.contains("lockpick") && killerIds.contains(StaticRopeRules.SHOP_ENTRY_ID)
+                            && killerIds.contains(M67ShopService.ENTRY_ID),
+                    "Wathe's killer keeps its whole shop, the M67 beside its grenade: " + killerIds);
 
             ServerPlayerEntity remilia = stage.join("rs_remilia", SparkDlcRoles.remilia(), -2.0, 0.0, null);
             check(ShopUtils.getShopEntriesForPlayer(remilia).stream().map(ShopEntry::id).toList().equals(killerIds),
                     "Remilia's shop is the killer shop: "
                             + ShopUtils.getShopEntriesForPlayer(remilia).stream().map(ShopEntry::id).toList());
+            check(ShopUtils.getShopEntriesForPlayer(remilia).stream().map(ShopEntry::price).toList()
+                            .equals(killerShop.stream().map(ShopEntry::price).toList()),
+                    "Remilia pays the killer's prices: "
+                            + ShopUtils.getShopEntriesForPlayer(remilia).stream().map(ShopEntry::price).toList());
 
             ServerPlayerEntity servant = stage.join("rs_servant", SparkDlcRoles.remiliaServant(), 2.0, 0.0, null);
             List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(servant);
-            check(entries.size() == 1, "one row only: " + entries.stream().map(ShopEntry::id).toList());
-            ShopEntry row = entries.get(0);
-            check("knife".equals(row.id()) && row.price() == watheKnife.price() && row.stack().isOf(WatheItems.KNIFE)
-                            && row.maxStock() == watheKnife.maxStock(),
-                    "Wathe's knife row as it is: " + row.id() + " " + row.price() + " stock " + row.maxStock());
+            List<String> ids = entries.stream().map(ShopEntry::id).toList();
+            check(ids.equals(List.of("knife", "revolver", "grenade")), "the knife, the revolver and the grenade: " + ids);
+            for (ShopEntry row : entries) {
+                ShopEntry wathe = killerShop.stream().filter(entry -> row.id().equals(entry.id())).findFirst()
+                        .orElseThrow(() -> new GameTestException("Wathe's killer shop has " + row.id()));
+                check(row.price() == wathe.price() && ItemStack.areItemsEqual(row.stack(), wathe.stack())
+                                && row.maxStock() == wathe.maxStock() && row.cooldownTicks() == wathe.cooldownTicks(),
+                        "Wathe's " + row.id() + " row as it is: " + row.price() + " stock " + row.maxStock());
+            }
+            check(entries.get(0).stack().isOf(WatheItems.KNIFE) && entries.get(1).stack().isOf(WatheItems.REVOLVER)
+                    && entries.get(2).stack().isOf(WatheItems.GRENADE), "Wathe's own items");
 
+            int knifePrice = entries.get(0).price();
+            int revolverPrice = entries.get(1).price();
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(servant);
             shop.initializeShop(entries);
-            shop.setBalance(watheKnife.price() + 5);
+            shop.setBalance(knifePrice + revolverPrice + 5);
             shop.tryBuy(0);
-            check(shop.getBalance() == 5 && count(servant, WatheItems.KNIFE) == 1, "a knife for its price: " + shop.getBalance());
+            shop.tryBuy(1);
+            check(shop.getBalance() == 5 && count(servant, WatheItems.KNIFE) == 1 && count(servant, WatheItems.REVOLVER) == 1,
+                    "a knife and a revolver for their prices: " + shop.getBalance());
         } finally {
             stage.restore();
         }

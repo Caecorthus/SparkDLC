@@ -1,24 +1,26 @@
 /*
- * Derived from StarRailExpress PriestHeavenClient, PriestHeavenManager and ImmersiveFilterShader at commit
+ * Derived from StarRailExpress PriestHeavenClient, PriestHeavenManager, ImmersiveFilterShader and BroadcasterHud at commit
  * 0b90bbfdc5e942873045db1d8da532369792826f (GPL-3.0-only).
  * SparkDLC adaptations are AGPL-3.0-only; see THIRD_PARTY_NOTICES.md.
  */
 package dev.caecorthus.sparkdlc.client.role.civilian.priest;
 
 import dev.caecorthus.sparkdlc.role.civilian.priest.PriestHeavenPhase;
+import dev.caecorthus.sparkdlc.role.civilian.priest.PriestHeavenService;
 import dev.caecorthus.sparkdlc.role.civilian.priest.PriestHeavenStateS2CPacket;
 import dev.caecorthus.sparkdlc.role.civilian.priest.PriestRules;
 import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
+import net.minecraft.util.Formatting;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Every pure decision and number of the Priest's client half (StarRailExpress {@code PriestHeavenClient}): the
  * overhead camera's blend, the day-time fast-forward, the clock face's speed, the flash, the big time of the last
- * 15 s, the screen filter's strength, the cue sounds, who may open the chant screen. No client class is touched, so
- * the game tests read it on the test server ({@code PriestClientGameTest}).
+ * 15 s, the screen filter's strength, the cue sounds, the broadcast banner, who may open the chant screen. No client
+ * class is touched, so the game tests read it on the test server ({@code PriestClientGameTest}).
  * 神父客户端部分的全部纯判定与数值（StarRailExpress {@code PriestHeavenClient}）：俯视镜头的过渡、昼夜快进、钟面转速、闪光、最后 15 秒
- * 的大号时间、画面滤镜强度、提示音，以及谁可以打开咏诵界面。不触及任何客户端类，因此游戏测试可在测试服务端读取它
+ * 的大号时间、画面滤镜强度、提示音、播报横幅，以及谁可以打开咏诵界面。不触及任何客户端类，因此游戏测试可在测试服务端读取它
  * （{@code PriestClientGameTest}）。
  */
 public final class PriestHeavenViewRules {
@@ -239,7 +241,13 @@ public final class PriestHeavenViewRules {
 
     // ---- Sounds / 声音 ----
 
-    /** The vanilla sound of a cue; null for none and for unknown cues. / 某个提示对应的原版声音；无提示或未知提示为 null。 */
+    /**
+     * The vanilla sound of a cue; null for none and for unknown cues. Played without a position ({@code
+     * PriestHeavenClient#playCue}): the overhead camera hangs {@link #OVERHEAD_HEIGHT} blocks above the player, the
+     * whole range of a sound at the player's feet.
+     * 某个提示对应的原版声音；无提示或未知提示为 null。播放时不带位置（{@code PriestHeavenClient#playCue}）：俯视镜头悬在玩家上方
+     * {@link #OVERHEAD_HEIGHT} 格处，正好是玩家脚下一个声音的全部可听范围。
+     */
     public static @Nullable SoundEvent cueSound(int cue) {
         if (cue >= 0 && cue <= PriestHeavenStateS2CPacket.CUE_LAST_LINE) {
             return SoundEvents.BLOCK_END_PORTAL_FRAME_FILL;
@@ -265,6 +273,51 @@ public final class PriestHeavenViewRules {
             case PriestHeavenStateS2CPacket.CUE_ENDING -> 0.55F;
             default -> 1.0F;
         };
+    }
+
+    // ---- Broadcast banner / 播报横幅 ----
+
+    /**
+     * How long a broadcast stays, in ticks: StarRailExpress's default ({@code broadcasterMessageDuration}, 10 s).
+     * 播报停留的 tick 数：StarRailExpress 的默认值（{@code broadcasterMessageDuration}，10 秒）。
+     */
+    public static final int BROADCAST_TICKS = 200;
+    /** The banner's first text line, in GUI pixels from the top (StarRailExpress). / 横幅首行文字距屏幕顶部的 GUI 像素。 */
+    public static final int BROADCAST_TOP = 20;
+    /**
+     * The same, while the sequence's own top line is drawn (the chanting countdown at 18, the round clock at 16): the
+     * banner's box starts below that line instead of covering it.
+     * 流程自己的顶部文字（18 处的咏诵倒计时、16 处的对局时钟）显示期间的取值：横幅的底框从那行文字下方开始，而不是盖住它。
+     */
+    public static final int BROADCAST_TOP_BELOW_LINE = 34;
+    /** The banner wraps at this share of the screen's width. / 横幅在屏幕宽度的这一比例处换行。 */
+    public static final float BROADCAST_WIDTH_SHARE = 0.6F;
+    public static final int BROADCAST_PADDING = 4;
+    public static final int BROADCAST_LINE_GAP = 2;
+    public static final int BROADCAST_BACKGROUND = 0x80000000;
+
+    /**
+     * The broadcast line a cue brings, or null: the conversion and the start of the acceleration, the two moments
+     * StarRailExpress broadcasts. / 某个提示带来的播报文字键；没有则为 null：转变与加速开始，即 StarRailExpress 播报的两个时刻。
+     */
+    public static @Nullable String broadcastKey(int cue) {
+        return switch (cue) {
+            case PriestHeavenStateS2CPacket.CUE_TRANSFORM -> PriestHeavenService.TRANSFORM_BROADCAST_KEY;
+            case PriestHeavenStateS2CPacket.CUE_ACCEL -> PriestHeavenService.ACCEL_BROADCAST_KEY;
+            default -> null;
+        };
+    }
+
+    /** The colour of a cue's broadcast line (StarRailExpress); it is bold as well. / 某个提示的播报文字颜色；同时加粗。 */
+    public static Formatting broadcastColor(int cue) {
+        return cue == PriestHeavenStateS2CPacket.CUE_ACCEL ? Formatting.LIGHT_PURPLE : Formatting.GOLD;
+    }
+
+    /** Where the banner's first text line is drawn in this phase. / 该阶段横幅首行文字的绘制位置。 */
+    public static int broadcastTop(PriestHeavenPhase phase, boolean lastSeconds) {
+        boolean topLine = phase == PriestHeavenPhase.CHANTING
+                || phase == PriestHeavenPhase.ACCELERATING && !lastSeconds;
+        return topLine ? BROADCAST_TOP_BELOW_LINE : BROADCAST_TOP;
     }
 
     // ---- Chant screen / 咏诵界面 ----

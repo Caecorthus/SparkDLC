@@ -32,8 +32,13 @@ public final class CatNecromancerRules {
     public static final int REVIVE_COOLDOWN_TICKS = 120 * 20;
     /** Bare shop-entry id of its lockpick row. / 其开锁器条目的商店 id（不带命名空间）。 */
     public static final String LOCKPICK_ENTRY_ID = "sparkdlc_cat_necromancer_lockpick";
-    /** StarRailExpress: Wathe's lockpick price + 20. / StarRailExpress：Wathe 开锁器价格 + 20。 */
-    public static final int LOCKPICK_PRICE_BONUS = 20;
+    /**
+     * Owner 2026-12-11: a Cat Necromancer holding Conscience buys each revival in her shop instead of drawing on the
+     * shared pool. Bare shop-entry id of that row and its price.
+     * 所有者 2026-12-11：持有善良的猫娘召唤师在商店里购买每一次复活，而不是使用共用的复活池。该条目的商店 id（不带命名空间）与价格。
+     */
+    public static final String CONSCIENCE_REVIVE_ENTRY_ID = "sparkdlc_cat_necromancer_revive";
+    public static final int CONSCIENCE_REVIVE_PRICE = 75;
     /**
      * Forced-cooldown store id of the revival ({@code cooldown.provider.RoleForcedCooldowns}); not saved, not on the
      * wire. / 复活的强制冷却存储 id（{@code cooldown.provider.RoleForcedCooldowns}）；不保存，也不上线路。
@@ -60,13 +65,24 @@ public final class CatNecromancerRules {
      * "Killer side" for the pool and the killer slot: a role that may use Wathe's killer features
      * ({@code Role.canUseKiller}), the same predicate Wathe counts the round's starting killers with
      * ({@code GameWorldComponent.getStartingKillerCount}) and StarRailExpress's {@code canUseKillerFeatures}. Read from the
-     * raw role, never a disguise or a Conscience flip.
+     * raw role, never a disguise; the player form {@link #isKillerSide(Role, boolean)} also applies Conscience.
      * 复活池与杀手名额所说的“杀手方”：可使用 Wathe 杀手功能的职业（{@code Role.canUseKiller}），与 Wathe 统计本局开局杀手数
      * （{@code GameWorldComponent.getStartingKillerCount}）以及 StarRailExpress 的 {@code canUseKillerFeatures} 所用的判定相同。
-     * 读取真实职业，从不看伪装或善良翻转。
+     * 读取真实职业，从不看伪装；针对玩家的 {@link #isKillerSide(Role, boolean)} 另外计入善良。
      */
     public static boolean isKillerSide(@Nullable Role role) {
         return role != null && role.canUseKiller();
+    }
+
+    /**
+     * {@link #isKillerSide(Role)} for a player: a player holding Conscience is on the good side, so a Conscience Cat
+     * Killer (or Necromancer) neither feeds the pool by dying nor takes a killer slot while alive (owner 2026-12-11:
+     * "善良猫娘杀手算好人阵营的"). Impostor is not asked.
+     * 针对玩家的 {@link #isKillerSide(Role)}：持有善良的玩家属于好人阵营，因此善良猫娘杀手（或召唤师）死亡不增加复活池，存活时也不占
+     * 杀手名额（所有者 2026-12-11：“善良猫娘杀手算好人阵营的”）。不考虑内鬼。
+     */
+    public static boolean isKillerSide(@Nullable Role role, boolean conscience) {
+        return !conscience && isKillerSide(role);
     }
 
     /**
@@ -75,6 +91,24 @@ public final class CatNecromancerRules {
      */
     public static boolean hasKillerSlot(int livingKillerSide, int startingKillers) {
         return livingKillerSide < startingKillers;
+    }
+
+    /**
+     * The killer slot for a Cat Necromancer: one holding Conscience is on the good side and may revive at any time
+     * (owner 2026-12-11), otherwise {@link #hasKillerSlot(int, int)}.
+     * 猫娘召唤师的杀手名额：持有善良者属于好人阵营，任何时候都可以复活（所有者 2026-12-11）；否则按 {@link #hasKillerSlot(int, int)}。
+     */
+    public static boolean hasKillerSlot(boolean conscience, int livingKillerSide, int startingKillers) {
+        return conscience || hasKillerSlot(livingKillerSide, startingKillers);
+    }
+
+    /**
+     * Revivals a Cat Necromancer may use: the ones she bought when she holds Conscience (owner 2026-12-11), else the
+     * round's shared pool.
+     * 猫娘召唤师可用的复活次数：持有善良时为她自己买下的次数（所有者 2026-12-11），否则为本局共用的复活池。
+     */
+    public static int availableRevives(boolean conscience, int sharedPool, int bought) {
+        return conscience ? bought : sharedPool;
     }
 
     /** What a Cat Necromancer's click on a corpse leads to. / 猫娘召唤师点击尸体的结果。 */
@@ -145,10 +179,5 @@ public final class CatNecromancerRules {
      */
     public static long readyTickAfterRevive(long now, long currentReadyTick) {
         return Math.max(currentReadyTick, now + REVIVE_COOLDOWN_TICKS);
-    }
-
-    /** Her lockpick price from Wathe's base price. / 由 Wathe 基础价格得到她的开锁器价格。 */
-    public static int lockpickPrice(int watheLockpickPrice) {
-        return watheLockpickPrice + LOCKPICK_PRICE_BONUS;
     }
 }

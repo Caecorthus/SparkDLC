@@ -33,6 +33,8 @@ public final class NatsumePurpleTaskLine {
         if (viewer == null || task == null || !NatsumeComponent.KEY.get(viewer).hasPurple(task.getType())) {
             return null;
         }
-        return Text.translatable(task.getName()).withColor(NatsumeRules.COLOR);
+        // Wathe's getName() is the bare task type ("sleep"); its translation key is "task.<name>", as Wathe's own rows use.
+        // Wathe 的 getName() 只是任务类型（"sleep"）；翻译键是 "task.<name>"，与 Wathe 自己的任务行相同。
+        return Text.translatable("task." + task.getName()).withColor(NatsumeRules.COLOR);
     }
 }

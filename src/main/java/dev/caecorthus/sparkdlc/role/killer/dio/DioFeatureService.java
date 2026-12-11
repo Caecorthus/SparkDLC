@@ -1,20 +1,24 @@
 package dev.caecorthus.sparkdlc.role.killer.dio;
 
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 
+import java.util.Set;
+
 /**
  * Dio registration hub: the single line in RoleEvents. Registers, in this order, the listRoles category, the state
- * lifecycle, the shop, the feed, the time stop skill, the daylight burn and the Final Carnival. The deal itself is
- * {@code role.DioJotaroPairingService}. Dio needs no mover rule: he moves in his own time stop as its owner and is
+ * lifecycle, the shop, the feed, the time stop skill, the daylight burn, the Final Carnival and the entrance clip. The
+ * deal itself is {@code role.DioJotaroPairingService}. Dio needs no mover rule: he moves in his own time stop as its owner and is
  * frozen by anyone else's. The Carnival's pool exclusion and pierce floor are registered with the other attack rules
  * in {@code SparkDLC.registerProtections}.
- * 迪奥注册中心：RoleEvents 中唯一的一行。依次注册 listRoles 分类、状态生命周期、商店、吸食、时停技能、日光灼烧与最后的狂欢。
- * 发牌本身在 {@code role.DioJotaroPairingService}。迪奥不需要可行动规则：自己发起的时停中他作为发起者行动，别人的时停会冻结他。
+ * 迪奥注册中心：RoleEvents 中唯一的一行。依次注册 listRoles 分类、状态生命周期、商店、吸食、时停技能、日光灼烧、最后的狂欢与
+ * 出场语音。发牌本身在 {@code role.DioJotaroPairingService}。迪奥不需要可行动规则：自己发起的时停中他作为发起者行动，别人的时停会冻结他。
  * 狂欢的血量池排除规则与穿透下限随其他攻击规则一起在 {@code SparkDLC.registerProtections} 中注册。
  */
 public final class DioFeatureService {
@@ -31,6 +35,10 @@ public final class DioFeatureService {
         // Listed under 【联动-残月】 in listRoles, not under the killers (owner 2026-12-09: "放入「联动-残月」").
         // 在 listRoles 中列入【联动-残月】，而不是杀手（所有者 2026-12-09：“放入「联动-残月」”）。
         RoleListCategories.assign(DioRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
+        // Owner 2026-12-11: Conscience conflicts with every 【联动-残月】 role; only the Cat Necromancer may hold it
+        // (and passes it to the Cat Killers she raises). / 所有者 2026-12-11：善良与所有【联动-残月】职业冲突；只有猫娘召唤师
+        // 可以持有（并传给她复活的猫娘杀手）。
+        SparkTraitsApi.registerRoleExcludedTraits(DioRules::isDio, Set.of(TraitIds.CONSCIENCE));
 
         // Whatever the role keeps on a player ends with the role and with Wathe's reset. A role assignment keeps
         // "the Carnival was used this round", so a Dio who is revived as a Dio does not get a second one; Wathe's
@@ -50,6 +58,7 @@ public final class DioFeatureService {
         DioTimeStopService.register();
         DioSunlightService.register();
         DioCarnival.register();
+        DioEntrance.register();
     }
 
     private static void reset(PlayerEntity player, boolean newRound) {

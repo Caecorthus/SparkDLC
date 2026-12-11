@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.mixin.cooldown.ItemCooldownEntryAccessor;
 import dev.caecorthus.sparkdlc.mixin.cooldown.ItemCooldownManagerAccessor;
@@ -84,6 +85,8 @@ public final class GrandWitchClientPresentation {
         int y = context.getScaledWindowHeight() - 5 - lines.size() * (renderer.fontHeight + 2);
         for (Text line : lines) {
             context.drawTextWithShadow(renderer, line, context.getScaledWindowWidth() - 5 - renderer.getWidth(line), y, COLOR);
+            // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+            CornerHudStack.reportSkill(context, y);
             y += renderer.fontHeight + 2;
         }
     }

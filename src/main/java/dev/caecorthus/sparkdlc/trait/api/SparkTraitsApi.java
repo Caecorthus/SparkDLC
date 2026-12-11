@@ -772,6 +772,28 @@ public final class SparkTraitsApi {
     }
 
     /**
+     * Server only: adds one registered trait to the player's current loadout mid-round, keeping every other active
+     * trait, and runs its {@code onAssigned} hook (reason INTERNAL). It bypasses role eligibility and the slot cap on
+     * purpose: the caller owns the rule that hands the trait over (the Cat Necromancer passes her Conscience to the
+     * Cat Killers she raises). Nothing happens for a null player, an unknown id or a trait already held.
+     * 仅服务端：在局中把一个已注册的词条加入玩家当前的词条组，保留其他全部生效词条，并运行其 {@code onAssigned}（原因 INTERNAL）。
+     * 有意绕过身份资格与槽位上限：交出该词条的规则由调用方负责（猫娘召唤师把自己的善良传给她复活的猫娘杀手）。玩家为空、id 未注册或
+     * 已持有该词条时不做任何事。
+     */
+    public static void grantActiveTraitForRuntime(ServerPlayerEntity player, Identifier traitId) {
+        if (player == null || traitId == null || TraitRegistry.get(traitId) == null) {
+            return;
+        }
+        TraitPlayerComponent traits = TraitPlayerComponent.KEY.get(player);
+        if (traits.hasActiveTrait(traitId)) {
+            return;
+        }
+        LinkedHashSet<Identifier> loadout = new LinkedHashSet<>(traits.getActiveTraitIds());
+        loadout.add(traitId);
+        traits.replaceActiveTraitsForRuntime(loadout, TraitAssignmentReason.INTERNAL);
+    }
+
+    /**
      * Server only; call after a mid-round role change, once the player's new balance is written. Built for the former
      * Grand Witch recruitment (removed 2026-10-05); kept as a public role-change seam.
      * Removes every active trait the current role could not have rolled at round start (no slot cap; unique-trait

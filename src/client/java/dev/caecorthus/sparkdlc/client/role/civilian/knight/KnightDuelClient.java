@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.knight;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHud;
 import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendMomentHudRules;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
@@ -149,6 +150,8 @@ public final class KnightDuelClient {
         int bottomOffset = x < width / 2 + HOTBAR_HALF_WIDTH ? LIFTED_BOTTOM_OFFSET : BOTTOM_PADDING;
         int y = context.getScaledWindowHeight() - bottomOffset - renderer.fontHeight;
         context.drawTextWithShadow(renderer, text, x, y, pulseColor());
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static int pulseColor() {

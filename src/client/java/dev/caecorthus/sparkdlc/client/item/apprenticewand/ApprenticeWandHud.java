@@ -1,8 +1,9 @@
 package dev.caecorthus.sparkdlc.client.item.apprenticewand;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.hooks.AbilityKeyBridge;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
-import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandRules;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandState;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWands;
@@ -13,25 +14,33 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.Language;
 
 import java.util.Objects;
 
 /**
- * The Apprentice Wand's bottom-right block (rules in {@link ApprenticeWandHudRules}), a {@code HudRenderCallback} of
- * its own like the USEC ammo line. It reads the wand in the main hand, else the off hand, its synced
- * {@code sparkdlc:apprentice_wand} component and the name of Role Skill 1 (the shared ability key); never the holder's
- * role, and not the wand's item cooldown, which stays on the hotbar slot. The server stays authoritative; a predicted
- * spell switch shows at once.
- * 见习法杖的右下角信息块（规则见 {@link ApprenticeWandHudRules}），与 USEC 弹药行一样注册为独立的
- * {@code HudRenderCallback}。读取主手（否则副手）的法杖、其已同步的 {@code sparkdlc:apprentice_wand} 组件以及“职业技能 1”
- * （共享技能键）的按键名；从不读取持有者的职业，也不读取法杖的物品冷却（冷却留在快捷栏格上）。服务端保持权威；预测的法术
+ * The Apprentice Wand's bottom-right block (rules in {@link ApprenticeWandHudRules}), an equipment element of the
+ * bottom-right HUD portal ({@code CornerHudStack}) like the USEC ammo line, so it sits above every skill line. It
+ * reads the wand in the main hand, else the off hand, its synced {@code sparkdlc:apprentice_wand} component and the
+ * name of Role Skill 1 (the shared ability key); never the holder's role, and not the wand's item cooldown, which
+ * stays on the hotbar slot. The server stays authoritative; a predicted spell switch shows at once.
+ * 见习法杖的右下角信息块（规则见 {@link ApprenticeWandHudRules}），与 USEC 弹药行一样作为右下角 HUD 接口
+ * （{@code CornerHudStack}）的装备区元素，位于所有技能行之上。读取主手（否则副手）的法杖、其已同步的
+ * {@code sparkdlc:apprentice_wand} 组件以及“职业技能 1”（共享技能键）的按键名；从不读取持有者的职业，也不读取法杖的物品冷却（冷却留在快捷栏格上）。服务端保持权威；预测的法术
  * 切换会立即显示。
  */
 public final class ApprenticeWandHud {
+    /**
+     * StarRailExpress's mana potion icon ({@code noellesroles:stamina/mana_potion_icon}, copied unchanged), a GUI atlas
+     * sprite at {@code textures/gui/sprites/hud/mana_potion_icon.png}.
+     * StarRailExpress 的法力药水图标（{@code noellesroles:stamina/mana_potion_icon}，原样复制），GUI 图集 sprite，位于
+     * {@code textures/gui/sprites/hud/mana_potion_icon.png}。
+     */
+    private static final Identifier MANA_ICON = SparkDLC.id("hud/mana_potion_icon");
+
     // Render-thread caches. The component value is an immutable record, so one instance always yields the same lines;
     // the Texts and widths are rebuilt only when it, the key name, the Language (replaced on every resource reload), the
     // font renderer or the glyph options change.
@@ -52,7 +61,9 @@ public final class ApprenticeWandHud {
     private ApprenticeWandHud() {
     }
 
-    static void render(DrawContext context, RenderTickCounter tickCounter) {
+    /** An equipment element of the bottom-right HUD portal. / 右下角 HUD 接口的装备区元素。 */
+    static void render(CornerHudStack.Slot slot) {
+        DrawContext context = slot.context();
         MinecraftClient client = MinecraftClient.getInstance();
         ClientPlayerEntity player = client.player;
         if (player == null || client.world == null) {
@@ -66,8 +77,8 @@ public final class ApprenticeWandHud {
                 return;
             }
         }
-        // HudRenderCallback still fires under F1, unlike Wathe's own HUD layer; follow both.
-        // HudRenderCallback 在 F1 下仍会触发，与 Wathe 自身 HUD 层不同；两者都要遵循。
+        // The portal hides under F1 itself; F1 stays in the rules, and Wathe's own HUD is followed here.
+        // 接口自身在 F1 下隐藏；F1 仍保留在规则中，Wathe 自身 HUD 的显示状态在此遵循。
         boolean watheHud = WatheClient.trainComponent != null && WatheClient.trainComponent.hasHud();
         if (!ApprenticeWandHudRules.visible(SparkDlcServerConnection.isConfirmedServer(), client.options.hudHidden,
                 watheHud, OffMatchUse.mode(player), player.isSpectator(), true)) {
@@ -97,14 +108,13 @@ public final class ApprenticeWandHud {
 
         int fontHeight = renderer.fontHeight;
         int barWidth = ApprenticeWandHudRules.barWidth(manaWidth);
-        int blockWidth = Math.max(Math.max(spellWidth, barWidth), hintWidth);
-        WitchPlayerComponent witch = WitchPlayerComponent.KEY.get(player);
-        boolean sharedLineOccupied = witch.getActiveSkillId() != null
-                || witch.getSaintState().karmaCooldownTicks() > 0;
+        int blockWidth = Math.max(Math.max(spellWidth, ApprenticeWandHudRules.barRowWidth(barWidth)), hintWidth);
         int screenWidth = context.getScaledWindowWidth();
         int right = screenWidth - ApprenticeWandHudRules.RIGHT_PADDING;
-        int y = ApprenticeWandHudRules.blockBottom(screenWidth, context.getScaledWindowHeight(), blockWidth,
-                fontHeight, sharedLineOccupied);
+        // A block of the portal's equipment zone: above every skill line, whatever role draws them.
+        // 接口装备区中的一块：位于所有技能行之上，无论由哪个职业绘制。
+        int blockHeight = ApprenticeWandHudRules.blockHeight(fontHeight, hintText != null);
+        int y = slot.row(blockHeight, ApprenticeWandHudRules.ceilingBottom(screenWidth, blockWidth)) + blockHeight;
 
         // Drawn bottom-up. / 自下而上绘制。
         if (hintText != null) {
@@ -119,6 +129,9 @@ public final class ApprenticeWandHud {
         int fill = ApprenticeWandHudRules.manaFill(state.mana(), barWidth);
         context.fill(barX, y, barX + fill, y + 1, ApprenticeWandHudRules.BAR_FILL_COLOR);
         context.fill(barX, y + 1, barX + fill, y + 2, ApprenticeWandHudRules.BAR_FILL_SHADE_COLOR);
+        context.drawGuiTexture(MANA_ICON, barX - ApprenticeWandHudRules.ICON_GAP - ApprenticeWandHudRules.ICON_SIZE,
+                y + ApprenticeWandHudRules.BAR_HEIGHT - ApprenticeWandHudRules.ICON_SIZE,
+                ApprenticeWandHudRules.ICON_SIZE, ApprenticeWandHudRules.ICON_SIZE);
         y -= fontHeight;
         context.drawTextWithShadow(renderer, manaText, ApprenticeWandHudRules.rowX(screenWidth, manaWidth), y,
                 ApprenticeWandHudRules.TEXT_COLOR);

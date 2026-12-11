@@ -1,9 +1,11 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
@@ -23,6 +25,7 @@ import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelEffects;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioCarnival;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioComponent;
+import dev.caecorthus.sparkdlc.role.killer.dio.DioEntrance;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioFedBodyComponent;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioFeedPose;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioFeedService;
@@ -31,6 +34,9 @@ import dev.caecorthus.sparkdlc.role.killer.dio.DioRules.FeedVerdict;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioRules.TimeStopVerdict;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioSunlightService;
 import dev.caecorthus.sparkdlc.role.killer.dio.DioTimeStopService;
+import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
+import dev.caecorthus.sparkdlc.sound.EventSoundGroup;
+import dev.caecorthus.sparkdlc.sound.EventSoundVolumeRules;
 import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -73,11 +79,14 @@ import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.OverlayMessageS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlaySoundS2CPacket;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundEvent;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
@@ -105,8 +114,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * What belongs to Dio (owner 2026-12-09): the shop, the daylight burn, the corpse feeding and its charges, the time
- * stop on the shared key and the Final Carnival, in both damage modes where a death or a hit is involved. The deal with
- * Jotaro is {@code DioJotaroPairingGameTest}'s.
+ * stop on the shared key and the Final Carnival, in both damage modes where a death or a hit is involved, and the
+ * entrance clip (2026-12-11). The deal with Jotaro is {@code DioJotaroPairingGameTest}'s.
  *
  * <p>The harness is that of {@code BarbarianBerserkGameTest}: real server players that never join (so nothing ticks
  * them: the tests tick the component, the burn's second and the Carnival's settle themselves), one server task per
@@ -114,7 +123,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * World time does not move inside one test, so a duration is checked as the absolute end tick it was given.</p>
  *
  * 属于迪奥的部分（所有者 2026-12-09）：商店、日光灼烧、吸食尸体及其充能、共享技能键上的时停，以及最后的狂欢；凡涉及死亡或受击的，
- * 两种伤害模式都测。与承太郎的发牌由 {@code DioJotaroPairingGameTest} 负责。
+ * 两种伤害模式都测；还有出场语音（2026-12-11）。与承太郎的发牌由 {@code DioJotaroPairingGameTest} 负责。
  *
  * <p>测试支架沿用 {@code BarbarianBerserkGameTest}：从未加入的真实服务端玩家（因此没有任何东西会 tick 他们：组件、灼烧的每一秒与
  * 狂欢的结算都由测试自己驱动），每个测试一个服务器任务，伪造的 ACTIVE 回合，并在 {@code close} 中恢复所有全局状态，包括服务器的
@@ -144,8 +153,7 @@ public final class DioGameTest implements FabricGameTest {
                 SparkDlcRoles.jotaro())) {
             check(!DioRules.isDio(other), other.identifier() + " is no Dio");
         }
-        check(DioRules.THROWING_KNIFE_PRICE == 120 && DioRules.LOCKPICK_PRICE == 95 && DioRules.BLACKOUT_PRICE == 175
-                && DioRules.BLACKOUT_ROW_COOLDOWN_TICKS == 60, "the shop's prices and the blackout row's 3 s");
+        check(DioRules.THROWING_KNIFE_PRICE == 85 && DioRules.LOCKPICK_PRICE == 50, "the shop's prices");
         check(DioRules.FEED_RANGE == 3.0D && DioRules.FEED_TICKS == 60 && DioRules.FEED_COINS == 30
                 && DioRules.FEED_SPEED_TICKS == 100 && DioRules.FEED_SPEED_AMPLIFIER == 1, "the feed's numbers");
         for (int feed = 1; feed <= 16; feed++) {
@@ -227,12 +235,16 @@ public final class DioGameTest implements FabricGameTest {
     // ---- Shop / 商店 ----
 
     /**
-     * Dio's shop is the Throwing Knife 120, the lockpick 95 and the blackout 175, in that order and nothing else of the
-     * killer shop; buying hands out the real item for its price; no other role has the rows.
-     * 迪奥的商店依次是飞刀 120、撬锁器 95、停电 175，杀手商店的其他条目一概没有；购买按价发放真实物品；其他职业没有这些条目。
+     * Dio's shop is the Throwing Knife and the lockpick, in that order and nothing else of the killer shop, at 85 and
+     * at Wathe's 50 (owner 2026-12-11); no row sells a blackout, under any id
+     * (owner 2026-12-11: the lights sabotage lives on the killer tablet, which Dio has as a killer); buying hands out
+     * the real item for its price; no other role has the rows.
+     * 迪奥的商店依次是飞刀、撬锁器，杀手商店的其他条目一概没有；价格为 85 与 Wathe 的 50（所有者 2026-12-11）；没有任何出售停电的
+     * 行，无论用什么 id（所有者 2026-12-11：灯光破坏在杀手平板上，迪奥作为杀手拥有它）；购买按价
+     * 发放真实物品；其他职业没有这些条目。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
-    public void theShopSellsTheKnifeTheLockpickAndTheBlackout(TestContext context) {
+    public void theShopSellsTheKnifeAndTheLockpickAndNoBlackout(TestContext context) {
         try (Table table = new Table(context, "shop")) {
             ServerPlayerEntity dio = table.join("dio", SparkDlcRoles.dio(), DIO_POS, EAST, null);
             ServerPlayerEntity killer = table.join("killer", WatheRoles.KILLER, new BlockPos(3, 2, 1), EAST, null);
@@ -240,27 +252,29 @@ public final class DioGameTest implements FabricGameTest {
             table.begin(false);
             List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(dio);
             List<String> ids = entries.stream().map(ShopEntry::id).toList();
-            check(ids.equals(List.of(DioRules.THROWING_KNIFE_ENTRY_ID, DioRules.LOCKPICK_ENTRY_ID,
-                    DioRules.BLACKOUT_ENTRY_ID)), "exactly the three rows, in order: " + ids);
-            check(entries.get(0).price() == 120 && entries.get(1).price() == 95 && entries.get(2).price() == 175,
-                    "the prices");
+            check(ids.equals(List.of(DioRules.THROWING_KNIFE_ENTRY_ID, DioRules.LOCKPICK_ENTRY_ID)),
+                    "exactly the two rows, in order: " + ids);
+            check(entries.get(0).price() == 85 && entries.get(1).price() == 50,
+                    "the prices: " + entries.stream().map(ShopEntry::price).toList());
             check(entries.get(0).stack().isOf(SparkDlcItems.throwingKnife())
                     && entries.get(1).stack().isOf(WatheItems.LOCKPICK), "the real items");
-            check(entries.get(2).cooldownTicks() == 60, "the blackout row cools down 3 s: " + entries.get(2).cooldownTicks());
+            check(entries.stream().noneMatch(entry -> entry.stack().isOf(WatheItems.BLACKOUT)),
+                    "no row of Dio's shop sells a blackout: " + ids);
+            check(SabotageAccess.hasSabotageIdentity(dio), "Dio has the sabotage page of the killer tablet");
             for (ServerPlayerEntity other : List.of(killer, civilian)) {
                 List<String> otherIds = ShopUtils.getShopEntriesForPlayer(other).stream().map(ShopEntry::id).toList();
-                check(!otherIds.contains(DioRules.THROWING_KNIFE_ENTRY_ID) && !otherIds.contains(DioRules.LOCKPICK_ENTRY_ID)
-                        && !otherIds.contains(DioRules.BLACKOUT_ENTRY_ID),
+                check(!otherIds.contains(DioRules.THROWING_KNIFE_ENTRY_ID) && !otherIds.contains(DioRules.LOCKPICK_ENTRY_ID),
                         other.getNameForScoreboard() + " has none of Dio's rows: " + otherIds);
             }
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(dio);
             shop.initializeShop(entries);
             shop.setBalance(300);
             shop.tryBuy(0);
-            check(shop.getBalance() == 180 && count(dio, SparkDlcItems.throwingKnife()) == 1,
-                    "the knife costs 120 and is the real item: " + shop.getBalance());
+            check(shop.getBalance() == 215 && count(dio, SparkDlcItems.throwingKnife()) == 1,
+                    "the knife costs 85 and is the real item: " + shop.getBalance());
             shop.tryBuy(1);
-            check(shop.getBalance() == 85 && count(dio, WatheItems.LOCKPICK) == 1, "the lockpick costs 95");
+            check(shop.getBalance() == 165 && count(dio, WatheItems.LOCKPICK) == 1,
+                    "the lockpick costs 50: " + shop.getBalance());
         }
         context.complete();
     }
@@ -856,7 +870,130 @@ public final class DioGameTest implements FabricGameTest {
         context.complete();
     }
 
+    // ---- Entrance / 出场 ----
+
+    /**
+     * The entrance clip is its own sound event with its own event-volume group; the sounds that were there keep theirs.
+     * 出场语音是独立的声音事件，有自己的事件音量分组；原有的声音仍属于各自的分组。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void theEntranceClipIsRegisteredWithItsOwnVolumeGroup(TestContext context) {
+        Identifier eventId = SparkDLC.id("ambient.dio_entrance");
+        check(eventId.equals(SparkDlcSounds.DIO_ENTRANCE_ID), "the clip's event id is sparkdlc:ambient.dio_entrance");
+        SoundEvent registered = Registries.SOUND_EVENT.get(eventId);
+        check(registered != null && registered == SparkDlcSounds.DIO_ENTRANCE && eventId.equals(registered.getId()),
+                "the clip's sound event is registered under its id");
+        check(EventSoundVolumeRules.groupFor(eventId, null) == EventSoundGroup.DIO_ENTRANCE,
+                "the event id belongs to the entrance group");
+        check(EventSoundVolumeRules.groupFor(null, SparkDLC.id("ambient/dio_entrance")) == EventSoundGroup.DIO_ENTRANCE,
+                "the sound file belongs to the entrance group");
+        check("dio_entrance".equals(EventSoundGroup.DIO_ENTRANCE.serializedName())
+                        && EventSoundGroup.fromSerialized("dio_entrance") == EventSoundGroup.DIO_ENTRANCE
+                        && "option.sparkdlc.event_sound_volume.dio_entrance"
+                        .equals(EventSoundGroup.DIO_ENTRANCE.translationKey()),
+                "the group is saved as dio_entrance and named by its option key");
+        check(EventSoundVolumeRules.groupFor(SparkDlcSounds.SACK_GHOST_REALM_MUSIC_ID, null)
+                == EventSoundGroup.SACK_GHOST_REALM_MUSIC, "the Sack Ghost's music keeps its group");
+        check(DioRules.ENTRANCE_DELAY_TICKS == 160 && DioRules.ENTRANCE_VOLUME == 0.5F,
+                "8 s after the deal at half volume, as in StarRailExpress");
+        context.complete();
+    }
+
+    /**
+     * A round with a Dio: nothing for 159 ticks, then every player of the world hears the clip once, in the players
+     * category at half volume, and nothing after.
+     * 有迪奥的对局：前 159 刻没有任何声音，随后该世界的每名玩家听到一次语音，玩家分类、半音量，此后不再有。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void aRoundWithADioPlaysTheClipToEveryoneAfterEightSeconds(TestContext context) {
+        try (Table table = new Table(context, "entrance")) {
+            List<String> dioHeard = new ArrayList<>();
+            List<String> jotaroHeard = new ArrayList<>();
+            List<String> civilianHeard = new ArrayList<>();
+            table.join("dio", SparkDlcRoles.dio(), DIO_POS, EAST, dioHeard);
+            table.join("jotaro", SparkDlcRoles.jotaro(), new BlockPos(3, 2, 1), EAST, jotaroHeard);
+            table.join("civ", WatheRoles.CIVILIAN, new BlockPos(5, 2, 1), EAST, civilianHeard);
+            table.begin(false);
+            DioEntrance.begin(table.world);
+            for (int tick = 1; tick < DioRules.ENTRANCE_DELAY_TICKS; tick++) {
+                DioEntrance.tick(table.world);
+            }
+            check(clips(dioHeard) == 0 && clips(jotaroHeard) == 0 && clips(civilianHeard) == 0,
+                    "nothing is played before the 8 s are over");
+            DioEntrance.tick(table.world);
+            String clip = "sound sparkdlc:ambient.dio_entrance player 0.5 1.0";
+            for (List<String> heard : List.of(dioHeard, jotaroHeard, civilianHeard)) {
+                check(clips(heard) == 1 && heard.contains(clip), "everyone hears the clip once: " + heard);
+            }
+            for (int tick = 0; tick < DioRules.ENTRANCE_DELAY_TICKS * 2; tick++) {
+                DioEntrance.tick(table.world);
+            }
+            check(clips(dioHeard) == 1 && clips(jotaroHeard) == 1 && clips(civilianHeard) == 1,
+                    "the clip is played once a round");
+        }
+        context.complete();
+    }
+
+    /**
+     * No Dio, no clip; a round that is stopping when the 8 s are over, or that was finalized before, plays none
+     * either, and the next round starts its own countdown.
+     * 没有迪奥就没有语音；8 秒结束时正在停止的对局，或在此之前已被结算的对局，同样不播放，下一局会开始自己的倒计时。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void aRoundWithoutADioOrAlreadyOverPlaysNothing(TestContext context) {
+        try (Table table = new Table(context, "no_dio")) {
+            List<String> heard = new ArrayList<>();
+            table.join("jotaro", SparkDlcRoles.jotaro(), DIO_POS, EAST, heard);
+            table.join("killer", WatheRoles.KILLER, new BlockPos(3, 2, 1), EAST, heard);
+            table.begin(false);
+            DioEntrance.begin(table.world);
+            for (int tick = 0; tick < DioRules.ENTRANCE_DELAY_TICKS * 2; tick++) {
+                DioEntrance.tick(table.world);
+            }
+            check(clips(heard) == 0, "a round without a Dio plays nothing: " + heard);
+        }
+        try (Table table = new Table(context, "over")) {
+            List<String> heard = new ArrayList<>();
+            table.join("dio", SparkDlcRoles.dio(), DIO_POS, EAST, heard);
+            table.join("jotaro", SparkDlcRoles.jotaro(), new BlockPos(3, 2, 1), EAST, heard);
+            table.begin(false);
+
+            DioEntrance.begin(table.world);
+            table.game.setGameStatus(GameWorldComponent.GameStatus.STOPPING);
+            for (int tick = 0; tick < DioRules.ENTRANCE_DELAY_TICKS * 2; tick++) {
+                DioEntrance.tick(table.world);
+            }
+            check(clips(heard) == 0, "a round that is stopping plays nothing: " + heard);
+
+            table.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            DioEntrance.begin(table.world);
+            DioEntrance.cancel(table.world);
+            for (int tick = 0; tick < DioRules.ENTRANCE_DELAY_TICKS * 2; tick++) {
+                DioEntrance.tick(table.world);
+            }
+            check(clips(heard) == 0, "a finalized round plays nothing: " + heard);
+
+            DioEntrance.begin(table.world);
+            for (int tick = 0; tick < DioRules.ENTRANCE_DELAY_TICKS; tick++) {
+                DioEntrance.tick(table.world);
+            }
+            check(clips(heard) == 2, "the next round plays it to both players: " + heard);
+        }
+        context.complete();
+    }
+
     // ---- Helpers / 辅助 ----
+
+    /** How many sounds {@code heard} holds. / {@code heard} 中记录的声音数量。 */
+    private static int clips(List<String> heard) {
+        int clips = 0;
+        for (String line : heard) {
+            if (line.startsWith("sound ")) {
+                clips++;
+            }
+        }
+        return clips;
+    }
 
     /** Targets the test's faction-core policy refuses to be affected. / 测试的阵营核心策略拒绝被影响的目标。 */
     private static final Set<UUID> VETOED = ConcurrentHashMap.newKeySet();
@@ -983,9 +1120,10 @@ public final class DioGameTest implements FabricGameTest {
 
         /**
          * A new online survival player with {@code role}, its feet at {@code pos} of the test, looking along
-         * {@code yaw}; {@code heard} collects the translation keys of what it is told.
+         * {@code yaw}; {@code heard} collects the translation keys of what it is told and a {@code sound ...} line for
+         * every sound it is sent.
          * 一名身份为 {@code role} 的新在线生存模式玩家，脚位于测试中的 {@code pos}，朝向 {@code yaw}；{@code heard} 收集其收到的
-         * 文本的翻译键。
+         * 文本的翻译键，并为发给它的每个声音记下一行 {@code sound ...}。
          */
         ServerPlayerEntity join(String who, Role role, BlockPos pos, float yaw, @Nullable List<String> heard) {
             UUID uuid = UUID.nameUUIDFromBytes(("sparkdlc-gametest-dio-" + name + "-" + who)
@@ -1086,7 +1224,11 @@ public final class DioGameTest implements FabricGameTest {
         }
     }
 
-    /** Sends nothing; keeps the translation key of every chat or action-bar line. / 不发送；记下每条文本的翻译键。 */
+    /**
+     * Sends nothing; keeps the translation key of every chat or action-bar line, and every sound as
+     * {@code sound <event id> <category> <volume> <pitch>}.
+     * 不发送；记下每条文本的翻译键，并把每个声音记为 {@code sound <事件 id> <分类> <音量> <音高>}。
+     */
     private static final class ListeningNetworkHandler extends ServerPlayNetworkHandler {
         private final @Nullable List<String> heard;
 
@@ -1101,6 +1243,10 @@ public final class DioGameTest implements FabricGameTest {
             if (heard != null && packet instanceof GameMessageS2CPacket message
                     && message.content().getContent() instanceof TranslatableTextContent text) {
                 heard.add(text.getKey());
+            }
+            if (heard != null && packet instanceof PlaySoundS2CPacket sound) {
+                heard.add("sound " + sound.getSound().getIdAsString() + " " + sound.getCategory().getName() + " "
+                        + sound.getVolume() + " " + sound.getPitch());
             }
             if (heard != null && packet instanceof OverlayMessageS2CPacket overlay
                     && overlay.text().getContent() instanceof TranslatableTextContent text) {

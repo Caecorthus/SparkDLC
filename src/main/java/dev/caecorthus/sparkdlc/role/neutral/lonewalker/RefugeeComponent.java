@@ -9,7 +9,10 @@ import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtHelper;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -25,6 +28,7 @@ import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -39,14 +43,15 @@ import java.util.UUID;
  * (it is a {@link ServerTickingComponent}; nothing else ticks it). What happens at a revival, during the Moment and at the
  * rewind is {@link LoneWalkerMomentManager}.
  * <p>
- * Synced to every client: the queued revivals (the dead Refugee's countdown HUD) and the Moment's start and end ticks
- * (the percentage, the blood filter and the music). The rewind snapshot, the clock it restores and the Lone Walkers are
- * server only. Nothing here outlives the round: once the round stops running, everything is dropped.
+ * Synced to every client: the queued revivals (the dead Refugee's countdown HUD), the Moment's start and end ticks
+ * (the percentage, the blood filter and the music) and the Moment's watchers (the players killed during it, whose
+ * client drops the instinct and the spectator outlines). The rewind snapshot, the clock it restores and the Lone
+ * Walkers are server only. Nothing here outlives the round: once the round stops running, everything is dropped.
  * 难民词条与孤行者时刻的回合状态，移植自 StarRailExpress 的 {@code RefugeeComponent}：复活队列、时刻的时间窗与回溯快照。由
  * Cardinal Components 在每个服务端世界 tick 驱动一次（它是 {@link ServerTickingComponent}；没有别处再驱动它）。复活、时刻期间与回溯
  * 时发生的事在 {@link LoneWalkerMomentManager}。
- * 同步给所有客户端的：排队中的复活（死去难民的倒计时 HUD）与时刻的开始、结束 tick（百分比、血色滤镜与音乐）。回溯快照、要恢复的
- * 时钟与孤行者只在服务端。这里的一切都不会活过本局：对局一停止运行就全部丢弃。
+ * 同步给所有客户端的：排队中的复活（死去难民的倒计时 HUD）、时刻的开始与结束 tick（百分比、血色滤镜与音乐），以及时刻的观看者
+ * （时刻中被杀的玩家，其客户端据此关闭本能与旁观者高亮）。回溯快照、要恢复的时钟与孤行者只在服务端。这里的一切都不会活过本局：对局一停止运行就全部丢弃。
  */
 public final class RefugeeComponent implements AutoSyncedComponent, ServerTickingComponent {
 
@@ -76,6 +81,19 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     private final Map<UUID, PlayerStatsBeforeRefugee> snapshots = new LinkedHashMap<>();
     /** The last Lone Walker died: rewind on the next tick, outside the kill. / 最后一名孤行者已死：下一 tick 在击杀之外回溯。 */
     private boolean rewindPending;
+    /**
+     * The Moment's watchers: snapshotted players who are dead now, so killed during the Moment and due back at the
+     * rewind. Their view is held on the Lone Walker and they get no instinct and no spectator outlines until then
+     * (owner 2026-12-11), so nobody scouts the train as a ghost and returns with it. Kept by
+     * {@link LoneWalkerMomentManager#tickWatchers}. Synced.
+     * 时刻的观看者：拍过快照、此刻已死亡的玩家，即在时刻中被杀、回溯时会归来的人。在那之前他们的视角被固定在孤行者身上，并且没有
+     * 本能与旁观者高亮（所有者 2026-12-11），这样没有人能以灵魂状态侦察列车再带着情报归来。由
+     * {@link LoneWalkerMomentManager#tickWatchers} 维护。同步。
+     * <p>One immutable set, swapped in whole: the client asks it from several threads at once (the outline check also
+     * runs on Entity Culling's thread). / 一个整体替换的不可变集合：客户端会同时从多个线程询问它（描边判定也在 Entity Culling 的线程
+     * 上运行）。
+     */
+    private volatile Set<UUID> watchers = Set.of();
 
     public RefugeeComponent(World world) {
         this.world = world;
@@ -130,6 +148,21 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
 
     public boolean isLoneWalkerOfMoment(UUID uuid) {
         return loneWalkers.contains(uuid);
+    }
+
+    /**
+     * Whether {@code uuid} is a watcher of the running Moment: killed during it, view held on the Lone Walker, no
+     * instinct and no spectator outlines. Both sides. / 该玩家是否是当前时刻的观看者：在时刻中被杀，视角固定在孤行者身上，没有本能与
+     * 旁观者高亮。两端通用。
+     */
+    public boolean isWatcher(UUID uuid) {
+        return isMomentActive() && watchers.contains(uuid);
+    }
+
+    /** {@link #isWatcher(UUID)} for a player, null-safe; both sides. / 针对玩家的 {@link #isWatcher(UUID)}，可为空；两端通用。 */
+    public static boolean isWatcher(@Nullable PlayerEntity player) {
+        RefugeeComponent component = player == null ? null : KEY.getNullable(player.getWorld());
+        return component != null && component.isWatcher(player.getUuid());
     }
 
     // ==================== death listener / 死亡监听 ====================
@@ -190,9 +223,11 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     void tickAt(ServerWorld serverWorld, long now) {
         GameWorldComponent game = GameWorldComponent.KEY.get(serverWorld);
         if (!game.isRunning()) {
-            // Nothing here belongs to the next round, and the clients drop the HUD, the filter and the music.
-            // 这里没有任何东西属于下一局，客户端随之撤下 HUD、滤镜与音乐。
+            // Nothing here belongs to the next round, and the clients drop the HUD, the filter and the music; a watcher
+            // gets their own view back. / 这里没有任何东西属于下一局，客户端随之撤下 HUD、滤镜与音乐；观看者拿回自己的视角。
+            Set<UUID> held = watchers();
             resetRound();
+            LoneWalkerMomentManager.releaseWatchers(serverWorld, held);
             return;
         }
         if (rewindPending) {
@@ -208,6 +243,9 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         tickQueue(serverWorld, game, now);
         if (isMomentActive()) {
             LoneWalkerMomentManager.tickMoment(serverWorld, this, now);
+        }
+        if (isMomentActive()) {
+            LoneWalkerMomentManager.tickWatchers(serverWorld, this);
         }
     }
 
@@ -320,13 +358,41 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         return Map.copyOf(snapshots);
     }
 
-    /** Close the Moment: window, snapshot and Lone Walkers go; the queue stays. / 关闭时刻：时间窗、快照与孤行者清空；队列保留。 */
+    /** The snapshotted players, without a copy (asked every tick). / 拍过快照的玩家，不复制（每 tick 询问）。 */
+    Set<UUID> snapshotIds() {
+        return Collections.unmodifiableSet(snapshots.keySet());
+    }
+
+    Set<UUID> watchers() {
+        return watchers;
+    }
+
+    /**
+     * Replaces the watchers and syncs when they changed; answers the players who are watchers no longer.
+     * 替换观看者，有变化时同步；返回不再是观看者的玩家。
+     */
+    Set<UUID> setWatchers(Set<UUID> next) {
+        if (watchers.equals(next)) {
+            return Set.of();
+        }
+        Set<UUID> released = new LinkedHashSet<>(watchers);
+        released.removeAll(next);
+        watchers = Set.copyOf(next);
+        KEY.sync(world);
+        return released;
+    }
+
+    /**
+     * Close the Moment: window, snapshot, Lone Walkers and watchers go; the queue stays.
+     * 关闭时刻：时间窗、快照、孤行者与观看者清空；队列保留。
+     */
     void endMoment() {
         boolean wasActive = isMomentActive();
         momentStartTick = -1L;
         momentEndTick = -1L;
         loneWalkers.clear();
         snapshots.clear();
+        watchers = Set.of();
         rewindPending = false;
         if (wasActive) {
             KEY.sync(world);
@@ -343,6 +409,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         momentEndTick = -1L;
         loneWalkers.clear();
         snapshots.clear();
+        watchers = Set.of();
         rewindPending = false;
         lastTime = 0;
         if (synced) {
@@ -353,9 +420,9 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     // ==================== NBT / sync ====================
 
     /**
-     * Only the synced part is written: the queue's uuids and revival ticks and the Moment's window. Round state is not
-     * meant to survive a restart, and a stale copy is dropped on the first tick outside a running round.
-     * 只写同步部分：队列的 uuid 与复活 tick，以及时刻的时间窗。回合状态本就不应跨重启保存，过期的副本会在对局未运行时的第一个
+     * Only the synced part is written: the queue's uuids and revival ticks, the Moment's window and its watchers. Round
+     * state is not meant to survive a restart, and a stale copy is dropped on the first tick outside a running round.
+     * 只写同步部分：队列的 uuid 与复活 tick、时刻的时间窗及其观看者。回合状态本就不应跨重启保存，过期的副本会在对局未运行时的第一个
      * tick 被丢弃。
      */
     @Override
@@ -370,6 +437,11 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         tag.put("pending", list);
         tag.putLong("momentStart", momentStartTick);
         tag.putLong("momentEnd", momentEndTick);
+        NbtList watching = new NbtList();
+        for (UUID uuid : watchers) {
+            watching.add(NbtHelper.fromUuid(uuid));
+        }
+        tag.put("watchers", watching);
     }
 
     @Override
@@ -384,6 +456,11 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         }
         momentStartTick = tag.contains("momentStart") ? tag.getLong("momentStart") : -1L;
         momentEndTick = tag.contains("momentEnd") ? tag.getLong("momentEnd") : -1L;
+        Set<UUID> watching = new HashSet<>();
+        for (NbtElement element : tag.getList("watchers", NbtElement.INT_ARRAY_TYPE)) {
+            watching.add(NbtHelper.toUuid(element));
+        }
+        watchers = Set.copyOf(watching);
     }
 
     /**

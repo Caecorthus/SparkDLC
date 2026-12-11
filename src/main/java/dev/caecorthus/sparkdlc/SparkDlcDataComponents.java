@@ -144,6 +144,20 @@ public final class SparkDlcDataComponents {
                     .codec(RivalLongbladeForm.CODEC)
                     .packetCodec(RivalLongbladeForm.PACKET_CODEC));
 
+    /**
+     * Stable contract: {@code true} marks the derringer the Devil's Sister's shop sells ({@code item.gun
+     * .DestructionDerringer}), a {@code wathe:derringer} with a 20-block reach that reloads on a hit. Persistent and
+     * synced, so the client aim and crosshair read it; only the shop's stack sets it. It lives on the item, so it works
+     * for whoever holds it (items are never bound to a role).
+     * 稳定契约：{@code true} 标记恶魔之妹商店出售的德林加（{@code item.gun.DestructionDerringer}），即射程 20 格、命中即装填的
+     * {@code wathe:derringer}。持久化并同步，客户端的瞄准与准星读取它；只有商店的物品堆会设置它。标记存放在物品上，因此任何持有者
+     * 都生效（物品永远不绑定角色）。
+     */
+    public static final ComponentType<Boolean> DESTRUCTION_DERRINGER = register("destruction_derringer",
+            ComponentType.<Boolean>builder()
+                    .codec(Codec.BOOL)
+                    .packetCodec(PacketCodecs.BOOL));
+
     private SparkDlcDataComponents() {
     }
 

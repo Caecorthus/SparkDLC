@@ -794,8 +794,9 @@ public class SackGhostCoreGameTest implements FabricGameTest {
     // ---- The shop / 商店 ----
 
     /**
-     * The Sack Ghost's shop sells the lockpick alone, for 75 coins, and no static rope; a Wathe killer keeps its shop.
-     * 布袋鬼的商店只卖撬锁器，售价 75 金币，没有静力绳；Wathe 杀手的商店不变。
+     * The Sack Ghost's shop sells the lockpick alone, at Wathe's price (owner 2026-12-11), and no static rope; a Wathe
+     * killer keeps its shop.
+     * 布袋鬼的商店只卖撬锁器，按 Wathe 价格出售（所有者 2026-12-11），没有静力绳；Wathe 杀手的商店不变。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theShopSellsTheLockpickAlone(TestContext context) {
@@ -813,16 +814,16 @@ public class SackGhostCoreGameTest implements FabricGameTest {
             List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(ghost);
             check(entries.size() == 1, "one row only: " + entries.stream().map(ShopEntry::id).toList());
             ShopEntry row = entries.get(0);
-            check(SackGhostShopService.LOCKPICK_ENTRY_ID.equals(row.id()) && row.price() == SackGhostRules.LOCKPICK_PRICE
-                            && row.price() == 75 && row.stack().isOf(WatheItems.LOCKPICK)
+            check(SackGhostShopService.LOCKPICK_ENTRY_ID.equals(row.id()) && row.price() == watheLockpick.price()
+                            && row.price() == 50 && row.stack().isOf(WatheItems.LOCKPICK)
                             && row.maxStock() == watheLockpick.maxStock(),
-                    "the lockpick for 75 coins: " + row.id() + " " + row.price());
+                    "the lockpick at Wathe's 50: " + row.id() + " " + row.price());
 
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(ghost);
             shop.initializeShop(entries);
             shop.setBalance(100);
             shop.tryBuy(0);
-            check(shop.getBalance() == 25 && countItem(ghost, WatheItems.LOCKPICK) == 1,
+            check(shop.getBalance() == 50 && countItem(ghost, WatheItems.LOCKPICK) == 1,
                     "a lockpick for its price: " + shop.getBalance());
         } finally {
             stage.restore();

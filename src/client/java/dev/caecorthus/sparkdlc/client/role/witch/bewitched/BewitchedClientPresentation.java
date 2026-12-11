@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.witch.bewitched;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.witch.bewitched.BewitchedPlayerComponent;
 import dev.caecorthus.sparkdlc.role.witch.bewitched.BewitchedRules;
@@ -69,5 +70,7 @@ public final class BewitchedClientPresentation {
         int x = context.getScaledWindowWidth() - RIGHT_PADDING - renderer.getWidth(line);
         int y = context.getScaledWindowHeight() - BOTTOM_PADDING - renderer.fontHeight;
         context.drawTextWithShadow(renderer, line, x, y, BewitchedRules.COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 }

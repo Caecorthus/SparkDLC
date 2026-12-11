@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.undercover;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.render.ManagedPostEffect;
 import dev.caecorthus.sparkdlc.client.role.jiahao.corruptcop.CorruptCopClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.perfumer.PerfumerClientEffects;
@@ -241,5 +242,8 @@ public final class UndercoverClient {
         int y = context.getScaledWindowHeight() - HOTBAR_HEIGHT - renderer.fontHeight - 4;
         context.fill(x - 2, y - 2, x + renderer.getWidth(text) + 2, y + renderer.fontHeight + 1, HUD_PLATE_COLOR);
         context.drawTextWithShadow(renderer, text, x, y, HUD_COLOR);
+        // Skill zone of the bottom-right HUD stack; the plate's top is the line's top.
+        // 右下角 HUD 堆叠的技能区；底板顶部即该行顶部。
+        CornerHudStack.reportSkill(context, y - 2);
     }
 }

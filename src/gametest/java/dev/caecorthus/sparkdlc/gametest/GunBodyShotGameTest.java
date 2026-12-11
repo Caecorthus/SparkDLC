@@ -1,12 +1,15 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.item.gun.DestructionDerringer;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterPistolRules;
@@ -85,8 +88,8 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * The hitscan guns on the body-health pool ({@code item.gun}): Wathe's revolver and derringer through Wathe's own
  * {@code GunShootPayload.Receiver} with every handler the mod hooks on it, the Niko burst round, Heavy Artillery, the
- * Dominator's forced shot, the Knight's derringer, the Saint's shot (which stays off the pool) and NoellesRoles'
- * Demon Hunter pistol through its own receiver;
+ * Dominator's forced shot, the Knight's derringer, the marked derringer the Devil's Sister's shop sells, the Saint's
+ * shot (which stays off the pool) and NoellesRoles' Demon Hunter pistol through its own receiver;
  * with health mode on and off. Expected body points are worked out by hand from the owner's sheet: a revolver or
  * derringer shot is 8.5 vanilla points (85 body points), the pistol 10 (100), on the one part the shooter's look
  * strikes; behind a whole Bodyguard vest (20 armour, 9 toughness on the chest slot) 8.5 keeps a factor of
@@ -99,7 +102,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * a shot and cancelled at once, so nothing a test queued runs in another test.</p>
  *
  * 部位血量池上的即时射线枪（{@code item.gun}）：经由 Wathe 自身的 {@code GunShootPayload.Receiver}（连同本模组挂在其上的全部处理器）
- * 的左轮与德林加、Niko 连射的一发、重炮手、支配者的强制开枪、骑士的德林加、圣徒的一枪（不进入血量池），以及经由其自身接收器的
+ * 的左轮与德林加、Niko 连射的一发、重炮手、支配者的强制开枪、骑士的德林加、恶魔之妹商店出售的带标记德林加、圣徒的一枪
+ * （不进入血量池），以及经由其自身接收器的
  * NoellesRoles 猎魔枪；血量模式
  * 开启与关闭两种情况。期望的部位点数依据所有者伤害表手工算出：左轮或德林加一枪 8.5 点原版伤害（85 点部位伤害），猎魔枪 10 点
  * （100 点），落在射手视线击中的那一个部位上；隔着完好的保镖防弹衣（胸部槽 20 护甲、9 韧性），8.5 保留 1 − (20 − 8.5 / 4.25) / 25
@@ -227,6 +231,248 @@ public final class GunBodyShotGameTest implements FabricGameTest {
             check(round.game.isPlayerDead(round.victim.getUuid()), "85 on the bare chest kills");
             round.checkBody(round.victim, GameConstants.DeathReasons.GUN);
             check(!round.spent(), "the kill refilled the shooter's derringer: the shooter was the killer");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The marked derringer's rules read the stack alone: Wathe's derringer carrying the mark is it; a plain derringer,
+     * one whose mark is false and another item carrying the mark are not. It reaches 20 blocks where every other stack
+     * keeps the reach it is asked with; every outcome but a voided one gives the round back; the stack the shop sells
+     * is loaded, and each call hands out a stack of its own.
+     * 带标记德林加的规则只读取物品堆：带有标记的 Wathe 德林加才算；普通德林加、标记为 false 的德林加以及带有同一标记的其他物品都
+     * 不算。它的射程为 20 格，其余物品堆保持询问时给出的射程；除被判无效之外的每种结局都返还子弹；商店出售的物品堆是已装填的，
+     * 每次调用给出各自独立的物品堆。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theMarkedDerringersRulesReadTheStackAlone(TestContext context) {
+        ItemStack marked = DestructionDerringer.stack();
+        ItemStack plain = WatheItems.DERRINGER.getDefaultStack();
+        ItemStack markedFalse = WatheItems.DERRINGER.getDefaultStack();
+        markedFalse.set(SparkDlcDataComponents.DESTRUCTION_DERRINGER, false);
+        ItemStack markedRevolver = WatheItems.REVOLVER.getDefaultStack();
+        markedRevolver.set(SparkDlcDataComponents.DESTRUCTION_DERRINGER, true);
+
+        check(marked.isOf(WatheItems.DERRINGER) && DestructionDerringer.is(marked),
+                "the shop's stack is Wathe's derringer, marked");
+        check(!DestructionDerringer.is(plain) && !DestructionDerringer.is(markedFalse)
+                && !DestructionDerringer.is(ItemStack.EMPTY), "a derringer without the mark is a plain one");
+        check(!DestructionDerringer.is(markedRevolver), "the mark on another item makes no marked derringer");
+
+        check(DestructionDerringer.range(marked, 7.0) == 20.0, "a marked derringer reaches 20 blocks: "
+                + DestructionDerringer.range(marked, 7.0));
+        check(DestructionDerringer.range(plain, 7.0) == 7.0 && DestructionDerringer.range(markedFalse, 7.0) == 7.0
+                        && DestructionDerringer.range(markedRevolver, 7.0) == 7.0
+                        && DestructionDerringer.range(ItemStack.EMPTY, 7.0) == 7.0,
+                "every other stack keeps the reach it is asked with");
+
+        for (AttackOutcome outcome : AttackOutcome.values()) {
+            check(DestructionDerringer.refillsOn(outcome) == (outcome != AttackOutcome.VOIDED),
+                    "only a voided shot gives no round back: " + outcome);
+        }
+
+        check(!Boolean.TRUE.equals(marked.get(WatheDataComponentTypes.USED)), "the shop's stack is loaded");
+        check(DestructionDerringer.stack() != marked, "each call hands out a stack of its own");
+        context.complete();
+    }
+
+    /**
+     * The marked derringer gets its round back from a shot that reached a player without killing: with health mode
+     * on, a wound behind a vest and a lethal shot Iron Man took whole both leave it loaded, where the plain derringer
+     * of {@link #aDerringerIsRefilledOnlyByAKill} stays spent. The shooter is an ordinary killer, not the Devil's
+     * Sister whose shop sells it: the rule reads the stack, never its holder's role.
+     * 带标记的德林加在打中玩家却没有打死时取回子弹：血量模式开启时，隔着防弹衣的伤势与被铁人整个接下的致命一枪都让它保持已装填，
+     * 而 {@link #aDerringerIsRefilledOnlyByAKill} 中的普通德林加保持已用。射手是普通杀手，而不是商店出售它的恶魔之妹：规则读取的是
+     * 物品堆，从不读取持有者的职业。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aMarkedDerringerIsRefilledByAWoundAndByAnAbsorbedShot(TestContext context) {
+        Round round = new Round(context, "marked_wound", WatheItems.DERRINGER);
+        try {
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(round.victim);
+            round.hold(DestructionDerringer.stack());
+            round.victim.equipStack(EquipmentSlot.CHEST, new ItemStack(SparkDlcItems.bodyguardVest()));
+            aim(round.shooter, round.feet, CHEST_UP);
+            round.shoot();
+            checkPool(round.body, "a marked derringer shot at the chest behind a vest", VEST_SHOT);
+            check(GameFunctions.isPlayerPlayingAndAlive(round.victim) && round.bodiesOf(round.victim).isEmpty(),
+                    "a wound kills nobody");
+            check(!round.spent(), "a wound gives the marked derringer its round back");
+
+            round.victim.equipStack(EquipmentSlot.CHEST, ItemStack.EMPTY);
+            round.body.restoreAll();
+            IronManPlayerComponent ironMan = IronManPlayerComponent.KEY.get(round.victim);
+            ironMan.applyBuff();
+            aim(round.shooter, round.feet, HEAD_UP);
+            round.cool();
+            round.shoot();
+            check(!ironMan.hasBuff(), "Iron Man took the lethal shot");
+            checkPool(round.body, "an absorbed shot leaves the body whole", WHOLE);
+            check(GameFunctions.isPlayerPlayingAndAlive(round.victim), "an absorbed shot kills nobody");
+            check(!round.spent(), "an absorbed shot gives the marked derringer its round back");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The same in classic mode, where a shot is a kill call: a shot the Guardian Angel's shield took whole, and one a
+     * layer of Wathe's psycho armour took, leave the victim alive and the marked derringer loaded; the plain derringer
+     * behind the same shield stays spent. The shooter is a Vigilante: any holder of the marked stack gets its rule.
+     * 原模式下同样如此，此时一枪就是一次击杀调用：被守护天使护盾整个接下的一枪，以及被 Wathe 一层疯魔护甲接下的一枪，都让受害者存活、
+     * 带标记的德林加保持已装填；同一护盾之后的普通德林加保持已用。射手是义警：带标记物品堆的任何持有者都适用其规则。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aMarkedDerringerIsRefilledByAShieldedShotInClassicMode(TestContext context) {
+        Round round = new Round(context, "marked_shield", WatheItems.DERRINGER);
+        try {
+            round.begin(false, WatheRoles.VIGILANTE, WatheRoles.KILLER);
+            round.join(round.victim);
+            round.hold(DestructionDerringer.stack());
+            aim(round.shooter, round.feet, CHEST_UP);
+
+            round.victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+            round.shoot();
+            check(!round.victim.hasStatusEffect(GuardianAngelEffects.guardianShield())
+                            && GameFunctions.isPlayerPlayingAndAlive(round.victim),
+                    "the Guardian Angel's shield takes the marked derringer's shot and the victim lives");
+            check(!round.spent(), "a shielded shot gives the marked derringer its round back");
+
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(round.victim);
+            psycho.psychoTicks = 200;
+            psycho.armour = 1;
+            round.cool();
+            round.shoot();
+            check(psycho.getArmour() == 0 && GameFunctions.isPlayerPlayingAndAlive(round.victim),
+                    "a psycho armour layer takes the next shot and the victim lives: " + psycho.getArmour());
+            check(!round.spent(), "a shot psycho armour took gives the marked derringer its round back");
+            psycho.psychoTicks = 0;
+
+            round.hold(new ItemStack(WatheItems.DERRINGER));
+            round.victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+            round.cool();
+            round.shoot();
+            check(!round.victim.hasStatusEffect(GuardianAngelEffects.guardianShield())
+                            && GameFunctions.isPlayerPlayingAndAlive(round.victim),
+                    "the Guardian Angel's shield takes the plain derringer's shot too");
+            check(round.spent(), "a shielded shot leaves the plain derringer spent");
+        } finally {
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(round.victim);
+            psycho.psychoTicks = 0;
+            psycho.armour = 0;
+            round.victim.removeStatusEffect(GuardianAngelEffects.guardianShield());
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A marked derringer that kills is loaded afterwards exactly as a plain one is, by Wathe's own refill for the
+     * killer: on the pool (85 on the bare chest) and with health mode off (the kill outright), and it is still the
+     * marked stack.
+     * 打死人的带标记德林加之后处于已装填状态，与普通德林加完全一样，由 Wathe 自己为凶手做的回填完成：血量池上（裸露胸部 85 点）与
+     * 血量模式关闭时（直接击杀）皆然，并且它仍是那个带标记的物品堆。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aMarkedDerringerIsLoadedAfterAKill(TestContext context) {
+        Round round = new Round(context, "marked_kill", WatheItems.DERRINGER);
+        try {
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(round.victim);
+            round.hold(DestructionDerringer.stack());
+            aim(round.shooter, round.feet, CHEST_UP);
+            round.shoot();
+            check(round.game.isPlayerDead(round.victim.getUuid()), "85 on the bare chest kills");
+            round.checkBody(round.victim, GameConstants.DeathReasons.GUN);
+            check(!round.spent(), "the kill leaves the marked derringer loaded");
+
+            round.revive(round.victim);
+            round.mode.setEnabled(false);
+            round.cool();
+            round.shoot();
+            check(round.game.isPlayerDead(round.victim.getUuid()), "health mode off: the shot kills outright");
+            round.checkBody(round.victim, GameConstants.DeathReasons.GUN);
+            check(!round.spent(), "health mode off: the kill leaves the marked derringer loaded");
+            check(DestructionDerringer.is(round.shooter.getMainHandStack()),
+                    "the shooter still holds the marked stack");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A voided shot gives nothing back: the Devil's Sister cannot hurt Remilia or the Maid Sakuya, so her marked
+     * derringer's shot at either, in classic mode and on the pool, kills nobody, leaves the body whole and the
+     * derringer spent. Her next shot, at a civilian behind the Guardian Angel's shield, reloads it: the immunity kept
+     * the round, not the shooter's role.
+     * 被判无效的一枪什么都不返还：恶魔之妹伤害不了蕾米莉亚与女仆长咲夜，因此她用带标记的德林加射向其中任何一人时，无论原模式还是
+     * 血量池，都不会打死任何人，身体保持完好，德林加保持已用。她的下一枪射向守护天使护盾之后的平民，则会装填：扣下子弹的是免疫，
+     * 而不是射手的职业。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aVoidedShotLeavesAMarkedDerringerSpent(TestContext context) {
+        Round round = new Round(context, "marked_voided", WatheItems.DERRINGER);
+        try {
+            round.begin(false, SparkDlcRoles.furandoru(), SparkDlcRoles.remilia());
+            round.join(round.victim);
+            round.hold(DestructionDerringer.stack());
+            aim(round.shooter, round.feet, CHEST_UP);
+            for (Role spared : List.of(SparkDlcRoles.remilia(), SparkDlcRoles.maidSakuya())) {
+                for (boolean healthMode : new boolean[] {false, true}) {
+                    String what = "the Devil's Sister's shot at " + spared.identifier()
+                            + (healthMode ? " on the pool" : " in classic mode");
+                    round.game.addRole(round.victim, spared);
+                    round.mode.setEnabled(healthMode);
+                    round.reload();
+                    round.cool();
+                    round.shoot();
+                    check(GameFunctions.isPlayerPlayingAndAlive(round.victim) && round.bodiesOf(round.victim).isEmpty(),
+                            what + " kills nobody");
+                    checkPool(round.body, what + " leaves the body whole", WHOLE);
+                    check(round.spent(), what + " leaves the marked derringer spent");
+                }
+            }
+
+            round.mode.setEnabled(false);
+            round.game.addRole(round.victim, WatheRoles.CIVILIAN);
+            round.victim.addStatusEffect(new StatusEffectInstance(GuardianAngelEffects.guardianShield(), 200));
+            round.reload();
+            round.cool();
+            round.shoot();
+            check(!round.victim.hasStatusEffect(GuardianAngelEffects.guardianShield())
+                            && GameFunctions.isPlayerPlayingAndAlive(round.victim),
+                    "the Guardian Angel's shield takes her shot at a civilian");
+            check(!round.spent(), "her shielded shot gives the marked derringer its round back");
+        } finally {
+            round.victim.removeStatusEffect(GuardianAngelEffects.guardianShield());
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * A miss gives nothing back: a marked derringer's shot at nobody (target id -1), with a player standing in front
+     * of the shooter, spends the round and touches nobody.
+     * 打空什么都不返还：带标记的德林加对空开出的一枪（目标 id 为 -1），即使射手面前站着一名玩家，也会用掉子弹且不触及任何人。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aMissLeavesAMarkedDerringerSpent(TestContext context) {
+        Round round = new Round(context, "marked_miss", WatheItems.DERRINGER);
+        try {
+            round.begin(true, WatheRoles.KILLER, WatheRoles.CIVILIAN);
+            round.join(round.victim);
+            round.hold(DestructionDerringer.stack());
+            aim(round.shooter, round.feet, CHEST_UP);
+            check(!round.spent(), "the marked derringer starts loaded");
+            round.miss();
+            check(round.spent(), "a miss leaves the marked derringer spent");
+            checkPool(round.body, "a miss touches nobody", WHOLE);
+            check(GameFunctions.isPlayerPlayingAndAlive(round.victim), "a miss kills nobody");
         } finally {
             round.restore();
         }
@@ -827,9 +1073,23 @@ public final class GunBodyShotGameTest implements FabricGameTest {
             joined = true;
         }
 
+        /**
+         * Puts {@code stack}, a stack of {@link #gun}, in the shooter's hand in place of the plain one.
+         * 把 {@code stack}（{@link #gun} 的一个物品堆）放到射手手中，替换原先的普通物品堆。
+         */
+        void hold(ItemStack stack) {
+            check(stack.isOf(gun), "the held stack is a stack of the round's gun");
+            shooter.getInventory().setStack(0, stack);
+        }
+
         /** The shooter's Wathe gun packet at the victim. / 射手对受害者发出的 Wathe 枪械数据包。 */
         void shoot() {
             new GunShootPayload.Receiver().receive(new GunShootPayload(victim.getId()), new Sender(shooter));
+        }
+
+        /** The shooter's Wathe gun packet at nobody (target id -1). / 射手对空发出的 Wathe 枪械数据包（目标 id 为 -1）。 */
+        void miss() {
+            new GunShootPayload.Receiver().receive(new GunShootPayload(-1), new Sender(shooter));
         }
 
         /** {@link #shoot}, returning the tasks it queued on Wathe's {@code Scheduler}. / 返回其排入的任务。 */

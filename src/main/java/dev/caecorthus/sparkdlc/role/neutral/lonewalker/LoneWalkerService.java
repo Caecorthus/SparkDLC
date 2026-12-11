@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendWinService;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoWinService;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.api.event.BlackoutEffect;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
@@ -42,11 +43,12 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The Lone Walker itself (StarRailExpress's Loose End): how a player becomes one ({@link #promote}), the kit and shield
- * layers that come with it, its permanent buffs, its instinct, its kill effects and its neutral win. The Refugee trait
+ * layers that come with it, its permanent buffs, its instinct, its blackout immunity, its kill effects and its neutral
+ * win. The Refugee trait
  * that revives a dead player into one lives in {@link RefugeeComponent} and {@code trait.civilian.refugee.RefugeeTrait};
  * its moment and the rewind in {@link LoneWalkerMomentManager}.
  * 孤行者本身（StarRailExpress 的亡命徒）：玩家如何成为孤行者（{@link #promote}）、随之而来的装备与护盾层、常驻增益、本能、
- * 击杀特效与中立胜利。把死去的玩家复活成孤行者的难民词条在 {@link RefugeeComponent} 与
+ * 停电免疫、击杀特效与中立胜利。把死去的玩家复活成孤行者的难民词条在 {@link RefugeeComponent} 与
  * {@code trait.civilian.refugee.RefugeeTrait}；时刻与回溯在 {@link LoneWalkerMomentManager}。
  */
 public final class LoneWalkerService {
@@ -90,6 +92,7 @@ public final class LoneWalkerService {
         // The Outlaw Gun reloads on its holder's kills, whoever holds it. / 亡命徒之枪在持有者击杀时补弹，无论谁持有。
         OutlawGunItem.registerReload();
         SparkFactionApi.registerInstinctPolicy(LoneWalkerService::instinct);
+        BlackoutEffect.BEFORE.register(LoneWalkerService::beforeBlackoutEffect);
         // The one place the kit is handed over: promote() fires RoleAssigned, and so does any other way into the role.
         // 发放装备的唯一位置：promote() 会触发 RoleAssigned，任何其他进入该身份的方式也一样。
         RoleAssigned.EVENT.register((player, role) -> {
@@ -200,6 +203,28 @@ public final class LoneWalkerService {
             return null;
         }
         return FactionInstinctPolicy.InstinctResult.show(LoneWalkerRules.COLOR, true, INSTINCT_PRIORITY);
+    }
+
+    /**
+     * The Lone Walker is immune to blackouts (owner 2026-12-11), every blackout and not only its own entrance one:
+     * Wathe blinds everyone outside its killer branch unless a {@code BlackoutEffect.BEFORE} listener answers; this
+     * one takes the Blindness away and gives Night Vision for the blackout, as Wathe gives its killers (Wathe removes
+     * it again when the lights come back). The instinct key staying usable in the dark is the client's
+     * ({@code client.sabotage.BlackoutSightClient}, which reads {@link LoneWalkerRules#isLoneWalker}). Other roles get
+     * no answer here.
+     * 孤行者免疫停电（所有者 2026-12-11），对所有停电生效，不只是它自己登场时的那一次：Wathe 会让杀手分支之外的所有人失明，除非有
+     * {@code BlackoutEffect.BEFORE} 监听器应答；这里去掉失明，并在停电期间给予夜视，与 Wathe 给杀手的一样（来电时 Wathe 会再移除）。
+     * 黑暗中本能键仍可用属于客户端（{@code client.sabotage.BlackoutSightClient}，读取 {@link LoneWalkerRules#isLoneWalker}）。
+     * 其他身份在这里得不到应答。
+     */
+    static BlackoutEffect.@Nullable BlackoutResult beforeBlackoutEffect(ServerPlayerEntity player, int durationTicks) {
+        if (!LoneWalkerRules.isLoneWalker(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))) {
+            return null;
+        }
+        player.removeStatusEffect(StatusEffects.BLINDNESS);
+        player.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION, durationTicks, 0,
+                false, false, true));
+        return BlackoutEffect.BlackoutResult.cancel();
     }
 
     /**

@@ -94,7 +94,7 @@ public final class ChargeIndicatorHud {
                 || !GameFunctions.isPlayerPlayingAndAlive(player)) {
             return;
         }
-        if (!raised && kind == Kind.KNIFE && isScavenger(player)) {
+        if (!raised && (kind == Kind.KNIFE || kind == Kind.THROWING_KNIFE) && isScavenger(player)) {
             return;
         }
         // A forced-melee lock throws the release away, and the trait HUD already puts its own mark under the crosshair.

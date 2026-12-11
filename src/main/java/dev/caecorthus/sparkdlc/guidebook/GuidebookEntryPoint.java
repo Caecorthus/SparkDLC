@@ -20,4 +20,15 @@ public enum GuidebookEntryPoint {
     public static GuidebookEntryPoint resolve(boolean roundHud, boolean aliveInSurvival) {
         return roundHud && aliveInSurvival ? LIMITED_INVENTORY : INVENTORY_BUTTON;
     }
+
+    /**
+     * Whether Wathe's map vote screen offers the guide (book button and guide key). Wathe opens that screen over
+     * whatever is open when a vote starts, so it carries its own way in; not during the roulette, when Wathe puts
+     * the vote screen back every tick and a guide opened from it would be replaced at once.
+     * Wathe 的地图投票界面是否提供指南入口（书本按钮与指南键）。投票开始时 Wathe 会用该界面盖住当前界面，
+     * 所以它自带入口；轮盘阶段除外，那时 Wathe 每 tick 都会把投票界面放回来，从中打开的指南会立刻被替换。
+     */
+    public static boolean onMapVote(boolean votingActive, boolean roulettePhase) {
+        return votingActive && !roulettePhase;
+    }
 }

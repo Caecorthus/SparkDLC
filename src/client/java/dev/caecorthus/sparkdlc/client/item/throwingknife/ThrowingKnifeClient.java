@@ -1,12 +1,12 @@
 package dev.caecorthus.sparkdlc.client.item.throwingknife;
 
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
+import dev.caecorthus.sparkdlc.client.render.entity.ThrowingKnifeEntityRenderer;
 import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeRules;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.api.event.ShouldAllowSuppressedKey;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.entity.FlyingItemEntityRenderer;
 
 /**
  * Client half of the Throwing Knife (2026-12-08). Wathe suppresses the drop key of a living player while the train HUD
@@ -39,7 +39,6 @@ public final class ThrowingKnifeClient {
     }
 
     public static void registerEntityRenderer() {
-        EntityRendererRegistry.register(SparkDlcEntities.throwingKnife(),
-                context -> new FlyingItemEntityRenderer<>(context, 1.0F, true));
+        EntityRendererRegistry.register(SparkDlcEntities.throwingKnife(), ThrowingKnifeEntityRenderer::new);
     }
 }

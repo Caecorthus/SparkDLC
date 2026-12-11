@@ -16,12 +16,12 @@ import java.util.Set;
  * never dealt, only made from a player Remilia killed ({@code role.killer.remilia}). StarRailExpress's "neutral for the
  * killers" does not exist in SparkDLC, so it is a killer (owner: "中立偏狼统一成为杀手"). It lives 180 s, can never kill
  * Remilia, tells no killer from the passengers except Remilia, is slowed and cannot use weapons or items in water or
- * rain, is slowed in bright light, and its shop sells the knife and the blackout only. Every number of the role lives
- * here; safe on both sides.
+ * rain, is slowed in bright light, and its shop sells what StarRailExpress's does: the knife, the revolver, the grenade
+ * and the blackout. Every number of the role lives here; safe on both sides.
  * 大小姐的仆从（StarRailExpress {@code th_redhouse:remilia_blood_servant}）规则（所有者 2026-12-09）：从不发放，只能由被蕾米莉亚
  * 杀死的玩家转换而成（{@code role.killer.remilia}）。SparkDLC 没有残月的“中立偏狼”，因此它就是杀手（所有者：“中立偏狼统一成为
  * 杀手”）。它存活 180 秒，永远杀不死蕾米莉亚，除蕾米莉亚外分不清杀手与乘客，在水或雨中行动缓慢且无法使用武器与道具，在亮光下
- * 行动缓慢，商店只卖刀和关灯。职业的全部数值都在这里；两端可用。
+ * 行动缓慢，商店与残月相同：刀、左轮、手雷与关灯。职业的全部数值都在这里；两端可用。
  */
 public final class RemiliaServantRules {
     public static final Identifier ROLE_ID = SparkDLC.id("remilia_blood_servant");
@@ -48,19 +48,26 @@ public final class RemiliaServantRules {
     public static final int RISE_BALANCE = 0;
 
     /**
-     * Wathe's own ids of the two rows its shop keeps ({@code KillerShopBuilder}; owner text: "仅能购买刀和关灯"). The
-     * rows stay Wathe's own entries under Wathe's ids: the blackout's cooldown is shared between killers by that id.
-     * SparkDLC moved the lights-off to the tablet's sabotage page and takes the {@code blackout} row out of every final
-     * shop list ({@code sabotage.SabotageShopFilter}), so the shop a servant sees sells the knife alone and it turns
-     * the lights off as every killer does, with the tablet it is given when it rises.
-     * 其商店保留的两个条目在 Wathe 中自己的 id（{@code KillerShopBuilder}；所有者原文：“仅能购买刀和关灯”）。条目保持为 Wathe 自己
-     * 的条目与 id：关灯的冷却正是按该 id 在杀手之间共享的。SparkDLC 已把关灯移到平板的破坏页，并把 {@code blackout} 条目从所有最终
-     * 商店列表中移除（{@code sabotage.SabotageShopFilter}），因此仆从看到的商店只卖刀；它与每名杀手一样用平板关灯，平板在它站起时
-     * 发放。
+     * Wathe's own ids of the rows its shop keeps ({@code KillerShopBuilder}), the four StarRailExpress's
+     * {@code THRemiliaServantRole.getShopEntries} sells (owner 2026-12-11: "仆从的商店不全。与残月核对"; the 2026-12-09
+     * text "仅能购买刀和关灯" had left out the revolver and the grenade). The rows stay Wathe's own entries under Wathe's
+     * ids, prices, stock and cooldowns, not StarRailExpress's prices: the blackout's cooldown is shared between killers
+     * by that id. SparkDLC moved the lights-off to the tablet's sabotage page and takes the {@code blackout} row out of
+     * every final shop list ({@code sabotage.SabotageShopFilter}), so the shop a servant sees sells the knife, the
+     * revolver and the grenade, and it turns the lights off as every killer does, with the tablet it is given when it
+     * rises.
+     * 其商店保留的条目在 Wathe 中自己的 id（{@code KillerShopBuilder}），即残月 {@code THRemiliaServantRole.getShopEntries} 出售的
+     * 四样（所有者 2026-12-11：“仆从的商店不全。与残月核对”；2026-12-09 的“仅能购买刀和关灯”漏了左轮与手雷）。条目保持为 Wathe
+     * 自己的条目、id、价格、库存与冷却，不用残月的价格：关灯的冷却正是按该 id 在杀手之间共享的。SparkDLC 已把关灯移到平板的破坏页，
+     * 并把 {@code blackout} 条目从所有最终商店列表中移除（{@code sabotage.SabotageShopFilter}），因此仆从看到的商店卖刀、左轮与
+     * 手雷；它与每名杀手一样用平板关灯，平板在它站起时发放。
      */
     public static final String KNIFE_ENTRY_ID = "knife";
+    public static final String REVOLVER_ENTRY_ID = "revolver";
+    public static final String GRENADE_ENTRY_ID = "grenade";
     public static final String BLACKOUT_ENTRY_ID = "blackout";
-    private static final Set<String> SHOP_ENTRY_IDS = Set.of(KNIFE_ENTRY_ID, BLACKOUT_ENTRY_ID);
+    private static final Set<String> SHOP_ENTRY_IDS =
+            Set.of(KNIFE_ENTRY_ID, REVOLVER_ENTRY_ID, GRENADE_ENTRY_ID, BLACKOUT_ENTRY_ID);
 
     private RemiliaServantRules() {
     }

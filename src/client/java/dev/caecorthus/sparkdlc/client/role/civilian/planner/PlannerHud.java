@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.role.civilian.bear.smoke.SmokeTargetOcclusion;
 import dev.caecorthus.sparkdlc.client.role.killer.dominator.DominatorClientModule;
 import dev.caecorthus.sparkdlc.client.hud.CachedHudText;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerComponent;
@@ -111,6 +112,8 @@ public final class PlannerHud {
                 upperY, nextLine.color());
         context.drawTextWithShadow(renderer, SKILL.text(), PlannerHudRules.rowX(width, SKILL.width()), lowerY,
                 skillLine.color());
+        // Skill zone of the bottom-right HUD stack; the upper row is the top. / 右下角 HUD 堆叠的技能区；上行即顶部。
+        CornerHudStack.reportSkill(context, upperY);
     }
 
     /**

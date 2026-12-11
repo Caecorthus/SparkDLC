@@ -65,6 +65,9 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
 
     /** Height of the folded state: exactly the chrome down to the engraved rule. 收起态高度：恰好含刻线的外框。 */
     private static final int BAND_HEIGHT = GuidebookInventoryLayout.BAND_HEIGHT;
+    /** Strip under the sheet for the full-guide key line, and that line's text scale. 纸页下方完整指南按键提示的高度与字号。 */
+    private static final int FULL_GUIDE_FOOTER = 10;
+    private static final float FULL_GUIDE_SCALE = 0.75F;
 
     private final Screen parent;
     /** The sidebar's decorator with a narrower plate threshold: the panel shrinks as a whole at GUI scale 3, so its
@@ -328,7 +331,9 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
         double mx = zc.mouseX(mouseX), my = zc.mouseY(mouseY);
         int bodyWidth = area.width() - GuidebookInventoryLayout.DRAWER_RAIL;
         int slideX = visible.right() - bodyWidth;
-        currentSheet = new ReaderPainter.Sheet(slideX + 2, area.y() + 24, bodyWidth - 4, area.height() - 27);
+        Text fullGuide = fullGuideHint();
+        int footer = fullGuide == null ? 0 : FULL_GUIDE_FOOTER;
+        currentSheet = new ReaderPainter.Sheet(slideX + 2, area.y() + 24, bodyWidth - 4, area.height() - 27 - footer);
         if (visible.width() > 0) {
             zc.enableScissor(visible.x(), visible.y(), visible.right(), visible.bottom());
             try {
@@ -344,6 +349,7 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
                             GuidebookDecorator.SIDEBAR_WATERMARK_BRASS);
                     traitReader.draw(zc, font, currentSheet, FOLDS, mx, my, canvasZoom, openness > 0.99F);
                 } else drawSheet(zc, font, currentSheet, mx, my);
+                if (fullGuide != null) drawFullGuideHint(zc, font, fullGuide, slideX, currentSheet.bottom(), bodyWidth);
             } finally {
                 zc.disableScissor();
             }
@@ -352,6 +358,36 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
         if (bandBounds.contains(mouseX, mouseY)) context.drawTooltip(font, toggleTooltip(), mouseX, mouseY);
         else if (resizeBounds.contains(mouseX, mouseY)) context.drawTooltip(font,
                 Text.translatable("guidebook.sparkdlc.inventory.resize"), mouseX, mouseY);
+    }
+
+    /**
+     * The full-guide key line ("按 X 打开完整指南"), or null while the key is unbound. In a round the key is the only
+     * way to the whole guide from this inventory, so the line stays in sight under the sheet, not only in the toggle's
+     * tooltip. 完整指南按键提示（“按 X 打开完整指南”），按键未绑定时为 null。对局中这是从背包进入完整指南的唯一途径，
+     * 因此常驻在纸页下方，而不只出现在开关的悬停提示里。
+     */
+    private static Text fullGuideHint() {
+        var key = GuidebookKeybind.keyBinding();
+        return key == null || key.isUnbound() ? null
+                : Text.translatable("guidebook.sparkdlc.inventory.full_guide", key.getBoundKeyLocalizedText());
+    }
+
+    /** The full-guide line in small print, centred in the strip under the sheet and cut to fit a narrow drawer.
+     * 纸页下方的小字完整指南提示，水平居中，抽屉过窄时截断。 */
+    private static void drawFullGuideHint(DrawContext context, TextRenderer font, Text hint, int x, int top, int width) {
+        int room = (int) ((width - 2 * GuidebookInventoryLayout.TITLE_X) / FULL_GUIDE_SCALE);
+        if (room <= 0) return;
+        String line = ExpressPaint.ellipsize(font, hint.getString(), room);
+        int lineWidth = font.getWidth(line);
+        context.getMatrices().push();
+        try {
+            context.getMatrices().translate(x + (width - lineWidth * FULL_GUIDE_SCALE) / 2.0F,
+                    top + (FULL_GUIDE_FOOTER - font.fontHeight * FULL_GUIDE_SCALE) / 2.0F + 1, 0);
+            context.getMatrices().scale(FULL_GUIDE_SCALE, FULL_GUIDE_SCALE, 1);
+            context.drawText(font, line, 0, 0, ExpressPalette.FAINT, false);
+        } finally {
+            context.getMatrices().pop();
+        }
     }
 
     /**

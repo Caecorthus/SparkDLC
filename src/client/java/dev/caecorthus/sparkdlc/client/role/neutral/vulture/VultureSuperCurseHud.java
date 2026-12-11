@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.neutral.vulture;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.VultureSuperCursePlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.VultureSuperCurseC2SPacket;
@@ -55,6 +56,8 @@ public final class VultureSuperCurseHud {
         int x = context.getScaledWindowWidth() - renderer.getWidth(text);
         int y = context.getScaledWindowHeight() - renderer.fontHeight * ROW_FROM_BOTTOM;
         context.drawTextWithShadow(renderer, text, x, y, role.color());
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static Text keyText() {

@@ -1,5 +1,5 @@
 /*
- * Derived from StarRailExpress PriestHeavenClient at commit
+ * Derived from StarRailExpress PriestHeavenClient and BroadcasterHud at commit
  * 0b90bbfdc5e942873045db1d8da532369792826f (GPL-3.0-only).
  * SparkDLC adaptations are AGPL-3.0-only; see THIRD_PARTY_NOTICES.md.
  */
@@ -17,18 +17,24 @@ import net.minecraft.client.render.Tessellator;
 import net.minecraft.client.render.VertexFormat;
 import net.minecraft.client.render.VertexFormats;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import org.joml.Matrix4f;
+
+import java.util.List;
 
 /**
  * The sequence's full-screen HUD, the same for everyone (StarRailExpress {@code PriestHeavenClient#renderHud}): the
  * chanting countdown at the top during CHANTING; during ACCELERATING a clock face over the whole screen (disc, two
  * rings, 60 marks, three hands) that turns faster and faster, a golden flash, the round clock at the top and, in the
- * last 15 s, that clock big and shaking in the middle; in FINALE the stopped face and "time stop". Drawn from the
- * module's {@code HudRenderCallback}, so it lies over the rest of the HUD and F1 hides it.
+ * last 15 s, that clock big and shaking in the middle; in FINALE the stopped face and "time stop". For 10 s after the
+ * conversion and after the start of the acceleration, the broadcast line in a dark box at the top (StarRailExpress
+ * {@code BroadcasterHud}; never a chat line). Drawn from the module's {@code HudRenderCallback}, so it lies over the
+ * rest of the HUD and F1 hides it.
  * 流程的全屏 HUD，所有人看到的都一样（StarRailExpress {@code PriestHeavenClient#renderHud}）：咏诵阶段顶部显示咏诵倒计时；加速阶段显示
  * 铺满屏幕、越转越快的钟面（圆盘、两道圆环、60 个刻度、三根指针）、金色闪光、顶部的对局时钟，最后 15 秒该时钟放大并在屏幕中央抖动；
- * 终章显示停住的钟面与“时间停止”。由模块的 {@code HudRenderCallback} 绘制，因此位于其余 HUD 之上，按 F1 会隐藏。
+ * 终章显示停住的钟面与“时间停止”。转变后与加速开始后的 10 秒内，顶部的深色底框中显示播报文字（StarRailExpress
+ * {@code BroadcasterHud}；从不写入聊天栏）。由模块的 {@code HudRenderCallback} 绘制，因此位于其余 HUD 之上，按 F1 会隐藏。
  */
 final class PriestHeavenHud {
     private PriestHeavenHud() {
@@ -64,6 +70,36 @@ final class PriestHeavenHud {
         } else if (phase == PriestHeavenPhase.FINALE) {
             context.drawCenteredTextWithShadow(font, Text.translatable("hud.sparkdlc.priest.time_stop"),
                     width / 2, height / 2 - 20, 0xFFFFFFFF);
+        }
+        Text broadcast = PriestHeavenClient.broadcast();
+        if (broadcast != null) {
+            renderBroadcast(context, font, width, broadcast, PriestHeavenViewRules.broadcastTop(phase, lastSeconds));
+        }
+    }
+
+    /**
+     * The broadcast banner (StarRailExpress {@code BroadcasterHud#renderBroadcast}, one message): the line wrapped at
+     * 60 % of the screen, centred, on a half-transparent black box 4 px larger on every side.
+     * 播报横幅（StarRailExpress {@code BroadcasterHud#renderBroadcast}，单条消息）：文字在屏幕宽度的 60% 处换行并居中，
+     * 底下是四边各大 4 像素的半透明黑色底框。
+     */
+    private static void renderBroadcast(DrawContext context, TextRenderer font, int width, Text broadcast, int top) {
+        List<OrderedText> lines = font.wrapLines(broadcast, (int) (width * PriestHeavenViewRules.BROADCAST_WIDTH_SHARE));
+        if (lines.isEmpty()) {
+            return;
+        }
+        int textWidth = 0;
+        for (OrderedText line : lines) {
+            textWidth = Math.max(textWidth, font.getWidth(line));
+        }
+        int step = font.fontHeight + PriestHeavenViewRules.BROADCAST_LINE_GAP;
+        int textHeight = step * lines.size() - PriestHeavenViewRules.BROADCAST_LINE_GAP;
+        int left = (width - textWidth) / 2;
+        int padding = PriestHeavenViewRules.BROADCAST_PADDING;
+        context.fill(left - padding, top - padding, left + textWidth + padding, top + textHeight + padding,
+                PriestHeavenViewRules.BROADCAST_BACKGROUND);
+        for (int i = 0; i < lines.size(); i++) {
+            context.drawCenteredTextWithShadow(font, lines.get(i), width / 2, top + step * i, 0xFFFFFFFF);
         }
     }
 

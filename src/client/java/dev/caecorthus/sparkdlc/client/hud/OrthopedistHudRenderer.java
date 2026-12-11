@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hud;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistRules;
 import dev.caecorthus.sparkdlc.util.TickTime;
@@ -27,6 +28,8 @@ public final class OrthopedistHudRenderer {
         int x = context.getScaledWindowWidth() - RIGHT_PADDING - renderer.getWidth(line);
         int y = context.getScaledWindowHeight() - BOTTOM_PADDING - renderer.fontHeight;
         context.drawTextWithShadow(renderer, line, x, y, OrthopedistRules.COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     static Text stateText(ClientPlayerEntity player) {

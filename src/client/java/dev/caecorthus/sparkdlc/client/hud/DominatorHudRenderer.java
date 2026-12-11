@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hud;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.killer.dominator.DominatorClientModule;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorRules;
@@ -44,13 +45,16 @@ public final class DominatorHudRenderer {
         }
         TextRenderer renderer = client.textRenderer;
         Text hint = hintText(player, DominatorPlayerComponent.KEY.get(player));
+        int y = context.getScaledWindowHeight() - BOTTOM_PADDING - renderer.fontHeight;
         context.drawTextWithShadow(
                 renderer,
                 hint,
                 Math.max(0, context.getScaledWindowWidth() - RIGHT_PADDING - renderer.getWidth(hint)),
-                context.getScaledWindowHeight() - BOTTOM_PADDING - renderer.fontHeight,
+                y,
                 GREEN
         );
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static Text hintText(ClientPlayerEntity player, DominatorPlayerComponent component) {

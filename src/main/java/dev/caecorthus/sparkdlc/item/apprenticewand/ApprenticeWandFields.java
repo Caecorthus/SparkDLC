@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.item.InnocentKillPunishment;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Rules;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
@@ -140,6 +141,10 @@ public final class ApprenticeWandFields {
             }
             if (field.fire) {
                 burn(world, field, player, actor);
+                // A burn that killed may have cost the caster's own life (小脑): the next player in the field is
+                // judged, and struck, with the caster as it is then, never with a dead one.
+                // 烧死人可能让施法者自己也丧命（小脑）：场内的下一名玩家按那时的施法者判定与出手，绝不用已死的施法者。
+                actorResolved = false;
             } else {
                 chill(player, actor);
             }
@@ -178,11 +183,14 @@ public final class ApprenticeWandFields {
      * (owner 2026-12-08: "a player whose burning time reaches 5 s dies"); its pool damage is the owner's to set later
      * (then drop {@code outright()} and land that value here). Only a living, playing caster is the killer: a dead
      * caster (often an active Wraith, whom the faction core forbids touching the living) would cancel the kill
-     * (BlackRavenMarkRuntime); the responsible UUID keeps the credit for the Judge.
+     * (BlackRavenMarkRuntime); the responsible UUID keeps the credit for the Judge. That living caster, when of the
+     * civilian side, dies of {@code wathe:shot_innocent} for a victim of the civilian side
+     * ({@link InnocentKillPunishment}, StarRailExpress's 小脑); a kill without a killer punishes nobody.
      * 燃烧的击杀，经 {@code Attacks.strike} 的一次攻击（2026-12-03，模式互通）。两种伤害模式下都是<b>直接击杀</b>（所有者
      * 2026-12-08：“燃烧满 5 秒的玩家死亡”）；其血量池伤害有待所有者给出（届时去掉 {@code outright()} 并在此落下该数值）。只有存活且
      * 在局内的施法者才作为凶手：已死的施法者（常为活跃冤魂，阵营核心禁止其接触活人）会让击杀被取消（见 BlackRavenMarkRuntime）；
-     * 责任 UUID 仍为法官保留归属。
+     * 责任 UUID 仍为法官保留归属。这名存活的施法者若属平民一方，烧死平民一方的受害者时死于 {@code wathe:shot_innocent}
+     * （{@link InnocentKillPunishment}，即 StarRailExpress 的小脑）；没有凶手的击杀不惩罚任何人。
      */
     private static void strike(ServerWorld world, UUID casterUuid, ServerPlayerEntity victim,
                                @Nullable ServerPlayerEntity killer) {
@@ -192,6 +200,7 @@ public final class ApprenticeWandFields {
                         killer, reason)
                 .onEachPart(new float[BodyPart.values().length])
                 .outright()
+                .whenVictimDies(InnocentKillPunishment.before(killer, victim))
                 .build();
         JudgeKillAttribution.runWith(world, casterUuid,
                 () -> Attacks.strike(hit, () -> GameFunctions.killPlayer(victim, true, killer, reason)));

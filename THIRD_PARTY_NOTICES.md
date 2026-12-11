@@ -88,13 +88,14 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/role_data/vigilante/MagicApprenticeRoleData.java`, and
   `src/main/java/org/agmas/noellesroles/game/roles/vigilante/magic_apprentice/MagicApprenticeRole.java`
 
-The following file is copied unchanged:
+The following files are copied unchanged:
 
 - `src/main/resources/assets/sparkdlc/textures/item/apprentice_wand.png`, from
   `src/main/resources/assets/noellesroles/textures/item/apprentice_wand.png`
+- `src/client/resources/assets/sparkdlc/textures/gui/sprites/hud/mana_potion_icon.png` (the mana bar's icon), from
+  `src/main/resources/assets/noellesroles/textures/gui/sprites/stamina/mana_potion_icon.png`
 
-The following file is a copied item model with the namespace changed and the parent switched to
-`minecraft:item/handheld`:
+The following file is a copied item model with the namespace changed:
 
 - `src/main/resources/assets/sparkdlc/models/item/apprentice_wand.json`, from
   `src/main/resources/assets/noellesroles/models/item/apprentice_wand.json`
@@ -111,8 +112,8 @@ A verbatim copy of the upstream license is included at `licenses/StarRailExpress
 
 ## StarRailExpress Maid Sakuya items
 
-The Throwing Knife and 十四夜 (Shisiye), with their item textures and the knife's item model, were
-adapted or copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress)
+The Throwing Knife and 十四夜 (Shisiye), with their item textures, the knife's item models and the thrown
+knife's texture, were adapted or copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress)
 at commit `398b503c46e278a11b310343c47264121cebacea`, credited upstream to the Catmoon Train Team.
 
 The following files contain adapted code:
@@ -127,19 +128,23 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/content/entity/ThrowingKnifeEntity.java`
 - `src/main/java/dev/caecorthus/sparkdlc/item/shisiye/ShisiyeItem.java`, from
   `src/main/java/org/agmas/noellesroles/content/item/ShisiyeItem.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/render/entity/ThrowingKnifeEntityRenderer.java`, from
+  `src/main/java/org/agmas/noellesroles/client/renderer/ThrowingKnifeRenderer.java`
 
 The following files are copied unchanged:
 
-- `src/main/resources/assets/sparkdlc/textures/item/throwing_knife.png`, from
-  `src/main/resources/assets/noellesroles/textures/item/throwing_knife_sakuya.png`
+- `src/main/resources/assets/sparkdlc/textures/item/throwing_knife.png` (the plain knife),
+  `src/main/resources/assets/sparkdlc/textures/item/throwing_knife_sakuya.png` (the Maid Sakuya's look, custom
+  model data 1) and `src/main/resources/assets/sparkdlc/textures/entity/throwing_knife.png` (the knife in flight),
+  from the files of the same names in `src/main/resources/assets/noellesroles/textures/item/` and
+  `src/main/resources/assets/noellesroles/textures/entity/`
 - `src/main/resources/assets/sparkdlc/textures/item/shisiye.png`, from
   `src/main/resources/assets/noellesroles/textures/item/shisiye.png`
 
-The following file is a copied item model with the namespace changed and its custom-model-data override
-removed:
+The following files are copied item models with the namespace changed:
 
-- `src/main/resources/assets/sparkdlc/models/item/throwing_knife.json`, from
-  `src/main/resources/assets/noellesroles/models/item/throwing_knife.json`
+- `src/main/resources/assets/sparkdlc/models/item/throwing_knife.json` and `throwing_knife_sakuya.json`, from the
+  files of the same names in `src/main/resources/assets/noellesroles/models/item/`
 
 SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make both items
 work for whoever holds them, throw the knife on the vanilla drop action instead of a custom packet, route
@@ -289,6 +294,12 @@ The following files contain adapted code:
   `src/main/java/org/agmas/noellesroles/content/item/DesperadoKnifeItem.java` and
   `src/main/java/org/agmas/noellesroles/content/item/DesperadoGunItem.java`
 
+`src/client/resources/assets/sparkdlc/textures/gui/sprites/hud/mood_flag/lone_walker.png` (the Lone Walker's mood
+flag) is copied unchanged from
+`src/main/resources/assets/noellesroles/textures/gui/sprites/hud/mood_loose_end.png`. The two weapons have no texture
+of their own: as upstream's `desperado_knife` and `desperado_gun` models do, theirs inherit Wathe's knife and
+derringer models.
+
 SparkDLC's 2026-12-08 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, rename the role so it does not
 clash with Wathe's Loose End, give the Refugee trait SparkDLC's hidden-civilian eligibility, make both weapons work for
 whoever holds them and route their hits through SparkDLC's attack protocol, use NoellesRoles' whiskey layers as the
@@ -375,8 +386,8 @@ The roles Remilia (蕾米莉亚, StarRailExpress's 吸血鬼大小姐 `th_redhou
 `th_redhouse:remilia_blood_servant`) and the Devil's Sister (恶魔之妹, `th_redhouse:furandoru`) — the corpse's
 death-cause change, the conversion of a killed player into a servant with its cooldown, the servant's lifetime, its
 fear of water and light, its rule never to kill Remilia and its shop, the Devil's Sister's win, her faster crowbar,
-her clock cut with the glow, her shop and her instinct rules, the HUD lines and Remilia's psycho skin — were adapted
-from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+her derringer, her clock cut with the glow, her shop and her instinct rules, the HUD lines and Remilia's psycho skin
+— were adapted from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
 `eaabe9d95ea1073b6eab97c9ec0d1a0dcb25ceff`, credited upstream to the Catmoon Train Team. The characters come from the
 Touhou Project by Team Shanghai Alice.
 
@@ -402,6 +413,12 @@ The following files contain adapted code:
 - `src/main/java/dev/caecorthus/sparkdlc/item/crowbar/DestructionCrowbarItem.java` (the Devil's Sister's 10 s
   crowbar as an item of its own), from the role's crowbar cooldown in
   `src/main/java/io/wifi/starrailexpress/content/item/CrowbarItem.java`
+- `src/main/java/dev/caecorthus/sparkdlc/item/gun/DestructionDerringer.java`,
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/item/gun/DestructionDerringerAimMixin.java` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/item/gun/DestructionDerringerCrosshairMixin.java` (the
+  derringer's 20-block reach and its refill on a hit, as a marked derringer of its own), from `getGunTarget` in
+  `src/main/java/io/wifi/starrailexpress/content/item/RevolverItem.java` (shared by `DerringerItem`) and the
+  derringer refill in `killPlayer` in `src/main/java/io/wifi/starrailexpress/api/GameMode.java`
 - `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/remilia/`,
   `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/remiliaservant/`,
   `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/remiliaservant/`,
@@ -421,6 +438,10 @@ The following file is copied unchanged:
 
 - `src/main/resources/assets/sparkdlc/textures/entity/custom_psycho/remilia.png`, from
   `src/main/resources/assets/starrailexpress/textures/entity/custom_psycho/remilia.png`
+
+`src/client/resources/assets/sparkdlc/textures/gui/sprites/hud/mood_flag/furandoru.png` (the Devil's Sister's mood
+flag) is copied unchanged from
+`src/main/resources/assets/noellesroles/textures/gui/sprites/hud/mood_furandoru.png`.
 
 SparkDLC's 2026-12-09 modifications port the code to Minecraft 1.21.1 Yarn/Fabric APIs, make the servant a killer
 (SparkDLC has no "neutral for the killers"), drop every Patchouli clause (that role is not ported), ask the killed
@@ -540,8 +561,9 @@ The following files are copied unchanged:
   `ghost_art_wail.png`, from the files of the same names in
   `src/main/resources/assets/noellesroles/textures/item/`
 
-`src/main/resources/assets/sparkdlc/textures/item/ghost_art_shroud.png` is SparkDLC's own drawing (upstream has no
-texture for that art).
+`src/main/resources/assets/sparkdlc/textures/item/ghost_art_shroud.png` is copied unchanged from
+`src/main/resources/assets/noellesroles/textures/item/doremy_ghost.png`, the texture upstream's
+`models/item/ghost_art_shroud.json` draws for that art (upstream has no texture named after it).
 
 `src/main/resources/assets/sparkdlc/sounds/ambient/sack_ghost_realm_music.ogg` (the realm's looped music, sound event
 `sparkdlc:ambient.sack_ghost_realm_music`) is copied unchanged from `assets/noellesroles/sounds/clock.ogg` (sound
@@ -647,13 +669,15 @@ The following files contain adapted code:
   `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/priest/` (`PriestHeavenCameraMixin`,
   `PriestHeavenHandMixin`), from `src/main/java/org/agmas/noellesroles/client/PriestHeavenClient.java`,
   `src/main/java/org/agmas/noellesroles/client/screen/PriestChantScreen.java`,
-  `src/main/java/org/agmas/noellesroles/client/ImmersiveFilterShader.java` (the `made_in_heaven` pass) and
+  `src/main/java/org/agmas/noellesroles/client/ImmersiveFilterShader.java` (the `made_in_heaven` pass),
+  `src/main/java/org/agmas/noellesroles/client/hud/roles/BroadcasterHud.java` (the top broadcast's box, as the
+  banner of `PriestHeavenHud`) and
   `src/main/java/org/agmas/noellesroles/mixin/client/roles/priest/` (`PriestHeavenCameraMixin`,
   `PriestHeavenHandMixin`, `PriestLocalPlayerMixin`, `PriestChantInputMixin`)
 - `src/client/resources/assets/minecraft/shaders/program/sparkdlc_priest_heaven.fsh` and `.json` and
   `src/client/resources/assets/sparkdlc/shaders/post/priest_heaven.json`, from
   `src/main/resources/assets/minecraft/shaders/program/made_in_heaven.fsh` and `.json`
-- The chant lines and the title, chat and HUD texts under the `screen.sparkdlc.priest.*`, `message.sparkdlc.priest.*`
+- The chant lines and the title, broadcast and HUD texts under the `screen.sparkdlc.priest.*`, `message.sparkdlc.priest.*`
   and `hud.sparkdlc.priest.*` keys of `src/main/resources/assets/sparkdlc/lang/`, from
   `src/main/resources/assets/noellesroles/lang/`
 
@@ -768,12 +792,33 @@ instead of two, deal Jotaro on a seat that would otherwise be a civilian's at Sp
 make the Ora Fist and the Ripple items that work for whoever holds them, and use SparkDLC identifiers. For Dio's
 skills they make the daylight burn and the Final Carnival's end attacks and deaths of SparkDLC's attack protocol in
 both damage modes with reasons of their own, run the time stop on SparkDLC's time-stop core, keep the state in
-SparkDLC components behind the mod's forced-cooldown machinery, and leave out the Road Roller, the round-start
-sound and the mutual instinct block.
+SparkDLC components behind the mod's forced-cooldown machinery, and leave out the Road Roller and the mutual
+instinct block. The round-start sound was added on 2026-12-11:
+`src/main/java/dev/caecorthus/sparkdlc/role/killer/dio/DioEntrance.java` adapts the `hasDio` branch of the
+game-start listener in `src/main/java/org/agmas/noellesroles/init/events/NRGameStateEvents.java` of the same
+upstream commit to SparkDLC's round events (see the next section for its audio).
 
 The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains
 covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13.
 A verbatim copy of the upstream license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress Dio entrance clip
+
+`src/main/resources/assets/sparkdlc/sounds/ambient/dio_entrance.ogg`, the clip every player hears 8 s into a round
+that has a Dio (sound event `sparkdlc:ambient.dio_entrance`, an exchange between Dio and Jotaro, about 27 s), is
+copied unchanged (SHA-256 `1544dea9f59702070a8dbe7ad787f2cc79ab77b8fa873a7e32ded45aa92c164b`) from
+`assets/noellesroles/sounds/dio_spawn.ogg` (sound event `noellesroles:noellesroles.dio_spawn`) of the
+StarRailExpress library mod srelib ([sre-lib on Modrinth](https://modrinth.com/mod/sre-lib) version 1.0.4, jar
+`sre-lib-1.0.3.jar`, mod id `sre_resource`, by wifi-left, catmoon and haiman233), added at the owner's request on
+2026-12-11. It is the file srelib's repository [catmoon-train/sre-resources](https://github.com/catmoon-train/sre-resources)
+keeps (Git LFS) at `src/main/resources/assets/noellesroles/sounds/dio_spawn.ogg` as of commit
+`626440f6fb626046ab336af62f5226ab963fa4f4`; that repository's later, recompressed copy is not used.
+
+srelib licenses its code under the Business Source License 1.1 and its resources under the Creative Commons
+Attribution-NonCommercial 4.0 International license
+([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/legalcode)); this file stays under that license, and
+may not be used for commercial purposes. No srelib code is used. A verbatim copy of srelib's license file is included
+at `licenses/sre-lib-LICENSE.txt`.
 
 ## StarRailExpress Decree Mage
 

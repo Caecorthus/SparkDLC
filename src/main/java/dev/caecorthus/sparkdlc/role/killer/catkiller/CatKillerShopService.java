@@ -12,11 +12,12 @@ import net.minecraft.entity.player.PlayerEntity;
 
 /**
  * The Cat Killer's shop (owner 2026-12-09: "无法购买除了开锁器以外的杀手物品"): Wathe's lockpick row alone, at Wathe's price
- * × 1.25, rounded (StarRailExpress), built exactly as the Cat Necromancer's ({@code CatNecromancerShopService}); the
- * static rope deployer is kept out through its hook. Runs on both sides.
- * 猫娘杀手的商店（所有者 2026-12-09：“无法购买除了开锁器以外的杀手物品”）：只有 Wathe 的开锁器条目，价格为 Wathe 价格 × 1.25 四舍
- * 五入（StarRailExpress），构建方式与猫娘召唤师的完全相同（{@code CatNecromancerShopService}）；包芯静力绳放置器经其钩子排除。
- * 在双端执行。
+ * (owner 2026-12-11: an item the mod already had keeps its price in a crossover shop; StarRailExpress sold it for
+ * Wathe's × 1.25), built exactly as the Cat Necromancer's ({@code CatNecromancerShopService}); the static rope deployer
+ * is kept out through its hook. Runs on both sides.
+ * 猫娘杀手的商店（所有者 2026-12-09：“无法购买除了开锁器以外的杀手物品”）：只有 Wathe 的开锁器条目，价格为 Wathe 价格（所有者
+ * 2026-12-11：本模组原本就有的物品在联动商店中沿用其价格；StarRailExpress 卖 Wathe 价格 × 1.25），构建方式与猫娘召唤师的完全相同
+ * （{@code CatNecromancerShopService}）；包芯静力绳放置器经其钩子排除。在双端执行。
  */
 public final class CatKillerShopService {
     private static boolean registered;
@@ -32,8 +33,7 @@ public final class CatKillerShopService {
         StaticRopeService.registerExclusion(CatKillerShopService::isCatKiller);
         BuildShopEntries.EVENT.register((player, context) -> {
             if (isCatKiller(player)) {
-                CatNecromancerShopService.lockpickOnly(context, CatKillerRules.LOCKPICK_ENTRY_ID,
-                        CatKillerRules::lockpickPrice);
+                CatNecromancerShopService.lockpickOnly(context, CatKillerRules.LOCKPICK_ENTRY_ID);
             }
         });
     }

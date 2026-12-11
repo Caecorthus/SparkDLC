@@ -52,9 +52,10 @@ public final class UsecAmmoHudRules {
      */
     public static final String ZOOM_TAG_LAYOUT_SAMPLE = "8.8";
     public static final int RIGHT_PADDING = 6;
-    /** Line top sits 16 GUI px above the bottom edge (9-px font). / 行顶位于底边上方 16 GUI 像素（9 像素字体）。 */
-    public static final int BOTTOM_PADDING = 7;
-    public static final int ROW_GAP = 2;
+    /** Height the row takes in the bottom-right HUD portal: one text line. / 该行在右下角 HUD 接口中占用的高度：一行文字。 */
+    public static int rowHeight(int fontHeight) {
+        return fontHeight;
+    }
     /** Half the vanilla hotbar width (182 / 2). / 原版快捷栏宽度的一半（182 / 2）。 */
     public static final int HOTBAR_HALF_WIDTH = 91;
     /** Horizontal gap kept from the hotbar. / 与快捷栏保持的水平间距。 */
@@ -159,21 +160,14 @@ public final class UsecAmmoHudRules {
     }
 
     /**
-     * Top y of the row: {@code height - 16} in the corner; one row higher when the shared corner line (a witch skill
-     * line or the Saint's Karma line, which any killer of the Saint can carry) is drawn there; above the hotbar
-     * and Wathe's stamina row when the row is wide enough to reach the hotbar column.
-     * 该行的顶部 y：角落中为 {@code height - 16}；若共享角落行（魔女技能行，或任何击杀圣徒的人都可能带有的圣徒
-     * 业报行）正在显示则上移一行；行宽到会伸入快捷栏列时抬升到快捷栏与 Wathe 体力行之上。
+     * Lowest bottom (px above the screen's bottom edge) the row may take in the bottom-right HUD stack: above the
+     * hotbar and Wathe's stamina row when the row is wide enough to reach the hotbar column, else no limit (0). The
+     * stack itself keeps the row above every skill line (owner, 2026-12-10: equipment on top, skills below).
+     * 该行在右下角 HUD 堆叠中可取的最低底部（距屏幕底边的像素）：行宽到会伸入快捷栏列时位于快捷栏与 Wathe 体力行之上，
+     * 否则不限（0）。堆叠本身保证该行位于所有技能行之上（所有者 2026-12-10：装备在上，技能在下）。
      */
-    public static int rowY(int scaledWidth, int scaledHeight, int rowWidth, int fontHeight,
-                           boolean sharedLineOccupied) {
-        int bottomOffset;
-        if (overlapsHotbar(scaledWidth, rowX(scaledWidth, rowWidth))) {
-            bottomOffset = LIFTED_BOTTOM_OFFSET;
-        } else {
-            bottomOffset = BOTTOM_PADDING + (sharedLineOccupied ? fontHeight + ROW_GAP : 0);
-        }
-        return scaledHeight - bottomOffset - fontHeight;
+    public static int ceilingBottom(int scaledWidth, int rowWidth) {
+        return overlapsHotbar(scaledWidth, rowX(scaledWidth, rowWidth)) ? LIFTED_BOTTOM_OFFSET : 0;
     }
 
     /**

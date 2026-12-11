@@ -5,6 +5,7 @@
 package dev.caecorthus.sparkdlc.client.role.killer.sackghost;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleRules;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHud;
 import dev.caecorthus.sparkdlc.client.navigation.TaskNavigationHud;
@@ -121,8 +122,11 @@ public final class SackGhostHud {
         }
         for (int i = 0; i < cornerRows.size(); i++) {
             Drawn row = cornerRows.get(i);
-            context.drawTextWithShadow(font, row.text(), SackGhostHudRules.rowX(width, row.width()),
-                    SackGhostHudRules.rowY(i, width, height, widest, font.fontHeight), row.color());
+            int y = SackGhostHudRules.rowY(i, width, height, widest, font.fontHeight);
+            context.drawTextWithShadow(font, row.text(), SackGhostHudRules.rowX(width, row.width()), y, row.color());
+            // Skill zone of the bottom-right HUD stack (rows go bottom up, so the last report is the top).
+            // 右下角 HUD 堆叠的技能区（各行自下而上，因此最后一次上报即为顶部）。
+            CornerHudStack.reportSkill(context, y);
         }
 
         renderPanel(context, client, font, width, height);

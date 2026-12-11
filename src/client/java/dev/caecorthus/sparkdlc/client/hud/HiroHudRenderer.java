@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hud;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -49,8 +50,10 @@ public final class HiroHudRenderer {
         TextRenderer renderer = client.textRenderer;
         int height = context.getScaledWindowHeight();
         drawRight(context, renderer, returnText(player), HiroHudRules.rowY(height, renderer.fontHeight, 0));
-        drawRight(context, renderer, witchificationText(HiroWitchificationComponent.KEY.get(player)),
-                HiroHudRules.rowY(height, renderer.fontHeight, 1));
+        int topY = HiroHudRules.rowY(height, renderer.fontHeight, 1);
+        drawRight(context, renderer, witchificationText(HiroWitchificationComponent.KEY.get(player)), topY);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, topY);
     }
 
     private static Text returnText(ClientPlayerEntity player) {

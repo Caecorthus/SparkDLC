@@ -1,0 +1,6 @@
+{
+  "parent": "sparkdlc:item/throwing_knife",
+  "textures": {
+    "layer0": "sparkdlc:item/throwing_knife_sakuya"
+  }
+}

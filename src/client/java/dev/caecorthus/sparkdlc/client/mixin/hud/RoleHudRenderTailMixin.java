@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.mixin.hud;
 
 import dev.caecorthus.sparkdlc.client.hud.RoleHudDispatcher;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.render.RenderTickCounter;
@@ -24,8 +25,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(InGameHud.class)
 public abstract class RoleHudRenderTailMixin {
+    /**
+     * Frame boundary of the bottom-right HUD portal: its self-drawn skill lines report from three seams later in this
+     * same pass, so the portal rolls its frame over here, before any of them.
+     * 右下角 HUD 接口的帧边界：其自行绘制的技能行在本次流程稍后由三个接缝上报，因此接口在它们全部之前于此处换帧。
+     */
+    @Inject(method = "render", at = @At("HEAD"))
+    private void sparkdlc$beginCornerHudFrame(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
+        CornerHudStack.beginFrame();
+    }
+
     @Inject(method = "render", at = @At("TAIL"))
     private void sparkdlc$renderRoleHudTail(DrawContext context, RenderTickCounter tickCounter, CallbackInfo ci) {
         RoleHudDispatcher.renderTail((InGameHud) (Object) this, context);
+        // The bottom-right HUD portal's registered elements, after the role panels have reported their corner lines.
+        // 右下角 HUD 接口已注册的元素，在职业面板上报其角落行之后绘制。
+        CornerHudStack.renderElements(context, tickCounter);
     }
 }

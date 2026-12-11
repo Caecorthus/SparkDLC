@@ -230,7 +230,6 @@ public final class SackGhostRules {
     // ---- Start and shop / 开局与商店 ----
 
     public static final int START_BALANCE = 50;
-    public static final int LOCKPICK_PRICE = 75;
 
     private SackGhostRules() {
     }

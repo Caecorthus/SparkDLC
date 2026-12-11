@@ -5,6 +5,7 @@
 package dev.caecorthus.sparkdlc.client.role.killer.remiliaservant;
 
 import dev.caecorthus.sparkdlc.client.hud.CachedHudText;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantComponent;
@@ -86,10 +87,11 @@ public final class RemiliaServantHud {
         boolean sharedLineOccupied = witch.getActiveSkillId() != null || witch.getSaintState().karmaCooldownTicks() > 0;
         LIFETIME.update(RemiliaServantHudRules.seconds(lifetime), null, renderer);
         int width = context.getScaledWindowWidth();
+        int y = RemiliaServantHudRules.lifetimeY(width, context.getScaledWindowHeight(), LIFETIME.measuredWidth(),
+                renderer.fontHeight, sharedLineOccupied);
         context.drawTextWithShadow(renderer, LIFETIME.text(),
-                RemiliaServantHudRules.lifetimeX(width, LIFETIME.width()),
-                RemiliaServantHudRules.lifetimeY(width, context.getScaledWindowHeight(), LIFETIME.measuredWidth(),
-                        renderer.fontHeight, sharedLineOccupied),
-                RemiliaServantHudRules.COLOR);
+                RemiliaServantHudRules.lifetimeX(width, LIFETIME.width()), y, RemiliaServantHudRules.COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 }

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.timestealer;
 
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStampInventory;
@@ -76,5 +77,7 @@ public final class TimeStealerClient {
         int x = TimeStealerHudRules.rowX(context.getScaledWindowWidth(), renderer.getWidth(line));
         int y = TimeStealerHudRules.rowY(context.getScaledWindowHeight(), renderer.fontHeight, sharedLineOccupied);
         context.drawTextWithShadow(renderer, line, x, y, TimeStealerHudRules.TEXT_COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 }

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.client.item.apprenticewand;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.civilian.controlexpert.ControlExpertStunClient;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandState;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandSwitchC2SPayload;
@@ -8,7 +10,6 @@ import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.option.KeyBinding;
@@ -36,7 +37,10 @@ public final class ApprenticeWandClient {
             return;
         }
         registered = true;
-        HudRenderCallback.EVENT.register(ApprenticeWandHud::render);
+        // The wand's block is an equipment row of the bottom-right HUD portal (above every skill line).
+        // 法杖信息块是右下角 HUD 接口装备区中的一行（位于所有技能行之上）。
+        CornerHudStack.register(SparkDLC.id("apprentice_wand"), CornerHudStack.Zone.EQUIPMENT, 20,
+                ApprenticeWandHud::render);
     }
 
     /**

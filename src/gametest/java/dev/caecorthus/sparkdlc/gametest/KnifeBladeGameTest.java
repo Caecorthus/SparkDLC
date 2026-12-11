@@ -1944,6 +1944,52 @@ public final class KnifeBladeGameTest implements FabricGameTest {
     }
 
     /**
+     * The Throwing Knife's use key is the Wathe knife's (owner 2026-12-11, "右键蓄力当正常刀使用", its throw is the drop
+     * key's, {@code ThrowingKnifeGameTest}): the blade profile takes it and its plain click is the knife's. In health
+     * mode its charge raises the stance, a stance stab at the chest lands the knife's 70 points and costs nothing, and
+     * the lethal stab kills as a knife, ends the stance and puts the knife cooldown on the Throwing Knife. The knife
+     * stays in the hand throughout.
+     * 飞刀的使用键是 Wathe 小刀的（所有者 2026-12-11，“右键蓄力当正常刀使用”；投掷归丢弃键，见 {@code ThrowingKnifeGameTest}）：
+     * 刀刃配置接纳它，其普通左键即小刀的普通左键。血量模式下，其蓄力举起架势，架势中刺向胸部的一刺造成小刀的 70 点伤害且不付代价，
+     * 致命的一刺以小刀击杀、结束架势并让飞刀进入小刀冷却。飞刀始终留在手中。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theThrowingKnifeStabsAsAWatheKnife(TestContext context) {
+        Round round = new Round(context, "throwing_knife_stab");
+        try {
+            ServerPlayerEntity attacker = round.attacker;
+            ServerPlayerEntity victim = round.victim;
+            ItemStack knife = new ItemStack(SparkDlcItems.throwingKnife());
+            attacker.getInventory().setStack(0, knife);
+            check(WatheKnife.PROFILE.matches(knife) && WatheKnife.knifeOf(attacker, WatheItems.KNIFE) == knife.getItem(),
+                    "the blade mechanic takes the Throwing Knife as a Wathe knife");
+            check(MeleeAttackDamage.of(knife) == MeleeAttackDamage.of(new ItemStack(WatheItems.KNIFE)),
+                    "its plain click is the knife's: " + MeleeAttackDamage.of(knife));
+
+            round.begin(true, WatheRoles.CIVILIAN, WatheRoles.CIVILIAN);
+            round.join(victim);
+            aim(attacker, round.feet, CHEST_UP);
+            round.sharpen();
+            round.stab();
+            checkPool(round.body, "a Throwing Knife stance stab at the chest", 35, 15, 70, 60, 60, 65, 65, 20, 20);
+            check(round.stance.isActive() && !attacker.getItemCooldownManager().isCoolingDown(knife.getItem()),
+                    "a stab the victim survived keeps the stance and costs nothing");
+
+            round.stance.serverTick();
+            round.stab();
+            check(round.game.isPlayerDead(victim.getUuid()), "the stab that empties the chest kills");
+            round.checkKnifeBody(victim);
+            check(attacker.getItemCooldownManager().isCoolingDown(knife.getItem()) && !cooling(attacker),
+                    "the lethal stab cools the Throwing Knife, not Wathe's knife");
+            check(!round.stance.isActive(), "the lethal stab ends the stance");
+            check(attacker.getMainHandStack() == knife && knife.getCount() == 1, "the knife was never thrown");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
      * A faked running round around a fresh attacker, who holds a Wathe knife in the selected hotbar slot, and a
      * fresh victim. Nothing global is touched before {@link #begin}; {@link #restore} puts back the round status, the
      * roles, profiles and deaths of both players, the psycho counter, the health-mode switch, the round clock, the

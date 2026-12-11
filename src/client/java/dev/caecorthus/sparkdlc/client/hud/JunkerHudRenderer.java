@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hud;
 
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.civilian.controlexpert.ControlExpertStatusHudRules;
 import dev.caecorthus.sparkdlc.client.role.civilian.junker.JunkerClientModule;
 import dev.caecorthus.sparkdlc.client.role.civilian.junker.JunkerHudRules;
@@ -59,6 +60,8 @@ public final class JunkerHudRenderer {
         int y = JunkerHudRules.cornerY(width, context.getScaledWindowHeight(), renderer.getWidth(measured),
                 renderer.fontHeight);
         context.drawTextWithShadow(renderer, text, x, y, TEXT_COLOR);
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, y);
     }
 
     private static Text cornerText(JunkerHudRules.Line line, int seconds) {

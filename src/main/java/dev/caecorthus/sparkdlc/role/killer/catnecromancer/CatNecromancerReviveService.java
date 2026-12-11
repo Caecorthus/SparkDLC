@@ -14,6 +14,7 @@ import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.util.RoleDisplayTextRules;
 import dev.caecorthus.sparkdlc.util.SparkPlayers;
 import dev.caecorthus.sparkdlc.util.TickTime;
@@ -66,9 +67,13 @@ import java.util.UUID;
  *   <li>On acceptance: one revival of the pool and the 120 s cooldown are spent, and the dead stands up exactly like a
  *   T-Virus revive (Wathe's dead set, adventure, full health, back to the body, inventory cleared, poison and per-owner
  *   death traces forgotten, body discarded, voice group reset) as a Cat Killer announced through {@code RoleAssigned},
- *   with 200 coins and a shop rebuilt for the role. The welcome announcement, a totem sound and an action-bar line to
+ *   with 200 coins and a shop rebuilt for the role; a Necromancer holding Conscience hands it to the Cat Killer
+ *   (owner 2026-12-11). The welcome announcement, a totem sound and an action-bar line to
  *   every player of the world follow (StarRailExpress), the replay records who raised whom, and then Wathe's PUBLIC
  *   psycho mode starts (its bat goes into a free slot) for {@link CatKillerRules#psychoTicks} of Wathe's timer.</li>
+ *   <li>A Cat Necromancer holding Conscience (owner 2026-12-11) is on the good side: she needs no killer slot and
+ *   spends the revivals she bought in her shop ({@link CatNecromancerShopService}, kept in
+ *   {@link CatNecromancerComponent}) instead of the pool.</li>
  *   <li>The pool ({@link CatReviveWorldComponent}) gains one for every death of a killer-side player in an ACTIVE round
  *   (a Cat Killer's own included) and is cleared at both round boundaries; the cooldown
  *   ({@link CatNecromancerComponent}) is cleared on every role assignment and Wathe reset.</li>
@@ -80,7 +85,8 @@ import java.util.UUID;
  * 服务端检查。与本模组的每种复活一样，先经 {@link RevivalOffers} 询问死者；接受之前什么也不花费，回调中重新检查一切（使用者也须仍在
  * 尸体的交互距离加一格之内，与 T病毒相同）。接受后：花费复活池中的一次与 120 秒冷却，死者与 T病毒复活完全一样地站起（移出 Wathe 死亡
  * 名单、冒险模式、回满血、回到尸体处、清空背包、遗忘中毒与按尸体主人记录的死亡痕迹、移除尸体、重置语音分组），成为经
- * {@code RoleAssigned} 通知的猫娘杀手，余额 200，商店按职业重建。随后是欢迎播报、对本世界每名玩家的图腾音效与动作栏提示
+ * {@code RoleAssigned} 通知的猫娘杀手，余额 200，商店按职业重建；持有善良的召唤师把善良传给猫娘杀手（所有者 2026-12-11）。
+ * 持有善良的猫娘召唤师属于好人阵营（所有者 2026-12-11）：不需要杀手名额，使用自己在商店买下的复活次数而不是复活池。随后是欢迎播报、对本世界每名玩家的图腾音效与动作栏提示
  * （StarRailExpress），回放记录谁复活了谁，然后开启 Wathe 的 PUBLIC 狂暴（球棒放入空槽），时长为 Wathe 计时的
  * {@link CatKillerRules#psychoTicks}。复活池在 ACTIVE 回合中每死一名杀手方玩家（包括猫娘杀手自己）加一，并在两个回合边界清空；冷却
  * 在每次身份分配与 Wathe 重置时清空。
@@ -131,9 +137,10 @@ public final class CatNecromancerReviveService {
 
     /**
      * The pool: every death of a killer-side player in an ACTIVE round adds one revival (StarRailExpress counts every
-     * killer death; a Cat Killer's own counts too). Bookkeeping after the kill, never a protection.
-     * 复活池：ACTIVE 回合中每死一名杀手方玩家就增加一次复活（StarRailExpress 统计每一名杀手的死亡；猫娘杀手自己也算）。击杀之后的
-     * 记账，从不是保护。
+     * killer death; a Cat Killer's own counts too, unless it held Conscience: that one is on the good side, owner
+     * 2026-12-11). Bookkeeping after the kill, never a protection.
+     * 复活池：ACTIVE 回合中每死一名杀手方玩家就增加一次复活（StarRailExpress 统计每一名杀手的死亡；猫娘杀手自己也算，
+     * 持有善良的除外：它属于好人阵营，所有者 2026-12-11）。击杀之后的记账，从不是保护。
      */
     static void afterKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier deathReason) {
         if (victim == null || !(victim.getWorld() instanceof ServerWorld world)) {
@@ -141,7 +148,10 @@ public final class CatNecromancerReviveService {
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         if (game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
-                && CatNecromancerRules.isKillerSide(game.getRole(victim))) {
+                // The victim's traits are already wiped here; the trait feature's death snapshot answers.
+                // 此时死者的词条已被清空，由词条功能的死亡快照回答。
+                && CatNecromancerRules.isKillerSide(game.getRole(victim),
+                        SparkTraitsApi.heldTraitAtDeath(victim, TraitIds.CONSCIENCE))) {
             CatReviveWorldComponent.KEY.get(world).add();
         }
     }
@@ -196,6 +206,9 @@ public final class CatNecromancerReviveService {
         CatNecromancerComponent state = CatNecromancerComponent.KEY.get(user);
         int cooldown = state.reviveCooldownRemaining(now);
         CatReviveWorldComponent pool = CatReviveWorldComponent.KEY.get(world);
+        // Owner 2026-12-11: a Conscience Necromancer uses the revivals she bought, not the shared pool, and needs no
+        // killer slot. / 所有者 2026-12-11：善良猫娘召唤师使用自己买下的复活次数而不是共用池，也不需要杀手名额。
+        boolean conscience = SparkTraitsApi.hasActiveTrait(user, TraitIds.CONSCIENCE);
         UUID ownerId = body.getPlayerUuid();
         ServerPlayerEntity owner = ownerId == null ? null : world.getServer().getPlayerManager().getPlayer(ownerId);
         CatNecromancerRules.ReviveVerdict verdict = CatNecromancerRules.reviveVerdict(
@@ -206,8 +219,9 @@ public final class CatNecromancerReviveService {
                 ControlExpertStun.isStunned(user),
                 SparkTraitsApi.isRoleSkillBlocked(user),
                 cooldown <= 0,
-                pool.available(),
-                CatNecromancerRules.hasKillerSlot(livingKillerSide(world, game), game.getStartingKillerCount()),
+                CatNecromancerRules.availableRevives(conscience, pool.available(), state.boughtRevives()),
+                CatNecromancerRules.hasKillerSlot(conscience, livingKillerSide(world, game),
+                        game.getStartingKillerCount()),
                 GrandWitchFearService.isPlayerFeared(user),
                 CatNecromancerRules.revivableBody(
                         owner != null && owner.getServerWorld() == world,
@@ -244,7 +258,8 @@ public final class CatNecromancerReviveService {
                     // (the interaction range plus one block), as for the T-Virus, or nothing happens and nothing is
                     // spent. / 答复可能在点击后 15 秒内才到：与 T病毒相同，使用者必须仍在尸体的交互距离加一格之内，否则
                     // 什么也不发生，也不花费任何东西。
-                    if (!user.canInteractWithEntityIn(body.getBoundingBox(), 1.0D) || !pool.spend()) {
+                    if (!user.canInteractWithEntityIn(body.getBoundingBox(), 1.0D)
+                            || !(conscience ? state.spendBoughtRevive() : pool.spend())) {
                         return ActionResult.FAIL;
                     }
                     state.setReviveReadyTick(CatNecromancerRules.readyTickAfterRevive(now, state.reviveReadyTick()));
@@ -269,11 +284,13 @@ public final class CatNecromancerReviveService {
         return ActionResult.FAIL;
     }
 
-    /** Living killer-side players of the world (StarRailExpress counts alive survival players). / 本世界存活的杀手方玩家。 */
+    /** Living killer-side players of the world (StarRailExpress counts alive survival players); a Conscience player is
+     *  on the good side and takes no slot. / 本世界存活的杀手方玩家；持有善良的玩家属于好人阵营，不占名额。 */
     static int livingKillerSide(ServerWorld world, GameWorldComponent game) {
         int living = 0;
         for (ServerPlayerEntity player : world.getPlayers()) {
-            if (SparkPlayers.isLivingParticipant(player) && CatNecromancerRules.isKillerSide(game.getRole(player))) {
+            if (SparkPlayers.isLivingParticipant(player) && CatNecromancerRules.isKillerSide(game.getRole(player),
+                    SparkTraitsApi.hasActiveTrait(player, TraitIds.CONSCIENCE))) {
                 living++;
             }
         }
@@ -291,6 +308,14 @@ public final class CatNecromancerReviveService {
         // RoleAssigned 通知）、余额与商店、移除尸体、重置语音分组、欢迎播报。
         BodyRevival.standUpAs(world, owner, body, catKiller, CatNecromancerRules.REVIVED_EVENT,
                 CatKillerRules.REVIVE_BALANCE, "Cat Necromancer revive");
+        // Owner 2026-12-11: a Conscience Cat Necromancer raises Conscience Cat Killers. The Cat Killer cannot roll
+        // Conscience (no 【联动-残月】 role but her may), so it is handed over here, after RoleAssigned so the trait's
+        // own hook takes away the killer walkie-talkie Wathe just gave. The dead lost every trait at death.
+        // 所有者 2026-12-11：带善良的猫娘召唤师复活出的猫娘杀手也带善良。猫娘杀手无法抽到善良（【联动-残月】职业中只有她可以），
+        // 因此在这里传给它；放在 RoleAssigned 之后，使词条自己的钩子收走 Wathe 刚发的杀手对讲机。死者死亡时已失去全部词条。
+        if (SparkTraitsApi.hasActiveTrait(user, TraitIds.CONSCIENCE)) {
+            SparkTraitsApi.grantActiveTraitForRuntime(owner, TraitIds.CONSCIENCE);
+        }
         owner.sendMessage(Text.translatable(REVIVED_KEY), false);
         user.sendMessage(Text.translatable(DONE_KEY), true);
         Text line = Text.translatable(BROADCAST_KEY, roleName(SparkDlcRoles.catNecromancer()), roleName(catKiller))

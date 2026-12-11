@@ -1,6 +1,10 @@
 package dev.caecorthus.sparkdlc.role.killer.remilia;
 
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+
+import java.util.Set;
 
 /**
  * Remilia registration hub: the single line in RoleEvents. The role's parts are its listRoles category, the death-cause
@@ -25,6 +29,10 @@ public final class RemiliaFeatureService {
         // Listed under 【联动-残月】 in listRoles, not under its faction (owner 2026-12-09).
         // 在 listRoles 中列于【联动-残月】，而不是其阵营之下（所有者 2026-12-09）。
         RoleListCategories.assign(RemiliaRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
+        // Owner 2026-12-11: Conscience conflicts with every 【联动-残月】 role; only the Cat Necromancer may hold it
+        // (and passes it to the Cat Killers she raises). / 所有者 2026-12-11：善良与所有【联动-残月】职业冲突；只有猫娘召唤师
+        // 可以持有（并传给她复活的猫娘杀手）。
+        SparkTraitsApi.registerRoleExcludedTraits(RemiliaRules::isRemilia, Set.of(TraitIds.CONSCIENCE));
         RemiliaDeathCauseService.register();
         RemiliaConversionService.register();
     }

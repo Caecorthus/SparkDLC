@@ -20,6 +20,8 @@ import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerReviveSe
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules.ReviveVerdict;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatReviveWorldComponent;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -194,6 +196,22 @@ public final class CatNecromancerGameTest implements FabricGameTest {
                 SparkDlcRoles.rivalBlades())) {
             check(!CatNecromancerRules.isKillerSide(other), other.identifier() + " is not killer-side");
         }
+        // Owner 2026-12-11: a Conscience Cat Killer (or Necromancer) is on the good side. / 善良猫娘杀手（或召唤师）算好人。
+        check(CatNecromancerRules.isKillerSide(SparkDlcRoles.catKiller(), false)
+                        && !CatNecromancerRules.isKillerSide(SparkDlcRoles.catKiller(), true)
+                        && !CatNecromancerRules.isKillerSide(SparkDlcRoles.catNecromancer(), true)
+                        && !CatNecromancerRules.isKillerSide(WatheRoles.CIVILIAN, false),
+                "Conscience takes a killer role off the killer side");
+        // Owner 2026-12-11: a Conscience Necromancer revives at any time, with the revivals she bought (75 coins each).
+        // 所有者 2026-12-11：善良猫娘召唤师任何时候都能复活，使用她买下的复活次数（每次 75 金币）。
+        check(CatNecromancerRules.hasKillerSlot(true, 2, 2) && CatNecromancerRules.hasKillerSlot(true, 0, 0)
+                        && !CatNecromancerRules.hasKillerSlot(false, 2, 2) && CatNecromancerRules.hasKillerSlot(false, 1, 2),
+                "a Conscience Necromancer needs no killer slot");
+        check(CatNecromancerRules.availableRevives(true, 5, 0) == 0
+                        && CatNecromancerRules.availableRevives(true, 0, 2) == 2
+                        && CatNecromancerRules.availableRevives(false, 3, 7) == 3
+                        && CatNecromancerRules.CONSCIENCE_REVIVE_PRICE == 75,
+                "a Conscience Necromancer uses her bought revivals, never the pool");
 
         Role cat = SparkDlcRoles.catKiller();
         Role necro = SparkDlcRoles.catNecromancer();
@@ -556,6 +574,53 @@ public final class CatNecromancerGameTest implements FabricGameTest {
             shop.tryBuy(0);
             check(shop.getBalance() == 100 - base
                     && count(necro, WatheItems.LOCKPICK) == 1, "a lockpick for its price: " + shop.getBalance());
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Owner 2026-12-11: a Conscience Necromancer's shop adds a 75-coin revival row and each buy is one revival of her
+     * own. With an empty pool and no killer slot left (a living killer, one starting killer) she still raises the dead,
+     * spends her own revival (the pool is untouched), and the Cat Killer stands up holding Conscience.
+     * 所有者 2026-12-11：善良猫娘召唤师的商店多一个 75 金币的复活条目，每买一次就是她自己的一次复活。复活池为空、也没有空余杀手
+     * 名额（一名存活杀手、开局一名杀手）时她仍能复活死者，花费她自己的次数（复活池不变），猫娘杀手站起时带善良。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aConscienceNecromancerBuysHerRevivalsAndPassesConscienceOn(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity necro = stage.join("cc_necro", SparkDlcRoles.catNecromancer(), -1.0, 0.0, null);
+            stage.join("cc_killer", WatheRoles.KILLER, 0.0, 3.0, null);
+            ServerPlayerEntity dead = stage.join("cc_dead", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            stage.game.setStartingKillerCount(1);
+            SparkTraitsApi.grantActiveTraitForRuntime(necro, TraitIds.CONSCIENCE);
+            check(SparkTraitsApi.hasActiveTrait(necro, TraitIds.CONSCIENCE), "the Necromancer holds Conscience");
+
+            List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(necro);
+            List<String> ids = entries.stream().map(ShopEntry::id).toList();
+            check(ids.equals(List.of(CatNecromancerRules.LOCKPICK_ENTRY_ID, CatNecromancerRules.CONSCIENCE_REVIVE_ENTRY_ID))
+                    && entries.get(1).price() == CatNecromancerRules.CONSCIENCE_REVIVE_PRICE,
+                    "the lockpick, then the 75-coin revival: " + ids);
+            PlayerShopComponent shop = PlayerShopComponent.KEY.get(necro);
+            shop.initializeShop(entries);
+            shop.setBalance(100);
+            shop.tryBuy(1);
+            CatNecromancerComponent state = CatNecromancerComponent.KEY.get(necro);
+            check(shop.getBalance() == 100 - CatNecromancerRules.CONSCIENCE_REVIVE_PRICE && state.boughtRevives() == 1,
+                    "one revival bought: balance " + shop.getBalance() + ", bought " + state.boughtRevives());
+
+            GameFunctions.killPlayer(dead, true, null, GameConstants.DeathReasons.GUN);
+            PlayerBodyEntity body = stage.bodyOf(dead);
+            CatReviveWorldComponent pool = CatReviveWorldComponent.KEY.get(stage.world);
+            check(pool.available() == 0, "the shared pool is empty");
+            check(acceptedRevival(necro, body) == ActionResult.SUCCESS,
+                    "no pool and no killer slot, yet the revival succeeds");
+            check(stage.game.getRole(dead) == SparkDlcRoles.catKiller()
+                            && SparkTraitsApi.hasActiveTrait(dead, TraitIds.CONSCIENCE),
+                    "the Cat Killer holds Conscience: " + SparkTraitsApi.getActiveTraitIds(dead));
+            check(state.boughtRevives() == 0 && pool.available() == 0, "her own revival was spent, not the pool");
         } finally {
             stage.restore();
         }

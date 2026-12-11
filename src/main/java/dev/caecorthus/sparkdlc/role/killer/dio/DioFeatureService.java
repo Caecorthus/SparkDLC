@@ -1,11 +1,15 @@
 package dev.caecorthus.sparkdlc.role.killer.dio;
 
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
+
+import java.util.Set;
 
 /**
  * Dio registration hub: the single line in RoleEvents. Registers, in this order, the listRoles category, the state
@@ -31,6 +35,10 @@ public final class DioFeatureService {
         // Listed under 【联动-残月】 in listRoles, not under the killers (owner 2026-12-09: "放入「联动-残月」").
         // 在 listRoles 中列入【联动-残月】，而不是杀手（所有者 2026-12-09：“放入「联动-残月」”）。
         RoleListCategories.assign(DioRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
+        // Owner 2026-12-11: Conscience conflicts with every 【联动-残月】 role; only the Cat Necromancer may hold it
+        // (and passes it to the Cat Killers she raises). / 所有者 2026-12-11：善良与所有【联动-残月】职业冲突；只有猫娘召唤师
+        // 可以持有（并传给她复活的猫娘杀手）。
+        SparkTraitsApi.registerRoleExcludedTraits(DioRules::isDio, Set.of(TraitIds.CONSCIENCE));
 
         // Whatever the role keeps on a player ends with the role and with Wathe's reset. A role assignment keeps
         // "the Carnival was used this round", so a Dio who is revived as a Dio does not get a second one; Wathe's

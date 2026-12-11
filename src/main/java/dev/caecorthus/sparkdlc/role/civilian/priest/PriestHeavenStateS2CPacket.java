@@ -25,7 +25,8 @@ import net.minecraft.util.Identifier;
  * in FINALE. The client's day-time fast-forward is drawn from it; the server never touches world time.</li>
  * <li>{@code visualTime}: the round clock the sequence shows, in ticks.</li>
  * <li>{@code cue}: what the client plays for this packet, one of the {@code CUE_*} constants; {@link #CUE_NONE} for a
- * plain state update. 0..14 is the chant line the Priest just typed.</li>
+ * plain state update. 0..14 is the chant line the Priest just typed. {@link #CUE_TRANSFORM} and {@link #CUE_ACCEL}
+ * also put that moment's broadcast line on a banner at the top of the screen.</li>
  * </ul>
  * Registered by {@link PriestHeavenService}; a client mirrors it into {@link PriestHeavenView#acceptClientState}.
  * 稳定 S2C 契约 {@code sparkdlc:priest_heaven_state}：神父流程每次变化、在其同步 tick、以及有玩家在流程进行中加入时，发给对局所在
@@ -38,7 +39,7 @@ import net.minecraft.util.Identifier;
  * 服务端从不改动世界时间。</li>
  * <li>{@code visualTime}：流程展示的对局时钟（tick）。</li>
  * <li>{@code cue}：客户端随本包播放的内容，取 {@code CUE_*} 常量之一；普通状态更新为 {@link #CUE_NONE}。0..14 表示神父刚打出的
- * 那一句。</li>
+ * 那一句。{@link #CUE_TRANSFORM} 与 {@link #CUE_ACCEL} 还会让屏幕顶部的横幅显示该时刻的播报文字。</li>
  * </ul>
  * 由 {@link PriestHeavenService} 注册；客户端把它镜像到 {@link PriestHeavenView#acceptClientState}。
  */

@@ -94,6 +94,13 @@ public final class PriestHeavenService {
 
     public static final String TRANSFORM_TITLE_KEY = "message.sparkdlc.priest.transform.title";
     public static final String TRANSFORM_SUBTITLE_KEY = "message.sparkdlc.priest.transform.subtitle";
+    /**
+     * The two broadcast lines are not sent: every client draws them as a banner at the top of the screen when the
+     * state packet carries the matching cue ({@code CUE_TRANSFORM}, {@code CUE_ACCEL}), as StarRailExpress's top
+     * broadcast does. Nothing of the sequence is written to the chat.
+     * 两条播报不由服务端发送：状态包带有对应提示（{@code CUE_TRANSFORM}、{@code CUE_ACCEL}）时，每个客户端在屏幕顶部以横幅绘制它们，
+     * 与 StarRailExpress 的顶部播报一致。流程不向聊天栏写入任何内容。
+     */
     public static final String TRANSFORM_BROADCAST_KEY = "message.sparkdlc.priest.transform.broadcast";
     public static final String CHANT_NOT_READY_KEY = "message.sparkdlc.priest.chant.not_ready";
     public static final String CHANT_MISMATCH_KEY = "message.sparkdlc.priest.chant.mismatch";
@@ -102,6 +109,7 @@ public final class PriestHeavenService {
     public static final String CHANT_STARTED_SUBTITLE_KEY = "message.sparkdlc.priest.chant.started.subtitle";
     public static final String ACCEL_TITLE_KEY = "message.sparkdlc.priest.accel.title";
     public static final String ACCEL_SUBTITLE_KEY = "message.sparkdlc.priest.accel.subtitle";
+    /** Drawn by the client, like {@link #TRANSFORM_BROADCAST_KEY}. / 与 {@link #TRANSFORM_BROADCAST_KEY} 一样由客户端绘制。 */
     public static final String ACCEL_BROADCAST_KEY = "message.sparkdlc.priest.accel.broadcast";
     public static final String FINALE_TITLE_KEY = "message.sparkdlc.priest.finale.title";
     public static final String FINALE_SUBTITLE_KEY = "message.sparkdlc.priest.finale.subtitle";
@@ -221,11 +229,10 @@ public final class PriestHeavenService {
         PriestComponent.KEY.get(priest).clear();
         Text title = Text.translatable(TRANSFORM_TITLE_KEY).formatted(Formatting.GOLD, Formatting.BOLD);
         Text subtitle = Text.translatable(TRANSFORM_SUBTITLE_KEY).formatted(Formatting.YELLOW);
-        Text broadcast = Text.translatable(TRANSFORM_BROADCAST_KEY).formatted(Formatting.GOLD, Formatting.BOLD);
         for (ServerPlayerEntity player : world.getPlayers()) {
             showTitle(player, title, subtitle, 10, 80, 20);
-            player.sendMessage(broadcast, false);
         }
+        // The cue also puts the broadcast banner on every screen. / 该提示同时让每个屏幕显示播报横幅。
         broadcast(world, started, PriestHeavenStateS2CPacket.CUE_TRANSFORM);
     }
 
@@ -378,7 +385,6 @@ public final class PriestHeavenService {
         running.visualTime = running.accelStartTime;
         Text title = Text.translatable(ACCEL_TITLE_KEY).formatted(Formatting.LIGHT_PURPLE, Formatting.BOLD);
         Text subtitle = Text.translatable(ACCEL_SUBTITLE_KEY).formatted(Formatting.GOLD);
-        Text broadcast = Text.translatable(ACCEL_BROADCAST_KEY).formatted(Formatting.LIGHT_PURPLE, Formatting.BOLD);
         for (ServerPlayerEntity player : world.getPlayers()) {
             if (TimeStops.canAffect(player)) {
                 // Held from this tick on: let go, wake up, stop (the time stop's own step). / 自本 tick 起被定住：松手、醒来、停下。
@@ -386,9 +392,9 @@ public final class PriestHeavenService {
                 player.setSprinting(false);
             }
             showTitle(player, title, subtitle, 8, 70, 15);
-            player.sendMessage(broadcast, false);
         }
         PriestReplay.recordAccelerationStarted(world, world.getServer().getPlayerManager().getPlayer(running.priest));
+        // The cue also puts the broadcast banner on every screen. / 该提示同时让每个屏幕显示播报横幅。
         broadcast(world, running, PriestHeavenStateS2CPacket.CUE_ACCEL);
     }
 

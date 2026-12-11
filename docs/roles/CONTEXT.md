@@ -5083,8 +5083,10 @@ Current build baseline:
     for good (the alive check runs in the tick and in the win check; no `KillPlayer` listener). From ACCELERATING on
     nothing stops it, not the Priest's death either. Every change, the sync ticks (CHANTING every 20, ACCELERATING
     every 2 and every tick in its last 15 s, FINALE every 10) and a join send `sparkdlc:priest_heaven_state`
-    (`phase, lyricIndex, chantRemain, accelElapsed, visualTime, cue`) to the whole world; titles and chat lines are
-    sent by the server with StarRailExpress's timings.
+    (`phase, lyricIndex, chantRemain, accelElapsed, visualTime, cue`) to the whole world; titles are sent by the
+    server with StarRailExpress's timings. Nothing of the sequence is a chat line: the two lines StarRailExpress
+    sends as its top broadcast (the conversion, the start of the acceleration) are drawn by each client from the
+    packet's cue (2026-12-11; until then they were chat lines).
   - The round's end. Before ACCELERATING every other mechanic keeps its priority; the sequence only vetoes, through
     the core's `RoundEndClaims.registerVeto` (asked in `TraitAssignmentAndWinMixin` where Wathe announces a winner),
     a final result that is neither PASSENGERS nor TIME while its Priest lives. Those two end the round as always.
@@ -5159,7 +5161,17 @@ Current build baseline:
       tick, interpolated per frame, held in FINALE, 0 otherwise) to what `ClientWorld.Properties.getTimeOfDay`
       reports; the stored value is never changed, so the server's time updates and the end of the sequence need no
       restoring. `PriestSkyTimeTickMixin` gives `ClientWorld.tickTime` the stored value for its read-then-write.
-    - Sounds: vanilla events with upstream's pitches per cue (`cueSound` / `cuePitch`), the ending cue included.
+    - Broadcast banner (`PriestHeavenClient.broadcast`, drawn by `PriestHeavenHud`, StarRailExpress's
+      `BroadcasterHud` look): the cues `CUE_TRANSFORM` and `CUE_ACCEL` show
+      `message.sparkdlc.priest.transform.broadcast` (gold, bold) and `message.sparkdlc.priest.accel.broadcast`
+      (light purple, bold) for 200 ticks, wrapped at 60 % of the screen on a half-transparent black box, text at
+      y 20, or at y 34 while the chanting countdown or the round clock is on the top line. Cleared by an IDLE packet.
+    - Sounds: vanilla events with upstream's pitches per cue (`cueSound` / `cuePitch`), the ending cue included,
+      played without a position (`PositionedSoundInstance.master`, volume 1). Upstream plays them at the player's
+      feet; the listener is the camera, which hangs 16 blocks above the player in ACCELERATING and FINALE, where
+      such a sound has faded to nothing (2026-12-11: the growl died as the camera rose, finale and outro were
+      silent). Upstream has no music for the Priest (its `priest.chanting` / `priest.ending` events have no files
+      and are never played). Other positional sounds near the player still fade with the overhead camera's distance.
     - Walking through blocks: `PriestInWallOverlayMixin` answers "no block" to `InGameOverlayRenderer`'s in-wall
       question for a mobile Priest. No FOV mixin: the ramp multiplies `getMovementSpeed`, and vanilla's FOV reads
       the movement-speed attribute, which the ramp never touches.
@@ -5169,7 +5181,8 @@ Current build baseline:
     opens the chant screen (the client opens it from the transform cue and the ability key), server-side day-time
     changes (drawn by the client), the client's forced auto-run (nothing raises `autoSprint`).
   - Tests: `PriestClientGameTest` (the client's pure rules: camera blend and pose, the local acceleration clock,
-    the sky curve, the clock HUD's numbers, the filter's ease, cue sounds, who opens the chant screen, the texts),
+    the sky curve, the clock HUD's numbers, the filter's ease, cue sounds, the broadcast banner's cues, colours,
+    length and height, who opens the chant screen, the texts),
     `PriestGameTest` (the trait gate, the census, the spent trait and kept item, the chant in three
     languages, each phase and its length, the veto and the ownership of the round's end, the freeze, the clock
     curve, the kill that stops it, the conversion in place of another ending, the pure block and speed rules),

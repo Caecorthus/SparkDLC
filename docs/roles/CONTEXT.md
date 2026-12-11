@@ -2829,13 +2829,17 @@ Current build baseline:
     other pair passes. Classic hook: a `KillPlayer.BEFORE` `ClassicProtection.before` line, the last line of
     `RemiliaServantFeatureService.register()` (roles' step, after the Cat Killer's); parity fixture
     `RemiliaServantProtectionParityFixture`.
-  - Shop (`RemiliaServantShopService`, both sides; owner: "仅能购买刀和关灯"): in the default `BuildShopEntries` phase
-    every row but Wathe's own `knife` and `blackout` rows is removed (`RemiliaServantRules.sells`); the two keep
-    Wathe's ids, prices, stock, cooldown and callbacks. The static rope deployer is kept out through
-    `StaticRopeService.registerExclusion`. `sabotage.SabotageShopFilter` then removes the `blackout` row from every
-    final shop list (lights-off is the tablet's Sabotage page in this mod), so the shop a servant sees sells the knife
-    alone and it turns the lights off with the tablet it is given, as every killer does. The guide page and the letter
-    lines say so.
+  - Shop (`RemiliaServantShopService`, both sides): StarRailExpress's `THRemiliaServantRole.getShopEntries` sells the
+    knife, the revolver, the grenade and the blackout (owner 2026-12-11: "仆从的商店不全。与残月核对"; the 2026-12-09
+    text "仅能购买刀和关灯" had left out the revolver and the grenade). In the default `BuildShopEntries` phase every row
+    but Wathe's own `knife`, `revolver`, `grenade` and `blackout` rows is removed (`RemiliaServantRules.sells`);
+    they keep Wathe's order, ids, prices, stock, cooldown and callbacks (Wathe's 100 / 300 / 350, not
+    StarRailExpress's 130 / 285 / 330: an item the mod already had keeps its price). The static rope deployer and the M67, which
+    StarRailExpress's servant does not sell, are kept out through `StaticRopeService.registerExclusion` and
+    `M67ShopService.registerExclusion`. `sabotage.SabotageShopFilter` then removes the `blackout` row from every final
+    shop list (lights-off is the tablet's Sabotage page in this mod), so the shop a servant sees sells the knife, the
+    revolver and the grenade, and it turns the lights off with the tablet it is given, as every killer does. The guide
+    page and the letter lines say so.
   - Client, Remilia (`client/role/killer/remilia/`): `RemiliaClientModule.init()`, appended in the client roles step
     after `CatKillerPsychoMusic.register()`, registers one confirmed-server-gated `HudRenderCallback` and one Wathe
     `GetInstinctHighlight` listener.

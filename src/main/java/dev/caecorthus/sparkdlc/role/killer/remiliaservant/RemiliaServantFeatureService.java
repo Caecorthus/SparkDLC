@@ -11,10 +11,10 @@ import java.util.Set;
 /**
  * Remilia's Servant registration hub: the single line in RoleEvents. The role's parts are its listRoles category, the
  * 180 s of life with the water and light check ({@link RemiliaServantLifeService}, {@link RemiliaServantEnvironment}),
- * the knife-and-blackout shop ({@link RemiliaServantShopService}) and the classic hook of
+ * StarRailExpress's knife, revolver, grenade and blackout shop ({@link RemiliaServantShopService}) and the classic hook of
  * {@link RemiliaServantProtection}. A servant is made only by Remilia's conversion ({@code role.killer.remilia}).
  * 大小姐的仆从注册中心：RoleEvents 中唯一的一行。属于该职业的部分是 listRoles 分类、180 秒寿命及水与光照检查
- * （{@link RemiliaServantLifeService}、{@link RemiliaServantEnvironment}）、只卖刀与关灯的商店（{@link RemiliaServantShopService}）
+ * （{@link RemiliaServantLifeService}、{@link RemiliaServantEnvironment}）、与残月相同、卖刀、左轮、手雷与关灯的商店（{@link RemiliaServantShopService}）
  * 以及 {@link RemiliaServantProtection} 的原模式钩子。仆从只能由蕾米莉亚的转换产生（{@code role.killer.remilia}）。
  */
 public final class RemiliaServantFeatureService {

@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.replay;
 
+import dev.caecorthus.sparkdlc.round.mapvote.MapVoteTracker;
+
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.replay.api.ReplayBadge;
 import dev.caecorthus.sparkdlc.replay.api.ReplayBadgeContributor;
@@ -107,6 +109,7 @@ final class ReplaySnapshotBuilder {
                 ReplaySummary.secondsBetween(header.startTick(), header.endTick()),
                 0,
                 header.outcome(),
+                MapVoteTracker.latest(),
                 players,
                 lines
         );

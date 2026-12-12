@@ -3265,6 +3265,7 @@
   "hud.sparkdlc.discoverer.night_vision.cooldown": "Night Vision cooling down: %ss",
   "message.sparkdlc.discoverer.night_vision.granted": "Night Vision on for 15 seconds.",
   "message.sparkdlc.discoverer.night_vision.too_bright": "It is too bright here for Night Vision.",
+  "message.sparkdlc.discoverer.night_vision.no_money": "Not enough coins: %s are required.",
   "message.sparkdlc.discoverer.night_vision.cooldown": "Night Vision cooling down: %ss.",
   "message.sparkdlc.discoverer.night_vision.already_active": "You already have Night Vision.",
   "announcement.role.accountant": "Accountant",
@@ -3780,6 +3781,7 @@
   "message.sparkdlc.potion_gunner.ac_jammed": "A potion shell jammed your skill and item cooldowns",
   "message.sparkdlc.potion_gunner.mr_burned": "A potion shell burned %s of your coins",
   "message.sparkdlc.potion_gunner.already_loaded": "The launcher is already loaded. Right-click it with an empty cursor to unload first.",
+  "message.sparkdlc.potion_gunner.reloading": "The barrel is still cooling down; it can be reloaded in 30 seconds.",
   "message.sparkdlc.potion_gunner.not_loaded": "The launcher is not loaded.",
   "message.sparkdlc.potion_gunner.hit_reward": "Shell hit %1$s enemies: +%2$s coins",
   "hud.sparkdlc.potion_gunner.loaded": "Loaded: %s",
@@ -6983,7 +6985,6 @@
   "subtitles.sparkdlc.ambient.dio_entrance": "Dio and Jotaro face off",
   "option.sparkdlc.event_sound_volume.dio_entrance": "Dio's entrance",
   "option.sparkdlc.event_sound_volume.dio_entrance.description": "The exchange between Dio and Jotaro that everyone hears 8 seconds into a round that has a Dio.",
-
   "block.starrailexpress.block_display_block": "Display Block (SRE compat)",
   "block.starrailexpress.text_display_block": "Text Display Block (SRE compat)",
   "block.starrailexpress.minigame_quest_block": "Minigame Quest Block (SRE compat)",
@@ -7191,5 +7192,7 @@
   "screen.sparkdlc.mapedit.selection.state.inherited_detail": "Inherit (%s)",
   "screen.sparkdlc.mapedit.selection.inherit_hint": "\"Inherit\" follows the shared lobby defaults; the parentheses show what it currently resolves to. Enabled and disabled are explicit overrides of this map, kept with the draft and publication.",
   "screen.sparkdlc.mapedit.selection.lobby_hint": "These are the shared global defaults of the lobby: roles and traits nothing ever mentions stay available, and every round starts by this list. An individual map can adjust them inside its own session with per-map overrides.",
-  "screen.sparkdlc.mapedit.selection.empty": "No configurable entries"
+  "screen.sparkdlc.mapedit.selection.empty": "No configurable entries",
+  "screen.sparkdlc.replay.map_vote": "Players who voted for the drawn map: %s",
+  "screen.sparkdlc.replay.map_vote.none": "Players who voted for the drawn map: none"
 }

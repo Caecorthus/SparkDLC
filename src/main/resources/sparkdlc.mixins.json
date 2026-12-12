@@ -63,6 +63,7 @@
     "round.mapreset.SlimeDiscardedChunkSaveMixin",
     "round.mapreset.SlimeDiscardedEntitySaveMixin",
     "round.mapcontrol.MapVotingComponentMapControlMixin",
+    "round.mapvote.MapVotingComponentMapVoteRecordMixin",
     "faction.FactionRoleAssignmentMixin",
     "faction.nativefaction.FactionEnumAccessor",
     "faction.nativefaction.FactionEnumExtensionMixin",

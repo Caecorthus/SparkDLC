@@ -3265,6 +3265,7 @@
   "hud.sparkdlc.discoverer.night_vision.cooldown": "夜视冷却中：%s秒",
   "message.sparkdlc.discoverer.night_vision.granted": "夜视已开启，持续 15 秒。",
   "message.sparkdlc.discoverer.night_vision.too_bright": "这里太亮了，夜视无法生效。",
+  "message.sparkdlc.discoverer.night_vision.no_money": "金币不足，需要 %s 金币。",
   "message.sparkdlc.discoverer.night_vision.cooldown": "夜视冷却中：%s 秒。",
   "message.sparkdlc.discoverer.night_vision.already_active": "你已经有夜视了。",
   "announcement.role.accountant": "会计",
@@ -3780,6 +3781,7 @@
   "message.sparkdlc.potion_gunner.ac_jammed": "你的技能和道具冷却被药炮干扰了",
   "message.sparkdlc.potion_gunner.mr_burned": "你被药炮炸掉了 %s 金币",
   "message.sparkdlc.potion_gunner.already_loaded": "炮筒已装填。先空手右键炮筒退弹。",
+  "message.sparkdlc.potion_gunner.reloading": "炮筒还在冷却，30 秒后才能装填。",
   "message.sparkdlc.potion_gunner.not_loaded": "炮筒未装填。",
   "message.sparkdlc.potion_gunner.hit_reward": "炮弹命中 %1$s 名敌方玩家：+%2$s 金币",
   "hud.sparkdlc.potion_gunner.loaded": "已装填：%s",
@@ -6983,7 +6985,6 @@
   "subtitles.sparkdlc.ambient.dio_entrance": "迪奥与承太郎对峙",
   "option.sparkdlc.event_sound_volume.dio_entrance": "迪奥出场语音",
   "option.sparkdlc.event_sound_volume.dio_entrance.description": "本局有迪奥时，开局 8 秒后全场都能听到的迪奥与承太郎的对话。",
-
   "block.starrailexpress.block_display_block": "展示方块（SRE兼容）",
   "block.starrailexpress.text_display_block": "文本展示方块（SRE兼容）",
   "block.starrailexpress.minigame_quest_block": "小游戏任务方块（SRE兼容）",
@@ -7191,5 +7192,7 @@
   "screen.sparkdlc.mapedit.selection.state.inherited_detail": "继承（%s）",
   "screen.sparkdlc.mapedit.selection.inherit_hint": "「继承」跟随大厅共享默认；括号内为当前继承结果。启用与禁用是本图显式覆盖，赛前随草稿与发布保存。",
   "screen.sparkdlc.mapedit.selection.lobby_hint": "这里是大厅共享全局默认：从未提及的身份/词条保持可用，每场比赛都按此清单开局；单张地图可在其会话内用按图覆盖调整。",
-  "screen.sparkdlc.mapedit.selection.empty": "没有可配置条目"
+  "screen.sparkdlc.mapedit.selection.empty": "没有可配置条目",
+  "screen.sparkdlc.replay.map_vote": "本局地图投票的玩家分别有：%s",
+  "screen.sparkdlc.replay.map_vote.none": "本局地图投票的玩家分别有：无"
 }

@@ -2495,9 +2495,10 @@ Current build baseline:
     intact. `RivalBladesGameTest` covers the second throw, an outsider and a winner.
   - `RivalDuelVictory`: the win (inventory cleared to a blank longblade, 1 shield, glow and attack speed gone, pool
     back to base and uncovered, WON_PENDING, a title + chat line + toast sound to everyone,
-    `RivalBladesPresentation.victory`, the faction screen opened and its counts refreshed every second); the pick
-    (CIVILIAN or NEUTRAL +1 shield; KILLER = a real Wathe Killer under replay cause `sparkdlc:rival_blades_killer`,
-    Schrödinger's Cat steps, balance 150; no timeout, NONE refused); 「角争」 (any winner, gates of a role skill,
+    `RivalBladesPresentation.victory`, the faction screen opened and its counts refreshed every second). A successful
+    pick restores the tablet cleared on victory and syncs the new view. CIVILIAN or NEUTRAL adds 1 shield. KILLER
+    makes a real Wathe Killer under replay cause `sparkdlc:rival_blades_killer` (Schrödinger's Cat steps, balance 150,
+    starter ascender if eligible after trait replacement). No timeout, NONE refused. 「角争」 (any winner, gates of a role skill,
     Glowing 5 s on every living player, bell, 45 s). Cooldown stores 39–41 in `RoleForcedCooldowns` (dodge, heavy,
     「角争」, gated on the duel row).
   - `RivalBladesFactions`: `SettlementExclusions` for the role; an effective-faction resolver (civilian pick →

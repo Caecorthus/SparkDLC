@@ -40,6 +40,7 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Choice;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Duellist;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Phase;
+import dev.caecorthus.sparkdlc.tablet.TabletAccess;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
@@ -695,6 +696,7 @@ public final class RivalBladesGameTest implements FabricGameTest {
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.KILLER);
             check(RivalDuelWorldComponent.entry(lone).chosen() == Choice.CIVILIAN
                     && stage.game.getRole(lone) == SparkDlcRoles.rivalBlades(), "a pick is final");
+            checkFactionKit(lone, Choice.CIVILIAN);
         } finally {
             stage.restore();
         }
@@ -711,6 +713,7 @@ public final class RivalBladesGameTest implements FabricGameTest {
         try {
             ServerPlayerEntity lone = loneWinner(stage, "rb_neupick");
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.NEUTRAL);
+            checkFactionKit(lone, Choice.NEUTRAL);
             Duellist row = RivalDuelWorldComponent.entry(lone);
             check(row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.NEUTRAL && RivalDuelWorldComponent.seesAll(lone),
                     "decided neutral: " + row);
@@ -739,15 +742,34 @@ public final class RivalBladesGameTest implements FabricGameTest {
                     true), "pending wins nothing");
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.NONE);
             check(RivalDuelWorldComponent.phase(lone) == Phase.WON_PENDING, "NONE is refused");
+            check(lone.getInventory().count(SparkDlcItems.tablet()) == 0
+                    && lone.getInventory().count(SparkDlcItems.powerAscender()) == 0, "no kit before a valid pick");
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.KILLER);
             Duellist row = RivalDuelWorldComponent.entry(lone);
             check(row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.KILLER, "decided killer: " + row);
             check(stage.game.getRole(lone) == WatheRoles.KILLER, "a real Killer: " + stage.game.getRole(lone));
+            checkFactionKit(lone, Choice.KILLER);
             check(PlayerShopComponent.KEY.get(lone).getBalance() == RivalBladesRules.KILLER_CHOICE_COINS,
                     "150 coins: " + PlayerShopComponent.KEY.get(lone).getBalance());
             check(RivalBladesPlayerComponent.KEY.get(lone).shields() == RivalBladesRules.WINNER_SHIELDS, "no bonus shield");
             check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS, false)
                     && !RivalDuelWorldComponent.seesAll(lone), "wins with the killers, no see-all");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theKillerPickDoesNotDuplicateGearAcquiredWhilePending(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity lone = loneWinner(stage, "rb_kit");
+            lone.getInventory().setStack(27, new ItemStack(SparkDlcItems.tablet()));
+            lone.setStackInHand(Hand.OFF_HAND, new ItemStack(SparkDlcItems.powerAscender()));
+            RivalBladesVictoryInputs.chooseFaction(lone, Choice.KILLER);
+            check(stage.game.getRole(lone) == WatheRoles.KILLER, "the pick succeeded");
+            checkFactionKit(lone, Choice.KILLER);
         } finally {
             stage.restore();
         }
@@ -850,10 +872,19 @@ public final class RivalBladesGameTest implements FabricGameTest {
     private static ServerPlayerEntity loneWinner(Stage stage, String name) {
         ServerPlayerEntity lone = stage.join(name, SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
         stage.join(name + "_k", WatheRoles.KILLER, 2.0, 0.0, null);
+        lone.giveItemStack(new ItemStack(SparkDlcItems.tablet()));
         RivalDuelService.pairRound(stage.world, stage.game);
         RivalDuelWorldComponent.KEY.get(stage.world).serverTick();
         check(RivalDuelWorldComponent.phase(lone) == Phase.WON_PENDING, "a pending winner");
         return lone;
+    }
+
+    private static void checkFactionKit(ServerPlayerEntity winner, Choice choice) {
+        PlayerInventory inventory = winner.getInventory();
+        check(inventory.count(SparkDlcItems.powerAscender()) == (choice == Choice.KILLER ? 1 : 0),
+                choice + ": only the killer gets an ascender");
+        check(inventory.count(SparkDlcItems.tablet()) == 1 && TabletAccess.carriesTablet(winner),
+                choice + ": one usable tablet after the pick");
     }
 
     private static @Nullable EntityAttributeModifier attackSpeedModifier(ServerPlayerEntity player) {

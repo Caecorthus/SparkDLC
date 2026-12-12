@@ -31,6 +31,8 @@ public abstract class NoellesStowawayTargetingMixin {
     @Inject(method = "lambda$registerPackets$6(Lorg/agmas/noellesroles/packet/AssassinGuessRoleC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context;)V",
             at = @At("HEAD"), cancellable = true)
     private static void sparkdlc$checkAssassinTarget(AssassinGuessRoleC2SPacket payload, ServerPlayNetworking.Context context, CallbackInfo ci) {
-        if (!DirectSkillTargeting.allows(context.player(), payload.targetPlayer())) ci.cancel();
+        if (!DirectSkillTargeting.allows(context.player(), payload.targetPlayer(), DirectSkillTargeting.Selection.VERDICT)) {
+            ci.cancel();
+        }
     }
 }

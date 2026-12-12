@@ -19,6 +19,7 @@ import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.util.ShopEntry;
@@ -166,10 +167,10 @@ public final class DreamRole {
             PLAYING_MASK_MUSIC.clear();
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
-                sendMaskMusic(handler.player, hasActiveMask(handler.player.getServerWorld())));
+                sendMaskMusic(handler.player, shouldPlayMusic(handler.player.getServerWorld())));
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
             syncMaskMusic(origin);
-            sendMaskMusic(player, hasActiveMask(destination));
+            sendMaskMusic(player, shouldPlayMusic(destination));
         });
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
             if (world instanceof ServerWorld server) {
@@ -325,13 +326,15 @@ public final class DreamRole {
         syncMaskMusic(player.getServerWorld());
     }
 
-    private static boolean hasActiveMask(ServerWorld world) {
-        return world.getPlayers().stream().anyMatch(player -> masked(player) && isActive(player));
+    /** A real psycho and the purchased mask share one track. Neither grants the other effect.
+     * 疯魔与商店面具共用一条配乐，互不授予对方的能力。 */
+    public static boolean shouldPlayMusic(ServerWorld world) {
+        return world.getPlayers().stream().anyMatch(player -> isActive(player)
+                && (masked(player) || PlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0));
     }
 
-    /** Play one track until the final mask in this world ends. / 每个世界只播放一条曲目，直到最后一个面具结束。 */
     private static void syncMaskMusic(ServerWorld world) {
-        boolean playing = hasActiveMask(world);
+        boolean playing = shouldPlayMusic(world);
         boolean changed = playing ? PLAYING_MASK_MUSIC.add(world) : PLAYING_MASK_MUSIC.remove(world);
         if (changed) {
             for (ServerPlayerEntity listener : world.getPlayers()) sendMaskMusic(listener, playing);

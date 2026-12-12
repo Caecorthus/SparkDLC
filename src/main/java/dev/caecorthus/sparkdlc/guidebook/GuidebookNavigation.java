@@ -67,7 +67,7 @@ public final class GuidebookNavigation {
         assign(ROLE_GROUPS, "roles.jiahao", "sparkdlc", "insider", "sphinx_hao", "sniper");
         assign(TRAIT_GROUPS, "traits.global", "sparkdlc", "cautious", "task_master", "fast_hands",
                 "childish", "pig", "steady", "excellent_physique", "spirit_sleuth", "snowball", "well_supplied",
-                "economy", "preparefull", "sensitive", "stands_firm");
+                "economy", "preparefull", "sensitive", "stands_firm", "refugee");
         assign(TRAIT_GROUPS, "traits.civilian", "sparkdlc", "last_stand", "impostor", "extroverted",
                 "introverted", "money_tree", "focus", "depression", "anxiety", "dopamine", "minimalism",
                 "self_esteem", "jester", "gods_mission");

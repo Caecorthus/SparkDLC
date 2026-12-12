@@ -86,8 +86,8 @@ The Priest (`sparkdlc:priest`, 神父, 2026-12-09) is the eleventh StarRailExpre
 Jotaro pair above, merged first, is the tenth): a civilian that is never dealt.
 A living Time Keeper who holds the hidden trait 神的使命 (`sparkdlc:gods_mission`, rolled at 30 % per round from 12
 starting players, Time Keeper only) becomes the Priest when the round is down to that Time Keeper and exactly one
-other living civilian. The Priest walks through doors and blocks (the floor stays solid), collides with nobody, and
-runs up to 500 % speed the longer it moves. It types fifteen lines, then chants for 25 s; if it is not killed, the
+other living civilian. The Priest walks through closed doors and runs up to 500 % speed the longer it moves.
+It types fifteen lines, then chants for 25 s. If it survives, the
 round clock runs to zero in 30 s with everyone held still, and 8 s later the passengers win. listRoles lists it third
 in 【联动-残月】; switching it off there switches the trait off too.
 The Decree Mage (`sparkdlc:decree_mage`, 律令法师, 2026-12-09) is the twelfth StarRailExpress crossover: an ordinary task
@@ -100,8 +100,8 @@ The 【联动-残月】 killers' shops sell an item the mod (Wathe included) alr
 (owner 2026-12-11, after first asking for 30% off every row: "只要是 SparkDLC（wathe）有的物品的定价全跟着 SparkDLC 走",
 "原本有的物品"; crossover items are priced one by one). The lockpicks of Dio, the Sack Ghost, the Cat Necromancer and the Cat Killer are
 at Wathe's 50 (StarRailExpress sold them for 95, 75, Wathe's + 20 and Wathe's × 1.25); Remilia and Remilia's Servant
-sell Wathe's rows at Wathe's prices. Dio's Throwing Knife, a crossover item, is 85 (owner 2026-12-11; StarRailExpress
-120).
+sell Wathe's rows at Wathe's prices. Dio's Throwing Knife keeps its StarRailExpress price of 120 coins (owner
+2026-12-11).
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -2490,6 +2490,9 @@ Current build baseline:
     missing item every 45 s), the drain (2 min grace, then 30 s without an exchange and every 10 s after: 2 shields,
     or a forced `sparkdlc:rival_out_of_combat` death below 2, damage-parity "directKills"), and the 0.3 s gun-swap
     cooldown (`wathe:guns` into the main hand).
+  - `RivalDuelGrenadeCooldownMixin` caps the Wathe grenade's base throw cooldown at StarRailExpress's 300 ticks
+    (15 s) on both sides while DUELING. Trait modifiers still apply. Replenishment leaves any remaining cooldown
+    intact. `RivalBladesGameTest` covers the second throw, an outsider and a winner.
   - `RivalDuelVictory`: the win (inventory cleared to a blank longblade, 1 shield, glow and attack speed gone, pool
     back to base and uncovered, WON_PENDING, a title + chat line + toast sound to everyone,
     `RivalBladesPresentation.victory`, the faction screen opened and its counts refreshed every second); the pick
@@ -2561,8 +2564,8 @@ Current build baseline:
   the Refugee's revival, PR #53 by Ranmeng-Someya, reviewed 2026-12-08: adapted from StarRailExpress's `loose_end` and
   its `stupid_express` Refugee modifier (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Lone Walker and Refugee"). The owner's
   pasted text is the spec; StarRailExpress's code gives the numbers.
-  - The trait is `trait/civilian/refugee/RefugeeTrait` (hidden, unique, civilians only, Last Stand's eligibility with
-    three threats, never with Last Stand, never while the role is switched off). This package reaches it only through
+  - The trait is `trait/global/RefugeeTrait` (hidden, unique across all factions, Last Stand's role exclusions and
+    three-threat threshold, never with Last Stand or while the role is switched off). This package reaches it only through
     `trait.api` (`TraitIds.REFUGEE`, `SparkTraitsApi.heldTraitAtDeath`).
   - `LoneWalkerRules`: ids and the role's numbers (Speed II, Water Breathing, Dolphin's Grace; shields
     `clamp(livingOthers / 6, 1, 3)`; knife dash and gun beam). `LoneWalkerMomentRules`: the revival and Moment numbers
@@ -2585,9 +2588,13 @@ Current build baseline:
     removes the effects by itself, on a breaker map too (no sabotage outage is opened); a blackout already running
     and a map without lamps are left alone. `PlayerStatsBeforeRefugee` snapshots every other living player (position,
     inventory, money, mood, health, effects, role and the whole CCA container except the trait component and the crow
-    form). The last Lone Walker's death, or the Moment's forced timeout kill (`sparkdlc:lone_walker_timeout`, a direct
-    kill listed in `damage-parity.gradle`), rewinds: clock back, snapshotted players restored or revived, their bodies
-    from the Moment removed, roles restored through `withRoleChangeCause` (`sparkdlc:lone_walker_rewind`).
+    form). If a Final Moment Loose End kills the last Lone Walker of this Moment, `RefugeeComponent` releases the
+    watchers and claims a passenger win on Wathe's next win check. No rewind occurs. An ongoing Priest finale still
+    takes priority. Any other death of the last Lone Walker, including `sparkdlc:lone_walker_timeout`, rewinds the
+    clock and restores or revives the captured players, removes their new bodies and restores roles through
+    `withRoleChangeCause` (`sparkdlc:lone_walker_rewind`). A Last Stand spent inside that interval becomes available
+    again. One already pending at the start is captured on revival and stays spent. A Final Moment that started during
+    this interval loses its outlines, music and bonuses. `LoneWalkerMomentGameTest` checks both orders and health modes.
   - While the Moment runs, `SparkTraitsApi.registerRoleSkillBlock` makes `isRoleSkillBlocked` true for everyone, which
     also closes the NoellesRoles skill packets (`NoellesRolesPacketMixin`). The Outlaw items do not ask it.
   - The Moment's watchers (owner 2026-12-11): a snapshotted player who is on Wathe's dead list, so killed during the
@@ -2605,6 +2612,12 @@ Current build baseline:
     (`LoneWalkerWatcherOutlineMixin`: the one read of `spectatorOutlinesKey` in `MinecraftClient#hasOutline` answers
     released); vanilla Glowing stays, so the Lone Walker's own glow still shows. A feigning player is not on the dead
     list and is never a watcher.
+    `RefugeeComponent.hidesSkinAndBody` compares the owner with the local watcher, even when the camera follows the
+    Lone Walker. Other players appear as wide Steve (`WraithSteveProjection`, with `LoneWalkerWatcherSkinMixin` covering
+    early texture returns from disguises and psycho skins). The player list, spectator HUD and teleport menu mask
+    portraits on read, leaving the skin cache intact. `LoneWalkerWatcherBodyMixin` skips other players' bodies at
+    dispatch, including Morphling stand-ins. The client also vetoes their `CanTargetBody` checks for crosshair labels.
+    The watcher's own skin and body are unchanged.
   - The rewind and the Sack Ghost (`role.killer.sackghost.SackGhostRewind`, called by `LoneWalkerMomentManager`;
     robustness, not an owner ruling; `SackGhostCountersGameTest`). The Lone Walker gets no way through the Sack
     Ghost's forms (the counter is the Final Moment's Loose End, another role). A realm that is open when the Moment
@@ -2712,14 +2725,11 @@ Current build baseline:
     mod's AGPL; `THIRD_PARTY_NOTICES.md`, `licenses/sre-lib-LICENSE.txt`) to
     `sounds/ambient/cat_killer_psycho_music.ogg`, event `sparkdlc:ambient.cat_killer_psycho_music` (streamed,
     `SparkDlcSounds.CAT_KILLER_PSYCHO_MUSIC`, its own volume group `cat_killer_psycho_music` in the killer section of
-    the event volume page). `client/role/killer/catkiller/CatKillerPsychoMusic` registers it as a ratatouille
-    background ambience (fade 20, Wathe's own) that plays on every client of the world while any player whose real
-    synced role is the Cat Killer has psycho ticks left. Ratatouille plays every ambience whose predicate holds, so
-    `WatheClientCatKillerPsychoDroneMixin` (`@WrapOperation` of the `new BackgroundAmbience(SoundEvent,
-    PlayPredicate, int)` calls in `WatheClient#onInitializeClient`, listed after the psycho-skin pair in
-    `sparkdlc.client.mixins.json`; `client/mixin/role/killer/catkiller/` holds nothing else)
-    wraps only the `AMBIENT_PSYCHO_DRONE` registration's predicate with "and no Cat Killer music": the drone fades out
-    while the music plays and comes back after, as StarRailExpress's priority list did.
+    the event volume page). `client/role/killer/music/RolePsychoMusic` registers both Cat Killer and Remilia loops
+    with Ratatouille's 20-tick fade. `PsychoMusicTrack.select` gives Dream's active chase theme priority, followed by
+    Remilia and then Cat Killer. `WatheClientPsychoDroneMixin` fades out only Wathe's psycho drone while a theme plays.
+    Dream keeps its existing world signal and Music slider. Either an active mask or positive psycho ticks on a
+    living Dream keeps the signal on. Neither effect grants the powers of the other.
   - Guide pages: `guidebook/roles/sparkdlc/cat_necromancer.json` (order 474) and `cat_killer.json` (475), listed in
     `GuidebookNavigation`'s SparkDLC killer group; source rows in `tools/guidebook-source/map.tsv`; letter lines
     `tip.letter.cat_necromancer.tooltip1-4` and `tip.letter.cat_killer.tooltip1-4`.
@@ -2840,9 +2850,11 @@ Current build baseline:
     shop list (lights-off is the tablet's Sabotage page in this mod), so the shop a servant sees sells the knife, the
     revolver and the grenade, and it turns the lights off with the tablet it is given, as every killer does. The guide
     page and the letter lines say so.
-  - Client, Remilia (`client/role/killer/remilia/`): `RemiliaClientModule.init()`, appended in the client roles step
-    after `CatKillerPsychoMusic.register()`, registers one confirmed-server-gated `HudRenderCallback` and one Wathe
-    `GetInstinctHighlight` listener.
+  - Client, Remilia (`client/role/killer/remilia/`). `RemiliaClientModule.init()` runs after
+    `RolePsychoMusic.register()` and registers the HUD, instinct and body inspection listeners.
+    - `CanSeeBodyRole` lets Remilia see the role and traits of a body within 2 blocks under the Coroner's light and
+      sanity rules. `TraitPlayerComponent.syncRecipient` sends her death trait snapshots through `bodyInspector`.
+      This leaves living players' traits private and gives her servant no inspection ability.
     - `RemiliaConvertHud` draws the owner-only bottom-right line with the Cat Necromancer line's gates (real role,
       playing and alive, ACTIVE round after the fade, Wathe train HUD on, F1 off, not swallowed by a Taotie) and the
       Fiend Dash layout. `RemiliaConvertHudRules.line(cooldownTicks)`: "仆从冷却：N秒" (grey,
@@ -2869,7 +2881,9 @@ Current build baseline:
     trait's grey psycho skin (500 / 1500), ordered so the role skin wins over the trait's on both. It answers only
     where Wathe's own psycho HEAD (1000) would, so everything Wathe's psycho skin already overrides or skips is
     unchanged; reading the getter (not the field) keeps a Magician puppet that copied such a player off it
-    (`MagicianPuppetPsychoMask`). A new role skin is one line in `skinOf`. Remilia has no psycho music.
+    (`MagicianPuppetPsychoMask`). A new role skin is one line in `skinOf`. A living Remilia in psycho mode plays
+    the original loop Midnight Toccata (`sparkdlc:ambient.remilia_psycho_music`, streamed, with its own volume row).
+    See the Cat Killer's music above for priority and the drone.
   - Client, Remilia's Servant (`client/role/killer/remiliaservant/`): `RemiliaServantClientModule.init()`, after
     Remilia's (the last line of the client roles step), registers one confirmed-server-gated `HudRenderCallback` and
     one Wathe `ShouldShowCohort` listener.
@@ -2905,7 +2919,8 @@ Current build baseline:
     `GuidebookNavigation`'s SparkDLC killer group after `cat_killer`; source rows in `tools/guidebook-source/map.tsv`
     (the psycho-skin packages are listed under both `sparkdlc:cat_killer` and `sparkdlc:remilia`); letter lines
     `tip.letter.remilia.tooltip1-4` and `tip.letter.remilia_blood_servant.tooltip1-4`.
-  - Tests: `RemiliaGameTest` (registration, the pure rules, the cause change and what it leaves alone, other roles'
+  - Tests: `RemiliaGameTest` (registration, the pure rules, death trait visibility across role changes,
+    the cause change and what it leaves alone, other roles'
     corpse clicks, the mark and its exclusions, the accepted rise, refusals and stale answers, the forced-cooldown
     store, the expiry, water and light, the use lock on a servant and on a Civilian with the same status, the
     knife-only shop), `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`
@@ -3285,8 +3300,10 @@ Current build baseline:
     kills pass, and so do the deaths that are no attack on the ghost, the non-attack reasons of the Specter's list (a
     fall from the train, an escape, drowning, a breakdown, the Bodyguard substitution, the Tofana retaliation).
     Vanilla damage is refused for both forms through `ALLOW_DAMAGE` (the void and `/kill` pass).
-    `DirectSkillTargeting` gets a selection veto for both untouchable forms (registered by the realm service; a Taotie
-    cannot swallow them). Parity: `SackGhostFormParityFixture`.
+    `DirectSkillTargeting` bars ordinary selection of both untouchable forms, including Taotie swallowing.
+    `Selection.VERDICT` allows the Assassin and Judge to select a realm ghost. It still respects an existing shade
+    and Stowaway camouflage. A correct guess bypasses both realm immunity and the ready 150 s substitute.
+    `SackGhostCountersGameTest` and `JudgeSentenceGameTest` exercise these paths.
   - **Counters** (what can hurt or kill the ghost in its untouchable forms; `SackGhostTrueDamage` is the one place
     that names them, `SackGhostProtection` and `SackGhostEscape` apply it):
     - True damage (`SackGhostTrueDamage.pierces`) gets through the realm ghost form and does not touch the shade:
@@ -3335,7 +3352,7 @@ Current build baseline:
   - The substitute death (`SackGhostEscape`, `mixin/role/killer/sackghost/GameFunctionsSackGhostEscapeMixin`): a
     death-saver at Wathe's death-commit point, order 1300 (after Tofana, Last Escape, the Saint 1050, the Cat 1100,
     Hiro 1200 and the Dancer 1250), in both damage modes. It answers a committed death of a Sack Ghost in an ACTIVE
-    round whose charge is ready, unless the kill is forced, its reason trait-terminal or a death of position (fall
+    round whose charge is ready, unless the kill is forced, an assassination, trait-terminal or a death of position (fall
     from the train, escape, drowning), the ghost is swallowed or already the shade, or the ghost is in the realm form
     and the death is one of the counters (`SackGhostTrueDamage.countersRealmForm`, the weapon and the attacker read
     from `DeathCause`; outside the realm they are answered like any kill). Answering cancels the kill (no corpse,
@@ -3523,8 +3540,8 @@ Current build baseline:
     role's state but keeps "Carnival used this round" (`clearRole`); `ResetPlayer` and `ON_FINISH_FINALIZE` clear
     everything (`clearAll`). Ticks are world time, which stands still in every time stop: the cooldown and the
     Carnival's timer pause there.
-  - Shop (`DioShopService`): the killer shop is replaced by `sparkdlc_dio_throwing_knife` 85 (the any-holder
-    Throwing Knife, unchanged; owner 2026-12-11, StarRailExpress 120) and `sparkdlc_dio_lockpick` at Wathe's 50 (owner
+  - Shop (`DioShopService`): the killer shop is replaced by `sparkdlc_dio_throwing_knife` at StarRailExpress's 120
+    (the any-holder Throwing Knife, unchanged; owner 2026-12-11) and `sparkdlc_dio_lockpick` at Wathe's 50 (owner
     2026-12-11, StarRailExpress 95); trait rows stay (`TraitShopEntries`), the static rope deployer is excluded,
     Charisma discounts apply; the role letter states both prices. No blackout row (owner
     2026-12-11: the lights sabotage is the tablet's Sabotage page, which Dio has as any killer; the row
@@ -4574,6 +4591,8 @@ Current build baseline:
     centre of the entity the blade struck: the raw callback target, so a Raven Form crow flashes at the crow, not at
     its owner's body (Fabric's server callback has no hit result). The player branch flashes before the kill settles,
     so a blocked or feigned kill looks the same; the puppet/Partygoer branches flash only after their kill succeeded.
+    The Xia Ke inquest gives the Savior pistol its own label because guesses compare the exact death ID.
+    Public death notices still label both causes as a gunshot.
     The pistol shot file `item/savior_pistol_shoot.ogg` is stereo like Wathe's `revolver_shoot.ogg`, so at the copied
     volume 5.0 it is non-positional (no direction, no falloff inside the 80-block packet range); only the Hunter
     shotgun spatializes a stereo shot (`DoubleBarrelShotAudio`). Kills use the SparkWitch-terminal reasons
@@ -4871,9 +4890,9 @@ Current build baseline:
     (`TomatoHeadRules.punchKnocksBack`): ACTIVE round, attacker and victim both `TomatoRules.PARTICIPANT`, victim's
     role the Tomato Head, not oneself, Wathe would refuse the click, the held item carries no main-hand attack damage
     (`MeleeAttackDamage`), and the attacker's last knockback is 8 ticks old. It answers SUCCESS on the server (the
-    refused vanilla attack is not called) after `takeKnockback(1.15)` horizontally away from the attacker. No damage,
-    no attack, in both modes. Works on a Tomato Head in tomato form; an attacker in tomato form is stopped by the
-    stun guards before it. Only the attacker's item and the victim's role are read.
+    refused vanilla attack is not called) after `takeKnockback(1.15)` horizontally away from the attacker. Both modes
+    show a single hit. The health pool takes a bare-hand strike of 1.0 vanilla damage through `Attacks.strike`.
+    This also works on a transformed Tomato Head. The stun guards stop a transformed attacker before this callback.
   - Transform (`TomatoHeadTransformService`, the Barbarian's Smoke Breath pattern): the empty C2S
     `sparkdlc:use_tomato_head_transform` (classified like Smoke Breath in `config/payload-policy/actions.tsv`) is
     gated by `TomatoHeadRules.verdict`: real role, ACTIVE round, playing, alive and not a spectator, not swallowed,
@@ -5032,9 +5051,9 @@ Current build baseline:
     task, +5 every 200 ticks without a cap, coins shown while playing and alive.
   - Shop (`JotaroShopService`): one row, `sparkdlc_jotaro_ripple`, the Ripple for 50 through the Charisma discount,
     trait entries kept. `ShopPurchase.BEFORE` (the Blind's ComTac precedent) refuses the row while a Ripple is carried
-    (`message.sparkdlc.jotaro.ripple.already_owned`) and while the Ripple item cools down (`...ripple.cooling`); a
-    purchase puts the item on a 90 s cooldown (StarRailExpress: the same item cooldown as the 60 s of a use, so a
-    bought Ripple cannot be used for 90 s).
+    (`message.sparkdlc.jotaro.ripple.already_owned`) and while the Ripple item cools down (`...ripple.cooling`).
+    Purchase starts a 90 s cooldown on the shop row alone. The Ripple works immediately and starts its own
+    60 s item cooldown on use.
   - Time stop, 白金之星 世界 (`JotaroTimeStopService`, `JotaroComponent` = `sparkdlc:jotaro_player`, owner-synced
     ready tick, `UseJotaroTimeStopC2SPacket` = `sparkdlc:use_jotaro_time_stop`, classified like the Maid Sakuya's in
     `config/payload-policy/actions.tsv`): the Maid Sakuya's scaffold line for line. The shared ability key asks
@@ -5112,16 +5131,11 @@ Current build baseline:
     time stop: the world ticks, nothing is greyed, voice works, `TimeStops.isFrozen` stays false.
   - Mobility (`PriestMobility.isMobile`: real role Priest, round running, not dead, not spectator; the same answer
     on both sides because the role is synced).
-    - Blocks: `mixin/role/civilian/priest/PriestBlockPassingMixin` (`AbstractBlockState#getCollisionShape` RETURN):
-      for the Priest's own collision queries a block keeps only the collision boxes whose top is at most 0.6 above
-      the Priest's feet (`passableShape`): the floor, a slab, a carpet and the next half-step of a staircase stay
-      solid; walls, doors, windows and ceilings are air. Rays (`RaycastShapeScope`) keep the real shape. Upstream
-      only opens doors; the owner's text says doors and blocks. The shapes depend on the feet height, and vanilla's
-      check of an applied move packet (`ServerPlayNetworkHandler#isPlayerNotCollidingWithBlocks`) runs after the
-      server moved the player: `mixin/role/civilian/priest/PriestMoveValidationMixin` wraps it so that, for a mobile
-      Priest, the shapes are decided by the height the move started from (`PriestMobility.feetY`), as the client
-      decided them; otherwise a jump or a fast step onto a slab or stair into a wall is teleported back.
-    - Entities: `SparkFactionApi.registerEntityCollisionExemption`. Suffocation: `ALLOW_DAMAGE` refuses `IN_WALL`.
+    - `mixin/role/civilian/priest/PriestDoorPassingMixin` returns an empty collision shape only for Wathe
+      `DoorPartBlock` and vanilla `DoorBlock` when the Priest moves (owner 2026-12-11). Walls, trapdoors, gates
+      and other blocks keep their normal collision at every height. Rays inside `RaycastShapeScope` still hit
+      closed doors. The server uses vanilla movement validation.
+    - The Priest follows the normal player collision and push rules, including the 30-second opening grace period.
     - Speed: `mixin/role/civilian/priest/PriestSpeedMixin` multiplies `PlayerEntity#getMovementSpeed` by
       `1 + 4 × ramp`; the ramp (`PriestComponent.sprintTicks`, 0..80) gains 1 per moving tick and loses 2 per idle
       tick, counted by each side for itself (the client from input, the server from the accepted position) and never
@@ -5177,9 +5191,7 @@ Current build baseline:
       such a sound has faded to nothing (2026-12-11: the growl died as the camera rose, finale and outro were
       silent). Upstream has no music for the Priest (its `priest.chanting` / `priest.ending` events have no files
       and are never played). Other positional sounds near the player still fade with the overhead camera's distance.
-    - Walking through blocks: `PriestInWallOverlayMixin` answers "no block" to `InGameOverlayRenderer`'s in-wall
-      question for a mobile Priest. No FOV mixin: the ramp multiplies `getMovementSpeed`, and vanilla's FOV reads
-      the movement-speed attribute, which the ramp never touches.
+    - The ramp multiplies `getMovementSpeed` and leaves the movement-speed attribute used by vanilla FOV unchanged.
     - No corner line (the Priest has no cooldown), no top-left line, no role-owned texture. Guide pages:
       `guidebook/roles/sparkdlc/priest.json`, `guidebook/traits/sparkdlc/gods_mission.json`.
   - Not ported from upstream: the role's `canSeeCoin` / instinct-and-night-vision flags, the server packet that
@@ -5190,7 +5202,8 @@ Current build baseline:
     length and height, who opens the chant screen, the texts),
     `PriestGameTest` (the trait gate, the census, the spent trait and kept item, the chant in three
     languages, each phase and its length, the veto and the ownership of the round's end, the freeze, the clock
-    curve, the kill that stops it, the conversion in place of another ending, the pure block and speed rules),
+    curve, the kill that stops it, the conversion in place of another ending, the speed ramp, jumping into walls,
+    crossing closed doors at speed, sight blocked by doors, trapdoors, gates and mutual player collision),
     `GodsMissionRollGameTest` (30 %, 12 players, Time Keeper only, no draw when it cannot land),
     `ApprenticeWandGameTest` (the 【联动-残月】 order).
 - `role/civilian/conductor/`: the mod's addition to the NoellesRoles Conductor (`noellesroles:conductor`, 列车长; owner
@@ -5366,7 +5379,7 @@ Current build baseline:
       its base, so the effect slows as in vanilla), `PlayerEntity.jump` HEAD cancel on both sides
       (`PlayerEntityDecreeHandsMixin`; Wathe's jump gate and stamina cost sit in `LivingEntity.jump`, never reached).
       Swimming up and climbing are no jumps; the jump key is not released. The Priest's speed ramp multiplies the
-      final speed, so the Slowness slows a Priest in proportion; passing through blocks is untouched.
+      final speed, so the Slowness slows a Priest in proportion. The Priest can still pass through doors.
     - `SPRINT`: `LivingEntity.setSprinting(true)` HEAD cancel and a `PlayerEntity.tickMovement` HEAD clear, both
       sides (`LivingEntityDecreeHandsMixin`, `PlayerEntityDecreeHandsMixin`), plus the sprint key on the client.
       Stamina regenerates as for anyone not sprinting. The Priest's ramp counts any movement, not sprinting, and
@@ -5438,11 +5451,12 @@ Current build baseline:
       the Tomato Head's settle, the Sack Ghost realm's end, the Fisher's spirit exit, the Partygoer release, the Rival
       duel rescue, a Rift exit and the Rift Swapper crush's own moves. StarRailExpress's 幻音者 does not exist here.
       Merged on 2026-12-09, all outside it: the Ora Fist's hold of the bound player (a hold every tick, as the
-      Kidnapper's carry), the Ripple's pull (a velocity), the Priest's walk through blocks (movement) and the hold of
+      Kidnapper's carry), the Ripple's pull (a velocity), the Priest's walk through doors (movement) and the hold of
       its finale (a position lock).
-    - `MORPH` (禁止变身), only STARTING a look is refused, turning back to oneself and anything that ends a form never
-      asks: the NoellesRoles Morphling (its packet can only start a morph; the Voodoo's use of the same packet and the
-      corpse-mode toggle, which changes no living look, are untouched); the Morph Remote (`MorphlingService.useDevice`:
+    - `MORPH` (禁止变形) keeps exits open. The decree also reverts an already disguised Morphling on cast or
+      entry, including corpse mode and an active reagent disguise. The two NoellesRoles packet gates block new
+      morphs and entering corpse mode while bound. The Voodoo's use of the shared packet stays independent.
+      The Morph Remote keeps its original checks (`MorphlingService.useDevice`:
       a bound user cannot press it, a bound marked player keeps the mark and is not morphed by that press; marking with
       the Reagent starts no look and is not asked); the Coroner's disguise (`selectDisguise`, another body's identity,
       also from one disguise to another); the Black Raven's disguise mask (`requestSwitch`, except back to the Raven)
@@ -6124,8 +6138,11 @@ Current build baseline:
   - Search (server authority: `JunkerService`, pure gates in `JunkerSearchRules`): G sends
     `sparkdlc:ragpicker_search` (body UUID only), a payload on the stun, Fear, Seeker-session, Rift-occupant and
     Knight-duel G lists. The server re-checks the raw role and every state gate, then needs the corpse within 3 blocks
-    in block line of sight (no search through walls) for 5 s. Success transfers one stack from the dead owner's
-    snapshot into a free hotbar slot (moved, never copied). The Tablet and Wathe's letter are never lootable
+    in block line of sight (no search through walls) for 5 s. Success transfers one stack into a free hotbar slot.
+    Online spectators supply their inventory. Offline spectators supply their snapshot and owe a removal on rejoin.
+    Before a Wraith conversion clears the inventory, `detachWraithLoot` transfers eligible stacks to the corpse.
+    The Ragpicker and the Dissection Bag share these stacks and never draw from the Wraith's new inventory.
+    The Tablet and Wathe's letter are never lootable
     (`JunkerLoot.isUseless`, PR #13), so a body that holds nothing else is an empty corpse. An empty corpse is marked searched at once; the owner
     accepts that instant "nothing on the body" line as a fake-corpse tell. A refusal costs nothing.
   - Cooldown: 45 s at round start and 70 s after a successful search (owner 2026-12-09; 60 s before), kept as the ready tick and exposed as the
@@ -8062,7 +8079,8 @@ The Lone Walker's Outlaw Knife and Outlaw Gun (2026-12-08, PR #53; `LoneWalkerCo
 of each in both damage modes; they look like Wathe's knife and derringer, as StarRailExpress's `desperado_knife` and
 `desperado_gun` do: their models only inherit `wathe:item/knife` and `wathe:item/derringer`, 2026-12-11): the knife is a Wathe knife to the blade mechanic (`WatheKnife.PROFILE`, so its plain
 stab, stance and three-stab price are the knife's, and the stab's cooldown goes on the stabbing knife,
-`WatheKnife.knifeOf`), and its charged dash (`OutlawKnifeItem.onStoppedUsing`) strikes the first body in its path with
+`WatheKnife.knifeOf`). `SparkDlcItems` also admits its ordinary left click through `AllowPlayerPunching`, with the
+knife's normal damage and knockback. Its charged dash (`OutlawKnifeItem.onStoppedUsing`) strikes the first body in its path with
 the knife's stab for any non-spectator holder who is playing and alive; the gun (`OutlawGunItem.use`, in
 `sparkdlc:pistols`) fires the derringer's shot under Wathe's derringer ammo rule, one round reloaded by any kill of its
 holder (`OutlawGunItem.reloadSpent`), and slows every living player near its beam. What stays with the role: the kit

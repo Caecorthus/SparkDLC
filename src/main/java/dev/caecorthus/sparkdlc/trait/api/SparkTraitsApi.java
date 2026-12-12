@@ -914,6 +914,26 @@ public final class SparkTraitsApi {
         return SparkRoleApi.isWraithActive(player);
     }
 
+    /** Per-player Last Stand data outside the normal component snapshot. / 玩家组件快照以外的背水状态。 */
+    @FunctionalInterface
+    public interface LastStandSnapshot {
+        void restore(ServerPlayerEntity player);
+    }
+
+    public static LastStandSnapshot captureLastStand(ServerPlayerEntity player) {
+        return LastStandService.captureForRewind(player);
+    }
+
+    /** Runs after a successful return, before any subsequent conversion. / 复活成功后、可能的身份转换前触发。 */
+    public static void registerLastStandRevival(Consumer<ServerPlayerEntity> listener) {
+        LastStandService.registerRevivalListener(listener);
+    }
+
+    /** End only the Final Moment opened in the discarded interval. / 只撤销回溯期间新开启的终局时刻。 */
+    public static void rewindFinalMoment(ServerWorld world) {
+        LastStandFinalMomentService.rewind(world);
+    }
+
     /**
      * Returns whether Last Stand has already triggered for the player this round.
      * 返回该玩家的背水一战是否已经在本局触发。

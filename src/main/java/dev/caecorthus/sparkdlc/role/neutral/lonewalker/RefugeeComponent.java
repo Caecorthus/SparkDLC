@@ -2,9 +2,13 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
+import dev.caecorthus.sparkdlc.role.civilian.priest.PriestHeavenService;
+import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedService;
+import dev.caecorthus.sparkdlc.round.end.RoundEndClaims;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import dev.doctor4t.wathe.api.event.CheckWinCondition;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -45,19 +49,20 @@ import java.util.UUID;
  * <p>
  * Synced to every client: the queued revivals (the dead Refugee's countdown HUD), the Moment's start and end ticks
  * (the percentage, the blood filter and the music) and the Moment's watchers (the players killed during it, whose
- * client drops the instinct and the spectator outlines). The rewind snapshot, the clock it restores and the Lone
+ * client restricts what they can see). The rewind snapshot, the clock it restores and the Lone
  * Walkers are server only. Nothing here outlives the round: once the round stops running, everything is dropped.
  * 难民词条与孤行者时刻的回合状态，移植自 StarRailExpress 的 {@code RefugeeComponent}：复活队列、时刻的时间窗与回溯快照。由
  * Cardinal Components 在每个服务端世界 tick 驱动一次（它是 {@link ServerTickingComponent}；没有别处再驱动它）。复活、时刻期间与回溯
  * 时发生的事在 {@link LoneWalkerMomentManager}。
  * 同步给所有客户端的：排队中的复活（死去难民的倒计时 HUD）、时刻的开始与结束 tick（百分比、血色滤镜与音乐），以及时刻的观看者
- * （时刻中被杀的玩家，其客户端据此关闭本能与旁观者高亮）。回溯快照、要恢复的时钟与孤行者只在服务端。这里的一切都不会活过本局：对局一停止运行就全部丢弃。
+ * （时刻中被杀的玩家，其客户端据此限制旁观视野）。回溯快照、要恢复的时钟与孤行者只在服务端。这里的一切都不会活过本局：对局一停止运行就全部丢弃。
  */
 public final class RefugeeComponent implements AutoSyncedComponent, ServerTickingComponent {
 
     public static final ComponentKey<RefugeeComponent> KEY = ComponentRegistry.getOrCreate(
             SparkDLC.id("refugee"), RefugeeComponent.class);
 
+    private static final Identifier LAST_STAND_WIN = SparkDLC.id("last_stand_lone_walker_win");
     private final World world;
     /** Dead Refugees waiting to come back. Synced (uuid and revival tick). / 等待归来的死去难民。同步（uuid 与复活 tick）。 */
     private final List<RefugeeData> pendingRevivals = new ArrayList<>();
@@ -81,6 +86,8 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     private final Map<UUID, PlayerStatsBeforeRefugee> snapshots = new LinkedHashMap<>();
     /** The last Lone Walker died: rewind on the next tick, outside the kill. / 最后一名孤行者已死：下一 tick 在击杀之外回溯。 */
     private boolean rewindPending;
+    private boolean passengerVictoryPending;
+    private boolean finalMomentAtStart;
     /**
      * The Moment's watchers: snapshotted players who are dead now, so killed during the Moment and due back at the
      * rewind. Their view is held on the Lone Walker and they get no instinct and no spectator outlines until then
@@ -110,6 +117,15 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
      */
     public static void register() {
         KillPlayer.AFTER.register(RefugeeComponent::afterKill);
+        // Keep Wathe in charge of the announcement, rewards and replay. A Priest already ending the round wins priority.
+        // 胜利公告、奖励与回放仍走 Wathe 的正常结算。已接管结局的神父优先。
+        RoundEndClaims.registerOwner(world -> get(world).passengerVictoryPending);
+        CheckWinCondition.EVENT.addPhaseOrdering(PriestHeavenService.WIN_PHASE, LAST_STAND_WIN);
+        CheckWinCondition.EVENT.addPhaseOrdering(LAST_STAND_WIN, DualFacedService.WIN_PHASE);
+        CheckWinCondition.EVENT.register(LAST_STAND_WIN, (world, game, status) ->
+                get(world).passengerVictoryPending && game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                        ? CheckWinCondition.WinResult.allow(GameFunctions.WinStatus.PASSENGERS) : null);
+        SparkTraitsApi.registerLastStandRevival(RefugeeComponent::captureLateRevival);
         ServerLifecycleEvents.SERVER_STARTING.register(server ->
                 SparkTraitsApi.registerTerminalDeathReason(LoneWalkerMomentRules.TIMEOUT_DEATH_REASON));
     }
@@ -165,6 +181,14 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         return component != null && component.isWatcher(player.getUuid());
     }
 
+    /**
+     * A watcher keeps their own appearance and body. An unidentified body is hidden until its owner is known.
+     * 观看者仍能看到自己的皮肤和尸体。尸体主人尚未同步时先隐藏。
+     */
+    public static boolean hidesSkinAndBody(@Nullable PlayerEntity viewer, @Nullable UUID owner) {
+        return isWatcher(viewer) && !viewer.getUuid().equals(owner);
+    }
+
     // ==================== death listener / 死亡监听 ====================
 
     private static void afterKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason) {
@@ -173,7 +197,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         }
         RefugeeComponent component = get(world);
         if (component.loneWalkers.contains(victim.getUuid())) {
-            component.onLoneWalkerDeath(world);
+            component.onLoneWalkerDeath(world, killer);
             return;
         }
         // A final death is no Refugee's return (the trait is not spent on it either). / 终局死亡不会让难民归来（词条也不因此消耗）。
@@ -198,16 +222,33 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         KEY.sync(world);
     }
 
-    /**
-     * A Lone Walker of the Moment died. The Moment goes on while another one lives; otherwise the rewind runs on the next
-     * tick, outside the kill that is still being settled.
-     * 时刻中的一名孤行者死亡。还有别的孤行者活着时时刻继续；否则在下一 tick、正在结算的击杀之外执行回溯。
-     */
-    private void onLoneWalkerDeath(ServerWorld serverWorld) {
+    private void onLoneWalkerDeath(ServerWorld serverWorld, @Nullable ServerPlayerEntity killer) {
         if (!isMomentActive() || livingLoneWalker(serverWorld) != null) {
             return;
         }
+        if (killer != null && killer.getServerWorld() == serverWorld
+                && SparkTraitsApi.isFinalMomentLooseEnd(killer)
+                && !RoundEndClaims.isOwned(serverWorld)) {
+            // Never restore the victims between the decisive hit and Wathe's next win check.
+            // 终局亡命徒击杀最后一名孤行者后，等 Wathe 下一次胜负检查，期间不复活死者。
+            Set<UUID> held = watchers();
+            endMoment();
+            passengerVictoryPending = true;
+            LoneWalkerMomentManager.releaseWatchers(serverWorld, held);
+            return;
+        }
         rewindPending = true;
+    }
+
+    // A Last Stand already pending at the opening had no living snapshot. Capture the legitimate revival
+    // before it can turn into a Final Moment Loose End. Never overwrite an existing pre-death snapshot.
+    // 开场前已触发背水的玩家当时仍在假死，复活时补拍快照，避免保存终局强化。已有的开场快照优先。
+    private static void captureLateRevival(ServerPlayerEntity player) {
+        RefugeeComponent component = get(player.getServerWorld());
+        UUID uuid = player.getUuid();
+        if (component.isMomentActive() && !component.loneWalkers.contains(uuid)) {
+            component.snapshots.computeIfAbsent(uuid, ignored -> PlayerStatsBeforeRefugee.capture(player));
+        }
     }
 
     // ==================== tick / 每 tick ====================
@@ -230,6 +271,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
             LoneWalkerMomentManager.releaseWatchers(serverWorld, held);
             return;
         }
+        if (passengerVictoryPending) return;
         if (rewindPending) {
             rewindPending = false;
             LoneWalkerMomentManager.rewind(serverWorld, this);
@@ -331,6 +373,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     /** Open the Moment's window and remember the clock it rewinds to. / 打开时刻的时间窗并记下回溯要恢复的时钟。 */
     void startMoment(long now, int clockBefore, Map<UUID, PlayerStatsBeforeRefugee> captured) {
         momentStartTick = now;
+        finalMomentAtStart = SparkTraitsApi.isFinalMomentActive(world);
         momentEndTick = now + LoneWalkerMomentRules.MOMENT_TICKS;
         lastTime = clockBefore;
         snapshots.clear();
@@ -348,6 +391,10 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
 
     @Nullable UUID focus() {
         return loneWalkers.isEmpty() ? null : loneWalkers.iterator().next();
+    }
+
+    boolean finalMomentAtStart() {
+        return finalMomentAtStart;
     }
 
     int lastTime() {
@@ -394,6 +441,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         snapshots.clear();
         watchers = Set.of();
         rewindPending = false;
+        finalMomentAtStart = false;
         if (wasActive) {
             KEY.sync(world);
         }
@@ -411,6 +459,8 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         snapshots.clear();
         watchers = Set.of();
         rewindPending = false;
+        passengerVictoryPending = false;
+        finalMomentAtStart = false;
         lastTime = 0;
         if (synced) {
             KEY.sync(world);

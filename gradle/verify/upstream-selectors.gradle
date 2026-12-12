@@ -1927,6 +1927,18 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "(Lorg/agmas/noellesroles/packet/MorphC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
         ],
         [
+                // The separate Morphling corpse toggle. / 变形者单独的装尸开关。
+                configName: "role.civilian.decreemage.NoellesRolesDecreeGateMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/civilian/decreemage/NoellesRolesDecreeGateMixin.class",
+                handler: "sparkdlc\$decreeForbidsCorpseMorph",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "lambda\$registerPackets\$1(Lorg/agmas/noellesroles/packet/MorphCorpseToggleC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                provider: "noellesroles",
+                providerEntry: "org/agmas/noellesroles/Noellesroles.class",
+                providerMethod: "lambda\$registerPackets\$1",
+                providerDescriptor: "(Lorg/agmas/noellesroles/packet/MorphCorpseToggleC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
                 // 二阶堂希罗 死亡回归: the Vulture never eats a fake corpse. The rule is one of the three body rules of the single
                 // wrapper on the Vulture's body lookup (Partygoer corpse, Hiro fake corpse, Magician decoy; merged from three
                 // mixins on the same call). / 二阶堂希罗死亡回归：秃鹫不会吃掉假尸体。该规则是秃鹫尸体查找上唯一包装的三条

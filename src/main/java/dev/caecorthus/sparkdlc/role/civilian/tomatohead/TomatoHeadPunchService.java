@@ -6,11 +6,16 @@
 package dev.caecorthus.sparkdlc.role.civilian.tomatohead;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.health.BodyHurt;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoRules;
 import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.game.GameConstants;
+import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -31,7 +36,7 @@ import java.util.UUID;
 /**
  * "任意玩家都可以左键把你击退" (owner 2026-12-09): in an ACTIVE round a living participant's left click on a living
  * Tomato Head knocks it back, {@link TomatoHeadRules#PUNCH_KNOCKBACK} horizontally away from the attacker, at most
- * once per attacker in {@link TomatoHeadRules#PUNCH_GATE_TICKS}. No damage, in either damage mode: this is no attack.
+ * once per attacker in {@link TomatoHeadRules#PUNCH_GATE_TICKS}. Both modes show the hit. On the pool it deals one punch.
  *
  * <p>Wathe seam: Wathe wraps {@code PlayerEntity.attack} and lets a click on a player through only for a creative
  * attacker, its knife, or an item an {@code AllowPlayerPunching} listener allows; every other click does nothing. The
@@ -45,8 +50,8 @@ import java.util.UUID;
  * main-hand attack damage (bat, blades, tomahawk ...), passes and stays that weapon's. The attacker's item is read,
  * never anyone's role but the victim's. Works on a Tomato Head in tomato form too.</p>
  * “任意玩家都可以左键把你击退”（所有者 2026-12-09）：ACTIVE 回合中，存活参与者对存活特码头的左键会将其击退，水平方向背离攻击者，
- * 强度 {@link TomatoHeadRules#PUNCH_KNOCKBACK}，每名攻击者每 {@link TomatoHeadRules#PUNCH_GATE_TICKS} 刻至多一次。两种伤害模式下
- * 都不造成伤害：这不是攻击。
+ * 强度 {@link TomatoHeadRules#PUNCH_KNOCKBACK}，每名攻击者每 {@link TomatoHeadRules#PUNCH_GATE_TICKS} 刻至多一次。两种模式都表现受击，
+ * 部位血量池按空手一击扣血。
  *
  * <p>Wathe 接缝：Wathe 包装了 {@code PlayerEntity.attack}，只有创造模式攻击者、它的小刀或被 {@code AllowPlayerPunching} 监听器放行
  * 的物品才能对玩家点击生效；其余点击什么也不做。击退恰好接管这些本来无效的点击（{@link TomatoHeadRules#punchKnocksBack}）：
@@ -123,6 +128,17 @@ public final class TomatoHeadPunchService {
         // takeKnockback pushes against the direction it is given. / takeKnockback 沿所给方向的反方向推。
         victim.takeKnockback(TomatoHeadRules.PUNCH_KNOCKBACK, -dx / length, -dz / length);
         victim.velocityModified = true;
+        // Keep our single shove and 8-tick gate. A second vanilla attack would add knockback and invulnerability frames.
+        // 保留一次击退和 8 刻间隔。再发起一次原版攻击会叠加击退和无敌帧。
+        BodyHurt.showSwing(victim, serverAttacker);
+        // In classic mode strike runs the kill callback immediately. A punch only goes through the active pool.
+        // 经典模式下 strike 会直接执行击杀回调。普通拳击只在启用部位血量时结算伤害。
+        Identifier reason = GameConstants.DeathReasons.VANILLA_DEATH;
+        if (Attacks.landsOnPool(victim, serverAttacker, reason)) {
+            Attacks.strike(BodyHit.of(victim, world.getDamageSources().playerAttack(serverAttacker), serverAttacker, reason)
+                            .onLook(serverAttacker, MeleeAttackDamage.BARE_HAND).withoutWeapon().withoutHurtShown().build(),
+                    () -> GameFunctions.killPlayer(victim, true, serverAttacker, reason));
+        }
         return true;
     }
 

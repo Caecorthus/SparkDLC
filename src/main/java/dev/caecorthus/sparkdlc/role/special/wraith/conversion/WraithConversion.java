@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.special.wraith.conversion;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerLootWorldComponent;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
@@ -194,6 +195,7 @@ public final class WraithConversion {
         }
         clearPsychoState(victim);
         victim.closeHandledScreen();
+        JunkerLootWorldComponent.KEY.get(victim.getServerWorld()).detachWraithLoot(victim);
         victim.getInventory().clear();
         victim.currentScreenHandler.sendContentUpdates();
         return true;

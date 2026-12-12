@@ -135,17 +135,13 @@ public final class JunkerSearchRules {
     }
 
     /**
-     * Whether a corpse's owner can be looted at all. The owner must be in Wathe's dead set and must not have become a
-     * Wraith this round (Wraiths stay in the dead set but play on, their inventory cleared and re-kitted). An online
-     * owner must also be a spectator and not an active Wraith; an offline owner is judged by the first two alone. Any
-     * other owner's corpse counts as empty (accepted instant answer, owner decision 7).
-     * 尸体的主人能否被搜刮。主人必须在 Wathe 的死亡名单中，且本回合没有成为冤魂（冤魂留在死亡名单中但继续游戏，背包会被
-     * 清空并重新发放）。在线的主人还必须处于旁观模式且不是活跃冤魂；离线主人只按前两条判断。其他主人的尸体一律视为空
-     * （接受的即时回答，所有者决定 7）。
+     * A converted player's corpse uses only the detached loot, even if the Wraith is online and playing.
+     * A regular online owner must be spectating. Neither source is available after revival.
+     * 转化后只搜刮尸体保留的物品，冤魂在线也一样。普通在线死者须在旁观。复活后两种来源均不可用。
      */
     public static boolean ownerYieldsLoot(boolean dead, boolean convertedToWraith, boolean online, boolean spectator,
                                           boolean activeWraith) {
-        return dead && !convertedToWraith && (!online || (spectator && !activeWraith));
+        return dead && (convertedToWraith || !online || (spectator && !activeWraith));
     }
 
     /**

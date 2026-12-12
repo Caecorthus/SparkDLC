@@ -423,6 +423,10 @@
       }
     ]
   },
+  "ambient.remilia_psycho_music": {
+    "subtitle": "subtitles.sparkdlc.ambient.remilia_psycho_music",
+    "sounds": [{"name": "sparkdlc:ambient/remilia_psycho_music", "stream": true}]
+  },
   "ambient.cat_killer_psycho_music": {
     "subtitle": "subtitles.sparkdlc.ambient.cat_killer_psycho_music",
     "sounds": [

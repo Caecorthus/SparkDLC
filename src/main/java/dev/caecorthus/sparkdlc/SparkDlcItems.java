@@ -2421,10 +2421,10 @@ public final class SparkDlcItems {
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
                 attacker.getMainHandStack().isOf(vendettaKnife) && VendettaKnifeService.mayPunch(attacker, victim)
         );
-        // The Barbarian Blade keeps the knife's left-click punching contract for every holder (reads the item only).
-        // 野人利刃对每名持有者都沿用小刀的左键攻击规则（只看物品）。
+        // Wathe admits its own knife by item identity. These blades share its ordinary hit for every holder.
+        // Wathe 按物品身份放行原版小刀。野人利刃、亡命徒之刀也对所有持有者沿用这次普通左键攻击。
         AllowPlayerPunching.EVENT.register((attacker, victim) ->
-                attacker.getMainHandStack().isOf(barbarianKnife)
+                attacker.getMainHandStack().isOf(barbarianKnife) || attacker.getMainHandStack().isOf(outlawKnife)
         );
         // Shuriken kills through its explicit server path and must never fall back to vanilla melee damage.
         // 手里剑只通过明确的服务端路径击杀，不能回退为原版近战伤害。

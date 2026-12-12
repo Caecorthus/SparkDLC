@@ -677,9 +677,8 @@
     "role.killer.dio.PlayerEntityDioFeedMixin",
     "role.killer.dio.GameFunctionsDioCarnivalSaveMixin",
     "role.killer.dio.GameFunctionsDioCarnivalStrikeMixin",
-    "role.civilian.priest.PriestBlockPassingMixin",
+    "role.civilian.priest.PriestDoorPassingMixin",
     "role.civilian.priest.PriestSpeedMixin",
-    "role.civilian.priest.PriestMoveValidationMixin",
     "role.civilian.decreemage.NoellesRolesDecreeGateMixin",
     "role.civilian.decreemage.EnderPearlEntityDecreeMixin",
     "role.civilian.decreemage.LivingEntityDecreeHandsMixin",
@@ -693,7 +692,8 @@
     "gamemode.demolition.ServerPlayNetworkHandlerBombDropMixin",
     "gamemode.demolition.ItemEntityBombPickupMixin",
     "gamemode.demolition.ServerPlayerEntityTeamCameraMixin",
-    "role.neutral.lonewalker.ServerPlayerEntityLoneWalkerWatcherMixin"
+    "role.neutral.lonewalker.ServerPlayerEntityLoneWalkerWatcherMixin",
+    "role.neutral.rivalblades.RivalDuelGrenadeCooldownMixin"
   ],
   "injectors": {
     "defaultRequire": 1

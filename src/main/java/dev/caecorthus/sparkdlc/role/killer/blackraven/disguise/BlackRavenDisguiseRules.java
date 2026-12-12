@@ -94,9 +94,9 @@ public final class BlackRavenDisguiseRules {
             // click and the tomato form read the real role, so a disguise would have neither.
             // 特码头（2026-12-09）出于同样的原因不可伪装：被任何人左键击退与西红柿形态都读取真实职业，伪装者两样都没有。
             sparkdlc("tomato_head"),
-            // The Priest (2026-12-09), never claimable: it is never dealt, and passing through blocks, the speed ramp and
+            // The Priest (2026-12-09), never claimable: it is never dealt, and passing through doors, the speed ramp and
             // the chant all read the real role, so a disguise would have none of them.
-            // 神父（2026-12-09）不可伪装：它从不发放，穿墙、加速与咏诵都读取真实职业，伪装者一样也没有。
+            // 神父（2026-12-09）不可伪装：它从不发放，穿门、加速与咏诵都读取真实职业，伪装者一样也没有。
             sparkdlc("priest"),
             // The Decree Mage (2026-12-09), never claimable for the same reason: the decree list, its coins and the
             // cast read the real role, so a disguise could issue nothing.

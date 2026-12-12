@@ -24,13 +24,13 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  *     <li>TELEPORT: refused when the one who asks for it or anyone it would move is bound. Lifecycle moves (revival
  *     placement, rewinds, feign anchors, position locks, death-savers, moment shuffles, releases) never ask.</li>
- *     <li>MORPH: only STARTING a look is refused; turning back to oneself and whatever ends a form never ask.</li>
+ *     <li>MORPH: returning to oneself is always allowed. DecreeEffects also ends a Morphling's running disguise.</li>
  *     <li>REVIVAL: refused when the reviver is bound or the place the dead would stand up at (their corpse) lies in a
  *     domain. A dead player is never bound, so the place is asked by position. Asked at the request and again when the
  *     dead player's answer arrives, since a domain may have opened or ended in the 15 s between.</li>
  * </ul>
  * TELEPORT：请求者或任何会被移动的人受约束时拒绝。生命周期类的移动（复活落位、回溯、假死锚点、位置锁定、免死、时刻洗牌、释放）从不询问。
- * MORPH：只拒绝“开始”一个外观；变回自己以及任何结束形态的事都不询问。REVIVAL：复活者受约束，或死者将要站起的位置（其尸体）位于领域内
+ * MORPH：始终允许变回自己。DecreeEffects 还会解除变形者的现有伪装。REVIVAL：复活者受约束，或死者将要站起的位置（其尸体）位于领域内
  * 时拒绝。死者从不受约束，因此按位置询问。在发起请求时询问一次，在死者答复到达时再问一次，因为这 15 秒内领域可能出现或结束。
  */
 public final class DecreeEntryGates {

@@ -40,17 +40,21 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Choice;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Duellist;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Phase;
+import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.entity.GrenadeEntity;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheItems;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
@@ -543,6 +547,57 @@ public final class RivalBladesGameTest implements FabricGameTest {
             stage.restore();
         }
         context.complete();
+    }
+
+    /** Only an active duellist gets the 15 s throw cooldown. / 仅决斗中投掷手雷的冷却为 15 秒。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aDuellistCanThrowTheReplenishedGrenade(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity first = stage.join("rb_gr_a", SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
+            ServerPlayerEntity second = stage.join("rb_gr_b", SparkDlcRoles.rivalBlades(), 2.0, 0.0, null);
+            ServerPlayerEntity outsider = stage.join("rb_gr_k", WatheRoles.KILLER, 0.0, 2.0, null);
+            RivalDuelService.pairRound(stage.world, stage.game);
+            RivalDuelService.markCombat(first, second);
+            RivalBladesPlayerComponent state = RivalBladesPlayerComponent.KEY.get(first);
+            RivalDuelWorldComponent duel = RivalDuelWorldComponent.KEY.get(stage.world);
+            // Keep both area grenades so the first refill replaces the spent Wathe grenade.
+            // 留着粘液弹和燃烧弹，让首次补给补回用掉的 Wathe 手雷。
+            for (int grant = 0; grant <= 3; grant++) {
+                state.setCombatActiveTicks(RivalDuelClock.dueTicks(grant) - 1);
+                duel.serverTick();
+            }
+            throwGrenade(first, 300);
+            for (int tick = 0; tick < RivalBladesRules.ITEM_REPLENISH_TICKS; tick++) {
+                first.getItemCooldownManager().update();
+            }
+            state.setCombatActiveTicks(RivalDuelClock.dueTicks(4) - 1);
+            duel.serverTick();
+            throwGrenade(first, 300);
+
+            int ordinary = GameConstants.ITEM_COOLDOWNS.get(WatheItems.GRENADE);
+            outsider.setStackInHand(Hand.MAIN_HAND, new ItemStack(WatheItems.GRENADE));
+            throwGrenade(outsider, ordinary);
+            RivalDuelVictory.declareWinner(stage.world, second, false, null);
+            second.setStackInHand(Hand.MAIN_HAND, new ItemStack(WatheItems.GRENADE));
+            throwGrenade(second, ordinary);
+        } finally {
+            stage.world.getEntitiesByClass(GrenadeEntity.class, new Box(stage.centre, stage.centre).expand(8.0),
+                    grenade -> stage.cast.contains(grenade.getOwner())).forEach(Entity::discard);
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    private static void throwGrenade(ServerPlayerEntity player, int expectedTicks) {
+        PlayerInventory inventory = player.getInventory();
+        int slot = inventory.getSlotWithStack(new ItemStack(WatheItems.GRENADE));
+        check(PlayerInventory.isValidHotbarIndex(slot), "grenade in the hotbar");
+        inventory.selectedSlot = slot;
+        check(player.interactionManager.interactItem(player, player.getWorld(), player.getMainHandStack(),
+                Hand.MAIN_HAND).isAccepted() && player.getMainHandStack().isEmpty(), "grenade thrown and consumed");
+        int ticks = ExactItemCooldowns.remainingTicks(player, WatheItems.GRENADE);
+        check(ticks == expectedTicks, "expected " + expectedTicks + " ticks after throwing, got " + ticks);
     }
 
     /**

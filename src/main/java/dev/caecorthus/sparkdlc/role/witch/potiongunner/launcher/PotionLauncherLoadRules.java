@@ -22,7 +22,9 @@ public final class PotionLauncherLoadRules {
         /** A shell offered to a loaded launcher; refused with a message. / 向已装填的炮筒再塞炮弹；拒绝并提示。 */
         REFUSE_LOADED,
         /** Loading or unloading while stunned or in a Seeker session; refused silently. / 眩晕或遥控中装填/退弹；静默拒绝。 */
-        REFUSE_LOCKED;
+        REFUSE_LOCKED,
+        /** The barrel is still cooling from the last shot; refused with the remaining time. / 炮筒仍在上一发的冷却中；提示剩余时间后拒绝。 */
+        REFUSE_RELOADING;
 
         /**
          * Every non-PASS action consumes the click, so vanilla never swaps the launcher onto the cursor.
@@ -41,9 +43,11 @@ public final class PotionLauncherLoadRules {
      * @param eligible    the clicker is in creative mode, a free holder (not a match participant), or a living,
      *                    playing participant of any role
      * @param locked      the clicker is stunned by a Control Expert or locked in a Seeker remote session
+     * @param reloading   the barrel is still cooling from its last shot, so it refuses shells
      */
     public static Action decide(boolean rightClick, @Nullable PotionShellType cursorShell, boolean cursorEmpty,
-                                @Nullable PotionShellType loaded, boolean eligible, boolean locked) {
+                                @Nullable PotionShellType loaded, boolean eligible, boolean locked,
+                                boolean reloading) {
         if (!rightClick || !eligible) {
             return Action.PASS;
         }
@@ -55,6 +59,11 @@ public final class PotionLauncherLoadRules {
         } else {
             return Action.PASS;
         }
-        return locked ? Action.REFUSE_LOCKED : wanted;
+        if (locked) {
+            return Action.REFUSE_LOCKED;
+        }
+        // Unloading is always allowed: the owner only forbids loading during the reload lock.
+        // 退弹始终允许：所有者只禁止冷却期间装弹。
+        return reloading && wanted == Action.LOAD ? Action.REFUSE_RELOADING : wanted;
     }
 }

@@ -46,6 +46,7 @@ public class PotionLauncherItem extends Item {
     static final String LOADED_TOOLTIP_KEY = "item.sparkdlc.anti_tank_launcher.tooltip.loaded";
     static final String EMPTY_TOOLTIP_KEY = "item.sparkdlc.anti_tank_launcher.tooltip.empty";
     static final String ALREADY_LOADED_KEY = "message.sparkdlc.potion_gunner.already_loaded";
+    static final String RELOADING_KEY = "message.sparkdlc.potion_gunner.reloading";
     private static final int TOOLTIP_LINES = 2;
 
     public PotionLauncherItem(Settings settings) {
@@ -122,7 +123,8 @@ public class PotionLauncherItem extends Item {
                 cursor.isEmpty(),
                 loaded,
                 player.isCreative() || PotionGunnerLoadoutService.mayLoad(player),
-                ControlExpertStun.isStunned(player) || SeekerRemoteSessionService.isLocked(player));
+                ControlExpertStun.isStunned(player) || SeekerRemoteSessionService.isLocked(player),
+                player.getItemCooldownManager().isCoolingDown(launcher.getItem()));
         if (player instanceof ServerPlayerEntity serverPlayer) {
             applyOnServer(serverPlayer, action, launcher, cursor, cursorShell, loaded, cursorStackReference);
         }
@@ -155,6 +157,8 @@ public class PotionLauncherItem extends Item {
             }
             case REFUSE_LOADED -> player.sendMessage(
                     Text.translatable(ALREADY_LOADED_KEY).withColor(PotionGunnerRules.COLOR), true);
+            case REFUSE_RELOADING -> player.sendMessage(
+                    Text.translatable(RELOADING_KEY).withColor(PotionGunnerRules.COLOR), true);
             default -> {
             }
         }

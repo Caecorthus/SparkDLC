@@ -36,6 +36,14 @@ public final class PotionGunnerRules {
     public static final int FIRE_COOLDOWN_TICKS = 20;
 
     /**
+     * After a shot the barrel is locked for this long: the {@link #FIRE_COOLDOWN_TICKS} anti-double-click cooldown is
+     * replaced by a full reload lock, during which no shell can be loaded. Owner rule: one TR shell costs 30 s.
+     * 发射后炮筒封锁这么久：把 {@link #FIRE_COOLDOWN_TICKS} 的防连点冷却延长为完整的装填封锁，期间无法装入炮弹。
+     * 所有者规则：一发 TR 弹需要 30 秒。
+     */
+    public static final int RELOAD_LOCK_TICKS = 30 * 20;
+
+    /**
      * Shell ballistics; the client scope ticks are computed from the same values. The shell flies dead straight at a
      * constant {@link #MUZZLE_SPEED} for its first {@link #FLAT_RANGE_BLOCKS} blocks of travel (owner rule: no drop
      * within 50 blocks); only after that do {@link #GRAVITY} and {@link #DRAG} apply.

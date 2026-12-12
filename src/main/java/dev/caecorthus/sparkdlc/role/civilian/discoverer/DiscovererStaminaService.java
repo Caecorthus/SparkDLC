@@ -4,6 +4,7 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerStaminaComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 
@@ -63,6 +64,14 @@ public final class DiscovererStaminaService {
         }
         PlayerStaminaComponent stamina = PlayerStaminaComponent.KEY.get(player);
         if (stamina.isInfiniteStamina()) {
+            return;
+        }
+        // The skill's Night Vision also stops stamina drain for its whole duration (owner rule).
+        // 技能的夜视持续期间同样停止体力消耗（所有者规则）。
+        if (DiscovererRules.freeStaminaDrain(player.hasStatusEffect(StatusEffects.NIGHT_VISION))) {
+            if (stamina.getSprintingTicks() != previous) {
+                stamina.setSprintingTicks(previous);
+            }
             return;
         }
         float current = stamina.getSprintingTicks();

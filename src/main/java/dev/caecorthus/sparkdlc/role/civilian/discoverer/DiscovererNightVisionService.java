@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -81,12 +82,16 @@ public final class DiscovererNightVisionService {
                 DiscovererRules.isDarkEnoughForNightVision(lightLevel(player)),
                 DiscovererRules.nightVisionAlreadyCovers(current != null, current != null && current.isInfinite(),
                         current == null ? 0 : current.getDuration()),
-                GrandWitchFearService.isPlayerFeared(player));
+                GrandWitchFearService.isPlayerFeared(player),
+                PlayerShopComponent.KEY.get(player).getBalance() >= DiscovererRules.NIGHT_VISION_PRICE);
         switch (verdict) {
             case USE -> grant(player, state, now);
             case COOLING_DOWN -> tell(player, Text.translatable(
                     "message.sparkdlc.discoverer.night_vision.cooldown", TickTime.ceilSeconds(cooldown)));
             case TOO_BRIGHT -> tell(player, Text.translatable("message.sparkdlc.discoverer.night_vision.too_bright"));
+            case INSUFFICIENT_FUNDS -> tell(player,
+                    Text.translatable("message.sparkdlc.discoverer.night_vision.no_money",
+                            DiscovererRules.NIGHT_VISION_PRICE));
             case ALREADY_ACTIVE -> tell(player,
                     Text.translatable("message.sparkdlc.discoverer.night_vision.already_active"));
             case FEARED -> GrandWitchFearService.sendSkillBlocked(player);
@@ -96,6 +101,7 @@ public final class DiscovererNightVisionService {
     }
 
     private static void grant(ServerPlayerEntity player, DiscovererComponent state, long now) {
+        PlayerShopComponent.KEY.get(player).addToBalance(-DiscovererRules.NIGHT_VISION_PRICE);
         state.setNightVisionReadyTick(now + DiscovererRules.nightVisionCooldownTicks(state.nightVisionUsed()));
         state.markNightVisionUsed();
         // The flags of every other Night Vision in the mod (not ambient, no particles, icon shown). Vanilla merges

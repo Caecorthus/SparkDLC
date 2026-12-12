@@ -646,7 +646,7 @@ A verbatim copy of the upstream license is included at `licenses/StarRailExpress
 The Priest role (神父, StarRailExpress's `noellesroles:priest`) — its numbers, the conversion of the Time Keeper who
 holds the trait 神的使命 (`gods_mission`), the fifteen lines of the chant and how a typed line is compared, the phases
 of the sequence (chant, time acceleration, finale) with their lengths, sync cadence, cues, titles and the clock's
-ease-out curve, the state packet, the speed ramp and the missing entity collision — was adapted from
+ease-out curve, the state packet and the speed ramp — was adapted from
 [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
 `0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.
 

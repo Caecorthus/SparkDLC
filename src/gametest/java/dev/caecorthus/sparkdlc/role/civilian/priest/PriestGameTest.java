@@ -21,25 +21,31 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheBlocks;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.block.ShapeContext;
+import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.MovementType;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.state.property.Properties;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
 import net.minecraft.world.GameMode;
+import net.minecraft.world.RaycastContext;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -49,9 +55,9 @@ import java.util.UUID;
 
 /**
  * The Priest (神父) and the trait 神的使命: the trait's gate, the Time Keeper's conversion, the chant, the sequence's
- * phases, who may end the round when, the freeze, and the pure mobility rules. Every test runs inside one game-test
+ * phases, who may end the round when, the freeze, and movement. Every test runs inside one game-test
  * call, drives the sequence with explicit ticks and puts the world's round state back afterwards.
- * 神父与词条“神的使命”：词条门槛、计时员的转变、咏诵、流程各阶段、何时由谁结束对局、定身，以及纯移动规则。每个测试都在一次游戏
+ * 神父与词条“神的使命”：词条门槛、计时员的转变、咏诵、流程各阶段、何时由谁结束对局、定身，以及移动。每个测试都在一次游戏
  * 测试调用内完成，用显式的 tick 驱动流程，结束后还原世界的对局状态。
  */
 public final class PriestGameTest implements FabricGameTest {
@@ -256,24 +262,9 @@ public final class PriestGameTest implements FabricGameTest {
         test.complete();
     }
 
-    /** The pure mobility rules: what stays solid, and the speed ramp. / 纯移动规则：哪些保持实心，以及加速累计。 */
+    /** Speed ramp and clock. / 加速累计与时钟。 */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void mobilityRules(TestContext test) {
-        VoxelShape cube = VoxelShapes.fullCube();
-        VoxelShape slab = VoxelShapes.cuboid(0, 0, 0, 1, 0.5, 1);
-        VoxelShape stairs = VoxelShapes.union(slab, VoxelShapes.cuboid(0, 0.5, 0, 0.5, 1, 1));
-        double feet = 64.0;
-        test.assertTrue(PriestMobility.passableShape(cube, 63, feet) == cube, "the floor under the feet stays");
-        test.assertTrue(PriestMobility.passableShape(cube, 64, feet).isEmpty(), "a wall at the feet is air");
-        test.assertTrue(PriestMobility.passableShape(cube, 65, feet).isEmpty(), "and so is the block at the head");
-        test.assertTrue(PriestMobility.passableShape(cube, 66, feet).isEmpty(), "and a ceiling");
-        test.assertTrue(PriestMobility.passableShape(slab, 64, feet) == slab, "a slab is a step");
-        VoxelShape lower = PriestMobility.passableShape(stairs, 64, feet);
-        test.assertTrue(!lower.isEmpty() && lower.getMax(Direction.Axis.Y) == 0.5, "stairs keep their lower half");
-        test.assertTrue(PriestMobility.passableShape(stairs, 64, feet + 0.5) == stairs, "and the rest from on it");
-        test.assertTrue(PriestMobility.passableShape(cube, 64, feet + 0.5) == cube, "a block one step up from a slab");
-        test.assertTrue(PriestMobility.passableShape(VoxelShapes.empty(), 64, feet).isEmpty(), "empty stays empty");
-
+    public void speedRampAndClock(TestContext test) {
         test.assertTrue(PriestMobility.speedMultiplier(0, false) == 1.0F, "at rest: normal speed");
         test.assertTrue(PriestMobility.speedMultiplier(PriestMobility.SPEED_RAMP_TICKS / 2, false) == 3.0F,
                 "half the ramp: 300 %");
@@ -288,40 +279,98 @@ public final class PriestGameTest implements FabricGameTest {
         test.complete();
     }
 
-    /**
-     * A rising move into a wall is accepted as the client made it: vanilla's check of the applied move decides the
-     * Priest's shapes by the height the move started from, not by the one it ended at.
-     * 上升着进入墙体的移动按客户端的结果被接受：原版对已应用移动的校验按移动开始时的高度判定神父的形状，而不是结束时的高度。
-     */
+    /** A converted Priest and a civilian block each other's movement. / 转变后的神父和平民能互相挡住。 */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void aRisingMoveIntoAWallIsNotSentBack(TestContext test) {
+    public void playersBlockEachOtherAfterConversion(TestContext test) {
         try (Round round = new Round(test)) {
             ServerPlayerEntity priest = round.priestAndOneCivilian();
             ServerPlayerEntity civilian = round.players.get(1);
-            BlockPos floor = round.anchor.add(0, 4, 0);
-            for (int dx = 0; dx <= 1; dx++) {
-                round.place(floor.add(dx, 0, 0));
-            }
-            BlockPos wall = floor.add(1, 1, 0);
-            round.place(wall);
-            Vec3d start = Vec3d.ofBottomCenter(floor.up());
-            // Half a block east and 0.45 up: the box enters the wall block while the feet pass "top - 0.6".
-            // 向东半格、上升 0.45：碰撞箱进入墙方块，同时脚底越过“顶面 - 0.6”。
-            Vec3d target = start.add(0.5, 0.45, 0.0);
-
+            test.assertTrue(civilian.collidesWith(round.players.get(2)), "normal player collision is active");
+            Vec3d start = priest.getPos();
+            Vec3d run = civilian.getPos().subtract(start);
+            priest.move(MovementType.SELF, run);
+            test.assertTrue(Math.abs(priest.getBoundingBox().maxX - civilian.getBoundingBox().minX) < 1.0E-6,
+                    "the civilian stops the Priest");
             priest.refreshPositionAndAngles(start.x, start.y, start.z, 0, 0);
-            test.assertTrue(PriestMobility.passableShape(VoxelShapes.fullCube(), wall.getY(), start.y).isEmpty()
-                            && !PriestMobility.passableShape(VoxelShapes.fullCube(), wall.getY(), target.y).isEmpty(),
-                    "the wall is air from the start height and solid from the end height");
-            move(priest, target);
-            test.assertTrue(priest.getPos().distanceTo(target) < 1.0E-6,
-                    "the Priest's rising move into the wall lands: " + priest.getPos());
-            test.assertTrue(PriestMobility.feetY(priest) == priest.getY(), "the start height is forgotten after the check");
+            civilian.move(MovementType.SELF, run.negate());
+            test.assertTrue(Math.abs(civilian.getBoundingBox().minX - priest.getBoundingBox().maxX) < 1.0E-6,
+                    "the Priest stops the civilian");
 
-            civilian.refreshPositionAndAngles(start.x, start.y, start.z, 0, 0);
-            move(civilian, target);
-            test.assertTrue(civilian.getPos().distanceTo(target) > 0.1,
-                    "anyone else is still stopped by the wall: " + civilian.getPos());
+            // Overlapping players also push each other apart. / 重叠时，两人也会互相推开。
+            civilian.refreshPositionAndAngles(start.x + 0.3, start.y, start.z, 0, 0);
+            priest.setVelocity(Vec3d.ZERO);
+            civilian.setVelocity(Vec3d.ZERO);
+            priest.tickMovement();
+            test.assertTrue(priest.getVelocity().x < 0 && civilian.getVelocity().x > 0,
+                    "the Priest and civilian push each other apart");
+        }
+        test.complete();
+    }
+
+    /** The server must reject a jump into stone. / 服务端应拒绝跳进石墙的移动包。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRisingMoveCannotEnterAWall(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity priest = round.priestAndOneCivilian();
+            BlockPos floor = round.anchor.add(0, 4, 0);
+            round.place(floor, Blocks.STONE.getDefaultState());
+            BlockPos wall = floor.up().east();
+            round.place(wall, Blocks.STONE.getDefaultState());
+            Vec3d start = Vec3d.ofBottomCenter(floor.up());
+            priest.refreshPositionAndAngles(start.x, start.y, start.z, 0, 0);
+            move(priest, start.add(0.5, 0.45, 0.0));
+            test.assertTrue(priest.getBoundingBox().maxX <= wall.getX() + 1.0E-6,
+                    "the Priest must stay outside the wall: " + priest.getPos());
+        }
+        test.complete();
+    }
+
+    /** Cross a closed door at speed and stop at the wall behind it. / 高速穿过关着的门，在门后的墙前停下。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void onlyDoorsLetThePriestThrough(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity priest = round.priestAndOneCivilian();
+            ServerPlayerEntity civilian = round.players.get(1);
+            BlockPos door = round.anchor.add(1, 5, 0);
+            BlockPos wall = door.east(2);
+            round.place(wall, Blocks.STONE.getDefaultState());
+            round.place(wall.up(), Blocks.STONE.getDefaultState());
+            Vec3d start = Vec3d.ofBottomCenter(door.west());
+            Vec3d waiting = civilian.getPos();
+            Vec3d run = new Vec3d(4.0, 0.0, 0.0);
+            for (Block block : List.of(Blocks.OAK_DOOR, WatheBlocks.NAVY_STEEL_DOOR)) {
+                BlockState closed = block.getDefaultState().with(Properties.HORIZONTAL_FACING, Direction.EAST)
+                        .with(Properties.OPEN, false);
+                round.place(door, closed.with(Properties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER));
+                round.place(door.up(), closed.with(Properties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+                priest.refreshPositionAndAngles(start.x, start.y, start.z, 0, 0);
+                Vec3d eye = priest.getEyePos();
+                test.assertEquals(round.world.raycast(new RaycastContext(eye, eye.add(run),
+                        RaycastContext.ShapeType.COLLIDER, RaycastContext.FluidHandling.NONE, priest)).getBlockPos(),
+                        door.up(), "the closed door blocks the Priest's line of sight: " + block);
+                priest.move(MovementType.SELF, run);
+                test.assertTrue(Math.abs(priest.getBoundingBox().maxX - wall.getX()) < 1.0E-6,
+                        "the Priest passes " + block + " and stops at the wall: " + priest.getPos());
+                civilian.refreshPositionAndAngles(start.x, start.y, start.z, 0, 0);
+                civilian.move(MovementType.SELF, run);
+                test.assertTrue(civilian.getX() < door.getX() + 1, "the door stops a civilian: " + block);
+                civilian.refreshPositionAndAngles(waiting.x, waiting.y, waiting.z, 0, 0);
+            }
+        }
+        test.complete();
+    }
+
+    /** Trapdoors and fence gates keep their collision shapes. / 活板门与栅栏门保留碰撞。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void trapdoorsAndGatesStaySolid(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity priest = round.priestAndOneCivilian();
+            BlockPos pos = priest.getBlockPos().east();
+            for (Block block : List.of(Blocks.OAK_TRAPDOOR, Blocks.OAK_FENCE_GATE)) {
+                BlockState closed = block.getDefaultState().with(Properties.OPEN, false);
+                test.assertFalse(closed.getCollisionShape(round.world, pos, ShapeContext.of(priest)).isEmpty(),
+                        "the Priest still collides with " + block);
+            }
         }
         test.complete();
     }
@@ -391,9 +440,9 @@ public final class PriestGameTest implements FabricGameTest {
             return keeper;
         }
 
-        /** A stone block the test put there, taken away on close. / 测试放置的石头，关闭时移除。 */
-        void place(BlockPos pos) {
-            world.setBlockState(pos, Blocks.STONE.getDefaultState());
+        /** Test blocks are taken away on close. / 关闭时移除测试方块。 */
+        void place(BlockPos pos, BlockState state) {
+            world.setBlockState(pos, state, Block.NOTIFY_LISTENERS | Block.FORCE_STATE);
             placed.add(pos);
         }
 

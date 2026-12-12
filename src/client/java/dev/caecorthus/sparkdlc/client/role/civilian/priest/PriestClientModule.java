@@ -17,14 +17,14 @@ import org.jetbrains.annotations.Nullable;
  * plays its cue (and raises the broadcast banner of the two cues that have one); the reset on join and disconnect;
  * the per-tick clocks; one confirmed-server-gated HUD callback (the full-screen clock, the broadcast banner and, when
  * the post pass cannot run, the filter's veil); and the chant screen's key, dispatched
- * here by {@code SparkDLCClient}. The overhead camera, the hidden hands, the mouse lock, the day-time fast-forward and
- * the missing in-wall overlay are mixins in {@code client.mixin.role.civilian.priest} that read
+ * here by {@code SparkDLCClient}. The overhead camera, the hidden hands, the mouse lock and the day-time
+ * fast-forward are mixins in {@code client.mixin.role.civilian.priest} that read
  * {@link PriestHeavenClient} and add no listener; the key lock is a line in {@code ClientKeyGate}; the screen filter
  * runs from {@code WorldPostEffectsMixin}. Server authority: the client only sends typed lines.
  * 神父（2026-12-09）的客户端部分：{@code sparkdlc:priest_heaven_state} 的接收器，它把每个数据包镜像到通用的 {@code PriestHeavenView}
  * （对局时钟的暂停与移动锁从那里读取）并播放提示音（两个带播报的提示同时显示播报横幅）；加入与断开连接时的重置；每刻推进的时钟；
  * 一个仅在已确认服务器上生效的 HUD 回调（全屏时钟、播报横幅，以及后处理无法运行时的滤镜叠层）；以及由 {@code SparkDLCClient} 分发到这里的咏诵界面按键。俯视镜头、隐藏的手、鼠标锁、
- * 昼夜快进与取消的墙内遮挡都是 {@code client.mixin.role.civilian.priest} 中读取 {@link PriestHeavenClient} 的 mixin，不新增监听器；
+ * 昼夜快进都是 {@code client.mixin.role.civilian.priest} 中读取 {@link PriestHeavenClient} 的 mixin，不新增监听器；
  * 按键锁是 {@code ClientKeyGate} 中的一行；画面滤镜由 {@code WorldPostEffectsMixin} 运行。服务端权威：客户端只发送打出的台词。
  */
 public final class PriestClientModule {

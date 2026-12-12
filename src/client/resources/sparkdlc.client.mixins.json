@@ -549,7 +549,6 @@
     "role.civilian.priest.PriestHeavenMouseMixin",
     "role.civilian.priest.PriestSkyTimeMixin",
     "role.civilian.priest.PriestSkyTimeTickMixin",
-    "role.civilian.priest.PriestInWallOverlayMixin",
     "role.civilian.decreemage.DecreeCameraPressureMixin",
     "role.civilian.decreemage.WatheClientDecreeOutlineMixin",
     "role.civilian.decreemage.KeyBindingDecreeHandsMixin",

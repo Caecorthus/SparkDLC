@@ -86,8 +86,8 @@ The Priest (`sparkdlc:priest`, 神父, 2026-12-09) is the eleventh StarRailExpre
 Jotaro pair above, merged first, is the tenth): a civilian that is never dealt.
 A living Time Keeper who holds the hidden trait 神的使命 (`sparkdlc:gods_mission`, rolled at 30 % per round from 12
 starting players, Time Keeper only) becomes the Priest when the round is down to that Time Keeper and exactly one
-other living civilian. The Priest walks through doors and blocks (the floor stays solid), collides with nobody, and
-runs up to 500 % speed the longer it moves. It types fifteen lines, then chants for 25 s; if it is not killed, the
+other living civilian. The Priest walks through closed doors and runs up to 500 % speed the longer it moves.
+It types fifteen lines, then chants for 25 s. If it survives, the
 round clock runs to zero in 30 s with everyone held still, and 8 s later the passengers win. listRoles lists it third
 in 【联动-残月】; switching it off there switches the trait off too.
 The Decree Mage (`sparkdlc:decree_mage`, 律令法师, 2026-12-09) is the twelfth StarRailExpress crossover: an ordinary task
@@ -5115,16 +5115,11 @@ Current build baseline:
     time stop: the world ticks, nothing is greyed, voice works, `TimeStops.isFrozen` stays false.
   - Mobility (`PriestMobility.isMobile`: real role Priest, round running, not dead, not spectator; the same answer
     on both sides because the role is synced).
-    - Blocks: `mixin/role/civilian/priest/PriestBlockPassingMixin` (`AbstractBlockState#getCollisionShape` RETURN):
-      for the Priest's own collision queries a block keeps only the collision boxes whose top is at most 0.6 above
-      the Priest's feet (`passableShape`): the floor, a slab, a carpet and the next half-step of a staircase stay
-      solid; walls, doors, windows and ceilings are air. Rays (`RaycastShapeScope`) keep the real shape. Upstream
-      only opens doors; the owner's text says doors and blocks. The shapes depend on the feet height, and vanilla's
-      check of an applied move packet (`ServerPlayNetworkHandler#isPlayerNotCollidingWithBlocks`) runs after the
-      server moved the player: `mixin/role/civilian/priest/PriestMoveValidationMixin` wraps it so that, for a mobile
-      Priest, the shapes are decided by the height the move started from (`PriestMobility.feetY`), as the client
-      decided them; otherwise a jump or a fast step onto a slab or stair into a wall is teleported back.
-    - Entities: `SparkFactionApi.registerEntityCollisionExemption`. Suffocation: `ALLOW_DAMAGE` refuses `IN_WALL`.
+    - `mixin/role/civilian/priest/PriestDoorPassingMixin` returns an empty collision shape only for Wathe
+      `DoorPartBlock` and vanilla `DoorBlock` when the Priest moves (owner 2026-12-11). Walls, trapdoors, gates
+      and other blocks keep their normal collision at every height. Rays inside `RaycastShapeScope` still hit
+      closed doors. The server uses vanilla movement validation.
+    - The Priest follows the normal player collision and push rules, including the 30-second opening grace period.
     - Speed: `mixin/role/civilian/priest/PriestSpeedMixin` multiplies `PlayerEntity#getMovementSpeed` by
       `1 + 4 × ramp`; the ramp (`PriestComponent.sprintTicks`, 0..80) gains 1 per moving tick and loses 2 per idle
       tick, counted by each side for itself (the client from input, the server from the accepted position) and never
@@ -5180,9 +5175,7 @@ Current build baseline:
       such a sound has faded to nothing (2026-12-11: the growl died as the camera rose, finale and outro were
       silent). Upstream has no music for the Priest (its `priest.chanting` / `priest.ending` events have no files
       and are never played). Other positional sounds near the player still fade with the overhead camera's distance.
-    - Walking through blocks: `PriestInWallOverlayMixin` answers "no block" to `InGameOverlayRenderer`'s in-wall
-      question for a mobile Priest. No FOV mixin: the ramp multiplies `getMovementSpeed`, and vanilla's FOV reads
-      the movement-speed attribute, which the ramp never touches.
+    - The ramp multiplies `getMovementSpeed` and leaves the movement-speed attribute used by vanilla FOV unchanged.
     - No corner line (the Priest has no cooldown), no top-left line, no role-owned texture. Guide pages:
       `guidebook/roles/sparkdlc/priest.json`, `guidebook/traits/sparkdlc/gods_mission.json`.
   - Not ported from upstream: the role's `canSeeCoin` / instinct-and-night-vision flags, the server packet that
@@ -5193,7 +5186,8 @@ Current build baseline:
     length and height, who opens the chant screen, the texts),
     `PriestGameTest` (the trait gate, the census, the spent trait and kept item, the chant in three
     languages, each phase and its length, the veto and the ownership of the round's end, the freeze, the clock
-    curve, the kill that stops it, the conversion in place of another ending, the pure block and speed rules),
+    curve, the kill that stops it, the conversion in place of another ending, the speed ramp, jumping into walls,
+    crossing closed doors at speed, sight blocked by doors, trapdoors, gates and mutual player collision),
     `GodsMissionRollGameTest` (30 %, 12 players, Time Keeper only, no draw when it cannot land),
     `ApprenticeWandGameTest` (the 【联动-残月】 order).
 - `role/civilian/conductor/`: the mod's addition to the NoellesRoles Conductor (`noellesroles:conductor`, 列车长; owner
@@ -5369,7 +5363,7 @@ Current build baseline:
       its base, so the effect slows as in vanilla), `PlayerEntity.jump` HEAD cancel on both sides
       (`PlayerEntityDecreeHandsMixin`; Wathe's jump gate and stamina cost sit in `LivingEntity.jump`, never reached).
       Swimming up and climbing are no jumps; the jump key is not released. The Priest's speed ramp multiplies the
-      final speed, so the Slowness slows a Priest in proportion; passing through blocks is untouched.
+      final speed, so the Slowness slows a Priest in proportion. The Priest can still pass through doors.
     - `SPRINT`: `LivingEntity.setSprinting(true)` HEAD cancel and a `PlayerEntity.tickMovement` HEAD clear, both
       sides (`LivingEntityDecreeHandsMixin`, `PlayerEntityDecreeHandsMixin`), plus the sprint key on the client.
       Stamina regenerates as for anyone not sprinting. The Priest's ramp counts any movement, not sprinting, and
@@ -5441,7 +5435,7 @@ Current build baseline:
       the Tomato Head's settle, the Sack Ghost realm's end, the Fisher's spirit exit, the Partygoer release, the Rival
       duel rescue, a Rift exit and the Rift Swapper crush's own moves. StarRailExpress's 幻音者 does not exist here.
       Merged on 2026-12-09, all outside it: the Ora Fist's hold of the bound player (a hold every tick, as the
-      Kidnapper's carry), the Ripple's pull (a velocity), the Priest's walk through blocks (movement) and the hold of
+      Kidnapper's carry), the Ripple's pull (a velocity), the Priest's walk through doors (movement) and the hold of
       its finale (a position lock).
     - `MORPH` (禁止变身), only STARTING a look is refused, turning back to oneself and anything that ends a form never
       asks: the NoellesRoles Morphling (its packet can only start a morph; the Voodoo's use of the same packet and the

@@ -1,8 +1,14 @@
 package dev.caecorthus.sparkdlc.gametest;
 
+import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
+import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.metadata.CustomValue;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
@@ -53,6 +59,36 @@ public final class SparkDlcStartupTest implements FabricGameTest {
         if (!undeclared.isEmpty() || !unregistered.isEmpty()) {
             throw new GameTestException("component ids differ: registered but not declared " + undeclared
                     + ", declared but not registered " + unregistered);
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void importedTrayMarkerSurvivesItemStorageAndSync(TestContext context) {
+        var registries = context.getWorld().getRegistryManager();
+        var marker = SparkDlcDataComponents.FROM_TRAY_ITEM;
+        context.assertFalse(new ItemStack(Items.ENCHANTED_GOLDEN_APPLE).contains(marker), "ordinary apples are unmarked");
+        for (boolean value : List.of(true, false)) {
+            NbtCompound components = new NbtCompound();
+            components.putBoolean("sparkdlc:from_tray_item", value);
+            components.putInt("minecraft:max_stack_size", 1);
+            NbtCompound tag = new NbtCompound();
+            tag.putString("id", "minecraft:enchanted_golden_apple");
+            tag.putInt("count", 1);
+            tag.put("components", components);
+            ItemStack stack = ItemStack.fromNbt(registries, tag).orElseThrow();
+            context.assertTrue(Boolean.valueOf(value).equals(stack.get(marker)), "tray origin did not load");
+            context.assertTrue(stack.getMaxCount() == 1, "the other stack component was lost");
+            var saved = ((NbtCompound) stack.encode(registries)).getCompound("components");
+            context.assertTrue(components.equals(saved), "tray components changed on save");
+            var buffer = new RegistryByteBuf(Unpooled.buffer(), registries);
+            try {
+                ItemStack.PACKET_CODEC.encode(buffer, stack);
+                ItemStack copy = ItemStack.PACKET_CODEC.decode(buffer);
+                context.assertTrue(ItemStack.areEqual(stack, copy), "tray components changed during sync");
+            } finally {
+                buffer.release();
+            }
         }
         context.complete();
     }

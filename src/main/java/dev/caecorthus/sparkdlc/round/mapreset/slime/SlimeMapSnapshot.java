@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.round.mapreset.slime;
 
+import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeChunkLoadingManagerInvoker;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeRegionStorageInvoker;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerAccessor;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerWorldAccessor;
@@ -110,6 +111,18 @@ public final class SlimeMapSnapshot {
         return SlimeRegionStorageInvoker.sparkdlc$open(key, directory, false);
     }
 
+    /** Server-thread barrier shared by initial capture and editor publication. / 首次捕获和编辑器发布共用的服务端保存屏障。 */
+    static void flushWorld(ServerWorld source) {
+        // Settle entity IO first so the chunk save below sees complete entity state.
+        ServerEntityManager<Entity> entityManager =
+                ((SlimeServerWorldAccessor) source).sparkdlc$getEntityManager();
+        entityManager.flush();
+        // C2ME can defer this snapshot until the next tick. A same-tick edit must be in the save list now.
+        // C2ME 可能把区块列表的刷新延后到下一刻。本刻刚加载并编辑的区块必须立即进入保存列表。
+        ((SlimeChunkLoadingManagerInvoker) source.getChunkManager().chunkLoadingManager).sparkdlc$updateHolderMap();
+        source.save(null, true, false);
+    }
+
     /**
      * Captures the current scene of {@code source}. <b>Server thread only.</b>
      *
@@ -126,11 +139,7 @@ public final class SlimeMapSnapshot {
             throw new IllegalStateException("SlimeMapSnapshot.capture must run on the server thread");
         }
 
-        // Settle entity IO first so the chunk save below sees complete entity state.
-        ServerEntityManager<Entity> entityManager =
-                ((SlimeServerWorldAccessor) source).sparkdlc$getEntityManager();
-        entityManager.flush();
-        source.save(null, true, false);
+        flushWorld(source);
 
         RegistryKey<World> worldKey = source.getRegistryKey();
         LevelStorage.Session session = ((SlimeServerAccessor) server).sparkdlc$getSession();

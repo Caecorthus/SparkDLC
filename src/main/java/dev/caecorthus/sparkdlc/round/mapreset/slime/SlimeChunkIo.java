@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -281,11 +282,25 @@ public final class SlimeChunkIo {
             changes.put(position.toLong(), Optional.ofNullable(tag == null ? null : SlimeNbt.encode(tag)));
         }
 
-        public void scan(ChunkPos position, NbtScanner scanner) throws IOException {
+        /** Uncompressed NBT for a worker that decodes off-thread. Null includes a deleted chunk.
+         * 供工作线程异步解码的未压缩 NBT，已删除的区块也返回 null。 */
+        public @Nullable DataInputStream openInput(ChunkPos position) throws IOException {
             byte[] raw = bytes(position);
-            if (raw == null) return;
-            try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(raw))) {
-                NbtIo.scan(input, scanner, NbtSizeTracker.ofUnlimitedBytes());
+            return raw == null ? null : new DataInputStream(new ByteArrayInputStream(raw));
+        }
+
+        /** Take a private copy of the worker's already serialized NBT, excluding any region framing.
+         * 仅复制工作线程已序列化的 NBT 正文，副本不持有工作线程的缓冲区或区域文件头。 */
+        public synchronized void writeSerialized(ChunkPos position, ByteBuffer nbt) throws IOException {
+            if (owner.closed) throw new IOException("A stale Slime instance cannot write into another round");
+            byte[] raw = new byte[nbt.remaining()];
+            nbt.get(nbt.position(), raw);
+            changes.put(position.toLong(), Optional.of(raw));
+        }
+
+        public void scan(ChunkPos position, NbtScanner scanner) throws IOException {
+            try (DataInputStream input = openInput(position)) {
+                if (input != null) NbtIo.scan(input, scanner, NbtSizeTracker.ofUnlimitedBytes());
             }
         }
     }

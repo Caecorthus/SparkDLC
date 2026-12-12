@@ -19,6 +19,8 @@ import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheSounds;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.damage.DamageSource;
@@ -58,6 +60,9 @@ public final class PigGodFeatureService {
         KillPlayer.AFTER.register(PigGodFeatureService::afterKill);
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(PigGodFeatureService::allowDamage);
         ServerLivingEntityEvents.ALLOW_DEATH.register(PigGodFeatureService::allowDeath);
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                server.execute(() -> PigGodSkillService.disconnect(handler.getPlayer())));
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> PigGodSkillService.clearSoundListeners());
     }
 
     private static FactionInstinctPolicy.InstinctResult instinctHighlight(

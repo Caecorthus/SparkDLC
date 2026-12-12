@@ -89,6 +89,7 @@
       "dev.caecorthus.sparkdlc.gametest.ExoskeletonGameTest",
       "dev.caecorthus.sparkdlc.gametest.BlackoutLineSightGameTest",
       "dev.caecorthus.sparkdlc.role.killer.phantom.PhantomInvisibilityGameTest",
+      "dev.caecorthus.sparkdlc.role.civilian.piggod.PigChaseSoundGameTest",
       "dev.caecorthus.sparkdlc.item.staticrope.StaticRopeGameTest",
       "dev.caecorthus.sparkdlc.item.noose.NooseGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.koko.KokoRulesGameTest",

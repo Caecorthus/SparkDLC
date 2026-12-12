@@ -97,8 +97,15 @@ public final class PigGodSkillService {
         // radius left distant victims without any warning.
         // 所有者 2026-12-11 决定：追杀是全图威胁，因此世界内每个玩家从施放起就听到音乐，无论皮革噶从哪里起跑、跑到哪。
         // 音频为立体声且不随距离衰减，所以直接给每位玩家发包，而不是放在施放点——旧的 16 格半径会让远处的受害者毫无预警。
+        // Vanilla stops all instances of an id in a category. Restart one copy on overlap, then stop it only
+        // after this listener's last chase ends. A fresh clip covers the entire new chase.
+        // 原版按音效 ID 和分类停止所有实例。追杀重叠时重播一份以覆盖新追杀的全程，最后一场结束才停。
+        StopSoundS2CPacket stop = stopPacket();
         Set<UUID> listeners = new HashSet<>();
         for (ServerPlayerEntity listener : serverWorld.getPlayers()) {
+            if (hearsChase(listener.getUuid())) {
+                listener.networkHandler.sendPacket(stop);
+            }
             listener.playSoundToPlayer(
                     SparkDlcSounds.PIG_CHASE,
                     SoundCategory.PLAYERS,
@@ -111,20 +118,46 @@ public final class PigGodSkillService {
     }
 
     /**
-     * Stops the caster's Pig Chase sound for every player it was sent to when the chase ends or is cleared early.
-     * 追杀结束、追杀者死亡或状态被清理时，通知当初收到该音效的所有玩家立刻停止播放。
+     * Stop for the original recipients unless they still hear another chase.
+     * 追杀结束、追杀者死亡或状态被清理时，只通知不再听到其他追杀的原听众停播。
      */
     public static void stopChaseSound(ServerPlayerEntity caster) {
         Set<UUID> listeners = CHASE_SOUND_LISTENERS.remove(caster.getUuid());
         if (listeners == null || caster.getServer() == null) {
             return;
         }
-        StopSoundS2CPacket packet = new StopSoundS2CPacket(SparkDlcSounds.PIG_CHASE_ID, SoundCategory.PLAYERS);
+        StopSoundS2CPacket packet = stopPacket();
         for (UUID listenerId : listeners) {
             ServerPlayerEntity listener = caster.getServer().getPlayerManager().getPlayer(listenerId);
-            if (listener != null) {
+            if (listener != null && !hearsChase(listenerId)) {
                 listener.networkHandler.sendPacket(packet);
             }
         }
+    }
+
+    private static boolean hearsChase(UUID listener) {
+        for (Set<UUID> audience : CHASE_SOUND_LISTENERS.values()) {
+            if (audience.contains(listener)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static StopSoundS2CPacket stopPacket() {
+        return new StopSoundS2CPacket(SparkDlcSounds.PIG_CHASE_ID, SoundCategory.PLAYERS);
+    }
+
+    // A disconnected caster no longer ticks. A later connection with the same UUID never received this clip.
+    // 施放者离线后不再计时。同一 UUID 重连的客户端也没有收到旧的播放包。
+    static void disconnect(ServerPlayerEntity player) {
+        for (Set<UUID> audience : CHASE_SOUND_LISTENERS.values()) {
+            audience.remove(player.getUuid());
+        }
+        stopChaseSound(player);
+    }
+
+    static void clearSoundListeners() {
+        CHASE_SOUND_LISTENERS.clear();
     }
 }

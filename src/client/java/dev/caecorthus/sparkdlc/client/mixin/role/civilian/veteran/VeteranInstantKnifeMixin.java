@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.mixin.role.civilian.veteran;
 
+import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranRules;
@@ -38,6 +39,12 @@ import java.util.Optional;
  * 部位血量模式（所有者，2026-11-30）：当使用键属于“立刻磨好”时（{@code mixin.item.knife.KnifeItemInstantSharpenMixin}，HEAD，
  * 优先级 900），由该 mixin 先行作答，本处理器不会被执行，因此使用键不再发出刺击包；老兵随后在架势中用攻击键刺出。血量模式关闭
  * 时，以及持有者不在对局中时，本处理器一切照旧。</p>
+ *
+ * <p>Only on a server that confirmed the SparkDLC handshake ({@link SparkDlcServerConnection}). Wathe's own stab
+ * receiver kills on the packet without checking a charge or the knife's cooldown, so on a server without the mod this
+ * handler would turn the Veteran's knife into an instant kill with no cooldown.
+ * 仅在通过 SparkDLC 握手确认的服务端上生效（{@link SparkDlcServerConnection}）。Wathe 原版的刺杀接收器收到包就击杀，
+ * 既不检查蓄力也不检查刀的冷却，因此在未装本模组的服务端上，本处理器会让老兵的刀变成无冷却的秒杀。</p>
  */
 @Mixin(KnifeItem.class)
 public abstract class VeteranInstantKnifeMixin {
@@ -49,6 +56,13 @@ public abstract class VeteranInstantKnifeMixin {
             CallbackInfoReturnable<TypedActionResult<ItemStack>> cir
     ) {
         if (!world.isClient) {
+            return;
+        }
+        // The Veteran is Wathe's own role, so it exists on any Wathe server; only a confirmed SparkDLC server judges
+        // this instant stab (VeteranKnifeService). Elsewhere Wathe's own charged stab runs.
+        // 老兵是 Wathe 自带职业，任何 Wathe 服务端上都有；只有确认过的 SparkDLC 服务端会裁定这次即时刺杀（VeteranKnifeService）。
+        // 在其他服务端上走 Wathe 原版的蓄力刺杀。
+        if (!SparkDlcServerConnection.isConfirmedServer()) {
             return;
         }
 

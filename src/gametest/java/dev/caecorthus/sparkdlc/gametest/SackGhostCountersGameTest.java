@@ -38,6 +38,7 @@ import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentDriver;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
+import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandTrait;
@@ -88,6 +89,8 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.assassin.AssassinPlayerComponent;
+import org.agmas.noellesroles.packet.AssassinGuessRoleC2SPacket;
 import org.agmas.noellesroles.taotie.SwallowedPlayerComponent;
 import org.agmas.noellesroles.taotie.TaotiePlayerComponent;
 import org.jetbrains.annotations.Nullable;
@@ -131,6 +134,48 @@ public final class SackGhostCountersGameTest implements FabricGameTest {
     private static final Identifier KNIFE = GameConstants.DeathReasons.KNIFE;
     private static final Identifier GUN = GameConstants.DeathReasons.GUN;
     private static final boolean[] MODES = {false, true};
+
+    /** Exercise Noelle's receiver, including the selection gate and both death interceptors.
+     * 走刺客原版收包流程，覆盖选人、里世界免伤与替死三层判断。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void assassinationBypassesRealmAndReadySubstitute(TestContext context) {
+        for (boolean pool : MODES) {
+            for (boolean realm : MODES) {
+                Stage stage = new Stage(context, pool);
+                try {
+                    String suffix = tag(pool) + tag(realm);
+                    ServerPlayerEntity ghost = stage.ghost("ag_g" + suffix, 3, 0, 0);
+                    ServerPlayerEntity assassin = stage.join("ag_a" + suffix, Noellesroles.ASSASSIN, 1.5, 0);
+                    stage.join("ag_c" + suffix, WatheRoles.CIVILIAN, 0, 2);
+                    AssassinPlayerComponent guesses = AssassinPlayerComponent.KEY.get(assassin);
+                    guesses.reset();
+                    guesses.setMaxGuesses(12);
+                    guesses.setCooldown(0);
+                    check(guesses.canGuess(), "the Assassin is ready");
+                    if (realm) SackGhostRealmService.tryOpen(ghost);
+                    check(SackGhostRealmService.isOpen(ghost) == realm, "expected realm state");
+                    check(DirectSkillTargeting.allows(assassin, ghost) != realm
+                                    && DirectSkillTargeting.allows(assassin, ghost, DirectSkillTargeting.Selection.VERDICT),
+                            "the realm still blocks ordinary targeting, but permits guesses");
+                    MagicianPlaybackEntity body = SackGhostRealmService.body(ghost);
+                    int before = guesses.getGuessesRemaining();
+                    AssassinGuessRoleC2SPacket packet = new AssassinGuessRoleC2SPacket(
+                            ghost.getUuid(), SparkDlcRoles.sackGhost().identifier());
+                    invokeStatic(Noellesroles.class, "lambda$registerPackets$6",
+                            new Class<?>[]{AssassinGuessRoleC2SPacket.class, ServerPlayNetworking.Context.class},
+                            packet, new Sender(assassin));
+                    check(guesses.getGuessesRemaining() == before - 1 && stage.game.isPlayerDead(ghost.getUuid()),
+                            "a correct guess spends one attempt and kills the ghost " + suffix);
+                    check(!SackGhostEscape.inShade(ghost) && SackGhostComponent.KEY.get(ghost).escapeCooldown() == 0
+                                    && !SackGhostRealmService.isOpen(ghost) && (body == null || body.isRemoved()),
+                            "death closes the realm and never spends substitute death " + suffix);
+                } finally {
+                    stage.restore();
+                }
+            }
+        }
+        context.complete();
+    }
 
     // ==================== the Final Moment's Loose End / 终局时刻的亡命徒 ====================
 
@@ -178,6 +223,8 @@ public final class SackGhostCountersGameTest implements FabricGameTest {
                 strike(other, looseEnd, KNIFE, 0);
                 check(GameFunctions.isPlayerPlayingAndAlive(other) && SackGhostEscape.inShade(other),
                         "outside the realm the substitute death answers the Loose End" + mode);
+                check(!DirectSkillTargeting.allows(civilian, other, DirectSkillTargeting.Selection.VERDICT),
+                        "an already active shade remains untargetable" + mode);
                 check(strike(other, civilian, GUN, 0) == AttackOutcome.VOIDED
                                 && !allowsDamage(other, attackOf(civilian)) && !allowsDamage(other, attackOf(looseEnd)),
                         "the shade voids a civilian's weapon and refuses everybody's fist" + mode);

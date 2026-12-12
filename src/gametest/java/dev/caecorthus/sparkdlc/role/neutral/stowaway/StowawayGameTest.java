@@ -79,6 +79,8 @@ public final class StowawayGameTest implements FabricGameTest {
             test.assertEquals(Blocks.GLASS.getDefaultState(), state.camouflage().block(), "copy block state");
             test.assertEquals(originalBox, player.getBoundingBox(), "camouflage does not resize the hitbox");
             test.assertFalse(DirectSkillTargeting.allows(other, player), "individual skills cannot select camouflage");
+            test.assertFalse(DirectSkillTargeting.allows(other, player, DirectSkillTargeting.Selection.VERDICT),
+                    "guesses and judgments cannot select camouflage");
             var newSkill = SparkFactionApi.directPlayerSkill(dev.caecorthus.sparkdlc.SparkDLC.id("test_direct_player_skill"));
             test.assertFalse(SparkFactionApi.canAffectPlayer(other, player, newSkill, round.game),
                     "a newly classified skill is blocked through the shared policy");

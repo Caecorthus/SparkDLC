@@ -79,7 +79,8 @@ public final class SackGhostProtection {
         if (SackGhostForms.has(victim, SackGhostFormComponent.SHADE)) {
             return ProtectionAnswer.voided();
         }
-        return SackGhostBodyHits.striking(victim) || SackGhostTrueDamage.pierces(cause == null ? null : cause.weapon())
+        return SackGhostTrueDamage.isAssassination(reason) || SackGhostBodyHits.striking(victim)
+                || SackGhostTrueDamage.pierces(cause == null ? null : cause.weapon())
                 ? ProtectionAnswer.pass() : ProtectionAnswer.voided();
     }
 

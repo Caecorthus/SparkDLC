@@ -2588,9 +2588,13 @@ Current build baseline:
     removes the effects by itself, on a breaker map too (no sabotage outage is opened); a blackout already running
     and a map without lamps are left alone. `PlayerStatsBeforeRefugee` snapshots every other living player (position,
     inventory, money, mood, health, effects, role and the whole CCA container except the trait component and the crow
-    form). The last Lone Walker's death, or the Moment's forced timeout kill (`sparkdlc:lone_walker_timeout`, a direct
-    kill listed in `damage-parity.gradle`), rewinds: clock back, snapshotted players restored or revived, their bodies
-    from the Moment removed, roles restored through `withRoleChangeCause` (`sparkdlc:lone_walker_rewind`).
+    form). If a Final Moment Loose End kills the last Lone Walker of this Moment, `RefugeeComponent` releases the
+    watchers and claims a passenger win on Wathe's next win check. No rewind occurs. An ongoing Priest finale still
+    takes priority. Any other death of the last Lone Walker, including `sparkdlc:lone_walker_timeout`, rewinds the
+    clock and restores or revives the captured players, removes their new bodies and restores roles through
+    `withRoleChangeCause` (`sparkdlc:lone_walker_rewind`). A Last Stand spent inside that interval becomes available
+    again. One already pending at the start is captured on revival and stays spent. A Final Moment that started during
+    this interval loses its outlines, music and bonuses. `LoneWalkerMomentGameTest` checks both orders and health modes.
   - While the Moment runs, `SparkTraitsApi.registerRoleSkillBlock` makes `isRoleSkillBlocked` true for everyone, which
     also closes the NoellesRoles skill packets (`NoellesRolesPacketMixin`). The Outlaw items do not ask it.
   - The Moment's watchers (owner 2026-12-11): a snapshotted player who is on Wathe's dead list, so killed during the
@@ -2721,14 +2725,11 @@ Current build baseline:
     mod's AGPL; `THIRD_PARTY_NOTICES.md`, `licenses/sre-lib-LICENSE.txt`) to
     `sounds/ambient/cat_killer_psycho_music.ogg`, event `sparkdlc:ambient.cat_killer_psycho_music` (streamed,
     `SparkDlcSounds.CAT_KILLER_PSYCHO_MUSIC`, its own volume group `cat_killer_psycho_music` in the killer section of
-    the event volume page). `client/role/killer/catkiller/CatKillerPsychoMusic` registers it as a ratatouille
-    background ambience (fade 20, Wathe's own) that plays on every client of the world while any player whose real
-    synced role is the Cat Killer has psycho ticks left. Ratatouille plays every ambience whose predicate holds, so
-    `WatheClientCatKillerPsychoDroneMixin` (`@WrapOperation` of the `new BackgroundAmbience(SoundEvent,
-    PlayPredicate, int)` calls in `WatheClient#onInitializeClient`, listed after the psycho-skin pair in
-    `sparkdlc.client.mixins.json`; `client/mixin/role/killer/catkiller/` holds nothing else)
-    wraps only the `AMBIENT_PSYCHO_DRONE` registration's predicate with "and no Cat Killer music": the drone fades out
-    while the music plays and comes back after, as StarRailExpress's priority list did.
+    the event volume page). `client/role/killer/music/RolePsychoMusic` registers both Cat Killer and Remilia loops
+    with Ratatouille's 20-tick fade. `PsychoMusicTrack.select` gives Dream's active chase theme priority, followed by
+    Remilia and then Cat Killer. `WatheClientPsychoDroneMixin` fades out only Wathe's psycho drone while a theme plays.
+    Dream keeps its existing world signal and Music slider. Either an active mask or positive psycho ticks on a
+    living Dream keeps the signal on. Neither effect grants the powers of the other.
   - Guide pages: `guidebook/roles/sparkdlc/cat_necromancer.json` (order 474) and `cat_killer.json` (475), listed in
     `GuidebookNavigation`'s SparkDLC killer group; source rows in `tools/guidebook-source/map.tsv`; letter lines
     `tip.letter.cat_necromancer.tooltip1-4` and `tip.letter.cat_killer.tooltip1-4`.
@@ -2850,7 +2851,7 @@ Current build baseline:
     revolver and the grenade, and it turns the lights off with the tablet it is given, as every killer does. The guide
     page and the letter lines say so.
   - Client, Remilia (`client/role/killer/remilia/`). `RemiliaClientModule.init()` runs after
-    `CatKillerPsychoMusic.register()` and registers the HUD, instinct and body inspection listeners.
+    `RolePsychoMusic.register()` and registers the HUD, instinct and body inspection listeners.
     - `CanSeeBodyRole` lets Remilia see the role and traits of a body within 2 blocks under the Coroner's light and
       sanity rules. `TraitPlayerComponent.syncRecipient` sends her death trait snapshots through `bodyInspector`.
       This leaves living players' traits private and gives her servant no inspection ability.
@@ -2880,7 +2881,9 @@ Current build baseline:
     trait's grey psycho skin (500 / 1500), ordered so the role skin wins over the trait's on both. It answers only
     where Wathe's own psycho HEAD (1000) would, so everything Wathe's psycho skin already overrides or skips is
     unchanged; reading the getter (not the field) keeps a Magician puppet that copied such a player off it
-    (`MagicianPuppetPsychoMask`). A new role skin is one line in `skinOf`. Remilia has no psycho music.
+    (`MagicianPuppetPsychoMask`). A new role skin is one line in `skinOf`. A living Remilia in psycho mode plays
+    the original loop Midnight Toccata (`sparkdlc:ambient.remilia_psycho_music`, streamed, with its own volume row).
+    See the Cat Killer's music above for priority and the drone.
   - Client, Remilia's Servant (`client/role/killer/remiliaservant/`): `RemiliaServantClientModule.init()`, after
     Remilia's (the last line of the client roles step), registers one confirmed-server-gated `HudRenderCallback` and
     one Wathe `ShouldShowCohort` listener.
@@ -3297,8 +3300,10 @@ Current build baseline:
     kills pass, and so do the deaths that are no attack on the ghost, the non-attack reasons of the Specter's list (a
     fall from the train, an escape, drowning, a breakdown, the Bodyguard substitution, the Tofana retaliation).
     Vanilla damage is refused for both forms through `ALLOW_DAMAGE` (the void and `/kill` pass).
-    `DirectSkillTargeting` gets a selection veto for both untouchable forms (registered by the realm service; a Taotie
-    cannot swallow them). Parity: `SackGhostFormParityFixture`.
+    `DirectSkillTargeting` bars ordinary selection of both untouchable forms, including Taotie swallowing.
+    `Selection.VERDICT` allows the Assassin and Judge to select a realm ghost. It still respects an existing shade
+    and Stowaway camouflage. A correct guess bypasses both realm immunity and the ready 150 s substitute.
+    `SackGhostCountersGameTest` and `JudgeSentenceGameTest` exercise these paths.
   - **Counters** (what can hurt or kill the ghost in its untouchable forms; `SackGhostTrueDamage` is the one place
     that names them, `SackGhostProtection` and `SackGhostEscape` apply it):
     - True damage (`SackGhostTrueDamage.pierces`) gets through the realm ghost form and does not touch the shade:
@@ -3347,7 +3352,7 @@ Current build baseline:
   - The substitute death (`SackGhostEscape`, `mixin/role/killer/sackghost/GameFunctionsSackGhostEscapeMixin`): a
     death-saver at Wathe's death-commit point, order 1300 (after Tofana, Last Escape, the Saint 1050, the Cat 1100,
     Hiro 1200 and the Dancer 1250), in both damage modes. It answers a committed death of a Sack Ghost in an ACTIVE
-    round whose charge is ready, unless the kill is forced, its reason trait-terminal or a death of position (fall
+    round whose charge is ready, unless the kill is forced, an assassination, trait-terminal or a death of position (fall
     from the train, escape, drowning), the ghost is swallowed or already the shade, or the ghost is in the realm form
     and the death is one of the counters (`SackGhostTrueDamage.countersRealmForm`, the weapon and the attacker read
     from `DeathCause`; outside the realm they are answered like any kill). Answering cancels the kill (no corpse,
@@ -4586,6 +4591,8 @@ Current build baseline:
     centre of the entity the blade struck: the raw callback target, so a Raven Form crow flashes at the crow, not at
     its owner's body (Fabric's server callback has no hit result). The player branch flashes before the kill settles,
     so a blocked or feigned kill looks the same; the puppet/Partygoer branches flash only after their kill succeeded.
+    The Xia Ke inquest gives the Savior pistol its own label because guesses compare the exact death ID.
+    Public death notices still label both causes as a gunshot.
     The pistol shot file `item/savior_pistol_shoot.ogg` is stereo like Wathe's `revolver_shoot.ogg`, so at the copied
     volume 5.0 it is non-positional (no direction, no falloff inside the 80-block packet range); only the Hunter
     shotgun spatializes a stereo shot (`DoubleBarrelShotAudio`). Kills use the SparkWitch-terminal reasons
@@ -4883,9 +4890,9 @@ Current build baseline:
     (`TomatoHeadRules.punchKnocksBack`): ACTIVE round, attacker and victim both `TomatoRules.PARTICIPANT`, victim's
     role the Tomato Head, not oneself, Wathe would refuse the click, the held item carries no main-hand attack damage
     (`MeleeAttackDamage`), and the attacker's last knockback is 8 ticks old. It answers SUCCESS on the server (the
-    refused vanilla attack is not called) after `takeKnockback(1.15)` horizontally away from the attacker. No damage,
-    no attack, in both modes. Works on a Tomato Head in tomato form; an attacker in tomato form is stopped by the
-    stun guards before it. Only the attacker's item and the victim's role are read.
+    refused vanilla attack is not called) after `takeKnockback(1.15)` horizontally away from the attacker. Both modes
+    show a single hit. The health pool takes a bare-hand strike of 1.0 vanilla damage through `Attacks.strike`.
+    This also works on a transformed Tomato Head. The stun guards stop a transformed attacker before this callback.
   - Transform (`TomatoHeadTransformService`, the Barbarian's Smoke Breath pattern): the empty C2S
     `sparkdlc:use_tomato_head_transform` (classified like Smoke Breath in `config/payload-policy/actions.tsv`) is
     gated by `TomatoHeadRules.verdict`: real role, ACTIVE round, playing, alive and not a spectator, not swallowed,
@@ -5044,9 +5051,9 @@ Current build baseline:
     task, +5 every 200 ticks without a cap, coins shown while playing and alive.
   - Shop (`JotaroShopService`): one row, `sparkdlc_jotaro_ripple`, the Ripple for 50 through the Charisma discount,
     trait entries kept. `ShopPurchase.BEFORE` (the Blind's ComTac precedent) refuses the row while a Ripple is carried
-    (`message.sparkdlc.jotaro.ripple.already_owned`) and while the Ripple item cools down (`...ripple.cooling`); a
-    purchase puts the item on a 90 s cooldown (StarRailExpress: the same item cooldown as the 60 s of a use, so a
-    bought Ripple cannot be used for 90 s).
+    (`message.sparkdlc.jotaro.ripple.already_owned`) and while the Ripple item cools down (`...ripple.cooling`).
+    Purchase starts a 90 s cooldown on the shop row alone. The Ripple works immediately and starts its own
+    60 s item cooldown on use.
   - Time stop, 白金之星 世界 (`JotaroTimeStopService`, `JotaroComponent` = `sparkdlc:jotaro_player`, owner-synced
     ready tick, `UseJotaroTimeStopC2SPacket` = `sparkdlc:use_jotaro_time_stop`, classified like the Maid Sakuya's in
     `config/payload-policy/actions.tsv`): the Maid Sakuya's scaffold line for line. The shared ability key asks
@@ -5446,9 +5453,10 @@ Current build baseline:
       Merged on 2026-12-09, all outside it: the Ora Fist's hold of the bound player (a hold every tick, as the
       Kidnapper's carry), the Ripple's pull (a velocity), the Priest's walk through doors (movement) and the hold of
       its finale (a position lock).
-    - `MORPH` (禁止变身), only STARTING a look is refused, turning back to oneself and anything that ends a form never
-      asks: the NoellesRoles Morphling (its packet can only start a morph; the Voodoo's use of the same packet and the
-      corpse-mode toggle, which changes no living look, are untouched); the Morph Remote (`MorphlingService.useDevice`:
+    - `MORPH` (禁止变形) keeps exits open. The decree also reverts an already disguised Morphling on cast or
+      entry, including corpse mode and an active reagent disguise. The two NoellesRoles packet gates block new
+      morphs and entering corpse mode while bound. The Voodoo's use of the shared packet stays independent.
+      The Morph Remote keeps its original checks (`MorphlingService.useDevice`:
       a bound user cannot press it, a bound marked player keeps the mark and is not morphed by that press; marking with
       the Reagent starts no look and is not asked); the Coroner's disguise (`selectDisguise`, another body's identity,
       also from one disguise to another); the Black Raven's disguise mask (`requestSwitch`, except back to the Raven)
@@ -6111,8 +6119,11 @@ Current build baseline:
   - Search (server authority: `JunkerService`, pure gates in `JunkerSearchRules`): G sends
     `sparkdlc:ragpicker_search` (body UUID only), a payload on the stun, Fear, Seeker-session, Rift-occupant and
     Knight-duel G lists. The server re-checks the raw role and every state gate, then needs the corpse within 3 blocks
-    in block line of sight (no search through walls) for 5 s. Success transfers one stack from the dead owner's
-    snapshot into a free hotbar slot (moved, never copied). The Tablet and Wathe's letter are never lootable
+    in block line of sight (no search through walls) for 5 s. Success transfers one stack into a free hotbar slot.
+    Online spectators supply their inventory. Offline spectators supply their snapshot and owe a removal on rejoin.
+    Before a Wraith conversion clears the inventory, `detachWraithLoot` transfers eligible stacks to the corpse.
+    The Ragpicker and the Dissection Bag share these stacks and never draw from the Wraith's new inventory.
+    The Tablet and Wathe's letter are never lootable
     (`JunkerLoot.isUseless`, PR #13), so a body that holds nothing else is an empty corpse. An empty corpse is marked searched at once; the owner
     accepts that instant "nothing on the body" line as a fake-corpse tell. A refusal costs nothing.
   - Cooldown: 45 s at round start and 70 s after a successful search (owner 2026-12-09; 60 s before), kept as the ready tick and exposed as the
@@ -8049,7 +8060,8 @@ The Lone Walker's Outlaw Knife and Outlaw Gun (2026-12-08, PR #53; `LoneWalkerCo
 of each in both damage modes; they look like Wathe's knife and derringer, as StarRailExpress's `desperado_knife` and
 `desperado_gun` do: their models only inherit `wathe:item/knife` and `wathe:item/derringer`, 2026-12-11): the knife is a Wathe knife to the blade mechanic (`WatheKnife.PROFILE`, so its plain
 stab, stance and three-stab price are the knife's, and the stab's cooldown goes on the stabbing knife,
-`WatheKnife.knifeOf`), and its charged dash (`OutlawKnifeItem.onStoppedUsing`) strikes the first body in its path with
+`WatheKnife.knifeOf`). `SparkDlcItems` also admits its ordinary left click through `AllowPlayerPunching`, with the
+knife's normal damage and knockback. Its charged dash (`OutlawKnifeItem.onStoppedUsing`) strikes the first body in its path with
 the knife's stab for any non-spectator holder who is playing and alive; the gun (`OutlawGunItem.use`, in
 `sparkdlc:pistols`) fires the derringer's shot under Wathe's derringer ammo rule, one round reloaded by any kill of its
 holder (`OutlawGunItem.reloadSpent`), and slows every living player near its beam. What stays with the role: the kit

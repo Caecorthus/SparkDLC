@@ -160,6 +160,18 @@ public class TraitWorldComponent implements AutoSyncedComponent {
         }
     }
 
+    /** Restore one player's ledgers without resetting other players or the round's unique trait draws.
+     * 仅还原一人的背水和词条记录，保留其他玩家和本局唯一词条的分配记录。 */
+    public void restoreLastStand(UUID uuid, boolean triggered, List<Identifier> roundTraits, List<Identifier> deathTraits) {
+        if (triggered) lastStandTriggeredPlayers.add(uuid);
+        else lastStandTriggeredPlayers.remove(uuid);
+        if (roundTraits.isEmpty()) roundTraitSnapshots.remove(uuid);
+        else roundTraitSnapshots.put(uuid, roundTraits);
+        if (deathTraits.isEmpty()) deathTraitSnapshots.remove(uuid);
+        else deathTraitSnapshots.put(uuid, deathTraits);
+        sync();
+    }
+
     public boolean hasLastStandTriggered(UUID playerUuid) {
         return playerUuid != null && lastStandTriggeredPlayers.contains(playerUuid);
     }
@@ -175,6 +187,7 @@ public class TraitWorldComponent implements AutoSyncedComponent {
     public void setFinalMomentActive(boolean finalMomentActive) {
         if (this.finalMomentActive != finalMomentActive) {
             this.finalMomentActive = finalMomentActive;
+            if (!finalMomentActive) finalMomentLooseEnds.clear();
             sync();
         }
     }

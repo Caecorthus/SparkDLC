@@ -348,8 +348,8 @@ The following files contain adapted code:
   `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/psychoskin/` (the role psycho skin, shared with
   Remilia), from the Cat Killer's `getPsychoSkin` in
   `src/main/java/org/agmas/noellesroles/role/bouns/BounsRoles.java`
-- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/catkiller/CatKillerPsychoMusic.java` and
-  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/catkiller/WatheClientCatKillerPsychoDroneMixin.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/role/killer/music/RolePsychoMusic.java` and
+  `src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/killer/music/WatheClientPsychoDroneMixin.java`
   (the psycho music's playback in place of Wathe's psycho drone), from StarRailExpress's
   `NoellesrolesClientAmbientSounds`
 

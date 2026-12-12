@@ -13,18 +13,26 @@ import net.minecraft.util.Identifier;
 
 /**
  * Shared check for selecting an individual player with a role skill. Ordinary hits and area effects use their own
- * actions. {@link #allows} asks only the selection vetoes registered here (today the camouflaged Stowaway), never the
+ * actions. {@link #allows} asks only the selection vetoes registered here, never the
  * whole player-affect policy list: a caller that never asked those policies (the Guardian Angel, whose caster is an
  * active Wraith that the Wraith isolation refuses everywhere; the Medium, the Magician, the Reporter) keeps its old
  * answer for every other target. {@link #canAffect} is the caller's own {@code canAffectPlayer} check plus the same
  * vetoes; it does not re-classify the action, so a kill or death reason that shares the id is left alone.
  * 主动选择单个玩家为职业技能目标时使用的通用检查。普通攻击和范围效果沿用各自的行为 ID。{@link #allows} 只询问在此登记的
- * 选择否决（目前为已变色的偷渡客），从不询问整张玩家影响策略表：原本不询问这些策略的调用方（守护天使，其施法者是激活的冤魂，
+ * 选择否决，从不询问整张玩家影响策略表：原本不询问这些策略的调用方（守护天使，其施法者是激活的冤魂，
  * 冤魂隔离会处处拒绝它；通灵者、魔术师、记者）对其他目标的答复保持不变。{@link #canAffect} 是调用方原有的
  * {@code canAffectPlayer} 检查加上同样的否决；它不会重新归类行为 ID，因此共用该 ID 的击杀或死因不受影响。
  */
 public final class DirectSkillTargeting {
-    private static final List<BiPredicate<PlayerEntity, PlayerEntity>> VETOES = new CopyOnWriteArrayList<>();
+    /** A guess or judgment concerns identity, not physical contact. / 猜测与审判针对身份，无需接触实体。 */
+    public enum Selection { DIRECT, VERDICT }
+
+    @FunctionalInterface
+    public interface SelectionVeto {
+        boolean refuses(PlayerEntity caster, PlayerEntity target, Selection selection);
+    }
+
+    private static final List<SelectionVeto> VETOES = new CopyOnWriteArrayList<>();
 
     private DirectSkillTargeting() {}
 
@@ -36,21 +44,35 @@ public final class DirectSkillTargeting {
      * （客户端 HUD 与界面也会询问），因此只能读取同步给所有客户端的状态。
      */
     public static void registerSelectionVeto(BiPredicate<PlayerEntity, PlayerEntity> refuses) {
+        Objects.requireNonNull(refuses, "refuses");
+        registerSelectionVeto((caster, target, selection) -> refuses.test(caster, target));
+    }
+
+    /** A veto may distinguish the action. All other vetoes still run. / 可按动作区分否决规则，不绕过其他限制。 */
+    public static void registerSelectionVeto(SelectionVeto refuses) {
         VETOES.add(Objects.requireNonNull(refuses, "refuses"));
     }
 
     public static boolean allows(PlayerEntity caster, PlayerEntity target) {
+        return allows(caster, target, Selection.DIRECT);
+    }
+
+    public static boolean allows(PlayerEntity caster, PlayerEntity target, Selection selection) {
         if (caster == null || target == null || caster == target) return true;
-        for (BiPredicate<PlayerEntity, PlayerEntity> veto : VETOES) {
-            if (veto.test(caster, target)) return false;
+        for (SelectionVeto veto : VETOES) {
+            if (veto.refuses(caster, target, selection)) return false;
         }
         return true;
     }
 
     public static boolean allows(ServerPlayerEntity caster, UUID targetId) {
+        return allows(caster, targetId, Selection.DIRECT);
+    }
+
+    public static boolean allows(ServerPlayerEntity caster, UUID targetId, Selection selection) {
         if (targetId == null) return true;
         PlayerEntity target = caster.getWorld().getPlayerByUuid(targetId);
-        return target == null || allows(caster, target);
+        return target == null || allows(caster, target, selection);
     }
 
     public static boolean canAffect(PlayerEntity caster, PlayerEntity target, Identifier action, GameWorldComponent game) {

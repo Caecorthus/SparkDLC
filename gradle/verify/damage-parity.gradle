@@ -344,6 +344,7 @@ def directKills = [
         "role/civilian/fisher/swordfish/SwordfishStabService"                  : "the stab's kill passed into Attacks.strike (BladeStrike.stab); friendly fire kills its user",
         "role/civilian/savior/SaviorLightsaberCombatService"                   : "the lightsaber's kill passed into Attacks.strike; punishSword kills an innocent's wielder",
         "role/civilian/savior/SaviorPistolService"                             : "the pistol's kill passed into Attacks.strike; backfire and punish kill the shooter",
+        "role/civilian/tomatohead/TomatoHeadPunchService"                      : "the unarmed hit passed into Attacks.strike kills only on a lethal pool",
         "role/civilian/undercover/UndercoverTomahawkService"                   : "the tomahawk's kill passed into Attacks.strike (BladeStrike.strike); its 小脑 kills the swinger",
         "role/civilian/usec/UsecFirePunishment"                                : "the AXMC round's kill passed into Attacks.strike; KILL_SHOOTER kills the shooter",
         "role/civilian/veteran/VeteranKnifeService"                            : "Veteran and Coroner knife kills passed into Attacks.strike (WatheKnife.stab); the Veteran's 小脑",

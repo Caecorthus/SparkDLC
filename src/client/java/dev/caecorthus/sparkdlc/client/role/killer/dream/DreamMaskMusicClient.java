@@ -22,12 +22,16 @@ public final class DreamMaskMusicClient {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> setPlaying(client, false));
     }
 
+    public static boolean playing() {
+        return music != null;
+    }
+
     private static void setPlaying(MinecraftClient client, boolean playing) {
         if (playing && music == null) {
             // On the Music channel, as when the server played it (owner 2026-12-03: the Music slider must still turn it
             // down). / 在音乐声道播放，与原先由服务端播放时相同（所有者 2026-12-03：音乐滑块仍须能调低它）。
             music = new PositionedSoundInstance(SparkDlcSounds.DREAM_MASK_MUSIC_ID, SoundCategory.MUSIC,
-                    1F, 1F, SoundInstance.createRandom(), false, 0, SoundInstance.AttenuationType.NONE, 0, 0, 0, true);
+                    1F, 1F, SoundInstance.createRandom(), true, 0, SoundInstance.AttenuationType.NONE, 0, 0, 0, true);
             client.getSoundManager().play(music);
         } else if (!playing && music != null) {
             client.getSoundManager().stop(music);

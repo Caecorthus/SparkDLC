@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.command.trait.TraitLockValidationService;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
 import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
@@ -14,17 +15,21 @@ import dev.caecorthus.sparkdlc.trait.api.TraitAudience;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
 import dev.caecorthus.sparkdlc.trait.civilian.jester.JesterTrait;
+import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandTrait;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.selection.TraitRules;
 import dev.caecorthus.sparkdlc.trait.selection.TraitSelector;
 import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.BlackoutEffect;
+import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.cca.WorldBlackoutComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
@@ -60,6 +65,8 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.world.level.ServerWorldProperties;
+import org.agmas.noellesroles.professor.IronManPlayerComponent;
 
 /**
  * The Refugee trait and the Lone Walker Moment (PR #53, StarRailExpress' Refugee / Loose End): the trait gate, the
@@ -464,6 +471,252 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             test.assertFalse(RefugeeComponent.hidesSkinAndBody(dead, revived.getUuid()),
                     "the restriction ends with the round");
             test.assertTrue(dead.getCameraEntity() == dead, "and the own view back");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void finalLooseEndDefeatsTheLastWalkerForPassengers(TestContext test) throws ReflectiveOperationException {
+        for (boolean health : new boolean[]{false, true}) {
+            overlappingMoments(test, health, false, true);
+            overlappingMoments(test, health, true, true);
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void otherKillsRewindOnlyTheLastStandSpentInsideTheMoment(TestContext test) throws ReflectiveOperationException {
+        for (boolean health : new boolean[]{false, true}) {
+            overlappingMoments(test, health, false, false);
+            overlappingMoments(test, health, true, false);
+        }
+        test.complete();
+    }
+
+    /** Exercise both orders of the two deaths with the real kill, revival, conversion and Murder win checks.
+     * 用真实死亡、复活、终局转换与胜负检查覆盖两个触发顺序。 */
+    private void overlappingMoments(TestContext test, boolean health, boolean pendingFirst, boolean heroWins)
+            throws ReflectiveOperationException {
+        ServerWorld world = test.getWorld();
+        ServerWorldProperties time = (ServerWorldProperties) world.getLevelProperties();
+        long start = world.getTime();
+        HealthModeComponent mode = HealthModeComponent.KEY.get(world.getScoreboard());
+        boolean previousMode = mode.isEnabled();
+        TraitWorldComponent traits = TraitWorldComponent.KEY.get(world);
+        GameRoundEndComponent result = GameRoundEndComponent.KEY.get(world.getScoreboard());
+        NbtCompound saved = new NbtCompound();
+        result.writeToNbt(saved, world.getRegistryManager());
+        try (Round round = new Round(test)) {
+            GameWorldComponent game = round.game;
+            mode.setEnabled(health);
+            traits.clearRoundState();
+            LastStandService.clearRoundState(world);
+            game.setGameMode(WatheGameModes.MURDER);
+            round.clock.setTime(7500);
+            round.map.setPlayArea(new Box(round.anchor).expand(24));
+            var hero = round.add("Stand", WatheRoles.CIVILIAN);
+            var innocent = round.add("Other", WatheRoles.CIVILIAN);
+            var killer = round.add("KillerOne", WatheRoles.KILLER);
+            round.add("KillerTwo", WatheRoles.KILLER);
+            round.add("KillerThree", WatheRoles.KILLER);
+            var dead = round.add("Fallen", WatheRoles.CIVILIAN);
+            var walker = round.add("Refugee", WatheRoles.CIVILIAN);
+            var knife = GameConstants.DeathReasons.KNIFE;
+            GameFunctions.killPlayer(dead, true, killer, knife, true);
+            var loadout = List.of(LastStandTrait.ID);
+            var heroTraits = TraitPlayerComponent.KEY.get(hero);
+            heroTraits.setActiveTraits(loadout, TraitAssignmentReason.INTERNAL);
+            traits.snapshotRoundTraits(hero.getUuid(), loadout);
+            SparkTraitsApi.restoreActiveTraitsForRuntime(walker, List.of(TraitIds.REFUGEE), List.of());
+            GameFunctions.killPlayer(walker, true, killer, knife, true);
+            long opening = start + LoneWalkerMomentRules.REVIVE_DELAY_TICKS;
+            long hit = opening + (pendingFirst ? -30 : 30);
+            if (!pendingFirst) {
+                time.setTime(opening);
+                round.component.serverTick();
+            }
+            time.setTime(hit);
+            PlayerMoodComponent.KEY.get(hero).setMood(1F);
+            GameFunctions.killPlayer(hero, true, killer, knife);
+            test.assertTrue(LastStandService.isPending(hero), "the first death triggers Last Stand");
+            if (pendingFirst) {
+                time.setTime(opening);
+                round.component.serverTick();
+            }
+            test.assertTrue(round.component.isMomentActive(), "the Refugee returned");
+            time.setTime(hit + 100);
+            var revive = LastStandService.class.getDeclaredMethod("tickPendingPlayers", ServerWorld.class);
+            revive.setAccessible(true);
+            revive.invoke(null, world);
+            test.assertTrue(GameFunctions.isPlayerPlayingAndAlive(hero), "the fake death ends");
+            GameFunctions.killPlayer(innocent, true, walker, knife, true);
+            game.getGameMode().tickServerGameLoop(world, game);
+            test.assertTrue(SparkTraitsApi.isFinalMomentLooseEnd(hero) && hero.hasStatusEffect(StatusEffects.SPEED)
+                    && IronManPlayerComponent.KEY.get(hero).hasBuff(), "the Last Stand survivor receives the final kit");
+            var finisher = heroWins ? hero : killer;
+            for (int i = 0; i < 5 && GameFunctions.isPlayerPlayingAndAlive(walker); i++) {
+                GameFunctions.killPlayer(walker, true, finisher, knife);
+            }
+            test.assertTrue(game.isPlayerDead(walker.getUuid()), "the last Lone Walker died");
+            round.component.serverTick();
+            game.getGameMode().tickServerGameLoop(world, game);
+            if (heroWins) {
+                test.assertTrue(game.getGameStatus() == GameWorldComponent.GameStatus.STOPPING
+                                && result.getWinStatus() == GameFunctions.WinStatus.PASSENGERS,
+                        "passengers win through Wathe even with three surviving killers");
+                test.assertTrue(game.isPlayerDead(innocent.getUuid()) && !round.component.isMomentActive(),
+                        "no rewind before settlement");
+                test.assertTrue(result.didWin(hero.getUuid()) && result.didWin(innocent.getUuid())
+                                && !result.didWin(killer.getUuid()),
+                        "the victorious Last Stand player is credited with the passengers");
+            } else {
+                test.assertTrue(game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                                && GameFunctions.isPlayerPlayingAndAlive(innocent),
+                        "a different killer rewinds the other passenger's death");
+                test.assertFalse(traits.isFinalMomentActive() || traits.isFinalMomentLooseEnd(hero.getUuid()),
+                        "no team outlines or conversion marker");
+                test.assertTrue(game.getRole(hero) == WatheRoles.CIVILIAN && !hero.hasStatusEffect(StatusEffects.SPEED)
+                                && !IronManPlayerComponent.KEY.get(hero).hasBuff(),
+                        "no final role, speed or shield");
+                test.assertTrue(List.copyOf(heroTraits.getActiveTraitIds()).equals(loadout)
+                                && traits.getRoundTraitSnapshot(hero.getUuid()).equals(loadout),
+                        "neither the active nor the round loadout contains final traits");
+                test.assertTrue(LastStandService.hasTriggeredThisRound(world, hero.getUuid()) == pendingFirst
+                                && LastStandService.isProtectedFromNoellesRoleUtility(hero) == pendingFirst
+                                && heroTraits.isKillerInstinctHidden() == pendingFirst,
+                        "only a Last Stand already spent at the opening stays spent");
+                PlayerMoodComponent.KEY.get(hero).setMood(1F);
+                GameFunctions.killPlayer(hero, true, killer, knife);
+                test.assertTrue(LastStandService.isPending(hero) != pendingFirst, "the next real hit respects that history");
+            }
+        } finally {
+            time.setTime(start);
+            mode.setEnabled(previousMode);
+            LastStandService.clearRoundState(world);
+            traits.clearRoundState();
+            result.readFromNbt(saved, world.getRegistryManager());
+        }
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindingDuringFakeDeathReleasesTheCameraAndProtection(TestContext test) {
+        var world = test.getWorld();
+        var traits = TraitWorldComponent.KEY.get(world);
+        try (Round round = new Round(test)) {
+            traits.clearRoundState();
+            LastStandService.clearRoundState(world);
+            var hero = round.add("Waiting", WatheRoles.CIVILIAN);
+            round.add("Alive", WatheRoles.CIVILIAN);
+            var killer = round.add("Killer", WatheRoles.KILLER);
+            var dead = round.add("Earlier", WatheRoles.CIVILIAN);
+            var walker = round.add("Refugee", WatheRoles.CIVILIAN);
+            var knife = GameConstants.DeathReasons.KNIFE;
+            GameFunctions.killPlayer(dead, true, killer, knife, true);
+            SparkTraitsApi.restoreActiveTraitsForRuntime(walker, List.of(TraitIds.REFUGEE), List.of());
+            GameFunctions.killPlayer(walker, true, killer, knife, true);
+            TraitPlayerComponent.KEY.get(hero).setActiveTraits(List.of(LastStandTrait.ID), TraitAssignmentReason.INTERNAL);
+            long opening = world.getTime() + LoneWalkerMomentRules.REVIVE_DELAY_TICKS;
+            round.component.tickAt(world, opening);
+            PlayerMoodComponent.KEY.get(hero).setMood(1F);
+            GameFunctions.killPlayer(hero, true, killer, knife);
+            test.assertTrue(LastStandService.isPending(hero) && hero.isInvulnerable(), "pending inside the Moment");
+            round.component.tickAt(world, opening + 1);
+            GameFunctions.killPlayer(walker, true, killer, knife, true);
+            round.component.tickAt(world, opening + 2);
+            test.assertTrue(GameFunctions.isPlayerPlayingAndAlive(hero) && hero.getCameraEntity() == hero
+                            && !hero.isSpectator() && !hero.isInvulnerable(),
+                    "the rewind restores control and clears the pending protection");
+            test.assertFalse(LastStandService.isPending(hero) || LastStandService.hasTriggeredThisRound(world, hero.getUuid())
+                    || !round.bodiesOf(hero).isEmpty(), "no fake body or delayed revival remains");
+        } finally {
+            LastStandService.clearRoundState(world);
+            traits.clearRoundState();
+        }
+        test.complete();
+    }
+
+    /** The Last Stand roll uses a minute-by-minute history, not just the current mood bar.
+     * 背水一战的概率看每分钟采样的历史理智，不能只回溯当前的理智条。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindRestoresLastStandMoodHistoryAndSampleTiming(TestContext test) throws ReflectiveOperationException {
+        var world = test.getWorld();
+        var time = (ServerWorldProperties) world.getLevelProperties();
+        long start = world.getTime();
+        var sample = LastStandService.class.getDeclaredMethod("sampleMood", ServerWorld.class, GameWorldComponent.class);
+        sample.setAccessible(true);
+        var average = LastStandService.class.getDeclaredMethod("roundedMoodAverage", ServerPlayerEntity.class);
+        average.setAccessible(true);
+        try (Round round = new Round(test)) {
+            LastStandService.clearRoundState(world);
+            var hero = round.add("Mood", WatheRoles.CIVILIAN);
+            var killer = round.add("Killer", WatheRoles.KILLER);
+            var walker = round.add("Refugee", WatheRoles.CIVILIAN);
+            var knife = GameConstants.DeathReasons.KNIFE;
+            SparkTraitsApi.restoreActiveTraitsForRuntime(walker, List.of(TraitIds.REFUGEE), List.of());
+            GameFunctions.killPlayer(walker, true, killer, knife, true);
+            TraitPlayerComponent.KEY.get(hero).setActiveTraits(List.of(LastStandTrait.ID), TraitAssignmentReason.INTERNAL);
+            var mood = PlayerMoodComponent.KEY.get(hero);
+            mood.setMood(1F);
+            time.setTime(start + 600);
+            sample.invoke(null, world, round.game);
+            time.setTime(start + 1800);
+            sample.invoke(null, world, round.game);
+            long opening = start + LoneWalkerMomentRules.REVIVE_DELAY_TICKS;
+            time.setTime(opening);
+            round.component.serverTick();
+            test.assertTrue(round.component.isMomentActive(), "halfway through the next sample interval");
+            mood.setMood(0F);
+            time.setTime(opening + 600);
+            sample.invoke(null, world, round.game);
+            test.assertTrue((double) average.invoke(null, hero) == 50, "the low sample counts inside the Moment");
+            GameFunctions.killPlayer(walker, true, killer, knife, true);
+            round.component.serverTick();
+            test.assertFalse(round.component.isMomentActive(), "the kill rewinds the Moment");
+            mood.setMood(0F);
+            time.setTime(opening + 1199);
+            sample.invoke(null, world, round.game);
+            test.assertTrue((double) average.invoke(null, hero) == 100, "only the pre-Moment sample counts");
+            time.setTime(opening + 1200);
+            sample.invoke(null, world, round.game);
+            test.assertTrue((double) average.invoke(null, hero) == 50, "the next sample was still half a minute away");
+        } finally {
+            time.setTime(start);
+            LastStandService.clearRoundState(world);
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void earlierFinalMomentAndASecondWalkerSurviveTheFirstKill(TestContext test) {
+        var traits = TraitWorldComponent.KEY.get(test.getWorld());
+        try (Round round = new Round(test)) {
+            traits.clearRoundState();
+            var hero = round.add("AlreadyFinal", WatheRoles.LOOSE_END);
+            var killer = round.add("Rival", WatheRoles.KILLER);
+            var first = round.add("First", WatheRoles.CIVILIAN);
+            var second = round.add("Second", WatheRoles.CIVILIAN);
+            var knife = GameConstants.DeathReasons.KNIFE;
+            for (var refugee : List.of(first, second)) {
+                SparkTraitsApi.restoreActiveTraitsForRuntime(refugee, List.of(TraitIds.REFUGEE), List.of());
+                GameFunctions.killPlayer(refugee, true, killer, knife, true);
+            }
+            traits.setFinalMomentActive(true);
+            traits.markLastStandTriggered(hero.getUuid());
+            traits.markFinalMomentLooseEnd(hero.getUuid());
+            long opening = round.world.getTime() + LoneWalkerMomentRules.REVIVE_DELAY_TICKS;
+            round.component.tickAt(round.world, opening);
+            test.assertTrue(round.component.loneWalkers().size() == 2, "two Moment participants returned");
+            GameFunctions.killPlayer(first, true, hero, knife, true);
+            round.component.tickAt(round.world, opening + 1);
+            test.assertTrue(round.component.isMomentActive() && round.component.livingLoneWalker(round.world) == second,
+                    "killing the first walker does not settle or rewind");
+            GameFunctions.killPlayer(second, true, killer, knife, true);
+            round.component.tickAt(round.world, opening + 2);
+            test.assertTrue(!round.component.isMomentActive() && SparkTraitsApi.isFinalMomentLooseEnd(hero),
+                    "a regular rewind preserves a Final Moment that predates the opening");
+        } finally {
+            LastStandService.clearRoundState(test.getWorld());
+            traits.clearRoundState();
         }
         test.complete();
     }

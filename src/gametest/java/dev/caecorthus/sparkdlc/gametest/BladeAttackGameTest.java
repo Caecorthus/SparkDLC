@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.ClassicAttack;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
@@ -51,6 +52,7 @@ import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
@@ -404,6 +406,31 @@ public final class BladeAttackGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /** The native player attack must reach both knockback and the blade's pool rule. / 普通攻击必须能进入击退与刀具伤害流程。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void outlawKnifeLeftClick(TestContext context) {
+        for (boolean pool : new boolean[]{false, true}) {
+            Round round = new Round(context, pool ? "out_h" : "out_c");
+            boolean pvp = round.world.getServer().isPvpEnabled();
+            try {
+                round.world.getServer().setPvpEnabled(true);
+                round.begin(pool, SparkDlcRoles.loneWalker());
+                endJoinProtection(round.victim);
+                round.attacker.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.outlawKnife()));
+                check(round.swing() == ActionResult.PASS, "ordinary left click reaches the native attack");
+                round.attacker.attack(round.victim);
+                check(round.victim.hurtTime > 0 && ((DeafNetworkHandler) round.victim.networkHandler).knockedBack,
+                        "the victim takes a hit and receives a nonzero knockback");
+                if (pool) checkHit(round, 1, GameConstants.DeathReasons.KNIFE, round.attacker, "plain Outlaw Knife");
+                else check(!round.dead(round.victim), "a plain classic click is not a stab");
+            } finally {
+                round.world.getServer().setPvpEnabled(pvp);
+                round.restore();
+            }
+        }
+        context.complete();
+    }
+
     private static void checkHit(Round round, int points, Identifier reason, ServerPlayerEntity killer, String what) {
         check(round.body.totalHealth() == WHOLE - points && !round.dead(round.victim),
                 what + " deals " + points + " on the pool: " + (WHOLE - round.body.totalHealth()));
@@ -626,6 +653,8 @@ public final class BladeAttackGameTest implements FabricGameTest {
 
     /** Sends nothing; its superclass makes it the player's handler. / 不发送任何数据；其父类使它成为该玩家的处理器。 */
     private static final class DeafNetworkHandler extends ServerPlayNetworkHandler {
+        private boolean knockedBack;
+
         DeafNetworkHandler(ServerPlayerEntity player) {
             super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
                     ConnectedClientData.createDefault(player.getGameProfile(), false));
@@ -633,6 +662,10 @@ public final class BladeAttackGameTest implements FabricGameTest {
 
         @Override
         public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+            if (packet instanceof EntityVelocityUpdateS2CPacket motion
+                    && (motion.getVelocityX() != 0.0 || motion.getVelocityZ() != 0.0)) {
+                knockedBack = true;
+            }
         }
     }
 

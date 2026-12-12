@@ -206,6 +206,8 @@ public final class SparkDlcSounds {
      * THIRD_PARTY_NOTICES.md），猫娘杀手处于疯魔模式时的背景音乐。
      */
     public static final Identifier CAT_KILLER_PSYCHO_MUSIC_ID = SparkDLC.id("ambient.cat_killer_psycho_music");
+    /** Midnight Toccata, an original loop. / 《午夜托卡塔》，原创循环配乐。 */
+    public static final Identifier REMILIA_PSYCHO_MUSIC_ID = SparkDLC.id("ambient.remilia_psycho_music");
     /**
      * The Sack Ghost realm's looped music (owner 2026-12-09): StarRailExpress's {@code clock} track from sre-lib
      * (CC BY-NC 4.0, see THIRD_PARTY_NOTICES.md), heard by every living participant while a realm is open.
@@ -295,6 +297,7 @@ public final class SparkDlcSounds {
     public static final SoundEvent[] SPECTER_OTHERWORLD_BGM = new SoundEvent[3];
     public static SoundEvent SAINT_BELL;
     public static SoundEvent CAT_KILLER_PSYCHO_MUSIC;
+    public static SoundEvent REMILIA_PSYCHO_MUSIC;
     public static SoundEvent SACK_GHOST_REALM_MUSIC;
     public static SoundEvent DIO_ENTRANCE;
     public static final Identifier DREAM_MASK_MUSIC_ID = SparkDLC.id("ambient.dream_mask_music");
@@ -400,6 +403,8 @@ public final class SparkDlcSounds {
         SAINT_BELL = Registry.register(Registries.SOUND_EVENT, SAINT_BELL_ID, SoundEvent.of(SAINT_BELL_ID));
         CAT_KILLER_PSYCHO_MUSIC = Registry.register(Registries.SOUND_EVENT, CAT_KILLER_PSYCHO_MUSIC_ID,
                 SoundEvent.of(CAT_KILLER_PSYCHO_MUSIC_ID));
+        REMILIA_PSYCHO_MUSIC = Registry.register(Registries.SOUND_EVENT, REMILIA_PSYCHO_MUSIC_ID,
+                SoundEvent.of(REMILIA_PSYCHO_MUSIC_ID));
         DREAM_MASK_MUSIC = Registry.register(Registries.SOUND_EVENT, DREAM_MASK_MUSIC_ID,
                 SoundEvent.of(DREAM_MASK_MUSIC_ID));
         BELL_RINGER_TOLL = Registry.register(

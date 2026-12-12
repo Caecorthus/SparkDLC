@@ -46,12 +46,7 @@ public final class JotaroRules {
     /** Bare shop-entry id of the Ripple row. / 波纹之力条目的商店 id（不带命名空间）。 */
     public static final String RIPPLE_ENTRY_ID = "sparkdlc_jotaro_ripple";
     public static final int RIPPLE_PRICE = 50;
-    /**
-     * 90 s on the Ripple item itself after a purchase (StarRailExpress {@code addCooldown(HAMOON, 1800)}): the bought
-     * Ripple cannot be used, and no further one bought, until it runs out.
-     * 购买后波纹之力物品本身进入 90 秒冷却（StarRailExpress {@code addCooldown(HAMOON, 1800)}）：冷却结束前，买到的波纹之力
-     * 不能使用，也不能再买。
-     */
+    /** Only the shop row cools on purchase. / 购买后只有商店条目进入冷却。 */
     public static final int RIPPLE_PURCHASE_COOLDOWN_TICKS = 90 * 20;
     public static final String RIPPLE_ALREADY_OWNED_KEY = "message.sparkdlc.jotaro.ripple.already_owned";
     public static final String RIPPLE_COOLING_KEY = "message.sparkdlc.jotaro.ripple.cooling";

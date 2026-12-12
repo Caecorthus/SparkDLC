@@ -575,6 +575,10 @@ final class EventSoundCatalog {
                                 "music/lone_walker"
                         )
                 ),
+                group(EventSoundGroup.REMILIA_PSYCHO_MUSIC,
+                        eventIds("sparkdlc", "ambient.remilia_psycho_music"),
+                        resourceIds("sparkdlc", "ambient/remilia_psycho_music")
+                ),
                 group(EventSoundGroup.CAT_KILLER_PSYCHO_MUSIC,
                         eventIds("sparkdlc",
                                 "ambient.cat_killer_psycho_music"

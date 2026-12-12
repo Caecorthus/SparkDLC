@@ -169,9 +169,12 @@ public final class SackGhostRealmService {
             }
             return ActionResult.FAIL;
         });
-        // The Taotie cannot swallow the mist or the shade; the form flags are synced to every client.
-        // 饕餮吞不下雾形态与鬼影；形态标记同步给所有客户端。
-        DirectSkillTargeting.registerSelectionVeto((caster, target) -> SackGhostForms.intangible(target));
+        // The realm is still a valid target for guesses and judgments. The 12-second shade rejects every selection.
+        // 里世界里的身份仍可被猜测、审判。替死后的 12 秒鬼影依然无法被任何单体技能选中。
+        DirectSkillTargeting.registerSelectionVeto((caster, target, selection) ->
+                SackGhostForms.has(target, SackGhostFormComponent.SHADE)
+                        || selection != DirectSkillTargeting.Selection.VERDICT
+                        && SackGhostForms.has(target, SackGhostFormComponent.REALM));
         // A mark does not outlive its victim. / 标记不会比受害者活得更久。
         KillPlayer.AFTER.register((victim, killer, reason) -> dropMark(victim));
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {

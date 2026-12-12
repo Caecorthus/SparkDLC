@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBell;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenMatch;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.disguise.BlackRavenDisguiseComponent;
 import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
+import dev.caecorthus.sparkdlc.role.killer.music.PsychoMusicTrack;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeComponent;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeHypnosisGuards;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules;
@@ -389,6 +390,41 @@ public final class RoleTuningGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void psychoThemesFollowTheRoleAndResumeInOrder(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            var other = round.add(WatheRoles.KILLER, 0);
+            var cat = round.add(SparkDlcRoles.catKiller(), 1);
+            var remilia = round.add(SparkDlcRoles.remilia(), 2);
+            var dream = round.add(WatheRoles.getRole(DreamRole.ID), 3);
+            PlayerPsychoComponent.KEY.get(other).setPsychoTicks(150);
+            test.assertEquals(PsychoMusicTrack.NONE, PsychoMusicTrack.select(round.world, false),
+                    "ordinary psycho keeps the drone");
+            PlayerPsychoComponent.KEY.get(cat).setPsychoTicks(150);
+            test.assertEquals(PsychoMusicTrack.CAT_KILLER, PsychoMusicTrack.select(round.world, false),
+                    "the cat has her own theme");
+            PlayerPsychoComponent.KEY.get(remilia).setPsychoTicks(150);
+            test.assertEquals(PsychoMusicTrack.REMILIA, PsychoMusicTrack.select(round.world, false),
+                    "Remilia takes over without a second loop");
+            PlayerPsychoComponent.KEY.get(dream).setPsychoTicks(240);
+            test.assertTrue(!DreamRole.masked(dream) && DreamRole.shouldPlayMusic(round.world),
+                    "Dream psycho alone starts the world music signal without giving mask powers");
+            test.assertEquals(PsychoMusicTrack.DREAM, PsychoMusicTrack.select(round.world, DreamRole.shouldPlayMusic(round.world)),
+                    "a playing Dream track suppresses the other loops");
+            PlayerPsychoComponent.KEY.get(dream).setPsychoTicks(0);
+            test.assertFalse(DreamRole.shouldPlayMusic(round.world), "Dream music ends with the last trigger");
+            test.assertEquals(PsychoMusicTrack.REMILIA, PsychoMusicTrack.select(round.world, false),
+                    "Remilia resumes");
+            round.game.markPlayerDead(remilia.getUuid());
+            test.assertEquals(PsychoMusicTrack.CAT_KILLER, PsychoMusicTrack.select(round.world, false),
+                    "a dead Remilia with remaining ticks lets the cat theme resume");
+            PlayerPsychoComponent.KEY.get(cat).setPsychoTicks(0);
+            test.assertEquals(PsychoMusicTrack.NONE, PsychoMusicTrack.select(round.world, false),
+                    "the ordinary drone is allowed again");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void dreamMaskShopActivationAndExpiry(TestContext test) throws ReflectiveOperationException {
         try (Round round = new Round(test)) {
             var dream = round.add(WatheRoles.getRole(DreamRole.ID), 0);
@@ -412,6 +448,7 @@ public final class RoleTuningGameTest implements FabricGameTest {
             test.assertEquals(0, wallet.getBalance(), "shopping charges 350");
             test.assertEquals(6000, wallet.getRemainingCooldown(mask), "shop cooldown starts at purchase");
             test.assertTrue(DreamRole.masked(dream), "shop purchase immediately activates the mask");
+            test.assertTrue(DreamRole.shouldPlayMusic(round.world), "the mask alone starts the same theme");
             test.assertTrue(DreamRole.isMask(dream.getEquippedStack(EquipmentSlot.HEAD)), "mask replaces the equipped helmet");
             test.assertFalse(dream.getItemCooldownManager().isCoolingDown(SparkDlcItems.dreamAxe()), "mask clears axe cooldown");
             test.assertFalse(dream.getItemCooldownManager().isCoolingDown(SparkDlcItems.dreamBow()), "mask clears bow cooldown");
@@ -429,6 +466,7 @@ public final class RoleTuningGameTest implements FabricGameTest {
             Object state = ((Map<?, ?>) field.get(null)).get(dream.getUuid());
             invoke(DreamRole.class, "endMask", new Class<?>[]{ServerPlayerEntity.class, state.getClass()}, null, dream, state);
             test.assertFalse(DreamRole.masked(dream), "the mask expires at forty-five seconds");
+            test.assertFalse(DreamRole.shouldPlayMusic(round.world), "the mask theme also expires");
             test.assertTrue(dream.getEquippedStack(EquipmentSlot.HEAD).isOf(Items.IRON_HELMET), "the original helmet is restored");
         }
         test.complete();

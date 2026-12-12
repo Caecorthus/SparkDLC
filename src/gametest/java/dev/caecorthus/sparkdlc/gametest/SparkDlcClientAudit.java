@@ -1,11 +1,17 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.client.role.civilian.xiake.XiaKeClient;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
+import dev.doctor4t.wathe.game.GameConstants;
+import java.util.HashMap;
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.PostEffectProcessor;
 import net.minecraft.client.sound.OggAudioStream;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.random.Random;
 import org.slf4j.Logger;
@@ -43,7 +49,10 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
             this.done = true;
             MixinEnvironment.getCurrentEnvironment().audit();
             LOGGER.info("[SparkDLC client audit] resource reload finished and every client mixin applied");
-            verifyDreamMaskAudio(client);
+            verifyMusic(client, SparkDlcSounds.DREAM_MASK_MUSIC_ID);
+            verifyMusic(client, SparkDlcSounds.REMILIA_PSYCHO_MUSIC_ID);
+            verifyMusic(client, SparkDlcSounds.CAT_KILLER_PSYCHO_MUSIC_ID);
+            verifyInquestShots(client);
             // Files and key bindings planted under the old names before launch (LegacyClientNamesFixture).
             // 启动前以旧名字布置的文件与按键绑定（LegacyClientNamesFixture）。
             LegacyClientNamesCheck.run(client);
@@ -63,19 +72,44 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
         });
     }
 
-    private static void verifyDreamMaskAudio(MinecraftClient client) {
-        var soundSet = client.getSoundManager().get(SparkDlcSounds.DREAM_MASK_MUSIC_ID);
-        if (soundSet == null) throw new IllegalStateException("Dream mask music is not registered by the client");
+    private static void verifyMusic(MinecraftClient client, Identifier id) {
+        var soundSet = client.getSoundManager().get(id);
+        if (soundSet == null) throw new IllegalStateException("Missing music event " + id);
         var sound = soundSet.getSound(Random.create());
-        if (!sound.isStreamed()) throw new IllegalStateException("Dream mask music is not streamed");
+        if (!sound.isStreamed()) throw new IllegalStateException("Not streamed: " + id);
         try (var source = client.getResourceManager().open(sound.getLocation());
              var audio = new OggAudioStream(source)) {
-            if (!audio.read(4096).hasRemaining()) throw new IllegalStateException("Dream mask music has no decoded samples");
-            LOGGER.info("[SparkDLC client audit] Dream mask music decoded in the Minecraft sound engine: {}",
-                    audio.getFormat());
+            if (!audio.read(4096).hasRemaining()) throw new IllegalStateException("No decoded samples for " + id);
+            LOGGER.info("[SparkDLC client audit] Decoded {} in the Minecraft sound engine: {}", id, audio.getFormat());
         } catch (java.io.IOException error) {
-            throw new IllegalStateException("Dream mask music could not be decoded", error);
+            throw new IllegalStateException("Could not decode " + id, error);
         }
+    }
+
+    /** Read the actual choices after resource reload. Public notices can still share the same name.
+     * 资源重载完毕后核对面板的真实选项，公开死因仍可同名。 */
+    private static void verifyInquestShots(MinecraftClient client) {
+        var labels = new HashMap<String, String>();
+        try {
+            var reasons = XiaKeClient.class.getDeclaredMethod("reasons", MinecraftClient.class);
+            reasons.setAccessible(true);
+            for (Object choice : (List<?>) reasons.invoke(null, client)) {
+                var id = choice.getClass().getDeclaredMethod("id");
+                var label = choice.getClass().getDeclaredMethod("label");
+                id.setAccessible(true);
+                label.setAccessible(true);
+                labels.put((String) id.invoke(choice), ((Text) label.invoke(choice)).getString());
+            }
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Could not read the inquest choices", failure);
+        }
+        String normal = labels.get(GameConstants.DeathReasons.GUN.toString());
+        String pistol = labels.get(SaviorRules.PISTOL_DEATH_REASON.toString());
+        if (normal == null || pistol == null || normal.equals(pistol)
+                || pistol.equals("screen.sparkdlc.xia_ke.savior_shot")) {
+            throw new IllegalStateException("Indistinguishable or missing shot choices: " + normal + ", " + pistol);
+        }
+        LOGGER.info("[SparkDLC client audit] Inquest ({}) {} / {}", client.getLanguageManager().getLanguage(), normal, pistol);
     }
 
     /** The managed world post effects, in their stacking order. / 受管的世界后处理效果，按叠加顺序。 */

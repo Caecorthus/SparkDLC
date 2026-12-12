@@ -159,6 +159,13 @@ public final class JudgeRuntime {
         return RoundParticipants.JUDGE_ACTIVE.test(player);
     }
 
+    // Check the same candidates when opening and confirming, even across a form change.
+    // 打开面板和提交审判使用相同规则，期间目标可能切换形态。
+    static boolean canSelect(PlayerEntity judge, PlayerEntity target) {
+        return target != judge && activeParticipant(target)
+                && DirectSkillTargeting.allows(judge, target, DirectSkillTargeting.Selection.VERDICT);
+    }
+
     public static void openSelection(ServerPlayerEntity player) {
         if (!canJudge(player)) {
             message(player, "unavailable");
@@ -178,7 +185,7 @@ public final class JudgeRuntime {
             return;
         }
         List<ServerPlayerEntity> targets = world.getPlayers().stream()
-                .filter(target -> target != player && activeParticipant(target) && DirectSkillTargeting.allows(player, target))
+                .filter(target -> canSelect(player, target))
                 .sorted(Comparator.comparing((ServerPlayerEntity target) -> target.getName().getString(),
                                 String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(target -> target.getUuid().toString()))
@@ -229,8 +236,7 @@ public final class JudgeRuntime {
             return;
         }
         ServerPlayerEntity target = world.getServer().getPlayerManager().getPlayer(targetUuid);
-        if (target == null || target.getServerWorld() != world || !activeParticipant(target)
-                || !DirectSkillTargeting.allows(player, target)) {
+        if (target == null || target.getServerWorld() != world || !canSelect(player, target)) {
             message(player, "invalid_selection");
             return;
         }

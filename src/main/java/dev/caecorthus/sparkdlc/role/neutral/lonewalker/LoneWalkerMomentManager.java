@@ -399,6 +399,7 @@ public final class LoneWalkerMomentManager {
         Set<UUID> loneWalkers = component.loneWalkers();
         Map<UUID, PlayerStatsBeforeRefugee> snapshots = component.snapshots();
         Set<UUID> watchers = component.watchers();
+        boolean finalMomentAtStart = component.finalMomentAtStart();
         component.endMoment();
         // Before anybody is put back: a watcher who is not restored below (offline snapshot, a failed restore) must
         // not stay on the dead Lone Walker's view. / 放回任何人之前：下面没有被恢复的观看者（快照离线、恢复失败）不能留在已死孤行者的视角上。
@@ -429,6 +430,9 @@ public final class LoneWalkerMomentManager {
             } catch (RuntimeException exception) {
                 SparkDLC.LOGGER.error("Lone Walker rewind failed for {}", player.getGameProfile().getName(), exception);
             }
+        }
+        if (!finalMomentAtStart) {
+            SparkTraitsApi.rewindFinalMoment(world);
         }
         game.sync();
 

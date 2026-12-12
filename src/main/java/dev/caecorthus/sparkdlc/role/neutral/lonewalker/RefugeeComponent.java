@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
+import dev.caecorthus.sparkdlc.role.special.wraith.conversion.WraithConversion;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -184,6 +185,12 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
             component.onLoneWalkerDeath(world);
             return;
         }
+        // Conversion can run before the next watcher tick. Cancel either stage of the death, in either listener order.
+        // 冤魂转化可能先于下一次观看者更新。无论两个死亡监听按何顺序执行，都撤销本次转化。
+        if (component.snapshots.containsKey(victim.getUuid())
+                || (killer != null && LoneWalkerRules.isLoneWalker(GameWorldComponent.KEY.get(world).getRole(killer)))) {
+            WraithConversion.clearPlayer(victim);
+        }
         // A final death is no Refugee's return (the trait is not spent on it either). / 终局死亡不会让难民归来（词条也不因此消耗）。
         if (FinalDeaths.isSealed(victim.getUuid())) {
             return;
@@ -200,6 +207,9 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         if (!spentRefugees.add(uuid)) {
             return;
         }
+        // A Wraith would keep its isolation after promotion and be unable to hit living players.
+        // 难民若先转成冤魂，归来后仍会受冤魂隔离规则限制，无法命中活人。
+        WraithConversion.clearPlayer(victim);
         pendingRevivals.add(new RefugeeData(uuid, now, now + LoneWalkerMomentRules.REVIVE_DELAY_TICKS,
                 victim.getPos()));
         victim.sendMessage(Text.translatable("message.sparkdlc.refugee.dormant"), false);

@@ -458,6 +458,19 @@ public final class FiendFeignService {
     }
 
     /**
+     * The Lone Walker rewind restores position and effects itself. Restore the saved mode and release the body
+     * without teleporting to the feign anchor or paying out a deferred bonus.
+     * 孤行者回溯会自行恢复位置和效果。先还原游戏模式并移除假尸体，跳过假死锚点传送和延后的奖励。
+     */
+    public static void interruptFeign(ServerPlayerEntity player) {
+        FiendFeignState state = FiendFeignComponent.get(player).state();
+        if (state.isFeigning()) {
+            player.changeGameMode(state.previousMode());
+            onReset(player);
+        }
+    }
+
+    /**
      * Leaving mid-feign: get up first, so the saved player data never keeps a living player in spectator mode; Wathe's
      * own disconnect handling then decides the death.
      * 假死中途离线：先起身，确保保存的玩家数据不会让活着的玩家停留在旁观模式；之后由 Wathe 自身的断线处理决定死亡。

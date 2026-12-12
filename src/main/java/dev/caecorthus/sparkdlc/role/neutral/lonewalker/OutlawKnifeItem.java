@@ -1,8 +1,12 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
+import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
+import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
+import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheSounds;
@@ -81,7 +85,11 @@ public class OutlawKnifeItem extends KnifeItem {
         if (world.isClient || !(user instanceof ServerPlayerEntity holder) || holder.isSpectator()) {
             return;
         }
-        if (this.getMaxUseTime(stack, user) - remainingUseTicks < LoneWalkerRules.KNIFE_CHARGE_TICKS) {
+        // A stab ends use too. Never dash for that release or through a cooldown that began during the charge.
+        // 普通刺击也会结束使用，这次松手不能再冲刺。蓄力过程中开始的冷却也要生效。
+        if (this.getMaxUseTime(stack, user) - remainingUseTicks < LoneWalkerRules.KNIFE_CHARGE_TICKS
+                || BladeStance.struckThisTick(holder)
+                || (!holder.isCreative() && holder.getItemCooldownManager().isCoolingDown(this))) {
             return;
         }
         dash(holder);
@@ -134,8 +142,10 @@ public class OutlawKnifeItem extends KnifeItem {
                 .strike(() -> GameFunctions.killPlayer(victim, true, holder, GameConstants.DeathReasons.KNIFE));
         ItemStack knife = holder.getStackInHand(Hand.MAIN_HAND).getItem() instanceof OutlawKnifeItem
                 ? holder.getStackInHand(Hand.MAIN_HAND) : holder.getStackInHand(Hand.OFF_HAND);
-        if (!holder.isCreative() && knife.getItem() instanceof OutlawKnifeItem) {
-            holder.getItemCooldownManager().set(knife.getItem(), LoneWalkerRules.KNIFE_DASH_HIT_COOLDOWN_TICKS);
+        int cooldown = LoneWalkerRules.KNIFE_DASH_HIT_COOLDOWN_TICKS;
+        if (!holder.isCreative() && knife.getItem() instanceof OutlawKnifeItem
+                && ExactItemCooldowns.remainingTicks(holder, knife.getItem()) < cooldown) {
+            holder.getItemCooldownManager().set(knife.getItem(), cooldown);
         }
     }
 
@@ -167,8 +177,12 @@ public class OutlawKnifeItem extends KnifeItem {
             Vec3d point = start.lerp(end, (double) i / LoneWalkerRules.KNIFE_DASH_SAMPLES);
             Box around = new Box(point, point).expand(LoneWalkerRules.KNIFE_DASH_HIT_HALF_WIDTH,
                     LoneWalkerRules.KNIFE_DASH_HIT_HALF_HEIGHT, LoneWalkerRules.KNIFE_DASH_HIT_HALF_WIDTH);
+            // A Wraith can be in adventure mode. Skip ineligible targets before picking the nearest body.
+            // 冤魂也可能处于冒险模式。先排除不能刺中的目标，再选最近的身体。
             ServerPlayerEntity body = world.getEntitiesByClass(ServerPlayerEntity.class, around,
-                            candidate -> candidate != holder && GameFunctions.isPlayerAliveAndSurvival(candidate))
+                            candidate -> candidate != holder && GameFunctions.isPlayerAliveAndSurvival(candidate)
+                                    && VendettaInteractionService.isOrdinaryAliveOrBoundKillerTarget(holder, candidate)
+                                    && SparkFactionApi.canAffectPlayer(holder, candidate, GameConstants.DeathReasons.KNIFE))
                     .stream()
                     .min(Comparator.comparingDouble(candidate -> candidate.squaredDistanceTo(holder)))
                     .orElse(null);

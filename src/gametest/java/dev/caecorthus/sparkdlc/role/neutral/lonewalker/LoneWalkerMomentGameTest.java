@@ -3,10 +3,18 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.command.trait.TraitLockValidationService;
+import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
+import dev.caecorthus.sparkdlc.component.WraithRoundComponent;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
 import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
+import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFakeBodies;
+import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeignService;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithSettings;
+import dev.caecorthus.sparkdlc.role.special.wraith.conversion.WraithConversion;
+import dev.caecorthus.sparkdlc.role.special.wraith.runtime.WraithLifecycle;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
@@ -33,6 +41,7 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheBlocks;
 import dev.doctor4t.wathe.index.WatheEntities;
 import dev.doctor4t.wathe.index.WatheProperties;
+import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.BlockState;
@@ -42,6 +51,7 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -228,6 +238,138 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             test.assertTrue(round.game.isPlayerDead(refugee.getUuid()), "the Lone Walker stays dead");
             test.assertTrue(olderBody.isAlive(), "an earlier body survives the rewind");
             test.assertFalse(SparkTraitsApi.isRoleSkillBlocked(victim), "skills are free again");
+        }
+        test.complete();
+    }
+
+    /** The returning player must be able to attack as a living Lone Walker. / 归来的孤行者必须能以活人身份出手。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void returningRefugeeCannotCarryWraithState(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity refugee = round.add("Refugee", WatheRoles.CIVILIAN);
+            ServerPlayerEntity killer = round.add("Killer", WatheRoles.KILLER);
+            SparkTraitsApi.restoreActiveTraitsForRuntime(refugee, List.of(TraitIds.REFUGEE), List.of());
+            long now = round.world.getTime();
+            WraithRoundComponent quota = WraithRoundComponent.KEY.get(round.world);
+            NbtCompound previous = new NbtCompound();
+            quota.writeToNbt(previous, round.world.getRegistryManager());
+            try {
+                quota.beginRound(20, new WraithSettings(100, 1, 2));
+                GameFunctions.killPlayer(refugee, true, killer, GameConstants.DeathReasons.KNIFE);
+                finishConversions(round.world);
+                test.assertEquals(quota.getConsumedCount(), 0, "the queued Refugee takes no Wraith slot");
+                round.component.tickAt(round.world, now + LoneWalkerMomentRules.REVIVE_DELAY_TICKS);
+                test.assertTrue(LoneWalkerRules.isLoneWalker(round.game.getRole(refugee)), "the Refugee returned");
+                test.assertFalse(WraithPlayerComponent.KEY.get(refugee).isActive(), "the Lone Walker is no Wraith");
+                refugee.setYaw(-90.0F);
+                test.assertTrue(OutlawKnifeItem.dash(refugee) == killer, "the returning Lone Walker hits the living");
+            } finally {
+                WraithLifecycle.clearPlayer(refugee);
+                quota.readFromNbt(previous, round.world.getRegistryManager());
+            }
+        }
+        test.complete();
+    }
+
+    /** A guaranteed conversion must wait for an ordinary death outside the Moment. / 必定转化也要等到时刻外的普通死亡。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void watchersNeverBecomeWraiths(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity walker = round.add("Walker", WatheRoles.CIVILIAN);
+            ServerPlayerEntity victim = round.add("Victim", WatheRoles.CIVILIAN);
+            ServerPlayerEntity other = round.add("Other", WatheRoles.CIVILIAN);
+            ServerPlayerEntity killer = round.add("Killer", WatheRoles.KILLER);
+            long now = round.world.getTime();
+            ((GameWorldComponentAccessor) round.game).sparkdlc$getDeadPlayers().add(walker.getUuid());
+            LoneWalkerMomentDriver.open(round.world, walker, now);
+            ServerPlayerEntity late = round.add("Late", WatheRoles.CIVILIAN);
+            WraithRoundComponent quota = WraithRoundComponent.KEY.get(round.world);
+            NbtCompound previous = new NbtCompound();
+            quota.writeToNbt(previous, round.world.getRegistryManager());
+            try {
+                quota.beginRound(20, new WraithSettings(100, 1, 2));
+                GameFunctions.killPlayer(victim, true, walker, GameConstants.DeathReasons.KNIFE);
+                GameFunctions.killPlayer(other, true, killer, GameConstants.DeathReasons.KNIFE);
+                GameFunctions.killPlayer(late, true, walker, GameConstants.DeathReasons.KNIFE);
+                // Conversion can run before the next watcher update. / 转化可能先于下一次观看者更新。
+                finishConversions(round.world);
+                for (ServerPlayerEntity dead : List.of(victim, other, late)) {
+                    test.assertFalse(WraithPlayerComponent.KEY.get(dead).isActive(), "no conversion for " + dead.getName());
+                    test.assertTrue(dead.isSpectator(), "the dead player stays in spectator mode");
+                }
+                test.assertEquals(quota.getConsumedCount(), 0, "no Wraith slots spent");
+                round.component.tickAt(round.world, now + 1);
+                test.assertTrue(victim.getCameraEntity() == walker && other.getCameraEntity() == walker,
+                        "both victims watch the Lone Walker");
+                test.assertFalse(RefugeeComponent.isWatcher(late), "the late arrival had no snapshot");
+
+                GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+                round.component.tickAt(round.world, now + 2);
+                test.assertTrue(GameFunctions.isPlayerPlayingAndAlive(victim) && victim.getCameraEntity() == victim,
+                        "the victim returns with their own view");
+                GameFunctions.killPlayer(victim, true, killer, GameConstants.DeathReasons.KNIFE);
+                finishConversions(round.world);
+                test.assertTrue(WraithPlayerComponent.KEY.get(victim).isActive(), "a later death can convert");
+                test.assertEquals(quota.getConsumedCount(), 1, "only that death spent a slot");
+            } finally {
+                WraithLifecycle.clearPlayer(victim);
+                WraithLifecycle.clearPlayer(other);
+                WraithLifecycle.clearPlayer(late);
+                quota.readFromNbt(previous, round.world.getRegistryManager());
+            }
+        }
+        test.complete();
+    }
+
+    private static void finishConversions(ServerWorld world) throws ReflectiveOperationException {
+        var activate = WraithConversion.class.getDeclaredMethod("finishActivations", MinecraftServer.class);
+        activate.setAccessible(true);
+        activate.invoke(null, world.getServer());
+    }
+
+    /** A feigning Fiend is still alive in Wathe. / 假死中的魔人仍算存活。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindGetsAFeigningFiendOutOfSpectator(TestContext test) throws ReflectiveOperationException {
+        HealthModeComponent mode = HealthModeComponent.KEY.get(test.getWorld().getScoreboard());
+        boolean previousMode = mode.isEnabled();
+        Field match = GameRecordManager.class.getDeclaredField("currentMatch");
+        match.setAccessible(true);
+        Object previousMatch = match.get(null);
+        for (boolean health : new boolean[]{false, true}) {
+            try (Round round = new Round(test)) {
+                mode.setEnabled(health);
+                ServerPlayerEntity walker = round.add("Walker", WatheRoles.CIVILIAN);
+                ServerPlayerEntity fiend = round.add("Fiend", SparkDlcRoleRegistry.fiend());
+                round.add("Killer", WatheRoles.KILLER);
+                GameRecordManager.startMatch(round.world, round.game);
+                Vec3d start = fiend.getPos();
+                boolean invulnerable = fiend.isInvulnerable();
+                long now = round.world.getTime();
+                ((GameWorldComponentAccessor) round.game).sparkdlc$getDeadPlayers().add(walker.getUuid());
+                LoneWalkerMomentDriver.open(round.world, walker, now);
+                walker.setYaw(-90.0F);
+                walker.setPitch(0.0F);
+                test.assertTrue(OutlawKnifeItem.dash(walker) == fiend, "the dash hits the dormant Fiend");
+                test.assertTrue(FiendFeignService.isFeigning(fiend) && fiend.isSpectator()
+                        && GameFunctions.isPlayerPlayingAndAlive(fiend), "the hit starts a feign, not a real death");
+                test.assertTrue(round.bodiesOf(fiend).stream().anyMatch(FiendFakeBodies::isFake),
+                        "the Fiend left a fake body");
+                round.component.tickAt(round.world, now + 1);
+                test.assertFalse(RefugeeComponent.isWatcher(fiend), "the Fiend has its own camera lock");
+
+                GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+                round.component.tickAt(round.world, now + 2);
+                test.assertFalse(FiendFeignService.isFeigning(fiend), "the rewind ends the feign");
+                test.assertTrue(fiend.interactionManager.getGameMode() == GameMode.ADVENTURE
+                        && GameFunctions.isPlayerPlayingAndAlive(fiend), "the Fiend can play again");
+                test.assertTrue(fiend.getCameraEntity() == fiend && fiend.isInvulnerable() == invulnerable,
+                        "camera and invulnerability restored");
+                test.assertTrue(round.bodiesOf(fiend).isEmpty(), "the fake body is gone");
+                test.assertEquals(fiend.getPos(), start, "the Fiend is back at its original position");
+            } finally {
+                match.set(null, previousMatch);
+                mode.setEnabled(previousMode);
+            }
         }
         test.complete();
     }

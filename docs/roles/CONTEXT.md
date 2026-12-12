@@ -2608,7 +2608,11 @@ Current build baseline:
     `@WrapMethod`s at priority 2950, rows in `upstream-selectors.gradle`) and no vanilla spectator outlines
     (`LoneWalkerWatcherOutlineMixin`: the one read of `spectatorOutlinesKey` in `MinecraftClient#hasOutline` answers
     released); vanilla Glowing stays, so the Lone Walker's own glow still shows. A feigning player is not on the dead
-    list and is never a watcher.
+    list and is never a watcher. Before restoring a snapshot, `FiendFeignService.interruptFeign` returns a feigning
+    Fiend to its saved game mode and camera and discards the fake body. The snapshot clears the temporary feign state.
+    `RefugeeComponent` cancels pending Wraith conversion for a queued Refugee, anyone killed by a Lone Walker and
+    anyone due to watch the Moment. The death listener checks the snapshots because conversion can run before the
+    next watcher update. These deaths consume no Wraith slots, and a later death after rewind remains eligible.
     `RefugeeComponent.hidesSkinAndBody` compares the owner with the local watcher, even when the camera follows the
     Lone Walker. Other players appear as wide Steve (`WraithSteveProjection`, with `LoneWalkerWatcherSkinMixin` covering
     early texture returns from disguises and psycho skins). The player list, spectator HUD and teleport menu mask
@@ -8053,8 +8057,11 @@ The Lone Walker's Outlaw Knife and Outlaw Gun (2026-12-08, PR #53; `LoneWalkerCo
 of each in both damage modes; they look like Wathe's knife and derringer, as StarRailExpress's `desperado_knife` and
 `desperado_gun` do: their models only inherit `wathe:item/knife` and `wathe:item/derringer`, 2026-12-11): the knife is a Wathe knife to the blade mechanic (`WatheKnife.PROFILE`, so its plain
 stab, stance and three-stab price are the knife's, and the stab's cooldown goes on the stabbing knife,
-`WatheKnife.knifeOf`), and its charged dash (`OutlawKnifeItem.onStoppedUsing`) strikes the first body in its path with
-the knife's stab for any non-spectator holder who is playing and alive; the gun (`OutlawGunItem.use`, in
+`WatheKnife.knifeOf`). Its charged dash (`OutlawKnifeItem.onStoppedUsing`) strikes the first eligible
+player in its path for any living participant. It skips Wraiths that the holder cannot hit. A miss allows another
+charge immediately, including during a stance. A stance stab ends the charge without firing a second attack.
+An unused Outlaw Knife stance costs no cooldown. A dash hit costs 30 ticks and preserves a longer cooldown owed
+for earlier stabs. The gun (`OutlawGunItem.use`, in
 `sparkdlc:pistols`) fires the derringer's shot under Wathe's derringer ammo rule, one round reloaded by any kill of its
 holder (`OutlawGunItem.reloadSpent`), and slows every living player near its beam. What stays with the role: the kit
 handed out at the Lone Walker's promotion (`LoneWalkerService.promote`), his buffs, shield layers, instinct and win.

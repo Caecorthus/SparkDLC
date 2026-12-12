@@ -133,6 +133,11 @@ public final class BladeStance {
         return player == null ? 0 : BladeStanceComponent.KEY.get(player).ticksLeft();
     }
 
+    /** An accepted stab also ends the current item use. / 接受一次刺击也会结束当前物品使用。 */
+    public static boolean struckThisTick(ServerPlayerEntity holder) {
+        return BladeStanceComponent.KEY.get(holder).struckThisTick();
+    }
+
     /**
      * Server only: ends the stance of {@code player} at once, which leaves the stance's cooldown on its blade
      * ({@link BladeRules#stanceCooldownTicks}); nothing when there is none. A blow that costs a kill ends it with

@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRewind;
+import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeignService;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -442,6 +443,9 @@ public final class LoneWalkerMomentManager {
 
     private static void restorePlayer(ServerWorld world, GameWorldComponent game, ServerPlayerEntity player,
                                       PlayerStatsBeforeRefugee stats, long since) {
+        // A feigning Fiend is alive in Wathe. Get it up before the snapshot erases its saved mode and body id.
+        // 假死中的魔人在 Wathe 中仍算存活。快照覆盖原游戏模式和假尸体编号前，先让魔人起身。
+        FiendFeignService.interruptFeign(player);
         boolean wasDead = !GameFunctions.isPlayerPlayingAndAlive(player);
         if (wasDead) {
             bringBack(world, game, player);

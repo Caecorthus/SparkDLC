@@ -41,8 +41,8 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
  * {@link BladeRules#STABS_PER_STANCE} accepted stabs ({@link #countStab}, from {@code BladeStrike.accepts}); the
  * server tick after the last one ends it. A stance that ends by anything but a blow that costs a kill (its time
  * running out, its last stab, a lock, a swap, a cancelled use) leaves a cooldown on the item it was raised with,
- * priced by {@link BladeRules#stanceCooldownTicks} from its stabs and the weapon's kill cooldown for the holder
- * ({@link BladeProfile#killCooldownTicks}): 10 s after no stab, 33 % of the kill cooldown per stab. It never shortens
+ * priced by {@link BladeProfile#stanceCooldownTicks} from its stabs and the weapon's kill cooldown for the holder.
+ * The default is 10 s after no stab and 33 % of the kill cooldown per stab. It never shortens
  * a cooldown already running, and nothing is left for a holder who no longer wields the blade in the round or with
  * the body-health system off. A blow that costs a kill leaves only the weapon's own kill cost.</p>
  *
@@ -67,8 +67,8 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
  * <p><b>三刺，以及架势的代价</b>（所有者，2026-12-03）。一次架势允许 {@link BladeRules#STABS_PER_STANCE} 次被接受的刺击
  * （{@link #countStab}，由 {@code BladeStrike.accepts} 调用）；最后一刺之后的那个服务端刻结束架势。以“付出击杀代价的一击”之外的
  * 任何方式结束的架势（时间耗尽、最后一刺、锁定、换手、物品使用被取消）会在举起它时所用的物品上留下冷却，按
- * {@link BladeRules#stanceCooldownTicks} 由刺击次数与该持有者用这把武器的击杀冷却（{@link BladeProfile#killCooldownTicks}）
- * 计价：一刺未出 10 秒，每刺 33% 的击杀冷却。它从不缩短已在进行的冷却；持有者不再在对局中持用这把刀，或部位血量系统已关闭时，
+ * {@link BladeProfile#stanceCooldownTicks} 由刺击次数与该持有者用这把武器的击杀冷却计价。默认一刺未出 10 秒，
+ * 每刺 33% 的击杀冷却。它从不缩短已在进行的冷却；持有者不再在对局中持用这把刀，或部位血量系统已关闭时，
  * 不留下任何冷却。付出击杀代价的一击只留下武器自身的击杀代价。</p>
  *
  * <p>同步：一个 VarInt，即剩余刻数，发给本人以及所有正在追踪该玩家的玩家（其他人能看到举起的刀），在架势开始、结束时以及
@@ -225,10 +225,10 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
 
     /**
      * The cooldown a stance leaves on {@code item} when it ends by anything but a blow that costs a kill
-     * ({@link BladeRules#stanceCooldownTicks}). None for a holder who no longer wields the blade in the round (dead,
+     * ({@link BladeProfile#stanceCooldownTicks}). None for a holder who no longer wields the blade in the round (dead,
      * out of the round) or with the body-health system off, and it never shortens a cooldown already running (a
      * shorter one, a parry's floor say, is raised to it).
-     * 架势以“付出击杀代价的一击”以外的方式结束时在 {@code item} 上留下的冷却（{@link BladeRules#stanceCooldownTicks}）。持有者已不在
+     * 架势以“付出击杀代价的一击”以外的方式结束时在 {@code item} 上留下的冷却（{@link BladeProfile#stanceCooldownTicks}）。持有者已不在
      * 对局中持用这把刀（死亡、离开对局）或部位血量系统已关闭时不留下冷却；它从不缩短已在进行的冷却（更短的冷却，例如格挡的下限，
      * 会被提高到它）。
      */
@@ -239,7 +239,7 @@ public final class BladeStanceComponent implements AutoSyncedComponent, ServerTi
         }
         Item item = blade.getItem();
         ItemCooldownManager cooldowns = holder.getItemCooldownManager();
-        int ticks = BladeRules.stanceCooldownTicks(stabsTaken, profile.killCooldownTicks(holder, blade));
+        int ticks = profile.stanceCooldownTicks(holder, blade, stabsTaken);
         if (ticks <= 0) {
             return;
         }

@@ -109,7 +109,7 @@ public final class AreaGrenadeGameTest implements FabricGameTest {
         try {
             for (Role role : List.of(WatheRoles.CIVILIAN, WatheRoles.KILLER)) {
                 String tag = role == WatheRoles.CIVILIAN ? "civ" : "kil";
-                double south = role == WatheRoles.CIVILIAN ? -12.0 : 12.0;
+                double south = throwRowOffset(role);
                 ServerPlayerEntity thrower = stage.join("sg_" + tag + "_thrower", role, 0.0, south);
                 ServerPlayerEntity target = stage.join("sg_" + tag + "_target", WatheRoles.CIVILIAN, 2.0, south);
                 throwAtFeet(stage, thrower, SparkDlcItems.slimeGrenade(), AreaGrenadeKind.SLIME);
@@ -137,7 +137,7 @@ public final class AreaGrenadeGameTest implements FabricGameTest {
         try {
             for (Role role : List.of(WatheRoles.CIVILIAN, WatheRoles.KILLER)) {
                 String tag = role == WatheRoles.CIVILIAN ? "civ" : "kil";
-                double south = role == WatheRoles.CIVILIAN ? -12.0 : 12.0;
+                double south = throwRowOffset(role);
                 ServerPlayerEntity thrower = stage.join("ig_" + tag + "_thrower", role, 0.0, south);
                 ServerPlayerEntity target = stage.join("ig_" + tag + "_target", WatheRoles.CIVILIAN, 2.0, south);
                 throwAtFeet(stage, thrower, SparkDlcItems.incendiaryGrenade(), AreaGrenadeKind.INCENDIARY);
@@ -323,6 +323,13 @@ public final class AreaGrenadeGameTest implements FabricGameTest {
 
     // ---- Helpers / 辅助 ----
 
+    // Rows 1 and 6 stay inside the 8x8 structure and more than four blocks apart. Outside it, the random
+    // test origin can put a throw in a chunk where entity queries cannot see it.
+    // 第 1 和第 6 行都在 8×8 结构内，间距超过四格。结构外的投掷物可能因测试起点随机而落入实体查询不可见的区块。
+    private static double throwRowOffset(Role role) {
+        return role == WatheRoles.CIVILIAN ? -3.0 : 2.0;
+    }
+
     private static void checkSlimed(ServerPlayerEntity player, boolean expected, String who) {
         boolean slowed = player.hasStatusEffect(StatusEffects.SLOWNESS);
         boolean grounded = player.hasStatusEffect(AreaGrenadeEffects.slimed());
@@ -337,6 +344,8 @@ public final class AreaGrenadeGameTest implements FabricGameTest {
      * 松手，然后让它飞到落地；手雷必须已离手并落地。
      */
     private static void throwAtFeet(Stage stage, ServerPlayerEntity thrower, Item item, AreaGrenadeKind kind) {
+        check(stage.structure.contains(thrower.getPos()),
+                "thrower at " + thrower.getPos() + " is outside the test structure " + stage.structure);
         stage.floorUnder(thrower);
         ItemStack stack = new ItemStack(item, 2);
         thrower.getInventory().selectedSlot = 0;
@@ -376,6 +385,7 @@ public final class AreaGrenadeGameTest implements FabricGameTest {
         final HealthModeComponent mode;
         /** Feet of a player at the middle of the test structure. / 位于测试结构中央的玩家脚底位置。 */
         final Vec3d centre;
+        final Box structure;
         private final Map<UUID, ServerPlayerEntity> online;
         private final List<ServerPlayerEntity> cast = new ArrayList<>();
         private final Map<BlockPos, BlockState> floors = new LinkedHashMap<>();
@@ -389,6 +399,7 @@ public final class AreaGrenadeGameTest implements FabricGameTest {
             online = onlinePlayers(world);
             statusBefore = game.getGameStatus();
             modeBefore = mode.isEnabled();
+            structure = context.getTestBox();
             centre = Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(4, 2, 4)));
             // See BodyDamageGameTest.Round: a test may start inside the fade of Wathe's own stop at server start.
             // 见 BodyDamageGameTest.Round：测试可能在服务器启动时 Wathe 自身停止流程的淡出期间开始。

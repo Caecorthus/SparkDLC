@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.morphling;
 
+import dev.caecorthus.sparkdlc.client.instinct.KillerTeammateInstinct;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphlingCorpseRules;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -15,10 +16,12 @@ import java.util.function.IntSupplier;
  * Client side of {@link MorphlingCorpseRules}. For a corpse-mode Morphling the highlight is evaluated as if the
  * instinct key were released, like blackout sight: every key-gated answer (Wathe's killer path, the Impostor trait
  * and effective-killer colours, faction policies, add-on listeners) drops out and keyless ability outlines survive.
- * Render thread only.
+ * Owner decision 2026-12-11: a living killer teammate with the instinct on (hold or toggle) is not cloaked and gets
+ * Wathe's red teammate outline ({@link KillerTeammateInstinct}); every other viewer keeps the cloak. Render thread only.
  * {@link MorphlingCorpseRules} 的客户端部分。对尸体模式的变形者，按“未按本能键”计算描边，与熄灯视野相同：所有需要按键的
  * 结果（Wathe 杀手路径、内鬼特质与有效杀手颜色、阵营策略、附属模组监听器）都会消失，无需按键的技能描边保留。
- * 仅在渲染线程使用。
+ * 所有者 2026-12-11 决定：存活的杀手队友本能键开启（按住或切换）时不做隐蔽，获得 Wathe 的杀手队友红色描边
+ * （{@link KillerTeammateInstinct}）；其他观察者保持隐蔽。仅在渲染线程使用。
  */
 public final class MorphlingCorpseInstinctClient {
     /** Key-less evaluations in progress (Magician stand-ins nest). / 正在进行的“松开按键”计算层数（魔术师替身会嵌套）。 */
@@ -55,6 +58,12 @@ public final class MorphlingCorpseInstinctClient {
         }
         ClientPlayerEntity viewer = MinecraftClient.getInstance().player;
         if (viewer == null) {
+            return false;
+        }
+        // Owner decision 2026-12-11: a living killer teammate with the instinct on (hold or toggle) still sees this
+        // corpse as a red teammate outline, so friendly fire stays avoidable; everyone else is cloaked as before.
+        // 所有者 2026-12-11 决定：存活的杀手队友本能键开启（按住或切换）时仍把这具尸体看成红色队友描边，避免误伤；其他人照旧被隐蔽。
+        if (KillerTeammateInstinct.revealsTeammate(player)) {
             return false;
         }
         return MorphlingCorpseRules.hidesFromKeyedInstinct(

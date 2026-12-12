@@ -44,14 +44,24 @@ public record MapEditPreviewSnapshot(List<Region> regions, List<Point> points) {
                         ROOM_COLORS[i % ROOM_COLORS.length], new MapEditPickTarget.RoomSpawn(i, j)));
             }
         }
+        var scenery = dev.caecorthus.sparkdlc.mapedit.MapSceneryConfig.read(config);
+        if (scenery.center() != null) points.add(new Point(scenery.center().pos(), scenery.center().yaw(), 0,
+                Text.translatable(KEY + "scenery.center"), 0xE0B36E, new MapEditPickTarget.SceneryCenter()));
+        for (var clip : scenery.clips()) if (MapEditValidation.hasVolume(clip.source()))
+            regions.add(new Region(clip.source(), 0xA7BCE0, new MapEditPickTarget.ScenerySource(clip.id())));
         return new MapEditPreviewSnapshot(regions, points);
     }
 
     public static MapEditPreviewSnapshot lobby(NbtCompound config) {
+        List<Region> regions = new ArrayList<>();
+        List<Point> points = new ArrayList<>();
         Box box = MapEditConfig.readLobbyReadyArea(config);
-        return MapEditValidation.hasVolume(box)
-                ? new MapEditPreviewSnapshot(List.of(new Region(box, 0x9DB891, MapEditPickTarget.lobbyReadyArea())), List.of())
-                : EMPTY;
+        if (MapEditValidation.hasVolume(box)) regions.add(new Region(box, 0x9DB891, MapEditPickTarget.lobbyReadyArea()));
+        // The lobby's own oriented spawn shares the per-map fallback's key inside its flat tree; its preview
+        // targets the lobby object so world-picking selects the right inspector. / 大厅自己的带朝向出生点在
+        // 扁平树中与每图备用点同名键；其预览指向大厅对象，世界取点才能选中正确的检查器。
+        add(points, MapEditConfig.readLobbySpawnPos(config), "lobbySpawnPos", 0xD9B375, MapEditPickTarget.lobbySpawnPos());
+        return new MapEditPreviewSnapshot(regions, points);
     }
 
     private static void add(List<Point> points, MapEditConfig.OrientedPos p, String key, int color, MapEditPickTarget target) {

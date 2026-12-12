@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.cca.MapVotingComponent;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.config.datapack.MapRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -122,11 +123,478 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         java.util.concurrent.locks.LockSupport.parkNanos(2_000_000);
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "source_directory_import", tickLimit = PUMP_LIMIT + 400)
+    public void unregisteredSourceDirectoryCanBeImportedWhileTheLobbyRemainsUntouched(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        Identifier id = Identifier.of("wathe", "source_recover_" + RUN);
+        Path source = server.getSavePath(WorldSavePath.ROOT).resolve("dimensions/wathe/" + id.getPath());
+        Files.createDirectories(source);
+        writeSentinelChunk(context, server, source);
+        Files.createDirectories(source.resolve("data"));
+        NbtCompound sourceVariables = new NbtCompound();
+        sourceVariables.putDouble("spawnPosX", 123.5);
+        sourceVariables.putDouble("spawnPosY", 77);
+        sourceVariables.putDouble("spawnPosZ", -36.5);
+        sourceVariables.putString("PrivateAuthorField", "preserve-me");
+        NbtCompound components = new NbtCompound();
+        components.put("wathe:mapvariables", sourceVariables.copy());
+        NbtCompound saved = new NbtCompound(); saved.put("cardinal_components", components);
+        NbtCompound root = new NbtCompound(); root.put("data", saved);
+        NbtIo.writeCompressed(root, source.resolve("data/cardinal_world_components.dat"));
+        var sourceHashes = directoryHashes(source);
+        var overworld = server.getOverworld();
+        var lobbySpawn = overworld.getSpawnPos();
+        NbtCompound lobbyVariables = new NbtCompound();
+        MapVariablesWorldComponent.KEY.get(overworld).writeToNbt(lobbyVariables, overworld.getRegistryManager());
+        var denied = SlimeMapImports.requestSourceImport(server, World.OVERWORLD.getValue(), World.OVERWORLD.getValue().toString());
+        context.assertTrue(denied.isCompletedExceptionally(), "source import accepted the shared overworld lobby");
+        var wrongConfirmation = SlimeMapImports.requestSourceImport(server, id, "wrong-id");
+        context.assertTrue(wrongConfirmation.isCompletedExceptionally(), "source import accepted a mismatched confirmation");
+        var future = SlimeMapImports.requestSourceImport(server, id, id.toString());
+        context.assertTrue(!future.isCompletedExceptionally(), "unregistered source terrain was rejected: "
+                + future.handle((r, e) -> e == null ? "" : e.toString()).getNow(""));
+        context.assertTrue(SlimeMapImports.requestSourceImport(server, id, id.toString()) == future,
+                "duplicate source-import requests forked the operation");
+        pumpUntil(context, server, 0, PUMP_LIMIT, "source directory template import", future::isDone, () -> {
+            context.assertTrue(!future.isCompletedExceptionally(), "source directory import failed");
+            context.assertTrue(id.toString().equals(future.join().getString("importMap")), "source import lost its map identity");
+            context.assertTrue(MapRegistry.getInstance().getMap(id) != null, "source directory did not reach the map library");
+            context.assertTrue(MapControl.isClosed(server, id), "a restored unconfigured map was enabled for voting");
+            context.assertTrue(sourceHashes.equals(directoryHashes(source)), "source import rewrote the original files or added source-world state");
+            context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) == null,
+                    "source import materialized a writable source world");
+            try {
+                SlimeTemplateStore templates = new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
+                try (var archive = templates.open(id.toString())) {
+                    var metadata = SlimeNbt.decode(archive.read("metadata.nbt"));
+                    context.assertTrue(sourceVariables.equals(metadata.getCompound("MapVariables")), "saved source coordinates or private fields were replaced by global defaults");
+                    context.assertTrue(archive.has("region/0.0.nbt"), "saved source terrain was omitted");
+                }
+            } catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+            context.assertTrue(server.getOverworld() == overworld && overworld.getSpawnPos().equals(lobbySpawn),
+                    "source import replaced the linked-train lobby or its spawn");
+            NbtCompound after = new NbtCompound();
+            MapVariablesWorldComponent.KEY.get(overworld).writeToNbt(after, overworld.getRegistryManager());
+            context.assertTrue(lobbyVariables.equals(after), "source import changed the public lobby's preparation or map variables");
+            context.complete();
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "ordinary_anvil_import", tickLimit = PUMP_LIMIT * 5)
+    public void ordinaryAnvilDirectoryWaitsForCopyAndPreservesItsSavedFiles(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        Identifier id = Identifier.of("wathe", "ordinary_anvil_" + RUN);
+        Path directory = SlimeMapImports.inboxRoot(server).resolve("wathe/" + id.getPath());
+        Files.createDirectories(directory);
+        writeSentinelChunk(context, server, directory);
+        Path region = directory.resolve("region/r.0.0.mca");
+        byte[] full = Files.readAllBytes(region);
+        Files.write(region, java.util.Arrays.copyOf(full, 8192));
+        SlimeMapImports.requestScan(server);
+        pumpFixed(context, server, PUMP_LIMIT, () -> {
+            context.assertTrue(MapRegistry.getInstance().getMap(id) == null, "a half-copied Anvil directory was registered");
+            context.assertTrue(!Files.exists(SlimeImportLayout.failedMarker(directory)), "a half-copied Anvil directory was marked failed");
+            try { Files.write(region, full); }
+            catch (java.io.IOException failure) { throw new RuntimeException(failure); }
+            var hashes = directoryHashes(directory);
+            SlimeMapImports.requestScan(server);
+            pumpUntil(context, server, 0, PUMP_LIMIT * 3, "marker-free Anvil import",
+                    () -> MapRegistry.getInstance().getMap(id) != null, () -> {
+                context.assertTrue(Files.isDirectory(directory), "marker-free import moved its original source directory");
+                context.assertTrue(hashes.equals(directoryHashes(directory)), "marker-free import changed its original files");
+                context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) == null, "marker-free import opened a writable source world");
+                context.assertTrue(!Files.exists(SlimeImportLayout.readyMarker(directory)), "marker-free import created a ready marker");
+                var registered = MapRegistry.getInstance().getMap(id);
+                var scan = SlimeMapImports.requestScan(server);
+                pumpUntil(context, server, 0, PUMP_LIMIT, "idempotent Anvil rescan", scan::isDone, () -> {
+                    context.assertTrue(registered == MapRegistry.getInstance().getMap(id), "a repeat scan replaced the imported map");
+                    context.assertTrue(hashes.equals(directoryHashes(directory)), "a repeat scan rewrote the original Anvil files");
+                    context.complete();
+                });
+            });
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "empty_anvil_wait", tickLimit = PUMP_LIMIT * 7)
+    public void emptyAnvilPlaceholderWaitsRatherThanFailingBeforeTerrainArrives(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        Identifier id = Identifier.of("wathe", "empty_copy_" + RUN);
+        Path directory = SlimeMapImports.inboxRoot(server).resolve("wathe/" + id.getPath());
+        Files.createDirectories(directory.resolve("region"));
+        Files.write(directory.resolve("region/r.0.0.mca"), new byte[8192]);
+        var observation = SlimeMapImports.requestScan(server);
+        pumpUntil(context, server, 0, PUMP_LIMIT, "first empty-placeholder observation", observation::isDone, () -> {
+            long observed = System.nanoTime();
+            pumpUntil(context, server, 0, PUMP_LIMIT * 2, "empty-placeholder stability window",
+                    () -> System.nanoTime() - observed >= 2_500_000_000L, () -> {
+                var olderBatch = SlimeMapImports.requestScan(server);
+                pumpUntil(context, server, 0, PUMP_LIMIT, "drain any older scan", olderBatch::isDone, () -> {
+                    var stableScan = SlimeMapImports.requestScan(server);
+                    pumpUntil(context, server, 0, PUMP_LIMIT, "fresh stable empty-placeholder scan", stableScan::isDone, () -> {
+                        context.assertTrue(SlimeMapImports.status().stream().noneMatch(info -> info.map().equals(id)),
+                                "an empty region placeholder was cataloged before any terrain arrived");
+                        context.assertTrue(!Files.exists(SlimeImportLayout.failedMarker(directory)), "an empty copying placeholder was failed");
+                        context.assertTrue(stableScan.join().waiting().contains(id.toString()), "the stable empty placeholder stopped waiting for terrain");
+                        try { writeSentinelChunk(context, server, directory); }
+                        catch (Exception failure) { throw new RuntimeException(failure); }
+                        SlimeMapImports.requestScan(server);
+                        pumpUntil(context, server, 0, PUMP_LIMIT * 2, "terrain arriving after an empty placeholder",
+                                () -> MapRegistry.getInstance().getMap(id) != null, context::complete);
+                    });
+                });
+            });
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "source_catalog_classification", tickLimit = PUMP_LIMIT + 200)
+    public void sourceCatalogFiltersInternalLevelsAndDistinguishesDataOnlyDirectories(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        Path dimensions = server.getSavePath(WorldSavePath.ROOT).resolve("dimensions");
+        for (String name : List.of("server_faucet_test_level", "server_projectile_test_level")) {
+            Path data = dimensions.resolve("minecraft/" + name + "/data");
+            Files.createDirectories(data);
+            Files.write(data.resolve("audit_" + RUN + ".dat"), new byte[]{9});
+            Identifier internal = Identifier.of("minecraft", name);
+            context.assertTrue(SlimeMapImports.requestSourceImport(server, internal, internal.toString()).isCompletedExceptionally(),
+                    "an internal simulation world was accepted for import");
+        }
+        Identifier dataOnly = Identifier.of("wathe", "data_only_" + RUN);
+        Path data = dimensions.resolve("wathe/" + dataOnly.getPath() + "/data");
+        Files.createDirectories(data);
+        Files.write(data.resolve("private.dat"), new byte[]{2, 4, 6});
+        var catalog = dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement.catalog(server);
+        pumpUntil(context, server, 0, PUMP_LIMIT, "source directory classification", catalog::isDone, () -> {
+            var rows = catalog.join();
+            context.assertTrue(rows.stream().noneMatch(row -> row.map().getPath().equals("server_faucet_test_level")
+                    || row.map().getPath().equals("server_projectile_test_level")), "internal worlds leaked into the source catalog");
+            var row = rows.stream().filter(item -> item.map().equals(dataOnly)).findFirst().orElseThrow();
+            context.assertTrue(!row.hasTerrain() && row.files() == 1 && row.bytes() == 3,
+                    "data-only leftovers were presented as importable terrain");
+            context.assertTrue(Files.isRegularFile(data.resolve("private.dat")), "read-only inventory deleted a data-only file");
+            context.complete();
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "source_data_version", tickLimit = PUMP_LIMIT + 200)
+    public void sourceWithFutureChunkDataVersionIsRejectedWithoutChangingItsFiles(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        Identifier id = Identifier.of("wathe", "foreign_version_" + RUN);
+        Path directory = server.getSavePath(WorldSavePath.ROOT).resolve("dimensions/wathe/" + id.getPath());
+        Files.createDirectories(directory);
+        writeSentinelChunk(context, server, directory, SharedConstants.getGameVersion().getSaveVersion().getId() + 1);
+        var hashes = directoryHashes(directory);
+        var result = SlimeMapImports.requestSourceImport(server, id, id.toString());
+        pumpUntil(context, server, 0, PUMP_LIMIT, "foreign chunk version refusal", result::isDone, () -> {
+            context.assertTrue(result.isCompletedExceptionally(), "a foreign-version source was relabeled as a current-version template");
+            String error = result.handle((value, failure) -> failure == null ? "" : failure.getMessage()).join();
+            context.assertTrue(error.contains("data version"), "the version refusal omitted its repair reason: " + error);
+            context.assertTrue(hashes.equals(directoryHashes(directory)), "version validation changed the original source files");
+            context.assertTrue(MapRegistry.getInstance().getMap(id) == null, "a rejected source became a registered map");
+            context.complete();
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "source_capture_recovery", tickLimit = PUMP_LIMIT * 3)
+    public void sourceCaptureWithoutCatalogStartsClosedAndLaterRechecksRespectExplicitEnable(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        Identifier id = Identifier.of("wathe", "source_crash_" + RUN);
+        SlimeTemplateStore templates = new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
+        writeTemplate(server, templates, id.toString(), true);
+        NbtCompound metadata;
+        try (var archive = templates.open(id.toString())) { metadata = SlimeNbt.decode(archive.read("metadata.nbt")); }
+        metadata.putBoolean("SavedSourceImport", true);
+        try (var writer = templates.begin(id.toString())) { writer.put("metadata.nbt", SlimeNbt.encode(metadata)); writer.publish(); }
+        SlimeMapImports.requestScan(server);
+        pumpUntil(context, server, 0, PUMP_LIMIT, "catalog-free saved-source recovery",
+                () -> MapRegistry.getInstance().getMap(id) != null, () -> {
+            context.assertTrue(MapControl.isClosed(server, id), "a saved-source capture enabled voting before its import was acknowledged");
+            MapControl.state(server).setDisabled(id, false);
+            SlimeMapImports.requestRecheck();
+            var scan = SlimeMapImports.requestScan(server);
+            pumpUntil(context, server, 0, PUMP_LIMIT, "explicit-enable compatibility recheck", scan::isDone, () -> {
+                context.assertTrue(!MapControl.isClosed(server, id), "a later recheck erased the administrator's explicit vote choice");
+                context.complete();
+            });
+        });
+    }
+
+    private static java.util.Map<String, String> directoryHashes(Path directory) {
+        java.util.Map<String, String> hashes = new java.util.TreeMap<>();
+        try (var walk = Files.walk(directory)) {
+            for (Path file : walk.filter(Files::isRegularFile).toList()) {
+                hashes.put(directory.relativize(file).toString(), java.util.HexFormat.of().formatHex(
+                        java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))));
+            }
+        } catch (java.io.IOException | java.security.NoSuchAlgorithmException failure) { throw new RuntimeException(failure); }
+        return hashes;
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT + 400)
+    public void legacyAdaptationCreatesIndependentMapAndPreservesSource(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        Identifier original = Identifier.of("wathe", "adapt_request_" + RUN);
+        SlimeTemplateStore templates = new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
+        writeTemplate(server, templates, original.toString(), true);
+        NbtCompound properties = new NbtCompound();
+        properties.putString("facing", "east"); properties.putString("half", "lower");
+        properties.putString("open", "false"); properties.putString("powered", "false");
+        NbtCompound state = new NbtCompound(); state.putString("Name", "trainmurdermystery:small_glass_door"); state.put("Properties", properties);
+        net.minecraft.nbt.NbtList palette = new net.minecraft.nbt.NbtList(); palette.add(state);
+        NbtCompound states = new NbtCompound(); states.put("palette", palette);
+        NbtCompound section = new NbtCompound(); section.putByte("Y", (byte) 0); section.put("block_states", states);
+        net.minecraft.nbt.NbtList sections = new net.minecraft.nbt.NbtList(); sections.add(section);
+        NbtCompound chunk = new NbtCompound(); chunk.putInt("xPos", 3); chunk.putInt("zPos", -2); chunk.put("sections", sections);
+        byte[] authoredMetadata;
+        try (var source = templates.open(original.toString())) { authoredMetadata = source.read("metadata.nbt"); }
+        try (var writer = templates.begin(original.toString())) {
+            writer.put("metadata.nbt", authoredMetadata);
+            writer.put("region/3.-2.nbt", SlimeNbt.encode(chunk)); writer.publish();
+        }
+        byte[] before = Files.readAllBytes(templates.templatePath(original.toString()));
+        var denied = SlimeMapImports.requestAdaptation(server, original, "wrong-map");
+        context.assertTrue(denied.isCompletedExceptionally(), "adaptation accepted a mismatched confirmation");
+        var work = SlimeMapImports.requestAdaptation(server, original, original.toString());
+        pumpUntil(context, server, 0, PUMP_LIMIT, "legacy adaptation copy", work::isDone, () -> {
+            NbtCompound result = work.join();
+            Identifier adapted = Identifier.of(result.getString("adaptedMap"));
+            context.assertTrue(adapted.equals(Identifier.of("wathe", original.getPath() + "_wathe")), "adaptation output identity was ambiguous");
+            try {
+                context.assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(templates.templatePath(original.toString()))), "adaptation modified the original template");
+                try (var output = templates.open(adapted.toString())) {
+                    var metadata = SlimeNbt.decode(output.read("metadata.nbt"));
+                    context.assertTrue(metadata.getString("MapId").equals(adapted.toString()), "adapted archive metadata kept the source identity");
+                    var actual = SlimeNbt.decode(output.read("region/3.-2.nbt")).getList("sections", net.minecraft.nbt.NbtElement.COMPOUND_TYPE)
+                            .getCompound(0).getCompound("block_states").getList("palette", net.minecraft.nbt.NbtElement.COMPOUND_TYPE).getCompound(0);
+                    context.assertTrue(actual.getString("Name").equals("wathe:small_glass_door")
+                            && actual.getCompound("Properties").getString("facing").equals("east")
+                            && !actual.getCompound("Properties").contains("powered"), "legacy door migration was not applied precisely");
+                }
+            } catch (java.io.IOException failure) { throw new net.minecraft.test.GameTestException(failure.toString()); }
+            var duplicate = SlimeMapImports.requestAdaptation(server, original, original.toString());
+            pumpUntil(context, server, 0, PUMP_LIMIT, "duplicate adaptation refusal", duplicate::isDone, () -> {
+                context.assertTrue(duplicate.isCompletedExceptionally(), "a repeated adaptation overwrote an existing map");
+                pumpUntil(context, server, 0, PUMP_LIMIT, "adapted map registration",
+                        () -> MapRegistry.getInstance().getMap(adapted) != null, () -> {
+                    context.assertTrue(MapControl.isClosed(server, adapted), "a newly adapted map entered voting before review");
+                    context.complete();
+                });
+            });
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT + 400)
+    public void importedLegacyChunkAutomaticallyLoadsWithWorkingDoorInventoryAndWetSkull(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld fixture = context.getWorld();
+        var base = new net.minecraft.util.math.BlockPos(96, 65, 96);
+        var headPos = base.add(1, 0, 0);
+        var doorPos = base.add(2, 0, 0);
+        var doorBlock = dev.doctor4t.wathe.index.WatheBlocks.SMALL_GLASS_DOOR;
+        for (var pos : List.of(base, headPos, doorPos)) fixture.setBlockState(pos.down(), net.minecraft.block.Blocks.STONE.getDefaultState(), 2);
+        fixture.setBlockState(base, net.minecraft.block.Blocks.CHEST.getDefaultState(), 2);
+        var knife = net.minecraft.registry.Registries.ITEM.getOrEmpty(Identifier.of("wathe", "knife")).orElseThrow();
+        var fixtureChest = (net.minecraft.block.entity.ChestBlockEntity) fixture.getBlockEntity(base);
+        fixtureChest.setStack(0, new net.minecraft.item.ItemStack(knife, 1));
+        fixtureChest.setStack(1, new net.minecraft.item.ItemStack(net.minecraft.item.Items.EMERALD, 7));
+        boolean wetSkulls = net.minecraft.block.Blocks.PLAYER_HEAD.getStateManager().getProperty("waterlogged") != null;
+        context.assertTrue(!Boolean.getBoolean("sparkdlc.productionMapExtensions") || wetSkulls,
+                "the requested Amendments test environment lacks waterlogged skull states");
+        var skullState = net.minecraft.block.Blocks.PLAYER_HEAD.getDefaultState();
+        if (wetSkulls) skullState = skullState.with(net.minecraft.state.property.Properties.WATERLOGGED, true);
+        fixture.setBlockState(headPos, skullState, 2);
+        fixture.setBlockState(doorPos, doorBlock.getDefaultState().with(net.minecraft.state.property.Properties.HORIZONTAL_FACING,
+                net.minecraft.util.math.Direction.EAST).with(net.minecraft.state.property.Properties.OPEN, false), 2);
+        fixture.setBlockState(doorPos.up(), fixture.getBlockState(doorPos).with(net.minecraft.state.property.Properties.DOUBLE_BLOCK_HALF,
+                net.minecraft.block.enums.DoubleBlockHalf.UPPER), 2);
+        var nativeChunk = fixture.getWorldChunk(base);
+        NbtCompound chunk = ChunkSerializer.serialize(fixture, nativeChunk);
+        var sections = chunk.getList("sections", net.minecraft.nbt.NbtElement.COMPOUND_TYPE);
+        for (int i = 0; i < sections.size(); i++) {
+            var palette = sections.getCompound(i).getCompound("block_states").getList("palette", net.minecraft.nbt.NbtElement.COMPOUND_TYPE);
+            for (int j = 0; j < palette.size(); j++) {
+                var state = palette.getCompound(j);
+                if (state.getString("Name").equals("wathe:small_glass_door")) {
+                    state.putString("Name", "trainmurdermystery:small_glass_door");
+                    state.getCompound("Properties").putString("powered", "false");
+                }
+            }
+        }
+        var blockEntities = chunk.getList("block_entities", net.minecraft.nbt.NbtElement.COMPOUND_TYPE);
+        for (int i = 0; i < blockEntities.size(); i++) {
+            var entity = blockEntities.getCompound(i);
+            if (entity.getString("id").equals("wathe:small_glass_door")) entity.putString("id", "trainmurdermystery:small_glass_door");
+            var items = entity.getList("Items", net.minecraft.nbt.NbtElement.COMPOUND_TYPE);
+            for (int j = 0; j < items.size(); j++) if (items.getCompound(j).getString("id").equals("wathe:knife"))
+                items.getCompound(j).putString("id", "trainmurdermystery:knife");
+        }
+        Identifier original = Identifier.of("wathe", "native_adapt_" + RUN);
+        SlimeTemplateStore templates = new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
+        writeTemplate(server, templates, original.toString(), true);
+        byte[] metadata;
+        try (var source = templates.open(original.toString())) {
+            NbtCompound captured = SlimeNbt.decode(source.read("metadata.nbt"));
+            // Native snapshots carry the source clock; an empty metadata fixture otherwise freezes at time zero,
+            // which matches the door entity's initial lastUpdate and triggers its same-tick debounce.
+            captured.getCompound("Properties").putLong("Time", fixture.getTime());
+            metadata = SlimeNbt.encode(captured);
+        }
+        try (var writer = templates.begin(original.toString())) {
+            writer.put("metadata.nbt", metadata);
+            writer.put(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo.entry("region", nativeChunk.getPos()), SlimeNbt.encode(chunk));
+            writer.publish();
+        }
+        byte[] before = Files.readAllBytes(templates.templatePath(original.toString()));
+        SlimeMapImports.requestScan(server);
+        pumpUntil(context, server, 0, PUMP_LIMIT, "automatic native legacy import",
+                () -> SlimeMapImports.status().stream().anyMatch(info -> info.map().equals(original)), () -> {
+            var info = SlimeMapImports.status().stream().filter(item -> item.map().equals(original)).findFirst().orElseThrow();
+            context.assertTrue(info.state() == SlimeMapImports.CatalogState.ACTIVE
+                            && info.diagnostics().getCompound("adaptation").getBoolean("automatic"),
+                    "ordinary import still requires a manual TMM adaptation: " + info);
+            Identifier target = original;
+            dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld copy = null;
+            try {
+                copy = dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.createEditor(server,
+                        RegistryKey.of(RegistryKeys.WORLD, target), templates.open(target.toString()));
+                copy.freeze();
+                ServerWorld world = copy.world();
+                world.getChunk(nativeChunk.getPos().x, nativeChunk.getPos().z);
+                context.assertTrue(world.getBlockState(doorPos).isOf(doorBlock)
+                        && world.getBlockState(doorPos).get(net.minecraft.state.property.Properties.HORIZONTAL_FACING) == net.minecraft.util.math.Direction.EAST,
+                        "adapted door was lost or rotated during native chunk loading");
+                context.assertTrue(world.getBlockEntity(doorPos) != null, "adapted door entity failed native creation");
+                var chest = (net.minecraft.block.entity.ChestBlockEntity) world.getBlockEntity(base);
+                context.assertTrue(chest != null && chest.getStack(0).isOf(knife) && chest.getStack(0).getCount() == 1
+                        && chest.getStack(1).isOf(net.minecraft.item.Items.EMERALD) && chest.getStack(1).getCount() == 7,
+                        "nested legacy inventory did not survive native item loading: " + (chest == null ? "missing chest" : chest.getStack(0)));
+                context.assertTrue(world.getBlockState(headPos).isOf(net.minecraft.block.Blocks.PLAYER_HEAD)
+                        && (!wetSkulls || world.getBlockState(headPos).get(net.minecraft.state.property.Properties.WATERLOGGED)),
+                        "the Amendments wet skull lost its water during native loading");
+                var actor = FakePlayer.get(world, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "AdaptDoor"));
+                actor.changeGameMode(net.minecraft.world.GameMode.CREATIVE);
+                actor.interactionManager.interactBlock(actor, world, net.minecraft.item.ItemStack.EMPTY, net.minecraft.util.Hand.MAIN_HAND,
+                        new net.minecraft.util.hit.BlockHitResult(net.minecraft.util.math.Vec3d.ofCenter(doorPos), net.minecraft.util.math.Direction.NORTH, doorPos, false));
+                context.assertTrue(world.getBlockState(doorPos).get(net.minecraft.state.property.Properties.OPEN),
+                        "adapted door did not open through the real interaction manager");
+                context.assertTrue(java.util.Arrays.equals(before, Files.readAllBytes(templates.templatePath(original.toString()))),
+                        "native verification changed the original package");
+            } catch (java.io.IOException failure) { throw new net.minecraft.test.GameTestException(failure.toString()); }
+            finally { if (copy != null) try { copy.close(); } catch (java.io.IOException failure) { throw new net.minecraft.test.GameTestException(failure.toString()); } }
+            context.complete();
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT + 400)
+    public void ordinarySparkmapWaitsForCompleteCopyAndRegistersOnce(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        String leaf = "plain_" + RUN;
+        Identifier id = Identifier.of("wathe", leaf);
+        SlimeTemplateStore staging = new SlimeTemplateStore(Files.createTempDirectory("sparkdlc-plain-import-"));
+        writeTemplate(server, staging, id.toString(), true);
+        byte[] complete = Files.readAllBytes(staging.templatePath(id.toString()));
+        Path file = SlimeImportLayout.legacyTemplatesRoot(server.getSavePath(WorldSavePath.ROOT)).resolve("wathe/" + leaf + ".sparkmap");
+        Files.createDirectories(file.getParent());
+        Files.write(file, java.util.Arrays.copyOf(complete, complete.length / 2));
+        SlimeMapImports.requestScan(server);
+        pumpFixed(context, server, 10, () -> {
+            context.assertTrue(MapRegistry.getInstance().getMap(id) == null, "a partial copy was registered");
+            context.assertTrue(!Files.exists(SlimeImportLayout.failedMarker(file)), "a file still being copied was failed");
+            try { Files.write(file, complete); }
+            catch (java.io.IOException failure) { throw new net.minecraft.test.GameTestException(failure.toString()); }
+            SlimeMapImports.requestScan(server);
+            pumpUntil(context, server, 0, PUMP_LIMIT, "ordinary SparkMap registration",
+                    () -> MapRegistry.getInstance().getMap(id) != null, () -> {
+                var registered = MapRegistry.getInstance().getMap(id);
+                context.assertTrue(SlimeMapImports.status().stream().anyMatch(info -> info.map().equals(id)
+                        && info.state() == SlimeMapImports.CatalogState.ACTIVE), "ordinary archive was not cataloged");
+                try {
+                    context.assertTrue(java.util.Arrays.equals(complete, Files.readAllBytes(file)), "the original archive changed");
+                } catch (java.io.IOException failure) { throw new net.minecraft.test.GameTestException(failure.toString()); }
+                context.assertTrue(!Files.exists(SlimeImportLayout.readyMarker(file)), "ordinary import created a ready marker");
+                context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) == null, "ordinary import materialized a source world");
+                var scan = SlimeMapImports.requestScan(server);
+                pumpUntil(context, server, 0, PUMP_LIMIT, "idempotent rescan", scan::isDone, () -> {
+                    context.assertTrue(MapRegistry.getInstance().getMap(id) == registered, "rescan replaced the registered map");
+                    context.assertTrue(!Files.exists(SlimeImportLayout.failedMarker(file)), "rescan failed its own formal template");
+                    context.complete();
+                });
+            });
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT + 400)
+    public void incompatibleSparkmapExplainsMissingContentBeforeEditing(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        Identifier id = Identifier.of("wathe", "incompatible_" + RUN);
+        Path root = SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT));
+        SlimeTemplateStore target = new SlimeTemplateStore(root);
+        writeTemplate(server, target, id.toString(), true);
+        byte[] metadata;
+        try (var archive = target.open(id.toString())) { metadata = archive.read("metadata.nbt"); }
+        NbtCompound chunk = new NbtCompound();
+        chunk.putInt("xPos", 3); chunk.putInt("zPos", -2);
+        NbtCompound state = new NbtCompound(); state.putString("Name", "missing_import:lamp");
+        net.minecraft.nbt.NbtList palette = new net.minecraft.nbt.NbtList(); palette.add(state);
+        NbtCompound states = new NbtCompound(); states.put("palette", palette);
+        NbtCompound section = new NbtCompound(); section.putByte("Y", (byte) 0); section.put("block_states", states);
+        net.minecraft.nbt.NbtList sections = new net.minecraft.nbt.NbtList(); sections.add(section);
+        NbtCompound air = new NbtCompound(); air.putString("Name", "minecraft:air");
+        NbtCompound asymmetric = new NbtCompound(); asymmetric.putString("Name", "missing_import:asymmetric");
+        net.minecraft.nbt.NbtList mixedPalette = new net.minecraft.nbt.NbtList(); mixedPalette.add(air); mixedPalette.add(asymmetric);
+        NbtCompound mixedStates = new NbtCompound(); mixedStates.put("palette", mixedPalette);
+        long[] packed = new long[256]; packed[35] = 16L; // slot 561: x=1,y=2,z=3 in the upper section
+        mixedStates.putLongArray("data", packed);
+        NbtCompound upper = new NbtCompound(); upper.putByte("Y", (byte) 1); upper.put("block_states", mixedStates);
+        sections.add(upper); chunk.put("sections", sections);
+        NbtCompound blockEntity = new NbtCompound(); blockEntity.putString("id", "missing_import:lamp");
+        blockEntity.putInt("x", 48); blockEntity.putInt("y", 1); blockEntity.putInt("z", -32);
+        net.minecraft.nbt.NbtList blockEntities = new net.minecraft.nbt.NbtList(); blockEntities.add(blockEntity); chunk.put("block_entities", blockEntities);
+        try (var writer = target.begin(id.toString())) {
+            writer.put("metadata.nbt", metadata);
+            writer.put("region/3.-2.nbt", SlimeNbt.encode(chunk));
+            writer.publish();
+        }
+        byte[] original = Files.readAllBytes(target.templatePath(id.toString()));
+        SlimeMapImports.requestScan(server);
+        pumpUntil(context, server, 0, PUMP_LIMIT, "incompatible map diagnostics",
+                () -> SlimeMapImports.status().stream().anyMatch(info -> info.map().equals(id)), () -> {
+            var info = SlimeMapImports.status().stream().filter(item -> item.map().equals(id)).findFirst().orElseThrow();
+            context.assertTrue(info.state() == SlimeMapImports.CatalogState.INCOMPATIBLE,
+                    "missing content was presented as a usable map: " + info.state());
+            var report = info.diagnostics();
+            var issues = report.getList("issues", net.minecraft.nbt.NbtElement.COMPOUND_TYPE);
+            boolean found = false, asymmetricFound = false;
+            for (int i = 0; i < issues.size(); i++) {
+                var issue = issues.getCompound(i);
+                if (issue.getString("kind").equals("missing_block") && issue.getString("id").equals("missing_import:lamp")) {
+                    found = issue.getLong("count") == 4096 && issue.getList("samples", net.minecraft.nbt.NbtElement.STRING_TYPE)
+                            .stream().anyMatch(sample -> sample.asString().equals("48,0,-32"));
+                }
+                if (issue.getString("kind").equals("missing_block") && issue.getString("id").equals("missing_import:asymmetric"))
+                    asymmetricFound = issue.getLong("count") == 1 && issue.getList("samples", net.minecraft.nbt.NbtElement.STRING_TYPE)
+                            .stream().anyMatch(sample -> sample.asString().equals("49,18,-29"));
+            }
+            context.assertTrue(asymmetricFound, "packed palette count or asymmetric world coordinates were wrong: " + report);
+            context.assertTrue(found && report.getBoolean("blocking"), "missing block count or repair location was lost: " + report);
+            context.assertTrue(MapControl.isClosed(server, id), "an incompatible map was enabled for voting");
+            try {
+                SlimeMapEdits.open(server, id, FakePlayer.get(server.getOverworld(), new com.mojang.authlib.GameProfile(
+                        java.util.UUID.randomUUID(), "ImportPreflight")));
+                throw new net.minecraft.test.GameTestException("editing started before the missing blocks were resolved");
+            } catch (java.io.IOException expected) {
+                context.assertTrue(expected.getMessage().contains("missing_import:lamp"), "the editing refusal gave no concrete missing id");
+            }
+            try { context.assertTrue(java.util.Arrays.equals(original, Files.readAllBytes(target.templatePath(id.toString()))), "preflight changed the original package"); }
+            catch (java.io.IOException failure) { throw new net.minecraft.test.GameTestException(failure.toString()); }
+            context.complete();
+        });
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = PUMP_LIMIT + 400)
     public void templateHotImportRegistersValidatesAndProtects(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
         Path worldRoot = server.getSavePath(WorldSavePath.ROOT);
-        Path templatesRoot = worldRoot.resolve("sparkdlc/slime-templates");
+        Path templatesRoot = SlimeImportLayout.legacyTemplatesRoot(worldRoot);
         // Stage one configured and one unconfigured template as external copies, then move them
         // into the importing location with their commit markers.
         Path staging = Files.createTempDirectory("sparkdlc-hotimport-");
@@ -181,7 +649,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         // straight from the template — the only world shape this map ever needs: the metadata
         // probe restored spawn, play area and spectator spawn verbatim.
         SlimeTemplateStore verificationStore = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         SlimeTemplateStore.Archive verificationArchive = verificationStore.open(configured.toString());
         dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld verificationCopy = null;
         try {
@@ -296,7 +764,12 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
      * survive capture byte-for-byte into the published template.
      */
     private static void writeSentinelChunk(TestContext context, MinecraftServer server, Path importing) throws Exception {
+        writeSentinelChunk(context, server, importing, SharedConstants.getGameVersion().getSaveVersion().getId());
+    }
+
+    private static void writeSentinelChunk(TestContext context, MinecraftServer server, Path importing, int version) throws Exception {
         NbtCompound chunkTag = ChunkSerializer.serialize(context.getWorld(), context.getWorld().getChunk(0, 0));
+        chunkTag.putInt("DataVersion", version);
         Path regionDir = importing.resolve("region");
         Files.createDirectories(regionDir);
         String levelName = ((dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerAccessor) server)
@@ -420,7 +893,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         boolean failedInbox = Files.exists(SlimeImportLayout.failedMarker(
                 worldRoot.resolve("sparkdlc/map-imports/wathe").resolve(leaf + SlimeImportLayout.IMPORTING_DIR_SUFFIX)));
         boolean failedTemplate = Files.exists(SlimeImportLayout.failedMarker(
-                worldRoot.resolve("sparkdlc/slime-templates/wathe").resolve(leaf + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX)));
+                SlimeImportLayout.legacyTemplatesRoot(worldRoot).resolve("wathe").resolve(leaf + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX)));
         if (!registered && !failedInbox && !failedTemplate) {
             context.waitAndRun(1, () -> awaitImportTerminal(context, server, leaf, tick + 1, andThen));
             return;
@@ -441,7 +914,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     }
 
     private static Path inboxTemplateFile(MinecraftServer server, String leaf) {
-        return new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"))
+        return new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)))
                 .templatePath("wathe:" + leaf);
     }
 
@@ -551,7 +1024,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     /** The captured template carries the terrain sentinel chunk; it is a real published template. */
     private void verifyTemplateCapture(TestContext context, MinecraftServer server) throws Exception {
         SlimeTemplateStore store = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         context.assertTrue(store.published("wathe:" + INRAW).isPresent(),
                 "the inbox import never published its first template");
         try (SlimeTemplateStore.Archive archive = store.open("wathe:" + INRAW)) {
@@ -629,7 +1102,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         context.assertTrue(server.getWorld(incfgKey) == null,
                 "the conversion source world must not stay loaded after the capture");
         SlimeTemplateStore verificationStore = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         SlimeTemplateStore.Archive verificationArchive = verificationStore.open("wathe:" + INCFG);
         dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld copy = null;
         try {
@@ -700,7 +1173,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         SlimeMapImports.stop(server);
         SlimeMapImports.clear(server);
         SlimeMapImports.start(server, new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT))));
         SlimeMapImports.requestScan(server);
         // The recovery pass re-registers asynchronously: pump until the catalog entry is back
         // before asserting anything — batch tallies can never witness the recovery.
@@ -724,7 +1197,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
             context.assertTrue(inboxWorld(server, INCFG) == null,
                     "recovery of a templated map must never recreate the conversion source world");
             SlimeTemplateStore recoveryStore = new SlimeTemplateStore(
-                    server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                    SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
             dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld recovered = null;
             SlimeTemplateStore.Archive recoveryArchive = null;
             try {
@@ -789,7 +1262,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         });
     }
 
-    /** A carried level.dat written by another Minecraft version is rejected, never coerced. */
+    /** A carried level.dat from a newer runtime is rejected without attempting a downgrade. */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_inbox_ver", tickLimit = 3000)
     public void inboxMismatchedVersionIsRejectedAndPreserved(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
@@ -800,7 +1273,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
             int current = SharedConstants.getGameVersion().getSaveVersion().getId();
             java.util.Map<String, net.minecraft.nbt.NbtElement> dimensions = new java.util.LinkedHashMap<>();
             dimensions.put("wathe:" + INVER, encodedFlatOptions(server, DimensionTypes.OVERWORLD));
-            writeLevelDat(importing, current - 1, 1L, dimensions);
+            writeLevelDat(importing, current + 1, 1L, dimensions);
             commitInboxInput(importing);
         } catch (Exception failure) {
             throw new net.minecraft.test.GameTestException("version-mismatch staging crashed: " + failure);
@@ -928,7 +1401,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
 
     private static SlimeTemplateStore.Published publishedTemplate(MinecraftServer server, String leaf) {
         SlimeTemplateStore store = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         try {
             return store.published("wathe:" + leaf).orElse(null);
         } catch (java.io.IOException failure) {
@@ -939,7 +1412,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     private static byte[] templateBytes(MinecraftServer server, String leaf) {
         try {
             return Files.readAllBytes(new SlimeTemplateStore(
-                    server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"))
+                    SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)))
                     .templatePath("wathe:" + leaf));
         } catch (java.io.IOException failure) {
             throw new RuntimeException("could not hash the published template: " + failure);
@@ -1064,11 +1537,11 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         context.assertTrue(publishedTemplate(server, VANIN) != null,
                 "the first-boot conversion never published the automatic template");
         Path templateFile = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")).templatePath("wathe:" + VANIN);
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT))).templatePath("wathe:" + VANIN);
         context.assertTrue(templateFile.getFileName().toString().endsWith(".sparkmap"),
                 "the automatic conversion must publish the v2 .sparkmap container: " + templateFile);
         SlimeTemplateStore store = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         try (SlimeTemplateStore.Archive archive = store.open("wathe:" + VANIN)) {
             context.assertTrue(archive.has("region/0.0.nbt"),
                     "the automatic capture lost the region channel");
@@ -1186,7 +1659,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
 
     /** Read only this run's draft: previous isolated runs may leave other map drafts beside it. */
     private static byte[] readVanillaDraft(TestContext context, MinecraftServer server) {
-        Path draft = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/wathe/_drafts")
+        Path draft = SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)).resolve("_drafts")
                 .resolve("wathe=3a" + VANIN + ".sdraft");
         context.assertTrue(Files.isRegularFile(draft), "the real editor draft was not saved for " + VANIN);
         try { return Files.readAllBytes(draft); }
@@ -1207,7 +1680,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_template_atomicity", tickLimit = 4000)
     public void hostileTemplateMaterializationFailsAtomically(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
-        Path templatesRoot = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates");
+        Path templatesRoot = SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT));
         SlimeTemplateStore stagingStore = new SlimeTemplateStore(Files.createTempDirectory("sparkdlc-evil-"));
         NbtCompound metadata = new NbtCompound();
         metadata.putString("MapId", "wathe:" + TEVIL);
@@ -1257,7 +1730,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
             Path formal = server.getSavePath(WorldSavePath.ROOT).resolve("dimensions").resolve("wathe").resolve(TEVIL);
             context.assertTrue(!Files.exists(formal),
                     "a failed hostile import reached the formal dimensions tree");
-            context.assertTrue(!Files.exists(templatesRoot.resolve("wathe").resolve(TEVIL + ".sparkmap")),
+            context.assertTrue(!Files.exists(templatesRoot.resolve(TEVIL + ".sparkmap")),
                     "failed materialization reserved the formal template id and would block a corrected retry");
             context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, Identifier.of("wathe", TEVIL))) == null,
                     "a failed hostile import created its source world");
@@ -1330,7 +1803,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     public void templateImportNeverDeletesWhatItDidNotWriteAtItsScratchPath(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
         Path worldRoot = server.getSavePath(WorldSavePath.ROOT);
-        Path templatesRoot = worldRoot.resolve("sparkdlc/slime-templates");
+        Path templatesRoot = SlimeImportLayout.legacyTemplatesRoot(worldRoot);
         Path dimensions = worldRoot.resolve("dimensions").resolve("wathe");
 
         // 1. An upload in flight (no ready marker) at the scratch path of an import that fails.
@@ -1364,7 +1837,19 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         Files.write(outside.resolve("precious.dat"), precious);
         Files.writeString(outside.resolve(SlimeImportLayout.MATERIALIZED_MARKER), "wathe:" + TLINK);
         Path link = dimensions.resolve(TLINK + SlimeImportLayout.IMPORTING_DIR_SUFFIX);
-        Files.createSymbolicLink(link, outside);
+        boolean linkAvailable;
+        try {
+            Files.createSymbolicLink(link, outside);
+            linkAvailable = true;
+        } catch (java.nio.file.FileSystemException restricted) {
+            String reason = String.valueOf(restricted.getReason());
+            if (!System.getProperty("os.name").startsWith("Windows")
+                    || !(reason.toLowerCase(java.util.Locale.ROOT).contains("privilege") || reason.contains("特权"))) throw restricted;
+            linkAvailable = false;
+            org.slf4j.LoggerFactory.getLogger(SlimeHotImportGameTest.class).warn(
+                    "SKIP symbolic-link subcase: this Windows account lacks link privileges; unowned-file preservation still runs");
+        }
+        final boolean verifyLink = linkAvailable;
         SlimeTemplateStore goodStore = new SlimeTemplateStore(Files.createTempDirectory("sparkdlc-link-"));
         writeTemplate(server, goodStore, "wathe:" + TLINK, true);
         Path succeeding = templatesRoot.resolve("wathe").resolve(TLINK + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX);
@@ -1383,7 +1868,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
                                             && java.util.Arrays.equals(uploaded,
                                             Files.readAllBytes(upload.resolve("region").resolve("r.0.0.mca"))),
                                     "a failed template import deleted a world copy being uploaded under the same id");
-                            context.assertTrue(Files.isSymbolicLink(link),
+                            if (verifyLink) context.assertTrue(Files.isSymbolicLink(link),
                                     "a template import removed a symbolic link it did not create");
                             context.assertTrue(Files.isRegularFile(outside.resolve("precious.dat"))
                                             && java.util.Arrays.equals(precious, Files.readAllBytes(outside.resolve("precious.dat")))

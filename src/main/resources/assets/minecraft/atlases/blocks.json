@@ -1,0 +1,6 @@
+{
+  "sources": [
+    {"type": "minecraft:single", "resource": "wathe:entity/small_wood_door"},
+    {"type": "minecraft:single", "resource": "wathe:entity/small_glass_door"}
+  ]
+}

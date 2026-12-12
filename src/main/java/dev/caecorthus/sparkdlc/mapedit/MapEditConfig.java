@@ -150,6 +150,21 @@ public final class MapEditConfig {
         return index >= 0 && index < rooms.size() ? rooms.get(index) : null;
     }
 
+    /** Explicit user-confirmed repair; leaves existing capacities and unrelated room data intact. */
+    public static int completeMissingRoomCapacities(NbtCompound config) {
+        NbtList rooms = configuration(config).getList(KEY_ROOMS, NbtElement.COMPOUND_TYPE);
+        int changed = 0;
+        for (int i = 0; i < rooms.size(); i++) {
+            NbtCompound room = rooms.getCompound(i);
+            int spawns = room.getList(KEY_SPAWN_POINTS, NbtElement.COMPOUND_TYPE).size();
+            if (room.getInt(KEY_MAX_PLAYERS) <= 0 && spawns > 0) {
+                room.putInt(KEY_MAX_PLAYERS, spawns);
+                changed++;
+            }
+        }
+        return changed;
+    }
+
     public static void writeRooms(NbtCompound config, List<Room> rooms) {
         NbtList list = new NbtList();
         for (Room room : rooms) {
@@ -287,6 +302,8 @@ public final class MapEditConfig {
      * 客户端把一次状态推送合并进工作副本。
      */
     public static NbtCompound mergeFields(NbtCompound base, NbtCompound theirs, NbtCompound mine) {
+        base = base.copy();
+        mine = mine.copy();
         NbtCompound merged = theirs.copy();
         for (Field field : Field.values()) {
             if (!flatEquals(variables(base), variables(mine), field.variablesKey())) {
@@ -296,7 +313,14 @@ public final class MapEditConfig {
         }
         writeRooms(merged, mergeRooms(rooms(base), rooms(theirs), rooms(mine)));
         stripRetiredKeys(variables(merged));
-        return merged;
+        // Environment leaves merge one at a time over the same base/mine comparison; everything the
+        // environment module does not own already rides along inside the server's copy. The merge returns
+        // a detached copy, so the accumulated tree replaces the working one outright.
+        // 环境叶子在同样的 base/mine 比较上逐字段合并；环境模块不负责的一切已经随服务端副本就位。合并返回
+        // 分离副本，因此累积树整体替换工作树。
+        merged = MapEditEnvironment.mergeFields(base, merged, mine);
+        merged = MapTaskConfiguration.mergeFields(base, merged, mine);
+        return MapSelectionSettings.mergeFields(base, merged, mine);
     }
 
     /**
@@ -640,6 +664,47 @@ public final class MapEditConfig {
             values[i] = variables.getDouble("readyArea" + suffixes[i]);
         }
         return new Box(values[0], values[1], values[2], values[3], values[4], values[5]);
+    }
+
+    /** Writes the oriented lobby spawn into a flat {@code MapVariables} compound, Wathe's own key shape. / 把带朝向的大厅出生点写进扁平的 MapVariables compound，即 Wathe 自己的键形态。 */
+    public static void writeLobbySpawnPos(NbtCompound variables, OrientedPos pos) {
+        variables.putDouble("spawnPosX", pos.x());
+        variables.putDouble("spawnPosY", pos.y());
+        variables.putDouble("spawnPosZ", pos.z());
+        variables.putFloat("spawnPosYaw", pos.yaw());
+        variables.putFloat("spawnPosPitch", pos.pitch());
+    }
+
+    /**
+     * The oriented lobby spawn out of a flat {@code MapVariables} compound: all five keys present and typed, or
+     * null. A partially written group reads as absent here — the server treats the same partial group as an
+     * invalid packet instead, because a corrupt input field is exactly what it looks like.
+     * 从扁平的 MapVariables compound 读出带朝向的大厅出生点：五个键齐全且类型正确，否则为 null。残缺组在这里读作
+     * 缺失——服务端则把同样的残缺组视为非法包，因为那正是输入框损坏的形态。
+     */
+    public static @Nullable OrientedPos readLobbySpawnPos(NbtCompound variables) {
+        if (!variables.contains("spawnPosX", NbtElement.NUMBER_TYPE)
+                || !variables.contains("spawnPosY", NbtElement.NUMBER_TYPE)
+                || !variables.contains("spawnPosZ", NbtElement.NUMBER_TYPE)
+                || !variables.contains("spawnPosYaw", NbtElement.NUMBER_TYPE)
+                || !variables.contains("spawnPosPitch", NbtElement.NUMBER_TYPE)) {
+            return null;
+        }
+        return new OrientedPos(
+                variables.getDouble("spawnPosX"),
+                variables.getDouble("spawnPosY"),
+                variables.getDouble("spawnPosZ"),
+                variables.getFloat("spawnPosYaw"),
+                variables.getFloat("spawnPosPitch")
+        );
+    }
+
+    /** Whether any spawn key is present in a flat tree — the completeness check the server's atom applies. / 扁平树中是否存在任一出生点键——服务端原子校验用的完整性判断。 */
+    public static boolean hasAnyLobbySpawnKey(NbtCompound variables) {
+        for (String key : variables.getKeys()) {
+            if (key.startsWith("spawnPos")) return true;
+        }
+        return false;
     }
 
     /** A spawn oriented position from where a player stands. / 玩家站定取点：位置与脚下朝向。 */

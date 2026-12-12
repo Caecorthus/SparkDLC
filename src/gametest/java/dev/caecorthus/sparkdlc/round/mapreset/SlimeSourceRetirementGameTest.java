@@ -177,7 +177,7 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
     private static void stageImport(MinecraftServer server, SlimeTemplateStore stagingStore, String leaf)
             throws Exception {
         Path worldRoot = server.getSavePath(WorldSavePath.ROOT);
-        Path importing = worldRoot.resolve("sparkdlc/slime-templates").resolve("wathe")
+        Path importing = SlimeImportLayout.templatesRoot(worldRoot).resolve("wathe")
                 .resolve(leaf + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX);
         Files.createDirectories(importing.getParent());
         Files.copy(stagingStore.templatePath("wathe:" + leaf), importing);
@@ -207,7 +207,7 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
      */
     private static void materializeLegacyPayload(MinecraftServer server, Identifier map) throws Exception {
         SlimeTemplateStore store = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         Path dir = worldDir(server, map);
         try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
             NbtCompound metadata = SlimeNbt.decode(archive.read("metadata.nbt"));
@@ -246,7 +246,7 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
             }
         }
         SlimeTemplateStore store = SlimeTemplateStore.shared(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         java.util.Map<String, byte[]> entries = new java.util.LinkedHashMap<>();
         try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
             for (String entry : archive.entries()) {
@@ -501,7 +501,7 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
                 Files.write(dir.resolve("data").resolve("unmapped.dat"), new byte[]{2, 2});
                 byte[] baseline;
                 SlimeTemplateStore store = new SlimeTemplateStore(
-                        server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                        SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
                 try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
                     baseline = archive.read("region/0.0.nbt");
                 }
@@ -586,7 +586,7 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
 
                 // The template never depended on the source files.
                 SlimeTemplateStore store = new SlimeTemplateStore(
-                        server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                        SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
                 try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
                     byte[] after = archive.read("region/0.0.nbt");
                     context.assertTrue(java.util.Arrays.equals(baseline, after),
@@ -608,7 +608,7 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
         try {
             SlimeMapImports.clear(server);
             SlimeMapImports.start(server, new SlimeTemplateStore(
-                    server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")));
+                    SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT))));
         } catch (Throwable failure) {
             crash(context, failure);
             return;
@@ -626,7 +626,7 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
                         "the source still reads as retired after recovery");
                 // And the registration is not decorative: a fresh copy boots with no source world.
                 SlimeTemplateStore store = new SlimeTemplateStore(
-                        server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                        SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
                 try {
                     SlimeTemplateStore.Archive archive = store.open(map.toString());
                     dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld copy = null;
@@ -846,7 +846,7 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
                 Files.setLastModifiedTime(dir.resolve("level.dat"),
                         java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 60_000));
                 SlimeTemplateStore store = new SlimeTemplateStore(
-                        server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                        SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
                 byte[] baseline;
                 try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
                     baseline = archive.read("region/0.0.nbt");
@@ -937,7 +937,7 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
                                 "the vanilla overworld is never skipped");
                         // The template never depended on the source files.
                         SlimeTemplateStore verification = new SlimeTemplateStore(
-                                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
                         try (SlimeTemplateStore.Archive archive = verification.open(map.toString())) {
                             context.assertTrue(java.util.Arrays.equals(baseline, archive.read("region/0.0.nbt")),
                                     "the template reads back byte-identical with the source payload gone");
@@ -967,7 +967,7 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
     private static void onlineCopyPhase(TestContext context, MinecraftServer server, Identifier map,
                                         RegistryKey<World> worldKey, Path dir) {
         SlimeTemplateStore store = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         try {
             SlimeTemplateStore.Archive archive = store.open(map.toString());
             dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld copy = null;
@@ -1025,7 +1025,7 @@ public final class SlimeSourceRetirementGameTest implements FabricGameTest {
     public void retireNowRunsWhileTemplateCopiesAreLive(TestContext context) {
         context.runAtTick(2, () -> withImportedMap(context, "occupied_" + RUN, false, (server, map) -> {
             SlimeTemplateStore store = new SlimeTemplateStore(
-                    server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                    SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
             RegistryKey<World> worldKey = RegistryKey.of(RegistryKeys.WORLD, map);
             try {
                 SlimeTemplateStore.Archive matchArchive = store.open(map.toString());

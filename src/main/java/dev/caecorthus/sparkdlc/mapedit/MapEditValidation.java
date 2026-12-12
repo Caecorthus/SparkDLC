@@ -95,6 +95,14 @@ public final class MapEditValidation {
                         point.yaw(), point.pitch(), playArea);
             }
         }
+        // Environment problems join the same list as field problems: the leaf path carries the row,
+        // the rule carries the translation key, so the screen can point at the exact input.
+        // 环境问题以字段问题身份并入同一列表：叶子路径携带所属行，规则携带翻译键，界面因此能指向确切输入。
+        for (String environment : MapEditEnvironment.validate(config)) {
+            problems.add(Problem.field("env_" + MapEditEnvironment.problemRule(environment),
+                    MapEditEnvironment.problemField(environment)));
+        }
+        if (!MapTaskConfiguration.validate(config).isEmpty()) problems.add(Problem.of("invalid_tasks"));
         return problems;
     }
 

@@ -43,10 +43,18 @@ public final class MapEditPackets {
         PayloadTypeRegistry.playS2C().register(MapEditDiscardResultS2CPacket.ID, MapEditDiscardResultS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(MapEditWorkspaceS2CPacket.ID, MapEditWorkspaceS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(MapEditMaintenanceS2CPacket.ID, MapEditMaintenanceS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.mapedit.net.MapScenerySectionS2CPacket.ID,
+                dev.caecorthus.sparkdlc.mapedit.net.MapScenerySectionS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.mapedit.net.MapSceneryViewS2CPacket.ID,
+                dev.caecorthus.sparkdlc.mapedit.net.MapSceneryViewS2CPacket.CODEC);
 
         PayloadTypeRegistry.playC2S().register(MapEditOpenC2SPacket.ID, MapEditOpenC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(MapEditNavigateC2SPacket.ID, MapEditNavigateC2SPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(dev.caecorthus.sparkdlc.mapedit.net.MapEditRepairC2SPacket.ID,
+                dev.caecorthus.sparkdlc.mapedit.net.MapEditRepairC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(MapEditMaintenanceC2SPacket.ID, MapEditMaintenanceC2SPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(dev.caecorthus.sparkdlc.mapedit.net.MapImportRequestC2SPacket.ID,
+                dev.caecorthus.sparkdlc.mapedit.net.MapImportRequestC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(MapEditApplyC2SPacket.ID, MapEditApplyC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(MapEditPublishC2SPacket.ID, MapEditPublishC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(MapEditCloseC2SPacket.ID, MapEditCloseC2SPacket.CODEC);
@@ -54,6 +62,10 @@ public final class MapEditPackets {
         PayloadTypeRegistry.playC2S().register(MapEditSimulationC2SPacket.ID, MapEditSimulationC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(MapEditDiscardMineC2SPacket.ID, MapEditDiscardMineC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(MapEditWorkspaceActionC2SPacket.ID, MapEditWorkspaceActionC2SPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(dev.caecorthus.sparkdlc.mapedit.net.MapSceneryRequestC2SPacket.ID,
+                dev.caecorthus.sparkdlc.mapedit.net.MapSceneryRequestC2SPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(dev.caecorthus.sparkdlc.mapedit.net.MapSceneryNavigateC2SPacket.ID,
+                dev.caecorthus.sparkdlc.mapedit.net.MapSceneryNavigateC2SPacket.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(MapEditOpenC2SPacket.ID, (payload, context) ->
                 context.server().execute(() -> MapEditService.handleOpen(context.player(), payload.mapId())));
@@ -63,10 +75,14 @@ public final class MapEditPackets {
                 context.server().execute(() -> MapEditService.handlePublish(context.player(), payload.mapId())));
         ServerPlayNetworking.registerGlobalReceiver(MapEditCloseC2SPacket.ID, (payload, context) ->
                 context.server().execute(() -> MapEditService.handleClose(context.player())));
+        ServerPlayNetworking.registerGlobalReceiver(dev.caecorthus.sparkdlc.mapedit.net.MapEditRepairC2SPacket.ID,
+                (payload, context) -> context.server().execute(() -> MapRepairService.handle(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(MapEditNavigateC2SPacket.ID, (payload, context) ->
                 context.server().execute(() -> MapEditService.handleNavigate(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(MapEditMaintenanceC2SPacket.ID, (payload, context) ->
                 context.server().execute(() -> MapMaintenanceService.handle(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(dev.caecorthus.sparkdlc.mapedit.net.MapImportRequestC2SPacket.ID,
+                (payload, context) -> context.server().execute(() -> MapMaintenanceService.handleInbox(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(MapEditRefreshC2SPacket.ID, (payload, context) ->
                 context.server().execute(() -> MapEditService.handleRefresh(context.player())));
         ServerPlayNetworking.registerGlobalReceiver(MapEditSimulationC2SPacket.ID, (payload, context) ->
@@ -75,6 +91,17 @@ public final class MapEditPackets {
                 context.server().execute(() -> MapEditService.handleDiscardMine(context.player(), payload.mapId())));
         ServerPlayNetworking.registerGlobalReceiver(MapEditWorkspaceActionC2SPacket.ID, (payload, context) ->
                 context.server().execute(() -> MapEditService.handleWorkspaceAction(context.player(), payload.mapId(), payload.action())));
+        ServerPlayNetworking.registerGlobalReceiver(dev.caecorthus.sparkdlc.mapedit.net.MapSceneryRequestC2SPacket.ID,
+                (payload, context) -> context.server().execute(() ->
+                        MapSceneryService.handleRequest(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(dev.caecorthus.sparkdlc.mapedit.net.MapSceneryNavigateC2SPacket.ID,
+                (payload, context) -> context.server().execute(() ->
+                        MapSceneryService.handleNavigate(context.player(), payload)));
+
+        // The extraction pump and the cleanup listeners ride the same registration as their receivers.
+        // 提取泵与清理监听器随其接收器的同一注册启动。
+        MapSceneryService.register();
+        MapRepairService.register();
 
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
                 server.execute(() -> MapEditService.handleDisconnect(handler.player)));

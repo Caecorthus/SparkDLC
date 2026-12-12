@@ -28,13 +28,16 @@ public final class MapEditClient {
     private MapEditClient() { }
 
     public static void register() {
+        MapTaskPointClient.register();
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(client ->
                 MapEditIcons.warmup(client.getWindow().getScaleFactor() / MapEditDrawContext.guiZoom()));
         ClientPlayNetworking.registerGlobalReceiver(OpenMapEditorS2CPacket.ID, (packet, context) -> context.client().execute(() -> {
             if (!SparkDlcServerConnection.isConfirmedServer()) return;
-            MapEditClientState.authorizeEditor();
-            openDrawer(context.client());
-            MapEditClientState.sendRefresh();
+            MapEditClientState.acceptToolCommand(packet);
+            if (MapEditClientState.toolsActive() && !MapEditClientState.toolsOffPending()) {
+                openDrawer(context.client());
+                MapEditClientState.sendRefresh();
+            }
         }));
         ClientPlayNetworking.registerGlobalReceiver(MapEditMapListS2CPacket.ID, (packet, context) -> context.client().execute(() -> {
             if (SparkDlcServerConnection.isConfirmedServer()) MapEditClientState.acceptMapList(packet);
@@ -70,6 +73,7 @@ public final class MapEditClient {
             MapEditClientState.reset(); MapEditScreen.clearView(); MapEditWorldRenderer.clearCache();
         });
         MapEditWorldRenderer.register();
+        MapEnvironmentAmbience.register();
         HudRenderCallback.EVENT.register((draw, ticks) -> {
             if (MinecraftClient.getInstance().currentScreen == null) MapEditWorldRenderer.renderLabels(draw);
             if (finishPickKey != null) MapEditPicking.renderHint(draw, finishPickKey.getBoundKeyLocalizedText());

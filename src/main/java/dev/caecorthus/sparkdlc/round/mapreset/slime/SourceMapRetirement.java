@@ -198,7 +198,17 @@ public final class SourceMapRetirement {
      * ids that exist only in the registry or the job list simply report zero bytes.
      */
     public record SourceInfo(Identifier map, long bytes, int files, boolean retired,
-                             boolean hasTemplate, boolean loaded, @Nullable String problem) {
+                             boolean hasTemplate, boolean loaded, @Nullable String problem, boolean hasTerrain) {
+        public SourceInfo(Identifier map, long bytes, int files, boolean retired,
+                          boolean hasTemplate, boolean loaded, @Nullable String problem) {
+            this(map, bytes, files, retired, hasTemplate, loaded, problem, false);
+        }
+    }
+
+    /** Supplementaries' internal simulation levels are never user maps or retirement candidates. */
+    public static boolean isInternalDimension(Identifier map) {
+        return map.equals(Identifier.of("minecraft", "server_faucet_test_level"))
+                || map.equals(Identifier.of("minecraft", "server_projectile_test_level"));
     }
 
     private static final Object REGISTRY_LOCK = new Object();
@@ -504,7 +514,7 @@ public final class SourceMapRetirement {
      * 各自重新解析容器，并在共享内存预算之外各持一份常驻副本。
      */
     private static SlimeTemplateStore templates(Path saveRoot) {
-        return SlimeTemplateStore.shared(saveRoot.resolve("sparkdlc/slime-templates"));
+        return SlimeTemplateStore.shared(SlimeImportLayout.templatesRoot(saveRoot));
     }
 
     /**
@@ -1714,7 +1724,7 @@ public final class SourceMapRetirement {
                 }
                 List<SourceInfo> rows = new ArrayList<>();
                 for (Identifier id : ids) {
-                    if (isVanillaDimension(id)) {
+                    if (isVanillaDimension(id) || isInternalDimension(id)) {
                         continue;
                     }
                     DiskEntry diskEntry = disk.get(id.toString());
@@ -1725,11 +1735,14 @@ public final class SourceMapRetirement {
                     } catch (IOException error) {
                         hasTemplate = false;
                     }
+                    String problem = diskEntry == null ? null : diskEntry.problem;
+                    boolean terrain = false;
+                    if (diskEntry != null) try { terrain = SlimeImportValidator.hasAnvilTerrain(diskEntry.dir); }
+                    catch (IOException unreadable) { problem = "Could not inspect saved terrain: " + unreadable.getMessage(); }
                     rows.add(new SourceInfo(id,
                             diskEntry == null ? 0 : diskEntry.bytes,
                             diskEntry == null ? 0 : diskEntry.files,
-                            retired, hasTemplate, loaded.contains(id),
-                            diskEntry == null ? null : diskEntry.problem));
+                            retired, hasTemplate, loaded.contains(id), problem, terrain));
                 }
                 result.complete(List.copyOf(rows));
             } catch (Throwable failure) {

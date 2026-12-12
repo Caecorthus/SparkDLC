@@ -135,7 +135,11 @@
       "dev.caecorthus.sparkdlc.gametest.DecreeMageClientGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeCombatGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeGatesGameTest",
-      "dev.caecorthus.sparkdlc.gametest.DecreeHandsGameTest"
+      "dev.caecorthus.sparkdlc.gametest.DecreeHandsGameTest",
+      "dev.caecorthus.sparkdlc.compat.MapContentDecorGameTest",
+      "dev.caecorthus.sparkdlc.compat.MapContentMachinesGameTest",
+      "dev.caecorthus.sparkdlc.compat.MapContentInteractionGameTest",
+      "dev.caecorthus.sparkdlc.compat.MapContentHazardsGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

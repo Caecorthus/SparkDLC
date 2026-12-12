@@ -160,10 +160,29 @@ public final class SlimeMapSnapshot {
             Map<ChunkPos, List<NbtCompound>> entities = captureEntities(source);
             Path spoolRoot = server.getSavePath(WorldSavePath.ROOT).resolve(SPOOL_DIRECTORY);
             return new Capture(worldKey, worldRoot, session.getDirectoryName(), dataVersion,
-                    metadata, assets, entities, lock, manifest, spoolRoot);
+                    metadata, assets, entities, lock, manifest, spoolRoot, null);
         } catch (IOException | RuntimeException e) {
             lock.close();
             throw e;
+        }
+    }
+
+    /** Captures an unloaded source's saved files without constructing or saving a world. Worker thread. */
+    static Capture captureSavedDirectory(RegistryKey<World> key, Path directory, String levelName,
+            NbtCompound metadata, Path spoolRoot, SlimeImportValidator.DirectoryStamp stamp) throws IOException {
+        SlimeImportValidator.refuseSymlinks(directory);
+        SlimeImportValidator.requireWorldNotInUse(directory);
+        SlimeChunkIo.SnapshotLock lock = SlimeChunkIo.lockSource(directory);
+        try {
+            Map<String, byte[]> assets = copyDataAssets(directory);
+            SlimeSourceManifest.Builder manifest = new SlimeSourceManifest.Builder();
+            for (var asset : assets.entrySet()) SlimeSourceManifest.addDataFile(manifest, asset.getKey(), asset.getValue());
+            if (!stamp.equals(SlimeImportValidator.directoryStamp(directory))) throw new IOException("The source directory changed while being read; retry when copying has finished");
+            return new Capture(key, directory, levelName, metadata.getInt("DataVersion"), metadata,
+                    assets, Map.of(), lock, manifest, spoolRoot, stamp);
+        } catch (IOException | RuntimeException failure) {
+            lock.close();
+            throw failure;
         }
     }
 
@@ -179,13 +198,16 @@ public final class SlimeMapSnapshot {
         private final SlimeChunkIo.SnapshotLock lock;
         private final SlimeSourceManifest.Builder manifest;
         private final Path spoolRoot;
+        private final @Nullable SlimeImportValidator.DirectoryStamp savedStamp;
+        private final SlimeDataUpgrades.Session upgrades;
 
         private boolean written;
         private boolean closed;
 
         private Capture(RegistryKey<World> worldKey, Path worldRoot, String levelName, int dataVersion,
                 NbtCompound metadata, Map<String, byte[]> assets, Map<ChunkPos, List<NbtCompound>> entities,
-                SlimeChunkIo.SnapshotLock lock, SlimeSourceManifest.Builder manifest, Path spoolRoot) {
+                SlimeChunkIo.SnapshotLock lock, SlimeSourceManifest.Builder manifest, Path spoolRoot,
+                @Nullable SlimeImportValidator.DirectoryStamp savedStamp) throws IOException {
             this.worldKey = worldKey;
             this.worldRoot = worldRoot;
             this.levelName = levelName;
@@ -196,6 +218,10 @@ public final class SlimeMapSnapshot {
             this.lock = lock;
             this.manifest = manifest;
             this.spoolRoot = spoolRoot;
+            this.savedStamp = savedStamp;
+            int sourceVersion = SlimeImportValidator.extractDataVersion(metadata.getCompound("Properties"));
+            this.upgrades = SlimeDataUpgrades.session(worldKey.getValue(),
+                    sourceVersion > 0 ? sourceVersion : dataVersion);
         }
 
         /**
@@ -242,12 +268,13 @@ public final class SlimeMapSnapshot {
             Path spool = spoolRoot.resolve(java.util.UUID.randomUUID().toString().replace("-", ""));
             // A first capture compresses at the faster capture level: see
             // SlimeTemplateStore.CAPTURE_ZSTD_LEVEL. / 首次捕获使用较快的捕获压缩等级。
-            SlimeTemplateStore.Writer writer = store.beginCapture(mapId);
+            SlimeTemplateStore.Writer writer = savedStamp == null ? store.beginCapture(mapId) : store.beginNewCapture(mapId);
             try {
                 // Step one, under the snapshot lock: copy the region files aside. Nothing is
                 // decoded or compressed while the source world's saving waits.
                 // 第一步，持有快照锁：把区域文件复制到一旁。源世界的保存在等待期间，这里不解码也不压缩。
                 List<String> channels = copySourceToSpool(spool);
+                requireSavedSourceUnchanged();
                 if (!lock.releaseIntact()) {
                     throw new IOException("the source world of " + mapId + " wrote to its region files while"
                             + " they were being copied for the capture (a save waited longer than "
@@ -277,9 +304,12 @@ public final class SlimeMapSnapshot {
 
                 writer.put(SlimeSourceManifest.ENTRY, manifest.encode(mapId));
                 metadata.put("AssetPaths", assetPathsNbt(assetPaths));
-                writer.put(METADATA_ENTRY, SlimeNbt.encode(metadata.copy()));
+                NbtCompound upgradedMetadata = upgrades.metadata(metadata);
+                if (upgrades.changed()) upgradedMetadata.put("DataUpgrades", upgrades.report());
+                writer.put(METADATA_ENTRY, SlimeNbt.encode(upgradedMetadata));
 
                 ensureOpen();
+                requireSavedSourceUnchanged();
                 return writer.publish();
             } finally {
                 try {
@@ -409,6 +439,7 @@ public final class SlimeMapSnapshot {
                                         + " is unreadable or corrupt in channel " + channel);
                             }
                             content.chunk(index, disk);
+                            disk = upgrades.record(channel, disk, "saved " + channel + " chunk " + pos.x + "," + pos.z);
                             List<NbtCompound> captured =
                                     channel.equals("entities") ? pendingEntities.remove(pos) : null;
                             byte[] bytes;
@@ -443,20 +474,29 @@ public final class SlimeMapSnapshot {
             Map<String, String> assetPaths = new LinkedHashMap<>();
             for (Map.Entry<String, byte[]> asset : new java.util.TreeMap<>(assets).entrySet()) {
                 String relative = asset.getKey();
+                byte[] upgradedBytes = upgrades.asset(relative, asset.getValue());
                 String direct = ASSET_PREFIX + relative;
                 String entry;
                 try {
-                    writer.put(direct, asset.getValue());
+                    writer.put(direct, upgradedBytes);
                     entry = direct;
                 } catch (IllegalArgumentException rejected) {
                     // The store refuses whitespace/control/reserved-segment names; those files keep
                     // their bytes under a base64url identity and the original path in AssetPaths.
                     entry = encodeAssetEntryName(relative);
-                    writer.put(entry, asset.getValue());
+                    writer.put(entry, upgradedBytes);
                 }
                 assetPaths.put(entry, relative);
             }
             return assetPaths;
+        }
+
+        private void requireSavedSourceUnchanged() throws IOException {
+            if (savedStamp != null) {
+                SlimeImportValidator.requireWorldNotInUse(worldRoot);
+                if (!savedStamp.equals(SlimeImportValidator.directoryStamp(worldRoot)))
+                    throw new IOException("The source directory changed during capture; nothing was published");
+            }
         }
 
         private void ensureOpen() throws IOException {
@@ -531,6 +571,8 @@ public final class SlimeMapSnapshot {
         NbtCompound gameSettings = new NbtCompound();
         GameWorldComponent.KEY.get(source).writeToNbt(gameSettings, source.getRegistryManager());
         metadata.put("GameSettings", gameSettings);
+        metadata.put("TraitSettings", dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings.traitSnapshot(source));
+        dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings.adoptLegacy(metadata, metadata);
         return metadata;
     }
 

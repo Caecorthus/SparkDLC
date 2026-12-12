@@ -272,6 +272,52 @@ public final class MapEditChangeLedger {
         if (value == null) cursor.remove(keys[keys.length - 1]); else cursor.put(keys[keys.length - 1], value.copy());
     }
 
+    /** A reset owns detached journal topology and copies one immutable record at a time on the server thread. */
+    public static RecoveryCapture beginRecoveryCapture(Identifier mapId) {
+        return new RecoveryCapture(List.copyOf(FIELDS.getOrDefault(mapId, List.of())),
+                List.copyOf(BLOCKS.getOrDefault(mapId, List.of())));
+    }
+
+    public static final class RecoveryCapture {
+        private final List<FieldChange> fields;
+        private final List<BlockChange> blocks;
+        private final NbtList fieldTags = new NbtList(), blockTags = new NbtList();
+        private int fieldIndex, blockIndex;
+        private RecoveryCapture(List<FieldChange> fields, List<BlockChange> blocks) {
+            this.fields = fields; this.blocks = blocks;
+        }
+        public int completed() { return fieldIndex + blockIndex; }
+        public int total() { return fields.size() + blocks.size(); }
+        public boolean step(long budgetNanos) {
+            long until = System.nanoTime() + Math.max(1, budgetNanos);
+            boolean first = true;
+            while (completed() < total() && (first || System.nanoTime() < until)) {
+                first = false;
+                if (fieldIndex < fields.size()) {
+                    var change = fields.get(fieldIndex++);
+                    NbtCompound tag = common(change.id(), change.editor()); tag.putString("Path", change.path());
+                    if (change.before() != null) tag.put("Before", change.before().copy());
+                    if (change.after() != null) tag.put("After", change.after().copy());
+                    fieldTags.add(tag);
+                } else {
+                    var change = blocks.get(blockIndex++);
+                    NbtCompound tag = common(change.id(), change.editor()); tag.putLong("Pos", change.pos().asLong());
+                    tag.put("Before", NbtHelper.fromBlockState(change.before().state()));
+                    tag.put("After", NbtHelper.fromBlockState(change.after().state()));
+                    if (change.before().entity() != null) tag.put("BeforeEntity", change.before().entity().copy());
+                    if (change.after().entity() != null) tag.put("AfterEntity", change.after().entity().copy());
+                    blockTags.add(tag);
+                }
+            }
+            return completed() == total();
+        }
+        /** Ownership transfers to the reset only after step reports complete. */
+        public NbtCompound document() {
+            if (completed() != total()) throw new IllegalStateException("Recovery journal capture is incomplete");
+            NbtCompound out = new NbtCompound(); out.put("Fields", fieldTags); out.put("Blocks", blockTags); return out;
+        }
+    }
+
     /** Recovery snapshots preserve ownership so a reconnect does not turn personal discard into shared rollback. */
     public static NbtCompound snapshot(Identifier mapId) {
         NbtCompound out = new NbtCompound(); NbtList fields = new NbtList(), blocks = new NbtList();

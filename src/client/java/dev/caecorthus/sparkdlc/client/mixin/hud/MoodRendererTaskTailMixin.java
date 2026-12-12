@@ -53,7 +53,8 @@ public abstract class MoodRendererTaskTailMixin {
         PlayerEntity player = MinecraftClient.getInstance().player;
         return noTaskRows
                 && !AbyssZoneExposureTaskLine.occupiesRow(player)
-                && !NatsumeTaskRows.occupiesRow(player);
+                && !NatsumeTaskRows.occupiesRow(player)
+                && !dev.caecorthus.sparkdlc.client.compat.mapcontent.MapTaskHud.occupiesRow(player);
     }
 
     /**
@@ -82,6 +83,7 @@ public abstract class MoodRendererTaskTailMixin {
         TaskListTail watheTail = TaskListTail.ofWatheRows(renderers.values());
         TaskListTail tail = AbyssZoneExposureTaskLine.renderAfterLayout(player, textRenderer, context, delta, watheTail);
         tail = NatsumeTaskRows.renderAfterLayout(player, textRenderer, context, delta, tail);
+        tail = dev.caecorthus.sparkdlc.client.compat.mapcontent.MapTaskHud.renderAfterLayout(player, textRenderer, context, delta, tail);
         tail.retargetMood(watheTail, delta, textRenderer);
     }
 }

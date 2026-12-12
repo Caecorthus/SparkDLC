@@ -1,0 +1,12 @@
+{
+  "block.trainmurdermystery.camera": "监控摄像头",
+  "block.trainmurdermystery.camera.click_tip": "摄像头 %s · 剩余失灵 %s 秒",
+  "block.trainmurdermystery.light_toilet": "亮马桶",
+  "block.trainmurdermystery.security_monitor": "监控台",
+  "block.trainmurdermystery.security_monitor.broken": "该摄像头不存在或已损坏",
+  "block.trainmurdermystery.security_monitor.camera": "[%s/%s] 摄像头 %s 朝向 %s",
+  "block.trainmurdermystery.security_monitor.cleared": "已清空摄像头绑定表",
+  "block.trainmurdermystery.security_monitor.empty": "尚未绑定任何摄像头",
+  "block.trainmurdermystery.security_monitor.exit": "已退出监控画面",
+  "block.trainmurdermystery.security_monitor.unloaded": "该摄像头所在区块未加载"
+}

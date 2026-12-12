@@ -7,15 +7,22 @@ import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.util.Identifier;
 
 /**
- * Server to client, empty: the authorization to open the map editor. Sent only to a player who passed the
- * administrator check of {@code /sparkdlc map edit}; the client treats any other source as noise.
- * 服务端到客户端的空包：打开地图编辑器的授权。只发给通过 {@code /sparkdlc map edit} 管理员检查的玩家；客户端把任何其他来源当作噪声。
+ * Authorized tool command. Folding the drawer keeps tools enabled; OFF closes them after the draft is durable.
+ * 管理员编辑工具指令；OFF 等待草稿保存和退出确认后完整关闭。
  */
-public record OpenMapEditorS2CPacket() implements CustomPayload {
+public record OpenMapEditorS2CPacket(int action) implements CustomPayload {
+    public static final int TOGGLE = 0, ON = 1, OFF = 2;
+
+    public OpenMapEditorS2CPacket() { this(ON); }
+
+    public OpenMapEditorS2CPacket {
+        if (action < TOGGLE || action > OFF) throw new IllegalArgumentException("Unknown map-edit tool action");
+    }
     public static final Identifier PAYLOAD_ID = SparkDLC.id("open_map_editor");
     public static final Id<OpenMapEditorS2CPacket> ID = new Id<>(PAYLOAD_ID);
     public static final PacketCodec<RegistryByteBuf, OpenMapEditorS2CPacket> CODEC =
-            PacketCodec.unit(new OpenMapEditorS2CPacket());
+            PacketCodec.of((packet, buf) -> buf.writeByte(packet.action()),
+                    buf -> new OpenMapEditorS2CPacket(buf.readUnsignedByte()));
 
     @Override
     public Id<? extends CustomPayload> getId() {

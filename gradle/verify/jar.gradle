@@ -537,11 +537,26 @@ tasks.register("verifyJarContents") {
             // Wathe、NoellesRoles、Ponder、Flywheel 以及指南所参照重写的上游模组只是依赖或参照，绝不是本 jar 的内容：
             // 它们的类与任何内嵌 jar 都不得随本 jar 发布。
             // The map archive requires this one JNI codec; all upstream mod jars remain forbidden.
-            def bundledCodecs = ["META-INF/jars/zstd-jni-1.5.7-28.jar"] as Set
-            bundledCodecs.each { codec ->
-                if (zipFile.getEntry(codec) == null) {
-                    throw new GradleException("Missing required map archive codec ${codec} in ${jarFile.name}")
+            def codecName = "zstd-jni-1.5.7-28"
+            def codecPath = "META-INF/jars/${codecName}.jar".toString()
+            def bundledCodecs = [codecPath] as Set
+            def codec = zipFile.getEntry(codecPath)
+            if (codec == null) {
+                throw new GradleException("Missing required map archive codec ${codecPath} in ${jarFile.name}")
+            }
+            // The same distributable must load templates on 64-bit Windows and Linux.
+            def missingNatives = ["win/amd64/lib${codecName}.dll", "win/aarch64/lib${codecName}.dll",
+                                  "linux/amd64/lib${codecName}.so", "linux/aarch64/lib${codecName}.so"]*.toString() as Set
+            new java.util.zip.ZipInputStream(zipFile.getInputStream(codec)).withCloseable { nativeZip ->
+                for (def entry = nativeZip.nextEntry; entry != null; entry = nativeZip.nextEntry) {
+                    if (missingNatives.contains(entry.name) && !entry.isDirectory() && nativeZip.read() != -1) {
+                        missingNatives.remove(entry.name)
+                    }
+                    if (missingNatives.isEmpty()) break
                 }
+            }
+            if (!missingNatives.isEmpty()) {
+                throw new GradleException("${jarFile.name} is missing required Windows/Linux map archive natives: ${missingNatives}")
             }
             def bundledUpstream = zipFile.entries().find { entry ->
                 def entryName = entry.name.toLowerCase(Locale.ROOT)

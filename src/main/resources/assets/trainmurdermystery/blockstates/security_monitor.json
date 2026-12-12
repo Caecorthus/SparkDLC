@@ -1,0 +1,1 @@
+{"variants": {"facing=north": {"model": "trainmurdermystery:block/security_monitor"}, "facing=east": {"model": "trainmurdermystery:block/security_monitor", "y": 90}, "facing=south": {"model": "trainmurdermystery:block/security_monitor", "y": 180}, "facing=west": {"model": "trainmurdermystery:block/security_monitor", "y": 270}}}

@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeImportLayout;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.MapVotingComponent;
@@ -123,7 +124,7 @@ public final class SlimeEditorVoteGameTest implements FabricGameTest {
     }
 
     private static SlimeTemplateStore realStore(MinecraftServer server) {
-        return new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        return new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
     }
 
     private static void writeInitialTemplate(ServerWorld source, SlimeTemplateStore store, String mapId,
@@ -152,15 +153,13 @@ public final class SlimeEditorVoteGameTest implements FabricGameTest {
     }
 
     private static void removeStoredMap(MinecraftServer server, String mapId) throws java.io.IOException {
-        Path storeDir = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates");
-        int colon = mapId.indexOf(':');
-        Path dir = storeDir.resolve(escapeSegmentForTest(mapId.substring(0, colon)));
-        String[] segments = mapId.substring(colon + 1).split("/", -1);
-        for (int i = 0; i < segments.length - 1; i++) {
-            dir = dir.resolve(escapeSegmentForTest(segments[i]));
-        }
-        java.nio.file.Files.deleteIfExists(dir.resolve(escapeSegmentForTest(segments[segments.length - 1]) + ".sparkmap"));
+        java.nio.file.Files.deleteIfExists(realStore(server).existingTemplatePath(mapId));
         java.nio.file.Files.deleteIfExists(draftFile(server, mapId));
+    }
+
+    private static Path draftFile(MinecraftServer server, String mapId) {
+        return realStore(server).templatePath(mapId).resolveSibling("_drafts")
+                .resolve(escapeSegmentForTest(mapId) + ".sdraft");
     }
 
     private static String escapeSegmentForTest(String segment) {
@@ -174,22 +173,6 @@ public final class SlimeEditorVoteGameTest implements FabricGameTest {
             }
         }
         return out.toString();
-    }
-
-    private static Path draftFile(MinecraftServer server, String mapId) {
-        StringBuilder escaped = new StringBuilder();
-        for (int i = 0; i < mapId.length(); i++) {
-            char c = mapId.charAt(i);
-            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
-                escaped.append(c);
-            } else {
-                escaped.append('=').append(Character.forDigit((c >> 4) & 0xF, 16)).append(Character.forDigit(c & 0xF, 16));
-            }
-        }
-        String namespace = mapId.substring(0, mapId.indexOf(':'));
-        return server.getSavePath(WorldSavePath.ROOT)
-                .resolve("sparkdlc/slime-templates").resolve(namespace).resolve("_drafts")
-                .resolve(escaped + ".sdraft");
     }
 
     private static MapEnhancementsConfiguration enhancements() {

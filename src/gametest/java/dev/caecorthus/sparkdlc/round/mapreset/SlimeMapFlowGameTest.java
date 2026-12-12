@@ -4,6 +4,8 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
+import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeRegionStorageInvoker;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerAccessor;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
@@ -178,6 +180,7 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         final AtomicReference<ServerWorld> initializedWorld = new AtomicReference<>();
         final AtomicReference<ServerWorld> finalizedWorld = new AtomicReference<>();
         List<UUID> initializedPlayers = List.of();
+        int initializationCount;
 
         ProbeGameMode(Identifier id, int minPlayers) {
             super(id, 200, minPlayers);
@@ -189,6 +192,7 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
 
         @Override
         public void initializeGame(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
+            initializationCount++;
             initializedWorld.set(world);
             initializedPlayers = players.stream().map(ServerPlayerEntity::getUuid).toList();
         }
@@ -253,7 +257,7 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
 
     private static NbtCompound publishedMetadata(MinecraftServer server, Identifier map) throws Exception {
         SlimeTemplateStore store = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
             return SlimeNbt.decode(archive.read("metadata.nbt"));
         }
@@ -261,7 +265,7 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
 
     private static NbtCompound publishedChunk(MinecraftServer server, Identifier map, ChunkPos pos) throws Exception {
         SlimeTemplateStore store = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         try (SlimeTemplateStore.Archive archive = store.open(map.toString())) {
             return SlimeNbt.decode(archive.read(SlimeChunkIo.entry("region", pos)));
         }
@@ -440,6 +444,13 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         MapVotingComponent voting = MapVotingComponent.KEY.get(server.getScoreboard());
         MapVariablesWorldComponent lobbyAreas = MapVariablesWorldComponent.KEY.get(lobby);
         GameWorldComponent lobbyGame = GameWorldComponent.KEY.get(lobby);
+        var lobbyTraits = TraitWorldComponent.KEY.get(lobby);
+        var role = dev.doctor4t.wathe.api.WatheRoles.VETERAN;
+        var otherRole = dev.doctor4t.wathe.api.WatheRoles.VIGILANTE;
+        Identifier trait = Identifier.of("sparkdlc", "introverted");
+        Identifier otherTrait = Identifier.of("sparkdlc", "anxiety");
+        boolean roleBefore = lobbyGame.isRoleEnabled(role), otherRoleBefore = lobbyGame.isRoleEnabled(otherRole);
+        boolean traitBefore = lobbyTraits.isTraitEnabled(trait), otherTraitBefore = lobbyTraits.isTraitEnabled(otherTrait);
         LobbyMapResetComponent synced = LobbyMapResetComponent.KEY.get(server.getScoreboard());
         BlockPos origin = context.getAbsolutePos(new BlockPos(1, 2, 1));
         Vec3d inReadyArea = Vec3d.ofBottomCenter(origin.up());
@@ -471,6 +482,8 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             lobbyAreas.setSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(outsideReadyArea, 0, 0));
 
             ServerWorld legacy = legacyWorld(server, MAP_A);
+            GameWorldComponent.KEY.get(legacy).setRoleEnabled(role, false);
+            TraitWorldComponent.KEY.get(legacy).setTraitEnabled(trait, false);
             for (int x = 0; x <= 4; x++) {
                 for (int z = 0; z <= 4; z++) legacy.setBlockState(new BlockPos(x, 64, z), Blocks.STONE.getDefaultState());
             }
@@ -612,6 +625,18 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             expect(status.phase() != SlimeMaps.Phase.FAILED, "the legacy map failed before its round: " + status.failure());
             if (status.phase() != SlimeMaps.Phase.READY || matchCopyOf(server, MAP_A) == null) return false;
             copy.set(matchCopyOf(server, MAP_A));
+            var instance = NativeSlimeWorld.find(copy.get());
+            var config = instance.configDocument();
+            expect(MapSelectionSettings.choice(config, MapSelectionSettings.Kind.ROLE, role.identifier()) == MapSelectionSettings.Choice.DISABLED
+                    && MapSelectionSettings.choice(config, MapSelectionSettings.Kind.TRAIT, trait) == MapSelectionSettings.Choice.DISABLED,
+                    "the source dimension bans did not survive capture");
+            MapSelectionSettings.set(config, MapSelectionSettings.Kind.ROLE, otherRole.identifier(), MapSelectionSettings.Choice.ENABLED);
+            MapSelectionSettings.set(config, MapSelectionSettings.Kind.TRAIT, otherTrait, MapSelectionSettings.Choice.ENABLED);
+            instance.updateConfiguration(config, instance.configuration());
+            lobbyGame.setRoleEnabled(role, true);
+            lobbyGame.setRoleEnabled(otherRole, false);
+            lobbyTraits.setTraitEnabled(trait, true);
+            lobbyTraits.setTraitEnabled(otherTrait, false);
             entrant.set(onlineActor(lobby, "FlowEntrant", inReadyArea));
             GameFunctions.startGame(lobby, mode, effect, 200);
             expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING, "the lobby did not begin its start fade");
@@ -624,6 +649,12 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
                     "the round could not start on the legacy map: " + status.failure() + " " + status.problems());
             if (mode.initializedWorld.get() == null) return false;
             expect(mode.initializedWorld.get() == copy.get(), "the round was initialised outside the match copy");
+            var arenaGame = GameWorldComponent.KEY.get(copy.get());
+            var arenaTraits = TraitWorldComponent.KEY.get(copy.get());
+            expect(!arenaGame.isRoleEnabled(role) && arenaGame.isRoleEnabled(otherRole)
+                    && !arenaTraits.isTraitEnabled(trait) && arenaTraits.isTraitEnabled(otherTrait), "map choices did not override lobby settings");
+            expect(lobbyGame.isRoleEnabled(role) && !lobbyGame.isRoleEnabled(otherRole)
+                    && lobbyTraits.isTraitEnabled(trait) && !lobbyTraits.isTraitEnabled(otherTrait), "map choices leaked to the lobby");
             expect(mode.initializedPlayers.equals(List.of(entrant.get().getUuid())), "wrong roster: " + mode.initializedPlayers);
             expect(entrant.get().getServerWorld() == copy.get() && entrant.get().getPos().distanceTo(DERIVED_SPAWN) < 2,
                     "the entrant is not at the derived spawn: " + entrant.get().getServerWorld().getRegistryKey().getValue()
@@ -632,6 +663,32 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             expect(status.phase() == SlimeMaps.Phase.ACTIVE, "the map is not ACTIVE: " + status.phase());
             return true;
         }, 200));
+
+        steps.add(new Step("non-roster-and-late-join-spectate", ctx -> {
+            ServerWorld arena = copy.get();
+            expect(voter.get().isSpectator() && voter.get().getServerWorld() == arena
+                    && near(voter.get().getPos(), SPECTATOR_SPAWN), "the player outside the ready area did not spectate");
+            rejoiner.set(onlineActor(lobby, "FlowLateJoin", outsideReadyArea));
+            SlimeMaps.joined(rejoiner.get());
+            return true;
+        }, 20));
+        steps.add(new Step("single-round-and-late-join-spawn", ctx -> {
+            ServerWorld arena = copy.get();
+            if (rejoiner.get().getServerWorld() != arena) return false;
+            expect(rejoiner.get().isSpectator() && near(rejoiner.get().getPos(), SPECTATOR_SPAWN),
+                    "the late join did not enter the spectator spawn");
+            boolean entrantWasSpectator = entrant.get().isSpectator();
+            GameFunctions.startGame(lobby, mode, effect, 200);
+            GameFunctions.initializeGame(arena);
+            expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE
+                    && statusOf(server, MAP_A).phase() == SlimeMaps.Phase.ACTIVE
+                    && matchCopyOf(server, MAP_A) == arena, "a duplicate start disturbed the active match");
+            expect(mode.initializationCount == 1 && mode.initializedPlayers.equals(List.of(entrant.get().getUuid()))
+                    && entrant.get().isSpectator() == entrantWasSpectator,
+                    "a duplicate start reran role assignment or changed the entrant's game mode");
+            removeOnline(rejoiner.getAndSet(null));
+            return true;
+        }, 40));
 
         // 5b. The server stops in the middle of that round: the round is finalized like any other before its copy
         //     goes away, nobody is left in it, and no vote is opened for a server that is going down. The lifecycle
@@ -782,6 +839,10 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             lobbyAreas.readFromNbt(lobbyBefore, lobby.getRegistryManager());
             lobbyAreas.sync();
             lobbyGame.setGameMode(modeBefore);
+            lobbyGame.setRoleEnabled(role, roleBefore);
+            lobbyGame.setRoleEnabled(otherRole, otherRoleBefore);
+            lobbyTraits.setTraitEnabled(trait, traitBefore);
+            lobbyTraits.setTraitEnabled(otherTrait, otherTraitBefore);
             if (lobbyFileBefore == null) Files.deleteIfExists(lobbyFile);
             else Files.write(lobbyFile, lobbyFileBefore);
             return true;

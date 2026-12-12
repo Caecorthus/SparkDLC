@@ -15,6 +15,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -35,6 +36,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.regex.Pattern;
 import java.util.zip.CRC32;
 
@@ -45,10 +47,11 @@ import java.util.zip.CRC32;
  * native NBT bytes. The store never interprets entry contents: bytes are stored and returned
  * exactly as given, so unknown NBT fields survive a save/restore round trip untouched.
  *
- * <p>Layout under the store root: {@code <root>/<namespace>/<path>/<leaf>.sparkmap} — one live
- * file per map, human-readable for namespaced ids such as {@code wathe/huolun.sparkmap} or
- * {@code minecraft/overworld.sparkmap}. Ids without exactly one namespace colon fall back to a
- * deterministic {@code ~h<sha256[:32]>} directory. Publishing streams entries through a zstd
+ * <p>Templates keep their full map ID inside the container. New files use the map path without
+ * a namespace prefix; if another map already owns that filename, a stable ID-derived suffix
+ * keeps both maps independent. The previous prefixed flat names and nested trees still load.
+ * Each lookup probes a bounded list of candidate paths and never scans a directory.
+ * Publishing streams entries through a zstd
  * block encoder into a temporary file, verifies the result end-to-end (every entry is re-read
  * from the finished container and compared against the stashed SHA-256 of its input bytes),
  * fsyncs and atomically replaces the live file. Open archives pin their in-memory baseline, so
@@ -140,6 +143,24 @@ public final class SlimeTemplateStore {
 
     /** Live template files: the v2 container suffix. */
     static final String CONTAINER_SUFFIX = ".sparkmap";
+    /**
+     * Separator between the namespace and each path segment inside one flat template file
+     * name: {@code wathe:bay/pier} writes {@code wathe~bay~pier.sparkmap}. It is outside every
+     * legal segment alphabet and is never produced by {@link #escapeSegment}, so the encoded
+     * form splits back into the exact original segments — the mapping is injective.
+     * 单个扁平模板文件名内分隔命名空间与各路径段的字符：{@code wathe:bay/pier} 写成
+     * {@code wathe~bay~pier.sparkmap}。它不属于任何合法段字母表，转义也永远不会产生它，
+     * 编码后的文件名能精确拆回原来的段——映射是单射。
+     */
+    public static final char SEGMENT_SEPARATOR = '~';
+    /**
+     * Directory name of the superseded nested template tree beside this store's root
+     * ({@code sparkdlc/slime-templates}). Its files remain valid templates: reads fall back to
+     * it so an existing save keeps loading, while nothing is ever written into it.
+     * 本仓库根目录旁已被取代的嵌套模板树目录名（{@code sparkdlc/slime-templates}）。其中的文件仍是
+     * 有效模板：读取会回退到它，使既有存档继续可用，但绝不向它写入。
+     */
+    public static final String LEGACY_ROOT_NAME = "slime-templates";
     static final String HEADER_ENTRY = "sparkdlc/archive-header";
     private static final long MAX_HEADER_BYTES = 64L * 1024L * 1024L;
 
@@ -152,6 +173,8 @@ public final class SlimeTemplateStore {
     private static final char[] HEX = "0123456789abcdef".toCharArray();
 
     private final Path root;
+    private record TemplateIdentity(long size, java.nio.file.attribute.FileTime modified, Object key, String id) { }
+    private final Map<Path, TemplateIdentity> templateIdentities = new ConcurrentHashMap<>();
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
     /**
@@ -216,7 +239,7 @@ public final class SlimeTemplateStore {
      */
     public boolean exists(String mapId) throws IOException {
         validateMapId(mapId);
-        Path file = containerPath(mapId, CONTAINER_SUFFIX);
+        Path file = resolveExistingContainer(mapId, CONTAINER_SUFFIX);
         if (!Files.isRegularFile(file)) {
             return false;
         }
@@ -224,12 +247,54 @@ public final class SlimeTemplateStore {
         return true;
     }
 
-    /**
-     * Validates the fixed 48-byte header and global geometry of a v2 container without reading
-     * more than the header and the file size. Detects truncation and format-level corruption;
-     * the full chain (whole-container hash, index hash, zstd frames, per-entry CRC-32) is
-     * verified on open/publish.
-     */
+    /** Read and cache only the index identity; normal open still verifies the complete container. */
+    public String templateIdentity(Path path) throws IOException {
+        BasicFileAttributes before = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!before.isRegularFile()) throw new IOException("Not a regular map template: " + path);
+        TemplateIdentity cached = templateIdentities.get(path);
+        if (cached != null && sameTemplateFile(before, cached)) return cached.id();
+        requireZstd();
+        String id;
+        try (var file = FileChannel.open(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+            byte[] fixed = readAt(file, 0, HEADER_BYTES);
+            for (int i = 0; i < CONTAINER_MAGIC.length; i++) {
+                if (fixed[i] != CONTAINER_MAGIC[i]) throw new IOException("Invalid map template magic: " + path);
+            }
+            HeaderInfo header = parseContainerHeader(fixed, CONTAINER_VERSION, file.size());
+            if (header.indexCompLen > MAX_HEADER_BYTES || file.size() - TRAILER_BYTES - header.indexOffset != header.indexCompLen) {
+                throw new IOException("Invalid map template index geometry: " + path);
+            }
+            byte[] index = decompressDirect(readAt(file, header.indexOffset, (int) header.indexCompLen), header.indexUncLen, "index");
+            if (index.length < 36) throw new IOException("Invalid map template index: " + path);
+            MessageDigest digest = sha256();
+            digest.update(index, 32, index.length - 32);
+            if (!MessageDigest.isEqual(digest.digest(), java.util.Arrays.copyOf(index, 32))) {
+                throw new IOException("Map template index checksum failed: " + path);
+            }
+            id = new ByteReader(java.util.Arrays.copyOfRange(index, 32, index.length)).readVarintUtf8("mapId");
+            if (!MAP_ID_PATTERN.matcher(id).matches()) throw new IOException("Invalid embedded map identifier: " + path);
+        }
+        var identity = new TemplateIdentity(before.size(), before.lastModifiedTime(), before.fileKey(), id);
+        if (!sameTemplateFile(Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS), identity)) {
+            throw new IOException("Map template changed while reading its identity: " + path);
+        }
+        if (templateIdentities.size() >= 4096) templateIdentities.clear();
+        templateIdentities.put(path, identity);
+        return id;
+    }
+
+    private static boolean sameTemplateFile(BasicFileAttributes attributes, TemplateIdentity identity) {
+        return attributes.isRegularFile() && attributes.size() == identity.size()
+                && attributes.lastModifiedTime().equals(identity.modified()) && Objects.equals(attributes.fileKey(), identity.key());
+    }
+
+    private static byte[] readAt(FileChannel file, long offset, int length) throws IOException {
+        var buffer = ByteBuffer.allocate(length);
+        file.position(offset);
+        while (buffer.hasRemaining()) if (file.read(buffer) < 0) throw new IOException("Truncated map template index");
+        return buffer.array();
+    }
+    /** Check the fixed header and file size; open and publish verify the complete container. */
     private static void probeContainerHeader(Path file) throws IOException {
         long size = Files.size(file);
         byte[] head = readPrefix(file, HEADER_BYTES);
@@ -278,7 +343,7 @@ public final class SlimeTemplateStore {
      */
     public Optional<Published> published(String mapId) throws IOException {
         validateMapId(mapId);
-        Path file = templatePath(mapId);
+        Path file = resolveExistingContainer(mapId, CONTAINER_SUFFIX);
         if (!Files.isRegularFile(file)) {
             return Optional.empty();
         }
@@ -324,6 +389,11 @@ public final class SlimeTemplateStore {
         return beginInternal(mapId, true, ZSTD_LEVEL);
     }
 
+    /** First source capture at capture compression level, with the same no-overwrite checks as beginNew. */
+    public Writer beginNewCapture(String mapId) throws IOException {
+        return beginInternal(mapId, true, CAPTURE_ZSTD_LEVEL);
+    }
+
     /**
      * Opens the live template of {@code mapId} as a memory-resident read-only archive. The
      * compressed container is loaded once and the file closed before the archive is handed out;
@@ -334,7 +404,7 @@ public final class SlimeTemplateStore {
      */
     public Archive open(String mapId) throws IOException {
         validateMapId(mapId);
-        Path file = templatePath(mapId);
+        Path file = resolveExistingContainer(mapId, CONTAINER_SUFFIX);
         if (!Files.isRegularFile(file)) {
             throw new NoSuchFileException("no slime template for map " + mapId);
         }
@@ -407,10 +477,16 @@ public final class SlimeTemplateStore {
     }
 
     /**
-     * Imports an external {@code spkm} v2 container as the formal template of {@code mapId},
-     * rewritten in the current v2 format. Every entry is read and hash-verified through the
-     * full integrity chain before the new container is written; the target is then atomically
-     * created. Superseded-generation files ({@code szst} v1, pre-v2 ZIP revisions) are rejected.
+     * Imports an external {@code spkm} v2 container as the formal template of {@code mapId}.
+     * Every entry is hash-verified through the full integrity chain before anything is written,
+     * and the target is atomically created; superseded-generation files ({@code szst} v1,
+     * pre-v2 ZIP revisions) are rejected.
+     *
+     * <p>When the container's embedded identity already is {@code mapId}, it is installed as its
+     * verified original bytes — the format is current, so recompression would be pure waste.
+     * A container embedded with a different identity must be re-encoded (its hash-protected index
+     * carries that identity); the rewrite preserves every entry byte-exactly at first-capture
+     * compression speed.
      *
      * @throws FileAlreadyExistsException if a live template already exists for {@code mapId} —
      *         the existing file is never overwritten by an import
@@ -419,16 +495,111 @@ public final class SlimeTemplateStore {
     public Published importExternal(Path source, String mapId) throws IOException {
         Objects.requireNonNull(source, "source");
         validateMapId(mapId);
-        // The input stays compressed in memory and is copied block by block: one decompressed
-        // block and one block being compressed at a time, whatever the entries' sizes.
-        // 输入保持压缩态留在内存，按块复制：任何时刻只有一个解压块和一个正在压缩的块，与条目大小无关。
         Baseline external = parseExternal(source);
-        try (WriterImpl writer = beginInternal(mapId, true, ZSTD_LEVEL)) {
+        if (mapId.equals(external.mapId)) {
+            // The container already is a valid template of exactly this map: installing it is a
+            // byte-for-byte atomic move of the verified input, never a decompress/recompress
+            // round trip — level-22 recompression of a large map costs minutes on the one
+            // template IO thread while producing bytes that can only ever drift from the input.
+            // 容器本身就是这张图的合法模板：安装它就是已验证输入的逐字节原子落位，绝不走解压重压——
+            // 大地图按 22 级重压要在唯一的模板 IO 线程上耗几分钟，而产出的字节只会偏离输入。
+            return installVerifiedBytes(source, external, mapId);
+        }
+        // The input stays compressed in memory and is copied block by block: one decompressed
+        // block and one block being compressed at a time, whatever the entries' sizes. The
+        // rewrite runs at capture level: it must re-encode only because the embedded identity
+        // changed, so the speed of a first capture applies, not the archival level.
+        // 输入保持压缩态留在内存，按块复制：任何时刻只有一个解压块和一个正在压缩的块，与条目大小无关。
+        // 重写按捕获级压缩：它要重编码只因内嵌身份变化，所以适用首次捕获的速度而非归档级。
+        try (WriterImpl writer = beginInternal(mapId, true, CAPTURE_ZSTD_LEVEL)) {
             for (String name : external.entryNames) {
                 writer.putFrom(external, external.entries.get(name));
             }
             return writer.publish();
         }
+    }
+
+    /**
+     * Same-identity import: full verification, then the verified input bytes atomically moved
+     * into place. Verification is complete before anything is written — whole-file SHA-256 and
+     * structure inside {@link Baseline#parse}, plus every entry's indexed CRC-32 streamed here —
+     * and the copy re-verifies its SHA-256 against the parsed container's own token while it
+     * streams, so a corrupted copy can never reach the atomic move. The overwrite refusal is
+     * checked twice, exactly like a publishing writer: at slot acquisition and inside the write
+     * lock immediately before the move.
+     */
+    private Published installVerifiedBytes(Path source, Baseline external, String mapId) throws IOException {
+        // Stream every entry back out of the compressed blocks: this is the only proof the
+        // indexed CRC-32 chain matches real payload bytes, and it needs no materialization.
+        for (EntryMeta meta : external.entries.values()) {
+            external.validateEntryCrc(meta);
+        }
+        WriteSlot slot = acquireWriteSlot(mapId, true);
+        Path tempPath = slot.target().getParent().resolve(".zwrite-" + randomToken(16) + ".tmp");
+        boolean done = false;
+        try {
+            // Hash every physical byte, including the integrity trailer, against the
+            // snapshot already verified by parse. This also catches changes to the trailer
+            // between validation and copying without another read of the source.
+            MessageDigest copyDigest = sha256();
+            try (FileChannel in = FileChannel.open(source, StandardOpenOption.READ);
+                    FileChannel out = FileChannel.open(tempPath,
+                            StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                long total = in.size();
+                if (total < TRAILER_BYTES + HEADER_BYTES) {
+                    throw new IOException("template input is too small to be a verified container");
+                }
+                long position = 0;
+                byte[] chunk = new byte[1024 * 1024];
+                java.nio.ByteBuffer buffer = java.nio.ByteBuffer.wrap(chunk);
+                while (true) {
+                    buffer.clear();
+                    int read = in.read(buffer);
+                    if (read < 0) break;
+                    copyDigest.update(chunk, 0, read);
+                    position += read;
+                    buffer.flip();
+                    while (buffer.hasRemaining()) {
+                        out.write(buffer);
+                    }
+                }
+                if (position != total) {
+                    throw new IOException("template input changed size while it was being copied");
+                }
+                if (!hex(copyDigest.digest()).equals(external.contentToken)) {
+                    throw new IOException("the copied container does not match the verified source bytes");
+                }
+                out.force(true);
+            }
+            // A different map may have appeared under this short name while we copied the bytes.
+            // Resolving the ID again alone would now pick the unoccupied disambiguated name.
+            if (Files.exists(slot.target(), LinkOption.NOFOLLOW_LINKS)
+                    || Files.isRegularFile(resolveExistingContainer(mapId, CONTAINER_SUFFIX))) {
+                throw new FileAlreadyExistsException("template already exists for map " + mapId);
+            }
+            try {
+                Files.move(tempPath, slot.target(),
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException notAtomic) {
+                throw new AtomicMoveNotSupportedException(tempPath.toString(), slot.target().toString(),
+                        "filesystem cannot publish templates atomically; refusing to risk a torn file");
+            }
+            // The rename is only durable once the directory entry is, exactly like publishing.
+            forceDirectory(slot.target().getParent());
+            done = true;
+        } finally {
+            if (!done) {
+                deleteQuietly(tempPath);
+            }
+            releaseQuietly(slot.lock());
+            closeQuietly(slot.lockChannel());
+        }
+        try {
+            retainBaseline(mapId, external);
+        } catch (RuntimeException e) {
+            throw new IOException(e);
+        }
+        return new Published(external.revision, slot.target());
     }
 
     /**
@@ -438,6 +609,18 @@ public final class SlimeTemplateStore {
     public Path templatePath(String mapId) {
         validateMapId(mapId);
         return containerPath(mapId, CONTAINER_SUFFIX);
+    }
+
+    /**
+     * The live file {@code mapId} currently resolves to: the flat file when present, otherwise
+     * the first existing legacy candidate, otherwise the flat write target. Pure probes, never
+     * a directory scan — use this instead of {@link #templatePath} when the question is where
+     * the template's bytes actually are (duplicate checks, byte comparisons), while
+     * {@link #templatePath} always answers the flat write target.
+     */
+    public Path existingTemplatePath(String mapId) throws IOException {
+        validateMapId(mapId);
+        return resolveExistingContainer(mapId, CONTAINER_SUFFIX);
     }
 
     // ---- memory introspection for acceptance tests ----------------------------------------------
@@ -618,8 +801,40 @@ public final class SlimeTemplateStore {
         }
     }
 
-    /** The store file of {@code mapId} carrying one archive suffix suffix. */
+    private Path shortContainerPath(String mapId, boolean disambiguate) {
+        String path = mapId.substring(mapId.lastIndexOf(':') + 1);
+        String stem = java.util.Arrays.stream(path.split("/", -1)).map(SlimeTemplateStore::escapeSegment)
+                .collect(java.util.stream.Collectors.joining("-"));
+        if (stem.length() > 180) {
+            stem = stem.substring(0, 180);
+            disambiguate = true;
+        }
+        if (disambiguate) stem += "." + sha256Hex(mapId).substring(0, 16);
+        return root.resolve(stem + CONTAINER_SUFFIX);
+    }
+
+    /** A namespaced map can use a short filename; irregular internal keys keep the legacy fallback. */
+    private boolean usesShortFileName(String mapId) {
+        return containerFileName(mapId, CONTAINER_SUFFIX).charAt(0) != SEGMENT_SEPARATOR;
+    }
+
+    /** Whether a root input uses one of this store's formal short names for its embedded ID. */
+    public boolean isShortTemplatePath(Path path, String mapId) {
+        validateMapId(mapId);
+        if (!usesShortFileName(mapId)) return false;
+        Path normalized = path.toAbsolutePath().normalize();
+        return normalized.equals(shortContainerPath(mapId, false).toAbsolutePath().normalize())
+                || normalized.equals(shortContainerPath(mapId, true).toAbsolutePath().normalize());
+    }
+
+    /** Short primary name or the older deterministic fallback for irregular internal ids. */
     private Path containerPath(String mapId, String suffix) {
+        return usesShortFileName(mapId) ? shortContainerPath(mapId, false)
+                : root.resolve(containerFileName(mapId, suffix));
+    }
+
+    /** The old namespace-prefixed flat name. Kept for read compatibility. */
+    static String containerFileName(String mapId, String suffix) {
         int colon = mapId.indexOf(':');
         if (colon > 0 && colon == mapId.lastIndexOf(':') && colon < mapId.length() - 1) {
             String namespace = mapId.substring(0, colon);
@@ -633,19 +848,98 @@ public final class SlimeTemplateStore {
                 }
             }
             if (usable) {
-                Path dir = root.resolve(escapeSegment(namespace));
+                StringBuilder name = new StringBuilder(escapeSegment(namespace));
+                for (String segment : segments) {
+                    name.append(SEGMENT_SEPARATOR).append(escapeSegment(segment));
+                }
+                return name.append(suffix).toString();
+            }
+        }
+        return SEGMENT_SEPARATOR + "h" + sha256Hex(mapId).substring(0, 32) + suffix;
+    }
+
+    /** The superseded nested path of {@code mapId} under {@code base}. */
+    private static Path nestedContainerPath(Path base, String mapId, String suffix) {
+        int colon = mapId.indexOf(':');
+        if (colon > 0 && colon == mapId.lastIndexOf(':') && colon < mapId.length() - 1) {
+            String namespace = mapId.substring(0, colon);
+            String path = mapId.substring(colon + 1);
+            String[] segments = path.split("/", -1);
+            boolean usable = true;
+            for (String segment : segments) {
+                if (segment.isEmpty()) {
+                    usable = false;
+                    break;
+                }
+            }
+            if (usable) {
+                Path dir = base.resolve(escapeSegment(namespace));
                 for (int i = 0; i < segments.length - 1; i++) {
                     dir = dir.resolve(escapeSegment(segments[i]));
                 }
                 return dir.resolve(escapeSegment(segments[segments.length - 1]) + suffix);
             }
         }
-        return fallbackPath(mapId, suffix);
+        String hash = sha256Hex(mapId).substring(0, 32);
+        return base.resolve("~h" + hash).resolve(hash + suffix);
     }
 
-    private Path fallbackPath(String mapId, String suffix) {
-        String hash = sha256Hex(mapId).substring(0, 32);
-        return root.resolve("~h" + hash).resolve(hash + suffix);
+    /** Legacy templates remain readable from both their prefixed flat and nested locations. */
+    private List<Path> legacyContainerCandidates(String mapId, String suffix) {
+        List<Path> candidates = new ArrayList<>(3);
+        candidates.add(root.resolve(containerFileName(mapId, suffix)));
+        candidates.add(nestedContainerPath(root, mapId, suffix));
+        Path parent = root.getParent();
+        if (parent != null) {
+            Path legacyRoot = parent.resolve(LEGACY_ROOT_NAME);
+            if (!legacyRoot.equals(root)) candidates.add(nestedContainerPath(legacyRoot, mapId, suffix));
+        }
+        return candidates;
+    }
+
+    /** An unoccupied short target, or the existing short target belonging to this exact ID. */
+    private Path shortWriteTarget(String mapId) throws IOException {
+        Path primary = shortContainerPath(mapId, false);
+        Path alternate = shortContainerPath(mapId, true);
+        if (matchesTemplate(alternate, mapId)) return alternate;
+        if (!primary.equals(alternate) && matchesTemplate(primary, mapId)) return primary;
+        if (!Files.exists(primary, LinkOption.NOFOLLOW_LINKS)) return primary;
+        if (!Files.exists(alternate, LinkOption.NOFOLLOW_LINKS)) return alternate;
+        throw new FileAlreadyExistsException("Both short template names are occupied for " + mapId);
+    }
+
+    private boolean matchesTemplate(Path path, String mapId) throws IOException {
+        return Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && mapId.equals(templateIdentity(path));
+    }
+
+    private Path resolveExistingContainer(String mapId, String suffix) throws IOException {
+        boolean shortName = usesShortFileName(mapId);
+        if (shortName) {
+            Path alternate = shortContainerPath(mapId, true);
+            if (matchesTemplate(alternate, mapId)) return alternate;
+            Path primary = shortContainerPath(mapId, false);
+            if (!primary.equals(alternate) && matchesTemplate(primary, mapId)) return primary;
+        }
+        for (Path candidate : legacyContainerCandidates(mapId, suffix)) {
+            if (Files.isRegularFile(candidate)) return candidate;
+        }
+        return shortName ? shortWriteTarget(mapId) : containerPath(mapId, suffix);
+    }
+
+    /**
+     * The superseded nested location of {@code mapId} inside the sibling legacy tree
+     * ({@code <root>/../slime-templates/<ns>/<path>/<leaf>.sparkmap}), or the nested form inside
+     * this root when there is no parent to resolve the sibling against — where an old save's
+     * template and its {@code _drafts} sidecar directory live until something republishes the
+     * map. Read-only callers use it to find pre-existing data; this store never writes there.
+     * 该 {@code mapId} 在根目录旁旧树（{@code slime-templates}）中的旧嵌套位置——旧存档的模板及其
+     * {@code _drafts} 伴随目录在重新发布之前所在之处。只读调用方用它找到既有数据；本仓库绝不在那里写入。
+     */
+    public Path legacyTemplatePath(String mapId) {
+        validateMapId(mapId);
+        Path parent = root.getParent();
+        Path base = parent != null ? parent.resolve(LEGACY_ROOT_NAME) : root;
+        return nestedContainerPath(base, mapId, CONTAINER_SUFFIX);
     }
 
 
@@ -735,16 +1029,18 @@ public final class SlimeTemplateStore {
         void close() throws IOException;
     }
 
-    private WriterImpl beginInternal(String mapId, boolean refuseExisting, int level) throws IOException {
-        validateMapId(mapId);
-        requireZstd();
-        Path target = containerPath(mapId, CONTAINER_SUFFIX);
-        if (refuseExisting && Files.isRegularFile(target)) {
-            throw new FileAlreadyExistsException("template already exists for map " + mapId);
-        }
-        Path dir = target.getParent();
+    /**
+     * The write-slot of one map: its target file and the held lock that serializes all writers.
+     * Callers own {@code lockChannel}/{@code lock} and must release exactly once.
+     */
+    private record WriteSlot(Path target, FileChannel lockChannel, FileLock lock) {
+    }
+
+    private WriteSlot acquireWriteSlot(String mapId, boolean refuseExisting) throws IOException {
+        Path primary = containerPath(mapId, CONTAINER_SUFFIX);
+        Path dir = primary.getParent();
         Files.createDirectories(dir);
-        String stem = target.getFileName().toString();
+        String stem = primary.getFileName().toString();
         stem = stem.substring(0, stem.length() - CONTAINER_SUFFIX.length());
         Path lockPath = dir.resolve(stem + ".write.lock");
         FileChannel lockChannel = FileChannel.open(lockPath,
@@ -764,10 +1060,27 @@ public final class SlimeTemplateStore {
             throw new IOException("another writer is already open for map " + mapId);
         }
         try {
-            return new WriterImpl(mapId, target, lockChannel, lock, refuseExisting, level);
-        } catch (IOException | RuntimeException e) {
+            if (refuseExisting && Files.isRegularFile(resolveExistingContainer(mapId, CONTAINER_SUFFIX))) {
+                throw new FileAlreadyExistsException("template already exists for map " + mapId);
+            }
+            Path target = usesShortFileName(mapId) ? shortWriteTarget(mapId) : primary;
+            return new WriteSlot(target, lockChannel, lock);
+        } catch (IOException | RuntimeException failure) {
             releaseQuietly(lock);
             closeQuietly(lockChannel);
+            throw failure;
+        }
+    }
+
+    private WriterImpl beginInternal(String mapId, boolean refuseExisting, int level) throws IOException {
+        validateMapId(mapId);
+        requireZstd();
+        WriteSlot slot = acquireWriteSlot(mapId, refuseExisting);
+        try {
+            return new WriterImpl(mapId, slot.target(), slot.lockChannel(), slot.lock(), refuseExisting, level);
+        } catch (IOException | RuntimeException e) {
+            releaseQuietly(slot.lock());
+            closeQuietly(slot.lockChannel());
             throw e;
         }
     }
@@ -913,10 +1226,17 @@ public final class SlimeTemplateStore {
                 cleanup();
                 throw e instanceof IOException ? (IOException) e : new IOException(e);
             }
-            if (refuseExisting && Files.isRegularFile(target)) {
+            try {
+                if (refuseExisting && Files.isRegularFile(resolveExistingContainer(mapId, CONTAINER_SUFFIX))) {
+                    throw new FileAlreadyExistsException("template already exists for map " + mapId);
+                }
+                if (usesShortFileName(mapId) && Files.exists(target, LinkOption.NOFOLLOW_LINKS) && !matchesTemplate(target, mapId)) {
+                    throw new FileAlreadyExistsException("Short template name is occupied: " + target.getFileName());
+                }
+            } catch (IOException | RuntimeException conflict) {
                 failed = true;
                 cleanup();
-                throw new FileAlreadyExistsException("template already exists for map " + mapId);
+                throw conflict;
             }
             try {
                 Files.move(tempPath, target,
@@ -1038,6 +1358,17 @@ public final class SlimeTemplateStore {
         byte[] read(String entry) throws IOException;
 
         /**
+         * The full SHA-256 hex of the physical container bytes backing this archive — the exact
+         * identity cached inspection results must pin, since one logical revision token can name
+         * two physically different containers. Empty when the implementation cannot vouch for
+         * physical bytes (test fakes): callers must treat an empty identity as never reusable.
+         * Available after close, like {@link #revision()}.
+         */
+        default String contentIdentity() {
+            return "";
+        }
+
+        /**
          * Releases the archive's memory hold on the template baseline: closing drops the strong
          * reference and exactly one pin, idempotently even under concurrency. Only
          * {@link #revision()} and {@link #mapId()} remain answerable afterwards.
@@ -1144,7 +1475,7 @@ public final class SlimeTemplateStore {
             if (!java.util.Arrays.equals(expectedHash, trailer)) {
                 throw new IOException("container fails its whole-file SHA-256 (corrupt or truncated)");
             }
-            HeaderInfo header = parseContainerHeader(fileBytes, CONTAINER_VERSION);
+            HeaderInfo header = parseContainerHeader(fileBytes, CONTAINER_VERSION, fileBytes.length);
             if (header.indexOffset + header.indexCompLen + TRAILER_BYTES != fileBytes.length) {
                 throw new IOException("container index geometry does not match the file size");
             }
@@ -1314,10 +1645,31 @@ public final class SlimeTemplateStore {
             if (reader.remaining() != 0) {
                 throw new IOException("container index has trailing garbage");
             }
-            String contentToken = hex(trailer);
+            String contentToken = hex(sha256().digest(fileBytes));
             String revision = sourceRevision != null ? sourceRevision
-                    : "z" + contentToken.substring(0, 16);
+                    : "z" + hex(trailer).substring(0, 16);
             return new Baseline(revision, contentToken, mapId, blocks, uncLens, entries);
+        }
+
+        /**
+         * Streams one entry block by block and proves its indexed CRC-32 against real payload
+         * bytes, without ever materializing the entry: the completeness proof a same-identity
+         * byte install needs before the original bytes may be trusted in place.
+         */
+        void validateEntryCrc(EntryMeta meta) throws IOException {
+            CRC32 crc = new CRC32();
+            for (int b = meta.startBlock; b <= meta.endBlock && meta.uncLen > 0; b++) {
+                byte[] decompressed = BlockCache.decompress(contentToken, b, compressedBlocks[b], blockUncLens[b]);
+                int from = b == meta.startBlock ? (int) meta.startOff : 0;
+                int to = b == meta.endBlock ? (int) meta.endOff : decompressed.length;
+                if (to - from < 0) {
+                    throw new IOException("entry " + meta.name + " geometry mismatch while verifying");
+                }
+                crc.update(decompressed, from, to - from);
+            }
+            if (crc.getValue() != meta.crc) {
+                throw new IOException("entry " + meta.name + " CRC-32 mismatch");
+            }
         }
 
         /**
@@ -1505,6 +1857,7 @@ public final class SlimeTemplateStore {
         /** Lightweight identity snapshots: answerable after close without holding the baseline. */
         private final String revision;
         private final String mapId;
+        private final String contentIdentity;
         private final java.util.concurrent.atomic.AtomicBoolean closed =
                 new java.util.concurrent.atomic.AtomicBoolean();
 
@@ -1518,6 +1871,7 @@ public final class SlimeTemplateStore {
             this.store = store;
             this.revision = baseline.revision;
             this.mapId = baseline.mapId;
+            this.contentIdentity = baseline.contentToken;
         }
 
         @Override
@@ -1528,6 +1882,11 @@ public final class SlimeTemplateStore {
         @Override
         public String mapId() {
             return mapId;
+        }
+
+        @Override
+        public String contentIdentity() {
+            return contentIdentity;
         }
 
         /** Live baseline or failure: the single choke point for all payload access. */
@@ -2015,7 +2374,7 @@ public final class SlimeTemplateStore {
      * established by the caller's format dispatch. Per-block compressed lengths live in the
      * index, so structural cross-checks complete only after it is parsed.
      */
-    private static HeaderInfo parseContainerHeader(byte[] fileBytes, int expectedVersion) throws IOException {
+    private static HeaderInfo parseContainerHeader(byte[] fileBytes, int expectedVersion, long fileSize) throws IOException {
         if (fileBytes.length < HEADER_BYTES) {
             throw new IOException("container is too small to be valid: " + fileBytes.length + " bytes");
         }
@@ -2038,7 +2397,7 @@ public final class SlimeTemplateStore {
         if (blockCount < 0 || blockCount > 16 * 1024 * 1024 || entryCount < 0 || entryCount > MAX_ENTRIES) {
             throw new IOException("container declares impossible block/entry counts");
         }
-        if (indexOffset < HEADER_BYTES || indexOffset + indexCompLen > fileBytes.length
+        if (indexOffset < HEADER_BYTES || indexOffset > fileSize || indexCompLen > fileSize - indexOffset
                 || indexCompLen <= 0 || indexUncLen <= 0 || indexUncLen > MAX_HEADER_BYTES) {
             throw new IOException("container index geometry is impossible");
         }

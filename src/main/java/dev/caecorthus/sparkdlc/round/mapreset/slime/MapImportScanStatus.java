@@ -24,7 +24,12 @@ import java.util.List;
  * scanned 发现数、imported 本批次完整走完导入流水线并注册编目数、queued 新入队数、failed 拒绝/畸形/
  * 执行终败数；failures 逐条记录失败原因。已存在的同 id 输入安全跳过不计入；持久化草稿结局递延不计入。
  */
-public record MapImportScanStatus(int scanned, int imported, int queued, int failed, List<String> failures) {
+public record MapImportScanStatus(int scanned, int imported, int queued, int failed,
+                                  List<String> failures, List<String> waiting) {
+
+    public MapImportScanStatus(int scanned, int imported, int queued, int failed, List<String> failures) {
+        this(scanned, imported, queued, failed, failures, List.of());
+    }
 
     /** Compact constructor without failure lines, for callers that report counts only. */
     public MapImportScanStatus(int scanned, int imported, int queued, int failed) {
@@ -36,5 +41,6 @@ public record MapImportScanStatus(int scanned, int imported, int queued, int fai
             throw new IllegalArgumentException("scan tallies cannot be negative");
         }
         failures = List.copyOf(failures);
+        waiting = List.copyOf(waiting);
     }
 }

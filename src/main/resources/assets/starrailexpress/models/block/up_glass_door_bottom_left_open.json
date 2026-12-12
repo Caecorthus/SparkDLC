@@ -1,0 +1,73 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "#door",
+    "door": "wathe:entity/small_glass_door"
+  },
+  "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        3,
+        16,
+        16
+      ],
+      "faces": {
+        "down": {
+          "uv": [
+            0.5,
+            6.75,
+            3.5,
+            7.0
+          ],
+          "texture": "#door",
+          "cullface": "down",
+          "rotation": 90
+        },
+        "north": {
+          "uv": [
+            0.5,
+            3.5,
+            0.75,
+            7.0
+          ],
+          "texture": "#door",
+          "cullface": "north"
+        },
+        "south": {
+          "uv": [
+            0.5,
+            3.5,
+            0.75,
+            7.0
+          ],
+          "texture": "#door",
+          "cullface": "south"
+        },
+        "west": {
+          "uv": [
+            3.5,
+            3.5,
+            0.5,
+            7.0
+          ],
+          "texture": "#door",
+          "cullface": "west"
+        },
+        "east": {
+          "uv": [
+            0.5,
+            3.5,
+            3.5,
+            7.0
+          ],
+          "texture": "#door"
+        }
+      }
+    }
+  ]
+}

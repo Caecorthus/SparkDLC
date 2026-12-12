@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
  * {@code MapVariables}（准备区有改动）；服务端只从中复制准备区。
  */
 public record MapEditApplyC2SPacket(@Nullable Identifier mapId, @Nullable NbtCompound baseTag,
-                                    @Nullable NbtCompound config, @Nullable NbtCompound lobbyVariables, boolean save)
+                                    @Nullable NbtCompound config, @Nullable NbtCompound lobbyVariables, boolean save, long requestId)
         implements CustomPayload {
     public static final Identifier PAYLOAD_ID = SparkDLC.id("map_edit_apply");
     public static final Id<MapEditApplyC2SPacket> ID = new Id<>(PAYLOAD_ID);
@@ -33,6 +33,11 @@ public record MapEditApplyC2SPacket(@Nullable Identifier mapId, @Nullable NbtCom
     public MapEditApplyC2SPacket(@Nullable Identifier mapId, @Nullable NbtCompound baseTag,
                                  @Nullable NbtCompound config, @Nullable NbtCompound lobbyVariables) {
         this(mapId, baseTag, config, lobbyVariables, true);
+    }
+
+    public MapEditApplyC2SPacket(@Nullable Identifier mapId, @Nullable NbtCompound baseTag,
+                                 @Nullable NbtCompound config, @Nullable NbtCompound lobbyVariables, boolean save) {
+        this(mapId, baseTag, config, lobbyVariables, save, 0L);
     }
 
     public MapEditApplyC2SPacket {
@@ -61,6 +66,7 @@ public record MapEditApplyC2SPacket(@Nullable Identifier mapId, @Nullable NbtCom
         MapEditNbtCodec.writeOptionalNbt(buf, config);
         MapEditNbtCodec.writeOptionalNbt(buf, lobbyVariables);
         buf.writeBoolean(save);
+        if (requestId > 0) buf.writeVarLong(requestId);
     }
 
     private static MapEditApplyC2SPacket read(PacketByteBuf buf) {
@@ -69,7 +75,7 @@ public record MapEditApplyC2SPacket(@Nullable Identifier mapId, @Nullable NbtCom
                 MapEditNbtCodec.readOptionalNbt(buf),
                 MapEditNbtCodec.readOptionalNbt(buf),
                 MapEditNbtCodec.readOptionalNbt(buf),
-                buf.readBoolean()
+                buf.readBoolean(), buf.isReadable() ? buf.readVarLong() : 0L
         );
     }
 }

@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.round.mapreset.slime;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
 import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
+import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetRules;
@@ -81,7 +82,8 @@ public final class SlimeMaps {
     private static @Nullable SaveWork saving;
     private static @Nullable RegistryKey<World> selected;
     private static @Nullable Start waitingStart;
-    private static boolean dispatching;
+    private static boolean startingLobbyFade;
+    private static @Nullable ServerWorld initializingArena;
     private static volatile boolean stopping;
     private static int completeTicks;
     /** The selected map cannot host a round: a vote without it opens as soon as one is possible. / 选中的地图无法开局：一旦可以就重开不含它的投票。 */
@@ -96,7 +98,7 @@ public final class SlimeMaps {
         if (owner == server) return;
         owner = server;
         stopping = false;
-        SlimeTemplateStore targetStore = SlimeTemplateStore.shared(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore targetStore = SlimeTemplateStore.shared(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         store = targetStore;
         io = Executors.newSingleThreadExecutor(task -> {
             Thread thread = new Thread(task, "SparkDLC Slime templates");
@@ -190,6 +192,8 @@ public final class SlimeMaps {
      */
     public static @Nullable String voteBlock(MinecraftServer server, Identifier dimension) {
         if (owner != server) return null;
+        String importBlock = SlimeMapImports.voteBlock(dimension);
+        if (importBlock != null) return importBlock;
         Slot slot = MAPS.get(RegistryKey.of(RegistryKeys.WORLD, dimension));
         if (slot == null) return null;
         if (!slot.problems.isEmpty()) return MapControl.INCOMPLETE_REASON;
@@ -199,7 +203,7 @@ public final class SlimeMaps {
 
     /** A map that can be prepared and started: not failed and not waiting for configuration. / 可以准备并开局的地图：没有失败，也不在等待配置。 */
     private static boolean usable(Slot slot) {
-        return slot.phase != Phase.FAILED && slot.problems.isEmpty();
+        return slot.phase != Phase.FAILED && slot.problems.isEmpty() && SlimeMapImports.voteBlock(slot.key.getValue()) == null;
     }
 
     public static List<Status> status(MinecraftServer server) {
@@ -277,7 +281,11 @@ public final class SlimeMaps {
 
     /** Runs the round countdown and fade only in the shared overworld lobby. */
     public static boolean interceptStart(ServerWorld world, GameMode mode, MapEffect effect, int time) {
-        if (dispatching) return false;
+        if (stopping) return true;
+        if (startingLobbyFade && world == world.getServer().getOverworld()) {
+            startingLobbyFade = false;
+            return false;
+        }
         if (world != world.getServer().getOverworld()) {
             announce(world, "message.sparkdlc.slime_map.start_in_lobby", "Start the next round from the shared lobby.");
             return true;
@@ -356,6 +364,7 @@ public final class SlimeMaps {
 
     /** Run Wathe's original start in the shared lobby so its opaque frame precedes teleportation. */
     private static void beginFade(Slot slot) {
+        if (hasRunningArena()) { cancelPendingStart(); return; }
         Start start = waitingStart;
         if (start == null || !start.source().equals(slot.key) || slot.runtime == null) return;
         ServerWorld lobby = owner.getOverworld();
@@ -365,12 +374,12 @@ public final class SlimeMaps {
             cancelPendingStart();
             return;
         }
-        dispatching = true;
+        startingLobbyFade = true;
         try {
             GameFunctions.startGame(lobby, start.mode(), start.effect(), start.time());
             if (game.getGameStatus() != GameWorldComponent.GameStatus.STARTING) cancelPendingStart();
         } finally {
-            dispatching = false;
+            startingLobbyFade = false;
         }
     }
 
@@ -387,12 +396,14 @@ public final class SlimeMaps {
      */
     public static boolean interceptInitialize(ServerWorld world) {
         if (NativeSlimeWorld.isRuntime(world)) {
-            Slot slot = MAPS.get(NativeSlimeWorld.sourceKey(world));
-            List<ServerPlayerEntity> roster = lockedStartPlayers(world);
-            if (roster == null) {
-                refuseStart(world);
+            if (initializingArena != world) {
+                if (lockedStartPlayers(world) == null) refuseStart(world);
                 return true;
             }
+            initializingArena = null; // Only the dispatcher's first call may reach native initialization.
+            Slot slot = MAPS.get(NativeSlimeWorld.sourceKey(world));
+            List<ServerPlayerEntity> roster = lockedStartPlayers(world);
+            if (slot == null || roster == null) return true;
             if (roster.size() < GameWorldComponent.KEY.get(world).getGameMode().minPlayerCount) {
                 abortArenaStart(slot, world, false);
                 return true;
@@ -404,7 +415,7 @@ public final class SlimeMaps {
             return true;
         }
         Slot slot = MAPS.get(waitingStart.source());
-        if (slot == null || MapVotingComponent.KEY.get(world.getScoreboard()).isVotingActive()
+        if (slot == null || !usable(slot) || MapVotingComponent.KEY.get(world.getScoreboard()).isVotingActive()
                 || slot.phase != Phase.READY || slot.runtime == null) {
             // The copy went away during the fade (nobody left to play, a publish, a failure): the lobby must not
             // wait in black for it.
@@ -451,12 +462,15 @@ public final class SlimeMaps {
     }
 
     private static void dispatch(Slot slot, ServerWorld lobby, List<ServerPlayerEntity> roster) {
+        if (stopping || hasRunningArena()) {
+            cancelPendingStart();
+            return;
+        }
         Start start = waitingStart;
         if (start == null || !start.source().equals(slot.key) || slot.runtime == null) return;
         ServerWorld arena = slot.runtime.world();
         GameWorldComponent lobbyGame = GameWorldComponent.KEY.get(lobby);
         GameWorldComponent arenaGame = GameWorldComponent.KEY.get(arena);
-        dispatching = true;
         try {
             EntryPoint anchor;
             try {
@@ -469,7 +483,10 @@ public final class SlimeMaps {
             }
             NbtCompound settings = new NbtCompound();
             lobbyGame.writeToNbt(settings, lobby.getRegistryManager());
+            NbtCompound mapConfig = slot.runtime.configDocument();
+            MapSelectionSettings.applyToComponent(mapConfig, MapSelectionSettings.Kind.ROLE, settings);
             arenaGame.readFromNbt(settings, arena.getRegistryManager());
+            MapSelectionSettings.initializeTraits(lobby, arena, mapConfig);
             arenaGame.setGameMode(start.mode());
             arenaGame.setMapEffect(start.effect());
             GameTimeComponent.KEY.get(arena).setResetTime(start.time());
@@ -477,6 +494,7 @@ public final class SlimeMaps {
             arenaGame.setGameStatus(GameWorldComponent.GameStatus.STARTING);
             slot.startPlayers = roster.stream().map(ServerPlayerEntity::getUuid).collect(java.util.stream.Collectors.toUnmodifiableSet());
             for (ServerPlayerEntity player : roster) {
+                JOIN_ROUTES.remove(player.getUuid());
                 player.teleport(arena, anchor.x(), anchor.y(), anchor.z(), anchor.yaw(), anchor.pitch());
             }
             waitingStart = null;
@@ -484,6 +502,7 @@ public final class SlimeMaps {
             lobbyGame.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
             slot.runtime.activate();
             try (var ignored = SlimeWorldContext.enter(arena)) {
+                initializingArena = arena;
                 GameFunctions.initializeGame(arena);
             }
             if (arenaGame.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE) {
@@ -491,6 +510,16 @@ public final class SlimeMaps {
                 return;
             }
             slot.phase = Phase.ACTIVE;
+            // Move observers only after Wathe has dealt roles to the locked roster.
+            if (arenaGame.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE) {
+                for (ServerWorld world : lobby.getServer().getWorlds()) {
+                    if (world == arena) continue;
+                    for (ServerPlayerEntity player : VoteParticipation.filterParticipants(world.getPlayers())) {
+                        if (JOIN_ROUTES.remove(player.getUuid()) != null) routeJoin(player);
+                        else spectate(player, arena);
+                    }
+                }
+            }
             slot.prepareRequested = false;
             slot.startStrikes = 0;
             completeTicks = 0;
@@ -499,7 +528,8 @@ public final class SlimeMaps {
             startFailed(slot, error);
         } finally {
             if (lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING) cancelPendingStart();
-            dispatching = false;
+            initializingArena = null;
+            slot.startPlayers = null;
         }
     }
 
@@ -577,7 +607,7 @@ public final class SlimeMaps {
 
     public static ServerWorld joinDestination(MinecraftServer server) {
         ServerWorld arena = activeArena();
-        if (arena == null || GameWorldComponent.KEY.get(arena).getGameStatus() == GameWorldComponent.GameStatus.STARTING) {
+        if (stopping || arena == null || GameWorldComponent.KEY.get(arena).getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) {
             return server.getOverworld();
         }
         return arena;
@@ -600,7 +630,13 @@ public final class SlimeMaps {
     public static void tick(MinecraftServer server) {
         if (owner != server || stopping) return;
         SlimeMapImports.tick(server);
-        if (waitingStart != null && MapVotingComponent.KEY.get(server.getScoreboard()).isVotingActive()) cancelPendingStart();
+        if (waitingStart != null) {
+            Slot pending = MAPS.get(waitingStart.source());
+            if (pending == null || !usable(pending)) {
+                cancelPendingStart();
+                reselect = true;
+            } else if (MapVotingComponent.KEY.get(server.getScoreboard()).isVotingActive()) cancelPendingStart();
+        }
         routeJoins(server);
         finishSave();
         // An unused prepared copy costs a whole resident world. While nobody but editors is online the
@@ -642,7 +678,7 @@ public final class SlimeMaps {
         Slot chosen = selected == null ? null : MAPS.get(selected);
         // No retirement-maintenance gate here: preparation reads template memory exclusively, so
         // a copy materializing mid-retirement is exactly as safe as one created at any other time.
-        if (chosen != null && chosen.prepareRequested && chosen.hasTemplate && !chosen.saveRequested
+        if (chosen != null && chosen.prepareRequested && chosen.hasTemplate && !chosen.saveRequested && usable(chosen)
                 && chosen.phase == Phase.IDLE && chosen.loading == null && participants) beginPrepare(chosen);
         if (saving == null) {
             Slot next = chosen != null && chosen.saveRequested ? chosen
@@ -700,16 +736,16 @@ public final class SlimeMaps {
         return false;
     }
 
-    /**
-     * A join inside a legacy map dimension. Wathe only redirects a joining player who is outside the last selected
-     * map, so someone who logged out inside that map would stay in a dimension where nothing can start; they are
-     * moved to the shared lobby a moment later, like every other join.
-     * 在旧地图维度内进服。Wathe 只重定向不在上次所选地图内的进服玩家，因此在那张地图里下线的人会留在一个什么都开不了的维度；
-     * 稍后把他们和其他进服玩家一样移到共享大厅。
-     */
+    /** Wait for the connection to finish before selecting the current lobby or arena. */
     public static void joined(ServerPlayerEntity player) {
-        if (owner != player.getServer() || !isLegacySource(player.getServerWorld())) return;
-        JOIN_ROUTES.put(player.getUuid(), JOIN_ROUTE_DELAY_TICKS);
+        MinecraftServer server = player.getServer();
+        if (server == null) return;
+        if (!server.isOnThread()) {
+            server.execute(() -> joined(player));
+            return;
+        }
+        if (owner != server || stopping) return;
+        JOIN_ROUTES.putIfAbsent(player.getUuid(), JOIN_ROUTE_DELAY_TICKS);
     }
 
     private static void routeJoins(MinecraftServer server) {
@@ -723,14 +759,8 @@ public final class SlimeMaps {
             }
             entries.remove();
             ServerPlayerEntity player = VoteParticipation.resolveOnline(server, entry.getKey());
-            if (player != null && isLegacySource(player.getServerWorld())) routeJoin(player);
+            if (player != null && !VoteParticipation.isToolUser(player)) routeJoin(player);
         }
-    }
-
-    /** A loaded source dimension of a registered map, other than the vanilla foundation worlds. / 已注册地图的已加载源维度，原版基础世界除外。 */
-    private static boolean isLegacySource(ServerWorld world) {
-        RegistryKey<World> key = world.getRegistryKey();
-        return MAPS.containsKey(key) && !NativeSlimeWorld.isRuntime(world) && !isFoundation(key);
     }
 
     /**
@@ -777,8 +807,11 @@ public final class SlimeMaps {
             // captured here — the honest failure tells the administrator to import or load it.
             ServerWorld sourceWorld = server.getWorld(slot.key);
             if (sourceWorld == null) {
-                throw new IOException("the source dimension of " + slot.key.getValue()
-                        + " is not loaded; the first capture requires its terrain online");
+                String mapId = id(slot.key);
+                throw new IOException("No published template found for " + mapId
+                        + " (expected " + store.templatePath(mapId) + "; legacy path " + store.legacyTemplatePath(mapId) + ")"
+                        + " and its source dimension is not loaded. Restore the template or place it in "
+                        + SlimeMapImports.inboxRoot(server) + " for import.");
             }
             // Wathe stops every world at boot: a legacy world still fading out the round it was saved with is
             // captured once that round is finalized (bodies and dropped items gone).
@@ -918,6 +951,20 @@ public final class SlimeMaps {
             SparkDLC.LOGGER.warn("Could not unload the converted source dimension of {}; it stays loaded harmlessly",
                     id(slot.key), failure);
         }
+    }
+
+    static void templateRemoved(Identifier id) {
+        Slot slot = MAPS.get(RegistryKey.of(RegistryKeys.WORLD, id));
+        if (slot == null) return;
+        slot.hasTemplate = false;
+        slot.prepareRequested = false;
+        if (waitingStart != null && waitingStart.source().equals(slot.key)) cancelPendingStart();
+        if (slot.key.equals(selected)) reselect = true;
+        if (slot.runtime != null && !slot.runtime.frozen()) return;
+        discardLoading(slot);
+        dispose(slot);
+        slot.phase = Phase.FAILED;
+        slot.failure = "Published template removed: " + id;
     }
 
     /** Refresh the next arena after an editor publishes while any running arena keeps its lease. */
@@ -1153,18 +1200,28 @@ public final class SlimeMaps {
         if (destination == player.getServer().getOverworld()) {
             moveToLobby(player, destination);
         } else {
-            player.changeGameMode(net.minecraft.world.GameMode.SPECTATOR);
-            var spawn = MapVariablesWorldComponent.KEY.get(destination).getSpectatorSpawnPos();
-            player.teleport(destination, spawn.pos.x, spawn.pos.y, spawn.pos.z, spawn.yaw, spawn.pitch);
-            var lobby = player.getServer().getOverworld();
-            var durable = lobbySpawn(lobby);
-            player.setSpawnPoint(lobby.getRegistryKey(), net.minecraft.util.math.BlockPos.ofFloored(durable.pos), durable.yaw, true, false);
+            spectate(player, destination);
         }
         dev.doctor4t.wathe.compat.TrainVoicePlugin.resetPlayer(player.getUuid());
         player.getInventory().clear();
         // This replaces Wathe's own join-time wipe, so whatever followed that wipe follows this one.
         // 这里取代了 Wathe 自己的进服清空，因此原本跟在那次清空之后的处理改为跟在这里之后。
         for (Consumer<ServerPlayerEntity> listener : JOIN_WIPE_LISTENERS) listener.accept(player);
+    }
+
+    private static void spectate(ServerPlayerEntity player, ServerWorld arena) {
+        ServerWorld lobby = arena.getServer().getOverworld();
+        var spawn = MapVariablesWorldComponent.KEY.get(arena).getSpectatorSpawnPos();
+        if (spawn == null || !Double.isFinite(spawn.pos.x) || !Double.isFinite(spawn.pos.y)
+                || !Double.isFinite(spawn.pos.z) || !Float.isFinite(spawn.yaw) || !Float.isFinite(spawn.pitch)) {
+            moveToLobby(player, lobby);
+            return;
+        }
+        player.stopRiding();
+        player.changeGameMode(net.minecraft.world.GameMode.SPECTATOR);
+        player.teleport(arena, spawn.pos.x, spawn.pos.y, spawn.pos.z, spawn.yaw, spawn.pitch);
+        var durable = lobbySpawn(lobby);
+        player.setSpawnPoint(lobby.getRegistryKey(), net.minecraft.util.math.BlockPos.ofFloored(durable.pos), durable.yaw, true, false);
     }
 
     /**
@@ -1237,7 +1294,8 @@ public final class SlimeMaps {
         saving = null;
         selected = null;
         waitingStart = null;
-        dispatching = false;
+        startingLobbyFade = false;
+        initializingArena = null;
         completeTicks = 0;
         reselect = false;
         reopenVoteCooldown = 0;

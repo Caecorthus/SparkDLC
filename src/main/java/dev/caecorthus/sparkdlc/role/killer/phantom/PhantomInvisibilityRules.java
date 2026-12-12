@@ -15,9 +15,14 @@ import java.util.function.Predicate;
 /**
  * What an invisible Phantom gets (owner, 2026-12-04): no highlight of any kind outside the Final Moment, and Speed III.
  * "Invisible" is the vanilla invisibility flag, whatever gave it (the Phantom's own ability key or another Phantom's
- * backpack); the flag is synced with the entity, so both sides ask the same question.
+ * backpack); the flag is synced with the entity, so both sides ask the same question. Owner decision 2026-12-11: the
+ * instinct and outline mixins also let a living killer teammate with the instinct on (hold or toggle) through, so it
+ * still sees Wathe's red teammate outline; this rule itself stays viewer-free for the other vision modes (Blind,
+ * Undercover thermal) and for registered reveals.
  * 隐身幽灵的加强（所有者，2026-12-04）：终局时刻以外不会被任何形式高亮，并获得速度 III。
  * “隐身”指原版隐身标记，无论来源（幽灵自身按键或另一名幽灵的背包）；该标记随实体同步，因此两端判定一致。
+ * 所有者 2026-12-11 决定：本能与描边 mixin 还会对本能键开启（按住或切换）的存活杀手队友放行，使其仍能看到 Wathe 的红色队友描边；
+ * 本规则本身不读取观察者，继续供其他视野模式（盲人、卧底热成像）与已注册的揭示条件使用。
  */
 public final class PhantomInvisibilityRules {
     /** Speed III. / 速度 III。 */

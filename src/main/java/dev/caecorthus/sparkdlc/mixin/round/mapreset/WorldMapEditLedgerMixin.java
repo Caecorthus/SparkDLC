@@ -24,6 +24,7 @@ public abstract class WorldMapEditLedgerMixin {
                                               Operation<Boolean> original) {
         if (!SlimeMapEdits.isEditingCopy((World) (Object) this)) return original.call(pos, state, flags, depth);
         ServerWorld world = (ServerWorld) (Object) this;
+        if (SlimeMapEdits.resetFrozen(world)) return false;
         MapEditChangeLedger.beforeBlockWrite(world, pos);
         boolean changed = original.call(pos, state, flags, depth);
         MapEditChangeLedger.afterBlockWrite(world, pos, changed);

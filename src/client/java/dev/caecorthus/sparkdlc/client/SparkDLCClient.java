@@ -856,6 +856,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 律令法师（2026-12-09：职业自有的角落行、领域横幅、施放的闪光、音效与念白，以及“禁止隐身”下对隐身幽灵的揭示），在本步骤中
         // 追加在解剖袋之后，所有更早的客户端监听器位置不变；词库走共享技能键，领域描边与镜头震颤都是 mixin，不新增监听器。
         dev.caecorthus.sparkdlc.client.role.civilian.decreemage.DecreeMageClientModule.init();
+        dev.caecorthus.sparkdlc.client.role.civilian.piggod.PigChaseSound.register();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

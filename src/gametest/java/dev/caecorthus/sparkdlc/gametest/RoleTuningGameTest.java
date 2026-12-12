@@ -10,6 +10,10 @@ import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveRules;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent;
+import dev.caecorthus.sparkdlc.role.civilian.piggod.PigChaseMusicS2CPacket;
+import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodChaseRuntime;
+import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodRules;
+import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodSkillService;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerBuffs;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBell;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenMatch;
@@ -22,6 +26,8 @@ import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeService;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeTasks;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaSecondSkill;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.factor.WitchFactorWorldComponent;
+import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
+import dev.caecorthus.sparkdlc.skill.api.WitchSkillUseContext;
 import dev.caecorthus.sparkdlc.skill.mana.WitchManaRules;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -48,9 +54,17 @@ import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
+import net.minecraft.server.network.ChunkFilter;
+import net.minecraft.server.network.ConnectedClientData;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
@@ -453,6 +467,73 @@ public final class RoleTuningGameTest implements FabricGameTest {
             }
         }
         test.complete();
+    }
+
+    /** Both caster and listener move across the boundary. / 分别由追杀者与听众移动，反复进出可闻范围。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void pigChaseMusicFollowsCaster(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            var listener = round.add(WatheRoles.CIVILIAN, 20);
+            var remote = new ChaseListener(listener);
+            var caster = round.add(SparkDlcRoles.pigGod(), 0);
+            var self = new ChaseListener(caster);
+            var component = WitchPlayerComponent.KEY.get(caster);
+            PlayerShopComponent.KEY.get(caster).setBalance(PigGodRules.COIN_COST);
+            var use = new WitchSkillUseContext(round.world, round.game, caster, SparkDlcRoles.pigGod(),
+                    WitchSkillRegistry.get(PigGodRules.PIG_CHASE_ID), null);
+            test.assertTrue(PigGodSkillService.use(use).accepted() && component.isPigChaseActive(), "chase started");
+            var start = new PigChaseMusicS2CPacket(caster.getId(), PigGodRules.CHASE_TICKS);
+            test.assertEquals(List.of(start), self.heard, "the caster hears the start exactly once");
+            test.assertTrue(remote.heard.isEmpty(), "no start 20 blocks away");
+
+            caster.setPosition(listener.getPos().add(-16, 0, 0));
+            PigGodChaseRuntime.tick(caster, component);
+            test.assertTrue(remote.heard.isEmpty(), "silent at the 16-block boundary");
+            caster.setPosition(listener.getPos().add(-8, 0, 0));
+            PigGodChaseRuntime.tick(caster, component);
+            var late = new PigChaseMusicS2CPacket(caster.getId(), PigGodRules.CHASE_TICKS - 2);
+            test.assertEquals(List.of(late), remote.heard, "enter at the current point in the music");
+            test.assertEquals(0.5F, PigGodRules.chaseVolume(listener.squaredDistanceTo(caster)), "half volume at eight");
+            caster.setPosition(round.anchor.toCenterPos());
+            PigGodChaseRuntime.tick(caster, component);
+            test.assertEquals(0.0F, PigGodRules.chaseVolume(listener.squaredDistanceTo(caster)), "mute outside");
+            listener.setPosition(caster.getPos().add(1, 0, 0));
+            PigGodChaseRuntime.tick(caster, component);
+            test.assertEquals(List.of(late), remote.heard, "re-entry does not restart the clip");
+            test.assertEquals(1.0F, PigGodRules.chaseVolume(0), "full volume for the caster");
+            test.assertTrue(PigGodRules.chaseVolume(listener.squaredDistanceTo(caster)) > 0.9F, "audible again");
+
+            component.clear();
+            var stop = new PigChaseMusicS2CPacket(caster.getId(), 0);
+            test.assertEquals(List.of(start, stop), self.heard, "stop on reset");
+            test.assertEquals(List.of(late, stop), remote.heard, "stop reaches the late listener");
+
+            PigGodChaseRuntime.begin(caster, component, 0, PigGodRules.CHASE_TICKS);
+            listener.setPosition(caster.getPos().add(20, 0, 0));
+            for (int tick = 0; tick < PigGodRules.CHASE_TICKS; tick++) {
+                PigGodChaseRuntime.tick(caster, component);
+            }
+            test.assertEquals(List.of(late, stop, start, stop), remote.heard,
+                    "a new chase starts nearby and expires even for listeners now out of range");
+        }
+        test.complete();
+    }
+
+    private static final class ChaseListener extends ServerPlayNetworkHandler {
+        final List<PigChaseMusicS2CPacket> heard = new ArrayList<>();
+
+        ChaseListener(ServerPlayerEntity player) {
+            super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
+                    ConnectedClientData.createDefault(player.getGameProfile(), false));
+            player.setChunkFilter(ChunkFilter.cylindrical(player.getChunkPos(), 4));
+        }
+
+        @Override
+        public void send(Packet<?> packet, PacketCallbacks callbacks) {
+            if (packet instanceof CustomPayloadS2CPacket custom && custom.payload() instanceof PigChaseMusicS2CPacket music) {
+                heard.add(music);
+            }
+        }
     }
 
     private static void assertRavenOutlineSync(TestContext test, Round round, BlackRavenDisguiseComponent component,

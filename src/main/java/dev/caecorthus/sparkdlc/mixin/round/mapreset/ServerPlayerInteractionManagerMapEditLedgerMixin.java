@@ -27,6 +27,7 @@ public abstract class ServerPlayerInteractionManagerMapEditLedgerMixin {
 
     @WrapMethod(method = "tryBreakBlock")
     private boolean sparkdlc$mapEditBreak(BlockPos pos, Operation<Boolean> original) {
+        if (SlimeMapEdits.resetFrozen(player.getWorld())) return false;
         if (!SlimeMapEdits.isEditingCopy(player.getWorld())) return original.call(pos);
         try (var scope = MapEditChangeLedger.begin(player)) { return original.call(pos); }
     }
@@ -34,6 +35,7 @@ public abstract class ServerPlayerInteractionManagerMapEditLedgerMixin {
     @WrapMethod(method = "interactBlock")
     private ActionResult sparkdlc$mapEditPlace(ServerPlayerEntity actor, World world, ItemStack stack,
                                                Hand hand, BlockHitResult hit, Operation<ActionResult> original) {
+        if (SlimeMapEdits.resetFrozen(actor.getWorld())) return ActionResult.FAIL;
         if (!SlimeMapEdits.isEditingCopy(actor.getWorld())) return original.call(actor, world, stack, hand, hit);
         try (var scope = MapEditChangeLedger.begin(actor)) {
             return original.call(actor, world, stack, hand, hit);
@@ -43,6 +45,7 @@ public abstract class ServerPlayerInteractionManagerMapEditLedgerMixin {
     @WrapMethod(method = "interactItem")
     private ActionResult sparkdlc$mapEditItem(ServerPlayerEntity actor, World world, ItemStack stack,
                                               Hand hand, Operation<ActionResult> original) {
+        if (SlimeMapEdits.resetFrozen(actor.getWorld())) return ActionResult.FAIL;
         if (!SlimeMapEdits.isEditingCopy(actor.getWorld())) return original.call(actor, world, stack, hand);
         try (var scope = MapEditChangeLedger.begin(actor)) { return original.call(actor, world, stack, hand); }
     }

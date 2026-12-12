@@ -165,6 +165,164 @@ public final class MapEditServiceGameTest implements FabricGameTest {
     }
 
     /**
+     * Writes a lobby spawn into the flat variables tree exactly as the client side does — raw keys on purpose,
+     * so this test compiles and runs against a product tree that does not know the feature yet.
+     * 按客户端的做法把大厅出生点写进扁平变量树——刻意用原始键，这样本测试在尚不认识该功能的产品树上也能编译运行。
+     */
+    private static NbtCompound lobbyTree(Box area, double x, double y, double z, float yaw, float pitch) {
+        NbtCompound variables = new NbtCompound();
+        MapEditConfig.writeLobbyReadyArea(variables, area);
+        variables.putDouble("spawnPosX", x);
+        variables.putDouble("spawnPosY", y);
+        variables.putDouble("spawnPosZ", z);
+        variables.putFloat("spawnPosYaw", yaw);
+        variables.putFloat("spawnPosPitch", pitch);
+        return variables;
+    }
+
+    /**
+     * The oriented lobby spawn is the shared lobby's own configuration, saved in the same packet as the
+     * ready area: an administrator's save lands both in the overworld component in one go, exactly finite
+     * and exactly oriented, and the packet's values are what {@code SlimeMaps.lobbySpawn} hands to a player
+     * moved to the lobby.
+     * 带朝向的大厅出生点是共享大厅自己的配置，与准备区同一个包保存：管理员的保存一次性把两者落进主世界组件，
+     * 坐标有限、朝向精确，且 {@code SlimeMaps.lobbySpawn} 交给回大厅玩家的正是包里的值。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void lobbySpawnSaveAppliesForAdmin(TestContext context) {
+        registerProvider();
+        net.minecraft.server.MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        MapVariablesWorldComponent component = MapVariablesWorldComponent.KEY.get(overworld);
+        Box before = copyBox(component.getReadyArea());
+        MapVariablesWorldComponent.PosWithOrientation spawnBefore = component.getSpawnPos();
+        TestPlayer admin = TestPlayer.create(overworld, ADMIN_NAME, GameMode.CREATIVE);
+        try {
+            MapEditService.handleApply(admin, MapEditApplyC2SPacket.lobbyOnly(lobbyTree(saneBox(), 3.5, 66.0, 4.5, 90.0f, 15.0f)));
+            var spawn = component.getSpawnPos();
+            check(spawn != null && spawn.pos.x == 3.5 && spawn.pos.y == 66.0 && spawn.pos.z == 4.5
+                            && spawn.yaw == 90.0f && spawn.pitch == 15.0f,
+                    "the lobby spawn never reached the overworld component: " + (spawn == null ? "null" : spawn.pos + "/" + spawn.yaw + "/" + spawn.pitch));
+            var lobby = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps.lobbySpawn(overworld);
+            check(lobby.pos.x == 3.5 && lobby.pos.y == 66.0 && lobby.pos.z == 4.5
+                            && lobby.yaw == 90.0f && lobby.pitch == 15.0f,
+                    "players moved to the lobby would not receive the saved spawn: " + lobby.pos + "/" + lobby.yaw + "/" + lobby.pitch);
+        } finally {
+            restore(component, before, spawnBefore);
+        }
+        context.complete();
+    }
+
+    /**
+     * What the editor saves is what the restart restores: the spawn keys travel into {@code lobby.nbt} in
+     * the same atomic write as the ready area, and {@code SharedLobbyConfig.load} hands exactly them back.
+     * A lobby save whose tree names no spawn keeps the file's and the component's existing spawn — the
+     * behaviour of every packet shape before this feature.
+     * 编辑器保存什么，重启就恢复什么：出生点键与准备区在同一次原子写入进入 {@code lobby.nbt}，
+     * {@code SharedLobbyConfig.load} 原样交还。未携带出生点的保存保持文件与组件既有出生点——这正是此功能之前
+     * 每种包形态的行为。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void lobbySpawnPersistsThroughFileAndAbsentSpawnStays(TestContext context) throws Exception {
+        registerProvider();
+        net.minecraft.server.MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        MapVariablesWorldComponent component = MapVariablesWorldComponent.KEY.get(overworld);
+        Box before = copyBox(component.getReadyArea());
+        MapVariablesWorldComponent.PosWithOrientation spawnBefore = component.getSpawnPos();
+        Path file = lobbyFile(context);
+        TestPlayer admin = TestPlayer.create(overworld, ADMIN_NAME, GameMode.CREATIVE);
+        try {
+            Files.deleteIfExists(file);
+            MapEditService.handleApply(admin, MapEditApplyC2SPacket.lobbyOnly(lobbyTree(saneBox(), 7.5, 68.0, 8.5, -45.0f, -10.0f)));
+            check(Files.isRegularFile(file), "the lobby save never persisted " + file);
+            NbtCompound stored = net.minecraft.nbt.NbtIo.readCompressed(file, net.minecraft.nbt.NbtSizeTracker.of(64 * 1024));
+            check(stored != null, "the lobby file is unreadable");
+            NbtCompound variables = stored.getCompound("MapVariables");
+            check(variables.getDouble("spawnPosX") == 7.5 && variables.getDouble("spawnPosY") == 68.0
+                            && variables.getDouble("spawnPosZ") == 8.5
+                            && variables.getFloat("spawnPosYaw") == -45.0f && variables.getFloat("spawnPosPitch") == -10.0f,
+                    "the spawn keys never reached the lobby file: " + variables);
+
+            // Forget the in-memory values and reload: the file alone brings both halves back.
+            // 忘掉内存中的值再加载：仅凭文件必须同时恢复两半。
+            component.setReadyArea(new Box(0, 0, 0, 0, 0, 0));
+            component.setSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(
+                    new net.minecraft.util.math.Vec3d(-99.5, 40.0, -99.5), 7.0f, 3.0f));
+            dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig.load(server);
+            var reloaded = component.getSpawnPos();
+            check(reloaded != null && reloaded.pos.x == 7.5 && reloaded.pos.y == 68.0 && reloaded.pos.z == 8.5
+                            && reloaded.yaw == -45.0f && reloaded.pitch == -10.0f,
+                    "the reload did not restore the saved spawn: " + (reloaded == null ? "null" : reloaded.pos));
+
+            // The legacy shape — no spawn keys in the tree at all — must leave the existing spawn standing.
+            // 旧形态——树中完全没有出生点键——必须保持既有出生点不动。
+            NbtCompound legacy = new NbtCompound();
+            Box wider = new Box(0.0, 64.0, 0.0, 12.0, 72.0, 12.0);
+            MapEditConfig.writeLobbyReadyArea(legacy, wider);
+            MapEditService.handleApply(admin, MapEditApplyC2SPacket.lobbyOnly(legacy));
+            var kept = component.getSpawnPos();
+            check(kept != null && kept.pos.x == 7.5 && kept.pos.y == 68.0 && kept.pos.z == 8.5,
+                    "a spawn-less save must not touch the existing spawn: " + (kept == null ? "null" : kept.pos));
+            NbtCompound rest = net.minecraft.nbt.NbtIo.readCompressed(file, net.minecraft.nbt.NbtSizeTracker.of(64 * 1024))
+                    .getCompound("MapVariables");
+            check(rest.getDouble("spawnPosX") == 7.5, "a spawn-less save rewrote the file's spawn: " + rest);
+        } finally {
+            Files.deleteIfExists(file);
+            restore(component, before, spawnBefore);
+        }
+        context.complete();
+    }
+
+    /**
+     * Broken spawn coordinates refuse atomically: a non-finite axis, an out-of-world-height y, a pitch beyond
+     * ninety degrees and a missing part of the spawn group each leave both the ready area and the spawn
+     * untouched — the half-applied lobby is the failure this rule exists against.
+     * 损坏的出生点坐标原子拒绝：非有限轴、超出世界高度的 y、超过九十度的俯仰角以及残缺的出生点组，各自让准备区与
+     * 出生点都不动——半应用的大厅正是这条规则要防的失败。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void lobbySpawnSaveRejectsBrokenCoordinates(TestContext context) {
+        registerProvider();
+        net.minecraft.server.MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        MapVariablesWorldComponent component = MapVariablesWorldComponent.KEY.get(overworld);
+        Box before = copyBox(component.getReadyArea());
+        MapVariablesWorldComponent.PosWithOrientation spawnBefore = component.getSpawnPos();
+        TestPlayer admin = TestPlayer.create(overworld, ADMIN_NAME, GameMode.CREATIVE);
+        try {
+            double bottom = overworld.getBottomY(), top = overworld.getTopY();
+            NbtCompound[] broken = {
+                    lobbyTree(saneBox(), Double.NaN, 66.0, 4.5, 90.0f, 15.0f),
+                    lobbyTree(saneBox(), 3.5, top + 8.0, 4.5, 90.0f, 15.0f),
+                    lobbyTree(saneBox(), 3.5, bottom - 8.0, 4.5, 90.0f, 15.0f),
+                    lobbyTree(saneBox(), 3.5, 66.0, 4.5, 90.0f, 120.0f),
+                    lobbyTree(saneBox(), 3.5, 66.0, 4.5, Float.POSITIVE_INFINITY, 15.0f),
+                    lobbyTree(saneBox(), 3.5, 66.0, 30_000_000.0, 90.0f, 15.0f)
+            };
+            for (NbtCompound tree : broken) {
+                MapEditService.handleApply(admin, MapEditApplyC2SPacket.lobbyOnly(tree));
+                check(sameBox(before, component.getReadyArea()),
+                        "broken spawn coordinates moved the ready area: " + tree);
+                var spawn = component.getSpawnPos();
+                boolean unchanged = spawnBefore == null ? spawn == null
+                        : spawn != null && spawn.pos.equals(spawnBefore.pos) && spawn.yaw == spawnBefore.yaw && spawn.pitch == spawnBefore.pitch;
+                check(unchanged, "broken spawn coordinates moved the spawn: " + tree);
+            }
+            // A partial spawn group is the hand-crafted shape of a corrupt input field: present in part means
+            // invalid in full. / 残缺的出生点组是输入框损坏的手工形态：残缺出现即整体非法。
+            NbtCompound partial = new NbtCompound();
+            MapEditConfig.writeLobbyReadyArea(partial, saneBox());
+            partial.putDouble("spawnPosX", 3.5);
+            MapEditService.handleApply(admin, MapEditApplyC2SPacket.lobbyOnly(partial));
+            check(sameBox(before, component.getReadyArea()), "a partial spawn group moved the ready area");
+        } finally {
+            restore(component, before, spawnBefore);
+        }
+        context.complete();
+    }
+
+    /**
      * A lobby save that names no session keeps the overworld component for the administrator even while the packet
      * carries session-shaped nulls; a packet whose session fields are null but which is not even a lobby save is
      * simply dropped. The wire codec round-trips both shapes: the nullable session fields and the present or absent
@@ -203,6 +361,42 @@ public final class MapEditServiceGameTest implements FabricGameTest {
         var decodedFailure = dev.caecorthus.sparkdlc.mapedit.net.MapEditStateS2CPacket.CODEC.decode(buf);
         check(mapId.equals(decodedFailure.mapId()) && "Template could not load".equals(decodedFailure.error()),
                 "a failed open lost its terminal error and would leave the client waiting");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void toolCommandsArePermissionGatedAndTheirActionsRoundTrip(TestContext context) {
+        registerProvider();
+        var dispatcher = new com.mojang.brigadier.CommandDispatcher<net.minecraft.server.command.ServerCommandSource>();
+        dev.caecorthus.sparkdlc.mapedit.MapEditCommand.register(dispatcher);
+        TestPlayer admin = TestPlayer.create(context.getWorld(), ADMIN_NAME, GameMode.CREATIVE);
+        TestPlayer user = TestPlayer.create(context.getWorld(), USER_NAME, GameMode.SURVIVAL);
+        for (String command : new String[]{"sparkdlc map edit", "sparkdlc map edit on", "sparkdlc map edit off"}) {
+            var allowed = dispatcher.parse(command, admin.getCommandSource());
+            check(!allowed.getReader().canRead() && allowed.getContext().getCommand() != null,
+                    "the administrator cannot use " + command);
+            var refused = dispatcher.parse(command, user.getCommandSource());
+            check(refused.getContext().getCommand() == null, "the administrator gate allowed a normal player: " + command);
+        }
+        RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), context.getWorld().getRegistryManager());
+        try {
+            for (int action = 0; action <= 2; action++) {
+                var packet = new dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket(action);
+                dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket.CODEC.encode(buf, packet);
+                check(dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket.CODEC.decode(buf).action() == action,
+                        "the authorized tool action did not survive its wire codec: " + action);
+            }
+            check(dev.caecorthus.sparkdlc.mapedit.MapMaintenanceService.mayMaintain(admin)
+                            && !dev.caecorthus.sparkdlc.mapedit.MapMaintenanceService.mayMaintain(user),
+                    "legacy adaptation lost the maintenance administrator gate");
+            for (int action = 0; action <= dev.caecorthus.sparkdlc.mapedit.net.MapEditMaintenanceC2SPacket.IMPORT_SOURCE; action++) {
+                var packet = new dev.caecorthus.sparkdlc.mapedit.net.MapEditMaintenanceC2SPacket(
+                        Identifier.of("wathe", "legacy_codec"), action, "wathe:legacy_codec", 7123L);
+                dev.caecorthus.sparkdlc.mapedit.net.MapEditMaintenanceC2SPacket.CODEC.encode(buf, packet);
+                check(packet.equals(dev.caecorthus.sparkdlc.mapedit.net.MapEditMaintenanceC2SPacket.CODEC.decode(buf)),
+                        "maintenance/adaptation action lost identity or confirmation across the wire: " + action);
+            }
+        } finally { buf.release(); }
         context.complete();
     }
 
@@ -315,6 +509,8 @@ public final class MapEditServiceGameTest implements FabricGameTest {
         Path file = lobbyFile(context);
         try {
             Files.deleteIfExists(file);
+            // A reused test world can carry a valid legacy lobby; this case is the fresh, unconfigured state.
+            component.setReadyArea(new Box(0, 0, 0, 0, 0, 0));
             dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig.load(context.getWorld().getServer());
             check(!MapEditValidation.isValidLobbyReadyArea(component.getReadyArea()),
                     "the ready area must stay volumeless without a lobby file: " + component.getReadyArea());

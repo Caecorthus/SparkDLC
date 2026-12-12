@@ -71,6 +71,8 @@ public final class MapEditService {
 
     private static final Map<UUID, EditorState> EDITORS = new LinkedHashMap<>();
     private static final Map<UUID, Map<Identifier, Long>> SAVE_ACKS = new LinkedHashMap<>();
+    private record SaveStatus(long id, String state, @Nullable String error) { }
+    private static final Map<UUID, Map<Identifier, SaveStatus>> SAVE_STATUS = new LinkedHashMap<>();
     private static final Map<UUID, Map<Identifier, MapEditConfig.OrientedPos>> CAMERAS = new LinkedHashMap<>();
     /** Editors still waiting for their first state push because the copy was not ready when they joined. / 因加入时副本未就绪、仍在等待首次状态推送的编辑者。 */
     private static final Map<UUID, Identifier> PENDING_FIRST_STATE = new LinkedHashMap<>();
@@ -87,6 +89,7 @@ public final class MapEditService {
     }
 
     public static boolean isSwitching(ServerPlayerEntity player) { return PENDING_SWITCH.containsKey(player.getUuid()); }
+    public static boolean isClosing(ServerPlayerEntity player) { return PENDING_CLOSE.containsKey(player.getUuid()); }
 
     /**
      * Where an editor stood when this service moved them into an editing copy: the place the exit gives back.
@@ -108,6 +111,7 @@ public final class MapEditService {
     public static void clearSessions() {
         EDITORS.clear();
         SAVE_ACKS.clear();
+        SAVE_STATUS.clear();
         CAMERAS.clear();
         PENDING_FIRST_STATE.clear();
         PENDING_CLOSE.clear();
@@ -255,10 +259,12 @@ public final class MapEditService {
      * {@code /sparkdlc map edit} 入口：授权客户端打开编辑界面。此后的一切都由协议驱动并逐包重新校验。
      */
     public static void openEditorScreen(ServerPlayerEntity player) {
-        if (!mayEdit(player)) {
-            return;
-        }
-        ServerPlayNetworking.send(player, new OpenMapEditorS2CPacket());
+        setEditorTools(player, OpenMapEditorS2CPacket.ON);
+    }
+
+    public static void setEditorTools(ServerPlayerEntity player, int action) {
+        if (!mayEdit(player)) return;
+        ServerPlayNetworking.send(player, new OpenMapEditorS2CPacket(action));
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -323,6 +329,13 @@ public final class MapEditService {
             ServerPlayNetworking.send(player, MapEditStateS2CPacket.failed(mapId, "Unknown map: " + mapId));
             player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "unknown_map",
                     "Unknown map: %s", mapId.toString()).formatted(Formatting.RED));
+            return;
+        }
+        String compatibilityProblem = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.editingProblem(mapId);
+        if (compatibilityProblem != null) {
+            ServerPlayNetworking.send(player, MapEditStateS2CPacket.failed(mapId, compatibilityProblem));
+            player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "open_failed",
+                    "Could not open the editing session of %s: %s", mapId.toString(), compatibilityProblem).formatted(Formatting.RED));
             return;
         }
         PendingSwitch switching = PENDING_SWITCH.get(player.getUuid());
@@ -443,11 +456,10 @@ public final class MapEditService {
      * 因此两名协作者编辑不同的行互不抹除，下面的 CAS 重试覆盖同一行上罕见的同 tick 重叠。
      */
     public static void handleApply(ServerPlayerEntity player, MapEditApplyC2SPacket payload) {
-        if (!mayEdit(player) || isSwitching(player)) {
-            return;
-        }
         MinecraftServer server = player.getServer();
-        if (server == null) {
+        if (server == null || !mayEdit(player)) return;
+        if (isSwitching(player)) {
+            replySave(player, payload, "failed", Text.translatableWithFallback(KEY_PREFIX + "save_switching", "Wait for the map switch to complete"));
             return;
         }
         EditorState state = EDITORS.get(player.getUuid());
@@ -459,16 +471,23 @@ public final class MapEditService {
             // 就是它看起来的样子。
             if (payload.lobbyVariables() != null) {
                 applyLobby(player, payload.lobbyVariables());
-                return;
+                if (mapId == null) return;
             }
-            player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "no_session",
-                    "You are not editing this map").formatted(Formatting.RED));
+            Text error = Text.translatableWithFallback(KEY_PREFIX + "no_session", "You are not editing this map");
+            replySave(player, payload, "failed", error);
+            if (payload.save()) player.sendMessage(error.copy().formatted(Formatting.RED));
             return;
         }
         if (payload.baseTag() == null || payload.config() == null) {
-            // A lobby-only save never carries a map id, so reaching the session branch without the session
-            // fields means a hand-crafted packet; nothing valid can come of it.
-            // 纯大厅保存从不携带地图 id，因此带着空会话字段走到会话分支意味着手工构造的包；不会产生任何有效结果。
+            replySave(player, payload, "failed", Text.translatableWithFallback(KEY_PREFIX + "save_failed",
+                    "Could not save the shared draft; changes remain staged"));
+            return;
+        }
+        if (SlimeMapEdits.publishInFlight(mapId) || SlimeMapEdits.resetInFlight(mapId)) {
+            Text busy = Text.translatableWithFallback(KEY_PREFIX + "save_wait_operation",
+                    "Wait for publishing or reset to finish before saving");
+            replySave(player, payload, "failed", busy);
+            if (payload.save()) player.sendMessage(busy.copy().formatted(Formatting.YELLOW));
             return;
         }
         boolean written = false;
@@ -492,20 +511,20 @@ public final class MapEditService {
                     savedAfter = merged.copy();
                 }
             } catch (IllegalStateException error) {
-                // A frozen draft (publication in flight) or a lost session both answer the same way: try later.
-                // 冻结的草稿（发布进行中）或丢失的会话以同样方式应答：稍后重试。
-                player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "save_busy",
-                        "The draft of %s cannot be written right now: %s",
-                        displayName(mapId), error.getMessage()).formatted(Formatting.RED));
+                Text message = Text.translatableWithFallback(KEY_PREFIX + "save_busy",
+                        "The draft of %s cannot be written right now: %s", displayName(mapId), error.getMessage());
+                replySave(player, payload, "failed", message);
+                if (payload.save()) player.sendMessage(message.copy().formatted(Formatting.RED));
                 EDITORS.put(player.getUuid(), state.withRevision(SlimeMapEdits.configRevision(mapId)));
                 sendState(player, EDITORS.get(player.getUuid()));
                 return;
             }
         }
         if (!written) {
-            player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "save_conflict",
-                    "The draft of %s changed while you saved; your latest state was re-sent, save again",
-                    mapId.toString()).formatted(Formatting.RED));
+            Text conflict = Text.translatableWithFallback(KEY_PREFIX + "save_conflict",
+                    "The draft of %s changed while you saved; your latest state was re-sent, save again", mapId.toString());
+            replySave(player, payload, "failed", conflict);
+            if (payload.save()) player.sendMessage(conflict.copy().formatted(Formatting.RED));
             EDITORS.put(player.getUuid(), state.withRevision(SlimeMapEdits.configRevision(mapId)));
             sendState(player, EDITORS.get(player.getUuid()));
             return;
@@ -514,26 +533,28 @@ public final class MapEditService {
         EDITORS.put(player.getUuid(), state.withRevision(revision));
         if (savedBefore != null && savedAfter != null)
             MapEditChangeLedger.recordConfig(mapId, player.getUuid(), savedBefore, savedAfter);
-        broadcastState(server, mapId);
+        applyLobby(player, payload.lobbyVariables());
         if (!payload.save()) {
-            applyLobby(player, payload.lobbyVariables());
+            broadcastState(server, mapId);
             return;
         }
-        applyLobby(player, payload.lobbyVariables());
+        replySave(player, payload, "saving", null);
         SlimeMapEdits.save(mapId, player).whenComplete((saved, error) -> {
             if (!server.isRunning()) return;
             if (error != null || !Boolean.TRUE.equals(saved)) {
-                player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "save_failed",
-                        "Could not save the shared draft; changes remain staged").formatted(Formatting.RED));
+                Text message = Text.translatableWithFallback(KEY_PREFIX + "save_failed",
+                        "Could not save the shared draft; changes remain staged");
+                replySave(player, payload, "failed", message);
+                player.sendMessage(message.copy().formatted(Formatting.RED));
             } else {
                 SAVE_ACKS.computeIfAbsent(player.getUuid(), ignored -> new LinkedHashMap<>()).merge(mapId, 1L, Long::sum);
+                replySave(player, payload, "saved", null);
                 player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "saved",
                         "Shared draft of %s saved", displayName(mapId)).formatted(Formatting.YELLOW), true);
             }
             broadcastState(server, mapId);
-            broadcastWorkspace(server, mapId);
         });
-        broadcastWorkspace(server, mapId);
+        broadcastState(server, mapId);
     }
 
     public static void handleNavigate(ServerPlayerEntity player,
@@ -619,12 +640,36 @@ public final class MapEditService {
         }
     }
 
+    private static void replySave(ServerPlayerEntity player, MapEditApplyC2SPacket request, String state, @Nullable Text error) {
+        Identifier mapId = request.mapId();
+        if (!request.save() || request.requestId() <= 0 || mapId == null) return;
+        var byMap = SAVE_STATUS.computeIfAbsent(player.getUuid(), ignored -> new LinkedHashMap<>());
+        SaveStatus previous = byMap.get(mapId);
+        if (previous != null && request.requestId() < previous.id()) return;
+        byMap.put(mapId, new SaveStatus(request.requestId(), state, error == null ? null : error.getString()));
+        sendWorkspace(player, mapId, true);
+    }
+
     private static void sendWorkspace(ServerPlayerEntity player, Identifier mapId) {
+        sendWorkspace(player, mapId, false);
+    }
+
+    private static void sendWorkspace(ServerPlayerEntity player, Identifier mapId, boolean saveReply) {
+        NbtCompound info;
         try {
-            NbtCompound info = SlimeMapEdits.workspace(mapId, player.getUuid());
-            info.putLong("saveAck", SAVE_ACKS.getOrDefault(player.getUuid(), Map.of()).getOrDefault(mapId, 0L));
-            ServerPlayNetworking.send(player, new dev.caecorthus.sparkdlc.mapedit.net.MapEditWorkspaceS2CPacket(mapId, info));
-        } catch (IllegalStateException ignored) { }
+            info = SlimeMapEdits.workspace(mapId, player.getUuid());
+        } catch (IllegalStateException ignored) {
+            if (!saveReply) return;
+            info = new NbtCompound();
+        }
+        info.putLong("saveAck", SAVE_ACKS.getOrDefault(player.getUuid(), Map.of()).getOrDefault(mapId, 0L));
+        SaveStatus status = SAVE_STATUS.getOrDefault(player.getUuid(), Map.of()).get(mapId);
+        info.putLong("saveRequestId", status == null ? 0 : status.id());
+        if (status != null) {
+            info.putString("saveStatus", status.state());
+            if (status.error() != null) info.putString("saveResultError", status.error());
+        }
+        ServerPlayNetworking.send(player, new dev.caecorthus.sparkdlc.mapedit.net.MapEditWorkspaceS2CPacket(mapId, info));
     }
 
     private static void broadcastWorkspace(MinecraftServer server, Identifier mapId) {
@@ -682,7 +727,18 @@ public final class MapEditService {
         broadcastState(server, mapId);
     }
 
-    /** The public ready area is the shared overworld's own component; only that one box is copied out of the packet. / 公共准备区属于共享主世界自己的组件。 */
+    /**
+     * The shared lobby is the overworld's own configuration, and only the overworld's: the apply validates
+     * administrator permission upstream, targets {@code server.getOverworld()} here and writes both halves —
+     * the ready area and the oriented spawn — atomically through the single lobby file. The spawn keys are
+     * optional: a tree without any of them is the legacy shape and keeps the existing spawn, while a partial
+     * or broken group (non-finite axis, out-of-height y, pitch beyond ninety degrees) refuses the whole save —
+     * a half-applied lobby is exactly what this validation exists against.
+     * 共享大厅是主世界自己的配置，且只属于主世界：上游已校验管理员权限，这里以 {@code server.getOverworld()} 为目标，
+     * 两半——准备区与带朝向出生点——经唯一的大厅文件原子写入。出生点键可选：完全不带任一出生点键是旧形态，保持既有
+     * 出生点；残缺或损坏的组（非有限轴、超出高度的 y、超过九十度的俯仰角）拒绝整次保存——半应用的大厅正是这道校验
+     * 要防的情况。
+     */
     private static void applyLobby(ServerPlayerEntity player, @Nullable NbtCompound lobbyVariables) {
         if (lobbyVariables == null) {
             return;
@@ -697,14 +753,29 @@ public final class MapEditService {
                     "The lobby ready area was not applied: its geometry is not usable").formatted(Formatting.RED));
             return;
         }
-        // The coordinates are world-agnostic numbers — meaningful in the overworld, but legitimately typed or
-        // saved from anywhere — so the server validates geometry alone. The pick capture itself is world-checked
-        // client-side, where the world of the corners is actually known.
-        // 坐标是与世界无关的数字——在主世界有意义，但从任何地方输入或保存都合法——因此服务端只校验几何。
-        // 取点捕获本身在客户端做世界检查，那里才真正知道角点所属的世界。
         ServerWorld overworld = server.getOverworld();
+        MapEditConfig.OrientedPos spawn = null;
+        if (MapEditConfig.hasAnyLobbySpawnKey(lobbyVariables)) {
+            spawn = MapEditConfig.readLobbySpawnPos(lobbyVariables);
+            boolean valid = spawn != null
+                    && Double.isFinite(spawn.x()) && Double.isFinite(spawn.y()) && Double.isFinite(spawn.z())
+                    && Float.isFinite(spawn.yaw()) && Float.isFinite(spawn.pitch())
+                    && Math.abs(spawn.x()) <= 29_999_984 && Math.abs(spawn.z()) <= 29_999_984
+                    && spawn.y() >= overworld.getBottomY() && spawn.y() < overworld.getTopY()
+                    && Math.abs(spawn.pitch()) <= 90.0f;
+            if (!valid) {
+                player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "lobby_spawn_invalid",
+                        "The lobby spawn was not applied: its coordinates or angles are not usable").formatted(Formatting.RED));
+                return;
+            }
+        }
+        // The coordinates are world-agnostic numbers — meaningful in the overworld, but legitimately typed or
+        // saved from anywhere — so the server validates ranges alone. The pick capture itself is world-checked
+        // client-side, where the world of the capture is actually known.
+        // 坐标是与世界无关的数字——在主世界有意义，但从任何地方输入或保存都合法——因此服务端只校验范围。
+        // 取点捕获本身在客户端做世界检查，那里才真正知道捕获所属的世界。
         try {
-            dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig.save(server, readyArea);
+            dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig.save(server, readyArea, spawn);
         } catch (IOException error) {
             player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "lobby_save_failed",
                     "Could not save the shared lobby configuration: %s", error.getMessage()).formatted(Formatting.RED));
@@ -712,6 +783,9 @@ public final class MapEditService {
         }
         MapVariablesWorldComponent component = MapVariablesWorldComponent.KEY.get(overworld);
         component.setReadyArea(readyArea);
+        if (spawn != null) {
+            component.setSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(spawn.pos(), spawn.yaw(), spawn.pitch()));
+        }
         component.sync();
         player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "lobby_saved",
                 "Public ready area saved").formatted(Formatting.YELLOW), true);
@@ -763,7 +837,9 @@ public final class MapEditService {
         player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "publish_queued",
                 "Publishing the draft of %s in the background; running rounds are not affected",
                 displayName(mapId)).formatted(Formatting.YELLOW));
-        SlimeMapEdits.publish(mapId, player).whenComplete((result, failure) -> server.execute(() -> {
+        var publication = SlimeMapEdits.publish(mapId, player);
+        broadcastState(server, mapId);
+        publication.whenComplete((result, failure) -> server.execute(() -> {
             if (!server.isRunning()) {
                 return;
             }
@@ -910,6 +986,8 @@ public final class MapEditService {
 
     /** A dropped connection ends the session quietly; the draft never depends on the exit being clean. / 掉线安静地结束会话；草稿从不依赖退出是否干净。 */
     public static void handleDisconnect(ServerPlayerEntity player) {
+    SAVE_STATUS.remove(player.getUuid());
+    SAVE_ACKS.remove(player.getUuid());
         PENDING_SWITCH.remove(player.getUuid());
         CAMERAS.remove(player.getUuid());
         ORIGINS.remove(player.getUuid());
@@ -1057,7 +1135,10 @@ public final class MapEditService {
         for (Identifier disabled : dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.state(server).disabledMaps())
             if (dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.entryOf(disabled) == null) names.putIfAbsent(disabled, disabled.toString());
         Map<Identifier, dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.ImportInfo> imported = new LinkedHashMap<>();
-        for (var status : dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.status()) imported.put(status.map(), status);
+        for (var status : dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.status()) {
+            imported.put(status.map(), status);
+            names.putIfAbsent(status.map(), status.map().toString());
+        }
         List<MapEditMapListS2CPacket.Entry> maps = new ArrayList<>();
         for (Map.Entry<Identifier, String> entry : names.entrySet()) {
             NbtCompound info = SlimeMapEdits.catalogInfo(entry.getKey());
@@ -1070,6 +1151,8 @@ public final class MapEditService {
                 net.minecraft.nbt.NbtList missing = new net.minecraft.nbt.NbtList();
                 for (String key : status.missing()) missing.add(net.minecraft.nbt.NbtString.of(key));
                 info.put("importMissing", missing);
+                info.put("importDiagnostics", status.diagnostics());
+                if (status.failure() != null) info.putString("importFailure", status.failure());
             }
             maps.add(new MapEditMapListS2CPacket.Entry(entry.getKey(), entry.getValue(), editorNames(server, entry.getKey()), info));
         }

@@ -273,7 +273,10 @@ public final class SlimeChunkIo {
 
         public @Nullable NbtCompound read(ChunkPos position) throws IOException {
             byte[] raw = bytes(position);
-            return raw == null ? null : SlimeNbt.decode(raw);
+            if (raw == null) return null;
+            NbtCompound tag = SlimeNbt.decode(raw);
+            SlimeLegacyCompatibility.adaptForRead(entry(channel, position), tag);
+            return tag;
         }
 
         public synchronized void write(ChunkPos position, @Nullable NbtCompound tag) throws IOException {
@@ -284,6 +287,8 @@ public final class SlimeChunkIo {
         public void scan(ChunkPos position, NbtScanner scanner) throws IOException {
             byte[] raw = bytes(position);
             if (raw == null) return;
+            NbtCompound decoded = SlimeNbt.decode(raw);
+            if (SlimeLegacyCompatibility.adaptForRead(entry(channel, position), decoded)) raw = SlimeNbt.encode(decoded);
             try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(raw))) {
                 NbtIo.scan(input, scanner, NbtSizeTracker.ofUnlimitedBytes());
             }

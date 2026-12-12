@@ -96,7 +96,7 @@ public final class SlimeMaps {
         if (owner == server) return;
         owner = server;
         stopping = false;
-        SlimeTemplateStore targetStore = SlimeTemplateStore.shared(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore targetStore = SlimeTemplateStore.shared(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         store = targetStore;
         io = Executors.newSingleThreadExecutor(task -> {
             Thread thread = new Thread(task, "SparkDLC Slime templates");
@@ -777,8 +777,11 @@ public final class SlimeMaps {
             // captured here — the honest failure tells the administrator to import or load it.
             ServerWorld sourceWorld = server.getWorld(slot.key);
             if (sourceWorld == null) {
-                throw new IOException("the source dimension of " + slot.key.getValue()
-                        + " is not loaded; the first capture requires its terrain online");
+                String mapId = id(slot.key);
+                throw new IOException("No published template found for " + mapId
+                        + " (expected " + store.templatePath(mapId) + "; legacy path " + store.legacyTemplatePath(mapId) + ")"
+                        + " and its source dimension is not loaded. Restore the template or place it in "
+                        + SlimeMapImports.inboxRoot(server) + " for import.");
             }
             // Wathe stops every world at boot: a legacy world still fading out the round it was saved with is
             // captured once that round is finalized (bodies and dropped items gone).

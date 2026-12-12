@@ -32,37 +32,66 @@ and data packs written for the old namespaces are not translated and have to use
 ## 地图工作流 / Map workflow
 
 - 公共大厅使用主世界 `world`。投票与倒计时留在大厅，全黑后传入独立比赛副本，结算后回大厅；局中加入按旁观处理。
-- 管理员执行 `/sparkdlc map edit` 打开地图面板；新服先在大厅页设置公共准备区。区域用两角选取，出生点和房间落点可站定拾取位置及朝向，完成取点默认按 **Enter**（按键可在控制设置里改）。
+- 管理员执行 `/sparkdlc map edit` 切换编辑工具；`/sparkdlc map edit on` 明确开启，`off` 完整关闭面板、取点与预览。有编辑会话时先保存草稿并等待退出确认，保存失败保留编辑现场。新服先在大厅页设置公共准备区与独立的大厅出生点；出生点可站定采用或输入 XYZ/yaw/pitch，与准备区一同保存到 `lobby.nbt`，用于进服和回大厅。区域用两角选取，完成取点默认按 **Enter**（按键可在控制设置里改）。
 - 同一地图的编辑者共享工作副本与自动持久化草稿；手工发布后新对局使用新版本，进行中的对局继续使用原版本。
-- 模板位于 `<world>/sparkdlc/slime-templates/<namespace>/<map>.sparkmap`，统一使用 SparkMap v2。启动时为已配置的旧 Anvil 地图自动生成缺失的模板；已有模板直接复用，原图保留。地图文件导入使用 `.importing.sparkmap`；比赛使用绝对游玩区与落点。
+- Windows 和 Linux 使用同一个 SparkDLC JAR 和同一份世界存档；`<world>` 是 `server.properties` 中 `level-name` 指定的存档目录。迁移时保留目录结构，确保 `level.dat` 与 `sparkdlc/` 位于同一层。
+- 模板位于 `<world>/sparkdlc/map-templates/<map>.sparkmap`（文件名省略命名空间，文件名相撞时加稳定短后缀；包内地图 ID 原样保留），统一使用 SparkMap v2。新 `.sparkmap` 直接放入 `<world>/sparkdlc/map-imports/` 根目录，程序等待复制稳定并校验完整性后，按包内 ID 自动选择命名空间和文件名；源件保留，无需手动分目录或创建标记。同 ID 同内容跳过，不同内容显示冲突，可明确输入新 ID 导入独立副本。既有 `sparkdlc/slime-templates` 嵌套模板继续读取且不被改写。启动时为已配置的旧 Anvil 地图生成缺失的模板，原图保留。比赛使用绝对游玩区与落点。
 - 现代工作台采用轻浮层结构与石墨配色：左侧对象树、中间世界、右侧属性；房间落点集中显示并原位展开，XYZ 同行。操作以文字与图标呈现，仅发布动作突出；数值无文字阴影。**F7** 展开/收起，点位预览独立开关。
 - 默认 **Enter** 完成取点、**Esc** 取消；**Ctrl+S** 保存草稿，**Enter** 应用数值。“回大厅”等待草稿落盘后结束会话并传送，保存失败保留副本供重试。
 - 编辑模式保持门、容器和计划刻正常运行，暂停自然刷怪、随机刻、昼夜天气和生物 AI；“地图 → 高级设置 → 环境运行”临时恢复地图原规则，自然变化计入共享草稿，编辑期规则覆盖不会写入发布模板。最后成员离开后的空闲副本默认保留 30 秒，最多缓存 1 份。
 - 公共准备区在独立大厅入口管理。查看工具和环境运行位于地图菜单；GUI 3 采用与背包指南相同的逆画布缩放，保持 GUI 2 的实际像素密度。
-- 地图投票启停在编辑器的“地图 → 投票地图设置”和地图属性里；控制台、RCON 和命令方块用 `/sparkdlc mapControl [<地图> on|off]`，走同一条服务端路径，被拒绝时逐条给出原因。启用前校验已发布模板、游玩区和出生点；待修地图仍可在编辑器补齐配置。
-- 无配置原版地图放到 `<world>/sparkdlc/map-imports/<namespace>/<map>.importing/`，其中包含 `region/`，可带 `entities/`、`poi/`、`data/` 与同版 `level.dat`。复制全部完成后，在目录同级创建 `<map>.importing.ready`，再从“地图 → 导入与原图文件 → 立即扫描”导入。
-- 导入目录名使用小写字母、数字、下划线、点或短横线；同名地图安全拒绝，失败保留原输入并写同级 `.failed` 原因。没有地图配置或 `level.dat` 的输入仍可进入地图库编辑，默认停用投票；配置、发布并通过开启校验后再参与比赛。
-- 已转换地图按模板 ID 与元数据创建比赛/编辑副本，旧原图维度退出常驻加载；首次 Anvil 导入只在转换期间使用源世界。模板导入直接注册档案，保留独立的按需运行世界与主世界大厅。
-- 原图回收使用“地图 → 导入与原图文件”：目录扫描覆盖注册表和磁盘实际来源，分别展示待清理、已清理与未归属旧目录及总占用。勾选待清理项（每批最多 64 张）并确认，模板副本继续独立运行；清理结束退出选择且不重建空源世界，重复请求显示本次 0 回收。模板、地图配置与未知文件保留；未归属目录仅列出，不按目录数量自动补模板或删除。失败项可重试，已清空目录一并移除。
+- “循环外景”按当前地图中的素材片段编排：添加片段并命名 → 两角框选源地形（Enter 完成）→ 设置显示中心与水平朝向 → 调整片段顺序、格/秒速度、前后偏移、片段间距和正反方向 → 开启循环及环境预览。周期长度由片段自动计算；素材原地保留，播放只移动呈现。片段页可传送到素材旁查看、重新框选并返回原观察位置；原素材方块修改后点“刷新素材”。源区域按预算分批加载，超过预算会给出具体原因。
+- “天气与氛围”可编辑昼夜可视距离、雾、镜头晃动、内外环境音效、静态/行进、雪景、风向和密度；Wathe 固定外景范围保留在高级折叠项。未设置的字段继承原主题；环境与循环片段随草稿保存和发布，已有对局继续使用原发布版本。输入框统一使用 6px 内边距，文字、光标及点击定位对齐。
+- “环境预览”使用本地独立时钟，可播放/暂停并调整预览速度，保持对局未开始和真实列车速度原样；F7 收起时继续预览，退出预览、换图或关闭编辑工具时清理。“环境运行”仍负责恢复世界自然模拟。客户端原有雪粒子模式/数量设置控制性能预算。
+- 地图投票启停在编辑器的“地图 → 投票地图设置”和地图属性里；控制台、RCON 和命令方块用 `/sparkdlc mapControl [<地图> on|off]`，走同一条服务端路径，被拒绝时逐条给出原因。启用前校验已发布模板、游玩区和出生点；配置待补地图可在编辑器补齐，内容不兼容地图先查看导入诊断并复检。问题行显示具体对象、当前值和修复方法，可点击定位；房间容量可经确认按各自落点数补齐，已有正容量保留。
+- 普通 Anvil 地图文件夹直接放到 `<world>/sparkdlc/map-imports/<namespace>/<map>/`，包含 `region/`，可带 `entities/`、`poi/`、`data/` 与同版 `level.dat`。复制稳定、扇区完整且源存档已关闭后自动发现；也可从“地图 → 导入地图 → 扫描导入目录”检查。原目录保持原样，旧 `<map>.importing/` 加同级 `.ready` 的显式流程继续可用。
+- “导入地图”固定分为“添加地图 / 导入记录”，点击记录进入单图详情；文件导入、旧目录导入、内容兼容、配置与修复分卡显示，路径布局和技术说明默认折叠。“上次目录扫描”单独显示非空统计，单图进度归对应记录；存储维护继续使用独立入口。旧地形目录输入精确地图 ID 确认后只读生成独立模板，保留原件并默认关闭投票。加载中的源世界须先卸载；公共大厅和模组内部模拟维度保持保护。
+- “任务与互动”按地图保存运输、祷告和小游戏开关、三种小游戏及刷新/冷却/代币奖励数值，随草稿与发布版本保存，原地图的关闭设置保持关闭。运输需先分配任务、起点取货并手持包裹到终点交付；祷告需在六格内连续注视雕像 100 tick，移开视线即归零。math、color_sort、cooking 通过真实界面游玩，由服务端裁决；比赛成功默认奖励 2 枚小游戏代币，可用于售货机的 minigame_token 商品，满背包时钱货保持原样。对局外试玩及管理员配置不发比赛奖励；水泵只在成功出水时累计长期取水次数。任务与代币显示在现有任务 HUD，地图详情逐项标注玩法支持与保留数据。
+- 地图合集 `.zip` 也放入统一收件箱根目录，扫描后逐图显示配置与冲突状态，再选择导入；当前支持 `world2-sparkdlc` 的 Anvil/CCA、维度数据包、stage2 配置和共享地图画/家具资产布局，原包只读保留。Anvil 子目录名使用小写字母、数字、下划线、点或短横线。失败原因在面板逐文件显示，原输入与既有 `.failed` 说明保留；同名图保持原样。首次导入默认关闭投票，配置、发布并通过开启校验后再参与比赛。
+- SparkMap 内容兼容预检在后台完成，地图库对待修地图显示完整缺失 ID、数量、示例坐标和修复路线，可复制诊断并逐图重新检查。扫描新文件与兼容复查分开，未变失败输入保留原原因；检查报告按包内容、规则和可证明的运行环境复用，显式复查重新执行。缺失方块、方块实体、实体、群系或属性不兼容时，保留原包，修复并复检后再进入编辑；补配置与内容兼容分开显示。
+- 旧 TMM 地图可在导入诊断页选择“生成旧 TMM → Wathe 适配副本”：确认后生成独立 `<原地图>_wathe`，原地图、草稿与在用版本保持原样，已有同名副本拒绝覆盖。适配使用当前注册表已确认的别名，迁移方块／方块实体与原生嵌套物品 ID，移除旧门默认 `powered=false`，记录餐盘朝向差异；`powered=true` 和联动独有未知内容原样保留并继续列出问题。头颅含水与炼药锅沸腾等扩展属性按目标服实际模组校验。报告区分调色板／NBT迁移记录与实际问题方块数量，可复制并查看适配副本的剩余问题。
+- 剩余缺失方块可在诊断页确认“创建占位修复副本”，生成独立 `<原地图>_repair`；原包保留，受影响区块的原始字节、方块实体与物品 NBT 同时备份在归档内 `repair/originals/`。进入副本后，在“修复缺失内容”中按 ID 分组查看数量和位置，定位到碰撞安全的附近飞行位置，并显示 30 秒高亮；可单处或同 ID 批量替换为指定方块的默认状态。忽略需另行确认，目标转为空气、对应失效方块实体移除，依赖它的门／任务／传送器等会失去功能；修改时已被人工更改的占位会跳过。现场替换后先保存再刷新检查；残留占位阻止发布和启用投票，全部处理后还需通过其余兼容与配置校验。旧模组物品、私有组件和玩法仍按目标依赖逐项核对，原始数据可从保留原包恢复。
+- 已转换地图按模板 ID 与元数据创建比赛/编辑副本，旧原图维度退出常驻加载；普通 Anvil 文件夹和旧目录显式导入直接读取保存的地形与地图坐标组件，生成模板后按 ID 登记。既有已配置旧图的首次迁移仍使用原转换流程。比赛与编辑使用独立的按需运行世界，主世界大厅保留。
+- 原图回收使用“地图 → 原图存储维护”：目录扫描覆盖注册表和磁盘实际来源，分别展示待清理、已清理与未归属旧目录及总占用。勾选待清理项（每批最多 64 张）并确认，模板副本继续独立运行；清理结束退出选择且不重建空源世界，重复请求显示本次 0 回收。模板、地图配置与未知文件保留；未归属目录仅列出，不按目录数量自动补模板或删除。失败项可重试，已清空目录一并移除。
 - 每次拍摄模板会记下原图当时的文件清单。清理前会对照：原图未变时输入地图 ID 即可；拍摄后被改过或无法核对（旧模板、直接导入的模板）时不能批量清理，需逐张输入面板给出的确认短语 `<地图> changed=<N>` 或 `<地图> unverified=<N>`。清理后 `.sparkmap` 是该地图唯一的副本，请纳入服务器备份。
 - 可调的 JVM 参数：`-Dsparkdlc.slimeImportMaxBytes`（导入模板的未压缩大小上限，默认 4 GiB）、`-Dsparkdlc.slimeSnapshotWaitMillis`（拍摄期间原图磁盘写入最多等待的毫秒数，默认 20000）。Zstd 原生库解压到 `java.io.tmpdir`；该目录不可执行时用 `-DZstdTempFolder=<目录>` 指到别处。
 - 旧写法 `/sparkdlc:<命令>`、`/wathe:<命令>` 和五个前身模组的命令名继续可用（不出现在 Tab 补全里），命令方块与数据包函数无需修改。
 
 The overworld is the shared lobby; voting and countdown stay there, then an opaque transition enters an isolated
-match copy. `/sparkdlc map edit` opens the collaborative editor. Drafts persist automatically and publishing is
-explicit; a running match keeps its pinned snapshot. Templates use only `.sparkmap` v2, with `.importing.sparkmap`
-inputs. Configured legacy Anvil maps automatically receive a template on startup when none exists; existing templates are reused and source terrain is retained. Map geometry and oriented spawn points use absolute coordinates. The workbench separates maps, rooms and
+match copy. `/sparkdlc map edit` toggles the collaborative editing tools; `on` and `off` explicitly enable or
+close them. Full shutdown waits for durable draft storage and exit acknowledgement, retaining the session on failure. Drafts persist automatically and publishing is
+explicit; a running match keeps its pinned snapshot. Templates use only `.sparkmap` v2, stored flat at `<world>/sparkdlc/map-templates/<map>.sparkmap` (no namespace prefix; a stable short suffix separates filename collisions while the embedded map ID stays intact). Drop a normal `.sparkmap` into `<world>/sparkdlc/map-imports/`; after a stable, complete copy, its embedded ID determines the managed namespace and filename. Source bytes are retained; identical packages are skipped, while conflicting content requires an explicit new ID for an independent copy. Existing nested `sparkdlc/slime-templates` trees keep loading and are never rewritten. A `world2-sparkdlc`-shaped bundle ZIP uses the same inbox and exposes per-map selections, carrying terrain, configuration, dimension definitions and supported referenced shared assets. Scanning new inputs is separate from per-map compatibility rechecks, with per-file failures visible in the panel. Configured legacy Anvil maps automatically receive missing templates on startup, retaining source terrain. Map geometry and oriented spawn points use absolute coordinates. The workbench separates maps, rooms and
 room spawn points in a stable object-tree / world / property workbench, using floating graphite panels and
 shadow-free numeric fields.
 F7 folds the workbench while point preview remains independent; Enter finishes a pick (rebindable), Esc cancels, Ctrl+S saves and
 Enter applies inputs. Map voting switches live in the editor; `/sparkdlc mapControl [<map> on|off]` does the same
 from the console, RCON or a command block, through the same server path, and prints why a map cannot be turned on.
-Drop unconfigured Anvil dimensions into `<world>/sparkdlc/map-imports/<namespace>/<map>.importing/`, create its
-sibling `<map>.importing.ready` after copying, then scan in the editor. Imported maps remain disabled until their
-published configuration passes validation. Lobby return waits for durable draft storage.
+Drop ordinary Anvil folders into `<world>/sparkdlc/map-imports/<namespace>/<map>/`; the scanner waits for stable files,
+complete sectors and a closed source save, then captures the saved terrain without changing the folder. The explicit
+`.importing` plus `.ready` workflow remains available. Import Maps holds progress, compatibility and repair, with technical
+references folded by default. Fixed Add Maps / Import Records tabs open per-map details, with separate cards for content, configuration, repair and gameplay support; Source Storage Maintenance holds disk usage and cleanup. Import an existing server-known
+source by confirming its exact map ID: the source remains unchanged and voting stays disabled until explicitly enabled
+after configuration and compatibility acceptance. The shared lobby and internal simulation worlds stay protected.
+Lobby return waits for durable draft storage.
 Edit mode keeps doors and scheduled ticks active while holding natural simulation; Advanced settings → World ticking restores
 the authored rules temporarily, and natural changes enter the shared draft. Idle editing copies expire after 30 seconds, with at most one idle copy retained.
-The public ready area has its own lobby entry. Viewing tools live in the map menu; GUI scale 3 uses the inventory reader's inverse canvas convention to keep GUI scale 2 pixel density.
+The public ready area and oriented lobby spawn have their own lobby entries; capture the current pose or edit XYZ/yaw/pitch, then save both atomically to `lobby.nbt`. Viewing tools live in the map menu; GUI scale 3 uses the inventory reader's inverse canvas convention to keep GUI scale 2 pixel density.
+Looping scenery composes selected terrain clips from the current map: add/name clips, select two source corners,
+set a display center and horizontal heading, arrange the order, then choose speed (blocks/second), forward offset,
+gap and direction. Loop length is derived from the clip bounds. Visit original terrain and return to the previous
+observation point; refresh source terrain after editing its blocks. Source loading is bounded and reports budget failures.
+Weather & ambience edits per-map visibility, fog, camera shake, audio, motion, snow, wind and density; old fixed
+Wathe scenery parameters remain in an advanced fold. All editor inputs use a consistent 6px text/caret inset.
+Unset fields inherit the existing theme; environment travels with drafts and published versions. Environment preview has
+its own local clock, playback and speed without starting a round or changing actual train speed. F7 preserves preview;
+leaving the map or closing the tools clears it. World ticking remains the independent natural-simulation control,
+and the client's snow settings remain its particle budget.
+
+## 联动地图转换 / Partner map conversion
+
+使用 Python 3.14 标准库即可离线运行独立工具；Windows 可把 `.sremap` 文件或文件夹拖到 `tools/sremap_convert/sremap2sparkmap.bat`。命令行用 `python tools/sremap_convert/sremap2sparkmap.py probe <输入>` 检查，或 `convert <输入> -o <输出目录>` 转换。工具校验源容器与压缩流，保留源文件，已有输出拒绝覆盖，生成 `.sparkmap` 及逐项转换报告。
+
+源格式缺少的房间容量保留为待配置，导入后先在地图编辑器检查再启用投票。源地图的模组方块 ID 原样保留；报告列出命名空间和缺失内容，目标服需匹配对应方块/资源。转换文件可通过真实 SparkMap reader 与原生世界读取，具体玩法、光照与模组依赖仍按报告逐项核对。
 
 ## 任务指引 / Task navigation
 

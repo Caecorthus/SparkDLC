@@ -38,10 +38,12 @@ public final class LobbyMapResetBootstrap {
             if (success) dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.requestRecheck();
         });
         ServerTickEvents.END_SERVER_TICK.register(SlimeMaps::tick);
-        // Wathe leaves a player who joins inside the last selected map where they are. / Wathe 会把在上次所选地图内进服的玩家留在原地。
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> SlimeMaps.joined(handler.getPlayer()));
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> SlimeMaps.finalized(world));
         ServerLifecycleEvents.SERVER_STOPPING.register(SlimeMaps::stop);
+        // The environment snapshot sync rides the same lifecycle: its listeners key on live worlds and
+        // players only, so registration order against SlimeMaps does not matter. / 环境快照同步挂在同一
+        // 生命周期上：其监听器只以活动世界与玩家为键，因此相对 SlimeMaps 的注册顺序无所谓。
+        dev.caecorthus.sparkdlc.mapedit.MapEnvironmentService.register();
         // World keys are shared by every singleplayer save. / 所有单人存档共用同一组世界键。
         ServerLifecycleEvents.SERVER_STOPPED.register(SlimeMaps::clear);
         ServerLifecycleEvents.SERVER_STOPPED.register(

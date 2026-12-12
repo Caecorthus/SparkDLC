@@ -16,6 +16,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Explicit public-lobby configuration, independent of every match template.
@@ -113,6 +114,20 @@ public final class SharedLobbyConfig {
 
     /** Publish the explicit configuration first; callers apply and sync the world component after success. */
     public static void save(MinecraftServer server, Box readyArea) throws IOException {
+        save(server, readyArea, null);
+    }
+
+    /**
+     * One atomic write of the whole shared lobby: the ready area plus, when {@code spawnPos} is given, the
+     * oriented spawn that travels in the same packet. A null spawn keeps exactly the legacy behaviour —
+     * the spawn keys the overworld component already carries survive the write untouched. Both halves are
+     * validated by the caller before this point; the write is all-or-nothing through the same temporary
+     * file either way.
+     * 共享大厅整体的一次原子写入：准备区加上（当 {@code spawnPos} 给出时）同一数据包携带的带朝向出生点。
+     * 出生点为 null 时严格保持旧行为——主世界组件已携带的出生点键原样保留。两半都在调用前由调用方校验；
+     * 无论哪种形态，写入都经同一临时文件保证全有或全无。
+     */
+    public static void save(MinecraftServer server, Box readyArea, @Nullable MapEditConfig.OrientedPos spawnPos) throws IOException {
         if (!MapEditValidation.isValidLobbyReadyArea(readyArea)) throw new IOException("Invalid lobby ready area");
         NbtCompound root = new NbtCompound();
         root.putInt("Version", 1);
@@ -122,6 +137,13 @@ public final class SharedLobbyConfig {
         NbtCompound minimal = new NbtCompound();
         for (String key : variables.getKeys()) {
             if (key.startsWith("spawnPos")) minimal.put(key, variables.get(key).copy());
+        }
+        if (spawnPos != null) {
+            minimal.putDouble("spawnPosX", spawnPos.x());
+            minimal.putDouble("spawnPosY", spawnPos.y());
+            minimal.putDouble("spawnPosZ", spawnPos.z());
+            minimal.putFloat("spawnPosYaw", spawnPos.yaw());
+            minimal.putFloat("spawnPosPitch", spawnPos.pitch());
         }
         MapEditConfig.writeLobbyReadyArea(minimal, readyArea);
         root.put("MapVariables", minimal);

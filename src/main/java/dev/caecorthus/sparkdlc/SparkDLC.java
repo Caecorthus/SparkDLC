@@ -214,6 +214,9 @@ public final class SparkDLC implements ModInitializer {
         // 欧拉一拳与波纹之力（不属于任何职业的物品，2026-12-09）：欧拉一拳的开门、连打及其结束，然后是波纹之力，追加在最后，所有
         // 更早的监听器位置不变。
         dev.caecorthus.sparkdlc.item.orafist.OraFistService.register();
+        dev.caecorthus.sparkdlc.compat.SreMapBlocks.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService.register();
     }
 
     /**

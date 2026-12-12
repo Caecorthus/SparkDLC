@@ -44,6 +44,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class SlimeMapEditsResetGameTest implements FabricGameTest {
     private static final Identifier MAP_ID = net.minecraft.world.World.OVERWORLD.getValue();
+    private static final net.minecraft.server.world.ChunkTicketType<UUID> STOP_RESET_RETIREMENT_HOLD =
+            net.minecraft.server.world.ChunkTicketType.create("sparkdlc_stop_reset_retirement_hold", UUID::compareTo, 40);
 
     @FunctionalInterface
     private interface FlowStep {
@@ -56,6 +58,7 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
         TimedStep step = steps.get(index);
         context.assertTrue(attempt <= step.timeoutTicks(), "map edit reset step timed out: " + step.name());
         context.waitAndRun(1, () -> {
+            java.util.concurrent.locks.LockSupport.parkNanos(2_000_000L);
             boolean finished;
             try {
                 finished = step.body().run(context);
@@ -250,6 +253,159 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
      * 成功与重开：草稿被编辑，重置运行至完成，编辑者按原位置与朝向进入重建副本，修订号严格超过
      * 重置前的值，没有草稿文件留存，且完整的关闭/重开循环从已发布内容开始、编辑不复存在。
      */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_save_barrier", tickLimit = 8000)
+    public void resetWaitsForInflightSaveAndKeepsOneOperationIdentity(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity editor = fakePlayer(overworld, "ResetSaveBarrier");
+        AtomicReference<CompletableFuture<Void>> resetting = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Boolean>> saving = new AtomicReference<>();
+        AtomicReference<ServerWorld> before = new AtomicReference<>();
+        AtomicReference<String> operationId = new AtomicReference<>();
+        List<TimedStep> steps = new ArrayList<>();
+        steps.add(new TimedStep("save-barrier-fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+        steps.add(new TimedStep("save-barrier-ready", ctx -> SlimeMapEdits.current(editor).ready(), 2000));
+        steps.add(new TimedStep("save-barrier-request", ctx -> {
+            ServerWorld copy = SlimeMapEdits.current(editor).world(); before.set(copy);
+            editor.teleport(copy, 8.5, 80, -4.5, 133, -21);
+            copy.setBlockState(copy.getSpawnPos().up(), net.minecraft.block.Blocks.GOLD_BLOCK.getDefaultState());
+            SlimeMapEdits.setSimulating(MAP_ID, true);
+            saving.set(SlimeMapEdits.save(MAP_ID, editor));
+            ctx.assertTrue(!saving.get().isDone(), "the save fixture did not keep its acknowledgement pending");
+            resetting.set(SlimeMapEdits.resetPublishedAsync(MAP_ID, editor.getUuid()));
+            ctx.assertTrue(!resetting.get().isCompletedExceptionally(), "reset rejected the in-flight save instead of waiting");
+            NbtCompound info = SlimeMapEdits.workspace(MAP_ID, editor.getUuid());
+            operationId.set(info.getString("resetId"));
+            ctx.assertTrue(info.getBoolean("resetting") && !operationId.get().isEmpty()
+                    && info.getString("resetPhase").equals("wait_persistence"), "reset admission supplied no true save-wait progress");
+            ctx.assertTrue(SlimeMapEdits.resetPublishedAsync(MAP_ID, editor.getUuid()) == resetting.get(),
+                    "a duplicate request forked or replaced the pending reset operation");
+            ctx.assertTrue(dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.find(copy).frozen(),
+                    "the accepted reset left simulation running during its snapshot");
+            ctx.assertTrue(!copy.setBlockState(copy.getSpawnPos().up(), net.minecraft.block.Blocks.DIAMOND_BLOCK.getDefaultState()),
+                    "the frozen reset source accepted a conflicting block edit");
+            ctx.assertTrue(SlimeMapEdits.setSimulating(MAP_ID, false), "a concurrent toggle changed the captured simulation mode");
+            return true;
+        }, 20));
+        steps.add(new TimedStep("save-barrier-settled", ctx -> {
+            if (!resetting.get().isDone()) return false;
+            ctx.assertTrue(!resetting.get().isCompletedExceptionally(), "reset after save failed: " + failureDetail(resetting.get()));
+            ctx.assertTrue(saving.get().join(), "the save barrier never completed durably");
+            NbtCompound info = SlimeMapEdits.workspace(MAP_ID, editor.getUuid());
+            ctx.assertTrue(!info.getBoolean("resetting") && info.getString("resetId").equals(operationId.get())
+                    && info.getString("resetPhase").equals("complete"), "reset completion lost its operation identity");
+            ctx.assertTrue(SlimeMapEdits.current(editor).world() != before.get()
+                    && editor.getServerWorld() == SlimeMapEdits.current(editor).world(), "the saved reset did not move the editor");
+            editor.teleport(overworld, .5, 90, .5, 0, 0);
+            purgeEditingState(server, editor);
+            return true;
+        }, 4000));
+        flow(context, steps, 0, 0);
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_shutdown", tickLimit = 8000)
+    public void stoppingDuringResetSettlesTheFutureAndPreservesUnsavedRecovery(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerPlayerEntity editor = fakePlayer(server.getOverworld(), "ResetStopEditor");
+        List<TimedStep> steps = new ArrayList<>();
+        steps.add(new TimedStep("stop-fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+        steps.add(new TimedStep("stop-ready", ctx -> SlimeMapEdits.current(editor).ready(), 2000));
+        steps.add(new TimedStep("stop-before-commit", ctx -> {
+            NbtCompound config = SlimeMapEdits.draftConfig(MAP_ID);
+            ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 107.5), SlimeMapEdits.configRevision(MAP_ID)),
+                    "shutdown fixture edit was refused");
+            CompletableFuture<Void> reset = SlimeMapEdits.resetPublishedAsync(MAP_ID, editor.getUuid());
+            SlimeMapEdits.onStop(server);
+            ctx.assertTrue(reset.isCompletedExceptionally(), "shutdown left the accepted reset future pending");
+            ctx.assertTrue(Files.isRegularFile(recoveryFile(server)), "shutdown lost the pre-commit recovery");
+            try (var input = Files.newInputStream(recoveryFile(server))) {
+                NbtCompound recovery = net.minecraft.nbt.NbtIo.readCompressed(input, net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
+                ctx.assertTrue(Math.abs(markerOf(recovery.getCompound("Config")) - 107.5) < 1e-9,
+                        "shutdown recovery did not preserve the latest unsaved edit");
+            }
+            purgeEditingState(server);
+            return true;
+        }, 20));
+        flow(context, steps, 0, 0);
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_shutdown_after_swap", tickLimit = 8000)
+    public void stoppingAfterWorldSwapKeepsCommittedResetAndClosesRetiredCopy(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity editor = fakePlayer(overworld, "ResetStopAfterSwap");
+        AtomicReference<CompletableFuture<Void>> reset = new AtomicReference<>();
+        AtomicReference<ServerWorld> retiredWorld = new AtomicReference<>();
+        AtomicReference<byte[]> publishedBytes = new AtomicReference<>(), witnessBytes = new AtomicReference<>();
+        List<TimedStep> steps = new ArrayList<>();
+        steps.add(new TimedStep("stop-after-swap-fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            cleanDrafts(server);
+            Path witness = writeWitnessTemplate(server);
+            publishedBytes.set(Files.readAllBytes(templateDir(server).resolve("overworld.sparkmap")));
+            witnessBytes.set(Files.readAllBytes(witness));
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+        steps.add(new TimedStep("stop-after-swap-ready", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            return session != null && session.ready() && session.world() != null;
+        }, 2000));
+        steps.add(new TimedStep("stop-after-swap-edit", ctx -> {
+            NbtCompound config = SlimeMapEdits.draftConfig(MAP_ID);
+            ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 108.5), SlimeMapEdits.configRevision(MAP_ID)),
+                    "the pre-stop edit was refused");
+            retiredWorld.set(SlimeMapEdits.current(editor).world());
+            editor.teleport(retiredWorld.get(), 8.5, 80, -4.5, 133, -21);
+            retiredWorld.get().getChunkManager().addTicket(STOP_RESET_RETIREMENT_HOLD, editor.getChunkPos(), 0, UUID.randomUUID());
+            reset.set(SlimeMapEdits.resetPublishedAsync(MAP_ID, editor.getUuid()));
+            return true;
+        }, 20));
+        steps.add(new TimedStep("stop-after-swap-wait", ctx -> {
+            if (!"retire_world".equals(SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getString("resetPhase"))) return false;
+            ctx.assertTrue(!reset.get().isDone(), "the reset fully settled before the stop-after-swap checkpoint");
+            SlimeMapEdits.onStop(server);
+            ctx.assertTrue(reset.get().isDone() && !reset.get().isCompletedExceptionally(),
+                    "server stop rolled back or stranded the already-swapped reset: " + failureDetail(reset.get()));
+            NbtCompound info = SlimeMapEdits.workspace(MAP_ID, editor.getUuid());
+            ctx.assertTrue(!info.getBoolean("resetting") && "complete".equals(info.getString("resetPhase")),
+                    "the committed reset did not publish a terminal success status on stop");
+            ctx.assertTrue(dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.find(retiredWorld.get()) == null,
+                    "the pre-reset runtime remained registered after shutdown");
+            return true;
+        }, 4000));
+        steps.add(new TimedStep("stop-after-swap-files", ctx -> {
+            Path witness = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/sparkdlc/resetwitness.sparkmap");
+            if (!Files.isRegularFile(draftFile(server)) || !Files.isRegularFile(witness)) return false;
+            ctx.assertTrue(!Files.exists(recoveryFile(server)), "the successful reset retained an obsolete recovery file");
+            NbtCompound committed;
+            try (var input = Files.newInputStream(draftFile(server))) {
+                committed = net.minecraft.nbt.NbtIo.readCompressed(input, net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
+            }
+            ctx.assertTrue(committed.getCompound("Mutations").getKeys().isEmpty()
+                            && Math.abs(markerOf(committed.getCompound("Config")) - BASELINE_SPAWN_X) < 1e-9,
+                    "the shutdown path restored a pre-reset draft over the committed published baseline");
+            ctx.assertTrue(java.util.Arrays.equals(publishedBytes.get(), Files.readAllBytes(templateDir(server).resolve("overworld.sparkmap"))),
+                    "the reset or shutdown changed the published template");
+            ctx.assertTrue(java.util.Arrays.equals(witnessBytes.get(), Files.readAllBytes(witness)),
+                    "the reset or shutdown changed the unrelated template");
+            Files.deleteIfExists(witness); purgeEditingState(server, editor);
+            return true;
+        }, 100));
+        flow(context, steps, 0, 0);
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_success", tickLimit = 8000)
     public void resetSuccessReopensOntoPublishedTemplate(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
@@ -404,6 +560,8 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
         MinecraftServer server = context.getWorld().getServer();
         ServerWorld overworld = server.getOverworld();
         ServerPlayerEntity editor = fakePlayer(overworld, "ResetFailEditor");
+        net.minecraft.util.math.BlockPos snapshotChest = new net.minecraft.util.math.BlockPos(2, 100, 2);
+        AtomicReference<UUID> snapshotBoat = new AtomicReference<>();
         AtomicReference<CompletableFuture<Void>> reset = new AtomicReference<>();
         AtomicReference<ServerWorld> originalCopy = new AtomicReference<>();
         List<TimedStep> steps = new ArrayList<>();
@@ -424,6 +582,24 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
             long revision = SlimeMapEdits.configRevision(MAP_ID);
             ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 102.5), revision),
                     "the marker config write was refused");
+            ServerWorld copy = session.world();
+            copy.setBlockState(snapshotChest, net.minecraft.block.Blocks.CHEST.getDefaultState());
+            ((net.minecraft.block.entity.ChestBlockEntity) copy.getBlockEntity(snapshotChest)).setStack(0,
+                    new net.minecraft.item.ItemStack(net.minecraft.item.Items.DIAMOND, 13));
+            var boat = new net.minecraft.entity.vehicle.BoatEntity(net.minecraft.entity.EntityType.BOAT, copy);
+            boat.refreshPositionAndAngles(4.5, 103, 4.5, 90, 0); boat.setNoGravity(true);
+            snapshotBoat.set(boat.getUuid());
+            ctx.assertTrue(copy.spawnEntity(boat), "the unsaved boat fixture could not spawn");
+            var workstation = snapshotChest.east(4);
+            copy.setBlockState(workstation, net.minecraft.block.Blocks.COMPOSTER.getDefaultState());
+            var poi = copy.getPointOfInterestStorage();
+            if (!poi.hasTypeAt(net.minecraft.world.poi.PointOfInterestTypes.FARMER, workstation))
+                poi.add(workstation, net.minecraft.world.poi.PointOfInterestTypes.getTypeForState(
+                        net.minecraft.block.Blocks.COMPOSTER.getDefaultState()).orElseThrow());
+            var ids = copy.getPersistentStateManager().getOrCreate(net.minecraft.world.IdCountsState.getPersistentStateType(), "idcounts");
+            int last = -1;
+            for (int i = 0; i < 43; i++) last = ids.increaseAndGetMapId().id();
+            ctx.assertTrue(last == 42, "the isolated id-count fixture already contained map state");
             // No close: the edit stays in memory only. The transaction itself freezes it into the
             // recovery file before anything moves, so the rollback restores exactly this state.
             // 不关闭：编辑只留在内存。事务本身在任何移动之前把它冻结进恢复文件，因此回滚恢复的
@@ -465,6 +641,30 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
             }
             ctx.assertTrue(Math.abs(markerOf(restored.getCompound("Config")) - 102.5) < 1e-9,
                     "the restored recovery file lost the frozen edit: " + restored.getCompound("Config"));
+            NbtCompound mutations = restored.getCompound("Mutations");
+            var chunkPos = new net.minecraft.util.math.ChunkPos(snapshotChest);
+            NbtCompound terrain = SlimeNbt.decode(mutations.getByteArray(
+                    dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo.entry("region", chunkPos)));
+            NbtCompound chest = null;
+            for (var tag : terrain.getList("block_entities", NbtElement.COMPOUND_TYPE)) {
+                NbtCompound candidate = (NbtCompound) tag;
+                if (candidate.getInt("x") == 2 && candidate.getInt("y") == 100 && candidate.getInt("z") == 2) chest = candidate;
+            }
+            ctx.assertTrue(chest != null && chest.getList("Items", NbtElement.COMPOUND_TYPE).getCompound(0).getInt("count") == 13,
+                    "the incremental snapshot lost the unsaved chest inventory");
+            NbtCompound entities = SlimeNbt.decode(mutations.getByteArray(
+                    dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo.entry("entities", chunkPos)));
+            boolean boatFound = false;
+            for (var tag : entities.getList("Entities", NbtElement.COMPOUND_TYPE))
+                if (((NbtCompound) tag).containsUuid("UUID") && ((NbtCompound) tag).getUuid("UUID").equals(snapshotBoat.get())) boatFound = true;
+            ctx.assertTrue(boatFound, "the incremental snapshot lost the newly spawned unsaved boat");
+            NbtCompound poi = SlimeNbt.decode(mutations.getByteArray(
+                    dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo.entry("poi", chunkPos)));
+            ctx.assertTrue(poi.toString().contains("minecraft:farmer"), "the incremental snapshot lost the unsaved POI");
+            try (var input = new java.io.ByteArrayInputStream(mutations.getByteArray("assets/data/idcounts.dat"))) {
+                NbtCompound data = net.minecraft.nbt.NbtIo.readCompressed(input, net.minecraft.nbt.NbtSizeTracker.ofUnlimitedBytes());
+                ctx.assertTrue(data.getCompound("data").getInt("map") == 42, "the incremental snapshot lost dirty persistent state");
+            }
             SlimeMapEdits.close(editor);
             return true;
         }, 2000));
@@ -776,6 +976,266 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
             SlimeMapEdits.close(editor);
             return true;
         }, 2000));
+
+        flow(context, steps, 0, 0);
+    }
+
+    // =============================================================================================
+    // In-flight ownership and mid-reset departure
+    // =============================================================================================
+
+    /**
+     * Parks the editing IO executor behind a latch. Everything the reset pipeline needs off the
+     * server thread — the snapshot health check and the template preparation — queues behind the
+     * blocker in FIFO order, so the transaction observably stays in flight for as long as the test
+     * needs the window; opening the latch lets it finish. The blocker bounds its own wait, so even
+     * an abandoned gate can never wedge the shared executor.
+     * 用门闩把编辑 IO 执行器停住。重置管线在服务端线程之外需要的一切——快照健康检查与模板准备——
+     * 按 FIFO 顺序排在阻塞任务之后，因此事务在测试需要的窗口内可观察地保持在途；打开门闩即可放行。
+     * 阻塞任务自带等待上限，即使门闩被遗弃也绝不会卡死共享执行器。
+     */
+    private static final class ResetIoGate implements AutoCloseable {
+        private final java.util.concurrent.CountDownLatch open = new java.util.concurrent.CountDownLatch(1);
+        private boolean blocked;
+
+        /** Queues the blocker on the editing IO executor; must run on the server thread after start(). */
+        void block() {
+            try {
+                var field = SlimeMapEdits.class.getDeclaredField("io");
+                field.setAccessible(true);
+                var executor = (java.util.concurrent.ExecutorService) field.get(null);
+                if (executor == null || executor.isShutdown()) return;
+                executor.submit(() -> {
+                    try {
+                        open.await(120, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+                blocked = true;
+            } catch (ReflectiveOperationException | RuntimeException failure) {
+                blocked = false;
+            }
+        }
+
+        boolean blocked() { return blocked; }
+
+        @Override public void close() { open.countDown(); }
+    }
+
+    /** Publishes an unrelated map template next to the reset target's, byte-captured for isolation assertions. */
+    private static Path writeWitnessTemplate(MinecraftServer server) throws Exception {
+        String witnessId = "sparkdlc:resetwitness";
+        ServerWorld overworld = server.getOverworld();
+        var store = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        var pos = overworld.getSpawnPos();
+        var chunk = overworld.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
+        NbtCompound chunkTag = net.minecraft.world.ChunkSerializer.serialize(overworld, chunk);
+        NbtCompound properties = server.getSaveProperties().cloneWorldNbt(overworld.getRegistryManager(), null);
+        properties.put("GameRules", overworld.getGameRules().toNbt());
+        NbtCompound metadata = new NbtCompound();
+        metadata.putString("MapId", witnessId);
+        metadata.putInt("DataVersion", net.minecraft.SharedConstants.getGameVersion().getSaveVersion().getId());
+        metadata.put("Properties", properties);
+        NbtCompound variables = new NbtCompound();
+        MapVariablesWorldComponent.KEY.get(overworld).writeToNbt(variables, overworld.getRegistryManager());
+        metadata.put("MapVariables", variables);
+        writeTemplateEntries(store, witnessId, metadata, chunkTag, pos);
+        return server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/sparkdlc/resetwitness.sparkmap");
+    }
+
+    /**
+     * In-flight ownership: while one editor's reset is running, a request carrying another UUID is
+     * refused as an already-completed failure and interferes with nothing — the owner's future is
+     * the identical object and the workspace keeps the operation id minted at admission — and the
+     * frozen source copy refuses block edits. Once the IO latch opens, the original reset completes
+     * normally: proof that the foreign request and the refusal noise did not fork, replace or
+     * corrupt the operation. / 在途归属：一名编辑者的重置运行期间，携带另一个 UUID 的请求以即完成的
+     * 失败被拒绝且不干扰任何事物——属主的 future 是同一对象，工作区保持准入时铸造的操作 ID——
+     * 冻结的源副本拒绝方块编辑。IO 门闩放行后，原重置正常完成：证明外来请求与拒绝噪声没有分叉、
+     * 替换或破坏这次操作。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_owner", tickLimit = 8000)
+    public void resetInFlightRejectsForeignUuidAndFrozenEdits(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity editor = fakePlayer(overworld, "ResetOwner");
+        UUID foreignUuid = UUID.randomUUID();
+        AtomicReference<CompletableFuture<Void>> reset = new AtomicReference<>();
+        AtomicReference<ServerWorld> originalCopy = new AtomicReference<>();
+        AtomicReference<String> operationId = new AtomicReference<>();
+        ResetIoGate gate = new ResetIoGate();
+        long[] revisionBefore = new long[1];
+        List<TimedStep> steps = new ArrayList<>();
+
+        steps.add(new TimedStep("owner-fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            cleanDrafts(server);
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("owner-ready", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            return session != null && session.ready() && session.world() != null;
+        }, 2000));
+
+        steps.add(new TimedStep("owner-edit-and-reset", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            NbtCompound config = SlimeMapEdits.draftConfig(MAP_ID);
+            ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 106.5), SlimeMapEdits.configRevision(MAP_ID)),
+                    "the owner fixture config write was refused");
+            revisionBefore[0] = SlimeMapEdits.configRevision(MAP_ID);
+            ServerWorld copy = session.world();
+            originalCopy.set(copy);
+            editor.teleport(copy, 8.5, 80.0, -4.5, 133.0f, -21.0f);
+            gate.block();
+            ctx.assertTrue(gate.blocked(), "the IO gate fixture never engaged");
+            reset.set(SlimeMapEdits.resetPublishedAsync(MAP_ID, editor.getUuid()));
+            ctx.assertTrue(!reset.get().isCompletedExceptionally(), "the owner's reset was refused at admission: " + failureDetail(reset.get()));
+            ctx.assertTrue(SlimeMapEdits.resetInFlight(MAP_ID), "the accepted reset never entered the in-flight state");
+            NbtCompound info = SlimeMapEdits.workspace(MAP_ID, editor.getUuid());
+            operationId.set(info.getString("resetId"));
+            ctx.assertTrue(info.getBoolean("resetting") && !operationId.get().isEmpty(), "the in-flight reset carries no operation identity");
+            return true;
+        }, 40));
+
+        steps.add(new TimedStep("owner-foreign-refused", ctx -> {
+            ctx.assertTrue(SlimeMapEdits.resetInFlight(MAP_ID), "the reset already settled before the foreign probe");
+            ctx.assertTrue(!reset.get().isDone(), "the reset future completed before the foreign probe — the IO gate did not hold");
+            CompletableFuture<Void> foreign = SlimeMapEdits.resetPublishedAsync(MAP_ID, foreignUuid);
+            ctx.assertTrue(foreign.isCompletedExceptionally(), "a foreign UUID hijacked the in-flight reset");
+            ctx.assertTrue(failureDetail(foreign).contains("Another editor owns"),
+                    "the foreign refusal does not name the real owner: " + failureDetail(foreign));
+            ctx.assertTrue(foreign != reset.get(), "the foreign request was handed the owner's future");
+            ctx.assertTrue(SlimeMapEdits.resetPublishedAsync(MAP_ID, editor.getUuid()) == reset.get(),
+                    "the owner's duplicate request forked or replaced the in-flight operation");
+            NbtCompound info = SlimeMapEdits.workspace(MAP_ID, editor.getUuid());
+            ctx.assertTrue(info.getBoolean("resetting") && info.getString("resetId").equals(operationId.get()),
+                    "the foreign request replaced the operation identity");
+            ctx.assertTrue(!info.contains("resetError", NbtElement.STRING_TYPE),
+                    "the foreign request leaked an error into the owner's workspace");
+            ServerWorld copy = originalCopy.get();
+            ctx.assertTrue(!copy.setBlockState(copy.getSpawnPos().up(), net.minecraft.block.Blocks.DIAMOND_BLOCK.getDefaultState()),
+                    "the frozen reset source accepted a conflicting block edit");
+            gate.close();
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("owner-settled", ctx -> {
+            if (!reset.get().isDone()) return false;
+            ctx.assertTrue(!reset.get().isCompletedExceptionally(),
+                    "the owner's reset failed after the foreign refusal: " + failureDetail(reset.get()));
+            NbtCompound info = SlimeMapEdits.workspace(MAP_ID, editor.getUuid());
+            ctx.assertTrue(!info.getBoolean("resetting") && info.getString("resetId").equals(operationId.get())
+                            && info.getString("resetPhase").equals("complete"),
+                    "the operation identity did not survive to completion");
+            var session = SlimeMapEdits.current(editor);
+            ctx.assertTrue(session != null && session.world() != null && session.world() != originalCopy.get(),
+                    "the copy was not rebuilt after the undisturbed reset");
+            ctx.assertTrue(SlimeMapEdits.configRevision(MAP_ID) > revisionBefore[0],
+                    "the revision did not advance after the undisturbed reset");
+            ctx.assertTrue(Math.abs(markerOf(SlimeMapEdits.draftConfig(MAP_ID)) - BASELINE_SPAWN_X) < 1e-9,
+                    "the reset edit survived although nothing interfered with the transaction");
+            editor.teleport(overworld, overworld.getSpawnPos().getX() + 0.5, overworld.getSpawnPos().getY() + 1,
+                    overworld.getSpawnPos().getZ() + 0.5, 0, 0);
+            purgeEditingState(server, editor);
+            return true;
+        }, 4000));
+
+        flow(context, steps, 0, 0);
+    }
+
+    /**
+     * Mid-transaction departure: the only editor leaves the copy and closes the membership while
+     * the reset is parked in its snapshot/preparation window. The transaction must still settle —
+     * the reset cannot be abandoned half-committed just because its owner walked away — the
+     * session's copy must become releasable afterwards, and neither the reset map's published
+     * template nor an unrelated template may gain or lose a single byte in the process.
+     * 事务中途离开：唯一编辑者在重置停在快照/准备窗口时离开副本并退出成员关系。事务仍必须终结——
+     * 不能因为属主离开就把重置遗弃在半提交状态——会话副本此后必须变得可释放，且重置地图的已发布
+     * 模板与一张无关模板在此过程中都不得增减一个字节。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_depart", tickLimit = 8000)
+    public void editorDepartureDuringResetStillSettlesAndReleases(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity editor = fakePlayer(overworld, "ResetDeparting");
+        AtomicReference<CompletableFuture<Void>> reset = new AtomicReference<>();
+        AtomicReference<byte[]> targetBefore = new AtomicReference<>();
+        AtomicReference<byte[]> witnessBefore = new AtomicReference<>();
+        ResetIoGate gate = new ResetIoGate();
+        List<TimedStep> steps = new ArrayList<>();
+
+        steps.add(new TimedStep("depart-fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            cleanDrafts(server);
+            Path witness = writeWitnessTemplate(server);
+            ctx.assertTrue(Files.isRegularFile(witness), "the witness template was not written");
+            targetBefore.set(Files.readAllBytes(templateDir(server).resolve("overworld.sparkmap")));
+            witnessBefore.set(Files.readAllBytes(witness));
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("depart-ready", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            return session != null && session.ready() && session.world() != null;
+        }, 2000));
+
+        steps.add(new TimedStep("depart-request", ctx -> {
+            NbtCompound config = SlimeMapEdits.draftConfig(MAP_ID);
+            ctx.assertTrue(SlimeMapEdits.writeConfig(MAP_ID, editedConfig(config, 108.5), SlimeMapEdits.configRevision(MAP_ID)),
+                    "the departing editor's fixture edit was refused");
+            ServerWorld copy = SlimeMapEdits.current(editor).world();
+            editor.teleport(copy, 8.5, 80.0, -4.5, 133.0f, -21.0f);
+            gate.block();
+            ctx.assertTrue(gate.blocked(), "the IO gate fixture never engaged");
+            reset.set(SlimeMapEdits.resetPublishedAsync(MAP_ID, editor.getUuid()));
+            ctx.assertTrue(!reset.get().isCompletedExceptionally(), "the departing editor's reset was refused at admission: " + failureDetail(reset.get()));
+            ctx.assertTrue(SlimeMapEdits.resetInFlight(MAP_ID), "the accepted reset never entered the in-flight state");
+            return true;
+        }, 40));
+
+        steps.add(new TimedStep("depart-parked", ctx -> {
+            String phase = SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getString("resetPhase");
+            ctx.assertTrue(!"complete".equals(phase) && !"failed".equals(phase),
+                    "the reset settled before the editor left although the IO executor is parked");
+            editor.teleport(overworld, overworld.getSpawnPos().getX() + 0.5, overworld.getSpawnPos().getY() + 1,
+                    overworld.getSpawnPos().getZ() + 0.5, 0, 0);
+            SlimeMapEdits.close(editor);
+            ctx.assertTrue(SlimeMapEdits.current(editor) == null, "the close left the membership behind");
+            ctx.assertTrue(SlimeMapEdits.resetInFlight(MAP_ID), "the editor's departure cancelled the in-flight reset");
+            ctx.assertTrue(!reset.get().isDone(), "the reset settled in the same tick as the departure");
+            gate.close();
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("depart-settled", ctx -> {
+            if (!reset.get().isDone()) return false;
+            ctx.assertTrue(!SlimeMapEdits.resetInFlight(MAP_ID), "the workspace still shows the departed reset in flight");
+            // Either settlement is a legal transactional outcome — success commits, failure rolls
+            // back — what must never happen is the future staying pending forever.
+            // 两种终结都是合法的事务结果——成功即提交，失败即回滚——绝不能发生的是 future 永远悬而未决。
+            return true;
+        }, 4000));
+
+        steps.add(new TimedStep("depart-releasable", ctx -> SlimeMapEdits.releaseUnused(MAP_ID), 2000));
+
+        steps.add(new TimedStep("depart-isolation", ctx -> {
+            ctx.assertTrue(SlimeMapEdits.releaseUnused(MAP_ID), "the settled session still blocks release");
+            Path witness = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/sparkdlc/resetwitness.sparkmap");
+            ctx.assertTrue(Files.isRegularFile(witness), "the unrelated template vanished during the reset");
+            ctx.assertTrue(java.util.Arrays.equals(witnessBefore.get(), Files.readAllBytes(witness)),
+                    "the unrelated template changed during the reset");
+            ctx.assertTrue(java.util.Arrays.equals(targetBefore.get(), Files.readAllBytes(templateDir(server).resolve("overworld.sparkmap"))),
+                    "the published template of the reset map itself changed — a reset must rebuild, never rewrite");
+            Files.deleteIfExists(witness);
+            purgeEditingState(server);
+            return true;
+        }, 60));
 
         flow(context, steps, 0, 0);
     }

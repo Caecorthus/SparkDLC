@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.round.mapreset.slime;
 
+import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -27,12 +28,12 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class SlimeImportValidator {
 
-    /** One ready-committed vanilla input directory and its derived dimension id. */
-    public record VanillaCandidate(Path importing, Path ready, net.minecraft.util.Identifier dimension) {
+    /** An Anvil input; ordinary inbox folders carry no user-created completion marker. */
+    public record VanillaCandidate(Path importing, @Nullable Path ready, net.minecraft.util.Identifier dimension) {
     }
 
-    /** One ready-committed template input file and its derived map id. */
-    public record TemplateCandidate(Path importing, Path ready, net.minecraft.util.Identifier mapId) {
+    /** A normal archive or an explicitly committed staging input; normal archives need no marker. */
+    public record TemplateCandidate(Path importing, @Nullable Path ready, net.minecraft.util.Identifier mapId) {
     }
 
     /** Inputs whose shape is wrong for a ready-committed import (bad segments, non-directory). */
@@ -40,6 +41,84 @@ public final class SlimeImportValidator {
     }
 
     private SlimeImportValidator() {
+    }
+
+    /** Stable filesystem facts used before and after a marker-free input is read. */
+    public record FileStamp(long bytes, java.nio.file.attribute.FileTime modified, String key) { }
+    public record DirectoryStamp(java.util.Map<String, FileStamp> files) {
+        public DirectoryStamp { files = java.util.Map.copyOf(files); }
+    }
+
+    public static DirectoryStamp directoryStamp(Path root) throws IOException {
+        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(root))
+            throw new IOException("The Anvil source is not a real directory");
+        java.util.Map<String, FileStamp> files = new java.util.TreeMap<>();
+        try (Stream<Path> walk = Files.walk(root, 65)) {
+            var paths = walk.iterator();
+            while (paths.hasNext()) {
+                Path path = paths.next();
+                var attributes = Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                if (attributes.isSymbolicLink()) throw new IOException("The Anvil source contains a symbolic link: " + root.relativize(path));
+                if (files.size() >= 131072 || root.relativize(path).getNameCount() > 64)
+                    throw new IOException("The Anvil source has too many files or directory levels");
+                if (attributes.isRegularFile()) files.put(root.relativize(path).toString(), new FileStamp(
+                        attributes.size(), attributes.lastModifiedTime(), String.valueOf(attributes.fileKey())));
+            }
+        }
+        return new DirectoryStamp(files);
+    }
+
+    /** A stopped save may retain session.lock; the operating-system lock determines active ownership. */
+    public static void requireWorldNotInUse(Path root) throws IOException {
+        Path lockPath = root.resolve("session.lock");
+        if (!Files.isRegularFile(lockPath, LinkOption.NOFOLLOW_LINKS)) return;
+        try (var channel = java.nio.channels.FileChannel.open(lockPath, java.nio.file.StandardOpenOption.WRITE)) {
+            try (var lock = channel.tryLock()) {
+                if (lock == null) throw new IOException("The source save is still open in another game or server");
+            } catch (java.nio.channels.OverlappingFileLockException busy) {
+                throw new IOException("The source save is still open in this process", busy);
+            }
+        }
+    }
+
+    /** Header-declared sectors that have not arrived yet keep an ordinary folder in copying state. */
+    public static boolean anvilCopyIncomplete(Path root) throws IOException {
+        for (String channelName : SlimeChunkIo.CHANNELS) {
+            Path channelDir = root.resolve(channelName);
+            if (!Files.isDirectory(channelDir, LinkOption.NOFOLLOW_LINKS)) continue;
+            try (Stream<Path> files = Files.list(channelDir)) {
+                for (Path path : files.filter(file -> file.getFileName().toString().endsWith(".mca")).toList()) {
+                    long length = Files.size(path);
+                    if (length == 0) continue; // Native storage may leave an empty, record-free region placeholder.
+                    if (length < 8192 || length % 4096 != 0) return true;
+                    try (var input = new java.io.DataInputStream(Files.newInputStream(path))) {
+                        for (int slot = 0; slot < 1024; slot++) {
+                            int location = input.readInt();
+                            if (location != 0 && ((long) (location >>> 8) + (location & 255)) * 4096 > length) return true;
+                        }
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Presence of saved terrain, as opposed to data-only or empty region directories. Worker-thread IO. */
+    public static boolean hasAnvilTerrain(Path root) throws IOException {
+        Path regions = root.resolve("region");
+        if (!Files.isDirectory(regions, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(regions)) return false;
+        try (Stream<Path> files = Files.list(regions)) {
+            for (Path path : files.filter(file -> file.getFileName().toString().matches("r\\.-?\\d+\\.-?\\d+\\.mca")).toList()) {
+                if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(path)) continue;
+                try (var channel = java.nio.channels.FileChannel.open(path, java.nio.file.StandardOpenOption.READ)) {
+                    java.nio.ByteBuffer locations = java.nio.ByteBuffer.allocate(4096);
+                    while (locations.hasRemaining() && channel.read(locations) > 0) { }
+                    locations.flip();
+                    while (locations.remaining() >= 4) if (locations.getInt() != 0) return true;
+                }
+            }
+        }
+        return false;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -77,23 +156,29 @@ public final class SlimeImportValidator {
                 if (!Files.isDirectory(namespaceDir, LinkOption.NOFOLLOW_LINKS)) {
                     continue;
                 }
+                String directoryName = namespaceDir.getFileName().toString();
+                if (!inPlace && !directoryName.startsWith(".") && !directoryName.startsWith("_")
+                        && !directoryName.endsWith(SlimeImportLayout.IMPORTING_DIR_SUFFIX)
+                        && Files.isDirectory(namespaceDir.resolve("region"), LinkOption.NOFOLLOW_LINKS)) {
+                    found.add(new VanillaCandidate(namespaceDir, null, MapBundleImports.ordinaryWorldId(directoryName)));
+                    continue;
+                }
                 try (Stream<Path> entries = Files.list(namespaceDir)) {
                     for (Path entry : entries.sorted().toList()) {
                         String name = entry.getFileName().toString();
-                        if (!name.endsWith(SlimeImportLayout.IMPORTING_DIR_SUFFIX)) {
-                            continue;
-                        }
-                        Path ready = SlimeImportLayout.readyMarker(entry);
-                        if (!Files.isRegularFile(ready)) {
-                            continue;
-                        }
+                        boolean staged = name.endsWith(SlimeImportLayout.IMPORTING_DIR_SUFFIX);
+                        if (!staged && (inPlace || name.startsWith(".") || name.startsWith("_"))) continue;
+                        Path ready = staged ? SlimeImportLayout.readyMarker(entry) : null;
+                        if (staged && !Files.isRegularFile(ready)) continue;
+                        if (!staged && !Files.isDirectory(entry.resolve("region"), LinkOption.NOFOLLOW_LINKS)) continue;
                         if (!Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
                             malformed.add(new MalformedInput(entry, "input is not a directory or is a symbolic link"));
                             continue;
                         }
                         net.minecraft.util.Identifier id = inPlace
                                 ? SlimeImportLayout.deriveDimensionId(root, entry)
-                                : SlimeImportLayout.deriveInboxId(root, entry);
+                                : staged ? SlimeImportLayout.deriveInboxId(root, entry)
+                                : SlimeImportLayout.deriveOrdinaryInboxId(root, entry);
                         if (id == null) {
                             malformed.add(new MalformedInput(entry, "namespace/leaf is not a valid dimension identifier"));
                             continue;
@@ -106,8 +191,33 @@ public final class SlimeImportValidator {
         return found;
     }
 
-    /** Enumerates template inputs under {@code world/sparkdlc/slime-templates/<ns>/}. */
+    /** Header lengths distinguish a still-incomplete copy from a complete file awaiting verification. */
+    public static boolean templateCopyIncomplete(Path file) throws IOException {
+        try (var channel = Files.newByteChannel(file, java.nio.file.StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+            long size = channel.size();
+            if (size < 48) return true;
+            java.nio.ByteBuffer header = java.nio.ByteBuffer.allocate(48).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            while (header.hasRemaining()) if (channel.read(header) < 0) return true;
+            byte[] bytes = header.array();
+            if (bytes[0] != 's' || bytes[1] != 'p' || bytes[2] != 'k' || bytes[3] != 'm' || bytes[4] != 2) return false;
+            long offset = header.getLong(8), length = header.getLong(16);
+            return offset >= 48 && length > 0 && offset <= Long.MAX_VALUE - length - 32
+                    && offset + length + 32 > size;
+        }
+    }
+
+    /**
+     * Enumerates ordinary archives and committed staging inputs in the template directory.
+     * Root files can use short names tied to their embedded ID. The previous flat and nested
+     * namespace-based names still work. Workspaces and internal hash fallbacks are skipped.
+     */
     public static List<TemplateCandidate> scanTemplateInputs(Path templatesRoot, List<MalformedInput> malformed)
+            throws IOException {
+        return scanTemplateInputs(templatesRoot, SlimeTemplateStore.shared(templatesRoot), malformed);
+    }
+
+    public static List<TemplateCandidate> scanTemplateInputs(Path templatesRoot, SlimeTemplateStore store,
+            List<MalformedInput> malformed)
             throws IOException {
         List<TemplateCandidate> found = new ArrayList<>();
         if (!Files.isDirectory(templatesRoot)) {
@@ -115,34 +225,54 @@ public final class SlimeImportValidator {
         }
         try (Stream<Path> namespaces = Files.list(templatesRoot)) {
             for (Path namespaceDir : namespaces.sorted().toList()) {
+                String namespaceName = namespaceDir.getFileName().toString();
+                if (namespaceName.startsWith("~") || namespaceName.startsWith("_")
+                        && Files.isDirectory(namespaceDir, LinkOption.NOFOLLOW_LINKS)) continue;
                 if (!Files.isDirectory(namespaceDir, LinkOption.NOFOLLOW_LINKS)) {
+                    admitTemplateCandidate(templatesRoot, store, namespaceDir, found, malformed);
                     continue;
                 }
+                // Superseded nested form: <root>/<ns>/<leaf>.sparkmap
                 try (Stream<Path> entries = Files.list(namespaceDir)) {
                     for (Path entry : entries.sorted().toList()) {
-                        String name = entry.getFileName().toString();
-                        if (SlimeImportLayout.templateImportingSuffix(name) == null) {
-                            continue;
-                        }
-                        Path ready = SlimeImportLayout.readyMarker(entry);
-                        if (!Files.isRegularFile(ready)) {
-                            continue;
-                        }
-                        if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
-                            malformed.add(new MalformedInput(entry, "input is not a regular file or is a symbolic link"));
-                            continue;
-                        }
-                        net.minecraft.util.Identifier id = SlimeImportLayout.deriveTemplateId(templatesRoot, entry);
-                        if (id == null) {
-                            malformed.add(new MalformedInput(entry, "namespace/leaf is not a valid dimension identifier"));
-                            continue;
-                        }
-                        found.add(new TemplateCandidate(entry, ready, id));
+                        admitTemplateCandidate(templatesRoot, store, entry, found, malformed);
                     }
                 }
             }
         }
         return found;
+    }
+
+    private static void admitTemplateCandidate(Path templatesRoot, SlimeTemplateStore store, Path entry,
+            List<TemplateCandidate> found, List<MalformedInput> malformed) {
+        String name = entry.getFileName().toString();
+        if (name.startsWith("~") || !name.endsWith(SlimeImportLayout.TEMPLATE_SUFFIX)) return;
+        Path ready = SlimeImportLayout.templateImportingSuffix(name) == null
+                ? null : SlimeImportLayout.readyMarker(entry);
+        if (ready != null && !Files.isRegularFile(ready, LinkOption.NOFOLLOW_LINKS)) return;
+        if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
+            malformed.add(new MalformedInput(entry, "input is not a regular file or is a symbolic link"));
+            return;
+        }
+        net.minecraft.util.Identifier id = SlimeImportLayout.deriveTemplateId(templatesRoot, entry);
+        if (id == null && ready == null && entry.getParent().equals(templatesRoot) && name.indexOf('~') < 0) {
+            try {
+                if (templateCopyIncomplete(entry)) return;
+                id = net.minecraft.util.Identifier.tryParse(store.templateIdentity(entry));
+                if (id == null || !store.isShortTemplatePath(entry, id.toString())) {
+                    malformed.add(new MalformedInput(entry, "Place packages with custom filenames in map-imports"));
+                    return;
+                }
+            } catch (IOException failure) {
+                malformed.add(new MalformedInput(entry, failure.getMessage()));
+                return;
+            }
+        }
+        if (id == null) {
+            malformed.add(new MalformedInput(entry, "namespace/leaf is not a valid dimension identifier"));
+            return;
+        }
+        found.add(new TemplateCandidate(entry, ready, id));
     }
 
     // ---------------------------------------------------------------------------------------------

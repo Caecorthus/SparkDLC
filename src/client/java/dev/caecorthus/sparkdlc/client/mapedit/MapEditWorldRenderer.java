@@ -88,7 +88,11 @@ public final class MapEditWorldRenderer {
 
     private static void render(WorldRenderContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.world == null || !MapEditClientState.visualizing()) {
+        // The repair highlight renders even when the point preview is off: locating a placeholder is
+        // meaningless without its frame, and the highlight dies with the session it belongs to. /
+        // 修复高亮在点位预览关闭时仍渲染：没有框线的定位毫无意义；高亮随所属会话消亡。
+        boolean focus = MapEditRepairClient.focus() != null;
+        if (client.player == null || client.world == null || (!MapEditClientState.visualizing() && !focus)) {
             if (cachedWorld != null) clearCache();
             return;
         }
@@ -192,6 +196,15 @@ public final class MapEditWorldRenderer {
         if (area != null) frame(buffer, matrix, area, camera, CAPTURE, 210);
         if (selection.pos1() != null) corner(buffer, matrix, Vec3d.ofCenter(selection.pos1()), camera, CAPTURE, 235);
         if (selection.pos2() != null) corner(buffer, matrix, Vec3d.ofCenter(selection.pos2()), camera, CAPTURE, 235);
+        // The located placeholder rides the same solid-edge pass as one last box: no selection state,
+        // no picking input, just the exact block the server's LOCATE answer named, for its thirty
+        // seconds. / 被定位的占位方块作为最后一个盒子共用同一实心描边通道：不碰选区状态、不碰取点输入，
+        // 只画服务端 LOCATE 答复点名的那一格，持续三十秒。
+        net.minecraft.util.math.BlockPos located = MapEditRepairClient.focus();
+        if (located != null) {
+            frame(buffer, matrix, new Box(located), camera, 0xE055C8, 240);
+            corner(buffer, matrix, Vec3d.ofCenter(located), camera, 0xE055C8, 250);
+        }
         BuiltBuffer built = buffer.endNullable();
         if (built != null) BufferRenderer.drawWithGlobalProgram(built);
     }

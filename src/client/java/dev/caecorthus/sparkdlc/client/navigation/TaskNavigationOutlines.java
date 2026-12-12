@@ -14,9 +14,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.block.BedBlock;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
@@ -112,6 +114,49 @@ public final class TaskNavigationOutlines {
     private static final OutlineOnlyProvider OUTLINE_ONLY = new OutlineOnlyProvider();
 
     /**
+     * Extra block-position glow sources beside the navigation's own bed and tray targets, in registration order. A
+     * provider is queried at most once per frame on the render thread, answers plain block positions — the real
+     * baked model of each is drawn through the same entity-outline post chain, in the provider's colour — and is
+     * removed after a single failure, so a broken provider neither spams nor poisons the pass. Registration happens
+     * once at client start-up and deliberately survives every session reset; only positions move per frame.
+     * 导航自身床与托盘目标之外的额外线框方块 glow 来源，按注册顺序。provider 每帧最多在渲染线程被询问一次，
+     * 回答普通方块位置——每个位置的真实烘焙模型经同一实体描边后处理链以其颜色绘制——失败一次即被移除，因此
+     * 损坏的 provider 既不刷屏也不毒害本次渲染。注册只在客户端启动时发生一次，有意在会话重置后保留；每帧变化的
+     * 只有位置。
+     */
+    private static final Map<String, ExtraProvider> EXTRA_PROVIDERS = new LinkedHashMap<>();
+    /** Positions each provider answered this frame, filled at HEAD and drawn later in the pass. / 各 provider 本帧回答的位置。 */
+    private static final List<ExtraFrame> extraFrames = new ArrayList<>();
+    /** At most this many positions of one provider are drawn in a frame; the rest are ignored, not queued. / 单个 provider 每帧最多绘制的位置数。 */
+    private static final int MAX_EXTRA_POSITIONS = 16;
+    /** The native gate of the bed/tray silhouettes, decided at HEAD; extras do not need it. / 床/托盘剪影的原生门槛。 */
+    private static boolean nativeArmed;
+
+    private record ExtraProvider(String id, Supplier<List<BlockPos>> targets, int color) {
+    }
+
+    private record ExtraFrame(ExtraProvider provider, List<BlockPos> positions) {
+    }
+
+    /**
+     * Registers one extra glow source: {@code targets} answers the positions to silhouette this frame (empty for
+     * none), each drawn as the real baked model of the block actually present there, in {@code color} (0xRRGGBB).
+     * The provider must be cheap — it runs on the render thread once per frame at most — must never create entities
+     * or load chunks, and stays fully client-side. A duplicate id is a wiring error and fails fast at start-up.
+     * 注册一个额外的 glow 来源：{@code targets} 回答本帧要成剪影的位置（空表示没有），每个位置按该处实际存在方块的
+     * 真实烘焙模型以 {@code color}（0xRRGGBB）绘制。provider 必须廉价——每帧最多在渲染线程运行一次——绝不创建实体
+     * 或加载区块，且完全停留在客户端。重复的 id 属于接线错误，在启动时立即失败。
+     */
+    public static void registerExtraTargets(String id, Supplier<List<BlockPos>> provider, int color) {
+        if (id == null || id.isEmpty() || provider == null) {
+            throw new IllegalArgumentException("Invalid outline target provider");
+        }
+        if (EXTRA_PROVIDERS.putIfAbsent(id, new ExtraProvider(id, provider, color & 0xFFFFFF)) != null) {
+            throw new IllegalStateException("Duplicate outline target provider " + id);
+        }
+    }
+
+    /**
      * A fully opaque white texture used as the outline layer's texture for the solid-fill pass of the block models.
      * The {@code rendertype_outline} fragment shader discards wherever the sampled alpha is exactly zero, and the
      * axis-aligned fence rails of Wathe's drink tray sample rows of their texture sheet that are alpha-zero leftover
@@ -154,9 +199,11 @@ public final class TaskNavigationOutlines {
     /** Drops every per-pass flag and the fill view with the session; the pipeline itself is stateless. / 随会话丢弃逐帧状态与填充视图。 */
     public static void reset() {
         armed = false;
+        nativeArmed = false;
         drew = false;
         chainRan = false;
         passTickCounter = null;
+        extraFrames.clear();
         FILL_MODELS.clear();
     }
 
@@ -173,14 +220,42 @@ public final class TaskNavigationOutlines {
      */
     public static void beginPass(Camera camera, RenderTickCounter tickCounter) {
         armed = false;
+        nativeArmed = false;
         drew = false;
         chainRan = false;
+        extraFrames.clear();
         passTickCounter = tickCounter;
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.worldRenderer == null || client.worldRenderer.getEntityOutlinesFramebuffer() == null) {
             return;
         }
-        if (!visible(client)) {
+        if (!visuallyOpen(client)) {
+            return;
+        }
+        // Every extra source answers here, once per frame, so the visibility decision and the draw itself read the
+        // same positions. / 每个额外来源都在这里回答，每帧一次，因此可见性判断与绘制本身读取同一批位置。
+        if (!EXTRA_PROVIDERS.isEmpty()) {
+            List<String> broken = null;
+            for (ExtraProvider provider : EXTRA_PROVIDERS.values()) {
+                List<BlockPos> positions;
+                try {
+                    positions = provider.targets().get();
+                } catch (RuntimeException failure) {
+                    if (broken == null) broken = new ArrayList<>();
+                    broken.add(provider.id());
+                    dev.caecorthus.sparkdlc.SparkDLC.LOGGER.warn("Outline target provider {} failed and is removed", provider.id(), failure);
+                    continue;
+                }
+                if (positions != null && !positions.isEmpty()) {
+                    extraFrames.add(new ExtraFrame(provider, positions));
+                }
+            }
+            if (broken != null) {
+                for (String id : broken) EXTRA_PROVIDERS.remove(id);
+            }
+        }
+        nativeArmed = nativeVisible(client);
+        if (!nativeArmed && extraFrames.isEmpty()) {
             return;
         }
         cameraX = camera.getPos().x;
@@ -190,20 +265,36 @@ public final class TaskNavigationOutlines {
     }
 
     /**
-     * The same gate the compass obeys, since a confirmed target keeps its silhouette while the trail's route is
-     * rebuilt: an enabled snapshot in this dimension, in any status but OFF and PAUSED, with at least one bed or
-     * tray target, no blackout and a local player in no special state. Neither a route nor a fresh projection is
-     * required.
-     * 与方位条相同的门槛，因为已确认目标在粒子路线重建期间保留剪影：快照已开启、属于当前维度、状态不是 OFF 或
-     * PAUSED、至少有一个床或托盘目标、没有停电，且本地玩家不在任何特殊状态。不要求路线存在，也不要求投影新鲜。
+     * The visual gates every silhouette of this module obeys, navigation-owned or not: a living, non-spectator local
+     * player looking through their own camera, no blindness, no blackout. Whether any particular target should glow
+     * on top of that is the target's own business — extra providers answer positions or none, and the server keeps
+     * guidance targets away from players who may not see them.
+     * 本模块所有剪影——无论是否属于导航——共同遵守的视觉门槛：存活的非旁观本地玩家、通过自己的相机观察、无失明、
+     * 无停电。某个具体目标在此基础上是否应当发光由目标自己决定——额外 provider 回答位置或不回答，服务端也不会把
+     * 引导目标发给不该看见它的玩家。
      */
-    private static boolean visible(MinecraftClient client) {
+    private static boolean visuallyOpen(MinecraftClient client) {
         ClientPlayerEntity player = client.player;
-        ClientWorld world = client.world;
-        if (player == null || world == null || !NavigationSession.hasSnapshot || BlackoutSightClient.isBlackoutActive()) {
+        if (player == null || client.world == null || BlackoutSightClient.isBlackoutActive()) {
             return false;
         }
-        if (!NavigationSession.snapshotEnabled) {
+        return !player.isSpectator()
+                && player.isAlive()
+                && !player.hasStatusEffect(StatusEffects.BLINDNESS)
+                && !BlindRules.isBlind(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
+                && client.getCameraEntity() == player;
+    }
+
+    /**
+     * The gate of the navigation's own bed and tray silhouettes — exactly what {@code visible} used to require of
+     * the whole pass, now scoped to the native targets only: an enabled snapshot in this dimension, in any status
+     * but OFF and PAUSED, with at least one bed or tray target. Neither a route nor a fresh projection is required.
+     * 导航自身床与托盘剪影的门槛——正是原先 {@code visible} 对整个渲染的要求，现在仅作用于原生目标：快照已开启、
+     * 属于当前维度、状态不是 OFF 或 PAUSED、至少有一个床或托盘目标。不要求路线存在，也不要求投影新鲜。
+     */
+    private static boolean nativeVisible(MinecraftClient client) {
+        ClientWorld world = client.world;
+        if (world == null || !NavigationSession.hasSnapshot || !NavigationSession.snapshotEnabled) {
             return false;
         }
         NavigationStatus status = NavigationSession.snapshotStatus;
@@ -213,15 +304,8 @@ public final class TaskNavigationOutlines {
         if (NavigationSession.snapshotTargets.stream().noneMatch(target -> isBlockGoal(target.task()))) {
             return false;
         }
-        if (NavigationSession.snapshotWorld == null
-                || !NavigationSession.snapshotWorld.equals(world.getRegistryKey().getValue())) {
-            return false;
-        }
-        return !player.isSpectator()
-                && player.isAlive()
-                && !player.hasStatusEffect(StatusEffects.BLINDNESS)
-                && !BlindRules.isBlind(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
-                && client.getCameraEntity() == player;
+        return NavigationSession.snapshotWorld != null
+                && NavigationSession.snapshotWorld.equals(world.getRegistryKey().getValue());
     }
 
     /** Sleep, eat and drink goals live in blocks; the outside goal is a patch of sky and gets the ground marker. / 方块目标判定。 */
@@ -255,23 +339,36 @@ public final class TaskNavigationOutlines {
         Set<BlockPos> drawn = new HashSet<>();
         OUTLINE_ONLY.parent = outlines;
         try {
-            List<TaskNavigationPackets.Target> targets = new ArrayList<>(NavigationSession.snapshotTargets);
-            // One tray can serve both food and drink; it is drawn once, in the colour of the task the trail follows.
-            // 同一个托盘可能同时是进食与饮用目标；它只画一次，颜色取粒子路线当前跟随的任务。
-            targets.sort(Comparator.comparing(target -> target.task() != NavigationSession.snapshotTask));
-            for (TaskNavigationPackets.Target target : targets) {
-                if (!isBlockGoal(target.task()) || !world.isChunkLoaded(target.goal()) || !drawn.add(target.goal())) continue;
-                PlayerMoodComponent.Task task = PlayerMoodComponent.Task.values()[target.task()];
-                int color = switch (task) {
-                    case EAT -> EAT_COLOR;
-                    case DRINK -> DRINK_COLOR;
-                    default -> GOLD_RED << 16 | GOLD_GREEN << 8 | GOLD_BLUE;
-                };
-                outlines.setColor(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF, 255);
-                if (task == PlayerMoodComponent.Task.SLEEP) {
-                    rendered |= renderBed(world, client, target.goal(), matrices, OUTLINE_ONLY);
-                } else {
-                    rendered |= renderPlatter(world, client, target.goal(), matrices, OUTLINE_ONLY, outlines);
+            if (nativeArmed) {
+                List<TaskNavigationPackets.Target> targets = new ArrayList<>(NavigationSession.snapshotTargets);
+                // One tray can serve both food and drink; it is drawn once, in the colour of the task the trail follows.
+                // 同一个托盘可能同时是进食与饮用目标；它只画一次，颜色取粒子路线当前跟随的任务。
+                targets.sort(Comparator.comparing(target -> target.task() != NavigationSession.snapshotTask));
+                for (TaskNavigationPackets.Target target : targets) {
+                    if (!isBlockGoal(target.task()) || !world.isChunkLoaded(target.goal()) || !drawn.add(target.goal())) continue;
+                    PlayerMoodComponent.Task task = PlayerMoodComponent.Task.values()[target.task()];
+                    int color = switch (task) {
+                        case EAT -> EAT_COLOR;
+                        case DRINK -> DRINK_COLOR;
+                        default -> GOLD_RED << 16 | GOLD_GREEN << 8 | GOLD_BLUE;
+                    };
+                    outlines.setColor(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF, 255);
+                    if (task == PlayerMoodComponent.Task.SLEEP) {
+                        rendered |= renderBed(world, client, target.goal(), matrices, OUTLINE_ONLY);
+                    } else {
+                        rendered |= renderPlatter(world, client, target.goal(), matrices, OUTLINE_ONLY, outlines);
+                    }
+                }
+            }
+            for (ExtraFrame frame : extraFrames) {
+                outlines.setColor(frame.provider().color() >> 16 & 0xFF, frame.provider().color() >> 8 & 0xFF,
+                        frame.provider().color() & 0xFF, 255);
+                int drawnForProvider = 0;
+                for (BlockPos pos : frame.positions()) {
+                    if (drawnForProvider >= MAX_EXTRA_POSITIONS) break;
+                    if (pos == null || !world.isChunkLoaded(pos) || !drawn.add(pos)) continue;
+                    rendered |= renderExtraBlock(world, client, pos, matrices, OUTLINE_ONLY, outlines);
+                    drawnForProvider++;
                 }
             }
         } finally {
@@ -362,6 +459,33 @@ public final class TaskNavigationOutlines {
                 net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
         renderAxisAlignedFill(client, state, matrices, outlines);
         client.getBlockEntityRenderDispatcher().render(blockEntity, 0.0F, matrices, provider);
+        matrices.pop();
+        return true;
+    }
+
+    /**
+     * One extra-provider position: the real baked model of the block actually occupying it, drawn exactly like the
+     * world pass draws it — no entity is spawned, no stand-in model is substituted, and the state is read from the
+     * already-loaded chunk only (the caller filters unloaded positions). The axis-aligned fill pass rides along, so
+     * texture padding holes of the same kind the drink tray has cannot speckle the silhouette. A block with no
+     * model render type (a pure block-entity render) draws nothing rather than guessing at a shape.
+     * 一个额外 provider 位置：该处实际存在方块的真实烘焙模型，与世界渲染批次完全相同的方式绘制——不生成实体、
+     * 不替换替身模型，状态只从已加载的区块读取（调用方已过滤未加载位置）。轴对齐填充通道一并执行，因此与饮品
+     * 托盘同类的纹理填充空洞不会在剪影上形成斑点。没有模型渲染类型的方块（纯方块实体渲染）宁可不画也不猜测形状。
+     */
+    private static boolean renderExtraBlock(ClientWorld world, MinecraftClient client, BlockPos pos,
+                                            MatrixStack matrices, VertexConsumerProvider provider,
+                                            OutlineVertexConsumerProvider outlines) {
+        BlockState state = world.getBlockState(pos);
+        if (state.getRenderType() != net.minecraft.block.BlockRenderType.MODEL) {
+            return false;
+        }
+        matrices.push();
+        matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
+        client.getBlockRenderManager().renderBlockAsEntity(state, matrices, provider,
+                net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
+                net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
+        renderAxisAlignedFill(client, state, matrices, outlines);
         matrices.pop();
         return true;
     }

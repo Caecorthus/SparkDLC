@@ -2,31 +2,34 @@ package dev.caecorthus.sparkdlc.input;
 
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.InstinctKeyMode;
 
+import java.util.function.BooleanSupplier;
+
 /**
- * Rising-edge toggle state for Wathe's hold-based instinct key.
- * 只在本能键从松开变为按下时翻转，避免一次按住被多次切换。
+ * Rising-edge toggle state for Wathe's hold-based instinct key. A blocked press still counts as down, so holding
+ * through the end of a block cannot replay it. Reads during rendering never change the latch.
+ * 本能键只在按下沿切换。封锁时也记住按下状态，持续按到解封不会补触发。渲染时读取按键不改变开关。
  */
 public final class InstinctToggleState {
     private boolean toggled;
     private boolean previousPhysicalDown;
 
-    public boolean effectivePressed(InstinctKeyMode mode, boolean physicalDown) {
+    public void keyChanged(InstinctKeyMode mode, boolean physicalDown, BooleanSupplier usable) {
+        boolean pressed = physicalDown && !previousPhysicalDown;
+        previousPhysicalDown = physicalDown;
         if (mode != InstinctKeyMode.TOGGLE) {
-            this.previousPhysicalDown = physicalDown;
-            this.toggled = false;
-            return physicalDown;
+            toggled = false;
+        } else if (pressed && usable.getAsBoolean()) {
+            toggled = !toggled;
         }
+    }
 
-        if (physicalDown && !this.previousPhysicalDown) {
-            this.toggled = !this.toggled;
-        }
-        this.previousPhysicalDown = physicalDown;
-        return this.toggled;
+    public boolean effectivePressed(InstinctKeyMode mode, boolean physicalDown) {
+        return mode == InstinctKeyMode.TOGGLE ? toggled : physicalDown;
     }
 
     public void reset() {
-        this.toggled = false;
-        this.previousPhysicalDown = false;
+        toggled = false;
+        previousPhysicalDown = false;
     }
 
     public boolean toggled() {

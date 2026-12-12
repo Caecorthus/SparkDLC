@@ -29,6 +29,8 @@ import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadRules;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOfferPackets;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
+import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -61,6 +63,7 @@ import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.CustomPayloadC2SPacket;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
@@ -85,6 +88,7 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
+import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -266,7 +270,43 @@ public final class RemiliaGameTest implements FabricGameTest {
         context.complete();
     }
 
-    // ---- Death cause / 死因 ----
+    // ---- Corpse inspection and death cause / 查验尸体与死因 ----
+
+    /** A role change replaces the body's trait line without granting spectator information.
+     *  换身份后更新可见的尸体词条，不授予旁观者权限。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void remiliaSeesDeathTraitsLikeTheCoroner(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity viewer = stage.join("ri_viewer", SparkDlcRoles.remilia(), 0.0, 0.0, null);
+            UUID dead = UUID.randomUUID();
+            List<Identifier> traits = List.of(ImpostorTrait.ID);
+            TraitWorldComponent server = new TraitWorldComponent(stage.world);
+            TraitWorldComponent client = new TraitWorldComponent(stage.world);
+            server.snapshotDeathTraits(dead, traits);
+            server.markUniqueTraitUsed(ImpostorTrait.ID);
+
+            for (Role role : List.of(SparkDlcRoles.remilia(), SparkDlcRoles.remiliaServant(),
+                    Noellesroles.CORONER, WatheRoles.KILLER)) {
+                stage.game.addRole(viewer, role);
+                RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), stage.world.getRegistryManager());
+                try {
+                    server.writeSyncPacket(buf, viewer);
+                    client.applySyncPacket(buf);
+                } finally {
+                    buf.release();
+                }
+                boolean inspector = role == SparkDlcRoles.remilia() || role == Noellesroles.CORONER;
+                check(client.getDeathTraitSnapshot(dead).equals(inspector ? traits : List.of()),
+                        "death traits match the current role " + role.identifier());
+                check(!client.isUniqueTraitUsed(ImpostorTrait.ID),
+                        "no spectator-only trait information for " + role.identifier());
+            }
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
 
     /**
      * Remilia's empty-handed click changes what the corpse shows to another cause of the list and tells her; a click

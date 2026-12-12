@@ -2849,9 +2849,11 @@ Current build baseline:
     shop list (lights-off is the tablet's Sabotage page in this mod), so the shop a servant sees sells the knife, the
     revolver and the grenade, and it turns the lights off with the tablet it is given, as every killer does. The guide
     page and the letter lines say so.
-  - Client, Remilia (`client/role/killer/remilia/`): `RemiliaClientModule.init()`, appended in the client roles step
-    after `CatKillerPsychoMusic.register()`, registers one confirmed-server-gated `HudRenderCallback` and one Wathe
-    `GetInstinctHighlight` listener.
+  - Client, Remilia (`client/role/killer/remilia/`). `RemiliaClientModule.init()` runs after
+    `CatKillerPsychoMusic.register()` and registers the HUD, instinct and body inspection listeners.
+    - `CanSeeBodyRole` lets Remilia see the role and traits of a body within 2 blocks under the Coroner's light and
+      sanity rules. `TraitPlayerComponent.syncRecipient` sends her death trait snapshots through `bodyInspector`.
+      This leaves living players' traits private and gives her servant no inspection ability.
     - `RemiliaConvertHud` draws the owner-only bottom-right line with the Cat Necromancer line's gates (real role,
       playing and alive, ACTIVE round after the fade, Wathe train HUD on, F1 off, not swallowed by a Taotie) and the
       Fiend Dash layout. `RemiliaConvertHudRules.line(cooldownTicks)`: "仆从冷却：N秒" (grey,
@@ -2914,7 +2916,8 @@ Current build baseline:
     `GuidebookNavigation`'s SparkDLC killer group after `cat_killer`; source rows in `tools/guidebook-source/map.tsv`
     (the psycho-skin packages are listed under both `sparkdlc:cat_killer` and `sparkdlc:remilia`); letter lines
     `tip.letter.remilia.tooltip1-4` and `tip.letter.remilia_blood_servant.tooltip1-4`.
-  - Tests: `RemiliaGameTest` (registration, the pure rules, the cause change and what it leaves alone, other roles'
+  - Tests: `RemiliaGameTest` (registration, the pure rules, death trait visibility across role changes,
+    the cause change and what it leaves alone, other roles'
     corpse clicks, the mark and its exclusions, the accepted rise, refusals and stale answers, the forced-cooldown
     store, the expiry, water and light, the use lock on a servant and on a Civilian with the same status, the
     knife-only shop), `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`

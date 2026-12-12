@@ -568,6 +568,10 @@
     "minecraft.SoundListenerGainMixin",
     "role.neutral.lonewalker.LoneWalkerWatcherInstinctMixin",
     "role.neutral.lonewalker.LoneWalkerWatcherOutlineMixin",
+    "role.neutral.lonewalker.LoneWalkerWatcherBodyMixin",
+    "role.neutral.lonewalker.LoneWalkerWatcherSkinMixin",
+    "role.neutral.lonewalker.LoneWalkerWatcherPlayerListMixin",
+    "role.neutral.lonewalker.LoneWalkerWatcherProfileMixin",
     "item.gun.DestructionDerringerAimMixin",
     "item.gun.DestructionDerringerCrosshairMixin"
   ],

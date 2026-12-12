@@ -663,6 +663,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         dev.caecorthus.sparkdlc.client.lonewalker.RefugeeCountdownHud.register();
         dev.caecorthus.sparkdlc.client.lonewalker.LoneWalkerMomentHud.register();
         dev.caecorthus.sparkdlc.client.lonewalker.OutlawGunClient.register();
+        dev.caecorthus.sparkdlc.client.lonewalker.LoneWalkerWatcherClient.register();
         InsiderClient.init();
         PotionGunnerClient.init();
         SeekerClientModule.register();

@@ -45,13 +45,13 @@ import java.util.UUID;
  * <p>
  * Synced to every client: the queued revivals (the dead Refugee's countdown HUD), the Moment's start and end ticks
  * (the percentage, the blood filter and the music) and the Moment's watchers (the players killed during it, whose
- * client drops the instinct and the spectator outlines). The rewind snapshot, the clock it restores and the Lone
+ * client restricts what they can see). The rewind snapshot, the clock it restores and the Lone
  * Walkers are server only. Nothing here outlives the round: once the round stops running, everything is dropped.
  * 难民词条与孤行者时刻的回合状态，移植自 StarRailExpress 的 {@code RefugeeComponent}：复活队列、时刻的时间窗与回溯快照。由
  * Cardinal Components 在每个服务端世界 tick 驱动一次（它是 {@link ServerTickingComponent}；没有别处再驱动它）。复活、时刻期间与回溯
  * 时发生的事在 {@link LoneWalkerMomentManager}。
  * 同步给所有客户端的：排队中的复活（死去难民的倒计时 HUD）、时刻的开始与结束 tick（百分比、血色滤镜与音乐），以及时刻的观看者
- * （时刻中被杀的玩家，其客户端据此关闭本能与旁观者高亮）。回溯快照、要恢复的时钟与孤行者只在服务端。这里的一切都不会活过本局：对局一停止运行就全部丢弃。
+ * （时刻中被杀的玩家，其客户端据此限制旁观视野）。回溯快照、要恢复的时钟与孤行者只在服务端。这里的一切都不会活过本局：对局一停止运行就全部丢弃。
  */
 public final class RefugeeComponent implements AutoSyncedComponent, ServerTickingComponent {
 
@@ -163,6 +163,14 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     public static boolean isWatcher(@Nullable PlayerEntity player) {
         RefugeeComponent component = player == null ? null : KEY.getNullable(player.getWorld());
         return component != null && component.isWatcher(player.getUuid());
+    }
+
+    /**
+     * A watcher keeps their own appearance and body. An unidentified body is hidden until its owner is known.
+     * 观看者仍能看到自己的皮肤和尸体。尸体主人尚未同步时先隐藏。
+     */
+    public static boolean hidesSkinAndBody(@Nullable PlayerEntity viewer, @Nullable UUID owner) {
+        return isWatcher(viewer) && !viewer.getUuid().equals(owner);
     }
 
     // ==================== death listener / 死亡监听 ====================

@@ -2608,6 +2608,12 @@ Current build baseline:
     (`LoneWalkerWatcherOutlineMixin`: the one read of `spectatorOutlinesKey` in `MinecraftClient#hasOutline` answers
     released); vanilla Glowing stays, so the Lone Walker's own glow still shows. A feigning player is not on the dead
     list and is never a watcher.
+    `RefugeeComponent.hidesSkinAndBody` compares the owner with the local watcher, even when the camera follows the
+    Lone Walker. Other players appear as wide Steve (`WraithSteveProjection`, with `LoneWalkerWatcherSkinMixin` covering
+    early texture returns from disguises and psycho skins). The player list, spectator HUD and teleport menu mask
+    portraits on read, leaving the skin cache intact. `LoneWalkerWatcherBodyMixin` skips other players' bodies at
+    dispatch, including Morphling stand-ins. The client also vetoes their `CanTargetBody` checks for crosshair labels.
+    The watcher's own skin and body are unchanged.
   - The rewind and the Sack Ghost (`role.killer.sackghost.SackGhostRewind`, called by `LoneWalkerMomentManager`;
     robustness, not an owner ruling; `SackGhostCountersGameTest`). The Lone Walker gets no way through the Sack
     Ghost's forms (the counter is the Final Moment's Loose End, another role). A realm that is open when the Moment

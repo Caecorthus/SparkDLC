@@ -146,9 +146,8 @@ public abstract class WatheClientMixin {
             return;
         }
 
-        // A corpse-mode Morphling, Conscience or not, is cloaked from keyed instinct for every viewer by
-        // MorphlingCorpseInstinctClient, so corpse mode needs no branch here.
-        // 尸体模式的变形者（无论是否善良）由 MorphlingCorpseInstinctClient 对所有观察者隐藏按键本能，这里无需分支。
+        // MorphlingCorpseInstinctClient handles the corpse cloak and its killer-teammate exception.
+        // 变形者的尸体隐蔽及其杀手队友例外由 MorphlingCorpseInstinctClient 处理。
         MorphlingPlayerComponent morphling = MorphlingPlayerComponent.KEY.get(playerTarget);
 
         // Phantom invisibility must beat the traits' effective-alignment instinct overlays.

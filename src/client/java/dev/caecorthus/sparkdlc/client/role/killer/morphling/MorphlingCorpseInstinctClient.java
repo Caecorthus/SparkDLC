@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.killer.morphling;
 
-import dev.caecorthus.sparkdlc.client.trait.instinct.KillerTeammateInstinct;
+import dev.caecorthus.sparkdlc.client.instinct.KillerTeammateInstinct;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphlingCorpseRules;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -63,7 +63,7 @@ public final class MorphlingCorpseInstinctClient {
         // Owner decision 2026-12-11: a living killer teammate with the instinct on (hold or toggle) still sees this
         // corpse as a red teammate outline, so friendly fire stays avoidable; everyone else is cloaked as before.
         // 所有者 2026-12-11 决定：存活的杀手队友本能键开启（按住或切换）时仍把这具尸体看成红色队友描边，避免误伤；其他人照旧被隐蔽。
-        if (KillerTeammateInstinct.revealsTeammate(viewer, player)) {
+        if (KillerTeammateInstinct.revealsTeammate(player)) {
             return false;
         }
         return MorphlingCorpseRules.hidesFromKeyedInstinct(

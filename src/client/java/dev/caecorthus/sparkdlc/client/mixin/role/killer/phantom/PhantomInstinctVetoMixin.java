@@ -2,7 +2,7 @@ package dev.caecorthus.sparkdlc.client.mixin.role.killer.phantom;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import dev.caecorthus.sparkdlc.client.trait.instinct.KillerTeammateInstinct;
+import dev.caecorthus.sparkdlc.client.instinct.KillerTeammateInstinct;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomInvisibilityRules;
 import dev.doctor4t.wathe.client.WatheClient;
 import net.minecraft.entity.Entity;

@@ -2,7 +2,7 @@ package dev.caecorthus.sparkdlc.client.mixin.role.killer.phantom;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import dev.caecorthus.sparkdlc.client.trait.instinct.KillerTeammateInstinct;
+import dev.caecorthus.sparkdlc.client.instinct.KillerTeammateInstinct;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomInvisibilityRules;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
@@ -27,7 +27,7 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class PhantomOutlineVetoMixin {
     @WrapMethod(method = "hasOutline")
     private boolean sparkdlc$noOutlineOnInvisiblePhantom(Entity entity, Operation<Boolean> original) {
-        return !(PhantomInvisibilityRules.suppressesHighlight(entity)
-                && !KillerTeammateInstinct.revealsTeammate(entity)) && original.call(entity);
+        return (!PhantomInvisibilityRules.suppressesHighlight(entity)
+                || KillerTeammateInstinct.revealsTeammate(entity)) && original.call(entity);
     }
 }

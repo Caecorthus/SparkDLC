@@ -73,6 +73,23 @@ public final class TaczSharedKeys {
     }
 
     /**
+     * TACZ handles these actions with a gun in the main hand and leaves them to vanilla otherwise.
+     * Both rows in Controls can share the input. Other bindings on the same key still need a warning.
+     * 主手持枪时由 TACZ 处理这两组动作，其他时候交给原版。设置界面中双方都可共用按键，同键的其他绑定仍需提示。
+     */
+    public static boolean isSharedActionPair(KeyBinding first, KeyBinding second) {
+        return matchesVanillaAction(first, second) || matchesVanillaAction(second, first);
+    }
+
+    private static boolean matchesVanillaAction(KeyBinding vanilla, KeyBinding tacz) {
+        return isTacz(tacz) && switch (tacz.getTranslationKey()) {
+            case "key.tacz.shoot.desc" -> "key.attack".equals(vanilla.getTranslationKey());
+            case "key.tacz.aim.desc" -> "key.use".equals(vanilla.getTranslationKey());
+            default -> false;
+        };
+    }
+
+    /**
      * A key was rebound or the key table was rebuilt: the groups are worked out again when next asked for.
      * 有按键被改绑，或按键表被重建：下次查询时重新计算分组。
      */

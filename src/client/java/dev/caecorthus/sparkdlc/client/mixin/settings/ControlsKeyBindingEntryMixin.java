@@ -1,5 +1,8 @@
 package dev.caecorthus.sparkdlc.client.mixin.settings;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.caecorthus.sparkdlc.client.compat.tacz.TaczSharedKeys;
 import dev.caecorthus.sparkdlc.client.settings.screen.KeyCaptureScreen;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.option.ControlsListWidget;
@@ -29,6 +32,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ControlsListWidget.KeyBindingEntry.class)
 public abstract class ControlsKeyBindingEntryMixin {
+    // Keep KeyBinding.equals intact for Wathe and Kidnapper key locks. Only filter the Controls warning.
+    // 只过滤按键设置中的警告，保留 Wathe 和绑匪按键锁依赖的 KeyBinding.equals 语义。
+    @WrapOperation(
+            method = "update",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/option/KeyBinding;equals(Lnet/minecraft/client/option/KeyBinding;)Z")
+    )
+    private boolean sparkdlc$conflictsInControls(KeyBinding binding, KeyBinding other, Operation<Boolean> original) {
+        return original.call(binding, other) && !TaczSharedKeys.isSharedActionPair(binding, other);
+    }
+
     @Inject(
             method = "method_19871(Lnet/minecraft/client/option/KeyBinding;Lnet/minecraft/client/gui/widget/ButtonWidget;)V",
             at = @At("HEAD"),

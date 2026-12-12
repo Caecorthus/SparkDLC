@@ -123,9 +123,10 @@ While all its modifiers are held, a press of the key goes to the combination alo
 get nothing (of several combinations, the one with the most modifiers); otherwise the plain bindings get the press,
 whatever modifier is held, so Shift + W still walks. Letting go of the key or of a modifier releases it. Whoever got
 the first press of a key, the combination or the plain bindings, keeps that key until it comes up, so letting go of
-Alt before R does not start a reload and pressing Alt while R is held does not unload. Two bindings conflict only when
-key and modifiers are both the same; Wathe's key suppression and the Kidnapper lock reach the other bindings on a
-locked key by the same test, so Alt + T is neither a conflict with chat on T nor locked with it. The modifiers belong
+Alt before R does not start a reload and pressing Alt while R is held does not unload. Two bindings share an input
+when key and modifiers are both the same. Controls warns about shared inputs except for attack with TACZ shoot and
+use with TACZ aim, where the main hand determines the action. Wathe's key suppression and the Kidnapper lock still
+reach every binding on the same input. Alt + T stays independent of chat on T. The modifiers belong
 to the key they were chosen with: on its default key a binding has its default modifiers (none, except Alt for TACZ's
 unload and config keys, "Alt + R" and "Alt + T"), on another key none until the player chooses some, so vanilla's
 Reset brings a default combination back.

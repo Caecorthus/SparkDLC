@@ -3,8 +3,11 @@ package dev.caecorthus.sparkdlc.gametest;
 import dev.caecorthus.sparkdlc.client.compat.tacz.TaczSharedKeys;
 import dev.caecorthus.sparkdlc.client.compat.tacz.TaczThermalSceneVertices;
 import dev.caecorthus.sparkdlc.client.input.combo.KeyCombos;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.option.ControlsListWidget;
+import net.minecraft.client.gui.screen.option.KeybindsScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.render.BufferBuilder;
@@ -26,6 +29,7 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -70,6 +74,7 @@ final class TaczCompatCheck {
                 client.options.attackKey, shoot);
         heldAndClickedTogether(InputUtil.Type.MOUSE.createFromCode(GLFW.GLFW_MOUSE_BUTTON_RIGHT),
                 client.options.useKey, aim);
+        checkControlsConflicts(client, shoot, aim);
 
         InputUtil.Key r = InputUtil.Type.KEYSYM.createFromCode(GLFW.GLFW_KEY_R);
         expect(KeyCombos.modifiersOf(unload) == KeyCombos.ALT, "the unload key must default to Alt+R");
@@ -200,6 +205,37 @@ final class TaczCompatCheck {
             throw new IllegalStateException("TaczRefitScreen has no " + name);
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("TaczRefitScreen." + name + " failed", exception);
+        }
+    }
+
+    /** Check the actual conflict tooltips on both rows of each pair. / 检查设置界面中每对绑定的两行冲突提示。 */
+    private static void checkControlsConflicts(MinecraftClient client, KeyBinding shoot, KeyBinding aim) {
+        KeyBinding attack = client.options.attackKey;
+        KeyBinding use = client.options.useKey;
+        expect(attack.equals(shoot) && use.equals(aim), "shared inputs must still compare equal for key locks");
+        ControlsListWidget list = new ControlsListWidget(new KeybindsScreen(client.currentScreen, client.options), client);
+        // Vanilla inserts one edit button per sorted binding, interspersed with category headings.
+        // 原版按绑定排序插入编辑按钮，分类标题不算按键行。
+        List<KeyBinding> keys = Arrays.stream(client.options.allKeys).sorted().toList();
+        List<ButtonWidget> buttons = list.children().stream()
+                .filter(ControlsListWidget.KeyBindingEntry.class::isInstance)
+                .map(row -> (ButtonWidget) row.children().getFirst()).toList();
+        list.updateChildren();
+        for (KeyBinding key : List.of(attack, shoot, use, aim)) {
+            expect(buttons.get(keys.indexOf(key)).getTooltip() == null, "false conflict on " + key.getTranslationKey());
+        }
+
+        // Aim on the left button really does clash with both actions. / 把瞄准也绑到左键，确实与另两个动作冲突。
+        InputUtil.Key before = KeyBindingHelper.getBoundKeyOf(aim);
+        try {
+            aim.setBoundKey(KeyBindingHelper.getBoundKeyOf(attack));
+            list.updateChildren();
+            for (KeyBinding key : List.of(attack, shoot, aim)) {
+                expect(buttons.get(keys.indexOf(key)).getTooltip() != null, "lost conflict on " + key.getTranslationKey());
+            }
+        } finally {
+            aim.setBoundKey(before);
+            KeyBinding.updateKeysByCode();
         }
     }
 

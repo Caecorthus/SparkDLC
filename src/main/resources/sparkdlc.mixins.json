@@ -698,7 +698,8 @@
     "role.civilian.decreemage.ServerPlayerEntityDecreeInventoryMixin",
     "role.civilian.decreemage.MessageCommandDecreeSpeechMixin",
     "role.civilian.decreemage.TeamMsgCommandDecreeSpeechMixin",
-    "role.neutral.lonewalker.ServerPlayerEntityLoneWalkerWatcherMixin"
+    "role.neutral.lonewalker.ServerPlayerEntityLoneWalkerWatcherMixin",
+    "role.neutral.rivalblades.RivalDuelGrenadeCooldownMixin"
   ],
   "injectors": {
     "defaultRequire": 1

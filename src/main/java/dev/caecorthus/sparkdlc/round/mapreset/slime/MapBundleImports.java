@@ -842,12 +842,14 @@ public final class MapBundleImports {
                 metadata.put("MapVariables", mapVariables);
                 metadata.put("MapEnhancements", mapEnhancements);
                 metadata.put("GameSettings", gameSettings);
+                metadata.put("TraitSettings", componentCopy(components, "sparkdlc:trait_world"));
                 metadata.put("MapDefinition", world
                         ? buildWorldDefinition(outputId, worldLevel, gameSettings)
                         : buildDefinition(folder, outputId, votingBytes, gameSettings));
                 metadata.put("MapConfiguration", world
                         ? buildWorldConfiguration(areasBytes, warnings)
                         : buildConfiguration(votingBytes, warnings));
+                dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings.adoptLegacy(metadata, metadata);
                 metadata.put("BundleProvenance", buildProvenance(zip, bundle, dimPrefix, folder,
                         reportBytes, levelBytes, dimension));
                 metadata.put("SharedAssets", sharedRows);

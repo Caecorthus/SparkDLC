@@ -269,6 +269,8 @@ public final class LegacySavedDataGameTest implements FabricGameTest {
         NbtCompound current = nbt.getCompound(COMPONENTS);
         NbtCompound old = new NbtCompound();
         for (String key : current.getKeys()) {
+            // Map tasks were introduced after the legacy save format under test.
+            if ("sparkdlc:map_tasks".equals(key)) continue;
             old.put(oldKeys.getOrDefault(key, key), current.get(key).copy());
         }
         NbtCompound traits = new NbtCompound();

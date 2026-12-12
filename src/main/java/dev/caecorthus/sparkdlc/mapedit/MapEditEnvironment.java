@@ -498,6 +498,15 @@ public final class MapEditEnvironment {
                 new String[]{"require_train_moving", "inside_sound", "outside_sound"});
         copySnapshotGroup(root, target, KEY_CUSTOM_ENVIRONMENT,
                 new String[]{KEY_MOTION, KEY_SNOW, "wind_x", "wind_y", "wind_z", "snow_density"});
+        // Preserve the authored switch even when the native codec only knows the particle count.
+        NbtCompound particles = findGroup(root, "snow_particles");
+        if (snow(root) == Snow.INHERIT && particles != null
+                && ((particles.contains("enabled", NbtElement.NUMBER_TYPE) && !particles.getBoolean("enabled"))
+                || (particles.contains("count", NbtElement.NUMBER_TYPE) && particles.getDouble("count") <= 0))) {
+            NbtCompound custom = target.getCompound(KEY_CUSTOM_ENVIRONMENT);
+            custom.putString(KEY_SNOW, "off");
+            target.put(KEY_CUSTOM_ENVIRONMENT, custom);
+        }
         // The scenery loop rides the same custom subtree, bounded by its own module: unknown keys and
         // oversized entries never travel. / 外景循环随同一自定义子树传输，由其自身模块界定：未知键与
         // 超预算条目绝不随行。

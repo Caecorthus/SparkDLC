@@ -1879,14 +1879,48 @@ public final class MapEditClientState {
             stagedSent = MapEditConfig.accumulateSent(stagedSent, serverDraft, working);
             lastWorkingSent = saveAt;
             ClientPlayNetworking.send(new MapEditApplyC2SPacket(sessionMap, serverDraft, working,
-                    lobbyDirty ? lobbyDraft : null, true, saveRequestId));
+                    lobbyDirty ? lobbyPatchPayload() : null, true, saveRequestId));
             lobbyDirty = false;
         } else sendLobbySave();
     }
     public static void sendLobbySave() {
         if (lobbyDirty && lobbyDraft != null && canSend()) {
-            ClientPlayNetworking.send(MapEditApplyC2SPacket.lobbyOnly(lobbyDraft.copy())); lobbyDirty = false;
+            ClientPlayNetworking.send(MapEditApplyC2SPacket.lobbyOnly(lobbyPatchPayload())); lobbyDirty = false;
         }
+    }
+
+    /**
+     * The lobby half of an apply: the complete geometry of the working draft, but of the role and trait
+     * overrides only the entries this client actually changed against the last server echo. The full
+     * {@code MapConfiguration} subtree is stripped first and the diff merged back in, so a collaborator
+     * switching another role in the same window is never rolled back by our save — exactly the discipline
+     * the working copy keeps through the field merge. / 一次应用的大厅一半：工作草稿的完整几何，
+     * 但身份/词条覆盖只带本客户端相对最近服务端回显真实改过的条目。先剥除整个 {@code MapConfiguration}
+     * 子树再把差异合并回去，因此协作者在同一窗口切换别的身份绝不会被本次保存回滚——与工作副本经字段
+     * 合并保持的纪律完全一致。
+     */
+    private static @Nullable NbtCompound lobbyPatchPayload() {
+        // The dirty flag implies the draft exists on every write path; the guard keeps a future
+        // desynchronization a skipped lobby half instead of a crash. / 脏标记在每条写入路径上都意味着
+        // 草稿存在；此守卫让未来可能的失同步表现为跳过的大厅一半，而不是崩溃。
+        if (lobbyDraft == null) return null;
+        NbtCompound payload = lobbyDraft.copy();
+        payload.remove(MapEditConfig.KEY_MAP_CONFIGURATION);
+        if (lobbyBase != null) {
+            NbtCompound patch = dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings.lobbyPatch(lobbyBase, lobbyDraft);
+            NbtCompound geometry = lobbyBase.copy();
+            geometry.remove(MapEditConfig.KEY_MAP_CONFIGURATION);
+            if (!patch.isEmpty() && geometry.equals(payload)) return patch;
+            for (String key : patch.getKeys()) payload.put(key, patch.get(key).copy());
+        } else if (lobbyDraft.contains(MapEditConfig.KEY_MAP_CONFIGURATION, NbtElement.COMPOUND_TYPE)) {
+            // Without any echoed baseline everything the user chose is by definition their own change:
+            // the whole subtree goes out once. The state packet always arrives before the lobby is
+            // editable, so this path only covers the narrowest refresh race. / 没有任何回显基线时，
+            // 用户的选择按定义全是自己的改动：整棵子树一次性发出。状态包永远先于大厅可编辑到达，
+            // 因此此路径只覆盖最窄的刷新竞争。
+            payload.put(MapEditConfig.KEY_MAP_CONFIGURATION, lobbyDraft.getCompound(MapEditConfig.KEY_MAP_CONFIGURATION).copy());
+        }
+        return payload;
     }
     public static void sendPublish() {
         if (sessionMap != null && canSave() && canSend()) ClientPlayNetworking.send(new MapEditPublishC2SPacket(sessionMap));

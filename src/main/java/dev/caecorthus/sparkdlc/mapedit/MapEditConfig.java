@@ -319,7 +319,8 @@ public final class MapEditConfig {
         // 环境叶子在同样的 base/mine 比较上逐字段合并；环境模块不负责的一切已经随服务端副本就位。合并返回
         // 分离副本，因此累积树整体替换工作树。
         merged = MapEditEnvironment.mergeFields(base, merged, mine);
-        return MapTaskConfiguration.mergeFields(base, merged, mine);
+        merged = MapTaskConfiguration.mergeFields(base, merged, mine);
+        return MapSelectionSettings.mergeFields(base, merged, mine);
     }
 
     /**

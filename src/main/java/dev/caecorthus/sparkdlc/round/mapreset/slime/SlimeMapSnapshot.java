@@ -571,6 +571,8 @@ public final class SlimeMapSnapshot {
         NbtCompound gameSettings = new NbtCompound();
         GameWorldComponent.KEY.get(source).writeToNbt(gameSettings, source.getRegistryManager());
         metadata.put("GameSettings", gameSettings);
+        metadata.put("TraitSettings", dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings.traitSnapshot(source));
+        dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings.adoptLegacy(metadata, metadata);
         return metadata;
     }
 

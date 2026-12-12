@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.round.mapreset;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
 import dev.caecorthus.sparkdlc.mapedit.MapEditValidation;
+import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -38,6 +39,7 @@ import org.jetbrains.annotations.Nullable;
 public final class SharedLobbyConfig {
     public static final String FILE = "sparkdlc/lobby.nbt";
 
+    private static final long READ_LIMIT = 1024 * 1024;
     private SharedLobbyConfig() { }
 
     public static void load(MinecraftServer server) {
@@ -51,12 +53,16 @@ public final class SharedLobbyConfig {
                 new Vec3d(spawn.getX() + 0.5, spawn.getY() + 1, spawn.getZ() + 0.5), world.getSpawnAngle(), 0));
         if (!Files.isRegularFile(path)) return;
         try {
-            NbtCompound root = NbtIo.readCompressed(path, NbtSizeTracker.of(64 * 1024));
+            NbtCompound root = NbtIo.readCompressed(path, NbtSizeTracker.of(READ_LIMIT));
             if (root == null || root.getInt("Version") != 1) throw new IOException("Unsupported lobby configuration version");
+            if (!MapSelectionSettings.valid(root)) throw new IOException("Invalid lobby role or trait settings");
             NbtCompound variables = root.getCompound("MapVariables");
             Box area = MapEditConfig.readLobbyReadyArea(variables);
-            if (!MapEditValidation.isValidLobbyReadyArea(area)) throw new IOException("Invalid lobby ready area");
-            component.setReadyArea(area);
+            if (variables.contains("readyAreaMinX")) {
+                if (!MapEditValidation.isValidLobbyReadyArea(area)) throw new IOException("Invalid lobby ready area");
+                component.setReadyArea(area);
+            }
+            MapSelectionSettings.applyLobby(world, root);
             NbtCompound config = new NbtCompound();
             config.put("MapVariables", variables);
             var point = MapEditConfig.spawnPos(config);
@@ -128,8 +134,15 @@ public final class SharedLobbyConfig {
      * 无论哪种形态，写入都经同一临时文件保证全有或全无。
      */
     public static void save(MinecraftServer server, Box readyArea, @Nullable MapEditConfig.OrientedPos spawnPos) throws IOException {
-        if (!MapEditValidation.isValidLobbyReadyArea(readyArea)) throw new IOException("Invalid lobby ready area");
-        NbtCompound root = new NbtCompound();
+        save(server, readyArea, spawnPos, new NbtCompound());
+    }
+
+    public static void save(MinecraftServer server, @Nullable Box readyArea, @Nullable MapEditConfig.OrientedPos spawnPos,
+                            NbtCompound patch) throws IOException {
+        if (readyArea != null && !MapEditValidation.isValidLobbyReadyArea(readyArea)) throw new IOException("Invalid lobby ready area");
+        if (!MapSelectionSettings.valid(patch)) throw new IOException("Invalid lobby role or trait settings");
+        NbtCompound root = MapSelectionSettings.lobbyDefaults(server.getOverworld(), patch);
+        if (!MapSelectionSettings.valid(root)) throw new IOException("Lobby selection exceeds the supported limits");
         root.putInt("Version", 1);
         NbtCompound variables = new NbtCompound();
         var component = MapVariablesWorldComponent.KEY.get(server.getOverworld());
@@ -145,8 +158,30 @@ public final class SharedLobbyConfig {
             minimal.putFloat("spawnPosYaw", spawnPos.yaw());
             minimal.putFloat("spawnPosPitch", spawnPos.pitch());
         }
-        MapEditConfig.writeLobbyReadyArea(minimal, readyArea);
+        if (readyArea == null) readyArea = component.getReadyArea();
+        if (MapEditValidation.isValidLobbyReadyArea(readyArea)) MapEditConfig.writeLobbyReadyArea(minimal, readyArea);
         root.put("MapVariables", minimal);
+        write(server, root);
+    }
+
+    /** Mirror command changes on world save, preserving the explicit lobby geometry. */
+    static void beforeSave(MinecraftServer server, boolean flush, boolean force) {
+        Path path = server.getSavePath(WorldSavePath.ROOT).resolve(FILE);
+        if (!Files.isRegularFile(path) || server.getOverworld() == null) return;
+        try {
+            NbtCompound root = NbtIo.readCompressed(path, NbtSizeTracker.of(READ_LIMIT));
+            if (root == null || root.getInt("Version") != 1 || !MapSelectionSettings.valid(root)) return;
+            NbtCompound current = MapSelectionSettings.lobbyDefaults(server.getOverworld(), new NbtCompound());
+            if (!MapSelectionSettings.valid(current)) return;
+            NbtCompound next = root.copy();
+            next.copyFrom(current);
+            if (!next.equals(root)) write(server, next);
+        } catch (IOException | RuntimeException error) {
+            SparkDLC.LOGGER.error("Could not save lobby defaults in {}", path, error);
+        }
+    }
+
+    private static void write(MinecraftServer server, NbtCompound root) throws IOException {
         Path target = server.getSavePath(WorldSavePath.ROOT).resolve(FILE);
         Files.createDirectories(target.getParent());
         Path temporary = Files.createTempFile(target.getParent(), "lobby-", ".tmp");

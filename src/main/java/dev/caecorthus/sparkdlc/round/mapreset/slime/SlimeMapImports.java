@@ -26,6 +26,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -121,6 +123,8 @@ public final class SlimeMapImports {
         CopyChangingException() { super("The archive is still being copied; scanning will retry automatically"); }
     }
     private static final Map<Identifier, CatalogEntry> CATALOG = new LinkedHashMap<>();
+    // Keep the durable catalog and vote choices intact across a temporary offline replacement.
+    private static final Set<Identifier> ABSENT = new HashSet<>();
     private static final LinkedBlockingQueue<Completion> COMPLETIONS = new LinkedBlockingQueue<>();
     private static final Deque<WorkItem> PENDING_EXECUTIONS = new ArrayDeque<>();
     private static final List<java.util.concurrent.CompletableFuture<MapImportScanStatus>> SCAN_REQUESTS = new ArrayList<>();
@@ -190,6 +194,7 @@ public final class SlimeMapImports {
         }
         owner = server;
         store = templateStore;
+        ABSENT.clear();
         scanning = false;
         running = null;
         scanCountdown = 0;
@@ -261,6 +266,7 @@ public final class SlimeMapImports {
         owner = null;
         store = null;
         CATALOG.clear();
+        ABSENT.clear();
         TEMPLATE_OBSERVATIONS.clear();
         INBOX_FILES.clear();
         for (var request : INBOX_REQUESTS.values()) request.completeExceptionally(new IOException("Map imports stopped"));
@@ -317,11 +323,15 @@ public final class SlimeMapImports {
         queueCompatibilityCheck(server,existing);return future;
     }
 
-    /** Snapshot of every cataloged import. */
+    public static synchronized boolean templateAbsent(Identifier map) {
+        return ABSENT.contains(map);
+    }
+
+    /** Snapshot excluding previously installed templates removed on disk. */
     public static synchronized List<ImportInfo> status() {
         List<ImportInfo> out = new ArrayList<>();
         for (CatalogEntry entry : CATALOG.values()) {
-            out.add(entry.info());
+            if (!ABSENT.contains(entry.map)) out.add(entry.info());
         }
         return out;
     }
@@ -596,6 +606,7 @@ public final class SlimeMapImports {
     public static List<OpenProblem> validateOpen(MinecraftServer server, Identifier map) {
         MapRegistryEntry registryEntry = MapRegistry.getInstance().getMap(map);
         Identifier dimension = registryEntry == null ? map : registryEntry.dimensionId();
+        if (ABSENT.contains(dimension)) return List.of(OpenProblem.TEMPLATE_MISSING);
         CatalogEntry entry = CATALOG.get(dimension);
         if (entry != null && (entry.state == CatalogState.INCOMPATIBLE || entry.state == CatalogState.CHECKING))
             return List.of(OpenProblem.CONTENT_INCOMPATIBLE);
@@ -750,7 +761,7 @@ public final class SlimeMapImports {
 
     private sealed interface Completion {
         record ScanResult(List<ScanInput> inputs, List<SlimeImportValidator.MalformedInput> malformed,
-                          @Nullable String scanFailure, List<String> waiting) implements Completion {
+                          @Nullable String scanFailure, List<String> waiting, Map<Identifier, Boolean> changes) implements Completion {
         }
 
         record JobDone(WorkItem item, @Nullable Prepared prepared, @Nullable String failure) implements Completion {
@@ -799,6 +810,11 @@ public final class SlimeMapImports {
         SlimeTemplateStore targetStore = store;
         java.util.Set<Identifier> known = new java.util.HashSet<>(CATALOG.keySet());
         for (MapRegistryEntry entry : MapRegistry.getInstance().getAllMaps()) known.add(entry.dimensionId());
+        Set<Identifier> absent = Set.copyOf(ABSENT);
+        Set<Identifier> installed = new HashSet<>(absent);
+        for (CatalogEntry entry : CATALOG.values()) if (entry.templateInstalled) installed.add(entry.map);
+        for (var status : SlimeMaps.status(server)) if (status.hasTemplate()) installed.add(status.dimension());
+        installed.removeIf(id -> inPipeline(id) || SlimeMaps.templateCaptureInFlight(server, id) || SlimeMapEdits.publishInFlight(id));
         worker.execute(() -> {
             List<ScanInput> inputs = new ArrayList<>();
             List<SlimeImportValidator.MalformedInput> malformed = new ArrayList<>();
@@ -881,7 +897,21 @@ public final class SlimeMapImports {
             } catch (Throwable failure) {
                 scanFailure = mergeScanFailure(scanFailure, failure);
             }
-            COMPLETIONS.add(new Completion.ScanResult(inputs, malformed, scanFailure, waiting));
+            Map<Identifier, Boolean> changes = new LinkedHashMap<>();
+            if (targetStore != null && scanFailure == null) {
+                for (Identifier id : installed) {
+                    try {
+                        Path path = targetStore.existingTemplatePath(id.toString());
+                        if (absent.contains(id)) {
+                            if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && targetStore.exists(id.toString())
+                                    && id.toString().equals(targetStore.templateIdentity(path))) changes.put(id, true);
+                        } else if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) changes.put(id, false);
+                    } catch (IOException | RuntimeException unreadable) {
+                        // An incomplete replacement or unreadable file is not evidence of deletion.
+                    }
+                }
+            }
+            COMPLETIONS.add(new Completion.ScanResult(inputs, malformed, scanFailure, waiting, changes));
         });
     }
 
@@ -1060,6 +1090,26 @@ public final class SlimeMapImports {
     }
 
     private static void consumeScan(MinecraftServer server, Completion.ScanResult scan) {
+        boolean changed = false;
+        for (var observation : scan.changes().entrySet()) {
+            Identifier id = observation.getKey();
+            if (inPipeline(id) || SlimeMaps.templateCaptureInFlight(server, id) || SlimeMapEdits.publishInFlight(id)) continue;
+            if (!observation.getValue()) {
+                if (ABSENT.add(id)) {
+                    SlimeMaps.templateRemoved(id);
+                    changed = true;
+                }
+            } else if (ABSENT.contains(id)) {
+                CatalogEntry entry = CATALOG.get(id);
+                if (entry != null) queueCompatibilityCheck(server, entry);
+                else {
+                    ABSENT.remove(id);
+                    SlimeMaps.templatePublished(id);
+                    changed = true;
+                }
+            }
+        }
+        if (changed) dev.caecorthus.sparkdlc.mapedit.MapEditService.broadcastMapList(server);
         if (!recoveryDone) { recoveryDone = true; recoverCatalogEntries(server); }
         ScanBatch cycle = new ScanBatch();
         cycle.scanned = scan.inputs().size();
@@ -1290,9 +1340,11 @@ public final class SlimeMapImports {
         metadata.put("MapVariables", components.getCompound(MapVariablesWorldComponent.KEY.getId().toString()).copy());
         metadata.put("MapEnhancements", components.getCompound(MapEnhancementsWorldComponent.KEY.getId().toString()).copy());
         metadata.put("GameSettings", components.getCompound(dev.doctor4t.wathe.cca.GameWorldComponent.KEY.getId().toString()).copy());
+        metadata.put("TraitSettings", components.getCompound("sparkdlc:trait_world").copy());
         var configuration = dev.doctor4t.wathe.config.datapack.MapEnhancementsConfigurationManager.getInstance().getConfiguration(input.map());
         metadata.put("MapConfiguration", MapEnhancementsConfiguration.CODEC.encodeStart(
                 server.getRegistryManager().getOps(net.minecraft.nbt.NbtOps.INSTANCE), configuration == null ? emptyEnhancements() : configuration).getOrThrow());
+        dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings.adoptLegacy(metadata, metadata);
         var key = RegistryKey.of(RegistryKeys.WORLD, input.map());
         try (var capture = SlimeMapSnapshot.captureSavedDirectory(key, directory,
                 ((SlimeServerAccessor) server).sparkdlc$getSession().getDirectoryName(), metadata,
@@ -1642,6 +1694,7 @@ public final class SlimeMapImports {
             } else {
                 consumeInput(input, prepared.metadata() != null && prepared.metadata().contains("DataUpgrades"));
             }
+            if (ABSENT.remove(map)) SlimeMaps.templatePublished(map);
             batchSuccess(map);
             dev.caecorthus.sparkdlc.mapedit.MapEditService.broadcastMapList(server);
             SparkDLC.LOGGER.info("Slime map {} imported and registered{}", map,
@@ -1934,6 +1987,7 @@ public final class SlimeMapImports {
      */
     private static void retryDrafts(MinecraftServer server) {
         for (CatalogEntry entry : new ArrayList<>(CATALOG.values())) {
+            if (ABSENT.contains(entry.map)) continue;
             if (entry.templateInstalled && !inPipeline(entry.map)) {
                 queueCompatibilityCheck(server, entry);
                 continue;
@@ -1969,6 +2023,7 @@ public final class SlimeMapImports {
      */
     private static void recoverCatalogEntries(MinecraftServer server) {
         for (CatalogEntry entry : new ArrayList<>(CATALOG.values())) {
+            if (ABSENT.contains(entry.map)) continue;
             if (entry.state == CatalogState.DRAFT) {
                 // Restart re-check, exactly what the class contract promises alongside the
                 // datapack reload: the probes are durable, the re-check is a pure registry

@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.NumberField;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.caecorthus.sparkdlc.mapedit.MapEditSpawnPoint;
 import dev.caecorthus.sparkdlc.mapedit.MapEditValidation;
+import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditWorkspaceActionC2SPacket;
 import java.text.SimpleDateFormat;
@@ -118,6 +119,8 @@ public final class MapEditScreen extends Screen {
         record EnvironmentSel() implements Selection { }
         record ScenerySel(@Nullable String clipId) implements Selection { }
         record TasksSel() implements Selection { }
+        /** The role/trait availability lists — per-map inside a session, shared global in the lobby scope. / 身份/词条可用性清单——会话内按图，大厅范围共享全局。 */
+        record SelectionSel(boolean lobby) implements Selection { }
     }
 
     /** Per-map remembered view: the selection and the panel scroll, so returning to a map restores context. / 每图记忆的视图。 */
@@ -299,6 +302,7 @@ public final class MapEditScreen extends Screen {
         if (selection instanceof Selection.FieldSel field) return map + "|field:" + field.target().fieldKey();
         if (selection instanceof Selection.EnvironmentSel) return map + "|environment";
         if (selection instanceof Selection.TasksSel) return map + "|tasks";
+        if (selection instanceof Selection.SelectionSel sel) return map + "|selection:" + sel.lobby();
         if (selection instanceof Selection.ScenerySel scenery) return map + "|scenery:" + scenery.clipId();
         return map + "|browser";
     }
@@ -653,6 +657,13 @@ public final class MapEditScreen extends Screen {
             else if (field.target().scope() == MapEditPickTarget.Scope.LOBBY && MapEditClientState.lobby() == null) selection = null;
         } else if (selection instanceof Selection.EnvironmentSel && config == null) selection = null;
         else if (selection instanceof Selection.TasksSel && config == null) selection = null;
+        else if (selection instanceof Selection.SelectionSel sel) {
+            // Same availability gate as the lobby field rows: the global lists exist only with a pushed
+            // lobby outside a session, the per-map ones only with a working copy inside one. /
+            // 与大厅字段行同一可用性闸门：全局清单只在无会话且已推送大厅时存在，按图清单只在会话工作副本内存在。
+            if (sel.lobby() && (MapEditClientState.hasSession() || MapEditClientState.lobby() == null)) selection = null;
+            else if (!sel.lobby() && config == null) selection = null;
+        }
         else if (selection instanceof Selection.ScenerySel scenery) {
             if (config == null) selection = null;
             else if (scenery.clipId() != null && sceneryClip(config, scenery.clipId()) == null)
@@ -816,6 +827,9 @@ public final class MapEditScreen extends Screen {
             y = buildEnvironmentInspector(config, y);
         } else if (selection instanceof Selection.TasksSel && config != null) {
             y = buildTasksInspector(config, y);
+        } else if (selection instanceof Selection.SelectionSel sel) {
+            NbtCompound root = sel.lobby() ? MapEditClientState.lobby() : config;
+            if (root != null) y = buildSelectionInspector(sel, root, y);
         } else if (selection instanceof Selection.FieldSel field) {
             target = field.target();
             y = target.areaPick() ? buildAreaInspector((MapEditPickTarget.Area) target, y)
@@ -961,6 +975,11 @@ public final class MapEditScreen extends Screen {
             treeRows.add(new Row(y, ROW_H, tr("tasks.title"), null, "select:tasks",
                     selection instanceof Selection.TasksSel, left, w).withIcon(MapEditIcons.Icon.CHECK, tr("tasks.title")));
             y += ROW_H;
+            // The availability lists are per-map overrides in this scope: inheritance follows the shared
+            // lobby defaults edited outside the session. / 此范围内可用性清单是按图覆盖：继承跟随会话外编辑的共享大厅默认值。
+            treeRows.add(new Row(y, ROW_H, tr("selection.title"), null, "select:selection",
+                    selection instanceof Selection.SelectionSel sel && !sel.lobby(), left, w).withIcon(MapEditIcons.Icon.CHECK, tr("selection.title")));
+            y += ROW_H;
         }
         treeSections.add(new Section(start, y + 6 - start, MODULE_ACTIONS));
         y += 14;
@@ -986,6 +1005,12 @@ public final class MapEditScreen extends Screen {
             treeRows.add(new Row(y, ROW_H, tr("field.lobbySpawnPos"), null, "select:lobbySpawnPos",
                     selection instanceof Selection.FieldSel f && f.target().equals(MapEditPickTarget.lobbySpawnPos()), left, w)
                     .withIcon(MapEditIcons.Icon.PIN, tr("field.lobbySpawnPos")));
+            y += ROW_H;
+            // The shared defaults the per-map lists inherit: a binary on/off for every role and trait,
+            // applying to every match started from the lobby. / 按图清单继承的共享默认值：每个身份与词条
+            // 一个二元开关，适用于大厅发起的每场比赛。
+            treeRows.add(new Row(y, ROW_H, tr("selection.title_lobby"), null, "select:lobbySelection",
+                    selection instanceof Selection.SelectionSel sel && sel.lobby(), left, w).withIcon(MapEditIcons.Icon.CHECK, tr("selection.title_lobby")));
             y += ROW_H;
             treeSections.add(new Section(start, y + 6 - start, MODULE_ACTIONS));
             y += 14;
@@ -1757,8 +1782,6 @@ public final class MapEditScreen extends Screen {
     }
 
     private void tasksAction(String action) {
-        NbtCompound config = MapEditClientState.working();
-        if (config == null) return;
         if (action.startsWith("section:")) {
             // Section folding is pure presentation exactly like the room folds: no form commit, no
             // document write, just the fold memory flipping. / 节区折叠与房间折叠同为纯表现：
@@ -1768,6 +1791,8 @@ public final class MapEditScreen extends Screen {
             rebuildPreservingInputs();
             return;
         }
+        NbtCompound config = MapEditClientState.working();
+        if (config == null) return;
         if (action.startsWith("rewardPick:")) {
             // Opening a reward editor applies pending input of the form it leaves behind; typing in an
             // invalid state simply keeps the editor closed. / 打开奖励编辑器会先应用其身后表单的待
@@ -1857,6 +1882,176 @@ public final class MapEditScreen extends Screen {
                 return;
             }
         }
+    }
+
+    // ------------------------------------------------------------- role and trait availability / 身份与词条可用性
+
+    /** The height of one availability entry: the state row plus the dim registry-id line beneath it. / 一个可用性条目的行高：状态行加下方暗色注册 id 行。 */
+    private static final int SELECTION_ROW_H = ROW_H + 10;
+
+    /** One availability row: the registry id, its localized display name and the role or trait's own color. / 一条可用性行：注册 id、本地化显示名与身份/词条自身的颜色。 */
+    private record SelectionEntry(Identifier id, Text name) { }
+
+    /**
+     * Every configurable id of one kind in registration order. Roles skip Wathe's special set exactly like
+     * the force-role scan does; traits follow the whole runtime registry. Names resolve through the same
+     * translation keys the rest of the game uses — {@code announcement.role.<path>} for roles, each trait's
+     * {@code nameTranslationKey} — styled in the role or trait's own color, falling back to the raw path
+     * only where a translation is genuinely absent. / 按注册顺序列出一个类别的全部可配置 id。身份与强制身份
+     * 扫描一样跳过 Wathe 特殊集；词条跟随完整运行时注册表。名称经游戏其余部分同款翻译键解析——身份用
+     * {@code announcement.role.<path>}，词条用各自的 {@code nameTranslationKey}——以身份/词条自身颜色着色，
+     * 只在翻译真实缺失时回退原始路径。
+     */
+    private static List<SelectionEntry> selectionEntries(MapSelectionSettings.Kind kind) {
+        List<SelectionEntry> entries = new ArrayList<>();
+        if (kind == MapSelectionSettings.Kind.ROLE) {
+            for (dev.doctor4t.wathe.api.Role role : dev.doctor4t.wathe.api.WatheRoles.ROLES) {
+                if (dev.doctor4t.wathe.api.WatheRoles.SPECIAL_ROLES.contains(role)) continue;
+                String path = role.identifier().getPath();
+                Text name = Text.translatableWithFallback("announcement.role." + path.replace('/', '.').toLowerCase(Locale.ROOT), path)
+                        .styled(style -> style.withColor(role.color()));
+                entries.add(new SelectionEntry(role.identifier(), name));
+            }
+        } else {
+            for (var trait : MapSelectionSettings.traits()) {
+                Text name = Text.translatableWithFallback(trait.nameTranslationKey(), trait.id().getPath())
+                        .styled(style -> style.withColor(trait.color()));
+                entries.add(new SelectionEntry(trait.id(), name));
+            }
+        }
+        return entries;
+    }
+
+    /**
+     * The availability an untracked id falls back to. A match copies the lobby's live components and the
+     * per-map overrides ride on top, so anything nothing ever mentioned stays available: enabled is the
+     * neutral base state of both lists, and the first touch of any row writes an explicit entry. /
+     * 未追踪 id 回退到的可用性。比赛复制大厅的实时组件、按图覆盖叠加其上，因此任何未被提及的条目保持可用：
+     * 启用是两张列表的中性基态，任何行的首次触碰都会写入显式条目。
+     */
+    private static boolean selectionBaseEnabled() {
+        return true;
+    }
+
+    /** The state a per-map inherit actually resolves to: the lobby's explicit choice when one exists, the base state otherwise. / 按图继承实际解析到的状态：大厅有显式选择时用其值，否则用基态。 */
+    private static boolean selectionInheritedEnabled(@Nullable NbtCompound lobby, MapSelectionSettings.Kind kind, Identifier id) {
+        if (lobby != null) {
+            var lobbyChoice = MapSelectionSettings.choice(lobby, kind, id);
+            if (lobbyChoice != MapSelectionSettings.Choice.INHERIT) return lobbyChoice == MapSelectionSettings.Choice.ENABLED;
+        }
+        return selectionBaseEnabled();
+    }
+
+    /**
+     * The availability inspector reuses the task page's collapsible-section discipline: roles and traits
+     * each fold away behind their own header, entries are flat state rows whose label carries the role or
+     * trait color and whose dim second line is the complete registry id. In a session each row cycles
+     * inherit → enabled → disabled with the inherited resolution spelled out; in the lobby scope the same
+     * rows are plain binary switches, the global defaults every map inherits. / 可用性检查器复用任务页的
+     * 可折叠节区纪律：身份与词条各自随头部折叠，条目是扁平状态行——标签携带身份/词条颜色，下方暗色第二行
+     * 是完整注册 id。会话内每行循环 继承 → 启用 → 禁用 并写明继承解析结果；大厅范围内同样的行是纯二元
+     * 开关，即每张图继承的全局默认值。
+     */
+    private int buildSelectionInspector(Selection.SelectionSel sel, NbtCompound root, int y) {
+        int start = y;
+        y = sectionStartBare(y);
+        for (MapSelectionSettings.Kind kind : MapSelectionSettings.Kind.values()) {
+            String kindKey = kind.name().toLowerCase(Locale.ROOT);
+            List<SelectionEntry> entries = selectionEntries(kind);
+            int overrides = 0;
+            for (SelectionEntry entry : entries)
+                if (MapSelectionSettings.choice(root, kind, entry.id()) != MapSelectionSettings.Choice.INHERIT) overrides++;
+            rows.add(taskSectionRow(y, tr(kind == MapSelectionSettings.Kind.ROLE ? "selection.section.roles" : "selection.section.traits"),
+                    Text.literal(overrides + "/" + entries.size()), (sel.lobby() ? "lobby_" : "map_") + kindKey + "s"));
+            y += ROW_H;
+            if (taskSectionOpen((sel.lobby() ? "lobby_" : "map_") + kindKey + "s")) {
+                if (entries.isEmpty()) {
+                    y = panelCaptionBlock(y + 4, tr("selection.empty").getString(), MUTED);
+                } else {
+                    y = buildSelectionRows(sel, root, kind, kindKey, entries, y);
+                }
+            }
+            y = sectionEnd(start, y, MODULE_ACTIONS);
+            start = y;
+            y = sectionStartBare(y);
+        }
+        y = panelCaptionBlock(y, tr(sel.lobby() ? "selection.lobby_hint" : "selection.inherit_hint").getString(), MUTED);
+        // The caption sits outside both section surfaces: it explains the page, not one list. /
+        // 说明文字位于两个节区表面之外：它解释整页而非单个清单。
+        return y + 2;
+    }
+
+    private int buildSelectionRows(Selection.SelectionSel sel, NbtCompound root, MapSelectionSettings.Kind kind,
+                                   String kindKey, List<SelectionEntry> entries, int y) {
+        for (SelectionEntry entry : entries) {
+            var choice = MapSelectionSettings.choice(root, kind, entry.id());
+            boolean explicitOn = choice == MapSelectionSettings.Choice.ENABLED;
+            boolean explicitOff = choice == MapSelectionSettings.Choice.DISABLED;
+            boolean effective = explicitOn || !explicitOff && selectionInheritedEnabled(MapEditClientState.lobby(), kind, entry.id());
+            Text state;
+            Boolean pill;
+            if (sel.lobby()) {
+                // The shared global list is binary exactly as the lobby's own components are: the first
+                // touch of an untracked row writes the explicit opposite of the base state. /
+                // 共享全局清单与大厅自身组件同为二元：未追踪行的首次触碰写入基态的显式反面。
+                boolean on = !explicitOff;
+                state = tr(on ? "atrium.state.on" : "atrium.state.off");
+                pill = on;
+            } else {
+                state = explicitOn ? tr("selection.state.enabled")
+                        : explicitOff ? tr("selection.state.disabled")
+                        : tr("selection.state.inherited_detail", tr(effective ? "atrium.state.on" : "atrium.state.off"));
+                pill = choice == MapSelectionSettings.Choice.INHERIT ? null : explicitOn;
+            }
+            rows.add(new Row(y, SELECTION_ROW_H, entry.name(), state,
+                    "selection:" + kindKey + ":" + (sel.lobby() ? "lobby" : "map") + ":" + entry.id(),
+                    false, panelLeft(), panelWidth(), null, null, pill));
+            y += SELECTION_ROW_H + 1;
+        }
+        return y + 3;
+    }
+
+    /**
+     * One click on an availability row. The write goes straight through {@link MapSelectionSettings#set} into
+     * the owning tree — the session working copy or the shared lobby draft — and flags exactly that half
+     * dirty; the staged-save machinery and the lobby patch decide what reaches the wire, never this handler.
+     * 可用性行的一次点击。写入经 {@link MapSelectionSettings#set} 直接进入所属树——会话工作副本或共享大厅草稿——
+     * 并只把对应一半标脏；暂存保存机制与大厅补丁决定什么上线，此处理器绝不参与。
+     */
+    private void selectionAction(String rest) {
+        String[] parts = rest.split(":", 4);
+        if (parts.length != 4) return;
+        MapSelectionSettings.Kind kind = switch (parts[0]) {
+            case "role" -> MapSelectionSettings.Kind.ROLE;
+            case "trait" -> MapSelectionSettings.Kind.TRAIT;
+            default -> null;
+        };
+        boolean lobby = parts[1].equals("lobby");
+        Identifier id = Identifier.tryParse(parts[2] + ":" + parts[3]);
+        if (kind == null || id == null) return;
+        if (lobby && MapEditClientState.hasSession()) return;
+        // Availability writes ride the same flush discipline as the task switches: pending input of the
+        // form applies first, invalid input simply keeps the click inert. / 可用性写入沿用任务开关的冲刷
+        // 纪律：表单待应用输入先提交，非法输入只会让这次点击无效。
+        if (!flushForm()) return;
+        NbtCompound root = lobby ? MapEditClientState.lobby() : MapEditClientState.working();
+        if (root == null) return;
+        var choice = MapSelectionSettings.choice(root, kind, id);
+        MapSelectionSettings.Choice next;
+        if (lobby) {
+            next = choice == MapSelectionSettings.Choice.DISABLED ? MapSelectionSettings.Choice.ENABLED : MapSelectionSettings.Choice.DISABLED;
+        } else {
+            next = switch (choice) {
+                case INHERIT -> MapSelectionSettings.Choice.ENABLED;
+                case ENABLED -> MapSelectionSettings.Choice.DISABLED;
+                case DISABLED -> MapSelectionSettings.Choice.INHERIT;
+            };
+        }
+        if (next == choice) return;
+        MapSelectionSettings.set(root, kind, id, next);
+        if (lobby) MapEditClientState.markLobbyDirty();
+        else MapEditClientState.markDirty();
+        rebuildPreservingInputs();
     }
 
     private int buildAreaInspector(MapEditPickTarget.Area area, int y) {
@@ -3861,11 +4056,15 @@ public final class MapEditScreen extends Screen {
         // 按钮：标签从内容左缩进开始，状态值在同一行矩形内右对齐，与对象树的行一致。二元开关在状态文字
         // 后追加小开关丸；节头在左条内旋转折叠箭头。
         boolean sectionHeader = row.action().startsWith("taskSection:");
+        // Availability entries are the two-line variant of a state row: the colored localized name on the
+        // row line, the complete registry id dimmed beneath it. / 可用性条目是状态行的两行变体：行内是带
+        // 颜色的本地化名称，下方是暗色完整注册 id。
+        boolean selectionEntry = row.action().startsWith("selection:") && row.inline() != null;
         String text = row.text().getString();
         int iconSize = row.icon() != null ? 9 : 0;
         int iconGap = iconSize > 0 && !text.isEmpty() ? 4 : 0;
         int padding = 6;
-        int textY = MapEditDrawerLayout.buttonTextY(y, row.h(), textRenderer.fontHeight) + 1;
+        int textY = selectionEntry ? y + 3 : MapEditDrawerLayout.buttonTextY(y, row.h(), textRenderer.fontHeight) + 1;
         int ink;
         if (pill) {
             // The state pill paints no background of its own; its colour carries the state severity. / 状态药丸不画底，颜色承载状态严重级。
@@ -3874,6 +4073,12 @@ public final class MapEditScreen extends Screen {
         else if (danger) ink = MapEditSlateMotion.mix(ERROR, ACCENT_INK, hoverT);
         else if (soft) ink = enabled ? ACCENT : DIM;
         else ink = !enabled ? DIM : moduleAction || stateRow || row.selected() ? TEXT : MapEditSlateMotion.mix(MUTED, TEXT, hoverT);
+        if (selectionEntry && enabled && row.text().getStyle().getColor() != null) {
+            // The row label's authored color is the role or trait's own — preserve it verbatim instead of
+            // the neutral state-row ink; dimmed rows already fall back through the disabled ink above. /
+            // 行标签自带的作者是颜色身份/词条色——原样保留而非状态行的中性墨色；禁用行已在上方的禁用墨色回退。
+            ink = 0xFF000000 | (row.text().getStyle().getColor().getRgb() & 0xFFFFFF);
+        }
         if (stateRow || sectionHeader) {
             int inlineWidth = row.inline() == null ? 0 : textRenderer.getWidth(row.inline().getString());
             int pillWidth = row.switchState() != null ? 26 : 0;
@@ -3904,6 +4109,22 @@ public final class MapEditScreen extends Screen {
                 String state = row.inline().getString();
                 int stateX = stateRight - textRenderer.getWidth(state);
                 drawStableText(context, state, stateX, textY, enabled ? DIM : MapEditSlateMotion.mix(DIM, 0xFF000000, 0.25), false);
+            }
+            if (selectionEntry) {
+                // The complete registry id on its own line, visually trimmed to the row with the full
+                // text as the tooltip whenever the trim actually drops characters. / 完整注册 id 独占一行，
+                // 按行宽视觉裁剪，裁剪真实丢弃字符时完整文本作为 tooltip 提供。
+                String fullId = row.action().split(":", 4)[3];
+                String idText = fullId;
+                int idSpace = row.x() + row.w() - 6 - labelX;
+                boolean idEllipsized = false;
+                if (textRenderer.getWidth(idText) > idSpace) {
+                    int ellipsisWidth = textRenderer.getWidth("…");
+                    idText = idSpace > ellipsisWidth ? textRenderer.trimToWidth(idText, idSpace - ellipsisWidth) + "…" : "";
+                    idEllipsized = true;
+                }
+                if (!idText.isEmpty()) drawStableText(context, idText, labelX, y + 16, DIM, false);
+                if (interactive && hover && idEllipsized) offerTooltip(row, Text.literal(fullId));
             }
             if (row.switchState() != null) {
                 boolean on = row.switchState();
@@ -4166,6 +4387,7 @@ public final class MapEditScreen extends Screen {
         if (selection instanceof Selection.FieldSel field) return tr("field." + field.target().fieldKey());
         if (selection instanceof Selection.EnvironmentSel) return tr("environment.title");
         if (selection instanceof Selection.TasksSel) return tr("tasks.title");
+        if (selection instanceof Selection.SelectionSel sel) return tr(sel.lobby() ? "selection.title_lobby" : "selection.title");
         if (selection instanceof Selection.ScenerySel scenery) {
             var config = MapEditClientState.working();
             var clip = config == null ? null : sceneryClip(config, scenery.clipId());
@@ -5269,6 +5491,7 @@ public final class MapEditScreen extends Screen {
             }
         }
         if (action.startsWith("env:")) { environmentAction(action.substring(4)); return; }
+        if (action.startsWith("selection:")) { selectionAction(action.substring("selection:".length())); return; }
         if (action.startsWith("taskSection:")) { tasksAction("section:" + action.substring("taskSection:".length())); return; }
         if (action.startsWith("taskReward:")) { tasksAction("rewardPick:" + action.substring("taskReward:".length())); return; }
         if (action.startsWith("task:")) { tasksAction(action.substring(5)); return; }
@@ -5360,6 +5583,12 @@ public final class MapEditScreen extends Screen {
             flushForm(); selection = new Selection.EnvironmentSel(); scroll = 0;
         } else if (action.equals("select:tasks")) {
             flushForm(); selection = new Selection.TasksSel(); scroll = 0;
+        } else if (action.equals("select:selection")) {
+            flushForm(); selection = new Selection.SelectionSel(false); scroll = 0;
+        } else if (action.equals("select:lobbySelection")) {
+            // Same session gate as the ready area rows beside it. / 与身旁准备区行相同的会话闸门。
+            if (MapEditClientState.hasSession()) return;
+            flushForm(); selection = new Selection.SelectionSel(true); scroll = 0;
         } else if (action.equals("select:map")) {
             flushForm(); selection = null; scroll = 0;
         } else if (action.equals("select:readyArea")) {

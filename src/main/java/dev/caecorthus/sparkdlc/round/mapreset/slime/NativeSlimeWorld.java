@@ -107,6 +107,7 @@ public final class NativeSlimeWorld implements AutoCloseable {
         if (metadata.contains("MapConfiguration", net.minecraft.nbt.NbtElement.COMPOUND_TYPE)) {
             initialDocument.put("MapConfiguration", metadata.getCompound("MapConfiguration").copy());
         }
+        dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings.adoptLegacy(metadata, initialDocument);
         this.configDocument = initialDocument;
         this.authoredGameRules = world.getGameRules().toNbt();
     }

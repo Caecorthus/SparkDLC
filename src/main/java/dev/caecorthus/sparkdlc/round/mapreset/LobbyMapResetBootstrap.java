@@ -38,6 +38,8 @@ public final class LobbyMapResetBootstrap {
             if (success) dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.requestRecheck();
         });
         ServerTickEvents.END_SERVER_TICK.register(SlimeMaps::tick);
+        ServerLifecycleEvents.BEFORE_SAVE.register(SharedLobbyConfig::beforeSave);
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> SlimeMaps.joined(handler.player));
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> SlimeMaps.finalized(world));
         ServerLifecycleEvents.SERVER_STOPPING.register(SlimeMaps::stop);
         // The environment snapshot sync rides the same lifecycle: its listeners key on live worlds and

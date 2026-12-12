@@ -5,6 +5,8 @@ import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
 import dev.caecorthus.sparkdlc.mapedit.MapEditService;
 import dev.caecorthus.sparkdlc.mapedit.MapEditValidation;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditApplyC2SPacket;
+import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
+import dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import io.netty.buffer.Unpooled;
 import me.lucko.fabric.api.permissions.v0.PermissionCheckEvent;
@@ -270,6 +272,53 @@ public final class MapEditServiceGameTest implements FabricGameTest {
         } finally {
             Files.deleteIfExists(file);
             restore(component, before, spawnBefore);
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "lobby_selection")
+    public void lobbyDefaultsAndGeometrySurviveIndependentEdits(TestContext context) throws Exception {
+        registerProvider();
+        var server = context.getWorld().getServer();
+        var lobby = server.getOverworld();
+        var vars = MapVariablesWorldComponent.KEY.get(lobby);
+        var area = copyBox(vars.getReadyArea());
+        var spawn = vars.getSpawnPos();
+        var game = dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(lobby);
+        var traits = dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent.KEY.get(lobby);
+        var role = dev.doctor4t.wathe.api.WatheRoles.ROLES.stream()
+                .filter(r -> !dev.doctor4t.wathe.api.WatheRoles.SPECIAL_ROLES.contains(r)).findFirst().orElseThrow();
+        var trait = net.minecraft.util.Identifier.of("sparkdlc", "introverted");
+        boolean oldRole = game.isRoleEnabled(role), oldTrait = traits.isTraitEnabled(trait);
+        var file = lobbyFile(context);
+        byte[] original = Files.exists(file) ? Files.readAllBytes(file) : null;
+        TestPlayer admin = TestPlayer.create(lobby, ADMIN_NAME, GameMode.CREATIVE);
+        try {
+            MapEditService.handleApply(admin, MapEditApplyC2SPacket.lobbyOnly(lobbyTree(saneBox(), 4.5, 65, 7.5, 72, 12)));
+            var patch = new NbtCompound();
+            MapSelectionSettings.set(patch, MapSelectionSettings.Kind.ROLE, role.identifier(), MapSelectionSettings.Choice.DISABLED);
+            MapSelectionSettings.set(patch, MapSelectionSettings.Kind.TRAIT, trait, MapSelectionSettings.Choice.DISABLED);
+            MapEditService.handleApply(admin, MapEditApplyC2SPacket.lobbyOnly(patch));
+            check(!game.isRoleEnabled(role) && !traits.isTraitEnabled(trait), "lobby-only switches were ignored");
+            game.setRoleEnabled(role, true);
+            traits.setTraitEnabled(trait, true);
+            SharedLobbyConfig.load(server);
+            check(!game.isRoleEnabled(role) && !traits.isTraitEnabled(trait), "lobby file lost disabled entries");
+            check(vars.getSpawnPos().yaw == 72 && vars.getSpawnPos().pitch == 12 && saneBox().equals(vars.getReadyArea()),
+                    "selection-only save changed lobby geometry");
+            var enable = new NbtCompound();
+            MapSelectionSettings.set(enable, MapSelectionSettings.Kind.ROLE, role.identifier(), MapSelectionSettings.Choice.ENABLED);
+            MapEditService.handleApply(admin, MapEditApplyC2SPacket.lobbyOnly(enable));
+            SharedLobbyConfig.save(server, saneBox());
+            game.setRoleEnabled(role, false);
+            traits.setTraitEnabled(trait, true);
+            SharedLobbyConfig.load(server);
+            check(game.isRoleEnabled(role) && !traits.isTraitEnabled(trait), "an independent save reverted an enabled or disabled ID");
+        } finally {
+            game.setRoleEnabled(role, oldRole);
+            traits.setTraitEnabled(trait, oldTrait);
+            restore(vars, area, spawn);
+            if (original == null) Files.deleteIfExists(file); else Files.write(file, original);
         }
         context.complete();
     }
@@ -600,12 +649,12 @@ public final class MapEditServiceGameTest implements FabricGameTest {
     private static void writeOverworldTemplate(net.minecraft.server.MinecraftServer server) throws Exception {
         ServerWorld overworld = server.getOverworld();
         String mapId = overworld.getRegistryKey().getValue().toString();
-        java.nio.file.Path storeDir = server.getSavePath(net.minecraft.util.WorldSavePath.ROOT)
-                .resolve("sparkdlc/slime-templates/minecraft");
-        deleteRecursively(storeDir.resolve("_drafts"));
-        java.nio.file.Files.deleteIfExists(storeDir.resolve("overworld.sparkmap"));
-        var store = new dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore(
-                server.getSavePath(net.minecraft.util.WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        Path storeDir = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeImportLayout.templatesRoot(
+                server.getSavePath(net.minecraft.util.WorldSavePath.ROOT));
+        for (String suffix : java.util.List.of(".sdraft", ".srecovery", ".sresetdraft")) {
+            Files.deleteIfExists(storeDir.resolve("_drafts/minecraft=3aoverworld" + suffix));
+        }
+        var store = new dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore(storeDir);
         var pos = overworld.getSpawnPos();
         var chunk = overworld.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
         NbtCompound chunkTag = net.minecraft.world.ChunkSerializer.serialize(overworld, chunk);
@@ -623,15 +672,6 @@ public final class MapEditServiceGameTest implements FabricGameTest {
             writer.put(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo.entry("region", chunk.getPos()),
                     dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt.encode(chunkTag));
             writer.publish();
-        }
-    }
-
-    private static void deleteRecursively(java.nio.file.Path path) throws java.io.IOException {
-        if (!Files.exists(path)) return;
-        try (var stream = Files.walk(path)) {
-            for (java.nio.file.Path entry : stream.sorted(java.util.Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(entry);
-            }
         }
     }
 

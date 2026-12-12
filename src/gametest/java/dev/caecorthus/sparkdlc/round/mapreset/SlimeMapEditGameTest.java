@@ -26,6 +26,8 @@ import net.minecraft.entity.mob.ZombieEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
+import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
+import net.minecraft.util.Identifier;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.MinecraftServer;
@@ -666,6 +668,9 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
                     dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.NumberField.SNOW_DENSITY, 1.75);
 
             MapTaskConfiguration.setTaskEnabled(config, MapTaskConfiguration.TaskType.SLEEP, false);
+            MapSelectionSettings.set(config, MapSelectionSettings.Kind.ROLE, Identifier.of("noellesroles", "time_keeper"), MapSelectionSettings.Choice.DISABLED);
+            MapSelectionSettings.set(config, MapSelectionSettings.Kind.ROLE, Identifier.of("wathe", "veteran"), MapSelectionSettings.Choice.ENABLED);
+            MapSelectionSettings.set(config, MapSelectionSettings.Kind.TRAIT, Identifier.of("sparkdlc", "introverted"), MapSelectionSettings.Choice.DISABLED);
             MapTaskConfiguration.setEnabled(config, MapTaskConfiguration.Feature.TRANSPORT, true);
             MapTaskConfiguration.setEnabled(config, MapTaskConfiguration.Feature.PRAY, true);
             MapTaskConfiguration.setEnabled(config, MapTaskConfiguration.Feature.MINIGAMES, true);
@@ -937,6 +942,11 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
         NbtCompound root = new NbtCompound();
         root.put("MapVariables", variables.copy());
         root.put("MapConfiguration", configuration.copy());
+
+        ctx.assertTrue(MapSelectionSettings.choice(root, MapSelectionSettings.Kind.ROLE, Identifier.of("noellesroles", "time_keeper")) == MapSelectionSettings.Choice.DISABLED
+                        && MapSelectionSettings.choice(root, MapSelectionSettings.Kind.ROLE, Identifier.of("wathe", "veteran")) == MapSelectionSettings.Choice.ENABLED
+                        && MapSelectionSettings.choice(root, MapSelectionSettings.Kind.TRAIT, Identifier.of("sparkdlc", "introverted")) == MapSelectionSettings.Choice.DISABLED,
+                where + ": per-map role and trait overrides did not survive");
 
         // Environment: native leaves and the wind/snow profile. / 环境：原生叶子与风雪形态。
         ctx.assertTrue(dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.getNumber(root,

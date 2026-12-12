@@ -22,6 +22,56 @@ import net.minecraft.world.dimension.DimensionOptions;
 
 /** User-facing root inbox discovery: filenames never choose the logical map identity. */
 public final class MapImportWorkflowGameTest implements FabricGameTest {
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "removed_template", tickLimit = 3000)
+    public void aRemovedTemplateLeavesTheLibraryUntilRestored(TestContext context) throws Exception {
+        var server = context.getWorld().getServer();
+        var id = Identifier.of("portable", "removed_" + UUID.randomUUID().toString().replace("-", ""));
+        Path world = server.getSavePath(WorldSavePath.ROOT);
+        var staging = new SlimeTemplateStore(world.resolve("sparkdlc/test-import-fixtures"));
+        write(context, staging, id);
+        Path original = staging.templatePath(id.toString());
+        Path installed = SlimeImportLayout.templatesRoot(world).resolve(id.getPath() + ".sparkmap");
+        Path source = Files.createDirectories(SlimeMapImports.inboxRoot(server)).resolve(id.getPath() + ".sparkmap");
+        Files.copy(original, source);
+        SlimeMapImports.requestScan(server);
+        await(context, server, 0, () -> MapRegistry.getInstance().getMap(id) != null && Files.isRegularFile(installed), () -> {
+            try { Files.delete(installed); } catch (Exception error) { throw new IllegalStateException(error); }
+            await(context, server, 0, () -> SlimeMapImports.status().stream().noneMatch(info -> info.map().equals(id)), () -> {
+                context.assertTrue(SlimeMaps.voteBlock(server, id) != null, "removed map still votable");
+                context.assertTrue(!Files.exists(installed), "the retained inbox automatically republished a removed template");
+                try { Files.copy(original, installed); } catch (Exception error) { throw new IllegalStateException(error); }
+                await(context, server, 0, () -> SlimeMapImports.status().stream().anyMatch(info -> info.map().equals(id)
+                        && info.state() == SlimeMapImports.CatalogState.ACTIVE), () -> {
+                    context.assertTrue(dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.isClosed(server, id),
+                            "restoring the map lost the vote setting");
+                    context.complete();
+                });
+            });
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "template_weather")
+    public void nativeParticleSwitchSurvivesEnvironmentSync(TestContext context) {
+        NbtCompound root = new NbtCompound();
+        NbtCompound particles = new NbtCompound();
+        particles.putInt("count", 200);
+        particles.putBoolean("enabled", false);
+        dev.caecorthus.sparkdlc.mapedit.MapEditConfig.configuration(root).put("snow_particles", particles);
+        context.assertTrue(dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.snow(
+                dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.snapshot(root)) == dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.Snow.OFF,
+                "off with positive count became train snow");
+        particles.remove("enabled");
+        particles.putInt("count", 0);
+        context.assertTrue(dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.snow(
+                dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.snapshot(root)) == dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.Snow.OFF,
+                "zero-count particles became train snow");
+        dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.setSnow(root, dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.Snow.ON);
+        context.assertTrue(dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.snow(
+                dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.snapshot(root)) == dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment.Snow.ON,
+                "the explicit editor override was lost");
+        context.complete();
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "portable_templates")
     public void publishedLayoutsRegisterWithoutSourceDimensions(TestContext context) throws Exception {
         var server = context.getWorld().getServer();

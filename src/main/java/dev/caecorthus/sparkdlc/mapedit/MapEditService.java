@@ -8,8 +8,10 @@ import dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditStateS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
+import dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.config.datapack.MapRegistry;
@@ -296,17 +298,19 @@ public final class MapEditService {
         if (server == null) {
             return;
         }
-        NbtCompound lobbyVariables = new NbtCompound();
-        MapVariablesWorldComponent.KEY.get(server.getOverworld()).writeToNbt(lobbyVariables,
-                server.getOverworld().getRegistryManager());
+        NbtCompound lobbyVariables = lobbySnapshot(server.getOverworld());
         ServerPlayNetworking.send(player, new MapEditLobbyS2CPacket(lobbyVariables));
+    }
+
+    private static NbtCompound lobbySnapshot(ServerWorld lobby) {
+        NbtCompound snapshot = MapSelectionSettings.lobbyDefaults(lobby, new NbtCompound());
+        MapVariablesWorldComponent.KEY.get(lobby).writeToNbt(snapshot, lobby.getRegistryManager());
+        return snapshot;
     }
 
     /** Every online administrator hears a lobby change: the ready area is public configuration. / 每名在线管理员都会收到大厅变更：准备区是公共配置。 */
     private static void broadcastLobbyState(MinecraftServer server) {
-        NbtCompound lobbyVariables = new NbtCompound();
-        MapVariablesWorldComponent.KEY.get(server.getOverworld()).writeToNbt(lobbyVariables,
-                server.getOverworld().getRegistryManager());
+        NbtCompound lobbyVariables = lobbySnapshot(server.getOverworld());
         MapEditLobbyS2CPacket packet = new MapEditLobbyS2CPacket(lobbyVariables);
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             if (mayEdit(player)) {
@@ -478,7 +482,8 @@ public final class MapEditService {
             if (payload.save()) player.sendMessage(error.copy().formatted(Formatting.RED));
             return;
         }
-        if (payload.baseTag() == null || payload.config() == null) {
+        if (payload.baseTag() == null || payload.config() == null
+                || !MapSelectionSettings.valid(payload.baseTag()) || !MapSelectionSettings.valid(payload.config())) {
             replySave(player, payload, "failed", Text.translatableWithFallback(KEY_PREFIX + "save_failed",
                     "Could not save the shared draft; changes remain staged"));
             return;
@@ -747,8 +752,14 @@ public final class MapEditService {
         if (server == null) {
             return;
         }
+        if (!MapSelectionSettings.valid(lobbyVariables)) {
+            player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "selection.invalid",
+                    "The role or trait settings could not be applied").formatted(Formatting.RED));
+            return;
+        }
+        boolean selectionOnly = lobbyVariables.getKeys().equals(java.util.Set.of(MapEditConfig.KEY_MAP_CONFIGURATION));
         Box readyArea = MapEditConfig.readLobbyReadyArea(lobbyVariables);
-        if (!MapEditValidation.isValidLobbyReadyArea(readyArea)) {
+        if (!selectionOnly && !MapEditValidation.isValidLobbyReadyArea(readyArea)) {
             player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "lobby_invalid",
                     "The lobby ready area was not applied: its geometry is not usable").formatted(Formatting.RED));
             return;
@@ -775,20 +786,21 @@ public final class MapEditService {
         // 坐标是与世界无关的数字——在主世界有意义，但从任何地方输入或保存都合法——因此服务端只校验范围。
         // 取点捕获本身在客户端做世界检查，那里才真正知道捕获所属的世界。
         try {
-            dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig.save(server, readyArea, spawn);
+            SharedLobbyConfig.save(server, readyArea, spawn, lobbyVariables);
         } catch (IOException error) {
             player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "lobby_save_failed",
                     "Could not save the shared lobby configuration: %s", error.getMessage()).formatted(Formatting.RED));
             return;
         }
         MapVariablesWorldComponent component = MapVariablesWorldComponent.KEY.get(overworld);
-        component.setReadyArea(readyArea);
+        if (!selectionOnly) component.setReadyArea(readyArea);
         if (spawn != null) {
             component.setSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(spawn.pos(), spawn.yaw(), spawn.pitch()));
         }
-        component.sync();
+        if (!selectionOnly) component.sync();
+        MapSelectionSettings.applyLobby(overworld, lobbyVariables);
         player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "lobby_saved",
-                "Public ready area saved").formatted(Formatting.YELLOW), true);
+                "Lobby settings saved").formatted(Formatting.YELLOW), true);
         broadcastLobbyState(server);
     }
 
@@ -1082,9 +1094,7 @@ public final class MapEditService {
         ENTERED.add(player.getUuid());
         PENDING_FIRST_STATE.remove(player.getUuid());
         NbtCompound baseline = baselineConfig(server, mapId);
-        NbtCompound lobbyVariables = new NbtCompound();
-        MapVariablesWorldComponent.KEY.get(server.getOverworld()).writeToNbt(lobbyVariables,
-                server.getOverworld().getRegistryManager());
+        NbtCompound lobbyVariables = lobbySnapshot(server.getOverworld());
         ServerPlayNetworking.send(player, new MapEditStateS2CPacket(
                 mapId, displayName(mapId).getString(), baseline, draft, revision, editorNames(server, mapId),
                 lobbyVariables, SlimeMapEdits.publishInFlight(mapId), null,
@@ -1141,6 +1151,7 @@ public final class MapEditService {
         }
         List<MapEditMapListS2CPacket.Entry> maps = new ArrayList<>();
         for (Map.Entry<Identifier, String> entry : names.entrySet()) {
+            if (SlimeMapImports.templateAbsent(entry.getKey())) continue;
             NbtCompound info = SlimeMapEdits.catalogInfo(entry.getKey());
             info.putBoolean("sourceRetired", dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement.isRetired(server, entry.getKey()));
             info.putBoolean("voteClosed", dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.isClosed(server, entry.getKey()));
@@ -1179,6 +1190,7 @@ public final class MapEditService {
     // ---------------------------------------------------------------------------------------------
 
     private static boolean isKnownMap(MinecraftServer server, Identifier mapId) {
+        if (SlimeMapImports.templateAbsent(mapId)) return false;
         for (MapRegistryEntry entry : MapRegistry.getInstance().getAllMaps()) {
             if (entry.dimensionId().equals(mapId)) {
                 return true;

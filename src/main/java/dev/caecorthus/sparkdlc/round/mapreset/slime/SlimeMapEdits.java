@@ -3,10 +3,10 @@ package dev.caecorthus.sparkdlc.round.mapreset.slime;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger;
 import dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment;
+import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
 import dev.caecorthus.sparkdlc.mapedit.MapEditStats;
 import dev.caecorthus.sparkdlc.mapedit.MapEnvironmentService;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.config.datapack.MapEnhancementsConfiguration;
@@ -944,6 +944,7 @@ public final class SlimeMapEdits {
         // 无法消化的写入会在副本下次重建时损坏它；两道门都在合并后的完整候选上运行，而非部分输入。
         java.util.List<String> environmentProblems = new java.util.ArrayList<>(MapEditEnvironment.validate(next));
         environmentProblems.addAll(dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.validate(next));
+        if (!MapSelectionSettings.valid(next)) throw new IllegalArgumentException("Invalid role or trait overrides");
         if (!environmentProblems.isEmpty()) {
             throw new IllegalStateException("Invalid environment configuration for " + mapId + ": "
                     + String.join(", ", environmentProblems));
@@ -1062,10 +1063,8 @@ public final class SlimeMapEdits {
             NbtCompound enhancements = new NbtCompound();
             MapEnhancementsWorldComponent.KEY.get(live).writeToNbt(enhancements, live.getRegistryManager());
             metadata.put("MapEnhancements", enhancements);
-            NbtCompound gameSettings = new NbtCompound();
-            GameWorldComponent.KEY.get(live).writeToNbt(gameSettings, live.getRegistryManager());
-            metadata.put("GameSettings", gameSettings);
         }
+        MapSelectionSettings.exportOverrides(metadata);
         return new PublicationSnapshot(state.mapId, state.baseRevision, deepCopyMutations(state.mutations),
                 metadata, state.config.copy(), state.configRevision, state.propertiesOverride.copy(), baseline,
                 state.editGeneration, MapEditChangeLedger.checkpoint());
@@ -2470,6 +2469,7 @@ public final class SlimeMapEdits {
         stripRetiredKeys(variables);
         config.put("MapVariables", variables);
         config.put("MapConfiguration", metadata.getCompound("MapConfiguration").copy());
+        MapSelectionSettings.adoptLegacy(metadata, config);
         if (metadata.contains("MapDefinition", NbtElement.COMPOUND_TYPE)) {
             config.put("MapDefinition", metadata.getCompound("MapDefinition").copy());
         }

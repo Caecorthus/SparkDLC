@@ -64,6 +64,9 @@ import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionGunnerEntitie
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateEntities;
 import dev.caecorthus.sparkdlc.round.antifastround.AntiFastRoundBootstrap;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetBootstrap;
+import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
+import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.round.start.RoundStartHandGuard;
@@ -280,6 +283,21 @@ public final class SparkDLC implements ModInitializer {
         SparkDlcParticles.register();
         SparkDlcSounds.registerTraitSounds();
         BuiltInTraits.register();
+        MapSelectionSettings.register(new MapSelectionSettings.Traits(
+                () -> TraitRegistry.values().stream().map(trait -> new MapSelectionSettings.TraitOption(
+                        trait.id(), trait.nameTranslationKey(), trait.color())).toList(),
+                world -> {
+                    var settings = new net.minecraft.nbt.NbtCompound();
+                    TraitWorldComponent.KEY.get(world).writeToNbt(settings, world.getRegistryManager());
+                    return settings;
+                },
+                (world, settings) -> TraitWorldComponent.KEY.get(world).readFromNbt(settings, world.getRegistryManager()),
+                (world, changes) -> {
+                    var component = TraitWorldComponent.KEY.get(world);
+                    changes.forEach((id, enabled) -> {
+                        if (component.isTraitEnabled(id) != enabled) component.setTraitEnabled(id, enabled);
+                    });
+                }), (id, kind) -> dev.caecorthus.sparkdlc.legacy.LegacyIds.canonical(id, kind));
         LastStandService.register();
         LastStandFinalMomentService.register();
         JesterTraitService.register();

@@ -454,7 +454,7 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
         steps.add(new Step("env-publish-done", ctx -> {
             CompletableFuture<SlimeMapEdits.PublishResult> future = publishFuture.get();
             if (!future.isDone()) return false;
-            ctx.assertTrue(!future.isCompletedExceptionally(), "the environment publication failed");
+            future.join();
             NbtCompound published = SlimeMapEdits.publishedConfig(mapIdentifier);
             assertTaskSettings(ctx, published);
             ctx.assertTrue(!MapTaskConfiguration.enabled(MapTaskService.configuration(pinnedCopy.get().world()), MapTaskConfiguration.Feature.TRANSPORT),

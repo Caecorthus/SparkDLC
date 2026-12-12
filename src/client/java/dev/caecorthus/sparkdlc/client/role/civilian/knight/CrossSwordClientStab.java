@@ -80,7 +80,13 @@ public final class CrossSwordClientStab {
                 entity -> entity instanceof PlayerEntity candidate && candidate != holder
                         && candidate.getUuid().equals(opponentId) && GameFunctions.isPlayerAliveAndSurvival(candidate),
                 CrossSwordItem.STAB_RANGE);
+        // The ray hits the opponent's box on its near face; the server accepts by feet-to-feet distance
+        // (CrossSwordStabService.STAB_TOLERANCE), so the hint must use the same measure or it lights up about
+        // 0.3 blocks beyond the stab that lands.
+        // 射线命中对手碰撞箱的入射面；服务端按脚到脚的中心距接受（CrossSwordStabService.STAB_TOLERANCE），
+        // 因此准星必须用同一尺度，否则会在能刺中的距离之外约 0.3 格亮起。
         return hit instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof PlayerEntity target
+                && target.distanceTo(holder) <= CrossSwordStabService.STAB_TOLERANCE
                 ? target : null;
     }
 

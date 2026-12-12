@@ -27,6 +27,7 @@ import json
 import os
 import struct
 import sys
+import tempfile
 import zlib
 
 try:
@@ -69,6 +70,14 @@ class ConversionError(Exception):
 
 TAG_END, TAG_BYTE, TAG_SHORT, TAG_INT, TAG_LONG, TAG_FLOAT, TAG_DOUBLE = 0, 1, 2, 3, 4, 5, 6
 TAG_BYTE_ARRAY, TAG_STRING, TAG_LIST, TAG_COMPOUND, TAG_INT_ARRAY, TAG_LONG_ARRAY = 7, 8, 9, 10, 11, 12
+
+
+class Byte(int):
+    """Marker type for TAG_Byte."""
+
+
+class Short(int):
+    """Marker type for TAG_Short."""
 
 
 class ByteArray(bytes):
@@ -126,8 +135,10 @@ def _write_string(buf, text):
 
 
 def _tag_of(value):
-    if isinstance(value, bool):
+    if isinstance(value, (bool, Byte)):
         return TAG_BYTE
+    if isinstance(value, Short):
+        return TAG_SHORT
     if isinstance(value, Long):
         return TAG_LONG
     if isinstance(value, Float):
@@ -239,7 +250,7 @@ class NbtReader:
         self.pos = 0
 
     def _take(self, n):
-        if self.pos + n > len(self.data):
+        if n < 0 or self.pos + n > len(self.data):
             raise ConversionError("NBT truncated")
         out = bytes(self.data[self.pos:self.pos + n])
         self.pos += n
@@ -263,15 +274,15 @@ class NbtReader:
 
     def read_payload(self, tag):
         if tag == TAG_BYTE:
-            return struct.unpack(">b", self._take(1))[0]
+            return Byte(struct.unpack(">b", self._take(1))[0])
         if tag == TAG_SHORT:
-            return self.i16()
+            return Short(self.i16())
         if tag == TAG_INT:
             return self.i32()
         if tag == TAG_LONG:
-            return struct.unpack(">q", self._take(8))[0]
+            return Long(struct.unpack(">q", self._take(8))[0])
         if tag == TAG_FLOAT:
-            return struct.unpack(">f", self._take(4))[0]
+            return Float(struct.unpack(">f", self._take(4))[0])
         if tag == TAG_DOUBLE:
             return struct.unpack(">d", self._take(8))[0]
         if tag == TAG_BYTE_ARRAY:
@@ -282,6 +293,8 @@ class NbtReader:
         if tag == TAG_LIST:
             elem = self.u8()
             length = self.i32()
+            if length < 0:
+                raise ConversionError("negative NBT list length")
             return [self.read_payload(elem) for _ in range(length)]
         if tag == TAG_COMPOUND:
             obj = {}
@@ -323,30 +336,53 @@ def nbt_decode(data, unnamed_root=False):
 # zstd helpers (standard library with fallback to uncompressed frames)
 # ---------------------------------------------------------------------------
 
+_RAW_FRAME = b"\x28\xb5\x2f\xfd\xa0"  # single segment, four-byte content size, no checksum
+_RAW_BLOCK_SIZE = 128 * 1024
+
+
 def zstd_compress(data, level=SPKM_ZSTD_LEVEL):
     if _pyzstd is not None:
         return _pyzstd.compress(data, level), False
     # Fallback: a spec-valid zstd frame of raw (uncompressed) blocks.
     out = io.BytesIO()
-    out.write(b"\x28\xb5\x2f\xfd")
-    out.write(bytes([0xA0]))  # single-segment off, 4-byte content size, no checksum
+    out.write(_RAW_FRAME)
     out.write(struct.pack("<I", len(data)))
-    pos = 0
-    while pos < len(data):
-        chunk = data[pos:pos + 128 * 1024]
-        pos += len(chunk)
-        last = 1 if pos >= len(data) else 0
+    for pos in range(0, max(1, len(data)), _RAW_BLOCK_SIZE):
+        chunk = data[pos:pos + _RAW_BLOCK_SIZE]
+        last = int(pos + len(chunk) == len(data))
         header = (len(chunk) << 3) | last  # block type 0 = raw
         out.write(header.to_bytes(3, "little"))
         out.write(chunk)
     return out.getvalue(), True
 
 
+def _read_raw_frame(data):
+    """Read only the raw-block subset written above, for verification on Python < 3.14."""
+    if len(data) < 9 or not data.startswith(_RAW_FRAME):
+        raise ConversionError("reading compressed zstd frames requires Python 3.14+")
+    size = struct.unpack_from("<I", data, 5)[0]
+    pos = 9
+    out = bytearray()
+    while pos + 3 <= len(data):
+        header = int.from_bytes(data[pos:pos + 3], "little")
+        pos += 3
+        length = header >> 3
+        if header & 6 or length > _RAW_BLOCK_SIZE or pos + length > len(data):
+            raise ConversionError("invalid raw zstd block")
+        out.extend(data[pos:pos + length])
+        pos += length
+        if header & 1:
+            if len(out) != size or pos != len(data):
+                raise ConversionError("raw zstd frame length mismatch")
+            return bytes(out)
+    raise ConversionError("incomplete raw zstd frame")
+
+
 def zstd_decompress(data, expected=None):
     if _pyzstd is not None:
         out = _pyzstd.decompress(data)
     else:
-        raise ConversionError("compression.zstd requires Python 3.14+ for reading sparkmap containers")
+        out = _read_raw_frame(data)
     if expected is not None and len(out) != expected:
         raise ConversionError("zstd frame decoded to %d bytes, expected %d" % (len(out), expected))
     return out
@@ -554,10 +590,8 @@ def parse_block_payload(raw):
         sx = reader.i16()
         sy = reader.i16()
         sz = reader.i16()
-        if sx < 0 or sy < 0 or sz < 0 or sx * 16 >= size_x + 15 or sy * 16 >= size_y + 15 or sz * 16 >= size_z + 15:
-            # tolerant bound: sx in [0, ceil(size/16))
-            if not (0 <= sx < (size_x + 15) // 16 and 0 <= sy < (size_y + 15) // 16 and 0 <= sz < (size_z + 15) // 16):
-                raise ConversionError("section %d coordinate (%d,%d,%d) leaves the volume" % (index, sx, sy, sz))
+        if not (0 <= sx * 16 < size_x and 0 <= sy * 16 < size_y and 0 <= sz * 16 < size_z):
+            raise ConversionError("section %d coordinate (%d,%d,%d) leaves the volume" % (index, sx, sy, sz))
         if (sx, sy, sz) in seen:
             raise ConversionError("duplicate section (%d,%d,%d)" % (sx, sy, sz))
         seen.add((sx, sy, sz))
@@ -767,7 +801,7 @@ def build_chunks(srem):
             # section index (world y = sy*16). It must not be offset by the chunk's own yPos.
             section_y = sy
             sections_out.append({
-                "Y": section_y,
+                "Y": Byte(section_y),
                 "block_states": block_states,
                 "biomes": {"palette": ["minecraft:plains"]},
             })
@@ -829,7 +863,7 @@ def build_chunks(srem):
             # The source format carries no lighting data, so the chunk must not claim its light
             # is computed: isLightOn stays 0 and the lighting engine initializes on first load.
             # Writing 1 here without light arrays would freeze every block in darkness.
-            "isLightOn": 0,
+            "isLightOn": False,
             "sections": sections_out,
             "block_entities": block_entities_out,
             "block_ticks": [],
@@ -851,7 +885,9 @@ def json_to_nbt(value):
     if isinstance(value, bool):
         return int(value)
     if isinstance(value, int):
-        return value
+        if not -(1 << 63) <= value < 1 << 63:
+            raise ConversionError("integer outside the NBT long range")
+        return value if -(1 << 31) <= value < 1 << 31 else Long(value)
     if isinstance(value, float):
         return value
     if isinstance(value, str):
@@ -1102,11 +1138,13 @@ def build_metadata(srem, map_id, notes):
         "taskPoints": json_to_nbt(manifest.get("taskPoints") or []),
         "waypoints": json_to_nbt(manifest.get("waypoints") or []),
         "gameModes": json_to_nbt(manifest.get("gameModes") or []),
-        "availableMinigameIds": json_to_nbt(sorted(manifest.get("availableMinigameIds") or [])),
         "sabotageMinigameIds": json_to_nbt(sorted(manifest.get("sabotageMinigameIds") or [])),
         "settings": json_to_nbt(settings),
         "meetingPosition": json_to_nbt((settings.get("meetingPosition")) or {}),
     }
+    # MapTaskConfiguration treats an absent list as defaults, an empty list as no games.
+    if manifest.get("availableMinigameIds") is not None:
+        raw_points["availableMinigameIds"] = json_to_nbt(sorted(manifest["availableMinigameIds"]))
     import_info["sourceData"] = raw_points
 
     metadata = {
@@ -1386,13 +1424,15 @@ def verify_container_roundtrip(container, expected_entries):
 
 def derive_map_id(path, manifest):
     raw = os.path.basename(path)
-    for suffix in (".sremap",):
-        if raw.endswith(suffix):
-            raw = raw[: -len(suffix)]
-    leaf = "".join(c if (c.isalnum() or c in "_-") else "_" for c in raw.lower())
-    if not leaf:
-        leaf = "converted"
-    return "sparkdlc:" + leaf
+    if raw.lower().endswith(".sremap"):
+        raw = raw[:-len(".sremap")]
+    # Minecraft identifiers use ASCII. Preserve readable names, disambiguating
+    # non-ASCII and overlong stems even when all of their letters are removed.
+    leaf = "".join(c if c.isascii() and (c.isalnum() or c in "_-") else "_" for c in raw.lower())
+    if not raw.isascii() or len(leaf) > 180:
+        digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
+        leaf = (leaf[:167].strip("_") or "converted") + "_" + digest
+    return "sparkdlc:" + (leaf or "converted")
 
 
 def convert_file(input_path, output_dir=None, report=True):
@@ -1404,7 +1444,8 @@ def convert_file(input_path, output_dir=None, report=True):
     size_x, size_y, size_z = srem.size
     if size_x == 0 or size_y == 0 or size_z == 0:
         raise ConversionError("the package carries no block volume")
-    if size_y > 384:
+    # Local y=0 is world y=0. The bottom 64 blocks of the overworld are below this anchor.
+    if size_y > MIN_BUILD_HEIGHT + CHUNK_SECTION_COUNT * 16:
         raise ConversionError("map height %d exceeds the overworld window" % size_y)
 
     map_id = derive_map_id(input_path, manifest)
@@ -1426,71 +1467,48 @@ def convert_file(input_path, output_dir=None, report=True):
     os.makedirs(out_dir, exist_ok=True)
     base = map_id.split(":", 1)[1]
     final_path = os.path.join(out_dir, base + ".sparkmap")
-    tmp_path = final_path + ".tmp-%d" % os.getpid()
-    try:
-        with open(tmp_path, "xb") as handle:
-            handle.write(container)
-            handle.flush()
-            os.fsync(handle.fileno())
-        atomic_commit_noclobber(tmp_path, final_path)
-    except BaseException:
-        try:
-            os.unlink(tmp_path)
-        except OSError:
-            pass
-        raise
+    write_new_file(final_path, container)
 
     report_data = build_report(input_path, input_sha, srem, map_id, final_path, container,
                                chunks, chunk_stats, notes, fallback_used)
     if report:
         report_path = final_path + ".report.json"
-        tmp_report = report_path + ".tmp-%d" % os.getpid()
         try:
-            with open(tmp_report, "xb") as handle:
-                text = json.dumps(report_data, ensure_ascii=False, indent=2, sort_keys=True)
-                handle.write(text.encode("utf-8"))
-                handle.flush()
-                os.fsync(handle.fileno())
-            try:
-                atomic_commit_noclobber(tmp_report, report_path)
-            except ConversionError:
-                # the report is diagnostic: an existing one is never overwritten either,
-                # but a missing report must not fail a conversion that already published
-                pass
-        finally:
-            try:
-                os.unlink(tmp_report)
-            except OSError:
-                pass
+            text = json.dumps(report_data, ensure_ascii=False, indent=2, sort_keys=True)
+            write_new_file(report_path, text.encode("utf-8"))
+        except (ConversionError, OSError) as exc:
+            # The package is already published. Preserve existing diagnostics and tell the caller.
+            print("warning: could not publish %s: %s" % (report_path, exc), file=sys.stderr)
     return report_data
 
 
-def atomic_commit_noclobber(tmp_path, final_path):
-    """Publish the finished temporary file without ever overwriting an existing output.
-
-    The earlier existence check plus os.replace still left a window in which a second
-    converter (or an administrator's copy) could be clobbered. Hard-linking the temp
-    file onto the final name is atomic and fails with FileExistsError when anything
-    already sits there — on NTFS just as on POSIX — so an existing output is never
-    replaced. Where hard links are unavailable the fallback rename re-checks
-    existence; that residual platform-dependent window is documented, never silent.
-    The temporary file is removed by the caller's error path or becomes the output.
-    """
+def write_new_file(final_path, payload):
+    handle = tempfile.NamedTemporaryFile(dir=os.path.dirname(final_path), delete=False)
     try:
+        with handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        atomic_commit_noclobber(handle.name, final_path)
+    except BaseException:
+        try:
+            os.unlink(handle.name)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def atomic_commit_noclobber(tmp_path, final_path):
+    """Publish in one exclusive operation. POSIX rename could overwrite a concurrent output."""
+    try:
+        if os.name == "nt":
+            os.rename(tmp_path, final_path)
+            return
         os.link(tmp_path, final_path)
     except FileExistsError:
         raise ConversionError("refusing to overwrite existing output: " + final_path)
-    except OSError:
-        # Filesystem without hard links: last-resort exclusive create via rename,
-        # which on Windows fails when the target exists.
-        if os.path.exists(final_path):
-            raise ConversionError("refusing to overwrite existing output: " + final_path)
-        if os.name == "nt":
-            # Windows rename never replaces: use it as the no-clobber commit.
-            os.rename(tmp_path, final_path)
-            return
-        os.replace(tmp_path, final_path)
-        return
+    except OSError as exc:
+        raise ConversionError("could not publish %s exclusively: %s" % (final_path, exc)) from exc
     os.unlink(tmp_path)
 
 
@@ -1681,7 +1699,7 @@ def main(argv=None):
                             print("    %s: %d palette entries" % (ns, count))
                     print("  warnings: %d (see %s.report.json)" % (len(report["defaultsAndWarnings"]),
                                                                     report["output"]["path"]))
-            except ConversionError as exc:
+            except (ConversionError, OSError) as exc:
                 failures += 1
                 print("FAILED %s: %s" % (path, exc), file=sys.stderr)
         return 1 if failures else 0

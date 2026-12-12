@@ -11,6 +11,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -116,6 +117,18 @@ MINIMAL_MANIFEST = {
 
 
 class TestNbt(unittest.TestCase):
+    def test_block_entity_numeric_types_survive_chunk_conversion(self):
+        # An actual TAG_Byte, TAG_Short, TAG_Long and list of TAG_Float. Value
+        # equality alone misses silent tag changes when decoding and re-encoding.
+        raw = (b"\x0a\x00\x00\x01\x00\x01b\xfe\x02\x00\x01s\x01\x00"
+               b"\x04\x00\x01l" + struct.pack(">q", 2 ** 45) +
+               b"\x09\x00\x01f\x05\x00\x00\x00\x01" + struct.pack(">f", 1.5) + b"\x00")
+        srem = c.Sremap.parse(make_sremap(MINIMAL_MANIFEST, block_entities=[(2, 3, 4, raw)]))
+        chunks, _ = c.build_chunks(srem)
+        entity = c.nbt_decode(chunks[(0, 0)])["block_entities"][0]
+        self.assertEqual([entity.pop(axis) for axis in "xyz"], [2, 3, 4])
+        self.assertEqual(c.nbt_encode(entity), raw)
+
     def test_scalar_roundtrip(self):
         compound = {
             "byte": 1,
@@ -203,6 +216,11 @@ class TestBitPacking(unittest.TestCase):
 
 
 class TestSremapParse(unittest.TestCase):
+    def test_section_outside_exact_volume_rejected(self):
+        data = make_sremap(MINIMAL_MANIFEST, sections=[(1, 0, 0, [1] * 4096)])
+        with self.assertRaisesRegex(c.ConversionError, "leaves the volume"):
+            c.Sremap.parse(data)
+
     def test_valid_package(self):
         data = make_sremap(MINIMAL_MANIFEST)
         srem = c.Sremap.parse(data)
@@ -305,6 +323,18 @@ class TestModifiedUtf8(unittest.TestCase):
 
 
 class TestContainer(unittest.TestCase):
+    def test_raw_fallback_verifies_its_own_frames(self):
+        for payload in (b"", b"a" * 131072, b"b" * 131073):
+            with patch.object(c, "_pyzstd", None):
+                frame, fallback = c.zstd_compress(payload)
+                self.assertTrue(fallback)
+                self.assertEqual(c.zstd_decompress(frame), payload)
+                for bad in (frame[:-1], frame + b"x", frame[:9] + b"\x03" + frame[10:]):
+                    with self.assertRaises(c.ConversionError):
+                        c.zstd_decompress(bad)
+            if c._pyzstd is not None:
+                self.assertEqual(c._pyzstd.decompress(frame), payload)
+
     def test_roundtrip_small_entries(self):
         entries = [
             ("region/0.0.nbt", os.urandom(5000)),
@@ -312,7 +342,7 @@ class TestContainer(unittest.TestCase):
             ("metadata.nbt", os.urandom(10000)),
         ]
         container, fallback = c.encode_container("sparkdlc:test", entries)
-        self.assertFalse(fallback)
+        self.assertEqual(fallback, c._pyzstd is None)
         reader = c.verify_container_roundtrip(container, entries)
         self.assertEqual(reader.map_id, "sparkdlc:test")
 
@@ -342,6 +372,32 @@ class TestContainer(unittest.TestCase):
 
 
 class TestConversion(unittest.TestCase):
+    def test_missing_minigame_list_does_not_disable_every_game(self):
+        def source_data(manifest):
+            srem = c.Sremap.parse(make_sremap(manifest))
+            return c.build_metadata(srem, "sparkdlc:games", [])["SparkDLCImport"]["sourceData"]
+
+        self.assertNotIn("availableMinigameIds", source_data(MINIMAL_MANIFEST))
+        for games in ([], ["math"]):
+            self.assertEqual(source_data(dict(MINIMAL_MANIFEST, availableMinigameIds=games))["availableMinigameIds"], games)
+
+    def test_portable_file_ids(self):
+        names = ["雪原.sremap", "草原.sremap", "A" * 250 + ".sremap"]
+        ids = [c.derive_map_id(name, MINIMAL_MANIFEST) for name in names]
+        self.assertEqual(len(set(ids)), len(names))
+        for ident in ids:
+            self.assertRegex(ident, r"^sparkdlc:[a-z0-9_-]{1,180}$")
+        self.assertEqual(c.derive_map_id("Test_Map.SREMAP", MINIMAL_MANIFEST), "sparkdlc:test_map")
+
+    def test_volume_anchored_at_zero_cannot_extend_above_overworld(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "tall.sremap"
+            src.write_bytes(make_sremap(MINIMAL_MANIFEST, size=(16, 321, 16),
+                                        sections=[(0, 20, 0, [1] * 4096)]))
+            with self.assertRaisesRegex(c.ConversionError, "height"):
+                c.convert_file(src, tmp)
+            self.assertFalse((Path(tmp) / "tall.sparkmap").exists())
+
     def test_convert_minimal(self):
         data = make_sremap(MINIMAL_MANIFEST)
         with tempfile.TemporaryDirectory() as tmp:
@@ -376,6 +432,24 @@ class TestConversion(unittest.TestCase):
             # the existing output must survive the refused conversion byte for byte
             after = output.read_bytes()
             self.assertEqual(before, after)
+
+    def test_unrelated_staging_file_survives_conversion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "map.sremap"
+            src.write_bytes(make_sremap(MINIMAL_MANIFEST))
+            other = Path(tmp) / ("map.sparkmap.tmp-%d" % os.getpid())
+            other.write_bytes(b"unfinished work")
+            c.convert_file(src, tmp)
+            self.assertEqual(other.read_bytes(), b"unfinished work")
+
+    def test_unsupported_links_never_fall_back_to_overwriting_rename(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "staged"
+            src.write_bytes(b"new data")
+            with patch.object(c.os, "name", "posix"), patch.object(c.os, "link", side_effect=OSError("no hard links")):
+                with self.assertRaises(c.ConversionError):
+                    c.atomic_commit_noclobber(str(src), str(src) + ".out")
+            self.assertTrue(src.exists())
 
     def test_atomic_commit_never_clobbers(self):
         with tempfile.TemporaryDirectory() as tmp:

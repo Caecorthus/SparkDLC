@@ -49,9 +49,11 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
             this.done = true;
             MixinEnvironment.getCurrentEnvironment().audit();
             LOGGER.info("[SparkDLC client audit] resource reload finished and every client mixin applied");
-            verifyMusic(client, SparkDlcSounds.DREAM_MASK_MUSIC_ID);
-            verifyMusic(client, SparkDlcSounds.REMILIA_PSYCHO_MUSIC_ID);
-            verifyMusic(client, SparkDlcSounds.CAT_KILLER_PSYCHO_MUSIC_ID);
+            verifyMusic(client, SparkDlcSounds.DREAM_MASK_MUSIC_ID, true);
+            verifyMusic(client, SparkDlcSounds.REMILIA_PSYCHO_MUSIC_ID, true);
+            verifyMusic(client, SparkDlcSounds.CAT_KILLER_PSYCHO_MUSIC_ID, true);
+            // Late listeners seek into the static buffer. / 中途靠近的听众需要从静态缓冲区的对应位置开始播放。
+            verifyMusic(client, SparkDlcSounds.PIG_CHASE_ID, false);
             verifyInquestShots(client);
             // Files and key bindings planted under the old names before launch (LegacyClientNamesFixture).
             // 启动前以旧名字布置的文件与按键绑定（LegacyClientNamesFixture）。
@@ -72,11 +74,11 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
         });
     }
 
-    private static void verifyMusic(MinecraftClient client, Identifier id) {
+    private static void verifyMusic(MinecraftClient client, Identifier id, boolean streamed) {
         var soundSet = client.getSoundManager().get(id);
         if (soundSet == null) throw new IllegalStateException("Missing music event " + id);
         var sound = soundSet.getSound(Random.create());
-        if (!sound.isStreamed()) throw new IllegalStateException("Not streamed: " + id);
+        if (sound.isStreamed() != streamed) throw new IllegalStateException("Expected stream=" + streamed + " for " + id);
         try (var source = client.getResourceManager().open(sound.getLocation());
              var audio = new OggAudioStream(source)) {
             if (!audio.read(4096).hasRemaining()) throw new IllegalStateException("No decoded samples for " + id);

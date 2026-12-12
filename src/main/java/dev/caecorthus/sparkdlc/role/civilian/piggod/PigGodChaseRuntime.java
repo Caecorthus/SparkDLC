@@ -69,7 +69,7 @@ public final class PigGodChaseRuntime {
     ) {
         WitchPlayerComponent.PigChaseState state = component.pigChaseState();
         if (effectiveWindowTicks(state) > 0 || state.ownsPsycho()) {
-            stopSound(player);
+            component.pigChaseMusic().stop(player);
         }
     }
 
@@ -103,10 +103,11 @@ public final class PigGodChaseRuntime {
         int remaining = state.chaseTicks() - 1;
         component.applyPigChaseState(withChaseTicks(state, remaining));
         if (remaining == 0) {
-            stopSound(player);
+            component.pigChaseMusic().stop(player);
             clearPsycho(player, component);
             return true;
         }
+        component.pigChaseMusic().tick(player, remaining);
         return remaining % 20 == 0;
     }
 
@@ -133,7 +134,6 @@ public final class PigGodChaseRuntime {
             ownsPsycho = psycho.startPsycho(PsychoType.VISIBLE_QUIET);
         }
         if (!ownsPsycho && psycho.getPsychoTicks() <= 0) {
-            stopSound(player);
             component.applyPigChaseState(withChaseTicks(state, 0));
             return;
         }
@@ -146,6 +146,7 @@ public final class PigGodChaseRuntime {
             psycho.setArmour(PigGodRules.CHASE_PSYCHO_ARMOUR);
         }
         psycho.setPsychoTicks(chaseTicks);
+        component.pigChaseMusic().start(player, chaseTicks);
         player.addStatusEffect(new StatusEffectInstance(
                 StatusEffects.SPEED,
                 chaseTicks,
@@ -161,7 +162,7 @@ public final class PigGodChaseRuntime {
         if (effectiveWindowTicks(state) <= 0 && !state.ownsPsycho()) {
             return;
         }
-        stopSound(player);
+        component.pigChaseMusic().stop(player);
         clearPsycho(player, component);
         component.applyPigChaseState(new WitchPlayerComponent.PigChaseState(
                 0,
@@ -193,10 +194,6 @@ public final class PigGodChaseRuntime {
         player.teleport(state.freezeX(), state.freezeY(), state.freezeZ(), false);
         player.setVelocity(0, 0, 0);
         player.velocityModified = true;
-    }
-
-    private static void stopSound(ServerPlayerEntity player) {
-        PigGodSkillService.stopChaseSound(player);
     }
 
     private static int effectiveWindowTicks(WitchPlayerComponent.PigChaseState state) {

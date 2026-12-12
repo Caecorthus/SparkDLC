@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.skill.mana.WitchManaRules;
 import dev.caecorthus.sparkdlc.skill.mana.WitchManaService;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.ApprenticeAbilityRuntime;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.ApprenticeAbilityWindowRules;
+import dev.caecorthus.sparkdlc.role.civilian.piggod.PigChaseMusic;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodChaseRuntime;
 import dev.caecorthus.sparkdlc.role.civilian.saint.SaintPlayerState;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaParryRuntime;
@@ -62,6 +63,7 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
     double pigChaseFreezeY;
     double pigChaseFreezeZ;
     boolean pigChaseOwnsPsycho;
+    private final PigChaseMusic pigChaseMusic = new PigChaseMusic();
     int deathRayTicks;
     int deathRayCharges;
     private final SaintPlayerState saintState = new SaintPlayerState();
@@ -191,6 +193,11 @@ public final class WitchPlayerComponent implements AutoSyncedComponent, ServerTi
 
     public boolean isPigChaseActive() {
         return pigChaseTicks > 0;
+    }
+
+    /** Server-only listeners, never saved or synced. / 仅服务端维护的听众，不保存也不同步。 */
+    public PigChaseMusic pigChaseMusic() {
+        return pigChaseMusic;
     }
 
     public boolean hasActiveDeathRay() {

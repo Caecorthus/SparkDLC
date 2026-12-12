@@ -6,11 +6,13 @@
 package dev.caecorthus.sparkdlc.role.neutral.rivalblades;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeAreas;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
+import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Choice;
@@ -19,6 +21,8 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.net.RivalBladesOpenFactionS2CPayload;
 import dev.caecorthus.sparkdlc.role.special.wraith.runtime.WraithRoleAnnouncementService;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
+import dev.caecorthus.sparkdlc.tablet.TabletItemLookup;
+import dev.caecorthus.sparkdlc.tablet.TabletStateService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.Role;
@@ -31,6 +35,7 @@ import dev.doctor4t.wathe.util.ShopUtils;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
@@ -154,6 +159,12 @@ public final class RivalDuelVictory {
             state.sync();
         }
         RivalDuelService.giveLongblade(player, RivalLongbladeItem.createBlank());
+        // Victory cleared the starter tablet. The round grant is already settled, so restore it on a successful pick.
+        // 胜出时清掉了开局的平板。本局已发过平板，选定阵营后在这里补回。
+        if (!TabletItemLookup.hasTabletAnywhere(player)) {
+            player.giveItemStack(new ItemStack(SparkDlcItems.tablet()));
+        }
+        TabletStateService.syncTo(player);
         Formatting color = choice == Choice.KILLER ? Formatting.RED : Formatting.GREEN;
         player.sendMessage(Text.translatable(CHOSE_KEY_PREFIX + choice.name().toLowerCase(java.util.Locale.ROOT))
                 .formatted(color), false);
@@ -188,6 +199,7 @@ public final class RivalDuelVictory {
         shop.sync();
         SparkTraitsApi.replaceTraitsIneligibleForCurrentRole(player, (lost, gained) -> {
         });
+        StaticRopeService.grantStarterAscender(player, game);
         WraithRoleAnnouncementService.announceCurrentRole(player);
         return true;
     }

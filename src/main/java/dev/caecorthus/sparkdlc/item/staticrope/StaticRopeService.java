@@ -255,11 +255,20 @@ public final class StaticRopeService {
      */
     private static void grantStarterAscenders(ServerWorld world, GameWorldComponent game) {
         for (ServerPlayerEntity player : world.getPlayers()) {
-            if (game.hasAnyRole(player)
-                    && SparkTraitsApi.isEffectiveKiller(game.getRole(player), player)
-                    && !hasAscender(player)) {
-                player.giveItemStack(new ItemStack(SparkDlcItems.powerAscender()));
-            }
+            grantStarterAscender(player, game);
+        }
+    }
+
+    /**
+     * Issue the killer kit once roles and traits are final, at round start or after a mid-round conversion.
+     * 开局或局中转职后，等身份与词条确定再发放杀手的动力爬绳器。
+     */
+    public static void grantStarterAscender(ServerPlayerEntity player, GameWorldComponent game) {
+        if (game.hasAnyRole(player)
+                && SparkTraitsApi.isEffectiveKiller(game.getRole(player), player)
+                && !hasAscender(player)
+                && !player.currentScreenHandler.getCursorStack().isOf(SparkDlcItems.powerAscender())) {
+            player.giveItemStack(new ItemStack(SparkDlcItems.powerAscender()));
         }
     }
 

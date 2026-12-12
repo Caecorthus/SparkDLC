@@ -362,7 +362,6 @@ public final class SparkDLCClient implements ClientModInitializer {
         galaxy.start();
         PonderSupport.init();
         ChargeIndicatorHud.register();
-        ClientTickEvents.END_CLIENT_TICK.register(InstinctKeyController::tick);
         GuidebookResources.register();
         NoellesCreativeEntries.register();
         ClientTickEvents.END_CLIENT_TICK.register(GuidebookClientState::tick);

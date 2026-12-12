@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.client.item.blade.BladeClientRules;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
@@ -25,6 +26,7 @@ import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeComponent;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeService;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRoles;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedWeapons;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.killer.combat.CloseQuartersService;
@@ -53,6 +55,7 @@ import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.server.MinecraftServer;
@@ -1939,6 +1942,122 @@ public final class KnifeBladeGameTest implements FabricGameTest {
             check(!round.game.isPlayerDead(victim.getUuid()), "nobody died");
         } finally {
             round.restore();
+        }
+        context.complete();
+    }
+
+    /** A full charge also raises the stance in health mode. / 血量模式下，长按冲刺也会举起架势。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void outlawKnifeCanDashAgainAfterMissing(TestContext context) {
+        for (boolean health : new boolean[]{false, true}) {
+            Round round = new Round(context, "outlaw_retry_" + health);
+            try {
+                ServerPlayerEntity holder = round.attacker;
+                ItemStack knife = new ItemStack(SparkDlcItems.outlawKnife());
+                holder.setStackInHand(Hand.MAIN_HAND, knife);
+                round.begin(health, SparkDlcRoles.loneWalker(), WatheRoles.CIVILIAN);
+                round.use();
+                setUseTicks(holder, WatheKnife.WINDUP_TICKS);
+                round.stance.serverTick();
+                holder.stopUsingItem();
+                holder.networkHandler.onHandSwing(new HandSwingC2SPacket(Hand.MAIN_HAND));
+                round.stance.serverTick();
+                check(holder.getVelocity().x > 0 && !holder.getItemCooldownManager().isCoolingDown(knife.getItem()),
+                        "a full dash and swing into empty space leave the knife ready");
+
+                round.join(round.victim);
+                if (health) round.body.scaleMaxAndFill(3.0);
+                int before = round.body.totalHealth();
+                round.use();
+                check(holder.isUsingItem(), "a missed dash must allow an immediate second charge");
+                setUseTicks(holder, LoneWalkerRules.KNIFE_CHARGE_TICKS);
+                holder.stopUsingItem();
+                round.stance.serverTick();
+                if (health) {
+                    check(before - round.body.totalHealth() == BodyDamageRules.fromVanilla(BladeRules.KNIFE_STAB_DAMAGE),
+                            "the next dash lands one stab");
+                } else {
+                    check(round.game.isPlayerDead(round.victim.getUuid()), "the next dash kills");
+                    round.checkKnifeBody(round.victim);
+                }
+                check(ExactItemCooldowns.remainingTicks(holder, knife.getItem()) == LoneWalkerRules.KNIFE_DASH_HIT_COOLDOWN_TICKS,
+                        "only the dash hit cooldown remains after the stance tick");
+            } finally {
+                round.restore();
+            }
+        }
+        context.complete();
+    }
+
+    /** An empty dash must not charge for an unused stance later. / 空冲后架势自然结束也不补收冷却。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void outlawKnifeMissDoesNotLeaveIdleCooldown(TestContext context) {
+        Round round = new Round(context, "outlaw_idle");
+        try {
+            ServerPlayerEntity holder = round.attacker;
+            ItemStack knife = new ItemStack(SparkDlcItems.outlawKnife());
+            holder.setStackInHand(Hand.MAIN_HAND, knife);
+            round.begin(true, SparkDlcRoles.loneWalker(), WatheRoles.CIVILIAN);
+            round.sharpen();
+            holder.stopUsingItem();
+            round.runOut();
+            check(!holder.getItemCooldownManager().isCoolingDown(knife.getItem()), "no delayed cooldown after a miss");
+
+            holder.setVelocity(Vec3d.ZERO);
+            round.sharpen();
+            round.join(round.victim);
+            int before = round.body.totalHealth();
+            round.stab();
+            check(round.body.health(BodyPart.CHEST) == 15
+                            && before - round.body.totalHealth() == BodyDamageRules.fromVanilla(BladeRules.KNIFE_STAB_DAMAGE),
+                    "a stab while holding the charge lands exactly once after a miss");
+            check(!holder.isUsingItem() && holder.getVelocity().lengthSquared() == 0
+                            && !holder.getItemCooldownManager().isCoolingDown(knife.getItem()),
+                    "ending the charge for a stance stab must not trigger a dash");
+            round.runOut();
+            int expected = BladeRules.stanceCooldownTicks(1, NonPlayerTargetWeapons.knifeStabCooldownTicks(holder));
+            check(ExactItemCooldowns.remainingTicks(holder, knife.getItem()) == expected,
+                    "an accepted stab still costs its usual share");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /** A dash cannot erase the cost of a previous stab. / 冲刺不能抹掉已出刺的冷却。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void outlawKnifeRespectsAUsedStance(TestContext context) {
+        for (boolean expire : new boolean[]{false, true}) {
+            Round round = new Round(context, "outlaw_used_" + expire);
+            try {
+                ServerPlayerEntity holder = round.attacker;
+                ItemStack knife = new ItemStack(SparkDlcItems.outlawKnife());
+                holder.setStackInHand(Hand.MAIN_HAND, knife);
+                round.begin(true, SparkDlcRoles.loneWalker(), WatheRoles.CIVILIAN);
+                round.sharpen();
+                holder.stopUsingItem();
+                round.join(round.victim);
+                round.stab();
+                check(round.body.health(BodyPart.CHEST) == 15, "a stance stab landed");
+                int expected = BladeRules.stanceCooldownTicks(1, NonPlayerTargetWeapons.knifeStabCooldownTicks(holder));
+                // At close range the dash ray enters the chest above the waist. / 贴近后冲刺射线从腰部以上进入胸部。
+                holder.setPosition(round.feet.add(-0.5, 0, 0));
+                round.stance.serverTick();
+                round.use();
+                check(holder.isUsingItem(), "a dash can charge while the stance is active");
+                setUseTicks(holder, WatheKnife.WINDUP_TICKS);
+                if (expire) round.runOut();
+                holder.stopUsingItem();
+                round.stance.serverTick();
+                check(round.game.isPlayerDead(round.victim.getUuid()) == !expire,
+                        "only a release before the cooldown can hit, expired=" + expire
+                                + ", chest=" + round.body.health(BodyPart.CHEST)
+                                + ", abdomen=" + round.body.health(BodyPart.ABDOMEN));
+                check(ExactItemCooldowns.remainingTicks(holder, knife.getItem()) == expected,
+                        "the previous stab still costs its usual share");
+            } finally {
+                round.restore();
+            }
         }
         context.complete();
     }

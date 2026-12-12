@@ -45,6 +45,7 @@ public final class BladeProfile {
     private final Predicate<PlayerEntity> sharpensInstantly;
     private final Predicate<PlayerEntity> alwaysReady;
     private final BiPredicate<PlayerEntity, ItemStack> raisesInStance;
+    private final Predicate<ItemStack> freeIdleStance;
     private final PlainClick plainClick;
     private final KillCooldown killCooldown;
     private final Predicate<PlayerEntity> wielder;
@@ -59,6 +60,7 @@ public final class BladeProfile {
         this.sharpensInstantly = builder.sharpensInstantly;
         this.alwaysReady = builder.alwaysReady;
         this.raisesInStance = builder.raisesInStance;
+        this.freeIdleStance = builder.freeIdleStance;
         this.plainClick = builder.plainClick;
         this.killCooldown = builder.killCooldown;
         this.wielder = builder.wielder;
@@ -172,6 +174,14 @@ public final class BladeProfile {
         return Math.max(0, killCooldown.ticks(holder, blade));
     }
 
+    /** Price the stack that raised the stance, even after a swap. / 即使已经换手，也按举起架势的那把刀结算。 */
+    int stanceCooldownTicks(ServerPlayerEntity holder, ItemStack blade, int stabs) {
+        if (stabs == 0 && freeIdleStance.test(blade)) {
+            return 0;
+        }
+        return BladeRules.stanceCooldownTicks(stabs, killCooldownTicks(holder, blade));
+    }
+
     /** What a plain click of {@code attacker} on {@code victim} costs. / {@code attacker} 对 {@code victim} 的普通左键要付出什么。 */
     PlainClick.Landed beginPlainClick(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
         return plainClick.begin(attacker, victim);
@@ -224,6 +234,7 @@ public final class BladeProfile {
         private Predicate<PlayerEntity> sharpensInstantly = holder -> false;
         private Predicate<PlayerEntity> alwaysReady = holder -> false;
         private BiPredicate<PlayerEntity, ItemStack> raisesInStance = (holder, stack) -> false;
+        private Predicate<ItemStack> freeIdleStance = stack -> false;
         private PlainClick plainClick = (attacker, victim) -> PlainClick.NOTHING;
         private KillCooldown killCooldown = (holder, blade) -> 0;
         private Predicate<PlayerEntity> wielder = BladeProfile::playingAndAlive;
@@ -276,6 +287,12 @@ public final class BladeProfile {
 
         public Builder raisesInStance(BiPredicate<PlayerEntity, ItemStack> raisesInStance) {
             this.raisesInStance = Objects.requireNonNull(raisesInStance, "raisesInStance");
+            return this;
+        }
+
+        /** Waive only the cooldown for zero stabs. / 只免去一刺未出时的架势冷却。 */
+        public Builder freeIdleStanceWhen(Predicate<ItemStack> freeIdleStance) {
+            this.freeIdleStance = Objects.requireNonNull(freeIdleStance, "freeIdleStance");
             return this;
         }
 

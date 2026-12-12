@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -12,6 +13,7 @@ import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithState;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
@@ -132,6 +134,33 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
             holder.setVelocity(Vec3d.ZERO);
             knife.onStoppedUsing(table.world, holder, knife.getMaxUseTime(holder) - LoneWalkerRules.KNIFE_CHARGE_TICKS + 1);
             check(holder.getVelocity().lengthSquared() < 1.0e-6, "an uncharged release does not dash");
+        }
+        context.complete();
+    }
+
+    /** A Wraith in adventure mode must not take the dash. / 冒险模式的冤魂不能挡下冲刺。 */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void dashPassesThroughWraiths(TestContext context) {
+        for (boolean health : new boolean[]{false, true}) {
+            try (Table table = new Table(context, "ghost_" + health)) {
+                ServerPlayerEntity holder = table.join("holder", SparkDlcRoles.loneWalker(), new BlockPos(1, 2, 1), EAST, 0);
+                ServerPlayerEntity ghost = table.join("ghost", WatheRoles.CIVILIAN, new BlockPos(2, 2, 1), 0, 0);
+                holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.outlawKnife()));
+                table.begin(health);
+                ghost.changeGameMode(GameMode.ADVENTURE);
+                ((GameWorldComponentAccessor) table.game).sparkdlc$getDeadPlayers().add(ghost.getUuid());
+                WraithPlayerComponent.KEY.get(ghost).activate(WraithState.Alignment.GOOD);
+                OutlawKnifeItem.dash(holder);
+                check(!holder.getItemCooldownManager().isCoolingDown(SparkDlcItems.outlawKnife()),
+                        "dashing through only a Wraith is a miss");
+                ServerPlayerEntity victim = table.join("victim", WatheRoles.KILLER, new BlockPos(3, 2, 1), 0, 0);
+                BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
+                if (health) body.scaleMaxAndFill(3.0);
+                int before = body.totalHealth();
+                check(OutlawKnifeItem.dash(holder) == victim, "the dash reaches the player behind the Wraith");
+                check(health ? before - body.totalHealth() == BodyDamageRules.fromVanilla(BladeRules.KNIFE_STAB_DAMAGE)
+                        : table.game.isPlayerDead(victim.getUuid()), "the dash lands on the living player");
+            }
         }
         context.complete();
     }

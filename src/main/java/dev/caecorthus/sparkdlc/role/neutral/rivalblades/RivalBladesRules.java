@@ -223,6 +223,8 @@ public final class RivalBladesRules {
     public static final int[] ITEM_GRANT_TICKS = {400, 900, 1500, 2100};
     /** After stage 4: one missing item every 45 s of further combat. / 第 4 阶段之后：每再交战 45 秒补一件缺少的道具。 */
     public static final int ITEM_REPLENISH_TICKS = 900;
+    /** StarRailExpress's GrenadeItem reads grenadeCooldown in ticks. / 残月的手雷直接按刻读取 grenadeCooldown。 */
+    public static final int GRENADE_COOLDOWN_TICKS = 15 * 20;
 
     // ---- After the duel (spec §8) / 决斗之后 ----
     public static final int JIAO_ZHENG_COOLDOWN_TICKS = 45 * 20;

@@ -2490,6 +2490,9 @@ Current build baseline:
     missing item every 45 s), the drain (2 min grace, then 30 s without an exchange and every 10 s after: 2 shields,
     or a forced `sparkdlc:rival_out_of_combat` death below 2, damage-parity "directKills"), and the 0.3 s gun-swap
     cooldown (`wathe:guns` into the main hand).
+  - `RivalDuelGrenadeCooldownMixin` caps the Wathe grenade's base throw cooldown at StarRailExpress's 300 ticks
+    (15 s) on both sides while DUELING. Trait modifiers still apply. Replenishment leaves any remaining cooldown
+    intact. `RivalBladesGameTest` covers the second throw, an outsider and a winner.
   - `RivalDuelVictory`: the win (inventory cleared to a blank longblade, 1 shield, glow and attack speed gone, pool
     back to base and uncovered, WON_PENDING, a title + chat line + toast sound to everyone,
     `RivalBladesPresentation.victory`, the faction screen opened and its counts refreshed every second); the pick

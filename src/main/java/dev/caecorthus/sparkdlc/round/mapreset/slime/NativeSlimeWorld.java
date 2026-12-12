@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.round.mapreset.slime;
 
 import com.mojang.serialization.Dynamic;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
@@ -101,7 +102,7 @@ public final class NativeSlimeWorld implements AutoCloseable {
         this.sourceKey = sourceKey; this.world = world; this.mount = mount; this.data = data;
         this.directory = directory; this.metadata = metadata; this.configuration = configuration;
         this.editor = editor;
-        metadata = dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.fromMetadata(metadata);
+        metadata = MapTaskConfiguration.fromMetadata(metadata);
         NbtCompound initialDocument = new NbtCompound();
         initialDocument.put("MapVariables", metadata.getCompound("MapVariables").copy());
         if (metadata.contains("MapConfiguration", net.minecraft.nbt.NbtElement.COMPOUND_TYPE)) {
@@ -124,6 +125,15 @@ public final class NativeSlimeWorld implements AutoCloseable {
      * {@code SlimeMapEdits.draftConfig} 暴露的根形状一致。编辑副本在每次被接受的写入时推进它。
      */
     public NbtCompound configDocument() { return configDocument.copy(); }
+
+    /** Per-player tick checks must not copy the full environment, room list and map variables. */
+    public boolean taskEnabled(MapTaskConfiguration.TaskType type) {
+        return MapTaskConfiguration.taskEnabled(configDocument, type);
+    }
+
+    public boolean sceneTasksEnabled() {
+        return MapTaskConfiguration.sceneTasksEnabled(configDocument);
+    }
 
     /**
      * Replaces the live configuration of this copy after an accepted configuration write and pushes the

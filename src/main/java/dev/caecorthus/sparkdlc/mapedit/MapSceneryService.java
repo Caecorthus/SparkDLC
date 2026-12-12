@@ -313,6 +313,7 @@ public final class MapSceneryService {
         List<int[]> sections = new ArrayList<>();
         int minSy = Math.max(floorSection(box.minY), floorSection(worldBottom));
         int maxSy = Math.min(floorSection(box.maxY - 1.0), floorSection(worldTop - 1.0));
+        if (minSy > maxSy) return sections;
         int minSz = floorSection(box.minZ);
         int maxSz = floorSection(box.maxZ - 1.0);
         int minSx = floorSection(box.minX);
@@ -321,6 +322,8 @@ public final class MapSceneryService {
             for (int sz = minSz; sz <= maxSz; sz++) {
                 for (int sy = minSy; sy <= maxSy; sy++) {
                     sections.add(new int[]{sx, sy, sz});
+                    // One excess section is enough for the caller to reject this clip.
+                    if (sections.size() > MAX_SECTIONS_PER_CLIP) return sections;
                 }
             }
         }

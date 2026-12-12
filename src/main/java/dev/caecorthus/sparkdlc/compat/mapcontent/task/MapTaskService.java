@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks;
 import dev.caecorthus.sparkdlc.economy.RoleEconomyService;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
@@ -54,8 +55,22 @@ public final class MapTaskService {
         CONFIG.put(world, document.copy());
     }
     public static NbtCompound configuration(ServerWorld world) {
-        var runtime = dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld.find(world);
-        return runtime != null ? runtime.configDocument() : CONFIG.getOrDefault(world, new NbtCompound()).copy();
+        var runtime = NativeSlimeWorld.find(world);
+        if (runtime != null) return runtime.configDocument();
+        var document = CONFIG.get(world);
+        return document == null ? new NbtCompound() : document.copy();
+    }
+    static boolean taskEnabled(ServerWorld world, MapTaskConfiguration.TaskType type) {
+        var runtime = NativeSlimeWorld.find(world);
+        if (runtime != null) return runtime.taskEnabled(type);
+        var document = CONFIG.get(world);
+        return document == null ? type.nativeTask() : MapTaskConfiguration.taskEnabled(document, type);
+    }
+    private static boolean sceneTasksEnabled(ServerWorld world) {
+        var runtime = NativeSlimeWorld.find(world);
+        if (runtime != null) return runtime.sceneTasksEnabled();
+        var document = CONFIG.get(world);
+        return document != null && MapTaskConfiguration.sceneTasksEnabled(document);
     }
     public static void forgetWorld(ServerWorld world) { CONFIG.remove(world); ROUNDS.remove(world); MapTaskPoints.forget(world); }
     private static void endRound(ServerWorld world) {
@@ -83,14 +98,10 @@ public final class MapTaskService {
     }
     public static boolean assign(ServerPlayerEntity player, String type) {
         if (!eligible(player)) return false;
-        var feature = switch (type.startsWith("minigame:") ? "minigames" : type) {
-            case "minigames" -> MapTaskConfiguration.Feature.MINIGAMES;
-            case "transport" -> MapTaskConfiguration.Feature.TRANSPORT;
-            case "pray" -> MapTaskConfiguration.Feature.PRAY;
-            default -> null;
-        };
-        if (feature == null || !MapTaskConfiguration.enabled(configuration(player.getServerWorld()), feature)) return false;
-        if (type.startsWith("minigame:") && !MapTaskConfiguration.minigameEnabled(configuration(player.getServerWorld()), type.substring(9))) return false;
+        MapTaskConfiguration.TaskType selected;
+        try { selected = MapTaskConfiguration.TaskType.fromId(type); }
+        catch (IllegalArgumentException invalid) { return false; }
+        if (selected.nativeTask() || !taskEnabled(player.getServerWorld(), selected)) return false;
         var state = bind(player);
         if (state.task != null) return false;
         state.scene = type; state.task = UUID.randomUUID(); state.progress = 0; state.carrying = false;
@@ -200,10 +211,17 @@ public final class MapTaskService {
         if (!eligible(player)) return;
         var state = bind(player);
         if (state.task == null) {
-            var available = MapTaskPoints.available(player);
+            if (!sceneTasksEnabled(world)) return;
             long now = world.getTime();
             if (state.nextRefresh == 0) state.nextRefresh = now + MapTaskConfiguration.number(configuration(world), MapTaskConfiguration.NumberField.REFRESH_SECONDS) * 20L;
-            if (now >= state.nextRefresh && !available.isEmpty()) {
+            if (now < state.nextRefresh) {
+                // Keep indexing nearby sections incrementally, but only build the assignment pool
+                // when a task can actually be selected.
+                MapTaskPoints.scanLoaded(world, player.getBlockPos(), 1);
+                return;
+            }
+            var available = MapTaskPoints.available(player);
+            if (!available.isEmpty()) {
                 java.util.Collections.rotate(available, player.getRandom().nextInt(available.size()));
                 for (String type : available) if (assign(player, type)) break;
                 state.nextRefresh = now + MapTaskConfiguration.number(configuration(world), MapTaskConfiguration.NumberField.REFRESH_SECONDS) * 20L;

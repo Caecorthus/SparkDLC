@@ -15,7 +15,7 @@ public final class MapTaskRewards {
         return MapTaskConfiguration.TaskType.valueOf(task.name());
     }
     public static boolean nativeEnabled(ServerPlayerEntity player, PlayerMoodComponent.Task task) {
-        return MapTaskConfiguration.taskEnabled(MapTaskService.configuration(player.getServerWorld()), nativeType(task));
+        return MapTaskService.taskEnabled(player.getServerWorld(), nativeType(task));
     }
     public static float nativeSanity(ServerPlayerEntity player, PlayerMoodComponent.Task task, float original) {
         var reward = MapTaskConfiguration.reward(MapTaskService.configuration(player.getServerWorld()), nativeType(task));

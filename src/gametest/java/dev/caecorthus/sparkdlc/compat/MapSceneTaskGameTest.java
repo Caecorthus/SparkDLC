@@ -129,6 +129,7 @@ public final class MapSceneTaskGameTest implements FabricGameTest {
         try {
             game.addRole(player.getUuid(),WatheRoles.CIVILIAN); game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
             player.refreshPositionAndAngles(pos.getX()+0.5,pos.getY(),pos.getZ()+2.5,180,0);
+            context.assertTrue(!MapTaskService.assign(player, "minigames"), "a feature name created an unfinishable task");
             context.assertTrue(MapTaskService.assign(player,"minigame:math"),"enabled minigame task was not assigned");
             context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.open(player,pos),"assigned quest could not open");
             var first=dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.snapshot(player);

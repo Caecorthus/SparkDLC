@@ -700,6 +700,9 @@ public final class SparkDlcComponents
                         dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightLoadoutComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.ALWAYS_COPY)
                 .end(dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightLoadoutComponent::new);
+        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.ALWAYS_COPY)
+                .end(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent::new);
     }
 
     @Override

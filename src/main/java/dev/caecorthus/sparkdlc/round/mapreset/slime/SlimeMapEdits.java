@@ -2,11 +2,14 @@ package dev.caecorthus.sparkdlc.round.mapreset.slime;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger;
+import dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment;
+import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
 import dev.caecorthus.sparkdlc.mapedit.MapEditStats;
+import dev.caecorthus.sparkdlc.mapedit.MapEnvironmentService;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
+import dev.doctor4t.wathe.config.datapack.MapEnhancementsConfiguration;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -131,6 +134,17 @@ public final class SlimeMapEdits {
         liveCopies = copies.isEmpty() ? NO_COPIES : copies.toArray(NO_COPIES);
     }
 
+    /** The accepted reset freezes source edits before its first budgeted snapshot tick. */
+    public static boolean resetFrozen(@Nullable World world) {
+        for (LiveCopy copy : liveCopies) {
+            if (copy.world == world) {
+                ResetWork reset = copy.state.resetting;
+                return reset != null && reset.sourceFrozen;
+            }
+        }
+        return false;
+    }
+
     public static void markWorldChanged(ServerWorld world) {
         MapState state = null;
         for (LiveCopy copy : liveCopies) {
@@ -188,6 +202,10 @@ public final class SlimeMapEdits {
                 SparkDLC.LOGGER.error("Could not fold the editing copy of {} into its draft during shutdown", state.mapId, error);
             }
         }
+        // finishReset during stop and the preceding world flush can enqueue work after the first barrier.
+        // Drain it before deciding whether a committed swap is rolled forward or a pre-swap transaction rolls back.
+        drainIoQueue();
+        for (MapState state : new ArrayList<>(MAPS.values())) abortResetForStop(state);
         persistFinalDrafts();
         for (MapState state : new ArrayList<>(MAPS.values())) {
             if (state.world == null) continue;
@@ -220,6 +238,62 @@ public final class SlimeMapEdits {
         } catch (java.util.concurrent.ExecutionException impossible) {
             SparkDLC.LOGGER.error("The editing IO drain crashed", impossible);
         }
+    }
+
+    /** Stop-time abort for an accepted reset: preserve the live edit as recovery and settle the caller. */
+    private static void abortResetForStop(MapState state) {
+        ResetWork work = state.resetting;
+        if (work == null) return;
+    work.stopping = true;
+    if (work.swapped) {
+        if (work.retired != null) {
+            try {
+                work.retirement = work.retired.closeRetired(io == null ? Runnable::run : io);
+                var timing = work.retired.closeTimings();
+                if (timing != null) work.nativeCloseNanos = timing.nativeCloseNanos();
+                work.retired = null;
+                if (work.retiredBaseline != null) { work.retiredBaseline.close(); work.retiredBaseline = null; }
+            } catch (IOException | RuntimeException failure) { work.cleanupWarning = failure.getMessage(); }
+        }
+        settleResetFiles(work, false);
+        state.resetError = null;
+        work.enter("complete"); work.advance(1, 1);
+        state.lastReset = work.status(); state.resetting = null;
+        work.callerFuture.complete(null);
+        return;
+    }
+    IOException stopping = new IOException("Server stopped before the map reset completed");
+    if (work.backupsMoved) {
+            SlimeTemplateStore currentStore = store;
+            if (currentStore != null) {
+                Path draft = draftPath(currentStore, state.mapId), recovery = recoveryPath(currentStore, state.mapId);
+                Path draftBackup = resetBackupPath(currentStore, state.mapId, RESET_DRAFT_SUFFIX);
+                Path recoveryBackup = resetBackupPath(currentStore, state.mapId, RESET_RECOVERY_SUFFIX);
+                work.rollbackAttempted = true;
+                if (!restoreResetWithMarker(draftBackup, draft, recoveryBackup, recovery, work.commitWritten)) {
+                    work.rollbackFailed = true;
+                    state.rollbackUnresolved = true;
+                    stopping = new IOException("Server stopped while reset rollback was unresolved", stopping);
+                }
+            }
+        }
+        releaseResetPreload(work);
+        if (work.prepared != null) { work.prepared.close(); work.prepared = null; }
+        if (work.newWorld != null) {
+            try { work.retired = work.newWorld; work.newWorld = null; work.retired.freeze(); work.retired.closeRetired(Runnable::run); }
+            catch (IOException | RuntimeException failure) { work.cleanupWarning = failure.getMessage(); }
+        }
+        if (work.pinned != null && !work.swapped) {
+            try { work.pinned.close(); } catch (IOException failure) { work.cleanupWarning = failure.getMessage(); }
+            work.pinned = null;
+        }
+        if (!work.swapped && !work.sourceWasFrozen && state.world != null) state.world.activate();
+        state.resetError = stopping.getMessage();
+        work.enter(work.rollbackFailed ? "rollback" : "failed");
+        work.advance(1, 1);
+        state.lastReset = work.status();
+        state.resetting = null;
+        work.callerFuture.completeExceptionally(stopping);
     }
 
     /**
@@ -301,9 +375,11 @@ public final class SlimeMapEdits {
     private static Session openInternal(MinecraftServer server, RegistryKey<World> logicalKey, ServerPlayerEntity editor) throws IOException {
         requireServerThread(server);
         if (owner != server || store == null || io == null) {
-            start(server, new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")));
+            start(server, SlimeTemplateStore.shared(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT))));
         }
         String mapId = logicalKey.getValue().toString();
+        String compatibilityProblem = SlimeMapImports.editingProblem(logicalKey.getValue());
+        if (compatibilityProblem != null) throw new IOException(compatibilityProblem);
         Session existing = MEMBERSHIPS.get(editor.getUuid());
         // No maintenance gate here on purpose: editing copies are built from the template and the
         // draft overlay alone — they never read or write the source terrain a retirement works
@@ -506,6 +582,7 @@ public final class SlimeMapEdits {
         MinecraftServer server = owner;
         if (server != null) requireServerThread(server);
         MapState state = requireReadyOrLoading(mapId);
+        if (state.resetting != null) return state.simulating;
         state.simulating = value;
         if (state.world != null) state.world.setSimulating(value);
         return value;
@@ -628,9 +705,10 @@ public final class SlimeMapEdits {
         NbtCompound info = new NbtCompound();
         MapState state = MAPS.get(mapId.toString());
         if (store != null) {
-            info.putBoolean("hasDraft", Files.isRegularFile(draftPath(store, mapId.toString()))
+            Path draft = draftPath(store, mapId.toString());
+            info.putBoolean("hasDraft", Files.isRegularFile(draft)
                     || state != null && state.editGeneration > state.savedGeneration);
-            info.putBoolean("recovery", Files.isRegularFile(recoveryPath(store, mapId.toString()))
+            info.putBoolean("recovery", Files.isRegularFile(draft.resolveSibling(escapeFileName(mapId.toString()) + RECOVERY_SUFFIX))
                     || state != null && state.recoveryDocument != null);
         }
         if (state != null) { info.putLong("savedAt", state.savedAt); info.putString("savedBy", state.savedBy); }
@@ -654,6 +732,8 @@ public final class SlimeMapEdits {
         info.putBoolean("saving", state.saving != null && !state.saving.isDone());
         info.putBoolean("recovery", state.recoveryDocument != null);
         info.putBoolean("resetting", state.resetting != null);
+        NbtCompound resetStatus = state.resetting == null ? state.lastReset : state.resetting.status();
+        if (resetStatus != null) for (String key : resetStatus.getKeys()) info.put(key, resetStatus.get(key).copy());
         info.putBoolean("rollbackUnresolved", state.rollbackUnresolved);
         if (state.resetError != null) info.putString("resetError", state.resetError);
         info.putLong("savedAt", state.savedAt); info.putString("savedBy", state.savedBy);
@@ -665,8 +745,40 @@ public final class SlimeMapEdits {
         return info;
     }
 
+    /** Immutable view of the saved repair draft; raw ledger positions stay server-side. */
+    public record RepairSnapshot(String baseRevision, long savedGeneration, NbtCompound ledger, NbtCompound summary) { }
+
+    public static long repairSavedGeneration(Identifier mapId) {
+        return requireReady(mapId).savedGeneration;
+    }
+
+    /** Reads saved draft overlays on the IO executor; a query never flushes or loads live chunks. */
+    public static CompletableFuture<RepairSnapshot> repairSnapshot(Identifier mapId) {
+        MinecraftServer server = owner;
+        if (server == null || io == null || store == null)
+            return CompletableFuture.failedFuture(new IOException("Map editing is not running"));
+        requireServerThread(server);
+        MapState state;
+        try { state = requireReady(mapId); }
+        catch (RuntimeException invalid) { return CompletableFuture.failedFuture(invalid); }
+        String expected = state.baseRevision;
+        long generation = state.savedGeneration;
+        Map<String, Optional<byte[]>> mutations = deepCopyMutations(state.mutations);
+        SlimeTemplateStore templates = store;
+        var registries = server.getRegistryManager();
+        return CompletableFuture.supplyAsync(() -> {
+            try (var baseline = templates.open(mapId.toString())) {
+                if (!baseline.revision().equals(expected)) throw new IOException("Map revision changed; refresh the repair report");
+                var effective = new OverlayArchive(baseline, mutations, true);
+                return new RepairSnapshot(expected, generation, SlimeMapRepair.ledger(effective),
+                        SlimeMapRepair.summarize(effective, registries));
+            } catch (IOException failure) { throw new CompletionException(failure); }
+        }, io);
+    }
+
     public static CompletableFuture<NbtCompound> statistics(Identifier mapId) {
         MapState state = requireReady(mapId);
+        if (state.resetting != null) return CompletableFuture.failedFuture(new IllegalStateException("The editing copy is resetting"));
         if (state.scanning != null && !state.scanning.isDone()) return state.scanning;
         if (state.stats != null && state.statsGeneration == state.editGeneration)
             return CompletableFuture.completedFuture(state.stats.copy());
@@ -794,9 +906,21 @@ public final class SlimeMapEdits {
      * and {@code MapConfiguration} subtrees are consumed; the write applies atomically to the draft
      * and to the live world component of the shared copy. Returns false without changing anything
      * when {@code expectedRevision} is stale — callers re-read {@link #draftConfig} and merge.
+     * The environment section is validated and decoded BEFORE anything commits: an invalid candidate
+     * — reversed scenery range, non-finite fog, illegal sound id, a codec the template loader itself
+     * would refuse — rejects the whole write atomically instead of poisoning the draft. On success the
+     * shared copy's live configuration and the client environment snapshot move with the same commit,
+     * so the editor world renders exactly what was just written; running matches keep their own pinned
+     * revision untouched. / 编辑配置文档的整文档比较并替换。只消费 {@code MapVariables} 与
+     * {@code MapConfiguration} 子树；写入原子地应用于草稿与共享副本的活动世界组件。
+     * {@code expectedRevision} 过期时不改变任何内容并返回 false——调用方重读 {@link #draftConfig} 并合并。
+     * 环境部分在任何提交之前先校验并解码：无效候选——反向外景范围、非有限雾距、非法音效 id、模板加载器
+     * 自身也会拒绝的 codec——原子地拒绝整次写入，而非污染草稿。成功时共享副本的活动配置与客户端环境
+     * 快照随同一提交推进，编辑器世界渲染的正是刚写入的内容；进行中的比赛保持自己钉住的修订不受触碰。
      *
      * @throws IllegalStateException when a publication is in flight: the draft document is frozen
-     *         for rebase bookkeeping, so configuration writes must wait for the next tick
+     *         for rebase bookkeeping, so configuration writes must wait for the next tick — or when the
+     *         candidate environment fails validation or codec decoding
      */
     public static boolean writeConfig(Identifier mapId, NbtCompound config, long expectedRevision) {
         MinecraftServer server = owner;
@@ -814,6 +938,27 @@ public final class SlimeMapEdits {
             next.put("MapConfiguration", config.getCompound("MapConfiguration").copy());
         }
         if (state.config.equals(next)) return true;
+        // Validate the candidate before anything moves. The template loader decodes this same subtree
+        // with Wathe's codec on world creation, so a write the codec cannot digest would corrupt the
+        // copy at its next rebuild; both gates run on the full merged candidate, not the partial input.
+        // 在任何东西移动之前校验候选。模板加载器在创建世界时用 Wathe codec 解码同一个子树，因此 codec
+        // 无法消化的写入会在副本下次重建时损坏它；两道门都在合并后的完整候选上运行，而非部分输入。
+        java.util.List<String> environmentProblems = new java.util.ArrayList<>(MapEditEnvironment.validate(next));
+        environmentProblems.addAll(dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.validate(next));
+        if (!MapSelectionSettings.valid(next)) throw new IllegalArgumentException("Invalid role or trait overrides");
+        if (!environmentProblems.isEmpty()) {
+            throw new IllegalStateException("Invalid environment configuration for " + mapId + ": "
+                    + String.join(", ", environmentProblems));
+        }
+        MapEnhancementsConfiguration decoded = null;
+        if (next.contains("MapConfiguration", NbtElement.COMPOUND_TYPE)) {
+            try {
+                decoded = SlimeMapConfiguration.read(server.getRegistryManager(), next);
+            } catch (RuntimeException error) {
+                throw new IllegalStateException("The environment configuration of " + mapId
+                        + " does not decode: " + error.getMessage(), error);
+            }
+        }
         state.config = next;
         state.configRevision++;
         state.dirty = true;
@@ -821,6 +966,15 @@ public final class SlimeMapEdits {
         if (state.world != null) {
             ServerWorld world = state.world.world();
             MapVariablesWorldComponent.KEY.get(world).readFromNbt(next.getCompound("MapVariables"), world.getRegistryManager());
+            if (decoded != null) {
+                // One commit moves the server-side getters (which resolve the instance configuration)
+                // and the CCA sync together; the environment snapshot then carries the same revision
+                // to the players of this copy only. / 一次提交同时推进服务端 getter（解析实例配置）与
+                // CCA 同步；随后环境快照只把同一修订带给本副本内的玩家。
+                state.world.updateConfiguration(next, decoded);
+                MapEnvironmentService.nextRevision(world.getRegistryKey().getValue());
+                MapEnvironmentService.broadcastSnapshot(world);
+            }
         }
         return true;
     }
@@ -841,6 +995,10 @@ public final class SlimeMapEdits {
         MinecraftServer server = owner;
         if (server == null) return CompletableFuture.failedFuture(new IOException("Slime map editing is not running"));
         requireServerThread(server);
+        if (dev.caecorthus.sparkdlc.mapedit.MapRepairService.busy(mapId))
+            return CompletableFuture.failedFuture(new IOException("A repair operation is still changing this map"));
+        String compatibilityProblem = SlimeMapImports.editingProblem(mapId);
+        if (compatibilityProblem != null) return CompletableFuture.failedFuture(new IOException(compatibilityProblem));
         MapState state;
         try {
             state = requireReady(mapId);
@@ -906,10 +1064,8 @@ public final class SlimeMapEdits {
             NbtCompound enhancements = new NbtCompound();
             MapEnhancementsWorldComponent.KEY.get(live).writeToNbt(enhancements, live.getRegistryManager());
             metadata.put("MapEnhancements", enhancements);
-            NbtCompound gameSettings = new NbtCompound();
-            GameWorldComponent.KEY.get(live).writeToNbt(gameSettings, live.getRegistryManager());
-            metadata.put("GameSettings", gameSettings);
         }
+        MapSelectionSettings.exportOverrides(metadata);
         return new PublicationSnapshot(state.mapId, state.baseRevision, deepCopyMutations(state.mutations),
                 metadata, state.config.copy(), state.configRevision, state.propertiesOverride.copy(), baseline,
                 state.editGeneration, MapEditChangeLedger.checkpoint());
@@ -935,6 +1091,16 @@ public final class SlimeMapEdits {
             union.add(METADATA_ENTRY);
             NbtCompound metadata = snapshot.metadata().copy();
             metadata.put("AssetPaths", assetPathsNbt(union));
+            if (snapshot.baseline.has(SlimeMapRepair.LEDGER_ENTRY)) {
+                MinecraftServer active = owner;
+                if (active == null) throw new IOException("Server stopped before repair validation");
+                SlimeMapRepair.requireResolved(new OverlayArchive(snapshot.baseline, snapshot.mutations(), true),
+                        active.getRegistryManager());
+                NbtCompound repair = metadata.getCompound("Repair").copy();
+                repair.putInt("Pending", 0);
+                metadata.put("Repair", repair);
+                snapshot.metadata().put("Repair", repair.copy());
+            }
             writer = currentStore.begin(snapshot.mapId());
             for (String entry : union) {
                 byte[] bytes;
@@ -1001,9 +1167,9 @@ public final class SlimeMapEdits {
         }
         if (replacement != null) {
             SlimeTemplateStore.Archive obsolete = state.baseline;
-            if (state.worldOverlay != null) state.worldOverlay.rebase(replacement);
             state.baseline = replacement;
             if (obsolete != null) {
+                // The live copy never reads this handle: its overlay owns an independent pin.
                 try { obsolete.close(); }
                 catch (IOException error) { SparkDLC.LOGGER.warn("Could not close the superseded editing baseline of {}", state.mapId, error); }
             }
@@ -1028,6 +1194,7 @@ public final class SlimeMapEdits {
         if (publishedId != null) {
             try {
                 SlimeMaps.templatePublished(publishedId);
+                SlimeMapImports.repairPublished(owner, publishedId, work.snapshot.metadata());
             } catch (RuntimeException error) {
                 SparkDLC.LOGGER.warn("Baseline invalidation after publishing {} failed", state.mapId, error);
             }
@@ -1112,81 +1279,38 @@ public final class SlimeMapEdits {
      */
     private static CompletableFuture<Void> failReset(MapState state, Throwable failure) {
         state.resetError = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+        state.lastReset = new NbtCompound();
+        state.lastReset.putString("resetId", UUID.randomUUID().toString());
+        state.lastReset.putString("resetPhase", "failed");
         return CompletableFuture.failedFuture(failure);
     }
 
     public static CompletableFuture<Void> resetPublishedAsync(Identifier mapId, UUID editor) {
+        long requested = System.nanoTime();
         MinecraftServer server = owner;
-        if (server == null || io == null || store == null) {
+        if (server == null || io == null || store == null)
             return CompletableFuture.failedFuture(new IOException("Slime map editing is not running"));
-        }
         requireServerThread(server);
         MapState state;
-        try {
-            state = requireReady(mapId);
-        } catch (RuntimeException failure) {
-            return CompletableFuture.failedFuture(failure);
-        }
-        state.resetError = null;
-        if (state.world == null) {
-            return failReset(state, new IOException("The editing copy of " + mapId + " is not ready"));
-        }
+        try { state = requireReady(mapId); }
+        catch (RuntimeException failure) { return CompletableFuture.failedFuture(failure); }
         if (state.resetting != null) {
-            return failReset(state, new IllegalStateException("A reset of " + mapId + " is already in flight"));
+            if (state.resetting.editor.equals(editor)) return state.resetting.callerFuture;
+            return CompletableFuture.failedFuture(new IllegalStateException("Another editor owns the reset of " + mapId));
         }
-        if (state.rollbackUnresolved) {
-            // A new reset would overwrite the very backups the unfinished rollback needs to
-            // replay: its files are transaction-owned until the restore lands.
-            // 新的重置会覆盖未完成回滚需要重放的备份本身：恢复落盘之前其文件由事务所有。
-            return failReset(state, new IllegalStateException("An unfinished reset rollback still owns the draft files of "
-                    + mapId + "; resolve it (release the copy and reopen) before resetting again"));
-        }
-        if (state.publishing != null) {
-            return failReset(state, new IllegalStateException("A publication is in flight for " + mapId));
-        }
-        if (state.saving != null && !state.saving.isDone()) {
-            return failReset(state, new IllegalStateException("A workspace save is in flight for " + mapId));
-        }
-        if (state.members.size() != 1 || !state.members.containsKey(editor)) {
-            return failReset(state, new IllegalStateException(
-                    "Resetting to the published template requires a single-editor session; "
-                            + state.members.size() + " editors share " + mapId));
-        }
-        if (state.persisting != null && !state.persisting.isDone()
-                || state.pendingRecovery != null && !state.pendingRecovery.isDone()) {
-            // A recovery write chained behind the in-flight one would enqueue *behind* the reset's
-            // IO task and recreate the files the transaction moved aside. The reset re-offers itself
-            // one tick later instead — by then the chain has settled and FIFO order protects it.
-            // 链在在途写入之后的恢复写入会排在重置 IO 任务*之后*入队，重建事务已移走的文件。重置改为
-            // 下一 tick 重新自我提供——届时链已结算，FIFO 顺序能保护它。
-            CompletableFuture<Void> deferred = new CompletableFuture<>();
-            server.execute(() -> resetPublishedAsync(mapId, editor).whenComplete((ignored, failure) -> {
-                if (failure == null) deferred.complete(null);
-                else deferred.completeExceptionally(failure);
-            }));
-            return deferred;
-        }
-        // Freeze the newest in-memory work before the files move: a rollback must restore the
-        // pre-reset state exactly, including edits no autosave had reached yet.
-        // 文件移动前冻结最新内存工作：回滚必须精确恢复重置前状态，包括自动保存尚未触及的编辑。
-        try {
-            flushWorld(state.world.world());
-            foldWorldMutations(state);
-            captureLiveState(state);
-        } catch (IOException | RuntimeException failure) {
-            return failReset(state, failure);
-        }
-        NbtCompound frozenUnsaved = null;
-        if (state.editGeneration > state.savedGeneration) {
-            frozenUnsaved = document(state);
-            frozenUnsaved.put("Ledger", MapEditChangeLedger.snapshot(mapId));
-            frozenUnsaved.putLong("BaseSavedAt", state.savedAt);
-        }
+        if (dev.caecorthus.sparkdlc.mapedit.MapRepairService.busy(mapId))
+            return failReset(state, new IOException("Finish the repair operation before resetting this map"));
+        if (state.world == null) return failReset(state, new IOException("The editing copy is not ready"));
+        if (state.rollbackUnresolved) return failReset(state, new IOException("An unfinished rollback still owns the draft files of " + mapId));
+        if (state.publishing != null) return failReset(state, new IOException("A publication is in flight for " + mapId));
+        if (state.members.size() != 1 || !state.members.containsKey(editor))
+            return failReset(state, new IllegalStateException("Resetting to the published template requires a single-editor session; "
+                    + state.members.size() + " editors share " + mapId));
         state.resetError = null;
-        ResetWork work = new ResetWork(state, editor, frozenUnsaved);
+        ResetWork work = new ResetWork(state, editor);
         state.resetting = work;
-        NbtCompound frozen = frozenUnsaved;
-        CompletableFuture.runAsync(() -> runResetIo(work, frozen), io);
+        work.source.freeze(); work.sourceFrozen = true;
+        work.requestNanos = System.nanoTime() - requested;
         return work.callerFuture;
     }
 
@@ -1196,107 +1320,57 @@ public final class SlimeMapEdits {
         return state != null && state.resetting != null;
     }
 
-    /**
-     * IO thread: pin and validate the published template, move the draft files aside, delete them.
-     * Every outcome routes through {@link ResetWork#succeed}/{@link ResetWork#fail}; the server
-     * thread settles world state in {@link #finishReset}.
-     */
-    private static void runResetIo(ResetWork work, @Nullable NbtCompound frozenUnsaved) {
-        MapState state = work.state;
-        SlimeTemplateStore currentStore = store;
-        if (currentStore == null) {
-            work.fail(new IOException("Slime map editing is not running"));
-            return;
-        }
-        Path draft = draftPath(currentStore, state.mapId);
-        Path recovery = recoveryPath(currentStore, state.mapId);
-        Path draftBackup = resetBackupPath(currentStore, state.mapId, RESET_DRAFT_SUFFIX);
-        Path recoveryBackup = resetBackupPath(currentStore, state.mapId, RESET_RECOVERY_SUFFIX);
+    /** IO-only assembly of frozen immutable encodings and the next baseline; no live Minecraft state is read. */
+    private static void prepareResetIo(ResetWork work) {
+        SlimeTemplateStore templates = store;
+        if (templates == null || work.stopping) throw new CompletionException(new IOException("Map editing is stopping"));
         try {
-            // A queued recovery write of this map is ahead of us in the same FIFO executor, so it
-            // has already landed; nothing else may write the files while the reset owns them.
-            // 此图排队的恢复写入在同一 FIFO 执行器中位于我们之前，因此已经落盘；重置独占文件期间
-            // 没有其他写入。
-            Optional<SlimeTemplateStore.Published> published = currentStore.published(state.mapId);
-            if (published.isEmpty()) {
-                throw new IOException("Map " + state.mapId + " has no published template to reset onto");
-            }
-            SlimeTemplateStore.Archive pinned = currentStore.open(state.mapId);
+            Map<String, Optional<byte[]>> frozen = new LinkedHashMap<>(work.sourceMutations);
+            work.source.foldMutationsInto(frozen);
+            for (var entry : work.source.savedData().sharedMutations().entrySet())
+                frozen.put(assetEntryFor("data/" + entry.getKey()), Optional.of(entry.getValue()));
+            frozen.remove(METADATA_ENTRY);
+            work.frozenMutations = frozen;
+            NbtCompound recovery = draftNbt(work.state.mapId, work.state.baseRevision, work.state.configRevision,
+                    work.frozenConfig, work.frozenProperties, frozen);
+            recovery.put("Ledger", work.frozenJournal);
+            recovery.putLong("BaseSavedAt", work.state.savedAt);
+            work.frozenUnsaved = recovery;
+            beginResetFiles(work, templates);
+            var published = templates.published(work.state.mapId).orElseThrow(() -> new IOException("Map has no published template"));
+            SlimeTemplateStore.Archive pinned = templates.open(work.state.mapId);
             work.pinned = pinned;
-            // Validation beyond what open() already guarantees: the metadata must decode and carry
-            // this map's identity. Chunk payloads stay lazily verified — the rebuild reads them.
-            // open() 已保证之外的验证：元数据必须可解码且携带此图身份。区块负载保持惰性校验——重建时会读取。
             NbtCompound metadata = SlimeNbt.decode(pinned.read(METADATA_ENTRY));
-            if (!state.mapId.equals(metadata.getString("MapId"))) {
-                throw new IOException("The published template carries the identity of "
-                        + metadata.getString("MapId") + ", not " + state.mapId);
-            }
-            // One source of truth for the revision: the pinned archive itself, cross-checked
-            // against the published listing instead of trusting two independent reads.
-            // 修订号的唯一事实来源是钉住的归档本身，与已发布清单复核，而非信任两次独立读取。
+            if (!work.state.mapId.equals(metadata.getString("MapId"))) throw new IOException("The published template carries a different MapId");
+            if (!published.revision().equals(pinned.revision())) throw new IOException("Published template changed while its revision was pinned");
             work.pinnedRevision = pinned.revision();
-            if (!published.get().revision().equals(work.pinnedRevision)) {
-                throw new IOException("The published listing of " + state.mapId + " names revision "
-                        + published.get().revision() + " but the pinned archive carries " + work.pinnedRevision);
-            }
             work.publishedConfig = configOf(metadata);
-            // The commit record revision crosses restarts: the pristine draft carries the same
-            // config revision the in-memory state adopts, so a reopen after a crash never goes
-            // backwards on the strictly increasing revision the client pairs with the reset.
-            // 提交记录的修订号跨重启：纯净草稿携带与内存状态相同的配置修订号，因此崩溃后重开
-            // 绝不会在客户端与重置配对的严格递增修订号上倒退。
-            work.committedConfigRevision = state.configRevision + 1;
-            if (frozenUnsaved != null) {
-                // An undecided recovery offer occupies the recovery file, and overwriting it would
-                // destroy the very thing a rollback must restore. The offer is embedded into the
-                // frozen document before it travels, so the backup carries both the newest edits
-                // and the older offer, and the rollback re-separates them.
-                // 未决恢复要约占据恢复文件，覆盖它会毁掉回滚必须恢复的东西。要约在冻结文档启程前
-                // 嵌入其中，因此备份同时携带最新编辑与更旧的要约，回滚再把它们分开。
-                if (Files.isRegularFile(recovery)) {
-                    try (InputStream input = Files.newInputStream(recovery)) {
-                        frozenUnsaved.put("OfferedRecovery",
-                                NbtIo.readCompressed(input, NbtSizeTracker.ofUnlimitedBytes()));
-                    }
-                }
-                writeDraft(recovery, frozenUnsaved);
-            }
-            work.backupsMoved = true;
-            moveAside(draft, draftBackup);
-            moveAside(recovery, recoveryBackup);
-            Files.deleteIfExists(draft);
-            Files.deleteIfExists(recovery);
-            // The commit point of the whole transaction: the pristine baseline draft pinned to the
-            // published revision. Before this write a crash salves the pre-reset state back; after
-            // it the reset is fact, and leftover backups are obsolete by draft presence.
-            // 整个事务的提交点：钉在已发布修订号上的纯净基线草稿。此次写入之前的崩溃把重置前状态
-            // 打捞回来；之后重置即成事实，遗留备份按草稿存在而作废。
-            NbtCompound commitRecord = draftNbt(state.mapId, work.pinnedRevision,
+        } catch (IOException failure) { throw new CompletionException(failure); }
+    }
+
+    private static void beginResetFiles(ResetWork work, SlimeTemplateStore templates) throws IOException {
+        Path draft = draftPath(templates, work.state.mapId), recovery = recoveryPath(templates, work.state.mapId);
+        Path draftBackup = resetBackupPath(templates, work.state.mapId, RESET_DRAFT_SUFFIX);
+        Path recoveryBackup = resetBackupPath(templates, work.state.mapId, RESET_RECOVERY_SUFFIX);
+        if (Files.isRegularFile(recovery)) try (InputStream input = Files.newInputStream(recovery)) {
+            work.frozenUnsaved.put("OfferedRecovery", NbtIo.readCompressed(input, NbtSizeTracker.ofUnlimitedBytes()));
+        }
+        writeDraft(recovery, work.frozenUnsaved);
+        work.backupsMoved = true;
+        moveAside(draft, draftBackup); moveAside(recovery, recoveryBackup);
+    }
+
+    private static void runResetIo(ResetWork work) {
+        SlimeTemplateStore templates = store;
+        if (templates == null) { work.fail(new IOException("Map editing is stopping")); return; }
+        try {
+            if (work.stopping) throw new IOException("Server stopped before the reset commit");
+            NbtCompound commit = draftNbt(work.state.mapId, work.pinnedRevision,
                     work.committedConfigRevision, work.publishedConfig, null, Map.of());
-            writeDraft(draft, commitRecord);
+            writeDraft(draftPath(templates, work.state.mapId), commit);
             work.commitWritten = true;
             work.succeed();
-        } catch (IOException | RuntimeException failure) {
-            // Only failures after the backup moves started own a file rollback: a validation or
-            // freeze-write failure never touched the live files, and restoring there would delete
-            // the perfectly good draft — the no-draft-backup branch reads its absence as a commit
-            // record to remove.
-            // 只有备份移动开始之后的失败才拥有文件回滚：验证或冻结写入失败从未触碰活动文件，
-            // 此时回滚会删除完好的草稿——无草稿备份分支会把它的缺失读作待删除的提交记录。
-            if (work.backupsMoved) {
-                // An incomplete restore keeps its backups and marker for the next load; the
-                // caller must hear the failure loudly rather than a rollback that did not happen.
-                // 不完整的恢复为下次加载保留备份与标记；调用方必须大声听到失败，而非未发生的回滚。
-                if (!restoreResetWithMarker(draftBackup, draft, recoveryBackup, recovery, work.commitWritten)) {
-                    work.rollbackFailed = true;
-                }
-            }
-            if (work.pinned != null) {
-                try { work.pinned.close(); } catch (IOException close) { failure.addSuppressed(close); }
-                work.pinned = null;
-            }
-            work.fail(failure);
-        }
+        } catch (IOException | RuntimeException failure) { work.fail(failure); }
     }
 
     /** Renames {@code from} onto {@code to} atomically when it exists; the backup replaces any stale predecessor. */
@@ -1508,236 +1582,380 @@ public final class SlimeMapEdits {
         }
     }
 
-    /**
-     * Server thread, once per tick: settle finished reset transactions. Failure restores nothing in
-     * memory because the transaction never touched it — files were rolled back on the IO thread and
-     * the world, mutations and baseline never moved. Success rebuilds the copy on the pinned
-     * published baseline; a rebuild failure rolls the whole session state back to the pre-reset
-     * snapshot, because the file half already committed only content that the rollback rewrites.
-     * 服务端线程每 tick 一次：结算完成的重置事务。失败无需恢复内存，因为事务从未触碰它——文件已在
-     * IO 线程回滚，世界、改动与基线从未移动。成功时把副本重建在刚钉住的已发布基线上；重建失败把
-     * 整个会话状态回滚到重置前快照，因为文件一半提交的内容正是回滚要重写的内容。
-     */
+    /** One real tick transition at a time: no execute recursion and no joins of unfinished IO. */
     private static void finishReset(MapState state, MinecraftServer server) {
         ResetWork work = state.resetting;
-        if (work == null || !work.completed) return;
-        if (work.error != null) {
-            // IO-stage failure: the file rollback already ran synchronously inside the same FIFO
-            // task before the failure was recorded, so the future may settle immediately — nothing
-            // in memory ever moved.
-            // IO 阶段失败：文件回滚已在记录失败之前于同一 FIFO 任务内同步运行，因此 future 可以
-            // 立即结算——内存中没有任何东西移动过。
-            state.resetting = null;
-            Throwable reported = work.error;
-            if (work.rollbackFailed) {
-                state.rollbackUnresolved = true;
-                String base = work.error.getMessage() == null ? "reset failed" : work.error.getMessage();
-                reported = new IOException(base
-                        + " — and the rollback could not fully restore the draft files; the backups and the rollback marker stay on disk and the next load replays the restore", work.error);
+        if (work == null || work.stopping) return;
+        long slice = System.nanoTime();
+        String slicePhase = work.phase;
+        try {
+            if (work.error != null || work.rebuildFailure != null) { settleResetFailure(work); return; }
+            switch (work.phase) {
+                case "wait_persistence" -> {
+                    if (!resetBarrier(work.saveBarrier) || !resetBarrier(work.persistBarrier)) return;
+                if (work.recoveryBarrier != null) {
+                    if (!work.recoveryBarrier.isDone()) return;
+                    work.recoveryBarrier.join();
+                }
+                    if (!work.containersClosed) {
+                        for (ServerPlayerEntity player : new ArrayList<>(work.source.world().getPlayers())) {
+                            player.closeHandledScreen(); player.clearActiveItem();
+                        }
+                        work.containersClosed = true;
+                    }
+                    work.capture = new SlimeResetSnapshot(work.source, io);
+                    work.enter("capture_snapshot");
+                }
+                case "capture_snapshot" -> {
+                    if (work.journal == null) {
+                        boolean finished = work.capture.step(RESET_TICK_BUDGET);
+                        work.advance(work.capture.completed(), work.capture.total());
+                        if (!finished) return;
+                        captureLiveState(state);
+                        work.frozenConfig = state.config.copy();
+                        work.frozenProperties = state.propertiesOverride == null ? null : state.propertiesOverride.copy();
+                        work.journal = MapEditChangeLedger.beginRecoveryCapture(Identifier.of(state.mapId));
+                        return;
+                    }
+                    work.advance(work.capture.total() + work.journal.completed(), work.capture.total() + work.journal.total());
+                    if (!work.journal.step(RESET_TICK_BUDGET)) return;
+                    work.frozenJournal = work.journal.document();
+                    work.sourceMutations = state.mutations;
+                    work.committedConfigRevision = state.configRevision + 1;
+                    work.enter("prepare_template");
+                    work.preparation = CompletableFuture.runAsync(() -> prepareResetIo(work), io);
+                }
+                case "prepare_template" -> {
+                    if (!work.preparation.isDone()) return;
+                    work.preparation.join();
+                    state.mutations = work.frozenMutations;
+                    if (work.editorPreparation == null) {
+                        work.editorPreparation = NativeSlimeWorld.prepareEditor(server, state.sourceKey, pinEditorArchive(work.pinned), io);
+                        work.advance(1, 2); return;
+                    }
+                    if (!work.editorPreparation.isDone()) return;
+                    work.prepared = work.editorPreparation.join();
+                    work.advance(2, 2); work.enter("create_world");
+                }
+                case "create_world" -> {
+                    long start = System.nanoTime();
+                    work.newWorld = NativeSlimeWorld.createPreparedEditor(server, work.prepared);
+                    work.createNanos = System.nanoTime() - start;
+                    work.prepared = null;
+                    work.enter("preload_chunks");
+                }
+                case "preload_chunks" -> {
+                    if (!preloadResetEditor(work)) return;
+                    if (work.commitWritten) { work.enter("switch"); return; }
+                    work.enter("commit_files");
+                    CompletableFuture.runAsync(() -> runResetIo(work), io);
+                }
+                case "commit_files" -> {
+                    if (work.completed) work.enter("switch");
+                }
+                case "switch" -> {
+                    if (!preloadResetEditor(work)) { work.enter("preload_chunks"); return; }
+                attemptResetWorldSwap(work, server);
+                    if (work.rebuildFailure == null) work.enter("retire_world");
+                }
+                case "retire_world" -> {
+                    if (!retireResetCopy(work)) return;
+                    work.enter("cleanup");
+                }
+                case "cleanup" -> {
+                    if (work.filesFuture != null && !work.filesFuture.isDone()) return;
+                    if (work.filesFuture != null) work.filesFuture.join();
+                    releaseResetPreload(work);
+                    work.enter("complete"); work.advance(1, 1);
+                state.dirty = state.editGeneration > state.savedGeneration; state.resetError = null;
+                if (!work.sourceWasFrozen) state.world.activate();
+                state.lastReset = work.status(); state.resetting = null;
+                    SparkDLC.LOGGER.info("Editing session of {} reset onto the published template {}: operation={}, elapsed_ms={}, request_ms={}, max_slice_ms={}, create_ms={}, native_close_ms={}",
+                            state.mapId, state.baseRevision, work.id, (System.nanoTime() - work.started) / 1_000_000.0,
+                            work.requestNanos / 1_000_000.0, work.maxSliceNanos / 1_000_000.0,
+                            work.createNanos / 1_000_000.0, work.nativeCloseNanos / 1_000_000.0);
+                    work.callerFuture.complete(null);
+                }
+                default -> throw new IllegalStateException("Unknown reset phase " + work.phase);
             }
-            state.resetError = reported.getMessage() == null ? reported.getClass().getSimpleName() : reported.getMessage();
-            work.callerFuture.completeExceptionally(reported);
-            return;
+        } catch (IOException | RuntimeException failure) {
+            Throwable cause = failure instanceof CompletionException && failure.getCause() != null ? failure.getCause() : failure;
+            work.fail(cause);
+        } finally {
+            work.slice(slicePhase, System.nanoTime() - slice);
+            if (state.resetting == null) state.lastReset = work.status();
         }
-        if (!work.swapAttempted) {
-            work.swapAttempted = true;
-            attemptResetWorldSwap(work, server);
-            return;
-        }
-        if (work.filesFuture != null && !work.filesFuture.isDone()) return;
-        // The files are settled either way — rollback restored or cleanup consumed the backups —
-        // so the transaction answers now, never before its file half became durable.
-        // 文件无论结果都已结算——回滚恢复或清理消耗了备份——因此事务此刻才作答，绝不早于其文件
-        // 一半落盘。
-        if (work.rebuildFailure != null) {
-            state.resetting = null;
-            Throwable reported = work.rebuildFailure;
-            if (work.rollbackFailed) {
-                state.rollbackUnresolved = true;
-                reported = new IOException("The world rebuild of " + state.mapId + " failed AND the rollback could not fully restore the draft files; "
-                        + "the backups and the rollback marker stay on disk and the next load replays the restore", work.rebuildFailure);
-            }
-            state.resetError = reported.getMessage() == null ? reported.getClass().getSimpleName() : reported.getMessage();
-            work.callerFuture.completeExceptionally(reported);
-            return;
-        }
-        state.resetError = null;
-        state.resetting = null;
-        state.dirty = false;
-        SparkDLC.LOGGER.info("Editing session of {} reset onto the published template {}", state.mapId, state.baseRevision);
-        work.callerFuture.complete(null);
     }
 
-    /**
-     * The one-time world half of the transaction, run inside {@link #finishReset}: swap the session
-     * onto the pinned published baseline and rebuild the copy. Whatever the outcome, the file half
-     * is then settled asynchronously — rollback restores the backups byte-for-byte, cleanup deletes
-     * them — and only its completion finishes the transaction.
-     * 事务唯一一次的世界一半，在 {@link #finishReset} 内运行：把会话切到钉住的已发布基线并重建副本。
-     * 无论结果如何，文件一半随后异步结算——回滚逐字节恢复备份，清理删除备份——只有它完成才结束事务。
-     */
+    private static boolean resetBarrier(@Nullable CompletableFuture<?> barrier) throws IOException {
+        if (barrier == null) return true;
+        if (!barrier.isDone()) return false;
+        Object result = barrier.join();
+        if (Boolean.FALSE.equals(result)) throw new IOException("A pending draft write failed before the reset snapshot");
+        return true;
+    }
+
+    private static boolean preloadResetEditor(ResetWork work) throws IOException {
+        ServerPlayerEntity editor = null;
+        for (ServerPlayerEntity player : work.source.world().getPlayers()) if (player.getUuid().equals(work.editor)) editor = player;
+        if (editor == null) return true;
+        net.minecraft.util.math.ChunkPos required = editor.getChunkPos();
+        if (!required.equals(work.preloadChunk)) {
+            releaseResetPreload(work); work.preloadChunk = required;
+        }
+        work.newWorld.world().getChunkManager().addTicket(RESET_PRELOAD, required, 0, work.preloadTicket);
+        if (work.preload == null)
+            work.preload = ((dev.caecorthus.sparkdlc.mixin.round.mapreset.SceneryChunkFutureInvoker) work.newWorld.world().getChunkManager())
+                    .sparkdlc$requestSceneryChunk(required.x, required.z, net.minecraft.world.chunk.ChunkStatus.FULL, true);
+        if (!work.preload.isDone()) return false;
+        if (!work.preload.join().isPresent()) throw new IOException("The reset editor chunk could not be prepared");
+        work.newWorld.checkHealthy();
+        work.advance(1, 1);
+        return true;
+    }
+
+    private static void releaseResetPreload(ResetWork work) {
+        if (work.preloadChunk != null && work.newWorld != null)
+            work.newWorld.world().getChunkManager().removeTicket(RESET_PRELOAD, work.preloadChunk, 0, work.preloadTicket);
+        work.preloadChunk = null; work.preload = null;
+    }
+
+    private static boolean retireResetCopy(ResetWork work) {
+        if (work.retirement != null) {
+            if (!work.retirement.isDone()) return false;
+            try { work.retirement.join(); }
+            catch (RuntimeException failure) { work.cleanupWarning = "A retired runtime directory remains for the next ownership-checked sweep: " + failure.getMessage(); }
+            work.retirement = null; work.retired = null;
+            return true;
+        }
+        if (work.retired == null) return true;
+        work.retired.freeze();
+        if (!work.retired.isReadyToClose() && ++work.retireTicks < 20) return false;
+        try {
+            work.retirement = work.retired.closeRetired(io);
+            var timing = work.retired.closeTimings();
+            if (timing != null) work.nativeCloseNanos = timing.nativeCloseNanos();
+            if (work.retiredBaseline != null) { work.retiredBaseline.close(); work.retiredBaseline = null; }
+        } catch (IOException | RuntimeException failure) {
+            work.cleanupWarning = "The retired copy could not close yet: " + failure.getMessage();
+            if (NativeSlimeWorld.find(work.retired.world()) != null) return false;
+            work.retired = null;
+        }
+        return false;
+    }
+
+    private static void settleResetFailure(ResetWork work) {
+        MapState state = work.state;
+        if (!work.failureCleanup) {
+            work.enter("rollback");
+            if (work.backupsMoved && !work.swapped) settleResetFiles(work, true);
+            releaseResetPreload(work);
+            if (work.newWorld != null) {
+                work.retired = work.newWorld; work.newWorld = null;
+                work.retiredBaseline = work.pinned; work.pinned = null;
+            }
+            if (work.prepared != null) { work.prepared.close(); work.prepared = null; }
+            work.failureCleanup = true;
+        }
+        if (!retireResetCopy(work)) return;
+        if (work.filesFuture != null && !work.filesFuture.isDone()) return;
+        if (work.pinned != null && !work.swapped) {
+            try { work.pinned.close(); } catch (IOException failure) { work.cleanupWarning = failure.getMessage(); }
+            work.pinned = null;
+        }
+        if (work.frozenMutations != null && !work.swapped) state.mutations = work.frozenMutations;
+        if (work.capture != null && !work.swapped) work.capture.restoreDirty();
+        if (!work.swapped && !work.sourceWasFrozen) work.source.activate();
+        Throwable cause = work.error != null ? work.error : work.rebuildFailure;
+        if (work.rollbackFailed) {
+            state.rollbackUnresolved = true;
+            cause = new IOException("Reset failed and its rollback remains recoverable from the retained backups and marker", cause);
+        }
+        state.resetError = cause == null ? "Reset failed" : cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+        work.enter("failed"); work.advance(1, 1);
+        state.lastReset = work.status(); state.resetting = null;
+        work.callerFuture.completeExceptionally(cause == null ? new IOException(state.resetError) : cause);
+    }
+
+    /** A short server-thread reference/pose commit; construction and chunk loading already finished. */
     private static void attemptResetWorldSwap(ResetWork work, MinecraftServer server) {
         MapState state = work.state;
-        // Rollback snapshot of everything the success path is about to move, taken in the same
-        // uninterrupted server-thread stretch as the rebuild itself.
-        // 成功路径即将移动的所有内容的回滚快照，与重建本身处于同一段不间断的服务端线程。
         NativeSlimeWorld previousWorld = state.world;
-        OverlayArchive previousOverlay = state.worldOverlay;
         SlimeTemplateStore.Archive previousBaseline = state.baseline;
-        String previousBaseRevision = state.baseRevision;
+        String previousRevision = state.baseRevision;
         Map<String, Optional<byte[]>> previousMutations = state.mutations;
-        NbtCompound previousConfig = state.config;
-        NbtCompound previousPublishedConfig = state.publishedConfig;
-        NbtCompound previousProperties = state.propertiesOverride;
-        NbtCompound previousSavedDocument = state.savedDocument;
-        NbtCompound previousRecoveryDocument = state.recoveryDocument;
-        long previousConfigRevision = state.configRevision;
-        long previousSavedGeneration = state.savedGeneration;
-        long previousEditGeneration = state.editGeneration;
-        long previousSavedAt = state.savedAt;
+        NbtCompound previousConfig = state.config, previousPublished = state.publishedConfig;
+        NbtCompound previousProperties = state.propertiesOverride, previousSaved = state.savedDocument, previousRecovery = state.recoveryDocument;
+        NbtCompound previousStats = state.stats;
+        String previousStatsError = state.statsError, previousSaveError = state.saveError;
+        long previousConfigRevision = state.configRevision, previousSavedGeneration = state.savedGeneration;
+        long previousEditGeneration = state.editGeneration, previousPersistedGeneration = state.persistedGeneration, previousSavedAt = state.savedAt;
         String previousSavedBy = state.savedBy;
-        SlimeTemplateStore.Archive pinned = work.pinned;
-        Throwable rebuildFailure = null;
+        List<ResetPose> players = new ArrayList<>();
+        if (previousWorld != null) for (ServerPlayerEntity player : new ArrayList<>(previousWorld.world().getPlayers())) players.add(ResetPose.capture(player));
         try {
-            state.baseline = pinned;
-            state.baseRevision = work.pinnedRevision;
+            work.swapped = true;
+            state.baseline = work.pinned; state.baseRevision = work.pinnedRevision;
             state.mutations = new LinkedHashMap<>();
-            state.config = work.publishedConfig.copy();
-            state.publishedConfig = work.publishedConfig.copy();
-            state.propertiesOverride = null;
-            state.configRevision = work.committedConfigRevision;
-            state.savedDocument = null;
-            state.recoveryDocument = null;
+            state.config = work.publishedConfig.copy(); state.publishedConfig = work.publishedConfig.copy();
+            state.propertiesOverride = null; state.configRevision = work.committedConfigRevision;
+            state.savedDocument = null; state.recoveryDocument = null;
             state.savedGeneration = state.editGeneration;
             state.persistedGeneration = Math.max(state.persistedGeneration, state.editGeneration);
-            state.savedAt = 0;
-            state.savedBy = "";
-            state.stats = null;
-            state.statsError = null;
-            state.saveError = null;
-            createEditingWorld(state, server);
-        } catch (IOException | RuntimeException failure) {
-            rebuildFailure = failure;
-            state.world = previousWorld;
-            state.worldOverlay = previousOverlay;
-            refreshLiveCopies();
-            state.baseline = previousBaseline;
-            state.baseRevision = previousBaseRevision;
-            state.mutations = previousMutations;
-            state.config = previousConfig;
-            state.publishedConfig = previousPublishedConfig;
-            state.propertiesOverride = previousProperties;
-            state.configRevision = previousConfigRevision;
-            state.savedDocument = previousSavedDocument;
-            state.recoveryDocument = previousRecoveryDocument;
-            state.savedGeneration = previousSavedGeneration;
-            state.editGeneration = previousEditGeneration;
-            state.savedAt = previousSavedAt;
-            state.savedBy = previousSavedBy;
-            if (pinned != null) {
-                try { pinned.close(); } catch (IOException close) { failure.addSuppressed(close); }
-            }
-        }
-        if (rebuildFailure == null) {
-            // Success: the new copy exists. The editor rides over with position and rotation
-            // preserved, then the old world goes away; the pinned baseline of the pre-reset
-            // session is released because nothing references it any more.
-            // 成功：新副本已存在。编辑者按原位置与朝向转移，然后旧世界消失；重置前会话钉住的
-            // 基线因不再被引用而释放。
-            NativeSlimeWorld rebuilt = state.world;
-            if (rebuilt != null && previousWorld != null) {
-                for (ServerPlayerEntity player : new ArrayList<>(previousWorld.world().getPlayers())) {
-                    player.teleport(rebuilt.world(), player.getX(), player.getY(), player.getZ(),
-                            player.getYaw(), player.getPitch());
-                }
-            }
-            if (previousWorld != null) {
-                try {
-                    previousWorld.close();
-                } catch (IOException | RuntimeException failure) {
-                    SparkDLC.LOGGER.error("The pre-reset copy of {} did not close cleanly after the rebuild", state.mapId, failure);
-                }
-            }
-            if (previousBaseline != null && previousBaseline != pinned) {
-                try { previousBaseline.close(); }
-                catch (IOException failure) { SparkDLC.LOGGER.warn("Could not close the pre-reset baseline of {}", state.mapId, failure); }
-            }
+            state.savedAt = 0; state.savedBy = ""; state.stats = null; state.statsError = null; state.saveError = null;
+            state.world = work.newWorld; refreshLiveCopies();
+            state.world.setSimulating(work.simulation);
+            for (ResetPose player : players) player.move(state.world.world());
+            releaseResetPreload(work);
+            work.newWorld = null;
+            work.retired = previousWorld; work.retiredBaseline = previousBaseline;
+            if (work.retired != null) work.retired.freeze();
             MapEditChangeLedger.clear(Identifier.of(state.mapId));
-        }
-        work.rebuildFailure = rebuildFailure;
-        SlimeTemplateStore currentStore = store;
-        ExecutorService executor = io;
-        if (currentStore == null || executor == null) {
-            work.filesFuture = CompletableFuture.completedFuture(null);
-            return;
-        }
-        Path draft = draftPath(currentStore, state.mapId);
-        Path recovery = recoveryPath(currentStore, state.mapId);
-        Path draftBackup = resetBackupPath(currentStore, state.mapId, RESET_DRAFT_SUFFIX);
-        Path recoveryBackup = resetBackupPath(currentStore, state.mapId, RESET_RECOVERY_SUFFIX);
-        if (rebuildFailure != null) {
-            work.filesFuture = CompletableFuture.runAsync(() -> {
-                if (!restoreResetWithMarker(draftBackup, draft, recoveryBackup, recovery, true)) {
-                    // The backups and the rollback marker stay on disk: the next load replays the
-                    // restore. The caller must hear a failure, never a rollback that did not happen.
-                    // 备份与回滚标记留在磁盘：下次加载重放恢复。调用方必须听到失败，绝不能把
-                    // 未发生的回滚当作已回退。
-                    work.rollbackFailed = true;
-                }
-            }, executor);
-            return;
-        }
-        work.filesFuture = CompletableFuture.runAsync(() -> {
-            try {
-                Files.deleteIfExists(draftBackup);
-                Files.deleteIfExists(recoveryBackup);
-            } catch (IOException failure) {
-                // The commit record is already durable, so a leftover backup is obsolete rather
-                // than dangerous: the next load deletes it by draft presence.
-                // 提交记录已落盘，因此遗留备份是作废而非危险：下次加载按草稿存在将其删除。
-                SparkDLC.LOGGER.error("The reset backups of {} could not be deleted; the next load decides them by draft presence", state.mapId, failure);
+            settleResetFiles(work, false);
+        } catch (RuntimeException failure) {
+            work.swapped = false;
+            state.world = previousWorld; state.baseline = previousBaseline; state.baseRevision = previousRevision;
+            state.mutations = previousMutations; state.config = previousConfig; state.publishedConfig = previousPublished;
+            state.propertiesOverride = previousProperties; state.configRevision = previousConfigRevision;
+            state.savedDocument = previousSaved; state.recoveryDocument = previousRecovery;
+            state.savedGeneration = previousSavedGeneration; state.editGeneration = previousEditGeneration;
+            state.persistedGeneration = previousPersistedGeneration; state.savedAt = previousSavedAt; state.savedBy = previousSavedBy;
+            state.stats = previousStats; state.statsError = previousStatsError; state.saveError = previousSaveError;
+            refreshLiveCopies();
+            if (previousWorld != null) for (ResetPose player : players) {
+                if (player.player().getServerWorld() != previousWorld.world()) try { player.move(previousWorld.world()); }
+                catch (RuntimeException restoreFailure) { failure.addSuppressed(restoreFailure); }
             }
-        }, executor);
+            work.rebuildFailure = failure;
+            settleResetFiles(work, true);
+        }
+    }
+
+    /** The original durable rollback/marker implementation remains the sole owner of the file transaction. */
+    private static void settleResetFiles(ResetWork work, boolean rollback) {
+        if (work.filesFuture != null || (rollback && work.rollbackAttempted)) return;
+        SlimeTemplateStore templates = store;
+        if (templates == null || io == null) return;
+        Path draft = draftPath(templates, work.state.mapId), recovery = recoveryPath(templates, work.state.mapId);
+        Path draftBackup = resetBackupPath(templates, work.state.mapId, RESET_DRAFT_SUFFIX);
+        Path recoveryBackup = resetBackupPath(templates, work.state.mapId, RESET_RECOVERY_SUFFIX);
+        if (rollback) work.rollbackAttempted = true;
+        work.filesFuture = CompletableFuture.runAsync(() -> {
+            if (rollback) {
+                if (!restoreResetWithMarker(draftBackup, draft, recoveryBackup, recovery, work.commitWritten)) work.rollbackFailed = true;
+            } else {
+                try { Files.deleteIfExists(draftBackup); Files.deleteIfExists(recoveryBackup); }
+                catch (IOException | RuntimeException failure) {
+                    work.cleanupWarning = "Obsolete reset backups remain for cold-load cleanup: " + failure.getMessage();
+                    SparkDLC.LOGGER.warn("Reset backup cleanup of {} will retry at the next load", work.state.mapId, failure);
+                }
+            }
+        }, io);
     }
 
     private static final class ResetWork {
         final MapState state;
         final UUID editor;
-        final @Nullable NbtCompound frozenUnsaved;
+        final String id = UUID.randomUUID().toString();
+        final long started = System.nanoTime();
+        final NativeSlimeWorld source;
+        final boolean sourceWasFrozen;
+        final boolean simulation;
+        final @Nullable CompletableFuture<Boolean> saveBarrier, persistBarrier, recoveryBarrier;
         final CompletableFuture<Void> callerFuture = new CompletableFuture<>();
+        String phase = "wait_persistence";
+        long phaseStarted = started, progress, done, total = 1;
+        long requestNanos, maxSliceNanos, mainNanos, createNanos, nativeCloseNanos;
+        boolean sourceFrozen, containersClosed, swapped, stopping, failureCleanup;
+        SlimeResetSnapshot capture;
+        MapEditChangeLedger.RecoveryCapture journal;
+        Map<String, Optional<byte[]>> sourceMutations, frozenMutations;
+        NbtCompound frozenConfig, frozenProperties, frozenJournal;
+        @Nullable NbtCompound frozenUnsaved;
+        CompletableFuture<Void> preparation;
+        CompletableFuture<NativeSlimeWorld.PreparedEditor> editorPreparation;
+        NativeSlimeWorld.PreparedEditor prepared;
+        NativeSlimeWorld newWorld, retired;
+        SlimeTemplateStore.Archive retiredBaseline;
+        CompletableFuture<Void> retirement;
+        int retireTicks;
+        net.minecraft.util.math.ChunkPos preloadChunk;
+        final UUID preloadTicket = UUID.randomUUID();
+        CompletableFuture<net.minecraft.server.world.OptionalChunk<net.minecraft.world.chunk.Chunk>> preload;
+        volatile @Nullable String cleanupWarning;
+        final Map<String, Long> phaseElapsedNanos = new LinkedHashMap<>(), phaseMainNanos = new LinkedHashMap<>(), phaseMaxNanos = new LinkedHashMap<>();
         volatile boolean completed;
         volatile @Nullable Throwable error;
         volatile @Nullable SlimeTemplateStore.Archive pinned;
         volatile @Nullable String pinnedRevision;
         volatile @Nullable NbtCompound publishedConfig;
         volatile long committedConfigRevision;
-        /** Set once the first backup move is attempted: only then does a failure own a file rollback. */
-        volatile boolean backupsMoved;
-        /** Set when the commit record is durable: only then may a rollback delete live draft files. */
-        volatile boolean commitWritten;
-        /** The file rollback reported incomplete; backups and the rollback marker survive for the next load. */
-        volatile boolean rollbackFailed;
-        /** The world swap runs exactly once, inside the first settling tick after the IO half. */
-        volatile boolean swapAttempted;
+        volatile boolean backupsMoved, commitWritten, rollbackFailed, rollbackAttempted;
         volatile @Nullable Throwable rebuildFailure;
-        /** Rollback or cleanup of the transaction's files; the future answers only after it lands. */
         volatile @Nullable CompletableFuture<Void> filesFuture;
 
-        ResetWork(MapState state, UUID editor, @Nullable NbtCompound frozenUnsaved) {
-            this.state = state;
-            this.editor = editor;
-            this.frozenUnsaved = frozenUnsaved;
+        ResetWork(MapState state, UUID editor) {
+            this.state = state; this.editor = editor; source = state.world;
+            sourceWasFrozen = source.frozen(); simulation = state.simulating;
+            saveBarrier = state.saving != null && !state.saving.isDone() ? state.saving : null;
+            persistBarrier = state.persisting != null && !state.persisting.isDone() ? state.persisting : null;
+            recoveryBarrier = state.pendingRecovery != null && !state.pendingRecovery.isDone() ? state.pendingRecovery : null;
         }
-
-        void succeed() {
-            completed = true;
+        void enter(String next) {
+            if (!phase.equals(next)) {
+                long now = System.nanoTime();
+                phaseElapsedNanos.merge(phase, now - phaseStarted, Long::sum);
+                phase = next; phaseStarted = now; progress++;
+            }
+            advance(0, 1);
         }
+        void advance(long completed, long count) {
+            if (done != completed || total != count) { done = completed; total = count; progress++; }
+        }
+        void slice(String stage, long elapsed) {
+            mainNanos += elapsed; maxSliceNanos = Math.max(maxSliceNanos, elapsed);
+            phaseMainNanos.merge(stage, elapsed, Long::sum); phaseMaxNanos.merge(stage, elapsed, Math::max);
+        }
+        NbtCompound status() {
+            NbtCompound out = new NbtCompound(); long now = System.nanoTime();
+            out.putString("resetId", id); out.putString("resetPhase", phase);
+            out.putLong("resetDone", done); out.putLong("resetTotal", total); out.putLong("resetProgress", progress);
+            out.putLong("resetElapsedMs", (now - started) / 1_000_000); out.putLong("resetPhaseElapsedMs", (now - phaseStarted) / 1_000_000);
+            out.putDouble("resetRequestMs", requestNanos / 1_000_000.0); out.putDouble("resetMaxSliceMs", maxSliceNanos / 1_000_000.0);
+            out.putDouble("resetMainMs", mainNanos / 1_000_000.0); out.putDouble("resetCreateMs", createNanos / 1_000_000.0);
+            out.putDouble("resetNativeCloseMs", nativeCloseNanos / 1_000_000.0);
+            if (cleanupWarning != null) out.putString("resetCleanupWarning", cleanupWarning);
+            NbtCompound timings = new NbtCompound();
+            for (String stage : phaseElapsedNanos.keySet()) {
+                NbtCompound timing = new NbtCompound();
+                timing.putDouble("elapsedMs", phaseElapsedNanos.get(stage) / 1_000_000.0);
+                timing.putDouble("mainMs", phaseMainNanos.getOrDefault(stage, 0L) / 1_000_000.0);
+                timing.putDouble("maxSliceMs", phaseMaxNanos.getOrDefault(stage, 0L) / 1_000_000.0);
+                timings.put(stage, timing);
+            }
+            out.put("resetTimings", timings);
+            return out;
+        }
+        void succeed() { completed = true; }
+        void fail(Throwable cause) { error = cause; completed = true; }
+    }
 
-        void fail(Throwable cause) {
-            error = cause;
-            completed = true;
+    private record ResetPose(ServerPlayerEntity player, double x, double y, double z, float yaw, float pitch,
+                             net.minecraft.world.GameMode mode, boolean flying) {
+        static ResetPose capture(ServerPlayerEntity player) {
+            return new ResetPose(player, player.getX(), player.getY(), player.getZ(), player.getYaw(), player.getPitch(),
+                    player.interactionManager.getGameMode(), player.getAbilities().flying);
+        }
+        void move(ServerWorld world) {
+            player.teleport(world, x, y, z, yaw, pitch);
+            if (player.interactionManager.getGameMode() != mode) player.changeGameMode(mode);
+            player.getAbilities().flying = flying; player.sendAbilitiesUpdate();
         }
     }
+
+    private static final long RESET_TICK_BUDGET = 4_000_000L;
+    private static final net.minecraft.server.world.ChunkTicketType<UUID> RESET_PRELOAD =
+            net.minecraft.server.world.ChunkTicketType.create("sparkdlc_reset_preload", UUID::compareTo, 40);
 
     // =============================================================================================
     // Copy release for serialized map switching
@@ -2093,11 +2311,10 @@ public final class SlimeMapEdits {
         }
         metadata.put("AssetPaths", assetPathsNbt(union));
         overlay.put(METADATA_ENTRY, Optional.of(SlimeNbt.encode(metadata)));
-        OverlayArchive overlaid = new OverlayArchive(baseline, overlay, true);
+        OverlayArchive overlaid = new OverlayArchive(pinEditorArchive(baseline), overlay, true, true);
         // Template plus draft are the whole input: the copy builds and rebuilds without the
         // source dimension ever existing.
         state.world = NativeSlimeWorld.createEditor(server, state.sourceKey, overlaid);
-        state.worldOverlay = overlaid;
         refreshLiveCopies();
         // The copy starts in the shared simulation profile the session already agreed on — a
         // world rebuilt behind a running session must not silently drop editors back to edit mode.
@@ -2109,6 +2326,12 @@ public final class SlimeMapEdits {
     // Capture helpers (server thread)
     // =============================================================================================
 
+    private static SlimeTemplateStore.Archive pinEditorArchive(SlimeTemplateStore.Archive baseline) throws IOException {
+        SlimeTemplateStore currentStore = store;
+        if (currentStore == null) throw new IOException("Map editing is stopping");
+        return currentStore.acquireLoaded(baseline.mapId(), baseline.revision())
+                .orElseThrow(() -> new IOException("The editing baseline is no longer loaded: " + baseline.mapId()));
+    }
     /** Mirrors the round-capture flush order: entities first, then the native world save. */
     private static void flushWorld(ServerWorld world) throws IOException {
         SlimeMapSnapshot.flushWorld(world);
@@ -2134,7 +2357,15 @@ public final class SlimeMapEdits {
         ServerWorld live = world.world();
         NbtCompound properties = captureProperties(live.getServer(), live, world);
         NbtCompound config = state.config.copy();
-        NbtCompound mapVariables = new NbtCompound();
+        // Seed from the draft's own MapVariables: wathe's writeToNbt knows only its eight native
+        // keys and replacing the subtree wholesale silently erased every unknown leaf (foreign
+        // tooling data, private mod fields) on the very first save or publish. The component
+        // output overlays every native key — it writes all of them unconditionally — so native
+        // keys always track the live component while unknown leaves survive untouched.
+        // 以草稿自身的 MapVariables 为底：wathe 的 writeToNbt 只认识它的八个原生键，整体替换子树会在
+        // 第一次保存或发布时静默抹掉全部未知叶子（外来工具数据、私有模组字段）。组件输出覆盖每个
+        // 原生键——它无条件写全——因此原生键始终跟随活动组件，未知叶子原样幸存。
+        NbtCompound mapVariables = state.config.getCompound("MapVariables").copy();
         MapVariablesWorldComponent.KEY.get(live).writeToNbt(mapVariables, live.getRegistryManager());
         stripRetiredKeys(mapVariables);
         config.put("MapVariables", mapVariables);
@@ -2193,7 +2424,6 @@ public final class SlimeMapEdits {
             SparkDLC.LOGGER.error("Could not dispose the editing copy of {}", state.mapId, error);
         }
         state.world = null;
-        state.worldOverlay = null;
         refreshLiveCopies();
         MapEditChangeLedger.clear(Identifier.of(state.mapId));
         // A copy that physically went away answers every pending close-save negatively: the waiter
@@ -2234,11 +2464,13 @@ public final class SlimeMapEdits {
 
     /** Effective configuration document of one metadata compound: the two editable subtrees plus definition. */
     static NbtCompound configOf(NbtCompound metadata) {
+        metadata = dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.fromMetadata(metadata);
         NbtCompound config = new NbtCompound();
         NbtCompound variables = metadata.getCompound("MapVariables").copy();
         stripRetiredKeys(variables);
         config.put("MapVariables", variables);
         config.put("MapConfiguration", metadata.getCompound("MapConfiguration").copy());
+        MapSelectionSettings.adoptLegacy(metadata, config);
         if (metadata.contains("MapDefinition", NbtElement.COMPOUND_TYPE)) {
             config.put("MapDefinition", metadata.getCompound("MapDefinition").copy());
         }
@@ -2334,7 +2566,6 @@ public final class SlimeMapEdits {
         long configRevision;
         @Nullable NbtCompound propertiesOverride;
         @Nullable NativeSlimeWorld world;
-        @Nullable OverlayArchive worldOverlay;
         boolean closePending;
         boolean dirty;
         @Nullable NbtCompound stats;
@@ -2343,6 +2574,7 @@ public final class SlimeMapEdits {
         volatile @Nullable ResetWork resetting;
         /** Failure message of the newest reset attempt; cleared when the next one starts or succeeds. */
         volatile @Nullable String resetError;
+        @Nullable NbtCompound lastReset;
         /**
          * A rollback of the newest failed reset could not fully restore the draft files: backups
          * and the rollback marker still own data on disk, so every write that would move the file
@@ -2389,10 +2621,27 @@ public final class SlimeMapEdits {
     record DraftFile(String baseRevision, long configRevision, @Nullable NbtCompound config,
             @Nullable NbtCompound properties, Map<String, Optional<byte[]>> mutations, long savedAt, String savedBy) { }
 
-    /** Drafts live beside the map's own template directory; nested map-id layouts stay correct. */
+    private static final String RECOVERY_SUFFIX = ".srecovery";
+    private static final List<String> WORKSPACE_SUFFIXES = List.of(DRAFT_SUFFIX, RECOVERY_SUFFIX,
+            RESET_DRAFT_SUFFIX, RESET_RECOVERY_SUFFIX, ROLLBACK_MARKER_SUFFIX);
+
+    /** Keep a pre-upgrade draft, its recovery and any interrupted reset together, even after republishing. */
     static Path draftPath(SlimeTemplateStore currentStore, String mapId) {
-        Path template = currentStore.templatePath(mapId);
-        return template.getParent().resolve(DRAFTS_DIR).resolve(escapeFileName(mapId) + DRAFT_SUFFIX);
+        String stem = escapeFileName(mapId);
+        Path current = currentStore.templatePath(mapId).resolveSibling(DRAFTS_DIR);
+        Path legacy = currentStore.legacyTemplatePath(mapId).resolveSibling(DRAFTS_DIR);
+        if (hasWorkspace(legacy, stem) && !hasWorkspace(current, stem)) {
+            return legacy.resolve(stem + DRAFT_SUFFIX);
+        }
+        return current.resolve(stem + DRAFT_SUFFIX);
+    }
+
+    private static boolean hasWorkspace(Path dir, String stem) {
+        if (!Files.isDirectory(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
+        for (String suffix : WORKSPACE_SUFFIXES) {
+            if (Files.exists(dir.resolve(stem + suffix), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return true;
+        }
+        return false;
     }
 
     /** Injective deterministic escaping, same alphabet rules as the store itself: collisions are impossible. */
@@ -2412,7 +2661,7 @@ public final class SlimeMapEdits {
     }
 
     static Path recoveryPath(SlimeTemplateStore currentStore, String mapId) {
-        return draftPath(currentStore, mapId).resolveSibling(escapeFileName(mapId) + ".srecovery");
+        return draftPath(currentStore, mapId).resolveSibling(escapeFileName(mapId) + RECOVERY_SUFFIX);
     }
 
     /**
@@ -2666,6 +2915,8 @@ public final class SlimeMapEdits {
             state.persisting.whenComplete((success, failure) -> server.execute(() -> {
                 state.pendingRecovery = null;
                 try {
+                    // The accepted reset owns the next frozen recovery; keep this close attempt pending instead of flushing twice.
+                    if (state.resetting != null) { pending.complete(false); return; }
                     if (state.world != null) {
                         flushWorld(state.world.world()); foldWorldMutations(state); captureLiveState(state);
                     }
@@ -2713,12 +2964,13 @@ public final class SlimeMapEdits {
     // =============================================================================================
 
     /**
-     * Read-only view of baseline ∪ mutations. Closing is a deliberate no-op: the baseline pin is
-     * owned by the editing session, which releases it exactly once when the session is discarded.
+     * Read-only view of baseline ∪ mutations. A live copy owns a separate pin; temporary views
+     * borrow the caller's pin and leave it open on close.
      */
     static final class OverlayArchive implements SlimeTemplateStore.Archive {
-        private volatile SlimeTemplateStore.Archive baseline;
+        private final SlimeTemplateStore.Archive baseline;
         private final Map<String, Optional<byte[]>> overlay;
+        private final boolean ownsBaseline;
         private final Set<String> entries;
 
         OverlayArchive(SlimeTemplateStore.Archive baseline, Map<String, Optional<byte[]>> overlay) {
@@ -2726,7 +2978,13 @@ public final class SlimeMapEdits {
         }
 
         private OverlayArchive(SlimeTemplateStore.Archive baseline, Map<String, Optional<byte[]>> overlay, boolean owned) {
+            this(baseline, overlay, owned, false);
+        }
+
+        private OverlayArchive(SlimeTemplateStore.Archive baseline, Map<String, Optional<byte[]>> overlay,
+                               boolean owned, boolean ownsBaseline) {
             this.baseline = baseline;
+            this.ownsBaseline = ownsBaseline;
             this.overlay = new LinkedHashMap<>();
             for (var entry : overlay.entrySet()) {
                 this.overlay.put(entry.getKey(), owned ? entry.getValue() : entry.getValue().map(byte[]::clone));
@@ -2737,12 +2995,6 @@ public final class SlimeMapEdits {
                 else union.remove(entry.getKey());
             }
             this.entries = Collections.unmodifiableSet(union);
-        }
-
-        // Drain in-flight baseline reads before the session releases the previous archive.
-        // 发布后，等正在读取旧基线的 IO 线程退出，再由会话关闭旧归档。写时复制层继续覆盖已改动的记录。
-        private synchronized void rebase(SlimeTemplateStore.Archive replacement) {
-            baseline = replacement;
         }
 
         @Override public String revision() { return baseline.revision(); }
@@ -2757,11 +3009,9 @@ public final class SlimeMapEdits {
                 return mutated.get().clone();
             }
             if (!entries.contains(entry)) throw new NoSuchFileException(entry);
-            synchronized (this) {
-                return baseline.read(entry);
-            }
+            return baseline.read(entry);
         }
 
-        @Override public void close() { }
+        @Override public void close() throws IOException { if (ownsBaseline) baseline.close(); }
     }
 }

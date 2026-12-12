@@ -25,6 +25,9 @@ public record MapEditMaintenanceC2SPacket(Identifier mapId, int action, String c
     public static final int ENABLE_VOTING = 3;
     public static final int DISABLE_VOTING = 4;
     public static final int SOURCE_CATALOG = 5;
+    public static final int ADAPT_LEGACY_TMM = 6;
+    public static final int CREATE_REPAIR = 7;
+    public static final int IMPORT_SOURCE = 8;
     /** Bounded confirmation: an exact map-id confirmation never exceeds this; abuse is cut off at the codec. */
     public static final int MAX_CONFIRMATION_LENGTH = 256;
 
@@ -42,7 +45,7 @@ public record MapEditMaintenanceC2SPacket(Identifier mapId, int action, String c
     }
 
     public MapEditMaintenanceC2SPacket {
-        if (action < SCAN || action > SOURCE_CATALOG) {
+        if (action < SCAN || action > IMPORT_SOURCE) {
             throw new IllegalArgumentException("invalid map maintenance action");
         }
         if (confirmation == null || confirmation.length() > MAX_CONFIRMATION_LENGTH) {

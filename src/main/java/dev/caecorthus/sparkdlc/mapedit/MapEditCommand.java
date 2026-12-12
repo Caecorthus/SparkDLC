@@ -24,29 +24,24 @@ public final class MapEditCommand {
     private MapEditCommand() {
     }
 
-    /**
-     * Registers the {@code map edit} subtree for the shared {@code /sparkdlc} root. Called by the command
-     * coordinator from the one command hub.
-     * 为共享的 {@code /sparkdlc} 根注册 {@code map edit} 子树。由命令协调方在唯一的命令注册中心调用。
-     */
     public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("sparkdlc")
-                .then(CommandManager.literal("map")
-                        .then(CommandManager.literal("edit")
-                                .requires(SparkDlcPermissions.admin())
-                                .executes(context -> openEditor(context.getSource())))));
+        var edit = CommandManager.literal("edit").requires(SparkDlcPermissions.admin())
+                .executes(context -> setTools(context.getSource(), dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket.TOGGLE))
+                .then(CommandManager.literal("on").executes(context ->
+                        setTools(context.getSource(), dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket.ON)))
+                .then(CommandManager.literal("off").executes(context ->
+                        setTools(context.getSource(), dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket.OFF)));
+        dispatcher.register(CommandManager.literal("sparkdlc").then(CommandManager.literal("map").then(edit)));
     }
 
-    private static int openEditor(ServerCommandSource source) {
+    private static int setTools(ServerCommandSource source, int action) {
         ServerPlayerEntity player = source.getPlayer();
         if (player == null) {
             source.sendError(Text.translatableWithFallback(KEY_PREFIX + "players_only",
                     "Only a player can open the map editor"));
             return 0;
         }
-        MapEditService.openEditorScreen(player);
-        source.sendFeedback(() -> Text.translatableWithFallback(KEY_PREFIX + "opening",
-                "Opening the map editor"), false);
+        MapEditService.setEditorTools(player, action);
         return Command.SINGLE_SUCCESS;
     }
 }

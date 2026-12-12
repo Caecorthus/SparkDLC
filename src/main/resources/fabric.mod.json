@@ -206,7 +206,8 @@
       "sparkdlc:team_fight_map",
       "sparkdlc:team_fight_settings",
       "sparkdlc:team_fight_loadout",
-      "sparkdlc:demolition_round"
+      "sparkdlc:demolition_round",
+      "sparkdlc:map_tasks"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

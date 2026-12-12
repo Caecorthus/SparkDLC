@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "active=false,lit=false,waterlogged=false": {
+      "model": "minecraft:block/redstone_torch_off"
+    },
+    "active=false,lit=false,waterlogged=true": {
+      "model": "minecraft:block/redstone_torch_off"
+    },
+    "active=false,lit=true,waterlogged=false": {
+      "model": "minecraft:block/redstone_torch_off"
+    },
+    "active=false,lit=true,waterlogged=true": {
+      "model": "minecraft:block/redstone_torch_off"
+    },
+    "active=true,lit=false,waterlogged=false": {
+      "model": "minecraft:block/redstone_torch_off"
+    },
+    "active=true,lit=false,waterlogged=true": {
+      "model": "minecraft:block/redstone_torch_off"
+    },
+    "active=true,lit=true,waterlogged=false": {
+      "model": "minecraft:block/torch"
+    },
+    "active=true,lit=true,waterlogged=true": {
+      "model": "minecraft:block/torch"
+    }
+  }
+}

@@ -1,0 +1,132 @@
+{
+  "multipart": [
+    {
+      "when": {
+        "level": "0"
+      },
+      "apply": {
+        "model": "minecraft:block/light_00"
+      }
+    },
+    {
+      "when": {
+        "level": "1"
+      },
+      "apply": {
+        "model": "minecraft:block/light_01"
+      }
+    },
+    {
+      "when": {
+        "level": "2"
+      },
+      "apply": {
+        "model": "minecraft:block/light_02"
+      }
+    },
+    {
+      "when": {
+        "level": "3"
+      },
+      "apply": {
+        "model": "minecraft:block/light_03"
+      }
+    },
+    {
+      "when": {
+        "level": "4"
+      },
+      "apply": {
+        "model": "minecraft:block/light_04"
+      }
+    },
+    {
+      "when": {
+        "level": "5"
+      },
+      "apply": {
+        "model": "minecraft:block/light_05"
+      }
+    },
+    {
+      "when": {
+        "level": "6"
+      },
+      "apply": {
+        "model": "minecraft:block/light_06"
+      }
+    },
+    {
+      "when": {
+        "level": "7"
+      },
+      "apply": {
+        "model": "minecraft:block/light_07"
+      }
+    },
+    {
+      "when": {
+        "level": "8"
+      },
+      "apply": {
+        "model": "minecraft:block/light_08"
+      }
+    },
+    {
+      "when": {
+        "level": "9"
+      },
+      "apply": {
+        "model": "minecraft:block/light_09"
+      }
+    },
+    {
+      "when": {
+        "level": "10"
+      },
+      "apply": {
+        "model": "minecraft:block/light_10"
+      }
+    },
+    {
+      "when": {
+        "level": "11"
+      },
+      "apply": {
+        "model": "minecraft:block/light_11"
+      }
+    },
+    {
+      "when": {
+        "level": "12"
+      },
+      "apply": {
+        "model": "minecraft:block/light_12"
+      }
+    },
+    {
+      "when": {
+        "level": "13"
+      },
+      "apply": {
+        "model": "minecraft:block/light_13"
+      }
+    },
+    {
+      "when": {
+        "level": "14"
+      },
+      "apply": {
+        "model": "minecraft:block/light_14"
+      }
+    },
+    {
+      "when": {
+        "level": "15"
+      },
+      "apply": {
+        "model": "minecraft:block/light_15"
+      }
+    }
+  ]
+}

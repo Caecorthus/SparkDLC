@@ -152,6 +152,8 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc healthMode set <targets> <part> <value>",
             "sparkdlc healthMode reset <targets>",
             "sparkdlc map edit",
+            "sparkdlc map edit on",
+            "sparkdlc map edit off",
             "sparkdlc teamFight",
             "sparkdlc teamFight healthSet <body_part> <HP>",
             "sparkdlc teamFight spawnPoint",

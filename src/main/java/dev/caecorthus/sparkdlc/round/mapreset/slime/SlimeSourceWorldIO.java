@@ -91,13 +91,21 @@ public final class SlimeSourceWorldIO {
     public static Resolution resolveDimensionOptions(DynamicRegistryManager registries,
             net.minecraft.util.Identifier dimension, @Nullable NbtCompound metadata, @Nullable NbtCompound levelData) {
         if (metadata != null && metadata.contains(DIMENSION_OPTIONS_KEY, NbtElement.COMPOUND_TYPE)) {
+            NbtCompound encoded = metadata.getCompound(DIMENSION_OPTIONS_KEY);
             DataResult<DimensionOptions> parsed = DimensionOptions.CODEC.parse(
-                    RegistryOps.of(NbtOps.INSTANCE, registries), metadata.getCompound(DIMENSION_OPTIONS_KEY));
+                    RegistryOps.of(NbtOps.INSTANCE, registries), encoded);
             if (parsed.result().isPresent()) {
-                return Resolution.resolved(parsed.result().get());
+                return finalized(registries, parsed.result().get());
             }
+            // The panel reads this detail verbatim: a dangling dimension-type reference must name
+            // its exact dependency id, because that is the one piece of information that tells the
+            // administrator which datapack the source pack was paired with.
+            // 面板原样展示这条细节：悬空的维度类型引用必须点名精确的依赖 ID，
+            // 因为这是告诉管理员源包配套哪个数据包的唯一信息。
+            String missing = missingDimensionTypeDetail(registries, encoded);
+            String codecError = parsed.error().map(DataResult.Error::message).orElse("unknown error");
             return Resolution.broken("metadata DimensionOptions does not decode: "
-                    + parsed.error().map(DataResult.Error::message).orElse("unknown error"));
+                    + (missing != null ? missing + " (codec: " + codecError + ")" : codecError));
         }
         if (levelData != null && levelData.contains("WorldGenSettings", NbtElement.COMPOUND_TYPE)) {
             DataResult<WorldGenSettings> parsed = decodeWorldGenSettings(registries, levelData.getCompound("WorldGenSettings"));
@@ -107,7 +115,7 @@ public final class SlimeSourceWorldIO {
             }
             RegistryKey<DimensionOptions> key = RegistryKey.of(RegistryKeys.DIMENSION, dimension);
             return parsed.result().get().dimensionOptionsRegistryHolder().getOrEmpty(key)
-                    .map(Resolution::resolved)
+                    .map(options -> finalized(registries, options))
                     .orElseGet(Resolution::absent);
         }
         return Resolution.absent();
@@ -158,10 +166,10 @@ public final class SlimeSourceWorldIO {
             var holder = parsed.result().get().dimensionOptionsRegistryHolder();
             RegistryKey<DimensionOptions> exact = RegistryKey.of(RegistryKeys.DIMENSION, dimension);
             if (holder.getOrEmpty(exact).isPresent()) {
-                return Resolution.resolved(holder.getOrEmpty(exact).get());
+                return finalized(registries, holder.getOrEmpty(exact).get());
             }
             if (holder.getOrEmpty(DimensionOptions.OVERWORLD).isPresent()) {
-                return Resolution.resolved(holder.getOrEmpty(DimensionOptions.OVERWORLD).get());
+                return finalized(registries, holder.getOrEmpty(DimensionOptions.OVERWORLD).get());
             }
             // Decodable settings without any usable entry: treat as no explicit configuration
             // and fall through to the registry/placeholder fallbacks.
@@ -233,14 +241,113 @@ public final class SlimeSourceWorldIO {
         return settings.contains("seed", NbtElement.LONG_TYPE) ? settings.getLong("seed") : null;
     }
 
-    /** Encodes dimension options for the module-private catalog; server thread. */
+    /**
+     * Encodes dimension options for the module-private catalog; server thread.
+     *
+     * <p>The dimension type is written as its own inline definition, never as a bare registry
+     * reference: a reference only resolves on a server whose dimension-type registry already
+     * carries the id, which is exactly what a map captured on a foreign server cannot assume —
+     * the space-station generation's {@code wathe:fake_end} failure. Vanilla's own registry
+     * element codec inlines any entry that does not belong to the live registry owner, so
+     * re-encoding the same options with a direct entry produces the self-contained form a
+     * datapack dimension file uses. The inline form is storage, never live state: resolution
+     * ({@link #normalizeDimensionType}) matches the definition exactly against the server's
+     * dimension-type registry before the options may create a world, because the client spawn
+     * protocol physically cannot serialize a direct holder.
+     * 维度类型写成自己的内联定义而不是裸注册表引用：引用只在维度类型注册表已带该 ID 的服务器上可解析，
+     * 而这恰恰是异服捕获的地图无法假设的——空间站一代 wathe:fake_end 的失败正源于此。
+     * vanilla 注册表元素编解码器对不属于当前注册表 owner 的条目本就内联编码，
+     * 因此用直接条目重编码同一组选项得到的就是数据包维度文件的自包含形态。
+     * 内联形态只是存储格式，绝不是运行形态：解析（{@link #normalizeDimensionType}）先把定义与服务器
+     * 维度类型注册表逐项精确匹配，才允许用它创建世界，因为客户端重生协议物理上无法序列化 direct holder。
+     */
     public static NbtCompound encodeDimensionOptions(DynamicRegistryManager registries, DimensionOptions options)
             throws IOException {
+        DimensionOptions selfContained = new DimensionOptions(
+                net.minecraft.registry.entry.RegistryEntry.of(options.dimensionTypeEntry().value()),
+                options.chunkGenerator());
         DataResult<NbtElement> encoded = DimensionOptions.CODEC.encodeStart(
-                RegistryOps.of(NbtOps.INSTANCE, registries), options);
+                RegistryOps.of(NbtOps.INSTANCE, registries), selfContained);
         return encoded.result().filter(NbtCompound.class::isInstance).map(NbtCompound.class::cast)
                 .orElseThrow(() -> new IOException("cannot encode DimensionOptions for the import catalog: "
                         + encoded.error().map(DataResult.Error::message).orElse("unknown error")));
+    }
+
+    /**
+     * The exact missing dependency of a dangling dimension-type reference, or null when the
+     * payload carries no string reference the server's registry cannot supply. Inline compound
+     * definitions need no registry at all, so they never produce this detail.
+     */
+    private static @Nullable String missingDimensionTypeDetail(DynamicRegistryManager registries, NbtCompound encoded) {
+        if (!encoded.contains("type", NbtElement.STRING_TYPE)) {
+            return null;
+        }
+        String typeId = encoded.getString("type");
+        if (net.minecraft.util.Identifier.tryParse(typeId) == null) {
+            return null; // a malformed id is the codec's own precise error
+        }
+        boolean available = registries.getOptional(RegistryKeys.DIMENSION_TYPE)
+                .map(registry -> registry.containsId(net.minecraft.util.Identifier.of(typeId)))
+                .orElse(false);
+        if (available) {
+            return null;
+        }
+        return "dimension type " + typeId + " is not available in this server's dimension type registry"
+                + "; pair the definition datapack of the source pack, or use a capture whose dimension type is inlined";
+    }
+
+    /**
+     * Normalizes decoded dimension options for live use: an inline-decoded dimension type is a
+     * direct entry, and the client protocol (CommonPlayerSpawnInfo's registered-holder packet
+     * codec) physically cannot serialize one. Every value here is therefore matched exactly —
+     * field for field through the canonical codec encoding — against the server's dimension-type
+     * registry and replaced by that registry's own reference. There is no fallback to a default
+     * type and no ID guessing: an unmatched definition means this server cannot provide the
+     * dimension semantics the map was authored for, so resolution is honestly BROKEN and the
+     * definition itself stays in the detail for the panel.
+     * 解码后的维度选项为实际使用归一化：内联解码出的维度类型是 direct 条目，
+     * 而客户端协议（CommonPlayerSpawnInfo 的已注册 holder packet codec）物理上无法序列化它。
+     * 因此这里把每个值与服务器维度类型注册表逐项精确匹配——按规范编码逐字段——换成注册表自己的引用。
+     * 不回退默认类型、不按 ID 猜测：匹配不上的定义意味着此服务器无法提供地图创作时的维度语义，
+     * 解析诚实地报 BROKEN，定义本身留在 detail 里供面板展示。
+     */
+    public static Resolution normalizeDimensionType(DynamicRegistryManager registries, DimensionOptions options) {
+        var entry = options.dimensionTypeEntry();
+        if (entry.getKeyOrValue().left().isPresent()) {
+            return Resolution.resolved(options);
+        }
+        net.minecraft.world.dimension.DimensionType value = entry.value();
+        DataResult<NbtElement> canonical = net.minecraft.world.dimension.DimensionType.CODEC.encodeStart(
+                NbtOps.INSTANCE, value);
+        if (canonical.result().isEmpty()) {
+            return Resolution.broken("the inlined dimension type cannot even re-encode: "
+                    + canonical.error().map(DataResult.Error::message).orElse("unknown error"));
+        }
+        NbtElement wanted = canonical.result().get();
+        var registry = registries.getOptional(RegistryKeys.DIMENSION_TYPE).orElse(null);
+        if (registry != null) {
+            for (var key : registry.getKeys()) {
+                var candidate = registry.getEntry(key).orElse(null);
+                if (candidate == null) continue;
+                DataResult<NbtElement> encoded = net.minecraft.world.dimension.DimensionType.CODEC.encodeStart(
+                        NbtOps.INSTANCE, candidate.value());
+                if (encoded.result().isPresent() && encoded.result().get().equals(wanted)) {
+                    return Resolution.resolved(new DimensionOptions(candidate, options.chunkGenerator()));
+                }
+            }
+        }
+        return Resolution.broken("the inlined dimension type (min_y=" + value.minY() + ", height="
+                + value.height() + ", effects=" + value.effects()
+                + ") matches no dimension type registered on this server; it travels with the archive as its"
+                + " own definition, so pairing the source pack's dimension_type definition makes it resolve exactly");
+    }
+
+    /**
+     * Resolution finalization shared by every path: codec-resolved options pass through the
+     * registered-holder normalization before they are handed to world creation or the network.
+     */
+    private static Resolution finalized(DynamicRegistryManager registries, DimensionOptions options) {
+        return normalizeDimensionType(registries, options);
     }
 
     /** Decodes catalog dimension options; invalid or incompatible payloads report BROKEN, never guess. */
@@ -248,10 +355,12 @@ public final class SlimeSourceWorldIO {
         DataResult<DimensionOptions> parsed = DimensionOptions.CODEC.parse(
                 RegistryOps.of(NbtOps.INSTANCE, registries), encoded);
         if (parsed.result().isPresent()) {
-            return Resolution.resolved(parsed.result().get());
+            return finalized(registries, parsed.result().get());
         }
+        String missing = missingDimensionTypeDetail(registries, encoded);
+        String codecError = parsed.error().map(DataResult.Error::message).orElse("unknown error");
         return Resolution.broken("catalog DimensionOptions does not decode: "
-                + parsed.error().map(DataResult.Error::message).orElse("unknown error"));
+                + (missing != null ? missing + " (codec: " + codecError + ")" : codecError));
     }
 
     // ---------------------------------------------------------------------------------------------

@@ -1,0 +1,124 @@
+{
+  "variants": {
+    "active=false,facing=east,lit=false,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off"
+    },
+    "active=false,facing=east,lit=false,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off"
+    },
+    "active=false,facing=east,lit=true,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off"
+    },
+    "active=false,facing=east,lit=true,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off"
+    },
+    "active=false,facing=north,lit=false,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 270
+    },
+    "active=false,facing=north,lit=false,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 270
+    },
+    "active=false,facing=north,lit=true,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 270
+    },
+    "active=false,facing=north,lit=true,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 270
+    },
+    "active=false,facing=south,lit=false,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 90
+    },
+    "active=false,facing=south,lit=false,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 90
+    },
+    "active=false,facing=south,lit=true,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 90
+    },
+    "active=false,facing=south,lit=true,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 90
+    },
+    "active=false,facing=west,lit=false,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 180
+    },
+    "active=false,facing=west,lit=false,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 180
+    },
+    "active=false,facing=west,lit=true,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 180
+    },
+    "active=false,facing=west,lit=true,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 180
+    },
+    "active=true,facing=east,lit=false,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off"
+    },
+    "active=true,facing=east,lit=false,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off"
+    },
+    "active=true,facing=east,lit=true,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch"
+    },
+    "active=true,facing=east,lit=true,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch"
+    },
+    "active=true,facing=north,lit=false,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 270
+    },
+    "active=true,facing=north,lit=false,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 270
+    },
+    "active=true,facing=north,lit=true,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch",
+      "y": 270
+    },
+    "active=true,facing=north,lit=true,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch",
+      "y": 270
+    },
+    "active=true,facing=south,lit=false,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 90
+    },
+    "active=true,facing=south,lit=false,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 90
+    },
+    "active=true,facing=south,lit=true,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch",
+      "y": 90
+    },
+    "active=true,facing=south,lit=true,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch",
+      "y": 90
+    },
+    "active=true,facing=west,lit=false,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 180
+    },
+    "active=true,facing=west,lit=false,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch_off",
+      "y": 180
+    },
+    "active=true,facing=west,lit=true,waterlogged=false": {
+      "model": "starrailexpress:block/wall_train_torch",
+      "y": 180
+    },
+    "active=true,facing=west,lit=true,waterlogged=true": {
+      "model": "starrailexpress:block/wall_train_torch",
+      "y": 180
+    }
+  }
+}

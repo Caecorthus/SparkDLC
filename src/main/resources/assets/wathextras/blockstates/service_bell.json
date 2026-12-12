@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "wathextras:block/service_bell",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "wathextras:block/service_bell",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "wathextras:block/service_bell",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "wathextras:block/service_bell",
+      "y": 270
+    }
+  }
+}

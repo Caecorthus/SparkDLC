@@ -15,7 +15,7 @@ import java.util.Set;
  */
 public final class GeneratedPayloadPolicy {
     /** SHA-256 of the canonical table this file was generated from. / 生成本文件所用规范表的 SHA-256。 */
-    public static final String CONTRACT_SHA256 = "f7d32e25e74d4090db193a9a21eb3c4b1b39eb0c4ea97ad489c90e4eccd62394";
+    public static final String CONTRACT_SHA256 = "00d9044c05c2df077d9081e7395c32ba4f47873acc2a4f1cf40156842ad73344";
 
     /** Column SAFE_TIME: 133 ids. / SAFE_TIME 列：133 个 id。 */
     public static final Set<Identifier> SAFE_TIME = Set.of(

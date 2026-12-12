@@ -53,10 +53,10 @@ public final class DioRules {
     // 杀手平板上，任何商店都不再出售旧停电。----
     public static final String THROWING_KNIFE_ENTRY_ID = "sparkdlc_dio_throwing_knife";
     /**
-     * The Throwing Knife, a crossover item: 85 (owner 2026-12-11; StarRailExpress sold it for 120).
-     * 飞刀（联动物品）：85（所有者 2026-12-11；StarRailExpress 卖 120）。
+     * Dio's Throwing Knife keeps its StarRailExpress price of 120 coins (owner 2026-12-11).
+     * 迪奥商店的飞刀沿用 StarRailExpress 原价 120 金币（所有者 2026-12-11）。
      */
-    public static final int THROWING_KNIFE_PRICE = 85;
+    public static final int THROWING_KNIFE_PRICE = 120;
     public static final String LOCKPICK_ENTRY_ID = "sparkdlc_dio_lockpick";
     /**
      * Wathe's lockpick price ({@code KillerShopBuilder}), as every killer pays (owner 2026-12-11: an item the mod already

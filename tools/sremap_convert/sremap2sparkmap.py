@@ -14,9 +14,9 @@ Commands:
   probe   <file.sremap> [...]            inspect and validate input, print a summary
   convert <file-or-dir> [...] [-o DIR]   convert to .sparkmap next to the input (or -o)
 
-Conversion never overwrites an existing output. The output is written to a temporary
-file in the same directory, verified by a full container re-read, fsynced and then
-atomically renamed. Inputs are only read.
+Conversion never overwrites an existing output. The verified container is written to
+a temporary file in the same directory, fsynced and published atomically. Inputs are
+only read.
 """
 
 import argparse
@@ -1682,7 +1682,10 @@ def main(argv=None):
             try:
                 if args.command == "probe":
                     info = probe_file(path)
-                    print(json.dumps(info, ensure_ascii=False, indent=2, sort_keys=True))
+                    # JSON needs its own surrogate escapes on legacy terminals. The console's
+                    # backslash replacement for a supplementary character is not valid JSON.
+                    utf8 = (sys.stdout.encoding or "").lower() in ("utf-8", "utf8")
+                    print(json.dumps(info, ensure_ascii=not utf8, indent=2, sort_keys=True))
                 else:
                     report = convert_file(path, args.output_dir)
                     print("converted %s" % path)
@@ -1709,4 +1712,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # A Windows pipe may use an older code page than the filesystem. Reporting a
+    # completed file must not abort the rest of a drag-and-drop batch.
+    sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main())

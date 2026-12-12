@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -372,6 +373,20 @@ class TestContainer(unittest.TestCase):
 
 
 class TestConversion(unittest.TestCase):
+    def test_cli_keeps_processing_unicode_filenames_on_legacy_output_streams(self):
+        with tempfile.TemporaryDirectory() as directory:
+            src = Path(directory) / "a🚂.sremap"
+            src.write_bytes(make_sremap(MINIMAL_MANIFEST))
+            (src.parent / "b.sremap").write_bytes(src.read_bytes())
+            env = dict(os.environ, PYTHONIOENCODING="ascii:strict")
+            cli = [sys.executable, "-B", c.__file__]
+            run = subprocess.run(cli + ["convert", directory], capture_output=True, env=env)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertEqual(len(list(src.parent.glob("*.sparkmap"))), 2)
+            probe = subprocess.run(cli + ["probe", str(src)], capture_output=True, env=env)
+            self.assertEqual(probe.returncode, 0, probe.stderr)
+            self.assertEqual(json.loads(probe.stdout)["file"], str(src.absolute()))
+
     def test_missing_minigame_list_does_not_disable_every_game(self):
         def source_data(manifest):
             srem = c.Sremap.parse(make_sremap(manifest))

@@ -367,6 +367,17 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             component.tickAt(round.world, now + 1);
             test.assertTrue(RefugeeComponent.isWatcher(victim), "killed during the Moment: a watcher");
             test.assertTrue(victim.getCameraEntity() == refugee, "who looks through the Lone Walker's eyes");
+            test.assertTrue(RefugeeComponent.hidesSkinAndBody(victim, refugee.getUuid()),
+                    "the camera target's skin is hidden too");
+            test.assertTrue(RefugeeComponent.hidesSkinAndBody(victim, killer.getUuid())
+                            && RefugeeComponent.hidesSkinAndBody(victim, earlier.getUuid()),
+                    "the watcher sees neither a living player's skin nor an earlier corpse");
+            test.assertFalse(RefugeeComponent.hidesSkinAndBody(victim, victim.getUuid()),
+                    "the watcher's own skin and corpse are unchanged");
+            test.assertFalse(RefugeeComponent.hidesSkinAndBody(earlier, victim.getUuid())
+                            || RefugeeComponent.hidesSkinAndBody(killer, victim.getUuid())
+                            || RefugeeComponent.hidesSkinAndBody(refugee, victim.getUuid()),
+                    "earlier spectators, living players and the Lone Walker keep their view");
             test.assertFalse(component.isWatcher(earlier.getUuid()), "the earlier dead are left alone");
             test.assertTrue(earlier.getCameraEntity() == earlier, "with their own view");
             test.assertFalse(component.isWatcher(killer.getUuid()), "the living too");
@@ -397,6 +408,8 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             test.assertFalse(component.isMomentActive(), "the Moment is over");
             test.assertTrue(GameFunctions.isPlayerPlayingAndAlive(victim), "the victim is back");
             test.assertFalse(RefugeeComponent.isWatcher(victim), "and no watcher any more");
+            test.assertFalse(RefugeeComponent.hidesSkinAndBody(victim, earlier.getUuid()),
+                    "the earlier corpse is visible again");
             test.assertTrue(victim.getCameraEntity() == victim, "with their own view back");
             victim.setCameraEntity(killer);
             test.assertTrue(victim.getCameraEntity() == killer, "nothing holds the camera after the Moment");
@@ -440,11 +453,16 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             test.assertTrue(revived.getCameraEntity() == revived, "and is taken off the Lone Walker's view");
             test.assertTrue(component.isWatcher(dead.getUuid()) && dead.getCameraEntity() == refugee,
                     "the one still dead keeps watching");
+            test.assertTrue(RefugeeComponent.hidesSkinAndBody(dead, revived.getUuid())
+                            && !RefugeeComponent.hidesSkinAndBody(revived, dead.getUuid()),
+                    "only the revived watcher gets normal visibility back");
 
             round.game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
             component.tickAt(round.world, now + 3);
             test.assertFalse(component.isMomentActive(), "the round stopped: no Moment");
             test.assertFalse(component.isWatcher(dead.getUuid()), "no watcher");
+            test.assertFalse(RefugeeComponent.hidesSkinAndBody(dead, revived.getUuid()),
+                    "the restriction ends with the round");
             test.assertTrue(dead.getCameraEntity() == dead, "and the own view back");
         }
         test.complete();

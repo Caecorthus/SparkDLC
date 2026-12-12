@@ -45,11 +45,11 @@ import org.jetbrains.annotations.Nullable;
  * The Lone Walker itself (StarRailExpress's Loose End): how a player becomes one ({@link #promote}), the kit and shield
  * layers that come with it, its permanent buffs, its instinct, its blackout immunity, its kill effects and its neutral
  * win. The Refugee trait
- * that revives a dead player into one lives in {@link RefugeeComponent} and {@code trait.civilian.refugee.RefugeeTrait};
+ * that revives a dead player into one lives in {@link RefugeeComponent} and {@code trait.global.RefugeeTrait};
  * its moment and the rewind in {@link LoneWalkerMomentManager}.
  * 孤行者本身（StarRailExpress 的亡命徒）：玩家如何成为孤行者（{@link #promote}）、随之而来的装备与护盾层、常驻增益、本能、
  * 停电免疫、击杀特效与中立胜利。把死去的玩家复活成孤行者的难民词条在 {@link RefugeeComponent} 与
- * {@code trait.civilian.refugee.RefugeeTrait}；时刻与回溯在 {@link LoneWalkerMomentManager}。
+ * {@code trait.global.RefugeeTrait}；时刻与回溯在 {@link LoneWalkerMomentManager}。
  */
 public final class LoneWalkerService {
     /**

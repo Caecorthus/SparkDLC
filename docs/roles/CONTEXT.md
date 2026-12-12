@@ -2561,8 +2561,8 @@ Current build baseline:
   the Refugee's revival, PR #53 by Ranmeng-Someya, reviewed 2026-12-08: adapted from StarRailExpress's `loose_end` and
   its `stupid_express` Refugee modifier (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Lone Walker and Refugee"). The owner's
   pasted text is the spec; StarRailExpress's code gives the numbers.
-  - The trait is `trait/civilian/refugee/RefugeeTrait` (hidden, unique, civilians only, Last Stand's eligibility with
-    three threats, never with Last Stand, never while the role is switched off). This package reaches it only through
+  - The trait is `trait/global/RefugeeTrait` (hidden, unique across all factions, Last Stand's role exclusions and
+    three-threat threshold, never with Last Stand or while the role is switched off). This package reaches it only through
     `trait.api` (`TraitIds.REFUGEE`, `SparkTraitsApi.heldTraitAtDeath`).
   - `LoneWalkerRules`: ids and the role's numbers (Speed II, Water Breathing, Dolphin's Grace; shields
     `clamp(livingOthers / 6, 1, 3)`; knife dash and gun beam). `LoneWalkerMomentRules`: the revival and Moment numbers

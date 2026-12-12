@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.command.trait;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.doctor4t.wathe.api.Faction;
@@ -83,6 +84,9 @@ public final class TraitLockValidationService {
         // 结算排除身份永远不能获得背水一战（SettlementExclusions 注册在进程生命周期内持续有效）。
         if (trait.id().equals(LastStandTrait.ID) && LastStandTrait.isSettlementExcludedRole(role)) {
             return false;
+        }
+        if (trait.id().equals(TraitIds.REFUGEE) && !isUnknownRole(role)) {
+            return LastStandTrait.isHiddenComebackCandidate(role);
         }
         // Police-category and other permanently excluded roles share round assignment's Impostor block: the same
         // predicate selection asks, Survival Master and Undercover included. Selection's round-state conditions

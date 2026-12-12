@@ -158,6 +158,13 @@ public final class SparkDlcDataComponents {
                     .codec(Codec.BOOL)
                     .packetCodec(PacketCodecs.BOOL));
 
+    /**
+     * Preserves the tray origin of imported stacks. It does not mark new pickups or grant role abilities.
+     * 保留导入物品堆的餐盘来源标记，不标记新取出的物品，也不赋予职业能力。
+     */
+    public static final ComponentType<Boolean> FROM_TRAY_ITEM = register("from_tray_item",
+            ComponentType.<Boolean>builder().codec(Codec.BOOL).packetCodec(PacketCodecs.BOOL));
+
     private SparkDlcDataComponents() {
     }
 

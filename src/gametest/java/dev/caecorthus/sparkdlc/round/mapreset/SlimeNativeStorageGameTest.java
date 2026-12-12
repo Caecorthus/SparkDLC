@@ -28,6 +28,7 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.SharedConstants;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.ChestBlockEntity;
+import net.minecraft.datafixer.DataFixTypes;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.mob.ZombieEntity;
@@ -49,7 +50,9 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.world.GameRules;
 import net.minecraft.world.World;
+import net.minecraft.world.storage.ChunkPosKeyedStorage;
 import net.minecraft.world.storage.StorageKey;
+import net.minecraft.world.storage.VersionedChunkStorage;
 import net.minecraft.world.ChunkSerializer;
 import org.jetbrains.annotations.Nullable;
 
@@ -113,6 +116,64 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
         }
         try (var archive = store.open("native-io")) {
             context.assertTrue(base.equals(SlimeNbt.decode(archive.read(SlimeChunkIo.entry("region", position)))), "template bytes changed after mutable runtimes closed");
+        }
+        context.complete();
+    }
+
+    // Use the real worker: C2ME's region-file calls bypass direct RegionBasedStorage tests.
+    // 使用真实工作线程，覆盖 C2ME 直接访问区域文件、绕过 RegionBasedStorage 的路径。
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void chunkWorkersReadScanFlushAndDeleteOnlyInsideTheirMount(TestContext context) throws Exception {
+        Path root = Files.createTempDirectory("sparkdlc-slime-workers-");
+        var store = new SlimeTemplateStore(root.resolve("templates"));
+        var key = context.getWorld().getRegistryKey();
+        var fixer = context.getWorld().getServer().getDataFixer();
+        ChunkPos pos = new ChunkPos(-3, 10);
+        NbtCompound base = new NbtCompound();
+        base.putString("Marker", "模板");
+        try (var writer = store.begin("workers")) {
+            for (String channel : SlimeChunkIo.CHANNELS) writer.put(SlimeChunkIo.entry(channel, pos), SlimeNbt.encode(base));
+            writer.publish();
+        }
+        Path copy = root.resolve("copy");
+        NbtCompound changed = new NbtCompound();
+        changed.putString("Marker", "newest");
+        try (var mount = SlimeChunkIo.attach(copy, store.open("workers"))) {
+            var region = new StorageKey("test", key, "region");
+            try (var chunks = new VersionedChunkStorage(region, copy.resolve("region"), fixer, false)) {
+                var collector = new NbtCollector();
+                chunks.getWorker().scanChunk(pos, collector).join();
+                context.assertTrue(base.equals(collector.getRoot()), "worker scan skipped mounted template");
+                context.assertTrue(base.equals(chunks.getNbt(pos).join().orElse(null)), "worker read skipped mounted template");
+                chunks.setNbt(pos, base.copy());
+                chunks.setNbt(pos, changed.copy());
+                chunks.completeAll();
+                context.assertTrue(changed.equals(SlimeChunkIo.find(copy.resolve("region")).read(pos)), "flush lost latest write");
+                chunks.setNbt(pos, null);
+                chunks.completeAll();
+                context.assertTrue(chunks.getNbt(pos).join().isEmpty(), "deleted chunk reappeared from template");
+            }
+            for (String channel : List.of("entities", "poi")) {
+                var type = channel.equals("poi") ? DataFixTypes.POI_CHUNK : DataFixTypes.ENTITY_CHUNK;
+                try (var data = new ChunkPosKeyedStorage(new StorageKey("test", key, channel), copy.resolve(channel), fixer, false, type)) {
+                    context.assertTrue(base.equals(data.read(pos).join().orElse(null)), "missing " + channel);
+                    data.set(pos, changed.copy());
+                    data.completeAll(true).join();
+                }
+                context.assertTrue(changed.equals(SlimeChunkIo.find(copy.resolve(channel)).read(pos)), "write bypassed " + channel);
+            }
+            for (String channel : SlimeChunkIo.CHANNELS) {
+                context.assertTrue(!Files.exists(copy.resolve(channel).resolve("r.-1.0.mca")), "mounted worker opened Anvil " + channel);
+            }
+            // An identical key outside the mount must still persist to Anvil. / 同键的普通世界仍应写入 Anvil。
+            Path ordinary = root.resolve("ordinary/region");
+            try (var chunks = new VersionedChunkStorage(region, ordinary, fixer, false)) {
+                chunks.setNbt(pos, changed.copy());
+                chunks.completeAll();
+            }
+            try (var chunks = new VersionedChunkStorage(region, ordinary, fixer, false)) {
+                context.assertTrue(changed.equals(chunks.getNbt(pos).join().orElse(null)), "ordinary Anvil write was intercepted");
+            }
         }
         context.complete();
     }
@@ -580,6 +641,13 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             CompletableFuture<dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.PublishResult> future = editPublish.get();
             if (!future.isDone()) return false;
             ctx.assertTrue(!future.isCompletedExceptionally(), "the first editing publish failed");
+            // Read a never-loaded entry after rebase, without a worker cache masking a closed archive.
+            // 发布换基后直接读取未加载的 POI，防止缓存掩盖副本句柄提前关闭的问题。
+            var editor = NativeSlimeWorld.find(editSession.get().world());
+            ChunkPos cold = new ChunkPos(new ChunkPos(chestPos).x + 128, new ChunkPos(chestPos).z + 128);
+            NbtCompound poi = SlimeChunkIo.find(editor.directory().resolve("poi")).read(cold);
+            ctx.assertTrue(poi != null && "portal-record-未解析".equals(poi.getString("PoiSentinel")),
+                    "publication invalidated the live editor's cold POI data");
             SlimeTemplateStore liveStore = new SlimeTemplateStore(
                     source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT)
                             .resolve("sparkdlc/slime-templates"));

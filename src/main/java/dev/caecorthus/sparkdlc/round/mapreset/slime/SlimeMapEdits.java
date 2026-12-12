@@ -5,7 +5,6 @@ import dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger;
 import dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment;
 import dev.caecorthus.sparkdlc.mapedit.MapEditStats;
 import dev.caecorthus.sparkdlc.mapedit.MapEnvironmentService;
-import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerWorldAccessor;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
@@ -2335,8 +2334,7 @@ public final class SlimeMapEdits {
     }
     /** Mirrors the round-capture flush order: entities first, then the native world save. */
     private static void flushWorld(ServerWorld world) throws IOException {
-        ((SlimeServerWorldAccessor) world).sparkdlc$getEntityManager().flush();
-        world.save(null, true, false);
+        SlimeMapSnapshot.flushWorld(world);
         NativeSlimeWorld instance = NativeSlimeWorld.find(world);
         if (instance != null) instance.checkHealthy();
     }

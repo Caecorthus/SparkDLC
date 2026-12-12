@@ -743,12 +743,9 @@ public final class MapBundleImports {
             Path spool = Files.createDirectories(scratchRoot).resolve("import-" + folder + "-"
                     + java.util.UUID.randomUUID().toString().replace("-", ""));
             boolean spoolCreated = false;
-            SlimeTemplateStore.Writer writer = null;
-            boolean published = false;
-            try {
+            try (var writer = target.beginNewCapture(outputId.toString())) {
                 Files.createDirectories(spool);
                 spoolCreated = true;
-                writer = target.beginNewCapture(outputId.toString());
                 SlimeSourceManifest.Builder manifest = new SlimeSourceManifest.Builder();
                 ConversionScan scan = new ConversionScan();
                 long[] counts = new long[4]; // chunks, entries written, uncompressed streamed, players stripped
@@ -868,7 +865,6 @@ public final class MapBundleImports {
                 }
                 checkCancelled(cancelled);
                 SlimeTemplateStore.Published publishedResult = writer.publish();
-                published = true;
                 report.putString("PublishedRevision", publishedResult.revision());
 
                 // ---- Report. ----
@@ -905,14 +901,6 @@ public final class MapBundleImports {
                 }
                 return report;
             } finally {
-                if (writer != null && !published) {
-                    try {
-                        writer.close();
-                    } catch (IOException closeFailure) {
-                        SparkDLC.LOGGER.warn("could not discard the aborted bundle conversion of {}", folder,
-                                closeFailure);
-                    }
-                }
                 if (spoolCreated) {
                     try {
                         SlimeSourceWorldIO.deleteTree(spool);

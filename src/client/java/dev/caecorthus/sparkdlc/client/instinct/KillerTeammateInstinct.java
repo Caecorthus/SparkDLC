@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.instinct;
 
+import dev.caecorthus.sparkdlc.client.hooks.WitchInstinctSuppressionClientHooks;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -37,6 +38,12 @@ public final class KillerTeammateInstinct {
                 || GameFunctions.isPlayerSpectatingOrCreative(viewer.player())
                 || GameFunctions.isPlayerSpectatingOrCreative(player)
                 || !WatheClient.isInstinctEnabled()) {
+            return false;
+        }
+        // Obscure and swallowing hide the highlight without releasing the key. Keep vanilla Glowing hidden too.
+        // 障眼和吞噬会隐藏描边，但不会松开本能键。此时也不能放行原版发光。
+        if (WitchInstinctSuppressionClientHooks.shouldSuppressInstinctHighlight()
+                || WitchInstinctSuppressionClientHooks.shouldSuppressSwallowedInstinctHighlight(player)) {
             return false;
         }
         // A remote player's active traits are private. Use the synced Conscience flag even for a native killer.

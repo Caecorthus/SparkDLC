@@ -936,9 +936,9 @@ final class NoellesKillerScenes {
      * MorphlingCorpseStandIn and MorphlingCorpseInstinctClient, 2026-11-03): the ability key toggles it, with no
      * cooldown. The Morphling is drawn as a real Wathe corpse (a block back from where it stands, face down) that keeps
      * its facing and only slides when it moves, with no name and no held item, at Slowness III, and can still act; like
-     * a body it can be walked through. Keyed instinct does not see it.
+     * a body it can be walked through. Killer teammates can still recognize it with instinct.
      * 尸体伪装：技能键开关，没有冷却。变形者被画成一具真正的 Wathe 尸体（比站立处靠后一格，脸朝下），朝向固定，移动时只会
-     * 平移，不显示名字和手持物品，带缓慢 III，仍能行动；和尸体一样能被人穿过。按键本能看不到它。
+     * 平移，不显示名字和手持物品，带缓慢 III，仍能行动；和尸体一样能被人穿过。杀手队友开本能仍能认出它。
      */
     private static void corpseMode(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_morphling_corpse", "变形者：装成尸体");
@@ -980,7 +980,7 @@ final class NoellesKillerScenes {
                 .text("……再按一次 G 起身出刀")
                 .independent();
         scene.idle(90);
-        SceneCaptions.keyframeCaption(scene, 90, "移动时尸体只会平移，手里的东西不显示，本能也透视不到你");
+        SceneCaptions.keyframeCaption(scene, 90, "尸体只会平移，手里的东西不会露出来。杀手队友开本能仍能认出你");
         scene.idle(100);
         SceneCaptions.caption(scene, 90, "可以先变成已死的人再躺下，装得更像");
         scene.idle(100);
@@ -1575,12 +1575,10 @@ final class NoellesKillerScenes {
      * nor the name under the crosshair, but held items still render, sprinting still kicks up the floor's particles and
      * the hitbox stays, so the Phantom can be bumped into, stabbed and shot. The knife still needs its charge, with the
      * raise sound nearby players hear; nothing ends the invisibility early. While invisible the Phantom has Speed III
-     * and no highlight of any kind reaches it, fellow killers' instinct included, until the Final Moment
-     * (PhantomInvisibilityRules, 2026-12-04).
+     * and stays outlined for killer teammates using instinct (KillerTeammateInstinct).
      * 幽灵：技能键给自己 30 秒原版隐身（无粒子），90 秒冷却同时开始计算（开局默认冷却 30 秒）。别人看不见他的身体，准星
      * 对着也不显示名字，但手持物品照常显示，疾跑仍会踢起地面粒子，碰撞箱也还在，所以会被撞到、刺中和枪击。用刀仍要蓄力，
-     * 附近的人听得到举刀声；隐身不会提前结束。隐身期间有速度 III，且在终局时刻之前任何高亮都照不到他，
-     * 杀手同伴的本能也不例外（PhantomInvisibilityRules，2026-12-04）。
+     * 附近的人听得到举刀声；隐身不会提前结束。隐身期间有速度 III，杀手队友开本能仍能看到他的轮廓。
      */
     private static void phantom(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_phantom", "幽灵：隐身摸到人身后");
@@ -1624,9 +1622,7 @@ final class NoellesKillerScenes {
         scene.idle(58);
         SceneCaptions.caption(scene, 80, "身体还在：照样会被人撞到、被刀刺中、被枪打中");
         scene.idle(90);
-        // PhantomInvisibilityRules: no highlight reaches an invisible Phantom, fellow killers' instinct included.
-        // PhantomInvisibilityRules：任何高亮都照不到隐身的幽灵，杀手同伴的本能也不例外。
-        SceneCaptions.caption(scene, 80, "隐身时有速度III，任何高亮都照不出你（终局时刻除外）");
+        SceneCaptions.caption(scene, 80, "隐身时有速度 III。杀手队友开本能仍能看到你的轮廓");
         scene.idle(90);
         Actors.invisible(scene, phantom, false);
         SceneCaptions.keyframeCaption(scene, 80, "30 秒后现形（演示缩短了）；冷却 90 秒从隐身时算起");

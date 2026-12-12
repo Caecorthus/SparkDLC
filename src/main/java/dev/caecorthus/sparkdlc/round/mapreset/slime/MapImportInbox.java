@@ -40,8 +40,8 @@ final class MapImportInbox {
     }
     private final ConcurrentHashMap<String,Entry> entries=new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Path,String> paths=new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Path,Stamp> bundleStamps=new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<Path,Long> bundleObserved=new ConcurrentHashMap<>();
+    private record Observation(Stamp stamp, long observed) { }
+    private final ConcurrentHashMap<Path,Observation> bundles=new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String,NbtCompound> details=new ConcurrentHashMap<>();
 
     List<Entry> discover(Path root,SlimeTemplateStore store,Set<Identifier> known,List<String> waiting)throws IOException {
@@ -61,9 +61,11 @@ final class MapImportInbox {
                 put(initial);waiting.add(path.getFileName().toString());continue;
             }
             if(SlimeImportValidator.templateCopyIncomplete(path)){waiting.add(path.getFileName().toString());continue;}
+            Entry inspected = null;
             try(var archive=SlimeTemplateStore.openExternal(path)){
                 var map=Identifier.tryParse(archive.mapId());if(map==null)throw new IOException("Invalid embedded map identity: "+archive.mapId());
                 String digest=archive.contentIdentity();if(!stamp.equals(Stamp.of(path))){paths.remove(path);waiting.add(path.getFileName().toString());continue;}
+                inspected = new Entry(previous.token(), path, stamp, now, map, map.getPath(), "archive", digest, "ready", "");
                 String name=map.getPath();
                 if(archive.has(SlimeSourceWorldIO.METADATA_ENTRY)){
                     var metadata=SlimeNbt.decode(archive.read(SlimeSourceWorldIO.METADATA_ENTRY));
@@ -76,9 +78,14 @@ final class MapImportInbox {
                     entry=entry.state(same?"duplicate":"conflict",same?"This exact package is already installed":"This map ID already has different content; import a separate copy with a new ID");
                 }else if(known.contains(map)){entry=entry.state("conflict","This map ID is already registered; choose a new ID for a separate copy");}
                 put(entry);if(entry.state().equals("ready"))ready.add(entry);
-            }catch(IOException|RuntimeException failure){failed(path,null,"archive",message(failure));}
+            } catch (IOException | RuntimeException failure) {
+                if (inspected != null) put(inspected.state("failed", message(failure)));
+                else failed(path, null, "archive", message(failure));
+            }
         }
-        entries.entrySet().removeIf(e->!Files.exists(e.getValue().path(),LinkOption.NOFOLLOW_LINKS));
+        entries.forEach((token, entry) -> {
+            if (Files.notExists(entry.path(), LinkOption.NOFOLLOW_LINKS)) forget(token);
+        });
         return ready;
     }
     List<Entry> discoverBundles(Path root,SlimeTemplateStore store,Set<Identifier> known,List<String> waiting)throws IOException {
@@ -87,13 +94,15 @@ final class MapImportInbox {
         var ready = new ArrayList<Entry>();
         for(var path:files){
             Stamp stamp;try{stamp=Stamp.of(path);}catch(IOException bad){failed(path,null,"bundle",bad.getMessage());continue;}
-            long now=System.nanoTime();Stamp before=bundleStamps.put(path,stamp);
-            if(!stamp.equals(before)){
-                entries.entrySet().removeIf(e->e.getValue().path().equals(path));bundleObserved.put(path,now);
+            long now=System.nanoTime();
+            Observation before=bundles.get(path);
+            if(before == null || !stamp.equals(before.stamp())){
+                removeBundleEntries(path);
+                bundles.put(path, new Observation(stamp, now));
                 put(new Entry(token(path,stamp,"zip"),path,stamp,now,null,path.getFileName().toString(),"bundle","","waiting","Waiting for the bundle copy to finish"));
                 waiting.add(path.getFileName().toString());continue;
             }
-            if(now-bundleObserved.getOrDefault(path,now)<STABLE_NANOS){waiting.add(path.getFileName().toString());continue;}
+            if(now-before.observed()<STABLE_NANOS){waiting.add(path.getFileName().toString());continue;}
             var existing = entries.values().stream().filter(e -> e.path().equals(path) && !e.state().equals("waiting")).toList();
             if (!existing.isEmpty()) {
                 for (var entry : existing) {
@@ -106,8 +115,8 @@ final class MapImportInbox {
             }
             try {
                 var maps=MapBundleImports.probe(path);String digest=sha(path);
-                if(!stamp.equals(Stamp.of(path))){bundleStamps.remove(path);waiting.add(path.getFileName().toString());continue;}
-                entries.entrySet().removeIf(e->e.getValue().path().equals(path));
+                if(!stamp.equals(Stamp.of(path))){bundles.remove(path, before);waiting.add(path.getFileName().toString());continue;}
+                removeBundleEntries(path);
                 for(var map:maps){
                     if(entries.size()>=MAX_FILES)throw new IOException("The inbox map catalogue exceeds "+MAX_FILES+" entries");
                     boolean exists=known.contains(map.sourceId())||Files.isRegularFile(store.existingTemplatePath(map.sourceId().toString()));
@@ -121,30 +130,47 @@ final class MapImportInbox {
                 }
             }catch(IOException|RuntimeException bad){
                 ready.removeIf(entry -> entry.path().equals(path));
-                entries.entrySet().removeIf(entry -> entry.getValue().path().equals(path));
+                removeBundleEntries(path);
                 put(new Entry(token(path,stamp,"zip"),path,stamp,now,null,path.getFileName().toString(),"bundle","","failed",message(bad)));
             }
         }
         return ready;
     }
-    void updateToken(String token,String state,String reason){var e=entries.get(token);if(e!=null)put(e.state(state,reason));}
+    void updateToken(String token, String state, String reason) {
+        entries.computeIfPresent(token, (key, entry) -> entry.state(state, reason));
+    }
+
+    private void removeBundleEntries(Path path) {
+        entries.forEach((token, entry) -> {
+            if (entry.path().equals(path) && entries.remove(token, entry)) details.remove(token);
+        });
+    }
+
+    /** Invalidate only the observation that was queued. A newer scan may already own this path. */
+    void forget(String token) {
+        Entry entry = entries.remove(token);
+        if (entry == null) return;
+        paths.remove(entry.path(), token);
+        details.remove(token);
+        if (entry.kind().equals("bundle")) {
+            bundles.computeIfPresent(entry.path(), (path, seen) -> seen.stamp().equals(entry.stamp()) ? null : seen);
+        }
+    }
 
     Entry require(String token)throws IOException {
         Entry entry=entries.get(token);if(entry==null||!entry.stamp().equals(Stamp.of(entry.path())))throw new IOException("The source file changed; scan the inbox again");return entry;
     }
-    Entry getPath(Path path){String token=paths.get(path);return token==null?null:entries.get(token);}
-    void update(Path path,String state,String message){Entry e=getPath(path);if(e!=null)put(e.state(state,message));}
-    void reset(String token)throws IOException{Entry e=require(token);put(e.state("ready",""));}
+    private Entry getPath(Path path){String token=paths.get(path);return token==null?null:entries.get(token);}
     void failed(Path path,Identifier map,String kind,String reason){
         try{var stamp=Stamp.describe(path);var old=getPath(path);
             Identifier embedded=old==null?null:old.map();String digest=old==null?"":old.digest();
-            if(kind.equals("archive")&&Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)&&!Files.isSymbolicLink(path))try(var archive=SlimeTemplateStore.openExternal(path)){embedded=Identifier.tryParse(archive.mapId());digest=archive.contentIdentity();}catch(IOException|RuntimeException corrupt){ }
+            if(old!=null && !old.stamp().equals(stamp)){embedded=null;digest="";}
             if(embedded==null)embedded=map;
             put(new Entry(token(path,stamp,""),path,stamp,System.nanoTime(),embedded,old==null?path.getFileName().toString():old.name(),kind,digest,"failed",reason==null?"Import failed":reason));
         }catch(IOException absent){/* A removed input has no actionable record. */}
     }
     NbtList snapshot(){var result=new NbtList();entries.values().stream().sorted(Comparator.comparing((Entry e)->e.path().getFileName().toString()).thenComparing(e->e.map()==null?"":e.map().toString())).limit(MAX_FILES).forEach(e->{var tag=e.info();var detail=details.get(e.token());if(detail!=null)tag.put("bundle",detail.copy());result.add(tag);});return result;}
-    void clear(){entries.clear();paths.clear();bundleStamps.clear();bundleObserved.clear();details.clear();}
+    void clear(){entries.clear();paths.clear();bundles.clear();details.clear();}
     private void put(Entry e){if(e.kind().equals("bundle")){entries.put(e.token(),e);return;}String old=paths.put(e.path(),e.token());if(old!=null&&!old.equals(e.token()))entries.remove(old);entries.put(e.token(),e);}
     private static String token(Path path,Stamp stamp,String map){return hash((path.toAbsolutePath().normalize()+"|"+stamp+"|"+map).getBytes(java.nio.charset.StandardCharsets.UTF_8));}
     static String sha(Path path)throws IOException{

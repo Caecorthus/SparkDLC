@@ -5709,6 +5709,8 @@ public final class MapEditScreen extends Screen {
             selection = new Selection.ScenerySel(null);
         } else if (issue.key().startsWith("env_")) {
             selection = new Selection.EnvironmentSel();
+        } else if (issue.key().equals("invalid_tasks")) {
+            selection = new Selection.TasksSel();
         } else {
             selection = new Selection.FieldSel("spawnPos".equals(issue.field()) ? MapEditPickTarget.spawnPos()
                     : "spectatorSpawnPos".equals(issue.field()) ? MapEditPickTarget.spectatorSpawnPos() : MapEditPickTarget.playArea());
@@ -6000,6 +6002,7 @@ public final class MapEditScreen extends Screen {
      */
     private String describeProblem(MapEditValidation.Problem problem) {
         String reason = tr("problem." + problem.key()).getString();
+        if (problem.key().equals("invalid_tasks")) return tr("problem.describe", tr("tasks.title").getString(), reason).getString();
         if (problem.key().startsWith("env_") && problem.field() != null && problem.field().contains("scenery_loop"))
             return tr("problem.describe", sceneryFieldName(problem.field()).getString(), reason).getString();
         if (problem.key().startsWith("env_"))

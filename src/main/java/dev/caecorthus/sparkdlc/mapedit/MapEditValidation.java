@@ -102,6 +102,7 @@ public final class MapEditValidation {
             problems.add(Problem.field("env_" + MapEditEnvironment.problemRule(environment),
                     MapEditEnvironment.problemField(environment)));
         }
+        if (!MapTaskConfiguration.validate(config).isEmpty()) problems.add(Problem.of("invalid_tasks"));
         return problems;
     }
 

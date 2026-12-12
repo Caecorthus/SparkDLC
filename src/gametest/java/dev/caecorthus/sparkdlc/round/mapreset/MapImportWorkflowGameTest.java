@@ -1,5 +1,10 @@
 package dev.caecorthus.sparkdlc.round.mapreset;
 
+import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
+import dev.caecorthus.sparkdlc.mapedit.MapEditEnvironment;
+import dev.caecorthus.sparkdlc.mapedit.MapEditValidation;
+import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
+import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.*;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.config.datapack.MapRegistry;
@@ -101,6 +106,44 @@ public final class MapImportWorkflowGameTest implements FabricGameTest {
         context.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "legacy_nested", tickLimit = 2500)
+    public void scanDiscoversEscapedNestedLegacyTemplatesWithoutACatalog(TestContext context) throws Exception {
+        var server = context.getWorld().getServer();
+        Path root = server.getSavePath(WorldSavePath.ROOT);
+        var id = Identifier.of("portable.maps", "city.v1/subway/platform_" + UUID.randomUUID().toString().replace("-", ""));
+        var staging = new SlimeTemplateStore(root.resolve("sparkdlc/test-import-fixtures"));
+        var store = new SlimeTemplateStore(SlimeImportLayout.templatesRoot(root));
+        write(context, staging, id);
+        Path legacy = store.legacyTemplatePath(id.toString());
+        Files.createDirectories(legacy.getParent());
+        Files.copy(staging.templatePath(id.toString()), legacy);
+        SlimeMapImports.requestScan(server);
+        await(context, server, 0, () -> MapRegistry.getInstance().getMap(id) != null, () -> {
+            context.assertTrue(Files.isRegularFile(legacy) && !Files.exists(store.templatePath(id.toString())),
+                    "the scan moved or rewrote an already published legacy map");
+            context.complete();
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "legacy_workspace")
+    public void legacyWorkspaceIsVisibleUntilACurrentWorkspaceExists(TestContext context) throws Exception {
+        var root = context.getWorld().getServer().getSavePath(WorldSavePath.ROOT);
+        var id = Identifier.of("portable", "draft_" + UUID.randomUUID().toString().replace("-", ""));
+        var stem = "portable=3a" + id.getPath();
+        var legacy = Files.createDirectories(SlimeImportLayout.legacyTemplatesRoot(root).resolve("portable/_drafts"));
+        var current = Files.createDirectories(SlimeImportLayout.templatesRoot(root).resolve("_drafts"));
+        Files.createFile(legacy.resolve(stem + ".sdraft"));
+        Files.createFile(legacy.resolve(stem + ".srecovery"));
+        var info = SlimeMapEdits.catalogInfo(id);
+        context.assertTrue(info.getBoolean("hasDraft") && info.getBoolean("recovery"),
+                "an upgrade hid a saved draft and its crash recovery");
+        Files.createFile(current.resolve(stem + ".sdraft"));
+        info = SlimeMapEdits.catalogInfo(id);
+        context.assertTrue(info.getBoolean("hasDraft") && !info.getBoolean("recovery"),
+                "the new draft picked up an old workspace's recovery");
+        context.complete();
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "vote_refusal_no_sweep", tickLimit = 3000)
     public void refusedVoteEnableNeverSweepsInstalledTemplates(TestContext context) throws Exception {
         var server = context.getWorld().getServer();
@@ -154,6 +197,51 @@ public final class MapImportWorkflowGameTest implements FabricGameTest {
                     return inbox(id,"duplicate")!=null;
                 },()->{context.assertTrue(MapRegistry.getInstance().getMap(id)==entry,"rescan replaced an existing map");context.complete();});
             }catch(Exception error){throw new IllegalStateException(error);}
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "invalid_extensions", tickLimit = 2500)
+    public void invalidCustomSettingsStayEditableAndBlockVoting(TestContext context) throws Exception {
+        var server = context.getWorld().getServer();
+        var id = Identifier.of("sre_audit", "invalid_" + UUID.randomUUID().toString().replace("-", ""));
+        var staging = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/test-import-fixtures"));
+        write(context, staging, id);
+        var sleep = MapTaskConfiguration.TaskType.SLEEP;
+        try (var initial = staging.open(id.toString()); var writer = staging.begin(id.toString())) {
+            var metadata = SlimeNbt.decode(initial.read("metadata.nbt"));
+            MapEditConfig.writeBox(metadata, "playArea", new net.minecraft.util.math.Box(-16, -16, -16, 16, 16, 16));
+            MapEditConfig.writeOrientedPos(metadata, "spawnPos", new MapEditConfig.OrientedPos(1, 2, 3, 0, 0));
+            MapEditConfig.writeOrientedPos(metadata, "spectatorSpawnPos", new MapEditConfig.OrientedPos(4, 5, 6, 0, 0));
+            context.assertTrue(MapEditValidation.validate(metadata).isEmpty(), "fixture lacks required map settings");
+            var config = metadata.getCompound("MapConfiguration");
+            config.putString(MapTaskConfiguration.KEY, "bad");
+            context.assertTrue(!MapTaskConfiguration.validate(MapTaskConfiguration.fromMetadata(metadata)).isEmpty(),
+                    "legacy defaults hid the malformed task settings");
+            MapTaskConfiguration.setReward(metadata, sleep, new MapTaskConfiguration.Reward(
+                    MapTaskConfiguration.RewardMode.CUSTOM, 1, 2, 3));
+            config.getCompound(MapTaskConfiguration.KEY).getCompound("task_rewards").getCompound(sleep.id())
+                    .putInt("coins", MapTaskConfiguration.MAX_COINS + 1);
+            var environment = new NbtCompound();
+            environment.putDouble("snow_density", 9999);
+            config.put(MapEditEnvironment.KEY_CUSTOM_ENVIRONMENT, environment);
+            var preview = MapTaskConfiguration.reward(metadata, sleep);
+            context.assertTrue(preview.coins() == 0 && preview.tokens() == 2 && preview.sanityPercent() == 3,
+                    "a malformed reward prevented previewing the valid amounts");
+            writer.put("metadata.nbt", SlimeNbt.encode(metadata));
+            writer.publish();
+        }
+        Path source = Files.createDirectories(SlimeMapImports.inboxRoot(server)).resolve(id.getPath() + ".sparkmap");
+        Files.copy(staging.templatePath(id.toString()), source);
+        SlimeMapImports.requestScan(server);
+        await(context, server, 0, () -> MapRegistry.getInstance().getMap(id) != null, () -> {
+            var info = SlimeMapImports.status().stream().filter(row -> row.map().equals(id)).findFirst().orElseThrow();
+            context.assertTrue(info.state() == SlimeMapImports.CatalogState.ACTIVE && info.missing().contains("invalid_tasks")
+                    && info.missing().contains("env_out_of_bounds"), "import lost extension errors: " + info);
+            context.assertTrue(SlimeMapImports.validateOpen(server, id).contains(SlimeMapImports.OpenProblem.INVALID_CONFIGURATION),
+                    "voting could be enabled with invalid map settings");
+            context.assertTrue(MapControl.INCOMPLETE_REASON.equals(SlimeMaps.voteBlock(server, id)),
+                    "the match selection gate ignored invalid custom settings");
+            context.complete();
         });
     }
 
@@ -234,6 +322,36 @@ public final class MapImportWorkflowGameTest implements FabricGameTest {
             });
         });
     }
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "changed_inbox_copy", tickLimit = 2500)
+    public void changedFileCompletesThePendingCopyRequest(TestContext context) throws Exception {
+        var server = context.getWorld().getServer();
+        var id = Identifier.of("author_pack", "removed_" + UUID.randomUUID().toString().replace("-", ""));
+        var output = id.withSuffixedPath("_copy");
+        var staging = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/test-import-fixtures"));
+        write(context, staging, id);
+        var source = Files.createDirectories(SlimeMapImports.inboxRoot(server)).resolve(id.getPath() + ".sparkmap");
+        Files.copy(staging.templatePath(id.toString()), source);
+        SlimeMapImports.requestScan(server);
+        await(context, server, 0, () -> inbox(id, "imported") != null, () -> {
+            var token = inbox(id, "imported").getString("token");
+            var copy = SlimeMapImports.requestInboxImport(server, token, output);
+            context.assertTrue(!copy.isDone(), "the copy must be queued until the next server tick");
+            try {
+                Files.delete(source);
+            } catch (java.io.IOException failure) {
+                throw new IllegalStateException(failure);
+            }
+            await(context, server, 0, copy::isDone, () -> {
+                context.assertTrue(copy.isCompletedExceptionally(), "a removed input was reported as imported");
+                context.assertTrue(MapRegistry.getInstance().getMap(output) == null, "a missing source produced a copy");
+                context.assertTrue(inbox(id, "queued") == null, "the abandoned file token is still queued");
+                context.assertTrue(SlimeMapImports.requestMapRecheck(server, output) != copy,
+                        "a later recheck inherited the abandoned request");
+                context.complete();
+            });
+        });
+    }
+
     @GameTest(templateName=EMPTY_STRUCTURE,batchId="archive_data_upgrade",tickLimit=20000)
     public void oldSparkmapImportsThroughTheSameVersionUpgradePipeline(TestContext context)throws Exception{
         var server=context.getWorld().getServer();
@@ -276,6 +394,8 @@ public final class MapImportWorkflowGameTest implements FabricGameTest {
                 var store = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/map-templates"));
                 byte[] installed = Files.readAllBytes(store.templatePath(id.toString()));
                 var check = SlimeMapImports.requestMapRecheck(server,id);
+                context.assertTrue(MapControl.PREPARING_REASON.equals(SlimeMaps.voteBlock(server, id)),
+                        "a registered map was available during its compatibility check");
                 awaitUpgrade(context,server,0,check::isDone,()->{
                     try {
                         context.assertTrue(id.toString().equals(check.join().getString("importMap")),"recheck lost the upgraded map identity");

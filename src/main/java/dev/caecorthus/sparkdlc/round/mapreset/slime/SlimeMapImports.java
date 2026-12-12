@@ -295,10 +295,10 @@ public final class SlimeMapImports {
     public static java.util.concurrent.CompletableFuture<NbtCompound> requestInboxImport(MinecraftServer server, String token, Identifier output) {
         if (!server.isOnThread()) throw new IllegalStateException("Inbox actions run on the server thread");
         try {
+            if (owner != server || io == null || store == null) throw new IOException("Map imports are not running");
             var source=INBOX_FILES.require(token);
             if(source.map()==null)throw new IOException("The file has no readable embedded map ID");
             if(inPipeline(output))throw new IOException("This map already has an operation in progress");
-            if(store==null)throw new IOException("Map imports are not running");
             var input=new ScanInput(source.kind().equals("bundle")?Kind.BUNDLE:Kind.ARCHIVE,output,source.path(),null,token);
             String refusal=rejectReason(server,input);if(refusal!=null)throw new IOException(refusal);
             var future=new java.util.concurrent.CompletableFuture<NbtCompound>();INBOX_REQUESTS.put(output,future);
@@ -309,10 +309,12 @@ public final class SlimeMapImports {
 
     public static java.util.concurrent.CompletableFuture<NbtCompound> requestMapRecheck(MinecraftServer server, Identifier map) {
         if(!server.isOnThread())throw new IllegalStateException("Rechecks run on the server thread");
+        if (owner != server || io == null || store == null)
+            return java.util.concurrent.CompletableFuture.failedFuture(new IOException("Map imports are not running"));
         if(INBOX_REQUESTS.containsKey(map))return INBOX_REQUESTS.get(map);
         if(inPipeline(map))return java.util.concurrent.CompletableFuture.failedFuture(new IOException("The map is already being checked"));
         try {
-            if (store == null || !store.exists(map.toString()))
+            if (!store.exists(map.toString()))
                 return java.util.concurrent.CompletableFuture.failedFuture(new IOException("No published map package exists"));
         } catch (IOException failure) {
             return java.util.concurrent.CompletableFuture.failedFuture(failure);
@@ -325,6 +327,24 @@ public final class SlimeMapImports {
 
     public static synchronized boolean templateAbsent(Identifier map) {
         return ABSENT.contains(map);
+    }
+
+    /** A recheck temporarily suspends play without changing an administrator's voting preference. */
+    static synchronized @Nullable String voteBlock(Identifier map) {
+        if (ABSENT.contains(map)) return MapControl.FAILED_REASON;
+        CatalogEntry entry = CATALOG.get(map);
+        if (entry == null) return null;
+        return switch (entry.state) {
+            case CHECKING -> MapControl.PREPARING_REASON;
+            case BROKEN, INCOMPATIBLE -> MapControl.FAILED_REASON;
+            case DRAFT -> MapControl.INCOMPLETE_REASON;
+            case ACTIVE -> !entry.missing.isEmpty() || hasPendingRepairs(entry) ? MapControl.INCOMPLETE_REASON : null;
+        };
+    }
+
+    private static boolean hasPendingRepairs(CatalogEntry entry) {
+        return entry.probeMetadata != null && entry.probeMetadata.contains("Repair", NbtElement.COMPOUND_TYPE)
+                && entry.probeMetadata.getCompound("Repair").getInt("Pending") > 0;
     }
 
     /** Snapshot excluding previously installed templates removed on disk. */
@@ -611,9 +631,8 @@ public final class SlimeMapImports {
         if (entry != null && (entry.state == CatalogState.INCOMPATIBLE || entry.state == CatalogState.CHECKING))
             return List.of(OpenProblem.CONTENT_INCOMPATIBLE);
         if (entry != null && entry.state == CatalogState.BROKEN) return List.of(OpenProblem.BROKEN);
-        if (entry != null && entry.probeMetadata != null
-                && entry.probeMetadata.getCompound("Repair").getInt("Pending") > 0)
-            return List.of(OpenProblem.REPAIR_PENDING);
+        if (entry != null && entry.state == CatalogState.DRAFT) return List.of(OpenProblem.TEMPLATE_IMPORTING);
+        if (entry != null && hasPendingRepairs(entry)) return List.of(OpenProblem.REPAIR_PENDING);
         try {
             NbtCompound config = SlimeMapEdits.publishedConfig(dimension);
             List<OpenProblem> problems = new ArrayList<>();
@@ -629,8 +648,7 @@ public final class SlimeMapImports {
         } catch (java.nio.file.NoSuchFileException missing) {
             boolean pending = SlimeMaps.status(server).stream().anyMatch(status -> status.dimension().equals(dimension)
                     && (status.phase() == SlimeMaps.Phase.QUEUED || status.phase() == SlimeMaps.Phase.IMPORTING));
-            return List.of(pending || entry != null && entry.state == CatalogState.DRAFT
-                    ? OpenProblem.TEMPLATE_IMPORTING : OpenProblem.TEMPLATE_MISSING);
+            return List.of(pending ? OpenProblem.TEMPLATE_IMPORTING : OpenProblem.TEMPLATE_MISSING);
         } catch (IOException | RuntimeException invalid) {
             return List.of(OpenProblem.BROKEN);
         }
@@ -806,10 +824,13 @@ public final class SlimeMapImports {
         if (worker == null) { scanning = false; return; }
         Path dimensionsRoot = dimensionsRoot(server);
         Path templatesRoot = templatesRoot(server);
+        Path legacyRoot = SlimeImportLayout.legacyTemplatesRoot(server.getSavePath(WorldSavePath.ROOT));
         Path inboxRoot = inboxRoot(server);
         SlimeTemplateStore targetStore = store;
         java.util.Set<Identifier> known = new java.util.HashSet<>(CATALOG.keySet());
         for (MapRegistryEntry entry : MapRegistry.getInstance().getAllMaps()) known.add(entry.dimensionId());
+        // A live dimension's own published template is not a new inbox candidate.
+        for (ServerWorld world : server.getWorlds()) known.add(world.getRegistryKey().getValue());
         Set<Identifier> absent = Set.copyOf(ABSENT);
         Set<Identifier> installed = new HashSet<>(absent);
         for (CatalogEntry entry : CATALOG.values()) if (entry.templateInstalled) installed.add(entry.map);
@@ -853,7 +874,13 @@ public final class SlimeMapImports {
                 scanFailure = mergeScanFailure(scanFailure, failure);
             }
             try {
-                for (var candidate : SlimeImportValidator.scanTemplateInputs(templatesRoot, targetStore, malformed)) {
+                var templates = new ArrayList<>(SlimeImportValidator.scanTemplateInputs(templatesRoot, targetStore, malformed));
+                // A pre-upgrade save may have no catalog yet, or still have a staged .ready import.
+                // Resolve ordinary duplicates through the store so the current layout wins.
+                if (Files.isDirectory(legacyRoot, LinkOption.NOFOLLOW_LINKS)) {
+                    templates.addAll(SlimeImportValidator.scanTemplateInputs(legacyRoot, targetStore, malformed));
+                }
+                for (var candidate : templates) {
                     String rejected = unchangedRejection(candidate.importing());
                     if (rejected != null) {malformed.add(new SlimeImportValidator.MalformedInput(candidate.importing(), rejected));continue;}
                     if (candidate.ready() == null) {
@@ -890,7 +917,7 @@ public final class SlimeMapImports {
             try {
                 if (targetStore != null) {
                     for (var candidate : INBOX_FILES.discover(inboxRoot, targetStore, known, waiting))
-                        inputs.add(new ScanInput(Kind.ARCHIVE, candidate.map(), candidate.path(), null));
+                        inputs.add(new ScanInput(Kind.ARCHIVE, candidate.map(), candidate.path(), null, candidate.token()));
                     for (var candidate : INBOX_FILES.discoverBundles(inboxRoot, targetStore, known, waiting))
                         inputs.add(new ScanInput(Kind.BUNDLE, candidate.map(), candidate.path(), null, candidate.token()));
                 }
@@ -1057,9 +1084,18 @@ public final class SlimeMapImports {
             } else if (completion instanceof Completion.CopyChanged changed) {
                 if (running == changed.item()) {
                     running = null;
-                    TEMPLATE_OBSERVATIONS.remove(changed.item().input().importing());
-                    ANVIL_OBSERVATIONS.remove(changed.item().input().importing());
-                    if (batch != null) batch.waiting.add(changed.item().input().map().toString());
+                    ScanInput input = changed.item().input();
+                    TEMPLATE_OBSERVATIONS.remove(input.importing());
+                    ANVIL_OBSERVATIONS.remove(input.importing());
+                    if (input.inboxArchive()) {
+                        // Automatic scans retry the new file. A manual copy belongs to the old
+                        // token and must finish now, even when its output ID differs from the input.
+                        INBOX_FILES.forget(input.token());
+                        var request = INBOX_REQUESTS.remove(input.map());
+                        if (request != null) request.completeExceptionally(
+                                new IOException("The source file changed; scan the inbox again"));
+                    }
+                    if (batch != null) batch.waiting.add(input.map().toString());
                     settleBatch(server);
                 }
             } else if (completion instanceof Completion.JobDone done) {
@@ -1130,7 +1166,7 @@ public final class SlimeMapImports {
             }
             String rejection = rejectReason(server, input);
             if (rejection != null) {
-                if (input.kind() == Kind.BUNDLE) {
+                if (input.inboxArchive()) {
                     INBOX_FILES.updateToken(input.token(), rejection.contains("already") ? "conflict" : "failed", rejection);
                 } else rejectInput(input.importing(), rejection);
                 if (!rejection.contains("already")) cycle.reject(input.map().toString(), rejection);
@@ -1138,7 +1174,6 @@ public final class SlimeMapImports {
                 PENDING_EXECUTIONS.add(new WorkItem(input, input.template() && !input.directTemplate(),
                         !input.template()));
                 if (input.token() != null) INBOX_FILES.updateToken(input.token(), "queued", "Import queued");
-                else if (input.inboxArchive()) INBOX_FILES.update(input.importing(), "queued", "Import queued");
                 cycle.tracked.add(input.map());
                 cycle.newInputs.add(input.map());
                 cycle.queued++;
@@ -1292,9 +1327,7 @@ public final class SlimeMapImports {
                 throw new CopyChangingException();
         }
         if (input.inboxArchive()) {
-            var source = input.token() == null ? INBOX_FILES.getPath(input.importing()) : INBOX_FILES.require(input.token());
-            if (source == null) throw new CopyChangingException();
-            INBOX_FILES.require(source.token());
+            INBOX_FILES.require(input.token());
             return;
         }
         if (!input.directTemplate()) return;
@@ -1392,8 +1425,8 @@ public final class SlimeMapImports {
         try (SlimeTemplateStore.Archive source = input.importing() == null
                 ? templateStore.open(mapId) : SlimeTemplateStore.openExternal(input.importing())) {
             if (input.inboxArchive()) {
-                var file = input.token() == null ? INBOX_FILES.getPath(input.importing()) : INBOX_FILES.require(input.token());
-                if (file == null || !file.digest().equals(source.contentIdentity())) throw new CopyChangingException();
+                var file = INBOX_FILES.require(input.token());
+                if (!file.digest().equals(source.contentIdentity())) throw new CopyChangingException();
             }
             boolean renamed = !mapId.equals(source.mapId());
             if (renamed && !input.inboxArchive()) throw new IOException("template identity mismatch: container is " + source.mapId()
@@ -1489,9 +1522,7 @@ public final class SlimeMapImports {
             if (input.inboxArchive()) {
                 String state = committed && entry != null ? entry.state == CatalogState.ACTIVE ? "imported" : "blocked" : "failed";
                 String message = committed && entry != null ? entry.failure == null ? "Installed as " + input.map() + "; enable voting after verification" : entry.failure : problem;
-                if(input.token()!=null)INBOX_FILES.updateToken(input.token(),state,message);
-                else if(committed)INBOX_FILES.update(input.importing(),state,message);
-                else INBOX_FILES.failed(input.importing(),input.map(),"archive",message);
+                INBOX_FILES.updateToken(input.token(), state, message);
             }
             var request = INBOX_REQUESTS.remove(input.map());
             if (request != null) {
@@ -1643,8 +1674,13 @@ public final class SlimeMapImports {
             NbtCompound encoded = SlimeSourceWorldIO.encodeDimensionOptions(server.getRegistryManager(), options);
             NbtCompound config = new NbtCompound();
             config.put("MapVariables", variables);
-            config.put("MapConfiguration", MapEnhancementsConfiguration.CODEC.encodeStart(
-                    server.getRegistryManager().getOps(net.minecraft.nbt.NbtOps.INSTANCE), profile.enhancements()).getOrThrow());
+            // Wathe's codec drops SparkDLC task and environment settings. Validate the same
+            // document that the editor will open, including the map author's extensions.
+            config.put("MapConfiguration", prepared.metadata() != null
+                    && prepared.metadata().contains("MapConfiguration", NbtElement.COMPOUND_TYPE)
+                    ? prepared.metadata().getCompound("MapConfiguration")
+                    : MapEnhancementsConfiguration.CODEC.encodeStart(
+                            server.getRegistryManager().getOps(net.minecraft.nbt.NbtOps.INSTANCE), profile.enhancements()).getOrThrow());
             List<String> missing = dev.caecorthus.sparkdlc.mapedit.MapEditValidation.validate(config).stream()
                     .map(dev.caecorthus.sparkdlc.mapedit.MapEditValidation.Problem::key).distinct().toList();
             boolean broken = profile.failure() != null;
@@ -1700,8 +1736,9 @@ public final class SlimeMapImports {
             SparkDLC.LOGGER.info("Slime map {} imported and registered{}", map,
                     incompatible ? "; content compatibility failed, inspect the repair report before editing"
                             : broken ? "; it is broken and stays closed"
-                            : missing.isEmpty() ? "; it participates in votes from the next vote"
-                                    : "; it joins votes only after configuration and an explicit enable");
+                            : !missing.isEmpty() ? "; it joins votes only after configuration and an explicit enable"
+                                    : MapControl.isClosed(server, map) ? "; voting is disabled until explicitly enabled"
+                                            : "; it participates in votes from the next vote");
         } catch (Throwable failure) {
             rollbackRename(target, renamedFrom);
             IOException error = failure instanceof IOException ? (IOException) failure

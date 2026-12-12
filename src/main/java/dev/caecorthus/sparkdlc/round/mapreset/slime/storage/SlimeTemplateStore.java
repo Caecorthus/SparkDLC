@@ -571,7 +571,10 @@ public final class SlimeTemplateStore {
                 }
                 out.force(true);
             }
-            if (Files.isRegularFile(resolveExistingContainer(mapId, CONTAINER_SUFFIX))) {
+            // A different map may have appeared under this short name while we copied the bytes.
+            // Resolving the ID again alone would now pick the unoccupied disambiguated name.
+            if (Files.exists(slot.target(), LinkOption.NOFOLLOW_LINKS)
+                    || Files.isRegularFile(resolveExistingContainer(mapId, CONTAINER_SUFFIX))) {
                 throw new FileAlreadyExistsException("template already exists for map " + mapId);
             }
             try {

@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gametest;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeImportLayout;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import net.fabricmc.fabric.api.entity.FakePlayer;
@@ -92,7 +93,7 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
     }
 
     private static Path templateDir(MinecraftServer server) {
-        return server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/minecraft");
+        return SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT));
     }
 
     private static Path draftFile(MinecraftServer server) {
@@ -139,7 +140,7 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
         // editing tests perform.  clear() 连同簿记一起丢弃执行器与宿主，因此必须对着本批次
         // 的隔离 store 重新启动服务——与相邻编辑测试的重启方式相同。
         SlimeMapEdits.start(server, new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")));
+                templateDir(server)));
     }
 
     /** One chunk of the overworld as the editing baseline, same fixture as the service tests. */
@@ -148,7 +149,7 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
         String mapId = overworld.getRegistryKey().getValue().toString();
         cleanDrafts(server);
         Files.deleteIfExists(templateDir(server).resolve("overworld.sparkmap"));
-        var store = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        var store = new SlimeTemplateStore(templateDir(server));
         var pos = overworld.getSpawnPos();
         var chunk = overworld.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
         NbtCompound chunkTag = net.minecraft.world.ChunkSerializer.serialize(overworld, chunk);
@@ -183,7 +184,7 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
      */
     private static void corruptTemplateDataVersion(MinecraftServer server) throws IOException {
         String mapId = MAP_ID.toString();
-        var store = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        var store = new SlimeTemplateStore(templateDir(server));
         try (var archive = store.open(mapId)) {
             NbtCompound metadata = SlimeNbt.decode(archive.read("metadata.nbt"));
             metadata.putInt("DataVersion", net.minecraft.SharedConstants.getGameVersion().getSaveVersion().getId() + 1);
@@ -386,7 +387,7 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
             return true;
         }, 4000));
         steps.add(new TimedStep("stop-after-swap-files", ctx -> {
-            Path witness = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/sparkdlc/resetwitness.sparkmap");
+            Path witness = templateDir(server).resolve("resetwitness.sparkmap");
             if (!Files.isRegularFile(draftFile(server)) || !Files.isRegularFile(witness)) return false;
             ctx.assertTrue(!Files.exists(recoveryFile(server)), "the successful reset retained an obsolete recovery file");
             NbtCompound committed;
@@ -1027,7 +1028,7 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
     private static Path writeWitnessTemplate(MinecraftServer server) throws Exception {
         String witnessId = "sparkdlc:resetwitness";
         ServerWorld overworld = server.getOverworld();
-        var store = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        var store = new SlimeTemplateStore(templateDir(server));
         var pos = overworld.getSpawnPos();
         var chunk = overworld.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
         NbtCompound chunkTag = net.minecraft.world.ChunkSerializer.serialize(overworld, chunk);
@@ -1041,7 +1042,7 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
         MapVariablesWorldComponent.KEY.get(overworld).writeToNbt(variables, overworld.getRegistryManager());
         metadata.put("MapVariables", variables);
         writeTemplateEntries(store, witnessId, metadata, chunkTag, pos);
-        return server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/sparkdlc/resetwitness.sparkmap");
+        return templateDir(server).resolve("resetwitness.sparkmap");
     }
 
     /**
@@ -1226,7 +1227,7 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
 
         steps.add(new TimedStep("depart-isolation", ctx -> {
             ctx.assertTrue(SlimeMapEdits.releaseUnused(MAP_ID), "the settled session still blocks release");
-            Path witness = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/sparkdlc/resetwitness.sparkmap");
+            Path witness = templateDir(server).resolve("resetwitness.sparkmap");
             ctx.assertTrue(Files.isRegularFile(witness), "the unrelated template vanished during the reset");
             ctx.assertTrue(java.util.Arrays.equals(witnessBefore.get(), Files.readAllBytes(witness)),
                     "the unrelated template changed during the reset");

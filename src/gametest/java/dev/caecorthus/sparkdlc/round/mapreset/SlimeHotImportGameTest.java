@@ -164,7 +164,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
             context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) == null,
                     "source import materialized a writable source world");
             try {
-                SlimeTemplateStore templates = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeTemplateStore templates = new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
                 try (var archive = templates.open(id.toString())) {
                     var metadata = SlimeNbt.decode(archive.read("metadata.nbt"));
                     context.assertTrue(sourceVariables.equals(metadata.getCompound("MapVariables")), "saved source coordinates or private fields were replaced by global defaults");
@@ -298,7 +298,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     public void sourceCaptureWithoutCatalogStartsClosedAndLaterRechecksRespectExplicitEnable(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
         Identifier id = Identifier.of("wathe", "source_crash_" + RUN);
-        SlimeTemplateStore templates = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore templates = new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         writeTemplate(server, templates, id.toString(), true);
         NbtCompound metadata;
         try (var archive = templates.open(id.toString())) { metadata = SlimeNbt.decode(archive.read("metadata.nbt")); }
@@ -333,7 +333,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     public void legacyAdaptationCreatesIndependentMapAndPreservesSource(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
         Identifier original = Identifier.of("wathe", "adapt_request_" + RUN);
-        SlimeTemplateStore templates = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore templates = new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         writeTemplate(server, templates, original.toString(), true);
         NbtCompound properties = new NbtCompound();
         properties.putString("facing", "east"); properties.putString("half", "lower");
@@ -428,7 +428,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
                 items.getCompound(j).putString("id", "trainmurdermystery:knife");
         }
         Identifier original = Identifier.of("wathe", "native_adapt_" + RUN);
-        SlimeTemplateStore templates = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore templates = new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         writeTemplate(server, templates, original.toString(), true);
         byte[] metadata;
         try (var source = templates.open(original.toString())) {
@@ -492,7 +492,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         SlimeTemplateStore staging = new SlimeTemplateStore(Files.createTempDirectory("sparkdlc-plain-import-"));
         writeTemplate(server, staging, id.toString(), true);
         byte[] complete = Files.readAllBytes(staging.templatePath(id.toString()));
-        Path file = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/wathe/" + leaf + ".sparkmap");
+        Path file = SlimeImportLayout.legacyTemplatesRoot(server.getSavePath(WorldSavePath.ROOT)).resolve("wathe/" + leaf + ".sparkmap");
         Files.createDirectories(file.getParent());
         Files.write(file, java.util.Arrays.copyOf(complete, complete.length / 2));
         SlimeMapImports.requestScan(server);
@@ -526,7 +526,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     public void incompatibleSparkmapExplainsMissingContentBeforeEditing(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
         Identifier id = Identifier.of("wathe", "incompatible_" + RUN);
-        Path root = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates");
+        Path root = SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT));
         SlimeTemplateStore target = new SlimeTemplateStore(root);
         writeTemplate(server, target, id.toString(), true);
         byte[] metadata;
@@ -594,7 +594,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     public void templateHotImportRegistersValidatesAndProtects(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
         Path worldRoot = server.getSavePath(WorldSavePath.ROOT);
-        Path templatesRoot = worldRoot.resolve("sparkdlc/slime-templates");
+        Path templatesRoot = SlimeImportLayout.legacyTemplatesRoot(worldRoot);
         // Stage one configured and one unconfigured template as external copies, then move them
         // into the importing location with their commit markers.
         Path staging = Files.createTempDirectory("sparkdlc-hotimport-");
@@ -649,7 +649,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         // straight from the template — the only world shape this map ever needs: the metadata
         // probe restored spawn, play area and spectator spawn verbatim.
         SlimeTemplateStore verificationStore = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         SlimeTemplateStore.Archive verificationArchive = verificationStore.open(configured.toString());
         dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld verificationCopy = null;
         try {
@@ -893,7 +893,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         boolean failedInbox = Files.exists(SlimeImportLayout.failedMarker(
                 worldRoot.resolve("sparkdlc/map-imports/wathe").resolve(leaf + SlimeImportLayout.IMPORTING_DIR_SUFFIX)));
         boolean failedTemplate = Files.exists(SlimeImportLayout.failedMarker(
-                worldRoot.resolve("sparkdlc/slime-templates/wathe").resolve(leaf + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX)));
+                SlimeImportLayout.legacyTemplatesRoot(worldRoot).resolve("wathe").resolve(leaf + SlimeImportLayout.TEMPLATE_IMPORTING_SUFFIX)));
         if (!registered && !failedInbox && !failedTemplate) {
             context.waitAndRun(1, () -> awaitImportTerminal(context, server, leaf, tick + 1, andThen));
             return;
@@ -914,7 +914,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     }
 
     private static Path inboxTemplateFile(MinecraftServer server, String leaf) {
-        return new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"))
+        return new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)))
                 .templatePath("wathe:" + leaf);
     }
 
@@ -1024,7 +1024,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     /** The captured template carries the terrain sentinel chunk; it is a real published template. */
     private void verifyTemplateCapture(TestContext context, MinecraftServer server) throws Exception {
         SlimeTemplateStore store = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         context.assertTrue(store.published("wathe:" + INRAW).isPresent(),
                 "the inbox import never published its first template");
         try (SlimeTemplateStore.Archive archive = store.open("wathe:" + INRAW)) {
@@ -1102,7 +1102,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         context.assertTrue(server.getWorld(incfgKey) == null,
                 "the conversion source world must not stay loaded after the capture");
         SlimeTemplateStore verificationStore = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         SlimeTemplateStore.Archive verificationArchive = verificationStore.open("wathe:" + INCFG);
         dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld copy = null;
         try {
@@ -1173,7 +1173,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         SlimeMapImports.stop(server);
         SlimeMapImports.clear(server);
         SlimeMapImports.start(server, new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT))));
         SlimeMapImports.requestScan(server);
         // The recovery pass re-registers asynchronously: pump until the catalog entry is back
         // before asserting anything — batch tallies can never witness the recovery.
@@ -1197,7 +1197,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
             context.assertTrue(inboxWorld(server, INCFG) == null,
                     "recovery of a templated map must never recreate the conversion source world");
             SlimeTemplateStore recoveryStore = new SlimeTemplateStore(
-                    server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                    SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
             dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld recovered = null;
             SlimeTemplateStore.Archive recoveryArchive = null;
             try {
@@ -1401,7 +1401,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
 
     private static SlimeTemplateStore.Published publishedTemplate(MinecraftServer server, String leaf) {
         SlimeTemplateStore store = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         try {
             return store.published("wathe:" + leaf).orElse(null);
         } catch (java.io.IOException failure) {
@@ -1412,7 +1412,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     private static byte[] templateBytes(MinecraftServer server, String leaf) {
         try {
             return Files.readAllBytes(new SlimeTemplateStore(
-                    server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"))
+                    SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)))
                     .templatePath("wathe:" + leaf));
         } catch (java.io.IOException failure) {
             throw new RuntimeException("could not hash the published template: " + failure);
@@ -1537,11 +1537,11 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         context.assertTrue(publishedTemplate(server, VANIN) != null,
                 "the first-boot conversion never published the automatic template");
         Path templateFile = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates")).templatePath("wathe:" + VANIN);
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT))).templatePath("wathe:" + VANIN);
         context.assertTrue(templateFile.getFileName().toString().endsWith(".sparkmap"),
                 "the automatic conversion must publish the v2 .sparkmap container: " + templateFile);
         SlimeTemplateStore store = new SlimeTemplateStore(
-                server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         try (SlimeTemplateStore.Archive archive = store.open("wathe:" + VANIN)) {
             context.assertTrue(archive.has("region/0.0.nbt"),
                     "the automatic capture lost the region channel");
@@ -1659,7 +1659,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
 
     /** Read only this run's draft: previous isolated runs may leave other map drafts beside it. */
     private static byte[] readVanillaDraft(TestContext context, MinecraftServer server) {
-        Path draft = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates/wathe/_drafts")
+        Path draft = SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)).resolve("_drafts")
                 .resolve("wathe=3a" + VANIN + ".sdraft");
         context.assertTrue(Files.isRegularFile(draft), "the real editor draft was not saved for " + VANIN);
         try { return Files.readAllBytes(draft); }
@@ -1680,7 +1680,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_template_atomicity", tickLimit = 4000)
     public void hostileTemplateMaterializationFailsAtomically(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
-        Path templatesRoot = server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates");
+        Path templatesRoot = SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT));
         SlimeTemplateStore stagingStore = new SlimeTemplateStore(Files.createTempDirectory("sparkdlc-evil-"));
         NbtCompound metadata = new NbtCompound();
         metadata.putString("MapId", "wathe:" + TEVIL);
@@ -1730,7 +1730,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
             Path formal = server.getSavePath(WorldSavePath.ROOT).resolve("dimensions").resolve("wathe").resolve(TEVIL);
             context.assertTrue(!Files.exists(formal),
                     "a failed hostile import reached the formal dimensions tree");
-            context.assertTrue(!Files.exists(templatesRoot.resolve("wathe").resolve(TEVIL + ".sparkmap")),
+            context.assertTrue(!Files.exists(templatesRoot.resolve(TEVIL + ".sparkmap")),
                     "failed materialization reserved the formal template id and would block a corrected retry");
             context.assertTrue(server.getWorld(RegistryKey.of(RegistryKeys.WORLD, Identifier.of("wathe", TEVIL))) == null,
                     "a failed hostile import created its source world");
@@ -1803,7 +1803,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
     public void templateImportNeverDeletesWhatItDidNotWriteAtItsScratchPath(TestContext context) throws Exception {
         MinecraftServer server = context.getWorld().getServer();
         Path worldRoot = server.getSavePath(WorldSavePath.ROOT);
-        Path templatesRoot = worldRoot.resolve("sparkdlc/slime-templates");
+        Path templatesRoot = SlimeImportLayout.legacyTemplatesRoot(worldRoot);
         Path dimensions = worldRoot.resolve("dimensions").resolve("wathe");
 
         // 1. An upload in flight (no ready marker) at the scratch path of an import that fails.

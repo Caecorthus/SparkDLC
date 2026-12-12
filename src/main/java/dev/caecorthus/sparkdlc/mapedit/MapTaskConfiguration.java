@@ -36,6 +36,12 @@ public final class MapTaskConfiguration {
         if (type.minigame()) return enabled(root, Feature.MINIGAMES) && minigameEnabled(root, type.key);
         return enabled(root, type == TaskType.TRANSPORT ? Feature.TRANSPORT : Feature.PRAY);
     }
+    public static boolean sceneTasksEnabled(NbtCompound root) {
+        if (enabled(root, Feature.TRANSPORT) || enabled(root, Feature.PRAY)) return true;
+        if (!enabled(root, Feature.MINIGAMES)) return false;
+        for (String id : MINIGAMES) if (minigameEnabled(root, id)) return true;
+        return false;
+    }
     public static void setTaskEnabled(NbtCompound root, TaskType type, boolean value) {
         if (type.nativeTask()) editable(root).putBoolean("native_" + type.key, value);
         else if (type.minigame()) setMinigameEnabled(root, type.key, value);
@@ -45,7 +51,17 @@ public final class MapTaskConfiguration {
         var value = settings(root).getCompound("task_rewards").getCompound(type.id());
         if (!value.getBoolean("custom")) return new Reward(RewardMode.INHERIT, 0,
                 type.minigame() ? number(root, NumberField.TOKEN_REWARD) : 0, type.minigame() ? 0 : 50);
-        return new Reward(RewardMode.CUSTOM, value.getInt("coins"), value.getInt("tokens"), value.getInt("sanity_percent"));
+        // A malformed imported reward must still be viewable in the editor. Keep the original NBT
+        // for validation and never grant an out-of-range amount.
+        return new Reward(RewardMode.CUSTOM, amount(value, "coins", MAX_COINS), amount(value, "tokens", MAX_TOKENS),
+                amount(value, "sanity_percent", MAX_SANITY_PERCENT));
+    }
+    private static int amount(NbtCompound value, String key, int max) {
+        return validAmount(value, key, max) ? value.getInt(key) : 0;
+    }
+    private static boolean validAmount(NbtCompound value, String key, int max) {
+        return value.contains(key, NbtElement.NUMBER_TYPE) && value.getDouble(key) == value.getInt(key)
+                && value.getInt(key) >= 0 && value.getInt(key) <= max;
     }
     private static NbtCompound editableReward(NbtCompound root, TaskType type) {
         var values = editable(root);
@@ -160,8 +176,7 @@ public final class MapTaskConfiguration {
             if (value.contains("custom") && (!value.contains("custom", NbtElement.BYTE_TYPE) || value.getByte("custom") < 0 || value.getByte("custom") > 1)) errors.add("tasks.reward.mode:boolean");
             for (String key : List.of("coins", "tokens", "sanity_percent")) {
                 int max = key.equals("coins") ? MAX_COINS : key.equals("tokens") ? MAX_TOKENS : MAX_SANITY_PERCENT;
-                if (value.contains(key) && (!value.contains(key, NbtElement.NUMBER_TYPE) || !Double.isFinite(value.getDouble(key))
-                        || value.getDouble(key) != value.getInt(key) || value.getInt(key) < 0 || value.getInt(key) > max)) errors.add("tasks.reward." + key + ":range");
+                if (value.contains(key) && !validAmount(value, key, max)) errors.add("tasks.reward." + key + ":range");
             }
         }
         return List.copyOf(errors);
@@ -169,8 +184,8 @@ public final class MapTaskConfiguration {
     /** Bridges only explicit source settings; absent settings stay disabled. Input is never modified. */
     public static NbtCompound fromMetadata(NbtCompound metadata) {
         NbtCompound result = metadata.copy();
-        NbtCompound configuration = result.getCompound("MapConfiguration").copy();
-        if (configuration.contains(KEY, NbtElement.COMPOUND_TYPE)) return result;
+        NbtCompound configuration = result.getCompound("MapConfiguration");
+        if (configuration.contains(KEY)) return result;
         NbtCompound sourceData = metadata.getCompound("SparkDLCImport").getCompound("sourceData");
         NbtCompound source = sourceData.getCompound("settings");
         NbtCompound tasks = new NbtCompound();

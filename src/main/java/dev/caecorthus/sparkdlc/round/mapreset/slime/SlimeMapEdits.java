@@ -705,9 +705,10 @@ public final class SlimeMapEdits {
         NbtCompound info = new NbtCompound();
         MapState state = MAPS.get(mapId.toString());
         if (store != null) {
-            info.putBoolean("hasDraft", Files.isRegularFile(draftPath(store, mapId.toString()))
+            Path draft = draftPath(store, mapId.toString());
+            info.putBoolean("hasDraft", Files.isRegularFile(draft)
                     || state != null && state.editGeneration > state.savedGeneration);
-            info.putBoolean("recovery", Files.isRegularFile(recoveryPath(store, mapId.toString()))
+            info.putBoolean("recovery", Files.isRegularFile(draft.resolveSibling(escapeFileName(mapId.toString()) + RECOVERY_SUFFIX))
                     || state != null && state.recoveryDocument != null);
         }
         if (state != null) { info.putLong("savedAt", state.savedAt); info.putString("savedBy", state.savedBy); }
@@ -2620,10 +2621,27 @@ public final class SlimeMapEdits {
     record DraftFile(String baseRevision, long configRevision, @Nullable NbtCompound config,
             @Nullable NbtCompound properties, Map<String, Optional<byte[]>> mutations, long savedAt, String savedBy) { }
 
-    /** Drafts live beside the map's own template directory; nested map-id layouts stay correct. */
+    private static final String RECOVERY_SUFFIX = ".srecovery";
+    private static final List<String> WORKSPACE_SUFFIXES = List.of(DRAFT_SUFFIX, RECOVERY_SUFFIX,
+            RESET_DRAFT_SUFFIX, RESET_RECOVERY_SUFFIX, ROLLBACK_MARKER_SUFFIX);
+
+    /** Keep a pre-upgrade draft, its recovery and any interrupted reset together, even after republishing. */
     static Path draftPath(SlimeTemplateStore currentStore, String mapId) {
-        Path template = currentStore.templatePath(mapId);
-        return template.getParent().resolve(DRAFTS_DIR).resolve(escapeFileName(mapId) + DRAFT_SUFFIX);
+        String stem = escapeFileName(mapId);
+        Path current = currentStore.templatePath(mapId).resolveSibling(DRAFTS_DIR);
+        Path legacy = currentStore.legacyTemplatePath(mapId).resolveSibling(DRAFTS_DIR);
+        if (hasWorkspace(legacy, stem) && !hasWorkspace(current, stem)) {
+            return legacy.resolve(stem + DRAFT_SUFFIX);
+        }
+        return current.resolve(stem + DRAFT_SUFFIX);
+    }
+
+    private static boolean hasWorkspace(Path dir, String stem) {
+        if (!Files.isDirectory(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return false;
+        for (String suffix : WORKSPACE_SUFFIXES) {
+            if (Files.exists(dir.resolve(stem + suffix), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return true;
+        }
+        return false;
     }
 
     /** Injective deterministic escaping, same alphabet rules as the store itself: collisions are impossible. */
@@ -2643,7 +2661,7 @@ public final class SlimeMapEdits {
     }
 
     static Path recoveryPath(SlimeTemplateStore currentStore, String mapId) {
-        return draftPath(currentStore, mapId).resolveSibling(escapeFileName(mapId) + ".srecovery");
+        return draftPath(currentStore, mapId).resolveSibling(escapeFileName(mapId) + RECOVERY_SUFFIX);
     }
 
     /**

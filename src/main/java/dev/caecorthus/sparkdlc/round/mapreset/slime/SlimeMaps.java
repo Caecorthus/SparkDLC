@@ -192,7 +192,8 @@ public final class SlimeMaps {
      */
     public static @Nullable String voteBlock(MinecraftServer server, Identifier dimension) {
         if (owner != server) return null;
-        if (SlimeMapImports.templateAbsent(dimension)) return MapControl.FAILED_REASON;
+        String importBlock = SlimeMapImports.voteBlock(dimension);
+        if (importBlock != null) return importBlock;
         Slot slot = MAPS.get(RegistryKey.of(RegistryKeys.WORLD, dimension));
         if (slot == null) return null;
         if (!slot.problems.isEmpty()) return MapControl.INCOMPLETE_REASON;
@@ -202,7 +203,7 @@ public final class SlimeMaps {
 
     /** A map that can be prepared and started: not failed and not waiting for configuration. / 可以准备并开局的地图：没有失败，也不在等待配置。 */
     private static boolean usable(Slot slot) {
-        return slot.phase != Phase.FAILED && slot.problems.isEmpty() && !SlimeMapImports.templateAbsent(slot.key.getValue());
+        return slot.phase != Phase.FAILED && slot.problems.isEmpty() && SlimeMapImports.voteBlock(slot.key.getValue()) == null;
     }
 
     public static List<Status> status(MinecraftServer server) {
@@ -414,7 +415,7 @@ public final class SlimeMaps {
             return true;
         }
         Slot slot = MAPS.get(waitingStart.source());
-        if (slot == null || MapVotingComponent.KEY.get(world.getScoreboard()).isVotingActive()
+        if (slot == null || !usable(slot) || MapVotingComponent.KEY.get(world.getScoreboard()).isVotingActive()
                 || slot.phase != Phase.READY || slot.runtime == null) {
             // The copy went away during the fade (nobody left to play, a publish, a failure): the lobby must not
             // wait in black for it.
@@ -629,7 +630,13 @@ public final class SlimeMaps {
     public static void tick(MinecraftServer server) {
         if (owner != server || stopping) return;
         SlimeMapImports.tick(server);
-        if (waitingStart != null && MapVotingComponent.KEY.get(server.getScoreboard()).isVotingActive()) cancelPendingStart();
+        if (waitingStart != null) {
+            Slot pending = MAPS.get(waitingStart.source());
+            if (pending == null || !usable(pending)) {
+                cancelPendingStart();
+                reselect = true;
+            } else if (MapVotingComponent.KEY.get(server.getScoreboard()).isVotingActive()) cancelPendingStart();
+        }
         routeJoins(server);
         finishSave();
         // An unused prepared copy costs a whole resident world. While nobody but editors is online the
@@ -671,7 +678,7 @@ public final class SlimeMaps {
         Slot chosen = selected == null ? null : MAPS.get(selected);
         // No retirement-maintenance gate here: preparation reads template memory exclusively, so
         // a copy materializing mid-retirement is exactly as safe as one created at any other time.
-        if (chosen != null && chosen.prepareRequested && chosen.hasTemplate && !chosen.saveRequested
+        if (chosen != null && chosen.prepareRequested && chosen.hasTemplate && !chosen.saveRequested && usable(chosen)
                 && chosen.phase == Phase.IDLE && chosen.loading == null && participants) beginPrepare(chosen);
         if (saving == null) {
             Slot next = chosen != null && chosen.saveRequested ? chosen

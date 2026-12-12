@@ -226,15 +226,16 @@ public final class SlimeImportValidator {
         try (Stream<Path> namespaces = Files.list(templatesRoot)) {
             for (Path namespaceDir : namespaces.sorted().toList()) {
                 String namespaceName = namespaceDir.getFileName().toString();
-                if (namespaceName.startsWith("~") || namespaceName.startsWith("_")
+                if (namespaceName.startsWith("~") || namespaceName.equals("_drafts")
                         && Files.isDirectory(namespaceDir, LinkOption.NOFOLLOW_LINKS)) continue;
                 if (!Files.isDirectory(namespaceDir, LinkOption.NOFOLLOW_LINKS)) {
                     admitTemplateCandidate(templatesRoot, store, namespaceDir, found, malformed);
                     continue;
                 }
-                // Superseded nested form: <root>/<ns>/<leaf>.sparkmap
-                try (Stream<Path> entries = Files.list(namespaceDir)) {
-                    for (Path entry : entries.sorted().toList()) {
+                // The legacy store uses one directory per path segment. Do not follow links.
+                try (Stream<Path> entries = Files.walk(namespaceDir)) {
+                    for (Path entry : entries.filter(p -> p.getFileName().toString().endsWith(SlimeImportLayout.TEMPLATE_SUFFIX))
+                            .sorted().toList()) {
                         admitTemplateCandidate(templatesRoot, store, entry, found, malformed);
                     }
                 }

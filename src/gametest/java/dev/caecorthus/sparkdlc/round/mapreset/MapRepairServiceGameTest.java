@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeImportLayout;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import io.netty.buffer.Unpooled;
 import java.nio.file.Files;
@@ -91,7 +92,7 @@ public final class MapRepairServiceGameTest implements FabricGameTest {
         allowAdmin();
         MinecraftServer server = context.getWorld().getServer();
         Identifier source = Identifier.of("repairtest", "source_" + RUN);
-        SlimeTemplateStore templates = new SlimeTemplateStore(server.getSavePath(WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+        SlimeTemplateStore templates = new SlimeTemplateStore(SlimeImportLayout.templatesRoot(server.getSavePath(WorldSavePath.ROOT)));
         writeSource(context.getWorld(), templates, source);
         Path original = templates.templatePath(source.toString());
         byte[] sourceBytes = Files.readAllBytes(original);

@@ -178,7 +178,7 @@ public final class SlimeImportLayout {
      * identifier inside the file name: {@code <templates>/<ns>~<seg>~<leaf>.sparkmap} decodes to
      * {@code <ns>:<seg>/<leaf>} — every {@code ~} switches to the next path segment and each
      * part reverses the store's {@code =xx} escaping. The superseded nested form
-     * {@code <templates>/<ns>/<leaf>.sparkmap} derives the same way it always did. The leaf
+     * {@code <templates>/<ns>/<seg>/<leaf>.sparkmap} escapes each segment the same way. The leaf
      * must end with one of the suffixes admitted by {@link #templateImportingSuffix(String)} or
      * the plain {@link #TEMPLATE_SUFFIX}; segments follow the identifier alphabet.
      */
@@ -197,15 +197,14 @@ public final class SlimeImportLayout {
         if (parent.equals(templatesRoot)) {
             return deriveFlatTemplateId(stem);
         }
-        // Superseded nested form: <root>/<ns>/<leaf>.sparkmap
-        if (parent.getParent() == null || !parent.getParent().equals(templatesRoot)) {
-            return null;
+        if (!parent.startsWith(templatesRoot) || stem.indexOf('~') >= 0) return null;
+        StringBuilder nested = new StringBuilder();
+        for (Path part : templatesRoot.relativize(parent)) {
+            String segment = part.toString();
+            if (segment.equals(".") || segment.equals("..") || segment.indexOf('~') >= 0) return null;
+            nested.append(segment).append('~');
         }
-        String namespace = parent.getFileName().toString();
-        if (!SEGMENT.matcher(namespace).matches() || !SEGMENT.matcher(stem).matches()) {
-            return null;
-        }
-        return Identifier.tryParse(namespace + ":" + stem);
+        return deriveFlatTemplateId(nested.append(stem).toString());
     }
 
     /**

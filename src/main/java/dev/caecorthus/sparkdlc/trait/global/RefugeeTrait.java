@@ -1,4 +1,4 @@
-package dev.caecorthus.sparkdlc.trait.civilian.refugee;
+package dev.caecorthus.sparkdlc.trait.global;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
@@ -14,14 +14,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Set;
 
 /**
- * Hidden civilian trait (StarRailExpress' 难民): the first death only sinks the player for two minutes, and the revival
- * comes back as the neutral Lone Walker, which opens the Lone Walker Moment. Never told to its holder. It shares Last
- * Stand's eligibility (an original civilian, at least {@link #MIN_THREAT_PLAYERS} threat players), never appears next
- * to Last Stand, and never rolls while the Lone Walker role is switched off in the role list: that toggle is the switch
- * of the whole feature. The queue, the revival and the Moment live in {@code role.neutral.lonewalker}.
- * 隐藏平民词条（StarRailExpress 的难民）：第一次死亡只让玩家沉下去两分钟，复活后化为中立的孤行者并开启孤行者时刻。从不告知
- * 持有者。资格与背水一战相同（原始平民、至少 {@link #MIN_THREAT_PLAYERS} 名威胁玩家），从不与背水一战同时出现；孤行者职业在
- * 职业列表中被关闭时也不会抽到：那个开关就是整个功能的开关。队列、复活与时刻在 {@code role.neutral.lonewalker}。
+ * Hidden global trait (StarRailExpress' 难民). At most one player across all factions can roll it each round.
+ * Two minutes after death the holder returns as the neutral Lone Walker and opens the Lone Walker Moment.
+ * The queue, revival and Moment live in {@code role.neutral.lonewalker}.
+ * 全局隐藏词条（StarRailExpress 的难民），所有阵营每局合计最多一人抽到。持有者死亡两分钟后以中立的孤行者身份
+ * 归来，开启孤行者时刻。队列、复活与时刻在 {@code role.neutral.lonewalker}。
  */
 public final class RefugeeTrait implements Trait {
     public static final Identifier ID = SparkDLC.id("refugee");
@@ -52,7 +49,7 @@ public final class RefugeeTrait implements Trait {
 
     @Override
     public TraitAudience audience() {
-        return TraitAudience.INNOCENT_ONLY;
+        return TraitAudience.UNIVERSAL;
     }
 
     @Override
@@ -67,12 +64,11 @@ public final class RefugeeTrait implements Trait {
     }
 
     /**
-     * Last Stand's hidden-civilian eligibility with three threats, and the Lone Walker enabled in the role list.
-     * 背水一战的隐藏平民资格（三名威胁），且孤行者在职业列表中已启用。
+     * Keep Last Stand's role exclusions and three-threat threshold. The Lone Walker toggle controls the whole feature.
+     * 沿用背水一战的身份排除规则和三名威胁门槛，孤行者的职业开关控制整个功能。
      */
     public static boolean canSelectRefugee(@Nullable Role role, @Nullable GameWorldComponent gameComponent) {
-        return gameComponent != null
-                && LastStandTrait.canSelectHiddenCivilianTrait(role, gameComponent, MIN_THREAT_PLAYERS)
+        return LastStandTrait.canSelectHiddenComebackTrait(role, gameComponent, MIN_THREAT_PLAYERS)
                 && gameComponent.isRoleEnabled(SparkDlcRoleRegistry.loneWalker());
     }
 }

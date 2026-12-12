@@ -2,16 +2,23 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.command.trait.TraitLockValidationService;
 import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
 import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.Trait;
+import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
+import dev.caecorthus.sparkdlc.trait.api.TraitAudience;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
+import dev.caecorthus.sparkdlc.trait.civilian.jester.JesterTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandTrait;
-import dev.caecorthus.sparkdlc.trait.civilian.refugee.RefugeeTrait;
+import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.selection.TraitRules;
+import dev.caecorthus.sparkdlc.trait.selection.TraitSelector;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.BlackoutEffect;
@@ -50,6 +57,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 
@@ -63,25 +71,71 @@ import java.util.UUID;
 public final class LoneWalkerMomentGameTest implements FabricGameTest {
 
     /**
-     * Last Stand's gate with three threats, exclusive with Last Stand, and never while the Lone Walker is switched off.
-     * 与背水一战相同的三威胁门槛，与背水一战互斥，孤行者被关闭时永不出现。
+     * Only Refugee crosses factions. The threat count, role exclusions and Lone Walker toggle still apply.
+     * 只有难民改为不限阵营，威胁人数、身份排除和孤行者开关仍然生效。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void refugeeGate(TestContext test) {
         try (Round round = new Round(test)) {
-            round.add("Civ", WatheRoles.CIVILIAN);
+            ServerPlayerEntity civilian = round.add("Civ", WatheRoles.CIVILIAN);
             round.add("K1", WatheRoles.KILLER);
             round.add("K2", WatheRoles.KILLER);
             GameWorldComponent game = round.game;
-            test.assertFalse(RefugeeTrait.canSelectRefugee(WatheRoles.CIVILIAN, game), "two threats are not enough");
+            Trait refugee = TraitRegistry.get(TraitIds.REFUGEE);
+            test.assertEquals(refugee.audience(), TraitAudience.UNIVERSAL, "global draw pool");
+            test.assertTrue(refugee.uniquePerGame() && refugee.hiddenFromOwnerAtStart(), "hidden and unique");
+            test.assertFalse(refugee.occupiesTraitSlot(), "no missing slot gives it away");
+            var ids = List.of(TraitIds.REFUGEE);
+            test.assertFalse(TraitRules.canApplyAll(round.world, game, civilian, WatheRoles.CIVILIAN, ids),
+                    "two threats are not enough");
             round.add("K3", WatheRoles.KILLER);
-            test.assertTrue(RefugeeTrait.canSelectRefugee(WatheRoles.CIVILIAN, game), "three threats roll it");
-            test.assertFalse(RefugeeTrait.canSelectRefugee(WatheRoles.KILLER, game), "only civilians");
+            for (Role role : List.of(WatheRoles.CIVILIAN, WatheRoles.KILLER, SparkDlcRoleRegistry.fiend(),
+                    SparkDlcRoleRegistry.grandWitch(), SparkDlcRoleRegistry.insider())) {
+                test.assertTrue(TraitRules.canApplyAll(round.world, game, null, role, ids), "roll " + role.identifier());
+                test.assertTrue(TraitLockValidationService.findAudienceConflict(refugee, role) == null,
+                        "lock " + role.identifier());
+            }
+            Role raven = SparkDlcRoleRegistry.blackRaven();
+            test.assertFalse(TraitRules.canApplyAll(round.world, game, null, raven, ids), "settlement exclusion");
+            test.assertTrue(TraitLockValidationService.findAudienceConflict(refugee, raven) != null,
+                    "cannot lock an excluded role");
+            for (var id : List.of(LastStandTrait.ID, JesterTrait.ID)) {
+                test.assertFalse(TraitRules.canApplyAll(round.world, game, null, WatheRoles.KILLER, List.of(id)),
+                        id + " remains civilian only");
+            }
+            test.assertFalse(TraitRules.canApplyAll(round.world, game, civilian, WatheRoles.CIVILIAN,
+                    List.of(TraitIds.REFUGEE, LastStandTrait.ID)), "never next to Last Stand");
             game.setRoleEnabled(SparkDlcRoleRegistry.loneWalker(), false);
-            test.assertFalse(RefugeeTrait.canSelectRefugee(WatheRoles.CIVILIAN, game),
+            test.assertFalse(TraitRules.canApplyAll(round.world, game, civilian, WatheRoles.CIVILIAN, ids),
                     "the Lone Walker switched off in the role list switches the trait off");
-            test.assertTrue(TraitRules.areIncompatible(TraitRegistry.get(TraitIds.REFUGEE),
-                    TraitRegistry.get(LastStandTrait.ID)), "never next to Last Stand");
+        }
+        test.complete();
+    }
+
+    /** A killer's draw uses up the civilian's chance too. / 杀手抽到难民后，平民也不能再抽到。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void refugeeIsUniqueAcrossFactions(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity civilian = round.add("Civ", WatheRoles.CIVILIAN);
+            ServerPlayerEntity killer = round.add("K1", WatheRoles.KILLER);
+            round.add("K2", WatheRoles.KILLER);
+            round.add("K3", WatheRoles.KILLER);
+            // Leave just Refugee in an isolated pool so every eligible draw must pick it.
+            // 在独立的候选池中只保留难民，确保符合条件时必定抽中。
+            TraitWorldComponent pool = new TraitWorldComponent(round.world);
+            pool.setTraitSlotRollChance(1.0f);
+            var others = TraitRegistry.values().stream().map(Trait::id).filter(id -> !id.equals(TraitIds.REFUGEE)).toList();
+            Random random = new Random(1);
+            var draw = TraitSelector.selectRandomTraits(round.world, round.game, pool, killer, random, 4, List.of(), others);
+            test.assertEquals(draw, List.of(TraitIds.REFUGEE), "killer draws Refugee");
+            TraitPlayerComponent traits = TraitPlayerComponent.KEY.get(killer);
+            traits.setActiveTraits(draw, TraitAssignmentReason.RANDOM);
+            test.assertFalse(traits.isVisibleToOwner(TraitIds.REFUGEE), "hidden from its holder");
+            test.assertTrue(TraitSelector.selectRandomTraits(round.world, round.game, pool, civilian, random, 4,
+                    draw, others).isEmpty(), "reserved during the deal");
+            pool.markUniqueTraitUsed(TraitIds.REFUGEE);
+            test.assertTrue(TraitSelector.selectReplacementTraits(round.world, round.game, pool, civilian, random, 4,
+                    List.of(), 1, others).isEmpty(), "still unique on a mid-round redraw");
         }
         test.complete();
     }

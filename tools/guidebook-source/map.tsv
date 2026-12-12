@@ -913,7 +913,7 @@ sparkdlc:last_stand	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/T
 sparkdlc:last_stand	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/TraitAssignmentAndWinMixin.java
 sparkdlc:last_stand	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/NoellesRolesPacketMixin.java
 sparkdlc:last_stand	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/mixin/trait/LastStandHeldItemRendererMixin.java
-sparkdlc:refugee	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/refugee/RefugeeTrait.java
+sparkdlc:refugee	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/global/RefugeeTrait.java
 sparkdlc:refugee	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/RefugeeComponent.java
 sparkdlc:refugee	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/lonewalker/LoneWalkerMomentManager.java
 sparkdlc:gods_mission	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/godsmission/GodsMissionTrait.java

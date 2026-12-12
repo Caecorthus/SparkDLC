@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.trait.api.TraitSelectionContext;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
@@ -82,8 +83,17 @@ public final class LastStandTrait implements Trait {
      * {@code minThreatPlayers} 名威胁玩家（背水一战为 {@link #MIN_THREAT_PLAYERS}，小丑用它自己的人数）。
      */
     public static boolean canSelectHiddenCivilianTrait(Role role, GameWorldComponent gameComponent, int minThreatPlayers) {
+        return role != null && role.getFaction() == Faction.CIVILIAN
+                && canSelectHiddenComebackTrait(role, gameComponent, minThreatPlayers);
+    }
+
+    /**
+     * Refugee shares the role exclusions and threat count, but can roll on any faction.
+     * 难民沿用身份排除规则和威胁人数算法，阵营不限。
+     */
+    public static boolean canSelectHiddenComebackTrait(Role role, GameWorldComponent gameComponent, int minThreatPlayers) {
         return gameComponent != null
-                && isHiddenCivilianCandidate(role)
+                && isHiddenComebackCandidate(role)
                 && countLastStandThreatPlayers(
                         gameComponent.getAllKillerTeamPlayers(),
                         gameComponent.getRoles()
@@ -91,12 +101,14 @@ public final class LastStandTrait implements Trait {
     }
 
     static boolean canSelectLastStand(Role role, int killerTeamPlayerCount) {
-        return isHiddenCivilianCandidate(role) && killerTeamPlayerCount >= MIN_THREAT_PLAYERS;
+        return isHiddenComebackCandidate(role) && role.getFaction() == Faction.CIVILIAN
+                && killerTeamPlayerCount >= MIN_THREAT_PLAYERS;
     }
 
-    private static boolean isHiddenCivilianCandidate(Role role) {
+    /** Permanent role checks also known at lock time. / 锁定时即可判断的固定身份限制。 */
+    public static boolean isHiddenComebackCandidate(Role role) {
         return role != null
-                && role.getFaction() == Faction.CIVILIAN
+                && role != WatheRoles.NO_ROLE
                 && !role.identifier().equals(Noellesroles.SURVIVAL_MASTER_ID)
                 && !isSettlementExcludedRole(role);
     }

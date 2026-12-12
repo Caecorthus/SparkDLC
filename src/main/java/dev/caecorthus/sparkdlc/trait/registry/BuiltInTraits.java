@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.trait.global.ChildishTrait;
 import dev.caecorthus.sparkdlc.trait.global.EconomyTrait;
 import dev.caecorthus.sparkdlc.trait.global.ExcellentPhysiqueTrait;
 import dev.caecorthus.sparkdlc.trait.global.FastHandsTrait;
+import dev.caecorthus.sparkdlc.trait.global.RefugeeTrait;
 import dev.caecorthus.sparkdlc.trait.global.SensitiveTrait;
 import dev.caecorthus.sparkdlc.trait.global.SnowballTrait;
 import dev.caecorthus.sparkdlc.trait.global.StandsFirmTrait;
@@ -17,6 +18,7 @@ import dev.caecorthus.sparkdlc.trait.global.SpiritSleuthTrait;
 import dev.caecorthus.sparkdlc.trait.global.TaskMasterTrait;
 import dev.caecorthus.sparkdlc.trait.global.WellSuppliedTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.CivilianTraits;
+import dev.caecorthus.sparkdlc.trait.civilian.godsmission.GodsMissionTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.jester.JesterTrait;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
@@ -52,6 +54,12 @@ public final class BuiltInTraits {
         TraitRegistry.register(new StandsFirmTrait());
         TraitRegistry.register(new PreparefullTrait());
         CivilianTraits.register();
+        // Keep Refugee in its original draw order. / 难民改为全局词条后仍保留原抽取顺序。
+        TraitRegistry.register(new RefugeeTrait());
+        // God's Mission: hidden, unique, the Time Keeper's only; never a slot candidate, rolled once per round by
+        // TraitAssignmentService.rollGodsMission. / 神的使命：隐藏、唯一、仅计时员；从不作为槽位候选，由
+        // TraitAssignmentService.rollGodsMission 每局掷一次。
+        TraitRegistry.register(new GodsMissionTrait());
         PoliceTraits.register();
         KillerTraits.register();
     }

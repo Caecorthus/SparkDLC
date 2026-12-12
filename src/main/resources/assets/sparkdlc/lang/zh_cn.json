@@ -6663,7 +6663,7 @@
   "tip.letter.dio.tooltip4": "第 1 次吸食得到 1 次时停，之后每吸 3 次再得 1 次，最多存 5 次。",
   "tip.letter.dio.tooltip5": "按技能一（默认按 G）停下时间 10 秒。每用一次，下一次多 0.5 秒。时间恢复后要等 15 秒才能再用。",
   "tip.letter.dio.tooltip6": "吸食 8 次后，你能躲过一次死亡，进入 30 秒的最后的狂欢：跑得更快，但再被打中一次就会死。期间每开始吸食一次，多 30 秒。时间到了你会死。",
-  "tip.letter.dio.tooltip7": "在商店里能买飞刀（85 金币）和撬锁器（50 金币）。",
+  "tip.letter.dio.tooltip7": "在商店里能买飞刀（120 金币）和撬锁器（50 金币）。",
   "title.sparkdlc.dio.the_world": "「世界」！时间停止了！",
   "message.sparkdlc.dio.feed.start": "正在吸食……",
   "message.sparkdlc.dio.feed.complete": "吸食完成！+%s 金币",

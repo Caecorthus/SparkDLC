@@ -100,8 +100,8 @@ The 【联动-残月】 killers' shops sell an item the mod (Wathe included) alr
 (owner 2026-12-11, after first asking for 30% off every row: "只要是 SparkDLC（wathe）有的物品的定价全跟着 SparkDLC 走",
 "原本有的物品"; crossover items are priced one by one). The lockpicks of Dio, the Sack Ghost, the Cat Necromancer and the Cat Killer are
 at Wathe's 50 (StarRailExpress sold them for 95, 75, Wathe's + 20 and Wathe's × 1.25); Remilia and Remilia's Servant
-sell Wathe's rows at Wathe's prices. Dio's Throwing Knife, a crossover item, is 85 (owner 2026-12-11; StarRailExpress
-120).
+sell Wathe's rows at Wathe's prices. Dio's Throwing Knife keeps its StarRailExpress price of 120 coins (owner
+2026-12-11).
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -3523,8 +3523,8 @@ Current build baseline:
     role's state but keeps "Carnival used this round" (`clearRole`); `ResetPlayer` and `ON_FINISH_FINALIZE` clear
     everything (`clearAll`). Ticks are world time, which stands still in every time stop: the cooldown and the
     Carnival's timer pause there.
-  - Shop (`DioShopService`): the killer shop is replaced by `sparkdlc_dio_throwing_knife` 85 (the any-holder
-    Throwing Knife, unchanged; owner 2026-12-11, StarRailExpress 120) and `sparkdlc_dio_lockpick` at Wathe's 50 (owner
+  - Shop (`DioShopService`): the killer shop is replaced by `sparkdlc_dio_throwing_knife` at StarRailExpress's 120
+    (the any-holder Throwing Knife, unchanged; owner 2026-12-11) and `sparkdlc_dio_lockpick` at Wathe's 50 (owner
     2026-12-11, StarRailExpress 95); trait rows stay (`TraitShopEntries`), the static rope deployer is excluded,
     Charisma discounts apply; the role letter states both prices. No blackout row (owner
     2026-12-11: the lights sabotage is the tablet's Sabotage page, which Dio has as any killer; the row

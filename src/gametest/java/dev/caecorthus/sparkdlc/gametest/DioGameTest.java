@@ -153,7 +153,7 @@ public final class DioGameTest implements FabricGameTest {
                 SparkDlcRoles.jotaro())) {
             check(!DioRules.isDio(other), other.identifier() + " is no Dio");
         }
-        check(DioRules.THROWING_KNIFE_PRICE == 85 && DioRules.LOCKPICK_PRICE == 50, "the shop's prices");
+        check(DioRules.THROWING_KNIFE_PRICE == 120 && DioRules.LOCKPICK_PRICE == 50, "the shop's prices");
         check(DioRules.FEED_RANGE == 3.0D && DioRules.FEED_TICKS == 60 && DioRules.FEED_COINS == 30
                 && DioRules.FEED_SPEED_TICKS == 100 && DioRules.FEED_SPEED_AMPLIFIER == 1, "the feed's numbers");
         for (int feed = 1; feed <= 16; feed++) {
@@ -235,11 +235,11 @@ public final class DioGameTest implements FabricGameTest {
     // ---- Shop / 商店 ----
 
     /**
-     * Dio's shop is the Throwing Knife and the lockpick, in that order and nothing else of the killer shop, at 85 and
+     * Dio's shop is the Throwing Knife and the lockpick, in that order and nothing else of the killer shop, at 120 and
      * at Wathe's 50 (owner 2026-12-11); no row sells a blackout, under any id
      * (owner 2026-12-11: the lights sabotage lives on the killer tablet, which Dio has as a killer); buying hands out
      * the real item for its price; no other role has the rows.
-     * 迪奥的商店依次是飞刀、撬锁器，杀手商店的其他条目一概没有；价格为 85 与 Wathe 的 50（所有者 2026-12-11）；没有任何出售停电的
+     * 迪奥的商店依次是飞刀、撬锁器，杀手商店的其他条目一概没有；价格为 120 与 Wathe 的 50（所有者 2026-12-11）；没有任何出售停电的
      * 行，无论用什么 id（所有者 2026-12-11：灯光破坏在杀手平板上，迪奥作为杀手拥有它）；购买按价
      * 发放真实物品；其他职业没有这些条目。
      */
@@ -254,7 +254,7 @@ public final class DioGameTest implements FabricGameTest {
             List<String> ids = entries.stream().map(ShopEntry::id).toList();
             check(ids.equals(List.of(DioRules.THROWING_KNIFE_ENTRY_ID, DioRules.LOCKPICK_ENTRY_ID)),
                     "exactly the two rows, in order: " + ids);
-            check(entries.get(0).price() == 85 && entries.get(1).price() == 50,
+            check(entries.get(0).price() == 120 && entries.get(1).price() == 50,
                     "the prices: " + entries.stream().map(ShopEntry::price).toList());
             check(entries.get(0).stack().isOf(SparkDlcItems.throwingKnife())
                     && entries.get(1).stack().isOf(WatheItems.LOCKPICK), "the real items");
@@ -270,10 +270,10 @@ public final class DioGameTest implements FabricGameTest {
             shop.initializeShop(entries);
             shop.setBalance(300);
             shop.tryBuy(0);
-            check(shop.getBalance() == 215 && count(dio, SparkDlcItems.throwingKnife()) == 1,
-                    "the knife costs 85 and is the real item: " + shop.getBalance());
+            check(shop.getBalance() == 180 && count(dio, SparkDlcItems.throwingKnife()) == 1,
+                    "the knife costs 120 and is the real item: " + shop.getBalance());
             shop.tryBuy(1);
-            check(shop.getBalance() == 165 && count(dio, WatheItems.LOCKPICK) == 1,
+            check(shop.getBalance() == 130 && count(dio, WatheItems.LOCKPICK) == 1,
                     "the lockpick costs 50: " + shop.getBalance());
         }
         context.complete();

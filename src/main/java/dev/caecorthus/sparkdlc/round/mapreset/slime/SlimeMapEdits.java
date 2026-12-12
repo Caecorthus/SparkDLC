@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.round.mapreset.slime;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger;
 import dev.caecorthus.sparkdlc.mapedit.MapEditStats;
-import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerWorldAccessor;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
@@ -1002,9 +1001,9 @@ public final class SlimeMapEdits {
         }
         if (replacement != null) {
             SlimeTemplateStore.Archive obsolete = state.baseline;
+            if (state.worldOverlay != null) state.worldOverlay.rebase(replacement);
             state.baseline = replacement;
             if (obsolete != null) {
-                // The live copy never reads this handle: its overlay owns an independent pin.
                 try { obsolete.close(); }
                 catch (IOException error) { SparkDLC.LOGGER.warn("Could not close the superseded editing baseline of {}", state.mapId, error); }
             }
@@ -1583,6 +1582,7 @@ public final class SlimeMapEdits {
         // uninterrupted server-thread stretch as the rebuild itself.
         // 成功路径即将移动的所有内容的回滚快照，与重建本身处于同一段不间断的服务端线程。
         NativeSlimeWorld previousWorld = state.world;
+        OverlayArchive previousOverlay = state.worldOverlay;
         SlimeTemplateStore.Archive previousBaseline = state.baseline;
         String previousBaseRevision = state.baseRevision;
         Map<String, Optional<byte[]>> previousMutations = state.mutations;
@@ -1619,6 +1619,7 @@ public final class SlimeMapEdits {
         } catch (IOException | RuntimeException failure) {
             rebuildFailure = failure;
             state.world = previousWorld;
+            state.worldOverlay = previousOverlay;
             refreshLiveCopies();
             state.baseline = previousBaseline;
             state.baseRevision = previousBaseRevision;
@@ -2096,6 +2097,7 @@ public final class SlimeMapEdits {
         // Template plus draft are the whole input: the copy builds and rebuilds without the
         // source dimension ever existing.
         state.world = NativeSlimeWorld.createEditor(server, state.sourceKey, overlaid);
+        state.worldOverlay = overlaid;
         refreshLiveCopies();
         // The copy starts in the shared simulation profile the session already agreed on — a
         // world rebuilt behind a running session must not silently drop editors back to edit mode.
@@ -2109,8 +2111,7 @@ public final class SlimeMapEdits {
 
     /** Mirrors the round-capture flush order: entities first, then the native world save. */
     private static void flushWorld(ServerWorld world) throws IOException {
-        ((SlimeServerWorldAccessor) world).sparkdlc$getEntityManager().flush();
-        world.save(null, true, false);
+        SlimeMapSnapshot.flushWorld(world);
         NativeSlimeWorld instance = NativeSlimeWorld.find(world);
         if (instance != null) instance.checkHealthy();
     }
@@ -2192,6 +2193,7 @@ public final class SlimeMapEdits {
             SparkDLC.LOGGER.error("Could not dispose the editing copy of {}", state.mapId, error);
         }
         state.world = null;
+        state.worldOverlay = null;
         refreshLiveCopies();
         MapEditChangeLedger.clear(Identifier.of(state.mapId));
         // A copy that physically went away answers every pending close-save negatively: the waiter
@@ -2332,6 +2334,7 @@ public final class SlimeMapEdits {
         long configRevision;
         @Nullable NbtCompound propertiesOverride;
         @Nullable NativeSlimeWorld world;
+        @Nullable OverlayArchive worldOverlay;
         boolean closePending;
         boolean dirty;
         @Nullable NbtCompound stats;
@@ -2714,7 +2717,7 @@ public final class SlimeMapEdits {
      * owned by the editing session, which releases it exactly once when the session is discarded.
      */
     static final class OverlayArchive implements SlimeTemplateStore.Archive {
-        private final SlimeTemplateStore.Archive baseline;
+        private volatile SlimeTemplateStore.Archive baseline;
         private final Map<String, Optional<byte[]>> overlay;
         private final Set<String> entries;
 
@@ -2736,6 +2739,12 @@ public final class SlimeMapEdits {
             this.entries = Collections.unmodifiableSet(union);
         }
 
+        // Drain in-flight baseline reads before the session releases the previous archive.
+        // 发布后，等正在读取旧基线的 IO 线程退出，再由会话关闭旧归档。写时复制层继续覆盖已改动的记录。
+        private synchronized void rebase(SlimeTemplateStore.Archive replacement) {
+            baseline = replacement;
+        }
+
         @Override public String revision() { return baseline.revision(); }
         @Override public String mapId() { return baseline.mapId(); }
         @Override public Set<String> entries() { return entries; }
@@ -2748,7 +2757,9 @@ public final class SlimeMapEdits {
                 return mutated.get().clone();
             }
             if (!entries.contains(entry)) throw new NoSuchFileException(entry);
-            return baseline.read(entry);
+            synchronized (this) {
+                return baseline.read(entry);
+            }
         }
 
         @Override public void close() { }

@@ -51,6 +51,12 @@ public final class MapMaintenanceService {
             case MapEditMaintenanceC2SPacket.SCHEDULE_RETIREMENT ->
                     handleRetirement(player, server, mapId, payload.confirmation(), requestId);
             case MapEditMaintenanceC2SPacket.SOURCE_CATALOG -> handleCatalog(player, server, mapId, requestId);
+            case MapEditMaintenanceC2SPacket.ADAPT_LEGACY_TMM ->
+                    handleLegacyAdaptation(player, server, mapId, payload.confirmation(), requestId);
+            case MapEditMaintenanceC2SPacket.CREATE_REPAIR ->
+                    handleRepairCopy(player, server, mapId, payload.confirmation(), requestId);
+            case MapEditMaintenanceC2SPacket.IMPORT_SOURCE ->
+                    handleSourceImport(player, server, mapId, payload.confirmation(), requestId);
             case MapEditMaintenanceC2SPacket.ENABLE_VOTING, MapEditMaintenanceC2SPacket.DISABLE_VOTING -> {
                 NbtCompound result = updateVoteAvailability(server, mapId, payload.action() == MapEditMaintenanceC2SPacket.ENABLE_VOTING);
                 send(player, mapId, result, requestId, "voteControl");
@@ -58,6 +64,20 @@ public final class MapMaintenanceService {
             }
             default -> { }
         }
+    }
+
+    public static void handleInbox(ServerPlayerEntity player, dev.caecorthus.sparkdlc.mapedit.net.MapImportRequestC2SPacket request) {
+        var server=player.getServer();if(server==null||!mayMaintain(player)||server.getPlayerManager().getPlayer(player.getUuid())!=player)return;
+        boolean recheck=request.action()==dev.caecorthus.sparkdlc.mapedit.net.MapImportRequestC2SPacket.RECHECK;
+        String operation=recheck?"recheck":request.action()==dev.caecorthus.sparkdlc.mapedit.net.MapImportRequestC2SPacket.RETRY?"inboxRetry":"inboxImport";
+        send(player,request.outputMap(),maintenanceInfo("queued","Map operation queued",0,List.of(),null,false),request.requestId(),operation);
+        var future=recheck?SlimeMapImports.requestMapRecheck(server,request.outputMap()):SlimeMapImports.requestInboxImport(server,request.token(),request.outputMap());
+        future.whenComplete((result,failure)->server.execute(()->{
+            if(server.getPlayerManager().getPlayer(player.getUuid())!=player)return;
+            var info=maintenanceInfo(failure==null?"done":"failed",failure==null?result.getString("message"):failureMessage(failure),0,failure==null?List.of():List.of(failureMessage(failure)),null,false);
+            if(result!=null){info.putString("importMap",result.getString("importMap"));info.putString("importState",result.getString("importState"));}
+            send(player,request.outputMap(),info,request.requestId(),operation);MapEditService.broadcastMapList(server);
+        }));
     }
 
     // -----------------------------------------------------------------------------------------
@@ -73,7 +93,6 @@ public final class MapMaintenanceService {
         if (!registered && (!enabled || !closed)) problems.add("UNKNOWN_MAP");
         else if (enabled && registered) {
             for (var problem : SlimeMapImports.validateOpen(server, mapId)) problems.add(problem.name());
-            if (!problems.isEmpty()) SlimeMapImports.requestRecheck();
         }
         if (problems.isEmpty()) {
             if (enabled) dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.open(server, mapId);
@@ -83,6 +102,62 @@ public final class MapMaintenanceService {
         info.putString("operation", "voteControl");
         info.putBoolean("voteClosed", dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.isClosed(server, mapId));
         return info;
+    }
+
+    private static void handleSourceImport(ServerPlayerEntity player, MinecraftServer server,
+            Identifier source, String confirmation, long requestId) {
+        send(player, source, maintenanceInfo("scanning", "Checking source terrain and preparing a template", 0,
+                List.of(), null, retiredState(server, source)), requestId, "importSource");
+        SlimeMapImports.requestSourceImport(server, source, confirmation).whenComplete((result, failure) -> server.execute(() -> {
+            NbtCompound info = maintenanceInfo(failure == null ? "done" : "failed",
+                    failure == null ? "Source template imported; original terrain preserved" : failureMessage(failure),
+                    0, failure == null ? List.of() : List.of(failureMessage(failure)), null, retiredState(server, source));
+            if (failure == null) {
+                info.putString("importMap", result.getString("importMap"));
+                info.putString("importState", result.getString("importState"));
+                info.put("diagnostics", result.getCompound("diagnostics").copy());
+            }
+            send(player, source, info, requestId, "importSource");
+            MapEditService.broadcastMapList(server);
+        }));
+    }
+
+    private static void handleRepairCopy(ServerPlayerEntity player, MinecraftServer server,
+            Identifier source, String confirmation, long requestId) {
+        send(player, source, maintenanceInfo("scanning", "Preparing a preserved-data repair copy", 0, List.of(), null,
+                retiredState(server, source)), requestId, "repairCopy");
+        SlimeMapImports.requestRepairCopy(server, source, confirmation).whenComplete((result, failure) -> {
+            if (failure != null) {
+                send(player, source, maintenanceInfo("failed", failureMessage(failure), 0,
+                        List.of(failureMessage(failure)), null, retiredState(server, source)), requestId, "repairCopy");
+            } else {
+                NbtCompound info = maintenanceInfo("done", "Repair copy created; original source preserved", 0,
+                        List.of(), null, retiredState(server, source));
+                info.putString("repairMap", result.getString("repairMap"));
+                info.put("repair", result.getCompound("repair").copy());
+                send(player, source, info, requestId, "repairCopy");
+                MapEditService.broadcastMapList(server);
+            }
+        });
+    }
+
+    private static void handleLegacyAdaptation(ServerPlayerEntity player, MinecraftServer server,
+            Identifier source, String confirmation, long requestId) {
+        send(player, source, maintenanceInfo("scanning", "Generating an independent adapted map", 0, List.of(), null,
+                retiredState(server, source)), requestId, "adapt");
+        SlimeMapImports.requestAdaptation(server, source, confirmation).whenComplete((result, failure) -> {
+            if (failure != null) {
+                send(player, source, maintenanceInfo("failed", failureMessage(failure), 0,
+                        List.of(failureMessage(failure)), null, retiredState(server, source)), requestId, "adapt");
+                return;
+            }
+            NbtCompound info = maintenanceInfo("done", "Adapted copy generated; source preserved", 0,
+                    List.of(), null, retiredState(server, source));
+            info.putString("adaptedMap", result.getString("adaptedMap"));
+            info.put("adaptation", result.getCompound("adaptation").copy());
+            send(player, source, info, requestId, "adapt");
+            MapEditService.broadcastMapList(server);
+        });
     }
 
     private static void handleScan(ServerPlayerEntity player, MinecraftServer server, Identifier echo, long requestId) {
@@ -153,6 +228,10 @@ public final class MapMaintenanceService {
             entry.putBoolean("sourceRetired", source.retired()); entry.putBoolean("sourceTemplate", source.hasTemplate());
             entry.putBoolean("sourceLoaded", source.loaded());
             entry.putBoolean("sourceRegistered", registered != null);
+            entry.putBoolean("sourceHasTerrain", source.hasTerrain());
+            entry.putBoolean("sourceInternal", SourceMapRetirement.isInternalDimension(source.map()));
+            entry.putBoolean("sourceImportable", source.hasTerrain() && !source.hasTemplate() && !source.retired() && !source.loaded()
+                    && registered == null && source.problem() == null && !SourceMapRetirement.isInternalDimension(source.map()));
             if (source.problem() != null) entry.putString("sourceProblem", source.problem());
             entries.add(entry); totalBytes += source.bytes();
         }
@@ -268,6 +347,10 @@ public final class MapMaintenanceService {
             scanTag.putInt("imported", scan.imported());
             scanTag.putInt("failed", scan.failed());
             scanTag.putInt("queued", scan.queued());
+            scanTag.putInt("waiting", scan.waiting().size());
+            NbtList waitingInputs = new NbtList();
+            for (String input : scan.waiting().stream().limit(16).toList()) waitingInputs.add(NbtString.of(input));
+            scanTag.put("waitingInputs", waitingInputs);
             NbtList failureLines = new NbtList();
             for (String line : scan.failures()) {
                 failureLines.add(NbtString.of(line));
@@ -276,6 +359,7 @@ public final class MapMaintenanceService {
             info.put("scan", scanTag);
         }
         info.putBoolean("sourceRetired", sourceRetired);
+        info.put("inboxEntries", SlimeMapImports.inboxEntries());
         return info;
     }
 

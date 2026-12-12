@@ -52,6 +52,6 @@ public final class SlimeStorageLifecycle {
     }
 
     private static Path templateRoot(Path saveRoot) {
-        return saveRoot.resolve("sparkdlc/slime-templates");
+        return SlimeImportLayout.templatesRoot(saveRoot);
     }
 }

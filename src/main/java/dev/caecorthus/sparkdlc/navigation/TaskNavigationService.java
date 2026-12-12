@@ -234,6 +234,25 @@ public final class TaskNavigationService {
             liveQueries = 0;
             backgroundQueries = 0;
         });
+        // Scene-task glow guidance rides the same validated switch this service owns; it registers its own tick and
+        // cleanup beside the trail's, never inside it. / 场景任务 glow 引导跟随本服务持有的同一个经校验的开关；
+        // 它在寻路之外注册自己的 tick 与清理。
+        dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskGuidance.register();
+    }
+
+    /**
+     * Whether this player's navigation is actively on according to the validated control state — the answer the
+     * server itself computed from the client's numbered toggle, never the raw key press or an unverified packet.
+     * Paused guidance (the player is dead, blinded, remote-controlled…) counts as off: an outline a player must not
+     * see right now must not be told to them either. Read-only; the routing state machine is untouched by callers.
+     * 该玩家的导航按经校验的控制状态是否正在生效——服务端自己从客户端编号开关算出的答案，绝非原始按键或未验证的
+     * 数据包。暂停的引导（玩家死亡、失明、被远程控制……）按关闭计：玩家此刻不该看到的剪影，也不该被告知其存在。
+     * 只读；寻路状态机不受调用者影响。
+     */
+    public static boolean isEnabled(ServerPlayerEntity player) {
+        Session session = SESSIONS.get(player.getUuid());
+        return session != null && session.player == player && session.control.enabled()
+                && session.control.status() != NavigationStatus.PAUSED;
     }
 
     /**

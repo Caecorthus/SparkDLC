@@ -1,0 +1,229 @@
+package dev.caecorthus.sparkdlc.compat;
+
+import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.compat.mapcontent.MapCameraViewEntity;
+import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorBlockEntity;
+import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorViewing;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
+import dev.doctor4t.wathe.api.WatheRoles;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.Block;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.enums.DoubleBlockHalf;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.network.packet.s2c.play.SetCameraEntityS2CPacket;
+import net.minecraft.registry.Registries;
+import net.minecraft.server.network.ConnectedClientData;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.state.property.Properties;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.TestContext;
+import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.ChunkPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameMode;
+import org.jetbrains.annotations.Nullable;
+
+/** Public use interactions, atomic inventory/payment effects and camera-session lifecycle. */
+public final class MapContentInteractionGameTest implements FabricGameTest {
+    private static Block block(String id) {
+        Identifier key = Identifier.of(id);
+        if (!Registries.BLOCK.containsId(key)) throw new AssertionError("Missing block " + id);
+        return Registries.BLOCK.get(key);
+    }
+
+    private static BlockPos place(TestContext context, String id, int x) {
+        BlockPos pos = context.getAbsolutePos(new BlockPos(x, 2, 2));
+        context.getWorld().setBlockState(pos.down(), Blocks.STONE.getDefaultState());
+        var state = block(id).getDefaultState();
+        context.getWorld().setBlockState(pos, state);
+        if (state.contains(Properties.DOUBLE_BLOCK_HALF))
+            context.getWorld().setBlockState(pos.up(), state.with(Properties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+        return pos;
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_use_pump")
+    public void pumpGivesOneWaterBottleAfterFivePressesAndRespectsCooldown(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos pos = place(context, "noellesroles:water_pump", 1);
+        TestPlayer player = new TestPlayer(world, "pump-use");
+        try {
+            for (int i = 0; i < 4; i++) player.use(pos);
+            context.assertTrue(player.getInventory().count(Items.POTION) == 0, "pump dispensed before the fifth press");
+            player.use(pos.up());
+            context.assertTrue(player.getInventory().count(Items.POTION) == 1, "upper-half fifth press did not dispense one bottle");
+            for (int i = 0; i < 10; i++) player.use(pos);
+            context.assertTrue(player.getInventory().count(Items.POTION) == 1, "cooldown allowed repeat bottle delivery");
+            NbtCompound saved = world.getBlockEntity(pos).createNbt(world.getRegistryManager());
+            context.assertTrue(saved.getInt("CooldownTicks") > 0, "pump cooldown did not persist");
+        } finally { player.cleanup(); }
+        context.complete();
+    }
+
+    private static void offer(ServerWorld world, BlockPos pos, ItemStack stack) {
+        NbtCompound entry = new NbtCompound();
+        entry.put("item", stack.encode(world.getRegistryManager()));
+        entry.putString("currency", "money"); entry.putInt("price", 3); entry.putInt("weight", 1);
+        NbtList shop = new NbtList(); shop.add(entry);
+        NbtCompound data = new NbtCompound(); data.put("shop", shop);
+        world.getBlockEntity(pos).read(data, world.getRegistryManager());
+    }
+
+    private static void inRound(TestPlayer player, Runnable operation) {
+        var game = GameWorldComponent.KEY.get(player.getServerWorld());
+        var previous = game.getGameStatus();
+        game.addRole(player.getUuid(), WatheRoles.CIVILIAN);
+        game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+        try { operation.run(); }
+        finally { game.getRoles().remove(player.getUuid()); game.setGameStatus(previous); }
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_use_vending")
+    public void vendingDeliversWholeGoodsAndChargesOnce(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos pos = place(context, "noellesroles:vending_machines", 1);
+        offer(world, pos, new ItemStack(Items.EMERALD, 2));
+        TestPlayer player = new TestPlayer(world, "vending-use");
+        try {
+            PlayerShopComponent.KEY.get(player).setBalance(10);
+            player.setSneaking(true);
+            inRound(player, () -> player.use(pos));
+            context.assertTrue(player.getInventory().count(Items.EMERALD) == 2, "purchase did not deliver its complete stack");
+            context.assertTrue(PlayerShopComponent.KEY.get(player).getBalance() == 7, "purchase did not charge exactly once");
+        } finally { player.cleanup(); }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_use_full_inventory")
+    public void fullVendingInventoryNeverReceivesPartialFreeGoods(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos pos = place(context, "noellesroles:vending_machines", 1);
+        offer(world, pos, new ItemStack(Items.EMERALD, 2));
+        TestPlayer player = new TestPlayer(world, "vending-full");
+        try {
+            for (int slot = 0; slot < player.getInventory().main.size(); slot++)
+                player.getInventory().setStack(slot, new ItemStack(Items.DIAMOND, 64));
+            player.getInventory().setStack(1, new ItemStack(Items.EMERALD, 63));
+            PlayerShopComponent.KEY.get(player).setBalance(10);
+            player.setSneaking(true);
+            inRound(player, () -> player.use(pos.up()));
+            context.assertTrue(player.getInventory().count(Items.EMERALD) == 63, "a failed purchase partially inserted free goods");
+            context.assertTrue(PlayerShopComponent.KEY.get(player).getBalance() == 10, "a failed purchase charged currency");
+        } finally { player.cleanup(); }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_unknown_offer")
+    public void vendingPreservesUnknownItemAndPrivateOfferData(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos pos = place(context, "noellesroles:vending_machines", 1);
+        NbtCompound item = new NbtCompound(); item.putString("id", "missing_fixture:private_item"); item.putInt("count", 2);
+        item.putString("PrivateItemField", "original-data");
+        NbtCompound entry = new NbtCompound(); entry.put("item", item); entry.putString("currency", "minigame_token");
+        entry.putInt("price", 3); entry.putInt("weight", 4); entry.putLong("PrivateOfferField", 71623L);
+        NbtList shop = new NbtList(); shop.add(entry);
+        NbtCompound nbt = new NbtCompound(); nbt.put("shop", shop.copy());
+        var machine = world.getBlockEntity(pos);
+        machine.read(nbt, world.getRegistryManager());
+        var output = machine.createNbt(world.getRegistryManager());
+        context.assertTrue(shop.equals(output.getList("shop", 10)), "unknown item or private offer payload was lost during a save");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_monitor_body")
+    public void monitorViewKeepsTheBodyAndModeThenReleasesItsAnchor(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos monitorPos = place(context, "trainmurdermystery:security_monitor", 1);
+        BlockPos cameraPos = place(context, "trainmurdermystery:camera", 3);
+        var monitor = (MapSecurityMonitorBlockEntity) world.getBlockEntity(monitorPos);
+        monitor.addCameraPosition(cameraPos);
+        TestPlayer player = new TestPlayer(world, "monitor-body");
+        try {
+            player.changeGameMode(GameMode.CREATIVE);
+            Vec3d body = Vec3d.ofCenter(monitorPos).add(0, 0, 1);
+            player.refreshPositionAndAngles(body.x, body.y, body.z, 37, 12);
+            player.use(monitorPos);
+            context.assertTrue(MapSecurityMonitorViewing.isViewing(player), "monitor did not enter a viewing session");
+            context.assertTrue(cameraPos.equals(MapSecurityMonitorViewing.currentCamera(player)), "monitor aimed at the wrong camera");
+            context.assertTrue(player.getPos().equals(body) && player.getYaw() == 37 && player.getPitch() == 12
+                    && player.interactionManager.getGameMode() == GameMode.CREATIVE, "monitor moved the body or changed the game mode");
+            MapSecurityMonitorViewing.release(player, true);
+            context.assertTrue(!MapSecurityMonitorViewing.isViewing(player), "monitor session survived release");
+            context.assertTrue(player.getPos().equals(body), "leaving the view moved the player's body");
+            context.assertTrue(world.getEntitiesByClass(MapCameraViewEntity.class, new Box(cameraPos).expand(2), e -> !e.isRemoved()).isEmpty(),
+                    "monitor left a camera anchor behind");
+            context.assertTrue(player.packets.stream().anyMatch(packet -> packet instanceof SetCameraEntityS2CPacket),
+                    "monitor never sent a camera view packet");
+        } finally { MapSecurityMonitorViewing.release(player, true); player.cleanup(); }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_monitor_world_release")
+    public void monitorReleaseAcrossWorldsPreservesExistingForcedChunks(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos monitorPos = place(context, "trainmurdermystery:security_monitor", 1);
+        BlockPos cameraPos = place(context, "trainmurdermystery:camera", 3);
+        var monitor = (MapSecurityMonitorBlockEntity) world.getBlockEntity(monitorPos);
+        monitor.addCameraPosition(cameraPos);
+        ChunkPos chunk = new ChunkPos(cameraPos);
+        boolean forced = world.getForcedChunks().contains(chunk.toLong());
+        world.setChunkForced(chunk.x, chunk.z, true);
+        TestPlayer player = new TestPlayer(world, "monitor-world");
+        try {
+            player.changeGameMode(GameMode.CREATIVE);
+            player.refreshPositionAndAngles(monitorPos.getX() + 0.5, monitorPos.getY(), monitorPos.getZ() + 1.5, 0, 0);
+            player.use(monitorPos);
+            context.assertTrue(MapSecurityMonitorViewing.isViewing(player), "monitor view did not start");
+            ServerWorld other = world.getServer().getWorld(net.minecraft.world.World.NETHER);
+            context.assertTrue(other != null && other != world, "cross-world fixture must use a distinct destination");
+            player.teleport(other, 0.5, 70, 0.5, 0, 0);
+            MapSecurityMonitorViewing.release(player, true);
+            context.assertTrue(!MapSecurityMonitorViewing.isViewing(player), "cross-world exit leaked its session");
+            context.assertTrue(world.getEntitiesByClass(MapCameraViewEntity.class, new Box(cameraPos).expand(2), e -> !e.isRemoved()).isEmpty(),
+                    "cross-world exit leaked its original-world camera entity");
+            context.assertTrue(world.getForcedChunks().contains(chunk.toLong()), "monitor cleared a preexisting forced chunk");
+        } finally {
+            MapSecurityMonitorViewing.release(player, true);
+            world.setChunkForced(chunk.x, chunk.z, forced);
+            player.cleanup();
+        }
+        context.complete();
+    }
+
+    private static final class TestPlayer extends ServerPlayerEntity {
+        final List<Packet<?>> packets = new ArrayList<>();
+        TestPlayer(ServerWorld world, String name) {
+            super(world.getServer(), world, new GameProfile(UUID.randomUUID(), name), SyncedClientOptions.createDefault());
+            new ServerPlayNetworkHandler(world.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), this,
+                    ConnectedClientData.createDefault(getGameProfile(), false)) {
+                @Override public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) { packets.add(packet); }
+            };
+            world.onPlayerConnected(this);
+        }
+        @Override public void tick() { }
+        void use(BlockPos pos) {
+            interactionManager.interactBlock(this, getServerWorld(), ItemStack.EMPTY, Hand.MAIN_HAND,
+                    new BlockHitResult(Vec3d.ofCenter(pos), Direction.UP, pos, false));
+        }
+        void cleanup() { getServerWorld().removePlayer(this, RemovalReason.DISCARDED); }
+    }
+}

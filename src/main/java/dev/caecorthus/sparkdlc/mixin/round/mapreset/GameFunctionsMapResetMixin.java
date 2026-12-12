@@ -10,7 +10,6 @@ import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import java.util.List;
 import net.minecraft.registry.RegistryKey;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
@@ -118,9 +117,9 @@ public abstract class GameFunctionsMapResetMixin {
         return false;
     }
 
-    @Inject(method = "lambda$teleportPlayer$1", at = @At("HEAD"), cancellable = true)
-    private static void sparkdlc$routeSharedLobbyJoin(ServerPlayerEntity player, MinecraftServer server, CallbackInfo ci) {
-        SlimeMaps.routeJoin(player);
+    @Inject(method = "teleportPlayer", at = @At("HEAD"), cancellable = true)
+    private static void sparkdlc$routeSharedLobbyJoin(ServerPlayerEntity player, CallbackInfo ci) {
+        SlimeMaps.joined(player);
         ci.cancel();
     }
 }

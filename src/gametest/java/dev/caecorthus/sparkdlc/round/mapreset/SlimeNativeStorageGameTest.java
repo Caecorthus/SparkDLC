@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeImportLayout;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.MapEffect;
@@ -258,7 +259,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
         return player;
     }
 
-    /** Side-effect-free game mode probe: records the exact locked start roster. */
+    /** Record the locked roster and give participants a real role so they remain in the match. */
     private static final class ProbeGameMode extends GameMode {
         final AtomicReference<ServerWorld> initializedWorld = new AtomicReference<>();
         int initializedFade = -1;
@@ -275,6 +276,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
         @Override
         public void initializeGame(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
             initializedWorld.set(world);
+            for (var player : players) game.addRole(player.getUuid(), dev.doctor4t.wathe.api.WatheRoles.CIVILIAN);
             initializedFade = game.getFade();
             initializedPlayers = players.stream().map(ServerPlayerEntity::getUuid).toList();
         }
@@ -503,8 +505,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             // rather than silently reuse the previous run's archive and skip all newly added sentinels.
             SlimeMaps.stop(source.getServer());
             SlimeMaps.clear(source.getServer());
-            var fixtureStore = new SlimeTemplateStore(source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT)
-                    .resolve("sparkdlc/slime-templates"));
+            var fixtureStore = new SlimeTemplateStore(SlimeImportLayout.templatesRoot(source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT)));
             Files.deleteIfExists(fixtureStore.templatePath(source.getRegistryKey().getValue().toString()));
             // A leftover editing draft of an earlier run pins a foreign revision; the session
             // load would refuse it as stale and this run's publications could never start.
@@ -538,7 +539,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             // 通道——地形、实体、兴趣点、数据资产——都逐字节进入归档。
             String mapId = source.getRegistryKey().getValue().toString();
             SlimeTemplateStore liveStore = new SlimeTemplateStore(
-                    source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT).resolve("sparkdlc/slime-templates"));
+                    SlimeImportLayout.templatesRoot(source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT)));
             // Poll on plain file presence: opening or hashing a not-yet-written container is
             // either an exception or wasted work on the server thread.
             if (!Files.isRegularFile(liveStore.templatePath(mapId))) return false;
@@ -649,8 +650,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             ctx.assertTrue(poi != null && "portal-record-未解析".equals(poi.getString("PoiSentinel")),
                     "publication invalidated the live editor's cold POI data");
             SlimeTemplateStore liveStore = new SlimeTemplateStore(
-                    source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT)
-                            .resolve("sparkdlc/slime-templates"));
+                    SlimeImportLayout.templatesRoot(source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT)));
             java.util.Optional<SlimeTemplateStore.Published> live = liveStore.published(dimension.toString());
             ctx.assertTrue(live.isPresent(), "no live template after the publish");
             published.set(live.get());
@@ -714,8 +714,7 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             ctx.assertTrue(!future.join().revision().equals(published.get().revision()),
                     "recovery did not produce a new revision");
             SlimeTemplateStore liveStore = new SlimeTemplateStore(
-                    source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT)
-                            .resolve("sparkdlc/slime-templates"));
+                    SlimeImportLayout.templatesRoot(source.getServer().getSavePath(net.minecraft.util.WorldSavePath.ROOT)));
             java.util.Optional<SlimeTemplateStore.Published> live = liveStore.published(dimension.toString());
             ctx.assertTrue(live.isPresent(), "no live template after the recovery publish");
             published.set(live.get());
@@ -824,8 +823,11 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
             ctx.assertTrue(mode.initializedFade == 60, "the destination did not inherit the fully black original start fade");
             ctx.assertTrue(mode.initializedPlayers.equals(List.of(entrant.get().getUuid())),
                     "the arena did not use the exact roster captured in the shared ready area: " + mode.initializedPlayers);
-            ctx.assertTrue(entrant.get().getServerWorld() == runtime && outside.get().getServerWorld() == source.getServer().getOverworld(),
-                    "the ready entrant or the player outside the ready area was routed to the wrong world");
+            ctx.assertTrue(entrant.get().getServerWorld() == runtime && !entrant.get().isSpectator(),
+                    "ready entrant routed to " + entrant.get().getServerWorld().getRegistryKey().getValue()
+                            + " as " + entrant.get().interactionManager.getGameMode() + " at " + entrant.get().getPos());
+            ctx.assertTrue(outside.get().getServerWorld() == runtime && outside.get().isSpectator(),
+                    "the player outside the ready area did not join as a spectator");
             ctx.assertTrue(runtime.getBlockState(chestPos).isOf(Blocks.CHEST)
                             && entrant.get().getPos().distanceTo(net.minecraft.util.math.Vec3d.ofBottomCenter(chestPos.up())) < 2,
                     "the old play-area offset displaced an absolute match spawn");
@@ -849,8 +851,9 @@ public final class SlimeNativeStorageGameTest implements FabricGameTest {
                     "a mid-round join did not become an arena spectator");
             ctx.assertTrue(lateJoin.get().getPos().distanceTo(spectator.pos) < 0.001,
                     "the spectator spawn acquired the old coordinate offset");
-            ctx.assertTrue(!SlimeMaps.lockedStartPlayers(runtime).contains(lateJoin.get()),
-                    "a late spectator entered the locked match roster");
+            ctx.assertTrue(SlimeMaps.lockedStartPlayers(runtime) == null
+                            && mode.initializedPlayers.equals(List.of(entrant.get().getUuid())),
+                    "a late spectator changed the starting roster or left it locked");
             return true;
         }, 5));
 

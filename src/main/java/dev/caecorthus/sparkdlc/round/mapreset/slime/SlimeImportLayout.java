@@ -8,16 +8,20 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Pure filesystem conventions of the hot imports. Everything here is side-effect free.
  *
- * <p>Three input forms, all committed through a sibling marker file:
+ * <p>Ordinary {@code <templates>/<ns>~<map>.sparkmap} files and Anvil directories at
+ * {@code world/sparkdlc/map-imports/<ns>/<map>/} are discovered directly after copying stabilizes.
+ * Both remain in place. Ordinary Anvil imports read saved terrain and components without opening
+ * a writable source world. The older explicit staging forms remain supported:
  *
  * <ul>
  *   <li>Vanilla crafting source: {@code world/dimensions/<ns>/<leaf>.importing/} with the sibling
  *   marker {@code <leaf>.importing.ready}. The complete Anvil dimension directory is copied in
  *   first, the marker created last; a scan never reads a half-copied input because the marker is
  *   the only admission ticket.</li>
- *   <li>Template: {@code world/sparkdlc/slime-templates/<ns>/<leaf>.importing.sparkmap} with the
- *   sibling marker {@code <leaf>.importing.sparkmap.ready}.</li>
- *   <li>Configuration-less inbox: {@code world/sparkdlc/map-imports/<ns>/<leaf>.importing/} with
+ *   <li>Template: {@code world/sparkdlc/map-templates/<ns>~<leaf>.importing.sparkmap} with the
+ *   sibling marker {@code <ns>~<leaf>.importing.sparkmap.ready}. The superseded nested form
+ *   {@code <templates>/<ns>/<leaf>.importing.sparkmap} keeps deriving the same id.</li>
+ *   <li>Explicit-staging inbox: {@code world/sparkdlc/map-imports/<ns>/<leaf>.importing/} with
  *   the sibling marker {@code <leaf>.importing.ready} — a complete vanilla Anvil dimension
  *   directory (region/entities/poi/data, optionally level.dat) dropped for users who have no
  *   datapack or configuration to assemble. Unlike the in-place vanilla form the input does not
@@ -27,14 +31,14 @@ import org.jetbrains.annotations.Nullable;
  *   library and the editor — unconfigured it simply stays closed.</li>
  * </ul>
  *
- * <p>Outcome files, all siblings of the input:
+ * <p>Explicit-staging outcome files, all siblings of the input:
  * {@code <input>.failed} holds a UTF-8 explanation after a rejected or failed import — the admin
  * fixes the input, deletes the failed marker and re-creates the ready marker to retry.
  * Successful imports consume their input (vanilla inputs become the formal world directory,
- * template inputs are deleted once both the formal template and the crafting source are secured),
+ * explicit template staging inputs are deleted once the formal template and catalog are secured),
  * so no duplicate copies are left behind.
- * 原地热导入的纯文件系统约定，无任何副作用。提交标记是输入旁边的同名 {@code .ready} 文件；
- * 失败写 {@code .failed} 说明，成功则消耗输入（原版输入改名为正式目录，模板输入删除临时副本）。
+ * 原地热导入的纯文件系统约定，无任何副作用。普通模板和 Anvil 目录通过稳定性检测免标记导入，原件保留。
+ * 旧显式暂存流程继续使用同名 {@code .ready}；失败写 {@code .failed} 说明，成功则消耗显式暂存输入。
  */
 public final class SlimeImportLayout {
 
@@ -43,6 +47,7 @@ public final class SlimeImportLayout {
     public static final String FAILED_SUFFIX = ".failed";
     /** Template inputs dropped for hot import: the v2 container suffix. */
     public static final String TEMPLATE_IMPORTING_SUFFIX = ".importing.sparkmap";
+    public static final String TEMPLATE_SUFFIX = ".sparkmap";
     /** Ownership marker written into materialized template-source directories (mirrors NativeSlimeWorld). */
     public static final String MATERIALIZED_MARKER = ".sparkdlc-slime-imported";
     /** Module-private catalog of imported source worlds: restart recovery and persisted drafts. */
@@ -55,6 +60,43 @@ public final class SlimeImportLayout {
      * 与 {@code .ready} 标记放在这里。向管理界面公开，用于说明无配置地图应投放的位置。
      */
     public static final String INBOX_DIRECTORY = "sparkdlc/map-imports";
+
+    /**
+     * Root of the formal template store inside the save directory: one flat
+     * {@code <ns>~<path>~<leaf>.sparkmap} file per map, so the complete identifier travels inside
+     * a single file name and no map can shadow a namespace directory or another map's segment.
+     * The {@code ~} separator is reserved: it is illegal in identifier segments and never
+     * produced by the store's escaping, which keeps the encoding injective and reversible.
+     * 正式模板库在存档内的根目录：每张图一个扁平 {@code <ns>~<path>~<leaf>.sparkmap} 文件，
+     * 完整标识符就写在一个文件名里，任何地图都不能遮蔽命名空间目录或别的地图的路径段。
+     * 分隔符 {@code ~} 是保留的：它在标识符段里不合法，仓库的转义也不会产生它，编码保持单射可逆。
+     */
+    public static final String TEMPLATES_DIRECTORY = "sparkdlc/map-templates";
+    /**
+     * The superseded nested template tree: {@code sparkdlc/slime-templates/<ns>/<leaf>.sparkmap}.
+     * Reads keep admitting it so existing saves keep working; nothing is written there.
+     * 已被取代的嵌套模板树：{@code sparkdlc/slime-templates/<ns>/<leaf>.sparkmap}。
+     * 读取继续接受它使既有存档可用；不再向它写入。
+     */
+    public static final String LEGACY_TEMPLATES_DIRECTORY = "sparkdlc/slime-templates";
+
+    /** The concrete template root of one save: {@code <save>/<TEMPLATES_DIRECTORY>}. */
+    public static Path templatesRoot(Path worldRoot) {
+        Path current = worldRoot;
+        for (String segment : TEMPLATES_DIRECTORY.split("/")) {
+            current = current.resolve(segment);
+        }
+        return current;
+    }
+
+    /** The legacy nested template root of one save: {@code <save>/<LEGACY_TEMPLATES_DIRECTORY>}. */
+    public static Path legacyTemplatesRoot(Path worldRoot) {
+        Path current = worldRoot;
+        for (String segment : LEGACY_TEMPLATES_DIRECTORY.split("/")) {
+            current = current.resolve(segment);
+        }
+        return current;
+    }
 
     /** The concrete inbox directory of one save: {@code <save>/<INBOX_DIRECTORY>}. */
     public static Path inboxRoot(Path worldRoot) {
@@ -109,6 +151,11 @@ public final class SlimeImportLayout {
         return deriveId(inboxRoot, importing, IMPORTING_DIR_SUFFIX);
     }
 
+    /** An ordinary complete Anvil folder in the inbox; completion is checked by the worker. */
+    public static @Nullable Identifier deriveOrdinaryInboxId(Path inboxRoot, Path directory) {
+        return deriveId(inboxRoot, directory, "");
+    }
+
     private static @Nullable Identifier deriveId(Path root, Path importing, String suffix) {
         Path parent = importing.getParent();
         if (parent == null || parent.getParent() == null || !parent.getParent().equals(root)) {
@@ -127,26 +174,109 @@ public final class SlimeImportLayout {
     }
 
     /**
-     * Derives the map id {@code <ns>:<leaf>} of a template input file. The leaf must end with
-     * one of the suffixes admitted by {@link #templateImportingSuffix(String)}; namespaces
-     * follow the same alphabet as dimension ids.
+     * Derives the map id of a template input file. The flat current form encodes the complete
+     * identifier inside the file name: {@code <templates>/<ns>~<seg>~<leaf>.sparkmap} decodes to
+     * {@code <ns>:<seg>/<leaf>} — every {@code ~} switches to the next path segment and each
+     * part reverses the store's {@code =xx} escaping. The superseded nested form
+     * {@code <templates>/<ns>/<seg>/<leaf>.sparkmap} escapes each segment the same way. The leaf
+     * must end with one of the suffixes admitted by {@link #templateImportingSuffix(String)} or
+     * the plain {@link #TEMPLATE_SUFFIX}; segments follow the identifier alphabet.
      */
     public static @Nullable Identifier deriveTemplateId(Path templatesRoot, Path importing) {
         Path parent = importing.getParent();
-        if (parent == null || parent.getParent() == null || !parent.getParent().equals(templatesRoot)) {
+        if (parent == null) {
             return null;
         }
-        String namespace = parent.getFileName().toString();
         String fileName = importing.getFileName().toString();
         String suffix = templateImportingSuffix(fileName);
+        if (suffix == null && fileName.endsWith(TEMPLATE_SUFFIX)) suffix = TEMPLATE_SUFFIX;
         if (suffix == null) {
             return null;
         }
-        String leaf = fileName.substring(0, fileName.length() - suffix.length());
-        if (!SEGMENT.matcher(namespace).matches() || !SEGMENT.matcher(leaf).matches()) {
+        String stem = fileName.substring(0, fileName.length() - suffix.length());
+        if (parent.equals(templatesRoot)) {
+            return deriveFlatTemplateId(stem);
+        }
+        if (!parent.startsWith(templatesRoot) || stem.indexOf('~') >= 0) return null;
+        StringBuilder nested = new StringBuilder();
+        for (Path part : templatesRoot.relativize(parent)) {
+            String segment = part.toString();
+            if (segment.equals(".") || segment.equals("..") || segment.indexOf('~') >= 0) return null;
+            nested.append(segment).append('~');
+        }
+        return deriveFlatTemplateId(nested.append(stem).toString());
+    }
+
+    /**
+     * Decodes the flat {@code <ns>~<seg>~...} stem back into its identifier, or null when the
+     * encoding is malformed: no separator, empty segments, truncated escapes or an escaped
+     * prefix that does not reproduce a legal identifier.
+     */
+    private static @Nullable Identifier deriveFlatTemplateId(String stem) {
+        int first = stem.indexOf('~');
+        if (first <= 0 || first == stem.length() - 1) {
             return null;
         }
-        return Identifier.tryParse(namespace + ":" + leaf);
+        StringBuilder id = new StringBuilder(stem.length());
+        String namespace = unescapeSegment(stem.substring(0, first));
+        if (namespace == null || !SEGMENT.matcher(namespace).matches()) {
+            return null;
+        }
+        id.append(namespace).append(':');
+        int from = first + 1;
+        while (true) {
+            int next = stem.indexOf('~', from);
+            String encoded = next < 0 ? stem.substring(from) : stem.substring(from, next);
+            String segment = unescapeSegment(encoded);
+            if (segment == null || !SEGMENT.matcher(segment).matches()) {
+                return null;
+            }
+            id.append(segment);
+            if (next < 0) {
+                return Identifier.tryParse(id.toString());
+            }
+            id.append('/');
+            from = next + 1;
+            if (from >= stem.length()) {
+                return null; // trailing separator
+            }
+        }
+    }
+
+    /**
+     * Inverse of the store's segment escaping: {@code =xx} decodes one byte, a leading
+     * {@code =} on the whole encoded form is the prefix the writer adds for segments that
+     * would otherwise start with {@code =}, hit a Windows device name or end with dot/space.
+     * Returns null on malformed input (odd {@code =} positions, non-hex digits) instead of
+     * producing a half-decoded segment.
+     */
+    private static @Nullable String unescapeSegment(String encoded) {
+        if (encoded.isEmpty()) {
+            return null;
+        }
+        String body = encoded.startsWith("=") ? encoded.substring(1) : encoded;
+        if (body.isEmpty()) {
+            return null;
+        }
+        StringBuilder out = new StringBuilder(body.length());
+        for (int i = 0; i < body.length(); i++) {
+            char c = body.charAt(i);
+            if (c != '=') {
+                out.append(c);
+                continue;
+            }
+            if (i + 2 >= body.length()) {
+                return null;
+            }
+            int hi = Character.digit(body.charAt(i + 1), 16);
+            int lo = Character.digit(body.charAt(i + 2), 16);
+            if (hi < 0 || lo < 0) {
+                return null;
+            }
+            out.append((char) ((hi << 4) | lo));
+            i += 2;
+        }
+        return out.toString();
     }
 
 

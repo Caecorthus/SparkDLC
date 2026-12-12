@@ -201,7 +201,8 @@
       "sparkdlc:conductor_player",
       "sparkdlc:conductor_door_control",
       "sparkdlc:decree_mage_player",
-      "sparkdlc:decree_bound"
+      "sparkdlc:decree_bound",
+      "sparkdlc:map_tasks"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

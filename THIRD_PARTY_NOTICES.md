@@ -1017,3 +1017,59 @@ was copied into SparkDLC.
   that license is included at `licenses/Zstandard-BSD-3-Clause.txt`.
 
 Both license texts are packaged in the mod jar and the sources jar under `META-INF/licenses/`.
+
+## StarRailExpress historical map fixtures
+
+The behavior ports in `dev.caecorthus.sparkdlc.compat.mapcontent` reference
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress), with source snapshot
+`fe25b8564e09803fa199490820260a1708426d52`. The referenced source includes the
+`org.agmas.noellesroles.content.block` / `block_entity` scene fixtures and the
+`io.wifi.starrailexpress.content.block` / `block_entity` historical TMM fixtures:
+plush blocks and their payloads, mountable blocks and seats, camera, toilet, security monitor,
+breaking bridge/fake block, flamethrower, incinerator, laser strike center, kill panels, manholes,
+transport points, vending machines and water pumps. These behavior ports retain their upstream
+GPL-3.0 source attribution. The license text is included at
+`licenses/StarRailExpress-GPL-3.0-only.txt` and packaged under `META-INF/licenses/`.
+
+The ports use SparkDLC's existing payment, inventory, match and map-editing boundaries; they retain
+historical block-state and payload field names. The camera-view session and marker protocol and
+own-model plush animation renderer are original SparkDLC implementations. The new model geometry,
+procedurally generated textures and translated fixture messages are original work, not copied
+StarRailExpress art or voice recordings. The plush base class is provided by the existing
+Ratatouille dependency rather than copied here.
+
+The five `wathextras`-namespace fixtures are independent compatibility implementations based on
+saved map states. No WathExtras source code, textures or models are included; their models use
+original geometry and vanilla Minecraft texture references.
+
+## StarRailExpress map fallback block visuals
+
+`dev.caecorthus.sparkdlc.compat.SreMapBlocks` registers the twelve `starrailexpress` block IDs used by
+imported maps as data-compatible fallbacks. States and private block-entity payloads survive, and
+SparkDLC handles the supported map minigames. The dynamic block/text displays and original door
+animations are not reproduced. The registration mirrors
+the block layouts of [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at
+commit `0f1e464a2738cd3d9ed9460b81ec0ffe0f2935a9`, credited upstream to the Catmoon Train Team.
+
+The following files are copied unchanged from `src/main/resources/assets/starrailexpress/textures/item/`
+of that commit (git blob SHA-1 in parentheses):
+
+- `src/main/resources/assets/starrailexpress/textures/item/block_display_block.png`
+  (`889c2860acde9a27d5b5cd3e4fe6afb7ab9f7cf6`)
+- `src/main/resources/assets/starrailexpress/textures/item/text_display_block.png`
+  (`185d851d294918741c54c77e89230540e52df4ed`)
+- `src/main/resources/assets/starrailexpress/textures/item/minigame_quest_block.png`
+  (`2adfd44f643694af6efb48d41de01f286c5abc7f`)
+
+The blockstates and models under `src/main/resources/assets/starrailexpress/` are SparkDLC-adapted from
+the upstream definitions of the same paths: the three display blocks keep their upstream `cube_all`
+models textured by the copied icons, the train torches use the vanilla torch texture only while lit and
+active and the vanilla unlit redstone-torch texture otherwise, the sea lantern and the lantern reference
+the vanilla lantern textures, and the invisible train light references the vanilla light models. The door
+blocks and the reinforced glass are original SparkDLC geometry textured by Wathe's small door atlas and
+the vanilla tinted glass.
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion, the copied
+textures included, remains covered by GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it
+under GPLv3 section 13. A verbatim copy of the upstream license is included at
+`licenses/StarRailExpress-GPL-3.0-only.txt`.

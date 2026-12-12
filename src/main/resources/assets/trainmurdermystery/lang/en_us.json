@@ -1,0 +1,12 @@
+{
+  "block.trainmurdermystery.camera": "Security Camera",
+  "block.trainmurdermystery.camera.click_tip": "Camera %s · broken for %ss more",
+  "block.trainmurdermystery.light_toilet": "Light Toilet",
+  "block.trainmurdermystery.security_monitor": "Security Monitor",
+  "block.trainmurdermystery.security_monitor.broken": "That camera is missing or broken",
+  "block.trainmurdermystery.security_monitor.camera": "[%s/%s] Camera %s facing %s",
+  "block.trainmurdermystery.security_monitor.cleared": "Camera bindings cleared",
+  "block.trainmurdermystery.security_monitor.empty": "No cameras bound yet",
+  "block.trainmurdermystery.security_monitor.exit": "Left the security view",
+  "block.trainmurdermystery.security_monitor.unloaded": "That camera's chunk is not loaded"
+}

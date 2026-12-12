@@ -140,6 +140,18 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   - The auto-start hold of the lobby is synced (`LobbyMapResetComponent#isAutoStartHeld`) because clients tick their
     own copy of Wathe's countdown. Wathe's join-time inventory wipe no longer runs; what followed it registers with
     `round.mapreset.api.SlimeRuntimeAccess.onJoinInventoryWipe` (the headset slot does).
+- **Map environment**: a map's scenery, visibility, fog, ambience and wind/snow presentation, carried by its
+  saved draft and published version. Each match keeps the environment of the version it opened.
+- **Environment preview**: an administrator's local presentation of an editing copy's map environment,
+  with its own playback clock and speed. Preview leaves round status and world simulation unchanged.
+- **Scenery source clip**: a selected volume of original terrain in the current map, with a stable identity and
+  a place in the repeating sequence. Displaying a clip leaves its source terrain in place.
+- **Scenery display center**: the world reference point and horizontal heading around which the clip sequence is shown.
+  Forward offset follows that heading; loop length comes from the clip lengths and gaps.
+- **Source inspection**: an editor's visit to a clip's original terrain, with scenery presentation suspended locally
+  and the previous observation position kept for returning.
+- **Editing tools**: the authorized map workbench, compact HUD, picking and previews. Folding with F7
+  preserves this mode; explicit tool shutdown completes after the draft save and session exit are acknowledged.
 - **Preserved legacy reset implementation**: the diff-copy code below remains for its existing callers and tests;
   the Slime bootstrap does not wire it into managed-arena starts. Its gradual reset restores a map's play area from its Wathe
   reset template (`resetTemplateArea` moved by `resetPasteOffset`) while

@@ -274,7 +274,10 @@ public final class SlimeChunkIo {
 
         public @Nullable NbtCompound read(ChunkPos position) throws IOException {
             byte[] raw = bytes(position);
-            return raw == null ? null : SlimeNbt.decode(raw);
+            if (raw == null) return null;
+            NbtCompound tag = SlimeNbt.decode(raw);
+            SlimeLegacyCompatibility.adaptForRead(entry(channel, position), tag);
+            return tag;
         }
 
         public synchronized void write(ChunkPos position, @Nullable NbtCompound tag) throws IOException {
@@ -286,7 +289,10 @@ public final class SlimeChunkIo {
          * 供工作线程异步解码的未压缩 NBT，已删除的区块也返回 null。 */
         public @Nullable DataInputStream openInput(ChunkPos position) throws IOException {
             byte[] raw = bytes(position);
-            return raw == null ? null : new DataInputStream(new ByteArrayInputStream(raw));
+            if (raw == null) return null;
+            NbtCompound decoded = SlimeNbt.decode(raw);
+            if (SlimeLegacyCompatibility.adaptForRead(entry(channel, position), decoded)) raw = SlimeNbt.encode(decoded);
+            return new DataInputStream(new ByteArrayInputStream(raw));
         }
 
         /** Take a private copy of the worker's already serialized NBT, excluding any region framing.

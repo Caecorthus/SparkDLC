@@ -36,9 +36,16 @@ buildscript {
 def rootPackage = "dev.caecorthus.sparkdlc"
 def rootPath = "dev/caecorthus/sparkdlc/"
 
-// The only tests tracked by git (two Ponder tests): a fresh clone has these and nothing else under src/test.
-// git 跟踪的仅有的测试（两个 Ponder 测试）：全新克隆的 src/test 下只有它们。
+// Every test tracked by git: a fresh clone has these and nothing else under src/test, which is how
+// verifyContractFiles tells a clone from a checkout that carries the local-only contract tests. A tracked test missing
+// from this list makes a clone look like a local checkout and the contract check then demands the fifty-odd local tests
+// it cannot have, so the list must stay in step with `git ls-files src/test` (owner report 2026-12-13: main's CI was red
+// for exactly that reason, MapPlayerSettingsTest having been added without this list).
+// git 跟踪的全部测试：全新克隆的 src/test 下只有它们，verifyContractFiles 据此区分“克隆”与“带本地契约测试的检出”。
+// 少列一个已跟踪的测试，克隆就会被当成本地检出，进而索要五十多个它不可能有的本地测试，因此本清单必须与
+// `git ls-files src/test` 保持一致（所有者 2026-12-13 报告：main 的 CI 正是这样变红的——MapPlayerSettingsTest 入库时没加进清单）。
 def trackedTests = [
+        "src/test/java/dev/caecorthus/sparkdlc/mapedit/MapPlayerSettingsTest.java",
         "src/test/java/dev/caecorthus/sparkdlc/ponder/ActorMovementTest.java",
         "src/test/java/dev/caecorthus/sparkdlc/ponder/PonderCaptionBoundsTest.java"
 ]

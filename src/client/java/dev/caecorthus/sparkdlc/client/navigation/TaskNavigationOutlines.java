@@ -495,6 +495,25 @@ public final class TaskNavigationOutlines {
             }
             return true;
         }
+        if (state.getRenderType() == net.minecraft.block.BlockRenderType.ENTITYBLOCK_ANIMATED) {
+            // A fixture drawn only by its block entity (the Jiangnan folk fixtures): that renderer, through the
+            // outline-only provider. / 只由方块实体绘制的任务点（江南民俗任务台）：经仅描边 provider 调用其渲染器。
+            var entity = world.getBlockEntity(pos);
+            var renderer = entity == null ? null : client.getBlockEntityRenderDispatcher().get(entity);
+            if (renderer == null) {
+                return false;
+            }
+            matrices.push();
+            try {
+                matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
+                renderer.render(entity, client.getRenderTickCounter().getTickDelta(false), matrices, provider,
+                        net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
+                        net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
+            } finally {
+                matrices.pop();
+            }
+            return true;
+        }
         if (state.getRenderType() != net.minecraft.block.BlockRenderType.MODEL) {
             return false;
         }

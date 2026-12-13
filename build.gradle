@@ -63,6 +63,7 @@ def mapWorkflowTests = [
         mapcontentInteractions: "dev.caecorthus.sparkdlc.compat.MapContentInteractionGameTest",
         mapcontentHazards: "dev.caecorthus.sparkdlc.compat.MapContentHazardsGameTest",
         sceneTasks: "dev.caecorthus.sparkdlc.compat.MapSceneTaskGameTest",
+        sceneFixtures: "dev.caecorthus.sparkdlc.compat.MapSceneFixtureTaskGameTest",
         sceneSignals: "dev.caecorthus.sparkdlc.compat.mapcontent.SceneSignalGameTest",
         sceneClimate: "dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneClimateGameTest",
         sceneCommerce: "dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneCommerceGameTest",

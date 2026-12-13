@@ -1668,7 +1668,7 @@ public final class MapEditScreen extends Screen {
         rows.add(taskSectionRow(y, tr("tasks.section.scene"), null, "scene"));
         y += ROW_H;
         if (taskSectionOpen("scene")) {
-            for (var feature : new MapTaskConfiguration.Feature[]{MapTaskConfiguration.Feature.TRANSPORT, MapTaskConfiguration.Feature.PRAY}) {
+            for (var feature : MapTaskConfiguration.Feature.SCENE) {
                 boolean enabled = MapTaskConfiguration.enabled(config, feature);
                 rows.add(switchRow(y, tr("tasks." + feature.key), tr(enabled ? "atrium.state.on" : "atrium.state.off"), enabled, "task:" + feature.key));
                 y += ROW_H;

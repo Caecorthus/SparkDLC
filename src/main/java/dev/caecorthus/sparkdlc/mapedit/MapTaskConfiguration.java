@@ -25,6 +25,11 @@ public final class MapTaskConfiguration {
         READ_BOOK("read_book"), EXERCISE("exercise"), MEDITATE("meditate"), BATHE("bathe"), TOILET("toilet"),
         CHAIR("chair"), NOTE_BLOCK("note_block"), BE_ALONE("be_alone"),
         TRANSPORT("transport"), PRAY("pray"),
+        // StarRailExpress's other point-bound scene tasks: a stove to light and stay by, a bush to trim, a hay mat
+        // to jump on and the five Jiangnan folk fixtures. / 残月其余依赖点位的场景任务：点燃并守着的炉灶、修剪的
+        // 灌木、蹦跶的草垫，以及江南五种民俗任务台。
+        LIGHT_STOVE("light_stove"), PRUNE_BUSH("prune_bush"), HARVEST_CROP("harvest_crop"), BREW_TEA("brew_tea"),
+        DYE_CLOTH("dye_cloth"), WRITE_SCROLL("write_scroll"), DRAW_WELL_WATER("draw_well_water"), STRIKE_GONG("strike_gong"),
         MATH("math"), COOKING("cooking"), COLOR_SORT("color_sort"),
         LOCKPICK("lockpick"), BREAK_JAR("break_jar"), PLAY_MUSIC("play_music"), BOX_SORT("box_sort"),
         ITEM_CHECKLIST("item_checklist"), LINK_MATCH("link_match"), MIX_DRINK("mix_drink"), MEMORY_MATCH("memory_match"),
@@ -37,6 +42,12 @@ public final class MapTaskConfiguration {
         /** A native task that stays off until the map switches it on. / 地图开启前保持关闭的原生任务。 */
         public boolean optIn() { return ordinal() >= READ_BOOK.ordinal() && ordinal() <= BE_ALONE.ordinal(); }
         public boolean minigame() { return ordinal() >= MATH.ordinal(); }
+        /** The feature switching this scene task, or null for a native or minigame task. / 开关该场景任务的功能项，原生与小游戏任务为 null。 */
+        public Feature sceneFeature() {
+            if (nativeTask() || minigame()) return null;
+            for (Feature feature : Feature.SCENE) if (feature.key.equals(key)) return feature;
+            return null;
+        }
         public String id() { return minigame() ? "minigame:" + key : key; }
         public static TaskType fromId(String id) {
             for (var type : values()) if (type.id().equals(id)) return type;
@@ -54,10 +65,10 @@ public final class MapTaskConfiguration {
         if (type.nativeTask()) return settings(root).contains("native_" + type.key)
                 ? settings(root).getBoolean("native_" + type.key) : !type.optIn();
         if (type.minigame()) return enabled(root, Feature.MINIGAMES) && minigameEnabled(root, type.key);
-        return enabled(root, type == TaskType.TRANSPORT ? Feature.TRANSPORT : Feature.PRAY);
+        return enabled(root, type.sceneFeature());
     }
     public static boolean sceneTasksEnabled(NbtCompound root) {
-        if (enabled(root, Feature.TRANSPORT) || enabled(root, Feature.PRAY)) return true;
+        for (Feature feature : Feature.SCENE) if (enabled(root, feature)) return true;
         if (!enabled(root, Feature.MINIGAMES)) return false;
         for (String id : MINIGAMES) if (minigameEnabled(root, id)) return true;
         return false;
@@ -65,7 +76,7 @@ public final class MapTaskConfiguration {
     public static void setTaskEnabled(NbtCompound root, TaskType type, boolean value) {
         if (type.nativeTask()) editable(root).putBoolean("native_" + type.key, value);
         else if (type.minigame()) setMinigameEnabled(root, type.key, value);
-        else setEnabled(root, type == TaskType.TRANSPORT ? Feature.TRANSPORT : Feature.PRAY, value);
+        else setEnabled(root, type.sceneFeature(), value);
     }
     public static Reward reward(NbtCompound root, TaskType type) {
         var value = settings(root).getCompound("task_rewards").getCompound(type.id());
@@ -96,7 +107,12 @@ public final class MapTaskConfiguration {
         value.putInt("coins", reward.coins()); value.putInt("tokens", reward.tokens()); value.putInt("sanity_percent", reward.sanityPercent());
     }
     public enum Feature {
-        TRANSPORT("transport"), PRAY("pray"), MINIGAMES("minigames");
+        TRANSPORT("transport"), PRAY("pray"), MINIGAMES("minigames"),
+        LIGHT_STOVE("light_stove"), PRUNE_BUSH("prune_bush"), HARVEST_CROP("harvest_crop"), BREW_TEA("brew_tea"),
+        DYE_CLOTH("dye_cloth"), WRITE_SCROLL("write_scroll"), DRAW_WELL_WATER("draw_well_water"), STRIKE_GONG("strike_gong");
+        /** Every feature that switches one scene task, in editor order. / 每个开关一种场景任务的功能项，按编辑器顺序。 */
+        public static final List<Feature> SCENE = List.of(TRANSPORT, PRAY, LIGHT_STOVE, PRUNE_BUSH, HARVEST_CROP,
+                BREW_TEA, DYE_CLOTH, WRITE_SCROLL, DRAW_WELL_WATER, STRIKE_GONG);
         public final String key;
         Feature(String key) { this.key = key; }
     }
@@ -219,7 +235,7 @@ public final class MapTaskConfiguration {
         }
         var enabled = source.getList("enableSceneTask", NbtElement.STRING_TYPE);
         var disabled = source.getList("disabledTasks", NbtElement.STRING_TYPE);
-        for (Feature feature : List.of(Feature.TRANSPORT, Feature.PRAY)) {
+        for (Feature feature : Feature.SCENE) {
             boolean selected = enabled.stream().anyMatch(value -> value.asString().toLowerCase(Locale.ROOT).equals(feature.key));
             boolean excluded = disabled.stream().anyMatch(value -> value.asString().toLowerCase(Locale.ROOT).equals(feature.key));
             tasks.putBoolean(feature.key, selected && !excluded);

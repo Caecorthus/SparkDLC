@@ -79,10 +79,14 @@ public final class MapTaskPointEditor {
         BlockPos pos=hit.getBlockPos().offset(hit.getSide());
         if(!world.isInBuildLimit(pos) || !world.getWorldBorder().contains(pos) || !world.isChunkLoaded(pos) || !world.getBlockState(pos).isAir()
                 || !world.getFluidState(pos).isEmpty() || player.getBoundingBox().intersects(new Box(pos)) || !world.getOtherEntities(player,new Box(pos)).isEmpty())return "occupied";
-        var block=Registries.BLOCK.get(Identifier.of(kind.equals("pray")?"noellesroles:scene_statue":kind.startsWith("transport_")?"noellesroles:transport_point":"starrailexpress:minigame_quest_block"));
-        if(!kind.equals("pray") && !kind.equals("transport_start") && !kind.equals("transport_end") && !(kind.startsWith("minigame:") && MapTaskConfiguration.MINIGAMES.contains(kind.substring(9))))return "kind";
+        if(!MapTaskPoints.SINGLE_POINT_SCENES.containsKey(kind) && !kind.equals("transport_start") && !kind.equals("transport_end") && !(kind.startsWith("minigame:") && MapTaskConfiguration.MINIGAMES.contains(kind.substring(9))))return "kind";
+        String blockId=MapTaskPoints.SINGLE_POINT_SCENES.getOrDefault(kind,kind.startsWith("transport_")?"noellesroles:transport_point":"starrailexpress:minigame_quest_block");
+        var block=Registries.BLOCK.getOrEmpty(Identifier.of(blockId)).orElse(null);
+        if(block==null)return "kind";
         var state=block.getDefaultState();
         if(kind.startsWith("transport_"))state=state.with(dev.caecorthus.sparkdlc.compat.mapcontent.MapTransportPointBlock.END,kind.endsWith("end"));
+        // The folk fixtures face whoever places them, as placing their item would. / 民俗任务台朝向放置者，与手放物品一致。
+        if(state.contains(net.minecraft.state.property.Properties.HORIZONTAL_FACING))state=state.with(net.minecraft.state.property.Properties.HORIZONTAL_FACING,player.getHorizontalFacing().getOpposite());
         world.setBlockState(pos,state,Block.NOTIFY_ALL);
         if(kind.startsWith("minigame:") && world.getBlockEntity(pos) instanceof MapQuestBlock.QuestEntity quest)quest.configure(kind.substring(9),true);
         return "added";

@@ -81,6 +81,79 @@ public final class MapContentInteractionGameTest implements FabricGameTest {
         context.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_round_storage")
+    public void roundStorageRejectsDepositsButAllowsTakingAndWorking(TestContext context) {
+        ServerWorld world = context.getWorld();
+        TestPlayer player = new TestPlayer(world, "round-storage");
+        var chest = new net.minecraft.block.entity.ChestBlockEntity(BlockPos.ORIGIN, Blocks.CHEST.getDefaultState());
+        var otherHalf = new net.minecraft.block.entity.ChestBlockEntity(BlockPos.ORIGIN.east(), Blocks.CHEST.getDefaultState());
+        chest.setWorld(world);
+        otherHalf.setWorld(world);
+        var storage = new net.minecraft.inventory.DoubleInventory(chest, otherHalf);
+        var handler = new net.minecraft.screen.GenericContainerScreenHandler(
+                net.minecraft.screen.ScreenHandlerType.GENERIC_9X6, 1, player.getInventory(), storage, 6);
+        var pickup = net.minecraft.screen.slot.SlotActionType.PICKUP;
+        var quickMove = net.minecraft.screen.slot.SlotActionType.QUICK_MOVE;
+        var swap = net.minecraft.screen.slot.SlotActionType.SWAP;
+        var drag = net.minecraft.screen.slot.SlotActionType.QUICK_CRAFT;
+        int hotbar = handler.slots.size() - 9;
+        try {
+            player.changeGameMode(GameMode.ADVENTURE);
+            inRound(player, () -> {
+                handler.setCursorStack(new ItemStack(Items.STONE, 4));
+                handler.onSlotClick(0, 0, pickup, player);
+                handler.onSlotClick(-999, net.minecraft.screen.ScreenHandler.packQuickCraftData(0, 0), drag, player);
+                handler.onSlotClick(0, net.minecraft.screen.ScreenHandler.packQuickCraftData(1, 0), drag, player);
+                handler.onSlotClick(-999, net.minecraft.screen.ScreenHandler.packQuickCraftData(2, 0), drag, player);
+                context.assertTrue(chest.isEmpty() && handler.getCursorStack().getCount() == 4,
+                        "cursor click or drag deposited into round storage");
+
+                handler.setCursorStack(ItemStack.EMPTY);
+                player.getInventory().setStack(0, new ItemStack(Items.STONE, 4));
+                handler.onSlotClick(0, 0, swap, player);
+                handler.onSlotClick(hotbar, 0, quickMove, player);
+                context.assertTrue(chest.isEmpty() && player.getInventory().getStack(0).getCount() == 4,
+                        "hotbar swap or shift-click deposited into an empty slot");
+
+                chest.setStack(0, new ItemStack(Items.STONE, 2));
+                handler.onSlotClick(hotbar, 0, quickMove, player);
+                context.assertTrue(chest.getStack(0).getCount() == 2 && player.getInventory().getStack(0).getCount() == 4,
+                        "shift-click merged into a filled container slot");
+                handler.onSlotClick(0, 0, quickMove, player);
+                context.assertTrue(chest.isEmpty() && player.getInventory().count(Items.STONE) == 6,
+                        "shift-click withdrawal stopped working");
+
+                otherHalf.setStack(0, new ItemStack(Items.STONE));
+                handler.onSlotClick(27, 0, pickup, player);
+                context.assertTrue(otherHalf.isEmpty() && handler.getCursorStack().isOf(Items.STONE),
+                        "ordinary withdrawal stopped working");
+                handler.onSlotClick(54, 0, pickup, player);
+                context.assertTrue(handler.getSlot(54).getStack().isOf(Items.STONE), "player inventory stopped accepting items");
+
+                var furnace = new net.minecraft.block.entity.FurnaceBlockEntity(BlockPos.ORIGIN, Blocks.FURNACE.getDefaultState());
+                furnace.setWorld(world);
+                var furnaceHandler = new net.minecraft.screen.FurnaceScreenHandler(
+                        2, player.getInventory(), furnace, new net.minecraft.screen.ArrayPropertyDelegate(4));
+                furnaceHandler.setCursorStack(new ItemStack(Items.IRON_ORE));
+                furnaceHandler.onSlotClick(0, 0, pickup, player);
+                context.assertTrue(furnace.getStack(0).isOf(Items.IRON_ORE), "furnace stopped accepting input");
+
+                player.changeGameMode(GameMode.CREATIVE);
+                handler.setCursorStack(new ItemStack(Items.EMERALD));
+                handler.onSlotClick(0, 0, pickup, player);
+                context.assertTrue(chest.getStack(0).isOf(Items.EMERALD), "creative editor could not stock the chest");
+            });
+
+            player.changeGameMode(GameMode.ADVENTURE);
+            handler.setCursorStack(new ItemStack(Items.DIAMOND));
+            handler.onSlotClick(1, 0, pickup, player);
+            context.assertTrue(chest.getStack(1).isOf(Items.DIAMOND), "round restriction persisted after the round");
+        } finally {
+            player.cleanup();
+        }
+        context.complete();
+    }
+
     private static void offer(ServerWorld world, BlockPos pos, ItemStack stack) {
         NbtCompound entry = new NbtCompound();
         entry.put("item", stack.encode(world.getRegistryManager()));

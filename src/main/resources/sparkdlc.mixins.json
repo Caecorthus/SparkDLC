@@ -24,6 +24,7 @@
     "faction.GunShootPayloadReceiverMixin",
     "inventory.PlayerInventoryRowOrderMixin",
     "inventory.ScreenHandlerPsychoSecondRowMixin",
+    "inventory.MapContainerDepositMixin",
     "inventory.PsychoHotbarServerMixin",
     "inventory.PsychoHotbarComponentMixin",
     "inventory.ShopEntrySecondRowMixin",

@@ -320,6 +320,7 @@ public final class MapEditConfig {
         // 分离副本，因此累积树整体替换工作树。
         merged = MapEditEnvironment.mergeFields(base, merged, mine);
         merged = MapTaskConfiguration.mergeFields(base, merged, mine);
+        merged = MapPlayerSettings.mergeFields(base, merged, mine);
         return MapSelectionSettings.mergeFields(base, merged, mine);
     }
 

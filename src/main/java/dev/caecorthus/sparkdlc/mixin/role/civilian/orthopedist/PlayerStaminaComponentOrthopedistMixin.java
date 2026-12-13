@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.role.civilian.orthopedist;
 
+import dev.caecorthus.sparkdlc.health.StaminaCorrection;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistEffects;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistRules;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistStaminaRules;
@@ -33,7 +34,7 @@ public abstract class PlayerStaminaComponentOrthopedistMixin {
         // or an inactive reduction, so those exit before the injury lookup (all lookups are side-effect free).
         // 双端每次体力写入都会执行：对非消耗写入或未生效的减免，adjustedValue 原样返回 requestedValue，因此在读取伤势
         // 之前即退出（所有查询均无副作用）。
-        if (requestedValue >= sprintingTicks) {
+        if (requestedValue >= sprintingTicks || StaminaCorrection.active()) {
             return requestedValue;
         }
         Role role = GameWorldComponent.KEY.get(player.getWorld()).getRole(player);

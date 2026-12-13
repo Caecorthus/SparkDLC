@@ -126,6 +126,11 @@ public final class NativeSlimeWorld implements AutoCloseable {
      */
     public NbtCompound configDocument() { return configDocument.copy(); }
 
+    /** One player baseline multiplier, read without copying the document. / 读取一项玩家基准倍率，不复制文档。 */
+    public double playerMultiplier(dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.Field field) {
+        return dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.get(configDocument, field);
+    }
+
     /** Per-player tick checks must not copy the full environment, room list and map variables. */
     public boolean taskEnabled(MapTaskConfiguration.TaskType type) {
         return MapTaskConfiguration.taskEnabled(configDocument, type);

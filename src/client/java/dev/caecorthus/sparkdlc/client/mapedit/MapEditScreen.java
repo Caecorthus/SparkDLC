@@ -264,6 +264,13 @@ public final class MapEditScreen extends Screen {
     private final Map<MapEditEnvironment.NumberField, Input> environmentNumbers = new java.util.EnumMap<>(MapEditEnvironment.NumberField.class);
     private final Map<MapEditEnvironment.SoundField, Input> environmentSounds = new java.util.EnumMap<>(MapEditEnvironment.SoundField.class);
     private final Map<MapTaskConfiguration.NumberField, Input> taskNumbers = new java.util.EnumMap<>(MapTaskConfiguration.NumberField.class);
+    private final Map<dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.Field, Input> playerNumbers =
+            new java.util.EnumMap<>(dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.Field.class);
+    // The player inputs the user actually typed into. A state push restores every input's text, so an untouched
+    // field can differ from its new applied value; only typed fields may write. / 用户真正键入过的玩家输入。
+    // 状态推送会恢复所有输入文本，未改动的字段可能与新的已应用值不同；只有键入过的字段可以写入。
+    private final java.util.Set<dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.Field> playerTyped =
+            java.util.EnumSet.noneOf(dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.Field.class);
     // Reward editor inputs keyed by their field name inside the currently expanded editor; they flush
     // through the same bounded discipline as the pacing numbers. / 奖励编辑器输入按字段名键控，与节奏
     // 数值走同一有界冲刷纪律。
@@ -440,6 +447,7 @@ public final class MapEditScreen extends Screen {
     private void bindMap() {
         Identifier next = MapEditClientState.sessionMap();
         if (bound && Objects.equals(boundMap, next)) return;
+        playerTyped.clear();
         if (bound) remember();
         boundMap = next;
         selectionQuery = "";
@@ -595,6 +603,7 @@ public final class MapEditScreen extends Screen {
         numbers.clear();
         environmentNumbers.clear(); environmentSounds.clear();
         taskNumbers.clear();
+        playerNumbers.clear();
         rewardInputs.clear();
         sceneryInputs.clear(); sceneryName = null;
         libraryRows.clear();
@@ -906,6 +915,8 @@ public final class MapEditScreen extends Screen {
         rows.add(row(y, tr("workbench.versions"), null, "mapVersions", false));
         y = sectionEnd(start, y + ROW_H, MODULE_ROOM);
 
+        y = buildPlayerSettings(config, y);
+
         // Every validation problem in full, one clickable row each: the capsule pill only summarizes
         // the count, this list is where the complete readable sentences live. Clicking one jumps to
         // the offending object exactly like the retired bottom pill did. / 全部校验问题的完整列表，
@@ -944,6 +955,73 @@ public final class MapEditScreen extends Screen {
         // 入口以本会话为目标展开同一维护覆盖层，绝不另造布局。
         rows.add(row(y, tr("repair.entry"), null, "mapRepair", false));
         return sectionEnd(start, y + ROW_H, MODULE_ACTIONS);
+    }
+
+    /** The map's player baseline: base movement speed and base maximum stamina, both multipliers of the
+     * normal values (1.0 = unchanged). / 地图玩家基准：基础移速与基础体力上限，均为常规值的倍率（1.0 = 不变）。 */
+    private int buildPlayerSettings(NbtCompound config, int y) {
+        int start = y;
+        y = sectionStart(y, tr("player.title"));
+        int w = (panelWidth() - 4) / 2;
+        var form = MapEditFormLayout.STANDARD;
+        var fields = dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.Field.values();
+        for (int i = 0; i < fields.length; i++) {
+            var field = fields[i];
+            int x = panelLeft() + i % 2 * (w + 4), group = i / 2;
+            Text label = tr("player." + field.key);
+            caption(form.rowTop(y, group), label, DIM, x, w);
+            double raw = dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.raw(config, field);
+            Input input = input(x, form.inputTop(y, group), w, Double.isNaN(raw) ? "" : decimal(raw), label);
+            // Restoration after a rebuild sets the text before any input regains focus, so only real typing
+            // (into the focused input) marks the field. / 重建后的恢复在任何输入重新获得焦点之前设置文本，因此
+            // 只有真实键入（焦点输入）才标记字段。
+            input.setChangedListener(ignored -> {
+                formEdited = true;
+                if (input.isFocused()) playerTyped.add(field);
+            });
+            playerNumbers.put(field, input);
+        }
+        y = form.rowsBottom(y, (fields.length + 1) / 2);
+        y = panelCaptionBlock(y + 2, tr("player.hint").getString(), MUTED);
+        return sectionEnd(start, y, MODULE_POSE);
+    }
+
+    /** Flushes the two player multipliers with the same parse, range-check, validate, then mutate discipline
+     * as the task numbers. / 与任务数值同法冲刷两个玩家倍率：解析、域检查、验证，然后才修改。 */
+    private boolean flushPlayerSettings(NbtCompound config) {
+        NbtCompound candidate = config.copy();
+        for (var entry : playerNumbers.entrySet()) {
+            Input input = entry.getValue();
+            var field = entry.getKey();
+            boolean typed = playerTyped.contains(field) && !Objects.equals(input.getText(), input.appliedValue);
+            // A stored value that fails validation is shown as written and must be replaced before the page
+            // can flush: retyping a value that looks the same still repairs it. / 未通过校验的存储值按原样展示，
+            // 页面冲刷前必须替换：重新键入看似相同的值同样会修复它。
+            if (!typed && !dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.invalid(config, field)) continue;
+            String label = tr("player." + field.key).getString();
+            double value;
+            try {
+                value = Double.parseDouble(input.getText().trim());
+            } catch (NumberFormatException invalid) {
+                value = Double.NaN;
+            }
+            if (!Double.isFinite(value) || value < field.min || value > field.max) {
+                inputError = tr("player.invalid", label, decimal(field.min), decimal(field.max)).getString();
+                return false;
+            }
+            dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.set(candidate, field, value);
+        }
+        if (!dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.validate(candidate).isEmpty()) {
+            inputError = tr("problem.describe", tr("player.title").getString(),
+                    tr("problem.invalid_player_settings").getString()).getString();
+            return false;
+        }
+        playerTyped.clear();
+        if (!candidate.equals(config)) {
+            config.put(MapEditConfig.KEY_MAP_CONFIGURATION, MapEditConfig.configuration(candidate).copy());
+            MapEditClientState.markDirty();
+        }
+        return true;
     }
 
     private int buildBrowser(@Nullable NbtCompound config, int y) {
@@ -2191,6 +2269,7 @@ public final class MapEditScreen extends Screen {
             NbtCompound config = MapEditClientState.working();
             if (selection instanceof Selection.EnvironmentSel && config != null && !flushEnvironment(config)) return false;
             if (selection instanceof Selection.TasksSel && config != null && !flushTasks(config)) return false;
+            if (selection == null && config != null && !flushPlayerSettings(config)) return false;
             if (selection instanceof Selection.ScenerySel scenery && config != null && !flushScenery(config, scenery.clipId())) return false;
             boolean area = target instanceof MapEditPickTarget.Area;
             int expected = target == null ? 0 : area ? 6 : 5;
@@ -5755,6 +5834,8 @@ public final class MapEditScreen extends Screen {
             selection = new Selection.EnvironmentSel();
         } else if (issue.key().equals("invalid_tasks")) {
             selection = new Selection.TasksSel();
+        } else if (issue.key().equals("invalid_player_settings")) {
+            selection = null;
         } else {
             selection = new Selection.FieldSel("spawnPos".equals(issue.field()) ? MapEditPickTarget.spawnPos()
                     : "spectatorSpawnPos".equals(issue.field()) ? MapEditPickTarget.spectatorSpawnPos() : MapEditPickTarget.playArea());
@@ -6063,6 +6144,7 @@ public final class MapEditScreen extends Screen {
     private String describeProblem(MapEditValidation.Problem problem) {
         String reason = tr("problem." + problem.key()).getString();
         if (problem.key().equals("invalid_tasks")) return tr("problem.describe", tr("tasks.title").getString(), reason).getString();
+        if (problem.key().equals("invalid_player_settings")) return tr("problem.describe", tr("player.title").getString(), reason).getString();
         if (problem.key().startsWith("env_") && problem.field() != null && problem.field().contains("scenery_loop"))
             return tr("problem.describe", sceneryFieldName(problem.field()).getString(), reason).getString();
         if (problem.key().startsWith("env_"))

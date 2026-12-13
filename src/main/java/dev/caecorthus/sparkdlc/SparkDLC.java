@@ -225,6 +225,7 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.SceneItems.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.player.MapPlayerBaselineService.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbienceParticles.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbience.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.LinkedMapScenes.register();

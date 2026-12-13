@@ -547,6 +547,7 @@
     "role.witch.riftwalker.RiftSessionPlayerMixin",
     "role.witch.riftwalker.RiftProjectileDeflectionMixin",
     "role.civilian.usec.UsecStaminaRegenMixin",
+    "compat.mapcontent.MapPlayerStaminaRegenMixin",
     "role.civilian.usec.GameFunctionsUsecItemDropMixin",
     "role.civilian.usec.PlayerEntityUsecItemMixin",
     "role.civilian.usec.ScreenHandlerUsecItemMixin",

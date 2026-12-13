@@ -945,6 +945,7 @@ public final class SlimeMapEdits {
         // 无法消化的写入会在副本下次重建时损坏它；两道门都在合并后的完整候选上运行，而非部分输入。
         java.util.List<String> environmentProblems = new java.util.ArrayList<>(MapEditEnvironment.validate(next));
         environmentProblems.addAll(dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.validate(next));
+        environmentProblems.addAll(dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.validate(next));
         if (!MapSelectionSettings.valid(next)) throw new IllegalArgumentException("Invalid role or trait overrides");
         if (!environmentProblems.isEmpty()) {
             throw new IllegalStateException("Invalid environment configuration for " + mapId + ": "

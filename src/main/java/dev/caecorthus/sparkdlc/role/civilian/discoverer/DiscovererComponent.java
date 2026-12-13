@@ -27,10 +27,17 @@ public final class DiscovererComponent implements AutoSyncedComponent {
             DiscovererRules.ROLE_ID.withSuffixedPath("_player"), DiscovererComponent.class);
     static final String NIGHT_VISION_READY_TICK = "NightVisionReadyTick";
     static final String NIGHT_VISION_USED = "NightVisionUsed";
+    static final String FREE_STAMINA_UNTIL_TICK = "FreeStaminaUntilTick";
 
     private final PlayerEntity player;
     private long nightVisionReadyTick;
     private boolean nightVisionUsed;
+    /**
+     * World tick until which sprinting is free: the skill's own Night Vision window, so a Night Vision from any other
+     * source never grants it. Synced to the owner, whose client predicts its own stamina.
+     * 疾跑免体力截至的世界刻：仅限技能自己的夜视时段，其他来源的夜视不会给予此效果。同步给本人，其客户端会预测自己的体力。
+     */
+    private long freeStaminaUntilTick;
 
     public DiscovererComponent(PlayerEntity player) {
         this.player = player;
@@ -54,6 +61,20 @@ public final class DiscovererComponent implements AutoSyncedComponent {
         }
     }
 
+    /** Whether sprinting is free at world time {@code now}. / 在世界时间 now 时疾跑是否免体力。 */
+    public boolean freeStaminaAt(long now) {
+        return now < freeStaminaUntilTick;
+    }
+
+    /** Server only: free sprinting until {@code tick}, synced. / 仅服务端：疾跑免体力直到 tick，并同步。 */
+    void setFreeStaminaUntilTick(long tick) {
+        long next = Math.max(0L, tick);
+        if (next != freeStaminaUntilTick) {
+            freeStaminaUntilTick = next;
+            sync();
+        }
+    }
+
     /** Whether the skill was already used this round. / 本局是否已用过该技能。 */
     public boolean nightVisionUsed() {
         return nightVisionUsed;
@@ -67,7 +88,9 @@ public final class DiscovererComponent implements AutoSyncedComponent {
     /** Server only: a fresh round, ready and unused. / 仅服务端：新的一局，就绪且未使用。 */
     public void clear() {
         nightVisionUsed = false;
-        setNightVisionReadyTick(0L);
+        freeStaminaUntilTick = 0L;
+        nightVisionReadyTick = 0L;
+        sync();
     }
 
     private void sync() {
@@ -84,17 +107,21 @@ public final class DiscovererComponent implements AutoSyncedComponent {
     @Override
     public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
         buf.writeVarLong(nightVisionReadyTick);
+        buf.writeVarLong(freeStaminaUntilTick);
     }
 
     @Override
     public void applySyncPacket(RegistryByteBuf buf) {
         nightVisionReadyTick = Math.max(0L, buf.readVarLong());
+        // Absent from a packet written before the field existed. / 字段出现之前写出的数据包里没有它。
+        freeStaminaUntilTick = buf.isReadable() ? Math.max(0L, buf.readVarLong()) : 0L;
     }
 
     @Override
     public void readFromNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
         nightVisionReadyTick = Math.max(0L, tag.getLong(NIGHT_VISION_READY_TICK));
         nightVisionUsed = tag.getBoolean(NIGHT_VISION_USED);
+        freeStaminaUntilTick = Math.max(0L, tag.getLong(FREE_STAMINA_UNTIL_TICK));
     }
 
     @Override
@@ -104,6 +131,9 @@ public final class DiscovererComponent implements AutoSyncedComponent {
         }
         if (nightVisionUsed) {
             tag.putBoolean(NIGHT_VISION_USED, true);
+        }
+        if (freeStaminaUntilTick > 0L) {
+            tag.putLong(FREE_STAMINA_UNTIL_TICK, freeStaminaUntilTick);
         }
     }
 }

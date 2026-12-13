@@ -23,8 +23,11 @@ public final class DiscovererRules {
 
     // ---- Open-air speed ----
 
-    /** Speed II (amplifier 1). / 速度 II（等级参数 1）。 */
-    public static final int OPEN_AIR_SPEED_AMPLIFIER = 1;
+    /**
+     * Speed III (amplifier 2) while the player stands where Wathe's breathing task completes, i.e. under open sky.
+     * 站在 Wathe 呼吸任务可完成的位置（露天）时获得速度 III（等级参数 2）。
+     */
+    public static final int OPEN_AIR_SPEED_AMPLIFIER = 2;
 
     /**
      * Effect length (the Emma pattern): with the refresh below, the Speed fades 1–2 s after the player steps inside.
@@ -60,8 +63,10 @@ public final class DiscovererRules {
 
     /** Forced-cooldown store id of the Night Vision skill. / 夜视技能的强制冷却存储 id。 */
     public static final Identifier NIGHT_VISION_SKILL_ID = SparkDLC.id("discoverer_night_vision");
-    /** Fifteen seconds of Night Vision per activation. / 每次激活 15 秒夜视。 */
-    public static final int NIGHT_VISION_TICKS = 15 * 20;
+    /** Twenty seconds of Night Vision per activation. / 每次激活 20 秒夜视。 */
+    public static final int NIGHT_VISION_TICKS = 20 * 20;
+    /** Coins charged per activation. / 每次激活消耗的金币。 */
+    public static final int NIGHT_VISION_PRICE = 100;
     /** Cooldown after the first activation of a round. / 本局第一次激活后的冷却。 */
     public static final int NIGHT_VISION_INITIAL_COOLDOWN_TICKS = 60 * 20;
     /** Cooldown after every later activation. / 之后每次激活后的冷却。 */
@@ -138,6 +143,8 @@ public final class DiscovererRules {
         COOLING_DOWN,
         /** Too bright here; the player is told so. / 此处太亮，给出提示。 */
         TOO_BRIGHT,
+        /** The player cannot afford the price; nothing is spent. / 玩家付不起价格；不消耗任何东西。 */
+        INSUFFICIENT_FUNDS,
         /** A Night Vision that lasts at least as long is already running; costs nothing. / 已有不短于本技能的夜视，不消耗冷却。 */
         ALREADY_ACTIVE,
         /** Refused by Grand Witch Fear; the player is told why. / 被大魔女恐惧拒绝，并提示原因。 */
@@ -157,7 +164,8 @@ public final class DiscovererRules {
     public static NightVisionVerdict nightVisionVerdict(boolean discoverer, boolean roundActive,
                                                         boolean playingAndAlive, boolean swallowed, boolean stunned,
                                                         boolean roleSkillBlocked, boolean ready, boolean darkEnough,
-                                                        boolean alreadyActive, boolean feared) {
+                                                        boolean alreadyActive, boolean feared,
+                                                        boolean affordable) {
         if (!discoverer || !roundActive || !playingAndAlive || swallowed || stunned || roleSkillBlocked) {
             return NightVisionVerdict.REFUSE;
         }
@@ -170,7 +178,18 @@ public final class DiscovererRules {
         if (alreadyActive) {
             return NightVisionVerdict.ALREADY_ACTIVE;
         }
+        if (!affordable) {
+            return NightVisionVerdict.INSUFFICIENT_FUNDS;
+        }
         return feared ? NightVisionVerdict.FEARED : NightVisionVerdict.USE;
+    }
+
+    /**
+     * While the skill's Night Vision runs, sprinting costs no stamina at all.
+     * 技能夜视持续期间，疾跑完全不消耗体力。
+     */
+    public static boolean freeStaminaDrain(boolean nightVisionActive) {
+        return nightVisionActive;
     }
 
     /** Whether the effective light level allows the skill. / 有效亮度是否允许使用技能。 */

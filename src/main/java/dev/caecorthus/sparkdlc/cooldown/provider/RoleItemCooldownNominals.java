@@ -135,7 +135,7 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             entries.put(SparkDlcItems.SHRIEK_GUN_ID, AbyssListenerRules.GUN_COOLDOWN_TICKS);
             // Potion launcher and Rift Gate: 1 s anti-repeat writes, listed so every own-role item write has a nominal.
             // 药炮筒与裂隙门：1 秒防连按写入，列入以保证本模组职业的每个物品写入都有标准冷却。
-            entries.put(SparkDlcItems.POTION_LAUNCHER_ID, PotionGunnerRules.FIRE_COOLDOWN_TICKS);
+            entries.put(SparkDlcItems.POTION_LAUNCHER_ID, PotionGunnerRules.RELOAD_LOCK_TICKS);
             entries.put(SparkDlcItems.RIFT_GATE_ID, RiftGatePlacementService.PLACE_COOLDOWN_TICKS);
             // USEC rifle: the 2 s bolt (Fast Reload x0.7 is per player), not the 60 s round-start lock; UsecCooldowns is
             // its only writer.

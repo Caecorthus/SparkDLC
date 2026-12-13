@@ -83,7 +83,7 @@ public final class PotionLauncherFireService {
             return;
         }
         PotionLauncherLoad.setLoaded(launcher, null);
-        player.getItemCooldownManager().set(launcher.getItem(), PotionGunnerRules.FIRE_COOLDOWN_TICKS);
+        player.getItemCooldownManager().set(launcher.getItem(), PotionGunnerRules.RELOAD_LOCK_TICKS);
         ServerWorld world = player.getServerWorld();
         world.playSound(null, player.getX(), player.getEyeY(), player.getZ(),
                 SoundEvents.ENTITY_FIREWORK_ROCKET_LAUNCH, SoundCategory.PLAYERS, 3.0F, 0.55F);

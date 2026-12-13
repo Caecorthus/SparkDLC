@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.witch.potiongunner.shell;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerRules;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * Pure per-shell hit reward: {@link PotionGunnerRules#HIT_REWARD} for every caught player that is neither the gunner
@@ -16,11 +17,16 @@ public final class PotionBlastRewards {
     private PotionBlastRewards() {
     }
 
-    /** Hits that count for the reward. / 计入奖励的命中数。 */
-    public static int rewardedHits(List<PotionBlastHit> hits) {
+    /**
+     * Hits that count for the reward, read after the effect ran. A shell that kills ({@code killingShell}, TR) pays
+     * only for the targets still living afterwards: a player it blew up gives nothing (owner 2026-12-12).
+     * 计入奖励的命中数，在效果执行之后读取。会炸死人的炮弹（{@code killingShell}，即 TR）只对之后仍存活的目标付钱：
+     * 被它炸死的玩家不给钱（所有者 2026-12-12）。
+     */
+    public static int rewardedHits(List<PotionBlastHit> hits, boolean killingShell, Predicate<PotionBlastHit> livingAfter) {
         int count = 0;
         for (PotionBlastHit hit : hits) {
-            if (hit.rewarded()) {
+            if (hit.rewarded() && (!killingShell || livingAfter.test(hit))) {
                 count++;
             }
         }
@@ -38,12 +44,15 @@ public final class PotionBlastRewards {
         return !spectator || insideRiftGate;
     }
 
-    /** Gold to pay; 0 when the gunner is not eligible or nothing counted. / 应发金币；不合格或无计数时为 0。 */
+    /**
+     * Gold to pay: the hit reward plus what a GW-MR shell stole; 0 when the gunner is not eligible or nothing counted.
+     * 应发金币：命中奖励加上 GW-MR 偷到的金币；不合格或无计数时为 0。
+     */
     public static int amount(boolean gunnerOnline, boolean gunnerAliveAndPlaying, boolean stillPotionGunner,
-                             int rewardedHits) {
-        if (!gunnerOnline || !gunnerAliveAndPlaying || !stillPotionGunner || rewardedHits <= 0) {
+                             int rewardedHits, int stolen) {
+        if (!gunnerOnline || !gunnerAliveAndPlaying || !stillPotionGunner) {
             return 0;
         }
-        return PotionGunnerRules.HIT_REWARD * rewardedHits;
+        return PotionGunnerRules.HIT_REWARD * Math.max(0, rewardedHits) + Math.max(0, stolen);
     }
 }

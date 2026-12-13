@@ -36,6 +36,14 @@ public final class PotionGunnerRules {
     public static final int FIRE_COOLDOWN_TICKS = 20;
 
     /**
+     * After a shot the barrel is locked for this long: the {@link #FIRE_COOLDOWN_TICKS} anti-double-click cooldown is
+     * replaced by a full reload lock, during which no shell can be loaded. Owner rule: one TR shell costs 30 s.
+     * 发射后炮筒封锁这么久：把 {@link #FIRE_COOLDOWN_TICKS} 的防连点冷却延长为完整的装填封锁，期间无法装入炮弹。
+     * 所有者规则：一发 TR 弹需要 30 秒。
+     */
+    public static final int RELOAD_LOCK_TICKS = 30 * 20;
+
+    /**
      * Shell ballistics; the client scope ticks are computed from the same values. The shell flies dead straight at a
      * constant {@link #MUZZLE_SPEED} for its first {@link #FLAT_RANGE_BLOCKS} blocks of travel (owner rule: no drop
      * within 50 blocks); only after that do {@link #GRAVITY} and {@link #DRAG} apply.
@@ -49,7 +57,12 @@ public final class PotionGunnerRules {
     /** A shell that hits nothing bursts in mid-air after this many ticks. / 未命中的炮弹在这么多刻后空爆。 */
     public static final int SHELL_LIFETIME_TICKS = 100;
 
-    /** Gold paid per non-allied player caught in one blast. / 每颗炮弹每波及一名非己方玩家所得金币。 */
+    /**
+     * Gold paid per non-allied player caught in one blast. A TR shell pays it only for those it leaves alive: whoever
+     * it blows up pays nothing (owner 2026-12-12, "TR 弹现在改成炸死的人将不会给经济").
+     * 每颗炮弹每波及一名非己方玩家所得金币。TR 弹只对炸后仍活着的人付这笔钱：被它炸死的人不给钱（所有者 2026-12-12，
+     * “TR 弹现在改成炸死的人将不会给经济”）。
+     */
     public static final int HIT_REWARD = 15;
 
     public static final int SLOWNESS_II_AMPLIFIER = 1;
@@ -57,8 +70,13 @@ public final class PotionGunnerRules {
     public static final int DK_MAX_TICKS = 140;
     /** GW-AC penalty as a fraction of each cooldown's nominal length at the centre. / GW-AC 爆心处按名义冷却计的惩罚比例。 */
     public static final double AC_FRACTION = 0.20;
-    /** GW-MR gold removed at the centre; never below a zero balance. / GW-MR 爆心处扣除金币；余额不低于 0。 */
-    public static final int MR_MAX_DEDUCTION = 150;
+    /**
+     * GW-MR gold taken at the centre, never below a zero balance; what is taken goes to the gunner. 300 since owner
+     * 2026-12-12 ("偷经济的能力大幅加强"), 150 (and destroyed, never paid) until then.
+     * GW-MR 爆心处拿走的金币，余额不低于 0；拿走的钱归药炮手。自所有者 2026-12-12（“偷经济的能力大幅加强”）起为 300，
+     * 此前为 150（且直接销毁，不归药炮手）。
+     */
+    public static final int MR_MAX_DEDUCTION = 300;
     /** TR fallback (Blindness, Slowness II, harmless burning) for a survivor. / TR 幸存者的失明、缓慢 II 与无伤燃烧时长。 */
     public static final int TR_FALLBACK_TICKS = 60;
     /**

@@ -65,6 +65,19 @@ public final class DiscovererStaminaService {
         if (stamina.isInfiniteStamina()) {
             return;
         }
+        // The skill's own Night Vision window stops stamina drain (owner rule); Night Vision from any other source does
+        // not. The window is a synced world tick, so the owner's client predicts the same.
+        // 技能自己的夜视时段停止体力消耗（所有者规则）；其他来源的夜视不算。时段是同步的世界刻，本人客户端的预测与之一致。
+        if (DiscovererRules.freeStaminaDrain(
+                DiscovererComponent.KEY.get(player).freeStaminaAt(player.getWorld().getTime()))) {
+            // Refund this tick's drain, but keep Wathe's clamp when the cap shrank this tick (e.g. Vigor ran out).
+            // 退还本刻的消耗，但若上限在本刻缩小（如活力结束），保留 Wathe 的截断。
+            float refunded = Math.min(previous, stamina.getMaxSprintTime());
+            if (stamina.getSprintingTicks() != refunded) {
+                stamina.setSprintingTicks(refunded);
+            }
+            return;
+        }
         float current = stamina.getSprintingTicks();
         float slowed = DiscovererRules.slowedSprintStamina(previous, previousMax, stamina.getMaxSprintTime(), current);
         if (slowed != current) {

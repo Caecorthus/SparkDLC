@@ -494,16 +494,30 @@ public final class GuidebookContentRenderer {
     public record Demo(String target, int y, int height) {
     }
 
-    /** @param sourceButtonY body y of the "查看源码" button's top, -1 when the article has none
-     *                      / “查看源码”按钮顶边的正文 y；没有按钮时为 -1 */
+    /**
+     * A laid body. Every coordinate in it is in layout units; {@code scale} is how many screen (GUI) pixels one layout
+     * unit takes when drawn, so a scaled body is laid {@code width / scale} wide and drawn magnified. The hit tests and
+     * {@link #displayHeight()} take and give screen pixels.
+     * 排版好的正文。其中所有坐标都以排版单位表示；{@code scale} 是绘制时每个排版单位占的屏幕（GUI）像素数，因此带倍率的正文按
+     * {@code width / scale} 的宽度排版、放大绘制。命中测试与 {@link #displayHeight()} 使用屏幕像素。
+     *
+     * @param sourceButtonY body y of the "查看源码" button's top, -1 when the article has none
+     *                      / “查看源码”按钮顶边的正文 y；没有按钮时为 -1
+     */
     public record Layout(List<RenderedLine> lines, List<Ornament> ornaments, int height, List<Demo> demos,
-                         int sourceButtonY) {
+                         int sourceButtonY, float scale) {
         public static final Layout EMPTY = new Layout(List.of(), List.of(), 0);
 
         public Layout {
             lines = List.copyOf(lines);
             ornaments = List.copyOf(ornaments);
             demos = List.copyOf(demos);
+            scale = scale > 0 ? scale : 1.0F;
+        }
+
+        public Layout(List<RenderedLine> lines, List<Ornament> ornaments, int height, List<Demo> demos,
+                      int sourceButtonY) {
+            this(lines, ornaments, height, demos, sourceButtonY, 1.0F);
         }
 
         public Layout(List<RenderedLine> lines, List<Ornament> ornaments, int height) {
@@ -514,13 +528,29 @@ public final class GuidebookContentRenderer {
             this(lines, ornaments, height, demos, -1);
         }
 
-        /** Whether body y {@code bodyY} is on the "查看源码" button. 正文 y 是否落在“查看源码”按钮上。 */
-        public boolean sourceButtonAt(int bodyY) {
+        /** This layout drawn at {@code scale} screen pixels per unit. 以每单位 {@code scale} 屏幕像素绘制的同一排版。 */
+        public Layout scaled(float scale) {
+            return new Layout(lines, ornaments, height, demos, sourceButtonY, scale);
+        }
+
+        /** Height on screen. 屏幕上的高度。 */
+        public int displayHeight() {
+            return (int) Math.ceil(height * scale);
+        }
+
+        private int unit(int screenY) {
+            return (int) Math.floor(screenY / scale);
+        }
+
+        /** Whether screen body y {@code screenY} is on the "查看源码" button. 屏幕正文 y 是否落在“查看源码”按钮上。 */
+        public boolean sourceButtonAt(int screenY) {
+            int bodyY = unit(screenY);
             return sourceButtonY >= 0 && bodyY >= sourceButtonY && bodyY < sourceButtonY + DEMO_HEIGHT;
         }
 
-        /** The demo whose button covers body y {@code bodyY}, or null. 覆盖正文 y 的演示按钮；没有则为 null。 */
-        public @Nullable Demo demoAt(int bodyY) {
+        /** The demo whose button covers screen body y {@code screenY}, or null. 覆盖屏幕正文 y 的演示按钮；没有则为 null。 */
+        public @Nullable Demo demoAt(int screenY) {
+            int bodyY = unit(screenY);
             for (Demo demo : demos) {
                 if (bodyY >= demo.y() && bodyY < demo.y() + demo.height()) {
                     return demo;
@@ -529,9 +559,10 @@ public final class GuidebookContentRenderer {
             return null;
         }
 
-        /** Title of the last section whose row top is at or above body y {@code bodyY}, or null.
-         * 行顶不低于正文 y 的最后一个分节标题；没有则为 null。 */
-        public @Nullable Text sectionAt(int bodyY) {
+        /** Title of the last section whose row top is at or above screen body y {@code screenY}, or null.
+         * 行顶不低于屏幕正文 y 的最后一个分节标题；没有则为 null。 */
+        public @Nullable Text sectionAt(int screenY) {
+            int bodyY = unit(screenY);
             Text current = null;
             for (Ornament ornament : ornaments) {
                 if (ornament.kind() == Ornament.Kind.SECTION_MARK && ornament.y() - SECTION_MARK_OFFSET <= bodyY) {

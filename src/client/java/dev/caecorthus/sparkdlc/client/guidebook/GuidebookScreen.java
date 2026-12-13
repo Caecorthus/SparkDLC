@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.guidebook;
 
+import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
 import dev.caecorthus.sparkdlc.client.guidebook.render.GuidebookContentRenderer;
 import dev.caecorthus.sparkdlc.client.guidebook.source.GuidebookSources;
 import dev.caecorthus.sparkdlc.client.guidebook.source.SourceView;
@@ -326,7 +327,7 @@ public final class GuidebookScreen extends Screen {
         // screen never re-lay the guide (or re-arm the row click guard).
         // 以障碍物推导出的几何作为键，而非障碍物本身；屏幕其他位置的控件移动不会让指南重新排版（也不会重置行点击保护）。
         LayoutKey key = new LayoutKey(width, height, isArticleOpen(), directoryExpanded, foldedNow,
-                embedded ? gap : null, embedded ? buttonSlot : null);
+                embedded ? gap : null, embedded ? buttonSlot : null, textScale());
         if (key.equals(layoutKey)) {
             return false;
         }
@@ -617,15 +618,24 @@ public final class GuidebookScreen extends Screen {
         articleSource = source;
         articleGem = gem;
         sourceBand = null;
+        // The text size setting: the body is laid narrower by the scale, then drawn magnified to the full measure.
+        // 文字大小设置：正文按倍率缩窄排版，再放大绘制回完整版心宽度。
+        float textScale = textScale();
         content = GuidebookContentRenderer.layout(new GuidebookPage(blocks), textRenderer,
-                sheet.measure(), this::chineseString, PonderSupport::canPlay,
-                sources.isEmpty() ? null : sourceButtonLabel);
+                (int) Math.floor(sheet.measure() / textScale), this::chineseString, PonderSupport::canPlay,
+                sources.isEmpty() ? null : sourceButtonLabel).scaled(textScale);
         pageHeader = ReaderPainter.PageHeader.fit(textRenderer, title, gem, marked, markedLabel, sheet.measure());
         readerBand = ReaderPainter.Band.fit(textRenderer, reader, crumb, source, title, gem);
         sourceTooltip = source == null ? null : Text.literal(sourceFormat.formatted(source));
         pageSet = creditsOpen ? DecorSetResolver.forCredits() : DecorSetResolver.forEntry(selectedEntry);
         pageSeed = DecorRandom.pageSeed(creditsOpen ? "credits" : selectedEntry.id(), session.roundSeed());
         articleScroll = MathHelper.clamp(articleScroll, 0, maxArticleScroll());
+    }
+
+    /** The article body's scale: the text size setting at the current GUI scale. 正文倍率：文字大小设置在当前界面缩放下的值。 */
+    private float textScale() {
+        int guiScale = client == null ? 1 : (int) Math.round(client.getWindow().getScaleFactor());
+        return SparkDlcClientSettings.guidebookTextSize().scale(guiScale);
     }
 
     private static GuidebookBlock paragraph(String key) {
@@ -1488,7 +1498,7 @@ public final class GuidebookScreen extends Screen {
 
     /** Everything that invalidates the geometry. 所有会使几何失效的输入。 */
     private record LayoutKey(int width, int height, boolean articleOpen, boolean expanded, boolean folded,
-                             Region gap, Region collapsedButton) {
+                             Region gap, Region collapsedButton, float textScale) {
     }
 
     /** A root (depth 0) or group (depth 1) label: its width and whether a star can appear on it.

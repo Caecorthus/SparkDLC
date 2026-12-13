@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.config.BloodAppearance;
 import dev.caecorthus.sparkdlc.config.ChargeIndicatorStyle;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GuidebookDecor;
+import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GuidebookTextSize;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GunFireButton;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.InstinctKeyMode;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.SmokeRendering;
@@ -106,6 +107,17 @@ public final class SparkDlcSettingsPages {
                 },
                 Text.translatable("option.sparkdlc.hotbar_wheel_slots.default_value"),
                 HotbarWheelEditScreen::new);
+        ChoiceOption<GuidebookTextSize> textSize = new ChoiceOption<GuidebookTextSize>(
+                "guidebook_text_size",
+                Text.translatable("option.sparkdlc.guidebook_text_size"),
+                Text.translatable("option.sparkdlc.guidebook_text_size.description"),
+                OWN,
+                SparkDlcClientSettings.STORE,
+                List.of(GuidebookTextSize.values()),
+                SparkDlcClientSettings::guidebookTextSize,
+                SparkDlcClientSettings::setGuidebookTextSize,
+                GuidebookTextSize.STANDARD,
+                size -> Text.translatable(size.getTranslationKey()));
         ChoiceOption<GuidebookDecor> decor = new ChoiceOption<>(
                 "guidebook_decor",
                 Text.translatable("option.sparkdlc.guidebook_decor"),
@@ -154,7 +166,7 @@ public final class SparkDlcSettingsPages {
                 new SettingsPage.Group("voice", Text.translatable("screen.sparkdlc.settings.group.voice"),
                         List.of(voiceSpeakers)),
                 new SettingsPage.Group("guidebook", Text.translatable("screen.sparkdlc.settings.group.guidebook"),
-                        List.of(decor, foliage))));
+                        List.of(textSize, decor, foliage))));
     }
 
     private static List<Integer> boxed(int[] values) {

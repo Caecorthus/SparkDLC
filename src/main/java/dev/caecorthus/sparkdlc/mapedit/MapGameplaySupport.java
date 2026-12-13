@@ -25,7 +25,7 @@ public final class MapGameplaySupport {
         if (!id.equals("starrailexpress:minigame_quest")) return;
         String type = entity.getString("MinigameId");
         facts.put("minigame:" + type, MapTaskConfiguration.MINIGAMES.contains(type) ? "integrated" : "unsupported");
-        if (entity.getBoolean("IsSabotageTrigger")) facts.put("sabotage_quests", "unsupported");
+        if (entity.getBoolean("IsSabotageTrigger")) facts.put("sabotage_quests", "memory_match".equals(type) ? "partial" : "unsupported");
     }
 
     public NbtList report() {

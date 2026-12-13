@@ -9,15 +9,26 @@ import net.minecraft.nbt.NbtList;
 /** Map-owned task settings, independent of Wathe's four ordinal-based task types. */
 public final class MapTaskConfiguration {
     public static final String KEY = "sparkdlc_tasks";
-    public static final List<String> MINIGAMES = List.of("math", "cooking", "color_sort");
+    // The three original kinds first, then the eighteen ids of the desert hotel and the sewers in the
+    // order their blocks appear in the maps. / 原三种在前，其后按地图中点位顺序列出沙漠旅馆与下水道的十八种 id。
+    public static final List<String> MINIGAMES = List.of("math", "cooking", "color_sort",
+            "lockpick", "break_jar", "play_music", "box_sort", "item_checklist", "link_match", "mix_drink", "memory_match",
+            "maze", "lights_out", "make_change", "clean_debris", "mouse_whack", "pipe_bird", "signal_calibration",
+            "swipe_card", "slice_food", "puzzle");
     public static final int MAX_COINS = 10000, MAX_TOKENS = 1000, MAX_SANITY_PERCENT = 100;
     public enum TaskType {
         SLEEP("sleep"), OUTSIDE("outside"), EAT("eat"), DRINK("drink"),
-        TRANSPORT("transport"), PRAY("pray"), MATH("math"), COOKING("cooking"), COLOR_SORT("color_sort");
+        TRANSPORT("transport"), PRAY("pray"),
+        MATH("math"), COOKING("cooking"), COLOR_SORT("color_sort"),
+        LOCKPICK("lockpick"), BREAK_JAR("break_jar"), PLAY_MUSIC("play_music"), BOX_SORT("box_sort"),
+        ITEM_CHECKLIST("item_checklist"), LINK_MATCH("link_match"), MIX_DRINK("mix_drink"), MEMORY_MATCH("memory_match"),
+        MAZE("maze"), LIGHTS_OUT("lights_out"), MAKE_CHANGE("make_change"), CLEAN_DEBRIS("clean_debris"),
+        MOUSE_WHACK("mouse_whack"), PIPE_BIRD("pipe_bird"), SIGNAL_CALIBRATION("signal_calibration"),
+        SWIPE_CARD("swipe_card"), SLICE_FOOD("slice_food"), PUZZLE("puzzle");
         public final String key;
         TaskType(String key) { this.key = key; }
         public boolean nativeTask() { return ordinal() <= DRINK.ordinal(); }
-        public boolean minigame() { return this == MATH || this == COOKING || this == COLOR_SORT; }
+        public boolean minigame() { return ordinal() >= MATH.ordinal(); }
         public String id() { return minigame() ? "minigame:" + key : key; }
         public static TaskType fromId(String id) {
             for (var type : values()) if (type.id().equals(id)) return type;

@@ -330,6 +330,9 @@ public final class MapEditScreen extends Screen {
     // The library search box shares the input surface: it rides the overlay's fractional entrance like
     // every other field. / 图库搜索框共用输入表面：与其他输入框一样随覆盖层小数入场移动。
     private @Nullable Input searchField;
+    private @Nullable Input selectionFilter;
+    private String selectionQuery = "";
+    private final java.util.Set<String> filteredFolds = new java.util.HashSet<>();
     // The repair target input scrolls with the maintenance overlay content: it is content, not chrome,
     // so both its integer position and its fractional remainder carry the overlay scroll. /
     // 修复目标输入随维护覆盖层内容滚动：它是内容而非边框，整数坐标与小数余量都带上覆盖层滚动。
@@ -439,6 +442,7 @@ public final class MapEditScreen extends Screen {
         if (bound && Objects.equals(boundMap, next)) return;
         if (bound) remember();
         boundMap = next;
+        selectionQuery = "";
         bound = true;
         View saved = VIEWS.getOrDefault(viewKey(next), new View(null, 0));
         selection = saved.selection();
@@ -487,7 +491,7 @@ public final class MapEditScreen extends Screen {
         if (!sameIdentity && stash == null) inputError = null;
         for (var child : children()) if (child instanceof Input input && input != searchField && input != retireInput && input != repairInput) {
             String name = input.getMessage().getString();
-            if (restore.containsKey(name)) input.setText(restore.get(name));
+            if (input != selectionFilter && restore.containsKey(name)) input.setText(restore.get(name));
             if (input.visible && name.equals(focused) && sameIdentity) {
                 setFocused(input);
                 input.setFocused(true);
@@ -563,7 +567,7 @@ public final class MapEditScreen extends Screen {
         // so the current selection must never decide where these values belong. / 按构建时的身份 stash 表单。
         if (lastFormIdentity != null) {
             Map<String, String> live = new HashMap<>();
-            for (var child : children()) if (child instanceof Input input && child != retireInput && child != searchField && child != repairInput) live.put(input.getMessage().getString(), input.getText());
+            for (var child : children()) if (child instanceof Input input && child != retireInput && child != searchField && child != repairInput && child != selectionFilter) live.put(input.getMessage().getString(), input.getText());
             // An overlay or confirmation has no object inputs to snapshot. Keep the cached
             // object form until that form is actually rebuilt, committed or discarded.
             if (!live.isEmpty()) {
@@ -579,6 +583,7 @@ public final class MapEditScreen extends Screen {
         treeCaptions.clear();
         rows.clear();
         controls.clear();
+        selectionFilter = null;
         overlayRows.clear();
         overlayCaptions.clear();
         overlayChromeRows.clear();
@@ -1447,8 +1452,12 @@ public final class MapEditScreen extends Screen {
         return new Row(y, ROW_H, title, inline, "taskSection:" + key, false, panelLeft(), panelWidth());
     }
 
+    private java.util.Set<String> currentFolds() {
+        return selection instanceof Selection.SelectionSel && !selectionQuery.isBlank() ? filteredFolds : TASK_SECTIONS_CLOSED;
+    }
+
     private boolean taskSectionOpen(String key) {
-        return !TASK_SECTIONS_CLOSED.contains(key);
+        return !currentFolds().contains(key);
     }
 
     private Text environmentFieldName(@Nullable String path) {
@@ -1787,7 +1796,8 @@ public final class MapEditScreen extends Screen {
             // document write, just the fold memory flipping. / 节区折叠与房间折叠同为纯表现：
             // 不提交表单、不写文档，只翻转折叠记忆。
             String key = action.substring("section:".length());
-            if (!TASK_SECTIONS_CLOSED.remove(key)) TASK_SECTIONS_CLOSED.add(key);
+            var folds = currentFolds();
+            if (!folds.remove(key)) folds.add(key);
             rebuildPreservingInputs();
             return;
         }
@@ -1890,33 +1900,33 @@ public final class MapEditScreen extends Screen {
     private static final int SELECTION_ROW_H = ROW_H + 10;
 
     /** One availability row: the registry id, its localized display name and the role or trait's own color. / 一条可用性行：注册 id、本地化显示名与身份/词条自身的颜色。 */
-    private record SelectionEntry(Identifier id, Text name) { }
+    private record SelectionEntry(Identifier id, Text name, boolean editable) {
+        boolean matches(String query) {
+            return query.isEmpty() || id.toString().contains(query) || name.getString().toLowerCase(Locale.ROOT).contains(query);
+        }
+    }
 
     /**
-     * Every configurable id of one kind in registration order. Roles skip Wathe's special set exactly like
-     * the force-role scan does; traits follow the whole runtime registry. Names resolve through the same
-     * translation keys the rest of the game uses — {@code announcement.role.<path>} for roles, each trait's
-     * {@code nameTranslationKey} — styled in the role or trait's own color, falling back to the raw path
-     * only where a translation is genuinely absent. / 按注册顺序列出一个类别的全部可配置 id。身份与强制身份
-     * 扫描一样跳过 Wathe 特殊集；词条跟随完整运行时注册表。名称经游戏其余部分同款翻译键解析——身份用
-     * {@code announcement.role.<path>}，词条用各自的 {@code nameTranslationKey}——以身份/词条自身颜色着色，
-     * 只在翻译真实缺失时回退原始路径。
+     * Include every registered identity, marking mode-owned entries as read-only.
      */
     private static List<SelectionEntry> selectionEntries(MapSelectionSettings.Kind kind) {
         List<SelectionEntry> entries = new ArrayList<>();
         if (kind == MapSelectionSettings.Kind.ROLE) {
             for (dev.doctor4t.wathe.api.Role role : dev.doctor4t.wathe.api.WatheRoles.ROLES) {
-                if (dev.doctor4t.wathe.api.WatheRoles.SPECIAL_ROLES.contains(role)) continue;
                 String path = role.identifier().getPath();
-                Text name = Text.translatableWithFallback("announcement.role." + path.replace('/', '.').toLowerCase(Locale.ROOT), path)
+                String key = switch (role.identifier().toString()) {
+                    case "wathe:no_role", "wathe:discovery_civilian" -> KEY + "selection." + path;
+                    default -> "announcement.role." + path.replace("/", ".").toLowerCase(Locale.ROOT);
+                };
+                Text name = Text.translatableWithFallback(key, path)
                         .styled(style -> style.withColor(role.color()));
-                entries.add(new SelectionEntry(role.identifier(), name));
+                entries.add(new SelectionEntry(role.identifier(), name, MapSelectionSettings.configurable(role)));
             }
         } else {
             for (var trait : MapSelectionSettings.traits()) {
                 Text name = Text.translatableWithFallback(trait.nameTranslationKey(), trait.id().getPath())
                         .styled(style -> style.withColor(trait.color()));
-                entries.add(new SelectionEntry(trait.id(), name));
+                entries.add(new SelectionEntry(trait.id(), name, true));
             }
         }
         return entries;
@@ -1953,18 +1963,43 @@ public final class MapEditScreen extends Screen {
      * 开关，即每张图继承的全局默认值。
      */
     private int buildSelectionInspector(Selection.SelectionSel sel, NbtCompound root, int y) {
+        String query = selectionQuery.strip().toLowerCase(Locale.ROOT);
+        int width = panelWidth() - (selectionQuery.isEmpty() ? 0 : 24);
+        selectionFilter = input(panelLeft(), y, width, selectionQuery, tr("selection.search"));
+        selectionFilter.formErrorRing = false;
+        selectionFilter.setPlaceholder(Text.translatable(KEY + "selection.search").styled(style -> style.withColor(DIM)));
+        selectionFilter.setChangedListener(value -> {
+            if (selectionQuery.equals(value)) return;
+            selectionQuery = value;
+            filteredFolds.clear();
+            scroll = 0;
+            rebuildPreservingInputs();
+        });
+        if (!selectionQuery.isEmpty()) {
+            rows.add(new Row(y, 20, Text.empty(), null, "clearSelectionSearch", false, panelRight() - 20, 20)
+                    .withIcon(MapEditIcons.Icon.CLOSE, tr("selection.clear")));
+        }
+        y += 26;
+        int matches = 0;
         int start = y;
         y = sectionStartBare(y);
         for (MapSelectionSettings.Kind kind : MapSelectionSettings.Kind.values()) {
             String kindKey = kind.name().toLowerCase(Locale.ROOT);
             List<SelectionEntry> entries = selectionEntries(kind);
+            int total = entries.size();
+            if (!query.isEmpty()) {
+                entries.removeIf(entry -> !entry.matches(query));
+                if (entries.isEmpty()) continue;
+            }
+            matches += entries.size();
+            String section = (sel.lobby() ? "lobby_" : "map_") + kindKey + "s";
             int overrides = 0;
             for (SelectionEntry entry : entries)
                 if (MapSelectionSettings.choice(root, kind, entry.id()) != MapSelectionSettings.Choice.INHERIT) overrides++;
             rows.add(taskSectionRow(y, tr(kind == MapSelectionSettings.Kind.ROLE ? "selection.section.roles" : "selection.section.traits"),
-                    Text.literal(overrides + "/" + entries.size()), (sel.lobby() ? "lobby_" : "map_") + kindKey + "s"));
+                    Text.literal((query.isEmpty() ? overrides : entries.size()) + "/" + total), section));
             y += ROW_H;
-            if (taskSectionOpen((sel.lobby() ? "lobby_" : "map_") + kindKey + "s")) {
+            if (taskSectionOpen(section)) {
                 if (entries.isEmpty()) {
                     y = panelCaptionBlock(y + 4, tr("selection.empty").getString(), MUTED);
                 } else {
@@ -1975,6 +2010,7 @@ public final class MapEditScreen extends Screen {
             start = y;
             y = sectionStartBare(y);
         }
+        if (matches == 0 && !query.isEmpty()) return panelCaptionBlock(y, tr("selection.no_results").getString(), MUTED);
         y = panelCaptionBlock(y, tr(sel.lobby() ? "selection.lobby_hint" : "selection.inherit_hint").getString(), MUTED);
         // The caption sits outside both section surfaces: it explains the page, not one list. /
         // 说明文字位于两个节区表面之外：它解释整页而非单个清单。
@@ -1990,7 +2026,10 @@ public final class MapEditScreen extends Screen {
             boolean effective = explicitOn || !explicitOff && selectionInheritedEnabled(MapEditClientState.lobby(), kind, entry.id());
             Text state;
             Boolean pill;
-            if (sel.lobby()) {
+            if (!entry.editable()) {
+                state = tr("selection.system");
+                pill = null;
+            } else if (sel.lobby()) {
                 // The shared global list is binary exactly as the lobby's own components are: the first
                 // touch of an untracked row writes the explicit opposite of the base state. /
                 // 共享全局清单与大厅自身组件同为二元：未追踪行的首次触碰写入基态的显式反面。
@@ -2029,6 +2068,10 @@ public final class MapEditScreen extends Screen {
         boolean lobby = parts[1].equals("lobby");
         Identifier id = Identifier.tryParse(parts[2] + ":" + parts[3]);
         if (kind == null || id == null) return;
+        if (kind == MapSelectionSettings.Kind.ROLE) {
+            var role = dev.doctor4t.wathe.api.WatheRoles.getRole(id);
+            if (role == null || !MapSelectionSettings.configurable(role)) return;
+        }
         if (lobby && MapEditClientState.hasSession()) return;
         // Availability writes ride the same flush discipline as the task switches: pending input of the
         // form applies first, invalid input simply keeps the click inert. / 可用性写入沿用任务开关的冲刷
@@ -4099,7 +4142,7 @@ public final class MapEditScreen extends Screen {
             context.getMatrices().push();
             context.getMatrices().translate(0, pressDy, 0);
             if (sectionHeader) {
-                boolean open = !TASK_SECTIONS_CLOSED.contains(row.action().substring("taskSection:".length()));
+                boolean open = taskSectionOpen(row.action().substring("taskSection:".length()));
                 double rotation = slateMotion.chevrons().value(row.action(), open);
                 MapEditIcons.drawChevron(context, row.x() + 3, y + (row.h() - 10) / 2f, 10, rotation,
                         MapEditSlateMotion.mix(DIM, TEXT, hoverT));
@@ -5491,6 +5534,7 @@ public final class MapEditScreen extends Screen {
             }
         }
         if (action.startsWith("env:")) { environmentAction(action.substring(4)); return; }
+        if (action.equals("clearSelectionSearch") && selectionFilter != null) { selectionFilter.setText(""); return; }
         if (action.startsWith("selection:")) { selectionAction(action.substring("selection:".length())); return; }
         if (action.startsWith("taskSection:")) { tasksAction("section:" + action.substring("taskSection:".length())); return; }
         if (action.startsWith("taskReward:")) { tasksAction("rewardPick:" + action.substring("taskReward:".length())); return; }
@@ -5804,6 +5848,22 @@ public final class MapEditScreen extends Screen {
         // existing reopen path. / F7 一步把工具收进世界：会话、输入、滚动与选中存于缓存界面，
         // 下一次 F7 经既有重开路径完整恢复。
         if (MapEditClient.drawerKeyMatches(key, scanCode)) { close(); return true; }
+        if (overlay == null && selectionFilter != null && hasControlDown() && key == GLFW.GLFW_KEY_F) {
+            scroll = 0;
+            syncScrollChannels();
+            positionInputs();
+            setFocused(selectionFilter);
+            selectionFilter.setFocused(true);
+            selectionFilter.setCursorToEnd(false);
+            selectionFilter.setSelectionEnd(0);
+            return true;
+        }
+        if (selectionFilter != null && selectionFilter.isFocused() && overlay == null) {
+            if (key == GLFW.GLFW_KEY_ESCAPE && !selectionQuery.isEmpty()) selectionFilter.setText("");
+            else if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) setFocused(null);
+            else selectionFilter.keyPressed(key, scanCode, modifiers);
+            return true;
+        }
         if (key == GLFW.GLFW_KEY_S && hasControlDown()) {
             if (MapEditClientState.canSave() && flushForm()) { MapEditClientState.sendSave(); rebuildPreservingInputs(); }
             return true;

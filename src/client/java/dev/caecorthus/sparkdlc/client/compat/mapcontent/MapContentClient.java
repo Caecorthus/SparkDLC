@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.compat.mapcontent;
 
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSeatEntity;
+import dev.caecorthus.sparkdlc.compat.mapcontent.OriginalSceneBlocks;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.render.RenderLayer;
@@ -41,6 +42,14 @@ public final class MapContentClient {
                 "map_task_point_preview", dev.caecorthus.sparkdlc.client.mapedit.MapTaskPointClient::previewTargets,
                 0x66D9E8);
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutout(), MapContentBlocks.cutoutBlocks());
+        // The vending machine's restored original model carries a semi-transparent glass pane
+        // (alpha 148–155), exactly why the original registered it translucent.
+        // 售货机恢复的原模型带半透玻璃窗（alpha 148–155），原作正是因此把它注册为半透明层。
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getTranslucent(), MapContentBlocks.translucentBlocks());
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutout(), OriginalSceneBlocks.cutoutBlocks());
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getTranslucent(), OriginalSceneBlocks.translucentBlocks());
+        MapZiplineRenderer.register();
+        dev.caecorthus.sparkdlc.client.compat.mapcontent.scene.SceneAmbienceClient.register();
         EntityRendererRegistry.register(MapSeatEntity.TYPE, EmptyEntityRenderer::new);
         EntityRendererRegistry.register(dev.caecorthus.sparkdlc.compat.mapcontent.MapCameraViewEntity.TYPE,
                 EmptyEntityRenderer::new);
@@ -59,6 +68,7 @@ public final class MapContentClient {
             }
         }
         if (ownsPlush && MapContentBlocks.plushEntityType() != null) {
+            MapPlushRenderer.registerPlayerPlushItem();
             net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(
                     MapContentBlocks.plushEntityType(), MapPlushRenderer::new);
         }

@@ -66,13 +66,20 @@ public class MapFakeBlock extends SlabBlock implements BlockEntityProvider {
 
     public MapFakeBlock(Settings settings) {
         super(settings);
-        setDefaultState(getDefaultState().with(BROKEN, false).with(LIT, false).with(POWERED, false));
+        BlockState initial = getDefaultState().with(BROKEN, false).with(POWERED, false);
+        setDefaultState(initial.contains(LIT) ? initial.with(LIT, false) : initial);
+    }
+
+    // A bridge is visible until broken; only the separate fake block is gated by power.
+    static final class Bridge extends MapFakeBlock {
+        Bridge(Settings settings) { super(settings); }
     }
 
     @Override
     protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
         super.appendProperties(builder);
-        builder.add(BROKEN, LIT, POWERED);
+        builder.add(BROKEN, POWERED);
+        if (!(this instanceof Bridge)) builder.add(LIT);
     }
 
     @Override
@@ -81,7 +88,8 @@ public class MapFakeBlock extends SlabBlock implements BlockEntityProvider {
         if (state == null) {
             return null;
         }
-        return state.with(LIT, ctx.getWorld().isReceivingRedstonePower(ctx.getBlockPos())).with(POWERED, false);
+        return state.contains(LIT) ? state.with(LIT, ctx.getWorld().isReceivingRedstonePower(ctx.getBlockPos())).with(POWERED, false)
+                : state.with(POWERED, false);
     }
 
     @Override
@@ -99,10 +107,11 @@ public class MapFakeBlock extends SlabBlock implements BlockEntityProvider {
                 && entityContext.getEntity() instanceof PlayerEntity player && player.isCreative()) {
             return VoxelShapes.fullCube();
         }
-        if (state.get(BROKEN) || !state.get(LIT)) {
+        if (state.get(BROKEN) || (state.contains(LIT) && !state.get(LIT))) {
             return VoxelShapes.empty();
         }
-        if (world.getBlockEntity(pos) instanceof MapFakeBlockEntity fake && fake.displayState() != null) {
+        if (world.getBlockEntity(pos) instanceof MapFakeBlockEntity fake && fake.displayState() != null
+                && !(fake.displayState().getBlock() instanceof MapFakeBlock)) {
             BlockState disguise = fake.displayState();
             VoxelShape disguised = collision
                     ? disguise.getCollisionShape(world, pos, context)
@@ -126,7 +135,8 @@ public class MapFakeBlock extends SlabBlock implements BlockEntityProvider {
 
     @Override
     public void onSteppedOn(World world, BlockPos pos, BlockState state, Entity entity) {
-        if (!world.isClient && !state.get(BROKEN) && entity instanceof PlayerEntity
+        if (!world.isClient && !state.get(BROKEN) && entity instanceof PlayerEntity player
+                && !player.isCreative() && !player.isSpectator() && dev.doctor4t.wathe.game.GameFunctions.isPlayerPlayingAndAlive(player)
                 && world instanceof ServerWorld serverWorld
                 && !serverWorld.getBlockTickScheduler().isQueued(pos, this)) {
             startBreaking(serverWorld, pos);
@@ -150,7 +160,7 @@ public class MapFakeBlock extends SlabBlock implements BlockEntityProvider {
         boolean powered = state.get(POWERED);
         // The lit gate follows the level at all times, not only on edges.
         // lit 门始终跟随电平，而不只在边沿。
-        if (state.get(LIT) != hasSignal) {
+        if (state.contains(LIT) && state.get(LIT) != hasSignal) {
             world.setBlockState(pos, state.with(LIT, hasSignal), Block.NOTIFY_LISTENERS);
         }
         if (hasSignal && !powered) {

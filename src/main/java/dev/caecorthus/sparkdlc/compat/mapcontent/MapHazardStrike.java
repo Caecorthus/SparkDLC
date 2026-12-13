@@ -9,13 +9,13 @@ import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /** Map hazards retain their lethal outcome in both damage modes, with no pool damage value. */
-final class MapHazardStrike {
+public final class MapHazardStrike {
     private static final float[] NO_POOL_DAMAGE = new float[BodyPart.values().length];
 
     private MapHazardStrike() { }
 
-    static void strike(ServerPlayerEntity victim, boolean spawnBody, @Nullable ServerPlayerEntity killer,
-                       Identifier reason, boolean force) {
+    public static void strike(ServerPlayerEntity victim, boolean spawnBody, @Nullable ServerPlayerEntity killer,
+                              Identifier reason, boolean force) {
         var sources = victim.getDamageSources();
         var hit = BodyHit.of(victim, killer == null ? sources.generic() : sources.playerAttack(killer), killer, reason)
                 .onEachPart(NO_POOL_DAMAGE)

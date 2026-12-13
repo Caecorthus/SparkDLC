@@ -1032,15 +1032,35 @@ GPL-3.0 source attribution. The license text is included at
 `licenses/StarRailExpress-GPL-3.0-only.txt` and packaged under `META-INF/licenses/`.
 
 The ports use SparkDLC's existing payment, inventory, match and map-editing boundaries; they retain
-historical block-state and payload field names. The camera-view session and marker protocol and
-own-model plush animation renderer are original SparkDLC implementations. The new model geometry,
-procedurally generated textures and translated fixture messages are original work, not copied
-StarRailExpress art or voice recordings. The plush base class is provided by the existing
-Ratatouille dependency rather than copied here.
+historical block-state and payload field names. The camera-view session and marker protocol are
+original SparkDLC implementations. The linked maps use the supplied StarRailExpress blockstates,
+models, textures and translations in the noellesroles, trainmurdermystery and starrailexpress
+namespaces, with renderer adaptations for the linked fixtures. These come from the same Catmoon
+Train Team revision as the vending machine below. The missing empty_syringe model descriptor
+was assembled from the original antidote transforms and empty_syringe texture.
+The plush base class is provided by the existing Ratatouille dependency rather than copied here.
 
-The five `wathextras`-namespace fixtures are independent compatibility implementations based on
-saved map states. No WathExtras source code, textures or models are included; their models use
-original geometry and vanilla Minecraft texture references.
+The vending machine assets are copied unchanged from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`0b90bbfdc5e942873045db1d8da532369792826f` (git blob SHA-1 in parentheses), verified byte-identical
+against the upstream blobs, and remain covered by GPL-3.0-only:
+
+- `src/main/resources/assets/noellesroles/blockstates/vending_machines.json`
+  (`d272ac6661bba638bf1d151c2d19703648ba83de`)
+- `src/main/resources/assets/noellesroles/models/block/vending_machines.json`
+  (`c288f18ca1503fde88997d27f1329cb20ab37d7f`)
+- `src/main/resources/assets/noellesroles/models/block/vending_machines_top.json`
+  (`727adf63bee431539059122ed68860f31e537ae1`)
+- `src/main/resources/assets/noellesroles/models/item/vending_machines.json`
+  (`6b939ec43b0d5b3576ed3624f8f8ec90f5fad2ec`)
+- `src/main/resources/assets/noellesroles/textures/block/vending_machines_tex.png`
+  (`4942e4b56356fe3d820e302f6a9d93915eb43ae3`)
+
+The linked maps also use the following collaborator-supplied resources and behavior adaptations:
+
+- `catmoon-train/Wathe-Extended` at `6a0463e0c6817a501567a4a43909bd98aca419c5`: cabinets and music disc box, see `licenses/Wathe-Extended-linked.txt`.
+- `catmoon-train/wathe-extra-items-1.21.1` at `f5924af050b33cedf2bca008e6ff951bb6aa9483`: radio and map items, see `licenses/wathe-extra-items-1.21.1-linked.txt`.
+- `catmoon-train/WathExtras` at `6612164144c8085c566888353b692f841f44e1d2`: black moquette, maroon riveted hull small wall and map item assets supplied for this collaboration. Artwork remains reserved to its rightsholders, see `licenses/WathExtras-linked.txt`.
 
 ## StarRailExpress map fallback block visuals
 

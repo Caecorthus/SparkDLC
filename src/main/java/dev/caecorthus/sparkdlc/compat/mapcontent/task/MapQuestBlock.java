@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.compat.mapcontent.task;
 
-import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.block.*;
 import net.minecraft.block.entity.*;
 import net.minecraft.fluid.*;
@@ -18,7 +18,7 @@ import net.minecraft.world.*;
 import org.jetbrains.annotations.Nullable;
 
 /** Exact historical quest identity, with opaque fields retained alongside playable supported kinds. */
-public final class MapQuestBlock extends Block implements BlockEntityProvider, Waterloggable {
+public class MapQuestBlock extends Block implements BlockEntityProvider, Waterloggable {
     public static BlockEntityType<QuestEntity> TYPE;
     public MapQuestBlock(Settings settings) { super(settings); setDefaultState(getDefaultState().with(Properties.WATERLOGGED, false)); }
     public static void register() {
@@ -26,8 +26,37 @@ public final class MapQuestBlock extends Block implements BlockEntityProvider, W
         if (Registries.BLOCK.containsId(id)) return;
         var block = Registry.register(Registries.BLOCK, id, new MapQuestBlock(AbstractBlock.Settings.copy(Blocks.COMMAND_BLOCK).nonOpaque().noCollision().dropsNothing()));
         Registry.register(Registries.ITEM, id, new BlockItem(block, new Item.Settings()));
+        var panelId = Identifier.of("starrailexpress", "minigame_quest_panel");
+        Block panel = Registries.BLOCK.getOrEmpty(panelId).orElseGet(() -> Registry.register(Registries.BLOCK,
+                panelId, new Panel(AbstractBlock.Settings.copy(block))));
+        if (!Registries.ITEM.containsId(panelId)) Registry.register(Registries.ITEM, panelId, new BlockItem(panel, new Item.Settings()));
         TYPE = Registry.register(Registries.BLOCK_ENTITY_TYPE, Identifier.of("starrailexpress", "minigame_quest"),
-                BlockEntityType.Builder.create(QuestEntity::new, block).build(null));
+                BlockEntityType.Builder.create(QuestEntity::new, block, panel).build(null));
+    }
+    @Override public BlockRenderType getRenderType(BlockState state) { return BlockRenderType.INVISIBLE; }
+
+    private static final class Panel extends MapQuestBlock {
+        Panel(Settings settings) {
+            super(settings);
+            setDefaultState(getDefaultState().with(Properties.FACING, Direction.NORTH));
+        }
+        @Override protected void appendProperties(StateManager.Builder<Block,BlockState> builder) {
+            super.appendProperties(builder);
+            builder.add(Properties.FACING);
+        }
+        @Override public BlockState getPlacementState(ItemPlacementContext context) {
+            return super.getPlacementState(context).with(Properties.FACING, context.getSide());
+        }
+        @Override protected VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
+            return switch (state.get(Properties.FACING)) {
+                case NORTH -> createCuboidShape(0, 0, 15.9, 16, 16, 16);
+                case SOUTH -> createCuboidShape(0, 0, 0, 16, 16, 0.1);
+                case WEST -> createCuboidShape(15.9, 0, 0, 16, 16, 16);
+                case EAST -> createCuboidShape(0, 0, 0, 0.1, 16, 16);
+                case UP -> createCuboidShape(0, 0, 0, 16, 0.1, 16);
+                case DOWN -> createCuboidShape(0, 15.9, 0, 16, 16, 16);
+            };
+        }
     }
     @Override protected void appendProperties(StateManager.Builder<Block,BlockState> builder) { builder.add(Properties.WATERLOGGED); }
     @Override public BlockState getPlacementState(ItemPlacementContext context) { return getDefaultState().with(Properties.WATERLOGGED, context.getWorld().getFluidState(context.getBlockPos()).isOf(Fluids.WATER)); }

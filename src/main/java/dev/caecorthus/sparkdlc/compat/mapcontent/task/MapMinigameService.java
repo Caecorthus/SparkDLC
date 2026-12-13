@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.compat.mapcontent.task;
 
 import java.util.*;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
+import dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneClimate;
+import dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneSabotage;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -21,11 +23,12 @@ public final class MapMinigameService {
     private static final class Session {
         final UUID id = UUID.randomUUID(), player, round;
         final ServerWorld world; final BlockPos pos; final MapQuestBlock.QuestEntity entity;
-        final boolean editing, rewarded; final String type; final MapMinigame game;
+        final boolean editing, rewarded, sabotage; final String type; final MapMinigame game;
         final long start; int sequence;
         Session(ServerPlayerEntity player, MapQuestBlock.QuestEntity entity, boolean editing, boolean rewarded) {
             this.player=player.getUuid(); world=player.getServerWorld(); pos=entity.getPos().toImmutable(); this.entity=entity;
             this.editing=editing; this.rewarded=rewarded; type=entity.minigame(); start=world.getTime();
+            sabotage=rewarded && entity.sabotage();
             round=rewarded?MapTaskService.roundId(player):null; game=editing?null:new MapMinigame(type,world.getRandom().nextLong(),start);
         }
     }
@@ -44,7 +47,7 @@ public final class MapMinigameService {
                     session.game.advance(session.world.getTime());
                     if (session.game.failed()) close(player,session,"failed");
                     else if (session.game.complete()) finish(player,session);
-                    else if (session.type.equals("cooking") && session.world.getTime()%2==0) send(player,session,false,"playing");
+                    else if (session.game.realtime() && session.world.getTime()%2==0) send(player,session,false,"playing");
                 }
             }
         });
@@ -61,12 +64,12 @@ public final class MapMinigameService {
         if (!world.isChunkLoaded(pos) || player.squaredDistanceTo(pos.toCenterPos())>49 || player.isSpectator()
                 || !(world.getBlockEntity(pos) instanceof MapQuestBlock.QuestEntity entity)) return false;
         boolean editing=editor(player);
-        if (!editing && (entity.sabotage() || !MapTaskConfiguration.MINIGAMES.contains(entity.minigame()))) {
+        if (!editing && (!MapTaskConfiguration.MINIGAMES.contains(entity.minigame()) || entity.sabotage() && !canSabotage(player, entity))) {
             player.sendMessage(Text.translatable("message.sparkdlc.map_tasks.unsupported",entity.minigame()),true); return false;
         }
         boolean active=GameWorldComponent.KEY.get(world).getGameStatus()==GameWorldComponent.GameStatus.ACTIVE;
         var config=MapTaskService.configuration(world);
-        if (!editing && active) {
+        if (!editing && active && !entity.sabotage()) {
             var state=MapTaskPlayerComponent.KEY.get(player);
             if (!MapTaskService.eligible(player) || !MapTaskConfiguration.enabled(config,MapTaskConfiguration.Feature.MINIGAMES)
                     || !MapTaskConfiguration.minigameEnabled(config,entity.minigame()) || state.taskId()==null
@@ -76,7 +79,7 @@ public final class MapMinigameService {
         }
         var session=new Session(player,entity,editing,active&&!editing);
         SESSIONS.put(player.getUuid(),session);
-        if (session.rewarded) {
+        if (session.rewarded && !session.sabotage) {
             var until=COOLDOWNS.computeIfAbsent(player.getUuid(),ignored->new HashMap<>());
             if (until.size()>=1024) until.entrySet().removeIf(e->e.getValue()<=world.getTime());
             if (until.size()>=1024) {SESSIONS.remove(player.getUuid()); return false;}
@@ -84,19 +87,34 @@ public final class MapMinigameService {
         }
         send(player,session,true,editing?"configure":"playing"); return true;
     }
+    private static boolean canSabotage(ServerPlayerEntity player, MapQuestBlock.QuestEntity tile) {
+        var world=player.getServerWorld();
+        var game=GameWorldComponent.KEY.get(world);
+        var role=game.getRole(player);
+        return "memory_match".equals(tile.minigame()) && SceneClimate.of(world)!=null
+                && game.getGameStatus()==GameWorldComponent.GameStatus.ACTIVE
+                && role!=null && role.canUseKiller() && !player.isCreative() && !player.isSpectator()
+                && dev.doctor4t.wathe.game.GameFunctions.isPlayerPlayingAndAlive(player)
+                && MapTaskConfiguration.enabled(MapTaskService.configuration(world),MapTaskConfiguration.Feature.MINIGAMES)
+                && SceneSabotage.available(world);
+    }
     private static boolean valid(ServerPlayerEntity player,Session session) {
         return player.isAlive() && !player.isSpectator() && player.getServerWorld()==session.world
                 && session.world.isChunkLoaded(session.pos) && session.world.getBlockEntity(session.pos)==session.entity
                 && player.squaredDistanceTo(session.pos.toCenterPos())<=49
                 && session.world.getTime()-session.start<=2400
                 && (session.editing?editor(player):session.entity.minigame().equals(session.type))
-                && (!session.rewarded || MapTaskService.eligible(player) && session.round.equals(MapTaskService.roundId(player)));
+                && (!session.rewarded || (session.sabotage ? canSabotage(player,session.entity) : MapTaskService.eligible(player))
+                        && session.round.equals(MapTaskService.roundId(player)));
     }
     public static boolean act(ServerPlayerEntity player,MapMinigameActionC2SPacket action) {
         var session=SESSIONS.get(player.getUuid());
         if (session==null || !session.id.equals(action.session()) || !session.pos.equals(action.pos())) return false;
         if (action.action().equals("cancel")) { close(player,session,"cancelled"); return true; }
-        if (session.sequence!=action.sequence()) return false;
+        // Continuous inputs stream without waiting for each acknowledgement, so any newer sequence counts;
+        // only a stale or replayed one is dropped. / 连续输入不等逐条确认就成流发送，因此更新的序号都算数；
+        // 只有过期或重放的才被丢弃。
+        if (action.sequence()<session.sequence || action.sequence()==Integer.MAX_VALUE || action.sequence()-session.sequence>64) return false;
         if (!valid(player,session)) {close(player,session,"cancelled"); return false;}
         if (session.editing) {
             if (!action.action().equals("configure") || action.first()<0 || action.first()>=MapTaskConfiguration.MINIGAMES.size()
@@ -104,8 +122,10 @@ public final class MapMinigameService {
             session.entity.configure(MapTaskConfiguration.MINIGAMES.get(action.first()),action.second()==1);
             session.sequence++; send(player,session,false,"configure"); return true;
         }
-        if (!session.game.act(action.action(),action.first(),action.second(),session.world.getTime())) { send(player,session,false,"playing"); return false; }
-        session.sequence++;
+        // A rejected move still consumes its sequence number, so the client never drifts out of the window.
+        // 被拒的操作同样消耗序号，客户端永远不会漂出窗口。
+        if (!session.game.act(action.action(),action.first(),action.second(),session.world.getTime())) { session.sequence=action.sequence()+1; send(player,session,false,"playing"); return false; }
+        session.sequence=action.sequence()+1;
         if (session.game.complete()) finish(player,session);
         else if (session.game.failed()) close(player,session,"failed");
         else send(player,session,false,"playing");
@@ -113,7 +133,10 @@ public final class MapMinigameService {
     }
     private static void finish(ServerPlayerEntity player,Session session) {
         if (!SESSIONS.remove(player.getUuid(),session)) return;
-        if (session.rewarded) MapTaskService.finishMinigame(player,session.type);
+        if (session.sabotage) {
+            var state=session.entity.settings();
+            SceneSabotage.begin(session.world,state.getInt("SabotageDuration"),state.getInt("SabotageCooldown"));
+        } else if (session.rewarded) MapTaskService.finishMinigame(player,session.type);
         send(player,session,false,"complete");
     }
     private static void close(ServerPlayerEntity player,Session session,String reason) {

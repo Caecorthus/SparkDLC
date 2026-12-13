@@ -1,1 +1,7 @@
-{"variants": {"": {"model": "noellesroles:block/manhole"}}}
+{
+  "variants": {
+    "": {
+      "model": "noellesroles:block/manhole"
+    }
+  }
+}

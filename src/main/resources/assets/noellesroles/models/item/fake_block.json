@@ -1,1 +1,3 @@
-{"parent": "noellesroles:block/fake_block"}
+{
+  "parent": "noellesroles:block/breaking_bridge"
+}

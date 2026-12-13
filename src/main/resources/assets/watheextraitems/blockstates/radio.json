@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "facing=north,on=false": { "model": "watheextraitems:block/radio", "y": 0 },
+    "facing=south,on=false": { "model": "watheextraitems:block/radio", "y": 180 },
+    "facing=west,on=false":  { "model": "watheextraitems:block/radio", "y": 270 },
+    "facing=east,on=false":  { "model": "watheextraitems:block/radio", "y": 90 },
+
+    "facing=north,on=true":  { "model": "watheextraitems:block/radio", "y": 0 },
+    "facing=south,on=true":  { "model": "watheextraitems:block/radio", "y": 180 },
+    "facing=west,on=true":   { "model": "watheextraitems:block/radio", "y": 270 },
+    "facing=east,on=true":   { "model": "watheextraitems:block/radio", "y": 90 }
+  }
+}

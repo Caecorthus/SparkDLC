@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.hud.moodle;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.client.instinct.InstinctMoodles;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import net.minecraft.client.MinecraftClient;
@@ -23,6 +24,7 @@ import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,7 +40,8 @@ import java.util.Map;
  * <li>Each badge is the effect's icon in a frame ({@link MoodleRules}): round for harmful effects, a rounded square
  * for the others, its colour deepening with the tier (the level, or the bleeding's own tier); the icon is cut to the
  * fill inside the rim (owner 2026-12-04).</li>
- * <li>Harmful first, then neutral, then beneficial (owner 2026-12-07: "优先显示 debuff"), from the corner rightwards,
+ * <li>The instinct moodle ({@link InstinctMoodles}: 本能 or 本能屏蔽) before everything (owner 2026-12-13: "这两个占据绝对
+ * 优先（一定是第一个显示）"); then harmful, neutral, beneficial (owner 2026-12-07: "优先显示 debuff"), from the corner rightwards,
  * short of the hotbar and at most {@link MoodleRules#MAX_SHOWN} places; what does not fit is a "+N" circle in the last
  * place (owner 2026-12-07); every effect, by category, is in {@link MoodleEffectsScreen}, opened from a button in
  * Wathe's in-round inventory.</li>
@@ -55,7 +58,8 @@ import java.util.Map;
  * <ul>
  * <li>每个徽章是效果的图标加一个框（{@link MoodleRules}）：有害效果为圆形，其余为圆角方形，颜色随档位（等级，或出血自身的
  * 档位）加深；图标裁切在描边以内的底色区域（所有者 2026-12-04）。</li>
- * <li>有害在前，其次中性，最后有益（所有者 2026-12-07：“优先显示 debuff”），从角落向右排，不碰到快捷栏，最多
+ * <li>本能 moodle（{@link InstinctMoodles}：“本能”或“本能屏蔽”）排在一切之前（所有者 2026-12-13：“这两个占据绝对优先（一定是
+ * 第一个显示）”）；其后有害在前，其次中性，最后有益（所有者 2026-12-07：“优先显示 debuff”），从角落向右排，不碰到快捷栏，最多
  * {@link MoodleRules#MAX_SHOWN} 个位置；放不下的在最后一个位置显示为“+N”圆圈（所有者 2026-12-07）；全部效果按分类列在
  * {@link MoodleEffectsScreen} 中，从 Wathe 局内背包里的按钮打开。</li>
  * <li>新出现或等级变化的徽章会晃动，并在其右侧显示几秒名称，把右边的徽章顶到更右（所有者 2026-12-04）；效果结束的徽章先淡出，
@@ -122,6 +126,14 @@ public final class MoodleHud {
             extras[i] = labelShown(track, now) ? LABEL_GAP + labelWidth(textRenderer, track) + LABEL_TRAIL : 0;
         }
         MoodleRules.Row row = MoodleRules.hudRow(count, context.getScaledWindowWidth(), extras);
+        // The pinned instinct moodle is always drawn: when its own label would fold it into the circle (a narrow
+        // screen), it goes without the label. / 置顶的本能 moodle 总是画出：若其标签会把它并入圆圈（窄屏），则不显示标签。
+        boolean pinnedLabelDropped = false;
+        if (row.shown() == 0 && shown.getFirst().pinned && extras[0] > 0) {
+            extras[0] = 0;
+            pinnedLabelDropped = true;
+            row = MoodleRules.hudRow(count, context.getScaledWindowWidth(), extras);
+        }
         int y = MoodleRules.rowY(context.getScaledWindowHeight());
         int hidden = 0;
         for (int i = 0; i < count; i++) {
@@ -145,7 +157,7 @@ public final class MoodleHud {
         if (row.circleX() >= 0 && hidden > 0) {
             drawOverflow(context, textRenderer, row.circleX(), y, hidden);
         }
-        for (int i = 0; i < row.shown(); i++) {
+        for (int i = pinnedLabelDropped ? 1 : 0; i < row.shown(); i++) {
             Track track = shown.get(i);
             if (labelShown(track, now)) {
                 drawLabel(context, textRenderer, track, now);
@@ -161,13 +173,39 @@ public final class MoodleHud {
      */
     public static List<StatusEffectInstance> effects(ClientPlayerEntity player) {
         List<StatusEffectInstance> effects = new ArrayList<>();
-        for (StatusEffectInstance instance : player.getStatusEffects()) {
+        for (StatusEffectInstance instance : shownEffects(player)) {
             if (instance.shouldShowIcon()) {
                 effects.add(instance);
             }
         }
-        effects.sort((a, b) -> MoodleRules.compare(family(a), tier(a), rawId(a), family(b), tier(b), rawId(b)));
+        effects.sort((a, b) -> MoodleRules.compare(pinned(a), family(a), tier(a), rawId(a), pinned(b), family(b),
+                tier(b), rawId(b)));
         return effects;
+    }
+
+    /**
+     * The player's own effects and the instinct moodle the client decided ({@link InstinctMoodles}). The two instinct
+     * effects are display-only: a real instance (an {@code /effect give}, an effect generator block) is left out, so
+     * only the client's decision shows. / 玩家自身的效果，加上客户端判定的本能 moodle（{@link InstinctMoodles}）。两个本能效果
+     * 仅用于显示：真实的实例（{@code /effect give}、效果发生器方块）被排除，只显示客户端的判定。
+     */
+    private static Collection<StatusEffectInstance> shownEffects(ClientPlayerEntity player) {
+        List<StatusEffectInstance> instinct = InstinctMoodles.shown();
+        Collection<StatusEffectInstance> own = player.getStatusEffects();
+        if (instinct.isEmpty() && own.stream().noneMatch(MoodleHud::pinned)) {
+            return own;
+        }
+        List<StatusEffectInstance> all = new ArrayList<>(instinct);
+        for (StatusEffectInstance instance : own) {
+            if (!pinned(instance)) {
+                all.add(instance);
+            }
+        }
+        return all;
+    }
+
+    private static boolean pinned(StatusEffectInstance instance) {
+        return InstinctMoodles.isPinned(instance.getEffectType());
     }
 
     /** The colour family of an effect. / 效果的色系。 */
@@ -211,7 +249,7 @@ public final class MoodleHud {
         for (Track track : TRACKS.values()) {
             track.present = false;
         }
-        for (StatusEffectInstance instance : player.getStatusEffects()) {
+        for (StatusEffectInstance instance : shownEffects(player)) {
             if (!instance.shouldShowIcon()) {
                 continue;
             }
@@ -223,10 +261,20 @@ public final class MoodleHud {
             }
             track.see(instance, now);
         }
+        // 本能 and 本能屏蔽 never hold together: when one shows, the other goes at once instead of fading beside it.
+        // “本能”与“本能屏蔽”不会同时成立：其中一个出现时，另一个立即移除，而不是在旁边淡出。
+        boolean pinnedPresent = false;
+        for (Track track : TRACKS.values()) {
+            pinnedPresent |= track.pinned && track.present;
+        }
         List<Track> shown = new ArrayList<>();
         Iterator<Track> tracks = TRACKS.values().iterator();
         while (tracks.hasNext()) {
             Track track = tracks.next();
+            if (pinnedPresent && track.pinned && !track.present) {
+                tracks.remove();
+                continue;
+            }
             if (!track.present) {
                 if (track.endedMs < 0L) {
                     track.endedMs = now;
@@ -237,7 +285,8 @@ public final class MoodleHud {
             }
             shown.add(track);
         }
-        shown.sort((a, b) -> MoodleRules.compare(a.family, a.tier, a.rawId, b.family, b.tier, b.rawId));
+        shown.sort((a, b) -> MoodleRules.compare(a.pinned, a.family, a.tier, a.rawId, b.pinned, b.family, b.tier,
+                b.rawId));
         return shown;
     }
 
@@ -358,10 +407,17 @@ public final class MoodleHud {
         return name;
     }
 
-    /** One effect in the row. / 效果行中的一种效果。 */
+    /** The lang key of an effect's description: its name key plus {@code .description}. / 效果描述的语言键：名称键加 {@code .description}。 */
+    public static String descriptionKey(StatusEffectInstance instance) {
+        return instance.getEffectType().value().getTranslationKey() + ".description";
+    }
+
+        /** One effect in the row. / 效果行中的一种效果。 */
     private static final class Track {
         final RegistryEntry<StatusEffect> type;
         final int rawId;
+        /** One of the instinct moodles, which always come first. / 总排在最前的本能 moodle 之一。 */
+        final boolean pinned;
         final long appearedMs;
         /** Last time the badge appeared or changed level: starts its shake and its label. / 徽章上次出现或等级变化的时间：开始晃动与标签。 */
         long alertMs;
@@ -382,6 +438,7 @@ public final class MoodleHud {
         Track(RegistryEntry<StatusEffect> type, long now) {
             this.type = type;
             this.rawId = Registries.STATUS_EFFECT.getRawId(type.value());
+            this.pinned = InstinctMoodles.isPinned(type);
             this.appearedMs = now;
             this.alertMs = now;
         }

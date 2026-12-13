@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.resource.language.I18n;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.text.Text;
@@ -92,6 +93,8 @@ public final class MoodleEffectsScreen extends Screen {
         context.enableScissor(x + 3, viewTop, x + panelWidth - 3, viewBottom);
         RenderSystem.enableBlend();
         int cursor = viewTop + INSET / 2 - (int) scroll;
+        StatusEffectInstance hovered = null;
+        int hoveredY = 0;
         for (Section section : sections) {
             int accent = section.family().accent(3);
             context.drawTextWithShadow(this.textRenderer,
@@ -113,6 +116,11 @@ public final class MoodleEffectsScreen extends Screen {
                             ExpressPaint.ELLIPSIS))) + ExpressPaint.ELLIPSIS;
                 }
                 context.drawTextWithShadow(this.textRenderer, name, nameLeft, textY, ExpressPalette.TEXT_HI);
+                if (mouseX >= left && mouseX < right && mouseY >= Math.max(cursor, viewTop)
+                        && mouseY < Math.min(cursor + ROW_HEIGHT, viewBottom)) {
+                    hovered = instance;
+                    hoveredY = cursor;
+                }
                 cursor += ROW_HEIGHT;
             }
             cursor += SECTION_GAP;
@@ -127,6 +135,28 @@ public final class MoodleEffectsScreen extends Screen {
                     contentHeight + INSET);
             ExpressPaint.scrollbarDark(context, x + panelWidth - 6, viewTop, viewHeight, thumbTop, thumb, false);
         }
+        if (hovered != null) {
+            renderDescription(context, hovered, left + MoodleRules.BADGE + 6, hoveredY + MoodleRules.BADGE + 2);
+        }
+    }
+
+    /**
+     * The hovered effect's name and description, when the effect has one ({@code <effect key>.description}, as the
+     * instinct moodles do; owner 2026-12-13), in the guide's brass tooltip under its row, kept on screen.
+     * 悬停效果的名称与描述（效果有描述时：{@code <效果键>.description}，如本能 moodle；所有者 2026-12-13），以指南的黄铜提示框画在
+     * 该行下方，并保持在屏幕内。
+     */
+    private void renderDescription(DrawContext context, StatusEffectInstance instance, int x, int y) {
+        String key = MoodleHud.descriptionKey(instance);
+        if (!I18n.hasTranslation(key)) {
+            return;
+        }
+        List<Text> lines = List.of(MoodleHud.name(instance), Text.translatable(key));
+        int width = ExpressPaint.tooltipWidth(this.textRenderer, lines);
+        int height = ExpressPaint.tooltipHeight(lines.size());
+        int tipX = Math.max(4, Math.min(x, this.width - width - 4));
+        int tipY = y + height + 4 > this.height ? Math.max(4, y - MoodleRules.BADGE - height - 6) : y;
+        ExpressPaint.tooltip(context, this.textRenderer, lines, tipX, tipY, width);
     }
 
     /** The effects grouped harmful, neutral, beneficial, empty groups left out. / 按负面、中性、正面分组，省略空组。 */

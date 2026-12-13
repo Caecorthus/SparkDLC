@@ -21,7 +21,6 @@ import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
-import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.Entity;
@@ -116,11 +115,13 @@ public final class LoneWalkerService {
     }
 
     /**
-     * The Lone Walker's kit: the inventory cleared, then the Outlaw Knife, the Outlaw Gun and Wathe's crowbar; Speed II,
-     * Water Breathing and Dolphin's Grace; and {@link LoneWalkerRules#shieldLayers} round-long whiskey layers for the
-     * other players alive now (NoellesRoles' whiskey shield, a registered protection in both damage modes, as the Last
-     * Stand's Loose End gets).
-     * 孤行者的装备：清空背包，然后发放亡命徒之刀、亡命徒之枪与 Wathe 撬棍；速度 II、水下呼吸与海豚的恩惠；以及按此刻存活的其他
+     * The Lone Walker's kit: the inventory cleared, then the Outlaw Knife, the Outlaw Gun and the Destruction Crowbar
+     * (owner 2026-12-12: "孤行者撬棍改为10s cd"; the 10 s crowbar is its own item, items are never bound to a role);
+     * Speed II, Water Breathing and Dolphin's Grace; and {@link LoneWalkerRules#shieldLayers} round-long whiskey layers
+     * for the other players alive now (NoellesRoles' whiskey shield, a registered protection in both damage modes, as
+     * the Last Stand's Loose End gets).
+     * 孤行者的装备：清空背包，然后发放亡命徒之刀、亡命徒之枪与破坏撬棍（所有者 2026-12-12：“孤行者撬棍改为10s cd”；10 秒冷却的
+     * 撬棍是一件独立物品，物品永远不绑定职业）；速度 II、水下呼吸与海豚的恩惠；以及按此刻存活的其他
      * 玩家数给出 {@link LoneWalkerRules#shieldLayers} 层整局有效的威士忌护盾（NoellesRoles 的威士忌护盾，两种伤害模式下都是已登记的
      * 保护，与背水一战的亡命徒相同）。
      */
@@ -128,7 +129,7 @@ public final class LoneWalkerService {
         player.getInventory().clear();
         give(player, SparkDlcItems.outlawKnife());
         give(player, SparkDlcItems.outlawGun());
-        give(player, WatheItems.CROWBAR);
+        give(player, SparkDlcItems.destructionCrowbar());
         applyBuffs(player);
         NoellesShieldLayersCompat.addRoundLongWhiskeyLayers(player,
                 LoneWalkerRules.shieldLayers(livingOthers(player)));

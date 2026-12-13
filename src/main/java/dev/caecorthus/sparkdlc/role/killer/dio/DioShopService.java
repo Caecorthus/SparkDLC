@@ -63,8 +63,11 @@ public final class DioShopService {
         }
         List<ShopEntry> traitEntries = TraitShopEntries.capture(context);
         context.clearEntries();
+        // 45 s opening cooldown on the knife row (owner 2026-12-12): no stab and no throw in the first 45 s.
+        // 飞刀条目的 45 秒开局冷却（所有者 2026-12-12）：开局 45 秒内既不能刺击也不能投掷。
         add(player, context, item(DioRules.THROWING_KNIFE_ENTRY_ID, SparkDlcItems.throwingKnife(),
-                DioRules.THROWING_KNIFE_PRICE).build());
+                DioRules.THROWING_KNIFE_PRICE)
+                .initialCooldown(DioRules.THROWING_KNIFE_OPENING_COOLDOWN_TICKS).build());
         add(player, context, item(DioRules.LOCKPICK_ENTRY_ID, WatheItems.LOCKPICK, DioRules.LOCKPICK_PRICE).build());
         TraitShopEntries.restore(context, traitEntries);
     }

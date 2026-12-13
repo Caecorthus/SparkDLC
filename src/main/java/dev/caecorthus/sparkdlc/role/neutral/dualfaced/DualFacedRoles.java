@@ -88,4 +88,10 @@ public final class DualFacedRoles {
     public static boolean isOathRole(@Nullable Role role) {
         return is(role, GUN) || is(role, BLADE);
     }
+
+    /** The Dual-Faced or any role it turns into (Shadow Gunner, Shadow Blade, Avenger, Lone Dancer).
+     * 双面怜人或其任一转职（影铳、影刃、复仇者、独舞者）。 */
+    public static boolean isAny(@Nullable Role role) {
+        return is(role, INITIAL) || is(role, GUN) || is(role, BLADE) || is(role, AVENGER) || is(role, DANCER);
+    }
 }

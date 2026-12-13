@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerExpiryService;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerProtection;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
+import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerSpeech;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerReviveService;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
@@ -38,18 +39,27 @@ import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.util.ShopEntry;
 import dev.doctor4t.wathe.util.ShopUtils;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
+import net.minecraft.network.message.MessageType;
+import net.minecraft.network.message.SignedMessage;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.network.packet.s2c.play.ChatMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.network.packet.s2c.play.ProfilelessChatMessageS2CPacket;
+import net.minecraft.scoreboard.Team;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
+import net.minecraft.server.command.MessageCommand;
+import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.server.command.TeamMsgCommand;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -72,6 +82,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -456,6 +467,50 @@ public final class CatNecromancerGameTest implements FabricGameTest {
         context.complete();
     }
 
+    // ---- Cat Killer mute / 猫娘杀手禁言 ----
+
+    /**
+     * A living Cat Killer cannot speak (owner 2026-12-12): its chat line is refused with the action-bar line, and so
+     * are its {@code /msg} and {@code /teammsg} lines, which vanilla delivers past Fabric's command-message event (a
+     * killer's whisper still arrives); a killer, a civilian and a dead Cat Killer are not muted.
+     * 存活的猫娘杀手不能说话（所有者 2026-12-12）：其聊天被拒绝并收到动作栏提示，原版绕过 Fabric 指令消息事件直接投递的
+     * {@code /msg} 与 {@code /teammsg} 同样被拒绝（杀手的私聊仍能送达）；杀手、平民与死亡的猫娘杀手不被禁言。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aLivingCatKillerCannotSpeak(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity cat = stage.join("cm_cat", SparkDlcRoles.catKiller(), -2.0, 0.0, heard);
+            ServerPlayerEntity killer = stage.join("cm_killer", WatheRoles.KILLER, 2.0, 0.0, null);
+            List<String> civilianHeard = new ArrayList<>();
+            ServerPlayerEntity civilian = stage.join("cm_civilian", WatheRoles.CIVILIAN, 0.0, 2.0, civilianHeard);
+            check(CatKillerSpeech.isMuted(cat), "a living Cat Killer is muted");
+            check(!CatKillerSpeech.isMuted(killer) && !CatKillerSpeech.isMuted(civilian) && !CatKillerSpeech.isMuted(null),
+                    "nobody else is");
+            boolean allowed = ServerMessageEvents.ALLOW_CHAT_MESSAGE.invoker().allowChatMessage(
+                    SignedMessage.ofUnsigned(cat.getUuid(), "meow"), cat, MessageType.params(MessageType.CHAT, cat));
+            check(!allowed && heard.contains(CatKillerSpeech.MUTED_KEY), "its chat line is refused, and it is told: "
+                    + heard);
+            // /msg, /tell, /w and /teammsg, /tm end in these two vanilla bodies. / 私聊与队伍消息都终于这两个原版方法体。
+            heard.clear();
+            whisper(cat, civilian);
+            check(!civilianHeard.contains(CHAT_LINE) && heard.contains(CatKillerSpeech.MUTED_KEY),
+                    "its whisper never arrives, and it is told: " + civilianHeard + " / " + heard);
+            heard.clear();
+            teamMessage(cat, civilian);
+            check(!civilianHeard.contains(CHAT_LINE) && heard.contains(CatKillerSpeech.MUTED_KEY),
+                    "nor does its team message: " + civilianHeard + " / " + heard);
+            whisper(killer, civilian);
+            check(civilianHeard.contains(CHAT_LINE), "a killer's whisper still arrives: " + civilianHeard);
+            GameFunctions.killPlayer(cat, true, null, GameConstants.DeathReasons.GUN);
+            check(!CatKillerSpeech.isMuted(cat), "a dead Cat Killer is a spectator like any other");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
     // ---- Cat Killer expiry / 猫娘杀手到期 ----
 
     /**
@@ -669,6 +724,25 @@ public final class CatNecromancerGameTest implements FabricGameTest {
         return count;
     }
 
+    /** Vanilla's {@code /msg} body (private, so by reflection). / 原版 {@code /msg} 的方法体（私有，因此通过反射）。 */
+    private static void whisper(ServerPlayerEntity sender, ServerPlayerEntity target) {
+        invokeStatic(MessageCommand.class, "execute",
+                new Class<?>[]{ServerCommandSource.class, Collection.class, SignedMessage.class},
+                sender.getCommandSource(), List.of(target), SignedMessage.ofUnsigned(sender.getUuid(), "meow"));
+    }
+
+    /**
+     * Vanilla's {@code /teammsg} body, to an unregistered team of the two (private, so by reflection).
+     * 原版 {@code /teammsg} 的方法体，发往两人组成的未注册队伍（私有，因此通过反射）。
+     */
+    private static void teamMessage(ServerPlayerEntity sender, ServerPlayerEntity recipient) {
+        Team team = new Team(sender.getServerWorld().getScoreboard(), "sparkdlc_cm_team");
+        invokeStatic(TeamMsgCommand.class, "execute",
+                new Class<?>[]{ServerCommandSource.class, Entity.class, Team.class, List.class, SignedMessage.class},
+                sender.getCommandSource(), sender, team, List.of(sender, recipient),
+                SignedMessage.ofUnsigned(sender.getUuid(), "meow"));
+    }
+
     private static void invokeStatic(Class<?> owner, String name, Class<?>[] types, Object... args) {
         invoke(owner, name, types, args);
     }
@@ -843,7 +917,13 @@ public final class CatNecromancerGameTest implements FabricGameTest {
         return player;
     }
 
-    /** Sends nothing; keeps the translation key of every chat or action-bar line. / 不发送；记下每条文本的翻译键。 */
+    /** What {@link ListeningNetworkHandler} keeps for a player chat line. / 监听网络处理器为玩家聊天消息记下的内容。 */
+    private static final String CHAT_LINE = "<player chat>";
+
+    /**
+     * Sends nothing; keeps the translation key of every game or action-bar line, and {@link #CHAT_LINE} for every player
+     * chat line. / 不发送；记下每条游戏或动作栏文本的翻译键，每条玩家聊天消息记为 {@link #CHAT_LINE}。
+     */
     private static final class ListeningNetworkHandler extends ServerPlayNetworkHandler {
         private final @Nullable List<String> heard;
 
@@ -858,6 +938,10 @@ public final class CatNecromancerGameTest implements FabricGameTest {
             if (heard != null && packet instanceof GameMessageS2CPacket message
                     && message.content().getContent() instanceof TranslatableTextContent text) {
                 heard.add(text.getKey());
+            }
+            if (heard != null && (packet instanceof ChatMessageS2CPacket
+                    || packet instanceof ProfilelessChatMessageS2CPacket)) {
+                heard.add(CHAT_LINE);
             }
         }
     }

@@ -13,11 +13,11 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Decree Mage rules (律令法师, owner 2026-12-09), a crossover role adapted from StarRailExpress's {@code decree_mage}:
  * an ordinary task civilian whose shared ability key opens the decree word list; a decree that the server accepts costs
- * coins and forbids one kind of action in a 15-block sphere around the mage for 7 or 11 s ({@link Decree}). Each
+ * 150 coins and forbids one kind of action in a 15-block sphere around the mage for 15 s ({@link Decree}). Each
  * decree once per round per mage. The numbers and the pure cast decision live here; the words in {@link Decree}.
  * Safe on both sides.
  * 律令法师规则（所有者 2026-12-09），改编自 StarRailExpress {@code decree_mage} 的联动职业：普通任务平民，共享技能键打开律令词库；
- * 被服务端接受的律令花费金币，并在以法师为球心的 15 格球体内禁止一类行为 7 或 11 秒（{@link Decree}）。每位法师每条律令每局一次。
+ * 被服务端接受的律令花费 150 金币，并在以法师为球心的 15 格球体内禁止一类行为 15 秒（{@link Decree}）。每位法师每条律令每局一次。
  * 数值与施放的纯判定在这里，词语在 {@link Decree}。两端可用。
  */
 public final class DecreeMageRules {

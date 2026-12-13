@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.role.special.wraith.WraithState;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
@@ -77,7 +78,13 @@ public final class StowawayGameTest implements FabricGameTest {
             var originalBox = player.getBoundingBox();
             test.assertTrue(StowawaySkills.use(player, false), "valid glass face enables camouflage");
             test.assertEquals(Blocks.GLASS.getDefaultState(), state.camouflage().block(), "copy block state");
-            test.assertEquals(originalBox, player.getBoundingBox(), "camouflage does not resize the hitbox");
+            var thinBox = player.getBoundingBox();
+            test.assertTrue(Math.abs(thinBox.getLengthX() - originalBox.getLengthX() / 2) < 1.0E-4
+                    && Math.abs(thinBox.getLengthZ() - originalBox.getLengthZ() / 2) < 1.0E-4,
+                    "camouflage halves the box on both horizontal axes");
+            test.assertTrue(Math.abs(thinBox.getLengthY() - originalBox.getLengthY()) < 1.0E-4
+                    && thinBox.getCenter().distanceTo(originalBox.getCenter()) < 1.0E-4,
+                    "the thin box keeps its height and centre");
             test.assertFalse(DirectSkillTargeting.allows(other, player), "individual skills cannot select camouflage");
             test.assertFalse(DirectSkillTargeting.allows(other, player, DirectSkillTargeting.Selection.VERDICT),
                     "guesses and judgments cannot select camouflage");
@@ -121,6 +128,102 @@ public final class StowawayGameTest implements FabricGameTest {
             round.ticks(state, repaint + 2_000, 2);
             test.assertEquals(99, state.heartbeat(), "one point lost in two ticks outside range");
             test.assertFalse(state.exposed(), "exposure clears below 100");
+        }
+        test.complete();
+    }
+
+    /**
+     * The thin body (owner 2026-12-12): a camouflaged Stowaway's box is half as wide, so it stands flush against a wall;
+     * when the camouflage stops applying in a live round (here a role change) the full box returns and is settled out
+     * of the wall instead of overlapping it.
+     * 窄身体（所有者 2026-12-12）：已变色偷渡客的碰撞箱宽度减半，因此可以贴紧墙壁；变色在进行中的对局里不再生效时（此处为职业
+     * 变化），完整碰撞箱恢复，并被安置到墙外而不是与墙重叠。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void camouflageThinsTheBoxAndRestoresItOutsideWalls(TestContext test) {
+        try (Round round = new Round(test)) {
+            var player = round.join(SparkDlcRoles.stowaway(), "thin");
+            var state = StowawayPlayerComponent.KEY.get(player);
+            float fullWidth = player.getWidth();
+            float fullHeight = player.getHeight();
+            state.applyCamouflage(new StowawayPlayerComponent.Camouflage(Blocks.STONE.getDefaultState(),
+                    net.minecraft.util.math.Direction.NORTH), round.world.getTime());
+            test.assertTrue(Math.abs(player.getWidth() - fullWidth * StowawayRules.CAMOUFLAGE_WIDTH_SCALE) < 1.0E-4,
+                    "the camouflaged box is half as wide");
+            test.assertTrue(Math.abs(player.getHeight() - fullHeight) < 1.0E-4, "the camouflaged box keeps its height");
+            test.assertTrue(Math.abs(BodyHitboxes.poseOf(player, 0.0F).depth() - StowawayRules.CAMOUFLAGE_WIDTH_SCALE)
+                    < 1.0E-6, "health mode's part boxes are half as deep, as the model is drawn");
+
+            BlockPos wall = player.getBlockPos().east();
+            List<BlockPos> wallBlocks = List.of(wall, wall.up(), wall.up(2));
+            try {
+                wallBlocks.forEach(pos -> round.world.setBlockState(pos, Blocks.STONE.getDefaultState()));
+                player.setPosition(wall.getX() - player.getWidth() / 2.0 - 1.0E-3, player.getY(), player.getZ());
+                test.assertTrue(round.world.isBlockSpaceEmpty(player, player.getBoundingBox()),
+                        "the thin box stands flush against the wall");
+                state.serverTick();
+                test.assertTrue(Math.abs(player.getWidth() - fullWidth * StowawayRules.CAMOUFLAGE_WIDTH_SCALE) < 1.0E-4,
+                        "the box stays thin while the camouflage holds");
+
+                round.game.addRole(player.getUuid(), WatheRoles.CIVILIAN);
+                state.serverTick();
+                test.assertTrue(Math.abs(player.getWidth() - fullWidth) < 1.0E-4, "the full box returns");
+                test.assertTrue(BodyHitboxes.poseOf(player, 0.0F).depth() == 1.0, "the part boxes regain full depth");
+                test.assertTrue(round.world.isBlockSpaceEmpty(player, player.getBoundingBox()),
+                        "the restored box is moved out of the wall");
+                test.assertTrue(player.getBoundingBox().maxX <= wall.getX() + 1.0E-4,
+                        "the player stays on its own side of the wall");
+            } finally {
+                wallBlocks.forEach(pos -> round.world.setBlockState(pos, Blocks.AIR.getDefaultState()));
+            }
+        }
+        test.complete();
+    }
+
+    /**
+     * A gap narrower than the full box (two skulls 0.5 apart): the thin body fits, but when the camouflage stops
+     * applying there no spot within the settle search fits the full box, so the player goes back to the last grounded
+     * spot where the full box fitted during the camouflage instead of being left inside the skulls.
+     * 比完整碰撞箱更窄的缝隙（相距 0.5 的两个头颅）：窄身体容得下，但变色在那里失效时，安置搜索范围内没有能容下完整碰撞箱的
+     * 位置，因此玩家回到变色期间完整碰撞箱最后一次能容下的着地位置，而不是被留在头颅里。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void camouflageEndingInANarrowGapReturnsToTheLastFullFit(TestContext test) {
+        try (Round round = new Round(test)) {
+            var player = round.join(SparkDlcRoles.stowaway(), "gap");
+            var state = StowawayPlayerComponent.KEY.get(player);
+            float fullWidth = player.getWidth();
+            player.setOnGround(true);
+            Vec3d open = player.getPos();
+            state.applyCamouflage(new StowawayPlayerComponent.Camouflage(Blocks.STONE.getDefaultState(),
+                    net.minecraft.util.math.Direction.NORTH), round.world.getTime());
+            test.assertTrue(Math.abs(player.getWidth() - fullWidth * StowawayRules.CAMOUFLAGE_WIDTH_SCALE) < 1.0E-4,
+                    "the camouflaged box is half as wide");
+
+            // Skulls are 4..12 px: the one west of the boundary ends 0.25 before it, the east one starts 0.25 after.
+            // 头颅占 4..12 像素：边界西侧的头颅在边界前 0.25 处结束，东侧的在边界后 0.25 处开始。
+            BlockPos east = test.getAbsolutePos(new BlockPos(4, 12, 1));
+            List<BlockPos> skulls = List.of(east.west(), east);
+            try {
+                skulls.forEach(pos -> round.world.setBlockState(pos, Blocks.SKELETON_SKULL.getDefaultState()));
+                player.setPosition(east.getX(), east.getY(), east.getZ() + 0.5);
+                double grow = (fullWidth - player.getWidth()) / 2.0;
+                test.assertTrue(round.world.isBlockSpaceEmpty(player, player.getBoundingBox()),
+                        "the thin box fits between the skulls");
+                test.assertFalse(round.world.isBlockSpaceEmpty(player, player.getBoundingBox().expand(grow, 0.0, grow)),
+                        "the full box does not");
+                state.serverTick();
+
+                round.game.addRole(player.getUuid(), WatheRoles.CIVILIAN);
+                state.serverTick();
+                test.assertTrue(Math.abs(player.getWidth() - fullWidth) < 1.0E-4, "the full box returns");
+                test.assertTrue(player.getPos().squaredDistanceTo(open) < 1.0E-6,
+                        "the player goes back to the last spot where the full box fitted, not " + player.getPos());
+                test.assertTrue(round.world.isBlockSpaceEmpty(player, player.getBoundingBox()),
+                        "the restored box meets no block");
+            } finally {
+                skulls.forEach(pos -> round.world.setBlockState(pos, Blocks.AIR.getDefaultState()));
+            }
         }
         test.complete();
     }

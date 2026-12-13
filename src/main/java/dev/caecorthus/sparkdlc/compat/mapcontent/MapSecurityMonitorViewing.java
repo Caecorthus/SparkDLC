@@ -210,15 +210,18 @@ public final class MapSecurityMonitorViewing {
     }
 
     /**
-     * Releases the view in the session's own world, re-pointing the client's eye at the body.
-     * Idempotent. 在会话自己的世界里释放视角并把客户端视角指回身体。幂等。
+     * Releases the view in the session's own world, re-pointing the client's eye at the server's
+     * camera entity: the body, unless another feature holds the view elsewhere (a feigning Fiend's
+     * or a Remilia-marked player's corpse), which then keeps it. Idempotent.
+     * 在会话自己的世界里释放视角，并把客户端视角指回服务端的视角实体：即身体，除非其他功能把视角固定在
+     * 别处（假死魔人或被蕾米莉亚标记者的尸体），此时保留那个视角。幂等。
      */
     public static void release(ServerPlayerEntity player, boolean silent) {
         Session session = SESSIONS.remove(player.getUuid());
         if (session == null) {
             return;
         }
-        player.networkHandler.sendPacket(new SetCameraEntityS2CPacket(player));
+        player.networkHandler.sendPacket(new SetCameraEntityS2CPacket(player.getCameraEntity()));
         cleanupSession(session);
         if (!silent) {
             player.sendMessage(Text.translatable("block.trainmurdermystery.security_monitor.exit")
@@ -308,9 +311,12 @@ public final class MapSecurityMonitorViewing {
         if (session == null) {
             return;
         }
-        // A dimension hop or a death ends the watch at once, in the session's own world.
-        // 换维度或死亡立即结束观看，全部在会话自己的世界内清理。
-        if (!player.isAlive() || player.getEntityWorld() != session.world) {
+        // A dimension hop or a death ends the watch at once, in the session's own world. Wathe's
+        // death (and a Fiend's feign) leaves the vanilla entity alive in spectator mode, and a
+        // spectator never starts a watch, so spectator mode ends it too.
+        // 换维度或死亡立即结束观看，全部在会话自己的世界内清理。Wathe 的死亡（以及魔人的假死）让原版
+        // 实体以旁观模式继续存活，而旁观者从不开始观看，因此旁观模式同样结束观看。
+        if (!player.isAlive() || player.isSpectator() || player.getEntityWorld() != session.world) {
             release(player, true);
             return;
         }

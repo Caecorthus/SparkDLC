@@ -14,7 +14,9 @@ import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.tag.WatheItemTags;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import org.jetbrains.annotations.Nullable;
@@ -34,9 +36,10 @@ import java.util.UUID;
  *   winner never holds up or blocks another side's or a solo neutral's win. The killer choice is a real role change to
  *   Wathe's Killer, which then counts like any killer.</li>
  *   <li>The civilian choice: the effective faction becomes {@link FactionIds#CIVILIAN} (one resolver, no role change:
- *   the role keeps its duel state, its 「角争」 and its row), so every "good player" rule of the mod sees a good player;
- *   Wathe's revolver reads the raw role, so a gun-punishment policy adds the shooter side: shooting an innocent drops
- *   the gun and, under {@code KILL_SHOOTER}, kills him ({@code wathe:shot_innocent}). Melee weapons that judge 小脑
+ *   the role keeps its duel state, its 「角争」 and its row), so every "good player" rule of the mod sees a good player.
+ *   The gun is the exception (owner 2026-12-12, "对立双刃应该不会掉枪"): a gun-punishment policy clears every Rival
+ *   Blades shooter, so Wathe's revolver never drops nor kills him for shooting an innocent, whatever the phase or pick;
+ *   {@code GameFunctionsRivalBladesGunDropMixin} keeps his guns out of the death drop. Melee weapons that judge 小脑
  *   themselves call {@link #punishesFriendlyFire} / {@link #innocentKillPunishment} (the blank longblade).</li>
  *   <li>Round end: a civilian-choice row wins with PASSENGERS / TIME; a neutral-choice row wins with an independent win
  *   (Wathe's NEUTRAL or LOOSE_END with another winner, or a custom faction's win as a co-winner); an undecided or
@@ -49,9 +52,9 @@ import java.util.UUID;
  *   <li>结算：原始职业永不算存活玩家（{@link SettlementExclusions}），因此决斗者或胜者绝不会拖住或阻止其他阵营或独立中立的胜利。
  *   选择杀手是真正改为 Wathe 杀手，之后与任何杀手一样计算。</li>
  *   <li>选择平民：有效阵营变为 {@link FactionIds#CIVILIAN}（一个解析器，不改职业：职业保留其决斗状态、「角争」与表中的行），因此
- *   模组里每条“好人”规则都把他看作好人；Wathe 的左轮读取原始职业，因此由一条枪罚策略补上开枪者一侧：射杀无辜者会丢枪，在
- *   {@code KILL_SHOOTER} 下还会被处死（{@code wathe:shot_innocent}）。自行判定小脑的近战武器调用 {@link #punishesFriendlyFire} /
- *   {@link #innocentKillPunishment}（白板长刀）。</li>
+ *   模组里每条“好人”规则都把他看作好人。枪是例外（所有者 2026-12-12，“对立双刃应该不会掉枪”）：一条枪罚策略豁免所有对立双刃开枪者，
+ *   因此无论处于哪个阶段、选了哪一边，他用 Wathe 左轮射杀无辜者既不掉枪也不赔命；{@code GameFunctionsRivalBladesGunDropMixin}
+ *   让他的枪不在死亡时掉落。自行判定小脑的近战武器调用 {@link #punishesFriendlyFire} / {@link #innocentKillPunishment}（白板长刀）。</li>
  *   <li>对局结束：选平民的行随 PASSENGERS / TIME 获胜；选中立的行随独立胜利获胜（Wathe 的 NEUTRAL 或 LOOSE_END 且另有胜者，
  *   或自定义阵营胜利时作为共同赢家）；未选择或仍在决斗的行什么也赢不到（StarRailExpress：没有超时、没有默认）。</li>
  * </ul>
@@ -70,8 +73,13 @@ public final class RivalBladesFactions {
         SettlementExclusions.registerRole(RivalBladesRules.ROLE_ID);
         SparkFactionApi.registerEffectiveFactionResolver((player, game, current) ->
                 choseCivilian(player) ? FactionIds.CIVILIAN : null);
+        // A Rival Blades never drops the gun (owner 2026-12-12, "对立双刃应该不会掉枪"): whatever his phase or pick, shooting
+        // an innocent with Wathe's revolver is never punished. The killer pick is a real Killer and no longer this role.
+        // 对立双刃永不掉枪（所有者 2026-12-12，“对立双刃应该不会掉枪”）：无论处于哪个阶段、选了哪一边，用 Wathe 左轮射杀无辜者都
+        // 不受惩罚。选择杀手者已是真正的杀手，不再是该职业。
         SparkFactionApi.registerGunPunishmentPolicy((player, subject, game) ->
-                subject == FactionGunPunishmentPolicy.Subject.SHOOTER && choseCivilian(player) ? Boolean.TRUE : null);
+                subject == FactionGunPunishmentPolicy.Subject.SHOOTER
+                        && RivalBladesRules.isRivalBlades(game.getRole(player)) ? Boolean.FALSE : null);
         // A custom faction's win (Witch, Team Jiahao …) is an independent win: neutral-choice winners share it.
         // 自定义阵营（魔女、嘉豪……）的胜利属于独立胜利：选择中立的胜者共享它。
         SparkFactionApi.registerFactionCoWinnerRule((world, game, faction, winners) -> {
@@ -83,6 +91,17 @@ public final class RivalBladesFactions {
         });
     }
 
+    /**
+     * Server: whether Wathe's death drop keeps {@code stack} on {@code victim}: any gun of a Rival Blades (owner
+     * 2026-12-12, "对立双刃应该不会掉枪"), so the duel's revolver never lands on the floor for a bystander.
+     * 服务端：Wathe 的死亡掉落是否把 {@code stack} 留在 {@code victim} 身上：对立双刃的任何枪（所有者 2026-12-12，
+     * “对立双刃应该不会掉枪”），决斗的左轮因此不会掉在地上被旁人捡走。
+     */
+    public static boolean keepsGunOnDeath(ItemStack stack, PlayerEntity victim) {
+        return stack.isIn(WatheItemTags.GUNS)
+                && RivalBladesRules.isRivalBlades(GameWorldComponent.KEY.get(victim.getWorld()).getRole(victim));
+    }
+
     /** Both sides: a winner who chose the civilian side. / 两端通用：选择了平民阵营的胜者。 */
     public static boolean choseCivilian(@Nullable PlayerEntity player) {
         Duellist row = RivalDuelWorldComponent.entry(player);
@@ -92,9 +111,9 @@ public final class RivalBladesFactions {
     /**
      * Server: whether a kill of an innocent by {@code attacker} is punished with 小脑, as for any good player: its
      * effective faction is the civilians' (a civilian role, or a Rival Blades winner who chose the civilian side). For a
-     * melee weapon that judges 小脑 itself (the blank longblade); Wathe's revolver is covered by the gun policy.
+     * melee weapon that judges 小脑 itself (the blank longblade); Wathe's revolver never punishes the role (gun policy).
      * 服务端：{@code attacker} 杀死无辜者是否与任何好人一样受小脑惩罚：其有效阵营为平民（平民职业，或选择了平民阵营的对立双刃
-     * 胜者）。供自行判定小脑的近战武器使用（白板长刀）；Wathe 左轮由枪罚策略覆盖。
+     * 胜者）。供自行判定小脑的近战武器使用（白板长刀）；Wathe 左轮从不惩罚该职业（枪罚策略）。
      */
     public static boolean punishesFriendlyFire(@Nullable PlayerEntity attacker) {
         return attacker != null && !attacker.isCreative()

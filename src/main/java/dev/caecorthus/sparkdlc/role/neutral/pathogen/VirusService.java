@@ -30,10 +30,12 @@ import java.util.UUID;
 
 /**
  * Server side of the Virus (病毒). Using it on a player makes that player a carrier: NoellesRoles counts the player as
- * infected, and the target sneezes at once. Every 30 s a carrier infects the nearest uninfected non-Pathogen within 3
+ * infected, and the target sneezes at once if they were not infected yet (owner 2026-12-12). Put on a platter instead
+ * ({@code VirusPlatterService}), it does the same to whoever eats or drinks the next item taken from it. Every 30 s a carrier infects the nearest uninfected non-Pathogen within 3
  * blocks in line of sight and sneezes again. Those new cases are plain infections and never carriers themselves (Q1).
  * The Toxicologist's antidote cures a carrier of both the virus and the infection (Q3).
- * 病毒的服务端逻辑。对玩家使用后该玩家成为带毒者：NoellesRoles 将其视为已感染，目标立刻打喷嚏。带毒者每 30 秒感染 3 格内
+ * 病毒的服务端逻辑。对玩家使用后该玩家成为带毒者：NoellesRoles 将其视为已感染，目标此前未感染时立刻打喷嚏（所有者
+ * 2026-12-12）。放进餐盘时（{@code VirusPlatterService}），对吃喝从中拿走的下一件物品的人产生同样效果。带毒者每 30 秒感染 3 格内
  * 视线中最近的一名未感染非病原体并再次打喷嚏；被传染者只是普通感染，不会继续带毒（Q1）。毒理学家的解毒剂会同时清除
  * 带毒者的病毒与感染（Q3）。
  */
@@ -106,17 +108,55 @@ public final class VirusService {
             }
         }
 
-        // An infected non-carrier is upgraded (Q9); a fresh one also gets NoellesRoles' own delayed notice.
-        // 已感染但未带毒者被升级（Q9）；新感染者同时获得 NoellesRoles 自带的延迟提示。
-        InfectedPlayerComponent infected = InfectedPlayerComponent.KEY.get(target);
-        if (!infected.isInfected()) {
-            infected.setInfected(true, user.getUuid());
-        }
-        VirusCarrierComponent.KEY.get(target).startCarrying(user.getUuid());
-        sneeze(target);
+        infect(target, user.getUuid());
         recordPair(user, VIRUS_USED_EVENT, target);
         user.sendMessage(Text.translatable("message.sparkdlc.pathogen.virus_applied", target.getDisplayName()),
                 true);
+        return true;
+    }
+
+    /**
+     * Makes {@code target} a carrier for {@code source}, the Virus's effect wherever it came from (used on the player,
+     * or eaten from a laced platter). An infected non-carrier is upgraded (Q9) silently; a fresh one also gets
+     * NoellesRoles' own delayed notice and sneezes at once ({@link PathogenRules#sneezesOnInfection}).
+     * 让 {@code target} 成为由 {@code source} 带来的带毒者，即病毒的效果，不论来自对玩家使用还是吃下放了病毒的餐盘食物。已感染但
+     * 未带毒者被无声升级（Q9）；新感染者同时获得 NoellesRoles 自带的延迟提示，并立刻打喷嚏（{@link PathogenRules#sneezesOnInfection}）。
+     */
+    static void infect(ServerPlayerEntity target, @Nullable UUID source) {
+        InfectedPlayerComponent infected = InfectedPlayerComponent.KEY.get(target);
+        boolean wasInfected = infected.isInfected();
+        if (!wasInfected) {
+            infected.setInfected(true, source);
+        }
+        VirusCarrierComponent.KEY.get(target).startCarrying(source);
+        if (PathogenRules.sneezesOnInfection(wasInfected)) {
+            sneeze(target);
+        }
+    }
+
+    /**
+     * Server only: {@code eater} ate or drank an item a laced platter handed out ({@code VirusPlatterService}); true
+     * when it made them a carrier. Recorded as a Virus use by the player who laced the platter, when they are online.
+     * 仅服务端：{@code eater} 吃喝了放了病毒的餐盘发出的物品（{@code VirusPlatterService}）；使其成为带毒者时返回 true。
+     * 放病毒的玩家在线时，记为他的一次病毒使用。
+     */
+    public static boolean infectFromFood(ServerPlayerEntity eater, @Nullable UUID source) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(eater.getWorld());
+        if (!PathogenRules.foodInfects(
+                game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
+                SparkPlayers.isLivingParticipant(eater),
+                SwallowedPlayerComponent.isPlayerSwallowed(eater),
+                PathogenVisibility.isPathogen(eater),
+                VirusCarrierComponent.isCarrier(eater))) {
+            return false;
+        }
+        infect(eater, source);
+        ServerPlayerEntity lacer = source == null || eater.getServer() == null
+                ? null
+                : eater.getServer().getPlayerManager().getPlayer(source);
+        if (lacer != null) {
+            recordPair(lacer, VIRUS_USED_EVENT, eater);
+        }
         return true;
     }
 

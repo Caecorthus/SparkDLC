@@ -68,6 +68,14 @@ public final class KillerTeamEconomyWorldComponent implements Component {
         return balance != previous;
     }
 
+    /**
+     * Puts the purse back to a balance it had earlier this round (the Lone Walker Moment's rewind). A purse that did
+     * not form stays empty. / 把钱包放回本局早先的余额（孤行者时刻的回溯）。没有成立的钱包保持为空。
+     */
+    public void rewindBalance(int earlierBalance) {
+        balance = isEnabled() ? Math.max(0, earlierBalance) : 0;
+    }
+
     public boolean spend(int amount) {
         if (!isEnabled() || amount < 0 || amount > balance) {
             return false;

@@ -193,11 +193,11 @@ public final class RivalBladesPresentation {
 
     /**
      * Whether {@code viewer} keeps tracking {@code duellist} whatever the distance, so the duellist's outline shows map
-     * wide (the owner's "全图发光"): the duellist glows (DUELING, or cloaked after the duel), plays and lives, and Wathe's
+     * wide (the owner's "全图发光"): the duellist glows (DUELING), plays and lives, and Wathe's
      * {@code canBeSpectated} rule lets the viewer see it. Read by {@code RivalDuelTrackingMixin} for every tracker
      * re-evaluation, so the first check is the cheap table lookup.
-     * {@code viewer} 是否无论距离都追踪 {@code duellist}，使决斗者的描边全图可见（所有者原文“全图发光”）：决斗者正在发光（决斗中，或
-     * 决斗后仍披着战袍）、在场且存活，且 Wathe 的 {@code canBeSpectated} 规则允许观察者看到它。由 {@code RivalDuelTrackingMixin}
+     * {@code viewer} 是否无论距离都追踪 {@code duellist}，使决斗者的描边全图可见（所有者原文“全图发光”）：决斗者正在发光（决斗中）、
+     * 在场且存活，且 Wathe 的 {@code canBeSpectated} 规则允许观察者看到它。由 {@code RivalDuelTrackingMixin}
      * 在每次追踪重新评估时读取，因此第一步是开销很小的查表。
      */
     public static boolean tracksMapWide(ServerPlayerEntity duellist, ServerPlayerEntity viewer) {
@@ -207,11 +207,12 @@ public final class RivalBladesPresentation {
     }
 
     /**
-     * A row whose player glows: DUELING, or cloaked after the duel. Shared with the client outline.
-     * 其玩家处于发光状态的行：决斗中，或决斗后仍披着战袍。与客户端描边共用。
+     * A row whose player glows: DUELING only. A finished duel clears the winner's outline (owner 2026-12-12); the cloak
+     * stays on. Shared with the client outline.
+     * 其玩家处于发光状态的行：仅限决斗中。决斗结束即清除胜者的描边（所有者 2026-12-12）；战袍仍然披着。与客户端描边共用。
      */
     public static boolean glows(Duellist row) {
-        return row.dueling() || row.cloak();
+        return row.dueling();
     }
 
     /**

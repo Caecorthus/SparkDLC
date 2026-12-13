@@ -71,11 +71,11 @@ public final class RivalDuelVictory {
 
     /**
      * Server: {@code winner} won its duel ({@code directKill}: it killed the rival itself). Only from DUELING: combat
-     * state and the attack-speed bonus gone, the inventory cleared down to a blank longblade, one shield, the glow off,
-     * the pool back to normal (the duel no longer covers it), phase WON_PENDING; a title, a chat line and the victory
-     * cue to everyone, and the faction screen opened.
+     * state and the attack-speed bonus gone, the inventory cleared down to a blank longblade and the tablet, one shield,
+     * the glow off, the pool back to normal (the duel no longer covers it), phase WON_PENDING; a title, a chat line and
+     * the victory cue to everyone, and the faction screen opened.
      * 服务端：{@code winner} 赢下了决斗（{@code directKill}：亲手杀死宿敌）。仅从 DUELING 开始：战斗状态与攻速加成移除，物品栏清空
-     * 只留一把白板长刀，一层护盾，取消发光，血量池恢复正常（决斗不再覆盖他），阶段变为 WON_PENDING；向所有人发送标题、聊天消息与
+     * 只留一把白板长刀与平板，一层护盾，取消发光，血量池恢复正常（决斗不再覆盖他），阶段变为 WON_PENDING；向所有人发送标题、聊天消息与
      * 胜利提示，并打开阵营界面。
      */
     public static void declareWinner(ServerWorld world, ServerPlayerEntity winner, boolean directKill,
@@ -95,6 +95,10 @@ public final class RivalDuelVictory {
         RivalDuelClock.clearAttackSpeed(winner);
         winner.getInventory().clear();
         RivalDuelService.giveLongblade(winner, RivalLongbladeItem.createBlank());
+        // The tablet is not the duel's gear: it survives the clear, so the winner has one from the win on
+        // (owner 2026-12-12, "胜出后没有平板电脑"), not only after the pick.
+        // 平板不是决斗装备：清空后补回，胜者从胜出起就有平板（所有者 2026-12-12，“胜出后没有平板电脑”），而不只在选定阵营之后。
+        restoreTablet(winner);
         winner.removeStatusEffect(StatusEffects.GLOWING);
         winner.extinguish();
         // What he threw at his rival must not go on to touch anyone else. / 他投向宿敌的东西不能继续影响其他人。
@@ -159,12 +163,9 @@ public final class RivalDuelVictory {
             state.sync();
         }
         RivalDuelService.giveLongblade(player, RivalLongbladeItem.createBlank());
-        // Victory cleared the starter tablet. The round grant is already settled, so restore it on a successful pick.
-        // 胜出时清掉了开局的平板。本局已发过平板，选定阵营后在这里补回。
-        if (!TabletItemLookup.hasTabletAnywhere(player)) {
-            player.giveItemStack(new ItemStack(SparkDlcItems.tablet()));
-        }
-        TabletStateService.syncTo(player);
+        // The win already gave the tablet back; one lost while pending comes back here, and the new side's channels
+        // are synced. / 胜出时已补回平板；待选择期间丢失的在此补回，并同步新阵营的频道。
+        restoreTablet(player);
         Formatting color = choice == Choice.KILLER ? Formatting.RED : Formatting.GREEN;
         player.sendMessage(Text.translatable(CHOSE_KEY_PREFIX + choice.name().toLowerCase(java.util.Locale.ROOT))
                 .formatted(color), false);
@@ -202,6 +203,18 @@ public final class RivalDuelVictory {
         StaticRopeService.grantStarterAscender(player, game);
         WraithRoleAnnouncementService.announceCurrentRole(player);
         return true;
+    }
+
+    /**
+     * One tablet back to a winner who carries none, then his tablet view synced. The round grant is already settled
+     * ({@code TabletShopService} never grants twice), so the win restores it here.
+     * 给身上没有平板的胜者补回一台，然后同步其平板界面。本局的平板发放早已结算（{@code TabletShopService} 不会再发），因此由胜出在此补回。
+     */
+    private static void restoreTablet(ServerPlayerEntity winner) {
+        if (!TabletItemLookup.hasTabletAnywhere(winner)) {
+            winner.giveItemStack(new ItemStack(SparkDlcItems.tablet()));
+        }
+        TabletStateService.syncTo(winner);
     }
 
     /** A pending winner reopens the faction screen. / 待选择的胜者重新打开阵营界面。 */

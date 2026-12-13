@@ -247,11 +247,11 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
     }
 
     /**
-     * Promotion: the kit (the Outlaw Knife, the Outlaw Gun and a crowbar, each once), Speed II, Water Breathing and
-     * Dolphin's Grace, and clamp(living others / 6, 1, 3) round-long whiskey layers: one for 5 living others and for
-     * 11 with a dead player at the table, two for 12, three for 24.
-     * 晋升：装备（亡命徒之刀、亡命徒之枪与撬棍，各一件）、速度 II、水下呼吸与海豚的恩惠，以及 clamp(存活的其他玩家 / 6, 1, 3) 层
-     * 整局威士忌护盾：5 名存活的其他玩家，以及 11 名加一名死者时为一层，12 名为两层，24 名为三层。
+     * Promotion: the kit (the Outlaw Knife, the Outlaw Gun and the 10 s Destruction Crowbar in place of Wathe's, each
+     * once), Speed II, Water Breathing and Dolphin's Grace, and clamp(living others / 6, 1, 3) round-long whiskey
+     * layers: one for 5 living others and for 11 with a dead player at the table, two for 12, three for 24.
+     * 晋升：装备（亡命徒之刀、亡命徒之枪与 10 秒的破坏撬棍而非 Wathe 撬棍，各一件）、速度 II、水下呼吸与海豚的恩惠，
+     * 以及 clamp(存活的其他玩家 / 6, 1, 3) 层整局威士忌护盾：5 名存活的其他玩家，以及 11 名加一名死者时为一层，12 名为两层，24 名为三层。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
     public void promotionGivesTheKitAndShieldLayersByLivingOthers(TestContext context) {
@@ -272,7 +272,8 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
                 StatusEffectInstance whiskey = loneWalker.getStatusEffect(ModEffects.WHISKEY_SHIELD);
                 check(whiskey != null && whiskey.isInfinite(), what + ": the layers last the round");
                 check(count(loneWalker, SparkDlcItems.outlawKnife()) == 1 && count(loneWalker, SparkDlcItems.outlawGun()) == 1
-                        && count(loneWalker, WatheItems.CROWBAR) == 1, what + ": the kit is handed over once");
+                        && count(loneWalker, SparkDlcItems.destructionCrowbar()) == 1
+                        && count(loneWalker, WatheItems.CROWBAR) == 0, what + ": the kit is handed over once");
                 StatusEffectInstance speed = loneWalker.getStatusEffect(StatusEffects.SPEED);
                 check(speed != null && speed.getAmplifier() == LoneWalkerRules.SPEED_AMPLIFIER && !speed.shouldShowParticles(),
                         what + ": Speed II without particles");

@@ -97,11 +97,11 @@ public final class SparkDlcStartupTest implements FabricGameTest {
      * Two places where the start-up reaches the player, pinned so that a change fails here and not in somebody's
      * round. A login is asked exactly one version question by the mod: a second listener would mean a second query
      * and a second kick message again, as while the mod still carried the three handshakes of its former parts. A
-     * chat message is offered to the Pathogen's and the Reporter's gates before the Wraith gate, which the start-up
+     * chat message is offered to the Cat Killer's, the Pathogen's and the Reporter's gates before the Wraith gate, which the start-up
      * registers itself after every role hub.
      * 启动流程会影响到玩家的两处，在此固定，使改动在这里失败，而不是在某局游戏中。本模组对一次登录只提出一个版本询问：
      * 出现第二个监听器就意味着又有了第二个查询和第二条踢出提示，如同本模组仍带着原先三个部分各自的握手时那样。
-     * 聊天消息先交给病原体与记者的限制，再交给冤魂的限制；后者由启动流程自身在所有职业注册中心之后注册。
+     * 聊天消息先交给猫娘杀手、病原体与记者的限制，再交给冤魂的限制；后者由启动流程自身在所有职业注册中心之后注册。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void orderSensitiveListenersKeepTheirOrder(TestContext context) throws ReflectiveOperationException {
@@ -109,6 +109,7 @@ public final class SparkDlcStartupTest implements FabricGameTest {
         requireOwnHosts(events, "net.fabricmc.fabric.api.networking.v1.ServerLoginConnectionEvents$QueryStart", List.of(
                 "dev.caecorthus.sparkdlc.net.version.SparkDlcVersionHandshake"));
         requireOwnHosts(events, "net.fabricmc.fabric.api.message.v1.ServerMessageEvents$AllowChatMessage", List.of(
+                "dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerSpeech",
                 "dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenFeatureService",
                 "dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationManager",
                 "dev.caecorthus.sparkdlc.SparkDLC"));

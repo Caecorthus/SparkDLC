@@ -802,6 +802,42 @@ public final class BodyHitboxGameTest implements FabricGameTest {
     }
 
     /**
+     * A pose with {@link BodyPose#depth} 0.5 (the camouflaged Stowaway, whose model is drawn at half depth) keeps
+     * every box's width and height and halves its front-to-back extent about the body's centre plane. A sideways ray
+     * through the chest 1.5 px in front of that plane crosses the full-depth body and misses the flat one; a frontal
+     * ray 6 px to the left still strikes the left arm, entering 1 px in front of the plane.
+     * {@link BodyPose#depth} 为 0.5 的姿态（已变色的偷渡客，其模型按一半厚度绘制）保持每个箱体的宽度与高度，并以身体中心面为准
+     * 把前后厚度减半。在该面前方 1.5 像素处横穿胸部的射线穿过完整厚度的身体，却错过压扁的身体；左侧 6 像素处的正面射线仍击中
+     * 左臂，进入点位于该面前方 1 像素处。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aHalfDepthPoseKeepsItsWidthAndHeight(TestContext context) {
+        Vec3d feet = new Vec3d(10.5, 64.0, -3.25);
+        int yaw = 90;
+        BodyPose full = standing(feet, yaw);
+        BodyPose flat = new BodyPose(BodyStance.STANDING, false, feet, yaw, 0.0F, 1.0, null, 0.5);
+        List<BodyHitboxRules.PartBox> fullBoxes = BodyHitboxRules.boxes(full);
+        List<BodyHitboxRules.PartBox> flatBoxes = BodyHitboxRules.boxes(flat);
+        for (BodyPart part : BodyPart.values()) {
+            Box wide = box(fullBoxes, part);
+            checkSameBox(box(flatBoxes, part), new Box(wide.minX, wide.minY, wide.minZ * 0.5, wide.maxX, wide.maxY,
+                    wide.maxZ * 0.5), part.id() + " at half depth");
+        }
+
+        Vec3d sideStart = around(feet, yaw, REACH, 20 * PX, 1.5 * PX);
+        Vec3d sideEnd = around(feet, yaw, -REACH, 20 * PX, 1.5 * PX);
+        check(BodyHitboxRules.raycast(BodyHitboxRules.frame(full), fullBoxes, sideStart, sideEnd, 0.0).isPresent(),
+                "a sideways ray 1.5 px in front of the centre plane crosses the full-depth body");
+        check(BodyHitboxRules.raycast(BodyHitboxRules.frame(flat), flatBoxes, sideStart, sideEnd, 0.0).isEmpty(),
+                "the same ray misses the half-depth body");
+
+        BodyHitboxRules.Hit arm = resolve(flat, frontRay(feet, yaw, 6 * PX, 18 * PX));
+        checkDirect(arm, BodyPart.LEFT_ARM, "half depth, from the front at the left arm");
+        checkNear(arm.distanceSquared(), square(REACH - 1 * PX), "half depth, distance to the arm's front");
+        context.complete();
+    }
+
+    /**
      * The horizontal direction a Minecraft yaw faces, for the four cardinal yaws: 0 south (+Z), 90 west (-X),
      * 180 north (-Z), 270 east (+X). / Minecraft 偏航角在四个正方向上的水平朝向：0 南（+Z），90 西（-X），180 北（-Z），
      * 270 东（+X）。

@@ -96,8 +96,8 @@ public final class DecreeMageClientGameTest implements FabricGameTest {
         for (Status status : Status.values()) {
             check(status.confirmable() == (status == Status.READY), status + ": only READY confirms");
         }
-        check(DecreeScreenRules.wordActive(false, 80, Decree.BLINDNESS)
-                && !DecreeScreenRules.wordActive(false, 79, Decree.BLINDNESS)
+        check(DecreeScreenRules.wordActive(false, 150, Decree.BLINDNESS)
+                && !DecreeScreenRules.wordActive(false, 149, Decree.BLINDNESS)
                 && !DecreeScreenRules.wordActive(true, 999, Decree.BLINDNESS),
                 "a word button is on while unused and affordable");
         context.complete();
@@ -334,7 +334,7 @@ public final class DecreeMageClientGameTest implements FabricGameTest {
             check(text.indexOf(line) >= 0, "the guide page lists " + line);
         }
         check(text.indexOf("80 秒") >= 0 && text.indexOf("65 秒") >= 0 && text.indexOf("15 格") >= 0
-                && text.indexOf("7 秒") >= 0 && text.indexOf("11 秒") >= 0, "and the role's own numbers");
+                && text.indexOf("15 秒") >= 0, "and the role's own numbers");
         context.complete();
     }
 

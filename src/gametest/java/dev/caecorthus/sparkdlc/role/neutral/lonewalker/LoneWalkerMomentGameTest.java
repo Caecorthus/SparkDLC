@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.command.trait.TraitLockValidationService;
 import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
 import dev.caecorthus.sparkdlc.component.WraithRoundComponent;
+import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyWorldComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
 import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
@@ -323,6 +324,84 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
                 WraithLifecycle.clearPlayer(late);
                 quota.readFromNbt(previous, round.world.getRegistryManager());
             }
+        }
+        test.complete();
+    }
+
+    /**
+     * Nobody becomes a Wraith while the Moment runs (owner 2026-12-12: "孤行者期间应该不会有人变冤魂"): not a player
+     * without a snapshot whom a killer stabs, not the Lone Walker itself, even with a guaranteed conversion.
+     * 时刻进行中没有人会变成冤魂（所有者 2026-12-12：“孤行者期间应该不会有人变冤魂”）：被杀手刺死的无快照玩家不会，孤行者自己也不会，
+     * 即使转化必定发生。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void nobodyBecomesAWraithWhileTheMomentRuns(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity walker = round.add("Walker", WatheRoles.CIVILIAN);
+            round.add("Bystander", WatheRoles.CIVILIAN);
+            ServerPlayerEntity killer = round.add("Killer", WatheRoles.KILLER);
+            long now = round.world.getTime();
+            ((GameWorldComponentAccessor) round.game).sparkdlc$getDeadPlayers().add(walker.getUuid());
+            LoneWalkerMomentDriver.open(round.world, walker, now);
+            test.assertTrue(round.component.isMomentActive(), "the Moment opened");
+            ServerPlayerEntity late = round.add("Late", WatheRoles.CIVILIAN);
+            WraithRoundComponent quota = WraithRoundComponent.KEY.get(round.world);
+            NbtCompound previous = new NbtCompound();
+            quota.writeToNbt(previous, round.world.getRegistryManager());
+            try {
+                quota.beginRound(20, new WraithSettings(100, 1, 2));
+                GameFunctions.killPlayer(late, true, killer, GameConstants.DeathReasons.KNIFE);
+                GameFunctions.killPlayer(walker, true, killer, GameConstants.DeathReasons.KNIFE, true);
+                finishConversions(round.world);
+                test.assertTrue(round.game.isPlayerDead(late.getUuid()) && round.game.isPlayerDead(walker.getUuid()),
+                        "both died");
+                test.assertFalse(WraithPlayerComponent.KEY.get(late).isActive(),
+                        "a killer's victim without a snapshot is no Wraith");
+                test.assertFalse(WraithPlayerComponent.KEY.get(walker).isActive(), "the Lone Walker is no Wraith");
+                test.assertEquals(quota.getConsumedCount(), 0, "no Wraith slots spent");
+            } finally {
+                WraithLifecycle.clearPlayer(late);
+                WraithLifecycle.clearPlayer(walker);
+                quota.readFromNbt(previous, round.world.getRegistryManager());
+            }
+        }
+        test.complete();
+    }
+
+    /**
+     * The rewind puts the killer team's shared purse back to its balance at the opening (owner 2026-12-12: "孤行者时刻
+     * 回溯不会回溯团队经济"): what was earned and spent from it during the Moment is undone.
+     * 回溯把杀手团队的共享钱包放回开启时的余额（所有者 2026-12-12：“孤行者时刻回溯不会回溯团队经济”）：时刻中存入与花掉的都被撤销。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theRewindPutsTheKillerTeamPurseBack(TestContext test) {
+        ServerWorld world = test.getWorld();
+        KillerTeamEconomyWorldComponent purse = KillerTeamEconomyWorldComponent.KEY.get(world);
+        NbtCompound previous = new NbtCompound();
+        purse.writeToNbt(previous, world.getRegistryManager());
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity walker = round.add("Walker", WatheRoles.CIVILIAN);
+            round.add("Bystander", WatheRoles.CIVILIAN);
+            round.add("KillerOne", WatheRoles.KILLER);
+            round.add("KillerTwo", WatheRoles.KILLER);
+            long now = round.world.getTime();
+            purse.initializeRound(2);
+            purse.recordIncome(400);
+            test.assertEquals(purse.getBalance(), 100, "income 400 shared by two members pays 100 into the purse");
+
+            ((GameWorldComponentAccessor) round.game).sparkdlc$getDeadPlayers().add(walker.getUuid());
+            LoneWalkerMomentDriver.open(round.world, walker, now);
+            test.assertTrue(round.component.isMomentActive(), "the Moment opened");
+            purse.recordIncome(800);
+            test.assertTrue(purse.spend(50), "the purse pays during the Moment");
+            test.assertEquals(purse.getBalance(), 250, "earned and spent during the Moment");
+
+            GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+            round.component.tickAt(round.world, now + 1);
+            test.assertFalse(round.component.isMomentActive(), "the Moment rewound");
+            test.assertEquals(purse.getBalance(), 100, "the purse is back at its balance at the opening");
+        } finally {
+            purse.readFromNbt(previous, world.getRegistryManager());
         }
         test.complete();
     }

@@ -1022,12 +1022,16 @@ public final class SparkDlcRoleRegistry {
         // Appended last so existing role registration order stays unchanged; the default one-player spawn
         // group keeps the Bell Ringer to at most one per round, like Ninja and Kidnapper.
         // 追加在最后以保持既有职业注册顺序不变；与忍者、绑架者相同，默认单人分配组保证敲钟人每局至多一人。
+        // Never drawn while a Sack Ghost is already in the round (owner 2026-12-12; the sackGhost field is read at draw
+        // time, it registers later).
+        // 本局已有布袋鬼时不抽取（所有者 2026-12-12；sackGhost 字段在抽取时才读取，它注册得更晚）。
         bellRinger = SparkFactionApi.registerRole(FactionRoleDefinition.builder(BELL_RINGER_ID, FactionIds.KILLER)
                 .color(BellRingerRules.COLOR)
                 .moodType(Role.MoodType.FAKE)
                 .maxSprintTime(-1)
                 .canSeeTime(true)
                 .nativeWatheFaction(Faction.KILLER)
+                .appearanceCondition(context -> !context.isRoleAssigned(sackGhost))
                 .build());
         // Appended last so existing registration order stays unchanged; Vigilante-equivalent civilian parameters.
         // 追加在最后以保持既有注册顺序不变；参数与义警等同的平民职业。
@@ -1275,17 +1279,25 @@ public final class SparkDlcRoleRegistry {
         // 布袋鬼 the Sack Ghost (owner 2026-12-09, a StarRailExpress crossover role: StarRailExpress's
         // noellesroles:ma_chen_xu): registered after the Devil's Sister and before the Stowaway, so every earlier
         // role keeps its place in WatheRoles.ROLES. A Wathe-native killer with fake mood, unlimited sprint, sees the
-        // time, drawn at every player count. Its rules and services are in role/killer/sackghost. Never a
-        // Witch-skill role: kept out of isRegisteredSkillRole.
+        // time, drawn from 24 players (owner 2026-12-12) and never with a Specter or a Bell Ringer (the mutual
+        // exclusions are wired after the Specter registers; the condition reads the specter field at draw time, as
+        // Dio's reads jotaro). Its rules and services are in role/killer/sackghost. Never a Witch-skill role: kept out
+        // of isRegisteredSkillRole.
         // 布袋鬼（所有者 2026-12-09，StarRailExpress 联动职业，即残月的 noellesroles:ma_chen_xu）：注册在恶魔之妹之后、
-        // 偷渡客之前，此前的职业在 WatheRoles.ROLES 中的位置都不变。伪装情绪、无限冲刺、可见时间的 Wathe 原生杀手，任何人数
-        // 都可抽到。规则与服务位于 role/killer/sackghost。不是魔女技能职业：不加入 isRegisteredSkillRole。
+        // 偷渡客之前，此前的职业在 WatheRoles.ROLES 中的位置都不变。伪装情绪、无限冲刺、可见时间的 Wathe 原生杀手，24 人起
+        // 才抽取（所有者 2026-12-12），且绝不与幽魂或敲钟人同局（互斥在幽魂注册之后接上；出现条件在抽取时才读取 specter 字段，
+        // 与迪奥读取 jotaro 相同）。规则与服务位于 role/killer/sackghost。不是魔女技能职业：不加入 isRegisteredSkillRole。
         sackGhost = SparkFactionApi.registerRole(FactionRoleDefinition.builder(SACK_GHOST_ID, FactionIds.KILLER)
                 .color(SackGhostRules.ROLE_COLOR)
                 .moodType(Role.MoodType.FAKE)
                 .maxSprintTime(-1)
                 .canSeeTime(true)
                 .nativeWatheFaction(Faction.KILLER)
+                .appearanceCondition(context -> SackGhostRules.canRandomSackGhostAppear(
+                        context.totalPlayerCount(),
+                        context.isRoleAssigned(specter),
+                        context.isRoleAssigned(bellRinger)
+                ))
                 .build());
         // 承太郎 Jotaro and 迪奥 Dio (owner 2026-12-09, StarRailExpress crossover roles: StarRailExpress's
         // noellesroles:jojo and noellesroles:dio): registered after the Sack Ghost and before the Stowaway, so every
@@ -1494,7 +1506,16 @@ public final class SparkDlcRoleRegistry {
                 .maxSprintTime(-1)
                 .canSeeTime(true)
                 .nativeWatheFaction(Faction.KILLER)
+                .appearanceCondition(context -> !context.isRoleAssigned(sackGhost))
                 .build());
+        // 布袋鬼 the Sack Ghost is mutually exclusive with the Specter and the Bell Ringer (owner 2026-12-12); the
+        // Specter and the Bell Ringer stay compatible with each other. Wathe's draw drops every role a dealt role
+        // excludes (both directions), and DualSelectOffers reads the same set; the appearance conditions cover a role
+        // forced before the draw.
+        // 布袋鬼与幽魂、敲钟人互斥（所有者 2026-12-12）；幽魂与敲钟人彼此仍可同局。Wathe 的抽取会去掉已发职业所排斥的每个职业
+        // （双向），双选模式 DualSelectOffers 读取同一集合；出现条件覆盖抽取前被强制指定的职业。
+        sackGhost.addMutualExclusion(specter);
+        sackGhost.addMutualExclusion(bellRinger);
         // Medium (通灵师, 2026-11-10): registered after the Specter, before the Charon and the Insider (nothing may follow
         // the Insider, InsiderRegistrationContractTest), so only the Insider's own index shifts. An ordinary task
         // civilian (REAL mood, passenger stamina, no round clock, no appearance condition) drawn by Wathe's civilian

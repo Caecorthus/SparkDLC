@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 /** Ratatouille plays every matching ambience. The drone and both themes must use the same selection.
  * Ratatouille 会同时播放所有条件成立的环境音。低鸣和两种配乐共用一次选择规则。
- * Dream stays on the Music slider via its world packet. / 巨幕仍由全场包控制，沿用音乐滑块。 */
+ * Dream stays on its world packet ({@link DreamMaskMusicClient}, AMBIENT). / 巨幕仍由全场包控制（{@link DreamMaskMusicClient}，环境声道）。 */
 public final class RolePsychoMusic {
     private static final int FADE_TICKS = 20;
     private static boolean registered;

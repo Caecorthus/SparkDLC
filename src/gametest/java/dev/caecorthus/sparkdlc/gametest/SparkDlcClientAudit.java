@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.client.role.civilian.xiake.XiaKeClient;
+import dev.caecorthus.sparkdlc.client.role.killer.dream.DreamMaskMusicClient;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.doctor4t.wathe.game.GameConstants;
 import java.util.HashMap;
@@ -50,8 +51,14 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
             MixinEnvironment.getCurrentEnvironment().audit();
             LOGGER.info("[SparkDLC client audit] resource reload finished and every client mixin applied");
             verifyMusic(client, SparkDlcSounds.DREAM_MASK_MUSIC_ID, true);
+            // Wathe locks some sliders (Music at 0): the Dream theme must sit on one players hear (2026-12-12).
+            // Wathe 锁定了部分滑块（音乐为 0）：巨幕配乐必须放在玩家听得到的声道上（2026-12-12）。
+            if (!(client.options.getSoundVolume(DreamMaskMusicClient.CATEGORY) > 0F)) {
+                throw new IllegalStateException("Dream music plays on a silenced category " + DreamMaskMusicClient.CATEGORY);
+            }
             verifyMusic(client, SparkDlcSounds.REMILIA_PSYCHO_MUSIC_ID, true);
             verifyMusic(client, SparkDlcSounds.CAT_KILLER_PSYCHO_MUSIC_ID, true);
+            verifyMusic(client, SparkDlcSounds.FURANDORU_CLOCK_MUSIC_ID, true);
             // Late listeners seek into the static buffer. / 中途靠近的听众需要从静态缓冲区的对应位置开始播放。
             verifyMusic(client, SparkDlcSounds.PIG_CHASE_ID, false);
             verifyInquestShots(client);

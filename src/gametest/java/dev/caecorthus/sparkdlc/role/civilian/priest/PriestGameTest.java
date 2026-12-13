@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.disguise.BlackRavenDisguiseRules;
 import dev.caecorthus.sparkdlc.round.clock.RoundClockHolds;
 import dev.caecorthus.sparkdlc.round.end.RoundEndClaims;
+import dev.caecorthus.sparkdlc.timestop.TimeStopService;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
@@ -40,6 +41,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Properties;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
@@ -276,6 +278,36 @@ public final class PriestGameTest implements FabricGameTest {
         test.assertEquals(PriestMobility.nextSprintTicks(1, false), 0, "never below zero");
         test.assertEquals(PriestRules.clockAt(6000, 0), 6000, "the curve starts at the clock");
         test.assertEquals(PriestRules.clockAt(6000, PriestRules.ACCEL_TICKS), 0, "and ends at zero");
+        test.complete();
+    }
+
+    /**
+     * Owner 2026-12-12 ("计时员应该能在迪奥时停中移动（神父不行）"): the Time Keeper moves in Dio's time stop; converted inside
+     * it, the Priest freezes at once, and the next Dio stop freezes it from the start.
+     * 所有者 2026-12-12（“计时员应该能在迪奥时停中移动（神父不行）”）：计时员能在迪奥的时停中行动；在时停中转变后，神父立即冻结，
+     * 下一次迪奥的时停从一开始就冻结它。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theTimeKeeperMovesInDiosStopButThePriestFreezes(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity keeper = round.add("Keeper", timeKeeper());
+            ServerPlayerEntity civilian = round.add("Civ", WatheRoles.CIVILIAN);
+            ServerPlayerEntity dio = round.add("Dio", SparkDlcRoles.dio());
+            SparkTraitsApi.restoreActiveTraitsForRuntime(keeper, List.of(TraitIds.GODS_MISSION), List.of());
+            try {
+                test.assertTrue(TimeStops.start(dio, 100, Text.literal("test")), "Dio's time stop starts");
+                test.assertFalse(TimeStops.isFrozen(keeper), "the Time Keeper moves in Dio's stop");
+                test.assertTrue(TimeStops.isFrozen(civilian), "a civilian does not");
+                test.assertTrue(PriestConversion.tryConvert(round.world), "the Time Keeper converts inside the stop");
+                test.assertTrue(PriestRules.isPriest(round.game.getRole(keeper)), "the Time Keeper is the Priest");
+                test.assertTrue(TimeStops.isFrozen(keeper), "the Priest freezes at once");
+                TimeStopService.endOn(round.world.getServer());
+                test.assertTrue(TimeStops.start(dio, 100, Text.literal("test")), "Dio's next time stop starts");
+                test.assertTrue(TimeStops.isFrozen(keeper), "the Priest is frozen from the start");
+            } finally {
+                TimeStopService.endOn(round.world.getServer());
+            }
+        }
         test.complete();
     }
 

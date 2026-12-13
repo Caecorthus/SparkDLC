@@ -77,13 +77,13 @@ import java.util.UUID;
 
 /**
  * 布袋鬼 the Sack Ghost (owner 2026-12-09, StarRailExpress crossover killer), its foundation: the registration (a
- * Wathe-native killer drawn at every player count, its eight ghost-art items, the effigy entity, the three death
+ * Wathe-native killer drawn from 24 players, mutually exclusive with the Specter and the Bell Ringer, its eight ghost-art items, the effigy entity, the three death
  * reasons), every number of {@code SackGhostRules} as a pure rule, the three components (sync round trip, counters,
  * the realm timer, marks, the bounded target line, what is saved, the clears on role assignment and reset), the two
  * S2C payloads' wire format, who the role's powers and the arts can touch (an art never reads its holder's role), the
  * one mood drain (real SAN removed, never below 0, nothing from a fake-mood target or the Savior), the clock, and the
  * two forced-cooldown stores. The behaviour of the role and the arts is tested by the streams that write it.
- * 布袋鬼（所有者 2026-12-09，StarRailExpress 联动杀手）的地基：注册（任何人数都可抽到的 Wathe 原生杀手、八件诡物物品、草人实体、
+ * 布袋鬼（所有者 2026-12-09，StarRailExpress 联动杀手）的地基：注册（24 人起才抽取、与幽魂和敲钟人互斥的 Wathe 原生杀手、八件诡物物品、草人实体、
  * 三个死因）、作为纯规则的 {@code SackGhostRules} 的每个数值、三个组件（同步往返、计数、里世界计时、标记、有上限的目标行、保存内容、
  * 身份分配与重置时的清空）、两个 S2C 数据包的线路格式、职业能力与诡物能作用于谁（诡物从不读取持有者的职业）、唯一的心情值削减
  * （返回实际削掉的 SAN、绝不低于 0、对伪装情绪目标与救世主无效）、时钟以及两个强制冷却存储。职业与诡物的行为由编写它们的工作线测试。
@@ -94,9 +94,9 @@ public final class SackGhostGameTest implements FabricGameTest {
     // ---- Registration / 注册 ----
 
     /**
-     * A Wathe-native killer with fake mood, drawn at every player count; the items, the entity and the death reasons
-     * exist under their published ids.
-     * 伪装情绪的 Wathe 原生杀手，任何人数都可抽到；物品、实体与死因都以其公开 id 存在。
+     * A Wathe-native killer with fake mood, drawn from 24 players and never with a Specter or a Bell Ringer; the items,
+     * the entity and the death reasons exist under their published ids.
+     * 伪装情绪的 Wathe 原生杀手，24 人起才抽取且绝不与幽魂或敲钟人同局；物品、实体与死因都以其公开 id 存在。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theRoleItsItemsAndItsEntityAreRegistered(TestContext context) {
@@ -110,10 +110,31 @@ public final class SackGhostGameTest implements FabricGameTest {
                 && !role.isInnocent() && !role.isNeutral(), "a killer");
         check(role.color() == 0x4B0082 && role.getMoodType() == Role.MoodType.FAKE && role.getMaxSprintTime() == -1
                 && role.canSeeTime(), "StarRailExpress's colour, fake mood, unlimited sprint, sees the time");
-        for (int players : new int[]{1, 6, 12, 24, 64}) {
+        // Drawn only from 24 players (owner 2026-12-12). / 24 人起才抽取（所有者 2026-12-12）。
+        for (int players : new int[]{1, 6, 12, 23}) {
+            check(!role.shouldAppear(new RoleSelectionContext(world, game, List.of(), players, 2, 1, 1)),
+                    "not drawn with " + players + " players");
+        }
+        for (int players : new int[]{24, 64}) {
             check(role.shouldAppear(new RoleSelectionContext(world, game, List.of(), players, 2, 1, 1)),
                     "drawn with " + players + " players");
         }
+        check(SackGhostRules.MIN_PLAYERS == 24 && SackGhostRules.canRandomSackGhostAppear(24, false, false)
+                        && !SackGhostRules.canRandomSackGhostAppear(23, false, false)
+                        && !SackGhostRules.canRandomSackGhostAppear(24, true, false)
+                        && !SackGhostRules.canRandomSackGhostAppear(24, false, true),
+                "the draw rule: 24 players and no Specter or Bell Ringer already in the round");
+        // Mutually exclusive with the Specter and the Bell Ringer, both ways; those two stay compatible.
+        // 与幽魂、敲钟人双向互斥；那两者彼此仍可同局。
+        Role specter = SparkDlcRoles.specter();
+        Role bellRinger = SparkDlcRoles.bellRinger();
+        check(role.excludes(specter) && specter.excludes(role) && role.excludes(bellRinger) && bellRinger.excludes(role),
+                "the Sack Ghost excludes the Specter and the Bell Ringer, both ways");
+        check(!specter.excludes(bellRinger) && !bellRinger.excludes(specter),
+                "the Specter and the Bell Ringer can still be dealt together");
+        check(specter.shouldAppear(new RoleSelectionContext(world, game, List.of(), 24, 2, 1, 1))
+                        && bellRinger.shouldAppear(new RoleSelectionContext(world, game, List.of(), 24, 2, 1, 1)),
+                "with no Sack Ghost in the round the Specter and the Bell Ringer are drawn as before");
         check(SackGhostRules.isSackGhost(role) && !SackGhostRules.isSackGhost(WatheRoles.KILLER)
                 && !SackGhostRules.isSackGhost(SparkDlcRoles.remilia()) && !SackGhostRules.isSackGhost(null),
                 "the rule class knows its own role alone");

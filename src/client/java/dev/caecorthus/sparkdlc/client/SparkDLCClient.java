@@ -857,6 +857,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 追加在解剖袋之后，所有更早的客户端监听器位置不变；词库走共享技能键，领域描边与镜头震颤都是 mixin，不新增监听器。
         dev.caecorthus.sparkdlc.client.role.civilian.decreemage.DecreeMageClientModule.init();
         dev.caecorthus.sparkdlc.client.role.civilian.piggod.PigChaseSound.register();
+        // The Devil's Sister's clock music (owner 2026-12-12), one background ambience appended last in this step, so
+        // every earlier client listener keeps its place. / 恶魔之妹的拨快时针音乐（所有者 2026-12-12），一条背景环境音，在本步骤中
+        // 追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.role.neutral.furandoru.FurandoruClockMusic.register();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

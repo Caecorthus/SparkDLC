@@ -20,7 +20,8 @@ import java.util.List;
 
 /**
  * The Devil's Sister's shop (owner text: "可购买刀、假枪、裹尸袋、德林加手枪、关灯、风弹"), her own rows at StarRailExpress's
- * prices: Wathe's knife 130, Wathe's body bag at Wathe's 100, Wathe's derringer 400 and a vanilla wind charge 50. The
+ * prices, the knife and the derringer cut by the owner (2026-12-12): Wathe's knife 50, Wathe's body bag at Wathe's
+ * 100, Wathe's derringer 300 and a vanilla wind charge 50. The
  * role alone decides, on both sides (the Maid Sakuya's pattern): trait rows are kept, the Charisma discount applies.
  * The fake revolver ("假枪") is not sold: no such item exists in Spark-era Wathe, NoellesRoles or this mod
  * ({@link FurandoruRules#FAKE_REVOLVER_PRICE}).
@@ -31,7 +32,7 @@ import java.util.List;
  * past the sabotage system. She is no killer, so she has no sabotage page: she turns no lights off.</p>
  *
  * 恶魔之妹的商店（所有者原文：“可购买刀、假枪、裹尸袋、德林加手枪、关灯、风弹”），使用自己的条目与 StarRailExpress 的价格：Wathe 的
- * 刀 130、Wathe 的裹尸袋（Wathe 的 100）、Wathe 的德林加 400、原版风弹 50。只按职业判定，两端一致（女仆长咲夜的写法）：保留词条
+ * 刀 50、Wathe 的裹尸袋（Wathe 的 100）、Wathe 的德林加 300、原版风弹 50（刀与德林加由所有者于 2026-12-12 下调）。只按职业判定，两端一致（女仆长咲夜的写法）：保留词条
  * 条目，魅力折扣生效。假左轮（“假枪”）不出售：Spark 版 Wathe、NoellesRoles 与本模组都没有这件物品
  * （{@link FurandoruRules#FAKE_REVOLVER_PRICE}）。
  *

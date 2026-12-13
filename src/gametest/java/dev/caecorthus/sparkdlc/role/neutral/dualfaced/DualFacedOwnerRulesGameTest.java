@@ -5,14 +5,17 @@ import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -20,6 +23,8 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.GameMode;
 
@@ -188,6 +193,40 @@ public final class DualFacedOwnerRulesGameTest implements FabricGameTest {
             GameFunctions.killPlayer(civilian, false, null, SparkDlcDeathReasons.BELL_TOLL, true);
             check(!game.isPlayerDead(civilian.getUuid()), "a forced Bell toll does not pass the feign");
             check(DancerFeignService.isFeigned(civilian), "the feign holds");
+        });
+        context.complete();
+    }
+
+    /**
+     * Owner 2026-12-12: no identity of the pair drops the gun. Shooting an innocent with any Wathe revolver is not
+     * punished, and Wathe's death drop keeps every gun (the Oath gun among them) on the dead; a Civilian still is
+     * punished and still drops. / 所有者 2026-12-12：这对搭档的任何身份都不掉枪。用任何 Wathe 左轮射杀无辜者都不受罚，Wathe 的
+     * 死亡掉落把所有枪（包括影誓之枪）留在死者身上；平民仍会受罚、仍会掉枪。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void noDualFacedIdentityDropsTheGun(TestContext context) throws ReflectiveOperationException {
+        new Round(context).run((round, game) -> {
+            ServerPlayerEntity victim = round.join(WatheRoles.CIVILIAN);
+            ServerPlayerEntity civilian = round.join(WatheRoles.CIVILIAN);
+            civilian.setStackInHand(Hand.MAIN_HAND, new ItemStack(WatheItems.REVOLVER));
+            ShouldPunishGunShooter.PunishResult plain =
+                    ShouldPunishGunShooter.EVENT.invoker().shouldPunish(civilian, victim);
+            check(plain == null || plain.shouldPunish(), "a Civilian is still punished");
+            check(GameFunctions.shouldDropOnDeath(new ItemStack(WatheItems.REVOLVER), civilian),
+                    "a Civilian's revolver still drops on death");
+            for (Identifier id : List.of(DualFacedRoles.INITIAL, DualFacedRoles.GUN, DualFacedRoles.BLADE,
+                    DualFacedRoles.AVENGER, DualFacedRoles.DANCER)) {
+                ServerPlayerEntity shooter = round.join(DualFacedRoles.resolve(id));
+                shooter.setStackInHand(Hand.MAIN_HAND, new ItemStack(WatheItems.REVOLVER));
+                ShouldPunishGunShooter.PunishResult result =
+                        ShouldPunishGunShooter.EVENT.invoker().shouldPunish(shooter, victim);
+                check(result != null && !result.shouldPunish() && !result.hasCustomPunishment(),
+                        id + " is not punished for shooting an innocent");
+                check(!GameFunctions.shouldDropOnDeath(new ItemStack(WatheItems.REVOLVER), shooter)
+                                && !GameFunctions.shouldDropOnDeath(DualFacedWeapons.oathGun(), shooter)
+                                && !GameFunctions.shouldDropOnDeath(DualFacedWeapons.dancerGun(), shooter),
+                        id + " keeps its guns on death");
+            }
         });
         context.complete();
     }

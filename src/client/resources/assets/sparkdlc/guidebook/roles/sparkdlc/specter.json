@@ -14,6 +14,11 @@
               "text": "你是杀手。你让别人害怕、掉理智，再打开里世界，去杀被吓坏的人。"
             },
             {
+              "type": "paragraph",
+              "text": "幽魂不会和布袋鬼出现在同一局，但可以和敲钟人同局。",
+              "tone": "muted"
+            },
+            {
               "type": "section",
               "text": "标记和尖啸",
               "tone": "danger"

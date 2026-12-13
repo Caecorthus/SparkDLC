@@ -36,9 +36,10 @@ buildscript {
 def rootPackage = "dev.caecorthus.sparkdlc"
 def rootPath = "dev/caecorthus/sparkdlc/"
 
-// The only tests tracked by git (two Ponder tests): a fresh clone has these and nothing else under src/test.
-// git 跟踪的仅有的测试（两个 Ponder 测试）：全新克隆的 src/test 下只有它们。
+// Tests tracked by git: a fresh clone has these and nothing else under src/test.
+// Git 跟踪的测试：全新克隆的 src/test 下只有它们。
 def trackedTests = [
+        "src/test/java/dev/caecorthus/sparkdlc/mapedit/MapPlayerSettingsTest.java",
         "src/test/java/dev/caecorthus/sparkdlc/ponder/ActorMovementTest.java",
         "src/test/java/dev/caecorthus/sparkdlc/ponder/PonderCaptionBoundsTest.java"
 ]

@@ -29,6 +29,17 @@ import org.jetbrains.annotations.Nullable;
  * 每位玩家的 MaxPurchases 上限与配套闸机要求的 TicketId/TicketName 对——与归档键完全一致。
  */
 public class OriginalTicketOfficeBlock extends Block implements BlockEntityProvider {
+    /**
+     * Payment and prizes stay with the scene service on the server; the block only claims the click on
+     * both sides, so a usable held item is not used as well. / 付款与奖品仍由服务端场景服务处理；方块只在
+     * 两端认领这次点击，免得手上的可用物品被一并使用。
+     */
+    @Override
+    protected net.minecraft.util.ActionResult onUse(BlockState state, net.minecraft.world.World world, BlockPos pos,
+            net.minecraft.entity.player.PlayerEntity player, net.minecraft.util.hit.BlockHitResult hit) {
+        return net.minecraft.util.ActionResult.SUCCESS;
+    }
+
     public OriginalTicketOfficeBlock(Settings settings) {
         super(settings);
     }

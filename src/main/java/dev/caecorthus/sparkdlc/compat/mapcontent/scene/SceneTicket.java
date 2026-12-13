@@ -43,6 +43,8 @@ final class SceneTicket {
     /** A fresh pass for {@code ticketId} with {@code usesPerTicket} openings of credit. / 一张新通行票，按 {@code usesPerTicket} 次开闸额度。 */
     static ItemStack create(String ticketId, int usesPerTicket, String ticketName) {
         ItemStack stack = new ItemStack(Items.PAPER);
+        // Each pass keeps its own credit; stacking would share one balance. / 每张票自带额度，叠放会共用一份余额。
+        stack.set(DataComponentTypes.MAX_STACK_SIZE, 1);
         NbtCompound data = new NbtCompound();
         data.putString(ID_KEY, ticketId);
         data.putInt(USES_KEY, usesPerTicket);

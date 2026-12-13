@@ -30,6 +30,7 @@ final class SceneItemEffects {
     private final Map<UUID, Mood> moods = new HashMap<>();
     private final Map<BlockPos,Long> lights = new HashMap<>();
     private final Map<UUID,Integer> deposits = new HashMap<>();
+    private static final String ONCE_REVOLVER = "SceneOnceRevolver";
     private static final class Mood {
         long freezeUntil, halfUntil, recoverUntil;
         float last;
@@ -162,16 +163,17 @@ final class SceneItemEffects {
                 lights.put(pos,now+200);
             }
             case "once_revolver" -> {
+                // Wathe's revolver only fires from the client, so the scene item becomes a marked native
+                // revolver that shoots through Wathe's own path and is taken away after its one shot.
+                // Wathe 左轮只能由客户端开火，因此场景物品换成带标记的原生左轮，走 Wathe 自身开枪流程，开一枪后收回。
                 if (p.getItemCooldownManager().isCoolingDown(WatheItems.REVOLVER)) return false;
                 var nativeStack = WatheItems.REVOLVER.getDefaultStack();
-                p.setStackInHand(hand,nativeStack);
-                try {
-                    var result = nativeStack.use(world,p,hand);
-                    if (!result.getResult().isAccepted()) return false;
-                    stack.decrement(1);
-                } finally {
-                    if (p.getStackInHand(hand)==nativeStack || p.getStackInHand(hand).isOf(WatheItems.REVOLVER)) p.setStackInHand(hand,stack);
-                }
+                var data = new net.minecraft.nbt.NbtCompound();
+                data.putBoolean(ONCE_REVOLVER, true);
+                nativeStack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(data));
+                stack.decrement(1);
+                if (stack.isEmpty()) p.setStackInHand(hand, nativeStack);
+                else p.getInventory().offerOrDrop(nativeStack);
                 return true;
             }
             default -> { return false; }
@@ -185,6 +187,7 @@ final class SceneItemEffects {
         long now = world.getTime();
         lights.entrySet().removeIf(entry -> entry.getValue() <= now && extinguish(entry.getKey()));
         for (var p : players) {
+            if (p.getItemCooldownManager().isCoolingDown(WatheItems.REVOLVER)) spendOnceRevolvers(p);
             var mood = moods.get(p.getUuid());
             if (mood != null) {
                 var life = PlayerMoodComponent.KEY.get(p);
@@ -210,6 +213,16 @@ final class SceneItemEffects {
                     drop.velocityModified = true;
                 }
             }
+        }
+    }
+
+    /** A shot puts the revolver on cooldown; the one-shot copies are then gone. / 开枪令左轮进入冷却，一次性左轮随即收回。 */
+    private static void spendOnceRevolvers(ServerPlayerEntity p) {
+        var inventory = p.getInventory();
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            var held = inventory.getStack(slot);
+            if (held.isOf(WatheItems.REVOLVER) && held.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT)
+                    .copyNbt().getBoolean(ONCE_REVOLVER)) inventory.setStack(slot, ItemStack.EMPTY);
         }
     }
 

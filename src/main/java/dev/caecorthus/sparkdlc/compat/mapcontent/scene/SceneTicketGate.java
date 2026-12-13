@@ -86,6 +86,9 @@ final class SceneTicketGate {
                     // A second tap on an open gate extends the same opening instead of charging again.
                     // 门已开时的再次验票只延长同一次开闸，不重复扣次。
                     openUntil = world.getTime() + OPEN_TICKS;
+                    if (world.getBlockEntity(lower) instanceof dev.caecorthus.sparkdlc.compat.mapcontent.OriginalTicketGateBlock.Entity gate) {
+                        gate.restartAutoClose();
+                    }
                     return true;
                 }
                 if (SceneTicket.consumeUse(ticket)) {

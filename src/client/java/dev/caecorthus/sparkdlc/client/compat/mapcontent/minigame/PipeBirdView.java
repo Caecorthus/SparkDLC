@@ -29,7 +29,9 @@ public final class PipeBirdView implements MinigameView {
     }
 
     @Override public boolean mouseClicked(MinigameViewContext ctx, NbtCompound state, double mx, double my, int button, int x, int y) {
-        if (button != 0) return false;
+        // Only clicks on the playfield flap, so the screen's buttons still work. / 只有点在游戏区才扑翅，屏幕按钮仍可用。
+        int bx = x + 20, by = y + 46;
+        if (button != 0 || mx < bx || mx >= bx + WIDTH || my < by || my >= by + HEIGHT) return false;
         ctx.stream("flap", 0, 0);
         return true;
     }

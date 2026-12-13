@@ -80,17 +80,24 @@ final class SceneZiplines {
     }
 
     private static BlockPos partnerOf(BlockPos pos, NbtCompound entity) {
-        NbtList connections = entity.getList("Connections", NbtElement.LIST_TYPE);
-        if (connections.isEmpty()) {
+        // Archives store each offset as a nested list; MapZiplineBlockEntity writes int arrays. Read both.
+        // 归档以嵌套列表存偏移；MapZiplineBlockEntity 写的是 int 数组。两种都读。
+        if (!(entity.get("Connections") instanceof NbtList connections) || connections.isEmpty()) {
             return null;
         }
         NbtElement first = connections.get(0);
-        if (!(first instanceof NbtList offset) || offset.size() < 3) {
+        int dx, dy, dz;
+        if (first instanceof net.minecraft.nbt.NbtIntArray array && array.size() >= 3) {
+            dx = array.get(0).intValue();
+            dy = array.get(1).intValue();
+            dz = array.get(2).intValue();
+        } else if (first instanceof NbtList offset && offset.size() >= 3) {
+            dx = intAt(offset, 0);
+            dy = intAt(offset, 1);
+            dz = intAt(offset, 2);
+        } else {
             return null;
         }
-        int dx = intAt(offset, 0);
-        int dy = intAt(offset, 1);
-        int dz = intAt(offset, 2);
         if (dx == 0 && dy == 0 && dz == 0) {
             return null;
         }
@@ -114,6 +121,13 @@ final class SceneZiplines {
             return false;
         }
         BlockPos partner = anchors.get(pos);
+        // The far end must lie within the wire reach the block itself allows, so a stale or oversized
+        // link can never fling a rider across the map. / 远端必须在方块本身允许的索长之内，失效或超长的
+        // 连线绝不会把乘者甩过整张地图。
+        if (partner != null && (!world.isInBuildLimit(partner)
+                || !pos.isWithinDistance(partner, dev.caecorthus.sparkdlc.compat.mapcontent.MapZiplineBlock.MAX_LINK_DISTANCE))) {
+            partner = null;
+        }
         if (partner == null) {
             player.sendMessage(Text.translatable("message.sparkdlc.scene_devices.zipline_unconnected")
                     .formatted(Formatting.YELLOW), true);

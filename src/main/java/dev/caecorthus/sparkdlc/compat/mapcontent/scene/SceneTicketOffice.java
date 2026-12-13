@@ -61,7 +61,8 @@ final class SceneTicketOffice {
         this.price = MathHelper.clamp(entity.getInt("Price"), 0, VendingOffer.MAX_PRICE);
         this.currencyName = entity.getString("Currency");
         this.currency = SceneCommerce.mapCurrency(this.currencyName);
-        this.maxPurchases = Math.max(0, entity.getInt("MaxPurchases"));
+        // Absent or negative means unlimited, as in OriginalTicketOfficeBlock. / 缺省或负数即不限购，与 OriginalTicketOfficeBlock 一致。
+        this.maxPurchases = entity.contains("MaxPurchases") ? entity.getInt("MaxPurchases") : -1;
         this.usesPerTicket = entity.getInt("Uses");
         this.ticketId = entity.getString("TicketId");
         this.ticketName = entity.getString("TicketName");
@@ -85,7 +86,7 @@ final class SceneTicketOffice {
             return true;
         }
         int bought = purchases.getOrDefault(player.getUuid(), 0);
-        if (bought >= maxPurchases) {
+        if (maxPurchases >= 0 && bought >= maxPurchases) {
             player.sendMessage(Text.translatable("message.sparkdlc.scene_devices.ticket_office_limit", maxPurchases)
                     .formatted(Formatting.RED), true);
             return true;
@@ -106,7 +107,7 @@ final class SceneTicketOffice {
         purchases.put(player.getUuid(), bought + 1);
         player.playSoundToPlayer(SoundEvents.BLOCK_DISPENSER_DISPENSE, SoundCategory.BLOCKS, 0.8F, 1.2F);
         player.sendMessage(Text.translatable("message.sparkdlc.scene_devices.ticket_office_bought",
-                ticketName.isEmpty() ? ticketId : ticketName, bought + 1, maxPurchases).formatted(Formatting.GREEN), true);
+                ticketName.isEmpty() ? ticketId : ticketName, bought + 1, maxPurchases >= 0 ? String.valueOf(maxPurchases) : "∞").formatted(Formatting.GREEN), true);
         return true;
     }
 

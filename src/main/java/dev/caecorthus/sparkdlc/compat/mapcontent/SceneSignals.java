@@ -21,6 +21,8 @@ final class SceneSignals {
     private final Map<BlockPos, BlockPos> wires = new HashMap<>();
     private final Set<BlockPos> blackout = new HashSet<>();
     private final Set<BlockPos> powered = new HashSet<>();
+    /** Outputs already reconciled once this round; an unseen one may carry a stale archived level. / 本局已对账过的输出；未见过的可能带着存档里的过期电平。 */
+    private final Set<BlockPos> reconciled = new HashSet<>();
     private final Map<UUID, Long> next = new HashMap<>();
 
     SceneSignals(ServerWorld world, Map<BlockPos,NbtCompound> markers) {
@@ -136,7 +138,8 @@ final class SceneSignals {
     }
 
     private void output(BlockPos pos, boolean on) {
-        if (!world.isChunkLoaded(pos) || powered.contains(pos) == on) return;
+        if (!world.isChunkLoaded(pos) || reconciled.contains(pos) && powered.contains(pos) == on) return;
+        reconciled.add(pos);
         var current = world.getBlockState(pos);
         Block block = current.getBlock();
         if (block instanceof OriginalEntityInteractionBlock || block instanceof OriginalEntityInteractionPanelBlock) {
@@ -164,5 +167,6 @@ final class SceneSignals {
     void close() {
         for (var pos : Set.copyOf(powered)) output(pos, false);
         next.clear();
+        reconciled.clear();
     }
 }

@@ -68,7 +68,17 @@ final class SceneMarkers {
                 case SCENE_GATE -> result.gates.add(pos);
                 case WATER_VALVE -> result.valves.add(pos);
                 case WATER_PUMP -> result.pumps.add(pos);
-                case COFFIN -> result.coffins.add(pos);
+                case COFFIN -> {
+                    // One coffin spans a foot and a head block; index it once, at the foot.
+                    // 一口棺材占脚、头两格；只按脚端登记一次。
+                    var properties = entry.getCompound("state").getCompound("Properties");
+                    BlockPos foot = pos;
+                    if ("head".equals(properties.getString("part"))) {
+                        var facing = net.minecraft.util.math.Direction.byName(properties.getString("facing"));
+                        if (facing != null && facing.getAxis().isHorizontal()) foot = pos.offset(facing.getOpposite());
+                    }
+                    if (!result.coffins.contains(foot)) result.coffins.add(foot);
+                }
                 case CELLAR -> result.cellars.add(pos);
                 case HURRICANE_DEVICE -> result.hurricanes.add(HurricaneConfig.of(pos, entity));
                 default -> { }

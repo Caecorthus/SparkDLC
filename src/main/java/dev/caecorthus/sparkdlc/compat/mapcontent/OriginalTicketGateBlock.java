@@ -96,6 +96,11 @@ public class OriginalTicketGateBlock extends DoorBlock implements BlockEntityPro
             return ticketName;
         }
 
+        /** Restarts the auto-close countdown of an open gate. / 重新开始已开闸门的自动关闭倒计时。 */
+        public void restartAutoClose() {
+            openTicks = 0;
+        }
+
         /**
          * The original auto-close ticker, verbatim: once the lower half stands open for forty
          * ticks it swings shut again, upper half in tow. 原版自动关闭 tick，逐字：下半格一旦敞开

@@ -38,6 +38,16 @@ public abstract class SceneSkyboxWorldRendererMixin {
         if (dev.caecorthus.sparkdlc.client.compat.mapcontent.scene.SceneAmbienceClient.activeSkybox() == null) {
             return;
         }
+        // Where vanilla draws no sky (thick fog, lava, powder snow, blindness, darkness) the skybox stays
+        // hidden too. / 原版不画天空的情形（浓雾、岩浆、细雪、失明、黑暗）天空盒同样不画。
+        var submersion = camera.getSubmersionType();
+        if (thickFog || submersion == net.minecraft.block.enums.CameraSubmersionType.LAVA
+                || submersion == net.minecraft.block.enums.CameraSubmersionType.POWDER_SNOW
+                || camera.getFocusedEntity() instanceof net.minecraft.entity.LivingEntity living
+                && (living.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.BLINDNESS)
+                || living.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.DARKNESS))) {
+            return;
+        }
         // Vanilla renderSky's first statement is fogCallback.run() (setting the sky fog). Cancelling
         // the whole method means this hook must run it or the sky fog is lost. / 原版 renderSky 的
         // 第一条指令就是 fogCallback.run()（设置天空雾）。我们取消整个原版方法，所以必须在这里补上，

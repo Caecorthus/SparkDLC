@@ -92,6 +92,9 @@ public final class MapZiplineRenderer implements BlockEntityRenderer<MapZiplineB
                 continue;
             }
             double distance = Vec3d.ofCenter(fromPos).distanceTo(Vec3d.ofCenter(toPos));
+            if (distance > MapZiplineBlock.MAX_LINK_DISTANCE) {
+                continue;
+            }
             int segments = Math.max(8, (int) (distance * 3));
             renderRope(matrices, consumer, fromPos, toPos, segments);
         }

@@ -20,7 +20,8 @@ public final class BreakJarGame extends MapGameLogic {
         time++;
         if (--spawnTimer <= 0) {
             spawnTimer = 16 + random.nextInt(16);
-            if (spawned < GOAL) {
+            // Keep spawning until the round ends: a missed jar must be replaceable. / 持续生成直到本局结束：漏掉的罐子必须能补上。
+            {
                 for (int slot = 0; slot < MAX_JARS; slot++) {
                     if (expiry[slot] == 0) {
                         spawned++;

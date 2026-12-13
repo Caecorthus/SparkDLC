@@ -105,7 +105,8 @@ final class SceneLotteryMachine {
         if (stack.isEmpty() && item.getString("id").startsWith("trainmurdermystery:")) {
             NbtCompound renamed = item.copy();
             renamed.putString("id", "wathe:" + item.getString("id").substring("trainmurdermystery:".length()));
-            if (Registries.ITEM.containsId(Identifier.of(renamed.getString("id")))) {
+            Identifier renamedId = Identifier.tryParse(renamed.getString("id"));
+            if (renamedId != null && Registries.ITEM.containsId(renamedId)) {
                 stack = ItemStack.fromNbtOrEmpty(world.getRegistryManager(), renamed);
             }
         }

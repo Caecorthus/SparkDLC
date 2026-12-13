@@ -13,8 +13,14 @@ public final class LightsOutGame extends MapGameLogic {
         do {
             for (int i = 0; i < lit.length; i++) lit[i] = false;
             int presses = 6 + random.nextInt(5);
-            for (int i = 0; i < presses; i++) toggle(random.nextInt(SIZE * SIZE) % SIZE, random.nextInt(SIZE * SIZE) / SIZE);
+            for (int i = 0; i < presses; i++) press(random.nextInt(SIZE * SIZE));
         } while (dark());
+    }
+
+    /** The one move of the game, also used to build the board so every panel is solvable. / 游戏唯一的操作，也用于生成面板，保证每块面板可解。 */
+    private void press(int cell) {
+        int x = cell % SIZE, y = cell / SIZE;
+        toggle(x, y); toggle(x - 1, y); toggle(x + 1, y); toggle(x, y - 1); toggle(x, y + 1);
     }
 
     private void toggle(int x, int y) {
@@ -30,10 +36,10 @@ public final class LightsOutGame extends MapGameLogic {
 
     @Override protected boolean discrete(String action, int first, int second) {
         if (!"toggle".equals(action) || first < 0 || first >= SIZE * SIZE) return false;
-        int x = first % SIZE, y = first / SIZE;
-        toggle(x, y); toggle(x - 1, y); toggle(x + 1, y); toggle(x, y - 1); toggle(x, y + 1);
-        if (++moves > MOVE_LIMIT) failed = true;
+        press(first);
+        moves++;
         if (dark()) complete = true;
+        else if (moves >= MOVE_LIMIT) failed = true;
         return true;
     }
 

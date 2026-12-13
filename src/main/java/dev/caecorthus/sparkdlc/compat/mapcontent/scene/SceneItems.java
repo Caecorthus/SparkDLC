@@ -45,6 +45,8 @@ final class SceneItems {
     private final ServerWorld world;
     private final List<ItemStack> grants = new ArrayList<>();
     private final Map<UUID, ItemStack[]> snapshots = new HashMap<>();
+    /** Last tick each player was seen drinking; a drink only counts right after such a use. / 每名玩家最后一次被看到在饮用的刻；饮品只在这样的使用之后才计入。 */
+    private final Map<UUID, Long> drinking = new HashMap<>();
     private final Map<UUID, Boolean> granted = new HashMap<>();
     private final int mapCenterX;
     private final int mapCenterZ;
@@ -64,6 +66,7 @@ final class SceneItems {
 
     private ItemStack parseRow(String row) {
         String[] parts = row.split(";");
+        if (parts.length == 0) return null;
         Identifier id = Identifier.tryParse(parts[0].trim());
         if (id == null) return null;
         int count = 1;
@@ -102,42 +105,49 @@ final class SceneItems {
 
     private void diffDrinks(ServerPlayerEntity player, SceneBars bars) {
         var inventory = player.getInventory();
+        long now = player.getServerWorld().getTime();
+        if (player.isUsingItem() && isDrink(player.getActiveItem())) drinking.put(player.getUuid(), now);
+        boolean justDrank = now - drinking.getOrDefault(player.getUuid(), Long.MIN_VALUE / 2) <= 2;
         ItemStack[] previous = snapshots.computeIfAbsent(player.getUuid(), id -> new ItemStack[inventory.size()]);
         int waterGone = 0;
         int otherGone = 0;
         int appeared = 0;
         for (int slot = 0; slot < inventory.size(); slot++) {
             ItemStack before = previous[slot];
-            ItemStack now = inventory.getStack(slot);
-            if (before != null && !before.isEmpty() && consumed(before, now)) {
-                if (isWaterPotion(before)) waterGone += before.getCount();
-                else otherGone += before.getCount();
-            } else if (isDrink(now) && (before == null || before.isEmpty() || !isDrink(before))) {
+            ItemStack current = inventory.getStack(slot);
+            int gone = before == null || before.isEmpty() ? 0 : gone(before, current);
+            if (gone > 0) {
+                if (isWaterPotion(before)) waterGone += gone;
+                else otherGone += gone;
+            } else if (isDrink(current) && (before == null || before.isEmpty() || !isDrink(before))) {
                 // A drink appearing in a slot that held none is stock moving in, not drinking.
                 // 空槽出现饮品是搬入库存，不是饮用。
-                appeared += now.getCount();
+                appeared += current.getCount();
             }
             // Only drink slots need a snapshot copy; anything else can never retroactively count.
             // 只有饮品格需要快照副本；其余槽位永远不可能追溯计入。
-            previous[slot] = isDrink(now) ? now.copy() : ItemStack.EMPTY;
+            previous[slot] = isDrink(current) ? current.copy() : ItemStack.EMPTY;
         }
         // Inventory shuffling both removes and adds drinks in one tick; only the net disappearance
         // is a real drink, so bottle juggling inside the inventory can never feed anyone.
         // 库存整理在同一 tick 内既减少又增加饮品；只有净减少算真实饮用，纯搬运永远无法补水。
-        int net = waterGone + otherGone - appeared;
-        if (net <= 0) return;
+        // Moving a bottle onto the cursor or into a chest also makes it vanish: only a disappearance right
+        // after the player was drinking counts, and one finished use is one drink.
+        // 把瓶子拿到光标上或放进箱子同样会让它消失：只有玩家刚在饮用时的消失才算，一次喝完即一瓶。
+        int net = Math.min(1, waterGone + otherGone - appeared);
+        if (net <= 0 || !justDrank) return;
+        drinking.remove(player.getUuid());
         int water = Math.min(waterGone, net);
         int other = Math.min(otherGone, net - water);
         for (int i = 0; i < water; i++) bars.drinkWater(player);
         for (int i = 0; i < other; i++) bars.drinkOther(player);
     }
 
-    private static boolean consumed(ItemStack before, ItemStack now) {
-        if (!isDrink(before)) return false;
-        if (now.isEmpty()) return true;
-        if (now.isOf(Items.GLASS_BOTTLE) && (before.isOf(Items.POTION) || before.isOf(Items.HONEY_BOTTLE))) return true;
-        if (now.isOf(Items.BUCKET) && before.isOf(Items.MILK_BUCKET)) return true;
-        return !ItemStack.areItemsEqual(before, now);
+    /** How many drinks left this slot since the last tick; a shrinking stack counts too. / 自上一刻起该格少了几份饮品；堆叠变少也算。 */
+    private static int gone(ItemStack before, ItemStack now) {
+        if (!isDrink(before)) return 0;
+        if (ItemStack.areItemsAndComponentsEqual(before, now)) return Math.max(0, before.getCount() - now.getCount());
+        return before.getCount();
     }
 
     private static boolean isDrink(ItemStack stack) {
@@ -152,6 +162,7 @@ final class SceneItems {
 
     void close() {
         snapshots.clear();
+        drinking.clear();
         granted.clear();
     }
 }

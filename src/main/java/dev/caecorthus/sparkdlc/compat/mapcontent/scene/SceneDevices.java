@@ -116,10 +116,11 @@ final class SceneDevices {
 
         if (!gates.isEmpty() && now % GATE_CHECK_INTERVAL == 0) {
             for (BlockPos pos : gates) {
-                boolean wantClosed = sabotage || world.isReceivingRedstonePower(pos);
-                if (wantClosed != closedGates.contains(pos)) {
-                    setGate(pos, wantClosed);
-                }
+                // Unloaded gates are left alone (no chunk loads from here); loaded ones are reconciled
+                // against their real block state, so a gate restored closed also opens. / 未加载的闸门不碰
+                // （这里不加载区块）；已加载的按真实方块状态对账，还原为关闭的闸门也会打开。
+                if (!world.isChunkLoaded(pos)) continue;
+                setGate(pos, sabotage || world.isReceivingRedstonePower(pos));
             }
         }
 

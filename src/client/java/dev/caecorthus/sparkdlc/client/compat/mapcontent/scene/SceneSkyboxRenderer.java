@@ -175,7 +175,11 @@ public final class SceneSkyboxRenderer {
         // Render mode: 0 deep-space galaxy, 1 cloud glow, 2 black hole, 3 Orient-Express night snow, 4 taiji.
         // 渲染模式：0 = 深空银河，1 = 云隙光，2 = 黑洞，3 = 东方快车夜雪，4 = 太极。
         program.getUniformOrDefault("SreMode").setForDataType(style.mode(), 0.0F, 0.0F, 0.0F);
-        if (style.mode() > 1.5F) {
+        if (style.mode() > 2.5F && style.mode() < 3.5F) {
+            // Orient-Express night snow reads SreParams2 = (moon angular radius, moon brightness, -, -).
+            // 东方快车夜雪读取 SreParams2 = (月亮角半径, 月亮亮度, -, -)。
+            program.getUniformOrDefault("SreParams2").setForDataType(style.taiji(), style.meteorStr(), 0.0F, 0.0F);
+        } else if (style.mode() > 1.5F) {
             // The black hole and later modes reuse the slot: SreParams2 = (-, -, lensing/pattern strength, photon ring strength).
             // 黑洞及其之后的模式额外参数：SreParams2 = (-, -, 引力透镜/图案强度, 光子环强度)。
             program.getUniformOrDefault("SreParams2").setForDataType(0.0F, 0.0F, style.taiji(), style.meteorStr());

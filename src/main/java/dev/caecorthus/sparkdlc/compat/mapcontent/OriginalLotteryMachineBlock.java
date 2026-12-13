@@ -49,6 +49,17 @@ import org.jetbrains.annotations.Nullable;
  * 整格形状，与原作注册一致的半透明渲染，仅下半格携带实体，键为历史 drawCost/drawCurrency/shop。
  */
 public class OriginalLotteryMachineBlock extends Block implements BlockEntityProvider {
+    /**
+     * Payment and prizes stay with the scene service on the server; the block only claims the click on
+     * both sides, so a usable held item is not used as well. / 付款与奖品仍由服务端场景服务处理；方块只在
+     * 两端认领这次点击，免得手上的可用物品被一并使用。
+     */
+    @Override
+    protected net.minecraft.util.ActionResult onUse(BlockState state, net.minecraft.world.World world, BlockPos pos,
+            net.minecraft.entity.player.PlayerEntity player, net.minecraft.util.hit.BlockHitResult hit) {
+        return net.minecraft.util.ActionResult.SUCCESS;
+    }
+
     public static final DirectionProperty FACING = Properties.HORIZONTAL_FACING;
     public static final EnumProperty<DoubleBlockHalf> HALF = Properties.DOUBLE_BLOCK_HALF;
 

@@ -122,7 +122,9 @@ public final class MapMinigameService {
             session.entity.configure(MapTaskConfiguration.MINIGAMES.get(action.first()),action.second()==1);
             session.sequence++; send(player,session,false,"configure"); return true;
         }
-        if (!session.game.act(action.action(),action.first(),action.second(),session.world.getTime())) { send(player,session,false,"playing"); return false; }
+        // A rejected move still consumes its sequence number, so the client never drifts out of the window.
+        // 被拒的操作同样消耗序号，客户端永远不会漂出窗口。
+        if (!session.game.act(action.action(),action.first(),action.second(),session.world.getTime())) { session.sequence=action.sequence()+1; send(player,session,false,"playing"); return false; }
         session.sequence=action.sequence()+1;
         if (session.game.complete()) finish(player,session);
         else if (session.game.failed()) close(player,session,"failed");

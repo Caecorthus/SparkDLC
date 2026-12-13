@@ -19,7 +19,9 @@ public final class SwipeCardView implements MinigameView {
     }
 
     @Override public boolean mouseClicked(MinigameViewContext ctx, NbtCompound state, double mx, double my, int button, int x, int y) {
-        if (button != 0 || my < y + 80 || my > y + 130 || mx < x + 40 || mx > x + 320) return false;
+        // The card has to be grabbed where it is drawn. / 必须在卡片所在处按住。
+        int card = x + 50 + state.getInt("progress");
+        if (button != 0 || my < y + 80 || my > y + 130 || mx < card || mx > card + 34) return false;
         ctx.selected(1);
         ctx.stream("swipe", Math.max(0, Math.min(260, (int) mx - x - 50)), 0);
         return true;

@@ -70,8 +70,11 @@ public final class DiscovererStaminaService {
         // 技能自己的夜视时段停止体力消耗（所有者规则）；其他来源的夜视不算。时段是同步的世界刻，本人客户端的预测与之一致。
         if (DiscovererRules.freeStaminaDrain(
                 DiscovererComponent.KEY.get(player).freeStaminaAt(player.getWorld().getTime()))) {
-            if (stamina.getSprintingTicks() != previous) {
-                stamina.setSprintingTicks(previous);
+            // Refund this tick's drain, but keep Wathe's clamp when the cap shrank this tick (e.g. Vigor ran out).
+            // 退还本刻的消耗，但若上限在本刻缩小（如活力结束），保留 Wathe 的截断。
+            float refunded = Math.min(previous, stamina.getMaxSprintTime());
+            if (stamina.getSprintingTicks() != refunded) {
+                stamina.setSprintingTicks(refunded);
             }
             return;
         }

@@ -113,7 +113,8 @@ public final class DiscovererComponent implements AutoSyncedComponent {
     @Override
     public void applySyncPacket(RegistryByteBuf buf) {
         nightVisionReadyTick = Math.max(0L, buf.readVarLong());
-        freeStaminaUntilTick = Math.max(0L, buf.readVarLong());
+        // Absent from a packet written before the field existed. / 字段出现之前写出的数据包里没有它。
+        freeStaminaUntilTick = buf.isReadable() ? Math.max(0L, buf.readVarLong()) : 0L;
     }
 
     @Override

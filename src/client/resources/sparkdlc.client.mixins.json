@@ -487,6 +487,7 @@
     "item.blade.BladeStanceArmPoseMixin",
     "item.blade.BladeStanceFirstPersonMixin",
     "item.knife.KnifeItemBladeReleaseMixin",
+    "item.knife.KnifeCrosshairReachMixin",
     "health.TremorScopeShakeCameraMixin",
     "health.medical.LimitedHandledScreenMedicalUseMixin",
     "health.medical.ClientPlayerEntityMedicalUseSlowdownMixin",

@@ -80,14 +80,23 @@ public final class CrossSwordClientStab {
                 entity -> entity instanceof PlayerEntity candidate && candidate != holder
                         && candidate.getUuid().equals(opponentId) && GameFunctions.isPlayerAliveAndSurvival(candidate),
                 CrossSwordItem.STAB_RANGE);
-        // The ray hits the opponent's box on its near face; the server accepts by feet-to-feet distance
-        // (CrossSwordStabService.STAB_TOLERANCE), so the hint must use the same measure or it lights up about
-        // 0.3 blocks beyond the stab that lands.
-        // 射线命中对手碰撞箱的入射面；服务端按脚到脚的中心距接受（CrossSwordStabService.STAB_TOLERANCE），
-        // 因此准星必须用同一尺度，否则会在能刺中的距离之外约 0.3 格亮起。
         return hit instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof PlayerEntity target
-                && target.distanceTo(holder) <= CrossSwordStabService.STAB_TOLERANCE
                 ? target : null;
+    }
+
+    /**
+     * The crosshair hint only: {@link #aimedDuelOpponent} narrowed to the server's own measure. The ray hits the
+     * opponent's box on its near face while the server accepts by feet-to-feet distance
+     * ({@link CrossSwordStabService#STAB_TOLERANCE}), so without this the hint lit up about 0.3 blocks beyond the stab
+     * that lands. The stab itself is still sent from the unfiltered selector and the server decides, so a client
+     * whose view of the opponent lags a little behind never withholds a stab the server would accept.
+     * 仅用于准星提示：按服务端自己的尺度收窄的 {@link #aimedDuelOpponent}。射线命中对手碰撞箱的入射面，而服务端按脚到脚的
+     * 中心距接受（{@link CrossSwordStabService#STAB_TOLERANCE}），没有这一步时提示会在能刺中的距离之外约 0.3 格亮起。
+     * 刺击本身仍按未收窄的选靶发送、由服务端判定，因此客户端对对手位置的视角稍有滞后时，也不会扣下服务端本会接受的刺击。
+     */
+    public static @Nullable PlayerEntity hintedDuelOpponent(PlayerEntity holder) {
+        PlayerEntity target = aimedDuelOpponent(holder);
+        return target != null && target.distanceTo(holder) <= CrossSwordStabService.STAB_TOLERANCE ? target : null;
     }
 
     /**

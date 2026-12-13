@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.mixin.item.knife;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.doctor4t.wathe.client.gui.CrosshairRenderer;
 import net.minecraft.client.MinecraftClient;
@@ -45,6 +46,12 @@ public abstract class KnifeCrosshairReachMixin {
             DrawContext context,
             RenderTickCounter tickCounter
     ) {
+        // The cross sword rides this branch with its own duel-only hint (CrossSwordWatheCrosshairMixin); a bystander
+        // Wathe's pick happens to hit must not switch that hint off. / 十字剑以自己的仅限决斗的提示走这一分支
+        // （CrossSwordWatheCrosshairMixin）；Wathe 选靶碰巧命中的旁人不能把它关掉。
+        if (player.getMainHandStack().isOf(SparkDlcItems.crossSword())) {
+            return hit;
+        }
         if (hit instanceof EntityHitResult entityHit
                 && entityHit.getEntity() instanceof PlayerEntity target
                 && target.distanceTo(player) > WatheKnife.REACH) {

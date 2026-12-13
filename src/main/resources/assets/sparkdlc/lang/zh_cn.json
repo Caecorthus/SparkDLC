@@ -1,5 +1,7 @@
 {
   "key.sparkdlc.open_guidebook": "打开 DLC 指南",
+  "key.sparkdlc.open_codex": "打开身份图鉴",
+  "category.sparkdlc.codex": "身份图鉴",
   "guidebook.sparkdlc.inventory.role": "当前身份",
   "guidebook.sparkdlc.inventory.tab_role": "身份",
   "guidebook.sparkdlc.inventory.tab_traits": "词条",

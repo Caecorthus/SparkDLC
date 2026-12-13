@@ -1,5 +1,7 @@
 {
   "key.sparkdlc.open_guidebook": "Open DLC guide",
+  "key.sparkdlc.open_codex": "Open role codex",
+  "category.sparkdlc.codex": "Role Codex",
   "guidebook.sparkdlc.inventory.role": "Current role",
   "guidebook.sparkdlc.inventory.tab_role": "Role",
   "guidebook.sparkdlc.inventory.tab_traits": "Traits",

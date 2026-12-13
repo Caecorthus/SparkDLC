@@ -17,6 +17,7 @@ import dev.caecorthus.sparkdlc.role.civilian.tomatohead.TomatoHeadTransformServi
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerComponent;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerReviveService;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatReviveWorldComponent;
+import dev.caecorthus.sparkdlc.role.killer.morphling.MorphMarkPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaConversionService;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantComponent;
@@ -72,6 +73,7 @@ import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.morphling.MorphlingPlayerComponent;
 import org.agmas.noellesroles.packet.AbilityC2SPacket;
 import org.agmas.noellesroles.packet.MorphC2SPacket;
+import org.agmas.noellesroles.packet.MorphCorpseToggleC2SPacket;
 import org.agmas.noellesroles.packet.SwapperC2SPacket;
 import org.agmas.noellesroles.recaller.RecallerPlayerComponent;
 import org.jetbrains.annotations.Nullable;
@@ -266,12 +268,59 @@ public final class DecreeGatesGameTest implements FabricGameTest {
 
     // ---- 禁止变身 / MORPH ----
 
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theMorphDecreeRestoresAMorphlingOnCastAndEntry(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity mage = stage.join("dg_restore", SparkDlcRoles.decreeMage(), 1.5, 1.5, null);
+            ServerPlayerEntity player = stage.join("dg_wearing", Noellesroles.MORPHLING, 1.5, 3.5, null);
+            ServerPlayerEntity sample = stage.join("dg_sample", WatheRoles.CIVILIAN, 3.5, 3.5, null);
+            MorphlingPlayerComponent morph = MorphlingPlayerComponent.KEY.get(player);
+            AbilityPlayerComponent.KEY.get(player).cooldown = 0;
+            receive(MORPH_HANDLER, MorphC2SPacket.class, new MorphC2SPacket(sample.getUuid()), player);
+            check(morph.getMorphTicks() > 0 && sample.getUuid().equals(morph.disguise), "initial disguise");
+
+            stage.open(mage, Decree.TELEPORT);
+            check(morph.getMorphTicks() > 0, "a different decree keeps the disguise");
+            stage.close(mage);
+            stage.open(mage, Decree.MORPH);
+            check(morph.getMorphTicks() < 0 && morph.disguise == null, "the cast restores the original appearance");
+            int recovery = morph.getMorphTicks();
+            morph.serverTick();
+            DecreeDomainService.tick(stage.world);
+            check(morph.getMorphTicks() == recovery + 1, "remaining in range never restarts recovery");
+
+            player.setPosition(stage.at(25.5, 3.5));
+            DecreeDomainService.tick(stage.world);
+            morph.startMorph(sample.getUuid());
+            morph.toggleCorpseMode();
+            MorphMarkPlayerComponent mark = MorphMarkPlayerComponent.KEY.get(player);
+            mark.setPending(player, sample.getUuid(), "sample", "morphling");
+            check(mark.activate(), "reagent disguise is active");
+            MorphMarkPlayerComponent pending = MorphMarkPlayerComponent.KEY.get(sample);
+            pending.setPending(player, player.getUuid(), "morphling", "sample");
+            DecreeDomainService.tick(stage.world);
+            check(morph.getMorphTicks() > 0 && morph.corpseMode && mark.isActive(), "outside the domain");
+            player.setPosition(stage.at(1.5, 3.5));
+            DecreeDomainService.tick(stage.world);
+            check(morph.getMorphTicks() < 0 && !morph.corpseMode && !mark.isActive(), "entry restores all layers");
+            receive("lambda$registerPackets$1", MorphCorpseToggleC2SPacket.class, new MorphCorpseToggleC2SPacket(), player);
+            check(!morph.corpseMode && pending.isPending(), "no corpse toggle or loss of untriggered marks");
+            stage.close(mage);
+            check(morph.getMorphTicks() < 0 && !morph.corpseMode, "ending the decree cannot resume an old look");
+            pending.clear();
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
     /**
      * A bound Tomato Head keeps the coins and the cooldown, a bound Sack Ghost opens no realm, a bound NoellesRoles
      * Morphling starts no morph; a Coroner in a disguise cannot take another one but may always turn back.
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theMorphDecreeStopsNewLooksOnly(TestContext context) {
+    public void theMorphDecreeBlocksNewLooksAndAllowsReturning(TestContext context) {
         Stage stage = new Stage(context);
         try {
             List<String> tomatoHeard = new ArrayList<>();

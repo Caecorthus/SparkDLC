@@ -119,6 +119,11 @@ public final class BodyHit implements Attack {
     private final boolean armored;
     /** The body points of a condition, per part; null for a hit. / 伤病状态逐部位的部位伤害点数；受击为 null。 */
     private final int @Nullable [] conditionPoints;
+    /**
+     * The registered protection that voided this hit, once the core has said so ({@link #voidedBy}); the one field
+     * set after building. / 判这一击无效的已注册保护，由核心告知后记下（{@link #voidedBy}）；构造后唯一会被写入的字段。
+     */
+    private @Nullable Identifier voidedBy;
 
     private BodyHit(Builder builder, float[] amounts, float amount) {
         this.victim = builder.victim;
@@ -311,6 +316,7 @@ public final class BodyHit implements Attack {
                     }
                 }
                 case PUNISHMENT -> consequence.run().run();
+                case WHEN_VOIDED_BY -> runIfVoidedBy(consequence, outcome);
             }
         }
     }
@@ -347,17 +353,35 @@ public final class BodyHit implements Attack {
                         BodyConditions.oweOnBleedOut(this, consequence.run());
                     }
                 }
+                case WHEN_VOIDED_BY -> runIfVoidedBy(consequence, outcome);
             }
         }
     }
 
+    /**
+     * Notes the registered protection whose answer voided this hit (the core calls it before settling; never a rule).
+     * 记下以其答复判这一击无效的已注册保护（由核心在结算之前调用；规则绝不调用）。
+     */
+    @Override
+    public void voidedBy(Identifier protection) {
+        voidedBy = protection;
+    }
+
+    private void runIfVoidedBy(Consequence consequence, AttackOutcome outcome) {
+        if (outcome == AttackOutcome.VOIDED && Objects.equals(consequence.protection(), voidedBy)) {
+            consequence.run().run();
+        }
+    }
+
     /** One declared consequence. / 一项声明的后果。 */
-    private record Consequence(Kind kind, Runnable run, Consumer<AttackOutcome> onOutcome) {
+    private record Consequence(Kind kind, Runnable run, Consumer<AttackOutcome> onOutcome,
+                               @Nullable Identifier protection) {
         enum Kind {
             WHEN_VICTIM_DIES,
             WHEN_KILL_IS_PAID,
             PUNISHMENT,
-            ON_OUTCOME
+            ON_OUTCOME,
+            WHEN_VOIDED_BY
         }
     }
 
@@ -786,7 +810,7 @@ public final class BodyHit implements Attack {
         public Builder whenVictimDies(Runnable consequence) {
             consequences.add(new Consequence(Consequence.Kind.WHEN_VICTIM_DIES,
                     Objects.requireNonNull(consequence, "consequence"), ignored -> {
-            }));
+            }, null));
             return this;
         }
 
@@ -800,7 +824,7 @@ public final class BodyHit implements Attack {
         public Builder whenKillIsPaid(Runnable cost) {
             consequences.add(new Consequence(Consequence.Kind.WHEN_KILL_IS_PAID,
                     Objects.requireNonNull(cost, "cost"), ignored -> {
-            }));
+            }, null));
             return this;
         }
 
@@ -822,7 +846,7 @@ public final class BodyHit implements Attack {
         public Builder punishment(Runnable punishment) {
             consequences.add(new Consequence(Consequence.Kind.PUNISHMENT,
                     Objects.requireNonNull(punishment, "punishment"), ignored -> {
-            }));
+            }, null));
             return this;
         }
 
@@ -832,7 +856,23 @@ public final class BodyHit implements Attack {
          */
         public Builder onOutcome(Consumer<AttackOutcome> listener) {
             consequences.add(new Consequence(Consequence.Kind.ON_OUTCOME, NOTHING,
-                    Objects.requireNonNull(listener, "listener")));
+                    Objects.requireNonNull(listener, "listener"), null));
+            return this;
+        }
+
+        /**
+         * What the weapon does when the registered protection {@code protection} voided this hit, and no other: run once
+         * the outcome is final if it is {@link AttackOutcome#VOIDED} and that protection's answer is what voided it
+         * ({@link BodyHit#voidedBy}), the same in both modes. A hit an earlier immunity voided, or one turned away before
+         * any rule was asked, never runs it.
+         * 武器在这一击被已注册保护 {@code protection}（且仅被它）判为无效时所做的事：结局确定后，若结局为
+         * {@link AttackOutcome#VOIDED} 且判其无效的正是该保护的答复（{@link BodyHit#voidedBy}），则执行，两种模式相同。被更早的免疫判为
+         * 无效、或在询问任何规则之前就被挡在外面的受击永不执行。
+         */
+        public Builder whenVoidedBy(Identifier protection, Runnable consequence) {
+            consequences.add(new Consequence(Consequence.Kind.WHEN_VOIDED_BY,
+                    Objects.requireNonNull(consequence, "consequence"), ignored -> {
+            }, Objects.requireNonNull(protection, "protection")));
             return this;
         }
 

@@ -5,6 +5,8 @@ import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorBlockEntity;
+import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorViewing;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownSlot;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
@@ -29,6 +31,8 @@ import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadRules;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOfferPackets;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
+import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -50,7 +54,9 @@ import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -61,11 +67,14 @@ import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.CustomPayloadC2SPacket;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.network.packet.s2c.play.SetCameraEntityS2CPacket;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
@@ -85,6 +94,7 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.World;
+import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -105,7 +115,8 @@ import java.util.UUID;
  * stay) and every other click on a corpse doing nothing, the mark a kill of hers leaves (cooldown at the kill, the rise
  * 30 s later) with its exclusions, the accepted rise (a servant at the body with no coins, one knife and a tablet, 180 s
  * to live), a refusal and an offer that cannot be made, the rise waiting while another revival's question is open, the
- * forced-cooldown store, the servant's death when its time is up (once, with its reason, never outside an ACTIVE round
+ * hold of the marked dead at their corpse until they answer (a monitor view ends at the mark, a client that tracks the
+ * corpse late is told the camera again), the forced-cooldown store, the servant's death when its time is up (once, with its reason, never outside an ACTIVE round
  * and never for another role; a servant held in spectator mode keeps its timer, a dead one loses it), what water and
  * light do, the "cannot use" status locking whoever holds it and nobody else, and StarRailExpress's knife,
  * revolver and grenade shop.
@@ -117,7 +128,7 @@ import java.util.UUID;
  * 蕾米莉亚与大小姐的仆从（所有者 2026-12-09，StarRailExpress 联动杀手）的服务端部分：注册（蕾米莉亚 12 人起，仆从从不发放）、作为
  * 纯规则的每项判定、对尸体的死因更改（只改尸体显示的死因；记录的死因与 {@code DeathCause.last} 不变）以及其他任何对尸体的点击都不
  * 起作用、她的击杀留下的标记（冷却从击杀开始、30 秒后站起）及其排除项、被接受的站起（在尸体处成为仆从：没有金币、一把刀和一台平板、
- * 存活 180 秒）、拒绝与无法发出的邀请、另一种复活的邀请未答时站起的等待、强制冷却存储、仆从时间耗尽时的死亡（只死一次、带其死因，
+ * 存活 180 秒）、拒绝与无法发出的邀请、另一种复活的邀请未答时站起的等待、被标记的死者在答复之前被固定在尸体处（标记会结束监控画面，较晚才追踪到尸体的客户端会再被告知一次视角）、强制冷却存储、仆从时间耗尽时的死亡（只死一次、带其死因，
  * ACTIVE 回合之外与其他职业绝不致死；被留在旁观模式的仆从保留计时，已死亡的仆从失去计时）、
  * 水与光照的效果、“无法使用”状态锁住任何带有它的人而不锁其他人，以及与残月相同、卖刀、左轮与手雷的商店。被接受的站起按确认回调的方式驱动：假死者收不到
  * 确认界面，因此通过反射进入私有的答复方法（生产代码保持其私有，规则又禁止只为测试添加访问器），与 {@code CatNecromancerGameTest}
@@ -266,7 +277,43 @@ public final class RemiliaGameTest implements FabricGameTest {
         context.complete();
     }
 
-    // ---- Death cause / 死因 ----
+    // ---- Corpse inspection and death cause / 查验尸体与死因 ----
+
+    /** A role change replaces the body's trait line without granting spectator information.
+     *  换身份后更新可见的尸体词条，不授予旁观者权限。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void remiliaSeesDeathTraitsLikeTheCoroner(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity viewer = stage.join("ri_viewer", SparkDlcRoles.remilia(), 0.0, 0.0, null);
+            UUID dead = UUID.randomUUID();
+            List<Identifier> traits = List.of(ImpostorTrait.ID);
+            TraitWorldComponent server = new TraitWorldComponent(stage.world);
+            TraitWorldComponent client = new TraitWorldComponent(stage.world);
+            server.snapshotDeathTraits(dead, traits);
+            server.markUniqueTraitUsed(ImpostorTrait.ID);
+
+            for (Role role : List.of(SparkDlcRoles.remilia(), SparkDlcRoles.remiliaServant(),
+                    Noellesroles.CORONER, WatheRoles.KILLER)) {
+                stage.game.addRole(viewer, role);
+                RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), stage.world.getRegistryManager());
+                try {
+                    server.writeSyncPacket(buf, viewer);
+                    client.applySyncPacket(buf);
+                } finally {
+                    buf.release();
+                }
+                boolean inspector = role == SparkDlcRoles.remilia() || role == Noellesroles.CORONER;
+                check(client.getDeathTraitSnapshot(dead).equals(inspector ? traits : List.of()),
+                        "death traits match the current role " + role.identifier());
+                check(!client.isUniqueTraitUsed(ImpostorTrait.ID),
+                        "no spectator-only trait information for " + role.identifier());
+            }
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
 
     /**
      * Remilia's empty-handed click changes what the corpse shows to another cause of the list and tells her; a click
@@ -676,6 +723,169 @@ public final class RemiliaGameTest implements FabricGameTest {
     }
 
     /**
+     * The hold (owner 2026-12-12: "视角应该先固定在原地30s，不能用本能看身份也不能移动（类似假死）"): from the mark the dead
+     * player is held, their camera on their own corpse and kept there whatever asks for another view, and they stay
+     * held while Remilia's question is open; a "no" lets go at once (an ordinary spectator, their own view back). One
+     * who cannot be asked when the time comes is let go too, and a death that is not hers holds nobody.
+     * 固定（所有者 2026-12-12：“视角应该先固定在原地30s，不能用本能看身份也不能移动（类似假死）”）：从标记起死者被固定，视角锁在自己
+     * 的尸体上，无论什么要求换视角都留在那里；蕾米莉亚的邀请未答期间仍被固定；“否”立即解除（成为普通旁观者，拿回自己的视角）。时刻到来
+     * 时无法被询问的死者同样被解除，不是她造成的死亡不会固定任何人。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theMarkedDeadAreHeldAtTheirCorpseUntilTheyAnswer(TestContext context) {
+        Stage stage = new Stage(context);
+        List<ServerPlayerEntity> asked = new ArrayList<>();
+        try {
+            ServerPlayerEntity remilia = stage.join("rh_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            ServerPlayerEntity bystander = stage.join("rh_by", WatheRoles.CIVILIAN, 0.0, 3.0, null);
+            ServerPlayerEntity dead = stage.join("rh_dead", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            asked.add(dead);
+            long now = stage.world.getTime();
+            GameFunctions.killPlayer(dead, true, remilia, GameConstants.DeathReasons.KNIFE);
+            RemiliaServantComponent state = RemiliaServantComponent.KEY.get(dead);
+            PlayerBodyEntity body = stage.bodyOf(dead);
+            check(state.awaitingRise() && state.held() && RemiliaConversionService.isHeld(dead),
+                    "the mark holds the dead player from the kill on");
+
+            conversionTick(stage.world);
+            check(dead.getCameraEntity() == body, "their camera is on their own corpse: " + dead.getCameraEntity());
+            dead.setCameraEntity(bystander);
+            check(dead.getCameraEntity() == body, "and stays there when another view is asked for");
+            dead.setCameraEntity(dead);
+            check(dead.getCameraEntity() == body, "leaving the corpse (the sneak key) is not possible either");
+
+            // Remilia's question goes out and is still open: still held. / 蕾米莉亚的邀请已发出且未答：仍被固定。
+            announceOfferChannel(dead);
+            state.setRiseTick(now);
+            conversionTick(stage.world);
+            check(!state.awaitingRise() && RevivalOffers.hasOpenOffer(dead) && state.held()
+                            && RemiliaConversionService.isHeld(dead) && dead.getCameraEntity() == body,
+                    "held while the question is open: " + offersTo(dead));
+            List<RevivalOfferPackets.Offer> sent = offersTo(dead);
+            RevivalOfferPackets.Offer hers = sent.get(sent.size() - 1);
+
+            // "No": an ordinary spectator from now on. / “否”：此后就是普通旁观者。
+            invoke(RevivalOffers.class, "answer", new Class<?>[]{ServerPlayerEntity.class, UUID.class, boolean.class},
+                    dead, hers.token(), false);
+            check(!RevivalOffers.hasOpenOffer(dead) && !state.held() && !RemiliaConversionService.isHeld(dead),
+                    "a no lets go of them");
+            check(dead.getCameraEntity() == dead && stage.game.isPlayerDead(dead.getUuid()) && dead.isSpectator()
+                            && stage.game.getRole(dead) == WatheRoles.CIVILIAN,
+                    "their own view back, still a dead Civilian spectator: " + dead.getCameraEntity());
+            dead.setCameraEntity(bystander);
+            check(dead.getCameraEntity() == bystander, "and free to watch anyone");
+            dead.setCameraEntity(dead);
+            conversionTick(stage.world);
+            check(dead.getCameraEntity() == dead && !state.held(), "the next tick does not hold them again");
+
+            // One who cannot be asked is let go when the time comes. / 无法被询问的死者在时刻到来时被解除。
+            RemiliaComponent.KEY.get(remilia).clear();
+            ServerPlayerEntity unasked = stage.join("rh_unasked", WatheRoles.CIVILIAN, 2.0, 2.0, null);
+            GameFunctions.killPlayer(unasked, true, remilia, GameConstants.DeathReasons.KNIFE);
+            RemiliaServantComponent quiet = RemiliaServantComponent.KEY.get(unasked);
+            conversionTick(stage.world);
+            check(quiet.held() && unasked.getCameraEntity() == stage.bodyOf(unasked), "the second victim is held too");
+            quiet.setRiseTick(now);
+            conversionTick(stage.world);
+            check(!quiet.awaitingRise() && !quiet.held() && unasked.getCameraEntity() == unasked,
+                    "one who cannot be asked is let go: " + unasked.getCameraEntity());
+
+            // A death that is not hers holds nobody. / 不是她造成的死亡不会固定任何人。
+            ServerPlayerEntity other = stage.join("rh_other", WatheRoles.CIVILIAN, 2.0, -2.0, null);
+            GameFunctions.killPlayer(other, true, bystander, GameConstants.DeathReasons.KNIFE);
+            conversionTick(stage.world);
+            check(!RemiliaServantComponent.KEY.get(other).held() && !RemiliaConversionService.isHeld(other)
+                    && other.getCameraEntity() == other, "another killer's victim is not held");
+        } finally {
+            for (ServerPlayerEntity player : asked) {
+                for (RevivalOfferPackets.Offer offer : List.copyOf(offersTo(player))) {
+                    RevivalOffers.cancel(player, offer.token());
+                }
+            }
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The hold's two edges (review 2026-12-12): a victim watching a security monitor when the mark lands leaves the
+     * monitor at once, so its delayed camera packet can never show the remote camera over the hold; and a client that
+     * only begins tracking the corpse after the server made it the camera (a reconnect: the first packet arrived before
+     * the corpse spawned there and was ignored) is told the camera again on the next tick, once, and only for the
+     * corpse of a player still held.
+     * 固定的两个边界（2026-12-12 审查）：标记落下时正在看监控的受害者立即离开监控，因此其延迟的视角包绝不会在固定之上显示远处的
+     * 摄像头；服务端已把尸体设为视角之后客户端才开始追踪尸体（重连：第一个视角包先于尸体在客户端生成而到达，被忽略）时，下一刻再
+     * 告知一次视角，只一次，且只针对仍被固定的玩家的尸体。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theMarkEndsAMonitorViewAndALateTrackingClientGetsTheCameraAgain(TestContext context) {
+        Stage stage = new Stage(context);
+        BlockPos monitorPos = context.getAbsolutePos(new BlockPos(1, 2, 7));
+        BlockPos cameraPos = context.getAbsolutePos(new BlockPos(3, 2, 7));
+        ServerPlayerEntity watcher = null;
+        try {
+            placeMapBlock(stage.world, monitorPos, "trainmurdermystery:security_monitor");
+            placeMapBlock(stage.world, cameraPos, "trainmurdermystery:camera");
+            check(stage.world.getBlockEntity(monitorPos) instanceof MapSecurityMonitorBlockEntity,
+                    "a security monitor stands there");
+            MapSecurityMonitorBlockEntity monitor = (MapSecurityMonitorBlockEntity) stage.world.getBlockEntity(monitorPos);
+            monitor.addCameraPosition(cameraPos);
+
+            ServerPlayerEntity remilia = stage.join("rc_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            ServerPlayerEntity bystander = stage.join("rc_by", WatheRoles.CIVILIAN, 0.0, 3.0, null);
+            watcher = stage.join("rc_dead", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            check(MapSecurityMonitorViewing.enter(watcher, monitorPos, monitor)
+                    && MapSecurityMonitorViewing.isViewing(watcher), "the victim is watching a monitor");
+
+            // The mark ends the monitor view before the hold begins. / 标记在固定开始之前结束监控画面。
+            GameFunctions.killPlayer(watcher, true, remilia, GameConstants.DeathReasons.KNIFE);
+            RemiliaServantComponent state = RemiliaServantComponent.KEY.get(watcher);
+            check(state.held() && !MapSecurityMonitorViewing.isViewing(watcher),
+                    "the marked victim is held and no longer watching the monitor");
+            PlayerBodyEntity body = stage.bodyOf(watcher);
+            conversionTick(stage.world);
+            check(watcher.getCameraEntity() == body && camerasOn(watcher, body) == 1,
+                    "the hold puts the camera on the corpse once: " + camerasOn(watcher, body));
+            conversionTick(stage.world);
+            check(camerasOn(watcher, body) == 1, "an unchanged camera is not sent again");
+
+            // Their client only now tracks the corpse (a reconnect). Fabric's event runs before the spawn packet, so
+            // nothing is sent then; the next tick sends the camera again, once.
+            // 其客户端此刻才追踪尸体（重连）。Fabric 的事件在生成包之前运行，因此当时不发送；下一刻再发送一次视角，只一次。
+            EntityTrackingEvents.START_TRACKING.invoker().onStartTracking(body, watcher);
+            check(camerasOn(watcher, body) == 1, "nothing goes out before the corpse's spawn packet");
+            conversionTick(stage.world);
+            check(watcher.getCameraEntity() == body && camerasOn(watcher, body) == 2,
+                    "the next tick tells the client the corpse is the camera again: " + camerasOn(watcher, body));
+            conversionTick(stage.world);
+            check(camerasOn(watcher, body) == 2, "and only once");
+
+            // Tracking another entity changes nothing. / 追踪别的实体不会改变什么。
+            EntityTrackingEvents.START_TRACKING.invoker().onStartTracking(bystander, watcher);
+            conversionTick(stage.world);
+            check(camerasOn(watcher, body) == 2 && camerasOn(watcher, bystander) == 0,
+                    "tracking another entity sends no camera");
+
+            // Let go: tracking the corpse again is nothing to the hold. / 解除固定后：再次追踪尸体与固定无关。
+            invoke(RemiliaConversionService.class, "release", new Class<?>[]{ServerPlayerEntity.class}, watcher);
+            check(!state.held() && watcher.getCameraEntity() == watcher, "released, their own view back");
+            EntityTrackingEvents.START_TRACKING.invoker().onStartTracking(body, watcher);
+            conversionTick(stage.world);
+            check(camerasOn(watcher, body) == 2, "a released player is not sent the corpse again");
+        } finally {
+            if (watcher != null) {
+                MapSecurityMonitorViewing.release(watcher, true);
+            }
+            stage.restore();
+            for (BlockPos pos : List.of(monitorPos, cameraPos)) {
+                stage.world.setBlockState(pos, Blocks.AIR.getDefaultState());
+                stage.world.setBlockState(pos.down(), Blocks.AIR.getDefaultState());
+            }
+        }
+        context.complete();
+    }
+
+    /**
      * The forced-cooldown store {@code sparkdlc:remilia_convert} is Remilia's slot only, with the 120 s nominal, and a
      * forced cooldown raises her ready tick; a role assignment clears it.
      * 强制冷却存储 {@code sparkdlc:remilia_convert} 只是蕾米莉亚的槽位，标准冷却 120 秒，强制冷却会推后她的就绪刻；身份分配会清空它。
@@ -1019,6 +1229,21 @@ public final class RemiliaGameTest implements FabricGameTest {
         invoke(RemiliaConversionService.class, "tick", new Class<?>[]{ServerWorld.class}, world);
     }
 
+    /** How many camera packets sent to {@code player} named {@code target}. / 发给该玩家、指向 {@code target} 的视角包数量。 */
+    private static long camerasOn(ServerPlayerEntity player, Entity target) {
+        return ((ListeningNetworkHandler) player.networkHandler).cameras.stream()
+                .filter(packet -> packet.getEntity(player.getWorld()) == target)
+                .count();
+    }
+
+    /** A map-content block by its exact id, on stone. / 按精确 ID 放置的地图内容方块，下面垫石头。 */
+    private static void placeMapBlock(ServerWorld world, BlockPos pos, String id) {
+        Identifier key = Identifier.of(id);
+        check(Registries.BLOCK.containsId(key), "the block " + id + " is registered");
+        world.setBlockState(pos.down(), Blocks.STONE.getDefaultState());
+        world.setBlockState(pos, Registries.BLOCK.get(key).getDefaultState());
+    }
+
     /**
      * What a real client does on joining: it announces, over {@code minecraft:register}, that it can receive the
      * revival offer. The packet is decoded from its wire bytes and handed to the player's own handler, so Fabric reads
@@ -1288,11 +1513,13 @@ public final class RemiliaGameTest implements FabricGameTest {
     }
 
     /**
-     * Sends nothing; keeps the translation key of every chat or action-bar line and every revival offer payload.
-     * 不发送；记下每条文本的翻译键与每个复活邀请数据包。
+     * Sends nothing; keeps the translation key of every chat or action-bar line, every revival offer payload and every
+     * camera packet.
+     * 不发送；记下每条文本的翻译键、每个复活邀请数据包与每个视角包。
      */
     private static final class ListeningNetworkHandler extends ServerPlayNetworkHandler {
         final List<RevivalOfferPackets.Offer> offers = new ArrayList<>();
+        final List<SetCameraEntityS2CPacket> cameras = new ArrayList<>();
         private final @Nullable List<String> heard;
 
         ListeningNetworkHandler(ServerPlayerEntity player, @Nullable List<String> heard) {
@@ -1306,6 +1533,9 @@ public final class RemiliaGameTest implements FabricGameTest {
             if (packet instanceof CustomPayloadS2CPacket custom
                     && custom.payload() instanceof RevivalOfferPackets.Offer offer) {
                 offers.add(offer);
+            }
+            if (packet instanceof SetCameraEntityS2CPacket camera) {
+                cameras.add(camera);
             }
             if (heard != null && packet instanceof GameMessageS2CPacket message
                     && message.content().getContent() instanceof TranslatableTextContent text) {

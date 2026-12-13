@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
+import dev.caecorthus.sparkdlc.item.ripple.RippleService;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroComponent;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroEconomyService;
 import dev.caecorthus.sparkdlc.role.civilian.jotaro.JotaroLoadoutService;
@@ -23,6 +24,7 @@ import dev.doctor4t.wathe.util.ShopEntry;
 import dev.doctor4t.wathe.util.ShopUtils;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.ItemEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -156,9 +158,8 @@ public final class JotaroGameTest implements FabricGameTest {
     }
 
     /**
-     * The shop has the Ripple for 50; a purchase hands out the item and puts it on a 90 s cooldown; a second one is
-     * refused while one is carried and while the item cools down, and charges nothing.
-     * 商店有 50 金币的波纹之力；购买发放物品并使其进入 90 秒冷却；身上已有或物品冷却中时第二次购买被拒绝，且不扣费。
+     * The shop's 90 s timer and the item's 60 s timer run independently, starting on purchase and use respectively.
+     * 购买后立即能用。商店的 90 秒和物品的 60 秒分别从购买和使用时开始计时。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theShopSellsOneRippleAtATime(TestContext context) {
@@ -180,18 +181,28 @@ public final class JotaroGameTest implements FabricGameTest {
             shop.tryBuy(ripple);
             check(shop.getBalance() == 150 && count(buyer, SparkDlcItems.ripple()) == 1, "a Ripple for 50: "
                     + shop.getBalance());
-            check(cooldownTicks(buyer, SparkDlcItems.ripple()) == 90 * 20, "the purchase starts 90 s on the item: "
-                    + cooldownTicks(buyer, SparkDlcItems.ripple()));
+            check(shop.getRemainingCooldown(JotaroRules.RIPPLE_ENTRY_ID) == 1800
+                    && !buyer.getItemCooldownManager().isCoolingDown(SparkDlcItems.ripple()), "only the row cools");
+            ItemStack bought = buyer.getInventory().main.stream().filter(stack -> stack.isOf(SparkDlcItems.ripple()))
+                    .findFirst().orElseThrow();
+            check(RippleService.use(buyer, bought) && bought.isEmpty(), "usable immediately after purchase");
+            check(cooldownTicks(buyer, SparkDlcItems.ripple()) == 1200, "using starts the item timer");
+            buyer.getItemCooldownManager().remove(SparkDlcItems.ripple());
+            shop.tryBuy(ripple);
+            check(shop.getBalance() == 150 && count(buyer, SparkDlcItems.ripple()) == 0,
+                    "using up the first Ripple does not allow buying another while the row cools");
+            for (int i = 0; i < 1800; i++) shop.serverTick();
+            check(!shop.isOnCooldown(JotaroRules.RIPPLE_ENTRY_ID), "the row is available again");
+            buyer.getItemCooldownManager().set(SparkDlcItems.ripple(), 20);
+            shop.tryBuy(ripple);
+            check(heard.contains(JotaroRules.RIPPLE_COOLING_KEY) && shop.getBalance() == 150,
+                    "a previous use still cooling down blocks a new purchase");
+            buyer.getItemCooldownManager().remove(SparkDlcItems.ripple());
+            buyer.getInventory().setStack(0, new ItemStack(SparkDlcItems.ripple()));
             shop.tryBuy(ripple);
             check(shop.getBalance() == 150 && count(buyer, SparkDlcItems.ripple()) == 1
-                            && heard.contains(JotaroRules.RIPPLE_ALREADY_OWNED_KEY),
-                    "refused while one is carried: " + heard);
+                    && heard.contains(JotaroRules.RIPPLE_ALREADY_OWNED_KEY), "a carried Ripple blocks a duplicate");
             buyer.getInventory().clear();
-            shop.tryBuy(ripple);
-            check(shop.getBalance() == 150 && count(buyer, SparkDlcItems.ripple()) == 0
-                            && heard.contains(JotaroRules.RIPPLE_COOLING_KEY),
-                    "refused while the item cools down: " + heard);
-            buyer.getItemCooldownManager().remove(SparkDlcItems.ripple());
             shop.tryBuy(ripple);
             check(shop.getBalance() == 100 && count(buyer, SparkDlcItems.ripple()) == 1, "and sold again afterwards");
         }

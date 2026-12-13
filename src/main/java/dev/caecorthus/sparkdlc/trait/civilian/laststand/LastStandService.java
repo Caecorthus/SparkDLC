@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitRemovalReason;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.replay.TraitReplayEvents;
@@ -25,6 +26,9 @@ import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheEntities;
 import dev.doctor4t.wathe.index.WatheItems;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
@@ -97,6 +101,7 @@ public final class LastStandService {
     private static final Set<UUID> approvedLastStandDeaths = new HashSet<>();
     private static final Set<UUID> consumedPlayers = new HashSet<>();
     private static final Set<UUID> revivedImmunePlayers = new HashSet<>();
+    private static final List<Consumer<ServerPlayerEntity>> revivalListeners = new CopyOnWriteArrayList<>();
 
     private LastStandService() {
     }
@@ -133,6 +138,55 @@ public final class LastStandService {
             revivedImmunePlayers.clear();
         });
         registerInteractionLocks();
+    }
+
+    public static void registerRevivalListener(Consumer<ServerPlayerEntity> listener) {
+        revivalListeners.add(listener);
+    }
+
+    /** Living players only. An already pending Last Stand is captured on its return instead.
+     * 只保存活人。时刻开始时仍在假死的玩家，等这次背水复活后再保存。 */
+    public static SparkTraitsApi.LastStandSnapshot captureForRewind(ServerPlayerEntity player) {
+        UUID uuid = player.getUuid();
+        TraitWorldComponent ledger = TraitWorldComponent.KEY.get(player.getServerWorld());
+        boolean triggered = hasTriggeredThisRound(player.getServerWorld(), uuid);
+        // A discarded minute must not change the next roll or bring the next sample forward.
+        // 回溯掉的那一分钟不能影响下一次触发概率，也不能让下一次采样提前。
+        var history = moodSamples.get(uuid);
+        List<Double> samples = history == null ? List.of() : List.copyOf(history);
+        Long lastSample = lastSampleTicks.get(uuid);
+        long capturedAt = player.getWorld().getTime();
+        boolean immune = revivedImmunePlayers.contains(uuid);
+        boolean hidden = TraitPlayerComponent.KEY.get(player).isKillerInstinctHidden();
+        ReturnPoint point = returnPoints.get(uuid);
+        List<Identifier> roundTraits = List.copyOf(ledger.getRoundTraitSnapshot(uuid));
+        List<Identifier> deathTraits = List.copyOf(ledger.getDeathTraitSnapshot(uuid));
+        return restored -> {
+            if (!uuid.equals(restored.getUuid())) return;
+            if (samples.isEmpty()) moodSamples.remove(uuid);
+            else moodSamples.put(uuid, new ArrayDeque<>(samples));
+            if (lastSample == null) lastSampleTicks.remove(uuid);
+            else lastSampleTicks.put(uuid, restored.getWorld().getTime() - (capturedAt - lastSample));
+            if (!triggered && !hasTriggeredThisRound(restored.getServerWorld(), uuid)) return;
+            PendingState pending = pendingPlayers.remove(uuid);
+            if (pending != null) {
+                restorePendingControl(restored);
+                restored.setInvulnerable(pending.wasInvulnerable());
+                discardBody(restored.getServer(), pending);
+            }
+            approvedLastStandDeaths.remove(uuid);
+            preDeathMoodPercent.remove(uuid);
+            if (triggered) consumedPlayers.add(uuid);
+            else consumedPlayers.remove(uuid);
+            if (immune) revivedImmunePlayers.add(uuid);
+            else revivedImmunePlayers.remove(uuid);
+            if (point == null) returnPoints.remove(uuid);
+            else returnPoints.put(uuid, point);
+            TraitPlayerComponent traits = TraitPlayerComponent.KEY.get(restored);
+            traits.setLastStandPending(false);
+            traits.setKillerInstinctHidden(hidden);
+            TraitWorldComponent.KEY.get(restored.getServerWorld()).restoreLastStand(uuid, triggered, roundTraits, deathTraits);
+        };
     }
 
     public static void clearRoundState(ServerWorld world) {
@@ -681,6 +735,7 @@ public final class LastStandService {
         discardBody(player.getServer(), state);
         WatheVoiceGroups.resetPlayer(player.getUuid(), "Unable to reset voice chat group for Last Stand revive");
         playTotemEffects(player);
+        for (var listener : revivalListeners) listener.accept(player);
     }
 
     /**

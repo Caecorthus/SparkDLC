@@ -232,6 +232,17 @@ public final class KillerTeamEconomyService {
         if (KillerTeamEconomyWorldComponent.KEY.get(world).creditBonus(amount)) syncWorld(world);
     }
 
+    /**
+     * Puts the purse back to a balance it had earlier this round and shows it at once: the Lone Walker Moment's rewind
+     * (owner 2026-12-12), after the players' own wallets, so a role handed back on the way cannot raise it.
+     * 把钱包放回本局早先的余额并立即显示：孤行者时刻的回溯（所有者 2026-12-12），在玩家自己的钱包之后执行，途中放回的身份不会
+     * 让它增加。
+     */
+    public static void rewindBalance(ServerWorld world, int earlierBalance) {
+        KillerTeamEconomyWorldComponent.KEY.get(world).rewindBalance(earlierBalance);
+        syncWorld(world);
+    }
+
     private static void syncWorld(ServerWorld world) {
         for (ServerPlayerEntity player : world.getPlayers()) {
             syncPlayer(player);

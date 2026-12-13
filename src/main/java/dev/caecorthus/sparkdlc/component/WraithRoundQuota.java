@@ -59,6 +59,10 @@ final class WraithRoundQuota {
         return Set.copyOf(consumedPlayers);
     }
 
+    boolean hasConverted(UUID playerUuid) {
+        return consumedPlayers.contains(playerUuid);
+    }
+
     boolean hasCapacity() {
         return consumedPlayers.size() < getCap();
     }

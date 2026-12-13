@@ -87,6 +87,29 @@ public final class MorphlingService {
         player.giveItemStack(new ItemStack(SparkDlcItems.morphDevice()));
     }
 
+    /**
+     * An active morph decree ends the Morphling's current look, including a corpse or active reagent disguise.
+     * Only a running native morph starts its normal recovery. Pending marks and other roles are untouched.
+     * 禁止变身解除变形者当前的外观，包括装尸与已生效的试剂伪装。只有进行中的原生变形进入正常冷却，保留待触发标记和其他职业。
+     */
+    public static void revertForDecree(ServerPlayerEntity player) {
+        if (!MorphlingRules.isMorphling(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))) {
+            return;
+        }
+        MorphlingPlayerComponent morph = MorphlingPlayerComponent.KEY.get(player);
+        if (morph.getMorphTicks() > 0) {
+            morph.disguise = null;
+            morph.corpseMode = false;
+            morph.stopMorph();
+        } else if (morph.corpseMode) {
+            morph.toggleCorpseMode();
+        }
+        MorphMarkPlayerComponent mark = MorphMarkPlayerComponent.KEY.get(player);
+        if (mark.isActive()) {
+            mark.clear();
+        }
+    }
+
     public static void reset(ServerPlayerEntity player) {
         MorphMarkPlayerComponent.KEY.get(player).clear();
         clearReagentReleaseGate(player);

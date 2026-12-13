@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesFactions;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesPresentation;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesVictoryInputs;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelClock;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelShields;
@@ -41,11 +42,17 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Duellist;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Phase;
 import dev.caecorthus.sparkdlc.tablet.TabletAccess;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.Trait;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
+import dev.caecorthus.sparkdlc.trait.selection.TraitRoleEligibility;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.entity.GrenadeEntity;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
@@ -663,6 +670,12 @@ public final class RivalBladesGameTest implements FabricGameTest {
                     && !winner.getInventory().contains(new ItemStack(Items.STICK)), "only a blank longblade is left");
             check(attackSpeedModifier(winner) == null && !winner.hasStatusEffect(StatusEffects.GLOWING),
                     "no bonus, no glow");
+            // Owner 2026-12-12: the outline goes with the duel (the cloak stays), and the tablet is back from the win.
+            // 所有者 2026-12-12：描边随决斗结束（战袍保留），平板从胜出起就补回。
+            check(row.cloak() && !RivalBladesPresentation.glows(row)
+                    && !RivalBladesPresentation.tracksMapWide(winner, civilian), "the winner's outline is cleared");
+            check(winner.getInventory().count(SparkDlcItems.tablet()) == 1 && TabletAccess.carriesTablet(winner),
+                    "one usable tablet from the win on");
             BodyHealthComponent pool = BodyHealthComponent.KEY.get(winner);
             check(pool.maxHealth(BodyPart.HEAD) == BodyPart.HEAD.maxHealth() && !BodyPoolCoverage.extraCovered(winner),
                     "the pool is back to base and no longer covered by the duel");
@@ -742,8 +755,9 @@ public final class RivalBladesGameTest implements FabricGameTest {
                     true), "pending wins nothing");
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.NONE);
             check(RivalDuelWorldComponent.phase(lone) == Phase.WON_PENDING, "NONE is refused");
-            check(lone.getInventory().count(SparkDlcItems.tablet()) == 0
-                    && lone.getInventory().count(SparkDlcItems.powerAscender()) == 0, "no kit before a valid pick");
+            check(lone.getInventory().count(SparkDlcItems.tablet()) == 1
+                    && lone.getInventory().count(SparkDlcItems.powerAscender()) == 0,
+                    "the tablet is back from the win, no ascender before a valid pick");
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.KILLER);
             Duellist row = RivalDuelWorldComponent.entry(lone);
             check(row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.KILLER, "decided killer: " + row);
@@ -765,6 +779,8 @@ public final class RivalBladesGameTest implements FabricGameTest {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity lone = loneWinner(stage, "rb_kit");
+            // The tablet the win gave back now sits in the second row. / 胜出时补回的平板现在放在第二行。
+            lone.getInventory().remove(stack -> stack.isOf(SparkDlcItems.tablet()), 64, lone.getInventory());
             lone.getInventory().setStack(27, new ItemStack(SparkDlcItems.tablet()));
             lone.setStackInHand(Hand.OFF_HAND, new ItemStack(SparkDlcItems.powerAscender()));
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.KILLER);
@@ -774,6 +790,95 @@ public final class RivalBladesGameTest implements FabricGameTest {
             stage.restore();
         }
         context.complete();
+    }
+
+    // ---- Owner 2026-12-12 / 所有者 2026-12-12 ----
+
+    /**
+     * A Rival Blades never drops the gun, in a duel or after a civilian pick: shooting an innocent with Wathe's revolver
+     * is not punished, and Wathe's death drop keeps his guns on him. A Civilian still is and still drops.
+     * 对立双刃永不掉枪，决斗中与选择平民后都是：用 Wathe 左轮射杀无辜者不受罚，Wathe 的死亡掉落也把他的枪留在他身上。平民仍会
+     * 受罚、仍会掉枪。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRivalBladesNeverDropsTheGun(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity duellist = stage.join("rb_gun_a", SparkDlcRoles.rivalBlades(), -2.0, 0.0, null);
+            stage.join("rb_gun_b", SparkDlcRoles.rivalBlades(), 2.0, 0.0, null);
+            ServerPlayerEntity victim = stage.join("rb_gun_c", WatheRoles.CIVILIAN, 0.0, 2.0, null);
+            ServerPlayerEntity civilian = stage.join("rb_gun_d", WatheRoles.CIVILIAN, 0.0, -2.0, null);
+            RivalDuelService.pairRound(stage.world, stage.game);
+            civilian.setStackInHand(Hand.MAIN_HAND, new ItemStack(WatheItems.REVOLVER));
+            ShouldPunishGunShooter.PunishResult plain =
+                    ShouldPunishGunShooter.EVENT.invoker().shouldPunish(civilian, victim);
+            check(plain == null || plain.shouldPunish(), "a Civilian is still punished");
+            check(GameFunctions.shouldDropOnDeath(new ItemStack(WatheItems.REVOLVER), civilian),
+                    "a Civilian's revolver still drops on death");
+            checkKeepsTheGun(duellist, victim, "a duellist");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /** The civilian pick keeps the gun too. / 选择平民后同样不掉枪。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCivilianPickNeverDropsTheGun(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity lone = loneWinner(stage, "rb_gun_civ");
+            ServerPlayerEntity victim = stage.join("rb_gun_civ_v", WatheRoles.CIVILIAN, 0.0, 2.0, null);
+            RivalBladesVictoryInputs.chooseFaction(lone, Choice.CIVILIAN);
+            check(RivalBladesFactions.choseCivilian(lone), "a civilian pick");
+            checkKeepsTheGun(lone, victim, "the civilian pick");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The role never has Childish: never offered to it, the partner seat skips a Childish Civilian, and a role change
+     * through the trait seam drops it.
+     * 该职业永不拥有幼稚：从不提供给它，搭档座位跳过幼稚平民，经词条接口的换身份会去掉它。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theRivalBladesNeverHasChildish(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            Role role = SparkDlcRoles.rivalBlades();
+            Trait childish = TraitRegistry.get(TraitIds.CHILDISH);
+            check(childish != null && !TraitRoleEligibility.canReceiveTrait(role, childish)
+                    && TraitRoleEligibility.canReceiveTrait(WatheRoles.CIVILIAN, childish), "never offered to the role");
+            ServerPlayerEntity lone = stage.join("rb_ch_lone", role, -2.0, 0.0, null);
+            ServerPlayerEntity small = stage.join("rb_ch_small", WatheRoles.CIVILIAN, 0.0, 2.0, null);
+            ServerPlayerEntity plain = stage.join("rb_ch_plain", WatheRoles.CIVILIAN, 0.0, -2.0, null);
+            SparkTraitsApi.grantActiveTraitForRuntime(small, TraitIds.CHILDISH);
+            check(SparkTraitsApi.hasActiveTrait(small, TraitIds.CHILDISH), "a Childish Civilian");
+            RivalDuelService.pairRound(stage.world, stage.game);
+            check(stage.game.getRole(small) == WatheRoles.CIVILIAN && stage.game.getRole(plain) == role,
+                    "the partner seat skips the Childish Civilian");
+            checkArmedPair(stage, lone, plain);
+            stage.game.addRole(small, role);
+            SparkTraitsApi.replaceTraitsIneligibleForCurrentRole(small, (lost, gained) -> {
+            });
+            check(!SparkTraitsApi.hasActiveTrait(small, TraitIds.CHILDISH) && !SparkTraitsApi.hasChildishBody(small),
+                    "a role change to the Rival Blades drops Childish");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    private static void checkKeepsTheGun(ServerPlayerEntity shooter, ServerPlayerEntity victim, String who) {
+        shooter.setStackInHand(Hand.MAIN_HAND, new ItemStack(WatheItems.REVOLVER));
+        ShouldPunishGunShooter.PunishResult result = ShouldPunishGunShooter.EVENT.invoker().shouldPunish(shooter, victim);
+        check(result != null && !result.shouldPunish() && !result.hasCustomPunishment(),
+                who + " is not punished for shooting an innocent");
+        check(!GameFunctions.shouldDropOnDeath(new ItemStack(WatheItems.REVOLVER), shooter)
+                && !GameFunctions.shouldDropOnDeath(new ItemStack(WatheItems.DERRINGER), shooter),
+                who + " keeps his guns on death");
     }
 
     /**

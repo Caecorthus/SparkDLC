@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
 import dev.caecorthus.sparkdlc.trait.civilian.police.GoingDarkRules;
 import dev.caecorthus.sparkdlc.trait.global.CautiousTrait;
 import dev.caecorthus.sparkdlc.trait.global.GlobalTraitService;
+import dev.caecorthus.sparkdlc.trait.global.StandsFirmService;
 import dev.caecorthus.sparkdlc.trait.global.pig.PigTraitService;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraitService;
 import dev.caecorthus.sparkdlc.trait.killer.combat.CloseQuartersService;
@@ -896,6 +897,16 @@ public final class SparkTraitsApi {
     }
 
     /**
+     * The id Stands Firm is registered under as an immunity ({@code attack.api.Protections}), so a weapon can tell a
+     * blow Stands Firm voided from one another immunity voided ({@code BodyHit.Builder#whenVoidedBy}).
+     * 立场坚定作为免疫注册时的 id（{@code attack.api.Protections}），使武器能区分被立场坚定判为无效的一击与被其他免疫判为无效的一击
+     * （{@code BodyHit.Builder#whenVoidedBy}）。
+     */
+    public static Identifier standsFirmProtection() {
+        return StandsFirmService.PROTECTION;
+    }
+
+    /**
      * Clears Wraith-preserved traits with the lifecycle reason that downstream role ownership selects.
      * 使用下游身份所有者选择的生命周期原因清除冤魂保留天赋。
      */
@@ -912,6 +923,26 @@ public final class SparkTraitsApi {
      */
     public static boolean isWraithActive(PlayerEntity player) {
         return SparkRoleApi.isWraithActive(player);
+    }
+
+    /** Per-player Last Stand data outside the normal component snapshot. / 玩家组件快照以外的背水状态。 */
+    @FunctionalInterface
+    public interface LastStandSnapshot {
+        void restore(ServerPlayerEntity player);
+    }
+
+    public static LastStandSnapshot captureLastStand(ServerPlayerEntity player) {
+        return LastStandService.captureForRewind(player);
+    }
+
+    /** Runs after a successful return, before any subsequent conversion. / 复活成功后、可能的身份转换前触发。 */
+    public static void registerLastStandRevival(Consumer<ServerPlayerEntity> listener) {
+        LastStandService.registerRevivalListener(listener);
+    }
+
+    /** End only the Final Moment opened in the discarded interval. / 只撤销回溯期间新开启的终局时刻。 */
+    public static void rewindFinalMoment(ServerWorld world) {
+        LastStandFinalMomentService.rewind(world);
     }
 
     /**

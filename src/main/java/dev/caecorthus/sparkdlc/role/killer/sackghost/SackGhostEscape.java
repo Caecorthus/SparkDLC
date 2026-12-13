@@ -31,7 +31,7 @@ import java.util.Set;
  * earlier death-saver had its turn ({@code mixin.role.killer.sackghost.GameFunctionsSackGhostEscapeMixin}), a death of
  * a Sack Ghost whose charge is ready is cancelled and the ghost becomes an untouchable shade for 12 seconds (form
  * {@link SackGhostFormComponent#SHADE}, speed x1.75): it cannot attack, draw, cast an art or open the realm. The
- * charge comes back 150 s after it fired. It does not answer a forced kill, a trait-terminal reason, a death of
+ * charge comes back 150 s after it fired. It does not answer an assassination, a forced kill, a trait-terminal reason, a death of
  * position (a fall from the train, an escape, drowning: the shade would die of it again at once), a swallowed ghost,
  * or, on the realm ghost form, what {@link SackGhostTrueDamage#countersRealmForm} names (owner 2026-12-09: true damage
  * — the Savior Pistol, the Savior Lightsaber, the Ceremonial Sword, the Mighty Force — the Tofana retaliation, and any
@@ -41,7 +41,7 @@ import java.util.Set;
  * body.
  * 替死：一次可恢复的保命。在 Wathe 的死亡落定点、所有否决、护盾与更早的保命效果都已结算之后，充能就绪的布袋鬼的死亡被取消，布袋鬼
  * 化为 12 秒不可触碰的鬼影（{@link SackGhostFormComponent#SHADE} 形态，速度 x1.75）：不能攻击、抽取、施放诡物或开启里世界。触发
- * 150 秒后恢复充能。它不对强制击杀、词条终结死因、位置性死亡（坠车、逃离、溺水：鬼影会立刻再次因此而死）、被吞下的布袋鬼以及里世界
+ * 150 秒后恢复充能。它不对刺客猜杀、强制击杀、词条终结死因、位置性死亡（坠车、逃离、溺水：鬼影会立刻再次因此而死）、被吞下的布袋鬼以及里世界
  * 鬼形态下 {@link SackGhostTrueDamage#countersRealmForm} 点名的死亡作答（所有者 2026-12-09：真实伤害——救世主手枪、救世主光剑、
  * 仪式剑、巨力——托法娜反噬，以及终局时刻亡命徒的任何攻击，都能杀死里世界中的布袋鬼）；在里世界之外，它们与其他击杀一样会被
  * 替死接下，而亡命徒随后仍能击中鬼影。无论是否作答，同一个钩子都会先把开启中的里世界按中断结束，因此布袋鬼（或其尸体）位于本体处。
@@ -83,7 +83,8 @@ public final class SackGhostEscape {
             return false;
         }
         SackGhostComponent state = SackGhostComponent.KEY.get(victim);
-        boolean answers = answers(game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE, force,
+        boolean answers = !SackGhostTrueDamage.isAssassination(reason)
+                && answers(game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE, force,
                 state.escapeCooldown(), inShade(victim), NoellesTaotieSeekerBridge.isSwallowed(victim),
                 reason != null && SparkTraitsApi.isTerminalDeathReason(reason),
                 reason != null && POSITIONAL_REASONS.contains(reason),

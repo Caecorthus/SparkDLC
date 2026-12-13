@@ -20,8 +20,8 @@ final class TraitSyncVisibility {
      *                         可查看旁观信息（见 {@link #seesSpectatorInformation}），因此可查看全部天赋
      * @param effectiveKiller  killer team after Conscience/Impostor flips; its instinct colours alignment flags
      *                         经善良/内鬼翻转后的杀手阵营；其本能会按阵营标记着色
-     * @param bodyInspector    may read body roles (NoellesRoles Coroner), so also reads death trait snapshots
-     *                         可查看尸体身份（NoellesRoles 验尸官），因此也可读取死亡天赋快照
+     * @param bodyInspector    may read body roles (Coroner or Remilia), so also reads death trait snapshots
+     *                         可查看尸体身份（验尸官或蕾米莉亚），因此也可读取死亡天赋快照
      * @param bluePoisonViewer Conscience Poisoner, Toxicologist, spectator or creative; may see hidden blue poison
      *                         善良投毒者、毒理学家、旁观或创造模式，可看到隐藏蓝毒
      */

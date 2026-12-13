@@ -207,6 +207,17 @@ public final class SparkDlcSounds {
      */
     public static final Identifier CAT_KILLER_PSYCHO_MUSIC_ID = SparkDLC.id("ambient.cat_killer_psycho_music");
     /**
+     * Remilia's psycho music; since 2026-12-12 the owner's own full-length track (about 280 s) in place of the 51 s
+     * loop. / 蕾米莉亚的疯魔音乐；自 2026-12-12 起为所有者提供的完整音轨（约 280 秒），取代原来 51 秒的循环。
+     */
+    public static final Identifier REMILIA_PSYCHO_MUSIC_ID = SparkDLC.id("ambient.remilia_psycho_music");
+    /**
+     * The Devil's Sister's clock music (owner 2026-12-12), an owner-supplied track heard by everyone once her passive 2
+     * has cut the clock, until the round ends. / 恶魔之妹的拨快时针音乐（所有者 2026-12-12），所有者提供的音轨，她的被动 2
+     * 缩短倒计时之后所有人都会听到，直到回合结束。
+     */
+    public static final Identifier FURANDORU_CLOCK_MUSIC_ID = SparkDLC.id("ambient.furandoru_clock_music");
+    /**
      * The Sack Ghost realm's looped music (owner 2026-12-09): StarRailExpress's {@code clock} track from sre-lib
      * (CC BY-NC 4.0, see THIRD_PARTY_NOTICES.md), heard by every living participant while a realm is open.
      * 布袋鬼里世界的循环音乐（所有者 2026-12-09）：sre-lib 中 StarRailExpress 的 {@code clock} 曲目（CC BY-NC 4.0，见
@@ -295,6 +306,8 @@ public final class SparkDlcSounds {
     public static final SoundEvent[] SPECTER_OTHERWORLD_BGM = new SoundEvent[3];
     public static SoundEvent SAINT_BELL;
     public static SoundEvent CAT_KILLER_PSYCHO_MUSIC;
+    public static SoundEvent REMILIA_PSYCHO_MUSIC;
+    public static SoundEvent FURANDORU_CLOCK_MUSIC;
     public static SoundEvent SACK_GHOST_REALM_MUSIC;
     public static SoundEvent DIO_ENTRANCE;
     public static final Identifier DREAM_MASK_MUSIC_ID = SparkDLC.id("ambient.dream_mask_music");
@@ -400,6 +413,10 @@ public final class SparkDlcSounds {
         SAINT_BELL = Registry.register(Registries.SOUND_EVENT, SAINT_BELL_ID, SoundEvent.of(SAINT_BELL_ID));
         CAT_KILLER_PSYCHO_MUSIC = Registry.register(Registries.SOUND_EVENT, CAT_KILLER_PSYCHO_MUSIC_ID,
                 SoundEvent.of(CAT_KILLER_PSYCHO_MUSIC_ID));
+        REMILIA_PSYCHO_MUSIC = Registry.register(Registries.SOUND_EVENT, REMILIA_PSYCHO_MUSIC_ID,
+                SoundEvent.of(REMILIA_PSYCHO_MUSIC_ID));
+        FURANDORU_CLOCK_MUSIC = Registry.register(Registries.SOUND_EVENT, FURANDORU_CLOCK_MUSIC_ID,
+                SoundEvent.of(FURANDORU_CLOCK_MUSIC_ID));
         DREAM_MASK_MUSIC = Registry.register(Registries.SOUND_EVENT, DREAM_MASK_MUSIC_ID,
                 SoundEvent.of(DREAM_MASK_MUSIC_ID));
         BELL_RINGER_TOLL = Registry.register(

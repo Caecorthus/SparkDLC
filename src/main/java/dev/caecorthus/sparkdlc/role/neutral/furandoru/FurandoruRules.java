@@ -55,8 +55,13 @@ public final class FurandoruRules {
      * 两者都不给她；Wathe 中立两者都没有）。
      */
     public static final int TASK_COINS = 50;
-    /** Shop prices, StarRailExpress. / 商店价格，沿用 StarRailExpress。 */
-    public static final int KNIFE_PRICE = 130;
+    /**
+     * Shop prices. The knife and the derringer were cut from StarRailExpress's 130 / 400 to 50 / 300 (owner
+     * 2026-12-12: "刀50 德林加300"); the other rows keep their prices.
+     * 商店价格。刀与德林加由 StarRailExpress 的 130 / 400 下调为 50 / 300（所有者 2026-12-12：“刀50 德林加300”）；其他各行
+     * 价格不变。
+     */
+    public static final int KNIFE_PRICE = 50;
     /**
      * StarRailExpress's fake revolver row. Not sold: neither Spark-era Wathe, NoellesRoles nor this mod has such an
      * item (2026-12-09); the price waits here for the item.
@@ -65,7 +70,7 @@ public final class FurandoruRules {
     public static final int FAKE_REVOLVER_PRICE = 50;
     /** Wathe's own body bag price ({@code KillerShopBuilder}). / Wathe 自己的裹尸袋价格（{@code KillerShopBuilder}）。 */
     public static final int BODY_BAG_PRICE = 100;
-    public static final int DERRINGER_PRICE = 400;
+    public static final int DERRINGER_PRICE = 300;
     public static final int WIND_CHARGE_PRICE = 50;
     /**
      * Her shop rows, in order. Own ids: Wathe's {@code knife} / {@code body_bag} / {@code derringer} rows carry

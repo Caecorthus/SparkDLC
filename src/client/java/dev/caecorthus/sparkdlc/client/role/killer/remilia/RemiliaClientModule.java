@@ -1,7 +1,15 @@
 package dev.caecorthus.sparkdlc.client.role.killer.remilia;
 
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
+import dev.doctor4t.wathe.api.event.CanSeeBodyRole;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerMoodComponent;
+import dev.doctor4t.wathe.client.WatheClient;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
 
 /**
  * Client side of Remilia (2026-12-09): the owner-only conversion line, from one confirmed-server-gated HUD callback
@@ -31,5 +39,18 @@ public final class RemiliaClientModule {
             }
         });
         RemiliaSisterSight.register();
+        CanSeeBodyRole.EVENT.register(RemiliaClientModule::canInspectBody);
+    }
+
+    // Wathe's body label and the death trait line both ask this event. Match NoellesRoles' Coroner sanity check.
+    // 尸体身份和死亡词条都由这个事件控制，理智判定沿用 NoellesRoles 验尸官的规则。
+    private static boolean canInspectBody(Entity viewer) {
+        if (!(viewer instanceof PlayerEntity player) || !SparkDlcServerConnection.isConfirmedServer()
+                || !RemiliaRules.isRemilia(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))) {
+            return false;
+        }
+        return !PlayerMoodComponent.KEY.get(player).isLowerThanMid()
+                || !WatheClient.isPlayerAliveAndInSurvival()
+                || NoellesTaotieSeekerBridge.isSwallowed(player);
     }
 }

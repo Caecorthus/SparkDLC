@@ -203,16 +203,29 @@ public final class BodyHitboxRules {
     }
 
     /**
-     * The boxes of a pose, in its {@link #frame}: the nine parts in {@link BodyPart} order, or for a whole-body pose
+     * The boxes of a pose, in its {@link #frame}: the nine parts in {@link BodyPart} order, squashed along the frame's
+     * z by {@link BodyPose#depth} (about z = 0, where the renderer's own scale is centred), or for a whole-body pose
      * ({@link BodyPose#whole}) that one box as {@link #WHOLE_BODY_PART}.
-     * 某个姿态在其 {@link #frame} 中的箱体：按 {@link BodyPart} 顺序的九个部位；整体体积姿态（{@link BodyPose#whole}）则只有那
-     * 一个箱体，记为 {@link #WHOLE_BODY_PART}。
+     * 某个姿态在其 {@link #frame} 中的箱体：按 {@link BodyPart} 顺序的九个部位，并沿坐标系 z 轴按 {@link BodyPose#depth} 压扁
+     * （以 z = 0 为中心，即渲染器自身缩放的中心）；整体体积姿态（{@link BodyPose#whole}）则只有那一个箱体，记为
+     * {@link #WHOLE_BODY_PART}。
      */
     public static List<PartBox> boxes(BodyPose pose) {
         if (pose.whole() != null) {
             return List.of(new PartBox(WHOLE_BODY_PART, pose.whole()));
         }
-        return boxes(pose.stance(), pose.child(), pose.scale());
+        List<PartBox> parts = boxes(pose.stance(), pose.child(), pose.scale());
+        double depth = Double.isFinite(pose.depth()) && pose.depth() > 0.0 ? pose.depth() : 1.0;
+        if (depth == 1.0) {
+            return parts;
+        }
+        List<PartBox> squashed = new ArrayList<>(parts.size());
+        for (PartBox part : parts) {
+            Box box = part.box();
+            squashed.add(new PartBox(part.part(),
+                    new Box(box.minX, box.minY, box.minZ * depth, box.maxX, box.maxY, box.maxZ * depth)));
+        }
+        return List.copyOf(squashed);
     }
 
     /**

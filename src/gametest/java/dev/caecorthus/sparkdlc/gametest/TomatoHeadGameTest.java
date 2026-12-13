@@ -72,6 +72,7 @@ import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
+import net.minecraft.network.packet.s2c.play.EntityDamageS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.server.PlayerManager;
@@ -107,7 +108,7 @@ import java.util.UUID;
  * the player), the step-on trip, the
  * knockback any player's left click gives, the tomato dropped at death, and the Tomato thrown by players of other
  * roles: the hit that hands it over with the sauce, the landing as a ground item, the walk-over with its graces, and
- * nothing of it outside an ACTIVE round. Nothing here hurts anyone, in either damage mode.
+ * nothing of it outside an ACTIVE round. Only the direct punch damages the health pool.
  *
  * <p>The harness is that of {@code BarbarianSmokeGameTest}: real server players that never join, one server task per
  * test and a {@code finally} that puts every global back. World time stands still inside a test, so entities are
@@ -115,7 +116,7 @@ import java.util.UUID;
  *
  * 特码头（所有者 2026-12-09）与西红柿（不属于任何职业的物品）：变身的门槛、价格与冷却，西红柿形态（小碰撞箱、输入与行走定身、唯一的
  * 命中体积、各种结束方式及结束后玩家的位置），踩踏绊倒，任何玩家左键造成的击退，死亡时掉落的西红柿，以及由其他职业的玩家投出的西红柿：砸中后交给对方并
- * 糊上番茄酱、落地成为掉落物、走过触发及其宽限，以及 ACTIVE 回合之外这一切都不发生。两种伤害模式下这里都不会伤害任何人。
+ * 糊上番茄酱、落地成为掉落物、走过触发及其宽限，以及 ACTIVE 回合之外这一切都不发生。只有直接打人会扣部位血量。
  *
  * <p>测试支架沿用 {@code BarbarianSmokeGameTest}：从未加入的真实服务端玩家，每个测试一个服务器任务，并在 {@code finally} 中恢复
  * 所有全局状态。测试内世界时间静止，因此实体由手动 tick 推进，时间门槛同时以纯规则验证。</p>
@@ -706,8 +707,8 @@ public final class TomatoHeadGameTest implements FabricGameTest {
     // ---- The knockback / 击退 ----
 
     /**
-     * Any role's bare left click knocks a Tomato Head back, away from the attacker, once per 8 ticks and without
-     * damage; a tomato-form Tomato Head too. A weapon's click, a click on another role and a click outside an ACTIVE
+     * Any role's bare left click knocks a Tomato Head back, away from the attacker, once per 8 ticks. It hurts
+     * in both modes and takes a punch off the pool, in tomato form too. A weapon's click, a click on another role and a click outside an ACTIVE
      * round are not the knockback's.
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -720,18 +721,24 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 ServerPlayerEntity civilian = stage.join("tp_civ" + tag, WatheRoles.CIVILIAN, 0.0, 0.0, null);
                 ServerPlayerEntity killer = stage.join("tp_kil" + tag, WatheRoles.KILLER, 0.0, 1.0, null);
                 ServerPlayerEntity armed = stage.join("tp_armed" + tag, WatheRoles.KILLER, 0.0, -1.0, null);
-                float health = tomato.getHealth();
+                BodyHealthComponent body = BodyHealthComponent.KEY.get(tomato);
+                int before = body.totalHealth();
+                int afterPunch = before - (healthMode ? 10 : 0);
 
                 tomato.setVelocity(Vec3d.ZERO);
                 check(AttackEntityCallback.EVENT.invoker().interact(civilian, stage.world, Hand.MAIN_HAND, tomato,
                         null) == ActionResult.SUCCESS, "a Civilian's bare click is taken by the knockback");
                 Vec3d pushed = tomato.getVelocity();
                 check(pushed.x > 0.3 && Math.abs(pushed.z) < 1.0E-6, "pushed east, away from the attacker: " + pushed);
-                check(tomato.getHealth() == health && GameFunctions.isPlayerPlayingAndAlive(tomato), "unhurt");
+                check(GameFunctions.isPlayerPlayingAndAlive(tomato) && body.totalHealth() == afterPunch,
+                        "exactly one bare hit on the pool: " + body.totalHealth());
+                check(((ListeningNetworkHandler) tomato.networkHandler).hurtPackets == 1,
+                        "the target receives hurt feedback in both modes");
 
                 tomato.setVelocity(Vec3d.ZERO);
                 check(!TomatoHeadPunchService.punch(civilian, stage.world, tomato)
                         && tomato.getVelocity().equals(Vec3d.ZERO), "the same attacker waits 8 ticks");
+                check(body.totalHealth() == afterPunch, "the gate also prevents repeated damage");
                 check(TomatoHeadPunchService.punch(killer, stage.world, tomato) && tomato.getVelocity().x > 0.1
                         && tomato.getVelocity().z < -0.1, "a Killer's click knocks back too: " + tomato.getVelocity());
 
@@ -773,8 +780,10 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 ServerPlayerEntity victim = stage.join("tp_victim" + tag, SparkDlcRoles.tomatoHead(), 1.0, 2.0, null);
                 TomatoHeadTransformService.start(tomato, stage.world.getTime() + 600);
                 tomato.setVelocity(Vec3d.ZERO);
+                int inForm = body.totalHealth();
                 check(TomatoHeadPunchService.punch(second, stage.world, tomato) && tomato.getVelocity().x < -0.3,
                         "a tomato is knocked back, west this time: " + tomato.getVelocity());
+                check(!healthMode || body.totalHealth() < inForm, "the hit also wounds in tomato form");
                 victim.setVelocity(Vec3d.ZERO);
                 AttackEntityCallback.EVENT.invoker().interact(tomato, stage.world, Hand.MAIN_HAND, victim, null);
                 check(victim.getVelocity().equals(Vec3d.ZERO), "a tomato's own click does nothing");
@@ -786,6 +795,30 @@ public final class TomatoHeadGameTest implements FabricGameTest {
                 boolean outside = TomatoHeadPunchService.punch(second, stage.world, tomato);
                 stage.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
                 check(!outside && tomato.getVelocity().equals(Vec3d.ZERO), "nothing outside an ACTIVE round");
+            } finally {
+                stage.restore();
+            }
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void onlyALethalPoolPunchFinishesTheTomato(TestContext context) {
+        for (boolean health : new boolean[]{false, true}) {
+            Stage stage = new Stage(context, health);
+            try {
+                var tomato = stage.join("last_t", SparkDlcRoles.tomatoHead(), 1, 0, null);
+                var attacker = stage.join("last_a", WatheRoles.KILLER, 0, 0, null);
+                stage.join("last_c", WatheRoles.CIVILIAN, 1, 2, null);
+                BodyHealthComponent body = BodyHealthComponent.KEY.get(tomato);
+                // A disabled pool may still contain the previous round's lethal values.
+                // 关闭血量模式时，即使部位血量残留致命数值也不能据此击杀玩家。
+                for (BodyPart part : BodyPart.values()) body.setHealth(part, health ? 1 : 0);
+                attacker.setYaw(-90);
+                attacker.setPitch(0);
+                check(TomatoHeadPunchService.punch(attacker, stage.world, tomato), "a single punch lands");
+                check(stage.game.isPlayerDead(tomato.getUuid()) == health, "only an active pool can cause death, health mode=" + health);
+                check(groundTomatoes(stage).size() == (health ? 1 : 0), "exactly one drop on a lethal punch");
             } finally {
                 stage.restore();
             }
@@ -1379,6 +1412,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
 
     /** Sends nothing; keeps the translation key of every chat or action-bar line. / 不发送；记下每条文本的翻译键。 */
     private static final class ListeningNetworkHandler extends ServerPlayNetworkHandler {
+        private int hurtPackets;
         private final @Nullable List<String> heard;
 
         ListeningNetworkHandler(ServerPlayerEntity player, @Nullable List<String> heard) {
@@ -1389,6 +1423,7 @@ public final class TomatoHeadGameTest implements FabricGameTest {
 
         @Override
         public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+            if (packet instanceof EntityDamageS2CPacket) hurtPackets++;
             if (heard != null && packet instanceof GameMessageS2CPacket message
                     && message.content().getContent() instanceof TranslatableTextContent text) {
                 heard.add(text.getKey());

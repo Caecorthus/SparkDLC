@@ -73,6 +73,28 @@ public final class SackGhostRules {
     /** Replay: the global line "the Sack Ghost opened the realm"; stable replay contract. / 回放：全局记录“布袋鬼开启了里世界”。 */
     public static final Identifier REALM_OPENED_EVENT = SparkDLC.id("sack_ghost_realm_opened");
 
+    // ---- Draw / 抽取 ----
+
+    /**
+     * Drawn only from 24 players up (owner 2026-12-12: 「布袋鬼应该仅在24人及以上局刷新」).
+     * 24 人起才抽取（所有者 2026-12-12：「布袋鬼应该仅在24人及以上局刷新」）。
+     */
+    public static final int MIN_PLAYERS = 24;
+
+    /**
+     * Whether the random draw may offer the Sack Ghost: from {@link #MIN_PLAYERS} players, and never while a Specter or
+     * a Bell Ringer is already in the round (owner 2026-12-12: the Sack Ghost is mutually exclusive with both; the
+     * Specter and the Bell Ringer may still appear together). Within one draw the exclusion is Wathe's own
+     * {@code Role.addMutualExclusion}, wired in {@code SparkDlcRoleRegistry}; this check covers a role that was forced
+     * before the draw.
+     * 随机抽取能否给出布袋鬼：{@link #MIN_PLAYERS} 人起，且本局已有幽魂或敲钟人时绝不给出（所有者 2026-12-12：布袋鬼与两者互斥；
+     * 幽魂与敲钟人仍可同局）。同一次抽取之内的互斥由 Wathe 自己的 {@code Role.addMutualExclusion} 处理，在
+     * {@code SparkDlcRoleRegistry} 中接上；这里的判定覆盖抽取前被强制指定的职业。
+     */
+    public static boolean canRandomSackGhostAppear(int totalPlayers, boolean specterInRound, boolean bellRingerInRound) {
+        return totalPlayers >= MIN_PLAYERS && !specterInRound && !bellRingerInRound;
+    }
+
     // ---- Stages and fear / 阶段与恐惧 ----
 
     /** A component's stage before the round started it. / 组件在本局启动之前的阶段。 */

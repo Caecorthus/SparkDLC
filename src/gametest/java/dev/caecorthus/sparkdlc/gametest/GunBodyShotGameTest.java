@@ -21,6 +21,7 @@ import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.api.TraitRemovalReason;
+import dev.caecorthus.sparkdlc.trait.civilian.jester.JesterTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits;
 import dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -606,6 +607,51 @@ public final class GunBodyShotGameTest implements FabricGameTest {
             round.shoot();
             checkSaintsShot(round, "at the bare chest");
         } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Saint's shot never triggers the Jester (owner 2026-12-12, 「圣徒枪有小丑词条的玩家时会触发小丑词条」): a lethal
+     * revolver shot at a hidden Jester trait holder leaves them an unrevealed civilian, rooted and glowing like anyone
+     * she shoots, and the same shot at NoellesRoles' real Jester starts no fake death.
+     * 圣徒的枪击从不触发小丑（所有者 2026-12-12，「圣徒枪有小丑词条的玩家时会触发小丑词条」）：致命的左轮一枪打在隐藏小丑词条
+     * 持有者身上，持有者仍是未揭示词条的平民，与她打中的任何人一样被禁锢并发光；同样一枪打在 NoellesRoles 的真正小丑身上也不会
+     * 让其进入假死。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aSaintsShotNeverTriggersTheJester(TestContext context) {
+        Round round = new Round(context, "saint_jester", WatheItems.REVOLVER);
+        try {
+            round.begin(true, SparkDlcRoles.saint(), WatheRoles.CIVILIAN);
+            round.join(round.victim);
+            TraitPlayerComponent traits = TraitPlayerComponent.KEY.get(round.victim);
+            traits.setActiveTraits(List.of(JesterTrait.ID), TraitAssignmentReason.COMMAND);
+            aim(round.shooter, round.feet, CHEST_UP);
+            round.shoot();
+            check(!round.game.isRole(round.victim, Noellesroles.JESTER)
+                            && round.game.isRole(round.victim, WatheRoles.CIVILIAN)
+                            && traits.hasActiveTrait(JesterTrait.ID) && !traits.isVisibleToOwner(JesterTrait.ID),
+                    "a Saint's shot leaves the hidden Jester holder an unrevealed civilian");
+            JesterPlayerComponent holder = JesterPlayerComponent.KEY.get(round.victim);
+            check(holder.spectatorTicks <= 0 && !holder.isTransitioning() && !holder.inPsychoMode,
+                    "a Saint's shot starts no fake death for the hidden Jester holder");
+            checkSaintsShot(round, "at a hidden Jester");
+
+            traits.clearActiveTraits(TraitRemovalReason.INTERNAL);
+            round.game.addRole(round.victim, Noellesroles.JESTER);
+            JesterPlayerComponent.KEY.get(round.victim).reset();
+            round.cool();
+            round.reload();
+            round.shoot();
+            JesterPlayerComponent jester = JesterPlayerComponent.KEY.get(round.victim);
+            check(jester.spectatorTicks <= 0 && !jester.isTransitioning() && !jester.inPsychoMode
+                            && !round.victim.isSpectator(),
+                    "a Saint's shot starts no fake death for the real Jester");
+            checkSaintsShot(round, "at the real Jester");
+        } finally {
+            JesterPlayerComponent.KEY.get(round.victim).reset();
             round.restore();
         }
         context.complete();

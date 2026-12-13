@@ -26,13 +26,9 @@ import java.util.List;
  * through the Charisma trait's discount; trait entries are kept across the rebuild. The row sells the real item, which
  * works for whoever holds it. What belongs to the role is the row and its two purchase rules, asked on the server before
  * the purchase ({@code ShopPurchase.BEFORE}, the Blind's ComTac precedent): refused while a Ripple is carried, and while
- * the Ripple item cools down (StarRailExpress: the 90 s of a purchase and the 60 s of a use are the same item cooldown).
- * A purchase puts the item on its 90 s cooldown.
- * 稳定契约：承太郎的商店（所有者 2026-12-09：“商店可花费50金币购买波纹之力。背包里已有时无法购买，购买冷却1分30秒”）。Wathe 在
- * 两端各自构建列表并按下标购买，因此列表形状只取决于职业：唯一的波纹之力条目，经过魅力词条折扣；重建时保留词条条目。条目出售
- * 真实物品，谁持有谁能用。属于职业的是这一条目及其两条购买规则，在服务端购买之前询问（{@code ShopPurchase.BEFORE}，盲人 ComTac
- * 先例）：身上已有波纹之力时拒绝，波纹之力物品冷却中也拒绝（StarRailExpress：购买的 90 秒与使用的 60 秒是同一个物品冷却）。
- * 购买使该物品进入 90 秒冷却。
+ * a previous use is cooling down. Wathe tracks the 90 s repurchase timer on the row, leaving the item ready.
+ * 承太郎的商店在两端按职业构建，按下标购买。只保留词条条目和支持魅力折扣的波纹之力。
+ * 已持有或上次使用仍在冷却时拒绝购买。90 秒购买冷却由 Wathe 的商店条目计时，买到即可使用。
  */
 public final class JotaroShopService {
     private static boolean registered;
@@ -61,7 +57,8 @@ public final class JotaroShopService {
         context.clearEntries();
         context.addEntry(SparkTraitsApi.discountShopEntryForCharisma(player, new ShopEntry.Builder(
                 JotaroRules.RIPPLE_ENTRY_ID, new ItemStack(SparkDlcItems.ripple()), JotaroRules.RIPPLE_PRICE,
-                ShopEntry.Type.TOOL).onBuy(JotaroShopService::buyRipple).build()));
+                ShopEntry.Type.TOOL).cooldown(JotaroRules.RIPPLE_PURCHASE_COOLDOWN_TICKS)
+                .onBuy(JotaroShopService::buyRipple).build()));
         TraitShopEntries.restore(context, preservedTraitEntries);
     }
 
@@ -83,16 +80,14 @@ public final class JotaroShopService {
 
     /**
      * Server-side buy handler ({@code PlayerShopComponent.tryBuy}); false charges nothing. A shown slot (hotbar, then
-     * the limited inventory's second row), then the purchase cooldown on the item.
-     * 服务端购买处理（{@code PlayerShopComponent.tryBuy}）；返回 false 不扣费。放入显示栏位（快捷栏，再受限物品栏第二行），然后
-     * 物品进入购买冷却。
+     * the limited inventory's second row). Wathe starts the row cooldown only on success.
+     * 放入显示栏位（快捷栏，再受限物品栏第二行）。发放成功后 Wathe 才扣费并开始购买冷却。
      */
     private static boolean buyRipple(PlayerEntity buyer) {
         if (!(buyer instanceof ServerPlayerEntity serverBuyer)
                 || !LimitedInventoryDelivery.insertInShownSlot(serverBuyer, new ItemStack(SparkDlcItems.ripple()))) {
             return false;
         }
-        serverBuyer.getItemCooldownManager().set(SparkDlcItems.ripple(), JotaroRules.RIPPLE_PURCHASE_COOLDOWN_TICKS);
         serverBuyer.getInventory().markDirty();
         serverBuyer.currentScreenHandler.sendContentUpdates();
         return true;

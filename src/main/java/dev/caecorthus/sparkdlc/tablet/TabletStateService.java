@@ -307,8 +307,10 @@ public final class TabletStateService {
      */
     private static void sendPublicChat(ServerPlayerEntity sender, ServerWorld world, String message) {
         // A player hanged by the Noose cannot speak either (owner 2026-12-04). / 被套绳吊住的玩家同样无法说话（所有者 2026-12-04）。
+        // A living Cat Killer cannot speak either (owner 2026-12-12). / 存活的猫娘杀手同样不能说话（所有者 2026-12-12）。
         if (PathogenVisibility.isMuted(sender) || JesterMomentService.isVoiceBlocked(sender)
-                || NooseService.isHanged(sender)) {
+                || NooseService.isHanged(sender)
+                || dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerSpeech.isMuted(sender)) {
             sender.sendMessage(Text.translatable("message.sparkdlc.tablet.public_muted"), true);
             return;
         }

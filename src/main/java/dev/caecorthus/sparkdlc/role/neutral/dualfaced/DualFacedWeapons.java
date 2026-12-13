@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.cooldown.api.AdminCooldownClear;
+import dev.caecorthus.sparkdlc.faction.api.FactionGunPunishmentPolicy;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.condition.WoundFacts;
 import dev.doctor4t.wathe.api.Role;
@@ -13,6 +15,7 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheDataComponentTypes;
 import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.index.WatheSounds;
+import dev.doctor4t.wathe.index.tag.WatheItemTags;
 import dev.doctor4t.wathe.item.RevolverItem;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.player.PlayerEntity;
@@ -172,6 +175,23 @@ public final class DualFacedWeapons {
             return attack != null && attack.actor == actor && attack.weapon == Weapon.OATH_GUN
                     ? ShouldPunishGunShooter.PunishResult.cancel() : null;
         });
+        // No identity of the pair ever drops the gun (owner 2026-12-12, "双面怜人及其变种身份应该都不掉枪"): shooting an
+        // innocent with any Wathe revolver, not only the Oath gun, is never punished; GameFunctionsDualFacedGunDropMixin
+        // keeps their guns out of the death drop.
+        // 这对搭档的任何身份都不掉枪（所有者 2026-12-12，“双面怜人及其变种身份应该都不掉枪”）：用任何 Wathe 左轮（不只是影誓之枪）
+        // 射杀无辜者都不受惩罚；GameFunctionsDualFacedGunDropMixin 让他们的枪不在死亡时掉落。
+        SparkFactionApi.registerGunPunishmentPolicy((player, subject, game) ->
+                subject == FactionGunPunishmentPolicy.Subject.SHOOTER && DualFacedRoles.isAny(game.getRole(player))
+                        ? Boolean.FALSE : null);
+    }
+
+    /**
+     * Server: whether Wathe's death drop keeps {@code stack} on {@code victim}: any gun of a Dual-Faced identity.
+     * 服务端：Wathe 的死亡掉落是否把 {@code stack} 留在 {@code victim} 身上：双面怜人任一身份的任何枪。
+     */
+    public static boolean keepsGunOnDeath(ItemStack stack, PlayerEntity victim) {
+        return stack.isIn(WatheItemTags.GUNS)
+                && DualFacedRoles.isAny(GameWorldComponent.KEY.get(victim.getWorld()).getRole(victim));
     }
 
     /** Only an issued weapon gets a scoped attack. Invalid gun targets still consume a shot. /

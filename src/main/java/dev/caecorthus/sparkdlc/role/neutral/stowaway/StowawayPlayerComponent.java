@@ -10,15 +10,19 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtHelper;
 import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentProvider;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
+import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 /**
@@ -30,7 +34,7 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
  * 以及击杀已变色偷渡客的平民所获得的护盾层数。随玩家存档，因此中途离开的玩家回来后可继续；记录的对局 id 与 Wathe 当前对局
  * 不同时清空。{@code ResetPlayer}、对局结束与确认死亡也会清空。
  */
-public final class StowawayPlayerComponent implements AutoSyncedComponent, ServerTickingComponent {
+public final class StowawayPlayerComponent implements AutoSyncedComponent, ServerTickingComponent, ClientTickingComponent {
     public static final ComponentKey<StowawayPlayerComponent> KEY =
             ComponentRegistry.getOrCreate(SparkDLC.id("stowaway_player"), StowawayPlayerComponent.class);
 
@@ -45,6 +49,15 @@ public final class StowawayPlayerComponent implements AutoSyncedComponent, Serve
     private int proximityTicks;
     private int shieldLayers;
     private boolean exposed;
+    /** Whether the box was last computed thin ({@link StowawayBody}); transient. / 碰撞箱上次是否按窄身体计算（{@link StowawayBody}）；不保存。 */
+    private boolean thinBody;
+    /**
+     * Server only, transient: the last feet position (and its world) where the full-width box fitted while the body
+     * was thin, the fallback of {@link StowawayBody#settle}. / 仅服务端，不保存：窄身体期间完整宽度碰撞箱最后一次能容下的脚部位置
+     * （及其世界），即 {@link StowawayBody#settle} 的后备位置。
+     */
+    private @Nullable Vec3d fullBodyFit;
+    private @Nullable RegistryKey<World> fullBodyFitWorld;
 
     public StowawayPlayerComponent(PlayerEntity owner) {
         this.owner = owner;
@@ -56,6 +69,19 @@ public final class StowawayPlayerComponent implements AutoSyncedComponent, Serve
     public int heartbeat() { return heartbeat; }
     public boolean exposed() { return exposed; }
     public int shieldLayers() { return shieldLayers; }
+    boolean thinBody() { return thinBody; }
+    void setThinBody(boolean thin) { thinBody = thin; }
+    void rememberFullBodyFit(RegistryKey<World> world, Vec3d feet) {
+        fullBodyFitWorld = world;
+        fullBodyFit = feet;
+    }
+    /** The remembered spot in {@code world}, forgotten either way. / {@code world} 中记下的位置；无论如何都随之清除。 */
+    @Nullable Vec3d takeFullBodyFit(RegistryKey<World> world) {
+        Vec3d fit = world.equals(fullBodyFitWorld) ? fullBodyFit : null;
+        fullBodyFit = null;
+        fullBodyFitWorld = null;
+        return fit;
+    }
 
     void open(long now) {
         matchId = currentMatch();
@@ -74,6 +100,7 @@ public final class StowawayPlayerComponent implements AutoSyncedComponent, Serve
         heartbeat = proximityTicks = shieldLayers = 0;
         exposed = false;
         KEY.sync(owner);
+        StowawayBody.refresh(owner, this);
     }
 
     void applyCamouflage(Camouflage next, long now) {
@@ -81,6 +108,7 @@ public final class StowawayPlayerComponent implements AutoSyncedComponent, Serve
         camouflage = Objects.requireNonNull(next);
         camouflageReadyAt = now + StowawayRules.CAMOUFLAGE_TICKS;
         KEY.sync(owner);
+        StowawayBody.refresh(owner, this);
     }
 
     void startWhistleCooldown(long now) {
@@ -128,6 +156,18 @@ public final class StowawayPlayerComponent implements AutoSyncedComponent, Serve
         if (!(owner instanceof ServerPlayerEntity player)) return;
         validateMatch();
         StowawaySkills.tick(player, this);
+        StowawayBody.refresh(player, this);
+    }
+
+    /**
+     * Keeps this client's copy of the box in step with the synced camouflage ({@link StowawayBody}): the owner's own
+     * collisions and every viewer's hit tests (Wathe picks the gun's target on the shooter's client).
+     * 让本客户端上的碰撞箱与同步来的变色状态保持一致（{@link StowawayBody}）：本人自己的碰撞与每个观察者的受击判定（Wathe 在开枪者
+     * 的客户端上选取枪击目标）。
+     */
+    @Override
+    public void clientTick() {
+        StowawayBody.refresh(owner, this);
     }
 
     private void validateMatch() {

@@ -13,13 +13,13 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Priest rules (神父, owner 2026-12-09), a crossover role adapted from StarRailExpress's {@code priest}: a civilian
  * never dealt, made only from a living Time Keeper who holds the hidden trait 神的使命 God's Mission when the round is
- * down to that Time Keeper and exactly one other living civilian. The Priest walks through doors and blocks, pushes
- * nobody, and runs faster the longer it moves ({@link PriestMobility}); it types the {@link PriestLyrics#COUNT} lines
+ * down to that Time Keeper and exactly one other living civilian. The Priest walks through closed doors and runs
+ * faster the longer it moves ({@link PriestMobility}). It types the {@link PriestLyrics#COUNT} lines
  * of the chant, then chants for {@link #CHANT_TICKS}; if nobody kills it meanwhile, the round clock is driven to zero
  * over {@link #ACCEL_TICKS} with everyone held still, and after {@link #FINALE_TICKS} more the passengers win. Every
  * number and pure decision of the sequence lives here. Safe on both sides.
  * 神父规则（所有者 2026-12-09），改编自 StarRailExpress {@code priest} 的联动职业：从不发放的平民，只由持有隐藏词条“神的使命”的
- * 存活计时员在对局只剩他与恰好一名其他存活平民时转变而来。神父能穿过门与方块、不推挤任何人，移动越久跑得越快
+ * 存活计时员在对局只剩他与恰好一名其他存活平民时转变而来。神父能穿过关着的门，移动越久跑得越快
  * （{@link PriestMobility}）；他逐句打出 {@link PriestLyrics#COUNT} 句咏诵台词，随后咏诵 {@link #CHANT_TICKS}；期间若无人杀死
  * 他，对局时钟会在 {@link #ACCEL_TICKS} 内被推到零，所有人原地定住，再过 {@link #FINALE_TICKS} 后乘客获胜。流程的全部数值与
  * 纯判定都在这里。两端可用。

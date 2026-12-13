@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
@@ -389,9 +390,11 @@ public final class LoneWalkerMomentManager {
      * The last Lone Walker is down: the round goes back to the instant the Moment opened. The clock is set back, every
      * snapshotted player who is online and not a Lone Walker is put back as captured (a dead one is first brought back
      * the house way, with their role put back through the normal role-change path, and the bodies they left during the
-     * Moment removed), and the Lone Walkers stay dead.
+     * Moment removed), a Final Moment opened during the Moment ends, the killer team's shared purse goes back to its
+     * balance at the opening, and the Lone Walkers stay dead.
      * 最后一名孤行者倒下：对局回到时刻开启的那一刻。时钟拨回；每个在线且不是孤行者的快照玩家按快照归来（死者先按统一方式复活，
-     * 身份经常规的换身份路径放回，并移除其在时刻中留下的尸体）；孤行者保持死亡。
+     * 身份经常规的换身份路径放回，并移除其在时刻中留下的尸体）；时刻中开启的终局时刻结束；杀手团队的共享钱包回到开启时的余额；
+     * 孤行者保持死亡。
      */
     static void rewind(ServerWorld world, RefugeeComponent component) {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
@@ -400,6 +403,8 @@ public final class LoneWalkerMomentManager {
         Set<UUID> loneWalkers = component.loneWalkers();
         Map<UUID, PlayerStatsBeforeRefugee> snapshots = component.snapshots();
         Set<UUID> watchers = component.watchers();
+        boolean finalMomentAtStart = component.finalMomentAtStart();
+        int teamPurse = component.teamPurseAtStart();
         component.endMoment();
         // Before anybody is put back: a watcher who is not restored below (offline snapshot, a failed restore) must
         // not stay on the dead Lone Walker's view. / 放回任何人之前：下面没有被恢复的观看者（快照离线、恢复失败）不能留在已死孤行者的视角上。
@@ -431,6 +436,12 @@ public final class LoneWalkerMomentManager {
                 SparkDLC.LOGGER.error("Lone Walker rewind failed for {}", player.getGameProfile().getName(), exception);
             }
         }
+        if (!finalMomentAtStart) {
+            SparkTraitsApi.rewindFinalMoment(world);
+        }
+        // The killer team's shared purse goes back too (owner 2026-12-12), last: a role put back above may have paid
+        // starting money into it. / 杀手团队的共享钱包同样回溯（所有者 2026-12-12），放在最后：上面放回的身份可能已向其中存入开局金币。
+        KillerTeamEconomyService.rewindBalance(world, teamPurse);
         game.sync();
 
         Text title = Text.translatable("title.sparkdlc.lone_walker.moment_end").formatted(Formatting.GOLD);

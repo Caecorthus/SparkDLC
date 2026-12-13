@@ -33,20 +33,11 @@ import java.util.UUID;
  * Server-only, never synced, per-world ledger of the 拾荒者's corpse loot: where a corpse's items come from, which
  * corpses were already searched, and removals still owed by offline owners. Nothing client-side reads it, so syncing
  * it would only leak that a ragpicker exists and which bodies were searched.
- * <p>Loot is transferred, never copied (owner 2026-11-04). Only a lootable owner yields anything
- * ({@link JunkerSearchRules#ownerYieldsLoot}: dead, never a Wraith this round, and if online a spectator who is not an
- * active Wraith). While that owner is online the item is taken out of their live inventory (main + off hand, never
- * armour). The snapshot is only the fallback for an offline owner: {@code JunkerService} takes it at the end of the
- * server tick of the death, after every {@code KillPlayer.AFTER} listener (Wathe's own death drops and every role's
- * kit strip) has run, and it is retaken when a dead owner disconnects. A stack taken from a snapshot is also queued for
- * removal from that owner's saved inventory, applied when they join again.
- * 仅服务端、从不同步的每张地图拾荒者尸体战利品记录：尸体上的物品从哪里来、哪些尸体已被搜刮过，以及离线死者尚欠的移除。
- * 客户端没有任何地方读取它，同步只会泄露拾荒者的存在以及哪些尸体被搜过。
- * <p>战利品是转移而不是复制（所有者 2026-11-04）。只有可被搜刮的主人才会给出物品（{@link JunkerSearchRules#ownerYieldsLoot}：
- * 已死亡、本回合从未成为冤魂，在线时还须处于旁观模式且不是活跃冤魂）。该主人在线时直接从其实时背包（主背包 + 副手，
- * 不含盔甲）取出。快照只是主人离线时的后备：{@code JunkerService} 在死亡所在服务端刻的末尾拍下它，此时所有
- * {@code KillPlayer.AFTER} 监听（Wathe 自己的死亡掉落与各职业的道具清除）都已执行；死者断线时会重拍。从快照取走的物品
- * 还会排队，等该主人重新进入时从其保存的背包中移除。
+ * <p>An online spectator yields their live inventory. For offline owners the end-of-tick snapshot is a fallback,
+ * with matching removals on rejoin. When someone becomes a Wraith, the same snapshot instead owns the original
+ * stacks outright. The Wraith's new inventory is never read or charged, including on disconnect and reconnect.
+ * 仅服务端的尸体记录。在线旁观者直接转交物品，离线时使用刻末快照，重连时扣除取走的物品。
+ * 转为冤魂时，原物品已经移入尸体记录，后续搜刮、断线、重连都不再读写冤魂的新背包。
  */
 public final class JunkerLootWorldComponent implements Component {
     public static final ComponentKey<JunkerLootWorldComponent> KEY = ComponentRegistry.getOrCreate(
@@ -66,18 +57,30 @@ public final class JunkerLootWorldComponent implements Component {
 
     /** Server only: the deferred death snapshot (end of the death's server tick). / 仅服务端：延后的死亡快照（死亡所在刻末尾）。 */
     public void recordDeath(ServerPlayerEntity victim) {
+        // Conversion may already have moved the stacks this tick. / 本刻转化可能已经移走了原物品。
+        if (converted(victim.getUuid())) return;
         snapshots.put(victim.getUuid(), copyLootable(victim.getInventory()));
         searched.remove(victim.getUuid());
     }
 
-    /**
-     * Server only: a dead owner is leaving, so their live inventory is about to become unreachable; retake the
-     * fallback snapshot from it, or drop it when they are not lootable (an active Wraith, or alive).
-     * 仅服务端：死者即将离线，其实时背包将无法访问；据此重拍后备快照，若其不可被搜刮（活跃冤魂或仍存活）则丢弃快照。
-     */
+    /** After death drops and kit removal, immediately before conversion clears the inventory.
+     * 死亡掉落与专属道具清理完毕，转化清包之前，将可搜刮的物品移交尸体。 */
+    public void detachWraithLoot(ServerPlayerEntity victim) {
+        UUID uuid = victim.getUuid();
+        PlayerInventory inventory = victim.getInventory();
+        List<ItemStack> loot = new ArrayList<>();
+        for (int slot : lootSlots(inventory)) {
+            loot.add(inventory.removeStack(slot));
+        }
+        snapshots.put(uuid, loot);
+        searched.remove(uuid);
+        pendingRemovals.remove(uuid);
+    }
+
+    /** Refresh the offline fallback only for a normal spectator. / 仅普通旁观者下线时重拍快照。 */
     public void refreshSnapshot(ServerPlayerEntity owner) {
         UUID uuid = owner.getUuid();
-        if (!snapshots.containsKey(uuid)) {
+        if (converted(uuid) || !snapshots.containsKey(uuid)) {
             return;
         }
         if (yieldsLoot(uuid, owner)) {
@@ -94,7 +97,7 @@ public final class JunkerLootWorldComponent implements Component {
      */
     public void applyPendingRemovals(ServerPlayerEntity owner) {
         List<ItemStack> owed = pendingRemovals.remove(owner.getUuid());
-        if (owed == null || owed.isEmpty()) {
+        if (owed == null || owed.isEmpty() || converted(owner.getUuid())) {
             return;
         }
         PlayerInventory inventory = owner.getInventory();
@@ -119,7 +122,7 @@ public final class JunkerLootWorldComponent implements Component {
      * 仅服务端：该尸体是否还有东西可拿，来源与 {@link #takeLoot} 相同。
      */
     public boolean hasLoot(UUID ownerUuid) {
-        ServerPlayerEntity owner = onlineOwner(ownerUuid);
+        ServerPlayerEntity owner = inventoryOwner(ownerUuid);
         if (!yieldsLoot(ownerUuid, owner)) {
             return false;
         }
@@ -131,14 +134,11 @@ public final class JunkerLootWorldComponent implements Component {
     }
 
     /**
-     * Server only: removes one random whole stack from a lootable owner and returns it (empty when there is none). An
-     * online owner loses it from their live inventory; an offline owner's snapshot loses that entry, so it cannot be
-     * taken twice, and the stack is queued for removal from their saved inventory.
-     * 仅服务端：从可被搜刮的主人身上随机移走一整组物品并返回（没有则为空）。在线主人从实时背包中失去它；离线主人的快照删去
-     * 该项，因此不会被拿两次，并排队从其存档背包中移除。
+     * Transfer one random whole stack from the same source as {@link #listLoot}.
+     * 从与 {@link #listLoot} 相同的来源随机转移一整组物品。
      */
     public ItemStack takeLoot(UUID ownerUuid, Random random) {
-        ServerPlayerEntity owner = onlineOwner(ownerUuid);
+        ServerPlayerEntity owner = inventoryOwner(ownerUuid);
         if (!yieldsLoot(ownerUuid, owner)) {
             return ItemStack.EMPTY;
         }
@@ -157,10 +157,7 @@ public final class JunkerLootWorldComponent implements Component {
         if (loot == null || loot.isEmpty()) {
             return ItemStack.EMPTY;
         }
-        ItemStack taken = loot.remove(random.nextInt(loot.size()));
-        // Copied before the caller marks it, so it still equals the saved stack. / 在调用方打标记前复制，使其仍与存档物品相同。
-        pendingRemovals.computeIfAbsent(ownerUuid, uuid -> new ArrayList<>()).add(taken.copy());
-        return taken;
+        return takeStored(ownerUuid, loot, random.nextInt(loot.size()));
     }
 
     /**
@@ -169,7 +166,7 @@ public final class JunkerLootWorldComponent implements Component {
      * 仅服务端：该尸体上 {@link #takeLoot} 可能给出的全部物品的副本，顺序稳定（主人不可搜刮时为空）。解剖袋展示这份列表。
      */
     public List<ItemStack> listLoot(UUID ownerUuid) {
-        ServerPlayerEntity owner = onlineOwner(ownerUuid);
+        ServerPlayerEntity owner = inventoryOwner(ownerUuid);
         if (!yieldsLoot(ownerUuid, owner)) {
             return List.of();
         }
@@ -193,7 +190,7 @@ public final class JunkerLootWorldComponent implements Component {
      * 尸体上已没有这样一组物品时返回空。
      */
     public ItemStack takeLoot(UUID ownerUuid, ItemStack wanted) {
-        ServerPlayerEntity owner = onlineOwner(ownerUuid);
+        ServerPlayerEntity owner = inventoryOwner(ownerUuid);
         if (wanted.isEmpty() || !yieldsLoot(ownerUuid, owner)) {
             return ItemStack.EMPTY;
         }
@@ -214,9 +211,7 @@ public final class JunkerLootWorldComponent implements Component {
         }
         for (int i = 0; i < loot.size(); i++) {
             if (ItemStack.areEqual(loot.get(i), wanted)) {
-                ItemStack taken = loot.remove(i);
-                pendingRemovals.computeIfAbsent(ownerUuid, uuid -> new ArrayList<>()).add(taken.copy());
-                return taken;
+                return takeStored(ownerUuid, loot, i);
             }
         }
         return ItemStack.EMPTY;
@@ -240,14 +235,29 @@ public final class JunkerLootWorldComponent implements Component {
     private boolean yieldsLoot(UUID ownerUuid, @Nullable ServerPlayerEntity owner) {
         return JunkerSearchRules.ownerYieldsLoot(
                 GameWorldComponent.KEY.get(world).isPlayerDead(ownerUuid),
-                WraithRoundComponent.KEY.get(world).getConsumedPlayers().contains(ownerUuid),
+                converted(ownerUuid),
                 owner != null,
                 owner != null && owner.isSpectator(),
                 owner != null && WraithStateService.isActive(owner));
     }
 
+    private boolean converted(UUID ownerUuid) {
+        return WraithRoundComponent.KEY.get(world).hasConverted(ownerUuid);
+    }
+
+    // Both search methods consume the very same stored stacks. Only an offline spectator owes a removal.
+    // 两种搜刮共用同一份物品，只有离线旁观者需要在重连时扣除。
+    private ItemStack takeStored(UUID ownerUuid, List<ItemStack> loot, int index) {
+        ItemStack taken = loot.remove(index);
+        if (!converted(ownerUuid)) {
+            pendingRemovals.computeIfAbsent(ownerUuid, uuid -> new ArrayList<>()).add(taken.copy());
+        }
+        return taken;
+    }
+
     @Nullable
-    private ServerPlayerEntity onlineOwner(UUID ownerUuid) {
+    private ServerPlayerEntity inventoryOwner(UUID ownerUuid) {
+        if (converted(ownerUuid)) return null;
         return world instanceof ServerWorld serverWorld
                 ? serverWorld.getServer().getPlayerManager().getPlayer(ownerUuid)
                 : null;

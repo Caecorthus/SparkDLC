@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
 import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
+import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKe;
 import dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKePackets;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -105,7 +106,11 @@ public final class XiaKeClient {
             int dot = raw.indexOf('.');
             if (dot <= 0) continue;
             var id = Identifier.tryParse(raw.substring(0, dot) + ":" + raw.substring(dot + 1));
-            if (id != null) choices.add(new Choice(id.toString(), Text.translatable(key)));
+            if (id == null) continue;
+            // Public death notices hide the pistol. The inquest charges for an exact cause ID, so label it here only.
+            // 公开死因隐藏了手枪种类。侠客按死因 ID 收费判定，只在猜测面板里区分两种枪击。
+            String label = SaviorRules.PISTOL_DEATH_REASON.equals(id) ? "screen.sparkdlc.xia_ke.savior_shot" : key;
+            choices.add(new Choice(id.toString(), Text.translatable(label)));
         }
         return sorted(choices);
     }

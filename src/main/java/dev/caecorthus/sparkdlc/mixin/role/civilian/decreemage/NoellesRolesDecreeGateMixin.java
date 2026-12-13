@@ -8,8 +8,10 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import org.agmas.noellesroles.AbilityPlayerComponent;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.morphling.MorphlingPlayerComponent;
 import org.agmas.noellesroles.packet.AbilityC2SPacket;
 import org.agmas.noellesroles.packet.MorphC2SPacket;
+import org.agmas.noellesroles.packet.MorphCorpseToggleC2SPacket;
 import org.agmas.noellesroles.packet.SwapperC2SPacket;
 import org.agmas.noellesroles.recaller.RecallerPlayerComponent;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * The Decree Mage's 禁止传送 and 禁止变身 on the three NoellesRoles packet receivers that teleport or morph: each is
+ * The Decree Mage's 禁止传送 and 禁止变身 on the four NoellesRoles packet receivers that teleport or morph: each is
  * turned away at HEAD, before NoellesRoles takes coins or starts a cooldown, the way
  * {@code UndercoverSwapImmunityMixin} turns a swap away. The receivers are javac-numbered lambdas of
  * {@code registerPackets}, pinned by name and descriptor to the NoellesRoles jar in {@code libs/}
@@ -27,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Rift occupant crush (1100): a swap a decree forbids never crushes the Swapper. Each handler reads the role only to
  * know that the packet is that role's own skill (the ability and morph packets are shared by several roles); whom a
  * decree binds is decided by position alone.
- * 律令法师的“禁止传送”与“禁止变身”作用于 NoellesRoles 三个会传送或变形的数据包接收器：都在 HEAD 被拦下，早于 NoellesRoles 扣金币或
+ * 律令法师的“禁止传送”与“禁止变身”作用于 NoellesRoles 四个会传送或变形的数据包接收器：都在 HEAD 被拦下，早于 NoellesRoles 扣金币或
  * 开始冷却，做法与 {@code UndercoverSwapImmunityMixin} 拦下交换相同。这些接收器是 {@code registerPackets} 中由 javac 编号的
  * lambda，按名称与描述符固定到 {@code libs/} 中的 NoellesRoles jar（由 {@code gradle/verify/upstream-selectors.gradle} 校验）；
  * {@code require = 1} 让过期编号在加载时报错，而不是悄悄失去律令。默认优先级 1000，因此与其他 HEAD 守卫一同执行，并先于门内玩家夹死
@@ -112,6 +114,23 @@ public abstract class NoellesRolesDecreeGateMixin {
             return;
         }
         if (DecreeEntryGates.refuseMorph(morphling)) {
+            ci.cancel();
+        }
+    }
+
+    /** The corpse toggle is a separate packet. Always let a player exit. / 尸体伪装使用独立数据包，始终允许退出。 */
+    @Inject(
+            method = "lambda$registerPackets$1(Lorg/agmas/noellesroles/packet/MorphCorpseToggleC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context;)V",
+            at = @At("HEAD"),
+            cancellable = true,
+            require = 1
+    )
+    private static void sparkdlc$decreeForbidsCorpseMorph(MorphCorpseToggleC2SPacket payload,
+                                                          ServerPlayNetworking.Context context, CallbackInfo ci) {
+        ServerPlayerEntity player = context.player();
+        if (GameWorldComponent.KEY.get(player.getServerWorld()).isRole(player, Noellesroles.MORPHLING)
+                && GameFunctions.isPlayerPlayingAndAlive(player) && !MorphlingPlayerComponent.KEY.get(player).corpseMode
+                && DecreeEntryGates.refuseMorph(player)) {
             ci.cancel();
         }
     }

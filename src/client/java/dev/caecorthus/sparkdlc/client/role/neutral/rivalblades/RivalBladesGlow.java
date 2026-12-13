@@ -24,8 +24,9 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The duel's outlines on every client (spec §7.3, owner text "全图发光"; D1/D5 of the integration notes):
  * <ul>
- *   <li>every glowing duellist (DUELING, or cloaked after the duel) is outlined for every viewer, without the instinct
- *   key: crimson / azure by side while DUELING, gold after ({@code always}, {@link #GLOW_PRIORITY}); the Grand Witch's
+ *   <li>every glowing duellist (DUELING only: a finished duel clears the winner's outline, owner 2026-12-12) is
+ *   outlined for every viewer, without the instinct key, crimson / azure by side ({@code always},
+ *   {@link #GLOW_PRIORITY}); the Grand Witch's
  *   Fear veto spares these targets ({@code WatheClientFearInstinctMixin}), the other vetoes (Phantom, Undercover, smoke,
  *   blackout) still hide them. {@code RivalDuelTrackingMixin} keeps them tracked and
  *   {@code RivalBladesRenderDistanceMixin} drawn at any distance within the loaded world;</li>
@@ -38,8 +39,8 @@ import org.jetbrains.annotations.Nullable;
  * Everything reads the synced duel table only (never a role), and only on a confirmed SparkDLC server.
  * 决斗在每个客户端上的描边（规格 §7.3，所有者原文“全图发光”；集成说明 D1/D5）：
  * <ul>
- *   <li>每名发光的决斗者（决斗中，或决斗后仍披着战袍）对所有观察者都有描边，无需本能键：决斗中按阵营方为红 / 蓝，之后为金
- *   （{@code always}，{@link #GLOW_PRIORITY}）；大魔女的恐惧否决对这些目标豁免（{@code WatheClientFearInstinctMixin}），其他否决
+ *   <li>每名发光的决斗者（仅限决斗中：决斗结束即清除胜者的描边，所有者 2026-12-12）对所有观察者都有描边，无需本能键，
+ *   按阵营方为红 / 蓝（{@code always}，{@link #GLOW_PRIORITY}）；大魔女的恐惧否决对这些目标豁免（{@code WatheClientFearInstinctMixin}），其他否决
  *   （幻影、卧底、烟雾、停电）仍会隐藏它们。{@code RivalDuelTrackingMixin} 让它们一直被追踪，{@code RivalBladesRenderDistanceMixin}
  *   让它们在已加载的世界内任意距离都会绘制；</li>
  *   <li>拥有胜者全场透视的观察者（{@link RivalDuelWorldComponent#seesAll}：待选择，或选择了中立）按住本能键时，以金色看到其他所有存活

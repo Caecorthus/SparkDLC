@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
+import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -40,6 +41,12 @@ public final class SackGhostTrueDamage {
     public static boolean pierces(@Nullable Identifier reason) {
         return SaviorRules.isTerminalKill(reason) || CeremonialSwordProtectionPolicy.pierces(reason)
                 || SparkDlcDeathReasons.MIGHTY_FORCE.equals(reason);
+    }
+
+    /** A correct guess bypasses both the realm and substitute death, without changing weapon pierce.
+     * 刺客猜中穿过里世界和替死，不改变武器的穿透规则。 */
+    static boolean isAssassination(@Nullable Identifier reason) {
+        return Noellesroles.DEATH_REASON_ASSASSINATED.equals(reason);
     }
 
     /** Whether this death is the Tofana elixir's retaliation. / 该死亡是否是托法娜仙液的反噬。 */

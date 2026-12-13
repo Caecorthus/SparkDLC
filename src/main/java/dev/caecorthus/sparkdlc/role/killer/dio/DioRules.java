@@ -6,6 +6,7 @@
 package dev.caecorthus.sparkdlc.role.killer.dio;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.util.Identifier;
@@ -57,6 +58,16 @@ public final class DioRules {
      * 迪奥商店的飞刀沿用 StarRailExpress 原价 120 金币（所有者 2026-12-11）。
      */
     public static final int THROWING_KNIFE_PRICE = 120;
+    /**
+     * Opening cooldown of the Throwing Knife row (owner 2026-12-12: "迪奥的飞刀右键蓄力刀杀和Q建投掷都应该有开局45s cd"): Dio
+     * cannot buy the knife in the first 45 s of a round, so neither its charged stab nor its drop-key throw can happen
+     * before then. Wathe starts it when the round's shops are built, as for 二阶堂希罗's Rope; the knife itself stays an
+     * any-holder item with no cooldown of its own (the Maid Sakuya's are untouched).
+     * 飞刀条目的开局冷却（所有者 2026-12-12：“迪奥的飞刀右键蓄力刀杀和Q建投掷都应该有开局45s cd”）：每局开始后 45 秒内迪奥无法购买
+     * 飞刀，因此在此之前既不能蓄力刺击也不能用丢弃键投掷。与二阶堂希罗的绳索相同，由 Wathe 在开局构建商店时开始计时；飞刀本身仍是
+     * “谁拿谁能用”的物品，没有自己的冷却（女仆长咲夜的飞刀不受影响）。
+     */
+    public static final int THROWING_KNIFE_OPENING_COOLDOWN_TICKS = 45 * 20;
     public static final String LOCKPICK_ENTRY_ID = "sparkdlc_dio_lockpick";
     /**
      * Wathe's lockpick price ({@code KillerShopBuilder}), as every killer pays (owner 2026-12-11: an item the mod already
@@ -119,6 +130,17 @@ public final class DioRules {
     /** 10 s, plus 0.5 s for every time stop this Dio has started before. / 10 秒，此前每成功发动一次再加 0.5 秒。 */
     public static int timeStopTicks(int uses) {
         return TIME_STOP_BASE_TICKS + TIME_STOP_TICKS_PER_USE * Math.max(0, uses);
+    }
+
+    /**
+     * The mover rule of Dio's time stops (owner 2026-12-12: "计时员应该能在迪奥时停中移动（神父不行）"): a NoellesRoles Time
+     * Keeper (real role) moves in a time stop whose owner is a real Dio. Only the Time Keeper: the Priest it may become
+     * is another role and freezes like everyone else, and a Time Keeper stays frozen in anyone else's stop.
+     * 迪奥时停的可行动规则（所有者 2026-12-12：“计时员应该能在迪奥时停中移动（神父不行）”）：真实职业为 NoellesRoles 计时员的玩家在
+     * 发起者为真实迪奥的时停中能行动。只有计时员：它可能化为的神父是另一个职业，与其他人一样被冻结；在别人发起的时停中计时员仍被冻结。
+     */
+    public static boolean movesInDiosTimeStop(@Nullable Role player, @Nullable Role owner) {
+        return isDio(owner) && NoellesRoleIds.isTimekeeper(player);
     }
 
     /** What a time-stop request meets, in this order. / 时停请求依次遇到的结果。 */

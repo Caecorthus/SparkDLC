@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.role.special.wraith.runtime.WraithRoleAnnouncementService;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
+import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.Role;
@@ -128,6 +129,11 @@ public final class PriestConversion {
             SparkDLC.LOGGER.error("Priest conversion committed but a role-assignment listener failed for {}",
                     keeper.getUuid(), exception);
         }
+        // A Time Keeper moves in Dio's time stops, the Priest does not (owner 2026-12-12). The mover rules are asked only
+        // when a stop starts, so a Time Keeper who converts inside one (Dio's kill brought the census down) freezes now.
+        // 计时员能在迪奥的时停中行动，神父不能（所有者 2026-12-12）。可行动规则只在时停开始时询问，因此在时停中转变的计时员
+        // （迪奥的击杀使人数降到门槛）此刻冻结。
+        TimeStops.revokeMovement(keeper);
         PlayerShopComponent shop = PlayerShopComponent.KEY.get(keeper);
         shop.initializeShop(ShopUtils.getShopEntriesForPlayer(keeper));
         game.sync();

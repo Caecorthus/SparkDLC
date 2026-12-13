@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.trait.component;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
@@ -20,6 +21,7 @@ import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits;
 import dev.caecorthus.sparkdlc.trait.global.pig.PigTrait;
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -692,6 +694,7 @@ public class TraitPlayerComponent implements AutoSyncedComponent, ServerTickingC
      */
     static TraitSyncVisibility.Recipient syncRecipient(ServerPlayerEntity recipient) {
         GameWorldComponent gameComponent = GameWorldComponent.KEY.get(recipient.getWorld());
+        Role role = gameComponent.getRole(recipient);
         boolean spectatingOrCreative = GameFunctions.isPlayerSpectatingOrCreative(recipient);
         return new TraitSyncVisibility.Recipient(
                 TraitSyncVisibility.seesSpectatorInformation(
@@ -705,10 +708,10 @@ public class TraitPlayerComponent implements AutoSyncedComponent, ServerTickingC
                 ),
                 // Mirrors the client instinct gate EffectiveTraitService.isEffectiveKiller(viewer, game).
                 // 与客户端本能入口 EffectiveTraitService.isEffectiveKiller(viewer, game) 保持一致。
-                EffectiveAlignment.isEffectiveKiller(gameComponent.getRole(recipient), KEY.get(recipient).activeTraits),
-                // NoellesRoles' Coroner is the only CanSeeBodyRole grant; its sanity gate stays client-side.
-                // NoellesRoles 验尸官是唯一的 CanSeeBodyRole 放行来源；理智门槛仍由客户端判断。
-                gameComponent.isRole(recipient, Noellesroles.CORONER),
+                EffectiveAlignment.isEffectiveKiller(role, KEY.get(recipient).activeTraits),
+                // Both CanSeeBodyRole listeners check sanity on the client.
+                // 验尸官和蕾米莉亚的 CanSeeBodyRole 监听器都在客户端判断理智。
+                gameComponent.isRole(recipient, Noellesroles.CORONER) || RemiliaRules.isRemilia(role),
                 bluePoisonViewer(recipient, gameComponent, spectatingOrCreative)
         );
     }

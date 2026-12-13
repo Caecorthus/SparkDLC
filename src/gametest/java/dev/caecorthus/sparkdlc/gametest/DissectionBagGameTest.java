@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
+import dev.caecorthus.sparkdlc.component.WraithRoundComponent;
 import dev.caecorthus.sparkdlc.item.dissectionbag.DissectionBagService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.net.OpenDissectionBagS2CPacket;
@@ -10,6 +12,9 @@ import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeDomainService;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decrees;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerLoot;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerLootWorldComponent;
+import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerService;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithSettings;
+import dev.caecorthus.sparkdlc.role.special.wraith.conversion.WraithConversion;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -21,6 +26,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
@@ -28,6 +34,7 @@ import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
@@ -287,6 +294,75 @@ public final class DissectionBagGameTest implements FabricGameTest {
                     "with no cooldown left the cut is refused for free: " + purse.getBalance());
         } finally {
             stage.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void ragpickerSearchesTheOriginalBodyAfterWraithConversion(TestContext context) {
+        for (boolean convert : new boolean[]{false, true}) {
+            Stage stage = new Stage(context);
+            WraithRoundComponent round = WraithRoundComponent.KEY.get(stage.world);
+            JunkerLootWorldComponent ledger = JunkerLootWorldComponent.KEY.get(stage.world);
+            try {
+                round.beginRound(20, new WraithSettings(convert ? 100 : 0, 1, 2));
+                String tag = convert ? "w" : "d";
+                ServerPlayerEntity killer = stage.join("loot_k" + tag, WatheRoles.KILLER, 0, 2, null);
+                ServerPlayerEntity picker = stage.join("loot_p" + tag, SparkDlcRoleRegistry.ragpicker(), -1.6, 0, null);
+                ServerPlayerEntity owner = stage.join("loot_v" + tag, WatheRoles.CIVILIAN, 0, 0, null);
+                UUID uuid = owner.getUuid();
+                JunkerPlayerComponent skill = JunkerPlayerComponent.KEY.get(picker);
+                skill.reset(0);
+                owner.getInventory().setStack(2, new ItemStack(Items.DIAMOND));
+                owner.getInventory().setStack(3, new ItemStack(Items.APPLE, 2));
+                GameFunctions.killPlayer(owner, true, killer, GameConstants.DeathReasons.KNIFE);
+                // Drain the two actual end-of-tick listeners in registration order. / 按注册顺序执行两个真实刻末监听。
+                var activate = WraithConversion.class.getDeclaredMethod("finishActivations", MinecraftServer.class);
+                activate.setAccessible(true);
+                activate.invoke(null, stage.world.getServer());
+                var snapshots = JunkerService.class.getDeclaredMethod("takePendingSnapshots");
+                snapshots.setAccessible(true);
+                snapshots.invoke(null);
+                check(WraithPlayerComponent.KEY.get(owner).isActive() == convert, "expected Wraith conversion");
+                PlayerBodyEntity body = stage.bodyOf(owner);
+                if (convert) {
+                    check(countOf(owner, Items.DIAMOND) == 0, "the Wraith does not keep the original items");
+                    owner.getInventory().setStack(0, new ItemStack(Items.DIAMOND));
+                    owner.getInventory().setStack(1, new ItemStack(Items.EMERALD));
+                    ledger.refreshSnapshot(owner);
+                    stage.online.remove(uuid);
+                    NbtCompound saved = new NbtCompound();
+                    ledger.writeToNbt(saved, stage.world.getRegistryManager());
+                    ledger.readFromNbt(saved, stage.world.getRegistryManager());
+                }
+                check(ledger.listLoot(uuid).size() == 2 && ledger.hasLoot(uuid), "two original stacks on the corpse");
+                ItemStack apples = new ItemStack(Items.APPLE, 2);
+                check(ItemStack.areEqual(ledger.takeLoot(uuid, apples), apples)
+                                && ledger.takeLoot(uuid, apples).isEmpty(),
+                        "the bag can take the original apples once, including while the Wraith is offline");
+                stage.online.put(uuid, owner);
+                picker.setPosition(body.getPos().add(0, 0, -1.5));
+                Vec3d delta = body.getBoundingBox().getCenter().subtract(picker.getEyePos());
+                picker.setYaw((float) (Math.toDegrees(Math.atan2(delta.z, delta.x)) - 90));
+                picker.setPitch((float) -Math.toDegrees(Math.atan2(delta.y, delta.horizontalLength())));
+                picker.prevYaw = picker.getYaw();
+                picker.prevPitch = picker.getPitch();
+                JunkerService.handleSearchRequest(picker, body.getUuid());
+                check(skill.isSearching(), "a real search starts on the corpse");
+                for (int i = 0; i < JunkerRules.SEARCH_TICKS_REQUIRED; i++) skill.serverTick();
+                check(ledger.wasSearched(uuid) && !ledger.hasLoot(uuid) && countOf(picker, Items.DIAMOND) == 1,
+                        "one search transfers the last item and exhausts the corpse");
+                ledger.applyPendingRemovals(owner);
+                check(countOf(owner, Items.DIAMOND) == (convert ? 1 : 0)
+                                && countOf(owner, Items.EMERALD) == (convert ? 1 : 0),
+                        "a Wraith's new inventory never pays for the original items");
+            } catch (ReflectiveOperationException failure) {
+                throw new AssertionError(failure);
+            } finally {
+                round.clearRound();
+                ledger.reset();
+                stage.restore();
+            }
         }
         context.complete();
     }

@@ -54,6 +54,7 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
                                        float mood, float health, int foodLevel, List<StatusEffectInstance> effects,
                                        @Nullable Role role, List<Identifier> activeTraits,
                                        List<Identifier> revealedTraits,
+                                       SparkTraitsApi.LastStandSnapshot lastStand,
                                        Map<ComponentKey<?>, NbtCompound> components) {
 
     /**
@@ -81,7 +82,7 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
      */
     public PlayerStatsBeforeRefugee standingAt(Vec3d pos, float yaw, float pitch) {
         return new PlayerStatsBeforeRefugee(pos, yaw, pitch, inventory, money, mood, health, foodLevel, effects, role,
-                activeTraits, revealedTraits, components);
+                activeTraits, revealedTraits, lastStand, components);
     }
 
     /** Capture one living player. / 拍下一名存活玩家的状态。 */
@@ -126,6 +127,7 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
                 GameWorldComponent.KEY.get(player.getWorld()).getRole(player),
                 List.copyOf(SparkTraitsApi.getActiveTraitIds(player)),
                 List.copyOf(SparkTraitsApi.getRevealedTraitIds(player)),
+                SparkTraitsApi.captureLastStand(player),
                 components);
     }
 
@@ -156,6 +158,7 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
         // Traits before the inventory and the wallet: a trait's own assignment hook may hand out items or money, and
         // the snapshot must win over them. / 词条先于物品与钱包：词条自身的分配钩子可能发放物品或金币，快照必须覆盖它们。
         SparkTraitsApi.restoreActiveTraitsForRuntime(player, activeTraits, revealedTraits);
+        lastStand.restore(player);
 
         player.stopRiding();
         player.stopFallFlying();

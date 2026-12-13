@@ -219,9 +219,24 @@ public final class XiaKe {
         // 之后的失血与原模式击杀同样计入。
         boolean innocent = FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(target, game));
         boolean impostor = SparkTraitsApi.hasActiveTrait(attacker, TraitIds.IMPOSTOR);
+        // Stands Firm voids a same-side blow, so the victim never dies and whenVictimDies never pays; yet the voided
+        // blow is itself proof that the Xia Ke struck his own side to kill (owner 2026-12-12, "侠客打立场坚定不会小脑"), as
+        // Wathe's revolver punishes a shot at an innocent whatever became of it. So a killing blow that Stands Firm
+        // itself voids on an effective civilian costs the Xia Ke the same 小脑: the core names the immunity that voided
+        // the blow, so one an earlier immunity voided (a Judge's kill ban on the Xia Ke, say) and every shield still
+        // cost nothing.
+        // 立场坚定使同阵营的攻击无效，受害者不会死，whenVictimDies 也就不会支付；但这一击被判无效本身就证明侠客为杀人而砍向了
+        // 自己一方（所有者 2026-12-12：“侠客打立场坚定不会小脑”），与 Wathe 左轮无论结果如何都惩罚射向好人的一枪一致。因此由立场
+        // 坚定本身对有效平民判为无效的致命一击，同样让侠客小脑：核心会指明判其无效的免疫，因此被更早的免疫判为无效的一击（例如
+        // 侠客身负法官的禁杀判决）以及所有护盾仍不付出代价。
         Attacks.strike(BodyHit
                 .of(target, world.getDamageSources().playerAttack(attacker), attacker, BLADE)
                 .onLook(attacker, SECOND_HIT_DAMAGE)
+                .whenVoidedBy(SparkTraitsApi.standsFirmProtection(), () -> {
+                    if (innocent && !impostor && GameFunctions.isPlayerPlayingAndAlive(attacker)) {
+                        GameFunctions.killPlayer(attacker, true, null, GameConstants.DeathReasons.SHOT_INNOCENT);
+                    }
+                })
                 .whenVictimDies(() -> {
                     if (!SparkTraitsApi.isLastStandDeathIntercepted(target)) {
                         ExactItemCooldowns.setPastModifiers(attacker, sword.getItem(), 600);

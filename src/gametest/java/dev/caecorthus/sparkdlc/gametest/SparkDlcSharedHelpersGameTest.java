@@ -26,6 +26,7 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.entity.player.ItemCooldownManager;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.fluid.FluidState;
@@ -135,6 +136,21 @@ public final class SparkDlcSharedHelpersGameTest implements FabricGameTest {
         int swallow = ((TaotiePlayerComponentAccessor) (Object) TaotiePlayerComponent.KEY.get(player))
                 .sparkdlc$getCalculatedSwallowCooldown();
         check(swallow >= 0, "the swallow cooldown is readable: " + swallow);
+        context.complete();
+    }
+
+    /**
+     * Supplementaries' present checks insertion with a temporary shulker box, then releases its world reference.
+     * 锦致装饰的礼物盒用临时潜影盒检查物品能否放入，随后清空它的世界引用。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void presentInsertionProbeCanReleaseItsWorld(TestContext context) {
+        ShulkerBoxBlockEntity probe = new ShulkerBoxBlockEntity(BlockPos.ORIGIN, Blocks.SHULKER_BOX.getDefaultState());
+        probe.setWorld(context.getWorld());
+        boolean accepted = probe.canInsert(0, new ItemStack(Items.STONE), null);
+        probe.setWorld(null);
+        check(accepted, "the probe accepts stone");
+        check(!probe.hasWorld(), "the probe releases the world after checking insertion");
         context.complete();
     }
 

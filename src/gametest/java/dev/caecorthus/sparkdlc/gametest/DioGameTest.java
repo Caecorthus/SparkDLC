@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownSlot;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
@@ -237,11 +238,12 @@ public final class DioGameTest implements FabricGameTest {
     /**
      * Dio's shop is the Throwing Knife and the lockpick, in that order and nothing else of the killer shop, at 120 and
      * at Wathe's 50 (owner 2026-12-11); no row sells a blackout, under any id
-     * (owner 2026-12-11: the lights sabotage lives on the killer tablet, which Dio has as a killer); buying hands out
-     * the real item for its price; no other role has the rows.
+     * (owner 2026-12-11: the lights sabotage lives on the killer tablet, which Dio has as a killer); the knife row opens
+     * after a 45 s opening cooldown (owner 2026-12-12); buying hands out the real item for its price; no other role has
+     * the rows.
      * 迪奥的商店依次是飞刀、撬锁器，杀手商店的其他条目一概没有；价格为 120 与 Wathe 的 50（所有者 2026-12-11）；没有任何出售停电的
-     * 行，无论用什么 id（所有者 2026-12-11：灯光破坏在杀手平板上，迪奥作为杀手拥有它）；购买按价
-     * 发放真实物品；其他职业没有这些条目。
+     * 行，无论用什么 id（所有者 2026-12-11：灯光破坏在杀手平板上，迪奥作为杀手拥有它）；飞刀条目有 45 秒开局冷却（所有者
+     * 2026-12-12）；购买按价发放真实物品；其他职业没有这些条目。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
     public void theShopSellsTheKnifeAndTheLockpickAndNoBlackout(TestContext context) {
@@ -266,9 +268,22 @@ public final class DioGameTest implements FabricGameTest {
                 check(!otherIds.contains(DioRules.THROWING_KNIFE_ENTRY_ID) && !otherIds.contains(DioRules.LOCKPICK_ENTRY_ID),
                         other.getNameForScoreboard() + " has none of Dio's rows: " + otherIds);
             }
+            check(DioRules.THROWING_KNIFE_OPENING_COOLDOWN_TICKS == 900
+                    && entries.get(0).initialCooldownTicks() == DioRules.THROWING_KNIFE_OPENING_COOLDOWN_TICKS
+                    && entries.get(1).initialCooldownTicks() == 0,
+                    "a 45 s opening cooldown on the knife row only (owner 2026-12-12)");
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(dio);
             shop.initializeShop(entries);
             shop.setBalance(300);
+            check(shop.getRemainingCooldown(DioRules.THROWING_KNIFE_ENTRY_ID) == 900
+                    && !shop.isOnCooldown(DioRules.LOCKPICK_ENTRY_ID), "the opening cooldown starts with the shop");
+            shop.tryBuy(0);
+            check(shop.getBalance() == 300 && count(dio, SparkDlcItems.throwingKnife()) == 0,
+                    "no knife in the first 45 s: " + shop.getBalance());
+            for (int tick = 0; tick < DioRules.THROWING_KNIFE_OPENING_COOLDOWN_TICKS; tick++) {
+                shop.serverTick();
+            }
+            check(!shop.isOnCooldown(DioRules.THROWING_KNIFE_ENTRY_ID), "the opening cooldown runs out");
             shop.tryBuy(0);
             check(shop.getBalance() == 180 && count(dio, SparkDlcItems.throwingKnife()) == 1,
                     "the knife costs 120 and is the real item: " + shop.getBalance());
@@ -449,6 +464,43 @@ public final class DioGameTest implements FabricGameTest {
             GameFunctions.killPlayer(dio, true, null, GameConstants.DeathReasons.GUN, true);
             TimeStopService.tick(table.world.getServer());
             check(!TimeStops.isActive(other), "the stop ends with its owner's death");
+        }
+        context.complete();
+    }
+
+    /**
+     * Owner 2026-12-12 ("计时员应该能在迪奥时停中移动（神父不行）"): the Time Keeper moves in Dio's time stop, the Priest and
+     * a Civilian freeze; in the Maid Sakuya's stop the Time Keeper freezes too.
+     * 所有者 2026-12-12（“计时员应该能在迪奥时停中移动（神父不行）”）：计时员能在迪奥的时停中行动，神父与平民被冻结；在女仆长咲夜的
+     * 时停中计时员同样被冻结。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void theTimeKeeperMovesInDiosStopAndThePriestDoesNot(TestContext context) {
+        Role timeKeeper = WatheRoles.getRole(NoellesRoleIds.TIMEKEEPER);
+        check(timeKeeper != null, "the Time Keeper role is registered");
+        check(DioRules.movesInDiosTimeStop(timeKeeper, SparkDlcRoles.dio()), "the rule admits the Time Keeper");
+        check(!DioRules.movesInDiosTimeStop(SparkDlcRoles.priest(), SparkDlcRoles.dio()), "never the Priest");
+        check(!DioRules.movesInDiosTimeStop(WatheRoles.CIVILIAN, SparkDlcRoles.dio()), "nor a Civilian");
+        check(!DioRules.movesInDiosTimeStop(timeKeeper, SparkDlcRoles.maidSakuya())
+                && !DioRules.movesInDiosTimeStop(timeKeeper, null), "only in Dio's stops");
+        try (Table table = new Table(context, "keeper")) {
+            ServerPlayerEntity dio = table.join("dio", SparkDlcRoles.dio(), DIO_POS, EAST, null);
+            ServerPlayerEntity keeper = table.join("keeper", timeKeeper, new BlockPos(3, 2, 1), EAST, null);
+            ServerPlayerEntity priest = table.join("priest", SparkDlcRoles.priest(), new BlockPos(5, 2, 1), EAST, null);
+            ServerPlayerEntity civilian = table.join("civ", WatheRoles.CIVILIAN, new BlockPos(1, 2, 3), EAST, null);
+            ServerPlayerEntity sakuya = table.join("sakuya", SparkDlcRoles.maidSakuya(), new BlockPos(3, 2, 3), EAST,
+                    null);
+            table.listAll();
+            table.begin(false);
+
+            check(TimeStops.start(dio, 100, net.minecraft.text.Text.literal("test")), "Dio's time stop starts");
+            check(!TimeStops.isFrozen(dio) && !TimeStops.isFrozen(keeper), "Dio and the Time Keeper move");
+            check(TimeStops.isFrozen(priest) && TimeStops.isFrozen(civilian), "the Priest and a Civilian freeze");
+            TimeStopService.endOn(table.world.getServer());
+
+            check(TimeStops.start(sakuya, 100, net.minecraft.text.Text.literal("test")), "the Maid Sakuya's stop starts");
+            check(TimeStops.isFrozen(keeper) && TimeStops.isFrozen(dio), "the Time Keeper freezes in anyone else's stop");
+            TimeStopService.endOn(table.world.getServer());
         }
         context.complete();
     }
@@ -1097,6 +1149,7 @@ public final class DioGameTest implements FabricGameTest {
         private final Map<UUID, ServerPlayerEntity> online;
         private final List<ServerPlayerEntity> players = new ArrayList<>();
         private final List<UUID> owners = new ArrayList<>();
+        private final List<ServerPlayerEntity> listed = new ArrayList<>();
 
         Table(TestContext context, String name) {
             this.context = context;
@@ -1168,6 +1221,21 @@ public final class DioGameTest implements FabricGameTest {
             return body;
         }
 
+        /**
+         * Also lists the table's players in the player manager's player list, which a time stop walks to ask the
+         * mover rules (a real player is always there); {@link #close} takes them out again.
+         * 同时把本桌玩家列入玩家管理器的玩家列表；时停会遍历该列表询问可行动规则（真实玩家总在其中）；{@link #close} 会再移除。
+         */
+        void listAll() {
+            List<ServerPlayerEntity> list = playerList(world);
+            for (ServerPlayerEntity player : players) {
+                if (!list.contains(player)) {
+                    list.add(player);
+                    listed.add(player);
+                }
+            }
+        }
+
         void begin(boolean healthMode) {
             mode.setEnabled(healthMode);
             game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
@@ -1189,6 +1257,7 @@ public final class DioGameTest implements FabricGameTest {
             if (game.getGameStatus() != statusBefore) {
                 game.setGameStatus(statusBefore);
             }
+            playerList(world).removeAll(listed);
             for (ServerPlayerEntity player : players) {
                 UUID uuid = player.getUuid();
                 game.getRoles().remove(uuid);
@@ -1209,6 +1278,18 @@ public final class DioGameTest implements FabricGameTest {
             if (clock.getTime() != timeBefore) {
                 clock.setTime(timeBefore);
             }
+        }
+    }
+
+    /** The player manager's player list. / 玩家管理器的玩家列表。 */
+    @SuppressWarnings("unchecked")
+    private static List<ServerPlayerEntity> playerList(ServerWorld world) {
+        try {
+            Field field = PlayerManager.class.getDeclaredField("players");
+            field.setAccessible(true);
+            return (List<ServerPlayerEntity>) field.get(world.getServer().getPlayerManager());
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("PlayerManager#players is not reachable", failure);
         }
     }
 

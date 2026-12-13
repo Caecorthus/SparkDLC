@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.neutral.furandoru;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy;
@@ -14,6 +15,8 @@ import dev.caecorthus.sparkdlc.item.crowbar.DestructionCrowbarItem;
 import dev.caecorthus.sparkdlc.item.gun.DestructionDerringer;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelSeal;
+import dev.caecorthus.sparkdlc.sound.EventSoundGroup;
+import dev.caecorthus.sparkdlc.sound.EventSoundVolumeRules;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
@@ -66,6 +69,7 @@ import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundEvent;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
@@ -212,6 +216,32 @@ public final class FurandoruGameTest implements FabricGameTest {
                 && !FurandoruRules.usesKillerStyleInstinctLight(WatheRoles.CIVILIAN, true, true),
                 "the instinct light: a living sister holding the key");
         check(FurandoruRules.KILL_BONUS_COINS == 25 && FurandoruRules.TASK_COINS == 50, "the coin numbers");
+        // The owner's prices (2026-12-12: "刀50 德林加300"). / 所有者的价格（2026-12-12：“刀50 德林加300”）。
+        check(FurandoruRules.KNIFE_PRICE == 50 && FurandoruRules.DERRINGER_PRICE == 300
+                && FurandoruRules.BODY_BAG_PRICE == 100 && FurandoruRules.WIND_CHARGE_PRICE == 50, "the shop prices");
+        context.complete();
+    }
+
+    /**
+     * The clock music (owner 2026-12-12) is a registered sound event with a volume group of its own, by event id and
+     * by file; the client plays it once the synced clock-cut flag is set (the client audit decodes the track).
+     * 拨快时针音乐（所有者 2026-12-12）是已注册的声音事件，按事件 id 与按文件都有自己的音量分组；同步的拨快标记置位后由客户端播放
+     * （客户端审计会解码该音轨）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void theClockMusicIsRegisteredWithItsOwnVolumeGroup(TestContext context) {
+        Identifier eventId = Identifier.of("sparkdlc", "ambient.furandoru_clock_music");
+        check(eventId.equals(SparkDlcSounds.FURANDORU_CLOCK_MUSIC_ID), "the event id is sparkdlc:ambient.furandoru_clock_music");
+        SoundEvent registered = Registries.SOUND_EVENT.get(eventId);
+        check(registered != null && registered == SparkDlcSounds.FURANDORU_CLOCK_MUSIC, "the sound event is registered");
+        check(EventSoundVolumeRules.groupFor(eventId, null) == EventSoundGroup.FURANDORU_CLOCK_MUSIC
+                        && EventSoundVolumeRules.groupFor(null, Identifier.of("sparkdlc", "ambient/furandoru_clock_music"))
+                        == EventSoundGroup.FURANDORU_CLOCK_MUSIC,
+                "the event and its file belong to the clock music's volume group");
+        check(EventSoundGroup.fromSerialized("furandoru_clock_music") == EventSoundGroup.FURANDORU_CLOCK_MUSIC
+                        && EventSoundVolumeRules.groupFor(SparkDlcSounds.REMILIA_PSYCHO_MUSIC_ID, null)
+                        == EventSoundGroup.REMILIA_PSYCHO_MUSIC,
+                "saved as furandoru_clock_music; Remilia's music keeps its own group");
         context.complete();
     }
 
@@ -820,7 +850,7 @@ public final class FurandoruGameTest implements FabricGameTest {
             check(ids.equals(expected), "her four rows in order: " + ids);
             check(entries.stream().noneMatch(entry -> entry.stack().isOf(WatheItems.BLACKOUT)),
                     "no row of her shop sells a blackout: " + ids);
-            int[] prices = {130, 100, 400, 50};
+            int[] prices = {50, 100, 300, 50};
             Item[] items = {WatheItems.KNIFE, WatheItems.BODY_BAG, WatheItems.DERRINGER, Items.WIND_CHARGE};
             for (int i = 0; i < expected.size(); i++) {
                 check(entries.get(i).price() == prices[i], ids.get(i) + " costs " + prices[i] + ", not "
@@ -844,9 +874,9 @@ public final class FurandoruGameTest implements FabricGameTest {
             shop.initializeShop(entries);
             shop.setBalance(1000);
             shop.tryBuy(0);
-            check(shop.getBalance() == 870 && count(sister, WatheItems.KNIFE) == 1, "a knife for 130: " + shop.getBalance());
+            check(shop.getBalance() == 950 && count(sister, WatheItems.KNIFE) == 1, "a knife for 50: " + shop.getBalance());
             shop.tryBuy(3);
-            check(shop.getBalance() == 820 && count(sister, Items.WIND_CHARGE) == 1,
+            check(shop.getBalance() == 900 && count(sister, Items.WIND_CHARGE) == 1,
                     "a wind charge for 50: " + shop.getBalance());
         }
         context.complete();

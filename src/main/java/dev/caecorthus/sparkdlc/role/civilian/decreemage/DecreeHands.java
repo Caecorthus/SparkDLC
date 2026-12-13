@@ -63,6 +63,20 @@ public final class DecreeHands {
                 && Decrees.isRestricted(player, Decree.BLINDNESS);
     }
 
+    /**
+     * Both sides. 禁止光明 also takes instinct away from those it binds, for as long as they are bound (owner
+     * 2026-12-12: "律令法师禁止光明加个禁用本能的效果"); its caster is never bound, so keeps his. An overlapping 禁止盲视
+     * lifts the Blindness and Darkness only, not this. Read by {@code WatheClientDecreeInstinctGateMixin}, which wraps
+     * Wathe's two keyed instinct gates like the Barbarian's smoke; keyless outlines (a domain's own caster outline
+     * included) stay.
+     * 两端通用。“禁止光明”在约束期间同时取消被约束者的本能（所有者 2026-12-12：「律令法师禁止光明加个禁用本能的效果」）；施法者从不被
+     * 约束，保留本能。重叠的“禁止盲视”只解除失明与黑暗，不解除这一点。由 {@code WatheClientDecreeInstinctGateMixin} 读取，它与野人烟雾
+     * 一样包装 Wathe 的两个按键本能入口；无需按键的描边（包括领域施法者自身的描边）保持不变。
+     */
+    public static boolean blocksInstinct(@Nullable PlayerEntity player) {
+        return Decrees.isRestricted(player, Decree.LIGHT);
+    }
+
     /** Both sides. 禁止切换物品. / 两端通用。“禁止切换物品”。 */
     public static boolean locksHands(@Nullable PlayerEntity player) {
         return Decrees.isRestricted(player, Decree.HOTBAR);

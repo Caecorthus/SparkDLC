@@ -606,6 +606,12 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
             event.cancel();
             return;
         }
+        if (dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerSpeech.isMuted(speaker)) {
+            // A living Cat Killer cannot speak (owner 2026-12-12): muted but still hears, like a T-Virus Pathogen.
+            // 存活的猫娘杀手不能说话（所有者 2026-12-12）：被静音但仍能听见，与 T病毒病原体相同。
+            event.cancel();
+            return;
+        }
         Role role = GameWorldComponent.KEY.get(speaker.getServerWorld()).getRole(speaker);
         if (WraithCommunicationPolicy.shouldBlockCommunication(
                 WraithStateService.isActive(speaker),

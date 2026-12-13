@@ -17,6 +17,8 @@ import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.item.m16a4.M16A4Item;
 import dev.caecorthus.sparkdlc.item.m16a4.M16A4Rules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRealmService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -111,6 +113,34 @@ public final class JudgeSentenceGameTest implements FabricGameTest {
     private static final String TITLE_PREFIX = "title:";
     private static final String JUDGE_KEY = "message.sparkdlc.judge.";
     private static final String DEATH_TITLE = TITLE_PREFIX + "title.sparkdlc.judge.death_sentence";
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void realmGhostIsListedAndSentenced(TestContext context) {
+        Court court = new Court(context, "realm");
+        ServerPlayerEntity ghost = court.join("ghost", SparkDlcRoles.sackGhost(), 3, 1);
+        try {
+            ServerPlayerEntity judge = court.join("judge", SparkDlcRoles.judge(), 1, 1);
+            ServerPlayerEntity other = court.join("other", WatheRoles.CIVILIAN, 2, 1);
+            court.begin(false);
+            court.kills(ghost, 2);
+            SackGhostComponent state = SackGhostComponent.KEY.get(ghost);
+            state.begin(8);
+            state.setStage(3);
+            SackGhostRealmService.tryOpen(ghost);
+            check(SackGhostRealmService.isOpen(ghost), "the realm is open");
+            check(JudgeRuntime.canSelect(judge, ghost) && JudgeRuntime.canSelect(judge, other)
+                    && !JudgeRuntime.canSelect(judge, judge), "both defendants are listed, never the Judge");
+            PlayerShopComponent shop = PlayerShopComponent.KEY.get(judge);
+            shop.setBalance(100);
+            court.judge(judge, ghost);
+            check(court.component.isSentenced(ghost.getUuid()) && shop.getBalance() == 50,
+                    "the realm ghost receives a medium sentence for one payment");
+        } finally {
+            SackGhostRealmService.end(ghost, false);
+            court.close();
+        }
+        context.complete();
+    }
 
     // ---- Tiers / 刑罚档位 ----
 

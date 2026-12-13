@@ -65,6 +65,10 @@ public final class WraithRoundComponent implements Component {
         return quota.getConsumedCount();
     }
 
+    public boolean hasConverted(UUID playerUuid) {
+        return quota.hasConverted(playerUuid);
+    }
+
     public Set<UUID> getConsumedPlayers() {
         return quota.getConsumedPlayers();
     }

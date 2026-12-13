@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorViewing;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.api.WatheRoles;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.enums.DoubleBlockHalf;
+import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -76,6 +78,79 @@ public final class MapContentInteractionGameTest implements FabricGameTest {
             NbtCompound saved = world.getBlockEntity(pos).createNbt(world.getRegistryManager());
             context.assertTrue(saved.getInt("CooldownTicks") > 0, "pump cooldown did not persist");
         } finally { player.cleanup(); }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_round_storage")
+    public void roundStorageRejectsDepositsButAllowsTakingAndWorking(TestContext context) {
+        ServerWorld world = context.getWorld();
+        TestPlayer player = new TestPlayer(world, "round-storage");
+        var chest = new net.minecraft.block.entity.ChestBlockEntity(BlockPos.ORIGIN, Blocks.CHEST.getDefaultState());
+        var otherHalf = new net.minecraft.block.entity.ChestBlockEntity(BlockPos.ORIGIN.east(), Blocks.CHEST.getDefaultState());
+        chest.setWorld(world);
+        otherHalf.setWorld(world);
+        var storage = new net.minecraft.inventory.DoubleInventory(chest, otherHalf);
+        var handler = new net.minecraft.screen.GenericContainerScreenHandler(
+                net.minecraft.screen.ScreenHandlerType.GENERIC_9X6, 1, player.getInventory(), storage, 6);
+        var pickup = net.minecraft.screen.slot.SlotActionType.PICKUP;
+        var quickMove = net.minecraft.screen.slot.SlotActionType.QUICK_MOVE;
+        var swap = net.minecraft.screen.slot.SlotActionType.SWAP;
+        var drag = net.minecraft.screen.slot.SlotActionType.QUICK_CRAFT;
+        int hotbar = handler.slots.size() - 9;
+        try {
+            player.changeGameMode(GameMode.ADVENTURE);
+            inRound(player, () -> {
+                handler.setCursorStack(new ItemStack(Items.STONE, 4));
+                handler.onSlotClick(0, 0, pickup, player);
+                handler.onSlotClick(-999, net.minecraft.screen.ScreenHandler.packQuickCraftData(0, 0), drag, player);
+                handler.onSlotClick(0, net.minecraft.screen.ScreenHandler.packQuickCraftData(1, 0), drag, player);
+                handler.onSlotClick(-999, net.minecraft.screen.ScreenHandler.packQuickCraftData(2, 0), drag, player);
+                context.assertTrue(chest.isEmpty() && handler.getCursorStack().getCount() == 4,
+                        "cursor click or drag deposited into round storage");
+
+                handler.setCursorStack(ItemStack.EMPTY);
+                player.getInventory().setStack(0, new ItemStack(Items.STONE, 4));
+                handler.onSlotClick(0, 0, swap, player);
+                handler.onSlotClick(hotbar, 0, quickMove, player);
+                context.assertTrue(chest.isEmpty() && player.getInventory().getStack(0).getCount() == 4,
+                        "hotbar swap or shift-click deposited into an empty slot");
+
+                chest.setStack(0, new ItemStack(Items.STONE, 2));
+                handler.onSlotClick(hotbar, 0, quickMove, player);
+                context.assertTrue(chest.getStack(0).getCount() == 2 && player.getInventory().getStack(0).getCount() == 4,
+                        "shift-click merged into a filled container slot");
+                handler.onSlotClick(0, 0, quickMove, player);
+                context.assertTrue(chest.isEmpty() && player.getInventory().count(Items.STONE) == 6,
+                        "shift-click withdrawal stopped working");
+
+                otherHalf.setStack(0, new ItemStack(Items.STONE));
+                handler.onSlotClick(27, 0, pickup, player);
+                context.assertTrue(otherHalf.isEmpty() && handler.getCursorStack().isOf(Items.STONE),
+                        "ordinary withdrawal stopped working");
+                handler.onSlotClick(54, 0, pickup, player);
+                context.assertTrue(handler.getSlot(54).getStack().isOf(Items.STONE), "player inventory stopped accepting items");
+
+                var furnace = new net.minecraft.block.entity.FurnaceBlockEntity(BlockPos.ORIGIN, Blocks.FURNACE.getDefaultState());
+                furnace.setWorld(world);
+                var furnaceHandler = new net.minecraft.screen.FurnaceScreenHandler(
+                        2, player.getInventory(), furnace, new net.minecraft.screen.ArrayPropertyDelegate(4));
+                furnaceHandler.setCursorStack(new ItemStack(Items.IRON_ORE));
+                furnaceHandler.onSlotClick(0, 0, pickup, player);
+                context.assertTrue(furnace.getStack(0).isOf(Items.IRON_ORE), "furnace stopped accepting input");
+
+                player.changeGameMode(GameMode.CREATIVE);
+                handler.setCursorStack(new ItemStack(Items.EMERALD));
+                handler.onSlotClick(0, 0, pickup, player);
+                context.assertTrue(chest.getStack(0).isOf(Items.EMERALD), "creative editor could not stock the chest");
+            });
+
+            player.changeGameMode(GameMode.ADVENTURE);
+            handler.setCursorStack(new ItemStack(Items.DIAMOND));
+            handler.onSlotClick(1, 0, pickup, player);
+            context.assertTrue(chest.getStack(1).isOf(Items.DIAMOND), "round restriction persisted after the round");
+        } finally {
+            player.cleanup();
+        }
         context.complete();
     }
 
@@ -175,6 +250,61 @@ public final class MapContentInteractionGameTest implements FabricGameTest {
                     "monitor never sent a camera view packet");
         } finally { MapSecurityMonitorViewing.release(player, true); player.cleanup(); }
         context.complete();
+    }
+
+    /**
+     * Wathe's death (and a Fiend's feign) leaves the vanilla entity alive in spectator mode: spectator mode ends a
+     * watch on the next tick, before any delayed camera packet, and the release re-anchors the client onto whatever
+     * the server's camera is, so a view another feature holds (a Remilia-marked or feigning player's corpse) is kept.
+     * Wathe 的死亡（以及魔人的假死）让原版实体以旁观模式继续存活：旁观模式在下一刻、任何延迟视角包之前结束观看，释放把客户端视角
+     * 指回服务端当前的视角实体，因此其他功能固定的视角（被蕾米莉亚标记者或假死者的尸体）得以保留。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_monitor_spectator")
+    public void monitorViewEndsInSpectatorModeAndKeepsTheServerCamera(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos monitorPos = place(context, "trainmurdermystery:security_monitor", 1);
+        BlockPos cameraPos = place(context, "trainmurdermystery:camera", 3);
+        var monitor = (MapSecurityMonitorBlockEntity) world.getBlockEntity(monitorPos);
+        monitor.addCameraPosition(cameraPos);
+        TestPlayer player = new TestPlayer(world, "monitor-spectator");
+        ArmorStandEntity held = new ArmorStandEntity(world, monitorPos.getX() + 0.5, monitorPos.getY(), monitorPos.getZ() + 1.5);
+        try {
+            player.refreshPositionAndAngles(monitorPos.getX() + 0.5, monitorPos.getY(), monitorPos.getZ() + 1.5, 0, 0);
+            player.use(monitorPos);
+            context.assertTrue(MapSecurityMonitorViewing.isViewing(player), "monitor view did not start");
+            // Dead the Wathe way, and another feature holds the view on something standing where they are.
+            // 以 Wathe 的方式死亡，且另一项功能把视角固定在其所在之处的某个实体上。
+            player.changeGameMode(GameMode.SPECTATOR);
+            context.assertTrue(world.spawnEntity(held), "the held camera entity spawned");
+            player.setCameraEntity(held);
+            context.assertTrue(player.getCameraEntity() == held, "the server camera is the held entity");
+            player.packets.clear();
+            tickSession(player);
+            context.assertTrue(!MapSecurityMonitorViewing.isViewing(player), "spectator mode did not end the watch");
+            context.assertTrue(world.getEntitiesByClass(MapCameraViewEntity.class, new Box(cameraPos).expand(2), e -> !e.isRemoved()).isEmpty(),
+                    "the spectator's release left a camera anchor behind");
+            List<SetCameraEntityS2CPacket> cameras = player.packets.stream()
+                    .filter(packet -> packet instanceof SetCameraEntityS2CPacket)
+                    .map(packet -> (SetCameraEntityS2CPacket) packet).toList();
+            context.assertTrue(cameras.size() == 1 && cameras.get(0).getEntity(world) == held,
+                    "the release must re-anchor the client onto the server's camera, not the body: " + cameras.size());
+        } finally {
+            MapSecurityMonitorViewing.release(player, true);
+            held.discard();
+            player.cleanup();
+        }
+        context.complete();
+    }
+
+    /** One monitor tick of {@code player} (private; the server tick only walks the real player list). / 该玩家的一次监控 tick。 */
+    private static void tickSession(ServerPlayerEntity player) {
+        try {
+            Method method = MapSecurityMonitorViewing.class.getDeclaredMethod("tickSession", ServerPlayerEntity.class);
+            method.setAccessible(true);
+            method.invoke(null, player);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("MapSecurityMonitorViewing.tickSession is gone; update this test", e);
+        }
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_monitor_world_release")

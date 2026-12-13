@@ -6,6 +6,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.decreemage;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.killer.morphling.MorphlingService;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectCategory;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -118,6 +119,7 @@ public final class DecreeEffects {
                 continue;
             }
             switch (domain.decree()) {
+                case MORPH -> MorphlingService.revertForDecree(player);
                 case MOVEMENT -> wanted.put(StatusEffects.SLOWNESS, MOVEMENT_SLOWNESS_AMPLIFIER);
                 case LIGHT -> {
                     wanted.put(StatusEffects.DARKNESS, 0);

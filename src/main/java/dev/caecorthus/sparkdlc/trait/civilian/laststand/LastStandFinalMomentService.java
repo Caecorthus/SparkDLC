@@ -38,6 +38,7 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.packet.s2c.play.StopSoundS2CPacket;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
@@ -633,6 +634,23 @@ public final class LastStandFinalMomentService {
             // 对全场只播放一次；终局时刻或回合结束时由客户端控制器停止。
             player.playSoundToPlayer(SparkDlcSounds.FINAL_MOMENT_MUSIC, SoundCategory.MASTER, 1.0F, 1.0F);
         }
+    }
+
+    /** The caller has restored the roles and loadouts. Retire the shared outline, music and conversion markers too.
+     * 调用方已恢复身份与装备。同步清除全场高亮、音乐和终局亡命徒标识。 */
+    public static void rewind(ServerWorld world) {
+        TraitWorldComponent traits = TraitWorldComponent.KEY.get(world);
+        if (!traits.isFinalMomentActive()) return;
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        StopSoundS2CPacket stop = new StopSoundS2CPacket(SparkDlcSounds.FINAL_MOMENT_MUSIC_ID, SoundCategory.MASTER);
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            Role role = game.getRole(player);
+            if (traits.isFinalMomentLooseEnd(player.getUuid()) && role != null && !isLooseEndRole(role)) {
+                replaceLatestRoleHistoryEntry(world, player.getUuid(), role);
+            }
+            player.networkHandler.sendPacket(stop);
+        }
+        traits.setFinalMomentActive(false);
     }
 
     private static void convertToLooseEnd(

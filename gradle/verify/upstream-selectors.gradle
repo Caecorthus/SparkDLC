@@ -918,6 +918,18 @@ def watheClientMixinContracts = [
                 providerDescriptor: "(Ldev/doctor4t/wathe/cca/PlayerMoodComponent\$TrainTask;FZ)Z"
         ],
         [
+                // Camouflaged Stowaway: Wathe's psychosis items, dropped at every RETURN of the viewer's clientTick.
+                // 已变色的偷渡客：在观察者 clientTick 的每个 RETURN 处删除 Wathe 的幻觉物品条目。
+                configName: "role.neutral.stowaway.StowawayPsychosisItemsMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/neutral/stowaway/StowawayPsychosisItemsMixin.class",
+                handler: "sparkdlc\$spareCamouflagedStowaways",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "clientTick()V",
+                providerEntry: "dev/doctor4t/wathe/cca/PlayerMoodComponent.class",
+                providerMethod: "clientTick",
+                providerDescriptor: "()V"
+        ],
+        [
                 // 夏目安安 hypnosis: no instinct at all for the hypnotised viewer (outermost veto + both keyed gates).
                 // 夏目安安催眠：被催眠的观察者完全没有本能（最外层否决 + 两个按键入口）。
                 configName: "role.killer.natsume.NatsumeInstinctGateMixin",
@@ -1325,6 +1337,28 @@ def watheClientMixinContracts = [
                 providerDescriptor: "()Z"
         ],
         [
+                // 禁止光明 (2026-12-12): those it binds cannot use instinct, the Barbarian smoke's two gates.
+                // 禁止光明（2026-12-12）：被约束者无法使用本能，与野人烟雾相同的两个入口。
+                configName: "role.civilian.decreemage.WatheClientDecreeInstinctGateMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/civilian/decreemage/WatheClientDecreeInstinctGateMixin.class",
+                handler: "sparkdlc\$gateDecreeLightInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabled()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabled",
+                providerDescriptor: "()Z"
+        ],
+        [
+                configName: "role.civilian.decreemage.WatheClientDecreeInstinctGateMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/civilian/decreemage/WatheClientDecreeInstinctGateMixin.class",
+                handler: "sparkdlc\$gateDecreeLightKillerInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabledAndIsKiller()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabledAndIsKiller",
+                providerDescriptor: "()Z"
+        ],
+        [
                 // A watcher of a Lone Walker Moment (killed during it, back at the rewind; owner 2026-12-11) has no
                 // instinct at all: a veto-only wrap of the highlight and of both keyed gates. / 孤行者时刻的观看者（在时刻中
                 // 被杀、回溯时归来；所有者 2026-12-11）完全没有本能：对描边与两个按键入口的纯否决包装。
@@ -1351,6 +1385,39 @@ def watheClientMixinContracts = [
                 configName: "role.neutral.lonewalker.LoneWalkerWatcherInstinctMixin",
                 mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/neutral/lonewalker/LoneWalkerWatcherInstinctMixin.class",
                 handler: "sparkdlc\$gateLoneWalkerWatcherKillerInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabledAndIsKiller()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabledAndIsKiller",
+                providerDescriptor: "()Z"
+        ],
+        [
+                // A player Remilia's kill marked (owner 2026-12-12) has no instinct until they answer the servant
+                // question: the Lone Walker watcher's three veto-only wraps. / 被蕾米莉亚的击杀标记的玩家（所有者
+                // 2026-12-12）在答复是否成为仆从之前没有本能：与孤行者观看者相同的三个纯否决包装。
+                configName: "role.killer.remiliaservant.RemiliaHeldInstinctMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/remiliaservant/RemiliaHeldInstinctMixin.class",
+                handler: "sparkdlc\$vetoRemiliaHeldInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "getInstinctHighlight(Lnet/minecraft/class_1297;)I",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "getInstinctHighlight",
+                providerDescriptor: "(Lnet/minecraft/class_1297;)I"
+        ],
+        [
+                configName: "role.killer.remiliaservant.RemiliaHeldInstinctMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/remiliaservant/RemiliaHeldInstinctMixin.class",
+                handler: "sparkdlc\$gateRemiliaHeldInstinct",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabled()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabled",
+                providerDescriptor: "()Z"
+        ],
+        [
+                configName: "role.killer.remiliaservant.RemiliaHeldInstinctMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/remiliaservant/RemiliaHeldInstinctMixin.class",
+                handler: "sparkdlc\$gateRemiliaHeldKillerInstinct",
                 annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
                 selector: "isInstinctEnabledAndIsKiller()Z",
                 providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
@@ -1911,6 +1978,18 @@ def watheCommonMixinContracts = [
                 providerEntry: "org/agmas/noellesroles/Noellesroles.class",
                 providerMethod: "lambda\$registerPackets\$0",
                 providerDescriptor: "(Lorg/agmas/noellesroles/packet/MorphC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // The separate Morphling corpse toggle. / 变形者单独的装尸开关。
+                configName: "role.civilian.decreemage.NoellesRolesDecreeGateMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/civilian/decreemage/NoellesRolesDecreeGateMixin.class",
+                handler: "sparkdlc\$decreeForbidsCorpseMorph",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "lambda\$registerPackets\$1(Lorg/agmas/noellesroles/packet/MorphCorpseToggleC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                provider: "noellesroles",
+                providerEntry: "org/agmas/noellesroles/Noellesroles.class",
+                providerMethod: "lambda\$registerPackets\$1",
+                providerDescriptor: "(Lorg/agmas/noellesroles/packet/MorphCorpseToggleC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
         ],
         [
                 // 二阶堂希罗 死亡回归: the Vulture never eats a fake corpse. The rule is one of the three body rules of the single

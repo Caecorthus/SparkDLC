@@ -116,7 +116,9 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
             actor.setStackInHand(Hand.MAIN_HAND, gun);
             target.refreshPositionAndAngles(at.x, at.y, at.z + 12, 0, 0);
             DualFacedWeapons.receive(actor, target.getId(), false, id -> {
-                test.assertEquals(target.getId(), id, "dancer gun hits");
+                // Intermittent in the full suite (2026-12-12): say what the ray met, so the next miss explains itself.
+                // 在完整测试中偶发失败（2026-12-12）：说明射线碰到了什么，下次未命中时即可自证原因。
+                test.assertEquals(target.getId(), id, "dancer gun hits [" + describeLine(actor, target) + "]");
                 gun.set(WatheDataComponentTypes.USED, true);
                 DualFacedWeapons.accepted(actor);
             });
@@ -233,5 +235,19 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
         boolean[] accepted = {false};
         DualFacedWeapons.receive(actor, target.getId(), true, id -> accepted[0] = id == target.getId());
         return accepted[0];
+    }
+
+    /** What a 15-block dancer ray from {@code actor} meets, and the target's state. / 独舞者 15 格射线碰到了什么，以及目标的状态。 */
+    private static String describeLine(FakePlayer actor, FakePlayer target) {
+        var ray = net.minecraft.entity.projectile.ProjectileUtil.getCollision(actor,
+                entity -> entity instanceof net.minecraft.entity.player.PlayerEntity player
+                        && dev.doctor4t.wathe.game.GameFunctions.isPlayerAliveAndSurvival(player), 15);
+        String hit = ray instanceof net.minecraft.util.hit.EntityHitResult entityHit
+                ? "entity " + entityHit.getEntity().getName().getString() + " at " + entityHit.getEntity().getPos()
+                : ray.getType() + " at " + ray.getPos() + (ray instanceof net.minecraft.util.hit.BlockHitResult blockHit
+                        ? " " + actor.getWorld().getBlockState(blockHit.getBlockPos()) : "");
+        return "ray: " + hit + "; target at " + target.getPos() + ", playing "
+                + dev.doctor4t.wathe.game.GameFunctions.isPlayerPlayingAndAlive(target) + ", health mode "
+                + dev.caecorthus.sparkdlc.health.HealthModeComponent.KEY.get(actor.getServer().getScoreboard()).isEnabled();
     }
 }

@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.role.killer.witchmaiden.PoisonApplePlateService;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.PoisonApplePlateTracker;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.world.World;
+import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,8 +18,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(BlockEntity.class)
 public abstract class BlockEntityPoisonAppleLifecycleMixin {
     @Inject(method = "setWorld", at = @At("TAIL"))
-    private void sparkdlc$validateLoadedPoisonApple(World world, CallbackInfo ci) {
-        if (!world.isClient && (Object) this instanceof PoisonApplePlateAccess poisonApple) {
+    private void sparkdlc$validateLoadedPoisonApple(@Nullable World world, CallbackInfo ci) {
+        if ((Object) this instanceof PoisonApplePlateAccess poisonApple && world != null && !world.isClient) {
             PoisonApplePlateService.refreshMatch(poisonApple);
         }
     }

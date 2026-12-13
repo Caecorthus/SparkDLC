@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.ferryman;
 
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.global.StandsFirmTrait;
 import dev.doctor4t.wathe.api.event.CanSeeMoney;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -28,6 +30,12 @@ public final class FerrymanFeatureService {
         FerrymanFeignService.register();
         FerrymanMomentService.register();
         FerrymanWinService.register();
+        // Owner rule 2026-12-13: the Charon and every Lost Soul always hold 立场坚定. The rule covers the Charon at the
+        // round's trait planning; a soul written mid-round is ensured when it rises (FerrymanTraits).
+        // 所有者规则 2026-12-13：卡戎与每一个迷失的灵魂固定自带立场坚定。规则在本局天赋规划时覆盖卡戎；局中写入的灵魂在
+        // 起身时由 FerrymanTraits 补上。
+        SparkTraitsApi.registerRoleRequiredTrait(FerrymanRules::isFerryman, StandsFirmTrait.ID);
+        SparkTraitsApi.registerRoleRequiredTrait(FerrymanTraits::isLostSoul, StandsFirmTrait.ID);
         CanSeeMoney.EVENT.register(FerrymanFeatureService::canSeeMoney);
         // Body identity stays with the pack's own gate. This role used to answer CanSeeBodyRole with true for every
         // ordinary body, which overrode the coroner-only rule and let any player read a corpse's role and death: the
@@ -37,6 +45,7 @@ public final class FerrymanFeatureService {
         RoleAssigned.EVENT.register((player, role) -> {
             if (player instanceof ServerPlayerEntity serverPlayer && FerrymanParticipation.isFerryman(role)) {
                 FerrymanPlayerComponent.KEY.get(serverPlayer).clearRoundState();
+                FerrymanTraits.ensureStandsFirm(serverPlayer);
             }
         });
         // Round end needs no per-Charon pass here: Wathe's finalizeGame clears the role map before ON_FINISH_FINALIZE,

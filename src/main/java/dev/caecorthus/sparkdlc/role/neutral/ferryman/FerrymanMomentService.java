@@ -160,8 +160,23 @@ public final class FerrymanMomentService {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         var candidates = eligibleSouls(world, game, FerrymanPlayerComponent.KEY.get(owner));
         if (candidates.isEmpty()) return ShopPurchase.PurchaseResult.deny(DENIED_KEY);
+        int wanted = FerrymanMomentRules.soulTarget(game.getAllPlayers().size(), candidates.size());
         Collections.shuffle(candidates);
-        var invite = new Invitation(owner, FerrymanMomentRules.soulTarget(game.getAllPlayers().size(), candidates.size()));
+        if (!FerrymanMomentRules.shouldAsk(FerrymanRules.soulCount(game.getAllPlayers().size()), candidates.size())) {
+            // Fewer souls than bodies waiting: raise them without asking anyone (owner rule 2026-12-13). The invitation
+            // carries every candidate as already accepted, so the normal start path raises them and the shop charges
+            // exactly as it does after a consent.
+            // 名额少于等待的遗体：不询问任何人，当场复活（所有者规则 2026-12-13）。邀约把全部候选记为已同意，因此照常由
+            // 启动路径复活、由商店扣费，与同意之后的流程完全一致。
+            Invitation direct = new Invitation(owner, wanted);
+            for (ServerPlayerEntity soul : candidates) {
+                direct.accepted.add(soul.getUuid());
+            }
+            direct.paying = true;
+            INVITATIONS.put(world, direct);
+            return null;
+        }
+        var invite = new Invitation(owner, wanted);
         for (ServerPlayerEntity soul : candidates) {
             UUID token = RevivalOffers.offer(soul, accepted -> onReply(world, invite, soul, accepted));
             if (token != null) invite.waiting.put(soul, token);
@@ -249,6 +264,7 @@ public final class FerrymanMomentService {
             // 没有任何灵魂复活（Wathe 死者集合不可达）：拒绝购买、不扣费，也绝不开启一个会因复活失败而处死摆渡人的时刻。
             SparkDLC.LOGGER.warn("Charon moment: no Lost Soul came back; the purchase is refused");
             ferryman.sendMessage(Text.translatable(DENIED_KEY), true);
+            INVITATIONS.remove(world);
             return false;
         }
         moment.start(ferryman.getUuid(), revived);
@@ -261,6 +277,10 @@ public final class FerrymanMomentService {
         for (ServerPlayerEntity player : world.getPlayers()) {
             MomentTitle.show(player, title, revived.contains(player.getUuid()) ? order : message);
         }
+        // The invitation has done its work (answered, or invented for the no-asking path): drop it, or the next
+        // purchase would be refused as "pending" for the rest of the round.
+        // 邀约已完成使命（已答复，或为免询问路径虚构的那份）：移除它，否则本局之后的购买都会以“等待中”被拒绝。
+        INVITATIONS.remove(world);
         return true;
     }
 
@@ -336,6 +356,11 @@ public final class FerrymanMomentService {
         SparkReplayApi.withRoleChangeCause(REVIVE_REPLAY_CAUSE, ferryman,
                 () -> game.addRole(soul, SparkDlcRoles.lostSoul()));
         game.sync();
+        // Owner rule 2026-12-13: a Lost Soul always carries 立场坚定. The role's trait rule ran with the round's
+        // planning, which is long past for a soul written here, so the trait is granted at the moment of rising.
+        // 所有者规则 2026-12-13：迷失的灵魂固定自带立场坚定。该职业的词条规则在本局规划时就已跑过，而灵魂是在这里才写入的，
+        // 因此在起身这一刻补上词条。
+        FerrymanTraits.ensureStandsFirm(soul);
         if (!GameFunctions.isPlayerPlayingAndAlive(soul)) {
             // Defensive: the round left its running state under us. Put the death back and report the failure.
             // 防御：对局在此期间离开了运行状态。恢复死亡标记并报告失败。

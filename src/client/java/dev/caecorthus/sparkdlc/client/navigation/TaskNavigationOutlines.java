@@ -308,7 +308,7 @@ public final class TaskNavigationOutlines {
                 && NavigationSession.snapshotWorld.equals(world.getRegistryKey().getValue());
     }
 
-    /** Sleep, eat and drink goals live in blocks; the outside goal is a patch of sky and gets the ground marker. / 方块目标判定。 */
+    /** Sleep, eat, drink and fixture goals live in blocks; the outside goal is a patch of sky and gets the ground marker. / 方块目标判定。 */
     private static boolean isBlockGoal(int taskOrdinal) {
         PlayerMoodComponent.Task[] types = PlayerMoodComponent.Task.values();
         if (taskOrdinal < 0 || taskOrdinal >= types.length) {
@@ -355,6 +355,10 @@ public final class TaskNavigationOutlines {
                     outlines.setColor(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF, 255);
                     if (task == PlayerMoodComponent.Task.SLEEP) {
                         rendered |= renderBed(world, client, target.goal(), matrices, OUTLINE_ONLY);
+                    } else if (task != PlayerMoodComponent.Task.EAT && task != PlayerMoodComponent.Task.DRINK) {
+                        // A StarRailExpress fixture (lectern, note block, toilet, seat): its own baked model.
+                        // 残月任务设施（讲台、音符盒、马桶、座位）：画它自己的烘焙模型。
+                        rendered |= renderExtraBlock(world, client, target.goal(), matrices, OUTLINE_ONLY, outlines);
                     } else {
                         rendered |= renderPlatter(world, client, target.goal(), matrices, OUTLINE_ONLY, outlines);
                     }

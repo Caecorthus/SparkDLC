@@ -16,6 +16,7 @@ import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.util.TaskCompletePayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.command.argument.EntityArgumentType;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -148,20 +149,33 @@ public final class TaskCommand {
     }
 
     static TaskMode parseTaskMode(String task) {
-        return switch (task.toLowerCase()) {
-            case "sleep" -> TaskMode.SLEEP;
-            case "eat" -> TaskMode.EAT;
-            case "drink" -> TaskMode.DRINK;
-            case "breathe_air", "outside" -> TaskMode.BREATHE_AIR;
-            case "all" -> TaskMode.ALL;
-            default -> null;
-        };
+        String name = task.toLowerCase(Locale.ROOT);
+        if (name.equals("all")) {
+            return TaskMode.all();
+        }
+        if (name.equals("breathe_air")) {
+            name = "outside";
+        }
+        // Every Wathe task by its lower-case constant name, the appended StarRailExpress ones included.
+        // 按小写常量名匹配每一种 Wathe 任务，包括追加的残月任务。
+        for (PlayerMoodComponent.Task candidate : PlayerMoodComponent.Task.values()) {
+            if (candidate.name().toLowerCase(Locale.ROOT).equals(name)) {
+                return TaskMode.of(candidate);
+            }
+        }
+        return null;
     }
 
     static List<PlayerMoodComponent.Task> tasksToAdd(TaskMode mode, Set<PlayerMoodComponent.Task> existingTasks) {
         List<PlayerMoodComponent.Task> candidates = mode.tasks();
         List<PlayerMoodComponent.Task> result = new ArrayList<>();
         for (PlayerMoodComponent.Task task : candidates) {
+            // "All" adds Wathe's own four: an appended task is off on most maps and would be dropped the next tick.
+            // It can still be added by name. / “All” 只添加 Wathe 自己的四种：追加任务在多数地图上是关闭的，添加后下一刻
+            // 就会被移除；仍可按名称单独添加。
+            if (mode.every() && task.ordinal() > PlayerMoodComponent.Task.DRINK.ordinal()) {
+                continue;
+            }
             if (!existingTasks.contains(task)) {
                 result.add(task);
             }
@@ -170,9 +184,7 @@ public final class TaskCommand {
     }
 
     static List<PlayerMoodComponent.Task> tasksToAffect(TaskMode mode, Set<PlayerMoodComponent.Task> existingTasks) {
-        List<PlayerMoodComponent.Task> candidates = mode == TaskMode.ALL
-                ? List.of(PlayerMoodComponent.Task.values())
-                : mode.tasks();
+        List<PlayerMoodComponent.Task> candidates = mode.tasks();
         List<PlayerMoodComponent.Task> result = new ArrayList<>();
         for (PlayerMoodComponent.Task task : candidates) {
             if (existingTasks.contains(task)) {
@@ -188,6 +200,9 @@ public final class TaskCommand {
             case OUTSIDE -> new PlayerMoodComponent.OutsideTask(GameConstants.OUTSIDE_TASK_DURATION);
             case EAT -> new PlayerMoodComponent.EatTask();
             case DRINK -> new PlayerMoodComponent.DrinkTask();
+            // An appended task builds a fresh instance from an empty tag through its own setFunction.
+            // 追加的任务经其自身的 setFunction 从空标签构造新实例。
+            default -> task.setFunction.apply(new NbtCompound());
         };
     }
 
@@ -195,7 +210,14 @@ public final class TaskCommand {
             CommandContext<ServerCommandSource> context,
             SuggestionsBuilder builder
     ) {
-        for (String suggestion : TASK_SUGGESTIONS) {
+        List<String> suggestions = new ArrayList<>(TASK_SUGGESTIONS);
+        for (PlayerMoodComponent.Task task : PlayerMoodComponent.Task.values()) {
+            String name = task.name().toLowerCase(Locale.ROOT);
+            if (suggestions.stream().noneMatch(name::equalsIgnoreCase)) {
+                suggestions.add(name);
+            }
+        }
+        for (String suggestion : suggestions) {
             if (suggestion.toLowerCase(Locale.ROOT).startsWith(builder.getRemainingLowerCase())) {
                 builder.suggest(suggestion);
             }
@@ -203,25 +225,14 @@ public final class TaskCommand {
         return builder.buildFuture();
     }
 
-    enum TaskMode {
-        SLEEP(PlayerMoodComponent.Task.SLEEP),
-        EAT(PlayerMoodComponent.Task.EAT),
-        DRINK(PlayerMoodComponent.Task.DRINK),
-        BREATHE_AIR(PlayerMoodComponent.Task.OUTSIDE),
-        ALL(PlayerMoodComponent.Task.values());
-
-        private final List<PlayerMoodComponent.Task> tasks;
-
-        TaskMode(PlayerMoodComponent.Task task) {
-            this.tasks = List.of(task);
+    /** The tasks one command names: a single task, or every task. / 一条命令指定的任务：单个任务或全部任务。 */
+    record TaskMode(List<PlayerMoodComponent.Task> tasks, boolean every) {
+        static TaskMode of(PlayerMoodComponent.Task task) {
+            return new TaskMode(List.of(task), false);
         }
 
-        TaskMode(PlayerMoodComponent.Task[] tasks) {
-            this.tasks = List.of(tasks);
-        }
-
-        List<PlayerMoodComponent.Task> tasks() {
-            return tasks;
+        static TaskMode all() {
+            return new TaskMode(List.of(PlayerMoodComponent.Task.values()), true);
         }
     }
 

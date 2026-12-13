@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.client.navigation;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskKind;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHud;
 import dev.caecorthus.sparkdlc.client.hud.topleft.TopLeftHudLayout;
 import dev.caecorthus.sparkdlc.client.sabotage.BlackoutSightClient;
@@ -192,14 +194,23 @@ public final class TaskNavigationHud {
     private static final ItemStack ICON_SLEEP = WatheBlocks.WHITE_TRIMMED_BED.asItem().getDefaultStack();
     private static final ItemStack ICON_EAT = new ItemStack(Items.APPLE);
     private static final ItemStack ICON_DRINK = WatheItems.OLD_FASHIONED.getDefaultStack();
+    /** The StarRailExpress fixture tasks: a book, a note block, a roll of paper and a stair seat. / 残月设施任务的图标。 */
+    private static final ItemStack ICON_READ_BOOK = new ItemStack(Items.BOOK);
+    private static final ItemStack ICON_NOTE_BLOCK = new ItemStack(Items.NOTE_BLOCK);
+    private static final ItemStack ICON_TOILET = new ItemStack(Items.PAPER);
+    private static final ItemStack ICON_CHAIR = new ItemStack(Items.OAK_STAIRS);
 
     // Render-thread caches of the small distance lines, one slot per task ordinal: a Text is rebuilt only when the
     // metres it shows change, the language or font (renderer or glyph options) is replaced. The metres key alone
     // decides the content, so ordinal slots never need resetting for value changes. / 渲染线程的缩小距离文字缓存，
     // 每种任务一个槽位：仅在显示的米数、语言或字体（渲染器或字形选项）变化时重建。
-    private static final Text[] cachedDistance = new Text[4];
-    private static final int[] cachedDistanceWidth = new int[4];
-    private static final int[] cachedMetres = {-1, -1, -1, -1};
+    private static final Text[] cachedDistance = new Text[TaskNavigationPackets.MAX_TARGETS];
+    private static final int[] cachedDistanceWidth = new int[TaskNavigationPackets.MAX_TARGETS];
+    private static final int[] cachedMetres = new int[TaskNavigationPackets.MAX_TARGETS];
+
+    static {
+        Arrays.fill(cachedMetres, -1);
+    }
     private static Language cachedLanguage;
     private static TextRenderer cachedRenderer;
     private static int cachedFontOptions = -1;
@@ -754,6 +765,20 @@ public final class TaskNavigationHud {
      * 精灵与物品模型无法调制 alpha，因此由缩放承担起场动效。OUTSIDE 是物品意象中唯一的例外：它使用效果图集中真正的
      * 水下呼吸状态效果精灵——背包效果列表里的那枚小气泡——因为草方块从来读不出“到外面去”。
      */
+    /** The item imagery of a block goal's task. / 方块目标任务的物品图标。 */
+    private static ItemStack icon(PlayerMoodComponent.Task task) {
+        if (task == PlayerMoodComponent.Task.EAT) return ICON_EAT;
+        if (task == PlayerMoodComponent.Task.DRINK) return ICON_DRINK;
+        ExtraMoodTaskKind extra = ExtraMoodTasks.kind(task);
+        if (extra == null) return ICON_SLEEP;
+        return switch (extra) {
+            case READ_BOOK -> ICON_READ_BOOK;
+            case NOTE_BLOCK -> ICON_NOTE_BLOCK;
+            case TOILET -> ICON_TOILET;
+            default -> ICON_CHAIR;
+        };
+    }
+
     private static void drawMarkerIcon(DrawContext context, int task, double centreX, double centreY, float eased) {
         float scale = ICON_SCALE * (0.55F + 0.45F * eased);
         context.getMatrices().push();
@@ -767,8 +792,7 @@ public final class TaskNavigationHud {
                         .getSprite(StatusEffects.WATER_BREATHING);
                 context.drawSprite(-8, -8, 0, 16, 16, sprite);
             } else {
-                ItemStack icon = kind == PlayerMoodComponent.Task.EAT ? ICON_EAT
-                        : kind == PlayerMoodComponent.Task.DRINK ? ICON_DRINK : ICON_SLEEP;
+                ItemStack icon = icon(kind);
                 context.drawItem(icon, -8, -8);
             }
         } finally {

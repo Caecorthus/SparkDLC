@@ -1822,13 +1822,13 @@ public final class MapEditScreen extends Screen {
             return;
         }
         if (action.equals("reset")) {
-            // The reset restores the shipped defaults through the same setters: base tasks back on,
-            // features off, games on, rewards inherited and the pacing numbers back at their defaults —
-            // explicit keys, never a compound wipe. / 恢复默认经同一组 setter 落笔：基础任务恢复开、
+            // The reset restores the shipped defaults through the same setters: base tasks back on (the
+            // opt-in StarRailExpress ones back off), features off, games on, rewards inherited and the pacing numbers back at their defaults —
+            // explicit keys, never a compound wipe. / 恢复默认经同一组 setter 落笔：基础任务恢复开（需开启的残月任务恢复关）、
             // 任务全关、小游戏全开、奖励回到继承、节奏数值回到默认——显式键写入，绝不整组抹除。
             confirm(tr("tasks.reset_confirm"), () -> {
                 for (var type : MapTaskConfiguration.TaskType.values()) {
-                    if (type.nativeTask()) MapTaskConfiguration.setTaskEnabled(config, type, true);
+                    if (type.nativeTask()) MapTaskConfiguration.setTaskEnabled(config, type, !type.optIn());
                     else if (!type.minigame()) MapTaskConfiguration.setTaskEnabled(config, type, false);
                 }
                 MapTaskConfiguration.setEnabled(config, MapTaskConfiguration.Feature.MINIGAMES, false);

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.planner;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerEchoRuntime;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumePurpleTasks;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -85,10 +86,25 @@ final class PlannerTasks {
      * 任务单：用 {@code types} 替换全部任务（全新的原生任务，因此睡觉与透气的进度重新开始），并清除推荐标记，因为被标记的任务
      * 已不存在。
      */
+    /** How many of Wathe's own four tasks the mood holds. / 持有 Wathe 自己四种任务中的几种。 */
+    static int builtInCount(PlayerMoodComponent mood) {
+        int count = 0;
+        for (PlayerMoodComponent.Task type : mood.tasks.keySet()) {
+            if (!ExtraMoodTasks.isExtra(type)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Replaces the held built-in tasks with fresh ones of {@code types}; appended StarRailExpress tasks keep their
+     * progress. / 用 {@code types} 的新任务替换持有的内置任务；追加的残月任务保留进度。
+     */
     static void replaceAll(ServerPlayerEntity target, List<PlayerMoodComponent.Task> types) {
         PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(target);
         PlannerComponent.KEY.get(target).clearRecommendation();
-        mood.tasks.clear();
+        mood.tasks.keySet().removeIf(type -> !ExtraMoodTasks.isExtra(type));
         for (PlayerMoodComponent.Task type : types) {
             mood.tasks.put(type, create(type));
         }

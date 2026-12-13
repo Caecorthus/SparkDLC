@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.special.wraith.progression;
 
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.windspirit.WindSpiritRules;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
@@ -28,6 +30,10 @@ public final class WraithProgression {
         }
         registered = true;
         TaskComplete.EVENT.register(WraithProgression::onTaskComplete);
+        // A restricted Wraith may use only plates, trays and free beds (WraithParticipation), so it is never dealt a
+        // StarRailExpress task done at a lectern, a seat or a note block. / 受限冤魂只能使用餐盘、托盘与空床
+        // （WraithParticipation），因此不会被发放需在讲台、座位或音符盒完成的残月任务。
+        ExtraMoodTasks.registerBar((player, kind) -> kind.usesBlock && WraithStateService.isRestricted(player));
         ServerDisconnectCleanup.register((player, server) -> WraithTaskRuntime.onDisconnect(player));
         ServerTickEvents.END_SERVER_TICK.register(WraithPromotionQueue::finishPromotions);
     }

@@ -18,6 +18,12 @@ public final class MapTaskConfiguration {
     public static final int MAX_COINS = 10000, MAX_TOKENS = 1000, MAX_SANITY_PERCENT = 100;
     public enum TaskType {
         SLEEP("sleep"), OUTSIDE("outside"), EAT("eat"), DRINK("drink"),
+        // The StarRailExpress mood tasks SparkDLC appends to Wathe's task enum (same constant names). They are
+        // native tasks too, but a map hands them out only once its editor switched them on: each needs fixtures
+        // (a lectern, a toilet, note blocks...) most maps do not have. / SparkDLC 追加到 Wathe 任务枚举的残月理智
+        // 任务（常量名相同）。它们同样是原生任务，但地图只有在编辑器中开启后才会发放：每一种都需要多数地图没有的设施。
+        READ_BOOK("read_book"), EXERCISE("exercise"), MEDITATE("meditate"), BATHE("bathe"), TOILET("toilet"),
+        CHAIR("chair"), NOTE_BLOCK("note_block"), BE_ALONE("be_alone"),
         TRANSPORT("transport"), PRAY("pray"),
         MATH("math"), COOKING("cooking"), COLOR_SORT("color_sort"),
         LOCKPICK("lockpick"), BREAK_JAR("break_jar"), PLAY_MUSIC("play_music"), BOX_SORT("box_sort"),
@@ -27,7 +33,9 @@ public final class MapTaskConfiguration {
         SWIPE_CARD("swipe_card"), SLICE_FOOD("slice_food"), PUZZLE("puzzle");
         public final String key;
         TaskType(String key) { this.key = key; }
-        public boolean nativeTask() { return ordinal() <= DRINK.ordinal(); }
+        public boolean nativeTask() { return ordinal() <= BE_ALONE.ordinal(); }
+        /** A native task that stays off until the map switches it on. / 地图开启前保持关闭的原生任务。 */
+        public boolean optIn() { return ordinal() >= READ_BOOK.ordinal() && ordinal() <= BE_ALONE.ordinal(); }
         public boolean minigame() { return ordinal() >= MATH.ordinal(); }
         public String id() { return minigame() ? "minigame:" + key : key; }
         public static TaskType fromId(String id) {
@@ -43,7 +51,8 @@ public final class MapTaskConfiguration {
         }
     }
     public static boolean taskEnabled(NbtCompound root, TaskType type) {
-        if (type.nativeTask()) return !settings(root).contains("native_" + type.key) || settings(root).getBoolean("native_" + type.key);
+        if (type.nativeTask()) return settings(root).contains("native_" + type.key)
+                ? settings(root).getBoolean("native_" + type.key) : !type.optIn();
         if (type.minigame()) return enabled(root, Feature.MINIGAMES) && minigameEnabled(root, type.key);
         return enabled(root, type == TaskType.TRANSPORT ? Feature.TRANSPORT : Feature.PRAY);
     }

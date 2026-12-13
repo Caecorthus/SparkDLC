@@ -64,7 +64,7 @@ public final class MapTaskService {
         var runtime = NativeSlimeWorld.find(world);
         if (runtime != null) return runtime.taskEnabled(type);
         var document = CONFIG.get(world);
-        return document == null ? type.nativeTask() : MapTaskConfiguration.taskEnabled(document, type);
+        return document == null ? type.nativeTask() && !type.optIn() : MapTaskConfiguration.taskEnabled(document, type);
     }
     private static boolean sceneTasksEnabled(ServerWorld world) {
         var runtime = NativeSlimeWorld.find(world);

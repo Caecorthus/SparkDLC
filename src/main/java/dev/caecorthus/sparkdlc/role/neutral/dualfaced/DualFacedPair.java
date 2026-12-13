@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.player.PlayerEntity;
@@ -69,11 +70,14 @@ public final class DualFacedPair implements AutoSyncedComponent {
     }
 
     boolean recordCompletion(PlayerMoodComponent.Task type) {
+        // The deal is Wathe's own four tasks; an appended StarRailExpress task never counts towards it.
+        // 发牌只含 Wathe 自己的四种任务；追加的残月任务从不计入。
+        if (ExtraMoodTasks.isExtra(type)) return false;
         int bit = 1 << type.ordinal();
         if (!dealt || (completedTypes & bit) != 0) return false;
         completedTypes |= bit;
         KEY.sync(owner);
-        return completed() == PlayerMoodComponent.Task.values().length;
+        return completed() == ExtraMoodTasks.builtIns().length;
     }
 
     void markPartnerReady() {
@@ -133,7 +137,7 @@ public final class DualFacedPair implements AutoSyncedComponent {
     public void readFromNbt(NbtCompound tag, RegistryWrapper.WrapperLookup lookup) {
         partner = tag.containsUuid("partner") ? tag.getUuid("partner") : null;
         dealt = tag.getBoolean("dealt");
-        completedTypes = tag.getInt("completedTypes") & ((1 << PlayerMoodComponent.Task.values().length) - 1);
+        completedTypes = tag.getInt("completedTypes") & ((1 << ExtraMoodTasks.builtIns().length) - 1);
         partnerReady = tag.getBoolean("partnerReady");
         proposed = tag.getBoolean("proposed");
         revealed = tag.containsUuid("revealed") ? tag.getUuid("revealed") : null;

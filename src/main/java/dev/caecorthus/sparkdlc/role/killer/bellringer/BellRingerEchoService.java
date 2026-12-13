@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.bellringer;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumePurpleTasks;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillUseContext;
@@ -29,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
 public final class BellRingerEchoService {
     private static final float TOLL_VOLUME = 5.0F;
     private static final float TOLL_PITCH = 0.6F;
-    private static final PlayerMoodComponent.Task[] TASKS = PlayerMoodComponent.Task.values();
+    private static final PlayerMoodComponent.Task[] TASKS = ExtraMoodTasks.builtIns(); // Wathe's own four only / 仅 Wathe 自己的四种
 
     private BellRingerEchoService() {
     }

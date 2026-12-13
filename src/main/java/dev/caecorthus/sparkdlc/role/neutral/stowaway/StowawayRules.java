@@ -25,6 +25,11 @@ public final class StowawayRules {
     public static final float WHISTLE_RANGE = 12.0F;
     public static final int WHISTLE_GOLD = 50;
     public static final int LOCKPICK_PRICE = 200;
+    /**
+     * Width factor of a camouflaged Stowaway's box, both horizontal axes (owner 2026-12-12; {@link StowawayBody}).
+     * 已变色偷渡客碰撞箱的宽度系数，两个水平轴（所有者 2026-12-12；{@link StowawayBody}）。
+     */
+    public static final float CAMOUFLAGE_WIDTH_SCALE = 0.5F;
 
     private StowawayRules() {
     }

@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 
 /**
  * The body-part hitboxes of a player: reads a player into a {@link BodyPose} (both sides) and, on the server, tells
@@ -35,6 +36,8 @@ import java.util.function.Predicate;
 public final class BodyHitboxes {
     /** Registered whole-body rules by id, in registration order. / 按 id 登记的整体体积规则，保持登记顺序。 */
     private static final Map<Identifier, Predicate<PlayerEntity>> WHOLE_BODIES = new LinkedHashMap<>();
+    /** Registered depth factors by id. / 按 id 登记的压扁系数。 */
+    private static final Map<Identifier, ToDoubleFunction<PlayerEntity>> DEPTH_SCALES = new LinkedHashMap<>();
 
     private BodyHitboxes() {
     }
@@ -59,6 +62,33 @@ public final class BodyHitboxes {
         if (WHOLE_BODIES.putIfAbsent(id, whole) != null) {
             throw new IllegalStateException("Whole-body rule " + id + " is registered twice");
         }
+    }
+
+    /**
+     * Both sides, at start-up: a feature whose state draws a player's model squashed front to back registers the
+     * factor here (the camouflaged Stowaway, owner 2026-12-12: "受击判定也减少一半"; its renderer scales the model's
+     * local z by the same factor). {@code depth} answers 1 for a player it does not concern and reads synced state
+     * only, as {@link #registerWholeBody}; the product of every answer becomes {@link BodyPose#depth}, so the part
+     * boxes shrink along the body's front axis exactly as drawn, in every pick, the recorded pose history, blasts and
+     * the debug boxes. Width and height are untouched: the drawn arms keep their reach. This class names no feature.
+     * 两端，启动时调用：某功能的状态会把玩家模型前后压扁绘制时，在此登记压扁系数（已变色的偷渡客，所有者 2026-12-12：
+     * “受击判定也减少一半”；其渲染器按同一系数缩放模型本地 z 轴）。{@code depth} 对与己无关的玩家返回 1，且只读取同步状态，
+     * 与 {@link #registerWholeBody} 相同；所有回答的乘积即 {@link BodyPose#depth}，因此部位箱体沿身体正面轴按绘制效果缩小，
+     * 作用于每次选取、记录的姿态历史、爆炸与调试箱。宽度与高度不变：绘制出的手臂仍伸到原处。本类不提及任何功能。
+     */
+    public static synchronized void registerDepthScale(Identifier id, ToDoubleFunction<PlayerEntity> depth) {
+        if (DEPTH_SCALES.putIfAbsent(id, depth) != null) {
+            throw new IllegalStateException("Depth scale " + id + " is registered twice");
+        }
+    }
+
+    /** The product of every registered depth factor for {@code player}. / {@code player} 所有已登记压扁系数的乘积。 */
+    private static double depthScale(PlayerEntity player) {
+        double depth = 1.0;
+        for (ToDoubleFunction<PlayerEntity> rule : DEPTH_SCALES.values()) {
+            depth *= rule.applyAsDouble(player);
+        }
+        return Double.isFinite(depth) && depth > 0.0 ? depth : 1.0;
     }
 
     /**
@@ -151,10 +181,10 @@ public final class BodyHitboxes {
 
     /**
      * Both sides: the pose of {@code player} as if it stood at {@code position} with that body yaw and pitch, for a
-     * caller that interpolates them itself (a renderer). Stance, proportions, scale and a whole-body volume
-     * ({@link #registerWholeBody}) are read from the player.
+     * caller that interpolates them itself (a renderer). Stance, proportions, scale, a whole-body volume
+     * ({@link #registerWholeBody}) and the depth ({@link #registerDepthScale}) are read from the player.
      * 两端通用：假设 {@code player} 位于 {@code position}、采用该身体偏航角与俯仰角时的姿态，供自行插值的调用方（渲染器）
-     * 使用。姿势、比例、缩放与整体体积（{@link #registerWholeBody}）读自玩家。
+     * 使用。姿势、比例、缩放、整体体积（{@link #registerWholeBody}）与厚度（{@link #registerDepthScale}）读自玩家。
      */
     public static BodyPose poseOf(PlayerEntity player, Vec3d position, float bodyYaw, float pitch) {
         BodyStance stance = stanceOf(player);
@@ -174,7 +204,7 @@ public final class BodyHitboxes {
             }
         }
         return new BodyPose(stance, SparkTraitsApi.hasChildishBody(player), position, yaw, bodyPitch,
-                player.getScale(), wholeBody(player));
+                player.getScale(), wholeBody(player), depthScale(player));
     }
 
     /**

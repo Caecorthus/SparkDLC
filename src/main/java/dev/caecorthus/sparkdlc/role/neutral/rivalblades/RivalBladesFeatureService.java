@@ -2,6 +2,10 @@ package dev.caecorthus.sparkdlc.role.neutral.rivalblades;
 
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.net.RivalBladesNetworking;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+
+import java.util.Set;
 
 /**
  * Rival Blades registration hub: the single line in RoleEvents. The role's parts are its listRoles category, its
@@ -24,6 +28,13 @@ public final class RivalBladesFeatureService {
         // Listed under 【联动-残月】 in listRoles, after the Maid Sakuya, not under the neutrals (owner 2026-12-08).
         // 在 listRoles 中列于【联动-残月】、女仆长咲夜之后，而不是中立之下（所有者 2026-12-08）。
         RoleListCategories.assign(RivalBladesRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
+        // Never Childish (owner 2026-12-12): a Childish duellist's cloak draws wrong and its blows miss the head. A
+        // role change through SparkTraitsApi.replaceTraitsIneligibleForCurrentRole drops it too; the round-start
+        // partner seat never goes to a Childish player (RivalDuelService.pairRound).
+        // 永不获得幼稚（所有者 2026-12-12）：幼稚决斗者的披风显示异常，也砍不到头。经
+        // SparkTraitsApi.replaceTraitsIneligibleForCurrentRole 的换身份同样会去掉它；开局的搭档座位从不给幼稚玩家
+        // （RivalDuelService.pairRound）。
+        SparkTraitsApi.registerRoleExcludedTraits(RivalBladesRules::isRivalBlades, Set.of(TraitIds.CHILDISH));
         RivalBladesNetworking.register();
         RivalDuelService.register();
         // The duel combat: lunges, clashes, the gun evasion's classic hook and their cleanup (after the duel's own

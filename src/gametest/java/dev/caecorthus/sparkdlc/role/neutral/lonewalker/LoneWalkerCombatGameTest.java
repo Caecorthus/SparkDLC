@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -12,6 +13,7 @@ import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithState;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
@@ -136,6 +138,33 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /** A Wraith in adventure mode must not take the dash. / 冒险模式的冤魂不能挡下冲刺。 */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void dashPassesThroughWraiths(TestContext context) {
+        for (boolean health : new boolean[]{false, true}) {
+            try (Table table = new Table(context, "ghost_" + health)) {
+                ServerPlayerEntity holder = table.join("holder", SparkDlcRoles.loneWalker(), new BlockPos(1, 2, 1), EAST, 0);
+                ServerPlayerEntity ghost = table.join("ghost", WatheRoles.CIVILIAN, new BlockPos(2, 2, 1), 0, 0);
+                holder.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.outlawKnife()));
+                table.begin(health);
+                ghost.changeGameMode(GameMode.ADVENTURE);
+                ((GameWorldComponentAccessor) table.game).sparkdlc$getDeadPlayers().add(ghost.getUuid());
+                WraithPlayerComponent.KEY.get(ghost).activate(WraithState.Alignment.GOOD);
+                OutlawKnifeItem.dash(holder);
+                check(!holder.getItemCooldownManager().isCoolingDown(SparkDlcItems.outlawKnife()),
+                        "dashing through only a Wraith is a miss");
+                ServerPlayerEntity victim = table.join("victim", WatheRoles.KILLER, new BlockPos(3, 2, 1), 0, 0);
+                BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
+                if (health) body.scaleMaxAndFill(3.0);
+                int before = body.totalHealth();
+                check(OutlawKnifeItem.dash(holder) == victim, "the dash reaches the player behind the Wraith");
+                check(health ? before - body.totalHealth() == BodyDamageRules.fromVanilla(BladeRules.KNIFE_STAB_DAMAGE)
+                        : table.game.isPlayerDead(victim.getUuid()), "the dash lands on the living player");
+            }
+        }
+        context.complete();
+    }
+
     /**
      * A killer fires the Outlaw Gun at a civilian five blocks away (inside the test's barrier walls). Classic mode: the civilian dies of a gun kill
      * credited to the killer, and the kill reloads the gun (Wathe's derringer rule). Health mode: the shot is the
@@ -218,11 +247,11 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
     }
 
     /**
-     * Promotion: the kit (the Outlaw Knife, the Outlaw Gun and a crowbar, each once), Speed II, Water Breathing and
-     * Dolphin's Grace, and clamp(living others / 6, 1, 3) round-long whiskey layers: one for 5 living others and for
-     * 11 with a dead player at the table, two for 12, three for 24.
-     * 晋升：装备（亡命徒之刀、亡命徒之枪与撬棍，各一件）、速度 II、水下呼吸与海豚的恩惠，以及 clamp(存活的其他玩家 / 6, 1, 3) 层
-     * 整局威士忌护盾：5 名存活的其他玩家，以及 11 名加一名死者时为一层，12 名为两层，24 名为三层。
+     * Promotion: the kit (the Outlaw Knife, the Outlaw Gun and the 10 s Destruction Crowbar in place of Wathe's, each
+     * once), Speed II, Water Breathing and Dolphin's Grace, and clamp(living others / 6, 1, 3) round-long whiskey
+     * layers: one for 5 living others and for 11 with a dead player at the table, two for 12, three for 24.
+     * 晋升：装备（亡命徒之刀、亡命徒之枪与 10 秒的破坏撬棍而非 Wathe 撬棍，各一件）、速度 II、水下呼吸与海豚的恩惠，
+     * 以及 clamp(存活的其他玩家 / 6, 1, 3) 层整局威士忌护盾：5 名存活的其他玩家，以及 11 名加一名死者时为一层，12 名为两层，24 名为三层。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
     public void promotionGivesTheKitAndShieldLayersByLivingOthers(TestContext context) {
@@ -243,7 +272,8 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
                 StatusEffectInstance whiskey = loneWalker.getStatusEffect(ModEffects.WHISKEY_SHIELD);
                 check(whiskey != null && whiskey.isInfinite(), what + ": the layers last the round");
                 check(count(loneWalker, SparkDlcItems.outlawKnife()) == 1 && count(loneWalker, SparkDlcItems.outlawGun()) == 1
-                        && count(loneWalker, WatheItems.CROWBAR) == 1, what + ": the kit is handed over once");
+                        && count(loneWalker, SparkDlcItems.destructionCrowbar()) == 1
+                        && count(loneWalker, WatheItems.CROWBAR) == 0, what + ": the kit is handed over once");
                 StatusEffectInstance speed = loneWalker.getStatusEffect(StatusEffects.SPEED);
                 check(speed != null && speed.getAmplifier() == LoneWalkerRules.SPEED_AMPLIFIER && !speed.shouldShowParticles(),
                         what + ": Speed II without particles");

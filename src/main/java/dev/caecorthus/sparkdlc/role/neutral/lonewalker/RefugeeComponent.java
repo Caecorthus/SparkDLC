@@ -1,9 +1,11 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.civilian.priest.PriestHeavenService;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedService;
+import dev.caecorthus.sparkdlc.role.special.wraith.conversion.WraithConversion;
 import dev.caecorthus.sparkdlc.round.end.RoundEndClaims;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -88,6 +90,11 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     private boolean rewindPending;
     private boolean passengerVictoryPending;
     private boolean finalMomentAtStart;
+    /**
+     * The killer team's shared purse when the Moment opened (owner 2026-12-12: "孤行者时刻回溯不会回溯团队经济"); the
+     * rewind puts it back. / 时刻开启时杀手团队的共享钱包（所有者 2026-12-12：“孤行者时刻回溯不会回溯团队经济”）；回溯时放回。
+     */
+    private int teamPurseAtStart;
     /**
      * The Moment's watchers: snapshotted players who are dead now, so killed during the Moment and due back at the
      * rewind. Their view is held on the Lone Walker and they get no instinct and no spectator outlines until then
@@ -196,6 +203,18 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
             return;
         }
         RefugeeComponent component = get(world);
+        // Nobody becomes a Wraith while a Lone Walker is in play (owner 2026-12-12: "孤行者期间应该不会有人变冤魂"): any
+        // death while the Moment runs (a Lone Walker's own, one without a snapshot, one by anybody's hand), in the
+        // wait for the Final Moment Loose End's passenger win, and any kill by a Lone Walker. Conversion can run before
+        // the next tick: cancel either stage of the death, in either listener order.
+        // 孤行者在场期间不会有人变成冤魂（所有者 2026-12-12：“孤行者期间应该不会有人变冤魂”）：时刻进行中的任何死亡（孤行者自己的、
+        // 没有快照的人的、任何人下手的）、等待终局亡命徒的乘客胜利期间的死亡，以及孤行者造成的任何击杀。转化可能先于下一 tick
+        // 执行：无论两个死亡监听按何顺序执行，都撤销本次死亡的任一阶段。
+        if (component.isMomentActive() || component.passengerVictoryPending
+                || (killer != null
+                        && LoneWalkerRules.isLoneWalker(GameWorldComponent.KEY.get(world).getRole(killer)))) {
+            WraithConversion.clearPlayer(victim);
+        }
         if (component.loneWalkers.contains(victim.getUuid())) {
             component.onLoneWalkerDeath(world, killer);
             return;
@@ -216,6 +235,9 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         if (!spentRefugees.add(uuid)) {
             return;
         }
+        // A Wraith would keep its isolation after promotion and be unable to hit living players.
+        // 难民若先转成冤魂，归来后仍会受冤魂隔离规则限制，无法命中活人。
+        WraithConversion.clearPlayer(victim);
         pendingRevivals.add(new RefugeeData(uuid, now, now + LoneWalkerMomentRules.REVIVE_DELAY_TICKS,
                 victim.getPos()));
         victim.sendMessage(Text.translatable("message.sparkdlc.refugee.dormant"), false);
@@ -374,6 +396,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
     void startMoment(long now, int clockBefore, Map<UUID, PlayerStatsBeforeRefugee> captured) {
         momentStartTick = now;
         finalMomentAtStart = SparkTraitsApi.isFinalMomentActive(world);
+        teamPurseAtStart = KillerTeamEconomyWorldComponent.KEY.get(world).getBalance();
         momentEndTick = now + LoneWalkerMomentRules.MOMENT_TICKS;
         lastTime = clockBefore;
         snapshots.clear();
@@ -395,6 +418,10 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
 
     boolean finalMomentAtStart() {
         return finalMomentAtStart;
+    }
+
+    int teamPurseAtStart() {
+        return teamPurseAtStart;
     }
 
     int lastTime() {
@@ -442,6 +469,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         watchers = Set.of();
         rewindPending = false;
         finalMomentAtStart = false;
+        teamPurseAtStart = 0;
         if (wasActive) {
             KEY.sync(world);
         }
@@ -461,6 +489,7 @@ public final class RefugeeComponent implements AutoSyncedComponent, ServerTickin
         rewindPending = false;
         passengerVictoryPending = false;
         finalMomentAtStart = false;
+        teamPurseAtStart = 0;
         lastTime = 0;
         if (synced) {
             KEY.sync(world);

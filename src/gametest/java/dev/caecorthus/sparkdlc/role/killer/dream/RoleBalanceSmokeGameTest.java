@@ -8,11 +8,15 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.item.Item;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -66,6 +70,50 @@ public final class RoleBalanceSmokeGameTest implements FabricGameTest {
             DetectiveCombat.hit(detective, arrowTarget, arrow(detective, SparkDlcItems.detectiveBow()));
             test.assertTrue(game.isPlayerDead(detective.getUuid()), "an invalid shot causes the detective's shame death");
             test.assertFalse(game.isPlayerDead(arrowTarget.getUuid()), "the invalid target is not killed");
+        } finally {
+            for (ServerPlayerEntity player : players) {
+                world.removePlayer(player, Entity.RemovalReason.DISCARDED);
+            }
+            game.readFromNbt(oldGame, world.getRegistryManager());
+        }
+        test.complete();
+    }
+
+    /**
+     * The brew costs 25 coins and its potions show no particles, icon kept (owner 2026-12-12: "制造药水价格下调至25",
+     * "巨幕技能制造的药水应该没有粒子效果").
+     * 炼药花费 25 金币，药水效果不显示粒子但保留图标（所有者 2026-12-12：「制造药水价格下调至25」「巨幕技能制造的药水应该没有粒子效果」）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void brewCostsTwentyFiveAndItsPotionsHideParticles(TestContext test) {
+        ServerWorld world = test.getWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        NbtCompound oldGame = new NbtCompound();
+        game.writeToNbt(oldGame, world.getRegistryManager());
+        List<ServerPlayerEntity> players = new ArrayList<>();
+        BlockPos anchor = test.getAbsolutePos(new BlockPos(1, 12, 1));
+        try {
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            var dream = add(world, game, players, WatheRoles.getRole(DreamRole.ID), anchor);
+            PlayerShopComponent shop = PlayerShopComponent.KEY.get(dream);
+            test.assertTrue(DreamRole.BREW_COST == 25, "the brew costs 25 coins");
+            shop.setBalance(DreamRole.BREW_COST - 1);
+            test.assertFalse(DreamRole.brew(dream), "24 coins brew nothing");
+            test.assertTrue(shop.getBalance() == DreamRole.BREW_COST - 1, "a refused brew keeps the coins");
+            shop.setBalance(DreamRole.BREW_COST);
+            test.assertTrue(DreamRole.brew(dream), "25 coins brew a potion");
+            test.assertTrue(shop.getBalance() == 0, "the brew takes exactly 25 coins");
+
+            for (Item potion : new Item[] { SparkDlcItems.dreamSpeedPotion(), SparkDlcItems.dreamInvisibilityPotion(),
+                    SparkDlcItems.dreamHastePotion() }) {
+                potion.finishUsing(potion.getDefaultStack(), world, dream);
+            }
+            for (var effect : List.of(StatusEffects.SPEED, StatusEffects.INVISIBILITY, StatusEffects.HASTE)) {
+                StatusEffectInstance instance = dream.getStatusEffect(effect);
+                test.assertTrue(instance != null, effect.getIdAsString() + " is applied by its potion");
+                test.assertTrue(!instance.shouldShowParticles() && instance.shouldShowIcon(),
+                        effect.getIdAsString() + " shows no particles but keeps its icon");
+            }
         } finally {
             for (ServerPlayerEntity player : players) {
                 world.removePlayer(player, Entity.RemovalReason.DISCARDED);

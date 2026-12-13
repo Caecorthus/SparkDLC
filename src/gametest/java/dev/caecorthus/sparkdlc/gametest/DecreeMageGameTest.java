@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeCastC2SPayload;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeDomain;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeDomainService;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEffects;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeImpactS2CPayload;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageCastService;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeMageComponent;
@@ -87,14 +88,13 @@ public final class DecreeMageGameTest implements FabricGameTest {
     public void thePureRules(TestContext context) {
         List<String> ids = List.of("murder", "movement", "speech", "teleport", "invisibility", "item_use",
                 "inventory", "skill", "morph", "gun", "knife", "blindness", "sprint", "revival", "hotbar", "light");
-        int[] costs = {275, 300, 100, 100, 150, 200, 125, 140, 150, 175, 175, 80, 100, 140, 125, 125};
         check(Decree.values().length == 16, "sixteen decrees: " + Decree.values().length);
         for (Decree decree : Decree.values()) {
             int i = decree.ordinal();
-            check(decree.id().equals(ids.get(i)) && decree.cost() == costs[i], decree + " is " + ids.get(i) + " for "
-                    + costs[i] + ": " + decree.id() + " " + decree.cost());
-            check(decree.durationTicks() == (decree == Decree.MURDER ? 140 : 220), decree + " lasts "
-                    + decree.durationTicks());
+            // Owner 2026-12-12: every decree 150 coins and 15 s. / 所有者 2026-12-12：每条律令 150 金币、15 秒。
+            check(decree.id().equals(ids.get(i)) && decree.cost() == 150, decree + " is " + ids.get(i) + " for 150: "
+                    + decree.id() + " " + decree.cost());
+            check(decree.durationTicks() == 300, decree + " lasts " + decree.durationTicks());
             check(Decree.byId(decree.id()) == decree && Decree.byOrdinal(i) == decree
                     && decree.translationKey().equals("decree.sparkdlc." + decree.id())
                     && decree.id().length() <= Decree.MAX_ID_LENGTH, decree + " is found by its id");
@@ -191,7 +191,7 @@ public final class DecreeMageGameTest implements FabricGameTest {
             state.setReadyTick(0L);
             shop.setBalance(Decree.MOVEMENT.cost() - 1);
             DecreeMageCastService.tryCast(mage, "movement");
-            check(heard.contains(DecreeMageCastService.FUNDS_KEY) && shop.getBalance() == 299
+            check(heard.contains(DecreeMageCastService.FUNDS_KEY) && shop.getBalance() == 149
                     && state.readyTick() == 0L && !state.isUsed(Decree.MOVEMENT)
                     && DecreeDomainService.activeDomains().isEmpty(), "one coin short: nothing happens: " + heard);
 
@@ -199,17 +199,17 @@ public final class DecreeMageGameTest implements FabricGameTest {
             DecreeMageCastService.tryCast(mage, "移动");
             DecreeMageCastService.tryCast(mage, null);
             check(heard.equals(List.of(DecreeMageCastService.INVALID_KEY, DecreeMageCastService.INVALID_KEY))
-                    && shop.getBalance() == 299 && state.readyTick() == 0L, "only an id of the list is a decree: " + heard);
+                    && shop.getBalance() == 149 && state.readyTick() == 0L, "only an id of the list is a decree: " + heard);
 
             heard.clear();
             shop.setBalance(Decree.MOVEMENT.cost() + 50);
             DecreeMageCastService.tryCast(mage, "movement");
-            check(shop.getBalance() == 50, "300 coins spent: " + shop.getBalance());
+            check(shop.getBalance() == 50, "150 coins spent: " + shop.getBalance());
             check(state.readyTick() == now + 1300L, "65 s of cooldown from the cast: " + (state.readyTick() - now));
             check(state.isUsed(Decree.MOVEMENT) && state.usedMask() == 1 << Decree.MOVEMENT.ordinal(),
                     "marked used: " + state.usedMask());
             check(DecreeDomainService.activeDomains().equals(List.of(
-                    new DecreeDomain(mage.getUuid(), Decree.MOVEMENT, now + 220L))), "an 11 s domain: "
+                    new DecreeDomain(mage.getUuid(), Decree.MOVEMENT, now + 300L))), "a 15 s domain: "
                     + DecreeDomainService.activeDomains());
             check(Decrees.isRestricted(mage, Decree.MOVEMENT), "bound in the very tick of the cast");
             check(heard.isEmpty(), "no line for a decree that was issued: " + heard);
@@ -221,10 +221,10 @@ public final class DecreeMageGameTest implements FabricGameTest {
             check(heard.contains(DecreeMageCastService.USED_KEY) && shop.getBalance() == 1000
                     && state.readyTick() == 0L, "once per round: " + heard);
             DecreeMageCastService.tryCast(mage, "murder");
-            check(shop.getBalance() == 725 && state.isUsed(Decree.MURDER) && state.isUsed(Decree.MOVEMENT)
+            check(shop.getBalance() == 850 && state.isUsed(Decree.MURDER) && state.isUsed(Decree.MOVEMENT)
                     && DecreeDomainService.activeDomains().equals(List.of(
-                            new DecreeDomain(mage.getUuid(), Decree.MURDER, now + 140L))),
-                    "275 coins for 7 s without killing, in place of the old domain: "
+                            new DecreeDomain(mage.getUuid(), Decree.MURDER, now + 300L))),
+                    "150 coins for 15 s without killing, in place of the old domain: "
                             + DecreeDomainService.activeDomains());
 
             ResetPlayer.EVENT.invoker().onReset(mage);
@@ -319,7 +319,7 @@ public final class DecreeMageGameTest implements FabricGameTest {
             long now = stage.world.getTime();
 
             DecreeDomainService.cast(mage, Decree.MOVEMENT);
-            DecreeDomain domain = new DecreeDomain(mage.getUuid(), Decree.MOVEMENT, now + 220L);
+            DecreeDomain domain = new DecreeDomain(mage.getUuid(), Decree.MOVEMENT, now + 300L);
             for (ServerPlayerEntity bound : List.of(mage, near, edge)) {
                 String name = bound.getGameProfile().getName();
                 check(Decrees.isRestricted(bound, Decree.MOVEMENT) && Decrees.isInAnyDomain(bound)
@@ -330,7 +330,7 @@ public final class DecreeMageGameTest implements FabricGameTest {
                 StatusEffectInstance slowness = bound.getStatusEffect(StatusEffects.SLOWNESS);
                 check(slowness != null && slowness.getAmplifier() == 3, name + " has Slowness IV: " + slowness);
                 StatusEffectInstance marker = bound.getStatusEffect(DecreeEffects.range());
-                check(marker != null && marker.getDuration() == 220 && marker.shouldShowIcon()
+                check(marker != null && marker.getDuration() == 300 && marker.shouldShowIcon()
                         && !marker.shouldShowParticles(), name + " carries the marker for the domain's time: " + marker);
             }
             for (ServerPlayerEntity free : List.of(far, dead)) {
@@ -398,7 +398,7 @@ public final class DecreeMageGameTest implements FabricGameTest {
             long now = stage.world.getTime();
 
             DecreeDomainService.cast(mage, Decree.LIGHT);
-            DecreeDomain light = new DecreeDomain(mage.getUuid(), Decree.LIGHT, now + 220L);
+            DecreeDomain light = new DecreeDomain(mage.getUuid(), Decree.LIGHT, now + 300L);
             check(!Decrees.isRestricted(mage, Decree.LIGHT) && Decrees.domainsAround(mage).equals(List.of(light))
                     && Decrees.isInAnyDomain(mage), "the caster stands in its domain, unbound");
             check(!mage.hasStatusEffect(StatusEffects.BLINDNESS) && !mage.hasStatusEffect(StatusEffects.DARKNESS)
@@ -407,11 +407,14 @@ public final class DecreeMageGameTest implements FabricGameTest {
                 check(Decrees.isRestricted(bound, Decree.LIGHT) && bound.hasStatusEffect(StatusEffects.BLINDNESS)
                         && bound.hasStatusEffect(StatusEffects.DARKNESS), bound.getGameProfile().getName()
                         + " is blind and in the dark");
+                // Owner 2026-12-12: and has no instinct. / 所有者 2026-12-12：也没有本能。
+                check(DecreeHands.blocksInstinct(bound), bound.getGameProfile().getName() + " has no instinct");
             }
+            check(!DecreeHands.blocksInstinct(mage), "the caster keeps his instinct");
 
             // Domains of two mages overlap. / 两位法师的领域重叠。
             DecreeDomainService.cast(second, Decree.BLINDNESS);
-            DecreeDomain clear = new DecreeDomain(second.getUuid(), Decree.BLINDNESS, now + 220L);
+            DecreeDomain clear = new DecreeDomain(second.getUuid(), Decree.BLINDNESS, now + 300L);
             check(DecreeDomainService.activeDomains().equals(List.of(light, clear)), "two domains: "
                     + DecreeDomainService.activeDomains());
             check(Decrees.domainsAround(other).equals(List.of(light, clear)) && Decrees.isRestricted(other, Decree.LIGHT)
@@ -419,6 +422,7 @@ public final class DecreeMageGameTest implements FabricGameTest {
             check(!other.hasStatusEffect(StatusEffects.BLINDNESS) && !other.hasStatusEffect(StatusEffects.DARKNESS)
                     && !second.hasStatusEffect(StatusEffects.BLINDNESS)
                     && !second.hasStatusEffect(StatusEffects.DARKNESS), "BLINDNESS takes both effects away");
+            check(DecreeHands.blocksInstinct(other), "but not the instinct block");
             DecreeDomainService.tick(stage.world);
             check(!other.hasStatusEffect(StatusEffects.BLINDNESS) && !other.hasStatusEffect(StatusEffects.DARKNESS),
                     "and LIGHT does not put them back");
@@ -437,6 +441,7 @@ public final class DecreeMageGameTest implements FabricGameTest {
             check(!other.hasStatusEffect(StatusEffects.BLINDNESS) && !other.hasStatusEffect(StatusEffects.DARKNESS)
                     && !other.hasStatusEffect(DecreeEffects.range()) && Decrees.domainsAround(other).isEmpty()
                     && !mage.hasStatusEffect(DecreeEffects.range()), "and its end takes everything off");
+            check(!DecreeHands.blocksInstinct(other) && !DecreeHands.blocksInstinct(second), "instinct comes back");
         } finally {
             stage.restore();
         }
@@ -507,7 +512,7 @@ public final class DecreeMageGameTest implements FabricGameTest {
             // A new decree replaces the old domain. / 新律令取代旧领域。
             DecreeDomainService.cast(mage, Decree.SPRINT);
             DecreeDomainService.cast(mage, Decree.HOTBAR);
-            DecreeDomain hotbar = new DecreeDomain(mage.getUuid(), Decree.HOTBAR, now + 220L);
+            DecreeDomain hotbar = new DecreeDomain(mage.getUuid(), Decree.HOTBAR, now + 300L);
             check(DecreeDomainService.activeDomains().equals(List.of(hotbar))
                     && Decrees.domainsAround(other).equals(List.of(hotbar)) && !Decrees.isRestricted(other, Decree.SPRINT)
                     && Decrees.isRestricted(other, Decree.HOTBAR) && hotbar.equals(DecreeDomainService.domainOf(

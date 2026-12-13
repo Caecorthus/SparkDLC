@@ -105,4 +105,17 @@ public interface Attack {
      */
     default void settled(AttackOutcome outcome) {
     }
+
+    /**
+     * Told, before the attack is settled, the id of the registered protection whose {@link ProtectionAnswer#voided()}
+     * ended it, so a consequence can tell one immunity's void from another's: in classic mode by {@link Attacks#strike}
+     * (the protection the classic attack recorded as its stop), on the pool by {@link Protections#decide}. Never called
+     * for an attack no registered protection voided (one that landed, was absorbed, or was turned away before any rule
+     * was asked). Never called by a rule.
+     * 在攻击结算之前，被告知以 {@link ProtectionAnswer#voided()} 结束它的已注册保护的 id，使后果能够区分是哪一项免疫判其无效：
+     * 原模式下由 {@link Attacks#strike} 告知（原模式攻击记录为其挡下者的保护），血量池上由 {@link Protections#decide} 告知。
+     * 没有被已注册保护判为无效的攻击（已落下、被吸收、或在询问任何规则之前就被挡在外面）永不被告知。规则绝不调用它。
+     */
+    default void voidedBy(Identifier protection) {
+    }
 }

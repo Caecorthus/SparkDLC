@@ -18,45 +18,48 @@ import java.util.Locale;
  * 价格与持续时间只由服务端从此表读取。纯数据，两端可用。
  */
 public enum Decree {
-    /** 禁止杀人: 7 s, the only short one. / 禁止杀人：7 秒，唯一较短的一条。 */
-    MURDER(275, 140),
-    MOVEMENT(300),
-    SPEECH(100),
-    TELEPORT(100),
-    INVISIBILITY(150),
-    ITEM_USE(200),
-    INVENTORY(125),
-    SKILL(140),
-    MORPH(150),
-    GUN(175),
-    KNIFE(175),
+    MURDER,
+    MOVEMENT,
+    SPEECH,
+    TELEPORT,
+    INVISIBILITY,
+    ITEM_USE,
+    INVENTORY,
+    SKILL,
+    MORPH,
+    GUN,
+    KNIFE,
     /** 禁止盲视: takes Blindness and Darkness away, and beats an overlapping LIGHT. / 禁止盲视：清除失明与黑暗，并压过重叠的禁止光明。 */
-    BLINDNESS(80),
-    SPRINT(100),
-    REVIVAL(140),
-    HOTBAR(125),
-    /** 禁止光明: the one decree that spares its own caster. / 禁止光明：唯一豁免施法者本人的律令。 */
-    LIGHT(125);
+    BLINDNESS,
+    SPRINT,
+    REVIVAL,
+    HOTBAR,
+    /**
+     * 禁止光明: the one decree that spares its own caster; it blinds, darkens and takes instinct away
+     * ({@code DecreeHands.blocksInstinct}). / 禁止光明：唯一豁免施法者本人的律令；致盲、致暗并取消本能
+     * （{@code DecreeHands.blocksInstinct}）。
+     */
+    LIGHT;
 
     /** A domain is a sphere of this many blocks around its caster, the edge included. / 领域是以施法者为球心、此格数为半径的球体，含边界。 */
     public static final int RADIUS = 15;
     public static final double RADIUS_SQUARED = (double) RADIUS * RADIUS;
-    /** 11 s, every decree but {@link #MURDER}. / 11 秒，{@link #MURDER} 以外的所有律令。 */
-    public static final int DEFAULT_DURATION_TICKS = 220;
+    /**
+     * Every decree's price (owner 2026-12-12: "律令法师整体技能价格下调 全部下调到150"; 80 to 300 before).
+     * 每条律令的价格（所有者 2026-12-12：「律令法师整体技能价格下调 全部下调到150」；此前为 80 至 300）。
+     */
+    public static final int COST = 150;
+    /**
+     * 15 s, every decree alike (owner 2026-12-12: "技能持续时间改为统一15s"; 禁止杀人 7 s and the rest 11 s before).
+     * 15 秒，所有律令相同（所有者 2026-12-12：「技能持续时间改为统一15s」；此前禁止杀人 7 秒、其余 11 秒）。
+     */
+    public static final int DURATION_TICKS = 300;
     /** The longest {@link #id()} the cast payload accepts. / 施放数据包接受的 {@link #id()} 最大长度。 */
     public static final int MAX_ID_LENGTH = 32;
 
-    private final int cost;
-    private final int durationTicks;
     private final String id;
 
-    Decree(int cost) {
-        this(cost, DEFAULT_DURATION_TICKS);
-    }
-
-    Decree(int cost, int durationTicks) {
-        this.cost = cost;
-        this.durationTicks = durationTicks;
+    Decree() {
         this.id = name().toLowerCase(Locale.ROOT);
     }
 
@@ -65,11 +68,11 @@ public enum Decree {
     }
 
     public int cost() {
-        return cost;
+        return COST;
     }
 
     public int durationTicks() {
-        return durationTicks;
+        return DURATION_TICKS;
     }
 
     /** {@code decree.sparkdlc.<id>}: the word itself (杀人, 移动 ...). / {@code decree.sparkdlc.<id>}：词语本身（杀人、移动……）。 */

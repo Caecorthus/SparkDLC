@@ -43,6 +43,11 @@ public final class PathogenRules {
     public static final int TEAMMATE_COLOR = 0x00E5A0;
     public static final int CARRIER_COLOR_FOR_TOXICOLOGIST = 0x3CC850;
     public static final int POISONED_CARRIER_COLOR = 0x9B4DFF;
+    /**
+     * Green dust over a virus-laced platter, seen by the Toxicologist alone (the Toxicologist's carrier green).
+     * 放了病毒的餐盘上方的绿色微粒，只有毒理学家看得到（毒理学家眼中带毒者的绿色）。
+     */
+    public static final int LACED_PLATTER_COLOR = CARRIER_COLOR_FOR_TOXICOLOGIST;
 
     private PathogenRules() {
     }
@@ -125,6 +130,56 @@ public final class PathogenRules {
             return VirusVerdict.OUT_OF_RANGE;
         }
         return VirusVerdict.OK;
+    }
+
+    /**
+     * The Virus's sneeze sounds only when it gives the infection to someone who was not infected yet (owner
+     * 2026-12-12: 「病原体商店购买的病毒应该只有传染到没有被传染的人才会发出喷嚏声」): upgrading an infected player into a
+     * carrier is silent.
+     * 病毒只在把感染带给尚未感染的人时才发出喷嚏声（所有者 2026-12-12）：把已感染的人升级为带毒者时不出声。
+     */
+    public static boolean sneezesOnInfection(boolean wasInfected) {
+        return !wasInfected;
+    }
+
+    public enum PlatterVerdict {
+        OK,
+        UNAVAILABLE,
+        EMPTY,
+        ALREADY_LACED
+    }
+
+    /**
+     * Virus on a food platter or drink tray (owner 2026-12-12: 「病毒现在可以放进餐盘里」). The user must be a living
+     * participant of an active round and not swallowed, whatever the role (as for the Virus on a player); the platter
+     * must hold something (as for Wathe's poison vial) and must not already carry a Virus.
+     * 把病毒放进餐盘或饮品托盘（所有者 2026-12-12）。使用者须为对局中存活且未被吞下的参与者，不论身份（与对玩家使用相同）；
+     * 餐盘里须有东西（与 Wathe 的毒药瓶相同），且尚未放过病毒。
+     */
+    public static PlatterVerdict platterVerdict(boolean userIsLivingParticipant, boolean userSwallowed,
+                                                boolean platterEmpty, boolean alreadyLaced) {
+        if (!userIsLivingParticipant || userSwallowed) {
+            return PlatterVerdict.UNAVAILABLE;
+        }
+        if (platterEmpty) {
+            return PlatterVerdict.EMPTY;
+        }
+        if (alreadyLaced) {
+            return PlatterVerdict.ALREADY_LACED;
+        }
+        return PlatterVerdict.OK;
+    }
+
+    /**
+     * Whether eating or drinking a virus-laced item makes the eater a carrier, as the Virus used on them would: an
+     * active round, a living participant not swallowed, not a Pathogen and not already a carrier. Otherwise the virus on
+     * the item is simply spent.
+     * 吃喝带病毒的物品是否让食用者成为带毒者（与对其使用病毒相同）：对局进行中，食用者是存活且未被吞下的参与者，不是病原体，
+     * 也尚未带毒。否则物品上的病毒直接失效。
+     */
+    public static boolean foodInfects(boolean active, boolean eaterIsLivingParticipant, boolean eaterSwallowed,
+                                      boolean eaterIsPathogen, boolean eaterIsCarrier) {
+        return active && eaterIsLivingParticipant && !eaterSwallowed && !eaterIsPathogen && !eaterIsCarrier;
     }
 
     /** One player the carrier could infect this check. / 本次判定中带毒者可能感染的一名玩家。 */

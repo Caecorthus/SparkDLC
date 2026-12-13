@@ -2,11 +2,14 @@ package dev.caecorthus.sparkdlc.role.civilian.xiake;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.gametest.parity.JudgeSentenceParityFixture;
+import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.role.civilian.judge.PoliceSlotAssignmentService;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleFireService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import dev.caecorthus.sparkdlc.trait.global.StandsFirmTrait;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
@@ -111,6 +114,85 @@ public final class XiaKeGameTest implements FabricGameTest {
             attack(actor, first);
             test.assertTrue(game.state.isPlayerDead(first.getUuid()), "matching second hit kills");
             test.assertEquals(600, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.bladeOfJustice()), "kill starts 30 s cooldown");
+        }
+        test.complete();
+    }
+
+    /**
+     * "侠客打立场坚定不会小脑" (owner 2026-12-12): Stands Firm voids the Xia Ke's killing blow on a civilian, and the Xia
+     * Ke still pays the innocent-kill punishment; a Stands Firm killer is no shield against him and costs him nothing.
+     * “侠客打立场坚定不会小脑”（所有者 2026-12-12）：立场坚定使侠客对平民的致命一击无效，侠客仍受误杀惩罚；持有立场坚定的杀手
+     * 挡不住他，也不会让他受罚。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void standsFirmVoidsTheBladeButTheXiaKeStillPaysForAnInnocent(TestContext test) {
+        try (var game = new Round(test)) {
+            FakePlayer actor = game.add(role(), 0, 0);
+            FakePlayer civilian = game.add(WatheRoles.CIVILIAN, 1, 1);
+            FakePlayer killer = game.add(WatheRoles.KILLER, -1, 1);
+            TraitPlayerComponent.KEY.get(civilian).setActiveTraits(List.of(StandsFirmTrait.ID),
+                    TraitAssignmentReason.COMMAND);
+            TraitPlayerComponent.KEY.get(killer).setActiveTraits(List.of(StandsFirmTrait.ID),
+                    TraitAssignmentReason.COMMAND);
+            actor.setStackInHand(Hand.MAIN_HAND, SparkDlcItems.bladeOfJustice().getDefaultStack());
+
+            attack(actor, killer);
+            attack(actor, killer);
+            test.assertTrue(game.state.isPlayerDead(killer.getUuid()), "Stands Firm does not protect a killer from the Xia Ke");
+            test.assertFalse(game.state.isPlayerDead(actor.getUuid()), "killing a killer costs the Xia Ke nothing");
+
+            actor.getItemCooldownManager().remove(SparkDlcItems.bladeOfJustice());
+            attack(actor, civilian);
+            test.assertFalse(game.state.isPlayerDead(actor.getUuid()), "the marking hit is no kill attempt");
+            attack(actor, civilian);
+            test.assertFalse(game.state.isPlayerDead(civilian.getUuid()), "Stands Firm voids the same-side killing blow");
+            test.assertTrue(game.state.isPlayerDead(actor.getUuid()),
+                    "the voided killing blow on an innocent still costs the Xia Ke his life");
+        }
+        test.complete();
+    }
+
+    /**
+     * Only Stands Firm's own void costs the Xia Ke (review 2026-12-12): under a Judge's kill ban his killing blow on a
+     * Stands Firm civilian is voided by the sentence, an immunity asked before Stands Firm, and costs him nothing, in
+     * both damage modes; once the ban is lifted the same blow is voided by Stands Firm and costs him his life.
+     * 只有立场坚定自身的判无效才让侠客受罚（2026-12-12 审查）：侠客身负法官的禁杀判决时，他对持有立场坚定的平民的致命一击被
+     * 判决（先于立场坚定询问的免疫）判为无效，两种伤害模式下都不受罚；判决解除后，同一击由立场坚定判为无效，侠客为此丧命。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aBladeAnEarlierImmunityVoidsCostsTheXiaKeNothing(TestContext test) {
+        HealthModeComponent mode = HealthModeComponent.KEY.get(test.getWorld().getServer().getScoreboard());
+        boolean modeBefore = mode.isEnabled();
+        try {
+            for (boolean healthMode : new boolean[]{false, true}) {
+                mode.setEnabled(healthMode);
+                String in = healthMode ? " (health mode)" : " (classic mode)";
+                try (var game = new Round(test); var sentence = new JudgeSentenceParityFixture()) {
+                    FakePlayer actor = game.add(role(), 0, 0);
+                    FakePlayer civilian = game.add(WatheRoles.CIVILIAN, 1, 1);
+                    TraitPlayerComponent.KEY.get(civilian).setActiveTraits(List.of(StandsFirmTrait.ID),
+                            TraitAssignmentReason.COMMAND);
+                    actor.setStackInHand(Hand.MAIN_HAND, SparkDlcItems.bladeOfJustice().getDefaultStack());
+                    sentence.arm(test, civilian, actor);
+
+                    attack(actor, civilian);
+                    attack(actor, civilian);
+                    test.assertFalse(game.state.isPlayerDead(civilian.getUuid()), "the sentence voids the blade" + in);
+                    test.assertFalse(game.state.isPlayerDead(actor.getUuid()),
+                            "a blow the Judge's ban voided costs the Xia Ke nothing" + in);
+                    test.assertTrue(sentence.standing(civilian), "the ban stands" + in);
+
+                    sentence.close();
+                    attack(actor, civilian);
+                    attack(actor, civilian);
+                    test.assertFalse(game.state.isPlayerDead(civilian.getUuid()),
+                            "Stands Firm voids the blow once the ban is lifted" + in);
+                    test.assertTrue(game.state.isPlayerDead(actor.getUuid()),
+                            "and Stands Firm's own void costs the Xia Ke his life" + in);
+                }
+            }
+        } finally {
+            mode.setEnabled(modeBefore);
         }
         test.complete();
     }

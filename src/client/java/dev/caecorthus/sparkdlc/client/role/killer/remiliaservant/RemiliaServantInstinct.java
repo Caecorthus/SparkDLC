@@ -3,11 +3,13 @@ package dev.caecorthus.sparkdlc.client.role.killer.remiliaservant;
 import dev.caecorthus.sparkdlc.client.instinct.InstinctViewer;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
+import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantComponent;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules;
 import dev.doctor4t.wathe.api.event.ShouldShowCohort;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.game.GameFunctions;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import org.jetbrains.annotations.Nullable;
@@ -52,6 +54,18 @@ public final class RemiliaServantInstinct {
         }
         registered = true;
         ShouldShowCohort.EVENT.register(RemiliaServantInstinct::cohort);
+    }
+
+    /**
+     * Whether the local player is held by Remilia's mark, waiting for or answering the servant question (owner
+     * 2026-12-12): no instinct at all meanwhile ({@code RemiliaHeldInstinctMixin}). The owner-synced flag alone.
+     * 本地玩家是否正被蕾米莉亚的标记固定、等待或答复是否成为仆从（所有者 2026-12-12）：期间完全没有本能
+     * （{@code RemiliaHeldInstinctMixin}）。只读取只同步给本人的标记。
+     */
+    public static boolean isLocalHeld() {
+        PlayerEntity player = MinecraftClient.getInstance().player;
+        RemiliaServantComponent state = player == null ? null : RemiliaServantComponent.KEY.getNullable(player);
+        return state != null && state.held();
     }
 
     /**

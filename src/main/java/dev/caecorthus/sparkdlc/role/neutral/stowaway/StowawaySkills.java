@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.role.civilian.knight.KnightDuelSkillLock;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaGrappleService;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -46,6 +47,10 @@ public final class StowawaySkills {
 
     public static void register() {
         SparkTraitsApi.registerRoleExcludedTraits(StowawayRules::isStowaway, Set.of(TraitIds.PIG));
+        // Health mode's part boxes follow the thin body as drawn (StowawayBody): half as deep front to back, both
+        // sides. / 血量模式的部位箱体按绘制效果跟随窄身体（StowawayBody）：前后厚度减半，两端生效。
+        BodyHitboxes.registerDepthScale(StowawayRules.ROLE_ID,
+                player -> StowawayBody.isThin(player) ? StowawayRules.CAMOUFLAGE_WIDTH_SCALE : 1.0);
         // Camouflage keeps the Stowaway out of individual skill selection: the selection veto answers the callers of
         // DirectSkillTargeting, the policy answers actions classified as direct skills (SparkFactionApi.directPlayerSkill).
         // 变色使偷渡客无法被单体技能选中：选择否决回答 DirectSkillTargeting 的调用方，策略回答被归类为单体技能的行为

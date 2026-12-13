@@ -61,6 +61,19 @@ public final class SparkDlcDataComponents {
     );
 
     /**
+     * The Pathogen's Virus on a food or drink taken from a laced platter (owner 2026-12-12): the UUID of the player who
+     * put the Virus on the platter, as Wathe's {@code POISONER}. Eating or drinking the item spends it
+     * ({@code role.neutral.pathogen.VirusPlatterService}).
+     * 从放了病毒的餐盘拿走的食物或饮品上的病原体病毒（所有者 2026-12-12）：放病毒的玩家 UUID，与 Wathe 的 {@code POISONER}
+     * 相同。吃喝该物品时消耗（{@code role.neutral.pathogen.VirusPlatterService}）。
+     */
+    public static final ComponentType<String> VIRUS_SOURCE = Registry.register(
+            Registries.DATA_COMPONENT_TYPE,
+            SparkDLC.id("virus_source"),
+            ComponentType.<String>builder().codec(Codec.STRING).packetCodec(PacketCodecs.STRING).build()
+    );
+
+    /**
      * Per-stack marker of the knife issued to a Knight duel target ({@code KnightDuelKnives}): only that stack is
      * restricted to stabbing the Knight, and every marked stack is confiscated when the duel ends.
      * 发给骑士决斗对手的小刀的逐物品堆标记（{@code KnightDuelKnives}）：只有该物品堆被限制为只能刺骑士，

@@ -153,11 +153,32 @@ public final class Protections {
 
     /**
      * The one ask of a landing that judges a whole attack before it lands (the body-health pool): every immunity,
-     * then every shield if the attack is offered to them, on the budget {@link #pierceOf}.
+     * then every shield if the attack is offered to them, on the budget {@link #pierceOf}. A rule that voids the
+     * attack is named to it ({@link Attack#voidedBy}).
      * 在攻击落下之前整体评判它的落点（部位血量池）唯一的一次询问：所有免疫，攻击交给护盾时再问所有护盾，额度为 {@link #pierceOf}。
+     * 判攻击无效的规则会被告知该攻击（{@link Attack#voidedBy}）。
      */
     public static ProtectionDecision decide(Attack attack) {
-        return ProtectionDispatch.decide(IMMUNITIES, SHIELDS, attack, pierceOf(attack));
+        // The pool's half of Attack#voidedBy: the rule that voided the attack, by its id.
+        // Attack#voidedBy 在血量池一侧的部分：判攻击无效的规则，以其 id 告知。
+        return ProtectionDispatch.decide(IMMUNITIES, SHIELDS, attack, pierceOf(attack), rule -> {
+            Identifier id = idOf(rule);
+            if (id != null) {
+                attack.voidedBy(id);
+            }
+        });
+    }
+
+    /** The id {@code rule} was registered under, or null. / {@code rule} 注册时的 id；没有则为 null。 */
+    private static @Nullable Identifier idOf(ProtectionRule rule) {
+        synchronized (BY_ID) {
+            for (Entry entry : BY_ID.values()) {
+                if (entry.rule() == rule) {
+                    return entry.id();
+                }
+            }
+        }
+        return null;
     }
 
     /**

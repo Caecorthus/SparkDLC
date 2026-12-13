@@ -8,6 +8,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * The arithmetic of the protections, one for both damage modes: which {@link ProtectionRule}s are asked, in which
@@ -126,23 +127,39 @@ public final class ProtectionDispatch {
      */
     public static ProtectionDecision decide(List<? extends ProtectionRule> immunities,
                                             List<? extends ProtectionRule> shields, Attack attack, int pierce) {
+        return decide(immunities, shields, attack, pierce, null);
+    }
+
+    /**
+     * {@link #decide(List, List, Attack, int)}, telling {@code voidedBy} the rule whose {@code voided} answer ended the
+     * attack, if one did ({@code Protections.decide} turns it into the protection's id for {@link Attack#voidedBy}).
+     * {@link #decide(List, List, Attack, int)}，并在某条规则以 {@code voided} 结束攻击时把该规则告知 {@code voidedBy}
+     * （{@code Protections.decide} 将其换成保护的 id，交给 {@link Attack#voidedBy}）。
+     */
+    public static ProtectionDecision decide(List<? extends ProtectionRule> immunities,
+                                            List<? extends ProtectionRule> shields, Attack attack, int pierce,
+                                            @Nullable Consumer<? super ProtectionRule> voidedBy) {
         Tally tally = Tally.counting(pierce);
-        ProtectionDecision.Verdict verdict = ask(immunities, attack, tally);
+        ProtectionDecision.Verdict verdict = ask(immunities, attack, tally, voidedBy);
         boolean shieldsAsked = false;
         if (verdict == ProtectionDecision.Verdict.LANDS && attack.offeredToShields()) {
             shieldsAsked = true;
-            verdict = ask(shields, attack, tally);
+            verdict = ask(shields, attack, tally, voidedBy);
         }
         return new ProtectionDecision(verdict, verdict == ProtectionDecision.Verdict.LANDS ? tally.factors() : null,
                 tally.layersSpent, shieldsAsked);
     }
 
-    private static ProtectionDecision.Verdict ask(List<? extends ProtectionRule> rules, Attack attack, Tally tally) {
+    private static ProtectionDecision.Verdict ask(List<? extends ProtectionRule> rules, Attack attack, Tally tally,
+                                                  @Nullable Consumer<? super ProtectionRule> voidedBy) {
         for (ProtectionRule rule : rules) {
             switch (askOne(rule, attack, tally)) {
                 case NONE -> {
                 }
                 case VOIDED -> {
+                    if (voidedBy != null) {
+                        voidedBy.accept(rule);
+                    }
                     return ProtectionDecision.Verdict.VOIDED;
                 }
                 case ABSORBED, BLOCKED -> {

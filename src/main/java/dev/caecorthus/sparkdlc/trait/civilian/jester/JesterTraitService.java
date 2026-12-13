@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.trait.civilian.jester;
 
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -67,6 +68,13 @@ public final class JesterTraitService {
         if (killer == null || killer == victim
                 || !GameConstants.DeathReasons.GUN.equals(DeathCause.of(victim, deathReason).weapon())
                 || !GameFunctions.isPlayerPlayingAndAlive(victim)) {
+            return null;
+        }
+        // The Saint's gunshot never kills, so it never turns a hidden Jester either (owner 2026-12-12: 「圣徒枪有小丑词条的
+        // 玩家时会触发小丑词条」 was a bug); her mixin roots the victim later on the same kill path.
+        // 圣徒的枪击永不致死，因此也不会让隐藏小丑转化（所有者 2026-12-12：「圣徒枪有小丑词条的玩家时会触发小丑词条」是缺陷）；
+        // 她的 mixin 稍后在同一条击杀路径上禁锢受害者。
+        if (SaintGunShotService.isNonLethalShot(victim, killer, deathReason)) {
             return null;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(victim.getWorld());

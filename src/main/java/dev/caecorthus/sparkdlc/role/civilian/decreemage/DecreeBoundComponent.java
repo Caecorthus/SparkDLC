@@ -86,8 +86,8 @@ public final class DecreeBoundComponent implements AutoSyncedComponent {
         domains = List.copyOf(read);
     }
 
-    // Never saved: a domain is at most 11 s long and is rebuilt from distances every tick.
-    // 从不存盘：领域最长 11 秒，并且每刻按距离重建。
+    // Never saved: a domain is at most 15 s long and is rebuilt from distances every tick.
+    // 从不存盘：领域最长 15 秒，并且每刻按距离重建。
     @Override
     public void readFromNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
     }

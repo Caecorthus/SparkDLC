@@ -40,7 +40,9 @@ import java.util.Set;
  * trait flip or a Rival Blades choice counts as what it is now). Then, once: the round clock is cut to 90 s when it
  * shows more, every living sister gets vanilla Glowing for 60 s (seen by everyone, as the Lone Walker's), one line is
  * sent to every player's chat and the replay records {@link FurandoruRules#LAST_STAND_EVENT} with the sister who
- * triggered it. StarRailExpress's wind-charge handout and music are not ported (owner). Counted like her win: playing
+ * triggered it. StarRailExpress's wind-charge handout and music are not ported (owner); since 2026-12-12 the owner's
+ * own track plays for everyone once the clock is cut (the synced {@link FurandoruWorldComponent} flag, client
+ * {@code FurandoruClockMusic}), until the round ends. Counted like her win: playing
  * and alive whatever the game mode (a player a Taotie swallowed or a Rift Gate holds is alive in spectator mode and
  * still counts), not excluded from settlement, not a dormant Fiend.
  * 恶魔之妹的被动 2（所有者原文：“当场上只剩下你与另一个阵营（不含中立）的时候，时间将会缩短为90s，你将会发光60s”），每局一次
@@ -49,7 +51,8 @@ import java.util.Set;
  * （不含中立）同属一方（{@link FurandoruRules#lastStand}，阵营由 {@link FurandoruRules#side} 按生效阵营给出，因此冤魂、词条翻转或
  * 对立双刃的选择都按当前身份计）。随后只执行一次：倒计时多于 90 秒时缩短为 90 秒，每名存活的恶魔之妹获得 60 秒原版发光（所有人
  * 可见，与孤行者相同），向每名玩家的聊天栏发送一行文字，回放以触发的那名恶魔之妹记录 {@link FurandoruRules#LAST_STAND_EVENT}。
- * StarRailExpress 的风弹发放与音乐没有移植（所有者）。计数方式与她的胜利相同：在局中存活，不看游戏模式（被饕餮吞下或被裂隙门
+ * StarRailExpress 的风弹发放与音乐没有移植（所有者）；自 2026-12-12 起，倒计时缩短后所有人都会听到所有者提供的音轨（同步的
+ * {@link FurandoruWorldComponent} 标记，客户端 {@code FurandoruClockMusic}），直到回合结束。计数方式与她的胜利相同：在局中存活，不看游戏模式（被饕餮吞下或被裂隙门
  * 留住的玩家以旁观模式活着，照样计入）、未被结算排除、不是休眠魔人。
  */
 public final class FurandoruLastStandService {

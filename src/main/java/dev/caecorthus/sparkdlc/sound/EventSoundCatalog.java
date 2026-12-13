@@ -579,6 +579,10 @@ final class EventSoundCatalog {
                         eventIds("sparkdlc", "ambient.remilia_psycho_music"),
                         resourceIds("sparkdlc", "ambient/remilia_psycho_music")
                 ),
+                group(EventSoundGroup.FURANDORU_CLOCK_MUSIC,
+                        eventIds("sparkdlc", "ambient.furandoru_clock_music"),
+                        resourceIds("sparkdlc", "ambient/furandoru_clock_music")
+                ),
                 group(EventSoundGroup.CAT_KILLER_PSYCHO_MUSIC,
                         eventIds("sparkdlc",
                                 "ambient.cat_killer_psycho_music"

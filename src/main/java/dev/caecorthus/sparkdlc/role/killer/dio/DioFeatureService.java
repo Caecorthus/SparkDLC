@@ -1,11 +1,13 @@
 package dev.caecorthus.sparkdlc.role.killer.dio;
 
 import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
+import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 
@@ -14,11 +16,13 @@ import java.util.Set;
 /**
  * Dio registration hub: the single line in RoleEvents. Registers, in this order, the listRoles category, the state
  * lifecycle, the shop, the feed, the time stop skill, the daylight burn, the Final Carnival and the entrance clip. The
- * deal itself is {@code role.DioJotaroPairingService}. Dio needs no mover rule: he moves in his own time stop as its owner and is
- * frozen by anyone else's. The Carnival's pool exclusion and pierce floor are registered with the other attack rules
- * in {@code SparkDLC.registerProtections}.
+ * deal itself is {@code role.DioJotaroPairingService}. Dio moves in his own time stop as its owner and is frozen by
+ * anyone else's; the one mover rule registered here admits the Time Keeper into Dio's stops only
+ * ({@link DioRules#movesInDiosTimeStop}). The Carnival's pool exclusion and pierce floor are registered with the other
+ * attack rules in {@code SparkDLC.registerProtections}.
  * 迪奥注册中心：RoleEvents 中唯一的一行。依次注册 listRoles 分类、状态生命周期、商店、吸食、时停技能、日光灼烧、最后的狂欢与
- * 出场语音。发牌本身在 {@code role.DioJotaroPairingService}。迪奥不需要可行动规则：自己发起的时停中他作为发起者行动，别人的时停会冻结他。
+ * 出场语音。发牌本身在 {@code role.DioJotaroPairingService}。自己发起的时停中迪奥作为发起者行动，别人的时停会冻结他；这里注册的唯一
+ * 可行动规则只让计时员在迪奥的时停中行动（{@link DioRules#movesInDiosTimeStop}）。
  * 狂欢的血量池排除规则与穿透下限随其他攻击规则一起在 {@code SparkDLC.registerProtections} 中注册。
  */
 public final class DioFeatureService {
@@ -35,6 +39,12 @@ public final class DioFeatureService {
         // Listed under 【联动-残月】 in listRoles, not under the killers (owner 2026-12-09: "放入「联动-残月」").
         // 在 listRoles 中列入【联动-残月】，而不是杀手（所有者 2026-12-09：“放入「联动-残月」”）。
         RoleListCategories.assign(DioRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
+        // The Time Keeper moves in Dio's time stops, the Priest does not (owner 2026-12-12), by real roles, through the
+        // core's mover rule list. / 计时员能在迪奥的时停中行动，神父不能（所有者 2026-12-12），按真实职业判定，经由核心的可行动规则列表。
+        TimeStops.registerMoverRule((player, owner) -> {
+            GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
+            return DioRules.movesInDiosTimeStop(game.getRole(player), game.getRole(owner));
+        });
         // Owner 2026-12-11: Conscience conflicts with every 【联动-残月】 role; only the Cat Necromancer may hold it
         // (and passes it to the Cat Killers she raises). / 所有者 2026-12-11：善良与所有【联动-残月】职业冲突；只有猫娘召唤师
         // 可以持有（并传给她复活的猫娘杀手）。

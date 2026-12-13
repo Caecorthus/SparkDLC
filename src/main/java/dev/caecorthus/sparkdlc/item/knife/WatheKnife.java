@@ -59,7 +59,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>A stance allows three stabs, and one that ends without a kill leaves a cooldown on the knife (owner, 2026-12-03,
  * {@code BladeRules.stanceCooldownTicks}): 10 s when it saw no stab, 33 % of the knife's kill cooldown per stab
- * ({@code NonPlayerTargetWeapons.knifeStabCooldownTicks}); none for the holders whose kills cost no cooldown, nor for the
+ * ({@code NonPlayerTargetWeapons.knifeStabCooldownTicks}). The Outlaw Knife can charge another dash in the stance
+ * and pays no idle cooldown. No stance cooldown for holders whose kills cost no cooldown, nor for the
  * Dancer and Oath blades, whose kills skip the native knife cooldown ({@link #killCooldownTicks}).</p>
  *
  * 作为刀刃（{@code item.blade}）的 Wathe 小刀：它的配置，以及小刀刺击的每条服务端路径都要问的两个问题。路径本身留在原处：
@@ -82,7 +83,8 @@ import org.jetbrains.annotations.Nullable;
  * 被免疫判为无效的则不付出任何代价。</p>
  *
  * <p>一次架势允许刺三刀；没有击杀而结束的架势会在小刀上留下冷却（所有者，2026-12-03，{@code BladeRules.stanceCooldownTicks}）：
- * 一刺未出 10 秒，每刺小刀击杀冷却的 33%（{@code NonPlayerTargetWeapons.knifeStabCooldownTicks}）；击杀不付冷却的持有者
+ * 一刺未出 10 秒，每刺小刀击杀冷却的 33%（{@code NonPlayerTargetWeapons.knifeStabCooldownTicks}）。亡命徒之刀在架势中仍可
+ * 蓄力冲刺，一刺未出时免去架势冷却。击杀不付冷却的持有者
  * 同样不付；舞者之刃与影誓刀也不付——它们的击杀跳过原生小刀冷却（{@link #killCooldownTicks}）。</p>
  */
 public final class WatheKnife {
@@ -114,7 +116,9 @@ public final class WatheKnife {
             .stanceTicks(BladeRules.STANCE_TICKS)
             .sharpenedAfter((holder, stack) -> SparkTraitsApi.getKnifeWindupTicks(holder, stack, WINDUP_TICKS))
             .sharpenedAtOnceBy(WatheKnife::sharpensInstantly)
-            .raisesInStance(SparkTraitsApi::raisesKnifeAsGuard)
+            .raisesInStance((holder, stack) -> stack.getItem() instanceof OutlawKnifeItem
+                    || SparkTraitsApi.raisesKnifeAsGuard(holder, stack))
+            .freeIdleStanceWhen(stack -> stack.getItem() instanceof OutlawKnifeItem)
             .plainClick(WatheKnife::beginPlainClick)
             .killCooldown(WatheKnife::killCooldownTicks)
             .build();

@@ -100,7 +100,8 @@ public final class DreamRole {
     public static final Identifier AXE_DEATH = SparkDLC.id("dream_axe");
     public static final Identifier ARROW_DEATH = SparkDLC.id("poison_arrow");
     public static final Identifier BREW = SparkDLC.id("dream_brew");
-    public static final int BREW_COST = 50;
+    /** Owner 2026-12-12: "制造药水价格下调至25". / 所有者 2026-12-12：「制造药水价格下调至25」。 */
+    public static final int BREW_COST = 25;
     private static final int MASKED_BOW_KILL_COOLDOWN_TICKS = 2 * 20;
     private static final String MASK_MARKER = "sparkdlc:dream_mask";
     private static final int OPENING_WEAPON_COOLDOWN_TICKS = 45 * 20;

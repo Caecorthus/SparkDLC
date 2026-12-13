@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorViewing;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.api.WatheRoles;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.enums.DoubleBlockHalf;
+import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -175,6 +177,61 @@ public final class MapContentInteractionGameTest implements FabricGameTest {
                     "monitor never sent a camera view packet");
         } finally { MapSecurityMonitorViewing.release(player, true); player.cleanup(); }
         context.complete();
+    }
+
+    /**
+     * Wathe's death (and a Fiend's feign) leaves the vanilla entity alive in spectator mode: spectator mode ends a
+     * watch on the next tick, before any delayed camera packet, and the release re-anchors the client onto whatever
+     * the server's camera is, so a view another feature holds (a Remilia-marked or feigning player's corpse) is kept.
+     * Wathe 的死亡（以及魔人的假死）让原版实体以旁观模式继续存活：旁观模式在下一刻、任何延迟视角包之前结束观看，释放把客户端视角
+     * 指回服务端当前的视角实体，因此其他功能固定的视角（被蕾米莉亚标记者或假死者的尸体）得以保留。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_monitor_spectator")
+    public void monitorViewEndsInSpectatorModeAndKeepsTheServerCamera(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos monitorPos = place(context, "trainmurdermystery:security_monitor", 1);
+        BlockPos cameraPos = place(context, "trainmurdermystery:camera", 3);
+        var monitor = (MapSecurityMonitorBlockEntity) world.getBlockEntity(monitorPos);
+        monitor.addCameraPosition(cameraPos);
+        TestPlayer player = new TestPlayer(world, "monitor-spectator");
+        ArmorStandEntity held = new ArmorStandEntity(world, monitorPos.getX() + 0.5, monitorPos.getY(), monitorPos.getZ() + 1.5);
+        try {
+            player.refreshPositionAndAngles(monitorPos.getX() + 0.5, monitorPos.getY(), monitorPos.getZ() + 1.5, 0, 0);
+            player.use(monitorPos);
+            context.assertTrue(MapSecurityMonitorViewing.isViewing(player), "monitor view did not start");
+            // Dead the Wathe way, and another feature holds the view on something standing where they are.
+            // 以 Wathe 的方式死亡，且另一项功能把视角固定在其所在之处的某个实体上。
+            player.changeGameMode(GameMode.SPECTATOR);
+            context.assertTrue(world.spawnEntity(held), "the held camera entity spawned");
+            player.setCameraEntity(held);
+            context.assertTrue(player.getCameraEntity() == held, "the server camera is the held entity");
+            player.packets.clear();
+            tickSession(player);
+            context.assertTrue(!MapSecurityMonitorViewing.isViewing(player), "spectator mode did not end the watch");
+            context.assertTrue(world.getEntitiesByClass(MapCameraViewEntity.class, new Box(cameraPos).expand(2), e -> !e.isRemoved()).isEmpty(),
+                    "the spectator's release left a camera anchor behind");
+            List<SetCameraEntityS2CPacket> cameras = player.packets.stream()
+                    .filter(packet -> packet instanceof SetCameraEntityS2CPacket)
+                    .map(packet -> (SetCameraEntityS2CPacket) packet).toList();
+            context.assertTrue(cameras.size() == 1 && cameras.get(0).getEntity(world) == held,
+                    "the release must re-anchor the client onto the server's camera, not the body: " + cameras.size());
+        } finally {
+            MapSecurityMonitorViewing.release(player, true);
+            held.discard();
+            player.cleanup();
+        }
+        context.complete();
+    }
+
+    /** One monitor tick of {@code player} (private; the server tick only walks the real player list). / 该玩家的一次监控 tick。 */
+    private static void tickSession(ServerPlayerEntity player) {
+        try {
+            Method method = MapSecurityMonitorViewing.class.getDeclaredMethod("tickSession", ServerPlayerEntity.class);
+            method.setAccessible(true);
+            method.invoke(null, player);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("MapSecurityMonitorViewing.tickSession is gone; update this test", e);
+        }
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_monitor_world_release")

@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.mixin.role.civilian.decreemage;
 
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands;
+import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerSpeech;
+import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenFeatureService;
 import java.util.Collection;
 import net.minecraft.network.message.SignedMessage;
 import net.minecraft.server.command.MessageCommand;
@@ -26,7 +28,13 @@ public abstract class MessageCommandDecreeSpeechMixin {
     private static void sparkdlc$refuseDecreedWhisper(ServerCommandSource source,
                                                       Collection<ServerPlayerEntity> targets, SignedMessage message,
                                                       CallbackInfo ci) {
-        if (DecreeHands.refusesText(source.getPlayer())) {
+        // The living Cat Killer and the T-Virus-revived Pathogen are muted here too (their chat gates sit on
+        // ALLOW_COMMAND_MESSAGE, which this delivery skips). Only the first refusal tells the sender.
+        // 存活的猫娘杀手与被 T病毒复活的病原体也在此被禁言（它们的聊天门槛位于 ALLOW_COMMAND_MESSAGE，此投递不经过它）。
+        // 只有第一个拒绝会提示发送者。
+        ServerPlayerEntity sender = source.getPlayer();
+        if (DecreeHands.refusesText(sender) || sender != null
+                && (!CatKillerSpeech.mayUseText(sender) || !PathogenFeatureService.mayUseText(sender))) {
             ci.cancel();
         }
     }

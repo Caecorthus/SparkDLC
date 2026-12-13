@@ -186,6 +186,7 @@ public final class SparkDlcPackets {
         JudgePackets.register();
         KnightDuelNetworking.registerServer();
         MediumPackets.register();
+        dev.caecorthus.sparkdlc.role.civilian.piggod.PigChaseMusicS2CPacket.register();
         ProphetPackets.register();
         SeekerNetworking.register();
         SherryPackets.register();

@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.attack.api;
 import dev.caecorthus.sparkdlc.attack.AttackFrames;
 import dev.caecorthus.sparkdlc.attack.ClassicAttack;
 import dev.caecorthus.sparkdlc.attack.DeathCauses;
+import dev.caecorthus.sparkdlc.attack.ProtectionDispatch;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
@@ -120,6 +121,12 @@ public final class Attacks {
         }
         ClassicAttack taken = pending.taken();
         AttackOutcome outcome = taken == null ? AttackOutcome.VOIDED : taken.outcome();
+        // A classic VOIDED with a taken attack is always its recorded stop (ClassicAttack#outcome): name it.
+        // 已被接下的攻击在原模式下得到 VOIDED 时，必然来自其记录的挡下者（ClassicAttack#outcome）：告知其 id。
+        ClassicAttack.Answered stop = taken == null ? null : taken.stoppedBy();
+        if (outcome == AttackOutcome.VOIDED && stop != null && stop.stop() == ProtectionDispatch.Stop.VOIDED) {
+            attack.voidedBy(stop.id());
+        }
         attack.settled(outcome);
         return outcome;
     }

@@ -61,8 +61,14 @@ public final class PathogenFeatureService {
         registerReplayFormatters();
     }
 
-    /** Text half of the 2026-10-07 mute; voice lives in the voice chat plugin. / 禁言的文字部分；语音部分见语音插件。 */
-    private static boolean mayUseText(ServerPlayerEntity sender) {
+    /**
+     * Text half of the 2026-10-07 mute; voice lives in the voice chat plugin. Also asked by the {@code /msg} and
+     * {@code /teammsg} mixins ({@code MessageCommandDecreeSpeechMixin}, {@code TeamMsgCommandDecreeSpeechMixin}), since
+     * vanilla delivers those directly, past {@code ALLOW_COMMAND_MESSAGE}.
+     * 禁言的文字部分；语音部分见语音插件。{@code /msg} 与 {@code /teammsg} 的 mixin 也会询问，因为原版直接投递这两类消息，不经过
+     * {@code ALLOW_COMMAND_MESSAGE}。
+     */
+    public static boolean mayUseText(ServerPlayerEntity sender) {
         if (!PathogenVisibility.isMuted(sender)) {
             return true;
         }
@@ -76,6 +82,8 @@ public final class PathogenFeatureService {
     }
 
     private static void clearWorld(Object world) {
+        // A Virus on a platter never outlives its round. / 餐盘里的病毒不会留到下一局。
+        VirusPlatterService.clearLoadedPlates();
         if (world instanceof ServerWorld serverWorld) {
             for (ServerPlayerEntity player : serverWorld.getPlayers()) {
                 clearPlayer(player);

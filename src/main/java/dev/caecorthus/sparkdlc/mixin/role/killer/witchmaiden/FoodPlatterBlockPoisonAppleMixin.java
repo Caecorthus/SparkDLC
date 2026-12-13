@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.PoisonApplePlateAccess;
 import dev.caecorthus.sparkdlc.role.killer.witchmaiden.PoisonApplePlateService;
+import dev.caecorthus.sparkdlc.role.neutral.pathogen.VirusPlatterService;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithConsumableInventoryRules;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.doctor4t.wathe.block.FoodPlatterBlock;
@@ -79,6 +80,10 @@ public abstract class FoodPlatterBlockPoisonAppleMixin {
         }
         if (!call.acquired().isEmpty()) {
             PoisonApplePlateService.recordSuccessfulTake(player, call.acquired(), poisonApple);
+            // Every take path (Wathe, the Waiter, the Coroner, the Conscience Poisoner, the Timed Bomb, the Wraith's
+            // relocation) ends here, so the Pathogen's Virus on the platter rides on the same report.
+            // 每一种拿取（Wathe、服务员、验尸官、善良毒师、定时炸弹、冤魂的换位）都在这里结束，病原体放进餐盘的病毒也借用同一个报告。
+            VirusPlatterService.onTake(player, call.acquired(), blockEntity);
         }
         return call.result();
     }

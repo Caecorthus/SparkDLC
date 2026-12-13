@@ -22,6 +22,7 @@ import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Duellist;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalDuelWorldComponent.Phase;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.util.MomentTitle;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.api.Role;
@@ -212,7 +213,10 @@ public final class RivalDuelService {
             Role current = game.getRole(player);
             if (current == role) {
                 duellists.add(player);
-            } else if (takesPartnerSeat(current)) {
+            } else if (takesPartnerSeat(current) && !SparkTraitsApi.hasActiveTrait(player, TraitIds.CHILDISH)) {
+                // Traits are already committed, and the role-change revalidation below does nothing while STARTING,
+                // so a Childish seat would keep the trait the role excludes: it never becomes the rival.
+                // 此时词条已提交，而下面的换身份复核在 STARTING 期间不起作用，幼稚座位会保留该职业排除的词条：它从不成为宿敌。
                 plainCivilians.add(player);
             }
         }

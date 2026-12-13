@@ -14,6 +14,8 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoleRules;
+import dev.caecorthus.sparkdlc.item.rope.RopeRules;
+import dev.caecorthus.sparkdlc.role.killer.hiro.shop.HiroShopRules;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.GameEvents;
@@ -82,6 +84,26 @@ public final class NooseGameTest implements FabricGameTest {
     private static boolean listening;
 
     private record Kill(@Nullable UUID killer, Identifier reason) {
+    }
+
+    /**
+     * 二阶堂希罗's two ropes (owner 2026-12-12: "二阶堂希罗的两个绳子都应该有开局的45s cd"): the Rope and the Noose rows of her shop
+     * both carry Wathe's 45 s opening cooldown, and no other row does.
+     * 二阶堂希罗的两种绳子（所有者 2026-12-12：“二阶堂希罗的两个绳子都应该有开局的45s cd”）：她商店中的绳索与套绳条目都带有 Wathe 的
+     * 45 秒开局冷却，其他条目都没有。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "noose_hiro_shop")
+    public void hirosRopeAndNooseRowsOpenAfterFortyFiveSeconds(TestContext test) {
+        check(HiroShopRules.ROPE_OPENING_COOLDOWN_TICKS == 900 && HiroShopRules.NOOSE_OPENING_COOLDOWN_TICKS == 900,
+                "45 s each");
+        for (HiroShopRules.PlannedEntry entry : HiroShopRules.plannedEntries()) {
+            boolean rope = entry.item().equals(RopeRules.ITEM_ID) || entry.item().equals(NooseRules.ITEM_ID);
+            check(entry.openingCooldownTicks() == (rope ? 900 : 0),
+                    entry.id() + ": opening cooldown " + entry.openingCooldownTicks());
+        }
+        check(HiroShopRules.plannedEntries().stream().filter(entry -> entry.openingCooldownTicks() > 0).count() == 2,
+                "exactly the two rope rows");
+        test.complete();
     }
 
     /**

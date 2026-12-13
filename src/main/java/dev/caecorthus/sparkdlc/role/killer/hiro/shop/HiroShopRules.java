@@ -28,6 +28,12 @@ public final class HiroShopRules {
      * 由 Wathe 在开局构建商店时开始计时。
      */
     public static final int ROPE_OPENING_COOLDOWN_TICKS = 45 * 20;
+    /**
+     * Opening cooldown of the noose row (owner 2026-12-12: "二阶堂希罗的两个绳子都应该有开局的45s cd"), the rope's: the noose
+     * cannot be bought in the first 45 s of a round either. / 套绳条目的开局冷却（所有者 2026-12-12：“二阶堂希罗的两个绳子都应该有
+     * 开局的45s cd”），与绳索相同：每局开始后 45 秒内同样无法购买套绳。
+     */
+    public static final int NOOSE_OPENING_COOLDOWN_TICKS = ROPE_OPENING_COOLDOWN_TICKS;
 
     private HiroShopRules() {
     }
@@ -44,7 +50,8 @@ public final class HiroShopRules {
                         ROPE_OPENING_COOLDOWN_TICKS),
                 // Unlimited: a noose catches once and is gone; at most two hang at once (NooseRules).
                 // 不限购：套绳只触发一次即消失；同时最多挂两个（NooseRules）。
-                new PlannedEntry("noose", NooseRules.ITEM_ID, NooseRules.PRICE, ShopEntry.Type.TOOL, -1, 0)
+                new PlannedEntry("noose", NooseRules.ITEM_ID, NooseRules.PRICE, ShopEntry.Type.TOOL, -1,
+                        NOOSE_OPENING_COOLDOWN_TICKS)
         );
     }
 

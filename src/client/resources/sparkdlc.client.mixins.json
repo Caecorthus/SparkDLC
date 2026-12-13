@@ -366,6 +366,7 @@
     "role.civilian.seeker.SeekerRemoteTerrainGridMixin",
     "role.civilian.windspirit.WindSpiritInstinctMixin",
     "role.killer.witchmaiden.BeveragePlateBlockEntityPoisonAppleParticleMixin",
+    "role.neutral.pathogen.BeveragePlateVirusParticleMixin",
     "role.killer.witchmaiden.FocusedFootstepsClientPlayerMovementMixin",
     "role.killer.witchmaiden.FocusedFootstepsKeyboardInputMixin",
     "role.killer.witchmaiden.FocusedFootstepsOwnerSyncMixin",
@@ -380,6 +381,10 @@
     "role.neutral.stowaway.StowawayInGameHudOverlayAccessor",
     "role.neutral.stowaway.StowawayWelcomeTextMixin",
     "role.neutral.stowaway.StowawayCamouflageRendererMixin",
+    "role.neutral.stowaway.StowawayCamouflageSkinMixin",
+    "role.neutral.stowaway.StowawayCamouflageDispatchMixin",
+    "role.neutral.stowaway.StowawayPsychosisItemsMixin",
+    "role.neutral.stowaway.StowawayWhistleSoundPhysicsMixin",
     "role.neutral.stowaway.StowawaySpriteImageAccessor",
     "role.neutral.stowaway.StowawayInstinctMixin",
     "role.civilian.blind.BlindAttuneSoundSystemMixin",
@@ -531,6 +536,7 @@
     "role.killer.psychoskin.RolePsychoArmSkinMixin",
     "role.killer.music.WatheClientPsychoDroneMixin",
     "role.killer.remiliaservant.RemiliaServantInstinctMixin",
+    "role.killer.remiliaservant.RemiliaHeldInstinctMixin",
     "role.neutral.furandoru.FurandoruInstinctCloakMixin",
     "role.killer.sackghost.SackGhostPressureShakeMixin",
     "role.killer.sackghost.SackGhostRealmHudEdgeMixin",
@@ -563,6 +569,7 @@
     "role.civilian.priest.PriestSkyTimeTickMixin",
     "role.civilian.decreemage.DecreeCameraPressureMixin",
     "role.civilian.decreemage.WatheClientDecreeOutlineMixin",
+    "role.civilian.decreemage.WatheClientDecreeInstinctGateMixin",
     "role.civilian.decreemage.KeyBindingDecreeHandsMixin",
     "role.civilian.decreemage.MinecraftClientDecreeInventoryMixin",
     "role.civilian.decreemage.ClientPlayerInteractionManagerDecreeHandsMixin",
@@ -585,7 +592,8 @@
     "role.neutral.lonewalker.LoneWalkerWatcherPlayerListMixin",
     "role.neutral.lonewalker.LoneWalkerWatcherProfileMixin",
     "item.gun.DestructionDerringerAimMixin",
-    "item.gun.DestructionDerringerCrosshairMixin"
+    "item.gun.DestructionDerringerCrosshairMixin",
+    "role.civilian.piggod.PigChaseSoundSystemMixin"
   ],
   "injectors": {
     "defaultRequire": 1

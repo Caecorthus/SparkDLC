@@ -466,15 +466,25 @@ public final class SchrodingersCatKillerPoolGameTest implements FabricGameTest {
                         cat.getGameProfile().getName() + " is a killer: " + role.identifier());
                 taken.merge(role, 1, Integer::sum);
             }
+            // The Sack Ghost excludes the Specter and the Bell Ringer (owner 2026-12-12): whichever side a cat takes
+            // first shuts the other out. Every other special killer is taken exactly once.
+            // 布袋鬼与幽魂、敲钟人互斥（所有者 2026-12-12）：哪一方先被猫取得，另一方就被排除。其余每个特殊杀手恰好被取得一次。
+            Role sackGhost = SparkDlcRoles.sackGhost();
+            List<Role> rivals = List.of(SparkDlcRoles.specter(), SparkDlcRoles.bellRinger());
+            boolean sackTaken = taken.containsKey(sackGhost);
+            int specials = 0;
             for (Role special : pool) {
-                check(taken.getOrDefault(special, 0) == 1,
-                        special.identifier() + " is taken by exactly one cat: " + counts(taken));
+                boolean shutOut = sackTaken ? rivals.contains(special) : special == sackGhost;
+                int expected = shutOut ? 0 : 1;
+                check(taken.getOrDefault(special, 0) == expected,
+                        special.identifier() + " is taken by " + expected + " cat(s): " + counts(taken));
+                specials += expected;
             }
-            check(taken.getOrDefault(WatheRoles.KILLER, 0) == litter - pool.size(),
+            check(taken.getOrDefault(WatheRoles.KILLER, 0) == litter - specials,
                     "the cats left over are plain killers: " + counts(taken));
-            check(taken.size() == pool.size() + 1, "and nothing else was given: " + counts(taken));
+            check(taken.size() == specials + 1, "and nothing else was given: " + counts(taken));
             LOGGER.info("SchrodingersCatKillerPoolGameTest: {} cats took {} special killers mid-round: {}", litter,
-                    pool.size(), ids(pool));
+                    specials, ids(pool));
         });
     }
 

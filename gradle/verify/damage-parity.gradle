@@ -318,7 +318,7 @@ def directKills = [
         "item/orafist/OraFistService"                                          : "the Ora Fist's 20th punch, the kill passed into Attacks.strike (outright in both modes: no part is aimed at); its 小脑 is item/InnocentKillPunishment's",
         "role/killer/natsume/NatsumeFangsService"                              : "Natsume's Book Fangs kill passed into Attacks.strike",
         "role/killer/natsume/NatsumeMischiefPencilEntity"                      : "the Mischief pencil's kill passed into Attacks.strike",
-        "role/civilian/xiake/XiaKe"                                            : "both Blade of Justice kills passed into Attacks.strike",
+        "role/civilian/xiake/XiaKe"                                            : "both Blade of Justice kills passed into Attacks.strike; its 小脑 (a killed or Stands-Firm-voided innocent) kills the Xia Ke",
         "role/jiahao/sphinxhao/gun/SphinxHaoGunService"                        : "the Sphinx Hao gun's kill passed into Attacks.strike",
         "role/killer/bandit/BanditRevolverShotService"                         : "the Bandit revolver's kill passed into Attacks.strike",
         "role/killer/blackraven/BlackRavenMarkRuntime"                         : "the Feather Blade mark's kill passed into Attacks.strike (outright in both modes until the owner gives it pool damage)",

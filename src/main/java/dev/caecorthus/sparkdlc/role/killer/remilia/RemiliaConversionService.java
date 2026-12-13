@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorViewing;
 import dev.caecorthus.sparkdlc.role.BodyRevival;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
@@ -35,19 +36,26 @@ import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
+import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.packet.s2c.play.SetCameraEntityS2CPacket;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameMode;
 import org.agmas.noellesroles.scavenger.HiddenBodiesWorldComponent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -66,6 +74,15 @@ import java.util.UUID;
  *   ({@link BodyRevival#standUpAs}) as a servant with no coins, one knife and a tablet (every round role carries one;
  *   it is how a killer turns the lights off here, and the rise empties the inventory), and its 180 s begin. A refusal,
  *   a timeout or a body that is gone ends it; the cooldown stays spent, as StarRailExpress spends it at the kill.</li>
+ *   <li>The hold (owner 2026-12-12: "视角应该先固定在原地30s，不能用本能看身份也不能移动（类似假死）"): from the mark until
+ *   the answer the dead player is held like a feigning Fiend ({@code FiendFeignService}): spectator camera on their
+ *   own corpse while it lies where it fell, otherwise their own view pinned at that spot; no spectator menu teleport
+ *   and no possession of another entity's view ({@code ServerPlayerEntityRemiliaHoldMixin},
+ *   {@code ServerPlayNetworkHandlerRemiliaHoldMixin}), and no instinct (the owner-synced {@code held} flag,
+ *   {@code RemiliaHoldInstinctMixin} on the client). A refusal, a timeout or a rise that cannot happen lets go: they
+ *   are an ordinary spectator from then on. The hold also ends when they are no longer a dead spectator of an ACTIVE
+ *   round, and yields to a Lone Walker Moment, which holds its watchers' view itself. The mark ends a security-monitor
+ *   view, and a client that only begins tracking the corpse later (a reconnect) is told the camera again.</li>
  *   <li>Who made whom is remembered only for the two lines and the replay ({@code MASTERS}, in memory): the rise works
  *   without it.</li>
  * </ul>
@@ -77,7 +94,13 @@ import java.util.UUID;
  * 的尸体（{@code CatNecromancerRules.revivableBody}：最新、真实、可见的那具），就经 {@link RevivalOffers} 询问，与本模组的每种复活
  * 一样先问。接受后重新检查一切，死者与猫娘召唤师的猫娘杀手完全一样地在尸体处站起（{@link BodyRevival#standUpAs}），成为仆从：没有
  * 金币、一把刀和一台平板（每个局内身份都带着一台；在这里杀手靠它关灯，而站起会清空背包），180 秒随之开始。拒绝、超时或尸体已不在
- * 则到此为止；冷却照样已花费，与 StarRailExpress 在击杀时花费相同。谁转换了谁只为两条提示与回放而记住（{@code MASTERS}，仅在内存
+ * 则到此为止；冷却照样已花费，与 StarRailExpress 在击杀时花费相同。固定（所有者 2026-12-12：“视角应该先固定在原地30s，不能用
+ * 本能看身份也不能移动（类似假死）”）：从标记起到答复为止，死者像假死的魔人（{@code FiendFeignService}）一样被固定：尸体仍躺在倒下
+ * 之处时旁观视角锁在自己的尸体上，否则以自身视角固定在该处；不能用旁观菜单传送，也不能附身其他实体的视角
+ * （{@code ServerPlayerEntityRemiliaHoldMixin}、{@code ServerPlayNetworkHandlerRemiliaHoldMixin}），也没有本能（只同步给本人的
+ * {@code held} 标记，客户端的 {@code RemiliaHoldInstinctMixin}）。拒绝、超时或无法站起时解除固定：此后他就是普通的旁观者。不再是
+ * ACTIVE 回合的死亡旁观者时固定同样结束；孤行者时刻会自行固定其观看者的视角，此时让位于它。标记会结束监控画面；之后才开始追踪
+ * 尸体的客户端（重连）会再被告知一次视角。谁转换了谁只为两条提示与回放而记住（{@code MASTERS}，仅在内存
  * 中）：没有它也能站起。
  */
 public final class RemiliaConversionService {
@@ -96,6 +119,24 @@ public final class RemiliaConversionService {
      * 受害者 uuid 对应标记他的那名蕾米莉亚的 uuid；仅服务端线程，只用于提示与回放。
      */
     private static final Map<UUID, UUID> MASTERS = new HashMap<>();
+    /**
+     * Held players whose client has just begun tracking the corpse their server camera already is; server thread only.
+     * Vanilla's client ignores a camera packet for an entity it does not know yet (a reconnect sends it before the
+     * corpse spawns there), and the server sends none while its camera does not change, so the next hold tick says it
+     * again ({@link #onStartTracking}).
+     * 客户端刚开始追踪服务端视角所在尸体的被固定玩家；仅服务端线程。原版客户端会忽略指向它尚不认识的实体的视角包（重连时该包先于
+     * 尸体在客户端生成而到达），而服务端视角不变时不会再发，因此下一个固定刻重新告知一次（{@link #onStartTracking}）。
+     */
+    private static final Set<UUID> CAMERA_RESEND = new HashSet<>();
+    /**
+     * The corpse stops being the camera once it lies farther than this from where it fell (dragged, pushed). The Fiend
+     * feign's number. / 尸体离倒下之处超过此距离（被拖走、被推开）后不再作为视角。与魔人假死相同的数值。
+     */
+    private static final double CORPSE_DRIFT = 0.5;
+    /** A held player watching from themselves is pulled back past this. / 以自身视角观看的被固定者偏移超过此距离即被拉回。 */
+    private static final double PINNED_DRIFT = 0.05;
+    /** How often a held player with no known corpse looks for it again. / 未找到尸体的被固定者每隔多久重新寻找。 */
+    private static final int BODY_SEARCH_INTERVAL_TICKS = 20;
     private static boolean registered;
 
     private RemiliaConversionService() {
@@ -113,10 +154,28 @@ public final class RemiliaConversionService {
         RoleAssigned.EVENT.register((player, role) -> RemiliaComponent.KEY.get(player).clear());
         ResetPlayer.EVENT.register(player -> RemiliaComponent.KEY.get(player).clear());
         ServerTickEvents.END_WORLD_TICK.register(RemiliaConversionService::tick);
-        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> MASTERS.clear());
-        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> MASTERS.clear());
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> MASTERS.clear());
+        EntityTrackingEvents.START_TRACKING.register(RemiliaConversionService::onStartTracking);
+        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> clearMemory());
+        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> clearMemory());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> clearMemory());
         RemiliaReplay.registerPair(RemiliaRules.CONVERTED_EVENT, REPLAY_KEY);
+    }
+
+    private static void clearMemory() {
+        MASTERS.clear();
+        CAMERA_RESEND.clear();
+    }
+
+    /**
+     * Fabric's {@code START_TRACKING}, which runs before the spawn packet leaves: a held player whose server camera is
+     * the corpse now coming into their client's view (a reconnect, the corpse back in range) is told the camera again
+     * on the next hold tick, after the spawn. / Fabric 的 {@code START_TRACKING}，在生成包发出之前运行：服务端视角正是
+     * 这具刚进入其客户端视野的尸体（重连、尸体重新进入范围）的被固定玩家，会在下一个固定刻、生成之后再被告知一次视角。
+     */
+    private static void onStartTracking(Entity tracked, ServerPlayerEntity player) {
+        if (tracked instanceof PlayerBodyEntity && player.getCameraEntity() == tracked && isHeld(player)) {
+            CAMERA_RESEND.add(player.getUuid());
+        }
     }
 
     /**
@@ -155,7 +214,17 @@ public final class RemiliaConversionService {
             return;
         }
         state.setConvertReadyTick(RemiliaRules.readyTickAfterConversion(now, state.convertReadyTick()));
-        RemiliaServantComponent.KEY.get(victim).setRiseTick(RemiliaRules.riseTick(now));
+        RemiliaServantComponent mark = RemiliaServantComponent.KEY.get(victim);
+        mark.setRiseTick(RemiliaRules.riseTick(now));
+        // Held from now until the answer; the next tick finds the corpse (or, with none, pins them where they are).
+        // A security-monitor view ends first: its delayed camera packet would otherwise show the remote camera while
+        // the server holds them at the corpse.
+        // 从此刻起固定到答复为止；下一刻找到尸体（没有尸体时把他固定在所在之处）。先结束监控画面：否则其延迟发出的视角包会让
+        // 他看到远处的摄像头，而服务端却把他固定在尸体处。
+        MapSecurityMonitorViewing.release(victim, true);
+        mark.setAnchor(null);
+        mark.setHeldBody(null);
+        mark.setHeld(true);
         MASTERS.put(victim.getUuid(), attacker.getUuid());
         victim.sendMessage(Text.translatable(MARKED_KEY, TickTime.ceilSeconds(RemiliaRules.SERVANT_RISE_DELAY_TICKS))
                 .formatted(Formatting.GOLD), false);
@@ -191,6 +260,125 @@ public final class RemiliaConversionService {
                 pending.setRiseTick(0L);
                 offerRise(player);
             }
+            if (pending.held()) {
+                if (!stillHeld(world, player, pending)) {
+                    release(player);
+                } else if (!RefugeeComponent.isWatcher(player)) {
+                    hold(world, player, pending, now);
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether the hold still applies: a dead spectator of the ACTIVE round who waits to rise or has a question open.
+     * 固定是否仍然适用：ACTIVE 回合中仍在等待站起或有未答邀请的死亡旁观者。
+     */
+    private static boolean stillHeld(ServerWorld world, ServerPlayerEntity player, RemiliaServantComponent state) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        return state.held()
+                && game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                && game.isPlayerDead(player.getUuid())
+                && player.isSpectator()
+                && (state.awaitingRise() || RevivalOffers.hasOpenOffer(player));
+    }
+
+    /**
+     * Server truth: the player is held by Remilia's mark now ({@code ServerPlayNetworkHandlerRemiliaHoldMixin}).
+     * 服务端判断：该玩家此刻正被蕾米莉亚的标记固定（{@code ServerPlayNetworkHandlerRemiliaHoldMixin}）。
+     */
+    public static boolean isHeld(@Nullable ServerPlayerEntity player) {
+        RemiliaServantComponent state = player == null ? null : RemiliaServantComponent.KEY.getNullable(player);
+        // The flag first: nearly every camera change is of a player who is not held. / 先看标记：几乎所有视角切换都与固定无关。
+        return state != null && state.held() && player.getWorld() instanceof ServerWorld world
+                && stillHeld(world, player, state)
+                && !RefugeeComponent.isWatcher(player);
+    }
+
+    /**
+     * The camera a held player's {@code setCameraEntity} really gets ({@code ServerPlayerEntityRemiliaHoldMixin}): their
+     * corpse while it lies where it fell, otherwise themselves, whatever asked for another view (the sneak key, the
+     * spectator menu, a click on another entity, a teleport). Everyone else, a released player and a player being
+     * revived (off Wathe's dead list first, the house way) get {@code requested}. Reads the remembered corpse only.
+     * 被固定玩家的 {@code setCameraEntity} 实际得到的视角（{@code ServerPlayerEntityRemiliaHoldMixin}）：尸体仍躺在倒下之处时为尸体，
+     * 否则为其自身，无论是什么要求换视角（潜行键、旁观菜单、点击别的实体、传送）。其他所有人、已解除固定的玩家以及正在被复活的玩家
+     * （按统一方式先移出 Wathe 死亡名单）得到 {@code requested}。只读取已记住的尸体。
+     */
+    public static @Nullable Entity heldCamera(ServerPlayerEntity player, @Nullable Entity requested) {
+        if (!isHeld(player)) {
+            return requested;
+        }
+        PlayerBodyEntity body = rememberedBody(player.getServerWorld(), RemiliaServantComponent.KEY.get(player));
+        return body != null ? body : player;
+    }
+
+    /**
+     * One tick of the hold: spectator camera on the corpse while it lies where it fell, otherwise the player's own view
+     * pinned at that spot (a spectator flies through walls, so even a small drift is pulled back at once).
+     * 固定的一刻：尸体仍躺在倒下之处时旁观视角锁在尸体上，否则以自身视角固定在该处（旁观者可以穿墙，即使轻微偏移也立即拉回）。
+     */
+    private static void hold(ServerWorld world, ServerPlayerEntity player, RemiliaServantComponent state, long now) {
+        if (state.heldBody() == null && (state.anchor() == null || now % BODY_SEARCH_INTERVAL_TICKS == 0L)) {
+            PlayerBodyEntity found = BodyRevival.newestBodyOf(world, player.getUuid());
+            if (found != null) {
+                // Where the corpse lies is where they fell. / 尸体所在之处就是他倒下之处。
+                state.setHeldBody(found.getUuid());
+                state.setAnchor(found.getPos());
+            }
+        }
+        if (state.anchor() == null) {
+            state.setAnchor(player.getPos());
+        }
+        PlayerBodyEntity body = rememberedBody(world, state);
+        Entity camera = body != null ? body : player;
+        boolean resend = CAMERA_RESEND.remove(player.getUuid());
+        if (player.getCameraEntity() != camera) {
+            player.setCameraEntity(camera);
+        } else if (resend && camera != player) {
+            // Their client has only now spawned the corpse (see CAMERA_RESEND). / 其客户端此刻才生成尸体（见 CAMERA_RESEND）。
+            player.networkHandler.sendPacket(new SetCameraEntityS2CPacket(camera));
+        }
+        player.setVelocity(Vec3d.ZERO);
+        Vec3d anchor = state.anchor();
+        if (camera == player && anchor != null && drifted(player.getPos(), anchor, PINNED_DRIFT)) {
+            player.teleport(world, anchor.x, anchor.y, anchor.z, Set.of(), player.getYaw(), player.getPitch());
+        }
+    }
+
+    /**
+     * The remembered corpse when it is still there and lies where it fell, else null.
+     * 已记住的尸体仍在且躺在倒下之处时返回它，否则为 null。
+     */
+    private static @Nullable PlayerBodyEntity rememberedBody(ServerWorld world, RemiliaServantComponent state) {
+        UUID id = state.heldBody();
+        Vec3d anchor = state.anchor();
+        if (id == null || anchor == null) {
+            return null;
+        }
+        return world.getEntity(id) instanceof PlayerBodyEntity body && body.isAlive() && !body.isRemoved()
+                && !drifted(body.getPos(), anchor, CORPSE_DRIFT) ? body : null;
+    }
+
+    private static boolean drifted(Vec3d position, Vec3d anchor, double limit) {
+        double dx = position.x - anchor.x;
+        double dz = position.z - anchor.z;
+        return dx * dx + dz * dz > limit * limit || Math.abs(position.y - anchor.y) > limit;
+    }
+
+    /**
+     * Lets go: the player is an ordinary spectator from now on, their own view back (unless a Lone Walker Moment holds
+     * it). / 解除固定：此后该玩家是普通的旁观者，拿回自己的视角（孤行者时刻正固定其视角时除外）。
+     */
+    static void release(ServerPlayerEntity player) {
+        RemiliaServantComponent state = RemiliaServantComponent.KEY.get(player);
+        if (!state.held()) {
+            return;
+        }
+        state.setHeld(false);
+        CAMERA_RESEND.remove(player.getUuid());
+        if (player.getCameraEntity() != player && player.interactionManager.getGameMode() == GameMode.SPECTATOR
+                && !RefugeeComponent.isWatcher(player)) {
+            player.setCameraEntity(player);
         }
     }
 
@@ -202,18 +390,22 @@ public final class RemiliaConversionService {
     static boolean offerRise(ServerPlayerEntity dead) {
         if (risingBody(dead) == null) {
             MASTERS.remove(dead.getUuid());
+            release(dead);
             return false;
         }
         UUID token = RevivalOffers.offer(dead, consent -> answered(dead, consent));
         if (token == null) {
             MASTERS.remove(dead.getUuid());
+            release(dead);
         }
         return token != null;
     }
 
     /**
-     * The dead player's answer (a timeout, a disconnect and a round's end answer "no"). True when they stood up.
-     * 死者的答复（超时、断线与回合结束都算“否”）。已站起时为 true。
+     * The dead player's answer (a timeout, a disconnect and a round's end answer "no"). True when they stood up. Every
+     * answer but a "yes" put off by a Decree domain lets go of them first (a "no" makes them an ordinary spectator).
+     * 死者的答复（超时、断线与回合结束都算“否”）。已站起时为 true。除被律令领域推迟的“是”以外，每个答复都先解除固定（“否”使其成为
+     * 普通旁观者）。
      */
     private static boolean answered(ServerPlayerEntity dead, boolean consent) {
         PlayerBodyEntity corpse = consent ? risingBody(dead) : null;
@@ -225,6 +417,7 @@ public final class RemiliaConversionService {
                     dead.getWorld().getTime() + RemiliaRules.SERVANT_RISE_RETRY_TICKS);
             return false;
         }
+        release(dead);
         if (consent && rise(dead)) {
             return true;
         }

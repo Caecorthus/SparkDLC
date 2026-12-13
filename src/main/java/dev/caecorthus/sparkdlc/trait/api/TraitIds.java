@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.trait.api;
 import dev.caecorthus.sparkdlc.trait.civilian.godsmission.GodsMissionTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits;
+import dev.caecorthus.sparkdlc.trait.global.ChildishTrait;
 import dev.caecorthus.sparkdlc.trait.global.RefugeeTrait;
 import dev.caecorthus.sparkdlc.trait.global.pig.PigTrait;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
@@ -51,6 +52,9 @@ public final class TraitIds {
 
     /** Pig (猪), incompatible with the Stowaway. / 猪，与偷渡客冲突。 */
     public static final Identifier PIG = PigTrait.ID;
+
+    /** Childish (幼稚), excluded for the Rival Blades. / 幼稚，对立双刃不会获得。 */
+    public static final Identifier CHILDISH = ChildishTrait.ID;
 
     /** Refugee (难民), hidden and unique across all factions. The Lone Walker queue checks it at death and spends
      *  it at revival. / 难民，全局唯一的隐藏词条。孤行者复活队列在死亡时查询它，并在复活时消耗它。 */

@@ -71,10 +71,10 @@ public final class DualFacedClient {
             event = next;
             sound = null;
             if (next != null) {
-                // Played at the listener on the Music channel, as before the client took it over (owner 2026-12-03:
-                // the Music slider must still turn it down). / 以听众为中心在音乐声道播放，与改由客户端播放之前相同
-                // （所有者 2026-12-03：音乐滑块仍须能调低它）。
-                sound = new PositionedSoundInstance(next.getId(), SoundCategory.MUSIC, 1F, 1F, SoundInstance.createRandom(),
+                // Played at the listener on the Ambient channel like the mod's other role music: Wathe locks the Music
+                // slider at 0, so on MUSIC (2026-12-03 to 2026-12-12) nobody heard it. / 以听众为中心在环境声道播放，
+                // 与本模组其他职业音乐相同：Wathe 把音乐滑块锁定为 0，因此放在音乐声道时（2026-12-03 至 2026-12-12）没有人听得到。
+                sound = new PositionedSoundInstance(next.getId(), SoundCategory.AMBIENT, 1F, 1F, SoundInstance.createRandom(),
                         false, 0, SoundInstance.AttenuationType.NONE, 0, 0, 0, true);
                 client.getSoundManager().play(sound);
             }

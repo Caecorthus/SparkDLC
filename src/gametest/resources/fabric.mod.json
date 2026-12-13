@@ -107,6 +107,7 @@
       "dev.caecorthus.sparkdlc.gametest.RemiliaGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostGameTest",
+      "dev.caecorthus.sparkdlc.gametest.PathogenVirusPlatterGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostFxRulesGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostCoreGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostRealmFxGameTest",

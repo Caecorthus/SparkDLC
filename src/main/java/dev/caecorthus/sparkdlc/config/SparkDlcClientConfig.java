@@ -21,6 +21,7 @@ public final class SparkDlcClientConfig {
     private static final String EVENT_SOUND_VOLUMES = "eventSoundVolumes";
     private static final String GUIDEBOOK_DECOR = "guidebookDecor";
     private static final String GUIDEBOOK_FOLIAGE = "guidebookFoliage";
+    private static final String GUIDEBOOK_TEXT_SIZE = "guidebookTextSize";
     private static final String EVENT_SOUND_MASTER_VOLUME = "eventSoundMasterVolume";
     private static final String COLLAPSED_SETTINGS_GROUPS = "collapsedSettingsGroups";
     private static final String CHARGE_INDICATOR_STYLE = "chargeIndicatorStyle";
@@ -40,7 +41,7 @@ public final class SparkDlcClientConfig {
      * （由 {@code SparkDlcConfigManager} 保留）。
      */
     public static final Set<String> KEYS = Set.of(INSTINCT_KEY_MODE, EVENT_SOUND_VOLUME, EVENT_SOUND_VOLUMES,
-            GUIDEBOOK_DECOR, GUIDEBOOK_FOLIAGE, EVENT_SOUND_MASTER_VOLUME, COLLAPSED_SETTINGS_GROUPS,
+            GUIDEBOOK_DECOR, GUIDEBOOK_FOLIAGE, GUIDEBOOK_TEXT_SIZE, EVENT_SOUND_MASTER_VOLUME, COLLAPSED_SETTINGS_GROUPS,
             CHARGE_INDICATOR_STYLE, NOELLES_CREATIVE_ENTRIES, BLOOD_APPEARANCE, SUPPRESS_SCAVENGER_BLOOD, ROLE_CARD,
             SMOKE_RENDERING, VOICE_SPEAKER_HUD, GUN_FIRE_BUTTON, HOTBAR_WHEEL_SLOTS);
 
@@ -50,6 +51,8 @@ public final class SparkDlcClientConfig {
     private InstinctKeyMode instinctKeyMode = InstinctKeyMode.HOLD;
     private GuidebookDecor guidebookDecor = GuidebookDecor.MEDIUM;
     private boolean guidebookFoliage = true;
+    /** The guide's article text size (client.guidebook.GuidebookScreen). / 指南正文的文字大小（client.guidebook.GuidebookScreen）。 */
+    private GuidebookTextSize guidebookTextSize = GuidebookTextSize.STANDARD;
     private final EnumMap<EventSoundGroup, Double> eventSoundVolumes = new EnumMap<>(EventSoundGroup.class);
     private double eventSoundMasterVolume = 1.0D;
     private final Set<String> collapsedSettingsGroups = new LinkedHashSet<>();
@@ -153,6 +156,9 @@ public final class SparkDlcClientConfig {
                 && json.get(GUIDEBOOK_FOLIAGE).getAsJsonPrimitive().isBoolean()) {
             config.setGuidebookFoliage(json.get(GUIDEBOOK_FOLIAGE).getAsBoolean());
         }
+        if (json.has(GUIDEBOOK_TEXT_SIZE) && json.get(GUIDEBOOK_TEXT_SIZE).isJsonPrimitive()) {
+            config.setGuidebookTextSize(GuidebookTextSize.fromSerialized(json.get(GUIDEBOOK_TEXT_SIZE).getAsString()));
+        }
         if (json.has(EVENT_SOUND_MASTER_VOLUME) && json.get(EVENT_SOUND_MASTER_VOLUME).isJsonPrimitive()
                 && json.get(EVENT_SOUND_MASTER_VOLUME).getAsJsonPrimitive().isNumber()) {
             config.setEventSoundMasterVolume(json.get(EVENT_SOUND_MASTER_VOLUME).getAsDouble());
@@ -188,6 +194,7 @@ public final class SparkDlcClientConfig {
         json.addProperty(EVENT_SOUND_MASTER_VOLUME, eventSoundMasterVolume);
         json.addProperty(GUIDEBOOK_DECOR, guidebookDecor.serializedName());
         json.addProperty(GUIDEBOOK_FOLIAGE, guidebookFoliage);
+        json.addProperty(GUIDEBOOK_TEXT_SIZE, guidebookTextSize.serializedName());
         json.addProperty(CHARGE_INDICATOR_STYLE, chargeIndicatorStyle.id());
         json.addProperty(NOELLES_CREATIVE_ENTRIES, noellesCreativeEntries);
         json.addProperty(BLOOD_APPEARANCE, bloodAppearance.id());
@@ -219,6 +226,14 @@ public final class SparkDlcClientConfig {
 
     public void setGuidebookFoliage(boolean guidebookFoliage) {
         this.guidebookFoliage = guidebookFoliage;
+    }
+
+    public GuidebookTextSize guidebookTextSize() {
+        return guidebookTextSize;
+    }
+
+    public void setGuidebookTextSize(GuidebookTextSize guidebookTextSize) {
+        this.guidebookTextSize = guidebookTextSize == null ? GuidebookTextSize.STANDARD : guidebookTextSize;
     }
 
     public boolean roleCard() {
@@ -391,6 +406,62 @@ public final class SparkDlcClientConfig {
 
         public int density() {
             return density;
+        }
+
+        @Override
+        public int getId() {
+            return id;
+        }
+
+        @Override
+        public String getTranslationKey() {
+            return translationKey;
+        }
+    }
+
+    /**
+     * The size of the guide's article text, as screen pixels added to (or taken from) each font pixel at the current
+     * GUI scale: every step stays a whole number of screen pixels, so the pixel font never smears.
+     * 指南正文的文字大小：在当前界面缩放下，每个字体像素增加（或减少）的屏幕像素数。每一档都是整数个屏幕像素，像素字体不会发糊。
+     */
+    public enum GuidebookTextSize implements TranslatableOption {
+        SMALL(0, "small", "option.sparkdlc.guidebook_text_size.small", -1),
+        STANDARD(1, "standard", "option.sparkdlc.guidebook_text_size.standard", 0),
+        LARGE(2, "large", "option.sparkdlc.guidebook_text_size.large", 1),
+        LARGER(3, "larger", "option.sparkdlc.guidebook_text_size.larger", 2);
+
+        private final int id;
+        private final String serializedName;
+        private final String translationKey;
+        private final int extraPixels;
+
+        GuidebookTextSize(int id, String serializedName, String translationKey, int extraPixels) {
+            this.id = id;
+            this.serializedName = serializedName;
+            this.translationKey = translationKey;
+            this.extraPixels = extraPixels;
+        }
+
+        public static GuidebookTextSize fromSerialized(String serializedName) {
+            for (GuidebookTextSize value : values()) {
+                if (value.serializedName.equals(serializedName)) {
+                    return value;
+                }
+            }
+            return STANDARD;
+        }
+
+        public String serializedName() {
+            return serializedName;
+        }
+
+        /**
+         * The text scale at GUI scale {@code guiScale}: (guiScale + extra) / guiScale, never below one screen pixel per
+         * font pixel. 界面缩放为 {@code guiScale} 时的文字倍率：(guiScale + 增量) / guiScale，每个字体像素至少一个屏幕像素。
+         */
+        public float scale(int guiScale) {
+            int base = Math.max(1, guiScale);
+            return Math.max(1, base + extraPixels) / (float) base;
         }
 
         @Override

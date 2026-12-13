@@ -222,6 +222,13 @@ block under its body. Controlled by the `guidebookDecor` (off / light / medium /
 settings.
 _Avoid_: theme, skin, texture pack, resource pack
 
+**Guide text size**:
+The `guidebookTextSize` setting (small / standard / large / larger) for the guide screen's article body: each step
+adds one screen pixel per font pixel at the current GUI scale (scale = (guiScale + step) / guiScale, at least one
+screen pixel), so the pixel font stays sharp. The body is laid `measure / scale` wide and drawn magnified; the page
+header, directory and the inventory side panels keep their size.
+_Avoid_: zoom, font scale
+
 **Decoration set**:
 The page (whose **Chapter plate** and **Emblem** are shown) and its theme colour, plus the faction's fallback
 scene, sigil, foliage, accent colour, seal mark and charm. The faction part comes from the entry's tab and

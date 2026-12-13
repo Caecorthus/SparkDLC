@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.gametest;
 
+import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -8,10 +9,16 @@ import com.mojang.brigadier.tree.ArgumentCommandNode;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.RootCommandNode;
 import dev.caecorthus.sparkdlc.command.WatheCommandTree;
+import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
+import dev.caecorthus.sparkdlc.component.WraithRoundComponent;
 import dev.caecorthus.sparkdlc.legacy.LegacyCommandAliases;
 import dev.caecorthus.sparkdlc.legacy.LegacyCommandIds;
 import dev.caecorthus.sparkdlc.legacy.LegacyIds;
 import dev.caecorthus.sparkdlc.legacy.LegacyPermissions;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithRoundSettingsSnapshot;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithRules;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithSettings;
+import dev.caecorthus.sparkdlc.role.special.wraith.conversion.WraithConversion;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
@@ -30,6 +37,7 @@ import net.minecraft.command.CommandSource;
 import net.minecraft.command.argument.EntityArgumentType;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.s2c.play.CommandTreeS2CPacket;
 import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.RegistryKey;
@@ -42,6 +50,7 @@ import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.CommandOutput;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.function.CommandFunction;
+import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
@@ -62,6 +71,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 import java.util.function.IntPredicate;
 
 /**
@@ -1043,6 +1053,53 @@ public final class SparkDlcCommandTest implements FabricGameTest {
                 TabletWorldComponent.KEY.get(each).setChatIntervalTicks(values[0]);
                 TabletWorldComponent.KEY.get(each).setMeetingDurationTicks(values[1]);
             });
+        }
+        context.complete();
+    }
+
+    /** The lobby and each match have separate world components. / 大厅和比赛副本各有独立的世界组件。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void ghostSettingsFollowPlayersIntoTheNextMatch(TestContext context) throws CommandSyntaxException {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld lobby = server.getOverworld();
+        ServerWorld arena = server.getWorld(World.NETHER);
+        if (arena == null) {
+            throw new GameTestException("missing second world for the Wraith settings test");
+        }
+        // Wathe requires a player command source and rejects FakePlayer. / Wathe 要求玩家执行且不接受 FakePlayer。
+        ServerPlayerEntity player = new ServerPlayerEntity(server, lobby,
+                new GameProfile(UUID.randomUUID(), "GhostProbe"), SyncedClientOptions.createDefault());
+        ServerCommandSource admin = server.getCommandSource().withEntity(player).withLevel(4).withSilent();
+        var dispatcher = server.getCommandManager().getDispatcher();
+        WitchWorldComponent settings = WitchWorldComponent.KEY.get(lobby);
+        WraithSettings before = settings.getWraithSettings();
+        WraithRoundComponent round = WraithRoundComponent.KEY.get(arena);
+        NbtCompound roundBefore = new NbtCompound();
+        round.writeToNbt(roundBefore, server.getRegistryManager());
+        try {
+            context.assertTrue(dispatcher.execute("sparkdlc ghostChance 0", admin) == 1
+                    && settings.getWraithSettings().chance() == 0, "lobby did not save ghostChance 0");
+            WraithConversion.beginRound(arena, 20);
+            WraithRoundSettingsSnapshot first = round.getSettingsSnapshot();
+            int chance = first.chance();
+            context.assertTrue(chance == 0 && !WraithRules.passesChance(0.0D, chance),
+                    "lobby set ghostChance 0 but the match rolled at " + chance + "%");
+
+            ServerCommandSource inMatch = admin.withWorld(arena);
+            dispatcher.execute("sparkdlc ghostChance 100", inMatch);
+            dispatcher.execute("sparkdlc ghostMinRequirement 12", inMatch);
+            dispatcher.execute("wathe gameSettings set roleDividend ghost 4", inMatch);
+            context.assertTrue(settings.getWraithSettings().equals(new WraithSettings(100, 12, 4)),
+                    "commands in a match did not update the lobby settings");
+            context.assertTrue(first.equals(round.getSettingsSnapshot()), "changed the running match");
+            WraithConversion.beginRound(arena, 20);
+            context.assertTrue(round.getSettingsSnapshot().equals(new WraithRoundSettingsSnapshot(20, 100, 12, 4))
+                    && round.getCap() == 5, "next match used " + round.getSettingsSnapshot());
+        } finally {
+            settings.setWraithChance(before.chance());
+            settings.setWraithMinimum(before.minimum());
+            settings.setWraithDividend(before.dividend());
+            round.readFromNbt(roundBefore, server.getRegistryManager());
         }
         context.complete();
     }

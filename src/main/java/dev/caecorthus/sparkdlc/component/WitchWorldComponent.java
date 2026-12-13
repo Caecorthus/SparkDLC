@@ -13,6 +13,7 @@ import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtString;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
@@ -136,6 +137,14 @@ public final class WitchWorldComponent implements AutoSyncedComponent, ServerTic
      */
     public void clearForcedAccompliceRoles() {
         forcedAccompliceRoles.clearAll();
+    }
+
+    /**
+     * The overworld keeps the server's Wraith settings across disposable match worlds.
+     * 冤魂配置保存在主世界，比赛副本只在开局时读取本局快照。
+     */
+    public static WitchWorldComponent wraithSettingsStore(MinecraftServer server) {
+        return KEY.get(server.getOverworld());
     }
 
     public WraithSettings getWraithSettings() {

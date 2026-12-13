@@ -64,7 +64,7 @@ public final class WatheGhostDividendCommand {
 
     private static int setDividend(ServerCommandSource source, int dividend) {
         return Wathe.executeSupporterCommand(source, () -> {
-            WitchWorldComponent.KEY.get(source.getWorld()).setWraithDividend(dividend);
+            WitchWorldComponent.wraithSettingsStore(source.getServer()).setWraithDividend(dividend);
             source.sendFeedback(() -> Text.translatable(
                     "command.sparkdlc.ghost_dividend.success", dividend), true);
         });

@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditApplyC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditLobbyS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket;
+import dev.caecorthus.sparkdlc.mapedit.net.MapEditRoomDoorC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditStateS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
@@ -598,6 +599,32 @@ public final class MapEditService {
         player.sendAbilitiesUpdate();
     }
 
+    public static void handleRoomDoor(ServerPlayerEntity player, MapEditRoomDoorC2SPacket request) {
+        if (!mayEdit(player) || isSwitching(player) || PENDING_CLOSE.containsKey(player.getUuid())) return;
+        var editor = EDITORS.get(player.getUuid());
+        var session = SlimeMapEdits.current(player);
+        Identifier mapId = request.mapId();
+        var world = player.getServerWorld();
+        if (editor == null || !editor.mapId().equals(mapId) || session == null || !session.ready() || session.closed()
+                || !session.mapId().equals(mapId) || session.world() != world
+                || !world.getRegistryKey().getValue().equals(request.worldId())) return;
+        if (request.revision() != SlimeMapEdits.configRevision(mapId)) {
+            sendState(player, editor);
+            player.sendMessage(Text.translatable("screen.sparkdlc.mapedit.room_door.stale"), true);
+            return;
+        }
+        if (SlimeMapEdits.simulating(mapId) || SlimeMapEdits.publishInFlight(mapId) || SlimeMapEdits.resetInFlight(mapId)
+                || SlimeMapEdits.workspace(mapId, player.getUuid()).getBoolean("saving")) {
+            player.sendMessage(Text.translatable("screen.sparkdlc.mapedit.room_door.busy"), true);
+            return;
+        }
+        var result = MapEditRoomDoors.change(player, SlimeMapEdits.draftConfig(mapId), request.roomIndex(), request.hit(), request.bind());
+        String key = result.name().toLowerCase(java.util.Locale.ROOT);
+        player.sendMessage(Text.translatable("screen.sparkdlc.mapedit.room_door." + key), true);
+        if (result == MapEditRoomDoors.Result.BOUND || result == MapEditRoomDoors.Result.UNBOUND) {
+            broadcastWorkspace(world.getServer(), mapId);
+        }
+    }
     public static void handleWorkspaceAction(ServerPlayerEntity player, Identifier mapId, int action) {
         if (!mayEdit(player) || isSwitching(player)) return;
         EditorState editor = EDITORS.get(player.getUuid());

@@ -22,6 +22,7 @@ public sealed interface MapEditPickTarget {
         public static final int ADD_SPAWN = -1;
     }
 
+    record RoomDoor(int roomIndex, long revision, boolean bind) implements MapEditPickTarget { }
     record ScenerySource(String clipId) implements MapEditPickTarget { }
 
     record SceneryCenter() implements MapEditPickTarget { }
@@ -37,6 +38,7 @@ public sealed interface MapEditPickTarget {
             case Area area -> area.variablesKey();
             case Pos pos -> pos.scope() == Scope.LOBBY ? "lobbySpawnPos" : pos.variablesKey();
             case RoomSpawn roomSpawn -> "roomSpawn";
+            case RoomDoor door -> door.bind() ? "bindRoomDoor" : "unbindRoomDoor";
             case ScenerySource source -> "scenerySource";
             case SceneryCenter center -> "sceneryCenter";
         };

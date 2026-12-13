@@ -467,16 +467,7 @@ public final class TaskNavigationOutlines {
         return true;
     }
 
-    /**
-     * One extra-provider position: the real baked model of the block actually occupying it, drawn exactly like the
-     * world pass draws it — no entity is spawned, no stand-in model is substituted, and the state is read from the
-     * already-loaded chunk only (the caller filters unloaded positions). The axis-aligned fill pass rides along, so
-     * texture padding holes of the same kind the drink tray has cannot speckle the silhouette. A block with no
-     * model render type (a pure block-entity render) draws nothing rather than guessing at a shape.
-     * 一个额外 provider 位置：该处实际存在方块的真实烘焙模型，与世界渲染批次完全相同的方式绘制——不生成实体、
-     * 不替换替身模型，状态只从已加载的区块读取（调用方已过滤未加载位置）。轴对齐填充通道一并执行，因此与饮品
-     * 托盘同类的纹理填充空洞不会在剪影上形成斑点。没有模型渲染类型的方块（纯方块实体渲染）宁可不画也不猜测形状。
-     */
+    /** One extra-provider position, drawn from the original block models and renderers in the loaded chunk. */
     private static boolean renderExtraBlock(ClientWorld world, MinecraftClient client, BlockPos pos,
                                             MatrixStack matrices, VertexConsumerProvider provider,
                                             OutlineVertexConsumerProvider outlines) {
@@ -518,12 +509,19 @@ public final class TaskNavigationOutlines {
             return false;
         }
         matrices.push();
-        matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
-        client.getBlockRenderManager().renderBlockAsEntity(state, matrices, provider,
-                net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
-                net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
-        renderAxisAlignedFill(client, state, matrices, outlines);
-        matrices.pop();
+        try {
+            matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
+            client.getBlockRenderManager().renderBlockAsEntity(state, matrices, provider,
+                    net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
+                    net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
+            renderAxisAlignedFill(client, state, matrices, outlines);
+            // Wathe room doors also draw their moving two-block leaf through a block entity renderer.
+            if (world.getBlockEntity(pos) instanceof dev.doctor4t.wathe.block_entity.SmallDoorBlockEntity door) {
+                client.getBlockEntityRenderDispatcher().render(door, client.getRenderTickCounter().getTickDelta(false), matrices, provider);
+            }
+        } finally {
+            matrices.pop();
+        }
         return true;
     }
 

@@ -41,6 +41,10 @@ public final class MapContentClient {
         dev.caecorthus.sparkdlc.client.navigation.TaskNavigationOutlines.registerExtraTargets(
                 "map_task_point_preview", dev.caecorthus.sparkdlc.client.mapedit.MapTaskPointClient::previewTargets,
                 0x66D9E8);
+        dev.caecorthus.sparkdlc.client.navigation.TaskNavigationOutlines.registerExtraTargets(
+                dev.caecorthus.sparkdlc.client.mapedit.MapEditKeyedDoorGlow.PROVIDER_ID,
+                dev.caecorthus.sparkdlc.client.mapedit.MapEditKeyedDoorGlow::targets,
+                dev.caecorthus.sparkdlc.client.mapedit.MapEditKeyedDoorGlow.KEY_VIOLET);
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutout(), MapContentBlocks.cutoutBlocks());
         // The vending machine's restored original model carries a semi-transparent glass pane
         // (alpha 148–155), exactly why the original registered it translucent.

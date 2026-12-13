@@ -2464,6 +2464,7 @@ public final class SlimeMapEdits {
 
     /** Effective configuration document of one metadata compound: the two editable subtrees plus definition. */
     static NbtCompound configOf(NbtCompound metadata) {
+        metadata = SlimeMapConfiguration.withLegacyJump(metadata);
         metadata = dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.fromMetadata(metadata);
         NbtCompound config = new NbtCompound();
         NbtCompound variables = metadata.getCompound("MapVariables").copy();

@@ -28,6 +28,7 @@ public final class MapTaskPlayerComponent implements AutoSyncedComponent, Server
     long nextRefresh;
     int tokens;
     long waterDraws;
+    long cleanupRewardAt;
 
     public MapTaskPlayerComponent(PlayerEntity owner) { this.owner = owner; }
     public @Nullable UUID taskId() { return task; }
@@ -43,7 +44,7 @@ public final class MapTaskPlayerComponent implements AutoSyncedComponent, Server
         if (owner instanceof ServerPlayerEntity player) MapTaskService.tick(player);
     }
     void dropTask() { scene = ""; task = null; carrying = false; progress = 0; }
-    void clearRound() { dropTask(); world = ""; round = null; tokens = 0; completed = 0; nextRefresh = 0; }
+    void clearRound() { dropTask(); world = ""; round = null; tokens = 0; completed = 0; nextRefresh = 0; cleanupRewardAt = 0; }
     @Override public void readFromNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
         preserved = nbt.copy();
         world = nbt.getString("World");
@@ -56,6 +57,7 @@ public final class MapTaskPlayerComponent implements AutoSyncedComponent, Server
         completed = Math.max(0, nbt.getInt("Completed"));
         waterDraws = Math.max(0, nbt.getLong("WaterDraws"));
         nextRefresh = Math.max(0, nbt.getLong("NextRefresh"));
+        cleanupRewardAt = Math.max(0, nbt.getLong("CleanupRewardAt"));
     }
     @Override public void writeToNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
         for (String key : preserved.getKeys()) nbt.put(key, preserved.get(key).copy());
@@ -65,5 +67,6 @@ public final class MapTaskPlayerComponent implements AutoSyncedComponent, Server
         nbt.putInt("Progress", progress); nbt.putBoolean("Carrying", carrying);
         nbt.putInt("Tokens", tokens); nbt.putInt("Completed", completed);
         nbt.putLong("WaterDraws", waterDraws); nbt.putLong("NextRefresh", nextRefresh);
+        nbt.putLong("CleanupRewardAt", cleanupRewardAt);
     }
 }

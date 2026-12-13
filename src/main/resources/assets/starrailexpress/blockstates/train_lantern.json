@@ -1,10 +1,12 @@
 {
-  "variants": {
-    "hanging=false": {
-      "model": "minecraft:block/lantern"
+  "multipart": [
+    {
+      "when": { "hanging": "false" },
+      "apply": { "model": "minecraft:block/lantern" }
     },
-    "hanging=true": {
-      "model": "minecraft:block/lantern_hanging"
+    {
+      "when": { "hanging": "true" },
+      "apply": { "model": "minecraft:block/lantern_hanging" }
     }
-  }
+  ]
 }

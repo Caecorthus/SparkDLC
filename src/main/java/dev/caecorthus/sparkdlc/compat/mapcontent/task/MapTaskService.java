@@ -176,6 +176,31 @@ public final class MapTaskService {
         state.nextRefresh = player.getServerWorld().getTime() + MapTaskConfiguration.number(configuration(player.getServerWorld()), MapTaskConfiguration.NumberField.REFRESH_SECONDS) * 20L;
         state.sync(); return true;
     }
+    /**
+     * The protected reward endpoint of the sewer cleanup duty: whoever runs the cleanup calls this once per
+     * completed act, and the player receives exactly the base reward of a finished {@code clean_debris} task
+     * (coins, sanity where the role is real, and the minigame tokens) plus the economy listener every task
+     * completion feeds. Protected means guarded rather than trusting: the caller cannot pick amounts, the
+     * player must currently be an eligible task performer inside an active round, and a per-round cooldown of
+     * {@link MapTaskConfiguration.NumberField#REFRESH_SECONDS} keeps repeated or automated calls from paying
+     * faster than ordinary tasks could. / 下水道清灰职责的受保护奖励接口：清灰执行方每次完成清灰调用一次，
+     * 玩家获得与完成一个 {@code clean_debris} 任务完全相等的基础奖励（金币、真实理智角色的理智，以及小游戏
+     * 代币），并同样触发任务完成的经济监听。受保护意味着有防护而非信任调用方：金额不可挑选、玩家必须当前
+     * 是活动回合内合格的任务执行者，且按回合以 {@link MapTaskConfiguration.NumberField#REFRESH_SECONDS} 为
+     * 冷却，重复或自动化调用发奖不可能快过普通任务。
+     */
+    public static void rewardCleanup(ServerPlayerEntity player) {
+        if (!eligible(player)) return;
+        var world = player.getServerWorld();
+        var state = bind(player);
+        long now = world.getTime();
+        if (state.cleanupRewardAt > now) return;
+        long interval = MapTaskConfiguration.number(configuration(world), MapTaskConfiguration.NumberField.REFRESH_SECONDS) * 20L;
+        state.cleanupRewardAt = now + Math.max(1, interval);
+        MapTaskRewards.awardBase(player, MapTaskConfiguration.TaskType.CLEAN_DEBRIS);
+        RoleEconomyService.onTaskComplete(player);
+        state.sync();
+    }
     public static boolean payTokens(ServerPlayerEntity player, int price, java.util.function.BooleanSupplier delivery) {
         var state = bind(player);
         if (price < 0 || state.tokens < price || !delivery.getAsBoolean()) return false;

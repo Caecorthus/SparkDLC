@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.mapedit;
 
 import dev.caecorthus.sparkdlc.mapedit.net.MapTaskPointPackets;
+import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import java.util.*;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -18,7 +19,9 @@ import net.minecraft.util.math.BlockPos;
 /** Owner-only point catalogue for the current real editor copy; no world writes on the client. */
 public final class MapTaskPointClient {
     private static final String KEY="screen.sparkdlc.mapedit.task_points.";
-    private static final String[] KINDS={"transport_start","transport_end","pray","minigame:math","minigame:cooking","minigame:color_sort"};
+    private static final String[] KINDS = java.util.stream.Stream.concat(
+            java.util.stream.Stream.of("transport_start", "transport_end", "pray"),
+            MapTaskConfiguration.MINIGAMES.stream().map(game -> "minigame:" + game)).toArray(String[]::new);
     private static MapTaskPointPackets.State state;
     private static long request=1,deadline;
     private static boolean pending, timedOut;
@@ -115,10 +118,23 @@ public final class MapTaskPointClient {
     private static String position(BlockPos p){return p.getX()+", "+p.getY()+", "+p.getZ();}
     private static final class KindScreen extends Screen {
         private final PointScreen parent;
+        private int page;
         KindScreen(PointScreen p){super(tr("choose_kind"));parent=p;}
         @Override protected void init(){
             int w=Math.min(400,width-24),x=(width-w)/2;
-            for(int i=0;i<KINDS.length;i++){String value=KINDS[i];addDrawableChild(ButtonWidget.builder(kind(value),b->{parent.addKind=value;client.setScreen(parent);}).dimensions(x+i%2*(w/2+2),44+i/2*26,w/2-2,20).build());}
+            int size=Math.max(1,(height-76)/26)*2, pages=(KINDS.length+size-1)/size;
+            page=Math.min(page,pages-1);
+            for(int i=0;i<size && page*size+i<KINDS.length;i++) {
+                String value=KINDS[page*size+i];
+                addDrawableChild(ButtonWidget.builder(kind(value),b->{parent.addKind=value;client.setScreen(parent);})
+                        .dimensions(x+i%2*(w/2+2),44+i/2*26,w/2-2,20).build());
+            }
+            if(pages>1) {
+                addDrawableChild(ButtonWidget.builder(Text.literal("<"), b->{page--;clearAndInit();})
+                        .dimensions(width/2-80,height-28,24,20).build()).active=page>0;
+                addDrawableChild(ButtonWidget.builder(Text.literal(">"), b->{page++;clearAndInit();})
+                        .dimensions(width/2+56,height-28,24,20).build()).active=page+1<pages;
+            }
             addDrawableChild(ButtonWidget.builder(tr("back"),b->close()).dimensions(width/2-48,height-28,96,20).build());
         }
         @Override public void renderBackground(DrawContext c,int x,int y,float d){}

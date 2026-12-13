@@ -83,6 +83,7 @@
     "mapedit.MapEditWorkbenchHudMixin",
     "mapedit.MapEditOutlineWorldRendererMixin",
     "mapedit.MapEnvironmentEnhancementsMixin",
+    "compat.mapcontent.SceneSkyboxWorldRendererMixin",
     "mapedit.MapEnvironmentSnowWorldMixin",
     "mapedit.MapEnvironmentSnowflakeMixin",
     "mapedit.MapEnvironmentTrainAccessor",

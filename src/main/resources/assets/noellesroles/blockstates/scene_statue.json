@@ -1,1 +1,5 @@
-{"variants": {"": {"model": "noellesroles:block/scene_statue"}}}
+{
+  "variants": {
+    "": { "model": "noellesroles:block/scene_statue" }
+  }
+}

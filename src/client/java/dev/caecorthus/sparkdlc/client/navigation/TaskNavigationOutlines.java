@@ -477,6 +477,20 @@ public final class TaskNavigationOutlines {
                                             MatrixStack matrices, VertexConsumerProvider provider,
                                             OutlineVertexConsumerProvider outlines) {
         BlockState state = world.getBlockState(pos);
+        // The original quest markers are invisible outside the owner-only outline pass.
+        if (state.getBlock() instanceof dev.caecorthus.sparkdlc.compat.mapcontent.task.MapQuestBlock) {
+            var box = state.getOutlineShape(world, pos).getBoundingBox();
+            matrices.push();
+            try {
+                matrices.translate(pos.getX() - cameraX + box.minX, pos.getY() - cameraY + box.minY,
+                        pos.getZ() - cameraZ + box.minZ);
+                matrices.scale((float) box.getLengthX(), (float) box.getLengthY(), (float) box.getLengthZ());
+                renderAxisAlignedFill(client, state, matrices, outlines);
+            } finally {
+                matrices.pop();
+            }
+            return true;
+        }
         if (state.getRenderType() != net.minecraft.block.BlockRenderType.MODEL) {
             return false;
         }

@@ -4,7 +4,6 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerStaminaComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
-import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 
@@ -66,9 +65,11 @@ public final class DiscovererStaminaService {
         if (stamina.isInfiniteStamina()) {
             return;
         }
-        // The skill's Night Vision also stops stamina drain for its whole duration (owner rule).
-        // 技能的夜视持续期间同样停止体力消耗（所有者规则）。
-        if (DiscovererRules.freeStaminaDrain(player.hasStatusEffect(StatusEffects.NIGHT_VISION))) {
+        // The skill's own Night Vision window stops stamina drain (owner rule); Night Vision from any other source does
+        // not. The window is a synced world tick, so the owner's client predicts the same.
+        // 技能自己的夜视时段停止体力消耗（所有者规则）；其他来源的夜视不算。时段是同步的世界刻，本人客户端的预测与之一致。
+        if (DiscovererRules.freeStaminaDrain(
+                DiscovererComponent.KEY.get(player).freeStaminaAt(player.getWorld().getTime()))) {
             if (stamina.getSprintingTicks() != previous) {
                 stamina.setSprintingTicks(previous);
             }

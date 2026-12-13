@@ -985,7 +985,7 @@ final class SparkKillerScenes {
         scene.idle(90);
         SceneCaptions.keyframeCaption(scene, 80, "TR 弹连你和队友也炸；另外三种只影响魔女阵营以外的人");
         scene.idle(90);
-        SceneCaptions.caption(scene, 90, "GW-DK 致盲减速，GW-AC 拖长冷却，GW-MR 扣金币");
+        SceneCaptions.caption(scene, 90, "GW-DK 致盲减速，GW-AC 拖长冷却，GW-MR 偷金币");
         scene.idle(100);
         scene.markAsFinished();
     }

@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPuppetHits;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerRules;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.effect.PotionShellTargets;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
 import dev.caecorthus.sparkdlc.util.OffMatchUse;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -40,6 +41,7 @@ public final class PotionBlastService {
     private static final double SMOKE_SPEED = 0.2;
     private static final double DEBRIS_SPEED = 1.0;
     public static final String HIT_REWARD_KEY = "message.sparkdlc.potion_gunner.hit_reward";
+    public static final String STEAL_REWARD_KEY = "message.sparkdlc.potion_gunner.steal_reward";
 
     private PotionBlastService() {
     }
@@ -83,12 +85,15 @@ public final class PotionBlastService {
         PotionBlastContext context = new PotionBlastContext(world, center, type, gunnerUuid, gunner, hits);
         // Same cause bridge as the Wathe grenade, so a Judge sentence on the gunner covers TR kills.
         // 与 Wathe 手雷相同的归因桥：审判官对药炮手的判决同样覆盖 TR 击杀。
+        int[] stolen = new int[1];
         if (gunnerUuid != null) {
-            JudgeKillAttribution.runWith(world, gunnerUuid, () -> PotionShellEffects.apply(context));
+            JudgeKillAttribution.runWith(world, gunnerUuid, () -> stolen[0] = PotionShellEffects.apply(context));
         } else {
-            PotionShellEffects.apply(context);
+            stolen[0] = PotionShellEffects.apply(context);
         }
-        payReward(world, gunner, PotionBlastRewards.rewardedHits(hits));
+        // TR pays only for the targets it left alive (owner 2026-12-12). / TR 只对炸后仍存活的目标付钱（所有者 2026-12-12）。
+        payReward(world, gunner, PotionBlastRewards.rewardedHits(hits, type.hitsEveryone(),
+                hit -> PotionShellTargets.isLiving(hit.target())), stolen[0]);
     }
 
     private static void present(ServerWorld world, PotionShellEntity shell, Vec3d center) {
@@ -110,7 +115,8 @@ public final class PotionBlastService {
                 center.x, y, center.z, DEBRIS_COUNT, 0.0, 0.0, 0.0, DEBRIS_SPEED);
     }
 
-    private static void payReward(ServerWorld world, @Nullable ServerPlayerEntity gunner, int rewardedHits) {
+    private static void payReward(ServerWorld world, @Nullable ServerPlayerEntity gunner, int rewardedHits,
+                                  int stolen) {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         boolean online = gunner != null && !gunner.isRemoved();
         // An in-gate gunner is an alive spectator (Riftwalker D3) and is still paid; see PotionBlastRewards.notSpectating.
@@ -120,13 +126,15 @@ public final class PotionBlastService {
                 online && GameFunctions.isPlayerPlayingAndAlive(gunner)
                         && PotionBlastRewards.notSpectating(gunner.isSpectator(), RiftSessionService.isInside(gunner)),
                 online && PotionGunnerRules.isPotionGunner(game.getRole(gunner)),
-                rewardedHits);
+                rewardedHits, stolen);
         if (amount <= 0) {
             return;
         }
         // addToBalance syncs the owner's shop component. / addToBalance 会同步拥有者的商店组件。
         PlayerShopComponent.KEY.get(gunner).addToBalance(amount);
-        gunner.sendMessage(Text.translatable(HIT_REWARD_KEY, rewardedHits, amount)
-                .withColor(PotionGunnerRules.COLOR), true);
+        Text message = stolen > 0
+                ? Text.translatable(STEAL_REWARD_KEY, rewardedHits, stolen, amount)
+                : Text.translatable(HIT_REWARD_KEY, rewardedHits, amount);
+        gunner.sendMessage(message.copy().withColor(PotionGunnerRules.COLOR), true);
     }
 }

@@ -104,12 +104,14 @@ public final class DiscovererNightVisionService {
         PlayerShopComponent.KEY.get(player).addToBalance(-DiscovererRules.NIGHT_VISION_PRICE);
         state.setNightVisionReadyTick(now + DiscovererRules.nightVisionCooldownTicks(state.nightVisionUsed()));
         state.markNightVisionUsed();
+        state.setFreeStaminaUntilTick(now + DiscovererRules.NIGHT_VISION_TICKS);
         // The flags of every other Night Vision in the mod (not ambient, no particles, icon shown). Vanilla merges
         // it into a weaker or shorter one already running and never shortens that.
         // 与本模组其他夜视相同的标志（非环境效果、无粒子、显示图标）。原版会把它并入已有的较弱或较短的夜视，绝不缩短后者。
         player.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION,
                 DiscovererRules.NIGHT_VISION_TICKS, 0, false, false, true));
-        tell(player, Text.translatable("message.sparkdlc.discoverer.night_vision.granted"));
+        tell(player, Text.translatable("message.sparkdlc.discoverer.night_vision.granted",
+                TickTime.ceilSeconds(DiscovererRules.NIGHT_VISION_TICKS)));
     }
 
     /**

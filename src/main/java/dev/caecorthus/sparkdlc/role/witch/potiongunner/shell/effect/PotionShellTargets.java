@@ -11,12 +11,12 @@ import org.jetbrains.annotations.Nullable;
  * effect in the same blast may already have removed a target.
  * 各炮弹效果共用的服务端复查。效果执行时目标已经确定，但同一次爆炸中更早的击杀或效果可能已让某个目标失效。
  */
-final class PotionShellTargets {
+public final class PotionShellTargets {
     private PotionShellTargets() {
     }
 
     /** Still connected, alive, and playing in the running round. / 仍在线、存活且在进行中的对局里。 */
-    static boolean isLiving(@Nullable ServerPlayerEntity target) {
+    public static boolean isLiving(@Nullable ServerPlayerEntity target) {
         return target != null && !target.isRemoved()
                 && GameFunctions.isPlayerPlayingAndAlive(target)
                 && GameFunctions.isPlayerAliveAndSurvival(target);

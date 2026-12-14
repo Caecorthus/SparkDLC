@@ -242,6 +242,7 @@ def killHooks = [
         "role/killer/remilia/RemiliaConversionService"                         : ["bookkeeping", "a player Remilia killed is marked to rise as her servant (after the kill, late phase)"],
         "role/killer/hiro/returning/HiroReturnService"                         : ["bookkeeping", "closes Hiro's Return window and starts its cooldown when she really dies"],
         "role/killer/hiro/returning/HiroVictimFeignService"                    : ["bookkeeping", "drops the camera and corpse of a feign whose victim died anyway"],
+        "role/killer/hiro/HiroKillMana"                                        : ["bookkeeping", "gives Hiro 50 mana after a kill she answers for (DeathCause attacker)"],
         "role/killer/hiro/witchification/HiroWitchificationService"            : ["bookkeeping", "counts Hiro's kills toward Witchification; ends a dead Hiro's Speed"],
         "role/killer/hunter/HunterFeatureService"                              : ["bookkeeping", "removes the dead's Hunter loadout, pays the trap placer's reward"],
         "role/killer/kidnapper/KidnapperDragLifecycle"                         : ["bookkeeping", "releases the corpse the dead player was dragging"],

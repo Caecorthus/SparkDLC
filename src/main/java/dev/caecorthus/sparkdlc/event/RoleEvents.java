@@ -68,6 +68,7 @@ import dev.caecorthus.sparkdlc.item.noose.NooseService;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleService;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnService;
 import dev.caecorthus.sparkdlc.role.killer.hiro.shop.HiroShopService;
+import dev.caecorthus.sparkdlc.role.killer.hiro.HiroKillMana;
 import dev.caecorthus.sparkdlc.role.killer.hiro.witchification.HiroWitchificationService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterCowardiceComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterFearComponent;
@@ -248,6 +249,8 @@ public final class RoleEvents {
         HiroShopService.register();
         HiroReturnService.register();
         HiroWitchificationService.register();
+        // Her kill mana (owner 2026-12-14), one KillPlayer.AFTER listener. / 她的击杀魔力（所有者 2026-12-14），一个 AFTER 监听。
+        HiroKillMana.register();
         RopeStrangleService.register();
         // Her Noose (owner 2026-12-04), appended after the Rope: placement, catch, strangle, rescue, break, replay lines
         // and its lifecycle listeners. / 她的套绳（所有者 2026-12-04），追加在绳索之后：放置、套住、勒杀、解救、破坏、回放文本及其生命周期监听。

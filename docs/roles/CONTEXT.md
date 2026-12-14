@@ -243,7 +243,8 @@ cooldown; whose passive
 魔女化 (Witchification) grants a witch factor, Speed II and a derringer after enough kills; and whose shop replaces
 the killer shop with a knife, lockpick, crowbar, Fire Poker, the Rope (`sparkdlc:rope`, a strangle from behind) and
 the Noose (`sparkdlc:noose`, 2026-12-04, a trap hung under a block that lifts and strangles whoever walks under it).
-She is a mana role on the Witch Maiden's numbers, never a Witch-skill role.
+She is a mana role on the Witch Maiden's numbers, never a Witch-skill role; each kill she answers for gives her 50
+mana (`HiroKillMana`, owner 2026-12-14).
 It also adds the Blind (`sparkdlc:blind`), a civilian whose screen stays black but for dim line art of the map's
 blocks and who perceives people and things through sounds, helped by a White Cane, the Attune skill and a ComTac VIII
 headset.
@@ -1602,8 +1603,12 @@ Current build baseline:
     before the Insider, and guessed in the killer block right after the Specter, before the Murderous Witch. No witch skill
     (not in `isRegisteredSkillRole`), never in the `gui.sparkdlc.skills` panel; code reads the raw role.
   - Mana (owner 2026-11-11): exactly the Witch Maiden's system through `skill/mana/WitchManaRules` (`isManaRole`,
-    `naturalCap` 250, 20-tick regeneration; 0 at role assignment, no kill or task rewards). Nothing else is
-    role-specific: `WitchManaService.assignForRole`, the component sync, `/sparkdlc setMana`, the top-right
+    `naturalCap` 250, 20-tick regeneration; 0 at role assignment, no task reward). Kill mana (owner 2026-12-14, no
+    number given; `HiroRules.KILL_MANA` 50 is the maintainer's pick): `HiroKillMana`, a `KillPlayer.AFTER` listener
+    registered right after 魔女化's; the responsible player is `DeathCause.attacker`, else the killer, else
+    `JudgeKillAttribution.committedResponsible`, and it counts the kills 魔女化 counts (`HiroWitchificationRules.countsKill`),
+    so a 死亡回归 victim pays once, at the real death, and nothing if revived. Not capped (like every mana reward).
+    `WitchManaRules.killReward` still pays her nothing. Nothing else is role-specific: `WitchManaService.assignForRole`, the component sync, `/sparkdlc setMana`, the top-right
     `WitchManaHudRenderer` row (stacked under SparkStrength's killer team purse) and every `hasManaSystem` reader
     are role-neutral. So the Fire Poker's debuff branch (20 mana) applies to her like to any mana holder (owner
     2026-11-11); `FirePokerCombatService` is unchanged.

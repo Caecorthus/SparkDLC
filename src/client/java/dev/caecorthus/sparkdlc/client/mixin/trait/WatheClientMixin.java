@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.mixin.trait;
 import dev.caecorthus.sparkdlc.client.role.civilian.coroner.CoronerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.commander.CommanderClient;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.BlackRavenInstinctClientHooks;
+import dev.caecorthus.sparkdlc.client.role.killer.remiliaservant.RemiliaServantInstinctRules;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.caecorthus.sparkdlc.client.trait.instinct.GoingDarkInstinctClientHooks;
@@ -277,6 +278,14 @@ public abstract class WatheClientMixin {
         Integer commanderColor = CommanderClient.instinctColor(viewer, playerTarget, game);
         if (commanderColor != null) {
             cir.setReturnValue(commanderColor);
+            return;
+        }
+        // Remilia's Servant in its own role colour, so the killers can tell a servant from a fellow killer (owner
+        // 2026-12-14). A servant viewer's wrapper still repaints it in the passenger green.
+        // 大小姐的仆从显示为它自己的职业色，让杀手分得清仆从和同伙杀手（所有者 2026-12-14）。仆从观察者的包装仍会把它改画成乘客绿。
+        Integer servantColor = RemiliaServantInstinctRules.killerInstinctColor(viewer, playerTarget, game);
+        if (servantColor != null) {
+            cir.setReturnValue(servantColor);
             return;
         }
         Integer morphlingColor = sparkdlc$conscienceMorphlingDisguiseColor(playerTarget, game, morphling);

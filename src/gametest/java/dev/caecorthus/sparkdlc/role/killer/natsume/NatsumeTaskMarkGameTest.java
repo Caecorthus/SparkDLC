@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.role.killer.natsume;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
@@ -165,6 +167,24 @@ public final class NatsumeTaskMarkGameTest implements FabricGameTest {
             NatsumeTaskMarks.tick(natsume, state, round.world.getTime());
             test.assertEquals(wallet.getBalance(), before + NatsumeRules.TASK_MARK_REWARD,
                     "paid 45 s after the latest cast, once");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aConscienceKillerWithATaskIsMarked(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity natsume = round.natsume();
+            ServerPlayerEntity conscience = round.add(WatheRoles.KILLER, 2);
+            SparkTraitsApi.grantActiveTraitForRuntime(conscience, TraitIds.CONSCIENCE);
+            test.assertTrue(SparkTraitsApi.hasActiveTrait(conscience, TraitIds.CONSCIENCE), "the killer holds Conscience");
+            round.giveTask(conscience);
+            NatsumeComponent state = NatsumeComponent.KEY.get(natsume);
+
+            round.cast(natsume, conscience);
+            test.assertTrue(NatsumeComponent.KEY.get(conscience).isHypnotised(), "the Conscience killer is hypnotised");
+            test.assertTrue(state.hasTaskMark(conscience.getUuid()),
+                    "real (Conscience) sanity and an unfinished task give a mark");
         }
         test.complete();
     }

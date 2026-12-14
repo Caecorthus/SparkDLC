@@ -1212,7 +1212,10 @@ Current build baseline:
     `NatsumeRules.TASK_MARK_TICKS` (45 s); a new cast on a marked player restarts it, never a second mark. While she
     holds the instinct key, a marked player is outlined `TASK_MARK_COLOR` pink (client
     `NatsumeTaskMarkInstinctHooks`, keyed, priority 97, above the always-on lethal / time-theft marks at 95, reads an immutable volatile set so it is safe off the client
-    thread). A completed task ends the mark unpaid: Wathe's `TaskComplete`, plus the Bell Ringer Echo and purple
+    thread). The trait instinct hook (`client/mixin/trait/WatheClientMixin`) answers effective-killer viewers with
+    alignment and disguise colours before the event, so it asks `NatsumeTaskMarkInstinctHooks.winningPink` first and
+    takes the pink only when it is the event's winning verdict (a marked Conscience killer is pink, not green; a
+    `skip()` still hides). A completed task ends the mark unpaid: Wathe's `TaskComplete`, plus the Bell Ringer Echo and purple
     completions whose `TaskComplete` `PlayerMoodComponentBellEchoMixin` suppresses, and a finished map scene task or
     minigame (`MapTaskService.complete` / `finishMinigame`; not the sewer cleanup duty reward). 45 s without one pays her
     `TASK_MARK_REWARD` (50) through Wathe's `addToBalance` (ordinary killer income) with the chat line

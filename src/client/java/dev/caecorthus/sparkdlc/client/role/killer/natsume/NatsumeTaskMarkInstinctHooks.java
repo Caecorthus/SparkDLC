@@ -46,6 +46,23 @@ public final class NatsumeTaskMarkInstinctHooks {
     }
 
     /**
+     * For the trait instinct hook ({@code WatheClientMixin}), whose effective-killer branch answers with alignment and
+     * disguise colours before Wathe dispatches the event: the pink when {@code target} carries the viewer's task mark
+     * and the event's winning verdict is this keyed pink (so a skip() veto or any higher answer still wins), else null.
+     * Asks the event only for a marked target. / 供词条本能钩子（{@code WatheClientMixin}）使用：其有效杀手分支会在 Wathe
+     * 派发事件之前给出阵营与伪装颜色。当目标带有观察者的任务标记、且事件的胜出裁决正是这道按键粉色时返回粉色（因此 skip()
+     * 否决或任何更高的答复仍然优先），否则返回 null。只对被标记的目标询问事件。
+     */
+    public static @Nullable Integer winningPink(PlayerEntity viewer, PlayerEntity target) {
+        if (!NatsumeComponent.KEY.get(viewer).hasTaskMark(target.getUuid())) {
+            return null;
+        }
+        GetInstinctHighlight.HighlightResult verdict = GetInstinctHighlight.EVENT.invoker().getHighlight(target);
+        return verdict != null && !verdict.isSkip() && verdict.requiresKeybind()
+                && verdict.color() == NatsumeRules.TASK_MARK_COLOR ? NatsumeRules.TASK_MARK_COLOR : null;
+    }
+
+    /**
      * Wathe listener; {@code null} means "no opinion". The marked-set read comes first: it is empty on every client
      * but a marking 夏目安安's, so this per-entity, per-frame path leaves at once for everyone else.
      * Wathe 监听器；{@code null} 表示不作答。先读标记集合：除正在标记的夏目安安外，所有客户端上它都为空，因此这条逐实体、

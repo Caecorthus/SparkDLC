@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.health;
 
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
+import dev.caecorthus.sparkdlc.health.ward.WardComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -127,6 +128,8 @@ public final class BodyHealthSpectators {
                     // The fractures too, which only the owner and the spectators are sent.
                     // 骨折同样补发：只有拥有者与旁观者会收到。
                     BodyConditionComponent.KEY.syncWith(viewer, (ComponentProvider) living);
+                    // And the ward in front of the pool, sent to the same recipients. / 以及挡在血量池之前的灵障，收件人相同。
+                    WardComponent.KEY.syncWith(viewer, (ComponentProvider) living);
                 }
             }
         }

@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
@@ -65,7 +66,8 @@ import java.util.UUID;
  * body-health pool ({@code Attacks.landsOnPool}) it is one attack through {@code Attacks.strike}: exactly
  * {@link NatsumeShopRules#MISCHIEF_PART_DAMAGE} points, no armour, on the part the tip-to-target line enters (the
  * vanilla hurt shown by the hit), the kill ({@link SparkDlcDeathReasons#MISCHIEF_PENCIL}, credited to the placer
- * while she is playing and alive) only if the pool turns lethal; a hit that wounds also gives 5 s of Pain
+ * while she is playing and alive) only if the pool turns lethal; a hit that wounds the body (not one the victim's
+ * ward, {@code health.ward}, took whole) also gives 5 s of Pain
  * ({@code BodyConditions.causePain}) and at least minor bleeding on that part ({@code BodyConditions.ensureBleeding}).
  * In classic mode the pencil never kills: only the vanilla hurt (red flash and hurt sound) is shown.</p>
  *
@@ -92,7 +94,7 @@ import java.util.UUID;
  * <p>命中（两种模式）：缓慢 II 2 秒，以及远离铅笔的轻微击退。若这一击落在部位血量池上（{@code Attacks.landsOnPool}），它是
  * 经 {@code Attacks.strike} 的一次攻击：对笔尖到目标的连线进入的部位恰好造成 {@link NatsumeShopRules#MISCHIEF_PART_DAMAGE}
  * 点伤害，不计护甲（由该受击表现原版受击），只有血量池因此致死才执行击杀（{@link SparkDlcDeathReasons#MISCHIEF_PENCIL}，放置者
- * 在局且存活时记在其名下）；造成伤势的受击还会带来 5 秒疼痛（{@code BodyConditions.causePain}），并在该部位至少造成小流血
+ * 在局且存活时记在其名下）；伤到身体的受击（而非被受害者的灵障 {@code health.ward} 整个承受的受击）还会带来 5 秒疼痛（{@code BodyConditions.causePain}），并在该部位至少造成小流血
  * （{@code BodyConditions.ensureBleeding}）。原模式下铅笔从不击杀：只表现原版受击（红闪与受击音）。</p>
  *
  * <p>损坏：它是搜寻者设备的访客设备（{@link SeekerDeviceEntity}，见其类注释）：能打坏搜寻者遥控小车的每种武器都以同样的方式、
@@ -317,13 +319,17 @@ public final class NatsumeMischiefPencilEntity extends SeekerDeviceEntity {
                 : world.getDamageSources().thrown(this, placer);
         if (Attacks.landsOnPool(victim, placer, SparkDlcDeathReasons.MISCHIEF_PENCIL)) {
             BodyPart part = BodyHitboxes.resolve(null, victim, tip, aim).part();
+            BodyHealthComponent pool = BodyHealthComponent.KEY.get(victim);
+            int healthBefore = pool.totalHealth();
             AttackOutcome outcome = Attacks.strike(BodyHit
                     .of(victim, source, placer, SparkDlcDeathReasons.MISCHIEF_PENCIL)
                     .unarmored(EnumSet.of(part), NatsumeShopRules.MISCHIEF_PART_DAMAGE)
                     .from(tip)
                     .build(), () -> GameFunctions.killPlayer(victim, true, placer,
                     SparkDlcDeathReasons.MISCHIEF_PENCIL));
-            if (outcome == AttackOutcome.WOUNDED) {
+            // Pain and bleeding are the wound's: a stab the victim's ward (health.ward) took whole has landed, but
+            // left no wound. / 疼痛与出血属于伤口：被受害者的灵障（health.ward）整个承受的一刺算作落下，却没有留下伤口。
+            if (outcome == AttackOutcome.WOUNDED && pool.totalHealth() < healthBefore) {
                 BodyConditions.causePain(victim, NatsumeShopRules.MISCHIEF_PAIN_TICKS);
                 BodyConditions.ensureBleeding(victim, part, NatsumeShopRules.MISCHIEF_MIN_BLEEDING_TIER,
                         placer == null || placer == victim ? null : placer.getUuid(),

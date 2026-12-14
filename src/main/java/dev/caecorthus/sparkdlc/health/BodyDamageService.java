@@ -351,8 +351,9 @@ public final class BodyDamageService {
      *     <li value="4">(4a) The ward ({@code health.ward.Wards}, owner 2026-12-13): a victim's ward takes the hit's
      *     body points, all of them while it lasts, before armour and the parts; it is no rule of the attack core (no
      *     layer, no pierce, no repeat) and takes a hit whether or not it is offered to shields. What it took reaches
-     *     neither armour (no wear) nor a part (no wound); the rest of the hit goes on, shared as before or part by
-     *     part in proportion. A hit it took whole has landed on the ward: the hurt shows, {@code onLanding} runs and
+     *     neither armour (no wear) nor a part (no wound); the rest of the hit goes on as a hit of that size, shared as
+     *     before or part by part ({@code WardRules#remaining} says which part keeps how much), and no part takes
+     *     more than it would without the ward. A hit it took whole has landed on the ward: the hurt shows, {@code onLanding} runs and
      *     the outcome is {@link AttackOutcome#WOUNDED} with the parts untouched (a weapon pays what a wound costs,
      *     not what a shield's absorb costs).</li>
      *     <li>The pool is remembered, the vanilla hurt shows (unless {@link BodyHit.Builder#withoutHurtShown}) and
@@ -394,7 +395,8 @@ public final class BodyDamageService {
      *     点数，再照常分担，因此分摊到多个部位的小额受击不会被每个部位各进位到 1 点。被缩放到零时为 {@code VOIDED}。</li>
      *     <li value="4">（4a）灵障（{@code health.ward.Wards}，所有者 2026-12-13）：受害者的灵障先于护甲与各部位承受这一击的
      *     部位伤害点，尚存时全部承受；它不是攻击核心的规则（没有层数、穿透与重复），无论受击是否交给护盾都会承受。它承受的部分
-     *     既不到达护甲（不损耗）也不到达部位（不留伤口）；受击剩余的部分继续落下，照旧分担，或按比例落到各部位。被它整个承受的
+     *     既不到达护甲（不损耗）也不到达部位（不留伤口）；受击剩余的部分作为那么大的一击继续落下，照旧分担，或逐部位落下
+     *     （各部位留下多少由 {@code WardRules#remaining} 决定），任何部位都不会比没有灵障时承受得更多。被它整个承受的
      *     受击算作落在灵障上：表现受击、执行 {@code onLanding}，结局为 {@link AttackOutcome#WOUNDED}，各部位不变（武器付出的是
      *     造成伤势的代价，而非被护盾吸收的代价）。</li>
      *     <li>记下血量池，表现原版受击（除非 {@link BodyHit.Builder#withoutHurtShown}）并执行 {@code onLanding}，这一击经
@@ -490,10 +492,10 @@ public final class BodyDamageService {
                 return Landed.now(AttackOutcome.WOUNDED);
             }
             if (shared) {
-                sharedAmount = sharedAmount * (incoming - soaked) / incoming;
+                sharedAmount = afterWard(sharedAmount, incoming, incoming - soaked);
                 sharedPoints = incoming - soaked;
             } else {
-                amounts = amountsOf(WardRules.remaining(partPoints, soaked));
+                amounts = afterWard(amounts, partPoints, soaked);
             }
         }
         int[] before = pool.snapshot();
@@ -585,10 +587,12 @@ public final class BodyDamageService {
             float sharedAmount = hit.amount();
             int soaked = WardRules.soaked(ward, damage);
             if (soaked >= damage) {
-                return BodyDamageRules.isLethal(health);
+                // Taken whole by the ward: the landing writes nothing and runs no kill, whatever the pool holds.
+                // 被灵障整个承受：落点不写入任何东西、也不执行击杀，无论血量池此刻如何。
+                return false;
             }
             if (soaked > 0) {
-                sharedAmount = sharedAmount * (damage - soaked) / damage;
+                sharedAmount = afterWard(sharedAmount, damage, damage - soaked);
                 damage -= soaked;
             }
             if (enchantments < 1.0F) {
@@ -606,9 +610,9 @@ public final class BodyDamageService {
             int incoming = BodyHealthRules.total(partPoints);
             int soaked = WardRules.soaked(ward, incoming);
             if (soaked >= incoming) {
-                return BodyDamageRules.isLethal(health);
+                return false;
             }
-            amounts = amountsOf(WardRules.remaining(partPoints, soaked));
+            amounts = afterWard(amounts, partPoints, soaked);
         }
         int[] damage = new int[PART_COUNT];
         float amount = 0.0F;
@@ -678,17 +682,44 @@ public final class BodyDamageService {
     }
 
     /**
-     * The vanilla amounts worth exactly {@code points} body points on each part ({@link BodyDamageRules#fromVanilla}
-     * of each gives the points back), for what a ward left of a hit.
-     * 各部位恰好折合 {@code points} 点部位伤害的原版数值（对每一项取 {@link BodyDamageRules#fromVanilla} 即得回这些点数），用于灵障
-     * 承受之后受击剩下的部分。
+     * What a ward left of a hit with {@code amounts} (vanilla points) worth {@code partPoints} body points on each
+     * part, once it took {@code soaked} of them in all: a part the ward took nothing from keeps its amount as it
+     * was, so everything the landing does with it afterwards (the enchantments' rounding, the armour) is unchanged;
+     * a part it took from keeps {@link #afterWard(float, int, int)} of its amount. Which part loses how much is
+     * {@link WardRules#remaining}.
+     * 每个部位各有 {@code amounts}（原版点数）、折合 {@code partPoints} 点部位伤害的受击，在灵障总共承受 {@code soaked} 点之后
+     * 剩下的部分：灵障没有碰过的部位保持原数值，因此落点之后对它做的一切（附魔的取整、护甲）都不变；被它扣过的部位保留其数值的
+     * {@link #afterWard(float, int, int)}。哪个部位扣多少由 {@link WardRules#remaining} 决定。
      */
-    private static float[] amountsOf(int[] points) {
-        float[] amounts = new float[PART_COUNT];
+    private static float[] afterWard(float[] amounts, int[] partPoints, int soaked) {
+        int[] rest = WardRules.remaining(partPoints, soaked);
+        float[] left = amounts.clone();
         for (int part = 0; part < PART_COUNT; part++) {
-            amounts[part] = (float) points[part] / BodyDamageRules.VANILLA_DAMAGE_SCALE;
+            if (rest[part] < partPoints[part]) {
+                left[part] = afterWard(amounts[part], partPoints[part], rest[part]);
+            }
         }
-        return amounts;
+        return left;
+    }
+
+    /**
+     * The vanilla amount of what a ward left of a hit of {@code amount} worth {@code points} body points, when
+     * {@code rest} of them (fewer than {@code points}) go on: worth exactly {@code rest} body points
+     * ({@link BodyDamageRules#fromVanilla}), and never more than {@code amount}, so nothing the landing derives from
+     * it afterwards (the enchantments' share, the armour's pass-through) is more than without the ward. An amount
+     * beyond the cap of {@code fromVanilla} (the whole pool) counts as the cap: the ward took its points from the
+     * capped hit.
+     * 灵障从一次数值为 {@code amount}、折合 {@code points} 点部位伤害的受击中留下 {@code rest} 点（少于 {@code points}）继续
+     * 落下时，这部分对应的原版数值：恰好折合 {@code rest} 点（{@link BodyDamageRules#fromVanilla}），且不超过 {@code amount}，
+     * 因此落点之后由它推出的一切（附魔后的份额、护甲的穿透）都不会比没有灵障时更多。超过 {@code fromVanilla} 封顶（整个血量池）的
+     * 数值按封顶值计：灵障扣的是封顶之后那一击的点数。
+     */
+    private static float afterWard(float amount, int points, int rest) {
+        if (rest <= 0 || points <= 0) {
+            return 0.0F;
+        }
+        double capped = Math.min((double) amount, (double) points / BodyDamageRules.VANILLA_DAMAGE_SCALE);
+        return (float) (capped * rest / points);
     }
 
     /**

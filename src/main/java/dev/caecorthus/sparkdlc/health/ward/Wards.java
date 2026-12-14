@@ -1,7 +1,9 @@
 package dev.caecorthus.sparkdlc.health.ward;
 
+import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
+import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundCategory;
@@ -19,8 +21,9 @@ import net.minecraft.sound.SoundEvents;
  *     never reach armour (no wear) or a part (no wound). A hit it took whole still counts as landed
  *     ({@code AttackOutcome.WOUNDED}): the victim shows the hit, and the weapon pays what a wound costs.</li>
  *     <li>It does not take the damage of a condition (a bleeding, a strain): that is already inside the body.</li>
- *     <li>It is cleared by Wathe's {@code ResetPlayer} (a round's start and end, the lobby) and by a committed death.
- *     </li>
+ *     <li>It is cleared by Wathe's {@code ResetPlayer} (a round's start and end, the lobby) and by a committed death;
+ *     a living participant who disconnects loses it before the player is saved, as Wathe kills a leaver only after
+ *     that save.</li>
  * </ul>
  * Nothing grants a ward yet besides {@code /sparkdlc ward}; the owner adds the mechanics later.
  * <p>
@@ -32,7 +35,8 @@ import net.minecraft.sound.SoundEvents;
  *     它承受的点数不会到达护甲（不损耗）或部位（不留伤口）。被它整个承受的受击仍算作落下（{@code AttackOutcome.WOUNDED}）：
  *     受害者照常表现受击，武器付出的是造成伤势的代价。</li>
  *     <li>它不承受伤病状态造成的伤害（出血、劳损）：那已经在身体之内。</li>
- *     <li>Wathe 的 {@code ResetPlayer}（对局开始与结束、大厅）与已生效的死亡会清空它。</li>
+ *     <li>Wathe 的 {@code ResetPlayer}（对局开始与结束、大厅）与已生效的死亡会清空它；存活的参与者断线时，会在玩家存盘之前失去
+ *     它，因为 Wathe 对离开者的击杀发生在那次存盘之后。</li>
  * </ul>
  * 目前除 {@code /sparkdlc ward} 之外没有任何东西给予灵障；机制由所有者之后添加。
  */
@@ -42,7 +46,7 @@ public final class Wards {
     private Wards() {
     }
 
-    /** Server start-up: the two clears. / 服务端启动：两处清空。 */
+    /** Server start-up: the clears. / 服务端启动：各处清空。 */
     public static synchronized void register() {
         if (registered) {
             return;
@@ -50,6 +54,15 @@ public final class Wards {
         registered = true;
         ResetPlayer.EVENT.register(Wards::clear);
         KillPlayer.AFTER.register((victim, killer, deathReason) -> clear(victim));
+        // Wathe kills a living participant who leaves, but queued: vanilla may have saved the player by then, and the
+        // clear above would only reach an entity that is already gone, so the ward would be back on the next login.
+        // Wathe 会击杀离开的存活参与者，但那是排队执行的：届时原版可能已经保存了玩家，上面的清空只会落到已不存在的实体上，
+        // 灵障会在下次登录时回来。
+        ServerDisconnectCleanup.register((player, server) -> {
+            if (points(player) > 0 && GameFunctions.isPlayerPlayingAndAlive(player)) {
+                clear(player);
+            }
+        });
     }
 
     /** Both sides: the ward of {@code player} in body points. / 两端通用：{@code player} 的灵障点数。 */

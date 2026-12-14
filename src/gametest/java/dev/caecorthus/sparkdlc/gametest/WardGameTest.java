@@ -8,19 +8,25 @@ import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.ward.WardComponent;
 import dev.caecorthus.sparkdlc.health.ward.WardRules;
 import dev.caecorthus.sparkdlc.health.ward.Wards;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.game.GameConstants;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.enchantment.Enchantment;
+import net.minecraft.enchantment.Enchantments;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -40,7 +46,7 @@ import java.util.UUID;
  * The ward (灵障, {@code health.ward}; owner 2026-12-13: one number for the whole player, takes all of a hit while it
  * lasts, no upper limit): its arithmetic ({@link WardRules}) and its place in the pool's landing
  * ({@link BodyDamageService#land}, step 4a) on a real server player: a hit it takes whole, a hit that outlasts it
- * (shared and part by part), armour behind it, a condition's damage going past it, the lethal forecast, stacking
+ * (shared and part by part), armour and the protection enchantments behind it, a condition's damage going past it, the lethal forecast, stacking
  * without limit, and Wathe's {@code ResetPlayer} clearing it. The expected numbers are worked out by hand.
  *
  * <p>The player is a plain {@code ServerPlayerEntity} that never joins and is in no round, as in
@@ -48,7 +54,7 @@ import java.util.UUID;
  *
  * 灵障（{@code health.ward}；所有者 2026-12-13：整名玩家只有一个数值，尚存时承受受击的全部伤害，没有上限）：它的算术
  * （{@link WardRules}）以及它在血量池落点中的位置（{@link BodyDamageService#land} 第 4a 步），在真实服务端玩家身上检验：被它整个
- * 承受的受击、超出它的受击（分担式与逐部位）、它身后的护甲、越过它的伤病状态伤害、致死预判、无上限叠加，以及 Wathe 的
+ * 承受的受击、超出它的受击（分担式与逐部位）、它身后的护甲与保护类附魔、越过它的伤病状态伤害、致死预判、无上限叠加，以及 Wathe 的
  * {@code ResetPlayer} 将其清空。期望数值均为手工算出。
  *
  * <p>与 {@link BodyArmorGameTest} 一样，玩家是一个从未加入、也不在任何对局中的普通 {@code ServerPlayerEntity}：这里用到的服务入口
@@ -60,17 +66,41 @@ public final class WardGameTest implements FabricGameTest {
 
     /**
      * The arithmetic: the ward takes the smaller of itself and the hit; what is left of a hit keeps its proportions
-     * and sums to exactly the rest; adding saturates and never goes below 0.
-     * 算术：灵障承受自身与受击中较小的一个；受击剩余的部分保持比例且总和恰为余量；增加时饱和，且不低于 0。
+     * and sums to exactly the rest, and a larger ward never leaves more on any part; adding saturates and never goes
+     * below 0.
+     * 算术：灵障承受自身与受击中较小的一个；受击剩余的部分保持比例且总和恰为余量，且灵障越大，任何部位剩下的都不会更多；增加时
+     * 饱和，且不低于 0。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theArithmeticIsExact(TestContext context) {
         check(WardRules.soaked(100, 30) == 30 && WardRules.soaked(10, 30) == 10 && WardRules.soaked(0, 30) == 0
                 && WardRules.soaked(-5, 30) == 0, "the ward takes the smaller of itself and the hit");
         checkArray(WardRules.remaining(new int[] {10, 20, 0}, 15), "half of 10 / 20", 5, 10, 0);
-        // 7 of 10 / 10 / 10: 2 each by proportion, the seventh point from the first part.
-        // 10 / 10 / 10 中的 7 点：按比例各 2 点，第 7 点取自第一个部位。
+        // Equal parts give a point each in turn, the earlier part first: 2 of 30 leave 9 / 9 / 10, 3 leave 9 / 9 / 9
+        // (not 8 / 10 / 10 and then 9 / 9 / 9, which would put a point back on the first part), 7 leave 7 / 8 / 8.
+        // 相等的部位轮流各扣一点，靠前的先扣：30 点中扣 2 点剩 9 / 9 / 10，扣 3 点剩 9 / 9 / 9（而不是先 8 / 10 / 10 再
+        // 9 / 9 / 9，那样会把一点加回第一个部位），扣 7 点剩 7 / 8 / 8。
+        checkArray(WardRules.remaining(new int[] {10, 10, 10}, 2), "2 of 30", 9, 9, 10);
+        checkArray(WardRules.remaining(new int[] {10, 10, 10}, 3), "3 of 30", 9, 9, 9);
         checkArray(WardRules.remaining(new int[] {10, 10, 10}, 7), "7 of 30", 7, 8, 8);
+        // Every ward from nothing to the whole hit: the rest is exact, within the hit, and never grows with the ward.
+        // 从没有灵障到整击全收的每一个灵障值：余量精确、不超出受击本身，且绝不随灵障增大而变多。
+        for (int[] hit : new int[][] {{10, 10, 10}, {35, 85, 70, 1, 0, 3}, {1, 1, 1, 1, 1, 1, 1, 1, 1}, {480, 7},
+                {2, 33, 5, 0, 19}}) {
+            int total = Arrays.stream(hit).sum();
+            int[] previous = hit;
+            for (int ward = 0; ward <= total + 1; ward++) {
+                int[] rest = WardRules.remaining(hit, ward);
+                check(Arrays.stream(rest).sum() == Math.max(0, total - ward), "a ward of " + ward + " leaves "
+                        + Arrays.toString(rest) + " of " + Arrays.toString(hit));
+                for (int part = 0; part < hit.length; part++) {
+                    check(rest[part] >= 0 && rest[part] <= previous[part], "a ward of " + ward + " leaves more on part "
+                            + part + " than one of " + (ward - 1) + ": " + Arrays.toString(rest) + " after "
+                            + Arrays.toString(previous));
+                }
+                previous = rest;
+            }
+        }
         checkArray(WardRules.remaining(new int[] {1, 1, 1}, 2), "2 of three single points", 0, 0, 1);
         checkArray(WardRules.remaining(new int[] {4, 6}, 0), "nothing taken", 4, 6);
         checkArray(WardRules.remaining(new int[] {4, 6}, 99), "more than the hit", 0, 0);
@@ -91,11 +121,11 @@ public final class WardGameTest implements FabricGameTest {
         ServerPlayerEntity player = newPlayer(context, "whole");
         BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
         check(Wards.set(player, 100) == 100 && Wards.points(player) == 100, "the ward is set to 100");
-        boolean[] shown = new boolean[1];
+        int[] shown = new int[1];
         AttackOutcome outcome = BodyDamageService.land(BodyHit.of(player, player.getDamageSources().generic(), null,
-                GameConstants.DeathReasons.VANILLA_DEATH).unarmored(CHEST, 30).onLanding(() -> shown[0] = true).build());
+                GameConstants.DeathReasons.VANILLA_DEATH).unarmored(CHEST, 30).onLanding(() -> shown[0]++).build());
         check(outcome == AttackOutcome.WOUNDED, "a hit the ward took whole is a wound, was " + outcome);
-        check(shown[0], "a hit the ward took whole still shows as a hit");
+        check(shown[0] == 1, "a hit the ward took whole still shows as a hit, once: " + shown[0]);
         check(Wards.points(player) == 70, "the ward paid 30 of 100: " + Wards.points(player));
         checkPool(body, "nothing reached the body", 35, 85, 70, 60, 60, 65, 65, 20, 20);
         context.complete();
@@ -186,6 +216,50 @@ public final class WardGameTest implements FabricGameTest {
     }
 
     /**
+     * A ward never makes a hit worse (the rest of a hit is never worth more than the hit was). With Protection IV
+     * boots (0.84 on every part) 0.16 vanilla points on the head and on the chest are 2 body points each and land as
+     * 1 and 1. A ward of 1 takes its point from the head; the chest's amount is left as it was, so it still lands as
+     * 1, not as the 2 a round trip through whole body points would make of it. And a shared hit beyond the whole
+     * pool (100 vanilla points on a 480-point pool) counts as the pool it is capped at: behind a ward of 479 one
+     * point is left, which Protection I boots (0.96) do not turn back into two.
+     * 灵障绝不会让一击变得更重（受击剩余的部分绝不比原来的受击更值钱）。穿着保护 IV 的靴子（每个部位 0.84）时，头部与胸部各
+     * 0.16 点原版伤害各折合 2 点，落下 1 点与 1 点。1 点灵障从头部扣掉它那一点；胸部的数值保持原样，因此仍落下 1 点，而不是先折成
+     * 整数点再折回去之后变成的 2 点。超出整个血量池的分担式受击（480 点的血量池挨 100 点原版伤害）按封顶后的血量池计：隔着 479 点
+     * 灵障只剩一点，保护 I 的靴子（0.96）不会把它变回两点。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aWardNeverMakesAHitWorse(TestContext context) {
+        ServerPlayerEntity player = newPlayer(context, "worse");
+        BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
+        DamageSource cactus = player.getDamageSources().cactus();
+        ServerWorld world = context.getWorld();
+        float[] amounts = new float[BodyPart.values().length];
+        amounts[BodyPart.HEAD.ordinal()] = 0.16F;
+        amounts[BodyPart.CHEST.ordinal()] = 0.16F;
+
+        player.equipStack(EquipmentSlot.FEET, enchanted(world, Enchantments.PROTECTION, 4));
+        BodyDamageService.damageEachPartThroughArmor(player, amounts, cactus, null,
+                GameConstants.DeathReasons.VANILLA_DEATH, () -> { });
+        checkPool(body, "without a ward: 1 and 1", 34, 84, 70, 60, 60, 65, 65, 20, 20);
+        body.restoreAll();
+        Wards.set(player, 1);
+        BodyDamageService.damageEachPartThroughArmor(player, amounts, cactus, null,
+                GameConstants.DeathReasons.VANILLA_DEATH, () -> { });
+        check(Wards.points(player) == 0, "the ward is used up: " + Wards.points(player));
+        checkPool(body, "behind a ward of 1: still 1 and 1, never 2 on the chest", 34, 84, 70, 60, 60, 65, 65, 20, 20);
+
+        body.restoreAll();
+        player.equipStack(EquipmentSlot.FEET, enchanted(world, Enchantments.PROTECTION, 1));
+        Wards.set(player, 479);
+        AttackOutcome outcome = BodyDamageService.damageThroughArmor(player, HEAD, 100.0F, cactus, null,
+                GameConstants.DeathReasons.VANILLA_DEATH);
+        check(outcome == AttackOutcome.WOUNDED && Wards.points(player) == 0,
+                "479 of the 480 points went to the ward: " + outcome + ", " + Wards.points(player));
+        checkPool(body, "one point is left of a hit capped at the pool, not two", 34, 85, 70, 60, 60, 65, 65, 20, 20);
+        context.complete();
+    }
+
+    /**
      * A condition's damage is inside the body already: the ward does not take it.
      * 伤病状态造成的伤害已经在身体之内：灵障不承受它。
      */
@@ -203,10 +277,11 @@ public final class WardGameTest implements FabricGameTest {
     }
 
     /**
-     * The lethal forecast counts the ward: 100 points on the head (35) kill without a ward and behind one of 50,
-     * not behind one of 100; the forecast takes nothing from the ward.
-     * 致死预判把灵障算在内：落在头部（35）的 100 点在没有灵障或隔着 50 点灵障时致死，隔着 100 点灵障时不致死；预判不从灵障中
-     * 扣除任何东西。
+     * The lethal forecast counts the ward, to the point: 100 points on the head (35) kill without a ward and behind
+     * one of 65 (35 get through), not behind one of 66 (34 get through) or of 100; a hit the ward takes whole is
+     * never lethal, also on a head that is at 0 already; the forecast takes nothing from the ward.
+     * 致死预判把灵障算在内，精确到点：落在头部（35）的 100 点在没有灵障或隔着 65 点灵障（漏过 35 点）时致死，隔着 66 点（漏过 34
+     * 点）或 100 点灵障时不致死；被灵障整个承受的受击从不致死，头部已经为 0 时也一样；预判不从灵障中扣除任何东西。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theLethalForecastCountsTheWard(TestContext context) {
@@ -220,14 +295,25 @@ public final class WardGameTest implements FabricGameTest {
         for (BodyHit hit : new BodyHit[] {shared, eachPart}) {
             Wards.set(player, 0);
             check(BodyDamageService.wouldBeLethal(hit), "100 on the head kill without a ward");
-            Wards.set(player, 50);
-            check(BodyDamageService.wouldBeLethal(hit), "50 of them still kill behind a ward of 50");
+            Wards.set(player, 65);
+            check(BodyDamageService.wouldBeLethal(hit), "the 35 points a ward of 65 lets through kill");
+            check(Wards.points(player) == 65, "the forecast takes nothing from the ward");
+            Wards.set(player, 66);
+            check(!BodyDamageService.wouldBeLethal(hit), "the 34 points a ward of 66 lets through do not");
+            check(Wards.points(player) == 66, "the forecast takes nothing from the ward");
             Wards.set(player, 100);
             check(!BodyDamageService.wouldBeLethal(hit), "a ward of 100 takes all of them");
             check(Wards.points(player) == 100, "the forecast takes nothing from the ward");
         }
-        checkPool(BodyHealthComponent.KEY.get(player), "the forecast writes nothing", 35, 85, 70, 60, 60, 65, 65, 20,
-                20);
+        BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
+        checkPool(body, "the forecast writes nothing", 35, 85, 70, 60, 60, 65, 65, 20, 20);
+        // As the landing: it writes nothing and runs no kill for a hit the ward takes whole, whatever the pool holds.
+        // 与落点一致：对被灵障整个承受的受击，无论血量池如何，它都不写入、也不执行击杀。
+        body.setHealth(BodyPart.HEAD, 0);
+        Wards.set(player, 100);
+        for (BodyHit hit : new BodyHit[] {shared, eachPart}) {
+            check(!BodyDamageService.wouldBeLethal(hit), "a hit the ward takes whole is not lethal on a head at 0");
+        }
         context.complete();
     }
 
@@ -245,6 +331,12 @@ public final class WardGameTest implements FabricGameTest {
         check(Wards.grant(player, -500_000) == 1_500_000, "a negative grant takes away");
         check(Wards.grant(player, Integer.MAX_VALUE) == Integer.MAX_VALUE, "the int is the only limit");
         check(Wards.grant(player, Integer.MIN_VALUE) == 0, "never below 0");
+        // Sent to the same recipients as the pool: the owner, not somebody who merely stands nearby.
+        // 收件人与血量池相同：拥有者，而不是仅仅站在附近的人。
+        ServerPlayerEntity bystander = newPlayer(context, "bystander");
+        check(WardComponent.KEY.get(player).shouldSyncWith(player)
+                && !WardComponent.KEY.get(player).shouldSyncWith(bystander),
+                "the ward is synced to its owner and not to a bystander");
         Wards.set(player, 40);
         ResetPlayer.EVENT.invoker().onReset(player);
         check(Wards.points(player) == 0, "ResetPlayer clears the ward: " + Wards.points(player));
@@ -274,6 +366,14 @@ public final class WardGameTest implements FabricGameTest {
         @Override
         public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
         }
+    }
+
+    /** Iron boots with {@code enchantment}; they cover the feet only. / 带 {@code enchantment} 的铁靴；只覆盖双脚。 */
+    private static ItemStack enchanted(ServerWorld world, RegistryKey<Enchantment> enchantment, int level) {
+        ItemStack stack = new ItemStack(Items.IRON_BOOTS);
+        stack.addEnchantment(world.getRegistryManager().get(RegistryKeys.ENCHANTMENT).getEntry(enchantment)
+                .orElseThrow(), level);
+        return stack;
     }
 
     private static void checkPool(BodyHealthComponent body, String what, int... expected) {

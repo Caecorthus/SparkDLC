@@ -36,34 +36,64 @@ public final class WardRules {
 
     /**
      * What is left on each part of a hit of {@code points} body points per part once the ward took {@code soaked} of
-     * them in all: every part loses its proportional share (rounded down), and what rounding left over is taken from
-     * the parts in order, so the result sums to exactly the total minus {@code soaked} and no part goes below 0. The
-     * ward itself has no parts (owner 2026-12-13: "护盾不分身体部位"); this only says where the rest of the hit lands.
-     * 灵障总共承受了 {@code soaked} 点之后，每个部位 {@code points} 点的受击各自还剩多少：每个部位按比例扣除（向下取整），取整剩下的
-     * 部分按顺序从各部位扣除，因此结果之和恰为总量减去 {@code soaked}，且没有部位低于 0。灵障本身不分部位（所有者 2026-12-13：
-     * “护盾不分身体部位”）；这里只说明受击剩余的部分落在哪里。
+     * them in all. The ward itself has no parts (owner 2026-12-13: "护盾不分身体部位"); this only says where the
+     * rest of the hit lands. The ward takes the points one at a time, each from the part with the largest
+     * {@code points / (2 × taken + 1)} (the highest-averages rule of Sainte-Laguë; a tie goes to the earlier part),
+     * never more from a part than it has. So:
+     * <ul>
+     *     <li>the result sums to exactly the total minus {@code soaked}, and every part loses its proportional share
+     *     to within a point;</li>
+     *     <li>a larger ward never leaves more on any part: the points are taken in one fixed order, of which a
+     *     larger ward only takes more. (Rounding each part's share separately does not have this property: one more
+     *     point of ward could then put a point back on a part.)</li>
+     * </ul>
+     * 灵障总共承受了 {@code soaked} 点之后，每个部位 {@code points} 点的受击各自还剩多少。灵障本身不分部位（所有者 2026-12-13：
+     * “护盾不分身体部位”）；这里只说明受击剩余的部分落在哪里。灵障一次扣一点，每次都从 {@code points / (2 × 已扣 + 1)} 最大的
+     * 部位扣（圣拉古最高均数法；相同时取靠前的部位），且从不超过该部位本身的点数。因此：
+     * <ul>
+     *     <li>结果之和恰为总量减去 {@code soaked}，每个部位扣除的量与其按比例应扣的量相差不到一点；</li>
+     *     <li>灵障越大，任何部位剩下的都不会更多：各点按一个固定的顺序被扣除，更大的灵障只是沿着它多扣一些。（各部位分别对自己的
+     *     份额取整就没有这个性质：灵障多一点，反而可能让某个部位多挨一点。）</li>
+     * </ul>
      */
     public static int[] remaining(int[] points, int soaked) {
         int[] rest = new int[points.length];
         long total = 0;
+        int struck = 0;
         for (int part = 0; part < points.length; part++) {
             rest[part] = Math.max(0, points[part]);
             total += rest[part];
+            if (rest[part] > 0) {
+                struck++;
+            }
         }
         long take = Math.max(0L, Math.min(soaked, total));
-        if (take == 0 || total == 0) {
+        if (take == 0) {
             return rest;
         }
-        long taken = 0;
-        for (int part = 0; part < rest.length; part++) {
-            int share = (int) (take * rest[part] / total);
-            rest[part] -= share;
-            taken += share;
+        if (take == total || struck == 1) {
+            // Everything, or the one part there is. / 全部扣完，或只有一个部位可扣。
+            for (int part = 0; part < rest.length; part++) {
+                rest[part] -= (int) Math.min(rest[part], take);
+            }
+            return rest;
         }
-        for (int part = 0; part < rest.length && taken < take; part++) {
-            int more = (int) Math.min(rest[part], take - taken);
-            rest[part] -= more;
-            taken += more;
+        int[] taken = new int[rest.length];
+        for (long point = 0; point < take; point++) {
+            int next = -1;
+            for (int part = 0; part < rest.length; part++) {
+                if (taken[part] >= Math.max(0, points[part])) {
+                    continue;
+                }
+                // points[part] / (2 taken[part] + 1) > points[next] / (2 taken[next] + 1), cross-multiplied.
+                // 交叉相乘比较 points[part] / (2 taken[part] + 1) 与 points[next] / (2 taken[next] + 1)。
+                if (next < 0 || (long) points[part] * (2L * taken[next] + 1)
+                        > (long) points[next] * (2L * taken[part] + 1)) {
+                    next = part;
+                }
+            }
+            taken[next]++;
+            rest[next]--;
         }
         return rest;
     }

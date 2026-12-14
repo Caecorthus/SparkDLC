@@ -11,35 +11,40 @@ import net.minecraft.util.StringHelper;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Who may talk to whom during the opening of a self-select round (owner 2026-12-14): the killers may not communicate
  * and nobody learns who is picking, so every participant is silent in public chat and voice, while the Witch faction
- * and Team Jiahao each get a private text chat (the opening screen's own chat) and a temporary Simple Voice Chat group
- * nobody else hears. {@link SelfSelectService} opens this when the opening begins and closes it when the opening ends
- * or is abandoned.
+ * and Team Jiahao each get a private text chat (the opening screen's own chat) and a private voice line: the server
+ * relays a member's microphone to the other members of the same group and to nobody else. {@link SelfSelectService}
+ * opens this when the opening begins and closes it when the opening ends or is abandoned.
+ * <p>
+ * No Simple Voice Chat group is used (2026-12-14): Wathe puts every player inside the play area in no group once a
+ * second while the game is STARTING, and Simple Voice Chat tells every client who shares a group with whom, which
+ * would give the two factions away. A relay leaves nothing on any client but the voice itself.
  * <p>
  * The whole state is one immutable {@link State} behind a volatile field: the server thread replaces it, and the
- * Simple Voice Chat thread reads it through {@link #isSilenced}, {@link #talkGroupOf} and {@link #mayHear}. Simple
- * Voice Chat is optional, so this class names none of its types: the voice plugin installs a
- * {@link SelfSelectVoiceBackend} at its {@code initialize}, and without the mod the text half works alone.
+ * Simple Voice Chat thread reads it through {@link #isParticipant}, {@link #voiceRecipients} and {@link #mayHear}.
+ * Simple Voice Chat is optional, so this class names none of its types: the voice plugin only asks these three rules
+ * and does the relaying itself, and without the mod the text half works alone.
  * <p>
  * 自选局开局阶段谁能与谁交流（所有者 2026-12-14）：杀手不能交流，且没有人能得知谁在自选，因此所有参与者在公共聊天与语音中都保持
- * 沉默；魔女阵营与嘉豪阵营各有一个私密文字聊天（开局界面自带的聊天）和一个旁人听不到的临时 Simple Voice Chat 群组。
- * {@link SelfSelectService} 在开局阶段开始时打开它，在阶段结束或被放弃时关闭它。
- * 全部状态是 volatile 字段后的一份不可变 {@link State}：服务端线程整体替换它，Simple Voice Chat 线程通过 {@link #isSilenced}、
- * {@link #talkGroupOf} 与 {@link #mayHear} 读取。Simple Voice Chat 是可选模组，因此本类不引用它的任何类型：语音插件在其
- * {@code initialize} 中安装一个 {@link SelfSelectVoiceBackend}；没有该模组时文字部分独立工作。
+ * 沉默；魔女阵营与嘉豪阵营各有一个私密文字聊天（开局界面自带的聊天）和一条私密语音线路：服务端把成员的麦克风转发给同组的其他
+ * 成员，不发给其他任何人。{@link SelfSelectService} 在开局阶段开始时打开它，在阶段结束或被放弃时关闭它。
+ * 不使用任何 Simple Voice Chat 群组（2026-12-14）：游戏处于 STARTING 时，Wathe 每秒把游玩区域内的每名玩家移出群组；而 Simple
+ * Voice Chat 会把“谁与谁同组”告诉所有客户端，这会暴露两个阵营。转发在任何客户端上都只留下声音本身。
+ * 全部状态是 volatile 字段后的一份不可变 {@link State}：服务端线程整体替换它，Simple Voice Chat 线程通过 {@link #isParticipant}、
+ * {@link #voiceRecipients} 与 {@link #mayHear} 读取。Simple Voice Chat 是可选模组，因此本类不引用它的任何类型：语音插件只询问这
+ * 三条规则并自行转发；没有该模组时文字部分独立工作。
  */
 public final class SelfSelectComms {
     /** Action-bar line for a participant whose public chat line was refused. / 参与者的公共聊天被拒绝时的动作栏提示。 */
@@ -60,8 +65,6 @@ public final class SelfSelectComms {
 
     /** Null while nothing is open. / 未打开时为 null。 */
     private static volatile @Nullable State state;
-    /** The private voice channels; null without Simple Voice Chat. / 私密语音频道；没有 Simple Voice Chat 时为 null。 */
-    private static volatile @Nullable SelfSelectVoiceGroups voice;
     /** Server thread only: the server ticks of each sender's recent faction chat lines. / 仅服务端线程：每名发送者最近几行阵营聊天所在的服务端刻。 */
     private static final Map<UUID, Deque<Integer>> RECENT_LINES = new HashMap<>();
 
@@ -69,53 +72,26 @@ public final class SelfSelectComms {
     }
 
     /**
-     * Start-up: a stopping server closes the opening, and a player who leaves is forgotten by the rate limit and by
-     * the voice half (they stay a member: when they come back, the faction chat reaches them again and the voice
-     * plugin puts them back into their channel). Neither listener answers an ordered event.
-     * 启动：服务器停止时关闭开局阶段的交流；玩家离开时，限流与语音部分忘掉他（成员身份保留：他回来后阵营聊天重新送达，语音插件
-     * 把他放回频道）。两个监听器都不回答任何有序事件。
+     * Start-up: a stopping server closes the opening, and a player who leaves is forgotten by the rate limit (they
+     * stay a member: when they come back, the faction chat and the voice relay reach them again). Neither listener
+     * answers an ordered event.
+     * 启动：服务器停止时关闭开局阶段的交流；玩家离开时，限流忘掉他（成员身份保留：他回来后阵营聊天与语音转发重新送达）。
+     * 两个监听器都不回答任何有序事件。
      */
     public static void register() {
         ServerLifecycleEvents.SERVER_STOPPING.register(SelfSelectComms::close);
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            UUID uuid = handler.getPlayer().getUuid();
-            RECENT_LINES.remove(uuid);
-            SelfSelectVoiceGroups channels = voice;
-            if (channels != null) {
-                channels.forget(uuid);
-            }
-        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
+                RECENT_LINES.remove(handler.getPlayer().getUuid()));
     }
 
     /**
-     * Called by the voice plugin at its {@code initialize}; never called without Simple Voice Chat.
-     * 由语音插件在其 {@code initialize} 中调用；没有 Simple Voice Chat 时不会被调用。
-     */
-    public static void installVoiceBackend(SelfSelectVoiceBackend backend) {
-        voice = new SelfSelectVoiceGroups(backend);
-    }
-
-    /**
-     * Server thread, from the voice plugin: this player's voice chat has just connected. A member of a talk group
-     * (one who came back, or whose voice chat connected late) is put into the group's channel.
-     * 服务端线程，由语音插件调用：该玩家的语音刚刚连上。可交流分组的成员（重新进服的，或语音连接较晚的）会被放进该分组的频道。
-     */
-    public static void voiceConnected(UUID player) {
-        SelfSelectComponent.Seat seat = talkGroupOf(player);
-        SelfSelectVoiceGroups channels = voice;
-        if (seat != null && channels != null) {
-            channels.join(player, seat);
-        }
-    }
-
-    /**
-     * Starts the silence and the private channels. {@code participants} are all players of the held start;
+     * Starts the silence and the two private lines. {@code participants} are all players of the held start;
      * {@code talkGroups} maps each seat that {@link SelfSelectComponent.Seat#talks()} to its members. A seat that
-     * does not talk is ignored (the killers never get a channel, whatever is passed), a member of a talk group is a
-     * participant, and a player listed in two groups stays in the first. An opening still open is closed first.
-     * 开始沉默与私密频道。{@code participants} 为被按住那次开局的全部玩家；{@code talkGroups} 把每个可交流分组映射到其成员。
-     * 不可交流的分组会被忽略（无论传入什么，杀手都不会得到频道），可交流分组的成员必然是参与者，同时出现在两个分组里的玩家留在
-     * 第一个分组。仍处于打开状态的上一次开局会先被关闭。
+     * does not talk is ignored (the killers never get a line, whatever is passed), a member of a talk group is a
+     * participant, and a player listed in two groups stays in the first. An opening still open is replaced.
+     * 开始沉默与两条私密线路。{@code participants} 为被按住那次开局的全部玩家；{@code talkGroups} 把每个可交流分组映射到其成员。
+     * 不可交流的分组会被忽略（无论传入什么，杀手都不会得到线路），可交流分组的成员必然是参与者，同时出现在两个分组里的玩家留在
+     * 第一个分组。仍处于打开状态的上一次开局会被替换。
      */
     static void open(MinecraftServer server, Collection<UUID> participants,
                      Map<SelfSelectComponent.Seat, Set<UUID>> talkGroups) {
@@ -139,47 +115,17 @@ public final class SelfSelectComms {
                 groups.put(seat, Set.copyOf(kept));
             }
         }
-        State opened = new State(Set.copyOf(everyone), Map.copyOf(seatOf), Map.copyOf(groups));
-        state = opened;
-        SelfSelectVoiceGroups channels = voice;
-        try {
-            if (channels != null) {
-                channels.open(opened.groups());
-            }
-        } catch (RuntimeException exception) {
-            // The voice mod refused something: the silence and the faction chat stand without the channels.
-            // 语音模组拒绝了某个操作：没有语音频道时，沉默与阵营聊天依然成立。
-            SparkDLC.LOGGER.warn("Self-select opening: the private voice channels could not be opened", exception);
-        }
+        state = new State(Set.copyOf(everyone), Map.copyOf(seatOf), Map.copyOf(groups));
     }
 
     /**
-     * Ends the silence and removes the private channels; safe to call when nothing is open. The members leave their
-     * channels before the silence ends, so no voice of a channel is ever public.
-     * 结束沉默并移除私密频道；未打开时调用也安全。成员先离开频道，沉默再结束，因此频道里的声音不会有任何一刻公开。
+     * Ends the silence and the private lines; safe to call when nothing is open. Nothing has to be undone: the
+     * opening never changed anybody's voice chat state.
+     * 结束沉默与私密线路；未打开时调用也安全。没有任何需要撤销的东西：开局阶段从未改动任何人的语音状态。
      */
     static void close(MinecraftServer server) {
-        if (state == null) {
-            return;
-        }
-        SelfSelectVoiceGroups channels = voice;
-        try {
-            if (channels != null) {
-                channels.close(onlinePlayers(server));
-            }
-        } catch (RuntimeException exception) {
-            SparkDLC.LOGGER.warn("Self-select opening: the private voice channels could not be closed", exception);
-        }
         state = null;
         RECENT_LINES.clear();
-    }
-
-    private static List<UUID> onlinePlayers(MinecraftServer server) {
-        List<UUID> online = new ArrayList<>();
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            online.add(player.getUuid());
-        }
-        return online;
     }
 
     /** Any thread: whether an opening's rules are in force. / 任意线程：开局阶段的交流规则是否生效。 */
@@ -187,7 +133,11 @@ public final class SelfSelectComms {
         return state != null;
     }
 
-    /** Any thread: whether the opening concerns this player. / 任意线程：该玩家是否为开局阶段的参与者。 */
+    /**
+     * Any thread (the voice thread asks it for every microphone packet): whether the opening concerns this player.
+     * A participant's microphone never takes its ordinary route.
+     * 任意线程（语音线程对每个麦克风包调用）：该玩家是否为开局阶段的参与者。参与者的麦克风从不走常规路由。
+     */
     public static boolean isParticipant(@Nullable UUID player) {
         State current = state;
         return current != null && player != null && current.participants().contains(player);
@@ -203,30 +153,51 @@ public final class SelfSelectComms {
     }
 
     /**
-     * Any thread (the voice thread asks it): a participant outside every talk group has no microphone during the
-     * opening. A player the opening does not concern is never silenced.
-     * 任意线程（语音线程会调用）：不在任何可交流分组中的参与者在开局阶段没有麦克风。与开局阶段无关的玩家从不被静音。
+     * Any thread (the voice thread asks it for every microphone packet of a participant, whose ordinary routing the
+     * plugin has cancelled): who the server relays this speaker's voice to. A member of a talk group reaches the
+     * other members of the same group for whom {@code connected} holds, never themselves; everybody else reaches
+     * nobody through the relay (a participant in no group is silent, and a player the opening does not concern is
+     * not relayed at all: their microphone is left to its ordinary routing).
+     * 任意线程（语音线程对参与者的每个麦克风包调用，其常规路由已被插件取消）：服务端把这名说话者的声音转发给谁。可交流分组的成员
+     * 只到达同组中满足 {@code connected} 的其他成员，不含自己；其他任何人都无法通过转发到达任何人（不在分组中的参与者保持沉默；
+     * 与开局阶段无关的玩家根本不被转发，其麦克风仍走常规路由）。
      */
-    public static boolean isSilenced(@Nullable UUID player) {
+    public static Set<UUID> voiceRecipients(@Nullable UUID speaker, Predicate<UUID> connected) {
         State current = state;
-        return current != null && player != null && current.participants().contains(player)
-                && !current.seatOf().containsKey(player);
+        SelfSelectComponent.Seat group = current == null || speaker == null ? null : current.seatOf().get(speaker);
+        if (group == null) {
+            return Set.of();
+        }
+        Set<UUID> recipients = new HashSet<>();
+        for (UUID member : current.groups().get(group)) {
+            if (!member.equals(speaker) && connected.test(member)) {
+                recipients.add(member);
+            }
+        }
+        return recipients;
     }
 
     /**
-     * Any thread (the voice thread asks it for every voice packet on its way to one listener): a participant's voice
-     * reaches only the members of the speaker's own talk group, whatever route it takes (the private channel,
-     * proximity after the speaker left that channel by hand, or a relay another plugin builds). A speaker the opening
-     * does not concern is heard as always.
-     * 任意线程（语音线程对每个发往某名听者的语音包调用）：参与者的声音只会到达说话者所在可交流分组的成员，无论走哪条路
-     * （私密频道、说话者手动退出频道后的近距离语音，或其他插件构造的转发）。与开局阶段无关的说话者照常被听到。
+     * Any thread (the voice thread asks it for every voice packet on its way to one listener, whoever built it): a
+     * participant hears only the members of their own talk group, so one in no group hears nothing, and nobody
+     * outside a talk group hears a participant. It is what lets the relay through, and what stops every other route:
+     * an outsider's proximity or group voice to a participant, and any relay another plugin builds. Between two
+     * players the opening does not concern nothing is decided here.
+     * 任意线程（语音线程对每个发往某名听者的语音包调用，无论由谁构造）：参与者只能听到自己所在可交流分组的成员，因此不在分组中的
+     * 参与者什么也听不到；分组之外的任何人都听不到参与者。它放行上面的转发，并挡住其他所有途径：局外人发给参与者的近距离或群组
+     * 语音，以及其他插件构造的任何转发。两名与开局阶段无关的玩家之间，这里不做任何判定。
      */
     public static boolean mayHear(@Nullable UUID speaker, @Nullable UUID listener) {
         State current = state;
-        if (current == null || speaker == null || !current.participants().contains(speaker)) {
+        if (current == null) {
             return true;
         }
-        SelfSelectComponent.Seat group = current.seatOf().get(speaker);
+        boolean speakerIn = speaker != null && current.participants().contains(speaker);
+        boolean listenerIn = listener != null && current.participants().contains(listener);
+        if (!speakerIn && !listenerIn) {
+            return true;
+        }
+        SelfSelectComponent.Seat group = speaker == null ? null : current.seatOf().get(speaker);
         return group != null && listener != null && group == current.seatOf().get(listener);
     }
 

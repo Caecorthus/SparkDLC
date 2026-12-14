@@ -9,7 +9,6 @@ import de.maxhenkel.voicechat.api.events.EventRegistration;
 import de.maxhenkel.voicechat.api.events.LocationalSoundPacketEvent;
 import de.maxhenkel.voicechat.api.events.MicrophonePacketEvent;
 import de.maxhenkel.voicechat.api.events.PacketEvent;
-import de.maxhenkel.voicechat.api.events.PlayerConnectedEvent;
 import de.maxhenkel.voicechat.api.events.SoundPacketEvent;
 import de.maxhenkel.voicechat.api.events.StaticSoundPacketEvent;
 import de.maxhenkel.voicechat.api.packets.EntitySoundPacket;
@@ -48,6 +47,7 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.Nullable;
@@ -64,7 +64,7 @@ import org.jetbrains.annotations.Nullable;
  * The mod's own roles: the Wraith life-cycle voice rules, the mutes of players who play dead or are hidden, the
  * Saboteur's faction voice, the Blind's lowest-priority voice perception, and on a physical client the Holy Flash and
  * BEAR hearing filters ({@link ClientVoiceReceivers}). Appended since: the time stop's mute, and the silence and
- * private channels of a self-select opening ({@link #registerSelfSelectVoiceRules}).</p>
+ * private relay of a self-select opening ({@link #registerSelfSelectVoiceRules}).</p>
  *
  * 本模组唯一的 Simple Voice Chat 插件（{@code fabric.mod.json} 的 {@code voicechat}）。它取代了三个插件，
  * {@link #registerEvents} 按它们原有的顺序与优先级注册各处理器：Simple Voice Chat 用稳定排序按优先级排列同一事件的处理器，
@@ -74,7 +74,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>职业套件：变形试剂的语音伪装、记者的转发，以及小丑时刻的静音（被 T病毒复活的病原体自 2026-12-13 起可以说话）。词条：抑郁疯魔期间的双向静音。
  * 本模组自有职业：冤魂生命周期各阶段的语音规则、装死或隐藏玩家的静音、破坏者的阵营语音、盲人最低优先级的语音感知，
  * 以及物理客户端上的圣光弹与 BEAR 听力滤波（{@link ClientVoiceReceivers}）。此后追加：时停的静音，以及自选局开局阶段的沉默与
- * 私密频道（{@link #registerSelfSelectVoiceRules}）。</p>
+ * 私密转发（{@link #registerSelfSelectVoiceRules}）。</p>
  *
  * <p>变形试剂的语音伪装规则分两段：
  * 1. 正在试剂变形成别人的玩家，自己的麦克风包直接取消，避免“外观像 B、声音却从 A 本体发出”。
@@ -91,11 +91,6 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
     public void initialize(de.maxhenkel.voicechat.api.VoicechatApi api) {
         SparkDlcVoiceChatPlugin.api = api;
         FerrymanMomentService.installVoiceGroupReset(SparkDlcVoiceChatPlugin::leaveAllGroups);
-        // The private channels of a self-select opening (owner 2026-12-14): common code holds the rules and reaches
-        // Simple Voice Chat only through this adapter. / 自选局开局阶段的私密频道（所有者 2026-12-14）：规则在公共代码中，
-        // 只通过这个适配器接触 Simple Voice Chat。
-        SelfSelectComms.installVoiceBackend(new SelfSelectVoiceAdapter(
-                () -> SparkDlcVoiceChatPlugin.api instanceof VoicechatServerApi server ? server : null));
         VoicechatPlugin.super.initialize(api);
     }
 
@@ -135,31 +130,58 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
     }
 
     /**
-     * The opening of a self-select round (owner 2026-12-14; rules in {@link SelfSelectComms}): a participant outside
-     * the two talk groups has no microphone, and a talk-group member's voice is played to members of the same group
-     * only. The members sit in a temporary ISOLATED group ({@link SelfSelectVoiceAdapter}), which already keeps their
-     * microphone inside it; the per-listener rule is what holds when a member leaves that group by hand, when another
-     * plugin relays the voice past groups (Wathe's walkie-talkie, the Reporter, the Noisemaker), or when a client
-     * forges its way into the group. Highest priority like the other mutes, appended after every earlier handler,
-     * which all keep their place (equal-priority handlers only cancel). A player whose voice chat connects during the
-     * opening is put into their channel on the server thread.
-     * 自选局的开局阶段（所有者 2026-12-14；规则见 {@link SelfSelectComms}）：不在两个可交流分组中的参与者没有麦克风，可交流分组
-     * 成员的声音只播放给同组成员。成员身处一个临时的 ISOLATED 群组（{@link SelfSelectVoiceAdapter}），它本身已把麦克风限制在组内；
-     * 逐听者规则负责兜住其余情形：成员手动退出该群组、其他插件绕过群组转发语音（Wathe 对讲机、记者、喧哗者），或有客户端伪造数据包
-     * 混入群组。与其他静音一样使用最高优先级，追加在所有更早的处理器之后，它们的位置都不变（同优先级的处理器都只做取消）。
-     * 在开局阶段期间语音才连上的玩家，会在服务端线程被放进自己的频道。
+     * The opening of a self-select round (owner 2026-12-14; rules in {@link SelfSelectComms}). No Simple Voice Chat
+     * group is involved: Wathe clears the group of every player inside the play area once a second while STARTING,
+     * and the mod tells every client who shares a group, which would give the Witch faction and Team Jiahao away.
+     * <p>
+     * (1) A participant's microphone never takes its ordinary route: the event is cancelled, and Simple Voice Chat
+     * stops dispatching a cancelled event, so no proximity or group packet is made and no handler of a lower priority
+     * runs (the Morphling and Reporter relays below, NoellesRoles' handlers, Wathe's walkie-talkie, the Blind's
+     * perception; all of them are registered at a priority below this one). The handlers of the same
+     * priority registered before it (Jester moment, Depression, the play-dead mutes, time stop) only cancel, and a
+     * voice they cancelled is not relayed either. (2) A talk-group member's packet is relayed, on the voice thread it
+     * arrived on, as a static (non-positional) packet to each other member of the same group who has a voice
+     * connection: never back to the speaker, never to anybody else. (3) Every voice packet on its way to one listener,
+     * the relay included and whoever built it, passes {@link SelfSelectComms#mayHear}: a participant hears only
+     * their own talk group, and nobody else hears a participant. A player the opening does not concern is touched by
+     * none of the three among their own kind.
+     * 自选局的开局阶段（所有者 2026-12-14；规则见 {@link SelfSelectComms}）。不涉及任何 Simple Voice Chat 群组：STARTING 期间
+     * Wathe 每秒清除游玩区域内每名玩家的群组，而该模组会把“谁与谁同组”告诉所有客户端，这会暴露魔女阵营与嘉豪阵营。
+     * （1）参与者的麦克风从不走常规路由：事件被取消，而 Simple Voice Chat 不再分发已取消的事件，因此不会产生近距离或群组语音包，
+     * 更低优先级的处理器也都不会运行（下方的变形与记者转发、NoellesRoles 的处理器、Wathe 对讲机、盲人感知；它们的
+     * 优先级都低于此处）。同优先级且更早注册的处理器（小丑时刻、抑郁、装死静音、时停）都只做取消，被它们取消的声音同样不会被转发。
+     * （2）可交流分组成员的语音包在其到达的语音线程上，以静态（无位置）语音包转发给同组中每一名有语音连接的其他成员：绝不回发给
+     * 说话者，也绝不发给其他任何人。（3）每个发往某名听者的语音包（包括上述转发，无论由谁构造）都经过
+     * {@link SelfSelectComms#mayHear}：参与者只能听到自己的可交流分组，其他任何人都听不到参与者。与开局阶段无关的玩家彼此之间
+     * 不受这三条中任何一条影响。
      */
     private void registerSelfSelectVoiceRules(EventRegistration registration) {
-        registration.registerEvent(MicrophonePacketEvent.class, this::blockSelfSelectSpeaker, Integer.MAX_VALUE);
+        registration.registerEvent(MicrophonePacketEvent.class, this::relaySelfSelectSpeaker, Integer.MAX_VALUE);
         registration.registerEvent(EntitySoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
         registration.registerEvent(LocationalSoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
         registration.registerEvent(StaticSoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
-        registration.registerEvent(PlayerConnectedEvent.class, this::rejoinSelfSelectChannel);
     }
 
-    private void blockSelfSelectSpeaker(MicrophonePacketEvent event) {
-        if (SelfSelectComms.isSilenced(playerUuid(event.getSenderConnection()))) {
-            event.cancel();
+    private void relaySelfSelectSpeaker(MicrophonePacketEvent event) {
+        UUID speaker = playerUuid(event.getSenderConnection());
+        if (!SelfSelectComms.isParticipant(speaker)) {
+            return;
+        }
+        event.cancel();
+        VoicechatServerApi api = event.getVoicechat();
+        Set<UUID> recipients = SelfSelectComms.voiceRecipients(speaker, member -> api.getConnectionOf(member) != null);
+        if (recipients.isEmpty()) {
+            return;
+        }
+        // Built from the microphone packet, so it keeps the speaker as its sender: the listener's client plays it at
+        // the volume it set for that player, and the per-listener rule below recognises it.
+        // 由麦克风包构造，因此保留说话者作为发送者：听者的客户端按其为该玩家设定的音量播放，下方的逐听者规则也能认出它。
+        StaticSoundPacket relayed = event.getPacket().staticSoundPacketBuilder().build();
+        for (UUID recipient : recipients) {
+            VoicechatConnection connection = api.getConnectionOf(recipient);
+            if (connection != null) {
+                api.sendStaticSoundPacketTo(connection, relayed);
+            }
         }
     }
 
@@ -167,8 +189,8 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         if (!SelfSelectComms.isOpen()) {
             return;
         }
-        // A relay sent through the API has no sender connection; its packet still names the speaker.
-        // 通过 API 发送的转发没有发送者连接；其数据包仍带有说话者。
+        // A packet sent through the API (this plugin's relay, or another plugin's) has no sender connection; it still
+        // names the speaker. / 通过 API 发送的语音包（本插件的转发或其他插件的）没有发送者连接；其数据包仍带有说话者。
         UUID speaker = playerUuid(event.getSenderConnection());
         if (speaker == null) {
             speaker = soundPacket(event).getSender();
@@ -176,18 +198,6 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         if (!SelfSelectComms.mayHear(speaker, playerUuid(event.getReceiverConnection()))) {
             event.cancel();
         }
-    }
-
-    private void rejoinSelfSelectChannel(PlayerConnectedEvent event) {
-        UUID uuid = playerUuid(event.getConnection());
-        ServerPlayerEntity player = resolveServerPlayer(event.getConnection());
-        if (uuid == null || player == null || player.getServer() == null
-                || SelfSelectComms.talkGroupOf(uuid) == null) {
-            return;
-        }
-        // Group changes belong to the server thread, whichever thread reports the connection.
-        // 无论由哪个线程报告连接，群组变更都属于服务端线程。
-        player.getServer().execute(() -> SelfSelectComms.voiceConnected(uuid));
     }
 
     private static @Nullable UUID playerUuid(@Nullable VoicechatConnection connection) {

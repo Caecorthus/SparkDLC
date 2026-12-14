@@ -35,9 +35,7 @@ import org.agmas.noellesroles.taotie.SwallowedPlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -48,18 +46,21 @@ import java.util.UUID;
  * moment when {@link PathogenRules#momentStarts} says so: a title, subtitle and chat line to everyone and a replay line.
  * For the rest of the round every living Pathogen, original or converted, and one that becomes a Pathogen later, keeps
  * an infinite Speed II (given again whenever it is gone) and gets one round-long whiskey shield layer once. During the
- * moment the ability key detonates the nearest carrier within 3 blocks in sight ({@link #tryDetonate}, called by
- * {@code NoellesPathogenAbilityMixin} right before NoellesRoles' own infect branch), and with no carrier in range
- * NoellesRoles' infect runs as before; either use costs a fixed 6 s. The ability's infections are silent in and out of
- * the moment ({@link #infectWithoutDelayedNotice}). The progress is synced to Pathogens for their corner HUD.
+ * moment the ability key ({@link #useMomentAbility}, called by {@code NoellesPathogenAbilityMixin} right before
+ * NoellesRoles' own infect branch) first gives the shop Virus to the nearest player within 3 blocks in sight who does
+ * not carry it, and only with no such player in range detonates the nearest carrier (owner 2026-12-14); with nobody
+ * for either, NoellesRoles' infect runs as before. Every use costs a fixed 6 s. Whatever the ability gives is silent,
+ * in and out of the moment ({@link #infectWithoutDelayedNotice}). The progress is synced to Pathogens for their corner
+ * HUD. The win itself is every other living player carrying the Virus ({@link #countsTowardWin}).
  * 病原时刻（所有者 2026-12-13），每局一次，作用于整个世界。在有存活病原体的 ACTIVE 对局中，每
  * {@link PathogenRules#MOMENT_CHECK_INTERVAL_TICKS} 刻统计本局存活的非病原体（被饕餮吞下的玩家算存活，与 NoellesRoles 的病原体
  * 胜利相同；黑羽鸦从不计入，也与该胜利相同）中被感染的人数与携带商店病毒的人数，{@link PathogenRules#momentStarts} 成立时开始
  * 时刻：向所有人发送标题、副标题与聊天提示，并写入回放。本局剩余时间里每名存活病原体（原生或转化，包括之后才成为病原体的）
- * 保持无限时长的速度 II（消失时重新给予），并获得一次一层整局有效的威士忌护盾。时刻中技能键改为引爆 3 格内视线中最近的带毒者
- * （{@link #tryDetonate}，由 {@code NoellesPathogenAbilityMixin} 在 NoellesRoles 自身的感染分支之前调用），范围内没有带毒者时照常
- * 执行 NoellesRoles 的感染；两种使用都固定冷却 6 秒。技能造成的感染无论是否处于时刻都是无声的（{@link #infectWithoutDelayedNotice}）。
- * 进度同步给病原体，供其右下角 HUD 显示。
+ * 保持无限时长的速度 II（消失时重新给予），并获得一次一层整局有效的威士忌护盾。时刻中技能键（{@link #useMomentAbility}，由
+ * {@code NoellesPathogenAbilityMixin} 在 NoellesRoles 自身的感染分支之前调用）先让 3 格内视线中最近的一名未携带病毒的玩家带上商店
+ * 病毒，范围内没有这样的玩家时才引爆最近的带毒者（所有者 2026-12-14）；两者都没有时照常执行 NoellesRoles 的感染。每次使用都固定
+ * 冷却 6 秒。技能给出的一切无论是否处于时刻都是无声的（{@link #infectWithoutDelayedNotice}）。进度同步给病原体，供其右下角 HUD
+ * 显示。胜利本身是其他存活玩家全部携带病毒（{@link #countsTowardWin}）。
  */
 public final class PathogenMomentService {
     public static final Identifier MOMENT_START_EVENT = SparkDLC.id("pathogen_moment_start");
@@ -210,14 +211,17 @@ public final class PathogenMomentService {
 
     /**
      * Called by the ability receiver right before NoellesRoles' Pathogen branch, with NoellesRoles' own gates (the
-     * Pathogen role through {@code isRole}, no cooldown, playing and alive, not swallowed). In the moment it detonates the
-     * nearest carrier within 3 blocks in sight and starts the fixed 6 s cooldown, so NoellesRoles' branch then sees a
-     * cooldown and does nothing; with no carrier in range it does nothing, and NoellesRoles infects as before.
+     * Pathogen role through {@code isRole}, no cooldown, playing and alive, not swallowed). In the moment it acts on the
+     * player {@link PathogenRules#pickMomentTarget} names (within 3 blocks, in sight): one without the Virus gets it,
+     * silently, as the Virus item would give it (a carrier, counted as infected, recorded as a Virus use); else a carrier
+     * is detonated. Either way the fixed 6 s cooldown starts first, so NoellesRoles' branch then sees a cooldown and does
+     * nothing; with nobody to act on it does nothing, and NoellesRoles infects as before.
      * 由技能接收器在 NoellesRoles 的病原体分支之前调用，沿用 NoellesRoles 自身的门槛（经 {@code isRole} 判定为病原体、无冷却、参与
-     * 对局且存活、未被吞下）。时刻中它引爆 3 格内视线中最近的带毒者并开始固定 6 秒冷却，于是 NoellesRoles 的分支看到冷却后不做任何事；
-     * 范围内没有带毒者时它什么也不做，由 NoellesRoles 照常感染。
+     * 对局且存活、未被吞下）。时刻中它作用于 {@link PathogenRules#pickMomentTarget} 指定的玩家（3 格内、视线中）：未携带病毒者无声地
+     * 带上病毒，效果与病毒物品相同（成为带毒者、视为已感染、记为一次病毒使用）；否则引爆一名带毒者。两种情况都先开始固定 6 秒冷却，
+     * 于是 NoellesRoles 的分支看到冷却后不做任何事；没有可作用的人时它什么也不做，由 NoellesRoles 照常感染。
      */
-    public static void tryDetonate(ServerPlayerEntity pathogen) {
+    public static void useMomentAbility(ServerPlayerEntity pathogen) {
         ServerWorld world = pathogen.getServerWorld();
         if (!PathogenMomentWorldComponent.isActive(world)) {
             return;
@@ -229,19 +233,26 @@ public final class PathogenMomentService {
                 || SwallowedPlayerComponent.isPlayerSwallowed(pathogen)) {
             return;
         }
-        ServerPlayerEntity carrier = nearestCarrier(world, game, pathogen);
-        if (carrier == null) {
+        PathogenRules.MomentTarget pick = momentTarget(world, game, pathogen);
+        if (pick == null || !(world.getPlayerByUuid(pick.id()) instanceof ServerPlayerEntity target)) {
             return;
         }
         ability.setCooldown(PathogenRules.MOMENT_COOLDOWN_TICKS);
-        detonate(world, pathogen, carrier);
+        switch (pick.action()) {
+            case GIVE_VIRUS -> VirusService.giveSilently(pathogen, target);
+            case DETONATE -> detonate(world, pathogen, target);
+        }
     }
 
-    private static @Nullable ServerPlayerEntity nearestCarrier(ServerWorld world, GameWorldComponent game,
-                                                               ServerPlayerEntity pathogen) {
+    /**
+     * Everyone the key can reach, each marked as a carrier or not; the same eligibility for both: living, not a
+     * Pathogen, not swallowed, not vetoed for direct skills.
+     * 技能键够得到的每个人，各自标明是否带毒；两类的合格条件相同：存活、不是病原体、未被吞下、未被直接技能选择否决。
+     */
+    private static @Nullable PathogenRules.MomentTarget momentTarget(ServerWorld world, GameWorldComponent game,
+                                                                    ServerPlayerEntity pathogen) {
         double rangeSquared = PathogenRules.ABILITY_RANGE * PathogenRules.ABILITY_RANGE;
-        List<PathogenRules.SpreadCandidate> candidates = new ArrayList<>();
-        Map<UUID, ServerPlayerEntity> byId = new HashMap<>();
+        List<PathogenRules.MomentCandidate> candidates = new ArrayList<>();
         for (UUID id : game.getAllPlayers()) {
             if (!(world.getPlayerByUuid(id) instanceof ServerPlayerEntity other) || other == pathogen) {
                 continue;
@@ -250,17 +261,43 @@ public final class PathogenMomentService {
             if (distanceSquared >= rangeSquared) {
                 continue;
             }
-            boolean eligible = VirusCarrierComponent.isCarrier(other)
-                    && GameFunctions.isPlayerPlayingAndAlive(other)
+            boolean eligible = GameFunctions.isPlayerPlayingAndAlive(other)
                     && !PathogenVisibility.isPathogen(other)
                     && !SwallowedPlayerComponent.isPlayerSwallowed(other)
                     && DirectSkillTargeting.allows(pathogen, other);
-            candidates.add(new PathogenRules.SpreadCandidate(other.getUuid(), distanceSquared, eligible,
-                    eligible && pathogen.canSee(other)));
-            byId.put(other.getUuid(), other);
+            candidates.add(new PathogenRules.MomentCandidate(other.getUuid(), distanceSquared, eligible,
+                    eligible && pathogen.canSee(other), VirusCarrierComponent.isCarrier(other)));
         }
-        UUID chosen = PathogenRules.pickAbilityTarget(candidates);
-        return chosen == null ? null : byId.get(chosen);
+        return PathogenRules.pickMomentTarget(candidates);
+    }
+
+    /**
+     * Whether the owner of {@code infected} counts toward the Pathogen's win (owner 2026-12-14): it carries the shop
+     * Virus, or is a Pathogen itself. Asked by {@code NoellesPathogenCarrierWinMixin} for each other living player of
+     * NoellesRoles' win check, in place of "is infected".
+     * {@code infected} 所属的玩家是否计入病原体的胜利（所有者 2026-12-14）：携带商店病毒，或本身就是病原体。由
+     * {@code NoellesPathogenCarrierWinMixin} 在 NoellesRoles 胜利判定中对其他每名存活玩家询问，取代“是否已感染”。
+     */
+    public static boolean countsTowardWin(InfectedPlayerComponent infected) {
+        PlayerEntity player = ((InfectedPlayerComponentAccessor) infected).sparkdlc$getPlayer();
+        return PathogenRules.countsTowardWin(PathogenVisibility.isPathogen(player),
+                VirusCarrierComponent.isCarrier(player));
+    }
+
+    /**
+     * Client side, for a Pathogen's own compass (NoellesRoles' nearest-target search): whether the search passes over
+     * the owner of {@code infected}. Outside the moment NoellesRoles' answer {@code infectedAnswer} stands; in the
+     * moment the compass seeks whoever does not carry the Virus yet (owner 2026-12-14), read from the carrier flags
+     * and the moment state the server syncs to Pathogens.
+     * 客户端，用于病原体自己的指针（NoellesRoles 的最近目标搜索）：搜索是否跳过 {@code infected} 所属的玩家。时刻之外沿用
+     * NoellesRoles 的回答 {@code infectedAnswer}；时刻中指针寻找尚未携带病毒的人（所有者 2026-12-14），依据服务端同步给病原体的
+     * 带毒标记与时刻状态。
+     */
+    public static boolean compassSkips(InfectedPlayerComponent infected, boolean infectedAnswer) {
+        PlayerEntity player = ((InfectedPlayerComponentAccessor) infected).sparkdlc$getPlayer();
+        boolean moment = PathogenMomentWorldComponent.isActive(player.getWorld());
+        return PathogenRules.compassSkips(moment, infectedAnswer, moment && PathogenVisibility.isPathogen(player),
+                moment && VirusCarrierComponent.isCarrier(player));
     }
 
     /**

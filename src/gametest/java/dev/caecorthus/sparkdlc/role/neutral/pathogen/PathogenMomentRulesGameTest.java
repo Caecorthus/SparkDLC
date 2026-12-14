@@ -14,9 +14,11 @@ import java.util.UUID;
 /**
  * The pure rules of the Pathogen Moment (病原时刻, owner 2026-12-13): the quota (roster / 6, rounded down), the infection
  * goal, the two-condition start, the fixed 6 s cooldown, the buffs' numbers, the ability's nearest-target pick and the
- * detonation's death reason. Pure functions only: no player, no world.
+ * detonation's death reason; and the owner's rules of 2026-12-14: the key gives the Virus before it detonates, the win
+ * needs the Virus on everyone, the moment's compass seeks whoever lacks it. Pure functions only: no player, no world.
  * 病原时刻（所有者 2026-12-13）的纯规则：名额（本局人数 / 6，向下取整）、感染目标、两个条件同时满足才开始、固定 6 秒冷却、增益数值、
- * 技能的最近目标选取以及引爆的死因。只测纯函数：没有玩家，也没有世界。
+ * 技能的最近目标选取以及引爆的死因；以及所有者 2026-12-14 的规则：技能键先给予病毒再引爆、胜利需要所有人都携带病毒、时刻中的指针
+ * 寻找没有病毒的人。只测纯函数：没有玩家，也没有世界。
  */
 public final class PathogenMomentRulesGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -82,6 +84,64 @@ public final class PathogenMomentRulesGameTest implements FabricGameTest {
                 new PathogenRules.SpreadCandidate(low, 1.0, true, true),
                 new PathogenRules.SpreadCandidate(high, 1.0, true, true)))),
                 "a tie goes to the smaller UUID in either order");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void momentKeyGivesTheVirusBeforeItDetonates(TestContext context) {
+        UUID carrier = UUID.randomUUID();
+        UUID infectedOnly = UUID.randomUUID();
+        UUID hidden = UUID.randomUUID();
+        UUID vetoed = UUID.randomUUID();
+        // A carrier stands nearer, but someone without the Virus is in range: the Virus goes first.
+        // 带毒者离得更近，但范围内有人没有病毒：先给病毒。
+        PathogenRules.MomentTarget pick = PathogenRules.pickMomentTarget(List.of(
+                new PathogenRules.MomentCandidate(carrier, 1.0, true, true, true),
+                new PathogenRules.MomentCandidate(infectedOnly, 4.0, true, true, false)));
+        check(pick != null && infectedOnly.equals(pick.id())
+                && pick.action() == PathogenRules.MomentAction.GIVE_VIRUS,
+                "a player without the Virus in range gets it before any carrier is detonated");
+        // Nobody without the Virus can be reached (out of sight, vetoed, out of range): the carrier is detonated.
+        // 够不到任何没有病毒的人（不在视线内、被否决、超出范围）：引爆带毒者。
+        pick = PathogenRules.pickMomentTarget(List.of(
+                new PathogenRules.MomentCandidate(carrier, 2.0, true, true, true),
+                new PathogenRules.MomentCandidate(hidden, 1.0, true, false, false),
+                new PathogenRules.MomentCandidate(vetoed, 1.0, false, false, false),
+                new PathogenRules.MomentCandidate(infectedOnly, 9.0, true, true, false)));
+        check(pick != null && carrier.equals(pick.id()) && pick.action() == PathogenRules.MomentAction.DETONATE,
+                "with nobody without the Virus in reach the nearest carrier is detonated");
+        UUID nearCarrier = UUID.randomUUID();
+        pick = PathogenRules.pickMomentTarget(List.of(
+                new PathogenRules.MomentCandidate(carrier, 4.0, true, true, true),
+                new PathogenRules.MomentCandidate(nearCarrier, 1.0, true, true, true)));
+        check(pick != null && nearCarrier.equals(pick.id()), "among carriers the nearest one is detonated");
+        check(PathogenRules.pickMomentTarget(List.of(
+                new PathogenRules.MomentCandidate(hidden, 1.0, true, false, false),
+                new PathogenRules.MomentCandidate(carrier, 9.0, true, true, true))) == null,
+                "nobody in reach: the key does nothing");
+        check(PathogenRules.pickMomentTarget(List.of()) == null, "an empty room: the key does nothing");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void winNeedsTheVirusOnEveryone(TestContext context) {
+        check(PathogenRules.countsTowardWin(false, true), "a carrier counts toward the win");
+        check(!PathogenRules.countsTowardWin(false, false),
+                "a player without the Virus keeps the win waiting, infected or not");
+        check(PathogenRules.countsTowardWin(true, false), "a fellow Pathogen always counts");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void momentCompassSeeksWhoeverLacksTheVirus(TestContext context) {
+        // Outside the moment NoellesRoles' own answer stands. / 时刻之外沿用 NoellesRoles 自己的回答。
+        check(PathogenRules.compassSkips(false, true, false, false), "outside the moment the infected are skipped");
+        check(!PathogenRules.compassSkips(false, false, false, true), "outside the moment only infection decides");
+        // In the moment the infected without the Virus are sought. / 时刻中寻找已感染但没有病毒的人。
+        check(!PathogenRules.compassSkips(true, true, false, false),
+                "in the moment an infected player without the Virus is still sought");
+        check(PathogenRules.compassSkips(true, true, false, true), "in the moment a carrier is skipped");
+        check(PathogenRules.compassSkips(true, true, true, false), "in the moment a fellow Pathogen is skipped");
         context.complete();
     }
 

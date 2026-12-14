@@ -156,6 +156,7 @@
     "role.neutral.pathogen.ItemStackVirusDrinkMixin",
     "role.neutral.pathogen.InfectedPlayerComponentAccessor",
     "role.neutral.pathogen.NoellesPathogenAbilityMixin",
+    "role.neutral.pathogen.NoellesPathogenCarrierWinMixin",
     "role.neutral.shadowjester.ShadowJesterAllianceMixin",
     "role.neutral.shadowjester.ShadowJesterWinPriorityMixin",
     "record.ThrowingAxeHitRecordMixin",

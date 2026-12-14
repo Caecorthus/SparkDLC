@@ -366,6 +366,7 @@
     "role.killer.witchmaiden.BeveragePlateBlockEntityPoisonAppleParticleMixin",
     "role.neutral.pathogen.BeveragePlateVirusParticleMixin",
     "role.neutral.pathogen.TranslatableTextContentPathogenDetonateMixin",
+    "role.neutral.pathogen.NoellesPathogenMomentCompassMixin",
     "role.killer.witchmaiden.FocusedFootstepsClientPlayerMovementMixin",
     "role.killer.witchmaiden.FocusedFootstepsKeyboardInputMixin",
     "role.killer.witchmaiden.FocusedFootstepsOwnerSyncMixin",

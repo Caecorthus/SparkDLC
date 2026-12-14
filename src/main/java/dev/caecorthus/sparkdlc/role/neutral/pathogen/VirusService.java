@@ -154,6 +154,23 @@ public final class VirusService {
     }
 
     /**
+     * The Pathogen's ability key in the Pathogen Moment gives the Virus (owner 2026-12-14): {@code target} becomes a
+     * carrier for {@code pathogen} with the item's effect, but silently, as everything the ability does: no sneeze, no
+     * line now or later. Recorded as a Virus use. The caller has already chosen the target by the ability's own
+     * gates (the same as its infection and its detonation), not the item's range and faction gate.
+     * 病原时刻中病原体的技能键给予病毒（所有者 2026-12-14）：{@code target} 成为由 {@code pathogen} 带来的带毒者，效果与物品
+     * 相同，但和技能的其他效果一样无声：不打喷嚏，当下与之后都没有提示。记为一次病毒使用。目标已由调用方按技能自身的门槛
+     * （与技能的感染和引爆相同）选定，不经过物品的距离与阵营判定。
+     */
+    static void giveSilently(ServerPlayerEntity pathogen, ServerPlayerEntity target) {
+        if (!InfectedPlayerComponent.KEY.get(target).isInfected()) {
+            PathogenMomentService.infectWithoutDelayedNotice(target, pathogen.getUuid());
+        }
+        VirusCarrierComponent.KEY.get(target).startCarrying(pathogen.getUuid());
+        recordPair(pathogen, VIRUS_USED_EVENT, target);
+    }
+
+    /**
      * Server only: {@code eater} ate or drank an item a laced platter handed out ({@code VirusPlatterService}); true
      * when it made them a carrier. Recorded as a Virus use by the player who laced the platter, when they are online.
      * 仅服务端：{@code eater} 吃喝了放了病毒的餐盘发出的物品（{@code VirusPlatterService}）；使其成为带毒者时返回 true。

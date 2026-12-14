@@ -28,6 +28,7 @@ public record ReplaySnapshot(
         int durationSeconds,
         int endedSecondsAgo,
         Optional<Text> outcome,
+        Optional<MapVote> mapVote,
         List<Player> players,
         List<Line> lines
 ) {
@@ -51,7 +52,8 @@ public record ReplaySnapshot(
 
     /** Same snapshot with a new "ended N seconds ago" value, stamped at send time. 以发送时刻重算“结束于多久前”的副本。 */
     public ReplaySnapshot withEndedSecondsAgo(int secondsAgo) {
-        return new ReplaySnapshot(matchId, gameMode, mapEffect, durationSeconds, secondsAgo, outcome, players, lines);
+        return new ReplaySnapshot(matchId, gameMode, mapEffect, durationSeconds, secondsAgo, outcome, mapVote,
+                players, lines);
     }
 
     public @Nullable Player player(UUID uuid) {
@@ -134,6 +136,17 @@ public record ReplaySnapshot(
         }
     }
 
+    /**
+     * The map that won the opening map vote and everyone who voted for it; voters of other maps are left out on
+     * purpose. Empty when the round started without a vote.
+     * 开局地图投票中抽中的地图，以及投给它的所有玩家；投给其它地图的人故意不列。没有投票时为空。
+     */
+    public record MapVote(Identifier map, List<UUID> voters) {
+        public MapVote {
+            voters = List.copyOf(voters);
+        }
+    }
+
     private static void write(ReplaySnapshot snapshot, RegistryByteBuf buf) {
         buf.writeUuid(snapshot.matchId);
         buf.writeIdentifier(snapshot.gameMode);
@@ -141,6 +154,15 @@ public record ReplaySnapshot(
         buf.writeVarInt(snapshot.durationSeconds);
         buf.writeVarInt(snapshot.endedSecondsAgo);
         writeOptionalText(buf, snapshot.outcome);
+        buf.writeBoolean(snapshot.mapVote.isPresent());
+        if (snapshot.mapVote.isPresent()) {
+            MapVote vote = snapshot.mapVote.get();
+            buf.writeIdentifier(vote.map());
+            writeCount(buf, vote.voters().size(), MAX_PLAYERS);
+            for (UUID voter : vote.voters()) {
+                buf.writeUuid(voter);
+            }
+        }
         writeCount(buf, snapshot.players.size(), MAX_PLAYERS);
         for (Player player : snapshot.players) {
             buf.writeUuid(player.uuid);
@@ -193,6 +215,16 @@ public record ReplaySnapshot(
         int durationSeconds = buf.readVarInt();
         int endedSecondsAgo = buf.readVarInt();
         Optional<Text> outcome = readOptionalText(buf);
+        Optional<MapVote> mapVote = Optional.empty();
+        if (buf.readBoolean()) {
+            Identifier map = buf.readIdentifier();
+            int voterCount = readCount(buf, MAX_PLAYERS);
+            List<UUID> voters = new ArrayList<>(voterCount);
+            for (int v = 0; v < voterCount; v++) {
+                voters.add(buf.readUuid());
+            }
+            mapVote = Optional.of(new MapVote(map, voters));
+        }
         int playerCount = readCount(buf, MAX_PLAYERS);
         List<Player> players = new ArrayList<>(playerCount);
         for (int i = 0; i < playerCount; i++) {
@@ -235,7 +267,8 @@ public record ReplaySnapshot(
             }
             lines.add(new Line(second, category, involved, TextCodecs.REGISTRY_PACKET_CODEC.decode(buf)));
         }
-        return new ReplaySnapshot(matchId, gameMode, mapEffect, durationSeconds, endedSecondsAgo, outcome, players, lines);
+        return new ReplaySnapshot(matchId, gameMode, mapEffect, durationSeconds, endedSecondsAgo, outcome, mapVote,
+                players, lines);
     }
 
     private static void writeOptionalText(RegistryByteBuf buf, Optional<Text> text) {

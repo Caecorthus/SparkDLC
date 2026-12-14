@@ -30,6 +30,7 @@ record ReplayScreenLayout(
         ReplayRect roster,
         ReplayRect rosterTitle,
         ReplayRect rosterList,
+        ReplayRect rosterFooter,
         ReplayRect timeline,
         ReplayRect tabs,
         ReplayRect search,
@@ -110,8 +111,15 @@ record ReplayScreenLayout(
 
         int titleH = Math.min(ROSTER_TITLE_HEIGHT, roster.height());
         ReplayRect rosterTitle = new ReplayRect(roster.x(), roster.y(), roster.width(), titleH);
-        int rosterListTop = Math.min(roster.bottom(), rosterTitle.bottom() + 1);
-        ReplayRect rosterList = new ReplayRect(roster.x(), rosterListTop, roster.width(), roster.bottom() - rosterListTop);
+        int footerH = compact ? ROSTER_FOOTER_COMPACT_HEIGHT : ROSTER_FOOTER_HEIGHT;
+        footerH = Math.min(footerH, Math.max(0, roster.bottom() - rosterTitle.bottom() - 1));
+        int listBottom = roster.bottom() - (footerH > 0 ? footerH + ROSTER_FOOTER_GAP : 0);
+        int rosterListTop = Math.min(listBottom, rosterTitle.bottom() + 1);
+        ReplayRect rosterList = new ReplayRect(roster.x(), rosterListTop, roster.width(),
+                Math.max(0, listBottom - rosterListTop));
+        ReplayRect rosterFooter = footerH > 0
+                ? new ReplayRect(roster.x(), roster.bottom() - footerH, roster.width(), footerH)
+                : new ReplayRect(roster.x(), roster.bottom(), roster.width(), 0);
 
         Stack column = new Stack(timeline);
         int rows = Math.max(1, tabRows);
@@ -130,8 +138,8 @@ record ReplayScreenLayout(
                 searchRow.height())
                 : new ReplayRect(searchRow.right(), searchRow.y(), 0, 0);
 
-        return new ReplayScreenLayout(stacked, compact, panel, header, close, roster, rosterTitle, rosterList, timeline,
-                tabs, search, count, chip, list, bar);
+        return new ReplayScreenLayout(stacked, compact, panel, header, close, roster, rosterTitle, rosterList,
+                rosterFooter, timeline, tabs, search, count, chip, list, bar);
     }
 
     private static int clamp(int value, int min, int max) {
@@ -139,6 +147,11 @@ record ReplayScreenLayout(
     }
 
     /** Takes rows from the top of a column, separated by {@link #ROW_GAP}, never past its bottom. 自上而下切分列。 */
+    /** Footer row under the roster that names the players who voted for the drawn map. 名单下方点名投票玩家的脚注行。 */
+    private static final int ROSTER_FOOTER_HEIGHT = 22;
+    private static final int ROSTER_FOOTER_COMPACT_HEIGHT = 18;
+    private static final int ROSTER_FOOTER_GAP = 2;
+
     private static final class Stack {
         private final ReplayRect column;
         private int top;

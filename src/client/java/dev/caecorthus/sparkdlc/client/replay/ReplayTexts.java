@@ -26,6 +26,9 @@ final class ReplayTexts {
     static final String EMPTY = PREFIX + "empty";
     static final String COUNT = PREFIX + "count";
     static final String CLOSE = PREFIX + "close";
+    /** "Players who voted for the drawn map: %s", with the drawn-map voters as one joined string. 投票给抽中地图的玩家。 */
+    static final String MAP_VOTE = PREFIX + "map_vote";
+    static final String MAP_VOTE_NONE = PREFIX + "map_vote.none";
     static final String FILTER_ALL = PREFIX + "filter.all";
     /** Our own map-effect names; Wathe ships none. 地图效果名称由本模组提供，Wathe 未提供。 */
     static final String MAP_EFFECT_PREFIX = PREFIX + "map_effect.";

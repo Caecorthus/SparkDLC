@@ -13,6 +13,10 @@ import net.minecraft.text.Text;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -47,6 +51,7 @@ public class ReplayScreen extends Screen {
     private String countLine = "";
     private int countVersion = -1;
     private String rosterTitle = "";
+    private String mapVoteLine = "";
 
     public ReplayScreen(ReplaySnapshot snapshot, @Nullable Screen parent) {
         super(Text.translatable("screen.sparkdlc.replay.title"));
@@ -91,6 +96,7 @@ public class ReplayScreen extends Screen {
         }
         tooltips.setScreenWidth(width);
         rosterTitle = Text.translatable(ReplayTexts.PLAYERS, snapshot.players().size()).getString();
+        mapVoteLine = mapVoteText(snapshot);
 
         TextFieldWidget field = new TextFieldWidget(textRenderer, 0, 0, 10, 10,
                 Text.translatable(ReplayTexts.SEARCH));
@@ -212,6 +218,7 @@ public class ReplayScreen extends Screen {
 
             roster.renderTitle(context);
             roster.render(context, mouseX, mouseY, model.playerFilter(), hoverEnabled, hover, tooltips);
+            drawMapVoteFooter(context);
 
             tabs.render(context, mouseX, mouseY, hoverEnabled);
             drawSearch(context, mouseX, mouseY, hoverEnabled);
@@ -281,6 +288,39 @@ public class ReplayScreen extends Screen {
         String shown = ReplayPaint.ellipsize(textRenderer, countLine, box.width());
         c.drawText(textRenderer, shown, box.right() - textRenderer.getWidth(shown), box.y() + (box.height() - 8) / 2,
                 FAINT, false);
+    }
+
+    /**
+     * Names the players who voted for the map the roulette drew; voters of other maps are deliberately left out.
+     * 点名投票给轮盘抽中地图的玩家；投给其它地图的人故意不列。
+     */
+    private static String mapVoteText(ReplaySnapshot snapshot) {
+        ReplaySnapshot.MapVote vote = snapshot.mapVote().orElse(null);
+        if (vote == null || vote.voters().isEmpty()) {
+            return Text.translatable(ReplayTexts.MAP_VOTE_NONE).getString();
+        }
+        Map<UUID, String> names = new HashMap<>();
+        for (ReplaySnapshot.Player player : snapshot.players()) {
+            names.put(player.uuid(), player.name());
+        }
+        List<String> voters = new ArrayList<>(vote.voters().size());
+        for (UUID uuid : vote.voters()) {
+            String name = names.get(uuid);
+            voters.add(name != null ? name : uuid.toString().substring(0, 8));
+        }
+        return Text.translatable(ReplayTexts.MAP_VOTE, String.join("、", voters)).getString();
+    }
+
+    private void drawMapVoteFooter(DrawContext c) {
+        if (layout == null) {
+            return;
+        }
+        ReplayRect footer = layout.rosterFooter();
+        if (footer.height() <= 0 || mapVoteLine.isEmpty()) {
+            return;
+        }
+        String shown = textRenderer.trimToWidth(mapVoteLine, Math.max(10, footer.width() - 8));
+        c.drawText(textRenderer, shown, footer.x() + 4, footer.y() + (footer.height() - 8) / 2, FAINT, false);
     }
 
     private void drawChip(DrawContext c, int mouseX, int mouseY, boolean hoverEnabled) {

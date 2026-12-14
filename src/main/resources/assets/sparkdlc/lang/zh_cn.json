@@ -3750,6 +3750,7 @@
   "shop.sparkdlc.fish_bait": "鱼饵",
   "shop.sparkdlc.fish_bait.description": "钓鱼时消耗一个。",
   "message.sparkdlc.fisher.caught": "钓到了：%s",
+  "message.sparkdlc.fisher.caught_guaranteed": "保底！钓到了：%s",
   "message.sparkdlc.fisher.catch.skunk": "空军",
   "message.sparkdlc.fisher.catch.salmon": "鲑鱼",
   "message.sparkdlc.fisher.catch.cod": "鳕鱼",

@@ -47,6 +47,11 @@ import java.util.concurrent.CompletableFuture;
  *     <li>{@code zoneCenter [<x> <z>] | clear}: where the closing zone ends; the middle of the play area when
  *     cleared.</li>
  * </ul>
+ * The branches that change this map's set-up ({@code spawnPoint} and its {@code remove} / {@code clear},
+ * {@code teams}, {@code zoneCenter}) are {@link MapSetupEdit}s: run in the map editor's editing copy they are an edit
+ * of the map and are refused while the copy is being reset. {@code healthSet} and {@code armorSet} are server-wide
+ * and are not.
+ * <p>
  * {@code /sparkdlc teamFight}（管理员；所有者 2026-12-05）：团队战模式（{@code gamemode.teamfight}）的设置。团队出生点、队伍上限与
  * 缩圈圆心属于执行命令时所在的地图（一张 Wathe 地图就是一个维度）；部位上限与护甲套全服通用，属于干员，因此在建立于团队战之上的
  * 模式里同样生效。爆破模式自己的设置（它的出生点、进攻队伍）是 {@code /sparkdlc demolition}（{@link DemolitionCommand}；所有者
@@ -61,6 +66,9 @@ import java.util.concurrent.CompletableFuture;
  *     <li>{@code armorSet}：打开护甲套编辑界面。</li>
  *     <li>{@code zoneCenter [<x> <z>] | clear}：缩圈最终收拢的位置；清除后取游玩区域中心。</li>
  * </ul>
+ * 改动此地图设置的分支（{@code spawnPoint} 及其 {@code remove} / {@code clear}、{@code teams}、{@code zoneCenter}）都是
+ * {@link MapSetupEdit}：在地图编辑器的编辑副本里执行时算作对地图的一次编辑，副本重置期间会被拒绝。{@code healthSet} 与
+ * {@code armorSet} 全服通用，不在此列。
  */
 public final class TeamFightCommand {
     private static final String KEY_PREFIX = "commands.sparkdlc.teamfight.";
@@ -93,35 +101,35 @@ public final class TeamFightCommand {
                                                 IntegerArgumentType.integer(1, BodyHealthRules.MAX_BASE))
                                         .executes(TeamFightCommand::healthSet))))
                 .then(CommandManager.literal("spawnPoint")
-                        .executes(context -> addSpawnPoint(context, 0))
+                        .executes(MapSetupEdit.of(context -> addSpawnPoint(context, 0)))
                         .then(CommandManager.argument("x", DoubleArgumentType.doubleArg())
-                                .executes(context -> addSpawnPoint(context, 1))
+                                .executes(MapSetupEdit.of(context -> addSpawnPoint(context, 1)))
                                 .then(CommandManager.argument("y", DoubleArgumentType.doubleArg())
-                                        .executes(context -> addSpawnPoint(context, 2))
+                                        .executes(MapSetupEdit.of(context -> addSpawnPoint(context, 2)))
                                         .then(CommandManager.argument("z", DoubleArgumentType.doubleArg())
-                                                .executes(context -> addSpawnPoint(context, 3)))))
+                                                .executes(MapSetupEdit.of(context -> addSpawnPoint(context, 3))))))
                         .then(CommandManager.literal("list")
                                 .executes(context -> listSpawnPoints(context.getSource())))
                         .then(CommandManager.literal("remove")
                                 .then(CommandManager.argument("team", IntegerArgumentType.integer(1))
-                                        .executes(TeamFightCommand::removeSpawnPoint)))
+                                        .executes(MapSetupEdit.of(TeamFightCommand::removeSpawnPoint))))
                         .then(CommandManager.literal("clear")
-                                .executes(context -> clearSpawnPoints(context.getSource()))))
+                                .executes(MapSetupEdit.of(context -> clearSpawnPoints(context.getSource())))))
                 .then(CommandManager.literal("teams")
                         .then(CommandManager.argument("num", IntegerArgumentType.integer(TeamFightRules.MIN_TEAMS))
-                                .executes(TeamFightCommand::setTeams)))
+                                .executes(MapSetupEdit.of(TeamFightCommand::setTeams))))
                 .then(CommandManager.literal("armorSet")
                         .executes(context -> {
                             TeamFightService.openArmorSets(context.getSource().getPlayerOrThrow());
                             return Command.SINGLE_SUCCESS;
                         }))
                 .then(CommandManager.literal("zoneCenter")
-                        .executes(context -> setZoneCenter(context, false))
+                        .executes(MapSetupEdit.of(context -> setZoneCenter(context, false)))
                         .then(CommandManager.argument("x", DoubleArgumentType.doubleArg())
                                 .then(CommandManager.argument("z", DoubleArgumentType.doubleArg())
-                                        .executes(context -> setZoneCenter(context, true))))
+                                        .executes(MapSetupEdit.of(context -> setZoneCenter(context, true)))))
                         .then(CommandManager.literal("clear")
-                                .executes(context -> clearZoneCenter(context.getSource())))).build());
+                                .executes(MapSetupEdit.of(context -> clearZoneCenter(context.getSource()))))).build());
     }
 
     private static int info(ServerCommandSource source) {

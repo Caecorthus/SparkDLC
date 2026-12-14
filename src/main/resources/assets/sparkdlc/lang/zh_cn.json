@@ -7264,6 +7264,7 @@
   "message.sparkdlc.team_fight.launcher_owned": "你已经有一把 M32A1 了。",
   "gui.sparkdlc.team_fight.loadout.gear.times": "%s ×%s",
   "commands.sparkdlc.teamfight.outside": "%s 不在此地图的游玩区域、重置模板或准备区域内，对局中会落在场外；请站到目标位置，或输入位于这些区域内的坐标",
+  "commands.sparkdlc.map_setup.reset_frozen": "此编辑副本正在重置为已发布内容；重置完成之前不能更改它的设置",
   "commands.sparkdlc.teamfight.spawn.added.from_template": "第 %s 队在此地图的出生点设为 %s, %s, %s（在重置模板中设置，已换算到游玩区域）",
   "commands.sparkdlc.teamfight.spawn.added.from_ready": "第 %s 队在此地图的出生点设为 %s, %s, %s（在准备区域中设置，已换算到游玩区域）",
   "commands.sparkdlc.teamfight.zone.set.from_template": "此地图的缩圈圆心设为 %s, %s（在重置模板中设置，已换算到游玩区域）",

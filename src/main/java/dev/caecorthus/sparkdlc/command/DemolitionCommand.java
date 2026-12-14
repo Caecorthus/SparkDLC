@@ -36,6 +36,10 @@ import java.util.List;
  * A map set up before the split keeps what it had: the spawn points of the team fight's teams 1 and 2 and the
  * attacking team became this mode's own ({@link DemolitionMapComponent#of}).
  * <p>
+ * Every branch that changes the set-up ({@code spawnPoint} and its {@code remove} / {@code clear},
+ * {@code attackers}) is a {@link MapSetupEdit}: run in the map editor's editing copy it is an edit of the map and is
+ * refused while the copy is being reset.
+ * <p>
  * {@code /sparkdlc demolition}（管理员；所有者 2026-12-13：爆破模式的指令与团队战的分开）：在执行命令时所在的地图上（一张 Wathe
  * 地图就是一个维度）设置爆破模式（{@code gamemode.demolition}）。这里的任何操作都不影响同一张地图的团队战设置，
  * {@code /sparkdlc teamFight} 的各条子命令也不影响这里。干员的部位上限与护甲套不属于某个模式：它们仍是
@@ -50,6 +54,9 @@ import java.util.List;
  * </ul>
  * 拆分之前设置好的地图保留原有内容：团队战第 1、2 队的出生点与进攻队伍已成为本模式自己的设置
  * （{@link DemolitionMapComponent#of}）。
+ * <p>
+ * 改动设置的每个分支（{@code spawnPoint} 及其 {@code remove} / {@code clear}、{@code attackers}）都是 {@link MapSetupEdit}：
+ * 在地图编辑器的编辑副本里执行时算作对地图的一次编辑，副本重置期间会被拒绝。
  */
 public final class DemolitionCommand {
     private static final String KEY_PREFIX = "commands.sparkdlc.demolition.";
@@ -69,25 +76,25 @@ public final class DemolitionCommand {
                 .requires(SparkDlcPermissions.admin())
                 .executes(context -> info(context.getSource()))
                 .then(CommandManager.literal("spawnPoint")
-                        .executes(context -> addSpawnPoint(context, 0))
+                        .executes(MapSetupEdit.of(context -> addSpawnPoint(context, 0)))
                         .then(CommandManager.argument("x", DoubleArgumentType.doubleArg())
-                                .executes(context -> addSpawnPoint(context, 1))
+                                .executes(MapSetupEdit.of(context -> addSpawnPoint(context, 1)))
                                 .then(CommandManager.argument("y", DoubleArgumentType.doubleArg())
-                                        .executes(context -> addSpawnPoint(context, 2))
+                                        .executes(MapSetupEdit.of(context -> addSpawnPoint(context, 2)))
                                         .then(CommandManager.argument("z", DoubleArgumentType.doubleArg())
-                                                .executes(context -> addSpawnPoint(context, 3)))))
+                                                .executes(MapSetupEdit.of(context -> addSpawnPoint(context, 3))))))
                         .then(CommandManager.literal("list")
                                 .executes(context -> listSpawnPoints(context.getSource())))
                         .then(CommandManager.literal("remove")
                                 .then(CommandManager.argument("team",
                                                 IntegerArgumentType.integer(1, DemolitionRules.TEAMS))
-                                        .executes(DemolitionCommand::removeSpawnPoint)))
+                                        .executes(MapSetupEdit.of(DemolitionCommand::removeSpawnPoint))))
                         .then(CommandManager.literal("clear")
-                                .executes(context -> clearSpawnPoints(context.getSource()))))
+                                .executes(MapSetupEdit.of(context -> clearSpawnPoints(context.getSource())))))
                 .then(CommandManager.literal("attackers")
                         .then(CommandManager.argument("team",
                                         IntegerArgumentType.integer(1, DemolitionRules.TEAMS))
-                                .executes(DemolitionCommand::setAttackers))).build());
+                                .executes(MapSetupEdit.of(DemolitionCommand::setAttackers)))).build());
     }
 
     private static int info(ServerCommandSource source) {

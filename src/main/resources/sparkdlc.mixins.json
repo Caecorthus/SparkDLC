@@ -736,7 +736,8 @@
     "role.neutral.lonewalker.ServerPlayerEntityLoneWalkerWatcherMixin",
     "role.killer.remilia.ServerPlayerEntityRemiliaHoldMixin",
     "role.killer.remilia.ServerPlayNetworkHandlerRemiliaHoldMixin",
-    "role.neutral.rivalblades.RivalDuelGrenadeCooldownMixin"
+    "role.neutral.rivalblades.RivalDuelGrenadeCooldownMixin",
+    "role.killer.partyanimal.PartyAnimalSelfBuzzConfirmMixin"
   ],
   "injectors": {
     "defaultRequire": 1

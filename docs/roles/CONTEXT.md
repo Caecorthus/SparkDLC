@@ -243,7 +243,8 @@ cooldown; whose passive
 魔女化 (Witchification) grants a witch factor, Speed II and a derringer after enough kills; and whose shop replaces
 the killer shop with a knife, lockpick, crowbar, Fire Poker, the Rope (`sparkdlc:rope`, a strangle from behind) and
 the Noose (`sparkdlc:noose`, 2026-12-04, a trap hung under a block that lifts and strangles whoever walks under it).
-She is a mana role on the Witch Maiden's numbers, never a Witch-skill role.
+She is a mana role on the Witch Maiden's numbers, never a Witch-skill role; each kill she answers for gives her 50
+mana (`HiroKillMana`, owner 2026-12-14).
 It also adds the Blind (`sparkdlc:blind`), a civilian whose screen stays black but for dim line art of the map's
 blocks and who perceives people and things through sounds, helped by a White Cane, the Attune skill and a ComTac VIII
 headset.
@@ -1537,13 +1538,16 @@ Current build baseline:
     SparkStrength, Knight duel). Thrown and delayed weapons (grenade, M67, poison, other mods' projectiles) have no
     such seam: they are spent as usual and only the kill is voided. Raven Form: a kill the rule voids never ends the
     crow session (`BlackRavenCrowTargets.killCanLand`), and the two receiver seams resolve a crow to its owner.
-  - Ghost Trigger (`GhostTriggerItem` / `GhostTriggerEntity`, Specter shop 50 coins, POISON frame, registered in the
+  - Ghost Trigger (`GhostTriggerItem` / `GhostTriggerEntity`, Specter shop 75 coins since owner 2026-12-14 (was 50),
+    POISON frame, registered in the
     DEFAULT `BuildShopEntries` phase so Charisma applies; placed by whoever holds it since 2026-11-30, gate
     `SpecterRules.mayPlaceGhostTrigger`, no role on the server or in the client swing predictor): one per support
     block, arms after 0.5 s; victims follow
     `HunterTrapEntity.canCatch` (owner and killer teammates included, Wraiths only for their bound killer) plus a role.
     Effect (`SpecterTriggerService`): −30 effective real sanity (never raises a negative bar), blindness and Slowness II
-    for 2 s, a private cave sound, a viewer-only `GhostVisageEntity` (not hittable, `canBeSpectated` viewer only), an
+    for 2 s, a private cave sound, a viewer-only `GhostVisageEntity` (not hittable, `canBeSpectated` viewer only), the
+    placer's skill-one cooldown set to 0 (`SpecterSkillService.refreshFromTrigger`, owner 2026-12-14: only the
+    mark/shriek, never the Otherworld; a running mark is kept; not when the placer steps on their own trigger), then an
     automatic mark when the owner's skill one is ready and passes `mayCast` (so only for a placer who is a Specter:
     the mark is the Specter's skill), and cowardice for non-killer fake-mood
     roles and the Savior (`sparkdlc:savior`, a role from the still-open PR #200; the id check fails closed). Triggers
@@ -1611,8 +1615,12 @@ Current build baseline:
     before the Insider, and guessed in the killer block right after the Specter, before the Murderous Witch. No witch skill
     (not in `isRegisteredSkillRole`), never in the `gui.sparkdlc.skills` panel; code reads the raw role.
   - Mana (owner 2026-11-11): exactly the Witch Maiden's system through `skill/mana/WitchManaRules` (`isManaRole`,
-    `naturalCap` 250, 20-tick regeneration; 0 at role assignment, no kill or task rewards). Nothing else is
-    role-specific: `WitchManaService.assignForRole`, the component sync, `/sparkdlc setMana`, the top-right
+    `naturalCap` 250, 20-tick regeneration; 0 at role assignment, no task reward). Kill mana (owner 2026-12-14, no
+    number given; `HiroRules.KILL_MANA` 50 is the maintainer's pick): `HiroKillMana`, a `KillPlayer.AFTER` listener
+    registered right after 魔女化's; the responsible player is `DeathCause.attacker`, else the killer, else
+    `JudgeKillAttribution.committedResponsible`, and it counts the kills 魔女化 counts (`HiroWitchificationRules.countsKill`),
+    so a 死亡回归 victim pays once, at the real death, and nothing if revived. Not capped (like every mana reward).
+    `WitchManaRules.killReward` still pays her nothing. Nothing else is role-specific: `WitchManaService.assignForRole`, the component sync, `/sparkdlc setMana`, the top-right
     `WitchManaHudRenderer` row (stacked under SparkStrength's killer team purse) and every `hasManaSystem` reader
     are role-neutral. So the Fire Poker's debuff branch (20 mana) applies to her like to any mana holder (owner
     2026-11-11); `FirePokerCombatService` is unchanged.
@@ -11463,6 +11471,17 @@ always present, see the batch 2 fusion note):
   `DoubleBarrelShotgunItem` (the Hunter shotgun's junction-box hit), the users of `PartygoerWeaponTarget`,
   `PartygoerCorpseComponent` and `PartygoerHitGeometry` (the Party Animal's Partygoer, below), and the client
   `client/role/civilian/emma/EmmaVisibleName`.
+- **Party Animal self voice change confirm (owner 2026-12-14).** NoellesRoles' buzz receiver
+  (`noellesroles:party_animal_buzz`, `lambda$registerPackets$13`) falls back to the Party Animal herself when she has no
+  mark and the packet names no valid other player (none in the crosshair, beyond 3 blocks, out of sight, dead or
+  swallowed). `mixin/role/killer/partyanimal/PartyAnimalSelfBuzzConfirmMixin` (HEAD, `require = 1`, last in the common
+  config so the faction and trait guards on the same receiver come first) drops that press and sends the empty S2C
+  `sparkdlc:party_animal_self_buzz_ask`; the client (`PartyAnimalSelfBuzzClient`) opens a vanilla `ConfirmScreen`
+  (「确认对自己使用技能吗？」 是 / 否). 是 sends the empty C2S `sparkdlc:confirm_party_animal_self_buzz` (policy row copies
+  `party_animal_buzz`); `PartyAnimalSelfBuzz.confirm` re-checks every gate (`wouldBuzzSelf`: raw role, alive, not
+  swallowed, ability cooldown 0, `SparkTraitsApi.isRoleSkillBlocked`, no running mark) and replays NoellesRoles 1.7.6's
+  self branch (one level up to 3, 7 min 30 s, 60 s cooldown, `tip.partyanimal.self`, replay `self_buzz`). 否 or closing
+  sends nothing. A NoellesRoles update that changes the self branch's numbers must be mirrored there.
 - **SparkStrength Partygoer (2026-10-21).** The Party Animal's summoned zombie (`sparkdlc:partygoer`) dies in one
   hit to anything that can kill a player (owner rule). SparkStrength already answers the weapons it reaches through
   `SeekerDeviceHits`/`MagicianPuppetHits`; SparkWitch kills it itself on the paths those seams don't cover: the

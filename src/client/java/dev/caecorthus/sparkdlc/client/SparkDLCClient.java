@@ -119,6 +119,7 @@ import dev.caecorthus.sparkdlc.client.role.killer.magician.MagicianPuppetStandIn
 import dev.caecorthus.sparkdlc.client.role.killer.morphling.MorphlingClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.ninja.NinjaGrappleClientPull;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartyBalloonClientHooks;
+import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartyAnimalSelfBuzzClient;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerInstinctClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.saboteur.SaboteurClientAbilityRules;
@@ -525,6 +526,8 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 直接调用按键注册表挂接到“职业技能 2”按键。
         VultureSuperCurseClientHooks.register();
         PartygoerClientHooks.register();
+        // Party Animal's self voice change confirm screen (owner 2026-12-14). / 派对狂对自己变声的确认界面（所有者 2026-12-14）。
+        PartyAnimalSelfBuzzClient.register();
         PartygoerInstinctClientHooks.register();
         WaiterTaskRevealClientHooks.register();
     }

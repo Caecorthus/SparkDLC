@@ -177,6 +177,10 @@ public final class SparkDlcPackets {
                 dev.caecorthus.sparkdlc.timestop.net.TimeStopSyncS2CPayload.CODEC);
         // Administrator editing sessions and shared-draft state.
         dev.caecorthus.sparkdlc.mapedit.MapEditPackets.register();
+        // Next-hit sight: the players the receiver's next hit with a two-hit weapon would kill (S2C only).
+        // 下一击透视：接收者用两击武器再打一下就会杀死的玩家（仅服务端到客户端）。
+        PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.item.lethalmark.LethalMarksS2CPayload.ID,
+                dev.caecorthus.sparkdlc.item.lethalmark.LethalMarksS2CPayload.CODEC);
     }
 
     /** Civilian roles. / 平民职业。 */

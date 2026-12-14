@@ -161,7 +161,7 @@ train fall can kill, that feigns death for 5 s 60 s after the round start and af
 any blocked kill) until it buys a timed Fiend Moment (100 gold), and that a Vulture can kill by eating its fake corpse.
 Since 2026-12-13 every real death pays it 50 gold, and until its first moment a fall off the train that another player
 is credited with sends it back to its room with 50 gold instead of killing it.
-It also adds the Charon (`sparkdlc:charon`, 卡戎, PR #202), a neutral drawn from 8 players up that starts with
+It also adds the Charon (`sparkdlc:charon`, 卡戎, PR #202), a neutral drawn from 16 players up (8 until 2026-12-13) that starts with
 nothing: another player's lethal hit (never a forced kill, a train fall, a disconnect, a vanilla death or drowning)
 opens a 1.5 s window instead of killing, and an ability-key press inside it refuses the death and, 1.5 s later, marks
 the attacker with 瞥视 (dark red, seen through walls); the pardon is armed 60 s after the round starts and 5 s after

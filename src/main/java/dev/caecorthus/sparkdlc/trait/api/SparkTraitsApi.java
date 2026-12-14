@@ -278,6 +278,44 @@ public final class SparkTraitsApi {
         dev.caecorthus.sparkdlc.trait.selection.RoleExcludedTraits.register(role, traitIds);
     }
 
+    /**
+     * Whether an operator lock of {@code trait} on {@code role} can stand: the check {@code /sparkdlc addTrait} and
+     * {@code /wathe:forceRole} apply (audience, permanent role exclusions, Conscience, Last Stand, Refugee, Impostor),
+     * plus the police traits' role gates that round start applies to a lock (gun police traits, Niko, the Veteran's
+     * two). Gates that depend on the round (player counts, money, selected traits) are not asked. Client-safe: reads
+     * only process-wide registrations. Used by the role codex so it never offers a lock the server rejects or drops.
+     * 管理员把 {@code trait} 锁给 {@code role} 能否成立：即 {@code /sparkdlc addTrait} 与 {@code /wathe:forceRole} 所做的检查（受众、
+     * 永久职业排除、善良、背水一战、难民、内鬼），再加上开局对锁定施加的警类职业门槛（枪械警类、Niko、老兵的两条）。依赖对局的
+     * 条件（人数、金币、已选天赋）不询问。客户端可用：只读取进程级登记。供身份图鉴使用，使其不会提供服务端会拒绝或丢弃的锁定。
+     */
+    public static boolean canLockTraitForRole(Trait trait, Role role) {
+        if (trait == null || role == null) {
+            return false;
+        }
+        if (dev.caecorthus.sparkdlc.command.trait.TraitLockValidationService.findAudienceConflict(trait, role) != null) {
+            return false;
+        }
+        Identifier id = trait.id();
+        if (id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.NIKO)) {
+            return dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService.canSelectNikoTrait(role);
+        }
+        if (id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.MARKSMAN)
+                || id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.FAST_RELOAD)
+                || id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.HEAVY_ARTILLERY)) {
+            return dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService.canSelectVigilanteTrait(role);
+        }
+        if (id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.WELL_TRAINED)
+                || id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.GOING_DARK)) {
+            return dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService.canSelectVeteranTrait(role);
+        }
+        return true;
+    }
+
+    /** How many slot-occupying traits a player may hold or lock. / 玩家可持有或锁定的占槽天赋数上限。 */
+    public static int maxTraitSlots() {
+        return TraitPlayerComponent.MAX_TRAITS;
+    }
+
     /** Whether a death reason is registered terminal (an unprotectable penalty); a null reason answers false.
      * 该死亡原因是否已登记为终结原因（不可保护的惩罚）；原因为空时返回 false。 */
     public static boolean isTerminalDeathReason(Identifier reason) {

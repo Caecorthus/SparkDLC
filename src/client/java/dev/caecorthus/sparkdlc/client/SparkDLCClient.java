@@ -316,6 +316,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // last so every earlier client listener keeps its place. / 任务导航（仅本人的路线引导）：按键、快照接收器、tick、
         // 粒子与 HUD，追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.navigation.TaskNavigationClient.register();
+        // Role Codex: the identity catalogue's own key, next to the guidebook's.
+        // 身份图鉴：它自己的按键，紧挨指南的按键。
+        dev.caecorthus.sparkdlc.client.codex.CodexClient.register();
         // Power ascender (the owner's own climbing on a static rope): clip receiver, connection edges, steering tick and
         // the jump-key exemption, appended last so every earlier client listener keeps its place. / 动力爬绳器（本人沿
         // 静力绳攀爬）：扣绳接收器、连接节点、驱动 tick 与跳跃键豁免，追加在最后，所有更早的客户端监听器位置不变。

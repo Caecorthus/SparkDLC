@@ -36,13 +36,15 @@ public final class FerrymanMomentRules {
     /**
      * Whether the purchase has to ask the souls before they rise. Owner rule 2026-12-13: when the quota is smaller than
      * the bodies waiting, the moment raises them on the spot and asks nobody, because the shuffle already picks among
-     * more souls than it can raise and no single answer can change who comes back. Only when the quota covers every
-     * waiting body does each answer decide the outcome, and then every soul is asked.
+     * more souls than it can raise and no single answer can change who comes back. When the quota covers every waiting
+     * body (equal included: a refusal then leaves a place empty) each answer decides the outcome, and every soul is
+     * asked.
      * 是否需要先征得灵魂同意。所有者规则 2026-12-13：名额少于等待中的遗体时当场复活、不询问任何人，因为洗牌本来就是在多于
-     * 名额的灵魂里挑人，任何一个人的回答都改变不了谁回来。只有名额覆盖全部等待遗体时，每个人的回答才决定结果，于是逐个询问。
+     * 名额的灵魂里挑人，任何一个人的回答都改变不了谁回来。名额覆盖全部等待遗体时（含相等：有人拒绝名额就会空出），每个人的回答
+     * 才决定结果，于是逐个询问。
      */
     public static boolean shouldAsk(int quota, int eligibleSouls) {
-        return quota > eligibleSouls;
+        return quota >= eligibleSouls;
     }
 
     /**

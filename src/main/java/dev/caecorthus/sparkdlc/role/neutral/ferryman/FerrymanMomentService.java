@@ -38,6 +38,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import org.jetbrains.annotations.Nullable;
 
+import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -176,10 +177,16 @@ public final class FerrymanMomentService {
             // exactly as it does after a consent.
             // 名额少于等待的遗体：不询问任何人，当场复活（所有者规则 2026-12-13）。邀约把全部候选记为已同意，因此照常由
             // 启动路径复活、由商店扣费，与同意之后的流程完全一致。
+            // Same gates as an offer would apply (RevivalOffers.canAnswer): only an ACTIVE round (Wathe still counts the
+            // end fade, STOPPING, as playing) and never a death FinalDeaths has sealed (the Sack Ghost's realm).
+            // 与发出邀请时相同的门槛（RevivalOffers.canAnswer）：只在 ACTIVE 对局中（Wathe 仍把结算淡出 STOPPING 视为进行中），
+            // 且绝不复活被 FinalDeaths 封印的死亡（麻袋鬼的领域）。
+            if (game.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) return ShopPurchase.PurchaseResult.deny(DENIED_KEY);
             Invitation direct = new Invitation(owner, wanted);
             for (ServerPlayerEntity soul : candidates) {
-                direct.accepted.add(soul.getUuid());
+                if (!FinalDeaths.isSealed(soul.getUuid())) direct.accepted.add(soul.getUuid());
             }
+            if (direct.accepted.isEmpty()) return ShopPurchase.PurchaseResult.deny(DENIED_KEY);
             direct.paying = true;
             direct.direct = true;
             INVITATIONS.put(world, direct);
@@ -256,11 +263,11 @@ public final class FerrymanMomentService {
         if (DecreeEntryGates.refuseRevival(ferryman, world, ferryman.getPos())) {
             return false;
         }
-        eligible.removeIf(soul -> !invite.accepted.contains(soul.getUuid()));
+        eligible.removeIf(soul -> !invite.accepted.contains(soul.getUuid()) || FinalDeaths.isSealed(soul.getUuid()));
         // Raise in the invitation's order (the shuffle, or the order of consent), not the order of ferrying.
         // 按邀约的顺序复活（洗牌结果或同意的先后），而不是摆渡的先后。
-        List<UUID> order = new ArrayList<>(invite.accepted);
-        eligible.sort(java.util.Comparator.comparingInt(soul -> order.indexOf(soul.getUuid())));
+        List<UUID> consentOrder = new ArrayList<>(invite.accepted);
+        eligible.sort(java.util.Comparator.comparingInt(soul -> consentOrder.indexOf(soul.getUuid())));
         int wanted = invite.wanted;
         Set<UUID> revived = new LinkedHashSet<>();
         for (ServerPlayerEntity soul : eligible) {

@@ -535,9 +535,11 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
             check(BodyDamageService.applies(victim), "the pool covers the victim");
 
-            // One block inside the blast's edge, in front of the victim. / 受害者正前方、爆炸边缘以内一格。
+            // A quarter block inside the blast's edge, in front of the victim: at 3.5 blocks of reach the rays that
+            // get there only wound within the last 0.4 block or so, and kill from half a block inside.
+            // 受害者正前方、爆炸边缘以内四分之一格：射程 3.5 格时，只有最外约 0.4 格内到达的射线仅致伤，再往里半格起即致死。
             GrenadeEntity far = grenade(round.world, thrower, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT,
-                    GrenadeBlastRules.WATHE_BLAST_RADIUS - 1.0));
+                    GrenadeBlastRules.WATHE_BLAST_RADIUS - 0.25));
             int[] expected = expectedPool(far, victim, GrenadeBlastRules.WATHE_BLAST_RADIUS,
                     BlastRayGeometry.Metric.SPHERE, GrenadeBlastRules.WATHE_RAY_DAMAGE);
             check(total(expected) < BodyHealthRules.TOTAL_MAX && !BodyDamageRules.isLethal(expected),
@@ -564,11 +566,12 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
     }
 
     /**
-     * Where the pool does not apply a blast is what it was: with health mode off the grenade that only wounded at
-     * 2.8 blocks kills outright by the 27-sample rule and no body damage is dealt, and with health mode on a player
-     * outside the round is still judged by that rule, casts no shadow on the rays and is handed to the kill call.
-     * 血量池不适用之处，爆炸与以往相同：血量模式关闭时，在 2.8 格处只会致伤的手雷按 27 采样点规则直接击杀，不造成任何部位伤害；
-     * 血量模式开启时，对局之外的玩家仍按该规则判定，不为射线投下遮挡，并被交给击杀调用。
+     * Where the pool does not apply a blast is what it was: with health mode off the grenade that only wounded a
+     * quarter block inside its edge kills outright by the 27-sample rule and no body damage is dealt, and with health
+     * mode on a player outside the round is still judged by that rule, casts no shadow on the rays and is handed to
+     * the kill call.
+     * 血量池不适用之处，爆炸与以往相同：血量模式关闭时，在边缘以内四分之一格处只会致伤的手雷按 27 采样点规则直接击杀，
+     * 不造成任何部位伤害；血量模式开启时，对局之外的玩家仍按该规则判定，不为射线投下遮挡，并被交给击杀调用。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void whereThePoolDoesNotApplyABlastKillsBySamplesAsBefore(TestContext context) {
@@ -583,7 +586,8 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
 
             // Health mode off: the list is the 27-sample filter of the candidates, by the same call, and no ray is cast.
             // 血量模式关闭：列表就是对候选者的 27 采样点筛选，走同一个调用，且不投出任何射线。
-            GrenadeEntity far = grenade(round.world, thrower, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 2.8));
+            GrenadeEntity far = grenade(round.world, thrower, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT,
+                    GrenadeBlastRules.WATHE_BLAST_RADIUS - 0.25));
             List<ServerPlayerEntity> candidates = List.of(victim);
             BlastVictims victims = GrenadeBlastService.victims(round.world, far, candidates,
                     GrenadeBlastRules.WATHE_BLAST_RADIUS);

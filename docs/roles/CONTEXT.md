@@ -159,7 +159,7 @@ its own next task, and sells a task slip that rerolls a player's tasks for whoev
 It also adds the Fiend (`sparkdlc:fiend`), a neutral drawn only in rounds with 18+ players that only a
 train fall can kill, that feigns death for 5 s 60 s after the round start and after each revival (and for 20 s after
 any blocked kill) until it buys a timed Fiend Moment, and that a Vulture can kill by eating its fake corpse.
-It also adds the Charon (`sparkdlc:charon`, 卡戎, PR #202), a neutral drawn from 8 players up that starts with
+It also adds the Charon (`sparkdlc:charon`, 卡戎, PR #202), a neutral drawn from 16 players up (8 until 2026-12-13) that starts with
 nothing: another player's lethal hit (never a forced kill, a train fall, a disconnect, a vanilla death or drowning)
 opens a 1.5 s window instead of killing, and an ability-key press inside it refuses the death and, 1.5 s later, marks
 the attacker with 瞥视 (dark red, seen through walls); the pardon is armed 60 s after the round starts and 5 s after

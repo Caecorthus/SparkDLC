@@ -30,7 +30,7 @@ public final class CodexClient {
 
     public static void register() {
         openKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                KEY_OPEN, InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_G, CATEGORY));
+                KEY_OPEN, InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, CATEGORY));
         ClientTickEvents.END_CLIENT_TICK.register(CodexClient::tick);
         SparkDLC.LOGGER.info("Role codex registered on {}.", KEY_OPEN);
     }

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "top": "sparkdlc:block/teleport_landing_top",
+    "side": "sparkdlc:block/teleport_landing_side",
+    "bottom": "sparkdlc:block/teleport_block_bottom"
+  }
+}

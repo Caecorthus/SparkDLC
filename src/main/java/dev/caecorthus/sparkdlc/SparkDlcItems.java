@@ -1920,6 +1920,11 @@ public final class SparkDlcItems {
                 DISSECTION_BAG_ID,
                 new DissectionBagItem(new Item.Settings().maxCount(1))
         );
+        // The teleport pad, landing and linker (owner 2026-12-14, map-maker blocks with the pad's block entity type and
+        // the tool that links them), appended after the Dissection Bag so earlier raw ids keep their order.
+        // 传送点、落点与传送绑定器（所有者 2026-12-14，供地图作者使用的方块及传送点的方块实体类型，以及绑定它们的工具），
+        // 追加在解剖袋之后，保持既有 id 顺序不变。
+        SparkDlcBlocks.registerTeleportBlocks();
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;

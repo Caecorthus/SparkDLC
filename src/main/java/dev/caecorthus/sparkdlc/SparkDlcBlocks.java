@@ -8,8 +8,11 @@ import dev.caecorthus.sparkdlc.block.ShiningNeonPillarBlock;
 import dev.caecorthus.sparkdlc.block.ScheduleBlock;
 import dev.caecorthus.sparkdlc.block.SparkBedBlock;
 import dev.caecorthus.sparkdlc.block.SparkBedService;
+import dev.caecorthus.sparkdlc.block.teleport.TeleportLandingBlock;
+import dev.caecorthus.sparkdlc.block.teleport.TeleportPadBlock;
 import dev.caecorthus.sparkdlc.block.vending.VendingMachineBlock;
 import dev.caecorthus.sparkdlc.item.ScheduleWatchItem;
+import dev.caecorthus.sparkdlc.item.TeleportLinkerItem;
 import dev.doctor4t.wathe.index.WatheBlockEntities;
 import dev.doctor4t.wathe.index.WatheBlocks;
 import net.minecraft.block.AbstractBlock;
@@ -30,10 +33,10 @@ import java.util.List;
 
 /**
  * The blocks of the mod and their block items: the sabotage fixtures, the map-maker beds and the map-maker props
- * (yellowed wallpaper, shining neon pillar, damp carpets, station timetable and its pocket watch). Each part registers
- * through its own method, at the moment it always did.
+ * (yellowed wallpaper, shining neon pillar, damp carpets, station timetable and its pocket watch, vending machine,
+ * teleport pads and their linker). Each part registers through its own method, at the moment it always did.
  * 本模组的方块及其方块物品：破坏系统的地图设施、供地图作者使用的床，以及地图道具（泛黄墙纸、闪烁霓虹灯柱、潮湿地毯、
- * 车站时刻表及其怀表）。每个部分通过自己的方法、在一贯的时刻注册。
+ * 车站时刻表及其怀表、售货机、传送方块及其绑定器）。每个部分通过自己的方法、在一贯的时刻注册。
  */
 public final class SparkDlcBlocks {
     private SparkDlcBlocks() {
@@ -388,5 +391,72 @@ public final class SparkDlcBlocks {
             throw new IllegalStateException("SparkDLC vending machine is not registered yet");
         }
         return vendingMachine;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Teleport blocks / 传送方块
+    // ---------------------------------------------------------------------------------------------------------------
+    /*
+     * The map-maker teleport pad and landing and the linker that joins them (owner 2026-12-14): a player who stands on
+     * a linked pad is moved onto its landing (one way) or its partner pad (both ways), see
+     * block.teleport.TeleportPadService. Map fixtures like the sabotage blocks: unbreakable outside creative, no drops.
+     * The pad's own block entity type keeps the link in the saved chunk as an offset, so templates and their match
+     * copies keep it. Registered from SparkDlcItems.registerRoleItems(), after every existing item, so earlier raw ids
+     * keep their order.
+     * 供地图作者使用的传送点、落点以及把两者绑在一起的绑定器（所有者 2026-12-14）：站上已绑定传送点的玩家会被移到其落点（单向）
+     * 或配对传送点（双向），见 block.teleport.TeleportPadService。与破坏系统的设施一样是地图设施：创造模式以外无法破坏，不掉落。
+     * 传送点自己的方块实体类型把绑定以偏移形式保存在区块里，因此模板及其对局副本都保留绑定。由
+     * SparkDlcItems.registerRoleItems() 在所有既有物品之后注册，保持既有注册顺序。
+     */
+
+    public static final Identifier TELEPORT_PAD_ID = SparkDLC.id("teleport_pad");
+    public static final Identifier TELEPORT_LANDING_ID = SparkDLC.id("teleport_landing");
+    public static final Identifier TELEPORT_LINKER_ID = SparkDLC.id("teleport_linker");
+
+    private static Block teleportPad;
+    private static Block teleportLanding;
+    private static Item teleportLinker;
+
+    public static synchronized void registerTeleportBlocks() {
+        if (teleportPad != null) {
+            return;
+        }
+        Block pad = Registry.register(Registries.BLOCK, TELEPORT_PAD_ID, new TeleportPadBlock(teleportSettings()));
+        SparkDlcBlockEntities.registerTeleportPad(pad);
+        Registry.register(Registries.ITEM, TELEPORT_PAD_ID, new BlockItem(pad, new Item.Settings()));
+        teleportLanding = registerWithItem(TELEPORT_LANDING_ID, new TeleportLandingBlock(teleportSettings()));
+        teleportLinker = Registry.register(Registries.ITEM, TELEPORT_LINKER_ID,
+                new TeleportLinkerItem(TeleportLinkerItem.createSettings()));
+        teleportPad = pad;
+    }
+
+    private static AbstractBlock.Settings teleportSettings() {
+        return AbstractBlock.Settings.create()
+                .mapColor(MapColor.IRON_GRAY)
+                .strength(-1.0F, 3_600_000.0F)
+                .sounds(BlockSoundGroup.METAL)
+                .dropsNothing()
+                .pistonBehavior(PistonBehavior.BLOCK);
+    }
+
+    public static Block teleportPad() {
+        if (teleportPad == null) {
+            throw new IllegalStateException("SparkDLC teleport blocks are not registered yet");
+        }
+        return teleportPad;
+    }
+
+    public static Block teleportLanding() {
+        if (teleportLanding == null) {
+            throw new IllegalStateException("SparkDLC teleport blocks are not registered yet");
+        }
+        return teleportLanding;
+    }
+
+    public static Item teleportLinker() {
+        if (teleportLinker == null) {
+            throw new IllegalStateException("SparkDLC teleport blocks are not registered yet");
+        }
+        return teleportLinker;
     }
 }

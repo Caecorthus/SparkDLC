@@ -229,6 +229,10 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbienceParticles.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbience.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.LinkedMapScenes.register();
+        // Teleport pads (owner 2026-12-14): one end-of-server-tick check that moves players standing on a linked pad,
+        // appended last so every earlier listener keeps its place.
+        // 传送点（所有者 2026-12-14）：一个服务器刻末检查，移动站在已绑定传送点上的玩家，追加在最后，所有更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.block.teleport.TeleportPadService.register();
     }
 
     /**

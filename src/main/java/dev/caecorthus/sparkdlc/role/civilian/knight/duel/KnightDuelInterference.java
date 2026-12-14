@@ -47,10 +47,12 @@ public final class KnightDuelInterference {
 
     /**
      * Human-caused lethal reasons from this pack: Wathe weapon damage, every player-caused kill of the mod's own
-     * roles, the role-kit kills, and the NoellesRoles attacks reachable here (the Bomber kit's bomber drone credits
-     * {@code noellesroles:bomb}). Self-inflicted penalties, duel-rule deaths and environment reasons stay out.
-     * 本整合包中的人为致死原因：Wathe 武器伤害、本模组自有职业全部由玩家造成的击杀、职业增强的击杀，以及此处可触发的
-     * NoellesRoles 攻击（炸弹客职业增强的轰炸无人机记 {@code noellesroles:bomb}）。自杀式惩罚、决斗规则死亡与环境死因不在其中。
+     * roles, the role-kit kills (the Bomber's bomb drone credits {@code sparkdlc:drone_explosion} since 2026-12-14,
+     * {@code noellesroles:bomb} before), and the NoellesRoles attacks reachable here. Self-inflicted penalties,
+     * duel-rule deaths and environment reasons stay out.
+     * 本整合包中的人为致死原因：Wathe 武器伤害、本模组自有职业全部由玩家造成的击杀、职业增强的击杀（炸弹客的炸弹无人机自
+     * 2026-12-14 起记 {@code sparkdlc:drone_explosion}，此前记 {@code noellesroles:bomb}），以及此处可触发的 NoellesRoles 攻击。
+     * 自杀式惩罚、决斗规则死亡与环境死因不在其中。
      */
     private static final Set<Identifier> HUMAN_LETHAL_REASONS = Set.of(
             // Wathe weapon damage. / Wathe 武器伤害。
@@ -89,6 +91,7 @@ public final class KnightDuelInterference {
             Identifier.of("sparkdlc", "tomahawk"),
             Identifier.of("sparkdlc", "partygoer_eaten"),
             Identifier.of("sparkdlc", "partygoer_kicked"),
+            SparkDlcDeathReasons.DRONE_EXPLOSION,
             // NoellesRoles attacks used in this pack. / 本整合包使用的 NoellesRoles 攻击。
             Identifier.of("noellesroles", "bomb"),
             Identifier.of("noellesroles", "throwing_axe"),

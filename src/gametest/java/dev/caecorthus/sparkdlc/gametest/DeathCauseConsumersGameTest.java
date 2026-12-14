@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.recruit.RecruitRules;
+import dev.caecorthus.sparkdlc.role.killer.bomber.BomberRules;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaRules;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DancerFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRoles;
@@ -256,6 +257,39 @@ public final class DeathCauseConsumersGameTest implements FabricGameTest {
                 int byKnife = bleedOutGain(round, shooter, victims.get(next++), GameConstants.DeathReasons.KNIFE);
                 check(byKnife - byShell == GameConstants.MONEY_PER_KILL, "a TR bleed-out pays " + shooter.getName()
                         .getString() + " the kill reward a knife bleed-out pays: " + byShell + " against " + byKnife);
+            }
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Bomber's drone-kill bonus (owner 2026-12-14) judges by weapon: a victim who bleeds out of a bomb drone's
+     * wound pays the real Bomber {@link BomberRules#DRONE_KILL_BONUS} more than a knife bleed-out does, and pays a
+     * Wathe killer, who is no Bomber, nothing more.
+     * 炸弹客的无人机击杀奖励（所有者 2026-12-14）按武器评判：因炸弹无人机的伤口流血而死，真正的炸弹客比刀伤流血致死多得
+     * {@link BomberRules#DRONE_KILL_BONUS}；不是炸弹客的 Wathe 杀手则不多得。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aDroneWoundThatBleedsOutPaysTheBomberItsBonus(TestContext context) {
+        Round round = new Round(context, "drone_reward");
+        try {
+            ServerPlayerEntity bomber = round.player("bomber", Noellesroles.BOMBER, 0);
+            ServerPlayerEntity killer = round.player("killer", WatheRoles.KILLER, 2);
+            List<ServerPlayerEntity> victims = new ArrayList<>();
+            for (int index = 0; index < 4; index++) {
+                victims.add(round.player("victim" + index, WatheRoles.CIVILIAN, 4 + 2 * index));
+            }
+            round.player("spare", WatheRoles.CIVILIAN, 12);
+            round.begin();
+            int next = 0;
+            for (ServerPlayerEntity pilot : List.of(bomber, killer)) {
+                int byDrone = bleedOutGain(round, pilot, victims.get(next++), SparkDlcDeathReasons.DRONE_EXPLOSION);
+                int byKnife = bleedOutGain(round, pilot, victims.get(next++), GameConstants.DeathReasons.KNIFE);
+                int bonus = pilot == bomber ? BomberRules.DRONE_KILL_BONUS : 0;
+                check(byDrone - byKnife == bonus, "a drone bleed-out pays " + pilot.getName().getString() + " "
+                        + bonus + " more than a knife bleed-out: " + byDrone + " against " + byKnife);
             }
         } finally {
             round.restore();

@@ -104,9 +104,10 @@ final class GadgetRules {
      * 晚安: as the Bomber, hide a timed bomb in a bed, and the player who lies down on it and picks it up dies by that
      * bomb: after a bed trigger naming me as the bomber (and after my own bed planting as the Bomber), that player's
      * next death is my {@code noellesroles:bomb} kill, they never passed the bomb on in between, and no bomb drone went
-     * off in that tick.
+     * off in that tick (a drone kill has its own reason since 2026-12-14; the tick check still reads older records).
      * 以炸弹客身份把定时炸弹藏进床里，并让躺上去带走炸弹的玩家被这颗炸弹炸死：在一次炸弹客为我的床铺触发之后（且在我以炸弹客身份
-     * 埋床之后），此人的下一次死亡是我的 {@code noellesroles:bomb} 击杀，期间他没有把炸弹传出去，且该 tick 没有炸弹无人机爆炸。
+     * 埋床之后），此人的下一次死亡是我的 {@code noellesroles:bomb} 击杀，期间他没有把炸弹传出去，且该 tick 没有炸弹无人机爆炸
+     * （无人机击杀自 2026-12-14 起有自有死因；该 tick 判断仍用于读取较早的记录）。
      */
     static boolean bedBombKill(AchievementContext context) {
         UUID self = context.self();

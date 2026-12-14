@@ -38,6 +38,11 @@ public final class BearRicochetRules {
     public static final Identifier DEMON_HUNTER_SHOT = Identifier.of("noellesroles", "demon_hunter_shot");
     public static final Identifier THROWING_AXE = Identifier.of("noellesroles", "throwing_axe");
     public static final Identifier BOMB = Identifier.of("noellesroles", "bomb");
+    /**
+     * The bomb drone's blast, its own reason since 2026-12-14 (it passed {@link #BOMB} before), so it keeps the bomb's
+     * place in both sets. / 炸弹无人机的爆炸，自 2026-12-14 起的自有死因（此前用 {@link #BOMB}），因此在两个集合中保持炸弹原有的位置。
+     */
+    public static final Identifier DRONE_EXPLOSION = Identifier.of("sparkdlc", "drone_explosion");
     public static final Identifier PIERCED_BY_RAY = Identifier.of("sparkdlc", "pierced_by_ray");
     public static final Identifier NINJA_SHURIKEN_KILL = Identifier.of("sparkdlc", "ninja_shuriken_kill");
     public static final Identifier CRIMSON_WITHER_SKULL = Identifier.of("sparkdlc", "crimson_wither_skull");
@@ -68,15 +73,15 @@ public final class BearRicochetRules {
      * 而流血致死的击杀不是攻击（所有者裁决 1，2026-12-03），因此 {@code sparkdlc:bleed_out} 理应不在其中。
      */
     public static final Set<Identifier> RANGED_REASONS = Set.of(GUN_SHOT, GRENADE, DEMON_HUNTER_SHOT, THROWING_AXE,
-            BOMB, PIERCED_BY_RAY, NINJA_SHURIKEN_KILL, CRIMSON_WITHER_SKULL, POTION_SHELL, POTION_BACKBLAST,
-            SAVIOR_PISTOL_KILL, SPHINX_HAO_FIST, THROWING_KNIFE);
+            BOMB, DRONE_EXPLOSION, PIERCED_BY_RAY, NINJA_SHURIKEN_KILL, CRIMSON_WITHER_SKULL, POTION_SHELL,
+            POTION_BACKBLAST, SAVIOR_PISTOL_KILL, SPHINX_HAO_FIST, THROWING_KNIFE);
     /**
      * Blasts centred away from the killer: without an explicit origin scope their origin is unknown, never the killer's
      * eye. The potion backblast counts as an explosion for the ranged set (owner H1) but is NOT listed: it leaves the
      * gunner's eyes, so the killer's eye is its exact origin. / 爆心不在击杀者处的爆炸：没有显式来源作用域时来源未知，绝不取
      * 击杀者眼睛。药炮尾焰在远程集合中算作爆炸（所有者 H1），但不在此列：它从药炮手眼睛喷出，因此击杀者眼睛就是其确切来源。
      */
-    public static final Set<Identifier> BLAST_REASONS = Set.of(GRENADE, BOMB, POTION_SHELL);
+    public static final Set<Identifier> BLAST_REASONS = Set.of(GRENADE, BOMB, DRONE_EXPLOSION, POTION_SHELL);
 
     // ---- D3 / D4 geometry ----
     /**

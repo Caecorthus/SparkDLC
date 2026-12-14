@@ -102,13 +102,13 @@ public final class DecreeCombatGameTest implements FabricGameTest {
                 && !DecreeMurderProtection.voids(false, false, true), "forced, terminal and delayed attacks pass");
         for (Identifier delayed : List.of(GameConstants.DeathReasons.POISON, SparkDlcDeathReasons.BLEED_OUT,
                 TofanaRules.DEATH_REASON_ID, GameConstants.DeathReasons.GRENADE, Identifier.of("noellesroles", "bomb"),
-                SparkDlcDeathReasons.INCENDIARY_GRENADE, SparkDlcDeathReasons.APPRENTICE_FIRE_FIELD,
+                SparkDlcDeathReasons.DRONE_EXPLOSION, SparkDlcDeathReasons.INCENDIARY_GRENADE, SparkDlcDeathReasons.APPRENTICE_FIRE_FIELD,
                 SparkDlcDeathReasons.MISCHIEF_PENCIL, Identifier.of("noellesroles", "voodoo"),
                 SparkDlcDeathReasons.SACK_GHOST_PARASITE, Identifier.of("noellesroles", "digested"),
                 Identifier.of("noellesroles", "bodyguard_sacrifice"))) {
             check(DecreeMurderProtection.isDelayed(delayed), delayed + " is delayed harm");
         }
-        check(DecreeMurderProtection.DELAYED_REASONS.size() == 12, "the delayed reasons are listed deliberately: "
+        check(DecreeMurderProtection.DELAYED_REASONS.size() == 13, "the delayed reasons are listed deliberately: "
                 + DecreeMurderProtection.DELAYED_REASONS);
         for (Identifier instant : List.of(GameConstants.DeathReasons.KNIFE, GameConstants.DeathReasons.GUN,
                 GameConstants.DeathReasons.BAT, SparkDlcDeathReasons.THROWING_KNIFE,

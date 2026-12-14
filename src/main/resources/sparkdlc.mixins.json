@@ -133,6 +133,8 @@
     "role.killer.bomber.TimedBombTrayStateMixin",
     "role.killer.bomber.TimedBombTrayUseMixin",
     "role.killer.bomber.TimedBombChunkSendMixin",
+    "role.killer.bomber.TimedBombPlantMixin",
+    "role.killer.bomber.NoellesBomberBombKillBonusMixin",
     "role.civilian.coroner.CoronerBartenderComponentSyncMixin",
     "role.civilian.coroner.CoronerBomberComponentSyncMixin",
     "role.civilian.coroner.CoronerIronManComponentSyncMixin",

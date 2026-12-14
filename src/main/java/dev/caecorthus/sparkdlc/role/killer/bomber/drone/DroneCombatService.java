@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.bomber.drone;
 
+import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
@@ -43,7 +44,6 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
-import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
@@ -65,10 +65,11 @@ import java.util.UUID;
  *   45 s cooldown; bomb drone detonates immediately.
  *   投弹无人机掉落可拾取的 M67（不会爆炸）并以 45 秒冷却返还主人；炸弹无人机立即引爆。</li>
  *   <li>{@link #detonate}: bomb drone blast, radius {@link DroneRules#BOMB_BLAST_RADIUS}, shared blast cover rule,
- *   kills credited to the owner with the NoellesRoles bomb death reason; then kills the Black Raven behind every
- *   Raven Form crow in the radius ({@code SparkRoleApi.killCrowsInBlast}); chains into other drones in the blast.
- *   炸弹无人机爆炸，沿用共用的爆炸遮挡判定，击杀归属主人并使用 NoellesRoles 炸弹死因；随后处死半径内每只化鸦乌鸦
- *   背后的黑羽鸦（SparkRoleApi.killCrowsInBlast）；会连锁击毁范围内的其他无人机。</li>
+ *   kills credited to the owner with its own death reason {@code sparkdlc:drone_explosion} (owner 2026-12-14: no longer
+ *   a timed-bomb kill); then kills the Black Raven behind every Raven Form crow in the radius
+ *   ({@code SparkRoleApi.killCrowsInBlast}); chains into other drones in the blast.
+ *   炸弹无人机爆炸，沿用共用的爆炸遮挡判定，击杀归属主人并使用其自有死因 {@code sparkdlc:drone_explosion}（所有者
+ *   2026-12-14：不再算定时炸弹击杀）；随后处死半径内每只化鸦乌鸦背后的黑羽鸦（SparkRoleApi.killCrowsInBlast）；会连锁击毁范围内的其他无人机。</li>
  * </ul>
  *
  * <p>Re-entrancy: a drone being removed is held in {@link #BUSY}; every entry point ignores it, so a blast that breaks
@@ -247,39 +248,40 @@ public final class DroneCombatService {
                 if (!roundId.equals(DroneService.currentRoundId(world))) {
                     break;
                 }
-                // Exactly one ordinary kill attempt; protection/rewards belong to Wathe and NoellesRoles.
-                // 仅调用一次普通击杀流程，保护与奖励交给 Wathe 与 NoellesRoles。
+                // Exactly one ordinary kill attempt; protection and the kill money belong to Wathe, the Bomber's
+                // drone bonus to DroneKillRewards after the death is confirmed.
+                // 仅调用一次普通击杀流程，保护与击杀奖金交给 Wathe，炸弹客的无人机奖励在死亡落定后交给 DroneKillRewards。
                 if (GameFunctions.isPlayerAliveAndSurvival(victim)) {
-                    // NoellesRoles pays the Bomber's bomb bounty only for its own DEATH_REASON_BOMB instance (reference
-                    // compare), so pass that field itself, read at call time. / NoellesRoles 按引用比较其 DEATH_REASON_BOMB
-                    // 才发放炸弹赏金，因此直接传入该字段（调用时读取）。
-                    // The blast scope tells this drone blast from the Bomber's carried bomb (same reason) and lets a
-                    // Bodyguard's shield face it. / 爆炸作用域把无人机爆炸与炸弹客随身炸弹（同一死因）区分开，并让保镖的盾按爆炸点判定方向。
+                    // Its own reason since 2026-12-14 (owner: 「不再被认定为定时炸弹击杀，而是无人机爆炸」); before, the
+                    // drone passed NoellesRoles' timed-bomb reason, which also paid NoellesRoles' timed-bomb bonus.
+                    // The blast scope lets a Bodyguard's shield face the blast centre.
+                    // 自 2026-12-14 起使用自有死因（所有者：「不再被认定为定时炸弹击杀，而是无人机爆炸」）；此前无人机沿用
+                    // NoellesRoles 的定时炸弹死因，也因此领取 NoellesRoles 的定时炸弹奖励。爆炸作用域让保镖的盾按爆炸中心判定方向。
                     // A victim the body-health pool covers takes the rays as body damage first and reaches this
                     // same kill call (same owner, same reason instance) only if that leaves the pool lethal
                     // (BlastVictims.settle); anyone else is killed as before. The body damage lands inside the blast
                     // scope too. / 部位血量池覆盖的受害者先以部位伤害承受射线，只有血量池因此进入致死状态才走到这同一个
                     // 击杀调用（同一主人、同一死因实例）；其余受害者照旧被击杀。部位伤害同样在爆炸作用域内落下。
-                    Identifier bombReason = Noellesroles.DEATH_REASON_BOMB;
+                    Identifier reason = SparkDlcDeathReasons.DRONE_EXPLOSION;
                     AttackOriginScope.runBlast(center, () -> victims.settle(victim,
-                            DroneRules.BOMB_BLAST_RAY_DAMAGE, owner, bombReason,
-                            () -> GameFunctions.killPlayer(victim, true, owner, bombReason)));
+                            DroneRules.BOMB_BLAST_RAY_DAMAGE, owner, reason,
+                            () -> GameFunctions.killPlayer(victim, true, owner, reason)));
                 }
             }
             if (roundId.equals(DroneService.currentRoundId(world))) {
                 // A Raven Form crow in the blast kills its Black Raven like a player here (owner 2026-10-21):
-                // same radius, the pilot credited, NoellesRoles' bomb reason instance, inside this blast's scope.
+                // same radius, the pilot credited, the drone's own reason, inside this blast's scope.
                 // 爆炸范围内的化鸦乌鸦与此处的玩家一样处死其黑羽鸦（所有者 2026-10-21）：同一半径、记在驾驶者
-                // 名下、NoellesRoles 炸弹死因实例，并处于本次爆炸作用域内。
+                // 名下、无人机自有死因，并处于本次爆炸作用域内。
                 AttackOriginScope.runBlast(center, () -> SparkRoleApi.killCrowsInBlast(world, center,
-                        DroneRules.BOMB_BLAST_RADIUS, owner, Noellesroles.DEATH_REASON_BOMB));
+                        DroneRules.BOMB_BLAST_RADIUS, owner, SparkDlcDeathReasons.DRONE_EXPLOSION));
             }
             if (roundId.equals(DroneService.currentRoundId(world))) {
                 breakDronesInBlast(world, center, DroneRules.BOMB_BLAST_RADIUS, drone, owner);
-                // Partygoers in the blast die like players (NoellesRoles bomb reason, the field itself).
-                // 爆炸范围内的派对客与玩家一样死亡（NoellesRoles 炸弹死因，直接传入该字段）。
+                // Partygoers in the blast die like players (the drone's own reason).
+                // 爆炸范围内的派对客与玩家一样死亡（无人机自有死因）。
                 PartygoerWeaponHits.onBlast(world, center, DroneRules.BOMB_BLAST_RADIUS, drone, owner,
-                        Noellesroles.DEATH_REASON_BOMB);
+                        SparkDlcDeathReasons.DRONE_EXPLOSION);
                 // Placed reality anchors the blast can see break, like for a grenade (owner 2026-12-04).
                 // 爆炸看得见的已放置现实稳定锚被炸掉，与手雷相同（所有者 2026-12-04）。
                 RealityAnchorHits.onBlast(world, center, DroneRules.BOMB_BLAST_RADIUS, drone);

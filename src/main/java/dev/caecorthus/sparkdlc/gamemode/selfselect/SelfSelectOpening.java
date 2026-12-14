@@ -59,9 +59,11 @@ final class SelfSelectOpening {
     /**
      * Who picks. A fact of its own, not read off the seat: a member of the Witch faction or of Team Jiahao who keeps
      * the dealt role (an admin decided for them) still sits with the faction, sees it and talks to it, but picks
-     * nothing.
+     * nothing. At the release a faction member whose kept role an admin gave to somebody else joins them, with the
+     * role drawn for them ({@code SelfSelectDraw.reconcile}).
      * 谁自选。这是独立的事实，不从分组推出：保留发到身份的魔女阵营或嘉豪阵营成员（管理员已替其决定）仍与本阵营坐在一起，能看到
-     * 本阵营并与之交流，但不自选。
+     * 本阵营并与之交流，但不自选。发牌时，所保留的身份被管理员给了别人的阵营成员会带着为其抽到的身份加入其中
+     * （{@code SelfSelectDraw.reconcile}）。
      */
     final Set<UUID> pickers = new LinkedHashSet<>();
     /** Game profile names, for the faction rosters. / 对局档案中的名字，用于阵营名单。 */
@@ -71,6 +73,14 @@ final class SelfSelectOpening {
     /** The Witch faction and Team Jiahao this round, members who do not pick (locked) included. / 本局的魔女阵营与嘉豪阵营，含不自选的（被锁定的）成员。 */
     final Map<Seat, List<UUID>> factions = new EnumMap<>(Seat.class);
     final Map<Seat, Group> groups = new EnumMap<>(Seat.class);
+    /**
+     * Every special role of each of the three factions' pools, whether or not anybody of the faction picks (a group
+     * exists only for a seat with pickers): what a member draws from at the release when an admin gave their role to
+     * somebody else during the opening.
+     * 三个阵营各自身份池里的全部特殊身份，无论该阵营是否有人自选（只有存在自选者的分组才会建立 Group）：发牌时，身份在开局阶段
+     * 被管理员给了别人的成员从中抽取。
+     */
+    final Map<Seat, List<Role>> specials = new EnumMap<>(Seat.class);
     /** Picks, as indices into the group's offered list. / 各人的选择，为分组所提供名单的下标。 */
     final Map<UUID, Integer> picks = new LinkedHashMap<>();
     /** The picked or drawn role of each picker, once the draw is done. / 抽签完成后每名自选玩家选到或抽到的身份。 */

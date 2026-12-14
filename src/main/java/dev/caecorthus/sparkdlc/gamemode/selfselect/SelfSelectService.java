@@ -262,15 +262,16 @@ public final class SelfSelectService {
      * picker the role they picked or drew; a witch whose role is reached by promotion starts as the Bewitched with the
      * promotion locked to that role (the lock is written here, before the finish-initialize step arms the pending
      * locks; locks an admin set before the round are dropped). A role an admin forced meanwhile wins: that player
-     * keeps it, and a picker whose special role the admin gave to somebody else draws again
-     * ({@link SelfSelectDraw#redraw}); nothing else is re-planned for an admin's edit during the opening. A player who
-     * joined during the opening is dealt by the draw as usual. Ends the opening and hands its trait plan to the trait
-     * step of this same start, which fits the traits of anyone whose role is no longer the one they were checked for.
+     * keeps it, the role the opening had for them is free again, and whoever holds a role the forced one takes,
+     * excludes or switches off draws again ({@link SelfSelectDraw#reconcile}); the Conscience compensation and the
+     * pairings are not planned again for an admin's edit during the opening. A player who joined during the opening
+     * is dealt by the draw as usual. Ends the opening and hands its trait plan to the trait step of this same start,
+     * which fits the traits of anyone whose role is no longer the one they were checked for.
      * 紧接 Wathe 的强制身份之后发放每名参与者的最终身份：观看者为预览发到的身份，自选者为选到或抽到的身份；身份需要晋升才能得到的
      * 魔女以魔化使开局，晋升锁定为该身份（锁定在此写入，早于初始化完成步骤启用待生效锁定；开局前由管理员设置的锁定被丢弃）。管理员
-     * 在此期间强制的身份优先：该玩家保留它，而特殊身份被管理员给了别人的自选者重新抽取（{@link SelfSelectDraw#redraw}）；除此之外
-     * 不会因管理员在开局阶段的改动而重新规划任何东西。开局阶段中加入的玩家照常由抽取发牌。随后结束开局阶段，并把词条方案交给同一次
-     * 开局的词条步骤，由它为身份已不同于校验时身份的玩家重新校验词条。
+     * 在此期间强制的身份优先：该玩家保留它，开局阶段原本为他确定的身份重新变为可得；自己的身份被强制身份拿走、与之互斥或因之不能
+     * 出现的人重新抽取（{@link SelfSelectDraw#reconcile}）；善良补偿与配对不会因管理员在开局阶段的改动而重新规划。开局阶段中加入
+     * 的玩家照常由抽取发牌。随后结束开局阶段，并把词条方案交给同一次开局的词条步骤，由它为身份已不同于校验时身份的玩家重新校验词条。
      */
     public static void dealFinalRoles(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
         if (DrawPreview.isPreviewing() || !isSelfSelectRound(game)) {
@@ -284,19 +285,14 @@ public final class SelfSelectService {
         }
         WitchWorldComponent witchWorld = WitchWorldComponent.KEY.get(server.getOverworld());
         witchWorld.clearPendingForcedAccompliceRoles();
-        Random random = new Random(world.getRandom().nextLong());
-        // Whatever the role map holds before the opening deals anything was put there by an admin.
-        // 在开局阶段发放任何身份之前，身份表里已有的身份都是管理员放进去的。
-        Set<Role> forced = new LinkedHashSet<>(game.getRoles().values());
+        // Whatever the role map holds before the opening deals anything was put there by an admin: the opening's
+        // roles are weighed against it first.
+        // 在开局阶段发放任何身份之前，身份表里已有的身份都是管理员放进去的：先把开局阶段的身份与之对照。
+        SelfSelectDraw.reconcile(current, game, players, new Random(world.getRandom().nextLong()));
         for (ServerPlayerEntity player : players) {
             UUID uuid = player.getUuid();
             if (current.startRole(uuid) == null || game.hasAnyRole(player)) {
                 continue;
-            }
-            SelfSelectOpening.Group group = current.groups.get(current.seats.get(uuid));
-            Role won = current.drawn.get(uuid);
-            if (group != null && won != null && won != group.blank() && forced.contains(won)) {
-                current.drawn.put(uuid, SelfSelectDraw.redraw(current, forced, uuid, group, random));
             }
             game.addRole(player, current.startRole(uuid));
             Role finalRole = current.finalRole(uuid);

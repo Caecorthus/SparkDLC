@@ -30,18 +30,34 @@ import java.util.UUID;
  */
 public final class PlannedRoundTraits {
     /**
-     * One player's plan: the admin-locked traits that landed, the traits rolled or forced on top, the pending locks
-     * the plan was made from (read, not taken: they stay on the player until the real start commits the plan), and
-     * the role the two lists were last checked against.
-     * 一名玩家的方案：生效的管理员锁定词条、在其之上抽到或强制获得的词条、方案所依据的待生效锁定（只读取、不取走：它们留在玩家身上，
-     * 直到真正开局提交方案），以及这两份名单最近一次校验时所对应的身份。
+     * A pending trait lock as the plan read it: the trait and the stamp of the request that set the lock
+     * ({@code TraitPlayerComponent.pendingTraitStamp}). The real start takes a lock from its player only while the
+     * player's lock of that trait still carries this stamp.
+     * 方案读取时的一个待生效词条锁定：词条，以及设置该锁定的那一次请求的戳记（{@code TraitPlayerComponent.pendingTraitStamp}）。
+     * 真正开局时，只有当玩家身上该词条的锁定仍带有这个戳记，才会把它取走。
      */
-    public record Entry(List<Identifier> locked, List<Identifier> random, List<Identifier> pendingLocks,
+    public record PendingLock(Identifier trait, long stamp) {
+    }
+
+    /**
+     * One player's plan: the admin-locked traits that landed, the traits rolled or forced on top, the pending locks
+     * the plan was made from (read, not taken: they stay on the player until the real start commits the plan, which
+     * takes exactly these and leaves a lock set later for the next round), and the role the two lists were last
+     * checked against.
+     * 一名玩家的方案：生效的管理员锁定词条、在其之上抽到或强制获得的词条、方案所依据的待生效锁定（只读取、不取走：它们留在玩家身上，
+     * 直到真正开局提交方案；届时只取走这些锁定，之后才设置的锁定留给下一局），以及这两份名单最近一次校验时所对应的身份。
+     */
+    public record Entry(List<Identifier> locked, List<Identifier> random, List<PendingLock> readLocks,
                         @Nullable Identifier role) {
         public Entry {
             locked = List.copyOf(locked);
             random = List.copyOf(random);
-            pendingLocks = List.copyOf(pendingLocks);
+            readLocks = List.copyOf(readLocks);
+        }
+
+        /** The traits of the pending locks the plan read, in their order. / 方案所读取的待生效锁定的词条，按原顺序。 */
+        public List<Identifier> pendingLocks() {
+            return readLocks.stream().map(PendingLock::trait).toList();
         }
 
         /** Locked first, then the rest, without repeats. / 锁定词条在前，其余在后，不重复。 */

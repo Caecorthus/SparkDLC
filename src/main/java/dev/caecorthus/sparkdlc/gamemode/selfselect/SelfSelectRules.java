@@ -111,13 +111,8 @@ final class SelfSelectRules {
         List<R> otherSpecials = new ArrayList<>(specials);
         otherSpecials.removeAll(offered);
         for (P picker : left) {
-            R role = drawFree(offeredSpecials, held, excludes, appears, random);
-            if (role == null) {
-                role = drawFree(otherSpecials, held, excludes, appears, random);
-            }
-            if (role == null) {
-                role = blank;
-            } else {
+            R role = drawForLeftOut(offeredSpecials, otherSpecials, blank, held, excludes, appears, random);
+            if (!role.equals(blank)) {
                 held.add(role);
             }
             won.put(picker, role);
@@ -130,12 +125,29 @@ final class SelfSelectRules {
     }
 
     /**
-     * One role drawn uniformly from the {@code candidates} that are still free beside {@code held}, null when none
-     * is. The re-draw of a single player uses it too (a picker whose role an admin gave to somebody else meanwhile).
-     * 从 {@code candidates} 中在 {@code held} 之外仍然可得的身份里等概率抽取一个；一个都没有时为 null。单个玩家的重抽也用它
-     * （其身份在此期间被管理员给了别人的自选者）。
+     * The role of one player left without a role: drawn uniformly from the offered special roles that are still free
+     * beside {@code held}, else from the group's other special roles that are, and the blank role only when no special
+     * role is left. The lottery uses it for everyone who lost or picked nothing, and the release uses it for a player
+     * whose role an admin gave to somebody else during the opening, so both follow the one rule.
+     * 一名没拿到身份的玩家的身份：在 {@code held} 之外仍然可得的已提供特殊身份中等概率抽取，其次是本组其余仍然可得的特殊身份，
+     * 一个特殊身份都不剩时才是白板身份。抽签对没抽中或没选的人使用它，发牌时对身份被管理员在开局阶段给了别人的玩家也使用它，
+     * 因此两处遵循同一条规则。
      */
-    static <R> @Nullable R drawFree(List<R> candidates, Collection<R> held, BiPredicate<R, R> excludes,
+    static <R> R drawForLeftOut(List<R> offeredSpecials, List<R> otherSpecials, R blank, Collection<R> held,
+                                BiPredicate<R, R> excludes, BiPredicate<R, Collection<R>> appears, Random random) {
+        R role = drawFree(offeredSpecials, held, excludes, appears, random);
+        if (role == null) {
+            role = drawFree(otherSpecials, held, excludes, appears, random);
+        }
+        return role == null ? blank : role;
+    }
+
+    /**
+     * One role drawn uniformly from the {@code candidates} that are still free beside {@code held}, null when none
+     * is.
+     * 从 {@code candidates} 中在 {@code held} 之外仍然可得的身份里等概率抽取一个；一个都没有时为 null。
+     */
+    private static <R> @Nullable R drawFree(List<R> candidates, Collection<R> held, BiPredicate<R, R> excludes,
                                     BiPredicate<R, Collection<R>> appears, Random random) {
         List<R> free = new ArrayList<>();
         for (R candidate : candidates) {

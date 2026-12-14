@@ -150,6 +150,16 @@ public class TraitPlayerComponent implements AutoSyncedComponent, ServerTickingC
         return pendingTraits.contains(traitId);
     }
 
+    /**
+     * Which request the pending lock of this trait comes from ({@link PendingTraitLockStamps}): it changes when the
+     * lock is removed and set again. -1 when the trait is not pending. Server only.
+     * 该词条的待生效锁定来自哪一次设置（{@link PendingTraitLockStamps}）：锁定被移除后重新设置时会变化。该词条没有待生效锁定时
+     * 为 -1。仅服务端。
+     */
+    public long pendingTraitStamp(Identifier traitId) {
+        return pendingTraits.contains(traitId) ? PendingTraitLockStamps.of(player.getUuid(), traitId) : -1L;
+    }
+
     public boolean isVisibleToOwner(Identifier traitId) {
         Trait trait = TraitRegistry.get(traitId);
         return trait == null || !trait.hiddenFromOwnerAtStart() || revealedTraits.contains(traitId);
@@ -376,6 +386,7 @@ public class TraitPlayerComponent implements AutoSyncedComponent, ServerTickingC
         }
         boolean changed = pendingTraits.add(traitId);
         if (changed) {
+            PendingTraitLockStamps.stamp(player.getUuid(), traitId);
             sync();
         }
         return changed;
@@ -384,6 +395,7 @@ public class TraitPlayerComponent implements AutoSyncedComponent, ServerTickingC
     public boolean removePendingTrait(Identifier traitId) {
         boolean changed = pendingTraits.remove(traitId);
         if (changed) {
+            PendingTraitLockStamps.forget(player.getUuid(), traitId);
             sync();
         }
         return changed;
@@ -392,6 +404,7 @@ public class TraitPlayerComponent implements AutoSyncedComponent, ServerTickingC
     public void clearPendingTraits() {
         if (!pendingTraits.isEmpty()) {
             pendingTraits.clear();
+            PendingTraitLockStamps.forgetAll(player.getUuid());
             sync();
         }
     }

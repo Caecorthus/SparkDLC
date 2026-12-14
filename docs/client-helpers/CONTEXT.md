@@ -89,7 +89,8 @@ What is shown:
 - a picker while reading: the final role (selected when the draw arrives), the starting role when it differs (a witch
   who starts as the Bewitched, with a note naming both), then the traits;
 - Witch faction and Team Jiahao: a third column with the roster (`View.mates`: live pick, then final role, the local
-  player marked) and the faction chat (`SelfSelectChatC2SPayload` out on Enter, `SelfSelectChatS2CPayload` in;
+  player marked; a live pick is an index into the offered list, so only a picker can name it: a member who keeps
+  the dealt role holds no list and sees a mate's pick as unknown until the draw settles) and the faction chat (`SelfSelectChatC2SPayload` out on Enter, `SelfSelectChatS2CPayload` in;
   Enter or a click focuses the input, and while it is focused no key reaches the screen's own keys). Chat lines are
   plain text: `SelfSelectChatLog` drops control characters and formatting codes on arrival and the screen draws
   them with an empty style, so nothing from the payload is read as formatting or a translation key. The log, the

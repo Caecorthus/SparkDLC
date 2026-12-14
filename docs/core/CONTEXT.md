@@ -736,7 +736,11 @@ The communication half of the self-select mode (`gamemode.selfselect.SelfSelectC
 shared core nor a role feature, like the mode itself). `SelfSelectService` calls `open(server, participants,
 talkGroups)` when the opening begins and `close(server)` when it ends or is abandoned; a stopping server closes it
 too. The state is one immutable snapshot behind a volatile field, because Simple Voice Chat asks it from its own
-thread. Seats that do not `talks()` are ignored when passed, so the killers can never get a line.
+thread. Seats that do not `talks()` are ignored when passed, so the killers can never get a line. A participant who
+leaves the server is forgotten here together with the opening (`SelfSelectService.left` → `forget(player)`): the
+snapshot is replaced by one without them (participants, seat lookup and group membership in one assignment) and
+their rate-limit entry goes, so if they log in again before the opening ends they are an outsider, neither silenced
+nor inside a faction's chat or voice.
 
 - **Public text.** No participant writes in public while it is open, the two talk groups included (their channel is
   the faction chat below): `SparkDLC.mayUseTextChat` asks `refusesPublicText` after the Decree Mage's 禁止发言, and
@@ -755,9 +759,12 @@ thread. Seats that do not `talks()` are ignored when passed, so the killers can 
   priority runs (this plugin's Morphling / Reporter relay, NoellesRoles' handlers, Wathe's walkie-talkie, the
   Blind's perception: all priority 0 or lower). The handlers of the same priority registered before it (Jester
   moment, Depression, play-dead mutes, time stop) only cancel; a voice they cancelled is not relayed.
-  (2) `voiceRecipients(speaker, connected)`: a member's packet is relayed on the voice thread as a static
-  (non-positional) packet, built from the microphone packet so it keeps the speaker as sender, to each other member
-  of the same group that has a voice connection; never to the speaker, never to anybody else.
+  (2) `voiceRecipients(speaker)`: a member's packet is relayed on the voice thread as a static (non-positional)
+  packet, built from the microphone packet so it keeps the speaker as sender, to each other member of the same group
+  whose voice chat can take it; never to the speaker, never to anybody else. "Can take it" is the plugin's own
+  check (`canReceiveVoice`: the connection exists, `isConnected()` and not `isDisabled()`), made on a connection
+  looked up once per packet: Simple Voice Chat hands out a connection object for every online player it keeps a
+  state for, also one whose voice chat never connected or is switched off.
   (3) `mayHear(speaker, listener)`, on every entity, locational and static sound packet on its way to one listener,
   whoever built it: a participant is played only the voices of their own talk group (one in no group hears
   nothing, not even an outsider beside them), and nobody else is played a participant's voice. It is what lets the
@@ -772,8 +779,11 @@ thread. Seats that do not `talks()` are ignored when passed, so the killers can 
 - Wathe itself neither mutes nor reroutes while STARTING: its only microphone handler is the walkie-talkie relay,
   at priority 0, to receivers that are playing and alive (nobody is).
 - Tests: `gamemode.selfselect.SelfSelectCommsGameTest` (the state, the relay's exact recipients for every speaker,
-  the listener rule over every pair, the text gates on Fabric's two events and vanilla's two direct deliveries, the
-  faction chat's recipients, the cleaning and the rate limit). No test talks to a real voice server.
+  the plugin's relay handler against a stand-in voice server (`voice.SelfSelectVoiceRelayProbe`: who is handed the
+  packet for each connection state, one lookup per recipient), the listener rule over every pair, a participant who
+  left under every rule, the text gates on Fabric's two events and vanilla's two direct deliveries, the faction
+  chat's recipients, the cleaning and the rate limit); `SelfSelectOpeningFlowGameTest` drops a participant's
+  connection and logs them in again through the server's own paths. No test talks to a real voice server.
 
 ## Current Dependency Picture
 

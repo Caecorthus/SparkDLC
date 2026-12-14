@@ -16,10 +16,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -83,6 +85,15 @@ final class SelfSelectOpening {
     final Map<Seat, List<Role>> specials = new EnumMap<>(Seat.class);
     /** Picks, as indices into the group's offered list. / 各人的选择，为分组所提供名单的下标。 */
     final Map<UUID, Integer> picks = new LinkedHashMap<>();
+    /**
+     * Sync bookkeeping, not a rule: the pickers whose pick changed since the board last went out, and every pick as
+     * the board last carried it. A pick is recorded at once ({@link #pick}) but sent with the next held tick
+     * ({@link #takePickAudience}), so a client that keeps changing its pick costs one sync a tick at most.
+     * 同步用的记账，不是规则：自告示板上次发出以来选择发生变化的自选者，以及告示板上次携带的每一个选择。选择立即记录
+     * （{@link #pick}），但随下一个被按住的刻发出（{@link #takePickAudience}），因此不断改选的客户端每刻至多引发一次同步。
+     */
+    private final Set<UUID> unsentPickers = new LinkedHashSet<>();
+    private final Map<UUID, Integer> sentPicks = new HashMap<>();
     /** The picked or drawn role of each picker, once the draw is done. / 抽签完成后每名自选玩家选到或抽到的身份。 */
     final Map<UUID, Role> drawn = new LinkedHashMap<>();
     /** The trait plan of the preview, pinned for the real start. / 预览时的词条方案，固定到真正开局。 */
@@ -133,6 +144,8 @@ final class SelfSelectOpening {
         }
         pickers.remove(player);
         picks.remove(player);
+        unsentPickers.remove(player);
+        sentPicks.remove(player);
         drawn.remove(player);
         dealt.remove(player);
         names.remove(player);
@@ -147,6 +160,46 @@ final class SelfSelectOpening {
             remaining.remove(player);
             groups.put(seat, new Group(remaining, group.offered(), group.specials(), group.blank()));
         }
+    }
+
+    /**
+     * Records a pick, effective at once: the draw reads {@link #picks}, so the last pick before it counts whether or
+     * not it was sent yet. False for the pick already held, which changes nothing and is sent to nobody.
+     * 记录一次选择，立即生效：抽签读取 {@link #picks}，因此抽签前的最后一次选择无论是否已经发出都算数。与已持有的选择相同时返回
+     * false：它不改变任何东西，也不发给任何人。
+     */
+    boolean pick(UUID player, int index) {
+        Integer held = picks.put(player, index);
+        if (held != null && held == index) {
+            return false;
+        }
+        unsentPickers.add(player);
+        return true;
+    }
+
+    /**
+     * Who must be sent the board for the picks changed since it last went out, and marks them sent: the union of
+     * {@link #pickAudience} over the pickers whose pick is not the one the board last carried (a pick changed and
+     * changed back within the tick is news for nobody). Empty when nothing changed.
+     * 自告示板上次发出以来发生变化的选择需要发给谁，并将其标记为已发出：对选择与告示板上次携带的不同的自选者取
+     * {@link #pickAudience} 的并集（同一刻内改了又改回去的选择对任何人都不是新消息）。没有变化时为空。
+     */
+    Set<UUID> takePickAudience() {
+        Set<UUID> audience = new LinkedHashSet<>();
+        for (UUID picker : unsentPickers) {
+            if (!Objects.equals(picks.get(picker), sentPicks.get(picker))) {
+                audience.addAll(pickAudience(picker));
+            }
+        }
+        picksSent();
+        return audience;
+    }
+
+    /** The board just went out with every current pick. / 告示板刚刚带着当前的全部选择发出。 */
+    void picksSent() {
+        unsentPickers.clear();
+        sentPicks.clear();
+        sentPicks.putAll(picks);
     }
 
     /** Who is sent a player's pick: the player, and the whole faction when the seat talks. / 某名玩家的选择会发给谁：本人；可交流分组则为整个阵营。 */

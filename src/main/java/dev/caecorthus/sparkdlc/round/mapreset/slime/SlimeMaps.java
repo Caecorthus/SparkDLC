@@ -393,11 +393,23 @@ public final class SlimeMaps {
      * Wathe 自己的 {@code initializeGame} 只在一处运行：本流程正在分发、名单已锁定的比赛副本。其余任何地方都拒绝，并把游离的
      * STARTING 状态改回 INACTIVE——没有待开局的共享大厅（Wathe 会在那里发身份，并踢掉准备区外没有 {@code wathe.spectate}
      * 的所有人）、旧版本存下状态的旧地图维度、编辑副本。
+     *
+     * <p>A game mode may hold its start (the dual-select pick cancels {@code initializeGame} while its players
+     * choose): the dispatcher's call then comes back with the copy still STARTING, and Wathe asks again from the
+     * copy's own tick until the round is ACTIVE. Such a copy keeps its locked roster, and every later attempt is
+     * made by the dispatcher again ({@link #initializeArena}); a copy that is not STARTING gets no second start.
+     * 模式可以按住自己的开局（双选抉择在玩家选择期间取消 {@code initializeGame}）：这时分发流程的那次调用返回后副本仍是
+     * STARTING，Wathe 会在副本自己的 tick 里继续尝试，直到对局变为 ACTIVE。这样的副本保留锁定的名单，之后的每次尝试仍由
+     * 分发流程来做（{@link #initializeArena}）；不处于 STARTING 的副本不会被第二次开局。
      */
     public static boolean interceptInitialize(ServerWorld world) {
         if (NativeSlimeWorld.isRuntime(world)) {
             if (initializingArena != world) {
+                Slot heldSlot = MAPS.get(NativeSlimeWorld.sourceKey(world));
                 if (lockedStartPlayers(world) == null) refuseStart(world);
+                else if (GameWorldComponent.KEY.get(world).getGameStatus() == GameWorldComponent.GameStatus.STARTING) {
+                    initializeArena(heldSlot, world);
+                }
                 return true;
             }
             initializingArena = null; // Only the dispatcher's first call may reach native initialization.
@@ -501,6 +513,29 @@ public final class SlimeMaps {
             lobbyGame.setFade(0);
             lobbyGame.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
             slot.runtime.activate();
+            initializeArena(slot, arena);
+        } catch (RuntimeException error) {
+            abortArenaStart(slot, arena, true);
+            startFailed(slot, error);
+        } finally {
+            if (lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING) cancelPendingStart();
+        }
+    }
+
+    /**
+     * One start attempt in a match copy whose roster is locked: the only way into Wathe's {@code initializeGame}.
+     * The first is made by {@link #dispatch}. If it leaves the copy STARTING, a game mode is holding the start
+     * (the dual-select pick): the roster stays locked and Wathe's next attempts, one per tick of the copy, come
+     * back here through {@link #interceptInitialize}. The roster is released as soon as the copy is ACTIVE or the
+     * start is dropped, so a round that runs can never be initialised again.
+     * 在名单已锁定的比赛副本里做一次开局尝试：这是进入 Wathe {@code initializeGame} 的唯一入口。第一次由 {@link #dispatch}
+     * 发起。若尝试之后副本仍是 STARTING，说明模式按住了开局（双选抉择）：名单保持锁定，Wathe 随后的尝试（副本每刻一次）经
+     * {@link #interceptInitialize} 回到这里。副本一旦变为 ACTIVE 或开局被放弃，名单立即释放，因此进行中的对局不可能被再次初始化。
+     */
+    private static void initializeArena(Slot slot, ServerWorld arena) {
+        GameWorldComponent arenaGame = GameWorldComponent.KEY.get(arena);
+        boolean held = false;
+        try {
             try (var ignored = SlimeWorldContext.enter(arena)) {
                 initializingArena = arena;
                 GameFunctions.initializeGame(arena);
@@ -512,7 +547,7 @@ public final class SlimeMaps {
             slot.phase = Phase.ACTIVE;
             // Move observers only after Wathe has dealt roles to the locked roster.
             if (arenaGame.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE) {
-                for (ServerWorld world : lobby.getServer().getWorlds()) {
+                for (ServerWorld world : arena.getServer().getWorlds()) {
                     if (world == arena) continue;
                     for (ServerPlayerEntity player : VoteParticipation.filterParticipants(world.getPlayers())) {
                         if (JOIN_ROUTES.remove(player.getUuid()) != null) routeJoin(player);
@@ -520,6 +555,7 @@ public final class SlimeMaps {
                     }
                 }
             }
+            held = arenaGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING;
             slot.prepareRequested = false;
             slot.startStrikes = 0;
             completeTicks = 0;
@@ -527,9 +563,8 @@ public final class SlimeMaps {
             abortArenaStart(slot, arena, true);
             startFailed(slot, error);
         } finally {
-            if (lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING) cancelPendingStart();
             initializingArena = null;
-            slot.startPlayers = null;
+            if (!held) slot.startPlayers = null;
         }
     }
 
@@ -655,6 +690,7 @@ public final class SlimeMaps {
         for (Slot slot : MAPS.values()) {
             if (slot.finalized) {
                 slot.finalized = false;
+                slot.startPlayers = null;
                 if (slot.runtime != null) {
                     for (ServerPlayerEntity player : new ArrayList<>(slot.runtime.world().getPlayers())) moveToLobby(player, server.getOverworld());
                     dispose(slot);

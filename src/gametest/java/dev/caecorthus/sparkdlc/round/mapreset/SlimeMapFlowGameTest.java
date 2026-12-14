@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.round.mapreset;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
+import dev.caecorthus.sparkdlc.gamemode.dualselect.DualRoleSelectionComponent;
+import dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectService;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
 import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
@@ -21,6 +23,8 @@ import dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.MapEffect;
+import dev.doctor4t.wathe.api.WatheGameModes;
+import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.MapVotingComponent;
@@ -76,12 +80,13 @@ import org.jetbrains.annotations.Nullable;
  * <li>a round never initialises in the shared lobby, not even when Wathe's own ready count would accept the start;</li>
  * <li>a selected map that cannot host a round is replaced on the server's own initiative, and is out of the vote;</li>
  * <li>a legacy configuration that cannot host a round is closed with its reason;</li>
+ * <li>a round whose start a game mode holds (the dual-select pick) waits in its match copy and starts there, once;</li>
  * <li>the lobby configuration of a world from before the shared lobby is adopted once.</li>
  * </ul>
  * 真实服务端上的对局流程与地图生命周期，覆盖“地图绝不能卡住大厅”的各种情况：旧地图（独立维度、带重置模板、无房间、有准备区与
  * 游玩区偏移）变成干净的模板，从游玩区内的出生点入场，其维度里不留任何人；对局绝不在共享大厅初始化，即使 Wathe 自己的准备人数
- * 会接受这次开局；选中的地图无法开局时由服务器自行换掉，并退出投票；无法开局的旧配置连同原因一起被关闭；来自共享大厅之前的
- * 世界的大厅配置只被采用一次。
+ * 会接受这次开局；选中的地图无法开局时由服务器自行换掉，并退出投票；无法开局的旧配置连同原因一起被关闭；开局被模式按住的对局
+ * （双选抉择）在比赛副本里等待，并只在那里开始一次；来自共享大厅之前的世界的大厅配置只被采用一次。
  */
 public final class SlimeMapFlowGameTest implements FabricGameTest {
     /** Unique per run: the suite's save is kept between runs, and a template of an earlier run must not be reused. */
@@ -201,6 +206,20 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         public void finalizeGame(ServerWorld world, GameWorldComponent game) {
             finalizedWorld.set(world);
         }
+    }
+
+    // Fabric events cannot be unregistered: the listener is registered once and only counts.
+    // Fabric 事件无法注销：监听器只注册一次，且只计数。
+    private static int dualSelectStarts;
+    private static boolean countingStarts;
+
+    /** Counts the real starts of dual-select rounds: Wathe fires the event at the top of a start that is not held. */
+    private static void countDualSelectStarts() {
+        if (countingStarts) return;
+        countingStarts = true;
+        GameEvents.ON_GAME_START.register(started -> {
+            if (DualSelectService.MODE_ID.equals(started.identifier)) dualSelectStarts++;
+        });
     }
 
     private static final class ProbeMapEffect extends MapEffect {
@@ -470,6 +489,10 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         AtomicReference<ServerWorld> copy = new AtomicReference<>();
         AtomicReference<CompletableFuture<SourceMapRetirement.Inspection>> retirement = new AtomicReference<>();
         int[] quiet = {0};
+        GameMode dualSelect = WatheGameModes.GAME_MODES.get(DualSelectService.MODE_ID);
+        DualRoleSelectionComponent pick = DualRoleSelectionComponent.KEY.get(server.getScoreboard());
+        List<ServerPlayerEntity> table = new ArrayList<>();
+        int[] startsBefore = {0};
 
         List<Step> steps = new ArrayList<>();
 
@@ -828,6 +851,99 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
                     "another map's configuration problem disturbed the selected map");
             return true;
         }, 2400));
+
+        // 9. A dual-select round. Its opening pick holds Wathe's start: the dispatcher's own initializeGame call comes
+        //    back with the copy still STARTING, and Wathe asks again every tick until the pick is over. The copy must
+        //    stay the round's place all that time: the players wait in it, then the round starts there, once.
+        // 9. 一局双选。开局抉择会按住 Wathe 的开局：分发流程自己的那次 initializeGame 调用返回时副本仍是 STARTING，此后 Wathe
+        //    每刻再问一次，直到抉择结束。这期间副本必须一直是这一局的所在：玩家在里面等待，随后对局就在那里开始，且只开始一次。
+        steps.add(new Step("dual-select-round-leaves-the-lobby", ctx -> {
+            SlimeMaps.Status status = statusOf(server, MAP_A);
+            expect(status.phase() != SlimeMaps.Phase.FAILED, "map A failed before the dual-select round: " + status.failure());
+            if (status.phase() != SlimeMaps.Phase.READY || matchCopyOf(server, MAP_A) == null) return false;
+            copy.set(matchCopyOf(server, MAP_A));
+            expect(dualSelect != null, "the dual-select mode is not registered");
+            expect(pick.phase() == DualRoleSelectionComponent.Phase.IDLE, "a dual-select pick is already running");
+            for (int seat = 0; seat < 12; seat++) table.add(onlineActor(lobby, "FlowDual" + seat, inReadyArea));
+            countDualSelectStarts();
+            startsBefore[0] = dualSelectStarts;
+            GameFunctions.startGame(lobby, dualSelect, effect, dualSelect.defaultStartTime * 60 * 20);
+            expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING,
+                    "the lobby did not begin the start fade of the dual-select round");
+            return true;
+        }, 2400));
+
+        steps.add(new Step("dual-select-pick-waits-in-the-copy", ctx -> {
+            ServerWorld arena = copy.get();
+            if (table.get(0).getServerWorld() != arena) {
+                expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING,
+                        "the dual-select start was dropped before its players left the lobby");
+                return false;
+            }
+            GameWorldComponent.GameStatus arenaStatus = GameWorldComponent.KEY.get(arena).getGameStatus();
+            expect(arenaStatus != GameWorldComponent.GameStatus.INACTIVE,
+                    "the start held for the pick was refused: the copy is INACTIVE with its " + arena.getPlayers().size()
+                            + " players inside, pick " + pick.phase());
+            expect(arenaStatus == GameWorldComponent.GameStatus.STARTING && pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING,
+                    "the preview offered nobody a pick (copy " + arenaStatus + ", pick " + pick.phase() + "): the fixture proves nothing");
+            quiet[0] = 0;
+            return true;
+        }, 400));
+
+        steps.add(new Step("dual-select-pick-holds-the-start", ctx -> {
+            ServerWorld arena = copy.get();
+            GameWorldComponent arenaGame = GameWorldComponent.KEY.get(arena);
+            expect(arenaGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING,
+                    "the start held for the pick was refused after " + quiet[0] + " ticks: the copy is "
+                            + arenaGame.getGameStatus() + " with its " + arena.getPlayers().size() + " players inside");
+            expect(pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING, "the pick ended early: " + pick.phase());
+            expect(dualSelectStarts == startsBefore[0] && arenaGame.getRoles().isEmpty(), "the round started during the pick");
+            expect(table.stream().allMatch(player -> player.getServerWorld() == arena), "a player left the copy during the pick");
+            expect(voter.get().getServerWorld() == lobby, "an observer entered the copy before the roles were dealt");
+            expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE
+                            && statusOf(server, MAP_A).phase() == SlimeMaps.Phase.ACTIVE,
+                    "the held round is not the copy's alone: lobby " + lobbyGame.getGameStatus() + ", map " + statusOf(server, MAP_A).phase());
+            if (++quiet[0] < 60) return false;
+            // Every tick's attempt reached the pick: its clock ran. / 每一刻的尝试都到达了抉择：它的计时在走。
+            expect(pick.ticksLeft() <= DualRoleSelectionComponent.TOTAL_TICKS - 50, "the pick's clock stands still: " + pick.ticksLeft());
+            return true;
+        }, 80));
+
+        steps.add(new Step("dual-select-round-starts-once-in-the-copy", ctx -> {
+            ServerWorld arena = copy.get();
+            GameWorldComponent arenaGame = GameWorldComponent.KEY.get(arena);
+            SlimeMaps.Status status = statusOf(server, MAP_A);
+            expect(arenaGame.getGameStatus() != GameWorldComponent.GameStatus.INACTIVE && status.phase() == SlimeMaps.Phase.ACTIVE,
+                    "the dual-select round was dropped at the end of its pick: copy " + arenaGame.getGameStatus()
+                            + ", map " + status.phase() + " " + status.failure());
+            expect(table.stream().allMatch(player -> player.getServerWorld() == arena), "a player left the copy before the round started");
+            if (arenaGame.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) return false;
+            expect(dualSelectStarts == startsBefore[0] + 1, "the round started " + (dualSelectStarts - startsBefore[0]) + " times");
+            expect(pick.phase() == DualRoleSelectionComponent.Phase.IDLE, "the pick outlived the start of its round: " + pick.phase());
+            expect(table.stream().allMatch(player -> arenaGame.getRole(player) != null),
+                    "a player of the locked roster has no seat in the round: " + arenaGame.getRoles().size() + " roles");
+            expect(SlimeMaps.lockedStartPlayers(arena) == null, "the start roster stayed locked after the round started");
+            expect(voter.get().getServerWorld() == arena && voter.get().isSpectator(),
+                    "the observer does not watch the started round");
+            expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE, "the round leaked into the lobby");
+            // A start attempt on the running round deals nothing again. / 对进行中的对局再尝试开局，不会重新发牌。
+            var roles = new HashMap<>(arenaGame.getRoles());
+            GameFunctions.initializeGame(arena);
+            expect(dualSelectStarts == startsBefore[0] + 1 && roles.equals(arenaGame.getRoles())
+                            && arenaGame.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE,
+                    "a duplicate start reran the dual-select round");
+            GameFunctions.stopGame(lobby);
+            return true;
+        }, DualRoleSelectionComponent.TOTAL_TICKS + 200));
+
+        steps.add(new Step("dual-select-round-ends-in-the-lobby", ctx -> {
+            SlimeMaps.Status status = statusOf(server, MAP_A);
+            expect(status.phase() != SlimeMaps.Phase.FAILED, "map A failed when the dual-select round ended: " + status.failure());
+            if (!table.stream().allMatch(player -> player.getServerWorld() == lobby) || voter.get().getServerWorld() != lobby) return false;
+            table.forEach(SlimeMapFlowGameTest::removeOnline);
+            table.clear();
+            return true;
+        }, 400));
 
         steps.add(new Step("cleanup", ctx -> {
             voting.reset();

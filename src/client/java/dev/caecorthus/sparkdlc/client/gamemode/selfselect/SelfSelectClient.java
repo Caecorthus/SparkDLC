@@ -1,10 +1,14 @@
 package dev.caecorthus.sparkdlc.client.gamemode.selfselect;
 
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectMenuPath.Shown;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectChatS2CPayload;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ConfirmScreen;
 import net.minecraft.client.gui.screen.DeathScreen;
@@ -23,9 +27,17 @@ import org.jetbrains.annotations.Nullable;
  * <p>
  * Everyone stays inside the black screen for the whole opening (owner 2026-12-14), so unlike dual select this watcher
  * covers again whatever replaces the screen (a container the server opens is closed through the player, so the
- * server learns of it). What it leaves alone: the death screen, terrain loading, a confirmation or disconnect
- * screen, and the game menu the player opened with Esc together with everything reached from it. Esc is the one way
- * out of the server, so it must keep working; the opening is back the moment the menu is left.
+ * server learns of it). What it leaves alone:
+ * <ul>
+ * <li>the vanilla screens that must not be fought: the death screen, terrain loading, a confirmation (the server's
+ * resource pack prompt, a link), and a disconnect or progress message;</li>
+ * <li>the game menu the player opened with Esc and the screens the player went to from it (the options and what is
+ * under them, another mod's settings): {@link SelfSelectMenuPath} lets a screen in only when it is what is on screen
+ * right after a click or a key on a screen already in. Esc is the one way out of the server, so it must keep
+ * working; the opening is back the moment the menu is left.</li>
+ * </ul>
+ * A screen that comes over the menu any other way (a sign editor or a book the server opens) is covered like
+ * anywhere else, and the menu exemption ends with it.
  * <p>
  * This class also keeps the faction chat of the opening: lines arrive as {@link SelfSelectChatS2CPayload}, are kept
  * only for a seat that talks and only for the group they were sent to (a re-deal into another faction starts an
@@ -33,9 +45,12 @@ import org.jetbrains.annotations.Nullable;
  * <p>
  * 自选开局阶段的客户端部分：同步告示板对本玩家开放期间显示全黑的开局界面，阶段结束时撤下。只有本类打开或关闭该界面；界面自行
  * 跟随告示板（新的选择、阵营成员的选择、抽签、重新发牌）。整个开局阶段所有人都留在黑色界面里（所有者 2026-12-14），因此与双选
- * 不同：任何替换掉本界面的界面都会被重新盖住（服务端打开的容器经由玩家关闭，让服务端知道）。不去盖的有：死亡界面、地形加载、
- * 确认或断开连接界面，以及玩家按 Esc 打开的游戏菜单和由它进入的所有界面——Esc 是离开服务器的唯一途径，必须一直可用；离开菜单后
- * 开局界面立即回来。本类还保存开局阶段的阵营聊天：各行以 {@link SelfSelectChatS2CPayload} 到达，只为可交流的分组、且只为其
+ * 不同：任何替换掉本界面的界面都会被重新盖住（服务端打开的容器经由玩家关闭，让服务端知道）。不去盖的有两类：其一是不能与之争抢的
+ * 原版界面——死亡界面、地形加载、确认界面（服务端资源包提示、链接）、断开连接或进度提示；其二是玩家按 Esc 打开的游戏菜单以及玩家
+ * 从它进入的界面（选项及其下各界面、其他模组的设置）——{@link SelfSelectMenuPath} 只在“已在路径上的界面处理完一次点击或按键后，
+ * 屏幕上换成了它”时才把一个界面算进来。Esc 是离开服务器的唯一途径，必须一直可用；离开菜单后开局界面立即回来。以其他方式出现在菜单
+ * 之上的界面（服务端打开的告示牌编辑界面或书本）会像平时一样被盖住，菜单的豁免也随之结束。
+ * 本类还保存开局阶段的阵营聊天：各行以 {@link SelfSelectChatS2CPayload} 到达，只为可交流的分组、且只为其
  * 发往的那个分组保存（重新发牌到另一阵营后从空记录开始），阶段结束即清空。
  */
 public final class SelfSelectClient {
@@ -47,8 +62,11 @@ public final class SelfSelectClient {
      * 阅读的行与已输入的文字。
      */
     private static @Nullable SelfSelectScreen screen;
-    /** The player left the opening screen for the game menu and is still in it. / 玩家从开局界面进了游戏菜单，且尚未离开。 */
-    private static boolean inGameMenu;
+    /**
+     * The game menu the player left the opening for, and the screens the player went to from it.
+     * 玩家离开开局界面所进入的游戏菜单，以及玩家从它进入的各个界面。
+     */
+    private static final SelfSelectMenuPath MENU = new SelfSelectMenuPath();
 
     private SelfSelectClient() {
     }
@@ -57,6 +75,14 @@ public final class SelfSelectClient {
         ClientTickEvents.END_CLIENT_TICK.register(SelfSelectClient::tick);
         ClientPlayNetworking.registerGlobalReceiver(SelfSelectChatS2CPayload.ID,
                 (payload, context) -> context.client().execute(() -> onChat(context.client(), payload)));
+        // Fabric drops a screen's own listeners every time the screen is laid out again (a resize, coming back to
+        // it), so they are put back here for a screen of the menu path.
+        // Fabric 在界面每次重新布局（窗口缩放、返回该界面）时都会丢弃它自己的监听器，因此在这里为菜单路径上的界面重新挂上。
+        ScreenEvents.AFTER_INIT.register((client, opened, width, height) -> {
+            if (MENU.holds(opened)) {
+                watch(opened);
+            }
+        });
     }
 
     /**
@@ -68,8 +94,31 @@ public final class SelfSelectClient {
         if (client == null || client.world == null) {
             return;
         }
-        inGameMenu = true;
-        client.setScreen(new GameMenuScreen(true));
+        // On the path before it is shown, so its first layout already hooks its inputs. / 显示之前先加入路径，这样首次布局时就挂上了输入监听。
+        Screen menu = new GameMenuScreen(true);
+        MENU.open(menu);
+        client.setScreen(menu);
+    }
+
+    /**
+     * Hooks the inputs of a screen of the menu path. Fabric calls an after-input listener on the screen that took
+     * the input, also when handling it replaced that screen: whatever is on screen then was opened by the player.
+     * 监听菜单路径上某个界面的输入。Fabric 在接收输入的那个界面上调用“输入之后”的监听器，即使处理输入时该界面已被替换：此刻屏幕上
+     * 的界面就是玩家打开的。
+     */
+    private static void watch(Screen onPath) {
+        ScreenMouseEvents.afterMouseClick(onPath).register((from, mouseX, mouseY, button) -> went(from));
+        ScreenMouseEvents.afterMouseRelease(onPath).register((from, mouseX, mouseY, button) -> went(from));
+        ScreenKeyboardEvents.afterKeyPress(onPath).register((from, key, scanCode, modifiers) -> went(from));
+        ScreenKeyboardEvents.afterKeyRelease(onPath).register((from, key, scanCode, modifiers) -> went(from));
+    }
+
+    private static void went(Screen from) {
+        Screen now = MinecraftClient.getInstance().currentScreen;
+        if (MENU.went(from, now)) {
+            // Shown (and so laid out) before it joined the path: hook it now. / 它在加入路径之前就已显示（并完成布局）：现在挂上监听。
+            watch(now);
+        }
     }
 
     private static void onChat(MinecraftClient client, SelfSelectChatS2CPayload payload) {
@@ -107,13 +156,11 @@ public final class SelfSelectClient {
         // Also while another screen is up: a re-deal into another faction must not keep the old faction's lines.
         // 其他界面打开时也照做：重新发牌到另一阵营后不能留着旧阵营的聊天。
         CHAT.enter(SelfSelectChatLog.group(view));
-        if (current == null || current instanceof SelfSelectScreen) {
-            inGameMenu = false;
-        }
-        if (current instanceof SelfSelectScreen || !mayCover(current, inGameMenu)) {
+        Shown shown = shown(current);
+        if (!MENU.covers(current, shown)) {
             return;
         }
-        if (current instanceof HandledScreen<?>) {
+        if (shown == Shown.CONTAINER) {
             client.player.closeHandledScreen();
         }
         if (screen == null) {
@@ -124,23 +171,29 @@ public final class SelfSelectClient {
 
     private static void forget() {
         screen = null;
-        inGameMenu = false;
+        MENU.leave();
         CHAT.clear();
     }
 
     /**
-     * Whether the opening screen may replace {@code current}. Never the death screen, terrain loading, a confirmation
-     * (the server's resource pack prompt) or a disconnect / progress message; and not the game menu path the player
-     * chose with Esc, except a container the server opened over it.
-     * 开局界面是否可以替换 {@code current}。死亡界面、地形加载、确认界面（服务端资源包提示）与断开连接 / 进度提示绝不替换；玩家按
-     * Esc 进入的游戏菜单及其后续界面也不替换，但服务端在其上打开的容器除外。
+     * What {@code current} is to the watcher; {@link SelfSelectMenuPath#covers} decides from it. Protected are the
+     * death screen, terrain loading, a confirmation (the server's resource pack prompt, a link the player is asked
+     * about) and a disconnect or progress message.
+     * {@code current} 对监视逻辑而言是什么；由 {@link SelfSelectMenuPath#covers} 据此判定。受保护的有：死亡界面、地形加载、
+     * 确认界面（服务端资源包提示、询问玩家的链接）以及断开连接或进度提示。
      */
-    private static boolean mayCover(@Nullable Screen current, boolean inGameMenu) {
+    private static Shown shown(@Nullable Screen current) {
+        if (current == null) {
+            return Shown.NOTHING;
+        }
+        if (current instanceof SelfSelectScreen) {
+            return Shown.OPENING;
+        }
         if (current instanceof DeathScreen || current instanceof DownloadingTerrainScreen
                 || current instanceof ConfirmScreen || current instanceof DisconnectedScreen
                 || current instanceof MessageScreen) {
-            return false;
+            return Shown.PROTECTED;
         }
-        return !inGameMenu || current instanceof HandledScreen<?>;
+        return current instanceof HandledScreen<?> ? Shown.CONTAINER : Shown.OTHER;
     }
 }

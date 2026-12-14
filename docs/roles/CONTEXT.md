@@ -85,6 +85,16 @@ of his own. The Time Keeper moves in Dio's stops only (owner 2026-12-12, `DioRul
 `item.ripple`. listRoles lists both in 【联动-残月】. Tests: `gametest.DioJotaroPairingGameTest`,
 `trait.assignment.ConscienceCompensationKillerGameTest`,
 `gamemode.dualselect.DualSelectGameTest.aPlannedJotaroWithoutHisDioIsDealtAgain`.
+The Conscience compensation killer pick (`TraitAssignmentService.chooseConscienceCompensationKillerRole`, run from
+`addExtraKillersForConscience` for each civilian turned into a killer to make up for a Conscience killer): a random
+special killer role that is enabled, meets its appearance condition, is not Dio and is held by no real killer, else
+`wathe:killer`. Since 2026-12-14 (owner: "善良可以变成任何支持善良的杀手而不受本局已出现杀手的限制") a role held only by
+players whose plan carries Conscience counts as free, so the compensation killer may repeat the Conscience killer's
+role (a Conscience Ninja and a real Ninja in one round); the real killers still differ from each other, and a second
+compensation killer cannot repeat the first one's role. The other "held by nobody" pools (Schrödinger's Cat, police
+slots, XiaKe, Grand Witch, Bewitched promotion, Black Raven disguises) are separate rules and still count every holder.
+Roles that read "the" holder of a killer role must cope with this pair: NoellesRoles' Bodyguard copies the target of
+the first living Serial Killer it finds, whichever of the two that is (not changed).
 The Priest (`sparkdlc:priest`, 神父, 2026-12-09) is the eleventh StarRailExpress crossover (the Dio and
 Jotaro pair above, merged first, is the tenth): a civilian that is never dealt.
 A living Time Keeper who holds the hidden trait 神的使命 (`sparkdlc:gods_mission`, rolled at 30 % per round from 12
@@ -694,6 +704,19 @@ Current build baseline:
     reader of the instinct colour at -1. The two renderers that draw player silhouettes themselves skip it too: the
     Undercover thermal view (`UndercoverThermalRenderer`) and the Blind echo (`BlindEchoView.drawsBody`, as
     unperceivable like an active Wraith). Server-side Glowing is still applied; it simply never shows.
+- `role/killer/assassin/`: the NoellesRoles Assassin (`noellesroles:assassin`, 刺客). Its guess is NoellesRoles'
+  own packet receiver (`Noellesroles.lambda$registerPackets$6`), which `mixin/role/killer/assassin/AssassinGuessOutcomeMixin`
+  changes in place: the first wrong guess of a round is forgiven and silent, a correct guess cools down for 3 s
+  (owner 2026-11-12; `AssassinGuessRules`, `AssassinGuessService`, CCA `AssassinMisfireComponent`), and an Assassin may
+  assassinate another Assassin (owner 2026-12-14, "刺客现在可以刺杀刺客"): the receiver's one `Object.equals` call, its
+  "the target is an Assassin, drop the guess" test, answers false, so naming "Assassin" kills and any other role is a
+  miss like any other. Still refused, each by its own hook or NoellesRoles' own test: oneself, the Vigilante, Wathe's
+  special roles, a guess that names the Savior on a real Savior, a stage-2 Undercover, a Last Stand holder, and whatever
+  the faction veto refuses. `verifyNoellesRolesLambdaSelectors` pins the four selectors and that one `equals` call
+  against the pinned jar. Client: the mod's menu (`client/role/killer/assassin/AssassinGuessScreen`, shown in place of
+  NoellesRoles' `AssassinScreen`) takes its targets from the native screen (every other living player, Assassins
+  included) and its roles from `AssassinGuessSources.roles`, which lists the Assassin with the other killer roles.
+  `gametest.AssassinGuessGameTest` drives the receiver in both damage modes.
 - `role/killer/kidnapper/`: corpse targeting, dragging, positioning, and cleanup. `KidnapperFalseBodyPolicy` refuses
   SparkTraits fake bodies, camera-bound bodies, Magician decoys and Fiend feign-death corpses; a deliberate drag on a
   decoy tells the Kidnapper.

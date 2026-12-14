@@ -2906,17 +2906,19 @@ tasks.register("verifyNoellesRolesLambdaSelectors") {
                     "sparkdlc\$stage2UndercoverCannotBeSwapped",
                     noellesRolesLambdas.swapperHandler, "SwapperC2SPacket")
 
-            // The Assassin buff (silent, forgiven first miss; 3 s cooldown after a correct guess) binds the same guess
-            // lambda with require = 0, through @WrapOperation and @Inject: every selector must still name the pinned
-            // handler.
-            // 刺客加强（首次猜错无声免死、猜对后 3 秒冷却）同样以 require = 0 绑定这个猜测 lambda（@WrapOperation 与 @Inject）：
-            // 每个选择器都必须仍指向锁定的处理函数。
+            // The Assassin's rules (an Assassin may be guessed; silent, forgiven first miss; 3 s cooldown after a correct
+            // guess) bind the same guess lambda with require = 0, through @WrapOperation and @Inject: every selector
+            // must still name the pinned handler.
+            // 刺客的规则（刺客可以被猜；首次猜错无声免死、猜对后 3 秒冷却）同样以 require = 0 绑定这个猜测 lambda
+            //（@WrapOperation 与 @Inject）：每个选择器都必须仍指向锁定的处理函数。
             def assassinGuessSelector = ("${noellesRolesLambdas.assassinHandler}" +
                     "(Lorg/agmas/noellesroles/packet/AssassinGuessRoleC2SPacket;" +
                     "Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V").toString()
             def assassinGuessMixin = readClassNode(
                     zipFile, "dev/caecorthus/sparkdlc/mixin/role/killer/assassin/AssassinGuessOutcomeMixin.class")
             [
+                    "sparkdlc\$anAssassinCanBeGuessed"    :
+                            "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
                     "sparkdlc\$forgivenMissIsSilent"      :
                             "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
                     "sparkdlc\$firstMissIsForgiven"        :
@@ -2937,6 +2939,39 @@ tasks.register("verifyNoellesRolesLambdaSelectors") {
                     throw new GradleException("Assassin guess selector drift on ${handlerMethod}: expected " +
                             "${assassinGuessSelector}, found ${selectors}")
                 }
+            }
+
+            // sparkdlc$anAssassinCanBeGuessed wraps Object.equals in that lambda: the pinned handler must hold exactly
+            // one such call, and it must be the comparison with Noellesroles.ASSASSIN (the field read right before it).
+            // sparkdlc$anAssassinCanBeGuessed 包裹该 lambda 中的 Object.equals：锁定的处理函数里必须恰好有一处这样的调用，
+            // 而且必须是与 Noellesroles.ASSASSIN 的比较（紧邻其前读取的字段）。
+            def guessProvider = new java.util.zip.ZipFile(verifySupport.noellesRolesJar)
+            try {
+                def noellesRoles = readClassNode(guessProvider, "org/agmas/noellesroles/Noellesroles.class")
+                def guessHandler = noellesRoles.methods.find { it.name + it.desc == assassinGuessSelector }
+                if (guessHandler == null) {
+                    throw new GradleException("${guessProvider.name} has no ${assassinGuessSelector}")
+                }
+                def objectEquals = guessHandler.instructions.toArray().findAll {
+                    it instanceof org.objectweb.asm.tree.MethodInsnNode && it.owner == "java/lang/Object" &&
+                            it.name == "equals" && it.desc == "(Ljava/lang/Object;)Z"
+                }
+                if (objectEquals.size() != 1) {
+                    throw new GradleException("The Assassin guess handler must call Object.equals exactly once " +
+                            "(the target-is-an-Assassin test); found ${objectEquals.size()}")
+                }
+                def compared = objectEquals[0].previous
+                while (compared != null && compared.opcode < 0) {
+                    compared = compared.previous
+                }
+                if (!(compared instanceof org.objectweb.asm.tree.FieldInsnNode) ||
+                        compared.opcode != org.objectweb.asm.Opcodes.GETSTATIC ||
+                        compared.owner != "org/agmas/noellesroles/Noellesroles" || compared.name != "ASSASSIN") {
+                    throw new GradleException("The Assassin guess handler's Object.equals call no longer compares " +
+                            "with Noellesroles.ASSASSIN")
+                }
+            } finally {
+                guessProvider.close()
             }
         } finally {
             zipFile.close()

@@ -3115,6 +3115,7 @@
   "message.sparkdlc.decree_mage.funds": "Not enough coins to issue this decree.",
   "message.sparkdlc.decree_mage.unavailable": "You cannot issue a decree right now.",
   "message.sparkdlc.decree_mage.blocked": "The decree in force forbids this.",
+  "message.sparkdlc.self_select.silent": "No chatting during the picking phase",
   "skill.sparkdlc.decree_mage.cast": "Issue a Decree",
   "screen.sparkdlc.decree_mage.title": "Here, ______ is forbidden",
   "screen.sparkdlc.decree_mage.hint": "Click a word, or type it exactly",

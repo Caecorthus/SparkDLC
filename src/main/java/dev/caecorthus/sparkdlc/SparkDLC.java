@@ -480,6 +480,10 @@ public final class SparkDLC implements ModInitializer {
             return sender == null || mayUseTextChat(sender);
         });
         ServerLifecycleEvents.SERVER_STARTED.register(server -> SparkDlcRoles.refreshAssassinGuessRoleOrder());
+        // The communication rules of a self-select opening: their clean-up on server stop and on a disconnect. Appended
+        // at the end of this step, so every earlier listener keeps its place; the chat gate above already asks them.
+        // 自选局开局阶段的交流规则：服务器停止与玩家断线时的清理。追加在本步骤末尾，所有更早的监听器位置不变；上面的聊天门槛已会询问它们。
+        dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComms.register();
     }
 
     /**
@@ -855,6 +859,14 @@ public final class SparkDLC implements ModInitializer {
         // 禁止发言 (Decree Mage): a player bound by it sends no chat and no /me or /say, and is told so.
         // “禁止发言”（律令法师）：被其约束的玩家无法发送聊天以及 /me、/say，并收到提示。
         if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands.refusesText(sender)) {
+            return false;
+        }
+        // The opening of a self-select round (owner 2026-12-14): no participant writes in public while it is on, so
+        // that the killers' silence gives nobody away; the sender is told so. /msg and /teammsg are refused where
+        // 禁止发言 refuses them (MessageCommandDecreeSpeechMixin, TeamMsgCommandDecreeSpeechMixin).
+        // 自选局的开局阶段（所有者 2026-12-14）：进行期间任何参与者都不能公开发言，这样杀手的沉默不会暴露任何人；发送者会收到提示。
+        // /msg 与 /teammsg 在“禁止发言”拒绝它们的同一处被拒绝（MessageCommandDecreeSpeechMixin、TeamMsgCommandDecreeSpeechMixin）。
+        if (dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComms.refusesPublicText(sender)) {
             return false;
         }
         if (!WraithStateService.isActive(sender)) {

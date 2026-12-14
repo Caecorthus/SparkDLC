@@ -730,6 +730,53 @@ The time stop ("The World") is a shared service a role starts; it names no role.
 - Tests: `gametest.TimeStopGameTest` (the core, the five mover rules, `grantMovement`),
   `trait.civilian.laststand.LastStandFinalMomentShieldGameTest` (a Final Moment that begins inside a stop).
 
+## Self-select opening: who may talk
+
+The communication half of the self-select mode (`gamemode.selfselect.SelfSelectComms`, owner 2026-12-14; neither
+shared core nor a role feature, like the mode itself). `SelfSelectService` calls `open(server, participants,
+talkGroups)` when the opening begins and `close(server)` when it ends or is abandoned; a stopping server closes it
+too. The state is one immutable snapshot behind a volatile field, because Simple Voice Chat asks it from its own
+thread. Seats that do not `talks()` are ignored when passed, so the killers can never get a channel.
+
+- **Public text.** No participant writes in public while it is open, the two talk groups included (their channel is
+  the faction chat below): `SparkDLC.mayUseTextChat` asks `refusesPublicText` after the Decree Mage's 禁止发言, and
+  the `/msg` and `/teammsg` mixins ask it last (`docs/roles/CONTEXT.md`, Decree Mage, `SPEECH`). Each refused attempt
+  shows `message.sparkdlc.self_select.silent` in the action bar. A player who is no participant is never asked.
+- **Faction chat.** `onChat` (from `SelfSelectChatC2SPayload`) relays a line only from a member of a talk group and
+  only to the online members of that group whose client can receive `SelfSelectChatS2CPayload`, the sender
+  included. The line is cleaned first (`sanitize`: breaks and tabs to spaces, the characters vanilla chat refuses
+  dropped, trimmed, at most `MAX_CHARS`), an empty one is dropped, a sender gets 3 lines per 20 ticks
+  (`allowsLine`), and every relayed line is written to the server log, since it passes vanilla chat by.
+- **Voice.** Three rules in `voice.SparkDlcVoiceChatPlugin.registerSelfSelectVoiceRules`, appended after the time
+  stop's, at the highest priority like every other mute. (1) `isSilenced`: a participant in no talk group has no
+  microphone (`MicrophonePacketEvent` cancelled, so no relay starts either). (2) `mayHear(speaker, listener)`, on
+  every entity, locational and static sound packet on its way to one listener: a participant's voice is played only
+  to members of the speaker's own talk group, whatever route it took. (3) Each talk group sits in a temporary Simple
+  Voice Chat group: hidden, not persistent, `ISOLATED`, named `Opening`. `SelfSelectVoiceGroups` holds the rules
+  over ids (`SelfSelectVoiceBackend`; the adapter `voice.SelfSelectVoiceAdapter` is one API call per method and is
+  installed at the plugin's `initialize`, so common code names no Simple Voice Chat type and the text half works
+  without the mod): a channel is made when its first member with voice is moved in, the group each member was in
+  before is remembered, a member without voice is skipped, and one whose voice chat connects during the opening
+  (`PlayerConnectedEvent`, hopped to the server thread) is put in then. A player who leaves the server is forgotten
+  (`ServerPlayConnectionEvents.DISCONNECT`) and comes back into the channel with nothing to restore.
+- **What Simple Voice Chat 2.6 does with an ISOLATED group** (read from the 2.6.4 jar the dev run loads): a member's
+  microphone goes to the group's members and not to proximity, and a member is played no proximity voice. It does
+  not cover a packet another plugin sends through the API (Wathe's walkie-talkie, the Reporter, the Noisemaker), a
+  member who leaves the group by hand, or a client that joins a hidden group by its id; rule (2) covers all three.
+  The mod also tells every client which group each player is in (the hidden flag only keeps the group out of the
+  list), so a client outside the opening can see that two players share a group; participants sit behind the
+  opening's black screen.
+- **Closing.** A member still in the channel goes back to the group they were in before if it still exists, else to
+  no group; those returning to a group are moved first, because the mod drops an emptied non-persistent group the
+  moment anybody leaves a group. A member who left the channel by hand stays where they went. Then the channels are
+  removed. All of it happens before the snapshot is cleared, so rule (2) still holds while members are moved.
+  `close` runs when the countdown ends, one start attempt before Wathe's real start, whose `baseInitialize` then
+  puts every participant in no group (`TrainVoicePlugin.resetPlayer`): a restored group lasts until that reset, and
+  either order leaves nobody in a removed group.
+- Tests: `gamemode.selfselect.SelfSelectCommsGameTest` (the state, both voice decisions over every pair, the text
+  gates on Fabric's two events and vanilla's two direct deliveries, the faction chat's recipients, the cleaning and
+  the rate limit, the channel rules over a fake backend). No test talks to a real voice server.
+
 ## Current Dependency Picture
 
 - Wathe is the hard host dependency and exact mixin target.

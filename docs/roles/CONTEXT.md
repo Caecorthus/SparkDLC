@@ -5701,6 +5701,15 @@ Current build baseline:
       `SparkDlcVoiceChatPlugin.blockWraithSpeaker` cancels the bound speaker's `MicrophonePacketEvent` at the highest
       priority, before Wathe's walkie-talkie relay. The player still hears and reads everything.
     - Refusals on the server call `Decrees.notifyBlocked` (not the voice one: it runs on the voice thread).
+    - The same seams carry two silences that are no decree, each asked after 禁止发言 so its behaviour is unchanged
+      and only the first refusal tells the sender: the living Cat Killer's (`CatKillerSpeech`, its own earlier phase
+      on the two Fabric events, `mayUseText` in the two command mixins) and the opening of a self-select round
+      (`gamemode.selfselect.SelfSelectComms.refusesPublicText`, 2026-12-14: asked in `SparkDLC.mayUseTextChat` and
+      last in `MessageCommandDecreeSpeechMixin` / `TeamMsgCommandDecreeSpeechMixin`; every participant, by UUID,
+      never by role; action-bar line `message.sparkdlc.self_select.silent`; voice in
+      `SparkDlcVoiceChatPlugin.registerSelfSelectVoiceRules`). The tablet's chat is not asked: it needs a player
+      Wathe counts as playing and alive, and nobody is during STARTING. Notes: "Self-select opening: who may talk" in
+      `docs/core/CONTEXT.md`.
     - Tests: `DecreeHandsGameTest`.
   - `TELEPORT`, `MORPH` and `REVIVAL` have no hub: each feature asks `DecreeEntryGates` at its own entry point, on the
     server, before it spends coins, mana, a charge, an item or its cooldown (`blocks…` answers, `refuse…` also calls

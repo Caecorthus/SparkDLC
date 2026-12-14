@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.role.civilian.decreemage;
 
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComms;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerSpeech;
 import java.util.Collection;
@@ -28,11 +29,14 @@ public abstract class MessageCommandDecreeSpeechMixin {
                                                       Collection<ServerPlayerEntity> targets, SignedMessage message,
                                                       CallbackInfo ci) {
         // The living Cat Killer is muted here too (its chat gate sits on ALLOW_COMMAND_MESSAGE, which this delivery
-        // skips). Only the first refusal tells the sender.
-        // 存活的猫娘杀手也在此被禁言（其聊天门槛位于 ALLOW_COMMAND_MESSAGE，此投递不经过它）。只有第一个拒绝会提示发送者。
+        // skips), and so is a participant of a self-select opening (owner 2026-12-14: nobody writes to anybody while
+        // the killers pick). Only the first refusal tells the sender.
+        // 存活的猫娘杀手也在此被禁言（其聊天门槛位于 ALLOW_COMMAND_MESSAGE，此投递不经过它），自选局开局阶段的参与者同样如此
+        // （所有者 2026-12-14：杀手自选期间任何人都不能给任何人发消息）。只有第一个拒绝会提示发送者。
         ServerPlayerEntity sender = source.getPlayer();
         if (DecreeHands.refusesText(sender) || sender != null
-                && !CatKillerSpeech.mayUseText(sender)) {
+                && !CatKillerSpeech.mayUseText(sender)
+                || SelfSelectComms.refusesPublicText(sender)) {
             ci.cancel();
         }
     }

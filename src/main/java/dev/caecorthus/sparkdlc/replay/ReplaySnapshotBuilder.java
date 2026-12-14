@@ -107,6 +107,7 @@ final class ReplaySnapshotBuilder {
                 ReplaySummary.secondsBetween(header.startTick(), header.endTick()),
                 0,
                 header.outcome(),
+                ReplayMapVote.current(),
                 players,
                 lines
         );

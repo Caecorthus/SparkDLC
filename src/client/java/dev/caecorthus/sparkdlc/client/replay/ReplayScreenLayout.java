@@ -13,6 +13,8 @@ package dev.caecorthus.sparkdlc.client.replay;
  * @param roster      roster column or strip (title + list) / 名单栏或条带（标题 + 列表）
  * @param rosterTitle "Players (N)" row / “玩家（N）”行
  * @param rosterList  scrollable roster viewport / 可滚动的名单视口
+ * @param rosterFooter text lines under the roster naming who voted for the drawn map, empty when none fits /
+ *                    名单下方点名投票玩家的文字行，放不下时为空
  * @param timeline    timeline column (tabs .. list) / 时间线栏（标签至列表）
  * @param tabs        filter tab rows / 筛选标签行
  * @param search      search well / 搜索框凹槽
@@ -30,6 +32,7 @@ record ReplayScreenLayout(
         ReplayRect roster,
         ReplayRect rosterTitle,
         ReplayRect rosterList,
+        ReplayRect rosterFooter,
         ReplayRect timeline,
         ReplayRect tabs,
         ReplayRect search,
@@ -51,6 +54,16 @@ record ReplayScreenLayout(
     static final int COLUMN_GAP = 9;
     static final int STACK_GAP = 6;
     static final int ROSTER_TITLE_HEIGHT = 12;
+    /** One text line of the footer under the roster. 名单下方脚注的一行文字高度。 */
+    static final int ROSTER_FOOTER_LINE_HEIGHT = 9;
+    static final int ROSTER_FOOTER_GAP = 3;
+    static final int ROSTER_FOOTER_MAX_LINES = 3;
+    /** Line cap in the compact and the stacked layout. 紧凑与上下堆叠布局下的行数上限。 */
+    static final int ROSTER_FOOTER_MAX_LINES_SMALL = 2;
+    /** Room the roster cards keep before the footer gets any: one plain card and the well's inset. 名单卡片优先保留的高度。 */
+    static final int ROSTER_LIST_MIN = 34;
+    /** Timeline viewport the stacked roster strip leaves alone when it grows for its footer. 堆叠布局下名单条带加高时不侵占的时间线高度。 */
+    static final int TIMELINE_LIST_MIN = 40;
     static final int TAB_ROW_HEIGHT = 12;
     static final int TAB_ROW_GAP = 2;
     static final int SEARCH_HEIGHT = 14;
@@ -65,8 +78,12 @@ record ReplayScreenLayout(
      * @param tabRows      rows the filter tabs need at {@link #timeline()} width (at least 1) / 筛选标签在时间线宽度下所需行数
      * @param playerChip   whether the player filter chip row is shown / 是否显示玩家筛选标签行
      * @param countReserve width reserved for the "shown / total" text / 为“显示 / 总数”文本预留的宽度
+     * @param footerLines  text lines the roster footer needs at {@link #roster()} width; the layout grants as many as
+     *                     fit under its cap, never at the cost of {@link #ROSTER_LIST_MIN} /
+     *                     名单脚注在名单宽度下所需的文字行数；布局在上限内尽量满足，但不挤占名单的最小高度
      */
-    static ReplayScreenLayout compute(int width, int height, int tabRows, boolean playerChip, int countReserve) {
+    static ReplayScreenLayout compute(int width, int height, int tabRows, boolean playerChip, int countReserve,
+                                      int footerLines) {
         int w = Math.max(0, width);
         int h = Math.max(0, height);
         boolean stacked = w < STACK_BELOW_WIDTH;
@@ -92,11 +109,24 @@ record ReplayScreenLayout(
         int bodyBottom = Math.max(bodyTop, bar.y() - barGap);
         int bodyH = bodyBottom - bodyTop;
 
+        int footerWanted = Math.max(0, Math.min(footerLines,
+                compact || stacked ? ROSTER_FOOTER_MAX_LINES_SMALL : ROSTER_FOOTER_MAX_LINES));
         ReplayRect roster;
         ReplayRect timeline;
         if (stacked) {
             int rosterH = clamp((int) Math.round(bodyH * 0.36), Math.min(46, bodyH / 2), 120);
             rosterH = Math.min(rosterH, bodyH);
+            if (footerWanted > 0) {
+                // The strip is short: it grows by the footer so the cards keep their room, up to half the body and
+                // only with what the timeline can spare beyond its controls and a few lines.
+                // 条带本就矮：按脚注高度加高，使卡片保有原来的空间，最多占到主体的一半，且只用时间线在控件与几行内容之外的余量。
+                int tabRowsH = Math.max(1, tabRows) * (TAB_ROW_HEIGHT + TAB_ROW_GAP) - TAB_ROW_GAP;
+                int timelineNeed = tabRowsH + ROW_GAP + SEARCH_HEIGHT + ROW_GAP
+                        + (playerChip ? CHIP_HEIGHT + ROW_GAP : 0) + TIMELINE_LIST_MIN;
+                int spare = Math.max(0, bodyH - rosterH - STACK_GAP - timelineNeed);
+                int grown = rosterH + Math.min(footerWanted * ROSTER_FOOTER_LINE_HEIGHT + ROSTER_FOOTER_GAP, spare);
+                rosterH = Math.min(grown, Math.max(rosterH, bodyH / 2));
+            }
             roster = new ReplayRect(inner.x(), bodyTop, inner.width(), rosterH);
             int timelineTop = Math.min(bodyBottom, roster.bottom() + STACK_GAP);
             timeline = new ReplayRect(inner.x(), timelineTop, inner.width(), bodyBottom - timelineTop);
@@ -111,7 +141,12 @@ record ReplayScreenLayout(
         int titleH = Math.min(ROSTER_TITLE_HEIGHT, roster.height());
         ReplayRect rosterTitle = new ReplayRect(roster.x(), roster.y(), roster.width(), titleH);
         int rosterListTop = Math.min(roster.bottom(), rosterTitle.bottom() + 1);
-        ReplayRect rosterList = new ReplayRect(roster.x(), rosterListTop, roster.width(), roster.bottom() - rosterListTop);
+        int footerRoom = roster.bottom() - rosterListTop - ROSTER_LIST_MIN - ROSTER_FOOTER_GAP;
+        int footerH = Math.max(0, Math.min(footerWanted, footerRoom / ROSTER_FOOTER_LINE_HEIGHT))
+                * ROSTER_FOOTER_LINE_HEIGHT;
+        int listBottom = roster.bottom() - (footerH > 0 ? footerH + ROSTER_FOOTER_GAP : 0);
+        ReplayRect rosterList = new ReplayRect(roster.x(), rosterListTop, roster.width(), listBottom - rosterListTop);
+        ReplayRect rosterFooter = new ReplayRect(roster.x(), roster.bottom() - footerH, roster.width(), footerH);
 
         Stack column = new Stack(timeline);
         int rows = Math.max(1, tabRows);
@@ -130,8 +165,8 @@ record ReplayScreenLayout(
                 searchRow.height())
                 : new ReplayRect(searchRow.right(), searchRow.y(), 0, 0);
 
-        return new ReplayScreenLayout(stacked, compact, panel, header, close, roster, rosterTitle, rosterList, timeline,
-                tabs, search, count, chip, list, bar);
+        return new ReplayScreenLayout(stacked, compact, panel, header, close, roster, rosterTitle, rosterList,
+                rosterFooter, timeline, tabs, search, count, chip, list, bar);
     }
 
     private static int clamp(int value, int min, int max) {

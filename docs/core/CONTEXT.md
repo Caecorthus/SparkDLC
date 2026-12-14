@@ -463,8 +463,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
 - Replay tooltip contributors run in registration order while Wathe generates
   the replay, before players are reset; a failing contributor is skipped.
 - Replay screen payload: S2C `sparkdlc:replay_snapshot` carrying a
-  `ReplaySnapshot` (header, roster with role steps, tooltip and badges, and
-  categorized lines). Player names inside lines carry a `ReplayTextTags`
+  `ReplaySnapshot` (header, roster with role steps, tooltip and badges,
+  categorized lines, and, when a map vote opened the round, the drawn map with
+  the players who had voted for it, named even when they are not in the
+  roster). Player names inside lines carry a `ReplayTextTags`
   insertion instead of a hover; the client resolves tooltips by UUID. Sent only
   on request.
 - After a match, clients that registered the payload get a short chat summary

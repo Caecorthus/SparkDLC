@@ -2568,6 +2568,21 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "()V"
         ],
         [
+                // Replay map vote: startVoting's only Map.clear (Wathe drops the old ballots) marks a call that passed
+                // its guards; with one map and no vote running at its return, that call was the single-map shortcut.
+                // 回放地图投票：startVoting 唯一的 Map.clear（Wathe 丢弃旧选票处）标记一次通过前置检查的调用；返回时
+                // 只有一张地图且没有进行中的投票，即为单图捷径。
+                configName: "replay.MapVotingComponentReplayMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/replay/MapVotingComponentReplayMixin.class",
+                handler: "sparkdlc\$noteVoteRebuild",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "startVoting()V",
+                atTarget: "Ljava/util/Map;clear()V",
+                providerEntry: "dev/doctor4t/wathe/cca/MapVotingComponent.class",
+                providerMethod: "startVoting",
+                providerDescriptor: "()V"
+        ],
+        [
                 // Sack Ghost substitute death: killPlayer's single ServerPlayerEntity#changeGameMode (vanilla, remapped), order 1300.
                 // 布袋鬼替死：killPlayer 中唯一的 ServerPlayerEntity#changeGameMode（原版，已重映射），order 1300。
                 configName: "role.killer.sackghost.GameFunctionsSackGhostEscapeMixin",

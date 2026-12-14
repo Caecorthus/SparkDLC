@@ -83,6 +83,10 @@ public final class MapEditKeyedDoorGlow {
         ClientPlayerEntity player = client.player;
         if (world == null || player == null || !MapEditClientState.previewEnabled() || !MapEditClientState.toolsActive()
                 || !MapEditClientState.hasSession() || !MapEditClientState.inSessionWorld(world.getRegistryKey())) {
+            // Drop the cached world so an editing copy left behind is not kept alive. / 释放缓存的世界，离开的编辑副本不被保留。
+            scanWorld = null;
+            positions = List.of();
+            scanTime = Long.MIN_VALUE;
             return List.of();
         }
         double x = player.getX(), y = player.getY(), z = player.getZ();
@@ -139,11 +143,8 @@ public final class MapEditKeyedDoorGlow {
                 }
             }
         }
-        if (found.size() > MAX_POSITIONS) {
-            found.sort(Comparator.comparingDouble(pos -> pos.getSquaredDistance(x, y, z)));
-            positions = List.copyOf(found.subList(0, MAX_POSITIONS));
-        } else {
-            positions = List.copyOf(found);
-        }
+        // Nearest first always: the outline pass draws only the first sixteen. / 始终近者优先：描边每帧只画前十六个。
+        found.sort(Comparator.comparingDouble(pos -> pos.getSquaredDistance(x, y, z)));
+        positions = List.copyOf(found.size() > MAX_POSITIONS ? found.subList(0, MAX_POSITIONS) : found);
     }
 }

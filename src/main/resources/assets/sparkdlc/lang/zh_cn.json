@@ -373,6 +373,7 @@
   "screen.sparkdlc.mapedit.room_door.unbound": "已解除绑定，房门无需钥匙。",
   "screen.sparkdlc.mapedit.room_door.unchanged": "房门已是此设置。",
   "screen.sparkdlc.mapedit.room_door.invalid_room": "找不到有效的房间，请保存房间设置后重试。",
+  "screen.sparkdlc.mapedit.room_door.name_required": "请先给房间命名：未命名房间的编号钥匙会在删除房间时移位。",
   "screen.sparkdlc.mapedit.room_door.duplicate_key": "多个房间使用同一钥匙名称，请先为房间设置不同的名称。",
   "screen.sparkdlc.mapedit.room_door.invalid_door": "请选择触手可及的 Wathe 房门。",
   "screen.sparkdlc.mapedit.room_door.other_room": "该门属于另一个房间，请在对应房间中解除绑定。",

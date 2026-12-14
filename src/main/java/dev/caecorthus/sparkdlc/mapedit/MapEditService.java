@@ -618,6 +618,13 @@ public final class MapEditService {
             player.sendMessage(Text.translatable("screen.sparkdlc.mapedit.room_door.busy"), true);
             return;
         }
+        // Bind only against saved rooms: the draft holds every editor's staged edits, and a staged rename that its
+        // editor later discards would leave a door locked to a key no round issues.
+        // 只按已保存的房间绑定：草稿里有所有编辑者暂存的修改，若暂存的改名之后被其编辑者撤销，门就会锁在一把不会发放的钥匙上。
+        if (SlimeMapEdits.hasUnsavedChanges(mapId)) {
+            player.sendMessage(Text.translatable("screen.sparkdlc.mapedit.room_door.save_first"), true);
+            return;
+        }
         var result = MapEditRoomDoors.change(player, SlimeMapEdits.draftConfig(mapId), request.roomIndex(), request.hit(), request.bind());
         String key = result.name().toLowerCase(java.util.Locale.ROOT);
         player.sendMessage(Text.translatable("screen.sparkdlc.mapedit.room_door." + key), true);

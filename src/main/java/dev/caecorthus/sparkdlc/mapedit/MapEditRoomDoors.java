@@ -12,16 +12,20 @@ import net.minecraft.util.math.BlockPos;
 
 /** Edits the original Wathe door entities, preserving their state and native key checks. */
 final class MapEditRoomDoors {
-    enum Result { BOUND, UNBOUND, UNCHANGED, INVALID_ROOM, DUPLICATE_KEY, INVALID_DOOR, OTHER_ROOM }
+    enum Result { BOUND, UNBOUND, UNCHANGED, INVALID_ROOM, NAME_REQUIRED, DUPLICATE_KEY, INVALID_DOOR, OTHER_ROOM }
 
     private MapEditRoomDoors() { }
 
     static Result change(ServerPlayerEntity player, NbtCompound config, int roomIndex, BlockPos hit, boolean bind) {
         var rooms = MapEditConfig.rooms(config);
-        if (roomIndex < 0 || roomIndex >= rooms.size() || blankName(rooms.get(roomIndex))) return Result.INVALID_ROOM;
+        if (roomIndex < 0 || roomIndex >= rooms.size()) return Result.INVALID_ROOM;
+        // An unnamed room's key is Wathe's numbered "Room N", which shifts when an earlier room is deleted: the door
+        // would then open for another room's key. Only a named room can bind. / 未命名房间的钥匙是 Wathe 的编号
+        // "Room N"，删除前面的房间时编号会移位，门就会对另一个房间的钥匙开放。只有命名的房间才能绑定。
+        if (blankName(rooms.get(roomIndex))) return Result.NAME_REQUIRED;
         String key = rooms.get(roomIndex).displayName(roomIndex);
         for (int i = 0; i < rooms.size(); i++) {
-            if (i != roomIndex && !blankName(rooms.get(i)) && key.equals(rooms.get(i).displayName(i))) {
+            if (i != roomIndex && key.equals(rooms.get(i).displayName(i))) {
                 return Result.DUPLICATE_KEY;
             }
         }
@@ -59,7 +63,7 @@ final class MapEditRoomDoors {
     }
 
     private static boolean blankName(MapEditConfig.Room room) {
-        return room.name() != null && room.name().isBlank();
+        return room.name() == null || room.name().isBlank();
     }
 
     private static boolean roomDoor(BlockState state) {

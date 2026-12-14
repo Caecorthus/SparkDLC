@@ -373,6 +373,7 @@
   "screen.sparkdlc.mapedit.room_door.unbound": "Door unbound. It no longer requires a key.",
   "screen.sparkdlc.mapedit.room_door.unchanged": "This door already has that setting.",
   "screen.sparkdlc.mapedit.room_door.invalid_room": "Room not found. Save your room settings and try again.",
+  "screen.sparkdlc.mapedit.room_door.name_required": "Give the room a name first: unnamed rooms' numbered keys shift when a room is deleted.",
   "screen.sparkdlc.mapedit.room_door.duplicate_key": "Several rooms share this key name. Give the rooms distinct names first.",
   "screen.sparkdlc.mapedit.room_door.invalid_door": "Select a Wathe room door within reach.",
   "screen.sparkdlc.mapedit.room_door.other_room": "This door belongs to another room. Unbind it from that room.",

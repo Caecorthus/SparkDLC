@@ -57,6 +57,8 @@ public final class NatsumeClientModule {
                 NatsumeTaskRows.settleFrame(MinecraftClient.getInstance().player));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> NatsumeTaskRows.reset());
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> NatsumeTaskRows.reset());
+        // Pink outline of the players her skill 1 marked. / 她的技能一标记的玩家的粉色描边。
+        NatsumeTaskMarkInstinctHooks.register();
         SecondaryAbilityRegistry.register(NatsumeRules.ROLE_ID, new SecondaryAbilityHandler() {
             @Override
             public void onPressed(MinecraftClient client) {

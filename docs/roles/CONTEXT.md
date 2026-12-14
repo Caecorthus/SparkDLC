@@ -1143,7 +1143,7 @@ Current build baseline:
   `NatsumeShopRules`; the special-task, charge and mania numbers are literals in `NatsumeTasks` and `NatsumeComponent`.
   Mixins in `mixin/role/killer/natsume/`, client in `client/role/killer/natsume/` plus `client/hud/NatsumeHudRenderer`
   and `client/mixin/role/killer/natsume/`. Game tests: `NatsumeSavedDataGameTest`, `NatsumeBookFangsGameTest`,
-  `NatsumeMischiefGameTest`, and her cases in `RoleTuningGameTest`.
+  `NatsumeMischiefGameTest`, `NatsumeTaskMarkGameTest`, and her cases in `RoleTuningGameTest`.
   - Registration: a SparkFactionAPI killer (Wathe-native killer, REAL mood, unlimited stamina, round clock, the
     default one-player spawn group) registered after the Dominator and the Accountant, right before the Insider (the
     fork also put it after the Accountant), and guessed in the killer block right after the Dominator, before the
@@ -1178,7 +1178,7 @@ Current build baseline:
     her the completed and active special-task masks (`taskMask`, `activeTaskMask`), knife count, the remainder towards
     the next charge, charges, the mania end and both cooldown ready ticks. The owner alone receives, in this order, the
     shown hypnosis-cooldown, Book Fangs-cooldown and hypnosis seconds, the purple mask, charges, both task masks, knife
-    count and the mania flag; the client never predicts them, and `isHypnotised()` / `isLocked()` read the shown
+    count, the mania flag and the players she task-marked; the client never predicts them, and `isHypnotised()` / `isLocked()` read the shown
     hypnosis second on both sides. NBT keeps `CooldownReadyTick`, `FangsCooldownReadyTick`, `PurpleTasks` (a list of
     Wathe task constant names; the PR #21 single `PurpleTask`, a name or an int ordinal, still reads as a one-bit mask
     and is never written), `ManiaUntil`, `SpecialTasks`, `ActiveSpecialTasks`, `KnifeHits`, `HypnosisCharges` and
@@ -1204,6 +1204,18 @@ Current build baseline:
     `canAffectPlayer` with `sparkdlc:natsume_hypnosis`. The server checks no range or line of sight (the client picks
     the target). A cast starts the 90 s cooldown, spends a charge and hypnotises the target for `durationTicksFor`
     with blindness for the whole window.
+  - Task mark (owner 2026-12-14, `NatsumeTaskMarks`): a skill-1 cast that took hold (never a Book Fangs bite) on a
+    player other than her with REAL mood and at least one unfinished Wathe task marks that player for
+    `NatsumeRules.TASK_MARK_TICKS` (45 s); a new cast on a marked player restarts it, never a second mark. While she
+    holds the instinct key, a marked player is outlined `TASK_MARK_COLOR` pink (client
+    `NatsumeTaskMarkInstinctHooks`, keyed, priority 90, reads an immutable volatile set so it is safe off the client
+    thread). A completed task ends the mark unpaid: Wathe's `TaskComplete`, plus the Bell Ringer Echo and purple
+    completions whose `TaskComplete` `PlayerMoodComponentBellEchoMixin` suppresses. 45 s without one pays her
+    `TASK_MARK_REWARD` (50) through Wathe's `addToBalance` (ordinary killer income) with the chat line
+    `message.sparkdlc.natsume.task_mark_reward`, and ends the mark (one reward per mark). Marks live on her
+    `NatsumeComponent` (server map of marked player to deadline tick, never saved; the owner's sync packet appends the
+    marked UUIDs last) and end silently when the marked player dies, leaves the round or goes offline, and all of them
+    when she dies, is no longer an active 夏目安安, disconnects, or the round ends.
   - Hypnosis (`NatsumeService.hypnotise(caster, victim, ticks, blindWholeWindow, purpleOnEnd)`, the one seam both
     skills use; a victim not active in an ACTIVE round is ignored): starts or extends, never shortens, the victim's
     window; the caster of record is the latest one. Skill 1's length: 12 s for a non-police civilian, 8 s for everyone

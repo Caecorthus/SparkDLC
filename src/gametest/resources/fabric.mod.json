@@ -141,6 +141,7 @@
       "dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightGameTest",
       "dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightTaczGameTest",
       "dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionGameTest",
+      "dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageGameTest",
       "dev.caecorthus.sparkdlc.compat.MapContentDecorGameTest",
       "dev.caecorthus.sparkdlc.compat.MapContentMachinesGameTest",
       "dev.caecorthus.sparkdlc.compat.MapContentInteractionGameTest",

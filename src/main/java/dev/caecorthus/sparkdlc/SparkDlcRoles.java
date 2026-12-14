@@ -169,6 +169,11 @@ public final class SparkDlcRoles {
         return SparkDlcRoleRegistry.operator();
     }
 
+    /** The Rain-Prayer Village mode's own role, on the Vengeful Souls' side. / 祈雨村模式自有的身份，属于怨魂阵营。 */
+    public static Role vengefulSpirit() {
+        return SparkDlcRoleRegistry.vengefulSpirit();
+    }
+
     public static Role windSpirit() {
         return SparkDlcRoleRegistry.windSpirit();
     }

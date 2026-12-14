@@ -208,7 +208,9 @@
       "sparkdlc:team_fight_loadout",
       "sparkdlc:demolition_round",
       "sparkdlc:map_tasks",
-      "sparkdlc:ward"
+      "sparkdlc:ward",
+      "sparkdlc:rain_village_round",
+      "sparkdlc:rain_village_map"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

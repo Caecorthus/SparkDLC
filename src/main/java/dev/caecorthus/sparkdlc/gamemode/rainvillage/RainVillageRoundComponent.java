@@ -21,21 +21,21 @@ import java.util.UUID;
 
 /**
  * The running Rain-Prayer Village round of one world (CCA {@code sparkdlc:rain_village_round}): who is on which side
- * and, on the server only, whether the result has been written and whether this round is the one that turned the
- * server-wide body-health switch on (so that the round's end turns it back off). The sides are synced to every client of the world,
+ * and, on the server only, whether the result has been written. The sides are synced to every client of the world,
  * since the same rules answer there: whom the body-health pool covers ({@code BodyPoolCoverage}), who may affect
  * whom, whom instinct outlines. Saved with the world, because Wathe saves its running game too: a server that
  * restarts in the middle of a round comes back with the same sides instead of a game nothing can end. Empty outside
- * a round, which is what {@link #active()} says.
+ * a round, which is what {@link #active()} says. Nothing that outlives the world is kept here: the server-wide
+ * body-health switch a round may have turned on is accounted for beside the switch ({@code HealthModeComponent}).
  * <p>
  * The sides are read off the server and render threads as well (an instinct policy is asked by the entity-culling
  * thread), so they are one immutable map that is replaced, never changed in place.
  * <p>
- * 某个世界里正在进行的祈雨村对局（CCA {@code sparkdlc:rain_village_round}）：谁在哪个阵营，以及仅在服务端保存的“结果是否已写入”
- * 和“全服部位血量开关是否由本局打开”（这样对局结束时会把它关回去）。
+ * 某个世界里正在进行的祈雨村对局（CCA {@code sparkdlc:rain_village_round}）：谁在哪个阵营，以及仅在服务端保存的“结果是否已写入”。
  * 阵营会同步给该世界的所有客户端，因为同样的规则也在客户端作答：部位血量池覆盖谁（{@code BodyPoolCoverage}）、谁能影响谁、本能
  * 勾勒谁。随世界存盘，因为 Wathe 也会保存进行中的对局：对局中途重启的服务器会带着同样的阵营回来，而不是留下一局无人能结束的游戏。
- * 对局之外为空，{@link #active()} 说的就是这一点。
+ * 对局之外为空，{@link #active()} 说的就是这一点。这里不保存任何比世界活得更久的东西：对局可能打开的全服部位血量开关记在开关
+ * 旁边（{@code HealthModeComponent}）。
  * <p>
  * 阵营表也会在服务端线程与渲染线程之外被读取（实体剔除线程会询问本能策略），因此它是一张不可变的映射，只会整体替换，从不原地修改。
  */
@@ -44,7 +44,6 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
             SparkDLC.id("rain_village_round"), RainVillageRoundComponent.class);
 
     private static final String DECIDED_KEY = "Decided";
-    private static final String HEALTH_MODE_FORCED_KEY = "HealthModeForced";
     private static final String MEMBERS_KEY = "Members";
     private static final String MEMBER_ID_KEY = "Id";
     private static final String MEMBER_SIDE_KEY = "Side";
@@ -54,9 +53,6 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
     private volatile Map<UUID, RainVillageSide> sides = Map.of();
     // Server only. / 仅服务端。
     private boolean decided;
-    // Server only: this round turned the server-wide body-health switch on and owes turning it back off.
-    // 仅服务端：全服部位血量开关由本局打开，结束时要负责把它关回去。
-    private boolean healthModeForced;
 
     public RainVillageRoundComponent(World world) {
         this.world = world;
@@ -95,20 +91,6 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
     /** Server only: whether this round's result has been written. / 仅服务端：本局结果是否已写入。 */
     public boolean decided() {
         return decided;
-    }
-
-    /**
-     * Server only: whether this round turned the server-wide body-health switch on. Kept until
-     * {@code RainVillageService} has given the switch back, also across {@link #clear()}.
-     * 仅服务端：全服部位血量开关是否由本局打开。在 {@code RainVillageService} 归还开关之前一直保留，{@link #clear()} 也不清除它。
-     */
-    public boolean healthModeForced() {
-        return healthModeForced;
-    }
-
-    /** Server only. / 仅服务端。 */
-    public void setHealthModeForced(boolean forced) {
-        healthModeForced = forced;
     }
 
     /** Server only: begins a round with these sides. / 仅服务端：以这些阵营开始一局。 */
@@ -170,19 +152,13 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
         }
         sides = Collections.unmodifiableMap(saved);
         decided = !saved.isEmpty() && tag.getBoolean(DECIDED_KEY);
-        healthModeForced = tag.getBoolean(HEALTH_MODE_FORCED_KEY);
     }
 
     @Override
     public void writeToNbt(NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
-        // Outside the sides: the debt outlives the round until the switch is given back.
-        // 写在阵营之外：在开关归还之前，这笔账比对局活得更久。
-        if (healthModeForced) {
-            tag.putBoolean(HEALTH_MODE_FORCED_KEY, true);
-        }
         Map<UUID, RainVillageSide> current = sides;
         if (current.isEmpty()) {
-            // Nothing else outside a round. / 对局之外不再写其他内容。
+            // Nothing outside a round. / 对局之外什么也不写。
             return;
         }
         tag.putBoolean(DECIDED_KEY, decided);

@@ -89,8 +89,9 @@ public final class FisherFishingService {
         // per caster, only for casts that spend bait (a full-inventory refusal above spends none and counts nothing).
         // 所有者 2026-12-14：连续十次用鱼饵没钓到剑鱼或灵光鱼，下一竿必出其一。按抛竿者计，只算花掉鱼饵的抛竿
         // （上面背包满的拒绝不花鱼饵，也不计数）。
-        FisherCatch caught = FisherCatchTable.roll(fisher.getServerWorld().random,
-                FisherCatchPity.dryCasts(fisher.getUuid()));
+        int dryCasts = FisherCatchPity.dryCasts(fisher.getUuid());
+        boolean guaranteed = dryCasts >= FisherRules.RARE_PITY_DRY_CASTS;
+        FisherCatch caught = FisherCatchTable.roll(fisher.getServerWorld().random, dryCasts);
         FisherCatchPity.record(fisher.getUuid(), caught);
         bait.decrement(1);
         if (caught.givesItem()) {
@@ -106,17 +107,28 @@ public final class FisherFishingService {
         }
         fisher.getItemCooldownManager().set(SparkDlcItems.fishingRod(), FisherRules.ROD_COOLDOWN_TICKS);
         FisherInventory.sync(fisher);
-        Text feedback = switch (caught) {
-            case SKUNK -> Text.translatable("message.sparkdlc.fisher.skunk");
-            case PUFFERFISH -> Text.translatable("message.sparkdlc.fisher.pufferfish");
-            default -> Text.translatable("message.sparkdlc.fisher.caught", Text.translatable(caught.translationKey()));
-        };
-        fisher.sendMessage(feedback, true);
+        fisher.sendMessage(feedback(caught, guaranteed), true);
         fisher.playSoundToPlayer(SoundEvents.ENTITY_FISHING_BOBBER_SPLASH, SoundCategory.PLAYERS, 1f, 1f);
         fisher.playSoundToPlayer(SoundEvents.ENTITY_FISHING_BOBBER_RETRIEVE, SoundCategory.PLAYERS, 1f, 1f);
         NbtCompound extra = new NbtCompound();
         extra.putString("catch", caught.name());
         GameRecordManager.recordItemUse(fisher, FisherRules.FISHING_ROD_ID, null, extra);
+    }
+
+    /**
+     * The caster's private action-bar line. Owner 2026-12-14: a guaranteed cast says so.
+     * 抛竿者私有的动作栏提示。所有者 2026-12-14：保底的那一竿会说明是保底。
+     */
+    private static Text feedback(FisherCatch caught, boolean guaranteed) {
+        Text name = Text.translatable(caught.translationKey());
+        if (guaranteed) {
+            return Text.translatable("message.sparkdlc.fisher.caught_guaranteed", name);
+        }
+        return switch (caught) {
+            case SKUNK -> Text.translatable("message.sparkdlc.fisher.skunk");
+            case PUFFERFISH -> Text.translatable("message.sparkdlc.fisher.pufferfish");
+            default -> Text.translatable("message.sparkdlc.fisher.caught", name);
+        };
     }
 
     static ItemStack catchStack(FisherCatch caught) {

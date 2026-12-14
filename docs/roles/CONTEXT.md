@@ -9569,7 +9569,7 @@ rod may cast it (owner 2026-11-30; `FisherFishingService.fish` reads no role, on
 `FisherParticipants.isLivingParticipant`, the rod cooldown, bait and the reserved slot), and the
 catch goes to the caster. Bait pity (owner 2026-12-14): `FisherCatchPity` counts, per caster UUID, bait casts in a
 row without a Swordfish or Glimmerfish; after `FisherRules.RARE_PITY_DRY_CASTS` (10) such casts the next one draws
-only from those two by their weights (`FisherCatchTable.roll(random, dryCasts)`). A refused cast (full hotbar) spends
+only from those two by their weights (`FisherCatchTable.roll(random, dryCasts)`). That cast's action-bar line is `message.sparkdlc.fisher.caught_guaranteed`. A refused cast (full hotbar) spends
 no bait and counts nothing; the count is in memory only, cleared per player on `ResetPlayer` (Wathe fires it for
 the round's roster at start and every player of the world at end, so it is never cleared server-wide), on disconnect and when the
 server stops, and the Lone Walker's rewind (`PlayerStatsBeforeRefugee`) puts it back with the bait. Catches go only

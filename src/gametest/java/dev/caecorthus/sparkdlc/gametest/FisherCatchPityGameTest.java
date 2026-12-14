@@ -26,6 +26,7 @@ import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -33,6 +34,8 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
@@ -43,6 +46,8 @@ import net.minecraft.util.math.random.Random;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -126,7 +131,7 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
             UUID uuid = UUID.nameUUIDFromBytes("sparkdlc-gametest-fisher-pity-caster".getBytes(StandardCharsets.UTF_8));
             caster = new ServerPlayerEntity(world.getServer(), world, new GameProfile(uuid, "pitycaster"),
                     SyncedClientOptions.createDefault());
-            new SilentNetworkHandler(caster);
+            SilentNetworkHandler network = new SilentNetworkHandler(caster);
             caster.setPosition(Vec3d.ofBottomCenter(context.getAbsolutePos(new BlockPos(2, 2, 1))));
             check(world.spawnEntity(caster), "the caster is in the world");
             game.addRole(caster, WatheRoles.CIVILIAN);
@@ -163,6 +168,8 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
             cast(caster, world, hit);
             check(inventory.getStack(8).getCount() == 11, "the cast spends one bait");
             check(rareFish(inventory) == 1, "the eleventh cast lands a Swordfish or a Glimmerfish");
+            check(lastActionBarKey(network).equals("message.sparkdlc.fisher.caught_guaranteed"),
+                    "the guaranteed cast says so: " + lastActionBarKey(network));
             check(FisherCatchPity.dryCasts(uuid) == 0, "the rare catch resets the count");
 
             // The Lone Walker's rewind gives back the bait, takes the fish and gives the guarantee back.
@@ -182,6 +189,8 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
                 cast(caster, world, hit);
                 check(inventory.getStack(8).getCount() == baitBefore - 1, "every real cast spends one bait");
                 expected = rareFish(inventory) > rareBefore ? 0 : expected + 1;
+                check(!lastActionBarKey(network).equals("message.sparkdlc.fisher.caught_guaranteed"),
+                        "an ordinary cast never says it was guaranteed");
                 sawMiss |= expected > 0;
                 check(FisherCatchPity.dryCasts(uuid) == expected,
                         "real cast " + i + " leaves " + FisherCatchPity.dryCasts(uuid) + " dry casts, not " + expected);
@@ -227,8 +236,21 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
         caster.interactionManager.interactBlock(caster, world, caster.getMainHandStack(), Hand.MAIN_HAND, hit);
     }
 
-    /** Sends nothing; its superclass makes it the player's handler. / 不发送任何数据；其父类会把它设为该玩家的处理器。 */
+    private static String lastActionBarKey(SilentNetworkHandler network) {
+        if (network.actionBar.isEmpty()) {
+            return "";
+        }
+        Text text = network.actionBar.get(network.actionBar.size() - 1);
+        return text.getContent() instanceof TranslatableTextContent translatable ? translatable.getKey() : text.getString();
+    }
+
+    /**
+     * Sends nothing but keeps the action-bar lines; its superclass makes it the player's handler.
+     * 不发送任何数据，只记下动作栏文字；其父类会把它设为该玩家的处理器。
+     */
     private static final class SilentNetworkHandler extends ServerPlayNetworkHandler {
+        final List<Text> actionBar = new ArrayList<>();
+
         SilentNetworkHandler(ServerPlayerEntity player) {
             super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
                     ConnectedClientData.createDefault(player.getGameProfile(), false));
@@ -236,6 +258,9 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
 
         @Override
         public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
+            if (packet instanceof GameMessageS2CPacket message && message.overlay()) {
+                actionBar.add(message.content());
+            }
         }
     }
 

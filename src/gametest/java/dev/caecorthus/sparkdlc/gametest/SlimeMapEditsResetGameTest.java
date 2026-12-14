@@ -872,6 +872,105 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
     }
 
     /**
+     * A command the editor types counts as unsaved work whatever it changed, also when it wrote no block (an entity
+     * summoned): the change would otherwise be dropped when the editor leaves without saving. A command that cannot
+     * change a map (reading, messaging, moving, the editor's own tool toggle) leaves a saved workspace clean. A
+     * command's block writes count, but stay out of the editor's personal undo list: "Discard my unsaved changes"
+     * promises not to undo command changes. The environment is off throughout, so nothing else counts.
+     * 编辑者输入的命令无论改动了什么都计为未保存工作，没有写方块时（召唤实体）也一样：否则编辑者不保存就离开时改动会被丢掉。
+     * 不可能改动地图的命令（读取、发消息、移动、编辑器自己的工具开关）让已保存的工作区保持干净。命令的方块写入计入，但不进入
+     * 编辑者的个人撤销列表：“丢弃我未保存的改动”承诺不撤销命令造成的改动。全程环境关闭，因此没有别的东西计入。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_typed_commands", tickLimit = 8000)
+    public void typedCommandsCountWithoutEnteringThePersonalUndoList(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity editor = fakePlayer(overworld, "CommandEditor");
+        var stand = overworld.getSpawnPos().up(3);
+        AtomicReference<CompletableFuture<Boolean>> saved = new AtomicReference<>();
+        List<TimedStep> steps = new ArrayList<>();
+
+        steps.add(new TimedStep("fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            cleanDrafts(server);
+            dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.clear(MAP_ID);
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("command-without-block-write", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            if (session == null || !session.ready() || session.world() == null) return false;
+            ServerWorld copy = session.world();
+            editor.teleport(copy, stand.getX() + 0.5, stand.getY(), stand.getZ() + 0.5, 0, 0);
+            ctx.assertTrue(editor.getServerWorld() == copy, "the editor did not arrive in the editing copy");
+            ctx.assertTrue(!SlimeMapEdits.simulating(MAP_ID), "the fixture copy runs its environment");
+            ctx.assertTrue(!SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("unsaved"),
+                    "the freshly opened copy already has unsaved work");
+            // The fake editor is no operator; the hook keys on the source's entity, so a raised level still is "the
+            // editor typed it". / 假编辑者不是管理员；钩子看的是命令源的实体，因此提升等级后仍是“编辑者输入的命令”。
+            server.getCommandManager().executeWithPrefix(editor.getCommandSource().withLevel(2),
+                    "summon minecraft:armor_stand ~ ~ ~");
+            ctx.assertTrue(SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("unsaved"),
+                    "a typed command that wrote no block did not count as unsaved work");
+            saved.set(SlimeMapEdits.save(MAP_ID, editor));
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("neutral-command-and-setblock", ctx -> {
+            if (!saved.get().isDone()) return false;
+            ctx.assertTrue(Boolean.TRUE.equals(saved.get().join()), "saving the summoned entity failed");
+            ServerWorld copy = SlimeMapEdits.current(editor).world();
+            ctx.assertTrue(!SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("unsaved"), "the save left edits unsaved");
+
+            server.getCommandManager().executeWithPrefix(editor.getCommandSource().withLevel(2), "list");
+            ctx.assertTrue(!SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("unsaved"),
+                    "a read-only command counted as unsaved work");
+            for (String neutral : List.of("/TP @s ~ ~ ~", "teleport @s ~ ~ ~", "msg Someone hello", "seed", "locate structure minecraft:village",
+                    "sparkdlc map edit", "/sparkdlc map edit on", "sparkdlc map edit off", "")) {
+                ctx.assertTrue(!dev.caecorthus.sparkdlc.mapedit.MapNeutralCommands.mayChangeMap(neutral),
+                        "a command that cannot change a map counts: '" + neutral + "'");
+            }
+            for (String changing : List.of("summon minecraft:armor_stand", "/kill @e[type=minecraft:armor_stand]",
+                    "execute run tp @e ~ ~ ~", "setworldspawn", "sparkdlc map edit on now", "sparkdlc mapControl", "sparkdlc")) {
+                ctx.assertTrue(dev.caecorthus.sparkdlc.mapedit.MapNeutralCommands.mayChangeMap(changing),
+                        "a command that may change a map does not count: '" + changing + "'");
+            }
+
+            var block = stand.up(3);
+            // /setblock refuses an unloaded position; the fake editor holds no chunk ticket, so load it this tick.
+            // /setblock 拒绝未加载的位置；假编辑者不持有区块票据，因此在本 tick 内把它加载进来。
+            copy.getWorldChunk(block);
+            int mine = dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.counts(MAP_ID, editor.getUuid()).mine();
+            server.getCommandManager().executeWithPrefix(editor.getCommandSource().withLevel(2),
+                    "setblock ~ ~3 ~ minecraft:diamond_block");
+            ctx.assertTrue(copy.getBlockState(block).isOf(net.minecraft.block.Blocks.DIAMOND_BLOCK),
+                    "the editor's /setblock did not place its block at " + block + ": " + copy.getBlockState(block));
+            ctx.assertTrue(SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("unsaved"),
+                    "the editor's /setblock did not count as unsaved work");
+            ctx.assertTrue(dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.counts(MAP_ID, editor.getUuid()).mine() == mine,
+                    "the editor's /setblock entered the personal undo list");
+            // The same count does move for a block placed by hand, so the line above is no empty statement.
+            // 亲手放置的方块会让同一个计数变化，因此上面那条断言不是空话。
+            try (var scope = dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.begin(editor)) {
+                copy.setBlockState(block.up(), net.minecraft.block.Blocks.GOLD_BLOCK.getDefaultState());
+            }
+            ctx.assertTrue(dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.counts(MAP_ID, editor.getUuid()).mine() == mine + 1,
+                    "the editor's own block edit did not enter the personal undo list");
+
+            editor.teleport(overworld, overworld.getSpawnPos().getX() + 0.5, overworld.getSpawnPos().getY() + 1,
+                    overworld.getSpawnPos().getZ() + 0.5, 0, 0);
+            purgeEditingState(server, editor);
+            dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.clear(MAP_ID);
+            cleanDrafts(server);
+            return true;
+        }, 2000));
+
+        flow(context, steps, 0, 0);
+    }
+
+    /**
      * The undecided-recovery reset: an offered recovery is pending when the single editor resets.
      * The reset is NOT refused — the user asked to abandon the unpublished changes and the recovery
      * copy — and a successful run destroys both: no recovery file, no recovery offer in the

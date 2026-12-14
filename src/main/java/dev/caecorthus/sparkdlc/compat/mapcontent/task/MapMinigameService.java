@@ -4,6 +4,8 @@ import java.util.*;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneClimate;
 import dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneSabotage;
+import dev.caecorthus.sparkdlc.round.mapreset.api.MapEditBlockEdits;
+import dev.caecorthus.sparkdlc.round.mapreset.api.MapEditScreenEdits;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -119,7 +121,14 @@ public final class MapMinigameService {
         if (session.editing) {
             if (!action.action().equals("configure") || action.first()<0 || action.first()>=MapTaskConfiguration.MINIGAMES.size()
                     || action.second()<0 || action.second()>1) return false;
-            session.entity.configure(MapTaskConfiguration.MINIGAMES.get(action.first()),action.second()==1);
+            // The quest block changes only now, not when its screen was opened: the editor's own edit of the copy,
+            // unsaved work and one entry of the personal undo list. / 任务方块此刻才改变，而不是在打开界面时：这是编辑者
+            // 自己对副本的编辑，计为未保存工作，并成为个人撤销列表中的一条。
+            MapEditScreenEdits.count(player);
+            try (var edit=MapEditScreenEdits.begin(player)) {
+                MapEditBlockEdits.beforeBlockEntityEdit(session.world,session.pos);
+                session.entity.configure(MapTaskConfiguration.MINIGAMES.get(action.first()),action.second()==1);
+            }
             session.sequence++; send(player,session,false,"configure"); return true;
         }
         // A rejected move still consumes its sequence number, so the client never drifts out of the window.

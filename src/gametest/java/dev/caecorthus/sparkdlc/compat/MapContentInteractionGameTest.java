@@ -123,6 +123,30 @@ public final class MapContentInteractionGameTest implements FabricGameTest {
                     world.setBlockState(pos, Registries.BLOCK.get(Identifier.of(id)).getDefaultState());
                     context.assertTrue(!locked(player, world, pos), id + " became locked");
                 }
+                // A locked block only loses its own use: the click passes on, so the held item still runs, and nothing
+                // of the block's use happens on the way. / 被锁的方块只失去自身的使用：点击继续传递，手持物品照常使用，
+                // 途中方块自身的使用完全不发生。
+                BlockPos jukebox = context.getAbsolutePos(new BlockPos(1, 1, 3));
+                world.setBlockState(jukebox, Blocks.JUKEBOX.getDefaultState());
+                ItemStack disc = new ItemStack(Items.MUSIC_DISC_13);
+                player.setStackInHand(Hand.MAIN_HAND, disc);
+                var passed = player.interactionManager.interactBlock(player, world, disc, Hand.MAIN_HAND,
+                        new BlockHitResult(Vec3d.ofCenter(jukebox), Direction.UP, jukebox, false));
+                context.assertTrue(passed == net.minecraft.util.ActionResult.PASS, "a locked block ended the whole right-click: " + passed);
+                context.assertTrue(player.getMainHandStack().isOf(Items.MUSIC_DISC_13)
+                        && !world.getBlockState(jukebox).get(Properties.HAS_RECORD), "the jukebox took the held disc");
+                player.setStackInHand(Hand.MAIN_HAND, ItemStack.EMPTY);
+                // A Wathe ornament forwards its use to the block it hangs on; the lock follows it there.
+                // Wathe 装饰物把使用转发给它所挂的方块；锁会追到那里。
+                BlockPos barrel = context.getAbsolutePos(new BlockPos(5, 1, 3));
+                BlockPos ornament = barrel.east();
+                world.setBlockState(barrel, Blocks.BARREL.getDefaultState());
+                world.setBlockState(ornament, block("wathe:gold_ornament").getDefaultState().with(Properties.FACING, Direction.EAST));
+                context.assertTrue(locked(player, world, ornament), "an ornament on a barrel stayed usable");
+                player.use(ornament);
+                context.assertTrue(player.currentScreenHandler == player.playerScreenHandler, "a barrel opened through its ornament");
+                world.setBlockState(barrel, Blocks.STONE.getDefaultState());
+                context.assertTrue(!locked(player, world, ornament), "an ornament on a plain block became locked");
                 for (var entity : List.of(frame, stand, villager)) {
                     context.assertTrue(useEntity(player, world, entity) == net.minecraft.util.ActionResult.FAIL, entity.getType() + " stayed usable");
                 }
@@ -132,6 +156,11 @@ public final class MapContentInteractionGameTest implements FabricGameTest {
             context.assertTrue(!MapInteractionLock.isLockedUse(pig) && !MapInteractionLock.isLockedAttack(pig), "an ordinary mob got locked");
             horse.openInventory(player);
             context.assertTrue(player.currentScreenHandler == player.playerScreenHandler, "a horse inventory opened during the round");
+            // A camel opens through its own override, never through AbstractHorseEntity's. / 骆驼经由自己的重写打开，不经过 AbstractHorseEntity 的实现。
+            var camel = new net.minecraft.entity.passive.CamelEntity(net.minecraft.entity.EntityType.CAMEL, world);
+            camel.setTame(true);
+            camel.openInventory(player);
+            context.assertTrue(player.currentScreenHandler == player.playerScreenHandler, "a camel inventory opened during the round");
 
             player.changeGameMode(GameMode.CREATIVE);
             player.use(chest);
@@ -161,9 +190,7 @@ public final class MapContentInteractionGameTest implements FabricGameTest {
     }
 
     private static boolean locked(TestPlayer player, ServerWorld world, BlockPos pos) {
-        var hit = new BlockHitResult(Vec3d.ofCenter(pos), Direction.UP, pos, false);
-        return net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.invoker()
-                .interact(player, world, Hand.MAIN_HAND, hit) == net.minecraft.util.ActionResult.FAIL;
+        return MapInteractionLock.locksBlock(player, world, pos);
     }
 
     private static net.minecraft.util.ActionResult useEntity(TestPlayer player, ServerWorld world, net.minecraft.entity.Entity entity) {

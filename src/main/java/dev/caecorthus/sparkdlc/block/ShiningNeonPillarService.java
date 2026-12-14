@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.block;
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.net.ApplyNeonPillarSettingsC2SPacket;
 import dev.caecorthus.sparkdlc.net.OpenNeonPillarSettingsS2CPacket;
+import dev.caecorthus.sparkdlc.round.mapreset.api.MapEditBlockEdits;
+import dev.caecorthus.sparkdlc.round.mapreset.api.MapEditScreenEdits;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -91,23 +93,31 @@ public final class ShiningNeonPillarService {
             return;
         }
         List<BlockPos> column = column(world, pos, state.get(PillarBlock.AXIS));
-        for (BlockPos member : column) {
-            ShiningNeonPillarBlockEntity blockEntity = blockEntity(world, member);
-            if (blockEntity != null) {
-                blockEntity.setBlink(null);
+        // In an editing copy the settings are the editor's own edit, applied only now: unsaved work, and one entry
+        // of the personal undo list covering the block entities and the LIT writes together. Elsewhere a no-op.
+        // 在编辑副本内，这些设置是编辑者自己的编辑，且此刻才应用：计为未保存工作，方块实体与 LIT 写入一起成为个人撤销列表中的
+        // 一次改动。其他地方不做任何事。
+        MapEditScreenEdits.count(player);
+        try (var edit = MapEditScreenEdits.begin(player)) {
+            for (BlockPos member : column) {
+                ShiningNeonPillarBlockEntity blockEntity = blockEntity(world, member);
+                if (blockEntity != null) {
+                    MapEditBlockEdits.beforeBlockEntityEdit(world, member);
+                    blockEntity.setBlink(null);
+                }
             }
-        }
-        if (payload.blinking()) {
-            ShiningNeonPillarBlockEntity driver = blockEntity(world, column.get(0));
-            if (driver != null) {
-                driver.setBlink(payload.settings());
+            if (payload.blinking()) {
+                ShiningNeonPillarBlockEntity driver = blockEntity(world, column.get(0));
+                if (driver != null) {
+                    driver.setBlink(payload.settings());
+                }
+                return;
             }
-            return;
-        }
-        for (BlockPos member : column) {
-            BlockState memberState = world.getBlockState(member);
-            if (!memberState.get(ShiningNeonPillarBlock.LIT)) {
-                world.setBlockState(member, memberState.with(ShiningNeonPillarBlock.LIT, true), Block.NOTIFY_ALL);
+            for (BlockPos member : column) {
+                BlockState memberState = world.getBlockState(member);
+                if (!memberState.get(ShiningNeonPillarBlock.LIT)) {
+                    world.setBlockState(member, memberState.with(ShiningNeonPillarBlock.LIT, true), Block.NOTIFY_ALL);
+                }
             }
         }
     }

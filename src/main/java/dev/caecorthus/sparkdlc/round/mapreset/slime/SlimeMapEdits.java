@@ -146,8 +146,8 @@ public final class SlimeMapEdits {
     }
 
     /**
-     * Whether the editing copy runs its environment; only then do changes nobody made (spawns, random ticks, the
-     * weather) count as edits. / 编辑副本是否开启环境运行；只有此时，无人做出的变化（刷怪、随机刻、天气）才计为编辑。
+     * Whether the editing copy runs its environment; only then do block writes nobody made (random ticks, growth,
+     * fire, fluids) count as edits. / 编辑副本是否开启环境运行；只有此时，无人做出的方块写入（随机刻、生长、火、流体）才计为编辑。
      */
     public static boolean simulating(@Nullable World world) {
         for (LiveCopy copy : liveCopies) {
@@ -903,6 +903,7 @@ public final class SlimeMapEdits {
         long oldRevision = state.configRevision;
         var players = new ArrayList<>(previous.world().getPlayers());
         state.mutations = deepCopyMutations(recovery.mutations());
+        // Already bridged against the pinned baseline when loadDraftState read the document. / loadDraftState 读入文档时已按固定基线桥接。
         state.config = recovery.config().copy(); state.propertiesOverride = recovery.properties();
         state.configRevision = Math.max(state.configRevision, recovery.configRevision()) + 1;
         try { createEditingWorld(state, owner); }
@@ -2236,6 +2237,12 @@ public final class SlimeMapEdits {
             }
             NbtCompound baseMetadata = SlimeNbt.decode(baseline.read(METADATA_ENTRY));
             NbtCompound publishedConfig = configOf(baseMetadata);
+            // A stored draft bypasses configOf: one saved before a task leaf existed must gain what the published
+            // configuration of its pinned baseline gains, or the workspace reports draft changes nobody made. In
+            // memory only; the file keeps its bytes until the next save.
+            // 已存储的草稿不经过 configOf：早于某个任务叶子保存的草稿必须获得其固定基线的已发布配置所得到的补齐，
+            // 否则工作区会报告无人做过的草稿改动。仅在内存中进行；文件在下次保存前保持原样。
+            if (config != null) config = dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.bridgeDocument(config, baseMetadata);
             if (config == null) config = publishedConfig.copy();
             // Only the saved metadata is needed at runtime; never inflate the 100+ MiB draft a second time.
             NbtCompound savedDocument = new NbtCompound();
@@ -2250,6 +2257,11 @@ public final class SlimeMapEdits {
                     if (revision.equals(disk.getString("BaseRevision"))
                             && disk.getLong("BaseSavedAt") == savedDocument.getLong("SavedAt")) {
                         parseDraft(disk, mapId); recovery = disk;
+                        // Same bridge for the configuration a recovery would restore (resolveRecovery copies it
+                        // into the live draft). In memory only. / 对恢复时将还原的配置做同样的桥接
+                        // （resolveRecovery 会把它复制进活动草稿）。仅在内存中进行。
+                        if (disk.contains("Config", NbtElement.COMPOUND_TYPE)) disk.put("Config",
+                                dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.bridgeDocument(disk.getCompound("Config"), baseMetadata));
                     }
                 }
             }

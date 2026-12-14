@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.net.BuyFromVendingMachineC2SPacket;
 import dev.caecorthus.sparkdlc.net.SaveVendingMachineC2SPacket;
 import dev.caecorthus.sparkdlc.net.VendingMachineViewS2CPacket;
+import dev.caecorthus.sparkdlc.round.mapreset.api.MapEditScreenEdits;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheSounds;
@@ -112,6 +113,9 @@ public final class VendingMachineService {
             next.set(start + i, payload.page().get(i));
         }
         machine.setOffers(next);
+        // The goods change only now, not when the screen was opened: unsaved work of an editing copy.
+        // 货品此刻才改变，而不是在打开界面时：计为编辑副本的未保存工作。
+        MapEditScreenEdits.count(player);
         if (start + payload.page().size() >= total) {
             player.sendMessage(Text.translatable(NOTICE + "saved"), true);
         }

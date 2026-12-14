@@ -9,11 +9,13 @@ import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
+import java.util.ArrayList;
 import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.nbt.NbtString;
 import net.minecraft.network.ClientConnection;
@@ -173,6 +175,172 @@ public final class MapSceneFixtureTaskGameTest implements FabricGameTest {
                         && !MapTaskConfiguration.taskEnabled(plain, MapTaskConfiguration.TaskType.BATHE),
                 "a map without a StarRailExpress source changed its task defaults");
         context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "scene_fixture_mechanics")
+    public void aConvertedMapNoEditorPublishedKeepsItsSceneMechanicsInRounds(TestContext context) {
+        // LinkedMapScenes.attach needs a live NativeSlimeWorld, so this runs at the level attach uses: the copy's
+        // configuration document (the two subtrees of the bridged metadata) handed to effectiveSceneSettings. The raw
+        // template metadata of a converted map carries no switch leaf at all.
+        // LinkedMapScenes.attach 需要活动的 NativeSlimeWorld，因此在 attach 所用的层面测试：把副本的配置文档（已桥接
+        // 元数据的两个子树）交给 effectiveSceneSettings。转换地图的原始模板元数据不带任何开关叶子。
+        NbtCompound settings = new NbtCompound();
+        settings.putString("mapStatusBar", "THIRST");
+        NbtList enabled = new NbtList();
+        enabled.add(NbtString.of("CLEAN_DUST"));
+        enabled.add(NbtString.of("BREW_TEA"));
+        settings.put("enableSceneTask", enabled);
+        NbtCompound raw = converted("sremap2sparkmap/1.0", settings);
+        context.assertTrue(MapTaskConfiguration.statusBarKind(raw).isEmpty() && !MapTaskConfiguration.cleanDustAvailable(raw),
+                "raw converter metadata was expected to carry no scene switches");
+
+        NbtCompound live = document(MapTaskConfiguration.fromMetadata(raw));
+        context.assertTrue(MapTaskConfiguration.effectiveSceneSettings(live, settings).equals(settings),
+                "a converted map no editor published lost its thirst bar or dust cleaning: "
+                        + MapTaskConfiguration.effectiveSceneSettings(live, settings));
+        // The same for a stored document that has task settings but predates the switches.
+        // 已有任务设置但早于这些开关的存储文档同样如此。
+        NbtCompound stored = new NbtCompound();
+        MapTaskConfiguration.setEnabled(stored, MapTaskConfiguration.Feature.BREW_TEA, true);
+        NbtCompound upgraded = MapTaskConfiguration.bridgeDocument(stored, raw);
+        context.assertTrue(MapTaskConfiguration.effectiveSceneSettings(upgraded, settings).equals(settings)
+                        && MapTaskConfiguration.enabled(upgraded, MapTaskConfiguration.Feature.BREW_TEA),
+                "a stored document that predates the switches lost its scene mechanics or its own settings");
+
+        MapTaskConfiguration.setStatusBarEnabled(live, false);
+        MapTaskConfiguration.setCleanDustEnabled(live, false);
+        NbtCompound off = MapTaskConfiguration.effectiveSceneSettings(live, settings);
+        NbtList kept = off.getList("enableSceneTask", NbtElement.STRING_TYPE);
+        context.assertTrue(!off.contains("mapStatusBar") && kept.size() == 1 && "BREW_TEA".equals(kept.getString(0)),
+                "switched-off mechanics still run, or another scene task left with them: " + off);
+        // A source that lists no scene task gains no list. / 没有场景任务列表的来源不会多出一个列表。
+        NbtCompound bare = new NbtCompound();
+        bare.putString("mapStatusBar", "THIRST");
+        context.assertTrue(MapTaskConfiguration.effectiveSceneSettings(live, bare).isEmpty(),
+                "switching dust cleaning off added a scene task list the source never had");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "scene_fixture_mechanics")
+    public void aDraftSavedBeforeTheNewLeavesMatchesItsPublishedConfiguration(TestContext context) {
+        // A native map whose published task settings predate the scene leaves. / 已发布任务设置早于场景叶子的原生地图。
+        NbtCompound nativeMap = new NbtCompound();
+        MapTaskConfiguration.setEnabled(nativeMap, MapTaskConfiguration.Feature.TRANSPORT, true);
+        MapTaskConfiguration.setNumber(nativeMap, MapTaskConfiguration.NumberField.REFRESH_SECONDS, 60);
+        assertOldDraftMatchesPublished(context, nativeMap, "a native map");
+        assertOldDraftMatchesPublished(context, new NbtCompound(), "a native map without task settings");
+
+        NbtCompound settings = new NbtCompound();
+        settings.putString("mapStatusBar", "THIRST");
+        NbtList enabled = new NbtList();
+        enabled.add(NbtString.of("CLEAN_DUST"));
+        settings.put("enableSceneTask", enabled);
+        NbtCompound starRail = converted("sremap2sparkmap/1.0", settings);
+        NbtCompound draft = assertOldDraftMatchesPublished(context, starRail, "a StarRailExpress map");
+        NbtCompound bridged = MapTaskConfiguration.bridgeDocument(draft, starRail);
+        context.assertTrue(MapTaskConfiguration.statusBarEnabled(bridged) && MapTaskConfiguration.cleanDustEnabled(bridged)
+                        && MapTaskConfiguration.taskEnabled(bridged, MapTaskConfiguration.TaskType.BATHE)
+                        && !MapTaskConfiguration.taskEnabled(bridged, MapTaskConfiguration.TaskType.OUTSIDE),
+                "an old StarRailExpress draft would still show and publish Wathe's pool or no scene mechanics");
+
+        // What the draft already says wins, and keys this build does not know survive.
+        // 草稿已有的内容优先，本版本不认识的键原样保留。
+        NbtCompound tasks = draft.getCompound("MapConfiguration").getCompound(MapTaskConfiguration.KEY);
+        tasks.putBoolean("native_outside", true);
+        tasks.putBoolean("scene_status_bar", false);
+        tasks.putString("future_leaf", "kept");
+        NbtCompound chosen = MapTaskConfiguration.bridgeDocument(draft, starRail);
+        context.assertTrue(MapTaskConfiguration.taskEnabled(chosen, MapTaskConfiguration.TaskType.OUTSIDE)
+                        && "THIRST".equals(MapTaskConfiguration.statusBarKind(chosen)) && !MapTaskConfiguration.statusBarEnabled(chosen)
+                        && "kept".equals(chosen.getCompound("MapConfiguration").getCompound(MapTaskConfiguration.KEY).getString("future_leaf")),
+                "the bridge overwrote a draft's own leaf or dropped an unknown key: " + chosen);
+        // A document with no task settings at all gets what the metadata itself would get.
+        // 完全没有任务设置的文档获得元数据自身会得到的内容。
+        context.assertTrue(MapTaskConfiguration.bridgeDocument(new NbtCompound(), starRail).getCompound("MapConfiguration")
+                        .equals(MapTaskConfiguration.fromMetadata(starRail).getCompound("MapConfiguration")),
+                "a document without task settings was bridged differently from its metadata");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "scene_fixture_mechanics")
+    public void aStarRailMapIsKnownByItsConverterAndANativeMapGetsNoPool(TestContext context) {
+        // The converter copies the manifest settings verbatim: a map that disables nothing has no disabledTasks list.
+        // 转换器逐字复制清单设置：未禁用任何任务的地图没有 disabledTasks 列表。
+        NbtCompound bridged = MapTaskConfiguration.fromMetadata(converted("sremap2sparkmap/1.4.2", new NbtCompound()));
+        int on = 0;
+        for (var type : MapTaskConfiguration.TaskType.values()) {
+            if (type.nativeTask() && MapTaskConfiguration.taskEnabled(bridged, type)) on++;
+        }
+        context.assertTrue(on == 11 && !MapTaskConfiguration.taskEnabled(bridged, MapTaskConfiguration.TaskType.OUTSIDE),
+                "a converter-marked map without disabledTasks did not get StarRailExpress's eleven tasks: " + on);
+        context.assertTrue(MapTaskConfiguration.validate(bridged).isEmpty(), "the converter-detected pool failed validation");
+
+        // No import record, or one from another tool: SparkDLC's defaults, and no switch is written.
+        // 没有导入记录，或来自其他工具的导入记录：保持 SparkDLC 默认值，且不写入任何开关。
+        NbtCompound configured = new NbtCompound();
+        MapTaskConfiguration.setEnabled(configured, MapTaskConfiguration.Feature.TRANSPORT, true);
+        NbtCompound[] untouched = {MapTaskConfiguration.fromMetadata(new NbtCompound()), MapTaskConfiguration.fromMetadata(configured),
+                MapTaskConfiguration.bridgeDocument(document(configured), configured),
+                MapTaskConfiguration.fromMetadata(converted("anvil2sparkmap/1", new NbtCompound())),
+                MapTaskConfiguration.fromMetadata(converted(null, new NbtCompound()))};
+        for (NbtCompound root : untouched) {
+            for (String key : root.getCompound("MapConfiguration").getCompound(MapTaskConfiguration.KEY).getKeys()) {
+                context.assertTrue(!key.startsWith("native_"), "a map that is not from StarRailExpress got the switch " + key);
+            }
+            context.assertTrue(MapTaskConfiguration.taskEnabled(root, MapTaskConfiguration.TaskType.OUTSIDE)
+                            && !MapTaskConfiguration.taskEnabled(root, MapTaskConfiguration.TaskType.BATHE),
+                    "a map that is not from StarRailExpress changed its task defaults");
+        }
+        context.complete();
+    }
+
+    /**
+     * Builds the draft origin/main would have saved for this metadata (the published configuration without the scene
+     * leaves and native switches the bridge now adds), asserts that bridging it gives the published configuration
+     * again, and returns that old draft.
+     * 构造 origin/main 会为该元数据保存的草稿（已发布配置去掉桥接如今补上的场景叶子与原生开关），断言桥接后与已发布配置
+     * 再次相等，并返回该旧草稿。
+     */
+    private static NbtCompound assertOldDraftMatchesPublished(TestContext context, NbtCompound metadata, String what) {
+        NbtCompound published = document(MapTaskConfiguration.fromMetadata(metadata));
+        NbtCompound draft = published.copy();
+        NbtCompound tasks = draft.getCompound("MapConfiguration").getCompound(MapTaskConfiguration.KEY);
+        for (String key : new ArrayList<>(tasks.getKeys())) {
+            if (key.startsWith("scene_") || key.startsWith("native_")) tasks.remove(key);
+        }
+        context.assertTrue(!draft.equals(published), "the old draft of " + what + " lacks nothing the bridge adds");
+        NbtCompound before = draft.copy();
+        NbtCompound bridged = MapTaskConfiguration.bridgeDocument(draft, metadata);
+        context.assertTrue(bridged.equals(published), "an old draft of " + what + " diverges from its published configuration: "
+                + bridged + " != " + published);
+        context.assertTrue(draft.equals(before), "bridging modified the stored draft of " + what);
+        return draft;
+    }
+
+    /**
+     * Metadata as the converter writes it: an import record with the source settings and no task settings.
+     * 转换器写出的元数据：带来源设置的导入记录，没有任务设置。
+     */
+    private static NbtCompound converted(@Nullable String converter, NbtCompound settings) {
+        NbtCompound source = new NbtCompound();
+        source.put("settings", settings.copy());
+        NbtCompound imported = new NbtCompound();
+        if (converter != null) imported.putString("converter", converter);
+        imported.put("sourceData", source);
+        NbtCompound metadata = new NbtCompound();
+        metadata.put("SparkDLCImport", imported);
+        return metadata;
+    }
+
+    /**
+     * The root-shaped configuration document a live copy and the editor hold for bridged metadata.
+     * 活动副本与编辑器为已桥接元数据持有的根形状配置文档。
+     */
+    private static NbtCompound document(NbtCompound bridged) {
+        NbtCompound document = new NbtCompound();
+        document.put("MapVariables", bridged.getCompound("MapVariables").copy());
+        document.put("MapConfiguration", bridged.getCompound("MapConfiguration").copy());
+        return document;
     }
 
     private static NbtCompound metadata(NbtCompound config, NbtCompound imported) {

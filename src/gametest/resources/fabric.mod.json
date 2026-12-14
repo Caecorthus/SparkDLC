@@ -101,6 +101,7 @@
       "dev.caecorthus.sparkdlc.role.neutral.fiend.FiendRulesGameTest",
       "dev.caecorthus.sparkdlc.gametest.MapControlGameTest",
       "dev.caecorthus.sparkdlc.round.mapreset.MapResetJobGameTest",
+      "dev.caecorthus.sparkdlc.round.mapreset.ImportCompatibilityCacheGameTest",
       "dev.caecorthus.sparkdlc.gametest.ApprenticeWandGameTest",
       "dev.caecorthus.sparkdlc.gametest.ThrowingKnifeGameTest",
       "dev.caecorthus.sparkdlc.gametest.MaidSakuyaGameTest",

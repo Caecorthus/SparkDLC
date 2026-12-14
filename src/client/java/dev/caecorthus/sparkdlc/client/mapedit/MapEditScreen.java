@@ -281,6 +281,9 @@ public final class MapEditScreen extends Screen {
     private List<MapEditValidation.Problem> problems = List.of();
     // Toolbar: fixed rows in screen coordinates, recomputed every rebuild. / 工具条：屏幕坐标的固定行。
     private final List<Row> toolbarRows = new ArrayList<>();
+    /** The toolbar's state pill, known by identity: its width differs per layout and equals other slots' widths. /
+     * 工具条的状态药丸，按对象身份识别：其宽度随布局变化，且会与其他槽位等宽。 */
+    private @Nullable Row statusPillRow;
     private int toolbarRowCount = 1;
     private final List<Row> treeRows = new ArrayList<>();
     private double treeScroll;
@@ -382,6 +385,8 @@ public final class MapEditScreen extends Screen {
     private @Nullable String draggedScrollZone;
     private double draggedScrollOffset;
     private long lastStatsRequest;
+    /** The Tasks page already asked for a fresh scan during this visit. / 本次停留在任务页期间已请求过一次重新扫描。 */
+    private boolean tasksStaleScanAsked;
 
     public MapEditScreen() {
         super(tr("title"));
@@ -474,6 +479,8 @@ public final class MapEditScreen extends Screen {
         height = (int) Math.ceil(height * canvasZoom);
         lastFrameNanos = 0;
         draggedScrollZone = null;
+        // Reopening the screen is a new visit to whatever page it shows. / 重新打开界面即是对所显示页面的一次新访问。
+        tasksStaleScanAsked = false;
         MapEditClientState.authorizeEditor();
         if (!Objects.equals(boundMap, MapEditClientState.sessionMap())) bindMap();
         rebuildPreservingInputs();
@@ -601,6 +608,7 @@ public final class MapEditScreen extends Screen {
         overlayChromeRows.clear();
         overlayCards.clear();
         toolbarRows.clear();
+        statusPillRow = null;
         treeRows.clear();
         expandedPointTop = expandedPointBottom = -1;
         dialogRows.clear();
@@ -777,7 +785,7 @@ public final class MapEditScreen extends Screen {
             toolbarRows.add(new Row(row0, 18, tr("atrium.inspect"), null, "inspect", panelOpen, width - 72, 40));
             toolbarRows.add(new Row(row0, 18, Text.empty(), null, "mapMenu", "more".equals(overlay), width - 30, 26)
                     .withIcon(MapEditIcons.Icon.MORE, tr("atrium.more")));
-            toolbarRows.add(new Row(row1, 18, pillText, null, pillAction, false, 4, 52)
+            toolbarRows.add(statusPillRow = new Row(row1, 18, pillText, null, pillAction, false, 4, 52)
                     .withIcon(null, saveError != null ? Text.literal(saveError) : inputError != null ? Text.literal(inputError) : null));
             // The fold slot is a real glyph now: no bare keycap text anywhere in the chrome. /
             // 收起槽位改为真实图标：界面内不再有裸键名文本。
@@ -798,7 +806,7 @@ public final class MapEditScreen extends Screen {
             int top = layout.rowTop(toolbarRowCount, 0);
             int left = layout.capsuleLeft() + 4;
             boolean session = MapEditClientState.hasSession();
-            toolbarRows.add(new Row(top, 18, pillText, null, pillAction, false, left, 64)
+            toolbarRows.add(statusPillRow = new Row(top, 18, pillText, null, pillAction, false, left, 64)
                     .withIcon(null, saveError != null ? Text.literal(saveError) : inputError != null ? Text.literal(inputError) : null));
             toolbarRows.add(new Row(top, 18, tr("drawer.save"), null, idle ? "save" : "noop", false, left + 68, 58)
                     .withIcon(MapEditIcons.Icon.SAVE, tr("atrium.save_hint")));
@@ -894,31 +902,44 @@ public final class MapEditScreen extends Screen {
         return bottom + 8;
     }
 
-    /** A full multi-line caption inside the panel: complete text wrapped to the column width, never
-     * trimmed into half a sentence. Returns the cursor below the block. / 检查器内的完整多行说明：
-     * 按列宽换行展示完整文字，绝不裁成半句。返回块下游标。 */
     /** Characters a wrapped line never starts with (closing punctuation). / 换行后的行首不允许出现的字符（收尾标点）。 */
     private static final String NO_LINE_START = "。，、；：！？）】」』〉》”’….,;:!?)]}%";
 
     /**
      * The longest prefix of {@code remaining} that fits {@code width}, broken the way text should break: never
-     * before closing punctuation (the last character moves down with it), and between words for Latin text.
-     * {@code remaining} 中能放进 {@code width} 的最长前缀，按应有的方式断行：收尾标点绝不落到行首（末字随之下移），
-     * 拉丁文字在单词之间断开。
+     * before closing punctuation (the character or Latin word before it moves down with it), never after an
+     * opening bracket, and between words for Latin text. A word too wide for a line of its own, and a break that
+     * could only be fixed by emptying the line, keep the plain width break.
+     * {@code remaining} 中能放进 {@code width} 的最长前缀，按应有的方式断行：收尾标点绝不落到行首（其前的字或拉丁词
+     * 随之下移），开括号绝不留在行尾，拉丁文字在单词之间断开。单独一行也放不下的词、以及只有清空本行才能修正的断点，
+     * 保持按宽度硬断。
      */
     private String fitLine(String remaining, int width) {
         String line = textRenderer.trimToWidth(remaining, width);
         if (line.isEmpty() || line.length() >= remaining.length()) return line;
-        char next = remaining.charAt(line.length());
-        if (NO_LINE_START.indexOf(next) >= 0 && line.length() > 1) return line.substring(0, line.length() - 1);
-        char last = line.charAt(line.length() - 1);
-        if (wordChar(next) && wordChar(last)) {
-            // Move the whole trailing Latin word (paths and ids included) and any opening bracket before it. /
-            // 整个末尾拉丁词（含路径与 id）及其前的开括号一起移到下一行。
-            int cut = line.length() - 1;
-            while (cut > 0 && wordChar(line.charAt(cut - 1))) cut--;
-            while (cut > 0 && NO_LINE_END.indexOf(line.charAt(cut - 1)) >= 0) cut--;
-            if (cut > line.length() / 3) return line.substring(0, cut);
+        // Walk the break left until it is a legal one. Every pass moves it left by at least one char, so the loop
+        // ends; reaching the line start, or stepping back over more than four characters for punctuation, gives up.
+        // 向左移动断点直到合法；每轮至少左移一个字符，故必然结束；退到行首、或为标点后退超过四个字符则放弃。
+        int cut = line.length(), steps = 0;
+        while (cut > 0) {
+            boolean closerNext = NO_LINE_START.indexOf(remaining.charAt(cut)) >= 0;
+            boolean insideToken = tokenChar(remaining, cut);
+            if (tokenChar(remaining, cut - 1) && (insideToken || closerNext)) {
+                // Move the whole Latin word (numbers, paths and ids included) down, with the closing punctuation
+                // right after it. / 整个拉丁词（含数字、路径与 id）连同紧随其后的收尾标点一起移到下一行。
+                int start = cut - 1, end = cut;
+                while (start > 0 && tokenChar(remaining, start - 1)) start--;
+                while (end < remaining.length() && tokenChar(remaining, end)) end++;
+                if (!insideToken) while (end < remaining.length() && NO_LINE_START.indexOf(remaining.charAt(end)) >= 0) end++;
+                if (textRenderer.getWidth(remaining.substring(start, end)) > width) return remaining.substring(0, cut);
+                cut = start;
+            } else if (closerNext || NO_LINE_END.indexOf(remaining.charAt(cut - 1)) >= 0) {
+                // By code point: a surrogate pair is never split. / 按码点后退：绝不拆开代理对。
+                if (++steps > 4) return line;
+                cut = remaining.offsetByCodePoints(cut, -1);
+            } else {
+                return remaining.substring(0, cut);
+            }
         }
         return line;
     }
@@ -928,6 +949,13 @@ public final class MapEditScreen extends Screen {
 
     private static boolean wordChar(char c) {
         return c < 0x2E80 && (Character.isLetterOrDigit(c) || "_-/.:%".indexOf(c) >= 0);
+    }
+
+    /** A char of a Latin word; the comma between two digits belongs to its number. / 拉丁词中的字符；两个数字之间的逗号属于该数字。 */
+    private static boolean tokenChar(String text, int index) {
+        char c = text.charAt(index);
+        return wordChar(c) || c == ',' && index > 0 && index + 1 < text.length()
+                && Character.isDigit(text.charAt(index - 1)) && Character.isDigit(text.charAt(index + 1));
     }
 
     /**
@@ -946,6 +974,9 @@ public final class MapEditScreen extends Screen {
         return r << 16 | g << 8 | b;
     }
 
+    /** A full multi-line caption inside the panel: complete text wrapped to the column width, never
+     * trimmed into half a sentence. Returns the cursor below the block. / 检查器内的完整多行说明：
+     * 按列宽换行展示完整文字，绝不裁成半句。返回块下游标。 */
     private int panelCaptionBlock(int y, String text, int color) {
         String remaining = text;
         while (!remaining.isEmpty()) {
@@ -1623,9 +1654,6 @@ public final class MapEditScreen extends Screen {
         return !currentFolds().contains(key);
     }
 
-    /** The task page asked for the point statistics once; it never asks again on its own. / 任务页已请求过一次点位统计，不会自行重复请求。 */
-    private boolean taskPointStatsRequested;
-
     private Text environmentFieldName(@Nullable String path) {
         for (var field : NumberField.values())
             if (field.path().equals(path)) return tr("environment." + field.name().toLowerCase(Locale.ROOT));
@@ -1759,6 +1787,8 @@ public final class MapEditScreen extends Screen {
         // on), a minigame once a quest point runs it. The rest stays one line away, behind the task point tool.
         // 只列出本图能运行的任务：场景任务在地图有其点位方块（或已开启）时出现，小游戏在有任务点运行它时出现；其余在任务点
         // 工具放置点位后出现。
+        // The scan itself is requested by maybeScanStats at render time, never from this builder: the request
+        // rebuilds the screen synchronously. / 扫描由渲染期的 maybeScanStats 请求，绝不在此构建器内发起：请求会同步重建界面。
         NbtCompound pointStats = MapEditClientState.workspaceStats();
         java.util.Set<String> presentBlocks = null, presentGames = null;
         if (pointStats != null) {
@@ -1770,9 +1800,6 @@ public final class MapEditScreen extends Screen {
                 var games = pointStats.getList("minigames", net.minecraft.nbt.NbtElement.STRING_TYPE);
                 for (int i = 0; i < games.size(); i++) presentGames.add(games.getString(i));
             }
-        } else if (!taskPointStatsRequested && !MapEditClientState.workspaceStatsLoading()) {
-            taskPointStatsRequested = true;
-            MapEditClientState.sendWorkspaceAction(MapEditWorkspaceActionC2SPacket.STATS);
         }
         if (taskSectionOpen("scene")) {
             int hidden = 0;
@@ -1783,7 +1810,9 @@ public final class MapEditScreen extends Screen {
                 y += ROW_H;
                 y = panelCaptionBlock(y + 4, tr("tasks." + feature.key + "_hint").getString(), MUTED) + 2;
             }
-            if (presentBlocks == null) y = panelCaptionBlock(y + 4, tr("tasks.points_pending").getString(), MUTED);
+            // A failed scan leaves every task listed, without a count that will never arrive. / 扫描失败时列出全部任务，不再显示等不到结果的“统计中”。
+            if (presentBlocks == null && MapEditClientState.workspaceStatsError() == null)
+                y = panelCaptionBlock(y + 4, tr("tasks.points_pending").getString(), MUTED);
             else if (hidden > 0) y = panelCaptionBlock(y + 4, tr("tasks.scene_hidden", hidden).getString(), MUTED);
         }
         y = sectionEnd(start, y, MODULE_ACTIONS);
@@ -2184,12 +2213,13 @@ public final class MapEditScreen extends Screen {
     /**
      * The availability inspector reuses the task page's collapsible-section discipline: roles and traits
      * each fold away behind their own header, entries are flat state rows whose label carries the role or
-     * trait color and whose dim second line is the complete registry id. In a session each row cycles
-     * inherit → enabled → disabled with the inherited resolution spelled out; in the lobby scope the same
-     * rows are plain binary switches, the global defaults every map inherits. / 可用性检查器复用任务页的
-     * 可折叠节区纪律：身份与词条各自随头部折叠，条目是扁平状态行——标签携带身份/词条颜色，下方暗色第二行
-     * 是完整注册 id。会话内每行循环 继承 → 启用 → 禁用 并写明继承解析结果；大厅范围内同样的行是纯二元
-     * 开关，即每张图继承的全局默认值。
+     * trait color and whose dim second line is the complete registry id. In a session each row is a switch at
+     * the effective state: a click flips it, a state equal to the lobby default is stored as inheritance, and
+     * the state word says whether the value is the map's own (enabled / disabled) or inherited; in the lobby
+     * scope the same rows are plain binary switches, the global defaults every map inherits. / 可用性检查器
+     * 复用任务页的可折叠节区纪律：身份与词条各自随头部折叠，条目是扁平状态行——标签携带身份/词条颜色，下方暗色
+     * 第二行是完整注册 id。会话内每行是显示有效状态的开关：点击翻转，与大厅默认相同的状态存为继承，状态文字
+     * 说明该值是本图自己的（启用/禁用）还是继承的；大厅范围内同样的行是纯二元开关，即每张图继承的全局默认值。
      */
     private int buildSelectionInspector(Selection.SelectionSel sel, NbtCompound root, int y) {
         String query = selectionQuery.strip().toLowerCase(Locale.ROOT);
@@ -3775,8 +3805,10 @@ public final class MapEditScreen extends Screen {
         for (var entry : MapEditClientState.maps()) {
             boolean closed = entry.info().getBoolean("voteClosed");
             boolean known = entry.info().contains("voteClosed", NbtElement.BYTE_TYPE);
-            overlayRow(y, tr(closed ? "control.enable_map" : "control.disable_map", entry.displayName()),
-                    known && !MapEditClientState.voteControlPending() ? "voteToggle:" + entry.mapId() : "noop");
+            // A switch row, not an action button: the button painter draws no switch. / 开关行而非操作按钮：按钮绘制不画开关。
+            overlayRowW(y, tr(closed ? "control.enable_map" : "control.disable_map", entry.displayName()),
+                    known && !MapEditClientState.voteControlPending() ? "voteToggle:" + entry.mapId() : "noop",
+                    contentX(), contentW());
             y += ROW_H + 2;
             overlayCaption(y, tr(closed ? "control.closed" : "control.open"), closed ? DIM : GREEN);
             y += LINE + 8;
@@ -4355,8 +4387,7 @@ public final class MapEditScreen extends Screen {
         // the severity of the state it summarizes, computed by the toolbar builder — never reparsed
         // from the rendered text. / 状态药丸：胶囊唯一的纯文字槽位，分静态与可点两种。墨色是所摘要状态
         // 的严重级，由工具条构建器算出——绝不从渲染文本反推。
-        boolean pill = toolbarRows.contains(row) && ("noop".equals(row.action()) || "statusPill".equals(row.action()))
-                && (row.w() == 60 || row.w() == 52);
+        boolean pill = row == statusPillRow;
         // Press feedback: the content slides down one eased pixel and the fill darkens by 12%. /
         // 按下反馈：内容下移一个缓动像素、填充压暗 12%。
         float pressDy = (float) pressT;
@@ -5442,11 +5473,7 @@ public final class MapEditScreen extends Screen {
                 rebuildPreservingInputs();
             }
             case "library" -> toggleOverlay("library");
-            case "imports" -> {
-                boolean opening = !"imports".equals(overlay);
-                toggleOverlay("imports");
-                if (opening) MapEditClientState.refreshMaintenanceCatalogOnOpen();
-            }
+            case "imports" -> toggleOverlay("imports");
             case "browser" -> {
                 flushForm();
                 selection = null;
@@ -5494,12 +5521,6 @@ public final class MapEditScreen extends Screen {
                     remember();
                     rebuildPreservingInputs();
                 }
-            }
-            case "environment" -> {
-                if (MapEditClientState.working() == null) return;
-                flushForm(); selection = new Selection.EnvironmentSel(); scroll = 0;
-                panelOpen = true; navOpen = false;
-                remember(); rebuildPreservingInputs();
             }
             case "toolsOff" -> MapEditClientState.requestTools(false);
             case "simulation" -> toggleSimulation();
@@ -6189,13 +6210,27 @@ public final class MapEditScreen extends Screen {
         else { action.run(); rebuildPreservingInputs(); }
     }
 
-    /** Queue one automatic scan per statistics-open session state; manual rescans share the cooldown. / 自动扫描节流。 */
+    /**
+     * Queue one automatic scan per statistics-open session state; manual rescans share the cooldown. The Tasks page
+     * filters its rows by the scanned points, so it asks again when it is opened on a stale snapshot: once per visit
+     * to the page (a point placed with the tool shows up on coming back), never again while the page stays open,
+     * because a scan reads the whole map and every edit of any editor makes the snapshot stale again; at most one
+     * request per cooldown (5 s), none after an error.
+     * 自动扫描节流。任务页按扫描到的点位筛选行，所以在快照已过期时打开它会重新请求：每次进入该页一次（用工具放下的点位回来就能
+     * 看到），停留期间不再重复，因为一次扫描要读整张地图，而任何编辑者的每次编辑都会让快照再次过期；每个冷却期（5 秒）至多一次，
+     * 出错后不再自动请求。
+     */
     private void maybeScanStats() {
-        if (!("stats".equals(overlay) || selection == null && overlay == null) || !MapEditClientState.hasSession() || MapEditClientState.workspaceStats() != null
+        boolean tasksPage = selection instanceof Selection.TasksSel;
+        if (!tasksPage) tasksStaleScanAsked = false;
+        boolean refreshStale = tasksPage && !tasksStaleScanAsked && MapEditClientState.workspaceStatsStale();
+        if (!("stats".equals(overlay) || selection == null && overlay == null || tasksPage) || !MapEditClientState.hasSession()
+                || MapEditClientState.workspaceStats() != null && !refreshStale
                 || MapEditClientState.workspaceStatsLoading() || MapEditClientState.workspaceStatsError() != null) return;
         long now = System.nanoTime();
         if (now - lastStatsRequest < 5_000_000_000L) return;
         lastStatsRequest = now;
+        if (tasksPage) tasksStaleScanAsked = true;
         MapEditClientState.sendWorkspaceAction(MapEditWorkspaceActionC2SPacket.STATS);
     }
 

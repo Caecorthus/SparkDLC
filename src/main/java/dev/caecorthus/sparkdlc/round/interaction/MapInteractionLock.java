@@ -3,13 +3,14 @@ package dev.caecorthus.sparkdlc.round.interaction;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.block.OrnamentBlock;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.CaveVines;
 import net.minecraft.block.EnderChestBlock;
+import net.minecraft.block.FacingBlock;
 import net.minecraft.block.FlowerPotBlock;
 import net.minecraft.block.InventoryProvider;
 import net.minecraft.block.LecternBlock;
@@ -42,11 +43,16 @@ import java.util.Set;
  *     <li>item frames, armor stands, merchants, allays and vehicles with an inventory, and attacks on item frames,
  *     paintings and armor stands; horse inventories are closed by {@code HorseInventoryLockMixin}.</li>
  * </ul>
- * Blocks of the game's own namespaces (this mod, Wathe and its legacy id, NoellesRoles, StarRailExpress, Wathe Extras)
- * are gameplay and stay usable: vending machines, beverage plates, task and scene blocks. Lecterns stay readable;
- * vanilla never lets an adventure-mode player take the book. Creative-mode players, spectators, the editing copy and
- * every world without a running round are left alone. The callbacks run on both sides, so the client neither predicts
- * the interaction nor sends it.
+ * Blocks of the game's own namespaces (this mod, Wathe and its legacy id, NoellesRoles, StarRailExpress, Wathe Extras,
+ * Wathe Extended) are gameplay and stay usable: vending machines, beverage plates, task and scene blocks. Lecterns stay
+ * readable; vanilla never lets an adventure-mode player take the book. Creative-mode players, spectators, the editing
+ * copy and every world without a running round are left alone.
+ * <p>
+ * A locked block only loses its own use: {@code MapInteractionLockMixin} answers for the block state on both sides, so
+ * the click goes on to the held item exactly as it does on a plain wall (a gun still fires, a book still opens) and
+ * client and server agree. A {@code UseBlockCallback} FAIL would end the whole right-click instead. A click on a Wathe
+ * ornament is judged by the block behind it, because {@code OrnamentBlock} forwards the use there, through further
+ * ornaments too. The entity callbacks run on both sides as well; a refused entity use still lets the held item run.
  * <p>
  * 对局中，地图里的储物与可取物道具只是布景。容器会在两行受限物品栏旁显示自身的格子，花盆、沙漏、展示框或盔甲架之类的道具会
  * 交出物品，因此参与对局的玩家完全不能使用它们：
@@ -56,21 +62,26 @@ import java.util.Set;
  *     <li>展示框、盔甲架、商人、悦灵以及带物品栏的载具，以及对展示框、画和盔甲架的攻击；马匹物品栏由
  *     {@code HorseInventoryLockMixin} 关闭。</li>
  * </ul>
- * 游戏自身命名空间（本模组、Wathe 及其旧 id、NoellesRoles、StarRailExpress、Wathe Extras）的方块属于玩法，保持可用：售货机、
- * 饮品餐盘、任务与场景方块。讲台保持可读；原版从不允许冒险模式玩家取走书。创造模式玩家、旁观者、编辑副本以及没有进行中对局的
- * 世界不受影响。回调在两端都会运行，因此客户端既不预测这次交互，也不发送它。
+ * 游戏自身命名空间（本模组、Wathe 及其旧 id、NoellesRoles、StarRailExpress、Wathe Extras、Wathe Extended）的方块属于玩法，
+ * 保持可用：售货机、饮品餐盘、任务与场景方块。讲台保持可读；原版从不允许冒险模式玩家取走书。创造模式玩家、旁观者、编辑副本
+ * 以及没有进行中对局的世界不受影响。
+ * <p>
+ * 被锁的方块只失去它自身的使用：{@code MapInteractionLockMixin} 在两端替方块状态作答，于是这次点击像点在普通墙面上一样继续
+ * 交给手持物品（枪照常开火，书照常打开），客户端与服务端结论一致。{@code UseBlockCallback} 的 FAIL 则会终止整次右键。点击
+ * Wathe 装饰物时按其背后的方块判断，因为 {@code OrnamentBlock} 会把使用转发过去，并可经过多层装饰物。实体回调同样在两端运行；
+ * 被拒绝的实体使用之后，手持物品仍会照常使用。
  */
 public final class MapInteractionLock {
     /** Namespaces whose blocks are part of the game. / 方块属于游戏玩法的命名空间。 */
     private static final Set<String> GAMEPLAY_NAMESPACES = Set.of(SparkDLC.MOD_ID, "wathe", "trainmurdermystery",
-            "noellesroles", "starrailexpress", "wathextras", "watheextraitems");
+            "noellesroles", "starrailexpress", "wathextras", "watheextraitems", "watheextended");
+    /** Longest ornament-on-ornament chain followed to the block behind it. / 追到背后方块时跟随的装饰物叠挂层数上限。 */
+    private static final int MAX_ORNAMENT_HOPS = 8;
 
     private MapInteractionLock() {
     }
 
     public static void register() {
-        UseBlockCallback.EVENT.register((player, world, hand, hit) ->
-                locksBlock(player, world, hit.getBlockPos()) ? ActionResult.FAIL : ActionResult.PASS);
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
                 applies(player) && isLockedUse(entity) ? ActionResult.FAIL : ActionResult.PASS);
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
@@ -92,11 +103,25 @@ public final class MapInteractionLock {
     }
 
     public static boolean locksBlock(PlayerEntity player, World world, BlockPos pos) {
-        return applies(player) && isLockedBlock(world, pos, world.getBlockState(pos));
+        return locksBlock(player, world, pos, world.getBlockState(pos));
+    }
+
+    /** As above for a use already resolved to {@code state} at {@code pos}. / 同上，用于已解析到 {@code pos} 处 {@code state} 的使用。 */
+    public static boolean locksBlock(PlayerEntity player, World world, BlockPos pos, BlockState state) {
+        return applies(player) && isLockedBlock(world, pos, state);
     }
 
     /** A storage or loot block, regardless of who asks. / 储物或可取物方块，与询问者无关。 */
     public static boolean isLockedBlock(World world, BlockPos pos, BlockState state) {
+        // An ornament hands its use to the block it hangs on; a chain too long to follow is treated as locked.
+        // 装饰物把使用交给它所挂的方块；长得无法追完的叠挂按锁住处理。
+        for (int hops = 0; state.getBlock() instanceof OrnamentBlock; hops++) {
+            if (hops == MAX_ORNAMENT_HOPS) {
+                return true;
+            }
+            pos = pos.offset(state.get(FacingBlock.FACING).getOpposite());
+            state = world.getBlockState(pos);
+        }
         Block block = state.getBlock();
         if (block instanceof LecternBlock || GAMEPLAY_NAMESPACES.contains(Registries.BLOCK.getId(block).getNamespace())) {
             return false;

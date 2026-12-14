@@ -82,11 +82,11 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      * Every executable path of the mod's own commands, in registration order: the subcommands of the one
      * {@code /sparkdlc} root (the order the five mods registered their own roots in before the fusion, with
      * {@code mapControl} and {@code slimeMap} after the anti-fast-round command, then {@code healthMode}, the map
-     * editor, and the team fight mode's {@code teamFight} and {@code loadOut}), and the {@code /replay} root, which
-     * shares its node with {@code /sparkdlc replay}.
+     * editor, the team fight mode's {@code teamFight} and {@code loadOut}, and the Rain-Prayer Village mode's
+     * {@code rainVillage}), and the {@code /replay} root, which shares its node with {@code /sparkdlc replay}.
      * 本模组自有命令的全部可执行路径，按注册顺序排列：唯一 {@code /sparkdlc} 根节点的子命令（即融合前五个模组注册各自根节点的顺序，
-     * 防速通命令之后是 {@code mapControl} 与 {@code slimeMap}，然后是 {@code healthMode}、地图编辑器，以及团队战模式的
-     * {@code teamFight} 与 {@code loadOut}），以及与 {@code /sparkdlc replay} 共用节点的 {@code /replay} 根节点。
+     * 防速通命令之后是 {@code mapControl} 与 {@code slimeMap}，然后是 {@code healthMode}、地图编辑器、团队战模式的
+     * {@code teamFight} 与 {@code loadOut}，以及祈雨村模式的 {@code rainVillage}），以及与 {@code /sparkdlc replay} 共用节点的 {@code /replay} 根节点。
      */
     private static final List<String> CURRENT_COMMANDS = List.of(
             "sparkdlc replay",
@@ -170,6 +170,9 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc teamFight zoneCenter clear",
             "sparkdlc teamFight attackers <team>",
             "sparkdlc loadOut",
+            "sparkdlc rainVillage",
+            "sparkdlc rainVillage souls <count>",
+            "sparkdlc rainVillage souls auto",
             "replay",
             "replay chat");
 
@@ -288,7 +291,8 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc teamFight spawnPoint clear", "sparkdlc teamFight teams 2", "sparkdlc teamFight armorSet",
             "sparkdlc teamFight zoneCenter", "sparkdlc teamFight zoneCenter 1.5 2.5",
             "sparkdlc teamFight zoneCenter clear", "sparkdlc teamFight attackers 1",
-            "sparkdlc loadOut");
+            "sparkdlc loadOut",
+            "sparkdlc rainVillage", "sparkdlc rainVillage souls 2", "sparkdlc rainVillage souls auto");
 
     /**
      * Current permission node to the subcommands it guards. The nodes and their former names come from the legacy
@@ -298,7 +302,7 @@ public final class SparkDlcCommandTest implements FabricGameTest {
     private static final Map<String, List<String>> NODE_COMMANDS = Map.of(
             "sparkdlc.command.admin", List.of("clearCooldown", "addTask", "deleteTask",
                     "completeTask", "setSanity", "antifastround",
-                    "mapControl", "slimeMap", "healthMode", "teamFight"),
+                    "mapControl", "slimeMap", "healthMode", "teamFight", "rainVillage"),
             "sparkdlc.command.setmana", List.of("setMana"),
             "sparkdlc.command.forceability", List.of("forceAbility"),
             "sparkdlc.command.forcepromotion", List.of("forcePromotion"),

@@ -134,6 +134,12 @@ public final class SparkDlcCommands {
         TeamFightCommand.register(sparkdlc);
         LoadOutCommand.register(sparkdlc);
 
+        // Rain-Prayer Village mode (owner 2026-12-13): its set-up on a map (node sparkdlc.command.admin), appended after
+        // every other subcommand. A new command, so it has no old spelling.
+        // 祈雨村模式（所有者 2026-12-13）：模式在地图上的设置（节点 sparkdlc.command.admin），追加在其他所有子命令之后。
+        // 这是一条新命令，因此没有旧写法。
+        RainVillageCommand.register(sparkdlc);
+
         // Old spellings last: an alias shares the finished node it stands for.
         // 旧写法放在最后：别名共用它所代表的、已经注册完成的节点。
         LegacyCommandAliases.register(dispatcher);

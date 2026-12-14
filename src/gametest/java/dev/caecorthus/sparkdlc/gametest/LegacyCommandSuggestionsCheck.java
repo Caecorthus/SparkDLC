@@ -29,7 +29,8 @@ import org.slf4j.LoggerFactory;
  * The old literal of a subcommand that moved inside the tree ({@code sparkdlc teamFight attackers}, now
  * {@code sparkdlc demolition attackers}) is gone from what is offered under its old parent, typed by its current
  * path or through its old root, while that parent's other children and the current spelling stay.
- * It reports and never throws, so a mistake here cannot hide the mixin audit's own result.
+ * A wrong completion fails the audit run (the mixin audit has reported by the time this check runs, so its own result
+ * is in the log either way).
  *
  * 旧命令写法的客户端部分：聊天框会提示什么。服务器在命令树中保留每一种旧写法（因此它们能被识别、参数能够补全），客户端则从补全中
  * 去掉旧的“根”名字（{@link LegacyCommandSuggestions}，由 {@code ChatInputSuggestorLegacyCommandMixin} 应用，其注入由 mixin 审计证明）。
@@ -37,7 +38,8 @@ import org.slf4j.LoggerFactory;
  * {@code sparkdlc:xxx}、{@code wathe:xxx} 与旧模组根节点消失，规范根节点保留；其他位置不丢弃任何内容，因此看起来像旧根节点的
  * id 参数（作为取值的 {@code sparkdlc:setMana}）仍能补全。在命令树里换了位置的子命令（{@code sparkdlc teamFight attackers}，
  * 现为 {@code sparkdlc demolition attackers}）的旧字面量不再出现在其旧父节点之下的提示中——无论旧父节点是按当前路径还是经由
- * 它的旧根节点输入——而该父节点的其他子节点与当前写法保留。本检查只报告、从不抛出，因此这里的错误不会掩盖 mixin 审计自身的结果。
+ * 它的旧根节点输入——而该父节点的其他子节点与当前写法保留。补全结果不对时审计运行失败
+ * （本检查运行时 mixin 审计已经报告完毕，因此它自身的结果无论如何都在日志里）。
  */
 final class LegacyCommandSuggestionsCheck {
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
@@ -150,9 +152,9 @@ final class LegacyCommandSuggestionsCheck {
             expect(problems, before, "sparkdlc teamFight ", List.of("attackers", "teams"));
             expect(problems, before, OLD_PARENT_ROOT + " ", List.of("attackers", "teams"));
             expect(problems, before, "sparkdlc teamFight att", List.of("attackers"));
-        } catch (RuntimeException | LinkageError failure) {
+        } catch (RuntimeException failure) {
             LOGGER.error("[SparkDLC client audit] old command spellings: the check itself failed", failure);
-            return;
+            throw failure;
         }
         if (problems.isEmpty()) {
             LOGGER.info("[SparkDLC client audit] old command spellings: {} old roots and Wathe's colon roots are hidden"
@@ -161,6 +163,7 @@ final class LegacyCommandSuggestionsCheck {
                     LegacyCommandAliases.names().size(), LegacyCommandAliases.moved().size());
         } else {
             LOGGER.error("[SparkDLC client audit] old command spellings: WRONG completion: {}", problems);
+            throw new IllegalStateException("Old command spellings are completed wrongly: " + problems);
         }
     }
 

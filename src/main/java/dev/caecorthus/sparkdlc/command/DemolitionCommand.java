@@ -20,8 +20,8 @@ import java.util.List;
 /**
  * {@code /sparkdlc demolition} (administrators; owner 2026-12-13: the demolition mode's commands are apart from the
  * team fight's): the set-up of the demolition mode ({@code gamemode.demolition}) on the map the command is run in (a
- * Wathe map is a dimension). Nothing here touches the team fight's set-up of the same map, and
- * {@code /sparkdlc teamFight} touches nothing here. The Operator's part maxima and the armor sets are not a mode's:
+ * Wathe map is a dimension). Nothing here touches the team fight's set-up of the same map, and the subcommands of
+ * {@code /sparkdlc teamFight} touch nothing here. The Operator's part maxima and the armor sets are not a mode's:
  * they stay {@code /sparkdlc teamFight healthSet} and {@code armorSet}.
  * <ul>
  *     <li>no argument: what is set up here.</li>
@@ -38,7 +38,7 @@ import java.util.List;
  * <p>
  * {@code /sparkdlc demolition}（管理员；所有者 2026-12-13：爆破模式的指令与团队战的分开）：在执行命令时所在的地图上（一张 Wathe
  * 地图就是一个维度）设置爆破模式（{@code gamemode.demolition}）。这里的任何操作都不影响同一张地图的团队战设置，
- * {@code /sparkdlc teamFight} 也不影响这里。干员的部位上限与护甲套不属于某个模式：它们仍是
+ * {@code /sparkdlc teamFight} 的各条子命令也不影响这里。干员的部位上限与护甲套不属于某个模式：它们仍是
  * {@code /sparkdlc teamFight healthSet} 与 {@code armorSet}。
  * <ul>
  *     <li>无参数：显示此处的设置。</li>
@@ -117,10 +117,14 @@ public final class DemolitionCommand {
         int team = map.addSpawnPoint(point);
         source.sendFeedback(() -> Text.translatableWithFallback(
                 KEY_PREFIX + "spawn.added" + MapPointArguments.suffix(resolved.origin()),
-                "Team %s spawns at %s, %s, %s in a demolition match on this map"
+                "Team %s's demolition spawn point on this map is %s, %s, %s"
                         + MapPointArguments.fallbackSuffix(resolved.origin()),
                 team, MapPointArguments.number(point.x()), MapPointArguments.number(point.y()),
                 MapPointArguments.number(point.z())), true);
+        // One point alone is not played on yet. / 只有一个出生点时还不会使用它。
+        if (map.spawnPoints().size() < DemolitionRules.TEAMS) {
+            source.sendFeedback(DemolitionCommand::incomplete, false);
+        }
         return team;
     }
 
@@ -139,11 +143,14 @@ public final class DemolitionCommand {
                     MapPointArguments.number(point.y()), MapPointArguments.number(point.z())), false);
         }
         if (points.size() < DemolitionRules.TEAMS) {
-            source.sendFeedback(() -> Text.translatableWithFallback(KEY_PREFIX + "spawn.incomplete",
-                    "Only one team has a spawn point; until the other has one too, both start where Wathe puts "
-                            + "them"), false);
+            source.sendFeedback(DemolitionCommand::incomplete, false);
         }
         return points.size();
+    }
+
+    private static Text incomplete() {
+        return Text.translatableWithFallback(KEY_PREFIX + "spawn.incomplete",
+                "Only one team has a spawn point; until the other has one too, both start where Wathe puts them");
     }
 
     private static int removeSpawnPoint(CommandContext<ServerCommandSource> context) throws CommandSyntaxException {

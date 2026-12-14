@@ -26,6 +26,8 @@ import java.util.List;
  * it has a component of its own ({@code gamemode.demolition.DemolitionMapComponent}). A map saved before the split
  * still owes that component what the mode had here: it is read once ({@link DemolitionLegacy}), kept across saves
  * until the demolition side takes it ({@link #takeDemolitionLegacy}), and never written in the old place again.
+ * The carry-over is one way: a build from before the split that loads and saves such a world drops the mode's own
+ * component and the marks written here, so going back means restoring the world as it was before the update.
  * <p>
  * 管理员为某张地图设置的团队战数据（CCA {@code sparkdlc:team_fight_map}；Wathe 的一张地图就是一个维度，因此世界组件即按地图保存）：
  * 按添加顺序排列的团队出生点（第 n 个属于第 n 队）、此地图一局最多的队伍数，以及可选的缩圈圆心。随存档保存，仅服务端，从不同步。
@@ -33,7 +35,8 @@ import java.util.List;
  * 2026-12-13 之前，爆破模式的设置也放在这里：它使用第 1、2 队的出生点，进攻队伍即本组件的 {@code Attackers}。所有者要求把两种模式的
  * 指令拆开之后，爆破模式有了自己的组件（{@code gamemode.demolition.DemolitionMapComponent}）。拆分之前保存的地图仍欠该组件一份
  * 爆破模式原本放在这里的设置：它只被读取一次（{@link DemolitionLegacy}），在爆破一侧取走之前跨存档保留
- * （{@link #takeDemolitionLegacy}），此后不再写回旧位置。
+ * （{@link #takeDemolitionLegacy}），此后不再写回旧位置。这次接续是单向的：拆分之前的构建加载并保存这样的世界时，会丢掉爆破模式
+ * 自己的组件和这里写下的标记，因此回退版本意味着把世界恢复到更新之前的样子。
  */
 public final class TeamFightMapComponent implements Component {
     public static final ComponentKey<TeamFightMapComponent> KEY = ComponentRegistry.getOrCreate(
@@ -47,10 +50,12 @@ public final class TeamFightMapComponent implements Component {
     private static final String ZONE_X_KEY = "ZoneCenterX";
     private static final String ZONE_Z_KEY = "ZoneCenterZ";
     // Written since the modes were split (2026-12-13) by a map that has the two points the demolition mode played on
-    // before: two points without it are from before the split. A map with fewer saves exactly as it always did (its
-    // saved data, and the content digest a source map is compared by, do not change by being loaded).
+    // before: two points without it are from before the split. A map with fewer points that never named an attacking
+    // team saves exactly as it always did (its saved data, and the content digest a source map is compared by, do not
+    // change by being loaded); one that did name a team is changed once, by the carry-over itself.
     // 自两种模式拆分（2026-12-13）起，由拥有两个出生点（拆分前爆破模式使用的那两个）的地图写入：有两个出生点却没有它的数据来自
-    // 拆分之前。出生点更少的地图存档与以往完全相同（它的存档数据以及用于比对源地图的内容摘要，不会因为被加载而改变）。
+    // 拆分之前。出生点更少、且从未指定过进攻队伍的地图存档与以往完全相同（它的存档数据以及用于比对源地图的内容摘要，不会因为
+    // 被加载而改变）；指定过进攻队伍的地图只因这次接续本身改变一次。
     private static final String SPLIT_KEY = "ModesSplit";
     // The demolition set-up of a map saved before the split, while nobody has taken it yet.
     // 拆分之前保存的地图上的爆破设置，尚未被取走时保存在这里。

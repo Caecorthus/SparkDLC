@@ -29,8 +29,8 @@ import org.slf4j.LoggerFactory;
  * </ul>
  * The other old spellings are no roots: a subcommand that moved to another place of the tree (the rows of kind
  * {@code command_path}, old path to current path). {@code /sparkdlc teamFight attackers <team>}, which builds of the
- * team fight branch had from 2026-12-06, is {@code /sparkdlc demolition attackers <team>} since the demolition mode
- * got its own command on 2026-12-13. The alias of such a row is the last literal of the old path, added under the
+ * team fight branch had from 2026-12-11 (and under the colon root {@code /sparkdlc:teamFight} from 2026-12-06), is
+ * {@code /sparkdlc demolition attackers <team>} since the demolition mode got its own command on 2026-12-13. The alias of such a row is the last literal of the old path, added under the
  * old parent ({@link #moved()}); an old root of that parent shares the parent's children, so
  * {@code /sparkdlc:teamFight attackers <team>} is the same command too.
  *
@@ -71,7 +71,8 @@ import org.slf4j.LoggerFactory;
  * {@code /sparkStrength:detectiveCaseLimit}、{@code /sparkStrength:tabletChatInterval}）。</li>
  * </ul>
  * 其余的旧写法不是根节点，而是在命令树里换了位置的子命令（{@code command_path} 行，旧路径到当前路径）。团队战分支的构建自
- * 2026-12-06 起提供的 {@code /sparkdlc teamFight attackers <team>}，在 2026-12-13 爆破模式有了自己的命令之后是
+ * 2026-12-11 起提供的 {@code /sparkdlc teamFight attackers <team>}（冒号根节点 {@code /sparkdlc:teamFight} 之下自 2026-12-06 起），
+ * 在 2026-12-13 爆破模式有了自己的命令之后是
  * {@code /sparkdlc demolition attackers <team>}。这类行的别名是旧路径的最后一个字面量，挂在旧的父节点下（{@link #moved()}）；
  * 该父节点的旧根节点与它共用子节点，因此 {@code /sparkdlc:teamFight attackers <team>} 同样是这条命令。
  *

@@ -254,12 +254,12 @@ public final class SparkDlcCommandTest implements FabricGameTest {
     /**
      * Old path of a subcommand that moved inside the tree to the current path it must be (the {@code command_path}
      * rows of {@code tools/unify/legacy-ids.tsv}), in table order: {@code sparkdlc teamFight attackers}, which
-     * builds of the team fight branch had from 2026-12-06, moved on 2026-12-13 when the demolition mode got its own
+     * builds of the team fight branch had from 2026-12-11, moved on 2026-12-13 when the demolition mode got its own
      * command. The old path keeps working as the same command (also through the old root of its parent,
      * {@code sparkdlc:teamFight attackers}), but it is no current command: {@link #CURRENT_COMMANDS} does not list
      * it and tab completion does not offer it.
      * 在命令树里换了位置的子命令的旧路径到它必须对应的当前路径（{@code tools/unify/legacy-ids.tsv} 的 {@code command_path} 行），
-     * 保持表内顺序：团队战分支的构建自 2026-12-06 起提供的 {@code sparkdlc teamFight attackers}，在 2026-12-13 爆破模式有了自己的
+     * 保持表内顺序：团队战分支的构建自 2026-12-11 起提供的 {@code sparkdlc teamFight attackers}，在 2026-12-13 爆破模式有了自己的
      * 命令时移动。旧路径作为同一条命令继续可用（经由其父节点的旧根节点 {@code sparkdlc:teamFight attackers} 也一样），但它不是
      * 当前命令：{@link #CURRENT_COMMANDS} 不列出它，Tab 补全也不提示它。
      */
@@ -745,7 +745,12 @@ public final class SparkDlcCommandTest implements FabricGameTest {
         Map<String, List<String>> oldNamesOf = oldNamesOf(spellings);
         List<String> mustLoad = new ArrayList<>(List.of("sparkdlc setMana 5 @a", "sparkdlc addTrait anxiety @a",
                 "sparkdlc voteTime 60", "sparkdlc clearCooldown @a", "sparkdlc mapControl some_map off",
-                "wathe mapvote", "wathe stop", "wathe gameSettings set roleDividend ghost 3"));
+                "wathe mapvote", "wathe stop", "wathe gameSettings set roleDividend ghost 3",
+                // A moved subcommand: its old path is expanded from the first line; after `execute run` every
+                // spelling is named, since nothing expands those.
+                // 已移动的子命令：它的旧路径由第一行展开；`execute run` 之后的每种写法都逐一列出，因为那里不会自动展开。
+                "sparkdlc demolition attackers 1", "execute run sparkdlc demolition attackers 1",
+                "execute run sparkdlc teamFight attackers 1", "execute run sparkdlc:teamFight attackers 1"));
         RETIRED_MAP_VARIABLE_WRITES.forEach((branch, arguments) ->
                 mustLoad.add("wathe mapVariables set " + branch + " " + arguments));
         List<String> inputs = new ArrayList<>(SAMPLE_INPUTS);

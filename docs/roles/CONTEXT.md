@@ -3179,7 +3179,13 @@ Current build baseline:
       colours for a servant. `RemiliaServantInstinct.cohort`: for a living servant viewer every target but Remilia
       gets `CohortResult.hide(120)` (above the Undercover's and the Grand Witch's 110 and every show), so Wathe's
       "cohort" name-tag line, `TraitRoleNameRendererMixin.showsCohort` and the speaker HUD's cohort colour show it for
-      Remilia only. The other killers' view of a servant is untouched (they see a fellow killer). Not covered: the
+      Remilia only. The other killers see a servant as a fellow killer, drawn in its role colour (owner 2026-12-14:
+      "大小姐的仆从现在在杀手本能里是职业色（防止杀手不知道这是仆从被砍死）"): the trait HEAD
+      (`client/mixin/trait/WatheClientMixin`) asks `RemiliaServantInstinctRules.killerInstinctColor` right after the
+      Commander, for an effective-killer viewer holding the key and past every hide, and answers
+      `RemiliaServantInstinctRules.SERVANT_COLOR` (`RemiliaServantRules.ROLE_COLOR`) for a living servant other than
+      the viewer; every other target (a plain killer, Remilia) gets null and keeps Wathe's killer red. A servant
+      viewer's own wrapper above still repaints it the passenger green. Not covered: the
       Morphling "original body revealed to a local killer holding instinct" (`MorphlingAppearanceClientHelper`) and
       the blackout team sight treat a servant like any killer.
   - `gradle/verify/upstream-selectors.gradle` (`watheClientMixinContracts`) pins the servant's `WatheClient`
@@ -3192,7 +3198,8 @@ Current build baseline:
     the cause change and what it leaves alone, other roles'
     corpse clicks, the mark and its exclusions, the accepted rise, refusals and stale answers, the forced-cooldown
     store, the expiry, water and light, the use lock on a servant and on a Civilian with the same status, the
-    knife-only shop), `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`
+    knife-only shop, the servant's colour in the killers' instinct and a plain killer's left alone),
+    `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`
     (the 【联动-残月】 order: Barbarian, Tomato Head, Priest, Decree Mage, Cat Necromancer, Cat Killer, Remilia,
     Remilia's Servant, Sack Ghost, Dio, Magic Apprentice, Maid Sakuya, Jotaro, Rival Blades, Lone Walker, the Devil's
     Sister).
@@ -3770,6 +3777,17 @@ Current build baseline:
       rule gives keeps its colour and every veto (HEAD cancels, wrappers, an event `skip()`) still hides its target;
       invisible, swallowed and trait-hidden players are not shown (StarRailExpress used vanilla glowing, which shows
       them).
+    - The lying body, seen by everyone (owner 2026-12-14: "布袋鬼里世界本体改为可被全场玩家透视吧";
+      `SackGhostBodyOutline`, pure `SackGhostBodyOutlineRules`): while the client knows an open realm, a
+      `MagicianPlaybackEntity` in the SLEEPING pose whose copied player (`disguise()`) has the Sack Ghost role is
+      outlined through walls in the Sack Ghost's role colour `0x4B0082`, without the key, for every viewer (every
+      side, the ghost itself, spectators). The role colour and not the cyan: the cyan is every participant's realm
+      outline, so a cyan body would read as one more player. A HEAD inject at priority 450 in
+      `WatheClientSackGhostRealmOutlineMixin` answers before the Magician's puppet answer (600, which would draw the
+      body as the realm ghost, whom almost nobody sees). Every `@WrapMethod` still encloses it; the Grand Witch's
+      Fear/Obscure veto (`WatheClientFearInstinctMixin`) lets it through as a public outline, like the Rival Blades
+      glow, while a viewer with no instinct at all (a Lone Walker watcher, a player held by Remilia's mark) and the
+      Blind still see none. It is drawn as far as the lying puppet is (64 blocks, `MagicianPlaybackEntityRenderer`).
     - `SackGhostRealmFog` (`SackGhostRealmFogMixin`, at the `setupTerrain` call site in `WorldRenderer.render`, the
       Blind's and the blackout's point; nothing in `SODIUM_SKIPPED_MIXINS`): terrain fog 0..17 blocks, eased with the
       strength, for a local player inside who is not an effective killer, only where Wathe's own fog applies (foggy
@@ -3791,7 +3809,8 @@ Current build baseline:
     the warning levels, the target line, the shop); `SackGhostArtsGameTest` (11 tests, every cast made by a plain
     Wathe killer or civilian); `SackGhostRealmGameTest` (the opening's gates and its freeze of enemies but not of
     killer teammates, the realm ghost voiding everything but true damage, the three weapons killing the realm ghost
-    and being answered by the substitute death outside the realm, a weapon on the body, the realm melee and its marks,
+    and being answered by the substitute death outside the realm, a weapon on the body, what lets every client outline
+    the body, the realm melee and its marks,
     the natural end executing the marked for good and an interrupted end nobody, the return to the body, the shade's
     12 s and recharge, forced kills, vanilla damage); `SackGhostCountersGameTest` (9 tests: a Final Moment Loose
     End's weapons against both forms and its fist, a Loose End outside one, the Lone Walker and a civilian refused;

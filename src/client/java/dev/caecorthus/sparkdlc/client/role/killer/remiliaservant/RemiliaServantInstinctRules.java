@@ -5,15 +5,20 @@
 package dev.caecorthus.sparkdlc.client.role.killer.remiliaservant;
 
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
+import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.game.GameFunctions;
+import net.minecraft.entity.player.PlayerEntity;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Pure rules of what Remilia's Servant sees (owner text: "杀手透视只能区分吸血鬼大小姐和其他玩家"): through its killer
  * instinct every player is a plain passenger, in Wathe's own passenger green, except Remilia in her role colour; and no
  * player but Remilia is its "cohort". Client presentation only: the servant is a killer on the server and the other
- * killers see it as one.
+ * killers see it as one, drawn in its own role colour in their instinct ({@link #killerInstinctColor}).
  * 大小姐的仆从所见的纯规则（所有者原文：“杀手透视只能区分吸血鬼大小姐和其他玩家”）：在它的杀手本能里，除了以身份色显示的蕾米莉亚，
  * 每名玩家都是普通乘客，用 Wathe 自己的乘客绿；除蕾米莉亚外，没有任何玩家是它的“同伙”。仅为客户端展示：仆从在服务端是杀手，
- * 其他杀手也把它当作杀手。
+ * 其他杀手也把它当作杀手，只是在他们的本能里显示为仆从自己的职业色（{@link #killerInstinctColor}）。
  */
 public final class RemiliaServantInstinctRules {
     /**
@@ -30,6 +35,12 @@ public final class RemiliaServantInstinctRules {
      * {@code PRIORITY_HIGH}，100）。
      */
     public static final int COHORT_HIDE_PRIORITY = 120;
+    /**
+     * The servant's role colour: how the killers' instinct draws a living servant (owner 2026-12-14:
+     * "大小姐的仆从现在在杀手本能里是职业色（防止杀手不知道这是仆从被砍死）").
+     * 仆从的职业色：杀手本能里存活仆从的颜色（所有者 2026-12-14：“大小姐的仆从现在在杀手本能里是职业色（防止杀手不知道这是仆从被砍死）”）。
+     */
+    public static final int SERVANT_COLOR = RemiliaServantRules.ROLE_COLOR;
 
     private RemiliaServantInstinctRules() {
     }
@@ -50,6 +61,33 @@ public final class RemiliaServantInstinctRules {
     /** The one colour question the servant's instinct answers. / 仆从本能唯一回答的颜色问题。 */
     public static int color(boolean targetIsRemilia) {
         return targetIsRemilia ? REMILIA_COLOR : PASSENGER_COLOR;
+    }
+
+    /**
+     * The colour the killers' instinct gives {@code target}, or null to leave it to the usual killer colours (Wathe's
+     * red for a fellow killer): a living servant other than the viewer is {@link #SERVANT_COLOR}; every other player,
+     * a plain killer and Remilia included, is null. Asked only where the killers' held instinct already colours a
+     * player, after every hide, so only the colour changes.
+     * 杀手本能给 {@code target} 的颜色；返回 null 表示交给通常的杀手颜色（同伙杀手为 Wathe 的红色）：观察者以外的存活仆从为
+     * {@link #SERVANT_COLOR}；其他所有玩家（包括普通杀手和蕾米莉亚）为 null。只在杀手按住的本能已经为玩家着色、且所有隐藏都判过之后
+     * 询问，因此只改变颜色。
+     */
+    public static @Nullable Integer killerInstinctColor(boolean targetIsServant, boolean targetPlayingAndAlive,
+                                                        boolean targetIsViewer) {
+        return targetIsServant && targetPlayingAndAlive && !targetIsViewer ? SERVANT_COLOR : null;
+    }
+
+    /**
+     * The trait HEAD's question ({@code client/mixin/trait/WatheClientMixin}, beside the Commander's) for a viewer
+     * that sees by killer instinct: {@link #killerInstinctColor(boolean, boolean, boolean)} on the synced real role
+     * and life of {@code target}. Common classes only, so a server game test can call it.
+     * 词条 HEAD（{@code client/mixin/trait/WatheClientMixin}，与指挥官的并列）为按杀手本能观察的观察者提出的问题：按 {@code target}
+     * 同步的真实职业与存活状态调用 {@link #killerInstinctColor(boolean, boolean, boolean)}。只用通用类，因此服务端游戏测试可以调用。
+     */
+    public static @Nullable Integer killerInstinctColor(PlayerEntity viewer, PlayerEntity target,
+                                                        GameWorldComponent game) {
+        return killerInstinctColor(RemiliaServantRules.isServant(game.getRole(target)),
+                GameFunctions.isPlayerPlayingAndAlive(target), viewer == target);
     }
 
     /**

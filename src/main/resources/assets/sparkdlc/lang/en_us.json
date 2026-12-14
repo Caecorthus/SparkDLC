@@ -6975,7 +6975,7 @@
   "tip.letter.sack_ghost.tooltip2": "The more sanity you take, the higher your stage, up to stage 4. A higher stage draws more kinds of Ghost Arts.",
   "tip.letter.sack_ghost.tooltip3": "Press Role Skill 1 (G by default) to draw a Ghost Art; you can carry 4. You start with one Ghost Blind, one Shove and 50 coins.",
   "tip.letter.sack_ghost.tooltip4": "Walk up and hit an enemy at 15 sanity or less to kill them. A kill like this pays only 50 coins.",
-  "tip.letter.sack_ghost.tooltip5": "From stage 3, press Role Skill 2 (N by default) to open the Otherworld: your body lies down and you go out as a ghost. Anyone you hit down to 0 sanity is marked, and the marked die when the Otherworld ends by itself.",
+  "tip.letter.sack_ghost.tooltip5": "From stage 3, press Role Skill 2 (N by default) to open the Otherworld: your body lies down, everyone can see it through walls, and you go out as a ghost. Anyone you hit down to 0 sanity is marked, and the marked die when the Otherworld ends by itself.",
   "tip.letter.sack_ghost.tooltip6": "Once every 150 seconds, escape death as a ghost for 12 seconds. Almost nothing can hurt you and you cannot attack. A correct Assassin guess bypasses this escape.",
   "tip.letter.sack_ghost.tooltip7": "You are warned when an enemy within 15 blocks carries a gun.",
   "item.sparkdlc.ghost_art_veil.desc": "Right-click a spot: people around it lose sanity and for 3 seconds cannot see, attack or use items. 25 seconds between uses.",

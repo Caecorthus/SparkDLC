@@ -7,6 +7,8 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostInstinctRules;
+import dev.caecorthus.sparkdlc.client.role.killer.sackghost.realm.SackGhostBodyOutlineRules;
 import dev.caecorthus.sparkdlc.component.AntiFastRoundComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
@@ -192,6 +194,53 @@ public final class SackGhostRealmGameTest implements FabricGameTest {
             SackGhostRealmService.tryOpen(elder);
             check(SackGhostComponent.KEY.get(elder).realmRemaining() == SackGhostRules.REALM_DURATION_STAGE_4_TICKS,
                     "a stage 4 realm lasts 40 s");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The lying body is outlined for everyone (owner 2026-12-14): the client knows it by what the server syncs to every
+     * player (a Magician puppet lying down, copying a player whose role is the Sack Ghost) and draws it in the Sack
+     * Ghost's role colour, not the realm's cyan; the rule reads no viewer, so a killer, a civilian and the ghost see
+     * the same. Without an open realm, standing, or copying anyone else, nothing is outlined; the end of the realm
+     * removes the body.
+     * 躺卧的本体对所有人描边（所有者 2026-12-14）：客户端凭服务端同步给每名玩家的信息认出它（一具躺着、复制职业为布袋鬼的玩家的魔术师
+     * 皮套），并以布袋鬼的职业色而不是里世界的青色绘制；规则不读取观察者，因此杀手、平民与布袋鬼自己看到的相同。没有开启中的里世界、
+     * 站着或复制的是别人时都不描边；里世界结束时本体被移除。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theLyingBodyIsOutlinedForEveryoneInTheGhostsColour(TestContext context) {
+        check(SackGhostBodyOutlineRules.COLOR == SackGhostRules.ROLE_COLOR
+                        && SackGhostBodyOutlineRules.COLOR != SackGhostInstinctRules.LOW_SAN_COLOR
+                        && SackGhostBodyOutlineRules.NONE == -1,
+                "the role colour, not the realm cyan");
+        check(SackGhostBodyOutlineRules.color(true, true, true) == SackGhostBodyOutlineRules.COLOR
+                        && SackGhostBodyOutlineRules.color(false, true, true) == SackGhostBodyOutlineRules.NONE
+                        && SackGhostBodyOutlineRules.color(true, false, true) == SackGhostBodyOutlineRules.NONE
+                        && SackGhostBodyOutlineRules.color(true, true, false) == SackGhostBodyOutlineRules.NONE,
+                "only a lying copy of a Sack Ghost while a realm is open");
+        Stage stage = new Stage(context, false);
+        try {
+            ServerPlayerEntity ghost = stage.ghost("outline_ghost", 3, 0.0, 0.0);
+            stage.join("outline_killer", WatheRoles.KILLER, 2.0, 0.0);
+            stage.join("outline_civ", WatheRoles.CIVILIAN, -2.0, 0.0);
+            SackGhostRealmService.tryOpen(ghost);
+            MagicianPlaybackEntity body = SackGhostRealmService.body(ghost);
+            check(SackGhostRealmService.isOpen(ghost) && body != null, "the realm is open and the body lies");
+            // What every client has of the body: its pose, the copied player, and that player's role.
+            // 每个客户端都有的本体信息：姿势、被复制的玩家以及该玩家的职业。
+            boolean lying = body.isInPose(EntityPose.SLEEPING);
+            boolean copiesASackGhost = ghost.getUuid().equals(body.disguise())
+                    && SackGhostRules.isSackGhost(stage.game.getRole(body.disguise()));
+            check(lying && copiesASackGhost, "the body lies and copies the ghost: pose " + body.getPose()
+                    + ", copied " + body.disguise());
+            check(SackGhostBodyOutlineRules.color(true, lying, copiesASackGhost) == SackGhostRules.ROLE_COLOR,
+                    "so it is drawn in the Sack Ghost's colour");
+
+            SackGhostRealmService.end(ghost, false);
+            check(body.isRemoved() && SackGhostRealmService.body(ghost) == null, "the end takes the body away");
         } finally {
             stage.restore();
         }

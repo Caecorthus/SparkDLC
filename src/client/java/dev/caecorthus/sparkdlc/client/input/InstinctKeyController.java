@@ -4,6 +4,8 @@ import dev.caecorthus.sparkdlc.client.SparkDLCClient;
 import dev.caecorthus.sparkdlc.client.config.SparkDlcConfigManager;
 import dev.caecorthus.sparkdlc.input.InstinctKeyRules;
 import dev.caecorthus.sparkdlc.input.InstinctToggleState;
+import dev.doctor4t.wathe.client.WatheClient;
+import net.minecraft.client.MinecraftClient;
 
 /**
  * Owner 2026-12-13: the toggle is a virtual hold of Wathe's instinct key. In toggle mode a press flips the latch and
@@ -34,7 +36,7 @@ public final class InstinctKeyController {
     public static void keyChanged(boolean physicalDown) {
         SparkDlcConfigManager configManager = SparkDLCClient.configManager();
         if (configManager != null) {
-            STATE.keyChanged(configManager.config().instinctKeyMode(), physicalDown);
+            STATE.keyChanged(configManager.config().instinctKeyMode(), physicalDown, InstinctKeyController::inRound);
         }
     }
 
@@ -47,6 +49,19 @@ public final class InstinctKeyController {
             return physicalDown;
         }
         return STATE.effectivePressed(configManager.config().instinctKeyMode(), physicalDown);
+    }
+
+    /**
+     * Whether a press may flip the latch: the player is in a round, alive or spectating. Not a usability check (blocks
+     * still count, see the class comment); it only keeps a lobby Alt (an Alt+Tab before the round) from switching the
+     * next round's instinct on.
+     * 按下能否翻转开关：玩家身处对局中（存活或观战）。这不是可用性检查（封锁期间的按下照常生效，见类注释），只是避免大厅里的
+     * Alt（开局前的 Alt+Tab）悄悄打开下一局的本能。
+     */
+    private static boolean inRound() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        return client.player != null && client.world != null
+                && (WatheClient.isPlayerPlayingAndAlive() || WatheClient.canSeeSpectatorInformation());
     }
 
     /**

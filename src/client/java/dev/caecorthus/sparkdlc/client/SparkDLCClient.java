@@ -869,6 +869,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // every earlier client listener keeps its place. / 恶魔之妹的拨快时针音乐（所有者 2026-12-12），一条背景环境音，在本步骤中
         // 追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.role.neutral.furandoru.FurandoruClockMusic.register();
+        // Next-hit sight (2026-12-14): the receiver of the server's lethal-mark list and its outline, appended last in
+        // this step, so every earlier client listener keeps its place. / 下一击透视（2026-12-14）：服务端致命标记名单的
+        // 接收器及其描边，在本步骤中追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.item.lethalmark.LethalMarkClient.register();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

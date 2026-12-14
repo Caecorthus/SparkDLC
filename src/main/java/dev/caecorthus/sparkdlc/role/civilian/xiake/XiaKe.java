@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.item.lethalmark.LethalMarks;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
@@ -51,6 +52,7 @@ import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -119,6 +121,9 @@ public final class XiaKe {
         SparkTraitsApi.registerTerminalDeathReasonAllowingLastEscape(EXECUTION);
         FeigningVictims.registerFeignPiercingReason(EXECUTION);
         XiaKeInquest.register();
+        // Next-hit sight: the blade's open window outlines its marked victim for whoever struck the first hit.
+        // 下一击透视：剑的窗口未结束时，打出第一击的人会看到被标记者的描边。
+        LethalMarks.registerSource(XiaKe::pendingVictims);
         GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {
             if (world instanceof ServerWorld server) {
                 for (ServerPlayerEntity player : server.getPlayers()) {
@@ -155,6 +160,16 @@ public final class XiaKe {
             }
             return ActionResult.SUCCESS;
         });
+    }
+
+    /**
+     * The player {@code attacker} marked with the blade's first hit while its 5 s window is open at {@code now}: the
+     * blade's own state, whoever holds it ({@link LethalMarks}). / {@code attacker} 用剑的第一击标记、且其 5 秒窗口在
+     * {@code now} 仍未结束的玩家：剑自身的状态，不论持有者是谁（{@link LethalMarks}）。
+     */
+    static List<UUID> pendingVictims(ServerPlayerEntity attacker, long now) {
+        Strike strike = STRIKES.get(attacker.getUuid());
+        return strike == null || now > strike.until() ? List.of() : List.of(strike.target());
     }
 
     static void grantLoadout(ServerPlayerEntity player) {

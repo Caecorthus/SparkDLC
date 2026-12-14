@@ -8308,7 +8308,14 @@ blade or the axe accepts, a mark, a protected victim and a kill included, shows 
 `util.NonlethalMeleeHit`: `health.BodyHurt.showSwing`, then the unchanged `ChargedMeleeKnockback`); it deals no damage
 and never calls `LivingEntity.damage`, so it sets no invulnerability frames, lands nothing on the pool and asks no
 protection, and an axe swing never disables a raised shield (the Democracy Shield included) ahead of its own kill. In
-health mode the arrow carries the shot line, the blade a stab line and the axe a chop line (`WeaponDamageTooltips`). What stays with
+health mode the arrow carries the shot line, the blade a stab line and the axe a chop line (`WeaponDamageTooltips`). Next-hit
+sight (owner 2026-12-14, "侠客/巨幕 能够透视下一击会被自己杀死的玩家"; `item.lethalmark.LethalMarks`,
+`client.item.lethalmark.LethalMarkClient`, `LethalMarksGameTest` has a Civilian use each): while a pair window of the
+blade (5 s) or the axe (30 s) is open, whoever struck its first hit sees the marked victim outlined through walls in
+crimson, without the instinct key, in both damage modes; each weapon registers a `LethalMarks.Source` that reads its
+own pending mark (`XiaKe.pendingVictims`, `DreamRole.pendingAxeVictims`), never a role. The list is recomputed at the
+end of each server tick and sent to its player alone when it changes (`sparkdlc:lethal_marks`, S2C); a closed window,
+a dead or departed victim, a dead attacker or a round that is not active ends it. The masked axe marks nobody. What stays with
 the roles: the Detective's marks, arrow replenish and deduction (a non-Detective's shot creates no Detective state),
 and the Dream's mask, brew, strength (a pierce floor of his attacks, see Protections) and mask kills.
 The Apprentice Wand (`item/apprenticewand/`, 2026-12-08, the Magic Apprentice's starter item): its whole state (mana,

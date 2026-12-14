@@ -468,6 +468,11 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerService.register();
         dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent.register();
         dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentManager.register();
+        // Next-hit sight (2026-12-14): the Blade of Justice's and the Dream axe's pending pair marks, synced at the end of
+        // each server tick to the player who struck them. Appended after the Lone Walker, so every earlier listener
+        // keeps its place; it only sends packets. / 下一击透视（2026-12-14）：义之剑与巨幕铁斧的待定成对标记，在每个服务端刻
+        // 结束时同步给打出标记的玩家。追加在孤行者之后，所有更早的监听器位置不变；它只发送数据包。
+        dev.caecorthus.sparkdlc.item.lethalmark.LethalMarks.register();
         ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(
                 (message, sender, params) -> mayUseTextChat(sender)
         );

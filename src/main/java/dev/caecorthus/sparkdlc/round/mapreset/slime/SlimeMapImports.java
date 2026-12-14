@@ -1438,7 +1438,13 @@ public final class SlimeMapImports {
             SlimeSourceWorldIO.validateDataAssetPaths(source, original);
             MapBundleAssets.validate(source, original);
             var probe = SlimeDataUpgrades.session(Identifier.of(source.mapId()), original.getInt("DataVersion"));
-            for (String name : source.entries()) {
+            // A package whose exact bytes already passed this pipeline under the same game data version and content
+            // registries has nothing left to upgrade: its record-by-record probe would only decompress every entry
+            // again. 精确字节已在相同游戏数据版本与内容注册表下通过本流程的包没有任何待升级内容：逐条探测只会把每个条目
+            // 再解压一遍。
+            boolean unchanged = !item.forceCheck() && ImportCompatibilityCache.reusable(item.previousDiagnostics(),
+                    source.contentIdentity(), ImportCompatibilityCache.environment(server));
+            for (String name : unchanged ? List.<String>of() : source.entries()) {
                 if (!name.equals(SlimeSourceWorldIO.METADATA_ENTRY)) upgradeArchiveEntry(source, name, original, probe);
             }
             metadata = probe.metadata(original);
@@ -2006,15 +2012,49 @@ public final class SlimeMapImports {
     // =============================================================================================
 
     private static void queueCompatibilityCheck(MinecraftServer server, CatalogEntry entry) {
+        queueCompatibilityCheck(server, entry, false);
+    }
+
+    /**
+     * Queues a compatibility check of an installed template. Normally the map goes to {@code CHECKING} until the
+     * worker answers, which suspends voting, opening, editing and publishing (those gates read only the catalog
+     * state). A {@code quiet} check (the restart recovery) keeps the map in its current state instead, but only when
+     * its stored report can plausibly be reused: finished, made under the current diagnostic version and under
+     * exactly today's environment fingerprint ({@link ImportCompatibilityCache#sameRules}). Such a package passes in
+     * moments from its cached report, so suspending it would only be noise. A report from an older rule set (every
+     * report on the first start after the rules changed), from before a mod was added or removed, or one that never
+     * finished, says nothing about what the map contains now: that map waits in {@code CHECKING} for its rescan.
+     *
+     * <p>The third input, the content identity, cannot be checked here: it is a hash of the whole archive and only
+     * the worker computes it. A template file replaced while the server was down is therefore still caught, but only
+     * when the worker reaches it; until then the map keeps its old state, and the state is replaced then. The
+     * fingerprint is asked on the server thread here, once (see {@link ImportCompatibilityCache#environment}).
+     * <p>
+     * 为已安装模板排入兼容检查。通常地图进入 {@code CHECKING}，直到后台线程给出结论，期间暂停投票、开放、编辑与发布（这些关卡
+     * 只读目录状态）。{@code quiet} 检查（重启恢复）让地图保持当前状态，但仅限其已存报告确有可能复用时：报告已完成，且出自当前
+     * 诊断版本与完全相同的当前环境指纹（{@link ImportCompatibilityCache#sameRules}）。这样的包凭缓存报告片刻即过，为它暂停只是
+     * 噪音。出自旧规则集（规则变更后首次启动时的每一份报告）、出自某个模组增删之前、或从未完成的报告，无法说明地图现在的内容：
+     * 这类地图在 {@code CHECKING} 中等待重扫。
+     *
+     * <p>第三项输入（内容标识）无法在此检查：它是整个包的哈希，只有后台线程才会计算。因此停服期间被替换的模板文件仍会被发现，
+     * 但要等后台线程处理到它；在那之前地图保持旧状态，届时状态才被替换。此处在服务器线程上询问一次指纹（见
+     * {@link ImportCompatibilityCache#environment}）。
+     */
+    private static void queueCompatibilityCheck(MinecraftServer server, CatalogEntry entry, boolean quiet) {
         if (inPipeline(entry.map)) return;
         NbtCompound metadata = entry.probeMetadata == null ? new NbtCompound() : entry.probeMetadata.copy();
         NbtCompound report = metadata.getCompound("ImportDiagnostics").copy();
         NbtCompound previous = report.copy();
-        report.putBoolean("checked", false);
-        metadata.put("ImportDiagnostics", report);
-        putCatalog(server, new CatalogEntry(entry.map, CatalogState.CHECKING, true, entry.encodedOptions,
-                metadata, entry.probeLevelData, entry.missing, entry.failure));
-        PENDING_EXECUTIONS.add(new WorkItem(new ScanInput(Kind.TEMPLATE, entry.map, null, null), false, false, previous, FORCE_CHECKS.remove(entry.map)));
+        boolean forced = FORCE_CHECKS.remove(entry.map);
+        boolean keepState = quiet && !forced
+                && ImportCompatibilityCache.sameRules(previous, ImportCompatibilityCache.environment(server));
+        if (!keepState) {
+            report.putBoolean("checked", false);
+            metadata.put("ImportDiagnostics", report);
+            putCatalog(server, new CatalogEntry(entry.map, CatalogState.CHECKING, true, entry.encodedOptions,
+                    metadata, entry.probeLevelData, entry.missing, entry.failure));
+        }
+        PENDING_EXECUTIONS.add(new WorkItem(new ScanInput(Kind.TEMPLATE, entry.map, null, null), false, false, previous, forced));
     }
 
     /**
@@ -2099,7 +2139,7 @@ public final class SlimeMapImports {
                 if (!entry.missing.isEmpty()) {
                     MapControl.state(server).setDisabled(entry.map, true);
                 }
-                queueCompatibilityCheck(server, entry);
+                queueCompatibilityCheck(server, entry, true);
                 continue;
             }
             if (existing != null) {

@@ -58,15 +58,9 @@ public final class MapTaskPoints {
     private static final Map<String,String> SCENE_OF_BLOCK = new HashMap<>();
     static {
         var scenes = new LinkedHashMap<String,String>();
-        scenes.put("pray", "noellesroles:scene_statue");
-        scenes.put("light_stove", "noellesroles:scene_stove");
-        scenes.put("prune_bush", "noellesroles:scene_bush");
-        scenes.put("harvest_crop", "noellesroles:scene_crop");
-        scenes.put("brew_tea", "starrailexpress:jiangnan_tea_stove");
-        scenes.put("dye_cloth", "starrailexpress:jiangnan_dye_rack");
-        scenes.put("write_scroll", "starrailexpress:jiangnan_calligraphy_desk");
-        scenes.put("draw_well_water", "starrailexpress:jiangnan_well_winch");
-        scenes.put("strike_gong", "starrailexpress:jiangnan_opera_gong");
+        for (var feature : MapTaskConfiguration.Feature.SCENE) {
+            if (feature != MapTaskConfiguration.Feature.TRANSPORT) scenes.put(feature.key, feature.pointBlock);
+        }
         SINGLE_POINT_SCENES = Collections.unmodifiableMap(scenes);
         scenes.forEach((scene, block) -> SCENE_OF_BLOCK.put(block, scene));
     }

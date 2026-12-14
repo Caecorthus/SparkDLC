@@ -18,8 +18,9 @@ import org.slf4j.LoggerFactory;
 /**
  * Owns the eight StarRailExpress mood tasks SparkDLC appends to Wathe's {@code PlayerMoodComponent.Task}, after Wathe's
  * four. As real Wathe tasks they drain sanity while pending, pay Wathe's sanity on completion, fire
- * {@code TaskComplete} for every role listener and show on Wathe's HUD with no further code. A map hands them out only
- * when its map editor switched them on (each one is off by default), see {@code MapTaskConfiguration.TaskType#optIn}.
+ * {@code TaskComplete} for every role listener and show on Wathe's HUD with no further code. A map hands out the ones
+ * whose switch is on: off until its map editor switches them on, except on a map converted from StarRailExpress,
+ * where they start on as in that mod, see {@code MapTaskConfiguration.TaskType#optIn}.
  * <p>
  * Initialization contract (as for the native Wathe factions): {@link #install} runs exactly once, from
  * {@code MoodTaskEnumExtensionMixin} at the TAIL of {@code Task.<clinit>}; this class's static initializer never
@@ -30,7 +31,8 @@ import org.slf4j.LoggerFactory;
  * instead of {@code Task.values()}.
  * SparkDLC 追加到 Wathe {@code PlayerMoodComponent.Task}（位于 Wathe 的四种之后）的八种残月理智任务的持有者。它们是真正的
  * Wathe 任务：未完成时消耗理智、完成时按 Wathe 回复理智、对所有职业监听器触发 {@code TaskComplete}、显示在 Wathe 的 HUD 上，
- * 无需额外代码。地图只有在其地图编辑器开启后才会发放它们（每一种默认关闭），见 {@code MapTaskConfiguration.TaskType#optIn}。
+ * 无需额外代码。地图只发放开关开启的那些：地图编辑器开启前保持关闭，但由残月转换来的地图与残月一样默认开启，
+ * 见 {@code MapTaskConfiguration.TaskType#optIn}。
  * 初始化契约（与原生 Wathe 阵营相同）：{@link #install} 只在 {@code Task.<clinit>} 的 TAIL 由
  * {@code MoodTaskEnumExtensionMixin} 调用一次；本类的静态初始化绝不触碰 {@code Task}，所有读取方先强制 {@code Task} 初始化。
  * 表示“Wathe 自己的四种任务”的代码（建立在恰好这四种之上的职业机制：夏目安安的紫色任务、敲钟人回响、双面人的发牌、

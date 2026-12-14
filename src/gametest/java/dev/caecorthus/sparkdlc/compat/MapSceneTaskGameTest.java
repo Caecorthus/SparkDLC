@@ -198,8 +198,12 @@ public final class MapSceneTaskGameTest implements FabricGameTest {
             context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.open(player,pos),"assigned fixture could not open a puzzle");
             var view=dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.snapshot(player);
             context.assertTrue(!dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.act(player,new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameActionC2SPacket(view.session(),pos,view.sequence(),"configure",2,1)),"a participant changed the quest configuration");
+            // The refused move above used up its sequence number, so the next input carries the current one; a stale
+            // number is dropped before the distance check ever runs. / 上面被拒绝的操作已消耗其序号，因此下一次输入带当前序号；
+            // 过期序号在距离检查之前就被丢弃。
+            int remoteSequence=dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.snapshot(player).sequence();
             player.refreshPositionAndAngles(pos.getX()+20,pos.getY(),pos.getZ(),0,0);
-            context.assertTrue(!dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.act(player,new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameActionC2SPacket(view.session(),pos,view.sequence(),"choose",0,0)),"remote puzzle input was accepted");
+            context.assertTrue(!dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.act(player,new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameActionC2SPacket(view.session(),pos,remoteSequence,"choose",0,0)),"remote puzzle input was accepted");
             context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.snapshot(player)==null,"remote departure retained an actionable puzzle");
             player.refreshPositionAndAngles(pos.getX()+0.5,pos.getY(),pos.getZ()+2.5,180,0);
             context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.open(player,pos),"zero-cooldown retry failed");

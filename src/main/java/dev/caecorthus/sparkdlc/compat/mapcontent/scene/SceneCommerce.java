@@ -155,7 +155,11 @@ public final class SceneCommerce {
         };
     }
 
-    /** The archived scene settings document, kept verbatim. / 逐字保留的归档场景设置文档。 */
+    /**
+     * The archived scene settings document, verbatim except for a status bar or dust cleaning the map editor
+     * switched off ({@code MapTaskConfiguration.effectiveSceneSettings}).
+     * 归档的场景设置文档；除被地图编辑器关闭的状态条或清灰外逐字保留（{@code MapTaskConfiguration.effectiveSceneSettings}）。
+     */
     public NbtCompound settings() {
         return settings.copy();
     }

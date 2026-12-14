@@ -120,6 +120,24 @@ This glossary describes the runtime contract vocabulary used by code and tests.
     refused in `interceptStart` with Wathe's own notice, because Wathe's own count includes players in tool mode.
     At SERVER_STOPPING a running round is finalized (`GameFunctions.finalizeGame`) before its copy is disposed, and
     no vote is opened.
+  - **Map props are scenery during a round** (`round/interaction/MapInteractionLock`, 2026-12-14). A playing player
+    (not creative, not spectator, a running round, never an editing copy) cannot use blocks that hold items or open a
+    screen, flower pots, berry plants, item frames, armor stands, merchants, allays, inventory vehicles or a mount's
+    inventory, and cannot strike decorations; lecterns and every block of the game's own namespaces stay usable. A
+    locked block only loses its own use: `mixin.round.interaction.MapInteractionLockMixin` answers the block state's
+    two use entry points on both sides (`SKIP_DEFAULT_BLOCK_INTERACTION` / `PASS`), so the held item still runs, as
+    the decorated-pot seams of the role items need; never a `UseBlockCallback` FAIL, which ends the whole
+    right-click. A click on a Wathe ornament is judged by the block behind it. Entities go through the Fabric use and
+    attack callbacks; `HorseInventoryLockMixin` closes `ServerPlayerEntity.openHorseInventory` (camels included).
+  - **What counts as an edit of an editing copy** (2026-12-14). `SlimeMapEdits.markWorldChanged` is what makes a
+    copy unsaved, and autosave, the recovery copy on leave and disposal all depend on it. A block write counts only
+    inside an editor's ledger scope (`MapEditChangeLedger.attributes`) or while the copy runs its environment: the
+    world moving by itself is no edit. Everything an editor does without such a write must mark by itself:
+    accepted uses, container clicks, entity use and attack, typed commands (every command but the few of
+    `mapedit.MapNeutralCommands`; marked without a ledger scope, so "Discard my changes" never undoes a `/fill`),
+    the vanilla edit packets (`ServerPlayNetworkHandlerMapEditMixin`: signs, command and structure blocks, jigsaws,
+    beacons, the crafter, screen buttons) and a feature's own confirm packet (`round.mapreset.api.MapEditScreenEdits`:
+    vending machine, neon pillar, minigame quest). A new editor-facing packet that changes a copy calls it too.
   - **Legacy maps, once, at first capture** (`slime/LegacyMapMigration`): the capture waits for the source to be
     INACTIVE, runs Wathe's own `tryResetTrain` paste on it when a reset template is configured (chunks held by a
     ticket, 60 s wall clock, three attempts, then captured as it stands with a warning), and derives the absolute

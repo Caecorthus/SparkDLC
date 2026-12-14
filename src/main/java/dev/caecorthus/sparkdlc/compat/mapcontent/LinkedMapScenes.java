@@ -83,8 +83,13 @@ public final class LinkedMapScenes {
             var pos = new BlockPos(nbt.getInt("x"), nbt.getInt("y"), nbt.getInt("z"));
             if (area.contains(pos.toCenterPos()) && world.isInBuildLimit(pos)) markers.put(pos, nbt);
         }
-        COPIES.put(world, new LinkedMapScenes(world, source.getCompound("sourceData").getCompound("settings"),
-                Map.copyOf(markers)));
+        // The editor may switch the map's status bar or dust cleaning off. The switches are read from the copy's
+        // bridged configuration document, never from metadata(): that is the raw template metadata, and a converted
+        // map no editor has published since has no switch leaves in it, which would read as "both off".
+        // 编辑器可以关闭地图的状态条或清灰。开关取自副本已桥接的配置文档，绝不取自 metadata()：后者是原始模板元数据，
+        // 此后未经编辑器发布的转换地图其中没有开关叶子，会被读作“两者皆关”。
+        COPIES.put(world, new LinkedMapScenes(world, dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.effectiveSceneSettings(
+                copy.configDocument(), source.getCompound("sourceData").getCompound("settings")), Map.copyOf(markers)));
     }
 
     private boolean active() {

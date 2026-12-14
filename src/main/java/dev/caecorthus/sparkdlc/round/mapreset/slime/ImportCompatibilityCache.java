@@ -3,32 +3,35 @@ package dev.caecorthus.sparkdlc.round.mapreset.slime;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashMap;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
-import net.fabricmc.loader.api.metadata.ModOrigin;
 import net.minecraft.SharedConstants;
+import net.minecraft.block.Block;
+import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.WorldSavePath;
+import net.minecraft.state.property.Property;
+import net.minecraft.util.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,55 +43,69 @@ import org.slf4j.LoggerFactory;
  * <ul>
  *   <li>the container bytes — supplied by the caller as {@code contentIdentity} (the archive's
  *       full content SHA; this class deliberately never opens archives itself),</li>
- *   <li>the diagnostic rules — {@link #DIAGNOSTIC_VERSION}, bumped whenever the scan rules,
- *       adaptation rules or report semantics change in a way that can alter verdicts even inside
- *       one mod build,</li>
- *   <li>the runtime environment — {@link #environment(MinecraftServer)}, a fingerprint of the
- *       Minecraft and Java versions, every mod's physical jar bytes (nested mods ride on their
- *       outermost jar, and the loader-synthesized {@code java} mod riding on its declared
- *       {@code java.home} origin proves itself by the pinned version lines), the ordered set
- *       of enabled data packs with content hashes of the world {@code datapacks} entries,
- *       and the actual config directory content.</li>
+ *   <li>the diagnostic rules — {@link #DIAGNOSTIC_VERSION} and the exact bytes of the classes that
+ *       implement the scan, the legacy adaptation and the gameplay-support facts of the report
+ *       ({@code SlimeImportDiagnostics}, {@code SlimeLegacyCompatibility},
+ *       {@code mapedit.MapGameplaySupport}, {@code mapedit.MapTaskConfiguration} for its minigame
+ *       list, and their nested classes), read from the mod's own code source,</li>
+ *   <li>what the scan looks things up in — {@link #environment(MinecraftServer)}: the game data
+ *       version, every block with its state properties and values, every block entity type with
+ *       the blocks it may sit on, every entity type, every item (the adaptation audit resolves
+ *       item ids) and every biome; and the registry aliases, which the scan follows
+ *       ({@code getOrEmpty}) but no registry lists: the bytes of the classes that add the mod's
+ *       aliases ({@code legacy.LegacyRegistryAliases}, {@code legacy.LegacyIds},
+ *       {@code compat.mapcontent.SceneItems}), the block, block entity, entity and item rows of
+ *       the alias table {@code /sparkdlc/legacy-ids.tsv}, and the loaded versions of Wathe and
+ *       NoellesRoles, which stand for the aliases those jars add themselves.</li>
  * </ul>
  *
- * <p>The environment is only trustworthy when every input can be proven. A development
- * installation (class directories instead of jars), a mod whose origin the loader cannot tie to
- * physical files, an unreadable or oversized source, a symlink inside a hashed tree, or a data
- * pack that cannot be attributed to a file inside {@code world/datapacks} all make
- * {@link #environment(MinecraftServer)} return the empty string — and an empty environment
- * can never produce reuse, because {@link #reusable} and {@link #stamp} both refuse it. The same
- * fail-closed rule caps the hashing work: file-count, byte-total and per-file budgets are hard
- * limits that yield "unprovable" rather than partial proof. Every source is strictly read-only,
- * only irreversible hashes ever leave the machine's memory, and no configuration content or
- * credentials are logged or persisted — the fingerprint itself is a SHA-256 of the canonical
- * description.
+ * <p>Mods, data packs and configuration reach a verdict only through those registries and
+ * aliases, so a mod update that leaves them as they were (the usual SparkDLC release: its own
+ * version is deliberately not an input) keeps every report of an unchanged map valid; a mod that
+ * adds, removes or reshapes a block, a block entity, an entity, an item, a biome or one of the
+ * aliases above changes the fingerprint and every map is rescanned once. One input is out of
+ * reach: an alias that some other mod adds or drops without changing any canonical id is not
+ * seen (Fabric keeps no public list of aliases); Recheck rescans such a map.
  *
- * <p>False reuse is the only dangerous direction, and the design makes it structurally
- * unreachable: any tear, race or corruption in the computation merely produces a fingerprint
- * that never matches a later honest one, degrading to a rescan. Datapack reloads genuinely change
- * the environment, so {@link #register()} hooks {@code END_DATA_PACK_RELOAD} to invalidate the
- * per-server memo (success or failure — a failed reload still replaces the effective pack set),
- * and {@code SERVER_STOPPED} to drop it entirely. Mod jars cannot change meaningfully inside one
- * JVM session, so no other invalidation trigger exists.
+ * <p>False reuse is the only dangerous direction: any input that cannot be read (a rule or alias
+ * class, the alias table, a required mod) makes {@link #environment} return the empty string, and
+ * an empty environment can never produce reuse, because {@link #reusable}, {@link #sameRules}
+ * and {@link #stamp} all refuse it. Datapack reloads may replace dynamic registries, so
+ * {@link #register()} hooks {@code END_DATA_PACK_RELOAD} to invalidate the per-server memo, and
+ * {@code SERVER_STOPPED} to drop it entirely.
  *
- * <p>{@link #environment} is designed for the background import IO thread: the expensive hashing
- * runs at most once per server per invalidation epoch and is memoized. {@link #reusable} and
- * {@link #stamp} are pure functions over the report compound: the three cache fields
- * ({@value #FIELD_CONTENT_IDENTITY}, {@value #FIELD_ENVIRONMENT},
- * {@value #FIELD_DIAGNOSTIC_VERSION}) are opaque passengers — every other key, including the
- * issue list, anomalies and any unknown future fields, is preserved verbatim, and the source
- * report is never mutated.
+ * <p>{@link #environment} is designed for the background import IO thread (the restart recovery
+ * asks it once from the server thread, see there): the registries are frozen by then, and the
+ * hashing runs at most once per server per invalidation epoch and is memoized.
+ * {@link #reusable}, {@link #sameRules} and {@link #stamp} are pure functions over the report
+ * compound: the three cache fields ({@value #FIELD_CONTENT_IDENTITY}, {@value #FIELD_ENVIRONMENT},
+ * {@value #FIELD_DIAGNOSTIC_VERSION}) are opaque passengers — every other key, including the issue
+ * list, anomalies and any unknown future fields, is preserved verbatim, and the source report is
+ * never mutated.
+ * <p>
+ * 判断持久化的导入兼容报告能否复用、免去重扫整个模板包。扫描结论取决于三项输入，只有三者与报告产生时完全一致，复用才成立：
+ * 容器字节（调用方提供的完整内容 SHA）；诊断规则（{@link #DIAGNOSTIC_VERSION}，以及实现扫描、旧版适配和报告中玩法支持项的类的
+ * 确切字节：{@code SlimeImportDiagnostics}、{@code SlimeLegacyCompatibility}、{@code mapedit.MapGameplaySupport}、提供小游戏
+ * 列表的 {@code mapedit.MapTaskConfiguration} 及其嵌套类）；以及扫描查询的对象：游戏数据版本、每个方块及其状态属性与取值、
+ * 每个方块实体类型及其可附着的方块、每个实体类型、每个物品（适配审计会解析物品 id）与每个生物群系，再加上注册表别名——扫描经
+ * {@code getOrEmpty} 跟随别名，而注册表并不列出它们：添加本模组别名的类（{@code legacy.LegacyRegistryAliases}、
+ * {@code legacy.LegacyIds}、{@code compat.mapcontent.SceneItems}）的字节、别名表 {@code /sparkdlc/legacy-ids.tsv} 中方块、
+ * 方块实体、实体与物品的行，以及已加载的 Wathe 与 NoellesRoles 版本（代表这两个 jar 自己添加的别名）。
+ *
+ * <p>模组、数据包与配置只能经由这些注册表与别名影响结论，因此不改动它们的模组更新（通常的 SparkDLC 版本；本模组自身的版本
+ * 特意不作为输入）让未改动地图的报告继续有效；增删或改变方块、方块实体、实体、物品、生物群系或上述别名的模组会改变指纹，所有
+ * 地图各重扫一次。有一项输入无从得知：其他模组在不改动任何规范 id 的情况下增删的别名（Fabric 没有公开的别名列表），这类地图
+ * 需要手动“重新检查”。任何读不到的输入（规则类或别名类、别名表、必需的模组）都让指纹为空，空指纹永不复用。
+ * {@link #environment} 面向后台导入 IO 线程（重启恢复会在服务器线程上询问一次，见该方法）。
  */
 public final class ImportCompatibilityCache {
 
     /**
-     * Version of the diagnostic rule set this cache vouches for. The rules live inside the mod
-     * jar whose hash already keys the environment, so in practice a rules change always arrives
-     * with a new jar; this field is the explicit guard for the rare case where semantics depend
-     * on something the jar hash cannot see, and it makes the dependency greppable. Bump it
-     * whenever scan or adaptation semantics change without a jar change being guaranteed.
+     * Version of the diagnostic rule set this cache vouches for. The rule classes' bytes already
+     * key the environment; this field is the explicit guard for semantics that live elsewhere.
+     * Bump it whenever scan or adaptation semantics change outside those classes.
      */
-    public static final int DIAGNOSTIC_VERSION = 1;
+    public static final int DIAGNOSTIC_VERSION = 2;
 
     /** Opaque report field: the caller-supplied full content identity of the scanned container. */
     public static final String FIELD_CONTENT_IDENTITY = "ContentIdentity";
@@ -97,36 +114,41 @@ public final class ImportCompatibilityCache {
     /** Opaque report field: the diagnostic rule version the scan implemented. */
     public static final String FIELD_DIAGNOSTIC_VERSION = "DiagnosticVersion";
 
-    // Hashing budgets. Exceeding any of them means the input cannot be proven, not that it is
-    // big-but-fine: the fingerprint degrades to "unprovable" and every report is rescanned.
-    /** One outer mod jar may not exceed this size for its bytes to be hashed. */
-    private static final long MAX_MOD_FILE_BYTES = 1L << 30; // 1 GiB
-    /** Total bytes hashed across all mod jars in one environment computation. */
-    private static final long MAX_MOD_TOTAL_BYTES = 4L << 30; // 4 GiB
-    /** Total bytes inside one tree (config directory or directory data pack). */
-    private static final long MAX_TREE_TOTAL_BYTES = 256L << 20; // 256 MiB
-    /** Regular files inside one tree. */
-    private static final int MAX_TREE_FILES = 8192;
-    /** Bytes of one zip data pack file. */
-    private static final long MAX_PACK_FILE_BYTES = MAX_TREE_TOTAL_BYTES;
-
-        private static final int PACKET_FIXER_CONFIG_LIMIT = 64 * 1024;
-        private static final Pattern PACKET_FIXER_TIMESTAMP = Pattern.compile(
-                "\\A#Packet Fixer config file\\.\\r?\\n#[^\\r\\n]*\\r?\\n#[^\\r\\n]*\\r?\\n"
-                        + "(#[A-Z][a-z]{2} [A-Z][a-z]{2} [0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} [A-Za-z0-9_:+-]+ [0-9]{4}\\r?\\n)");
+    /**
+     * Classes whose bytes are part of the fingerprint, nested classes included; every one must be found. They are
+     * named by path, never as types: the shared core may not name {@code legacy} or {@code compat}
+     * ({@code verifyLayering}), and {@code verifyNoLookupByName} checks that each name is a real class of the jar.
+     * 其字节计入指纹的类（含嵌套类），每一个都必须找到。这里只写路径、不作为类型引用：共享核心不得引用 {@code legacy} 与
+     * {@code compat}（{@code verifyLayering}），而 {@code verifyNoLookupByName} 会检查每个名字都是 jar 中确有的类。
+     */
+    private static final List<String> FINGERPRINT_CLASS_PREFIXES = List.of(
+            // The scan and adaptation rules. / 扫描与适配规则。
+            "dev/caecorthus/sparkdlc/round/mapreset/slime/SlimeImportDiagnostics",
+            "dev/caecorthus/sparkdlc/round/mapreset/slime/SlimeLegacyCompatibility",
+            // The report's gameplaySupport facts, and the minigame list they are judged by.
+            // 报告中的 gameplaySupport 项，以及判定它们所依据的小游戏列表。
+            "dev/caecorthus/sparkdlc/mapedit/MapGameplaySupport",
+            "dev/caecorthus/sparkdlc/mapedit/MapTaskConfiguration",
+            // Everything of the mod that calls Registry#addAlias, and the reader of the alias table.
+            // 本模组中调用 Registry#addAlias 的全部类，以及别名表的读取方。
+            "dev/caecorthus/sparkdlc/legacy/LegacyRegistryAliases",
+            "dev/caecorthus/sparkdlc/legacy/LegacyIds",
+            "dev/caecorthus/sparkdlc/compat/mapcontent/SceneItems");
 
     /**
-     * Mods the loader synthesizes rather than discovers: they have no physical jar, so their
-     * version string is the strongest identity available. Minecraft itself is additionally
-     * pinned by the game/data version lines of the fingerprint, and the {@code java} runtime
-     * mod by the java.version/java.vm lines — its loader-declared origin is the {@code
-     * java.home} directory, proven by {@link #isRuntimeBuiltinDirectory} instead of a jar hash.
-     * Any other mod without a provable origin makes the whole environment unprovable.
+     * The alias table {@code LegacyIds} reads ({@code tools/unify/legacy-ids.tsv}, bundled by {@code build.gradle}).
+     * {@code LegacyIds} 读取的别名表（{@code tools/unify/legacy-ids.tsv}，由 {@code build.gradle} 打包）。
      */
-    private static final Set<String> BUILTIN_MOD_IDS = Set.of("java", "minecraft", "fabricloader");
+    private static final String ALIAS_TABLE = "/sparkdlc/legacy-ids.tsv";
 
-    /** Vanilla names enabled file packs after their {@code world/datapacks} entry: {@code file/<name>}. */
-    private static final String FILE_PACK_PREFIX = "file/";
+    /**
+     * Required dependencies whose aliases are in their own jars; the loaded version stands for the alias set. Wathe
+     * aliases blocks, block entities and items ({@code WatheBlocks}, {@code WatheBlockEntities}, {@code WatheItems});
+     * the pinned NoellesRoles adds none, and is listed so that one it adds later is seen.
+     * 别名位于自身 jar 中的必需依赖；以已加载的版本代表其别名集合。Wathe 为方块、方块实体与物品添加别名（{@code WatheBlocks}、
+     * {@code WatheBlockEntities}、{@code WatheItems}）；当前固定版本的 NoellesRoles 没有别名，列入是为了日后它添加时能被察觉。
+     */
+    private static final List<String> ALIASING_DEPENDENCIES = List.of("wathe", "noellesroles");
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ImportCompatibilityCache.class);
     private static final ConcurrentHashMap<MinecraftServer, String> ENVIRONMENTS = new ConcurrentHashMap<>();
@@ -141,8 +163,8 @@ public final class ImportCompatibilityCache {
 
     /**
      * One-time wiring of the invalidation triggers; the parent service calls this from its own
-     * startup. Idempotent. A datapack reload — even a failed one — can replace the effective
-     * pack set, so it always invalidates; server stop drops the memo entirely.
+     * startup. Idempotent. A datapack reload — even a failed one — can replace dynamic registries,
+     * so it always invalidates; server stop drops the memo entirely.
      */
     public static void register() {
         if (!REGISTERED.compareAndSet(false, true)) {
@@ -164,12 +186,25 @@ public final class ImportCompatibilityCache {
     // =============================================================================================
 
     /**
-     * The environment fingerprint for {@code server}, or the empty string when the environment
-     * cannot be proven from physical, hashed sources. Safe — and intended — to call from the
-     * background import IO thread: the computation is memoized per server and reruns only after
-     * {@link #invalidate}, which {@link #register()} wires to datapack reloads and server stop.
-     * A memoized empty result is deliberate: it keeps a broken installation deterministic for
-     * the rest of the session instead of re-failing on every scan.
+     * The environment fingerprint for {@code server}, or the empty string when it cannot be proven. Memoized per
+     * server until {@link #invalidate}; an empty result is memoized like any other, deliberately: an unprovable
+     * environment stays unprovable (and is logged once) until the next invalidation instead of failing again on
+     * every scan.
+     *
+     * <p>Intended for the background import IO thread, where every scan asks. The restart recovery also asks once
+     * from the server thread, to decide whether a stored report may keep its map available while it is rechecked
+     * ({@code SlimeMapImports#queueCompatibilityCheck}). That is acceptable: recovery runs inside a server tick, so
+     * the static registries are frozen and the dynamic ones are loaded; the computation walks registries and reads a
+     * few classes and one table of the mod itself, never a map archive; and it happens at most once per invalidation
+     * epoch, whichever thread comes first (the other one waits for that result, it does not compute a second one).
+     * <p>
+     * {@code server} 的环境指纹，无法证明时为空串。按服务器缓存到 {@link #invalidate} 为止；空结果同样被缓存，这是有意为之：
+     * 无法证明的环境在下次失效前一直无法证明（只记一次日志），而不是每次扫描都再失败一遍。
+     *
+     * <p>它面向后台导入 IO 线程，每次扫描都在那里询问。重启恢复也会在服务器线程上询问一次，用来判断已存报告能否让地图在重新检查
+     * 期间保持可用（{@code SlimeMapImports#queueCompatibilityCheck}）。这是可以接受的：恢复在服务器 tick 内执行，静态注册表已
+     * 冻结、动态注册表已加载；计算只遍历注册表并读取本模组的几个类和一张表，从不打开地图包；并且每个失效周期最多计算一次，
+     * 先到的线程负责计算（另一个线程等待其结果，不会再算一遍）。
      */
     public static String environment(MinecraftServer server) {
         Objects.requireNonNull(server, "server");
@@ -178,30 +213,43 @@ public final class ImportCompatibilityCache {
 
     private static String computeEnvironment(MinecraftServer server) {
         try {
-            StringBuilder canonical = new StringBuilder(4096);
-            var gameVersion = SharedConstants.getGameVersion();
-            canonical.append("mc.name=").append(gameVersion.getName()).append('\n');
-            canonical.append("mc.id=").append(gameVersion.getId()).append('\n');
-            canonical.append("mc.data=").append(gameVersion.getSaveVersion().getId()).append('\n');
-            canonical.append("java=").append(System.getProperty("java.version")).append('\n');
-            canonical.append("java.vm=").append(System.getProperty("java.vm.name"))
-                    .append('/').append(System.getProperty("java.vm.version")).append('\n');
-            String mods = modFingerprints();
-            if (mods == null) {
+            String classes = classFingerprint();
+            if (classes == null) {
                 return "";
             }
-            canonical.append(mods);
-            String packs = datapackFingerprints(server);
-            if (packs == null) {
+            MessageDigest digest = sha256();
+            line(digest, "mc.data=" + SharedConstants.getGameVersion().getSaveVersion().getId());
+            line(digest, "classes=" + classes);
+            if (!aliasRows(digest) || !aliasingDependencies(digest)) {
                 return "";
             }
-            canonical.append(packs);
-            String config = configFingerprint();
-            if (config == null) {
-                return "";
+            for (Identifier id : sorted(Registries.BLOCK.getIds())) {
+                StringBuilder block = new StringBuilder("block ").append(id);
+                List<Property<?>> properties = new ArrayList<>(Registries.BLOCK.get(id).getStateManager().getProperties());
+                properties.sort(Comparator.comparing(Property::getName));
+                for (Property<?> property : properties) {
+                    block.append(' ').append(property.getName()).append('=').append(values(property));
+                }
+                line(digest, block.toString());
             }
-            canonical.append(config);
-            return sha256Hex(canonical.toString().getBytes(StandardCharsets.UTF_8));
+            List<Block> blocks = new ArrayList<>();
+            for (Identifier id : sorted(Registries.BLOCK.getIds())) blocks.add(Registries.BLOCK.get(id));
+            for (Identifier id : sorted(Registries.BLOCK_ENTITY_TYPE.getIds())) {
+                BlockEntityType<?> type = Registries.BLOCK_ENTITY_TYPE.get(id);
+                StringBuilder entity = new StringBuilder("block_entity ").append(id);
+                for (Block block : blocks) {
+                    if (type.supports(block.getDefaultState())) entity.append(' ').append(Registries.BLOCK.getId(block));
+                }
+                line(digest, entity.toString());
+            }
+            for (Identifier id : sorted(Registries.ENTITY_TYPE.getIds())) line(digest, "entity " + id);
+            // The adaptation audit canonicalizes the item ids of stored stacks. / 适配审计会规范化已存物品堆的物品 id。
+            for (Identifier id : sorted(Registries.ITEM.getIds())) line(digest, "item " + id);
+            var biomes = server.getRegistryManager().getOptional(RegistryKeys.BIOME);
+            if (biomes.isPresent()) {
+                for (Identifier id : sorted(biomes.get().getIds())) line(digest, "biome " + id);
+            }
+            return hex(digest.digest());
         } catch (RuntimeException failure) {
             LOGGER.warn("Import compatibility environment is unprovable; reports will be rescanned: {}",
                     failure.toString());
@@ -209,170 +257,151 @@ public final class ImportCompatibilityCache {
         }
     }
 
-    /**
-     * One line per active mod: {@code mod <id>=<sha256 of its outermost physical jar>}. Nested
-     * mods ride on the outermost carrier jar, exactly as the loader physically ships them, so a
-     * jiJed dependency needs no separate hash — but it still gets its own line, because the
-     * active-mod set itself is part of the environment. The synthesized {@code java} mod has
-     * no jar: the loader declares the {@code java.home} directory as its origin, and the
-     * java.version/java.vm lines already pin what that directory means, so a verified
-     * runtime-home origin contributes the builtin version line instead of a tree hash. Returns
-     * null when any mod cannot be tied to a provable source — every other directory origin is
-     * exactly what a development class-directory installation produces.
-     */
-    private static String modFingerprints() {
-        Map<String, String> hashCache = new HashMap<>();
-        long[] remainingBudget = {MAX_MOD_TOTAL_BYTES};
-        List<String> lines = new ArrayList<>();
-        for (ModContainer mod : FabricLoader.getInstance().getAllMods()) {
-            ModContainer carrier = mod;
-            for (int depth = 0; depth < 16; depth++) {
-                Optional<ModContainer> parent = carrier.getContainingMod();
-                if (parent.isEmpty()) {
-                    break;
-                }
-                carrier = parent.get();
-            }
-            String id = mod.getMetadata().getId();
-            ModOrigin origin = carrier.getOrigin();
-            switch (origin.getKind()) {
-                case PATH -> {
-                    List<Path> paths = origin.getPaths();
-                    if (paths.isEmpty()) {
-                        LOGGER.warn("Import compatibility environment is unprovable: mod {} has an empty origin", id);
-                        return null;
-                    }
-                    if (isRuntimeBuiltinDirectory(id, carrier == mod, paths)) {
-                        // The loader synthesizes "java" from the runtime home directory itself —
-                        // a directory origin that is still provable, because the fingerprint
-                        // pins the java.version/java.vm lines and the mod's own version string
-                        // is the specification version. Hashing the JRE tree would only hide a
-                        // JDK patch level the version lines already name.
-                        lines.add("mod " + id + "=builtin:" + mod.getMetadata().getVersion().getFriendlyString());
-                        continue;
-                    }
-                    List<String> keys = new ArrayList<>(paths.size());
-                    for (Path path : paths) {
-                        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
-                            LOGGER.warn("Import compatibility environment is unprovable: mod {} originates"
-                                    + " from a directory or unreadable source (development installs are never cached)", id);
-                            return null;
-                        }
-                        keys.add(path.toAbsolutePath().normalize().toString());
-                    }
-                    Collections.sort(keys);
-                    List<String> hashes = new ArrayList<>(keys.size());
-                    for (String key : keys) {
-                        String hex = hashCache.get(key);
-                        if (hex == null) {
-                            hex = sha256File(Path.of(key), remainingBudget, MAX_MOD_FILE_BYTES);
-                            if (hex == null) {
-                                LOGGER.warn("Import compatibility environment is unprovable:"
-                                        + " the jar of mod {} cannot be hashed within budget", id);
-                                return null;
-                            }
-                            hashCache.put(key, hex);
-                        }
-                        hashes.add(hex);
-                    }
-                    String combined = hashes.size() == 1 ? hashes.get(0)
-                            : sha256Hex(String.join(",", hashes).getBytes(StandardCharsets.UTF_8));
-                    lines.add("mod " + id + "=" + combined);
-                }
-                case UNKNOWN -> {
-                    if (carrier != mod || !BUILTIN_MOD_IDS.contains(id)) {
-                        LOGGER.warn("Import compatibility environment is unprovable: mod {} has no known origin", id);
-                        return null;
-                    }
-                    lines.add("mod " + id + "=builtin:" + mod.getMetadata().getVersion().getFriendlyString());
-                }
-                default -> {
-                    // NESTED never reaches the switch: the containment walk above ends at the
-                    // physical carrier. Future origin kinds are unprovable by definition.
-                    LOGGER.warn("Import compatibility environment is unprovable: mod {} has a non-file origin", id);
-                    return null;
-                }
-            }
-        }
-        Collections.sort(lines);
-        return String.join("\n", lines) + "\n";
+    private static <T extends Comparable<T>> String values(Property<T> property) {
+        List<String> names = new ArrayList<>();
+        for (T value : property.getValues()) names.add(property.name(value));
+        names.sort(null);
+        return String.join(",", names);
+    }
+
+    private static List<Identifier> sorted(Set<Identifier> ids) {
+        List<Identifier> list = new ArrayList<>(ids);
+        list.sort(null);
+        return list;
     }
 
     /**
-     * The one directory origin that is still provable: the loader-synthesized {@code java} mod
-     * is literally the running JRE, whose only declared origin path is {@code java.home}.
-     * Requiring the own-mod id, an uncontained carrier and exactly the {@code java.home}
-     * directory keeps every other directory origin — development installs above all —
-     * unprovable. Pure for tests.
+     * Adds the rows of the alias table that become aliases in a registry the scan resolves ids in (kind, old id, new
+     * id; the kind of a row is the registry's path, exactly as {@code LegacyRegistryAliases} reads it). The other
+     * kinds of the table (commands, components, payloads, …) never reach a verdict and are left out, so that renaming
+     * a command does not rescan every map. False when the table cannot be read.
+     * 加入别名表中会在扫描所查注册表里成为别名的行（种类、旧 id、新 id；行的种类即注册表的路径，与
+     * {@code LegacyRegistryAliases} 的读法完全一致）。表中其余种类（命令、组件、数据包……）不会影响结论，故不计入，这样给命令
+     * 改名不会让所有地图重扫。读不到该表时返回 false。
      */
-    static boolean isRuntimeBuiltinDirectory(String modId, boolean ownMod, List<Path> paths) {
-        if (!ownMod || !"java".equals(modId) || paths.size() != 1) {
+    private static boolean aliasRows(MessageDigest digest) {
+        Set<String> kinds = Set.of(kind(Registries.BLOCK), kind(Registries.BLOCK_ENTITY_TYPE),
+                kind(Registries.ENTITY_TYPE), kind(Registries.ITEM));
+        try (InputStream in = ImportCompatibilityCache.class.getResourceAsStream(ALIAS_TABLE)) {
+            if (in == null) {
+                LOGGER.warn("Import compatibility environment is unprovable: the alias table {} is missing", ALIAS_TABLE);
+                return false;
+            }
+            for (String row : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
+                String[] cells = row.split("\t", -1);
+                if (cells.length >= 3 && kinds.contains(cells[0])) {
+                    line(digest, "alias " + cells[0] + ' ' + cells[1] + ' ' + cells[2]);
+                }
+            }
+            return true;
+        } catch (IOException failure) {
+            LOGGER.warn("Import compatibility environment is unprovable: the alias table {} cannot be read: {}",
+                    ALIAS_TABLE, failure.toString());
             return false;
         }
-        Path runtime = Path.of(System.getProperty("java.home")).toAbsolutePath().normalize();
-        return paths.get(0).toAbsolutePath().normalize().equals(runtime)
-                && Files.isDirectory(paths.get(0), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private static String kind(Registry<?> registry) {
+        return registry.getKey().getValue().getPath();
     }
 
     /**
-     * The ordered enabled data pack id list — the order itself changes override resolution, so
-     * it is part of the fingerprint. Packs living in {@code world/datapacks} (the vanilla
-     * {@code file/<entry>} ids) additionally contribute their exact content hash; every other
-     * id is the vanilla pack, a feature pack or a mod-provided pack, whose content already rides
-     * on the game version and the mod jar hashes. Returns null when a file pack cannot be
-     * attributed to a provable path or hashed within budget.
+     * Adds the loaded version of each dependency that brings aliases of its own; false when one is not loaded.
+     * 加入每个自带别名的依赖的已加载版本；有依赖未加载时返回 false。
      */
-    private static String datapackFingerprints(MinecraftServer server) {
-        Collection<String> enabled = server.getDataPackManager().getEnabledIds();
-        if (enabled.isEmpty()) {
-            // The vanilla pack is always enabled; an empty set means the manager state itself
-            // is mid-mutation and cannot be trusted as a fingerprint input.
-            LOGGER.warn("Import compatibility environment is unprovable: no enabled data packs are visible");
-            return null;
-        }
-        Path datapacksDir = server.getSavePath(WorldSavePath.DATAPACKS).toAbsolutePath().normalize();
-        StringBuilder out = new StringBuilder("packs:\n");
-        for (String id : enabled) {
-            out.append("pack ").append(id);
-            if (id.startsWith(FILE_PACK_PREFIX)) {
-                String fileName = id.substring(FILE_PACK_PREFIX.length());
-                Path packPath = datapacksDir.resolve(fileName).normalize();
-                if (packPath.getParent() == null || !packPath.getParent().equals(datapacksDir)) {
-                    LOGGER.warn("Import compatibility environment is unprovable: data pack {} does not"
-                            + " name a direct entry of the world datapacks directory", id);
-                    return null;
-                }
-                String hash = hashPack(packPath);
-                if (hash == null) {
-                    LOGGER.warn("Import compatibility environment is unprovable: data pack {} cannot be hashed", id);
-                    return null;
-                }
-                out.append('=').append(hash);
-            } else {
-                out.append("=carried");
+    private static boolean aliasingDependencies(MessageDigest digest) {
+        for (String id : ALIASING_DEPENDENCIES) {
+            Optional<ModContainer> mod = FabricLoader.getInstance().getModContainer(id);
+            if (mod.isEmpty()) {
+                LOGGER.warn("Import compatibility environment is unprovable: the required mod {} is not loaded", id);
+                return false;
             }
-            out.append('\n');
+            line(digest, "mod " + id + ' ' + mod.get().getMetadata().getVersion().getFriendlyString());
         }
-        return out.toString();
+        return true;
     }
 
     /**
-     * Content identity of the actual config tree: mods may gate registry content on
-     * configuration, so a config edit must invalidate reuse exactly like a pack change. Only
-     * hashes ever enter the fingerprint — no file content is logged or persisted. Returns null
-     * when the tree cannot be fully read within budget.
+     * The exact bytes of {@link #FINGERPRINT_CLASS_PREFIXES}, read from wherever this mod's classes come from (its
+     * jar, or the class directory of a development run); null when the source cannot be read or any one of the
+     * listed classes is not in it.
+     * {@link #FINGERPRINT_CLASS_PREFIXES} 的确切字节，从本模组类的来源（jar，或开发运行的类目录）读取；来源读不出、或所列的类
+     * 有任何一个不在其中时为 null。
      */
-    private static String configFingerprint() {
-        Path configDir = FabricLoader.getInstance().getConfigDir();
-        if (!Files.exists(configDir, LinkOption.NOFOLLOW_LINKS)) {
-            return "config=absent\n";
-        }
-        String hash = hashConfigTree(configDir);
-        if (hash == null) {
-            LOGGER.warn("Import compatibility environment is unprovable: the config directory cannot be hashed");
+    private static String classFingerprint() {
+        Path source;
+        try {
+            source = Path.of(ImportCompatibilityCache.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        } catch (URISyntaxException | RuntimeException failure) {
+            LOGGER.warn("Import compatibility environment is unprovable: the mod's classes have no readable source");
             return null;
         }
-        return "config=" + hash + "\n";
+        List<String> names = new ArrayList<>();
+        List<String> missing = new ArrayList<>();
+        MessageDigest digest = sha256();
+        try {
+            if (Files.isDirectory(source)) {
+                for (String prefix : FINGERPRINT_CLASS_PREFIXES) {
+                    String folder = prefix.substring(0, prefix.lastIndexOf('/') + 1);
+                    String stem = prefix.substring(folder.length());
+                    int before = names.size();
+                    Path directory = source.resolve(folder);
+                    if (Files.isDirectory(directory)) {
+                        try (var listing = Files.list(directory)) {
+                            for (Path file : listing.toList()) {
+                                String name = file.getFileName().toString();
+                                if (isRuleClass(name, stem)) names.add(folder + name);
+                            }
+                        }
+                    }
+                    if (names.size() == before) missing.add(prefix);
+                }
+                names.sort(null);
+                for (String name : names) {
+                    classBytes(digest, name, Files.readAllBytes(source.resolve(name)));
+                }
+            } else {
+                try (ZipFile jar = new ZipFile(source.toFile())) {
+                    List<String> entries = new ArrayList<>();
+                    for (ZipEntry entry : java.util.Collections.list(jar.entries())) entries.add(entry.getName());
+                    for (String prefix : FINGERPRINT_CLASS_PREFIXES) {
+                        String folder = prefix.substring(0, prefix.lastIndexOf('/') + 1);
+                        String stem = prefix.substring(folder.length());
+                        int before = names.size();
+                        for (String name : entries) {
+                            if (name.startsWith(folder) && isRuleClass(name.substring(folder.length()), stem)) names.add(name);
+                        }
+                        if (names.size() == before) missing.add(prefix);
+                    }
+                    names.sort(null);
+                    for (String name : names) {
+                        try (InputStream in = jar.getInputStream(jar.getEntry(name))) {
+                            classBytes(digest, name, in.readAllBytes());
+                        }
+                    }
+                }
+            }
+        } catch (IOException | UncheckedIOException failure) {
+            LOGGER.warn("Import compatibility environment is unprovable: the mod's classes cannot be read: {}",
+                    failure.toString());
+            return null;
+        }
+        // Per class, not by count: one class with two nested files must not stand in for another that is absent.
+        // 按类逐个检查而不是比较数量：一个带两个嵌套文件的类不能顶替另一个缺失的类。
+        if (!missing.isEmpty()) {
+            LOGGER.warn("Import compatibility environment is unprovable: {} is missing from {}", missing, source);
+            return null;
+        }
+        return hex(digest.digest());
+    }
+
+    private static void classBytes(MessageDigest digest, String name, byte[] bytes) {
+        line(digest, name + ' ' + bytes.length);
+        digest.update(bytes);
+    }
+
+    private static boolean isRuleClass(String fileName, String stem) {
+        return fileName.equals(stem + ".class") || fileName.startsWith(stem + "$") && fileName.endsWith(".class");
     }
 
     // =============================================================================================
@@ -387,7 +416,27 @@ public final class ImportCompatibilityCache {
      */
     public static boolean reusable(NbtCompound report, String contentIdentity, String environment) {
         Objects.requireNonNull(report, "report");
-        if (contentIdentity == null || environment == null || contentIdentity.isEmpty() || environment.isEmpty()) {
+        if (contentIdentity == null || contentIdentity.isEmpty()) {
+            return false;
+        }
+        return sameRules(report, environment) && contentIdentity.equals(report.getString(FIELD_CONTENT_IDENTITY));
+    }
+
+    /**
+     * The part of {@link #reusable} that can be told without the container's bytes: {@code report} is a finished
+     * ({@code checked=true}) report stamped under the current {@link #DIAGNOSTIC_VERSION} and exactly this non-empty
+     * {@code environment}, for some content identity. It does not prove reuse: the content identity is a hash of
+     * the whole archive, which only the worker computes. It tells the restart recovery, on the server thread, whether
+     * the stored verdict is still about today's rules and registries, so that a report from an older rule set or from
+     * before a mod was removed never keeps a map available.
+     * {@link #reusable} 中无需容器字节即可判断的部分：{@code report} 是一份已完成（{@code checked=true}）的报告，其印记为当前
+     * {@link #DIAGNOSTIC_VERSION} 与完全相同的非空 {@code environment}，并带有某个内容标识。它并不证明可以复用：内容标识是整个
+     * 包的哈希，只有后台线程才会计算。它让重启恢复在服务器线程上判断已存结论是否仍针对今天的规则与注册表，从而使旧规则集下、
+     * 或某个模组被移除之前的报告绝不会让地图保持可用。
+     */
+    public static boolean sameRules(NbtCompound report, String environment) {
+        Objects.requireNonNull(report, "report");
+        if (environment == null || environment.isEmpty()) {
             return false;
         }
         if (!report.getBoolean("checked")) {
@@ -396,7 +445,7 @@ public final class ImportCompatibilityCache {
         if (report.getInt(FIELD_DIAGNOSTIC_VERSION) != DIAGNOSTIC_VERSION) {
             return false;
         }
-        if (!contentIdentity.equals(report.getString(FIELD_CONTENT_IDENTITY))) {
+        if (report.getString(FIELD_CONTENT_IDENTITY).isEmpty()) {
             return false;
         }
         return environment.equals(report.getString(FIELD_ENVIRONMENT));
@@ -404,12 +453,9 @@ public final class ImportCompatibilityCache {
 
     /**
      * Returns a copy of {@code report} carrying the three opaque cache fields. The copy keeps
-     * every existing key — the issue list, anomalies, statistics and any unknown future fields —
-     * verbatim; the source compound is never mutated. The report must already be a completed
-     * scan: when {@code checked} is not true, or either identity value is empty, stamping the
-     * fields would only pretend reusability, so the copy is instead stripped of all three cache
-     * fields (including any stale ones the input happened to carry) and can never satisfy
-     * {@link #reusable}.
+     * every existing key verbatim; the source compound is never mutated. When {@code checked} is not
+     * true, or either identity value is empty, the copy is instead stripped of all three cache fields
+     * and can never satisfy {@link #reusable}.
      */
     public static NbtCompound stamp(NbtCompound report, String contentIdentity, String environment) {
         Objects.requireNonNull(report, "report");
@@ -430,135 +476,12 @@ public final class ImportCompatibilityCache {
     }
 
     // =============================================================================================
-    // Hashing primitives — read-only, budget-capped, fail-closed
+    // Hashing primitives
     // =============================================================================================
 
-    /** One zip data pack or one directory tree; null when unreadable, symlinks inside, or over budget. */
-    private static String hashPack(Path packPath) {
-        if (Files.isRegularFile(packPath)) {
-            long[] budget = {MAX_PACK_FILE_BYTES};
-            return sha256File(packPath, budget, MAX_PACK_FILE_BYTES);
-        }
-        if (Files.isDirectory(packPath)) {
-            return hashTree(packPath, false);
-        }
-        return null;
-    }
-
-    /**
-     * Content hash of one regular file, streamed; the file may not exceed {@code maxFileBytes}
-     * and is charged against the shared {@code remainingBudget}. Null on any failure.
-     */
-    private static String sha256File(Path path, long[] remainingBudget, long maxFileBytes) {
-        long size;
-        try {
-            size = Files.size(path);
-        } catch (IOException failure) {
-            return null;
-        }
-        if (size > maxFileBytes || size > remainingBudget[0]) {
-            return null;
-        }
-        remainingBudget[0] -= size;
-        MessageDigest digest = sha256();
-        byte[] buffer = new byte[64 * 1024];
-        try (InputStream in = Files.newInputStream(path)) {
-            for (int read; (read = in.read(buffer)) >= 0; ) {
-                digest.update(buffer, 0, read);
-            }
-        } catch (IOException failure) {
-            return null;
-        }
-        return hex(digest.digest());
-    }
-
-    static String hashConfigTree(Path configDir) {
-        return hashTree(configDir, true);
-    }
-
-    /** Packet Fixer rewrites this Java Properties timestamp on every startup. Keep all other bytes. */
-    private static byte[] withoutPacketFixerTimestamp(byte[] bytes) {
-        String content = new String(bytes, StandardCharsets.ISO_8859_1);
-        var timestamp = PACKET_FIXER_TIMESTAMP.matcher(content);
-        if (!timestamp.find()) return bytes;
-        return (content.substring(0, timestamp.start(1)) + content.substring(timestamp.end(1)))
-                .getBytes(StandardCharsets.ISO_8859_1);
-    }
-    /**
-     * Order-independent-of-machine content hash of a directory tree: entries are sorted by their
-     * root-relative path, each regular file contributes that path, its exact length and its
-     * bytes. Any symbolic link inside the tree, any unreadable entry, or budget overflow fails
-     * the whole tree — partial proof is no proof. The root itself may be a relocation symlink;
-     * only its content matters.
-     */
-    private static String hashTree(Path root, boolean configTree) {
-        if (!Files.isDirectory(root)) {
-            return null;
-        }
-        List<Path> entries;
-        try (var walk = Files.walk(root)) {
-            entries = walk.sorted().toList();
-        } catch (IOException | UncheckedIOException failure) {
-            return null;
-        }
-        MessageDigest digest = sha256();
-        long totalBytes = 0L;
-        int files = 0;
-        byte[] buffer = new byte[64 * 1024];
-        for (Path entry : entries) {
-            if (entry.equals(root)) {
-                continue;
-            }
-            if (Files.isSymbolicLink(entry)) {
-                return null;
-            }
-            if (!Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
-                continue; // plain directories contribute through their children alone
-            }
-            files++;
-            if (files > MAX_TREE_FILES) {
-                return null;
-            }
-            long size;
-            try {
-                size = Files.size(entry);
-            } catch (IOException failure) {
-                return null;
-            }
-            totalBytes += size;
-            if (totalBytes > MAX_TREE_TOTAL_BYTES) {
-                return null;
-            }
-            String relative = root.relativize(entry).toString().replace('\\', '/');
-            byte[] normalized = null;
-            if (configTree && relative.equals("packetfixer.properties") && size <= PACKET_FIXER_CONFIG_LIMIT) {
-                try (InputStream input = Files.newInputStream(entry)) {
-                    byte[] bytes = input.readNBytes(PACKET_FIXER_CONFIG_LIMIT + 1);
-                    if (bytes.length != size) return null;
-                    normalized = withoutPacketFixerTimestamp(bytes);
-                    size = normalized.length;
-                } catch (IOException failure) {
-                    return null;
-                }
-            }
-            digest.update(relative.getBytes(StandardCharsets.UTF_8));
-            digest.update((byte) 0xFF);
-            for (int shift = 56; shift >= 0; shift -= 8) {
-                digest.update((byte) (size >>> shift));
-            }
-            if (normalized != null) {
-                digest.update(normalized);
-                continue;
-            }
-            try (InputStream in = Files.newInputStream(entry)) {
-                for (int read; (read = in.read(buffer)) >= 0; ) {
-                    digest.update(buffer, 0, read);
-                }
-            } catch (IOException failure) {
-                return null;
-            }
-        }
-        return hex(digest.digest());
+    private static void line(MessageDigest digest, String text) {
+        digest.update(text.getBytes(StandardCharsets.UTF_8));
+        digest.update((byte) '\n');
     }
 
     private static MessageDigest sha256() {
@@ -567,12 +490,6 @@ public final class ImportCompatibilityCache {
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("SHA-256 is a required JRE algorithm", impossible);
         }
-    }
-
-    private static String sha256Hex(byte[] bytes) {
-        MessageDigest digest = sha256();
-        digest.update(bytes);
-        return hex(digest.digest());
     }
 
     private static String hex(byte[] bytes) {

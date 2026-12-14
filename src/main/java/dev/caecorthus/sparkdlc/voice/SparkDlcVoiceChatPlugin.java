@@ -9,6 +9,7 @@ import de.maxhenkel.voicechat.api.events.EventRegistration;
 import de.maxhenkel.voicechat.api.events.LocationalSoundPacketEvent;
 import de.maxhenkel.voicechat.api.events.MicrophonePacketEvent;
 import de.maxhenkel.voicechat.api.events.PacketEvent;
+import de.maxhenkel.voicechat.api.events.PlayerConnectedEvent;
 import de.maxhenkel.voicechat.api.events.SoundPacketEvent;
 import de.maxhenkel.voicechat.api.events.StaticSoundPacketEvent;
 import de.maxhenkel.voicechat.api.packets.EntitySoundPacket;
@@ -16,6 +17,7 @@ import de.maxhenkel.voicechat.api.packets.Packet;
 import de.maxhenkel.voicechat.api.packets.SoundPacket;
 import de.maxhenkel.voicechat.api.packets.StaticSoundPacket;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComms;
 import dev.caecorthus.sparkdlc.item.noose.NooseService;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelRules;
 import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationComponent;
@@ -61,7 +63,8 @@ import org.jetbrains.annotations.Nullable;
  * (a T-Virus-revived Pathogen has spoken again since 2026-12-13). Traits: the two-way mute of a Depression psycho.
  * The mod's own roles: the Wraith life-cycle voice rules, the mutes of players who play dead or are hidden, the
  * Saboteur's faction voice, the Blind's lowest-priority voice perception, and on a physical client the Holy Flash and
- * BEAR hearing filters ({@link ClientVoiceReceivers}).</p>
+ * BEAR hearing filters ({@link ClientVoiceReceivers}). Appended since: the time stop's mute, and the silence and
+ * private channels of a self-select opening ({@link #registerSelfSelectVoiceRules}).</p>
  *
  * 本模组唯一的 Simple Voice Chat 插件（{@code fabric.mod.json} 的 {@code voicechat}）。它取代了三个插件，
  * {@link #registerEvents} 按它们原有的顺序与优先级注册各处理器：Simple Voice Chat 用稳定排序按优先级排列同一事件的处理器，
@@ -70,7 +73,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>职业套件：变形试剂的语音伪装、记者的转发，以及小丑时刻的静音（被 T病毒复活的病原体自 2026-12-13 起可以说话）。词条：抑郁疯魔期间的双向静音。
  * 本模组自有职业：冤魂生命周期各阶段的语音规则、装死或隐藏玩家的静音、破坏者的阵营语音、盲人最低优先级的语音感知，
- * 以及物理客户端上的圣光弹与 BEAR 听力滤波（{@link ClientVoiceReceivers}）。</p>
+ * 以及物理客户端上的圣光弹与 BEAR 听力滤波（{@link ClientVoiceReceivers}）。此后追加：时停的静音，以及自选局开局阶段的沉默与
+ * 私密频道（{@link #registerSelfSelectVoiceRules}）。</p>
  *
  * <p>变形试剂的语音伪装规则分两段：
  * 1. 正在试剂变形成别人的玩家，自己的麦克风包直接取消，避免“外观像 B、声音却从 A 本体发出”。
@@ -87,6 +91,11 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
     public void initialize(de.maxhenkel.voicechat.api.VoicechatApi api) {
         SparkDlcVoiceChatPlugin.api = api;
         FerrymanMomentService.installVoiceGroupReset(SparkDlcVoiceChatPlugin::leaveAllGroups);
+        // The private channels of a self-select opening (owner 2026-12-14): common code holds the rules and reaches
+        // Simple Voice Chat only through this adapter. / 自选局开局阶段的私密频道（所有者 2026-12-14）：规则在公共代码中，
+        // 只通过这个适配器接触 Simple Voice Chat。
+        SelfSelectComms.installVoiceBackend(new SelfSelectVoiceAdapter(
+                () -> SparkDlcVoiceChatPlugin.api instanceof VoicechatServerApi server ? server : null));
         VoicechatPlugin.super.initialize(api);
     }
 
@@ -121,7 +130,68 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         dev.caecorthus.sparkdlc.voice.hud.SpeakerVoiceObserver.register(registration);
         ClientVoiceReceivers.registerSpeakerHudOnClient(registration);
         registerTimeStopVoiceRules(registration);
+        registerSelfSelectVoiceRules(registration);
         VoicechatPlugin.super.registerEvents(registration);
+    }
+
+    /**
+     * The opening of a self-select round (owner 2026-12-14; rules in {@link SelfSelectComms}): a participant outside
+     * the two talk groups has no microphone, and a talk-group member's voice is played to members of the same group
+     * only. The members sit in a temporary ISOLATED group ({@link SelfSelectVoiceAdapter}), which already keeps their
+     * microphone inside it; the per-listener rule is what holds when a member leaves that group by hand, when another
+     * plugin relays the voice past groups (Wathe's walkie-talkie, the Reporter, the Noisemaker), or when a client
+     * forges its way into the group. Highest priority like the other mutes, appended after every earlier handler,
+     * which all keep their place (equal-priority handlers only cancel). A player whose voice chat connects during the
+     * opening is put into their channel on the server thread.
+     * 自选局的开局阶段（所有者 2026-12-14；规则见 {@link SelfSelectComms}）：不在两个可交流分组中的参与者没有麦克风，可交流分组
+     * 成员的声音只播放给同组成员。成员身处一个临时的 ISOLATED 群组（{@link SelfSelectVoiceAdapter}），它本身已把麦克风限制在组内；
+     * 逐听者规则负责兜住其余情形：成员手动退出该群组、其他插件绕过群组转发语音（Wathe 对讲机、记者、喧哗者），或有客户端伪造数据包
+     * 混入群组。与其他静音一样使用最高优先级，追加在所有更早的处理器之后，它们的位置都不变（同优先级的处理器都只做取消）。
+     * 在开局阶段期间语音才连上的玩家，会在服务端线程被放进自己的频道。
+     */
+    private void registerSelfSelectVoiceRules(EventRegistration registration) {
+        registration.registerEvent(MicrophonePacketEvent.class, this::blockSelfSelectSpeaker, Integer.MAX_VALUE);
+        registration.registerEvent(EntitySoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
+        registration.registerEvent(LocationalSoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
+        registration.registerEvent(StaticSoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
+        registration.registerEvent(PlayerConnectedEvent.class, this::rejoinSelfSelectChannel);
+    }
+
+    private void blockSelfSelectSpeaker(MicrophonePacketEvent event) {
+        if (SelfSelectComms.isSilenced(playerUuid(event.getSenderConnection()))) {
+            event.cancel();
+        }
+    }
+
+    private <T extends Packet> void blockSelfSelectListener(SoundPacketEvent<T> event) {
+        if (!SelfSelectComms.isOpen()) {
+            return;
+        }
+        // A relay sent through the API has no sender connection; its packet still names the speaker.
+        // 通过 API 发送的转发没有发送者连接；其数据包仍带有说话者。
+        UUID speaker = playerUuid(event.getSenderConnection());
+        if (speaker == null) {
+            speaker = soundPacket(event).getSender();
+        }
+        if (!SelfSelectComms.mayHear(speaker, playerUuid(event.getReceiverConnection()))) {
+            event.cancel();
+        }
+    }
+
+    private void rejoinSelfSelectChannel(PlayerConnectedEvent event) {
+        UUID uuid = playerUuid(event.getConnection());
+        ServerPlayerEntity player = resolveServerPlayer(event.getConnection());
+        if (uuid == null || player == null || player.getServer() == null
+                || SelfSelectComms.talkGroupOf(uuid) == null) {
+            return;
+        }
+        // Group changes belong to the server thread, whichever thread reports the connection.
+        // 无论由哪个线程报告连接，群组变更都属于服务端线程。
+        player.getServer().execute(() -> SelfSelectComms.voiceConnected(uuid));
+    }
+
+    private static @Nullable UUID playerUuid(@Nullable VoicechatConnection connection) {
+        return connection == null || connection.getPlayer() == null ? null : connection.getPlayer().getUuid();
     }
 
     /**

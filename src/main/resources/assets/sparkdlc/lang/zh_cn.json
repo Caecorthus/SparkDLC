@@ -3115,6 +3115,7 @@
   "message.sparkdlc.decree_mage.funds": "金币不足，无法颁布这条律令。",
   "message.sparkdlc.decree_mage.unavailable": "现在无法颁布律令。",
   "message.sparkdlc.decree_mage.blocked": "此行为已被当前律令禁止。",
+  "message.sparkdlc.self_select.silent": "自选阶段不能聊天",
   "skill.sparkdlc.decree_mage.cast": "颁布律令",
   "screen.sparkdlc.decree_mage.title": "此地禁止______",
   "screen.sparkdlc.decree_mage.hint": "点一个词，或者把这个词完整打出来",

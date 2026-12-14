@@ -23,12 +23,14 @@ import java.util.UUID;
  * A drawn vote waits ({@code pending}) until a round starts on its map, then belongs to that round ({@code active})
  * until the round's replay is made. So a vote opened while a round still runs cannot replace that round's voters, and a
  * round that starts without a vote of its own (the next vote was refused: lobby map reset, nobody but editors online)
- * shows none. Wathe opening a new vote drops a pending result that never got its round. Names are taken when the pick
+ * shows none. A waiting result is replaced by the next draw and void when Wathe picks the only eligible map without a
+ * ballot; a vote that merely opens does not touch it. Names are taken when the pick
  * lands, so a voter who leaves before the round, or only watches it, is still named. Server-side and in memory, like
  * {@link ReplayArchive}; server thread only.
  * 开启一局的地图投票：轮盘抽中的地图与投过它的人，留给这一局的回放使用。抽中的结果先等待（{@code pending}），直到有一局在这张图上
  * 开始，随后归这一局所有（{@code active}），直到这一局的回放生成。所以对局进行中开启的投票不会顶掉这一局的投票者；没有自己投票的
- * 一局（下一次投票被拒绝：大厅地图重置中、在线者只有编辑者）什么都不显示。Wathe 开启新投票时，丢弃一直没等到对局的等待结果。
+ * 一局（下一次投票被拒绝：大厅地图重置中、在线者只有编辑者）什么都不显示。等待中的结果会被下一次抽取覆盖，在 Wathe 因只有一张
+ * 可选地图而不经投票直接定图时作废；仅仅开启一次投票不会动它。
  * 名字在抽中落定时取得，所以开局前离开或只旁观的投票者仍能被点名。仅服务端、仅内存，与 {@link ReplayArchive} 相同；只在服务器线程使用。
  */
 public final class ReplayMapVote {
@@ -38,8 +40,12 @@ public final class ReplayMapVote {
     private ReplayMapVote() {
     }
 
-    /** Wathe forgot the old ballots: a new vote opens, and a result still waiting for its round is void. 新投票开启，等待中的结果作废。 */
-    public static void voteOpened() {
+    /**
+     * Wathe picked the map itself, without a ballot (one eligible map): the round that follows has no voters, and a
+     * result still waiting for a round is void.
+     * Wathe 不经投票直接定了图（只有一张可选地图）：随后的那一局没有投票者，仍在等待对局的结果作废。
+     */
+    public static void decidedWithoutBallots() {
         pending = null;
     }
 

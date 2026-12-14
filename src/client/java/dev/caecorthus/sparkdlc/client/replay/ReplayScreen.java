@@ -365,33 +365,44 @@ public class ReplayScreen extends Screen {
     }
 
     /**
-     * Cuts the wrapped lines to what the layout granted. When lines are left over, the last one shown runs into the
-     * next and ends in an ellipsis, and hovering the footer lists everyone.
-     * 把换好行的文字裁到布局给出的大小。有剩余行时，最后显示的一行接上下一行并以省略号结尾，悬停脚注可看到全部名字。
+     * Cuts the wrapped lines to what the layout granted. When lines are left over, hovering the footer lists everyone,
+     * as far as the window is tall enough for.
+     * 把换好行的文字裁到布局给出的大小。有剩余行时，悬停脚注可看到全部名字（以窗口高度容得下的为限）。
      */
     private void fitMapVote(List<String> lines, int width) {
         int room = layout.rosterFooter().height() / ReplayScreenLayout.ROSTER_FOOTER_LINE_HEIGHT;
-        List<String> shown = new ArrayList<>(Math.max(0, Math.min(room, lines.size())));
+        List<String> shown = cutLines(lines, room, width);
+        mapVoteShown = shown;
+        if (shown.isEmpty() || shown.equals(lines)) {
+            mapVoteTooltip = null;
+            return;
+        }
+        int tipWidth = Math.max(40, Math.min(ReplayTooltips.MAX_WIDTH, this.width - 24));
+        // ReplayPaint#tooltip gives each line 10 px and keeps a 4 px margin. 提示框每行 10 像素，上下各留 4 像素。
+        int tipRoom = Math.max(1, (this.height - 16) / 10);
+        List<OrderedText> tip = new ArrayList<>();
+        for (String line : cutLines(wrapNames(mapVoteLabel, mapVoteNames, mapVoteSeparator, tipWidth), tipRoom, tipWidth)) {
+            tip.add(Text.literal(line).asOrderedText());
+        }
+        mapVoteTooltip = tip;
+    }
+
+    /**
+     * The first {@code room} lines, each within {@code width}; when lines are left over, the last one kept runs into
+     * the next and so ends in an ellipsis.
+     * 取前 {@code room} 行，每行不超过 {@code width}；有剩余行时，保留的最后一行接上下一行，于是以省略号结尾。
+     */
+    private List<String> cutLines(List<String> lines, int room, int width) {
+        List<String> kept = new ArrayList<>(Math.max(0, Math.min(room, lines.size())));
         // Wrapping stripped the blank a separator may end in; put it back where two lines are joined again.
         // 换行时去掉了分隔符末尾可能带的空白；把两行重新接上时补回去。
         String glue = mapVoteSeparator.substring(mapVoteSeparator.stripTrailing().length());
         for (int i = 0; i < room && i < lines.size(); i++) {
             boolean cut = i == room - 1 && i + 1 < lines.size();
             String line = cut ? lines.get(i) + glue + lines.get(i + 1) : lines.get(i);
-            shown.add(ReplayPaint.ellipsize(textRenderer, line, width));
+            kept.add(ReplayPaint.ellipsize(textRenderer, line, width));
         }
-        boolean complete = shown.size() == lines.size() && shown.equals(lines);
-        mapVoteShown = shown;
-        if (complete || shown.isEmpty()) {
-            mapVoteTooltip = null;
-            return;
-        }
-        int tipWidth = Math.max(40, Math.min(ReplayTooltips.MAX_WIDTH, this.width - 24));
-        List<OrderedText> tip = new ArrayList<>();
-        for (String line : wrapNames(mapVoteLabel, mapVoteNames, mapVoteSeparator, tipWidth)) {
-            tip.add(Text.literal(line).asOrderedText());
-        }
-        mapVoteTooltip = tip;
+        return kept;
     }
 
     private void drawMapVoteFooter(DrawContext c) {

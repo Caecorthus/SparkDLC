@@ -62,6 +62,8 @@ record ReplayScreenLayout(
     static final int ROSTER_FOOTER_MAX_LINES_SMALL = 2;
     /** Room the roster cards keep before the footer gets any: one plain card and the well's inset. 名单卡片优先保留的高度。 */
     static final int ROSTER_LIST_MIN = 34;
+    /** Timeline viewport the stacked roster strip leaves alone when it grows for its footer. 堆叠布局下名单条带加高时不侵占的时间线高度。 */
+    static final int TIMELINE_LIST_MIN = 40;
     static final int TAB_ROW_HEIGHT = 12;
     static final int TAB_ROW_GAP = 2;
     static final int SEARCH_HEIGHT = 14;
@@ -115,10 +117,15 @@ record ReplayScreenLayout(
             int rosterH = clamp((int) Math.round(bodyH * 0.36), Math.min(46, bodyH / 2), 120);
             rosterH = Math.min(rosterH, bodyH);
             if (footerWanted > 0) {
-                // The strip is short: it grows by the footer so the cards keep their room, up to half the body.
-                // 条带本就矮：按脚注高度加高，使卡片保有原来的空间，最多占到主体的一半。
-                rosterH = Math.min(rosterH + footerWanted * ROSTER_FOOTER_LINE_HEIGHT + ROSTER_FOOTER_GAP,
-                        Math.max(rosterH, bodyH / 2));
+                // The strip is short: it grows by the footer so the cards keep their room, up to half the body and
+                // only with what the timeline can spare beyond its controls and a few lines.
+                // 条带本就矮：按脚注高度加高，使卡片保有原来的空间，最多占到主体的一半，且只用时间线在控件与几行内容之外的余量。
+                int tabRowsH = Math.max(1, tabRows) * (TAB_ROW_HEIGHT + TAB_ROW_GAP) - TAB_ROW_GAP;
+                int timelineNeed = tabRowsH + ROW_GAP + SEARCH_HEIGHT + ROW_GAP
+                        + (playerChip ? CHIP_HEIGHT + ROW_GAP : 0) + TIMELINE_LIST_MIN;
+                int spare = Math.max(0, bodyH - rosterH - STACK_GAP - timelineNeed);
+                int grown = rosterH + Math.min(footerWanted * ROSTER_FOOTER_LINE_HEIGHT + ROSTER_FOOTER_GAP, spare);
+                rosterH = Math.min(grown, Math.max(rosterH, bodyH / 2));
             }
             roster = new ReplayRect(inner.x(), bodyTop, inner.width(), rosterH);
             int timelineTop = Math.min(bodyBottom, roster.bottom() + STACK_GAP);

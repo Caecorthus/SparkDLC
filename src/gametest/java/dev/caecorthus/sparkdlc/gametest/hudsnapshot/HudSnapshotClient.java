@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
 import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
+import dev.caecorthus.sparkdlc.client.health.ward.WardHudPainter;
+import dev.caecorthus.sparkdlc.client.health.ward.WardHudRules;
 import dev.caecorthus.sparkdlc.client.hotbar.HotbarWheel;
 import dev.caecorthus.sparkdlc.client.hotbar.HotbarWheelEditScreen;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
@@ -23,6 +25,7 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
 import dev.caecorthus.sparkdlc.health.medical.MedicalTreatments;
 import dev.caecorthus.sparkdlc.health.medical.MedicalUseComponent;
+import dev.caecorthus.sparkdlc.health.ward.Wards;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -129,6 +132,8 @@ import org.slf4j.LoggerFactory;
  * screen and the armor-set editor, built from made-up server data) instead, again with the same trip. Each scene opens
  * a fresh screen, drives it through its own input handling, and saves the whole window; the HUD is hidden (as F1 does)
  * so that nothing of the faked murder round shows through the screen's scrim.</p>
+ * <p>{@code -PhudSnapshotMode=ward} captures the synced ward on the body figure and spectator panels. Local hit,
+ * gain and break cases wait for a rendered baseline, then capture the new number during its cue.</p>
  *
  * {@code ./gradlew runHudSnapshot} 的客户端部分：仅供开发使用，用来在真实游戏里查看对局左上角的 HUD（身体健康示意图、Wathe 的心情
  * 旗帜与任务清单）。该 HUD 只在 SparkDLC 服务器的谋杀对局中、对参与且存活的玩家绘制，而开发环境没有带 Wathe 地图的存档，因此这个
@@ -159,11 +164,13 @@ import org.slf4j.LoggerFactory;
  * <p>{@code -PhudSnapshotMode=teamfight} 改为拍摄两个团队战界面（{@link TeamFightSnapshotScene}：配装界面与护甲套编辑界面，用编造的
  * 服务端数据构建），流程仍然相同。每个场景打开一个新界面，通过界面自身的输入处理驱动它，然后保存整个窗口；HUD 被隐藏（与 F1 相同），
  * 以免伪造的谋杀对局透过界面的遮罩显露出来。</p>
+ * <p>{@code -PhudSnapshotMode=ward} 拍摄身体示意图与旁观面板上的灵障。受击、增加与破碎场景会先等初始数值绘制稳定，
+ * 再同步新值，趁变化提示仍可见时截图。</p>
  */
 public final class HudSnapshotClient implements ClientModInitializer {
     /** {@code -PhudSnapshotCases=a,b}: a subset of {@link HudSnapshotCase#ALL}. / {@link HudSnapshotCase#ALL} 的子集。 */
     static final String CASES_PROPERTY = "sparkdlc.hudSnapshot.cases";
-    /** {@code -PhudSnapshotMode=hud|noose|wheel|teamfight}, {@code hud} by default. / 默认为 {@code hud}。 */
+    /** {@code -PhudSnapshotMode=hud|noose|wheel|teamfight|ward}, {@code hud} by default. / 默认为 {@code hud}。 */
     static final String MODE_PROPERTY = "sparkdlc.hudSnapshot.mode";
 
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
@@ -217,6 +224,8 @@ public final class HudSnapshotClient implements ClientModInitializer {
     private static final int OLD_ROWS_FRAMES = 200, NEXT_ROW_FRAMES = 8;
     /** At least this long as well, so a tick-driven change is not missed. / 同时至少等待这么久，以免漏掉由 tick 驱动的变化。 */
     private static final long SETTLE_MS = 750;
+    /** Leave time for the initial gain or break to fade in a steady ward picture. / 静态灵障截图需要等初次增加或破碎提示消退。 */
+    private static final long WARD_SETTLE_MS = 1_200;
     /** Extra frames for {@link MoodRenderer#moodRender} before shooting anyway. / 仍未稳定时额外等待的帧数，之后照常截图。 */
     private static final int EASING_GRACE_FRAMES = 600;
     /**
@@ -328,6 +337,9 @@ public final class HudSnapshotClient implements ClientModInitializer {
     private List<TeamFightSnapshotScene> teamFightScenes;
     /** The running team fight scene's open screen, or null before it is opened. / 当前团队战场景已打开的界面；尚未打开时为 null。 */
     private Screen teamFightScreen;
+    private List<WardSnapshotScene> wardScenes;
+    /** Zero, settled ward, then the optional hit/gain/break. / 先归零、再设定稳定值，最后可选地受击、增加或破碎。 */
+    private int wardStep;
     private HudSnapshotBackdrop backdrop = HudSnapshotBackdrop.MID;
     /** The noose scenes' camera; the HUD cases keep their fixed one. / 套绳场景的镜头；HUD 用例保持其固定镜头。 */
     private float cameraYaw = CAMERA_YAW, cameraPitch = CAMERA_PITCH;
@@ -406,12 +418,16 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 teamFightScenes = TeamFightSnapshotScene.select(System.getProperty(CASES_PROPERTY));
                 cases = teamFightScenes.stream().map(TeamFightSnapshotScene::hudCase).toList();
                 backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
+            } else if (mode.equals("ward")) {
+                wardScenes = WardSnapshotScene.select(System.getProperty(CASES_PROPERTY));
+                cases = wardScenes.stream().map(WardSnapshotScene::hudCase).toList();
+                backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
             } else if (mode.isEmpty() || mode.equals("hud")) {
                 cases = HudSnapshotCase.select(System.getProperty(CASES_PROPERTY));
                 backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
             } else {
                 throw new IllegalArgumentException("unknown mode '" + mode
-                        + "'; known modes: hud, noose, wheel, teamfight");
+                        + "'; known modes: hud, noose, wheel, teamfight, ward");
             }
         } catch (IllegalArgumentException exception) {
             failures.add(exception.getMessage());
@@ -649,6 +665,14 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
         staleStandIns = stale;
         LOGGER.info(TAG + "case '{}' ({}/{})", snapshotCase.name(), caseIndex + 1, cases.size());
+        if (wardScenes != null) {
+            wardStep = 0;
+            onServer(client, player -> {
+                HudSnapshotRound.apply(player, snapshotCase);
+                Wards.clear(player);
+            });
+            return;
+        }
         if (wheelScenes != null) {
             // The slot every wheel scene starts from. The selected slot is the client's own; vanilla syncs it to the
             // server. / 每个轮盘场景开始时的槽位。所选槽位由客户端决定，原版会把它同步给服务端。
@@ -1107,6 +1131,7 @@ public final class HudSnapshotClient implements ClientModInitializer {
 
     private void caseTick(MinecraftClient client) throws Exception {
         HudSnapshotCase snapshotCase = cases.get(caseIndex);
+        WardSnapshotScene ward = wardScenes == null ? null : wardScenes.get(caseIndex);
         if (snapshotCase.watchesAsSpectator()) {
             holdCamera(client, HudSnapshotSpectators.VIEWER_YAW, HudSnapshotSpectators.VIEWER_PITCH);
         } else {
@@ -1133,6 +1158,10 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 readySinceFrame = frames;
             }
             long drawn = frames - readySinceFrame;
+            if (ward != null && wardStep == 0 && ward.hasNext(wardStep) && drawn > 0) {
+                advanceWard(client, ward);
+                return;
+            }
             if (tasksGiven < snapshotCase.tasks().size()) {
                 // The next task, once the rows before it (or the last case's fading rows) have been drawn.
                 // 等之前的行（或上一个用例正在淡出的行）画过之后，再给下一个任务。
@@ -1145,8 +1174,24 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 return;
             }
             boolean eased = moodEased(client, snapshotCase);
-            if (millisSince(readySince) >= SETTLE_MS && drawn >= SETTLE_FRAMES
-                    && (eased || drawn >= SETTLE_FRAMES + EASING_GRACE_FRAMES)) {
+            // The framebuffer is the previous draw. After the last sync of a changing ward, one new frame
+            // is enough; the normal settling delay would erase the cue.
+            // 帧缓冲保存上一次绘制。灵障变化的最后一次同步到达后，只等一张新帧；按通常时间等待会错过变化提示。
+            boolean transientWard = ward != null && !ward.hasNext(wardStep) && ward.captureCue() != WardHudRules.Cue.STILL;
+            long settleMs = ward == null ? SETTLE_MS : WARD_SETTLE_MS;
+            boolean settled = millisSince(readySince) >= settleMs && drawn >= SETTLE_FRAMES
+                    && (eased || drawn >= SETTLE_FRAMES + EASING_GRACE_FRAMES);
+            if (transientWard ? drawn > 0 : settled) {
+                if (ward != null && ward.hasNext(wardStep)) {
+                    advanceWard(client, ward);
+                    return;
+                }
+                if (transientWard && (!BodyHealthHudRules.visible(client)
+                        || WardHudPainter.frame(client.player).cue() != ward.captureCue())) {
+                    failures.add("case '" + snapshotCase.name() + "': missed the visible " + ward.captureCue() + " cue");
+                    nextCase(client);
+                    return;
+                }
                 if (!eased) {
                     LOGGER.warn(TAG + "case '{}': Wathe's eased mood value is still {}; shooting anyway",
                             snapshotCase.name(), MoodRenderer.moodRender);
@@ -1175,6 +1220,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
             failures.add("case '" + snapshotCase.name() + "': the client never showed the state (" + missing + ")");
             nextCase(client);
         }
+    }
+
+    private void advanceWard(MinecraftClient client, WardSnapshotScene scene) {
+        int next = scene.points(++wardStep);
+        readySince = -1;
+        caseStartedAt = System.nanoTime();
+        onServer(client, player -> Wards.set(player, next));
     }
 
     /**
@@ -1503,7 +1555,7 @@ public final class HudSnapshotClient implements ClientModInitializer {
      * 用例则要求本玩家是进行中对局里已死亡的旁观者，且其替身都已到位（{@link #standInsMissing}）；其余用例要求不留下旁观者用例的任何
      * 东西（镜头、其他玩家）。
      */
-    private static String notInState(MinecraftClient client, HudSnapshotCase snapshotCase, int tasksGiven,
+    private String notInState(MinecraftClient client, HudSnapshotCase snapshotCase, int tasksGiven,
             boolean inventoryOpen, Set<Integer> staleStandIns) {
         ClientPlayerEntity player = client.player;
         if (player == null || client.world == null || client.interactionManager == null) {
@@ -1583,6 +1635,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
         if (HealthModeComponent.isEnabled(client.world) != snapshotCase.healthMode()) {
             missing.add("health mode is " + !snapshotCase.healthMode());
+        }
+        if (wardScenes != null) {
+            int expected = wardScenes.get(caseIndex).points(wardStep);
+            int points = Wards.points(player);
+            if (points != expected) {
+                missing.add("ward is " + points + ", expected " + expected);
+            }
         }
         BodyHealthComponent body = BodyHealthComponent.KEY.get(player);
         for (BodyPart part : BodyPart.values()) {
@@ -1715,6 +1774,9 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 missing.add(name + " is at " + entity.getPos());
             }
             BodyHealthComponent body = BodyHealthComponent.KEY.get(entity);
+            if (Wards.points(entity) != standIn.ward()) {
+                missing.add(name + " ward is " + Wards.points(entity) + ", expected " + standIn.ward());
+            }
             for (BodyPart part : BodyPart.values()) {
                 if (body.health(part) != standIn.health(part)) {
                     missing.add(name + " " + part.id() + " is " + body.health(part));

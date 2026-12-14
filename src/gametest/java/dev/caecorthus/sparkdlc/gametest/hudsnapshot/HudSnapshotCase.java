@@ -322,7 +322,7 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 skillsPaged);
     }
 
-    private static HudSnapshotCase civilian(String name, float mood, Task... tasks) {
+    static HudSnapshotCase civilian(String name, float mood, Task... tasks) {
         return new HudSnapshotCase(name, WatheRoles.CIVILIAN, mood, List.of(tasks), true, fullHealth(), false, null,
                 HudSnapshotRunDirectory.GUI_SCALE, HudSnapshotConditions.NONE);
     }
@@ -334,13 +334,13 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
     }
 
     /** No tasks, full mood, health mode on. / 无任务、满心情、开启部位血量。 */
-    private static HudSnapshotCase inventory(String name, Role role, HudSnapshotInventory inventory) {
+    static HudSnapshotCase inventory(String name, Role role, HudSnapshotInventory inventory) {
         return new HudSnapshotCase(name, role, 1.0f, List.of(), true, fullHealth(), false, inventory,
                 HudSnapshotRunDirectory.GUI_SCALE, HudSnapshotConditions.NONE);
     }
 
     /** Dead killer or civilian, full mood and health, no tasks. / 死亡的杀手或平民，满心情与满血，无任务。 */
-    private static HudSnapshotCase spectator(String name, Role role, HudSnapshotSpectators scene) {
+    static HudSnapshotCase spectator(String name, Role role, HudSnapshotSpectators scene) {
         return new HudSnapshotCase(name, role, 1.0f, List.of(), true, fullHealth(), false, null,
                 HudSnapshotRunDirectory.GUI_SCALE, HudSnapshotConditions.NONE, scene, HudSnapshotRunDirectory.LANGUAGE);
     }
@@ -350,7 +350,7 @@ record HudSnapshotCase(String name, Role role, float mood, List<Task> tasks, boo
                 conditions, spectators, language);
     }
 
-    private HudSnapshotCase inLanguage(String code) {
+    HudSnapshotCase inLanguage(String code) {
         return new HudSnapshotCase(name, role, mood, tasks, healthMode, health, psycho, inventory, guiScale,
                 conditions, spectators, code);
     }

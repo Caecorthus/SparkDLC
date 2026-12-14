@@ -1568,7 +1568,8 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
 
     /**
      * A command that changes the set-up a map keeps in a world component ({@code /sparkdlc teamFight spawnPoint |
-     * teams | zoneCenter}, {@code /sparkdlc demolition spawnPoint | attackers}; {@code command.MapSetupEdit}) is an
+     * teams | zoneCenter}, {@code /sparkdlc demolition spawnPoint | attackers}, {@code /sparkdlc rainVillage souls};
+     * {@code command.MapSetupEdit}) is an
      * edit of the map when it is run in the editing copy, although it writes no block:
      * <ul>
      *     <li>the read-only branches, a branch that fails and the same command in a world that is no editing copy
@@ -1581,7 +1582,7 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
      *     again on the rebuilt copy.</li>
      * </ul>
      * 会改动地图保存在世界组件中的设置的命令（{@code /sparkdlc teamFight spawnPoint | teams | zoneCenter}、
-     * {@code /sparkdlc demolition spawnPoint | attackers}；{@code command.MapSetupEdit}）在编辑副本里执行时，即使没有写入任何方块，
+     * {@code /sparkdlc demolition spawnPoint | attackers}、{@code /sparkdlc rainVillage souls}；{@code command.MapSetupEdit}）在编辑副本里执行时，即使没有写入任何方块，
      * 也是对地图的一次编辑：
      * <ul>
      *     <li>只读分支、失败的分支，以及在非编辑副本的世界里执行同一条命令，都不改变副本的状态；每个改动分支记为一次编辑，并使副本
@@ -1641,7 +1642,7 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             long generation = editGeneration(session.get());
             NbtCompound untouched = setupOf(world);
             for (String looking : List.of("sparkdlc teamFight", "sparkdlc teamFight spawnPoint list",
-                    "sparkdlc demolition", "sparkdlc demolition spawnPoint list")) {
+                    "sparkdlc demolition", "sparkdlc demolition spawnPoint list", "sparkdlc rainVillage")) {
                 run(admin, looking);
             }
             for (String failing : List.of("sparkdlc teamFight spawnPoint remove 1", "sparkdlc teamFight teams 2",
@@ -1755,6 +1756,10 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             // 进攻队伍的旧写法是同一条命令，因此也是同样的一次编辑。
             edit(ctx, editing, admin, "sparkdlc teamFight attackers 1", 1);
             edit(ctx, editing, admin, "sparkdlc demolition attackers 2", 2);
+            // The Rain-Prayer Village mode's soul count is such a set-up too; it is put back to its default here.
+            // 祈雨村模式的怨魂数同样是这样的设置；这里把它恢复为默认值。
+            edit(ctx, editing, admin, "sparkdlc rainVillage souls 3", 3);
+            edit(ctx, editing, admin, "sparkdlc rainVillage souls auto", 1);
             DemolitionMapComponent demolition = DemolitionMapComponent.KEY.get(world);
             TeamFightMapComponent teamFight = TeamFightMapComponent.KEY.get(world);
             ctx.assertTrue(demolition.attackers() == 2 && demolition.spawnPoints().size() == 2
@@ -1840,7 +1845,8 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
                     "sparkdlc demolition spawnPoint clear", "sparkdlc demolition attackers 2",
                     "sparkdlc teamFight spawnPoint", "sparkdlc teamFight spawnPoint remove 1",
                     "sparkdlc teamFight spawnPoint clear", "sparkdlc teamFight teams 2", "sparkdlc teamFight zoneCenter",
-                    "sparkdlc teamFight zoneCenter clear", "sparkdlc teamFight attackers 2")) {
+                    "sparkdlc teamFight zoneCenter clear", "sparkdlc teamFight attackers 2",
+                    "sparkdlc rainVillage souls 3", "sparkdlc rainVillage souls auto")) {
                 ctx.assertTrue(refusedAsFrozen(admin, changing),
                         "'" + changing + "' was not refused with the reset message in a frozen editing copy");
             }

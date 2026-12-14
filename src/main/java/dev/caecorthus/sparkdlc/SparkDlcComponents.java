@@ -703,6 +703,13 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.ALWAYS_COPY)
                 .end(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent::new);
+        // Ward (owner 2026-12-13): the body points in front of a player's body in body-health mode, one number for
+        // the whole player, saved, synced to everyone; not a role component, appended last.
+        // 灵障（所有者 2026-12-13）：部位血量模式下挡在玩家身体之前的部位伤害点，整名玩家只有一个数值，随存档保存，同步给所有人；
+        // 不属于任何职业，追加在最后。
+        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.health.ward.WardComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(dev.caecorthus.sparkdlc.health.ward.WardComponent::new);
     }
 
     @Override
@@ -788,6 +795,15 @@ public final class SparkDlcComponents
         // 爆破模式自己的地图设置（所有者 2026-12-13：与团队战的分开）：两支队伍的出生点与先进攻的队伍；存档、不同步。
         registry.register(dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionMapComponent.KEY,
                 dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionMapComponent::new);
+        // Rain-Prayer Village mode (owner 2026-12-13), appended after it: the running round of a map (who is on which side;
+        // synced to everyone because the body-pool coverage, friendly fire and instinct rules read it on both sides,
+        // saved like the team fight round) and the map's set-up (the soul count; saved, never synced).
+        // 祈雨村模式（所有者 2026-12-13），追加在它之后：地图上进行中的对局（谁在哪个阵营；同步给所有人，因为血量池覆盖、友伤与本能
+        // 规则在两端都要读取它；与团队战对局一样存档）以及地图的设置（怨魂数；存档、不同步）。
+        registry.register(dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent.KEY,
+                dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent::new);
+        registry.register(dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageMapComponent.KEY,
+                dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageMapComponent::new);
     }
 
     @Override

@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHud;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
+import dev.caecorthus.sparkdlc.client.health.ward.WardHudPainter;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorPanel;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
@@ -146,7 +147,19 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
             LimitedInventoryArmorLayout.Rect figure = panel.figure();
             sparkdlc$figureWidget = addDrawableChild(new LimitedInventoryArmorPanel(figure,
                     (context, mouseX, mouseY) -> BodyHealthHud.render(context, figure.x(), figure.y())));
-            sparkdlc$figureWidget.visible = BodyHealthHudRules.visible(client);
+            sparkdlc$updateFigureObstacle(figure);
+        }
+    }
+
+    /** The guide and info cards avoid the whole drawing. Medical clicks still use the original nine cells.
+     * 指南和信息卡为整幅图让位，医疗点击仍按原来的九个部位判定。 */
+    @Unique
+    private void sparkdlc$updateFigureObstacle(LimitedInventoryArmorLayout.Rect figure) {
+        sparkdlc$figureWidget.visible = BodyHealthHudRules.visible(client);
+        if (sparkdlc$figureWidget.visible) {
+            BodyHealthHudRules.Cell bounds = WardHudPainter.inventoryBounds(textRenderer, WardHudPainter.frame(client.player),
+                    figure.x(), figure.y());
+            sparkdlc$figureWidget.setDimensionsAndPosition(bounds.width(), bounds.height(), bounds.x(), bounds.y());
         }
     }
 
@@ -176,7 +189,7 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
             // slots it stays put: Simple Voice Chat's group heads only move the HUD corner, which is empty here.
             // 界面打开期间，示意图随回合状态与健康模式出现或消失。它在槽位旁位置固定：Simple Voice Chat 群组头像只会推动 HUD 左上角，
             // 而背包打开时那里是空的。
-            sparkdlc$figureWidget.visible = BodyHealthHudRules.visible(client);
+            sparkdlc$updateFigureObstacle(panel.figure());
         }
         if (focusedSlot == null && client != null && client.player != null && BodyHealthHudRules.visible(client)) {
             LimitedInventoryArmorLayout.Rect figure = panel.figure();

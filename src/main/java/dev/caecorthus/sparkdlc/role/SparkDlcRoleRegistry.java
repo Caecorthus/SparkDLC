@@ -84,6 +84,7 @@ import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRules;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayRules;
 import dev.caecorthus.sparkdlc.role.special.operator.OperatorRole;
+import dev.caecorthus.sparkdlc.role.special.vengefulspirit.VengefulSpiritRole;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithRole;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRole;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
@@ -127,6 +128,7 @@ public final class SparkDlcRoleRegistry {
     public static final Identifier TAROT_READER_ID = SparkDLC.id("tarot_reader");
     public static final Identifier WRAITH_ID = SparkDLC.id("wraith");
     public static final Identifier OPERATOR_ID = SparkDLC.id("operator");
+    public static final Identifier VENGEFUL_SPIRIT_ID = SparkDLC.id("vengeful_spirit");
     public static final Identifier WIND_SPIRIT_ID = WindSpiritRole.ID;
     public static final Identifier GUARDIAN_ANGEL_ID = GuardianAngelRole.ID;
     public static final Identifier VENDETTA_ID = VendettaRole.ID;
@@ -210,6 +212,7 @@ public final class SparkDlcRoleRegistry {
     private static Role tarotReader;
     private static Role wraith;
     private static Role operator;
+    private static Role vengefulSpirit;
     private static Role windSpirit;
     private static Role guardianAngel;
     private static Role vendetta;
@@ -358,6 +361,13 @@ public final class SparkDlcRoleRegistry {
         // 更早的身份位置都不变。
         WatheRoles.SPECIAL_ROLES.add(OperatorRole.ROLE);
         operator = WatheRoles.registerRole(OperatorRole.ROLE);
+        // The Vengeful Spirit, a role of the Rain-Prayer Village mode only (2026-12-13): a special role like the
+        // Operator, never drawn, handed out only by the mode. Registered right after the Operator, so every earlier
+        // role keeps its place.
+        // 怨灵，仅属于祈雨村模式的身份（2026-12-13）：与干员一样属于特殊身份，不参与任何抽取，只由该模式发放。紧接干员之后注册，
+        // 更早的身份位置都不变。
+        WatheRoles.SPECIAL_ROLES.add(VengefulSpiritRole.ROLE);
+        vengefulSpirit = WatheRoles.registerRole(VengefulSpiritRole.ROLE);
 
         AssassinGuessOrder.appendToTail(assassinGuessRolesInOrder());
     }
@@ -470,6 +480,11 @@ public final class SparkDlcRoleRegistry {
     public static Role operator() {
         ensureRegistered();
         return operator;
+    }
+
+    public static Role vengefulSpirit() {
+        ensureRegistered();
+        return vengefulSpirit;
     }
 
     public static Role windSpirit() {

@@ -229,6 +229,12 @@ public final class SparkDLC implements ModInitializer {
         // fight's. / 爆破模式（所有者 2026-12-06），紧随它所依托的团队战：它的 ON_FINISH_INITIALIZE 监听器在团队战发放配装之后
         // 发放炸弹，它的本能策略以高于团队战的优先级作答。
         dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionService.register();
+        // Rain-Prayer Village mode (owner 2026-12-13), right after the team fight modes: its ON_FINISH_INITIALIZE
+        // listener hands the Operators' kits out after the tablet grant, as the team fight's does, and its instinct
+        // policy answers above the team fight's, which skips everything for an Operator.
+        // 祈雨村模式（所有者 2026-12-13），紧随团队战各模式：它的 ON_FINISH_INITIALIZE 监听器与团队战的一样在发放平板之后发放
+        // 干员的装备，它的本能策略以高于团队战的优先级作答（团队战的策略对干员跳过一切）。
+        dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageService.register();
         // TACZ Refabricated (optional): no prone position in a murder round (owner 2026-12-07), one start-of-tick
         // listener, only when TACZ is loaded; appended after team fight, which hooks nothing it depends on.
         // TACZ Refabricated（可选）：谋杀对局中不能趴下（所有者 2026-12-07），一个刻开始监听器，仅在加载了 TACZ 时注册；
@@ -513,6 +519,10 @@ public final class SparkDLC implements ModInitializer {
         // has just become a spectator, appended last; it only sends packets.
         // 旁观者查看存活玩家血量（2026-12-03）：为刚成为旁观者的玩家补发同步的刻末步骤，追加在最后；它只发送数据包。
         BodyHealthSpectators.register();
+        // The ward (owner 2026-12-13): cleared by ResetPlayer and by a death, appended last so that every listener
+        // above keeps its place.
+        // 灵障（所有者 2026-12-13）：由 ResetPlayer 与死亡清空，追加在最后，使上方每个监听器的位置不变。
+        dev.caecorthus.sparkdlc.health.ward.Wards.register();
     }
 
     /**

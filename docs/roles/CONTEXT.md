@@ -1009,8 +1009,10 @@ Current build baseline:
     `EntityPose.SLEEPING` it lies: `MagicianPlaybackEntity.calculateBoundingBox` gives the lying box
     (`MagicianPuppetBodySize.lyingBox`: 2.0 long, 0.6 wide, 0.4 high times the body scale, centred 0.8 behind the
     position towards the feet), `lyingDirection()` is the head's direction (the entity's yaw) and
-    `getSleepingDirection` returns it so the vanilla renderer lays the model down without a bed; nothing new is
-    tracked. The Savior Pistol reaches a held puppet with its own death reason (`onAddonGunShot` overload with
+    `getSleepingDirection` returns it so the vanilla renderer lays the model down without a bed. One tracked flag,
+    `HELD_BODY` (registered last, set before the spawn, read by `isHeldBody()`), tells every client which puppet is a
+    held body (2026-12-14, for the Sack Ghost body's public outline); a Magician's playback never has it, so it names
+    no Magician. The Savior Pistol reaches a held puppet with its own death reason (`onAddonGunShot` overload with
     `heldReason`); a Magician's decoy still ends as a gun kill.
   - Presentation (D6): `client/role/killer/magician/MagicianPuppetStandIn` answers every skin, name-label and instinct-glow
     question for a puppet with a stand-in player (the copied player when loaded, else a detached client-only copy
@@ -3787,9 +3789,11 @@ Current build baseline:
       invisible, swallowed and trait-hidden players are not shown (StarRailExpress used vanilla glowing, which shows
       them).
     - The lying body, seen by everyone (owner 2026-12-14: "布袋鬼里世界本体改为可被全场玩家透视吧";
-      `SackGhostBodyOutline`, pure `SackGhostBodyOutlineRules`): while the client knows an open realm, a
-      `MagicianPlaybackEntity` in the SLEEPING pose whose copied player (`disguise()`) has the Sack Ghost role is
-      outlined through walls in the Sack Ghost's role colour `0x4B0082`, without the key, for every viewer (every
+      `SackGhostBodyOutline`, pure `SackGhostBodyOutlineRules`): the server marks the body itself, the synced
+      `MagicianPlaybackEntity.isHeldBody()` flag that only `spawnHeldPuppet` sets (see the Magician), so the outline
+      lasts exactly as long as the body entity on each client: through a paused realm clock (a time stop), with any
+      number of ghosts, never on a Magician playback disguised as the ghost and replaying a sleep, and with no read
+      of the client's realm countdown (an older server's body reads false). That body is outlined through walls in the Sack Ghost's role colour `0x4B0082`, without the key, for every viewer (every
       side, the ghost itself, spectators). The role colour and not the cyan: the cyan is every participant's realm
       outline, so a cyan body would read as one more player. A HEAD inject at priority 450 in
       `WatheClientSackGhostRealmOutlineMixin` answers before the Magician's puppet answer (600, which would draw the

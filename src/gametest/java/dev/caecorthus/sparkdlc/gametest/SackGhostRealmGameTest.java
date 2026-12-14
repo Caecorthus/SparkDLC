@@ -2,12 +2,14 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostInstinctRules;
+import dev.caecorthus.sparkdlc.client.role.killer.sackghost.realm.SackGhostBodyOutline;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.realm.SackGhostBodyOutlineRules;
 import dev.caecorthus.sparkdlc.component.AntiFastRoundComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
@@ -201,50 +203,101 @@ public final class SackGhostRealmGameTest implements FabricGameTest {
     }
 
     /**
-     * The lying body is outlined for everyone (owner 2026-12-14): the client knows it by what the server syncs to every
-     * player (a Magician puppet lying down, copying a player whose role is the Sack Ghost) and draws it in the Sack
-     * Ghost's role colour, not the realm's cyan; the rule reads no viewer, so a killer, a civilian and the ghost see
-     * the same. Without an open realm, standing, or copying anyone else, nothing is outlined; the end of the realm
-     * removes the body.
-     * 躺卧的本体对所有人描边（所有者 2026-12-14）：客户端凭服务端同步给每名玩家的信息认出它（一具躺着、复制职业为布袋鬼的玩家的魔术师
-     * 皮套），并以布袋鬼的职业色而不是里世界的青色绘制；规则不读取观察者，因此杀手、平民与布袋鬼自己看到的相同。没有开启中的里世界、
-     * 站着或复制的是别人时都不描边；里世界结束时本体被移除。
+     * The lying body is outlined for everyone (owner 2026-12-14), from what the server syncs: the body carries the
+     * held-body flag in its tracked data (sent to every client that tracks it), and the client's own outline function
+     * answers the Sack Ghost's role colour for it, not the realm cyan, with no viewer input. The flag lasts while the
+     * realm stands still (the server's per-tick sweep, without the ghost's paused ticker, keeps the body); the end
+     * removes the body. A Magician's playback copying the ghost and lying asleep never carries it.
+     * 躺卧的本体对所有人描边（所有者 2026-12-14），依据服务端同步的信息：本体在追踪数据中带有“被持有的身体”标记（发送给每个追踪它的
+     * 客户端），客户端自己的描边函数对它给出布袋鬼的职业色而不是里世界的青色，且不读取观察者。里世界停走时标记仍在（服务端每刻的清扫在
+     * 布袋鬼计时器暂停时保留本体）；结束时本体被移除。复制布袋鬼并躺着睡觉的魔术师回放永远不会带这个标记。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theLyingBodyIsOutlinedForEveryoneInTheGhostsColour(TestContext context) {
         check(SackGhostBodyOutlineRules.COLOR == SackGhostRules.ROLE_COLOR
                         && SackGhostBodyOutlineRules.COLOR != SackGhostInstinctRules.LOW_SAN_COLOR
-                        && SackGhostBodyOutlineRules.NONE == -1,
-                "the role colour, not the realm cyan");
-        check(SackGhostBodyOutlineRules.color(true, true, true) == SackGhostBodyOutlineRules.COLOR
-                        && SackGhostBodyOutlineRules.color(false, true, true) == SackGhostBodyOutlineRules.NONE
-                        && SackGhostBodyOutlineRules.color(true, false, true) == SackGhostBodyOutlineRules.NONE
-                        && SackGhostBodyOutlineRules.color(true, true, false) == SackGhostBodyOutlineRules.NONE,
-                "only a lying copy of a Sack Ghost while a realm is open");
+                        && SackGhostBodyOutlineRules.NONE == -1
+                        && SackGhostBodyOutlineRules.color(true) == SackGhostBodyOutlineRules.COLOR
+                        && SackGhostBodyOutlineRules.color(false) == SackGhostBodyOutlineRules.NONE,
+                "the role colour for a held body, not the realm cyan, nothing otherwise");
         Stage stage = new Stage(context, false);
+        MagicianPlaybackEntity replay = null;
         try {
             ServerPlayerEntity ghost = stage.ghost("outline_ghost", 3, 0.0, 0.0);
-            stage.join("outline_killer", WatheRoles.KILLER, 2.0, 0.0);
+            ServerPlayerEntity magician = stage.join("outline_magician", WatheRoles.KILLER, 2.0, 0.0);
             stage.join("outline_civ", WatheRoles.CIVILIAN, -2.0, 0.0);
+            SackGhostComponent state = SackGhostComponent.KEY.get(ghost);
+
+            // A Magician's playback disguised as the ghost and replaying a sleep, spawned as a playback is.
+            // 伪装成布袋鬼并回放睡觉的魔术师回放，按回放的方式生成。
+            replay = new MagicianPlaybackEntity(SparkDlcEntities.magicianPlayback(), stage.world);
+            replay.setIdentity(magician.getUuid(), ghost.getUuid(), ghost.getGameProfile().getName());
+            replay.refreshPositionAndAngles(stage.centre.x, stage.centre.y + 0.12, stage.centre.z + 3.0, 0.0F, 0.0F);
+            replay.setPose(EntityPose.SLEEPING);
+            check(stage.world.spawnEntity(replay), "the replay is spawned");
+
             SackGhostRealmService.tryOpen(ghost);
             MagicianPlaybackEntity body = SackGhostRealmService.body(ghost);
             check(SackGhostRealmService.isOpen(ghost) && body != null, "the realm is open and the body lies");
-            // What every client has of the body: its pose, the copied player, and that player's role.
-            // 每个客户端都有的本体信息：姿势、被复制的玩家以及该玩家的职业。
-            boolean lying = body.isInPose(EntityPose.SLEEPING);
-            boolean copiesASackGhost = ghost.getUuid().equals(body.disguise())
-                    && SackGhostRules.isSackGhost(stage.game.getRole(body.disguise()));
-            check(lying && copiesASackGhost, "the body lies and copies the ghost: pose " + body.getPose()
-                    + ", copied " + body.disguise());
-            check(SackGhostBodyOutlineRules.color(true, lying, copiesASackGhost) == SackGhostRules.ROLE_COLOR,
-                    "so it is drawn in the Sack Ghost's colour");
+            check(body.isHeldBody() && heldBodySent(body),
+                    "the body carries the held-body flag in what its spawn sends to every tracking client");
+            check(SackGhostBodyOutline.color(body) == SackGhostRules.ROLE_COLOR,
+                    "the client's outline answers the Sack Ghost's colour for the body, for any viewer");
+            check(replay.isInPose(EntityPose.SLEEPING) && !replay.isHeldBody() && !heldBodySent(replay)
+                            && SackGhostBodyOutline.color(replay) == SackGhostBodyOutlineRules.NONE,
+                    "a sleeping Magician replay of the ghost is not outlined");
+            check(SackGhostBodyOutline.color(ghost) == SackGhostBodyOutlineRules.NONE,
+                    "nor is any player");
+
+            // A paused realm: the ghost's ticker does not run, only the service's per-tick sweep does.
+            // 暂停的里世界：布袋鬼的计时器不运行，只有服务的每刻清扫运行。
+            int remaining = state.realmRemaining();
+            for (int i = 0; i < 40; i++) {
+                sweep(stage.world.getServer());
+            }
+            check(SackGhostRealmService.isOpen(ghost) && state.realmRemaining() == remaining && !body.isRemoved()
+                            && body.isHeldBody() && SackGhostBodyOutline.color(body) == SackGhostRules.ROLE_COLOR,
+                    "a paused realm keeps its body and the outline");
 
             SackGhostRealmService.end(ghost, false);
-            check(body.isRemoved() && SackGhostRealmService.body(ghost) == null, "the end takes the body away");
+            check(body.isRemoved() && SackGhostRealmService.body(ghost) == null,
+                    "the end removes the body, and the outline with it");
         } finally {
+            if (replay != null) {
+                replay.discard();
+            }
             stage.restore();
         }
         context.complete();
+    }
+
+    /** The realm service's per-server-tick sweep (private). / 里世界服务每服务器刻的清扫（私有）。 */
+    private static void sweep(net.minecraft.server.MinecraftServer server) {
+        try {
+            Method method = SackGhostRealmService.class.getDeclaredMethod("sweep", net.minecraft.server.MinecraftServer.class);
+            method.setAccessible(true);
+            method.invoke(null, server);
+        } catch (ReflectiveOperationException e) {
+            throw new GameTestException("SackGhostRealmService.sweep: " + e);
+        }
+    }
+
+    /**
+     * Whether the entity's spawn data (its non-default tracked entries, what a newly tracking client receives) holds
+     * the held-body flag set.
+     * 实体的生成数据（非默认的追踪条目，即新开始追踪的客户端收到的内容）中是否带有已设置的“被持有的身体”标记。
+     */
+    private static boolean heldBodySent(MagicianPlaybackEntity puppet) {
+        try {
+            Field field = MagicianPlaybackEntity.class.getDeclaredField("HELD_BODY");
+            field.setAccessible(true);
+            int id = ((net.minecraft.entity.data.TrackedData<?>) field.get(null)).id();
+            List<net.minecraft.entity.data.DataTracker.SerializedEntry<?>> sent =
+                    puppet.getDataTracker().getChangedEntries();
+            return sent != null && sent.stream().anyMatch(entry -> entry.id() == id && Boolean.TRUE.equals(entry.value()));
+        } catch (ReflectiveOperationException e) {
+            throw new GameTestException("MagicianPlaybackEntity.HELD_BODY: " + e);
+        }
     }
 
     /**

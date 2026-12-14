@@ -13,8 +13,10 @@ import net.minecraft.nbt.NbtList;
 
 /**
  * Real stored-map statistics of one editing baseline: every terrain chunk entry the archive carries
- * (not the whole global server), counted from its palette and block-state storage. Pure and IO-thread
- * safe; chunk counting includes air, which is what the "stored block slots" figure means.
+ * (not the whole global server), counted from its palette and block-state storage, plus the task minigames its quest
+ * points run. Pure and IO-thread safe; chunk counting includes air, which is what the "stored block slots" figure
+ * means.
+ * 一个编辑基线的真实存储地图统计：按调色板与方块状态存储计数归档中的每个地形区块条目（而非整个服务器），另记其任务点运行的小游戏。
  */
 public final class MapEditStats {
     private MapEditStats() { }
@@ -25,6 +27,7 @@ public final class MapEditStats {
         long nonAir = 0;
         long entities = 0;
         int chunks = 0;
+        java.util.Set<String> minigames = new java.util.HashSet<>();
         for (String entry : archive.entries()) {
             if (!entry.startsWith("region/") || !entry.endsWith(".nbt")) continue;
             NbtCompound chunk = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt.decode(archive.read(entry));
@@ -46,8 +49,14 @@ public final class MapEditStats {
                 }
             }
             total += 4096L * sectionsCounted;
-            entities += chunk.contains("block_entities", NbtElement.LIST_TYPE)
-                    ? chunk.getList("block_entities", NbtElement.COMPOUND_TYPE).size() : 0;
+            NbtList blockEntities = chunk.getList("block_entities", NbtElement.COMPOUND_TYPE);
+            entities += blockEntities.size();
+            for (int i = 0; i < blockEntities.size(); i++) {
+                NbtCompound entity = blockEntities.getCompound(i);
+                if (entity.getString("id").endsWith(":minigame_quest") && !entity.getBoolean("IsSabotageTrigger")) {
+                    minigames.add(entity.contains("MinigameId", NbtElement.STRING_TYPE) ? entity.getString("MinigameId") : "math");
+                }
+            }
         }
         List<Map.Entry<String, Long>> ordered = new ArrayList<>(types.entrySet());
         ordered.sort(Map.Entry.<String, Long>comparingByValue(Comparator.reverseOrder())
@@ -68,6 +77,11 @@ public final class MapEditStats {
         stats.putLong("revision", revision);
         stats.putString("scope", "workspace");
         stats.put("counts", counts);
+        // The task minigames the map has points for, so the task page can list only those.
+        // 地图上有点位的任务小游戏，让任务页只列出这些。
+        NbtList games = new NbtList();
+        for (String game : new java.util.TreeSet<>(minigames)) games.add(net.minecraft.nbt.NbtString.of(game));
+        stats.put("minigames", games);
         return stats;
     }
 

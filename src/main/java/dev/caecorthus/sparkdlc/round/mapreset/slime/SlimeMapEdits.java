@@ -145,6 +145,25 @@ public final class SlimeMapEdits {
         return false;
     }
 
+    /**
+     * Whether the editing copy runs its environment; only then do changes nobody made (spawns, random ticks, the
+     * weather) count as edits. / 编辑副本是否开启环境运行；只有此时，无人做出的变化（刷怪、随机刻、天气）才计为编辑。
+     */
+    public static boolean simulating(@Nullable World world) {
+        for (LiveCopy copy : liveCopies) {
+            if (copy.world == world) return copy.state.simulating;
+        }
+        return false;
+    }
+
+    /**
+     * An editor changed the copy in a way no block write shows (an entity, a container, an item used): the workspace
+     * has unsaved work. / 编辑者以方块写入看不出的方式改动了副本（实体、容器、使用物品）：工作区有未保存的工作。
+     */
+    public static void markPlayerEdit(ServerPlayerEntity editor) {
+        if (isEditingCopy(editor.getWorld())) markWorldChanged(editor.getServerWorld());
+    }
+
     public static void markWorldChanged(ServerWorld world) {
         MapState state = null;
         for (LiveCopy copy : liveCopies) {

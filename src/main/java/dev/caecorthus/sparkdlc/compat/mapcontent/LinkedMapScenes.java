@@ -83,8 +83,9 @@ public final class LinkedMapScenes {
             var pos = new BlockPos(nbt.getInt("x"), nbt.getInt("y"), nbt.getInt("z"));
             if (area.contains(pos.toCenterPos()) && world.isInBuildLimit(pos)) markers.put(pos, nbt);
         }
-        COPIES.put(world, new LinkedMapScenes(world, source.getCompound("sourceData").getCompound("settings"),
-                Map.copyOf(markers)));
+        // The editor may switch the map's status bar or dust cleaning off. / 编辑器可以关闭地图的状态条或清灰。
+        COPIES.put(world, new LinkedMapScenes(world, dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.effectiveSceneSettings(
+                metadata, source.getCompound("sourceData").getCompound("settings")), Map.copyOf(markers)));
     }
 
     private boolean active() {

@@ -233,6 +233,14 @@ public final class SparkDLC implements ModInitializer {
         // appended last so every earlier listener keeps its place.
         // 传送点（所有者 2026-12-14）：一个服务器刻末检查，移动站在已绑定传送点上的玩家，追加在最后，所有更早的监听器位置不变。
         dev.caecorthus.sparkdlc.block.teleport.TeleportPadService.register();
+        // The round's map interaction lock (2026-12-14): one block-use, one entity-use and one entity-attack callback that
+        // keep a playing player away from the map's storage and loot props, appended last so every earlier listener
+        // keeps its place. / 对局地图交互锁（2026-12-14）：一个方块使用、一个实体使用与一个实体攻击回调，让参与对局的玩家无法
+        // 使用地图里的储物与可取物道具，追加在最后，所有更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.round.interaction.MapInteractionLock.register();
+        // Map editing (2026-12-14): an editor's entity uses and attacks count as unsaved work, since they write no block.
+        // / 地图编辑（2026-12-14）：编辑者对实体的使用与攻击不写方块，计为未保存工作。
+        dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.registerActivityHooks();
     }
 
     /**

@@ -58,6 +58,22 @@ public final class MapEditChangeLedger {
     private MapEditChangeLedger() { }
 
     /**
+     * Entity uses and attacks by an editor (an armor stand dressed, a painting knocked off, a mob removed) change the
+     * copy without a block write; they count as unsaved work. / 编辑者对实体的使用与攻击（给盔甲架换装、打掉画、移除生物）
+     * 不经方块写入即改动副本；它们计为未保存工作。
+     */
+    public static void registerActivityHooks() {
+        net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+            if (player instanceof ServerPlayerEntity editor) SlimeMapEdits.markPlayerEdit(editor);
+            return net.minecraft.util.ActionResult.PASS;
+        });
+        net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+            if (player instanceof ServerPlayerEntity editor) SlimeMapEdits.markPlayerEdit(editor);
+            return net.minecraft.util.ActionResult.PASS;
+        });
+    }
+
+    /**
      * Scope is nested and exception-safe; the root interaction captures multi-block writes as one batch.
      * Callers on hot paths ask {@link SlimeMapEdits#isEditingCopy} first: a player outside every editing copy
      * needs no scope at all.
@@ -100,6 +116,16 @@ public final class MapEditChangeLedger {
             }
             if (changed) SlimeMapEdits.markWorldChanged(world);
         }
+    }
+
+    /**
+     * Whether a write in {@code world} right now belongs to an editor's own action (a player scope is open on this
+     * thread for that world). / 此刻 {@code world} 中的写入是否属于编辑者自己的操作（本线程为该世界开着玩家作用域）。
+     */
+    public static boolean attributes(ServerWorld world) {
+        if (REPLAY.get()) return false;
+        Scope scope = ACTIVE.get();
+        return scope != null && scope.player != null && scope.world == world;
     }
 
     /** Captures before data while it still exists. No allocation in ordinary worlds or replay. */

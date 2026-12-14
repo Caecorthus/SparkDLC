@@ -62,6 +62,8 @@ public final class MapTaskPointEditor {
             JOBS.put(player.getUuid(),new Job(player,session,request));send(player,request,false,0,25*player.getServerWorld().countVerticalSections(),"");return;
         }
         String result="";
+        // Placing or removing a task point is the editor's own block edit. / 放置或移除任务点是编辑者自己的方块编辑。
+        try(var edit=dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.begin(player)) {
         if(request.action()==MapTaskPointPackets.ADD)result=add(player,request.kind());
         else {
             var known=ISSUED.getOrDefault(player.getUuid(),List.of()).stream().filter(point->point.pos().equals(request.pos()) && point.kind().equals(request.kind()) && point.stamp()==request.stamp()).findFirst();
@@ -69,6 +71,7 @@ public final class MapTaskPointEditor {
             else if(request.action()==MapTaskPointPackets.LOCATE)result=locate(player,request.pos());
             else if(!request.confirmed())result="confirm";
             else {player.getServerWorld().setBlockState(request.pos(),player.getServerWorld().getFluidState(request.pos()).getBlockState(),Block.NOTIFY_ALL);result="removed";}
+        }
         }
         send(player,request,true,0,0,result);
         if(result.equals("added"))JOBS.put(player.getUuid(),new Job(player,session,request));

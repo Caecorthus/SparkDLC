@@ -789,6 +789,89 @@ public final class SlimeMapEditsResetGameTest implements FabricGameTest {
     }
 
     /**
+     * The world moving by itself is no edit: block writes nobody made (scheduled ticks, block entities, chunk
+     * post-processing, timed scene devices) leave the workspace clean and write no recovery copy when the editor
+     * leaves; the editor's own block edit counts at once; with the environment running, natural changes count too.
+     * 世界自己的变化不算编辑：无人做出的方块写入（计划刻、方块实体、区块后处理、定时场景装置）让工作区保持干净，编辑者
+     * 离开时也不写恢复副本；编辑者自己的方块编辑立即计入；开启环境运行后，自然变化同样计入。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapedit_reset_world_drift", tickLimit = 8000)
+    public void worldDriftAloneLeavesTheWorkspaceClean(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        ServerPlayerEntity editor = fakePlayer(overworld, "DriftEditor");
+        var drift = overworld.getSpawnPos().up(3);
+        AtomicReference<CompletableFuture<Boolean>> saved = new AtomicReference<>();
+        List<TimedStep> steps = new ArrayList<>();
+
+        steps.add(new TimedStep("fixture", ctx -> {
+            purgeEditingState(server);
+            writeOverworldTemplate(server);
+            cleanDrafts(server);
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 20));
+
+        steps.add(new TimedStep("drift", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            if (session == null || !session.ready() || session.world() == null) return false;
+            ServerWorld copy = session.world();
+            copy.setBlockState(drift, net.minecraft.block.Blocks.REDSTONE_BLOCK.getDefaultState());
+            copy.setBlockState(drift.east(), net.minecraft.block.Blocks.GLOWSTONE.getDefaultState());
+            NbtCompound workspace = SlimeMapEdits.workspace(MAP_ID, editor.getUuid());
+            ctx.assertTrue(!workspace.getBoolean("unsaved") && !workspace.getBoolean("hasDraftChanges"),
+                    "world-driven block writes counted as edits: " + workspace);
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("leave-clean", ctx -> {
+            SlimeMapEdits.close(editor);
+            awaitDraftIo();
+            ctx.assertTrue(SlimeMapEdits.releaseUnused(MAP_ID), "a copy that only drifted stayed resident");
+            awaitDraftIo();
+            ctx.assertTrue(!Files.exists(recoveryFile(server)) && !Files.exists(draftFile(server)),
+                    "leaving a drifted copy wrote a recovery copy or draft");
+            SlimeMapEdits.open(server, MAP_ID, editor);
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("own-edit", ctx -> {
+            var session = SlimeMapEdits.current(editor);
+            if (session == null || !session.ready() || session.world() == null) return false;
+            ServerWorld copy = session.world();
+            ctx.assertTrue(!SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("recovery"),
+                    "a recovery offer came back for a copy that only drifted");
+            editor.teleport(copy, drift.getX() + 0.5, drift.getY() + 2, drift.getZ() + 0.5, 0, 0);
+            try (var scope = dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.begin(editor)) {
+                copy.setBlockState(drift.west(), net.minecraft.block.Blocks.DIAMOND_BLOCK.getDefaultState());
+            }
+            ctx.assertTrue(SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("unsaved"),
+                    "the editor's own block edit did not count");
+            saved.set(SlimeMapEdits.save(MAP_ID, editor));
+            return true;
+        }, 2000));
+
+        steps.add(new TimedStep("simulated-drift", ctx -> {
+            if (!saved.get().isDone()) return false;
+            ctx.assertTrue(Boolean.TRUE.equals(saved.get().join()), "saving the editor's edit failed");
+            ServerWorld copy = SlimeMapEdits.current(editor).world();
+            ctx.assertTrue(!SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("unsaved"), "the save left edits unsaved");
+            ctx.assertTrue(SlimeMapEdits.setSimulating(MAP_ID, true), "the environment would not start");
+            copy.setBlockState(drift.north(), net.minecraft.block.Blocks.GOLD_BLOCK.getDefaultState());
+            ctx.assertTrue(SlimeMapEdits.workspace(MAP_ID, editor.getUuid()).getBoolean("unsaved"),
+                    "a natural change with the environment running did not count");
+            SlimeMapEdits.setSimulating(MAP_ID, false);
+            editor.teleport(overworld, overworld.getSpawnPos().getX() + 0.5, overworld.getSpawnPos().getY() + 1,
+                    overworld.getSpawnPos().getZ() + 0.5, 0, 0);
+            purgeEditingState(server, editor);
+            cleanDrafts(server);
+            return true;
+        }, 2000));
+
+        flow(context, steps, 0, 0);
+    }
+
+    /**
      * The undecided-recovery reset: an offered recovery is pending when the single editor resets.
      * The reset is NOT refused — the user asked to abandon the unpublished changes and the recovery
      * copy — and a successful run destroys both: no recovery file, no recovery offer in the

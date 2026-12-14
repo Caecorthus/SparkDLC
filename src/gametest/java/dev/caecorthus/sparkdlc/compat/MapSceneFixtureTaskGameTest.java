@@ -75,6 +75,113 @@ public final class MapSceneFixtureTaskGameTest implements FabricGameTest {
         context.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "scene_fixture_mechanics")
+    public void sceneMechanicsStartOnAndTheEditorCanSwitchThemOff(TestContext context) {
+        NbtCompound settings = new NbtCompound();
+        settings.putString("mapStatusBar", "POLLUTION");
+        NbtList enabled = new NbtList();
+        enabled.add(NbtString.of("CLEAN_DUST"));
+        settings.put("enableSceneTask", enabled);
+        NbtCompound source = new NbtCompound();
+        source.put("settings", settings);
+        NbtCompound imported = new NbtCompound();
+        imported.put("sourceData", source);
+        NbtCompound metadata = new NbtCompound();
+        metadata.put("SparkDLCImport", imported);
+
+        var bridged = MapTaskConfiguration.fromMetadata(metadata);
+        context.assertTrue("POLLUTION".equals(MapTaskConfiguration.statusBarKind(bridged))
+                && MapTaskConfiguration.statusBarEnabled(bridged) && MapTaskConfiguration.cleanDustEnabled(bridged),
+                "the source's pollution bar and dust cleaning did not start on");
+        context.assertTrue(MapTaskConfiguration.effectiveSceneSettings(bridged, settings).equals(settings),
+                "switched-on mechanics changed the scene settings");
+        MapTaskConfiguration.setStatusBarEnabled(bridged, false);
+        MapTaskConfiguration.setCleanDustEnabled(bridged, false);
+        context.assertTrue(MapTaskConfiguration.validate(bridged).isEmpty(), "switched-off mechanics failed validation");
+        var effective = MapTaskConfiguration.effectiveSceneSettings(bridged, settings);
+        context.assertTrue(!effective.contains("mapStatusBar") && effective.getList("enableSceneTask", 8).isEmpty(),
+                "a switched-off mechanic still runs: " + effective);
+        context.assertTrue(MapTaskConfiguration.statusBarKind(MapTaskConfiguration.fromMetadata(metadata(bridged, imported))).equals("POLLUTION")
+                        && !MapTaskConfiguration.statusBarEnabled(MapTaskConfiguration.fromMetadata(metadata(bridged, imported))),
+                "a published switch was overwritten by the source on the next bridge");
+
+        // A map whose task settings predate the mechanics still gets them from its source.
+        // 任务设置早于场景机制的地图仍能从来源获得它们。
+        NbtCompound older = new NbtCompound();
+        NbtCompound configuration = new NbtCompound();
+        configuration.put(MapTaskConfiguration.KEY, new NbtCompound());
+        older.put("MapConfiguration", configuration);
+        older.put("SparkDLCImport", imported.copy());
+        var upgraded = MapTaskConfiguration.fromMetadata(older);
+        context.assertTrue(MapTaskConfiguration.statusBarEnabled(upgraded) && MapTaskConfiguration.cleanDustEnabled(upgraded),
+                "configured maps lost their source mechanics");
+        context.assertTrue(MapTaskConfiguration.statusBarKind(MapTaskConfiguration.fromMetadata(new NbtCompound())).isEmpty()
+                && !MapTaskConfiguration.cleanDustAvailable(MapTaskConfiguration.fromMetadata(new NbtCompound())),
+                "a map without a source gained scene mechanics");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "scene_fixture_mechanics")
+    public void starRailMapsKeepTheirOriginalMoodTaskPool(TestContext context) {
+        // StarRailExpress hands out the same eleven mood tasks on every map, never Wathe's outside task, minus the
+        // map's own disabledTasks (its read-book constant is spelled RAED_BOOK). / 残月在每张地图发放同样的十一种理智
+        // 任务（从不发放 Wathe 的外出任务），再减去地图自己的 disabledTasks（其读书常量拼作 RAED_BOOK）。
+        NbtCompound settings = new NbtCompound();
+        NbtList disabled = new NbtList();
+        disabled.add(NbtString.of("TOILET"));
+        disabled.add(NbtString.of("raed_book"));
+        settings.put("disabledTasks", disabled);
+        NbtCompound source = new NbtCompound();
+        source.put("settings", settings);
+        NbtCompound imported = new NbtCompound();
+        imported.put("sourceData", source);
+        NbtCompound metadata = new NbtCompound();
+        metadata.put("SparkDLCImport", imported);
+
+        var bridged = MapTaskConfiguration.fromMetadata(metadata);
+        for (var type : new MapTaskConfiguration.TaskType[]{MapTaskConfiguration.TaskType.SLEEP, MapTaskConfiguration.TaskType.EAT,
+                MapTaskConfiguration.TaskType.DRINK, MapTaskConfiguration.TaskType.EXERCISE, MapTaskConfiguration.TaskType.MEDITATE,
+                MapTaskConfiguration.TaskType.BATHE, MapTaskConfiguration.TaskType.CHAIR, MapTaskConfiguration.TaskType.NOTE_BLOCK,
+                MapTaskConfiguration.TaskType.BE_ALONE}) {
+            context.assertTrue(MapTaskConfiguration.taskEnabled(bridged, type), "the original pool lost " + type);
+        }
+        for (var type : new MapTaskConfiguration.TaskType[]{MapTaskConfiguration.TaskType.OUTSIDE,
+                MapTaskConfiguration.TaskType.TOILET, MapTaskConfiguration.TaskType.READ_BOOK}) {
+            context.assertTrue(!MapTaskConfiguration.taskEnabled(bridged, type), "a task outside the original pool is on: " + type);
+        }
+        context.assertTrue(MapTaskConfiguration.validate(bridged).isEmpty(), "the bridged pool failed validation");
+
+        // A map configured before the bridge gets the pool too, and an editor's explicit choice still wins.
+        // 早于该桥接配置过的地图同样获得此任务池，编辑器的显式选择仍然优先。
+        NbtCompound tasks = new NbtCompound();
+        tasks.putBoolean("native_toilet", true);
+        NbtCompound configuration = new NbtCompound();
+        configuration.put(MapTaskConfiguration.KEY, tasks);
+        NbtCompound configured = new NbtCompound();
+        configured.put("MapConfiguration", configuration);
+        configured.put("SparkDLCImport", imported.copy());
+        var upgraded = MapTaskConfiguration.fromMetadata(configured);
+        context.assertTrue(MapTaskConfiguration.taskEnabled(upgraded, MapTaskConfiguration.TaskType.TOILET)
+                        && MapTaskConfiguration.taskEnabled(upgraded, MapTaskConfiguration.TaskType.BATHE)
+                        && !MapTaskConfiguration.taskEnabled(upgraded, MapTaskConfiguration.TaskType.READ_BOOK)
+                        && !MapTaskConfiguration.taskEnabled(upgraded, MapTaskConfiguration.TaskType.OUTSIDE),
+                "a configured StarRailExpress map did not get its pool, or lost the editor's choice");
+
+        // Maps from any other source keep SparkDLC's defaults. / 其他来源的地图保持 SparkDLC 默认值。
+        var plain = MapTaskConfiguration.fromMetadata(new NbtCompound());
+        context.assertTrue(MapTaskConfiguration.taskEnabled(plain, MapTaskConfiguration.TaskType.OUTSIDE)
+                        && !MapTaskConfiguration.taskEnabled(plain, MapTaskConfiguration.TaskType.BATHE),
+                "a map without a StarRailExpress source changed its task defaults");
+        context.complete();
+    }
+
+    private static NbtCompound metadata(NbtCompound config, NbtCompound imported) {
+        NbtCompound metadata = new NbtCompound();
+        metadata.put("MapConfiguration", config.getCompound("MapConfiguration").copy());
+        metadata.put("SparkDLCImport", imported.copy());
+        return metadata;
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "scene_fixture_stove")
     public void stoveWarmthNeedsTheLitStoveNearbyForFiveSeconds(TestContext context) {
         ServerWorld world = context.getWorld();

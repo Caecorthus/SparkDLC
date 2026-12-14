@@ -350,6 +350,9 @@ public final class MapEditScreen extends Screen {
     private final List<Row> libraryRows = new ArrayList<>();
     private int libraryHeight;
     private final List<Row> overlayRows = new ArrayList<>();
+    /** Overlay rows that are actions, drawn as buttons; list entries and menu items stay list rows. /
+     * 作为操作的覆盖层行，按按钮绘制；列表条目与菜单项保持列表行样式。 */
+    private final java.util.Set<Row> overlayButtons = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private final List<Caption> overlayCaptions = new ArrayList<>();
     // The imports overlay's fixed chrome: tabs and the detail's back entry live outside the scroll
     // content — painted and hit-tested against the overlay's own top edge, never scrolled away. /
@@ -593,6 +596,7 @@ public final class MapEditScreen extends Screen {
         controls.clear();
         selectionFilter = null;
         overlayRows.clear();
+        overlayButtons.clear();
         overlayCaptions.clear();
         overlayChromeRows.clear();
         overlayCards.clear();
@@ -785,24 +789,41 @@ public final class MapEditScreen extends Screen {
                     .withIcon(null, tr("atrium.save_hint")));
             toolbarRows.add(new Row(row1, 18, tr("workbench.publish_short"), null, publishReady ? "publish" : "noop", true, width - 52, 48));
         } else {
-            // One centered capsule: state pill, save, publish, more, hide — every slot keeps a fixed
-            // rectangle inside the fixed capsule, so nothing migrates when state text changes. /
-            // 居中胶囊：状态药丸、保存、发布、更多、收起——固定胶囊内固定槽位。
+            // One centered capsule: state pill, save and publish, then the frequent map tools as icon buttons
+            // (maps, versions, point preview, environment, imports), then more, hide and leaving the tools.
+            // Every slot keeps a fixed rectangle inside the fixed capsule, so nothing migrates when state text
+            // changes; the menu keeps only the rarer entries. / 居中胶囊：状态药丸、保存与发布，随后是常用地图工具
+            // 的图标按钮（地图、版本、点位预览、环境运行、导入），最后是更多、收起与关闭编辑工具。固定胶囊内固定
+            // 槽位；菜单只保留较少用的入口。
             int top = layout.rowTop(toolbarRowCount, 0);
             int left = layout.capsuleLeft() + 4;
-            toolbarRows.add(new Row(top, 18, pillText, null, pillAction, false, left, 60)
+            boolean session = MapEditClientState.hasSession();
+            toolbarRows.add(new Row(top, 18, pillText, null, pillAction, false, left, 64)
                     .withIcon(null, saveError != null ? Text.literal(saveError) : inputError != null ? Text.literal(inputError) : null));
-            toolbarRows.add(new Row(top, 18, tr("drawer.save"), null, idle ? "save" : "noop", false, left + 64, 56)
+            toolbarRows.add(new Row(top, 18, tr("drawer.save"), null, idle ? "save" : "noop", false, left + 68, 58)
                     .withIcon(MapEditIcons.Icon.SAVE, tr("atrium.save_hint")));
-            toolbarRows.add(new Row(top, 18, tr("workbench.publish_short"), null, publishReady ? "publish" : "noop", true, left + 124, 56)
+            toolbarRows.add(new Row(top, 18, tr("workbench.publish_short"), null, publishReady ? "publish" : "noop", true, left + 130, 64)
                     .withIcon(MapEditIcons.Icon.PUBLISH, tr("workbench.publish_short")));
-            toolbarRows.add(new Row(top, 18, Text.empty(), null, "mapMenu", "more".equals(overlay), left + 184, 28)
+            toolbarRows.add(new Row(top, 18, Text.empty(), null, "library", "library".equals(overlay), left + 202, 24)
+                    .withIcon(MapEditIcons.Icon.MAP, tr("drawer.maps")));
+            toolbarRows.add(new Row(top, 18, Text.empty(), null, session ? "manage" : "noop", "manage".equals(overlay), left + 228, 24)
+                    .withIcon(MapEditIcons.Icon.CLOCK, tr("workbench.versions")));
+            toolbarRows.add(new Row(top, 18, Text.empty(), null, "preview", MapEditClientState.previewEnabled(), left + 254, 24)
+                    .withIcon(MapEditIcons.Icon.EYE, tr("atrium.preview").copy().append(": ")
+                            .append(tr(MapEditClientState.previewEnabled() ? "atrium.state.on" : "atrium.state.off"))));
+            toolbarRows.add(new Row(top, 18, Text.empty(), null, session ? "simulation" : "noop", MapEditClientState.simulating(), left + 280, 24)
+                    .withIcon(MapEditIcons.Icon.PLAY, tr("atrium.simulation").copy().append(": ")
+                            .append(tr(MapEditClientState.simulating() ? "atrium.state.on" : "atrium.state.off"))
+                            .append("\n").append(tr("atrium.simulation_explain"))));
+            toolbarRows.add(new Row(top, 18, Text.empty(), null, "imports", "imports".equals(overlay), left + 306, 24)
+                    .withIcon(MapEditIcons.Icon.FOLDER, tr("workbench.map_imports")));
+            toolbarRows.add(new Row(top, 18, Text.empty(), null, "mapMenu", "more".equals(overlay), left + 336, 24)
                     .withIcon(MapEditIcons.Icon.MORE, tr("atrium.more")));
-            // The trailing slot is the fold: one step back into the world, never the lobby exit —
-            // leaving the session lives only at the end of the more menu. The glyph is the eye-with-slash;
-            // the shortcut lives in its tooltip. / 末尾槽位是收起：一步回到世界。图标为带斜线眼睛，快捷键在 tooltip 中。
-            toolbarRows.add(new Row(top, 18, Text.empty(), null, "hide", false, left + 216, 24)
+            // Hide is one step back into the world; the tools stay open behind it. / 收起只是一步回到世界，工具仍在其后开着。
+            toolbarRows.add(new Row(top, 18, Text.empty(), null, "hide", false, left + 362, 24)
                     .withIcon(MapEditIcons.Icon.EYE_OFF, tr("atrium.hide_hint", drawerKeyName())));
+            toolbarRows.add(new Row(top, 18, Text.empty(), null, "toolsOff", false, left + 388, 24)
+                    .withIcon(MapEditIcons.Icon.EXIT, tr("tools.off")));
         }
         // Preview and simulation no longer float over the scene's bottom edge: preview is a viewing
         // tool of the more menu, the environment simulation lives in the menu's advanced group. /
@@ -876,10 +897,59 @@ public final class MapEditScreen extends Screen {
     /** A full multi-line caption inside the panel: complete text wrapped to the column width, never
      * trimmed into half a sentence. Returns the cursor below the block. / 检查器内的完整多行说明：
      * 按列宽换行展示完整文字，绝不裁成半句。返回块下游标。 */
+    /** Characters a wrapped line never starts with (closing punctuation). / 换行后的行首不允许出现的字符（收尾标点）。 */
+    private static final String NO_LINE_START = "。，、；：！？）】」』〉》”’….,;:!?)]}%";
+
+    /**
+     * The longest prefix of {@code remaining} that fits {@code width}, broken the way text should break: never
+     * before closing punctuation (the last character moves down with it), and between words for Latin text.
+     * {@code remaining} 中能放进 {@code width} 的最长前缀，按应有的方式断行：收尾标点绝不落到行首（末字随之下移），
+     * 拉丁文字在单词之间断开。
+     */
+    private String fitLine(String remaining, int width) {
+        String line = textRenderer.trimToWidth(remaining, width);
+        if (line.isEmpty() || line.length() >= remaining.length()) return line;
+        char next = remaining.charAt(line.length());
+        if (NO_LINE_START.indexOf(next) >= 0 && line.length() > 1) return line.substring(0, line.length() - 1);
+        char last = line.charAt(line.length() - 1);
+        if (wordChar(next) && wordChar(last)) {
+            // Move the whole trailing Latin word (paths and ids included) and any opening bracket before it. /
+            // 整个末尾拉丁词（含路径与 id）及其前的开括号一起移到下一行。
+            int cut = line.length() - 1;
+            while (cut > 0 && wordChar(line.charAt(cut - 1))) cut--;
+            while (cut > 0 && NO_LINE_END.indexOf(line.charAt(cut - 1)) >= 0) cut--;
+            if (cut > line.length() / 3) return line.substring(0, cut);
+        }
+        return line;
+    }
+
+    /** Characters a line never ends with (opening brackets). / 行尾不允许出现的字符（开括号）。 */
+    private static final String NO_LINE_END = "（【「『〈《“‘([{";
+
+    private static boolean wordChar(char c) {
+        return c < 0x2E80 && (Character.isLetterOrDigit(c) || "_-/.:%".indexOf(c) >= 0);
+    }
+
+    /**
+     * A role or trait colour lifted until it reads on the dark panel: deep reds and blues keep their hue but gain
+     * lightness, while colours already bright enough pass unchanged.
+     * 提亮身份/词条颜色直到能在深色面板上看清：深红、深蓝保持色相但提高亮度，本已足够亮的颜色原样保留。
+     */
+    static int readableOnPanel(int rgb) {
+        int r = rgb >> 16 & 0xFF, g = rgb >> 8 & 0xFF, b = rgb & 0xFF;
+        double luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if (luma >= 110) return rgb & 0xFFFFFF;
+        double mix = Math.min(0.6, (110 - luma) / 160.0);
+        r = (int) Math.round(r + (255 - r) * mix);
+        g = (int) Math.round(g + (255 - g) * mix);
+        b = (int) Math.round(b + (255 - b) * mix);
+        return r << 16 | g << 8 | b;
+    }
+
     private int panelCaptionBlock(int y, String text, int color) {
         String remaining = text;
         while (!remaining.isEmpty()) {
-            String line = textRenderer.trimToWidth(remaining, panelWidth());
+            String line = fitLine(remaining, panelWidth());
             if (line.isEmpty()) break;
             caption(y, Text.literal(line), color, panelLeft(), panelWidth());
             remaining = remaining.substring(line.length()).stripLeading();
@@ -904,7 +974,6 @@ public final class MapEditScreen extends Screen {
         var entry = MapEditClientState.sessionMap() == null ? null : MapEditClientState.mapEntry(MapEditClientState.sessionMap());
         if (entry != null && entry.info().contains("voteClosed", NbtElement.BYTE_TYPE)) {
             boolean closed = entry.info().getBoolean("voteClosed");
-            caption(y, tr(closed ? "control.closed" : "control.open"), closed ? MUTED : GREEN, x, w); y += LINE + 4;
             // Voting availability is a state of the map, not an action: it joins the same switch row
             // family as every other toggle, with the state reading right-aligned. / 投票可用性是地图的
             // 一种状态而非动作：与其余开关同属一类开关行，状态读数右对齐。
@@ -949,7 +1018,7 @@ public final class MapEditScreen extends Screen {
             caption(y, tr("workbench.chunk_count", stats.getInt("chunks")), MUTED, x, w); y += LINE + 5;
         }
         rows.add(row(y, tr("workbench.statistics_details"), null, "mapStats", false)); y += ROW_H + 4;
-        rows.add(row(y, tr("workbench.map_files"), null, "mapFiles", false)); y += ROW_H;
+        rows.add(row(y, tr("workbench.map_files"), null, "mapFiles", false)); y += ROW_H + 4;
         // Missing-content repair is a property of this map: the entry expands the same maintenance
         // overlay with this session as its target, never a parallel layout. / 缺失内容修复属于本图属性：
         // 入口以本会话为目标展开同一维护覆盖层，绝不另造布局。
@@ -1025,9 +1094,12 @@ public final class MapEditScreen extends Screen {
     }
 
     private int buildBrowser(@Nullable NbtCompound config, int y) {
-        int left = geometry().treeLeft() + 10, w = geometry().treeWidth() - 20;
+        // Rows sit 2 px inside the section cards on both sides, so the content line (icons, captions, the header)
+        // and the right edge (counts, the switch) keep the same 14 px from the island's edges. / 行在节区卡片内
+        // 左右各留 2px，使内容线（图标、分组标题、头部）与右缘（数量、切换按钮）距浮岛边缘同为 14px。
+        int left = geometry().treeLeft() + 6, w = geometry().treeWidth() - 12;
         int start = y;
-        treeCaptions.add(new Caption(y + 6, tr("atrium.section.map"), TEXT, left, w));
+        treeCaptions.add(new Caption(y + 6, tr("atrium.section.map"), TEXT, left + SELECT_BAR_W + SELECT_BAR_GAP, w - 8));
         y += 18;
         treeRows.add(new Row(y, ROW_H, tr("workbench.map_properties"), null, "select:map", selection == null, left, w)
                 .withIcon(MapEditIcons.Icon.MAP, tr("workbench.map_properties")));
@@ -1047,21 +1119,21 @@ public final class MapEditScreen extends Screen {
                 y += ROW_H;
             }
             treeRows.add(new Row(y, ROW_H, tr("scenery.title"), null, "select:scenery",
-                    selection instanceof Selection.ScenerySel current && current.clipId() == null, left, w).withIcon(MapEditIcons.Icon.MAP, tr("scenery.title")));
+                    selection instanceof Selection.ScenerySel current && current.clipId() == null, left, w).withIcon(MapEditIcons.Icon.LOOP, tr("scenery.title")));
             y += ROW_H;
             treeRows.add(new Row(y, ROW_H, tr("environment.title"), null, "select:environment",
-                    selection instanceof Selection.EnvironmentSel, left, w).withIcon(MapEditIcons.Icon.EYE, tr("environment.title")));
+                    selection instanceof Selection.EnvironmentSel, left, w).withIcon(MapEditIcons.Icon.WEATHER, tr("environment.title")));
             y += ROW_H;
             // The tasks and interactions object joins the same map group: its switches and numbers are
             // per-map configuration exactly like the weather beside it. / 任务与互动对象加入同一地图组：
             // 其开关与数值与身旁的天气一样是按图配置。
             treeRows.add(new Row(y, ROW_H, tr("tasks.title"), null, "select:tasks",
-                    selection instanceof Selection.TasksSel, left, w).withIcon(MapEditIcons.Icon.CHECK, tr("tasks.title")));
+                    selection instanceof Selection.TasksSel, left, w).withIcon(MapEditIcons.Icon.TASKS, tr("tasks.title")));
             y += ROW_H;
             // The availability lists are per-map overrides in this scope: inheritance follows the shared
             // lobby defaults edited outside the session. / 此范围内可用性清单是按图覆盖：继承跟随会话外编辑的共享大厅默认值。
             treeRows.add(new Row(y, ROW_H, tr("selection.title"), null, "select:selection",
-                    selection instanceof Selection.SelectionSel sel && !sel.lobby(), left, w).withIcon(MapEditIcons.Icon.CHECK, tr("selection.title")));
+                    selection instanceof Selection.SelectionSel sel && !sel.lobby(), left, w).withIcon(MapEditIcons.Icon.ROLES, tr("selection.title")));
             y += ROW_H;
         }
         treeSections.add(new Section(start, y + 6 - start, MODULE_ACTIONS));
@@ -1075,7 +1147,7 @@ public final class MapEditScreen extends Screen {
         boolean lobbyScope = !MapEditClientState.hasSession() && MapEditClientState.lobby() != null;
         if (lobbyScope) {
             start = y;
-            treeCaptions.add(new Caption(y + 6, tr("atrium.section.lobby"), TEXT, left, w));
+            treeCaptions.add(new Caption(y + 6, tr("atrium.section.lobby"), TEXT, left + SELECT_BAR_W + SELECT_BAR_GAP, w - 8));
             y += 18;
             treeRows.add(new Row(y, ROW_H, tr("field.readyArea"), null, "select:readyArea",
                     selection instanceof Selection.FieldSel f && f.target().equals(MapEditPickTarget.lobbyReadyArea()), left, w)
@@ -1093,7 +1165,7 @@ public final class MapEditScreen extends Screen {
             // applying to every match started from the lobby. / 按图清单继承的共享默认值：每个身份与词条
             // 一个二元开关，适用于大厅发起的每场比赛。
             treeRows.add(new Row(y, ROW_H, tr("selection.title_lobby"), null, "select:lobbySelection",
-                    selection instanceof Selection.SelectionSel sel && sel.lobby(), left, w).withIcon(MapEditIcons.Icon.CHECK, tr("selection.title_lobby")));
+                    selection instanceof Selection.SelectionSel sel && sel.lobby(), left, w).withIcon(MapEditIcons.Icon.ROLES, tr("selection.title_lobby")));
             y += ROW_H;
             treeSections.add(new Section(start, y + 6 - start, MODULE_ACTIONS));
             y += 14;
@@ -1101,7 +1173,7 @@ public final class MapEditScreen extends Screen {
         if (config == null) return y;
 
         start = y;
-        treeCaptions.add(new Caption(y + 6, tr("atrium.section.rooms"), TEXT, left, w));
+        treeCaptions.add(new Caption(y + 6, tr("atrium.section.rooms"), TEXT, left + SELECT_BAR_W + SELECT_BAR_GAP, w - 8));
         y += 18;
         var rooms = MapEditConfig.rooms(config);
         // Conservative pruning of the fold memory: bits beyond the room count belong to nothing. /
@@ -1129,7 +1201,7 @@ public final class MapEditScreen extends Screen {
                 // 折叠不动配置、输入、选中或滚动。
                 for (int j = 0; j < count; j++) {
                     treeRows.add(new Row(y, ROW_H, tr("rooms.spawn", j + 1), null, "select:spawn:" + i + ":" + j,
-                            selection instanceof Selection.SpawnSel s && s.room() == i && s.spawn() == j, left + 24, w - 24)
+                            selection instanceof Selection.SpawnSel s && s.room() == i && s.spawn() == j, left + 30, w - 30)
                             .withIcon(MapEditIcons.Icon.PIN, tr("rooms.spawn", j + 1)));
                     y += ROW_H;
                 }
@@ -1268,7 +1340,7 @@ public final class MapEditScreen extends Screen {
         var scene = MapSceneryConfig.read(config);
         var clip = sceneryClip(config, clipId);
         int start = y;
-        y = sectionStart(y, tr(clip == null ? "scenery.playback_settings" : "scenery.source_settings"));
+        y = sectionStart(y, tr(clip == null ? "scenery.playback_mode" : "scenery.source_settings"));
         if (clip != null) {
             target = new MapEditPickTarget.ScenerySource(clip.id());
             caption(y, tr("scenery.name"), DIM, panelLeft(), panelWidth());
@@ -1283,12 +1355,12 @@ public final class MapEditScreen extends Screen {
             }
             y = sectionEnd(start, y, MODULE_POSE);
             start = y; y = sectionStart(y, tr("scenery.source_actions"));
-            rows.add(row(y, tr("scenery.pick_source"), null, "scenery:pick", false)); y += ROW_H;
-            rows.add(row(y, tr("scenery.visit_source"), null, clip.source() == null ? "noop" : "scenery:visit", false)); y += ROW_H;
-            rows.add(row(y, tr("scenery.return_observer"), null, MapSceneryClient.inspection() ? "scenery:return" : "noop", false)); y += ROW_H;
-            rows.add(row(y, tr("scenery.move_up"), null, "scenery:up", false)); y += ROW_H;
-            rows.add(row(y, tr("scenery.move_down"), null, "scenery:down", false)); y += ROW_H;
-            rows.add(row(y, tr("scenery.remove"), null, "scenery:remove", false)); y += ROW_H;
+            rows.add(row(y, tr("scenery.pick_source"), null, "scenery:pick", false)); y += ROW_H + 4;
+            rows.add(row(y, tr("scenery.visit_source"), null, clip.source() == null ? "noop" : "scenery:visit", false)); y += ROW_H + 4;
+            rows.add(row(y, tr("scenery.return_observer"), null, MapSceneryClient.inspection() ? "scenery:return" : "noop", false)); y += ROW_H + 4;
+            rows.add(row(y, tr("scenery.move_up"), null, "scenery:up", false)); y += ROW_H + 4;
+            rows.add(row(y, tr("scenery.move_down"), null, "scenery:down", false)); y += ROW_H + 4;
+            rows.add(row(y, tr("scenery.remove"), null, "scenery:remove", false)); y += ROW_H + 4;
             rows.add(row(y, tr("scenery.back"), null, "scenery:overview", false));
             return sectionEnd(start, y + ROW_H, MODULE_ACTIONS);
         }
@@ -1304,8 +1376,8 @@ public final class MapEditScreen extends Screen {
         y = sceneryNumericRows(y, new String[]{"center_x", "center_y", "center_z", "yaw"},
                 center == null ? null : new double[]{center.x(), center.y(), center.z(), center.yaw()});
         y = buildPoseSnapControls(y, center != null);
-        rows.add(row(y, tr("scenery.adopt_center"), null, "scenery:adopt", false)); y += ROW_H;
-        rows.add(row(y, tr("scenery.pick_center"), null, "scenery:pick", false)); y += ROW_H;
+        rows.add(row(y, tr("scenery.adopt_center"), null, "scenery:adopt", false)); y += ROW_H + 4;
+        rows.add(row(y, tr("scenery.pick_center"), null, "scenery:pick", false)); y += ROW_H + 4;
         rows.add(row(y, tr("scenery.visit_center"), null, center == null ? "noop" : "scenery:center", false));
         y = sectionEnd(start, y + ROW_H, MODULE_POSE);
         start = y; y = sectionStart(y, tr("scenery.playback_settings"));
@@ -1551,6 +1623,9 @@ public final class MapEditScreen extends Screen {
         return !currentFolds().contains(key);
     }
 
+    /** The task page asked for the point statistics once; it never asks again on its own. / 任务页已请求过一次点位统计，不会自行重复请求。 */
+    private boolean taskPointStatsRequested;
+
     private Text environmentFieldName(@Nullable String path) {
         for (var field : NumberField.values())
             if (field.path().equals(path)) return tr("environment." + field.name().toLowerCase(Locale.ROOT));
@@ -1680,25 +1755,77 @@ public final class MapEditScreen extends Screen {
         y = sectionStartBare(y);
         rows.add(taskSectionRow(y, tr("tasks.section.scene"), null, "scene"));
         y += ROW_H;
+        // Only the tasks this map can run: a scene task appears once the map has its point block (or it is already
+        // on), a minigame once a quest point runs it. The rest stays one line away, behind the task point tool.
+        // 只列出本图能运行的任务：场景任务在地图有其点位方块（或已开启）时出现，小游戏在有任务点运行它时出现；其余在任务点
+        // 工具放置点位后出现。
+        NbtCompound pointStats = MapEditClientState.workspaceStats();
+        java.util.Set<String> presentBlocks = null, presentGames = null;
+        if (pointStats != null) {
+            presentBlocks = new java.util.HashSet<>();
+            var counts = pointStats.getList("counts", net.minecraft.nbt.NbtElement.COMPOUND_TYPE);
+            for (int i = 0; i < counts.size(); i++) presentBlocks.add(counts.getCompound(i).getString("id"));
+            if (pointStats.contains("minigames", net.minecraft.nbt.NbtElement.LIST_TYPE)) {
+                presentGames = new java.util.HashSet<>();
+                var games = pointStats.getList("minigames", net.minecraft.nbt.NbtElement.STRING_TYPE);
+                for (int i = 0; i < games.size(); i++) presentGames.add(games.getString(i));
+            }
+        } else if (!taskPointStatsRequested && !MapEditClientState.workspaceStatsLoading()) {
+            taskPointStatsRequested = true;
+            MapEditClientState.sendWorkspaceAction(MapEditWorkspaceActionC2SPacket.STATS);
+        }
         if (taskSectionOpen("scene")) {
+            int hidden = 0;
             for (var feature : MapTaskConfiguration.Feature.SCENE) {
                 boolean enabled = MapTaskConfiguration.enabled(config, feature);
+                if (presentBlocks != null && !enabled && !presentBlocks.contains(feature.pointBlock)) { hidden++; continue; }
                 rows.add(switchRow(y, tr("tasks." + feature.key), tr(enabled ? "atrium.state.on" : "atrium.state.off"), enabled, "task:" + feature.key));
                 y += ROW_H;
                 y = panelCaptionBlock(y + 4, tr("tasks." + feature.key + "_hint").getString(), MUTED) + 2;
             }
+            if (presentBlocks == null) y = panelCaptionBlock(y + 4, tr("tasks.points_pending").getString(), MUTED);
+            else if (hidden > 0) y = panelCaptionBlock(y + 4, tr("tasks.scene_hidden", hidden).getString(), MUTED);
         }
         y = sectionEnd(start, y, MODULE_ACTIONS);
+
+        // The scene mechanics the converted map brought along (a thirst or pollution bar, dust cleaning); maps without
+        // them show no such section. / 转换地图自带的场景机制（口渴或污染条、清灰）；没有的地图不显示该节区。
+        String statusBar = MapTaskConfiguration.statusBarKind(config);
+        boolean dust = MapTaskConfiguration.cleanDustAvailable(config);
+        if (!statusBar.isEmpty() || dust) {
+            start = y;
+            y = sectionStartBare(y);
+            rows.add(taskSectionRow(y, tr("tasks.section.scene_mechanics"), null, "scene_mechanics"));
+            y += ROW_H;
+            if (taskSectionOpen("scene_mechanics")) {
+                if (!statusBar.isEmpty()) {
+                    String key = "tasks.scene_status_bar." + statusBar.toLowerCase(java.util.Locale.ROOT);
+                    boolean enabled = MapTaskConfiguration.statusBarEnabled(config);
+                    rows.add(switchRow(y, tr(key), tr(enabled ? "atrium.state.on" : "atrium.state.off"), enabled, "task:scene_status_bar"));
+                    y += ROW_H;
+                    y = panelCaptionBlock(y + 4, tr(key + "_hint").getString(), MUTED) + 2;
+                }
+                if (dust) {
+                    boolean enabled = MapTaskConfiguration.cleanDustEnabled(config);
+                    rows.add(switchRow(y, tr("tasks.scene_clean_dust"), tr(enabled ? "atrium.state.on" : "atrium.state.off"), enabled, "task:scene_clean_dust"));
+                    y += ROW_H;
+                    y = panelCaptionBlock(y + 4, tr("tasks.scene_clean_dust_hint").getString(), MUTED) + 2;
+                }
+            }
+            y = sectionEnd(start, y, MODULE_ACTIONS);
+        }
 
         start = y;
         y = sectionStartBare(y);
         // The header is the expandable multi-select summary: it always reports how many of the game
         // kinds stay chosen, even while the section is folded. / 头部即可展开多选列表的摘要：即使节区
         // 折叠也始终报告游戏种类中的已选数量。
+        List<String> shownGames = new ArrayList<>();
+        for (String game : MapTaskConfiguration.MINIGAMES) if (presentGames == null || presentGames.contains(game)) shownGames.add(game);
         int chosen = 0;
-        for (String game : MapTaskConfiguration.MINIGAMES) if (MapTaskConfiguration.minigameEnabled(config, game)) chosen++;
+        for (String game : shownGames) if (MapTaskConfiguration.minigameEnabled(config, game)) chosen++;
         rows.add(taskSectionRow(y, tr("tasks.section.minigames"),
-                Text.literal(chosen + "/" + MapTaskConfiguration.MINIGAMES.size()), "minigames"));
+                Text.literal(chosen + "/" + shownGames.size()), "minigames"));
         y += ROW_H;
         if (taskSectionOpen("minigames")) {
             boolean gamesEnabled = MapTaskConfiguration.enabled(config, MapTaskConfiguration.Feature.MINIGAMES);
@@ -1709,12 +1836,14 @@ public final class MapEditScreen extends Screen {
                 // per-game choice below stays exactly where the user left it. / 关闭的总开关说明其
                 // 确切含义：派发暂停，下方逐游戏选择原样保留在用户离开处。
                 y = panelCaptionBlock(y + 4, tr("tasks.minigames_off_pause").getString(), WARN);
-            for (String game : MapTaskConfiguration.MINIGAMES) {
+            for (String game : shownGames) {
                 boolean enabled = MapTaskConfiguration.minigameEnabled(config, game);
                 rows.add(switchRow(y, tr("tasks.game_" + game), tr(enabled ? "atrium.state.on" : "atrium.state.off"), enabled,
                         gamesEnabled ? "task:game_" + game : "noop"));
                 y += ROW_H;
             }
+            int hiddenGames = MapTaskConfiguration.MINIGAMES.size() - shownGames.size();
+            if (hiddenGames > 0) y = panelCaptionBlock(y + 4, tr("tasks.minigames_hidden", hiddenGames).getString(), MUTED);
             y = panelCaptionBlock(y + 4, tr("tasks.minigames_hint").getString(), MUTED);
         }
         y = sectionEnd(start, y, MODULE_POSE);
@@ -1932,6 +2061,8 @@ public final class MapEditScreen extends Screen {
                 }
                 for (var field : MapTaskConfiguration.NumberField.values())
                     MapTaskConfiguration.setNumber(config, field, field.defaultValue);
+                MapTaskConfiguration.setStatusBarEnabled(config, !MapTaskConfiguration.statusBarKind(config).isEmpty());
+                MapTaskConfiguration.setCleanDustEnabled(config, MapTaskConfiguration.cleanDustAvailable(config));
                 MapEditClientState.markDirty();
                 formEdited = false; formStash.remove(formIdentity()); inputError = null;
                 rebuildPreservingInputs();
@@ -1959,6 +2090,13 @@ public final class MapEditScreen extends Screen {
             return;
         }
         if (!flushForm()) return;
+        if (action.equals("scene_status_bar") || action.equals("scene_clean_dust")) {
+            if (action.equals("scene_status_bar")) MapTaskConfiguration.setStatusBarEnabled(config, !MapTaskConfiguration.statusBarEnabled(config));
+            else MapTaskConfiguration.setCleanDustEnabled(config, !MapTaskConfiguration.cleanDustEnabled(config));
+            MapEditClientState.markDirty();
+            rebuildPreservingInputs();
+            return;
+        }
         for (var feature : MapTaskConfiguration.Feature.values()) {
             if (action.equals(feature.key)) {
                 MapTaskConfiguration.setEnabled(config, feature, !MapTaskConfiguration.enabled(config, feature));
@@ -2010,13 +2148,13 @@ public final class MapEditScreen extends Screen {
                     default -> "announcement.role." + path.replace("/", ".").toLowerCase(Locale.ROOT);
                 };
                 Text name = Text.translatableWithFallback(key, path)
-                        .styled(style -> style.withColor(role.color()));
+                        .styled(style -> style.withColor(readableOnPanel(role.color())));
                 entries.add(new SelectionEntry(role.identifier(), name, MapSelectionSettings.configurable(role)));
             }
         } else {
             for (var trait : MapSelectionSettings.traits()) {
                 Text name = Text.translatableWithFallback(trait.nameTranslationKey(), trait.id().getPath())
-                        .styled(style -> style.withColor(trait.color()));
+                        .styled(style -> style.withColor(readableOnPanel(trait.color())));
                 entries.add(new SelectionEntry(trait.id(), name, true));
             }
         }
@@ -2128,10 +2266,13 @@ public final class MapEditScreen extends Screen {
                 state = tr(on ? "atrium.state.on" : "atrium.state.off");
                 pill = on;
             } else {
+                // Every editable row shows its switch at the effective state; the label says whether that state
+                // is the map's own or inherited from the shared lobby defaults. / 每个可编辑行都显示有效状态的开关；
+                // 标签说明该状态是本图自己的设置还是继承自大厅共享默认值。
                 state = explicitOn ? tr("selection.state.enabled")
                         : explicitOff ? tr("selection.state.disabled")
-                        : tr("selection.state.inherited_detail", tr(effective ? "atrium.state.on" : "atrium.state.off"));
-                pill = choice == MapSelectionSettings.Choice.INHERIT ? null : explicitOn;
+                        : tr("selection.state.inherit");
+                pill = effective;
             }
             rows.add(new Row(y, SELECTION_ROW_H, entry.name(), state,
                     "selection:" + kindKey + ":" + (sel.lobby() ? "lobby" : "map") + ":" + entry.id(),
@@ -2175,11 +2316,15 @@ public final class MapEditScreen extends Screen {
         if (lobby) {
             next = choice == MapSelectionSettings.Choice.DISABLED ? MapSelectionSettings.Choice.ENABLED : MapSelectionSettings.Choice.DISABLED;
         } else {
-            next = switch (choice) {
-                case INHERIT -> MapSelectionSettings.Choice.ENABLED;
-                case ENABLED -> MapSelectionSettings.Choice.DISABLED;
-                case DISABLED -> MapSelectionSettings.Choice.INHERIT;
-            };
+            // A click flips the switch. A state equal to the shared default is stored as inheritance, so the
+            // map keeps only its real overrides and follows later lobby changes everywhere else. / 点击翻转开关。
+            // 与共享默认值相同的状态存为继承，本图只保留真正的覆盖，其余处继续跟随大厅之后的修改。
+            boolean inherited = selectionInheritedEnabled(MapEditClientState.lobby(), kind, id);
+            boolean effective = choice == MapSelectionSettings.Choice.ENABLED
+                    || choice != MapSelectionSettings.Choice.DISABLED && inherited;
+            boolean flipped = !effective;
+            next = flipped == inherited ? MapSelectionSettings.Choice.INHERIT
+                    : flipped ? MapSelectionSettings.Choice.ENABLED : MapSelectionSettings.Choice.DISABLED;
         }
         if (next == choice) return;
         MapSelectionSettings.set(root, kind, id, next);
@@ -2393,26 +2538,59 @@ public final class MapEditScreen extends Screen {
         }
     }
 
-    private int overlayX() { return geometry().overlayLeft() + 8; }
-    private int overlayW() { return geometry().overlayWidth() - 16; }
+    private int overlayX() { return overlayPanelLeft() + 8; }
+    private int overlayW() { return overlayPanelRight() - overlayPanelLeft() - 16; }
+
+    /**
+     * The overlay panel's rectangle. The capsule's more menu is a compact popover right under its button, as tall
+     * as its few entries; every other overlay keeps the centered full-height panel. / 覆盖层面板矩形。胶囊的更多菜单
+     * 是紧贴其按钮下方的小弹出层，高度只够容下几项；其余覆盖层保持居中的全高面板。
+     */
+    private boolean compactOverlay() { return "more".equals(overlay) && !geometry().narrow(); }
+    private int overlayPanelLeft() {
+        if (!compactOverlay()) return geometry().overlayLeft();
+        var layout = geometry();
+        return Math.max(MapEditDrawerLayout.MARGIN, Math.min(layout.capsuleLeft() + 4 + 360 - 200, width - 206));
+    }
+    private int overlayPanelRight() { return compactOverlay() ? overlayPanelLeft() + 200 : geometry().overlayRight(); }
+    private int overlayPanelBottom() {
+        int full = geometry().overlayBottom(toolbarRowCount);
+        // Every overlay but the library is as tall as its content, so a short panel no longer trails a dark
+        // empty column. / 除地图库外，覆盖层高度随内容，短面板不再拖着一截空白深色区域。
+        if ("library".equals(overlay)) return full;
+        return Math.min(full, Math.max(overlayContentTop() + 40, overlayContentTop() + overlayContentHeight + 10));
+    }
+    private boolean overlayPanelHit(double x, double y) {
+        return x >= overlayPanelLeft() && x < overlayPanelRight()
+                && y >= geometry().overlayTop(toolbarRowCount) && y < overlayPanelBottom();
+    }
     /** Content top below the overlay header (the title row and, for the library, the search box). / 覆盖层内容顶边。 */
     private int overlayContentTop() { return geometry().overlayTop(toolbarRowCount) + 20 + ("library".equals(overlay) ? 20 : 0)
             + ("imports".equals(overlay) ? 24 : 0); }
-    private int overlayViewBottom() { return geometry().overlayBottom(toolbarRowCount) - 6; }
+    private int overlayViewBottom() { return overlayPanelBottom() - 6; }
 
     /** Rows and captions follow the card's inscribed edges while a card is open. / 行与说明在卡片敞开期间跟随卡片内缘。 */
     private int contentX() { return cardX >= 0 ? cardX : overlayX(); }
     private int contentW() { return cardW >= 0 ? cardW : overlayW(); }
 
     private void overlayRow(int y, Text text, String action) {
-        overlayRows.add(new Row(y, ROW_H, text, null, action, false, contentX(), contentW()));
+        // Content overlays mix actions with readings, so their actions wear a button surface, edged on the
+        // same text line as the captions around them; the more menu is a plain menu. / 内容覆盖层中操作与
+        // 读数混排，操作带按钮底色，左右边缘落在周围说明的文字线上；更多菜单是普通菜单。
+        boolean button = !"more".equals(overlay) && !"point".equals(overlay);
+        int inset = button ? overlayTextInset() : 0;
+        Row row = new Row(y, ROW_H, text, null, action, false, contentX() + inset, contentW() - inset * 2);
+        overlayRows.add(row);
+        if (button) overlayButtons.add(row);
     }
 
     private void overlayRowW(int y, Text text, String action, int x, int w) {
         overlayRows.add(new Row(y, ROW_H, text, null, action, false, x, w));
     }
 
-    private int overlayTextInset() { return "imports".equals(overlay) ? SELECT_BAR_W + SELECT_BAR_GAP : 0; }
+    /** Overlay titles, captions and paragraphs start where the action rows' labels do, past the selection gutter. /
+     * 覆盖层标题、说明与段落与操作行标签同起点，越过选中标记栏。 */
+    private int overlayTextInset() { return cardX >= 0 ? 0 : SELECT_BAR_W + SELECT_BAR_GAP; }
 
     private void overlayCaption(int y, Text text, int color) {
         // Import captions share the action rows' text baseline, including their selection gutter.
@@ -2426,8 +2604,10 @@ public final class MapEditScreen extends Screen {
      * 落在其 10 像素内边距内，模块间留白 15 像素。
      */
     private int cardBegin(int y) {
-        cardX = overlayX() + 10;
-        cardW = overlayW() - 20;
+        // Card content starts on the overlay's text line (title and loose captions), 10 px inside the card on
+        // both sides. / 卡片内容起于覆盖层文字线（标题与卡外说明），左右均距卡片边 10px。
+        cardX = overlayX() + SELECT_BAR_W + SELECT_BAR_GAP;
+        cardW = overlayW() - (SELECT_BAR_W + SELECT_BAR_GAP) * 2;
         cardContentStart = y + 10;
         return cardContentStart;
     }
@@ -2442,7 +2622,9 @@ public final class MapEditScreen extends Screen {
     private void buildLibraryOverlay() {
         MapEditDrawerLayout layout = geometry();
         int x = overlayX();
-        searchField = new Input(x, layout.overlayTop(toolbarRowCount) + 22, overlayW(), 16, tr("library.search"));
+        // The search box spans exactly the entries below it, starting on the title's text line. /
+        // 搜索框与下方条目等宽，起于标题文字线。
+        searchField = new Input(x + 8, layout.overlayTop(toolbarRowCount) + 22, overlayW() - 16, 16, tr("library.search"));
         searchField.inputZone = "overlay";
         searchField.formErrorRing = false;
         searchField.setMaxLength(64);
@@ -2552,7 +2734,7 @@ public final class MapEditScreen extends Screen {
                 y += LINE;
             }
             if (stats != null) {
-                overlayCaption(y, tr("stats.total", stats.getLong("total")), TEXT);
+                overlayCaption(y, tr("stats.total", String.format(Locale.ROOT, "%,d", stats.getLong("total"))), TEXT);
                 y += LINE;
                 overlayCaption(y, tr("stats.detail", stats.getLong("nonAir"), stats.getLong("blockEntities"),
                         stats.getLong("chunks"), stats.getInt("types")), MUTED);
@@ -2653,7 +2835,7 @@ public final class MapEditScreen extends Screen {
         for (String segment : text.getString().split("\n", -1)) {
             String remaining = segment;
             while (!remaining.isEmpty()) {
-                String line = textRenderer.trimToWidth(remaining, contentW() - overlayTextInset());
+                String line = fitLine(remaining, contentW() - overlayTextInset());
                 if (line.isEmpty()) break;
                 overlayCaption(y, Text.literal(line), color);
                 remaining = remaining.substring(line.length()).stripLeading();
@@ -2695,13 +2877,13 @@ public final class MapEditScreen extends Screen {
         if (entry == null || !entry.info().contains("importDiagnostics", NbtElement.COMPOUND_TYPE)) return y;
         NbtCompound info = entry.info();
         NbtCompound report = info.getCompound("importDiagnostics");
-        overlayRow(y, tr("import.copy_report"), "importCopyReport"); y += ROW_H;
+        overlayRow(y, tr("import.copy_report"), "importCopyReport"); y += ROW_H + 4;
         if (!MapEditClientState.maintenanceBusy()) {
-            overlayRow(y, tr("import.recheck"), "maintenanceScan"); y += ROW_H;
+            overlayRow(y, tr("import.recheck"), "maintenanceScan"); y += ROW_H + 4;
             y = overlayParagraph(y, tr("import.automatic"), MUTED) + 3;
             if (report.getBoolean("checked") && !report.getBoolean("blocking")
                     && "ACTIVE".equals(info.getString("importState"))) {
-                overlayRow(y, tr("import.open_editor"), "importOpenEditor"); y += ROW_H;
+                overlayRow(y, tr("import.open_editor"), "importOpenEditor"); y += ROW_H + 4;
             }
             // The placeholder-copy entry is justified by the blocking issues themselves: an
             // incompatible original carries no repair ledger yet — that is exactly what the copy is
@@ -2723,7 +2905,7 @@ public final class MapEditScreen extends Screen {
                 missingContent = found;
             }
             if (!realRepairCopy && missingContent) {
-                overlayRow(y, tr("repair.create_copy"), "repairCreateCopy"); y += ROW_H;
+                overlayRow(y, tr("repair.create_copy"), "repairCreateCopy"); y += ROW_H + 4;
             }
         }
         // The way into a finished copy activates only once the copy is really registered with its
@@ -2741,7 +2923,7 @@ public final class MapEditScreen extends Screen {
                 && copyEntry.info().getCompound("importDiagnostics").contains("repair", NbtElement.COMPOUND_TYPE)
                 && copyEntry.info().getCompound("importDiagnostics").getCompound("repair").getBoolean("repair");
         if (copyRegistered) {
-            overlayRow(y, tr("repair.enter_copy", repairCopyId.toString()), "repairEnterCopy:" + repairCopyId); y += ROW_H;
+            overlayRow(y, tr("repair.enter_copy", repairCopyId.toString()), "repairEnterCopy:" + repairCopyId); y += ROW_H + 4;
         }
         NbtCompound operation = MapEditClientState.maintenanceInfo();
         if (operation != null && operation.contains("adaptedMap", NbtElement.STRING_TYPE)) {
@@ -2890,10 +3072,10 @@ public final class MapEditScreen extends Screen {
             }
             y += 2;
             boolean idle = !MapEditRepairClient.busy();
-            overlayRow(y, tr("repair.locate_next"), idle ? "repairLocate:" + group.index() : "noop"); y += ROW_H;
+            overlayRow(y, tr("repair.locate_next"), idle ? "repairLocate:" + group.index() : "noop"); y += ROW_H + 4;
             boolean validTarget = MapEditRepairClient.validTargetId(repairTargetText);
-            overlayRow(y, tr("repair.replace_all", group.remaining()), idle && validTarget ? "repairReplaceAll:" + group.index() : "noop"); y += ROW_H;
-            overlayRow(y, tr("repair.ignore_all", group.remaining()), idle ? "repairIgnoreAll:" + group.index() : "noop"); y += ROW_H;
+            overlayRow(y, tr("repair.replace_all", group.remaining()), idle && validTarget ? "repairReplaceAll:" + group.index() : "noop"); y += ROW_H + 4;
+            overlayRow(y, tr("repair.ignore_all", group.remaining()), idle ? "repairIgnoreAll:" + group.index() : "noop"); y += ROW_H + 4;
             y += 3;
         }
         if (groups.isEmpty()) y = overlayParagraph(y, tr("repair.nothing_pending"), GREEN) + 3;
@@ -2915,9 +3097,9 @@ public final class MapEditScreen extends Screen {
                 y = overlayParagraph(y, tr("repair.focus_stale"), WARN) + 2;
             boolean idle = !MapEditRepairClient.busy();
             boolean validTarget = MapEditRepairClient.validTargetId(repairTargetText);
-            overlayRow(y, tr("repair.locate_again"), idle ? "repairLocateFocused" : "noop"); y += ROW_H;
-            overlayRow(y, tr("repair.replace_one"), idle && validTarget ? "repairReplaceOne" : "noop"); y += ROW_H;
-            overlayRow(y, tr("repair.ignore_one"), idle ? "repairIgnoreOne" : "noop"); y += ROW_H;
+            overlayRow(y, tr("repair.locate_again"), idle ? "repairLocateFocused" : "noop"); y += ROW_H + 4;
+            overlayRow(y, tr("repair.replace_one"), idle && validTarget ? "repairReplaceOne" : "noop"); y += ROW_H + 4;
+            overlayRow(y, tr("repair.ignore_one"), idle ? "repairIgnoreOne" : "noop"); y += ROW_H + 4;
         } else {
             y = overlayParagraph(y, tr("repair.no_focus"), DIM) + 2;
         }
@@ -2953,7 +3135,7 @@ public final class MapEditScreen extends Screen {
         overlayCaption(y, tr("maintenance.pending_count", candidates.size()), TEXT); y += LINE;
         overlayCaption(y, tr("maintenance.selected", selected.size(), MapEditClientState.MaintenanceBatch.MAX_TARGETS), DIM); y += LINE + 2;
         if (!busy && !candidates.isEmpty()) {
-            overlayRow(y, tr("maintenance.select_all"), "maintenanceSelectAll"); y += ROW_H;
+            overlayRow(y, tr("maintenance.select_all"), "maintenanceSelectAll"); y += ROW_H + 4;
             overlayRow(y, tr("maintenance.clear_selection"), "maintenanceClearSelection"); y += ROW_H + 3;
         }
         for (var entry : candidates) y = maintenanceSourceRow(y, entry, true);
@@ -3032,7 +3214,7 @@ public final class MapEditScreen extends Screen {
         y += 4;
         if (!busy) {
             if (MapEditClientState.maintenanceSource(target) != null) {
-                overlayRow(y, tr("maintenance.inspect"), "maintenanceInspect"); y += ROW_H;
+                overlayRow(y, tr("maintenance.inspect"), "maintenanceInspect"); y += ROW_H + 4;
             }
             // The plain confirmation cannot delete a changed or uncheckable source; this row asks for the other one.
             // 纯确认语删不掉有改动或无法核对的源世界；这一行索要另一种确认语。
@@ -3085,9 +3267,11 @@ public final class MapEditScreen extends Screen {
             overlayChromeRows.add(new Row(22, 16, tr("imports.back"), null, "importDetailBack", false, x, 56));
             x += 60;
         }
-        int tabW = Math.max(72, (overlayW() - (x - overlayX()) - 8) / 2);
+        // The two tabs fill the track edge to edge, so the segmented control is exactly as wide as the cards. /
+        // 两个页签铺满底槽，分段控件与卡片等宽。
+        int tabW = Math.max(72, (overlayW() - (x - overlayX()) - 2) / 2);
         overlayChromeRows.add(new Row(22, 16, tr("imports.tab_add"), null, "importTabAdd", "add".equals(importsView), x, tabW));
-        overlayChromeRows.add(new Row(22, 16, tr("imports.tab_records"), null, "importTabRecords", !"add".equals(importsView), x + tabW + 4, tabW));
+        overlayChromeRows.add(new Row(22, 16, tr("imports.tab_records"), null, "importTabRecords", !"add".equals(importsView), x + tabW + 2, tabW));
     }
 
     private void switchImportsView(String view, @Nullable Identifier detail) {
@@ -3601,32 +3785,26 @@ public final class MapEditScreen extends Screen {
     }
 
     private void buildMoreOverlay() {
-        // The compact menu of the capsule: map-level panels first, then the viewing tools, then the
-        // advanced environment group with its explanation, the lobby entry and exit last. Preview and
-        // the environment simulation live here at every window size — nothing floats over the world's
-        // bottom edge anymore. / 胶囊的紧凑菜单：地图级面板在前，然后是查看工具、带说明的高级环境组、
-        // 大厅入口，退出在最后。点位预览与环境运行在任何窗口尺寸都在这里——世界底边不再有悬浮小片。
-        overlayRow(0, tr("drawer.maps"), "moreAction:library");
-        overlayRow(ROW_H + 6, tr("workbench.versions"), "moreAction:manage");
-        overlayRow((ROW_H + 6) * 2, tr("control.title"), "moreAction:voting");
-        overlayRow((ROW_H + 6) * 3, tr("workbench.map_imports"), "moreAction:imports");
-        overlayRow((ROW_H + 6) * 4, tr("workbench.map_files"), "moreAction:maintenance");
-        int y = (ROW_H + 6) * 5 + 4;
-        overlayCaption(y, tr("atrium.section.view"), DIM);
-        y += LINE + 3;
-        Text previewState = tr(MapEditClientState.previewEnabled() ? "atrium.state.on" : "atrium.state.off");
-        overlayRow(y, tr("atrium.preview").copy().append(" · ").append(previewState), "moreAction:preview");
-        y += ROW_H + 8;
-        // The environment simulation is an advanced, low-frequency tool: it keeps its own group with a
-        // one-line explanation of exactly what it unfreezes, and enabling it still asks for confirmation.
-        // 环境运行是高级低频工具：独占一组并附一行说明——精确写出它恢复的内容；开启仍需确认。
-        overlayCaption(y, tr("atrium.section.advanced"), DIM);
-        y += LINE + 3;
-        Text simState = tr(MapEditClientState.simulating() ? "atrium.state.on" : "atrium.state.off");
-        overlayRow(y, tr("atrium.simulation").copy().append(" · ").append(simState),
-                MapEditClientState.hasSession() ? "moreAction:simulation" : "noop");
-        y += ROW_H + 3;
-        y = overlayParagraph(y, tr("atrium.simulation_explain"), DIM) + 8;
+        // The capsule's menu. On a wide window the capsule already carries maps, versions, preview, the
+        // environment, imports, hide and leaving the tools, so the menu keeps only the rarer entries; the narrow
+        // band has no room for them and the menu lists everything. / 胶囊的菜单。宽窗胶囊已带地图、版本、预览、
+        // 环境运行、导入、收起与关闭编辑工具，菜单只保留较少用的入口；窄窗工具带放不下，菜单列出全部。
+        boolean wide = !geometry().narrow();
+        int y = 0;
+        if (!wide) {
+            overlayRow(y, tr("drawer.maps"), "moreAction:library");
+            y += ROW_H + 6;
+            overlayRow(y, tr("workbench.versions"), "moreAction:manage");
+            y += ROW_H + 6;
+        }
+        overlayRow(y, tr("control.title"), "moreAction:voting");
+        y += ROW_H + 6;
+        if (!wide) {
+            overlayRow(y, tr("workbench.map_imports"), "moreAction:imports");
+            y += ROW_H + 6;
+        }
+        overlayRow(y, tr("workbench.map_files"), "moreAction:maintenance");
+        y += ROW_H + 6;
         // The public ready area belongs to the shared lobby, never to the map being edited — so its
         // management entry lives here, and inside a session it leaves the session first. /
         // 公共准备区属于共享大厅而非正在编辑的地图——其管理入口在这里，会话内先离开会话。
@@ -3634,16 +3812,33 @@ public final class MapEditScreen extends Screen {
             overlayRow(y, tr("field.readyArea"), "moreAction:publicLobby");
             y += ROW_H + 6;
         }
-        overlayRow(y, tr("atrium.hide").copy().append(" · F7"), "moreAction:hide");
-        y += ROW_H + 6;
-        overlayRow(y, tr("footer.lobby"), "moreAction:lobby");
-        y += ROW_H + 6;
-        if (MapEditClientState.hasSession()) {
-            overlayRow(y, tr("environment.title"), "moreAction:environment");
+        if (!wide) {
+            y += 4;
+            overlayCaption(y, tr("atrium.section.view"), DIM);
+            y += LINE + 3;
+            Text previewState = tr(MapEditClientState.previewEnabled() ? "atrium.state.on" : "atrium.state.off");
+            overlayRow(y, tr("atrium.preview").copy().append(": ").append(previewState), "moreAction:preview");
+            y += ROW_H + 8;
+            // The environment simulation is an advanced, low-frequency tool: it keeps its own group with a
+            // one-line explanation of exactly what it unfreezes, and enabling it still asks for confirmation.
+            // 环境运行是高级低频工具：独占一组并附一行说明——精确写出它恢复的内容；开启仍需确认。
+            overlayCaption(y, tr("atrium.section.advanced"), DIM);
+            y += LINE + 3;
+            Text simState = tr(MapEditClientState.simulating() ? "atrium.state.on" : "atrium.state.off");
+            overlayRow(y, tr("atrium.simulation").copy().append(": ").append(simState),
+                    MapEditClientState.hasSession() ? "moreAction:simulation" : "noop");
+            y += ROW_H + 3;
+            y = overlayParagraph(y, tr("atrium.simulation_explain"), DIM) + 8;
+            overlayRow(y, tr("atrium.hide").copy().append(" (").append(drawerKeyName()).append(")"), "moreAction:hide");
             y += ROW_H + 6;
         }
-        overlayRow(y, tr("tools.off"), "moreAction:toolsOff");
-        overlayContentHeight = y + ROW_H + 4;
+        overlayRow(y, tr("footer.lobby"), "moreAction:lobby");
+        y += ROW_H + 6;
+        if (!wide) {
+            overlayRow(y, tr("tools.off"), "moreAction:toolsOff");
+            y += ROW_H + 6;
+        }
+        overlayContentHeight = y - 2;
     }
 
 
@@ -3984,7 +4179,7 @@ public final class MapEditScreen extends Screen {
                 content = contentHeight; value = scroll; maximum = maxScroll();
             } else {
                 if (overlay == null || overlayClosing) return null;
-                right = geometry().overlayRight(); top = overlayContentTop(); bottom = overlayViewBottom();
+                right = overlayPanelRight(); top = overlayContentTop(); bottom = overlayViewBottom();
                 content = overlayContentHeight(); value = overlayScroll(); maximum = maxOverlayScroll();
             }
             if (maximum <= 0 || bottom <= top) return null;
@@ -4095,6 +4290,11 @@ public final class MapEditScreen extends Screen {
             // Slate 圆角钳制在 0..4：胶囊 4px，浮岛 3px。
             rounded(context, layout.capsuleLeft(), layout.capsuleTop(), layout.capsuleWidth(), MapEditDrawerLayout.CAPSULE_HEIGHT, 4, STRIP);
             hairline(context, layout.capsuleLeft(), layout.capsuleTop(), layout.capsuleWidth(), MapEditDrawerLayout.CAPSULE_HEIGHT, 4);
+            // Two hairline dividers group the capsule: publishing, map tools, leaving. / 两条细分隔线为胶囊分组：发布、地图工具、离开。
+            for (int divider : new int[]{198, 332}) {
+                int x = layout.capsuleLeft() + 4 + divider;
+                context.fill(x, layout.capsuleTop() + 7, x + 1, layout.capsuleBottom() - 7, EDGE);
+            }
         }
         // The rows draw at their content-space coordinates under the zone translation; hover arrives in
         // the same space by subtracting the exact fractional offset. / 行在区域平移下按内容坐标绘制；
@@ -4173,7 +4373,9 @@ public final class MapEditScreen extends Screen {
         } else if (soft) {
             fill = MapEditSlateMotion.mix(SURFACE, SURFACE_HOVER, hoverT);
         } else if (moduleAction) {
-            fill = MapEditSlateMotion.mix(enabled ? SURFACE : MODULE_ACTIONS, SURFACE_HOVER, hoverT);
+            int base = enabled ? buttonSurface(row) : MODULE_ACTIONS;
+            int hoverFill = base == SURFACE ? SURFACE_HOVER : MapEditSlateMotion.mix(base, 0xFFFFFFFF, 0.05);
+            fill = MapEditSlateMotion.mix(base, hoverFill, hoverT);
         } else if (!pill && (row.selected() || hoverT > 0.01)) {
             fill = row.selected() ? ROW_SELECTED : MapEditSlateMotion.mix(0x002A2A2A, ROW_HOVER, hoverT);
         } else {
@@ -4216,13 +4418,16 @@ public final class MapEditScreen extends Screen {
         }
         if (stateRow || sectionHeader) {
             int inlineWidth = row.inline() == null ? 0 : textRenderer.getWidth(row.inline().getString());
-            int pillWidth = row.switchState() != null ? 26 : 0;
+            int pillWidth = row.switchState() != null ? 28 : 0;
             // The label's left edge is the content edge itself: captions, input boxes and switch labels
             // of every inspector share exactly one vertical line. Only the fold chevron keeps its own
             // indented strip, mirroring the object tree's exception. / 标签左缘即内容缘本身：每个检查器
             // 的说明、输入框与开关标签共享同一条竖线。仅折叠箭头保留自己的缩进条，与对象树的例外一致。
-            int labelX = row.x() + (sectionHeader ? 16 : 0);
-            int stateRight = row.x() + row.w() - 6 - pillWidth;
+            int labelX = row.x() + (sectionHeader ? 13 : 0);
+            // Plain rows end exactly on the content's right edge, where input boxes and buttons end too; only a
+            // section header keeps an inner padding inside its own fill. / 普通行恰好止于内容右缘（输入框与按钮
+            // 也止于此）；仅节标题在自身底色内保留内边距。
+            int stateRight = row.x() + row.w() - (sectionHeader ? 6 : 0) - pillWidth;
             int textSpace = Math.max(0, stateRight - inlineWidth - (row.inline() == null ? 0 : 6) - labelX);
             boolean ellipsized = false;
             if (!text.isEmpty() && textRenderer.getWidth(text) > textSpace) {
@@ -4236,14 +4441,17 @@ public final class MapEditScreen extends Screen {
             if (sectionHeader) {
                 boolean open = taskSectionOpen(row.action().substring("taskSection:".length()));
                 double rotation = slateMotion.chevrons().value(row.action(), open);
-                MapEditIcons.drawChevron(context, row.x() + 3, y + (row.h() - 10) / 2f, 10, rotation,
+                MapEditIcons.drawChevron(context, row.x() - 1, y + (row.h() - 10) / 2f, 10, rotation,
                         MapEditSlateMotion.mix(DIM, TEXT, hoverT));
             }
             if (!text.isEmpty()) drawStableText(context, text, labelX, textY, ink, false);
             if (row.inline() != null) {
                 String state = row.inline().getString();
                 int stateX = stateRight - textRenderer.getWidth(state);
-                drawStableText(context, state, stateX, textY, enabled ? DIM : MapEditSlateMotion.mix(DIM, 0xFF000000, 0.25), false);
+                // On a two-line entry the state word centres on the whole row, level with its switch. /
+                // 两行条目的状态文字按整行垂直居中，与开关齐平。
+                int stateY = selectionEntry ? MapEditDrawerLayout.buttonTextY(y, row.h(), textRenderer.fontHeight) + 1 : textY;
+                drawStableText(context, state, stateX, stateY, enabled ? DIM : MapEditSlateMotion.mix(DIM, 0xFF000000, 0.25), false);
             }
             if (selectionEntry) {
                 // The complete registry id on its own line, visually trimmed to the row with the full
@@ -4251,7 +4459,7 @@ public final class MapEditScreen extends Screen {
                 // 按行宽视觉裁剪，裁剪真实丢弃字符时完整文本作为 tooltip 提供。
                 String fullId = row.action().split(":", 4)[3];
                 String idText = fullId;
-                int idSpace = row.x() + row.w() - 6 - labelX;
+                int idSpace = Math.max(0, stateRight - inlineWidth - (row.inline() == null ? 0 : 6) - labelX);
                 boolean idEllipsized = false;
                 if (textRenderer.getWidth(idText) > idSpace) {
                     int ellipsisWidth = textRenderer.getWidth("…");
@@ -4263,9 +4471,12 @@ public final class MapEditScreen extends Screen {
             }
             if (row.switchState() != null) {
                 boolean on = row.switchState();
-                int sx = row.x() + row.w() - 24;
+                int sx = row.x() + row.w() - 22;
                 int sy = (int) (y + (row.h() - 12) / 2f);
-                rounded(context, sx, sy, 22, 12, 3, enabled ? on ? ACCENT : FIELD : MapEditSlateMotion.mix(FIELD, 0xFF000000, 0.3));
+                // The off track is a visible grey: the field colour equals the card surface and left only the
+                // knob showing, which read as a stray square. / 关闭状态的轨道用可见的灰色：输入框色与卡片表面相同，
+                // 只剩滑块可见，看起来像一个孤立的小方块。
+                rounded(context, sx, sy, 22, 12, 3, enabled ? on ? ACCENT : EDGE_STRONG : MapEditSlateMotion.mix(EDGE, 0xFF000000, 0.3));
                 rounded(context, sx + (on ? 12 : 2), sy + 2, 8, 8, 2, enabled ? on ? ACCENT_INK : MUTED : DIM);
             }
             context.getMatrices().pop();
@@ -4319,7 +4530,7 @@ public final class MapEditScreen extends Screen {
     /** The rectangle of the small library-switch button in the tree header. / 树头部切换小按钮的矩形。 */
     private int[] navSwitchRect() {
         MapEditDrawerLayout layout = geometry();
-        return new int[]{layout.treeRight() - 34, layout.treeTop() + 4, 30, 14};
+        return new int[]{layout.treeRight() - 38, layout.treeTop() + 4, 30, 14};
     }
 
     private void renderTree(DrawContext context, MapEditDrawerLayout layout, int mouseX, int mouseY) {
@@ -4336,7 +4547,8 @@ public final class MapEditScreen extends Screen {
         hairline(context, left, top, right - left, bottom - top, 3);
         // The header carries the map identity and the library switch, exactly like the prototype island. /
         // 头部承载地图身份与切换入口。
-        drawText(context, toolbarTitle(MapEditClientState.hasSession()), left + 8, top + 8, MapEditSlateMotion.scaledAlpha(TEXT, fade), right - left - 50);
+        drawText(context, toolbarTitle(MapEditClientState.hasSession()), left + 6 + SELECT_BAR_W + SELECT_BAR_GAP, top + 8,
+                MapEditSlateMotion.scaledAlpha(TEXT, fade), right - left - 60);
         int[] sw = navSwitchRect();
         boolean switchHover = overlay == null && mouseX >= sw[0] && mouseX < sw[0] + sw[2]
                 && mouseY - off >= sw[1] && mouseY - off < sw[1] + sw[3];
@@ -4363,6 +4575,7 @@ public final class MapEditScreen extends Screen {
                 rounded(context, left + 4, viewTop + section.y(), right - left - 8, section.h() + 1, 3, faded(section.color(), fade));
         }
         int rowIndex = 0;
+        List<double[]> chevrons = new ArrayList<>();
         for (Row row : treeRows) {
             // Row positions keep the scroll fraction: hits subtract the same fractional scroll and zone
             // offset, so the painted row and its hit area are one continuous position, not two integer
@@ -4379,23 +4592,24 @@ public final class MapEditScreen extends Screen {
             double hoverT = slateMotion.hovers().value(key);
             double alpha = Math.min(fade, slateMotion.entries().rowProgress("tree", rowIndex++));
             boolean chevron = row.action().startsWith("toggleRoom:");
+            if (chevron) {
+                // Chevrons paint after every row, so a selected room's fill can reach under its own fold glyph. /
+                // 折叠箭头在所有行之后绘制，选中房间的底色才能延伸到其折叠箭头下方。
+                chevrons.add(new double[]{treeRows.indexOf(row), iy, hoverT, alpha, hover ? 1 : 0});
+                continue;
+            }
+            // A room row's selection spans the fold strip on its left, so the room reads as one selected line. /
+            // 房间行的选中区域覆盖其左侧折叠条，整行读作一条选中行。
+            int fillX = row.action().startsWith("select:room:") ? row.x() - 16 : row.x();
             if (row.selected() || hoverT > 0.01) {
                 int fillColor = row.selected() ? ROW_SELECTED
                         : MapEditSlateMotion.mix(0x002A2A2A, ROW_HOVER, hoverT);
-                rounded(context, row.x(), iy, row.w(), row.h(), 3, MapEditSlateMotion.scaledAlpha(fillColor, alpha));
+                rounded(context, fillX, iy, row.x() + row.w() - fillX, row.h(), 3, MapEditSlateMotion.scaledAlpha(fillColor, alpha));
             }
             // Slate's selection mark: a 2 px accent bar on the selected row's left edge. /
             // Slate 选中标记：行左缘 2px accent 竖条。
-            if (row.selected()) context.fill(row.x(), iy + 4, row.x() + 2, iy + row.h() - 4,
+            if (row.selected()) context.fill(fillX, iy + 4, fillX + 2, iy + row.h() - 4,
                     MapEditSlateMotion.scaledAlpha(ACCENT, alpha));
-            if (chevron) {
-                int roomIndex = Integer.parseInt(row.action().substring("toggleRoom:".length()));
-                double rotation = slateMotion.chevrons().value(row.action(), roomExpanded(roomIndex));
-                MapEditIcons.drawChevron(context, row.x() + 3, iy + (row.h() - 10) / 2f, 10, rotation,
-                        MapEditSlateMotion.scaledAlpha(MapEditSlateMotion.mix(DIM, TEXT, hoverT), alpha));
-                if (hover && row.hint() != null) offerTooltip(row, row.hint());
-                continue;
-            }
             int ink = MapEditSlateMotion.scaledAlpha(row.selected() ? TEXT : MapEditSlateMotion.mix(MUTED, TEXT, hoverT), alpha);
             // The one content-inset rule of every list row: the 2 px selection bar plus a gap of at
             // least 6 px, so icons, labels and counts never touch the marker. Chevron rows are the
@@ -4412,7 +4626,7 @@ public final class MapEditScreen extends Screen {
             // hover edge. / 文字与数量在同一行矩形内严格分区：先划出其数量区，标签在剩余空间内省略，
             // 一切按行自身矩形裁剪——长房间名绝不可能压到数量或越出 hover 边。
             int countWidth = row.inline() == null ? 0 : textRenderer.getWidth(row.inline().getString());
-            int countX = row.x() + row.w() - countWidth - 6;
+            int countX = row.x() + row.w() - countWidth - 8;
             int textRight = row.inline() == null ? row.x() + row.w() - 3 : countX - 4;
             int textSpace = Math.max(0, textRight - textX);
             String text = row.text().getString();
@@ -4435,17 +4649,19 @@ public final class MapEditScreen extends Screen {
                 drawStableText(context, row.inline().getString(), countX, textY,
                         MapEditSlateMotion.scaledAlpha(DIM, alpha), false);
                 context.disableScissor();
-                // Fold-group treatment: a short rule bridges the label and the count when room allows. /
-                // 折叠组处理：空间允许时标签与数量之间以短细线衔接。
-                int ruleStart = textX + textRenderer.getWidth(text) + 4;
-                int ruleEnd = countX - 6;
-                if (ruleEnd - ruleStart > 6) context.fill(ruleStart, textY + 4, ruleEnd, textY + 5,
-                        MapEditSlateMotion.scaledAlpha(EDGE_STRONG, alpha * 0.6));
             }
             if (hover) {
                 if (row.hint() != null) offerTooltip(row, row.hint());
                 else if (ellipsized) offerTooltip(row, row.text());
             }
+        }
+        for (double[] entry : chevrons) {
+            Row row = treeRows.get((int) entry[0]);
+            int roomIndex = Integer.parseInt(row.action().substring("toggleRoom:".length()));
+            double rotation = slateMotion.chevrons().value(row.action(), roomExpanded(roomIndex));
+            MapEditIcons.drawChevron(context, row.x() + SELECT_BAR_W + SELECT_BAR_GAP - 1, (int) entry[1] + (row.h() - 10) / 2f, 10, rotation,
+                    MapEditSlateMotion.scaledAlpha(MapEditSlateMotion.mix(DIM, TEXT, entry[2]), entry[3]));
+            if (entry[4] > 0 && row.hint() != null) offerTooltip(row, row.hint());
         }
         for (Caption caption : treeCaptions) {
             double y = viewTop + caption.y() - treeScroll;
@@ -4477,7 +4693,7 @@ public final class MapEditScreen extends Screen {
         }
         rounded(context, left, top, right - left, bottom - top, 3, faded(BG, fade));
         hairline(context, left, top, right - left, bottom - top, 3);
-        drawText(context, panelTitle(), left + 7, top + 7, MapEditSlateMotion.scaledAlpha(TEXT, fade), right - left - 14);
+        drawText(context, panelTitle(), panelLeft(), top + 7, MapEditSlateMotion.scaledAlpha(TEXT, fade), right - panelLeft() - 7);
         context.fill(left + 5, top + 19, right - 5, top + 20, 0x14333333);
         int viewTop = panelTop(), viewBottom = panelBottom();
         enableZoneScissor(context, "panel", left + 2, viewTop, right - 2, viewBottom);
@@ -4503,6 +4719,20 @@ public final class MapEditScreen extends Screen {
         context.disableScissor();
         renderScrollbar(context, "panel");
         popZone(context);
+    }
+
+    /**
+     * An inspector button's surface, lifted off the card it sits on: the standard surface shares the pose card's
+     * colour exactly, which left those buttons as bare text.
+     * 检查器按钮的底色，比其所在卡片略亮：标准底色与位姿卡片同色，曾令这些按钮只剩文字。
+     */
+    private int buttonSurface(Row row) {
+        if (!rows.contains(row)) return SURFACE;
+        for (Section section : panelSections) {
+            if (row.y() < section.y() || row.y() >= section.y() + section.h()) continue;
+            return section.color() == MODULE_ACTIONS ? SURFACE : MapEditSlateMotion.mix(section.color(), 0xFFFFFFFF, 0.06);
+        }
+        return SURFACE;
     }
 
     private Text panelTitle() {
@@ -4542,11 +4772,14 @@ public final class MapEditScreen extends Screen {
         int dimAlpha = (int) (0xA0 * Math.min(1, fade));
         context.fill(0, 0, width, height, (dimAlpha << 24));
         pushZone(context, "overlay");
-        int left = layout.overlayLeft(), right = layout.overlayRight();
-        int top = layout.overlayTop(toolbarRowCount), bottom = layout.overlayBottom(toolbarRowCount);
+        int left = overlayPanelLeft(), right = overlayPanelRight();
+        int top = layout.overlayTop(toolbarRowCount), bottom = overlayPanelBottom();
         rounded(context, left, top, right - left, bottom - top, 3, MapEditSlateMotion.scaledAlpha(DIALOG_BG, Math.max(0.35, fade)));
         hairline(context, left, top, right - left, bottom - top, 3);
-        drawText(context, overlayTitle(), left + 8, top + 7, TEXT, right - left - 32);
+        // The title names the open panel; the trailing ellipsis belongs to the entry that opened it. /
+        // 标题命名已打开的面板；末尾省略号属于打开它的入口。
+        String title = overlayTitle().getString().replaceFirst("(…|\\.\\.\\.)$", "");
+        drawText(context, Text.literal(title), left + 8 + SELECT_BAR_W + SELECT_BAR_GAP, top + 7, TEXT, right - left - 40);
         // The close control is the same vector cross everywhere, never a font glyph. /
         // 关闭控件统一为矢量叉，绝不用字体字形。
         boolean closeHover = mouseX >= right - 20 && mouseX < right - 4 && mouseY - off >= top + 2 && mouseY - off < top + 19;
@@ -4559,6 +4792,15 @@ public final class MapEditScreen extends Screen {
         double scrolled = overlayScroll();
         // The fixed chrome strip rides the overlay's own top edge, outside the scroll transform.
         // 固定镶边条钉在覆盖层自身顶边，在滚动变换之外。
+        // The import tabs are one segmented control: a shared track, the chosen segment raised, labels centred.
+        // The back control of the detail view keeps the same segment look. / 导入标签页是一组分段控件：
+        // 共用底槽、选中段凸起、标签居中；详情视图的返回控件沿用同样的分段外观。
+        if (!overlayChromeRows.isEmpty()) {
+            int trackLeft = overlayChromeRows.getFirst().x(), trackRight = overlayChromeRows.getLast().x() + overlayChromeRows.getLast().w();
+            int trackTop = top + overlayChromeRows.getFirst().y();
+            rounded(context, trackLeft - 2, trackTop - 2, trackRight - trackLeft + 4, overlayChromeRows.getFirst().h() + 4, 3,
+                    MapEditSlateMotion.scaledAlpha(STRIP, fade));
+        }
         for (Row row : overlayChromeRows) {
             int iy = top + row.y();
             boolean hover = mouseX >= row.x() && mouseX < row.x() + row.w() && mouseY - off >= iy && mouseY - off < iy + row.h();
@@ -4567,13 +4809,12 @@ public final class MapEditScreen extends Screen {
             if (!disabled) slateMotion.hovers().target(key, hover);
             double hoverT = slateMotion.hovers().value(key);
             if (row.selected() || hoverT > 0.01) {
-                int fillColor = row.selected() ? ROW_SELECTED : MapEditSlateMotion.mix(0x002A2A2A, ROW_HOVER, hoverT);
+                int fillColor = row.selected() ? SURFACE_ACTIVE : MapEditSlateMotion.mix(0x002A2A2A, ROW_HOVER, hoverT);
                 rounded(context, row.x(), iy, row.w(), row.h(), 3, MapEditSlateMotion.scaledAlpha(fillColor, fade));
             }
-            if (row.selected()) context.fill(row.x(), iy + 4, row.x() + SELECT_BAR_W, iy + row.h() - 4,
-                    MapEditSlateMotion.scaledAlpha(ACCENT, fade));
             int ink = MapEditSlateMotion.scaledAlpha(disabled ? DIM : row.selected() ? TEXT : MapEditSlateMotion.mix(MUTED, TEXT, hoverT), fade);
-            drawStableText(context, row.text().getString(), row.x() + SELECT_BAR_W + SELECT_BAR_GAP,
+            String label = row.text().getString();
+            drawStableText(context, label, MapEditDrawerLayout.buttonTextX(row.x(), row.w(), textRenderer.getWidth(label)),
                     MapEditDrawerLayout.buttonTextY(iy, row.h(), textRenderer.fontHeight) + 1, ink, false);
         }
         enableZoneScissor(context, "overlay", left + 2, viewTop, right - 2, viewBottom);
@@ -4605,6 +4846,10 @@ public final class MapEditScreen extends Screen {
             String key = "overlay|" + row.action();
             if (!disabled) slateMotion.hovers().target(key, hover);
             double hoverT = slateMotion.hovers().value(key);
+            if (overlayButtons.contains(row)) {
+                drawOverlayButton(context, row, iy, hover, disabled, hoverT, alpha);
+                continue;
+            }
             if (row.selected() || hoverT > 0.01) {
                 int fillColor = row.selected() ? ROW_SELECTED : MapEditSlateMotion.mix(0x002A2A2A, ROW_HOVER, hoverT);
                 rounded(context, row.x(), iy, row.w(), row.h(), 3, MapEditSlateMotion.scaledAlpha(fillColor, alpha));
@@ -4623,11 +4868,15 @@ public final class MapEditScreen extends Screen {
                         ? MapEditRepairClient.selectedGroup() == Integer.parseInt(row.action().substring("repairGroup:".length()))
                         : GROUP_OPEN[Integer.parseInt(row.action().substring("libraryGroup:".length()))];
                 double rotation = slateMotion.chevrons().value(row.action(), open);
-                MapEditIcons.drawChevron(context, row.x() + 3, iy + (row.h() - 10) / 2f, 10, rotation, ink);
-                textX = row.x() + 16;
+                // The chevron's ink starts on the overlay's text line (title, captions); the label follows at
+                // the indent library entries use. / 箭头墨迹起于覆盖层文字线（标题、说明），标签位于地图条目的缩进处。
+                MapEditIcons.drawChevron(context, row.x() + 6, iy + (row.h() - 10) / 2f, 10, rotation, ink);
+                textX = row.x() + 20;
             } else if (row.icon() != null) {
                 MapEditIcons.draw(context, row.icon(), contentX, iy + (row.h() - 9) / 2f, 9, ink);
                 textX = contentX + 14;
+            } else if (row.action().startsWith("library:")) {
+                textX = row.x() + 12;
             }
             // Statistics type rows paint their authoritative item icon first; the generic cube mark
             // covers blocks without an item form. / 统计类型行先绘制权威物品图标；无物品形态的方块用通用立方体。
@@ -4648,11 +4897,15 @@ public final class MapEditScreen extends Screen {
                 text = textSpace > ellipsisWidth ? textRenderer.trimToWidth(text, textSpace - ellipsisWidth) + "…" : "";
                 ellipsized = true;
             }
-            boolean libraryEntry = row.action().startsWith("library:");
+            // A library entry shows its id beneath the name only when the two differ; an unnamed map would
+            // otherwise print its id twice. / 地图库条目仅在名称与 id 不同时于下方显示 id，未命名地图否则会重复显示两遍。
+            String libraryId = row.action().startsWith("library:") ? row.action().substring("library:".length()) : null;
+            String bareName = row.text().getString().replaceFirst("^● ", "");
+            boolean libraryEntry = libraryId != null && !bareName.equals(libraryId) && !bareName.startsWith(libraryId + " ");
             int textY = libraryEntry ? MapEditDrawerLayout.twoLineTextY(iy, row.h(), textRenderer.fontHeight)
                     : MapEditDrawerLayout.buttonTextY(iy, row.h(), textRenderer.fontHeight) + 1;
             if (!text.isEmpty()) drawStableText(context, text, textX, textY, ink, false);
-            if (libraryEntry) drawText(context, Text.literal(row.action().substring("library:".length())), textX,
+            if (libraryEntry) drawText(context, Text.literal(libraryId), textX,
                     textY + textRenderer.fontHeight + 2, MapEditSlateMotion.scaledAlpha(DIM, alpha), textSpace);
             if (row.inline() != null) {
                 // The count column right-aligns inside the same hover row. / 数量列在同一 hover 行内右对齐。
@@ -4664,7 +4917,7 @@ public final class MapEditScreen extends Screen {
                 var entry = MapEditClientState.mapEntry(Identifier.of(row.action().substring("voteToggle:".length())));
                 boolean enabled = entry != null && !entry.info().getBoolean("voteClosed");
                 int sx = row.x() + row.w() - 24;
-                rounded(context, sx, iy + 4, 22, 12, 3, enabled ? ACCENT : FIELD);
+                rounded(context, sx, iy + 4, 22, 12, 3, enabled ? ACCENT : EDGE_STRONG);
                 rounded(context, sx + (enabled ? 12 : 2), iy + 6, 8, 8, 2, enabled ? ACCENT_INK : MUTED);
             }
             if (hover) {
@@ -4691,6 +4944,30 @@ public final class MapEditScreen extends Screen {
             return all;
         }
         return overlayRows;
+    }
+
+    /**
+     * An overlay action drawn as a button: a raised surface with the label centred, red for actions that throw
+     * work away. Rows stacked without a gap still read apart through the 1 px inset.
+     * 按按钮绘制的覆盖层操作：凸起底色、标签居中，丢弃工作的操作为红色。无间隔堆叠的行靠 1px 内缩仍可区分。
+     */
+    private void drawOverlayButton(DrawContext context, Row row, int iy, boolean hover, boolean disabled, double hoverT, double alpha) {
+        String action = row.action();
+        boolean danger = action.startsWith("maintenanceRetire") || action.equals("recoverDelete")
+                || action.equals("resetPublished") || action.equals("discardMine");
+        int fill = disabled ? 0xFF1F1F1F
+                : danger ? MapEditSlateMotion.mix(DANGER_BG, 0xFFE5484D, hoverT * 0.55)
+                : MapEditSlateMotion.mix(0xFF2C2C2C, 0xFF363636, hoverT);
+        rounded(context, row.x(), iy + 1, row.w(), row.h() - 2, 3, MapEditSlateMotion.scaledAlpha(fill, alpha));
+        String label = row.text().getString();
+        int space = row.w() - 12;
+        boolean cut = textRenderer.getWidth(label) > space;
+        if (cut) label = textRenderer.trimToWidth(label, Math.max(0, space - textRenderer.getWidth("…"))) + "…";
+        int ink = disabled ? DIM : danger ? MapEditSlateMotion.mix(ERROR, ACCENT_INK, hoverT) : TEXT;
+        drawStableText(context, label, MapEditDrawerLayout.buttonTextX(row.x(), row.w(), textRenderer.getWidth(label)),
+                MapEditDrawerLayout.buttonTextY(iy, row.h(), textRenderer.fontHeight) + 1, MapEditSlateMotion.scaledAlpha(ink, alpha), false);
+        if (hover && row.hint() != null) offerTooltip(row, row.hint());
+        else if (hover && cut) offerTooltip(row, row.text());
     }
 
     private Text overlayTitle() {
@@ -4967,8 +5244,8 @@ public final class MapEditScreen extends Screen {
             // A leaving overlay keeps painting but swallows input without acting on it. /
             // 退场中的覆盖层继续绘制但吞掉输入。
             if (overlayClosing) return true;
-            if (layout.overlayHit(toolbarRowCount, x, y - overlayDy)) {
-                if (x >= layout.overlayRight() - 20 && y - overlayDy < layout.overlayTop(toolbarRowCount) + 18) closeOverlay();
+            if (overlayPanelHit(x, y - overlayDy)) {
+                if (x >= overlayPanelRight() - 20 && y - overlayDy < layout.overlayTop(toolbarRowCount) + 18) closeOverlay();
                 else {
                     // The fixed chrome strip answers before the scrolling content: its rows anchor to the
                     // overlay's own top edge and never move with the scroll. / 固定镶边条先于滚动内容应答：
@@ -5165,6 +5442,11 @@ public final class MapEditScreen extends Screen {
                 rebuildPreservingInputs();
             }
             case "library" -> toggleOverlay("library");
+            case "imports" -> {
+                boolean opening = !"imports".equals(overlay);
+                toggleOverlay("imports");
+                if (opening) MapEditClientState.refreshMaintenanceCatalogOnOpen();
+            }
             case "browser" -> {
                 flushForm();
                 selection = null;
@@ -5925,7 +6207,7 @@ public final class MapEditScreen extends Screen {
         // positions over Slate's 180 ms. Hit zones again use the current frame offsets. /
         // 滚轮向共用入口写入连续目标；通道按 Slate 180ms 缓动位置。命中区同样使用当前帧偏移。
         double overlayDy = visualOffset("overlay")[1];
-        if (overlay != null && !overlayClosing && geometry().overlayHit(toolbarRowCount, x, y - overlayDy)) {
+        if (overlay != null && !overlayClosing && overlayPanelHit(x, y - overlayDy)) {
             scrollTo("overlay", overlayScrollChannel.target() - vertical * 24, false);
             return true;
         }

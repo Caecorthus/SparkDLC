@@ -89,10 +89,11 @@ public record MapEditDrawerLayout(int width, int height) {
     }
 
     /** Capsule width: one fixed generous size so buttons never migrate when the dirty state changes.
-     * Sized so the save/publish slots keep their icons beside a full CJK label at every width. /
-     * 胶囊宽度：固定宽度，脏状态变化时按钮绝不迁移；尺寸保证中英文下保存/发布槽位容下图标与完整标签。 */
+     * Sized for the state pill, save and publish with a full label in both languages, eight icon buttons and
+     * the two group gaps. / 胶囊宽度：固定宽度，脏状态变化时按钮绝不迁移；容下状态药丸、中英文完整标签的保存与发布、
+     * 八个图标按钮与两处分组间隙。 */
     public int capsuleWidth() {
-        return Math.min(260, width - 16);
+        return Math.min(420, width - 16);
     }
 
     public int capsuleLeft() {

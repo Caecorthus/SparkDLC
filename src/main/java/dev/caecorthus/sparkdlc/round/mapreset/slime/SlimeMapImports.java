@@ -1438,7 +1438,13 @@ public final class SlimeMapImports {
             SlimeSourceWorldIO.validateDataAssetPaths(source, original);
             MapBundleAssets.validate(source, original);
             var probe = SlimeDataUpgrades.session(Identifier.of(source.mapId()), original.getInt("DataVersion"));
-            for (String name : source.entries()) {
+            // A package whose exact bytes already passed this pipeline under the same game data version and content
+            // registries has nothing left to upgrade: its record-by-record probe would only decompress every entry
+            // again. 精确字节已在相同游戏数据版本与内容注册表下通过本流程的包没有任何待升级内容：逐条探测只会把每个条目
+            // 再解压一遍。
+            boolean unchanged = !item.forceCheck() && ImportCompatibilityCache.reusable(item.previousDiagnostics(),
+                    source.contentIdentity(), ImportCompatibilityCache.environment(server));
+            for (String name : unchanged ? List.<String>of() : source.entries()) {
                 if (!name.equals(SlimeSourceWorldIO.METADATA_ENTRY)) upgradeArchiveEntry(source, name, original, probe);
             }
             metadata = probe.metadata(original);
@@ -2006,15 +2012,29 @@ public final class SlimeMapImports {
     // =============================================================================================
 
     private static void queueCompatibilityCheck(MinecraftServer server, CatalogEntry entry) {
+        queueCompatibilityCheck(server, entry, false);
+    }
+
+    /**
+     * Queues a compatibility check of an installed template. A {@code quiet} check (the restart recovery) keeps a map
+     * that already has a finished report in its current state while the check runs: an unchanged package passes in
+     * moments from its cached report, so suspending play and editing for it would only be noise; a changed verdict still
+     * replaces the state when the check completes. 为已安装模板排入兼容检查。{@code quiet} 检查（重启恢复）让已有完整报告的
+     * 地图在检查期间保持当前状态：未改动的包凭缓存报告片刻即过，为它暂停比赛与编辑只是噪音；结论变化时仍在检查完成后替换状态。
+     */
+    private static void queueCompatibilityCheck(MinecraftServer server, CatalogEntry entry, boolean quiet) {
         if (inPipeline(entry.map)) return;
         NbtCompound metadata = entry.probeMetadata == null ? new NbtCompound() : entry.probeMetadata.copy();
         NbtCompound report = metadata.getCompound("ImportDiagnostics").copy();
         NbtCompound previous = report.copy();
-        report.putBoolean("checked", false);
-        metadata.put("ImportDiagnostics", report);
-        putCatalog(server, new CatalogEntry(entry.map, CatalogState.CHECKING, true, entry.encodedOptions,
-                metadata, entry.probeLevelData, entry.missing, entry.failure));
-        PENDING_EXECUTIONS.add(new WorkItem(new ScanInput(Kind.TEMPLATE, entry.map, null, null), false, false, previous, FORCE_CHECKS.remove(entry.map)));
+        boolean forced = FORCE_CHECKS.remove(entry.map);
+        if (!quiet || forced || !previous.getBoolean("checked")) {
+            report.putBoolean("checked", false);
+            metadata.put("ImportDiagnostics", report);
+            putCatalog(server, new CatalogEntry(entry.map, CatalogState.CHECKING, true, entry.encodedOptions,
+                    metadata, entry.probeLevelData, entry.missing, entry.failure));
+        }
+        PENDING_EXECUTIONS.add(new WorkItem(new ScanInput(Kind.TEMPLATE, entry.map, null, null), false, false, previous, forced));
     }
 
     /**
@@ -2099,7 +2119,7 @@ public final class SlimeMapImports {
                 if (!entry.missing.isEmpty()) {
                     MapControl.state(server).setDisabled(entry.map, true);
                 }
-                queueCompatibilityCheck(server, entry);
+                queueCompatibilityCheck(server, entry, true);
                 continue;
             }
             if (existing != null) {

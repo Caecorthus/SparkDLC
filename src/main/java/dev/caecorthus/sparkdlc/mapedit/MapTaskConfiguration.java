@@ -107,14 +107,21 @@ public final class MapTaskConfiguration {
         value.putInt("coins", reward.coins()); value.putInt("tokens", reward.tokens()); value.putInt("sanity_percent", reward.sanityPercent());
     }
     public enum Feature {
-        TRANSPORT("transport"), PRAY("pray"), MINIGAMES("minigames"),
-        LIGHT_STOVE("light_stove"), PRUNE_BUSH("prune_bush"), HARVEST_CROP("harvest_crop"), BREW_TEA("brew_tea"),
-        DYE_CLOTH("dye_cloth"), WRITE_SCROLL("write_scroll"), DRAW_WELL_WATER("draw_well_water"), STRIKE_GONG("strike_gong");
+        TRANSPORT("transport", "noellesroles:transport_point"), PRAY("pray", "noellesroles:scene_statue"),
+        MINIGAMES("minigames", null),
+        LIGHT_STOVE("light_stove", "noellesroles:scene_stove"), PRUNE_BUSH("prune_bush", "noellesroles:scene_bush"),
+        HARVEST_CROP("harvest_crop", "noellesroles:scene_crop"), BREW_TEA("brew_tea", "starrailexpress:jiangnan_tea_stove"),
+        DYE_CLOTH("dye_cloth", "starrailexpress:jiangnan_dye_rack"),
+        WRITE_SCROLL("write_scroll", "starrailexpress:jiangnan_calligraphy_desk"),
+        DRAW_WELL_WATER("draw_well_water", "starrailexpress:jiangnan_well_winch"),
+        STRIKE_GONG("strike_gong", "starrailexpress:jiangnan_opera_gong");
         /** Every feature that switches one scene task, in editor order. / 每个开关一种场景任务的功能项，按编辑器顺序。 */
         public static final List<Feature> SCENE = List.of(TRANSPORT, PRAY, LIGHT_STOVE, PRUNE_BUSH, HARVEST_CROP,
                 BREW_TEA, DYE_CLOTH, WRITE_SCROLL, DRAW_WELL_WATER, STRIKE_GONG);
         public final String key;
-        Feature(String key) { this.key = key; }
+        /** The block a player uses for this scene task, or null for the minigame switch. / 该场景任务的点位方块；小游戏总开关为 null。 */
+        public final String pointBlock;
+        Feature(String key, String pointBlock) { this.key = key; this.pointBlock = pointBlock; }
     }
     public enum NumberField {
         REFRESH_SECONDS("refresh_seconds", 75, 5, 3600),
@@ -162,6 +169,7 @@ public final class MapTaskConfiguration {
         for (var field : NumberField.values()) leaves.add(field.key);
         for (String game : MINIGAMES) leaves.add("game_" + game);
         for (var type : TaskType.values()) if (type.nativeTask()) leaves.add("native_" + type.key);
+        leaves.addAll(SCENE_LEAVES);
         for (String key : leaves) {
             if (!java.util.Objects.equals(before.get(key), local.get(key))) {
                 if (local.contains(key)) editable(result).put(key, local.get(key).copy());
@@ -204,6 +212,13 @@ public final class MapTaskConfiguration {
             if (type.nativeTask() && values.contains(flag) && (!values.contains(flag, NbtElement.BYTE_TYPE)
                     || values.getByte(flag) < 0 || values.getByte(flag) > 1)) errors.add("tasks." + flag + ":boolean");
         }
+        for (String key : List.of(SCENE_STATUS_BAR, SCENE_CLEAN_DUST_AVAILABLE, SCENE_CLEAN_DUST)) {
+            if (values.contains(key) && (!values.contains(key, NbtElement.BYTE_TYPE)
+                    || values.getByte(key) < 0 || values.getByte(key) > 1)) errors.add("tasks." + key + ":boolean");
+        }
+        if (values.contains(SCENE_STATUS_BAR_KIND) && (!values.contains(SCENE_STATUS_BAR_KIND, NbtElement.STRING_TYPE)
+                || !List.of("", "THIRST", "POLLUTION").contains(values.getString(SCENE_STATUS_BAR_KIND))))
+            errors.add("tasks." + SCENE_STATUS_BAR_KIND + ":value");
         if (values.contains("task_rewards") && !values.contains("task_rewards", NbtElement.COMPOUND_TYPE)) errors.add("tasks.rewards:compound");
         var rewards = values.getCompound("task_rewards");
         for (var type : TaskType.values()) {
@@ -221,9 +236,15 @@ public final class MapTaskConfiguration {
     public static NbtCompound fromMetadata(NbtCompound metadata) {
         NbtCompound result = metadata.copy();
         NbtCompound configuration = result.getCompound("MapConfiguration");
-        if (configuration.contains(KEY)) return result;
         NbtCompound sourceData = metadata.getCompound("SparkDLCImport").getCompound("sourceData");
         NbtCompound source = sourceData.getCompound("settings");
+        if (configuration.contains(KEY, NbtElement.COMPOUND_TYPE)) {
+            NbtCompound tasks = configuration.getCompound(KEY);
+            boolean scene = bridgeSceneMechanics(tasks, source);
+            if (bridgeStarRailMoodTasks(tasks, source) | scene) result.put("MapConfiguration", configuration);
+            return result;
+        }
+        if (configuration.contains(KEY)) return result;
         NbtCompound tasks = new NbtCompound();
         tasks.putBoolean("minigames", source.getBoolean("minigameQuestEnabled"));
         // An explicit empty source list selects no games; legacy packages with no list keep the defaults.
@@ -240,8 +261,103 @@ public final class MapTaskConfiguration {
             boolean excluded = disabled.stream().anyMatch(value -> value.asString().toLowerCase(Locale.ROOT).equals(feature.key));
             tasks.putBoolean(feature.key, selected && !excluded);
         }
+        bridgeSceneMechanics(tasks, source);
+        bridgeStarRailMoodTasks(tasks, source);
         configuration.put(KEY, tasks);
         result.put("MapConfiguration", configuration);
         return result;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Scene mechanics / 场景机制
+    // ---------------------------------------------------------------------------------------------------------------
+    /*
+     * The two scene mechanics a converted map may carry beside its tasks: a status bar (the desert hotel's thirst or
+     * the sewers' pollution) and the sewers' dust cleaning. The source package decides whether the map has them at
+     * all; the editor decides whether they run. The kind and availability leaves only mirror the source and never
+     * change; the two switches start on wherever the source had the mechanic.
+     * 转换地图在任务之外可能带有的两种场景机制：状态条（沙漠旅馆的口渴或下水道的污染）与下水道清灰。来源包决定地图是否拥有它们，
+     * 编辑器决定它们是否运行。种类与可用性叶子只镜像来源、永不改变；两个开关在来源拥有该机制处默认开启。
+     */
+    private static final String SCENE_STATUS_BAR_KIND = "scene_status_bar_kind";
+    private static final String SCENE_STATUS_BAR = "scene_status_bar";
+    private static final String SCENE_CLEAN_DUST_AVAILABLE = "scene_clean_dust_available";
+    private static final String SCENE_CLEAN_DUST = "scene_clean_dust";
+    private static final List<String> SCENE_LEAVES = List.of(SCENE_STATUS_BAR_KIND, SCENE_STATUS_BAR,
+            SCENE_CLEAN_DUST_AVAILABLE, SCENE_CLEAN_DUST);
+
+    /** Fills the scene-mechanic leaves a configuration lacks from the source settings; true when it wrote any. */
+    private static boolean bridgeSceneMechanics(NbtCompound tasks, NbtCompound source) {
+        boolean wrote = false;
+        if (!tasks.contains(SCENE_STATUS_BAR_KIND, NbtElement.STRING_TYPE)) {
+            String bar = source.getString("mapStatusBar").toUpperCase(Locale.ROOT);
+            String kind = bar.equals("THIRST") || bar.equals("POLLUTION") ? bar : "";
+            tasks.putString(SCENE_STATUS_BAR_KIND, kind);
+            if (!tasks.contains(SCENE_STATUS_BAR)) tasks.putBoolean(SCENE_STATUS_BAR, !kind.isEmpty());
+            wrote = true;
+        }
+        if (!tasks.contains(SCENE_CLEAN_DUST_AVAILABLE, NbtElement.BYTE_TYPE)) {
+            boolean dust = source.getList("enableSceneTask", NbtElement.STRING_TYPE).stream()
+                    .anyMatch(value -> value.asString().equalsIgnoreCase("CLEAN_DUST"));
+            tasks.putBoolean(SCENE_CLEAN_DUST_AVAILABLE, dust);
+            if (!tasks.contains(SCENE_CLEAN_DUST)) tasks.putBoolean(SCENE_CLEAN_DUST, dust);
+            wrote = true;
+        }
+        return wrote;
+    }
+
+    /**
+     * Fills the native task switches a StarRailExpress map lacks with that mod's own pool: it hands out the same eleven
+     * mood tasks on every map (sleep, eat, drink and the eight appended ones) and never Wathe's outside task, minus the
+     * map's {@code disabledTasks}. Its read-book constant is spelled {@code RAED_BOOK}, and the list may hold either
+     * case. Only a source carrying a {@code disabledTasks} list is a StarRailExpress map; switches already present,
+     * the editor's included, stay as they are. True when it wrote any.
+     * 用残月自身的任务池补齐残月地图缺少的原生任务开关：残月在每张地图发放同样的十一种理智任务（睡觉、进食、饮水与八种追加任务），
+     * 从不发放 Wathe 的外出任务，再减去地图的 {@code disabledTasks}。其读书常量拼作 {@code RAED_BOOK}，列表大小写均可能。
+     * 只有带 {@code disabledTasks} 列表的来源才是残月地图；已存在的开关（含编辑器写入的）保持不变。写入任何开关时返回 true。
+     */
+    private static boolean bridgeStarRailMoodTasks(NbtCompound tasks, NbtCompound source) {
+        if (!source.contains("disabledTasks", NbtElement.LIST_TYPE)) return false;
+        var disabled = new java.util.HashSet<String>();
+        for (var value : source.getList("disabledTasks", NbtElement.STRING_TYPE)) disabled.add(value.asString().toUpperCase(Locale.ROOT));
+        boolean wrote = false;
+        for (TaskType type : TaskType.values()) {
+            if (!type.nativeTask() || tasks.contains("native_" + type.key)) continue;
+            String name = type == TaskType.READ_BOOK ? "RAED_BOOK" : type.name();
+            boolean on = type != TaskType.OUTSIDE && !disabled.contains(name) && !disabled.contains(type.name());
+            tasks.putBoolean("native_" + type.key, on);
+            wrote = true;
+        }
+        return wrote;
+    }
+
+    /** The map's status bar, "THIRST" or "POLLUTION", or empty when it has none. / 地图的状态条种类；没有则为空。 */
+    public static String statusBarKind(NbtCompound root) { return settings(root).getString(SCENE_STATUS_BAR_KIND); }
+    public static boolean statusBarEnabled(NbtCompound root) {
+        return !statusBarKind(root).isEmpty() && settings(root).getBoolean(SCENE_STATUS_BAR);
+    }
+    public static void setStatusBarEnabled(NbtCompound root, boolean enabled) { editable(root).putBoolean(SCENE_STATUS_BAR, enabled); }
+    public static boolean cleanDustAvailable(NbtCompound root) { return settings(root).getBoolean(SCENE_CLEAN_DUST_AVAILABLE); }
+    public static boolean cleanDustEnabled(NbtCompound root) {
+        return cleanDustAvailable(root) && settings(root).getBoolean(SCENE_CLEAN_DUST);
+    }
+    public static void setCleanDustEnabled(NbtCompound root, boolean enabled) { editable(root).putBoolean(SCENE_CLEAN_DUST, enabled); }
+
+    /**
+     * The source scene settings with the editor's switches applied: a switched-off status bar or dust cleaning simply
+     * is not there. {@code root} is the map's metadata or configuration. / 应用编辑器开关后的来源场景设置：关闭的状态条或
+     * 清灰直接不存在。{@code root} 为地图元数据或配置。
+     */
+    public static NbtCompound effectiveSceneSettings(NbtCompound root, NbtCompound sourceSettings) {
+        NbtCompound settings = sourceSettings.copy();
+        if (!statusBarEnabled(root)) settings.remove("mapStatusBar");
+        if (!cleanDustEnabled(root)) {
+            NbtList kept = new NbtList();
+            for (var value : sourceSettings.getList("enableSceneTask", NbtElement.STRING_TYPE)) {
+                if (!value.asString().equalsIgnoreCase("CLEAN_DUST")) kept.add(value.copy());
+            }
+            settings.put("enableSceneTask", kept);
+        }
+        return settings;
     }
 }

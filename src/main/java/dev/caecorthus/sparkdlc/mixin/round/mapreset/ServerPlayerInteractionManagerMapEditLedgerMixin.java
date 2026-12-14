@@ -17,9 +17,11 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
 /**
- * Exception-safe attribution around the actual player action, including nested block writes. A player who is not
+ * Exception-safe attribution around the actual player action, including nested block writes. An accepted use also
+ * counts as an edit when it wrote no block (an entity placed, a bucket emptied into a cauldron). A player who is not
  * inside an editing copy takes the plain path: one volatile read, no scope allocated.
- * 围绕玩家实际操作的异常安全归属，包含嵌套的方块写入。不在编辑副本内的玩家走普通路径：一次 volatile 读取，不分配作用域。
+ * 围绕玩家实际操作的异常安全归属，包含嵌套的方块写入。被接受的使用即使没有写方块（放下实体、往炼药锅倒水）也计为编辑。
+ * 不在编辑副本内的玩家走普通路径：一次 volatile 读取，不分配作用域。
  */
 @Mixin(ServerPlayerInteractionManager.class)
 public abstract class ServerPlayerInteractionManagerMapEditLedgerMixin {
@@ -37,9 +39,14 @@ public abstract class ServerPlayerInteractionManagerMapEditLedgerMixin {
                                                Hand hand, BlockHitResult hit, Operation<ActionResult> original) {
         if (SlimeMapEdits.resetFrozen(actor.getWorld())) return ActionResult.FAIL;
         if (!SlimeMapEdits.isEditingCopy(actor.getWorld())) return original.call(actor, world, stack, hand, hit);
+        ActionResult result;
         try (var scope = MapEditChangeLedger.begin(actor)) {
-            return original.call(actor, world, stack, hand, hit);
+            result = original.call(actor, world, stack, hand, hit);
         }
+        // Opening a container only looks; what changes inside it counts through the slot clicks.
+        // 打开容器只是查看；容器里的改动经由格子点击计入。
+        if (result.isAccepted() && actor.currentScreenHandler == actor.playerScreenHandler) SlimeMapEdits.markPlayerEdit(actor);
+        return result;
     }
 
     @WrapMethod(method = "interactItem")
@@ -47,6 +54,9 @@ public abstract class ServerPlayerInteractionManagerMapEditLedgerMixin {
                                               Hand hand, Operation<ActionResult> original) {
         if (SlimeMapEdits.resetFrozen(actor.getWorld())) return ActionResult.FAIL;
         if (!SlimeMapEdits.isEditingCopy(actor.getWorld())) return original.call(actor, world, stack, hand);
-        try (var scope = MapEditChangeLedger.begin(actor)) { return original.call(actor, world, stack, hand); }
+        ActionResult result;
+        try (var scope = MapEditChangeLedger.begin(actor)) { result = original.call(actor, world, stack, hand); }
+        if (result.isAccepted()) SlimeMapEdits.markPlayerEdit(actor);
+        return result;
     }
 }

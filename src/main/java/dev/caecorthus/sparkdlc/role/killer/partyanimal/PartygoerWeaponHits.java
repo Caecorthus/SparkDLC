@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeItem;
 import dev.caecorthus.sparkdlc.role.NonPlayerTargetWeapons;
+import dev.caecorthus.sparkdlc.role.killer.bomber.TimedBombService;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneHitGeometry;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponHits;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponRules;
@@ -391,6 +392,10 @@ public final class PartygoerWeaponHits {
             return null;
         }
         stack.decrementUnlessCreative(1, bomber);
+        // Planting on a Partygoer is a use like planting on a player: 20 s item cooldown (owner 2026-12-14). No player
+        // is attached, so nothing is paid for it.
+        // 放到派对客身上与放到玩家身上一样是一次使用：物品冷却 20 秒（所有者 2026-12-14）。没有玩家被装上炸弹，因此不付钱。
+        TimedBombService.afterUse(bomber);
         return ActionResult.CONSUME;
     }
 

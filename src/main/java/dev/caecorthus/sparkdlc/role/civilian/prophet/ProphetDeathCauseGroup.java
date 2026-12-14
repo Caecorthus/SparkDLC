@@ -68,6 +68,9 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:strangled", BLUNT),
             entry("wathe:grenade", EXPLOSION),
             entry("noellesroles:bomb", EXPLOSION),
+            // The bomb drone's blast (2026-12-14), its own reason since it stopped passing the timed bomb's.
+            // 炸弹无人机的爆炸（2026-12-14），不再沿用定时炸弹的死因后的自有死因。
+            entry("sparkdlc:drone_explosion", EXPLOSION),
             // Potion Gunner TR shell and launcher backblast; the gunner is the responsible player (owner 2026-10-03).
             // 药炮手 TR 炮弹与炮筒尾焰；药炮手为责任人（所有者 2026-10-03）。
             entry("sparkdlc:potion_shell", EXPLOSION),

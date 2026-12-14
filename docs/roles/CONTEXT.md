@@ -5600,8 +5600,9 @@ Current build baseline:
     victim inside dies to an attacker outside. It passes for an attack nobody answers for, a forced one, a
     trait-terminal reason, and harm set up earlier, listed one by one in `DELAYED_REASONS` (StarRailExpress matches
     substrings of the reason): `wathe:poison` (also the needle, the gas, the Hunter's trap), `sparkdlc:bleed_out`,
-    `sparkdlc:tofana_elixir`, `wathe:grenade` (Wathe's grenade and the M67), `noellesroles:bomb` (the timed bomb; a
-    drone's bomb shares the reason), `sparkdlc:incendiary_grenade`, `sparkdlc:apprentice_fire_field`,
+    `sparkdlc:tofana_elixir`, `wathe:grenade` (Wathe's grenade and the M67), `noellesroles:bomb` (the timed bomb),
+    `sparkdlc:drone_explosion` (the bomb drone, which shared the timed bomb's reason until 2026-12-14 and still passes),
+    `sparkdlc:incendiary_grenade`, `sparkdlc:apprentice_fire_field`,
     `sparkdlc:mischief_pencil`, `noellesroles:voodoo`, `sparkdlc:sack_ghost_parasite`, `noellesroles:digested`, and
     `noellesroles:bodyguard_sacrifice` (where an attack already let through ends, not a new attack). A new delayed
     reason is added to that set. **Judged when the attack lands**: a bullet or a blade in flight and the Charon's
@@ -8617,6 +8618,30 @@ with its owner's death or disconnect, not with a role change. `TabletChannelReso
 a living Bomber and to any living player with a drone of their own (`DroneService.holdsDrones`: an item, a placed drone
 or a queued return), because the page is how a drone is piloted; it lists only the viewer's own drones. Stays with the
 Bomber: the starter drone (`settleStarter`, behind `isRealBomber`), the drone shop and the tablet eligibility line.
+The Bomber sidegrade (owner 2026-12-14, 炸弹客平调; numbers in `role/killer/bomber/BomberRules`):
+- Each successful use of NoellesRoles' timed bomb puts the item on a 20 s cooldown for whoever made it
+  (`TimedBombService.afterUse`): a plant on a player (`mixin/role/killer/bomber/TimedBombPlantMixin`, a wrap of the
+  only `placeBomb` call of `TimedBombItem#useOnEntity`), on a Partygoer (`PartygoerWeaponHits.onTimedBomb`), and a
+  tray or bed trap (`TimedBombTrayUseMixin` / `TimedBombBedUseMixin`). A pass of a beeping bomb is no use and keeps
+  NoellesRoles' 3 s pass cooldown (which, being a plain `set`, also replaces a running 20 s one on the receiver).
+  The opening 45 s and who may plant at all are unchanged.
+- A player getting a bomb attached (a plant, or a tray or bed trap through `BomberTrapService.tryAttachTimedBomb`)
+  pays the bomb's owner 75 once (`TimedBombService.onAttached`), when the owner is online, alive, playing and the real
+  Bomber (`DroneService.isRealBomber`: a bounty stays with the role, the Coroner's disguise is not paid), is not the
+  victim, and the victim's effective faction (`SparkFactionApi.resolveEffectiveFaction`) is not the owner's.
+- A timed-bomb kill pays the Bomber 100 in all: Wathe's own kill money; NoellesRoles' extra +50 for a Bomber's
+  `noellesroles:bomb` kill is skipped (`NoellesBomberBombKillBonusMixin`, the second `addToBalance` of its
+  `KillPlayer.AFTER` lambda `$16`, only for that reason). 150 before. NoellesRoles' carrier bounties (100, or 150 for
+  a fall or an escape, when a carrier of someone's bomb dies of anything else) are unchanged, so a bomb drone killing
+  a bomb carrier now pays that bounty too.
+- The bomb drone's blast kills with its own reason `sparkdlc:drone_explosion` (无人机爆炸; players, Raven Form crows,
+  Partygoers), no longer `noellesroles:bomb`. Every reader of the bomb reason that the drone used to reach takes the
+  drone's reason the same way: the Prophet's EXPLOSION group, `BodyWoundKinds` BLAST, the Bodyguard's blast-scoped
+  shield row, the Rys-T's ranged and blast sets, the Knight's human-lethal set, the Decree Mage's delayed reasons, the
+  致命视角 achievement (which also reads `noellesroles:bomb` for rounds recorded before). A drone kill pays the
+  Bomber 25 on top of the kill money once the death is confirmed, judged by `DeathCause.weapon()` so a bleed-out of a
+  drone wound counts (`DroneKillRewards.confirmedKill`, from `GameFunctionsConfirmedRoleKillMixin`). 150 before
+  (Wathe 100 + NoellesRoles' timed-bomb +50).
 The junction-box tools: `SabotageAccess.mayPry` (alive in an ACTIVE round) for the pry tool or Wathe lockpick, with
 the action locks, the box state and the held item as before; no role and, since 2026-12-02, no Undercover stage is
 read, so a stage-2 Undercover who holds one pries like anyone. The tablet hack of a pried box was open to every tablet
@@ -11697,8 +11722,8 @@ Seeker car.
       `crowMeleeStandIn` (reach 3 + 0.5, crit sound at the crow); `sparkdlc:tomahawk`; the tomahawk's 小脑 rule
       and its kill cooldown.
     - SparkStrength Bomber bomb drone: `DroneCombatService#detonate` calls `SparkRoleApi.killCrowsInBlast` after its
-      player kills (radius 4, inside its `AttackOriginScope` blast); NoellesRoles `DEATH_REASON_BOMB` instance, the
-      pilot credited; none. A grenade drone drops an ordinary M67 (covered by the M67 seam).
+      player kills (radius 4, inside its `AttackOriginScope` blast); `sparkdlc:drone_explosion` (NoellesRoles
+      `DEATH_REASON_BOMB` until 2026-12-14), the pilot credited; none. A grenade drone drops an ordinary M67 (covered by the M67 seam).
     - Not lethal to the Black Raven, so they never touch the crow: Taser, Shock Device, Holy Flash, Shriek Gun, Time
       Stealer Clock, Hunter traps, Taotie heads, and the Demon Hunter pistol (it kills only Jesters and frenzied
       players).

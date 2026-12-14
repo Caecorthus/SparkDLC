@@ -45,6 +45,7 @@ public final class BodyguardProtectionRules {
     private static final int BLOCK = BodyguardRules.SHIELD_BLOCK_POINTS;
     private static final Protection PHYSICAL = new Protection(true, BLOCK, Source.ATTACKER);
     private static final Identifier BOMB = Identifier.of("noellesroles", "bomb");
+    private static final Identifier DRONE_EXPLOSION = Identifier.of("sparkdlc", "drone_explosion");
     private static final Identifier SAVIOR_PISTOL_KILL = Identifier.of("sparkdlc", "savior_pistol_kill");
     private static final Identifier SAVIOR_LIGHTSABER_KILL = Identifier.of("sparkdlc", "lightsaber_kill");
     private static final Map<Identifier, Protection> TABLE = Map.ofEntries(
@@ -87,7 +88,12 @@ public final class BodyguardProtectionRules {
             // stop a meal. / 派对狂的派对客：穿着的防弹衣算一层，被啃掉一口（5 秒）；举盾挡不住被吃。
             Map.entry(Identifier.of("sparkdlc", "partygoer_eaten"), new Protection(true, 0, Source.ATTACKER))
     );
-    /** A Bomber drone's blast; the carried bomb has the same reason but no blast scope. / 炸弹客无人机的爆炸；随身炸弹死因相同但没有爆炸作用域。 */
+    /**
+     * A Bomber drone's blast ({@code sparkdlc:drone_explosion} since 2026-12-14; before, it shared the carried bomb's
+     * reason and was told apart by its blast scope, which the bomb reason still is).
+     * 炸弹客无人机的爆炸（自 2026-12-14 起为 {@code sparkdlc:drone_explosion}；此前它与随身炸弹共用死因，靠爆炸作用域区分，
+     * 炸弹死因至今仍如此区分）。
+     */
     private static final Protection DRONE_BLAST = new Protection(false, BLOCK, Source.BLAST);
 
     private BodyguardProtectionRules() {
@@ -120,7 +126,7 @@ public final class BodyguardProtectionRules {
         if (deathReason == null) {
             return Protection.NONE;
         }
-        if (BOMB.equals(deathReason)) {
+        if (BOMB.equals(deathReason) || DRONE_EXPLOSION.equals(deathReason)) {
             return inBlastScope ? DRONE_BLAST : Protection.NONE;
         }
         return TABLE.getOrDefault(deathReason, Protection.NONE);

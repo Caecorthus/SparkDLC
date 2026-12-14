@@ -29,6 +29,11 @@ final class KillRules {
     static final String CEREMONIAL_BLADE = "sparkdlc:ceremonial_blade";
     static final String MIGHTY_FORCE = "sparkdlc:mighty_force";
     static final String BOMB = "noellesroles:bomb";
+    /**
+     * The bomb drone's own reason since 2026-12-14; a drone kill recorded before that carries {@link #BOMB}.
+     * 炸弹无人机自 2026-12-14 起的自有死因；此前记录的无人机击杀带的是 {@link #BOMB}。
+     */
+    static final String DRONE_EXPLOSION = "sparkdlc:drone_explosion";
     static final String GRENADE = "wathe:grenade";
     static final String POTION_SHELL = "sparkdlc:potion_shell";
     static final String BELL_TOLL = "sparkdlc:bell_toll";
@@ -114,9 +119,14 @@ final class KillRules {
 
     // ---- Several at once 一次多杀 ----
 
-    /** 致命视角: one bomb-drone detonation kills 3 as the Bomber. 炸弹客的自爆无人机一次炸死 3 人。 */
+    /**
+     * 致命视角: one bomb-drone detonation kills 3 as the Bomber. A drone kill is {@link #DRONE_EXPLOSION}, or
+     * {@link #BOMB} in a round recorded before 2026-12-14.
+     * 炸弹客的自爆无人机一次炸死 3 人。无人机击杀为 {@link #DRONE_EXPLOSION}，2026-12-14 之前记录的对局中为 {@link #BOMB}。
+     */
     static boolean bombDroneTriple(AchievementContext context) {
-        List<MatchEvent> bombKills = Rules.myKills(context, kill -> Rules.reason(kill, BOMB)
+        List<MatchEvent> bombKills = Rules.myKills(context, kill ->
+                (Rules.reason(kill, DRONE_EXPLOSION) || Rules.reason(kill, BOMB))
                 && Rules.killedAs(context, kill, BOMBER));
         return Rules.myGlobalEvents(context, BOMB_DRONE_DETONATED).stream().anyMatch(detonation ->
                 bombKills.stream().filter(kill -> kill.tick() == detonation.tick()).count() >= 3);

@@ -22,6 +22,7 @@ import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneCombatService;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DronePilotService;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
 import dev.caecorthus.sparkdlc.role.killer.bomber.BomberTrapService;
+import dev.caecorthus.sparkdlc.role.killer.bomber.TimedBombService;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerEconomyService;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerEngineerService;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
@@ -107,6 +108,7 @@ public final class RoleKitEvents {
         M67RoundService.initialize();
         DroneService.register();
         BomberTrapService.register();
+        TimedBombService.register();
         DroneCombatService.register();
         DronePilotService.register();
         CorruptCopFeatureService.register();

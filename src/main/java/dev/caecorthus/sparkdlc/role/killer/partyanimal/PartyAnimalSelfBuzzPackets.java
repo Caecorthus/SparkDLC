@@ -21,6 +21,12 @@ import net.minecraft.util.Identifier;
  * 由 {@link dev.caecorthus.sparkdlc.net.SparkDlcPackets} 注册一次。
  */
 public final class PartyAnimalSelfBuzzPackets {
+    /**
+     * How long a prompt can be answered: the server's pending request and the client's dialog both last this long.
+     * 询问可答复的时长：服务端的待确认请求与客户端的对话框都持续这么久。
+     */
+    public static final int ANSWER_WINDOW_TICKS = 30 * 20;
+
     private PartyAnimalSelfBuzzPackets() {
     }
 

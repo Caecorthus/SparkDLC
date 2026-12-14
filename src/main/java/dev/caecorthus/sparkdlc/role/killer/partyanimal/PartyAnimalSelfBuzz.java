@@ -35,7 +35,8 @@ import org.jetbrains.annotations.Nullable;
  * Animal herself whenever she has no mark and the packet names no other valid player: no one in the crosshair, too far
  * (beyond 3 blocks), out of sight, dead or swallowed. That self branch is now held at the receiver's HEAD
  * ({@code mixin.role.killer.partyanimal.PartyAnimalSelfBuzzConfirmMixin}): the press is dropped and the server asks the
- * client ({@link PartyAnimalSelfBuzzPackets.Ask}), leaving one pending request for 30 s. The answer
+ * client ({@link PartyAnimalSelfBuzzPackets.Ask}), leaving one pending request for 30 s (a self press while it is open
+ * is ignored; a client without the prompt's receiver keeps the old self buzz). The answer
  * ({@link PartyAnimalSelfBuzzPackets.Confirm}) consumes it; 是 then checks every gate again (an ACTIVE round
  * included) and runs the self branch exactly as NoellesRoles 1.7.6 does it: the voice goes one level up (at most 3)
  * for 7 min 30 s, the skill cools down 60 s, no coins, the same chat line and replay record. 否, Escape, closing the
@@ -45,7 +46,8 @@ import org.jetbrains.annotations.Nullable;
  * <p>派对狂对自己变声，需先确认（所有者 2026-12-14）。NoellesRoles 的技能键处理（{@code noellesroles:party_animal_buzz}
  * 接收器）在她没有标记、且数据包没有指向其他有效玩家时（准星没对着人、超出 3 格、看不见、已死亡或被吞下）会改为作用于她自己。
  * 这一自身分支现在在接收器 HEAD 被拦下（{@code mixin.role.killer.partyanimal.PartyAnimalSelfBuzzConfirmMixin}）：本次按键作废，
- * 服务端询问客户端（{@link PartyAnimalSelfBuzzPackets.Ask}），并留下一个 30 秒内有效的待确认请求。答复
+ * 服务端询问客户端（{@link PartyAnimalSelfBuzzPackets.Ask}），并留下一个 30 秒内有效的待确认请求（请求未答复时再按会被忽略；没有询问
+ * 接收器的客户端保留原本的自身变声）。答复
  * （{@link PartyAnimalSelfBuzzPackets.Confirm}）会消耗该请求；选“是”时重新检查全部门槛（包括 ACTIVE 对局），并与
  * NoellesRoles 1.7.6 完全相同地执行自身分支：声音升高一级（最高 3 级）、持续 7 分 30 秒、技能冷却 60 秒、没有金币、相同的
  * 聊天提示与回放记录。选“否”、按 Esc、关闭界面、客户端无法显示界面、请求已过期或不存在：都不消耗任何东西。死亡、掉线、职业
@@ -60,7 +62,7 @@ public final class PartyAnimalSelfBuzz {
     static final int COOLDOWN_TICKS = GameConstants.getInTicks(1, 0);
     static final int MAX_LEVEL = 3;
     /** How long a prompt stays answerable. / 询问保持可答复的时长。 */
-    static final int PENDING_TICKS = 30 * 20;
+    static final int PENDING_TICKS = PartyAnimalSelfBuzzPackets.ANSWER_WINDOW_TICKS;
     private static final double TARGET_RANGE_SQUARED = 3.0 * 3.0;
     /** Player -> server tick after which the pending prompt no longer counts. Server thread only. / 仅服务端主线程。 */
     private static final Map<UUID, Integer> PENDING = new HashMap<>();
@@ -87,24 +89,36 @@ public final class PartyAnimalSelfBuzz {
     }
 
     /**
-     * Called at the HEAD of NoellesRoles' buzz receiver: when this press would take the self branch, drop it (true means
-     * "cancel the receiver"); in an ACTIVE round, also leave a pending request and ask the client. A press that would be
-     * refused anyway (not a living Party Animal, cooling down, skill blocked, or the named player is protected by the
-     * faction rules) is left to the receiver and its other guards, so no screen opens for it.
-     * 在 NoellesRoles 变声接收器的 HEAD 调用：本次按键将走自身分支时作废它（返回 true 表示取消接收器）；在 ACTIVE 对局中还会留下
-     * 待确认请求并询问客户端。本来就会被拒绝的按键（不是存活的派对狂、冷却中、技能被封锁，或所指玩家受阵营规则保护）交给接收器及
-     * 其他守卫处理，不打开界面。
+     * Called at the HEAD of NoellesRoles' buzz receiver: when this press would take the self branch and the client can
+     * show the prompt, drop it (true means "cancel the receiver"); in an ACTIVE round, also leave a pending request and
+     * ask the client, unless a request of hers is still open (then the press is just ignored). A client without the
+     * prompt's receiver keeps NoellesRoles' own self buzz. A press that would be refused anyway (not a living Party
+     * Animal, cooling down, skill blocked, or the named player is protected by the faction rules) is left to the
+     * receiver and its other guards, so no screen opens for it.
+     * 在 NoellesRoles 变声接收器的 HEAD 调用：本次按键将走自身分支且客户端能显示询问时作废它（返回 true 表示取消接收器）；在
+     * ACTIVE 对局中还会留下待确认请求并询问客户端，除非她仍有未答复的请求（此时本次按键只是被忽略）。没有询问接收器的客户端保留
+     * NoellesRoles 原本的自身变声。本来就会被拒绝的按键（不是存活的派对狂、冷却中、技能被封锁，或所指玩家受阵营规则保护）交给
+     * 接收器及其他守卫处理，不打开界面。
      */
     public static boolean holdForConfirm(ServerPlayerEntity player, @Nullable UUID namedTarget) {
         if (!wouldBuzzSelf(player, namedTarget)) {
             return false;
         }
-        if (isActiveRound(player) && player.getServer() != null) {
-            PENDING.put(player.getUuid(), player.getServer().getTicks() + PENDING_TICKS);
-            if (ServerPlayNetworking.canSend(player, PartyAnimalSelfBuzzPackets.Ask.ID)) {
-                ServerPlayNetworking.send(player, new PartyAnimalSelfBuzzPackets.Ask());
-            }
+        // A client that cannot show the prompt keeps NoellesRoles' own self buzz, unchanged.
+        // 无法显示询问界面的客户端保留 NoellesRoles 原本的自身变声，不作改变。
+        if (!ServerPlayNetworking.canSend(player, PartyAnimalSelfBuzzPackets.Ask.ID)) {
+            return false;
         }
+        if (!isActiveRound(player) || player.getServer() == null) {
+            return true;
+        }
+        // One prompt at a time: a press while one is still open is ignored; it neither restarts it nor asks again.
+        // 同一时间只有一个询问：仍有询问未答复时的按键被忽略，既不重新计时，也不再次询问。
+        if (hasPending(player)) {
+            return true;
+        }
+        PENDING.put(player.getUuid(), player.getServer().getTicks() + PENDING_TICKS);
+        ServerPlayNetworking.send(player, new PartyAnimalSelfBuzzPackets.Ask());
         return true;
     }
 

@@ -11387,6 +11387,17 @@ always present, see the batch 2 fusion note):
   `DoubleBarrelShotgunItem` (the Hunter shotgun's junction-box hit), the users of `PartygoerWeaponTarget`,
   `PartygoerCorpseComponent` and `PartygoerHitGeometry` (the Party Animal's Partygoer, below), and the client
   `client/role/civilian/emma/EmmaVisibleName`.
+- **Party Animal self voice change confirm (owner 2026-12-14).** NoellesRoles' buzz receiver
+  (`noellesroles:party_animal_buzz`, `lambda$registerPackets$13`) falls back to the Party Animal herself when she has no
+  mark and the packet names no valid other player (none in the crosshair, beyond 3 blocks, out of sight, dead or
+  swallowed). `mixin/role/killer/partyanimal/PartyAnimalSelfBuzzConfirmMixin` (HEAD, `require = 1`, last in the common
+  config so the faction and trait guards on the same receiver come first) drops that press and sends the empty S2C
+  `sparkdlc:party_animal_self_buzz_ask`; the client (`PartyAnimalSelfBuzzClient`) opens a vanilla `ConfirmScreen`
+  (「确认对自己使用技能吗？」 是 / 否). 是 sends the empty C2S `sparkdlc:confirm_party_animal_self_buzz` (policy row copies
+  `party_animal_buzz`); `PartyAnimalSelfBuzz.confirm` re-checks every gate (`wouldBuzzSelf`: raw role, alive, not
+  swallowed, ability cooldown 0, `SparkTraitsApi.isRoleSkillBlocked`, no running mark) and replays NoellesRoles 1.7.6's
+  self branch (one level up to 3, 7 min 30 s, 60 s cooldown, `tip.partyanimal.self`, replay `self_buzz`). 否 or closing
+  sends nothing. A NoellesRoles update that changes the self branch's numbers must be mirrored there.
 - **SparkStrength Partygoer (2026-10-21).** The Party Animal's summoned zombie (`sparkdlc:partygoer`) dies in one
   hit to anything that can kill a player (owner rule). SparkStrength already answers the weapons it reaches through
   `SeekerDeviceHits`/`MagicianPuppetHits`; SparkWitch kills it itself on the paths those seams don't cover: the

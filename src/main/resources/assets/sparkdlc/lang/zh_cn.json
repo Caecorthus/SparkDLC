@@ -6601,6 +6601,7 @@
   "tooltip.sparkdlc.damage.pierce_all": "穿甲层数 全部",
   "tooltip.sparkdlc.damage.pierce_bonus": "穿甲层数 +%s",
   "gamemode.sparkdlc.dual_role_murder": "双选模式",
+  "gamemode.sparkdlc.self_select_murder": "自选模式",
   "screen.sparkdlc.dual_role.title": "身份抉择",
   "screen.sparkdlc.dual_role.countdown": "%s 秒后开始",
   "screen.sparkdlc.dual_role.prompt": "点选要用的身份，倒计时结束前可以改选；不选则保留当前身份。",

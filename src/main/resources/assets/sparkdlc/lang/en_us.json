@@ -6601,6 +6601,7 @@
   "tooltip.sparkdlc.damage.pierce_all": "Shield layers pierced: all",
   "tooltip.sparkdlc.damage.pierce_bonus": "Shield layers pierced +%s",
   "gamemode.sparkdlc.dual_role_murder": "Dual Select",
+  "gamemode.sparkdlc.self_select_murder": "Self Select",
   "screen.sparkdlc.dual_role.title": "Choose Your Role",
   "screen.sparkdlc.dual_role.countdown": "Starts in %s s",
   "screen.sparkdlc.dual_role.prompt": "Click the role you want. You can change it until the countdown ends; without a pick you keep your current role.",

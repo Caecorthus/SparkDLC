@@ -48,6 +48,8 @@ public final class TaotieHeadClientHooks {
         }
         registered = true;
         ClientTickEvents.END_CLIENT_TICK.register(TaotieHeadClientHooks::tick);
+        // Owner 2026-12-13: the 本能透视 outline bought in the Taotie shop. / 所有者 2026-12-13：饕餮商店购买的「本能透视」描边。
+        TaotieInstinctHooks.register();
         EntityRendererRegistry.register(SparkDlcEntities.taotieHead(), TaotieHeadEntityRenderer::new);
     }
 

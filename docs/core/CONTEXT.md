@@ -792,8 +792,9 @@ The time stop ("The World") is a shared service a role starts; it names no role.
     (`LimitedInventoryArmorSlots.DrawsInventoryBelow`, `showsGatedInventory`).
     The Medium's 招魂 drawer starts 4 px right of the panel (`MediumHauntDrawer.minLeft`).
 - `round/settlement/SettlementExclusions`: SparkWitch registers
-  `sparkdlc:black_raven`, `sparkdlc:stowaway` and
-  `sparkdlc:schrodingers_cat` unconditionally and `sparkdlc:charon` as a
+  `sparkdlc:black_raven`, `sparkdlc:stowaway`,
+  `sparkdlc:schrodingers_cat` and `sparkdlc:koko` (2026-12-13, from
+  `KokoWinService.register`) unconditionally and `sparkdlc:charon` as a
   conditional role (excluded while he owns no running Soul Moment with a
   soul); SparkTraits (direct call) and SparkStrength (reflection, fails closed)
   read `isExcluded(GameWorldComponent, UUID)` at their own settlement points

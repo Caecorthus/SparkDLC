@@ -18,8 +18,9 @@ import java.util.UUID;
  * Where a credited train-fall victim wakes as a Wraith: its own Wathe room spawn, read from the round's room roster
  * and the map's room config with the same index Wathe used at round start. No room, no configured spawn points
  * (legacy maps), or a spawn below the fall line means no destination, and the fall does not convert.
- * Public because the Rival Blades' train-fall rescue sends a duellist back to the same room spawn (2026-12-08).
- * 公开，因为对立双刃的坠车救回把决斗者送回同一房间出生点（2026-12-08）。
+ * Public because the Rival Blades' train-fall rescue sends a duellist back to the same room spawn (2026-12-08), and the
+ * Fiend's push immunity sends a pushed Fiend there too (2026-12-13).
+ * 公开，因为对立双刃的坠车救回把决斗者送回同一房间出生点（2026-12-08），魔人的推车免疫也把被推下车的魔人送回那里（2026-12-13）。
  * 被记功推下车的玩家作为冤魂苏醒的位置：自己的 Wathe 房间出生点，按本局房间名单与地图房间配置读取，下标与 Wathe
  * 开局传送一致。没有房间、没有配置出生点（旧地图）或出生点低于坠落线时没有落点，此次坠落不转化。
  */

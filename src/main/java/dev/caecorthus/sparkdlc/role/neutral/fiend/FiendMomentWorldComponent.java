@@ -23,12 +23,13 @@ import java.util.UUID;
  * moment Fiend, 0 to everyone else), never absolute server time or the match id; the server resyncs on every change.
  * Clients count both down locally for presentation and never decide an outcome or a Dash use. Never persisted: a
  * world reload drops the moment. The server also keeps the match-bound spent-Fiend ledger here (Fiends taken out of
- * their moment by a Taotie swallow); it is never synced or persisted.
+ * their moment by a Taotie swallow) and the match-bound set of Fiends that started a moment (no push immunity after it,
+ * 2026-12-13); neither is ever synced or persisted.
  * 本局魔人时刻（{@code sparkdlc:fiend_moment}），同步给所有玩家。服务端权威：只有服务端开始或清除时刻，并依据其
  * 绝对截止 tick 判定完成。数据包只携带存在标记、魔人 UUID、剩余 tick 与疾驰剩余冷却（真实值只发给时刻中的魔人，
  * 其他人为 0），绝不含服务端绝对时间或对局 id；每次变化由服务端重新同步。客户端仅为展示在本地倒数二者，从不决定
  * 胜负或疾驰的使用。从不持久化：世界重载后时刻丢失。服务端还在此保存绑定对局的「已耗尽魔人」登记表（因饕餮吞噬
- * 而退出时刻的魔人），它从不同步也从不持久化。
+ * 而退出时刻的魔人），以及绑定对局的「开启过时刻的魔人」集合（此后不再有推车免疫，2026-12-13）；二者都从不同步也从不持久化。
  */
 public final class FiendMomentWorldComponent implements AutoSyncedComponent, ClientTickingComponent {
     public static final ComponentKey<FiendMomentWorldComponent> KEY = ComponentRegistry.getOrCreate(
@@ -38,6 +39,12 @@ public final class FiendMomentWorldComponent implements AutoSyncedComponent, Cli
     private final FiendMomentState state = new FiendMomentState();
     /** Server only, never synced or persisted. / 仅服务端，从不同步或持久化。 */
     private final FiendSpentLedger spent = new FiendSpentLedger();
+    /**
+     * Server only, never synced or persisted: every Fiend that started a moment in this match, which turns its push
+     * immunity off for the rest of the round (owner request 2026-12-13).
+     * 仅服务端，从不同步或持久化：本对局中开启过时刻的每个魔人，其推车免疫在本回合剩余时间内因此失效（所有者 2026-12-13 需求）。
+     */
+    private final FiendSpentLedger momentHolders = new FiendSpentLedger();
     private @Nullable UUID clientFiend;
     private int clientRemainingTicks;
     private int clientDashCooldownTicks;
@@ -73,6 +80,7 @@ public final class FiendMomentWorldComponent implements AutoSyncedComponent, Cli
             return;
         }
         state.start(fiend, world.getTime(), durationTicks, matchId);
+        momentHolders.mark(fiend, matchId);
         KEY.sync(world);
     }
 
@@ -157,10 +165,24 @@ public final class FiendMomentWorldComponent implements AutoSyncedComponent, Cli
         KEY.sync(world);
     }
 
-    /** Server only: forgets every spent Fiend (round boundary). / 仅服务端：遗忘所有已耗尽魔人（回合边界）。 */
+    /**
+     * Server only, bound to the current Wathe match: whether this player has started a Fiend Moment in it, running or
+     * over (owner request 2026-12-13: the push immunity ends with the first moment). Always false on the client.
+     * 仅服务端，绑定当前 Wathe 对局：该玩家是否已在本对局中开启过魔人时刻，无论仍在进行还是已结束（所有者 2026-12-13 需求：推车免疫随
+     * 第一次时刻结束）。客户端恒为 false。
+     */
+    public boolean hadMoment(@Nullable UUID player) {
+        return !world.isClient && !momentHolders.isEmpty() && momentHolders.isSpent(player, FiendMatch.currentId());
+    }
+
+    /**
+     * Server only: forgets every spent Fiend and every moment holder (round boundary).
+     * 仅服务端：遗忘所有已耗尽魔人与所有开启过时刻的魔人（回合边界）。
+     */
     public void clearSpent() {
         if (!world.isClient) {
             spent.clear();
+            momentHolders.clear();
         }
     }
 
@@ -209,6 +231,7 @@ public final class FiendMomentWorldComponent implements AutoSyncedComponent, Cli
     public void readFromNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
         state.clear();
         spent.clear();
+        momentHolders.clear();
         clientFiend = null;
         clientRemainingTicks = 0;
         clientDashCooldownTicks = 0;

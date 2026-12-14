@@ -1993,6 +1993,48 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
         ],
         [
+                // Pathogen Moment (2026-12-13): 引爆病毒 runs right before the receiver's Pathogen branch.
+                // 病原时刻（2026-12-13）：引爆病毒在接收器的病原体分支之前执行。
+                configName: "role.neutral.pathogen.NoellesPathogenAbilityMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/neutral/pathogen/NoellesPathogenAbilityMixin.class",
+                handler: "sparkdlc\$detonateInPathogenMoment",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "lambda\$registerPackets\$5(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Lorg/agmas/noellesroles/Noellesroles;PATHOGEN:Ldev/doctor4t/wathe/api/Role;",
+                provider: "noellesroles",
+                providerEntry: "org/agmas/noellesroles/Noellesroles.class",
+                providerMethod: "lambda\$registerPackets\$5",
+                providerDescriptor: "(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // Pathogen (2026-12-13): the ability's infection is silent (no delayed sneeze or line for that call).
+                // 病原体（2026-12-13）：技能感染无声（这一次调用没有延迟喷嚏与提示）。
+                configName: "role.neutral.pathogen.NoellesPathogenAbilityMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/neutral/pathogen/NoellesPathogenAbilityMixin.class",
+                handler: "sparkdlc\$infectSilently",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+                selector: "lambda\$registerPackets\$5(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Lorg/agmas/noellesroles/pathogen/InfectedPlayerComponent;setInfected(ZLjava/util/UUID;)V",
+                provider: "noellesroles",
+                providerEntry: "org/agmas/noellesroles/Noellesroles.class",
+                providerMethod: "lambda\$registerPackets\$5",
+                providerDescriptor: "(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // Pathogen Moment (2026-12-13): the infect cooldown is a fixed 6 s during the moment.
+                // 病原时刻（2026-12-13）：时刻中感染冷却固定为 6 秒。
+                configName: "role.neutral.pathogen.NoellesPathogenAbilityMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/neutral/pathogen/NoellesPathogenAbilityMixin.class",
+                handler: "sparkdlc\$fixedMomentCooldown",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;",
+                selector: "lambda\$registerPackets\$5(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Lorg/agmas/noellesroles/pathogen/PathogenPlayerComponent;getBaseCooldownTicks()I",
+                provider: "noellesroles",
+                providerEntry: "org/agmas/noellesroles/Noellesroles.class",
+                providerMethod: "lambda\$registerPackets\$5",
+                providerDescriptor: "(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
                 // Decree Mage 禁止变身: a bound Morphling's morph request is dropped before the morph and its cooldown.
                 // 律令法师“禁止变身”：受约束的变形者的变形请求在变形与冷却之前被丢弃。
                 configName: "role.civilian.decreemage.NoellesRolesDecreeGateMixin",

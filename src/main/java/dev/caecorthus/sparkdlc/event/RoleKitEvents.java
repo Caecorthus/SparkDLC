@@ -67,6 +67,7 @@ import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranBlackoutService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranEconomyService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranKnifeService;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.VeteranShopService;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.VultureFeatureService;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.VultureSkateboardService;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.VultureSuperCurseService;
 import dev.caecorthus.sparkdlc.role.neutral.shadowjester.ShadowJesterShowdownService;
@@ -156,6 +157,9 @@ public final class RoleKitEvents {
         // Super Curse death scream / curse stop on KillPlayer.AFTER and round end; registered after the skateboard.
         // 超级骂的死亡惨叫与停止逻辑挂在 KillPlayer.AFTER 与回合结束上；注册在滑板之后。
         VultureSuperCurseService.register();
+        // Vulture rework (owner 2026-12-13): eat channel, coin bonus, shop, Standard Revolver.
+        // 秃鹫重做（所有者 2026-12-13）：进食引导、金币奖励、商店、制式左轮。
+        VultureFeatureService.register();
         // Party Animal's Partygoer: task unlock, lifecycle, rage on KillPlayer.AFTER and round-end cleanup.
         // 派对狂的派对客：任务解锁、生命周期、KillPlayer.AFTER 上的狂怒与对局结束清理。
         PartygoerSkillService.register();

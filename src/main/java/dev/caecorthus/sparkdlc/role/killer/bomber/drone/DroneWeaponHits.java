@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.role.NonPlayerTargetWeapons;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunGuards;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDazeGuards;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.entity.GrenadeEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -216,7 +217,8 @@ public final class DroneWeaponHits {
             return;
         }
         ItemStack gun = shooter.getMainHandStack();
-        if (gun.isOf(WatheItems.REVOLVER) || gun.isOf(WatheItems.DERRINGER)) {
+        if (gun.isOf(WatheItems.REVOLVER) || gun.isOf(WatheItems.DERRINGER)
+                || StandardRevolverItem.isStandardRevolver(gun)) {
             breakTargeted(shooter, drone);
         }
     }

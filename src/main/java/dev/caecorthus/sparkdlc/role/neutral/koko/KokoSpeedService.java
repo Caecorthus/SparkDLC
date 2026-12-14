@@ -79,15 +79,25 @@ final class KokoSpeedService {
     }
 
     /**
-     * Unlocks Speed III once she holds the threshold and tells her how to switch it on. The caller has checked that
-     * she is a living Koko.
-     * 流量达到阈值时解锁速度 III，并告诉她如何开启。调用方已确认她是存活的可可。
+     * Unlocks Speed III once she holds the threshold and tells her how to switch it on; latches her win threshold
+     * ({@link KokoRules#reachesWinTraffic}, owner 2026-12-13) once she holds it and tells her in chat (a chat line, so
+     * a Speed III line on the action bar in the same tick is not overwritten). Every traffic gain (stream settlement,
+     * corpse stream) calls this in the same tick, before anything could spend it, and the world tick re-checks it. The
+     * caller has checked that she is a living Koko.
+     * 流量达到阈值时解锁速度 III，并告诉她如何开启；流量达到获胜阈值时将其锁存（{@link KokoRules#reachesWinTraffic}，所有者
+     * 2026-12-13）并在聊天栏告诉她（用聊天行，以免覆盖同一刻动作栏上的速度 III 提示）。每次获得流量（直播结算、尸体直播）都在
+     * 同一刻、在任何花费之前调用这里，世界刻也会再次检查。调用方已确认她是存活的可可。
      */
     static void checkUnlock(ServerPlayerEntity player, KokoComponent state, int roundPlayers) {
         if (KokoRules.unlocksSpeed(state.speedUnlocked(), state.traffic(), roundPlayers)) {
             state.unlockSpeed();
             player.sendMessage(Text.translatable("message.sparkdlc.koko.speed.unlocked")
                     .withColor(KokoRules.COLOR), true);
+        }
+        if (KokoRules.reachesWinTraffic(state.winReached(), state.traffic(), roundPlayers)) {
+            state.reachWin();
+            player.sendMessage(Text.translatable("message.sparkdlc.koko.win_reached",
+                    KokoRules.winTraffic(roundPlayers)).withColor(KokoRules.COLOR), false);
         }
     }
 

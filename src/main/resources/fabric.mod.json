@@ -71,6 +71,7 @@
       "sparkdlc:perfumer_scent",
       "sparkdlc:skateboard_ride",
       "sparkdlc:vulture_super_curse",
+      "sparkdlc:vulture_eat",
       "sparkdlc:party_animal_skill",
       "sparkdlc:bodyguard_gear",
       "sparkdlc:detective_case_world",
@@ -202,7 +203,8 @@
       "sparkdlc:conductor_door_control",
       "sparkdlc:decree_mage_player",
       "sparkdlc:decree_bound",
-      "sparkdlc:map_tasks"
+      "sparkdlc:map_tasks",
+      "sparkdlc:pathogen_moment"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

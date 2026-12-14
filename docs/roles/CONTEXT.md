@@ -158,7 +158,9 @@ finisher 50 coins (25 outside the civilian faction) and 0.75 sanity and disappea
 its own next task, and sells a task slip that rerolls a player's tasks for whoever holds it.
 It also adds the Fiend (`sparkdlc:fiend`), a neutral drawn only in rounds with 18+ players that only a
 train fall can kill, that feigns death for 5 s 60 s after the round start and after each revival (and for 20 s after
-any blocked kill) until it buys a timed Fiend Moment, and that a Vulture can kill by eating its fake corpse.
+any blocked kill) until it buys a timed Fiend Moment (100 gold), and that a Vulture can kill by eating its fake corpse.
+Since 2026-12-13 every real death pays it 50 gold, and until its first moment a fall off the train that another player
+is credited with sends it back to its room with 50 gold instead of killing it.
 It also adds the Charon (`sparkdlc:charon`, 卡戎, PR #202), a neutral drawn from 16 players up (8 until 2026-12-13) that starts with
 nothing: another player's lethal hit (never a forced kill, a train fall, a disconnect, a vanilla death or drowning)
 opens a 1.5 s window instead of killing, and an ability-key press inside it refuses the death and, 1.5 s later, marks
@@ -213,9 +215,12 @@ shared ability key (G) spends 60 mana on a stream, one random server-run minigam
 traffic per living Split Screen holder (50 each on success, 100 when the single-use lightstick made it hard, 25 on
 failure, halved by the owner on 2026-12-05; success also lets her held instinct key show everyone for 15 s); a right-click on a corpse streams it once
 (the body glows for everyone for 50 s, +100 traffic, +20 mana); her shop sells the Split Screen (25 coins; holders
-watch her streams in a small window and her instinct key outlines them) and the lightstick (200 traffic); half the
-win threshold unlocks a Speed III she switches with Role Skill 2, and she wins alone, live or not, while alive with
-players / 4 × 100 + 500 traffic. She blocks nobody else's win.
+watch her streams in a small window, her instinct key outlines them, each living holder earns 25 coins per successful
+stream and a killed holder's Split Screen passes to the killer like a witch factor, owner 2026-12-13) and the
+lightstick (200 traffic); half the win threshold unlocks a Speed III she switches with Role Skill 2. Since the owner
+spec of 2026-12-13 she never wins alone: once her traffic has reached players / 4 × 100 + 500 (latched for the round)
+she wins with the civilians, the killers, the witch faction or Team Jiahao, whichever wins, if she is alive at the
+end. She is settlement-excluded like the Stowaway, so she blocks nobody else's win.
 It also adds the Magician (`sparkdlc:magician`, 魔术师, merged from main), a killer whose recorded puppet replays
 its actions disguised as a chosen player.
 It also adds the Dominator (`sparkdlc:dominator`, 支配者, contributed in PR #192), a killer whose shared ability key
@@ -2126,6 +2131,44 @@ Current build baseline:
     gates) and `client/mixin/role/neutral/ferryman/FerrymanCohortRoleNameMixin` (PR #232: `game.tip.sparkdlc.lost_soul_cohort`
     in the souls' cyan under a Lost Soul's name tag for the Charon and for fellow souls, the third sibling of
     `WitchCohortRoleNameMixin` and `InsiderCohortRoleNameMixin`, pinned in `watheClientMixinContracts`).
+- `role/neutral/taotie/`: the mod's additions to the NoellesRoles Taotie (`noellesroles:taotie`, 饕餮): the head launch
+  (`TaotieHead*`, owner spec 2026-10-07) and, since the owner request of 2026-12-13, the rules in `TaotieRules` (test
+  `TaotieRulesGameTest`), all registered from `TaotieHeadFeatureService` (main initializer, both sides):
+  - Swallow cooldown: the opening cooldown stays NoellesRoles' 60 s (written at role assignment); after that it is a
+    fixed 45 s whatever the player count, minus 7 s per successful swallow this round (the one just made included), at
+    least 5 s: `max(5 s, 45 s - 7 s × n)`, so 38 s after the first, 10 s after the fifth, 5 s from the sixth on.
+    `mixin/role/neutral/taotie/TaotiePlayerComponentSwallowCooldownMixin` owns NoellesRoles' private
+    `calculatedSwallowCooldown`: `initializeForGame` and `reset` TAIL set the count (a `@Unique` field, saved as
+    `SparkdlcSwallows` in the component's NBT) to 0 and the value to 45 s; right before the single
+    `SwallowedPlayerComponent.setSwallowed` call in `swallowPlayer` (the successful path only) the count goes up and
+    the value is recomputed, so NoellesRoles' own write a few instructions later uses it. Every refusal branch that
+    reuses `calculatedSwallowCooldown` (Iron Man, whiskey, the Bodyguard sacrifice, the Democracy Shield in
+    `TaotieSwallowBodyguardMixin`), the Seeker car and Partygoer swallows and the forced-cooldown nominal (all through
+    `TaotiePlayerComponentAccessor`) therefore see the current step; only real player swallows count (the car and the
+    Partygoer never go through `swallowPlayer`).
+  - Stomach sanity: `mixin/role/neutral/taotie/PlayerMoodComponentTaotieStomachMixin` zeroes Wathe's `MOOD_DRAIN` read
+    in `serverTick` and `clientTick` (`require = 2, allow = 2`) for a player NoellesRoles marks swallowed (the flag
+    syncs to everyone, so the client prediction agrees). It chains with the Perfumer, Sherry, Bell Echo / Natsume
+    scalers and the Noa / Planner task-count handlers (all multiplicative, so the product stays 0); task completion and
+    every other sanity source are unchanged.
+  - Economy (`TaotieEconomyService`, the Pathogen model): no starting balance, +50 per completed (fake) task while
+    ACTIVE, alive and not spectating or creative; `CanSeeMoney` ALLOW for a living Taotie, DENY for a dead one, no
+    running-state gate.
+  - Shop (`TaotieShopService`, built on both sides from the role alone, appended): one row 本能透视
+    (`sparkdlc_taotie_instinct`, Eye of Ender display, 50 coins through the Charisma discount, `TOOL`, no stock
+    limit). That row is what opens Wathe's shop for the Taotie (`canAccessShop` = non-empty list). Buying it (a living,
+    unswallowed Taotie) sets the window end to `max(now, end) + 200` world ticks, so repeat buys extend it, and says the
+    seconds left on the action bar. The end tick lives in the owner-synced `sparkdlc:taotie_head` component
+    (`TaotieHeadPlayerComponent`, sync packet: head cooldown VarInt, then the end tick VarLong; NBT `InstinctEndTick`),
+    cleared by its `reset` (role assignment, player reset, round start and end), when it expires and once the holder is
+    no longer a Taotie. Client: `client/role/neutral/taotie/TaotieInstinctHooks` (registered by
+    `TaotieHeadClientHooks`) answers Wathe's `GetInstinctHighlight` with a keyed highlight (Taotie brown, priority 90)
+    for every living player within 20 blocks while the window is open and the viewer is a living, unswallowed Taotie;
+    target gates as Koko's (not spectating/creative, not invisible, not swallowed, not
+    `SparkTraitsApi.isInstinctHidden`). Wathe does not gate the keyed instinct by role, so nothing else is opened.
+    `TaotieHeadHudRenderer` draws "本能透视：N 秒" above the head line while the window is open.
+  - Text: goal line and letter P.S. are the mod's own keys (`UpstreamTextKeys`: `announcement.goal[s].sparkdlc.taotie`,
+    `tip.letter.sparkdlc.taotie.tooltip2`), plus `role.desc.taotie`, the ponder caption and the guidebook page.
 - `role/neutral/murderouswitch/`: Murderous Witch feature, Death Ray, shop,
   and win rules.
 - `role/jiahao/insider/`: Insider (`sparkdlc:insider`) rules, Team Jiahao membership predicates,
@@ -2152,6 +2195,84 @@ Current build baseline:
   shield (`StowawayKillRewardService`). Its mixins live in `mixin/role/neutral/stowaway/`; client presentation (senses,
   the Survival Master instinct rule and the camouflage outline override, the camouflage skin, the skill HUD, the
   round-start "不欢迎登车" line) lives in `client/role/neutral/stowaway/` and `client/mixin/role/neutral/stowaway/`.
+- `role/neutral/pathogen/`: the mod's additions to the NoellesRoles Pathogen (`noellesroles:pathogen`, 病原体), reworked
+  on the owner spec of 2026-12-13:
+  - Silent ability infection: `mixin/role/neutral/pathogen/NoellesPathogenAbilityMixin` wraps the one
+    `InfectedPlayerComponent.setInfected` call in NoellesRoles' ability receiver (`lambda$registerPackets$5`) and puts
+    back the pending sneeze delay it had before (`InfectedPlayerComponentAccessor`), so the 10-30 s sneeze and the
+    "身体不太舒服" line never follow an ability infection. Infections from a carrier or a laced platter keep them.
+  - Virus used on a player (`VirusService.useVirus` -> `infect(..., tellNow = true)`): the target sneezes and reads
+    `message.sparkdlc.pathogen.infected_notice` (「你被传染了」) on the action bar at once, also when the silent ability
+    had already infected it; NoellesRoles' delayed copy is cancelled the same way.
+  - In the Pathogen Moment the client keeps NoellesRoles' ability prompt on the server's real target
+    (`client/role/neutral/pathogen/PathogenMomentTargetClient`, an end-client-tick phase after the default one): the
+    nearest carrier in range and in sight replaces `NoellesrolesClient.pathogenNearestTarget`, and
+    `client/mixin/role/neutral/pathogen/TranslatableTextContentPathogenDetonateMixin` builds the prompt's
+    `tip.pathogen.infect` as `tip.sparkdlc.pathogen.detonate` (「按 %s 键以引爆 %s 的病毒」) while it does.
+  - T-Virus: a converted Pathogen is no longer muted (chat, commands, voice, tablet) and no longer sees the gray crowd
+    (`PathogenGrayCrowdClient` deleted); `message.sparkdlc.pathogen.revived` says so.
+  - Pathogen Moment (病原时刻, `PathogenMomentService`, `PathogenMomentWorldComponent` = `sparkdlc:pathogen_moment`,
+    world, synced to Pathogens only, never saved, cleared at round start and end): every 10 ticks of an ACTIVE round
+    with a living Pathogen, total = `getAllPlayers().size()`, quota = total / 6 (floor), alive = living non-Pathogens
+    (swallowed counted, a disguised Black Raven skipped as in the win), infected and carriers among them; it starts
+    once per round when `infected >= alive - quota && carriers >= quota` (`PathogenRules.momentStarts`). Start: title,
+    subtitle and chat line to everyone, replay `sparkdlc:pathogen_moment_start`; every living Pathogen (and any converted
+    later) gets infinite Speed II (re-applied if removed, taken away when it stops being a living Pathogen and at round
+    start/end) and one round-long whiskey layer once (`NoellesShieldLayersCompat.addRoundLongWhiskeyLayers`).
+  - Detonation: the same mixin runs `PathogenMomentService.tryDetonate` right before the receiver reads
+    `Noellesroles.PATHOGEN`; in the moment, with NoellesRoles' own gates (role, cooldown, alive, not swallowed), the
+    nearest carrier within 3 blocks in sight (`PathogenRules.pickAbilityTarget`; not a Pathogen, not swallowed,
+    `DirectSkillTargeting.allows`) is killed through `Attacks.strike` outright (killer = the Pathogen, reason
+    `sparkdlc:pathogen_detonation`, Prophet SUPERNATURAL; sneeze and slime particles and sounds, replay
+    `sparkdlc:pathogen_detonated`), and the cooldown is set first so NoellesRoles' branch does nothing. With no carrier
+    NoellesRoles infects as before; in the moment its `getBaseCooldownTicks` read is a fixed 120 ticks
+    (`PathogenRules.abilityCooldownTicks`, also the forced-cooldown nominal in `NoellesAbilityCooldownStore`). Nobody in
+    range: nothing happens, no cooldown.
+  - HUD: `client/role/neutral/pathogen/PathogenMomentHud`, a skill-zone `CornerHudStack` element for living Pathogens:
+    `hud.sparkdlc.pathogen.moment_progress` (「病原时刻：感染 x/y · 病毒 a/b」, y = max(0, alive - quota), b = quota)
+    until the start, then `hud.sparkdlc.pathogen.moment_active`.
+  - Win unchanged (`PathogenTeamWinMixin`). The NoellesRoles letter line `tip.letter.pathogen.tooltip2` is retuned to
+    `tip.letter.sparkdlc.pathogen.tooltip2` (`UpstreamTextKeys`). Tests: `PathogenMomentRulesGameTest`.
+- `role/neutral/vulture/`: the mod's additions to the NoellesRoles Vulture (`noellesroles:vulture`, 秃鹫): the Skateboard
+  (`VultureSkateboard*`), the Super Curse (`VultureSuperCurse*`) and, since the owner spec of 2026-12-13, the rework
+  below, all registered from `VultureFeatureService` (from `RoleKitEvents`). Numbers in `VultureEatRules`,
+  `VultureShopRules`, `revolver/StandardRevolverRules` (test `VultureRulesGameTest`).
+  - Dio-style eat (`VultureEatService`, `VultureEatComponent` = `sparkdlc:vulture_eat`, player, NEVER_COPY): an
+    empty-main-hand right click on a Wathe body (`UseEntityCallback` phase `sparkdlc:vulture_eat` after the default one;
+    the client answers SUCCESS for a living Vulture of an ACTIVE round, the server acts on the `interactAt` packet) or
+    NoellesRoles' ability key (`noellesroles:vulture`) starts a 60-tick channel on a body within 3 blocks. The key's
+    receiver `lambda$registerPackets$2` no longer eats: `mixin/role/neutral/vulture/NoellesVultureEatChannelMixin`
+    cancels it at HEAD after `VultureEatService.startFromKey`, except inside `NoellesVultureEatReceiver.isCompleting()`.
+    Refused: not a living, unswallowed Vulture of an ACTIVE round, already eating, ability cooldown > 0,
+    `SparkTraitsApi.isRoleSkillBlocked` (Decree SKILL notifies), an `AbilityLocks.ROLE_SKILL` lock (as the Skateboard
+    and Super Curse), a Hiro / Lone Dancer fake body (silent), a Magician
+    decoy (`message.sparkdlc.vulture.decoy_body`). Channel: speed modifier `sparkdlc:vulture_eat_root` (-1,
+    ADD_MULTIPLIED_TOTAL), SWIMMING pose and no jump (`PlayerEntityVultureEatMixin`, `VultureEatPose`; the channel ticks
+    are synced to the owner only), paused by someone else's time stop. Dropped (no eat, no cooldown) once not a
+    living, unswallowed Vulture of an ACTIVE round, or the body is gone or > 5 blocks away; cleared at round start/end
+    and on `ResetPlayer`. Completion runs NoellesRoles' own receiver by reflection (`NoellesVultureEatReceiver`, a
+    minimal `ServerPlayNetworking.Context`), so the body lookup, 5 s cooldown, eaten count and win, particles, 10 s
+    highlight, discard, record and every hook on it (traits' HEAD guard, `NoellesVultureMealBodiesMixin`, the Fiend's
+    and the Charon's post-eat hooks) are unchanged. The same mixin skips the meal's single `addStatusEffect` (no Speed
+    III).
+  - Bonus: when NoellesRoles' eaten count reaches 3, 6, 9, ... the Vulture gets 100 coins once per threshold
+    (`message.sparkdlc.vulture.eat.bonus`); the paid count is saved in the component and reset with it.
+  - Economy and shop (`VultureShopService`): `CanSeeMoney` ALLOW alive / DENY dead for the exact role, no task pay,
+    balance from Wathe's 0. Shop (Charisma discount): `sparkdlc_vulture_revolver_round` 75, unlimited, loads one round
+    into the buyer's Standard Revolver (main hand first; none carried: refused, nothing charged);
+    `sparkdlc_vulture_shield` 75, purchase cooldown 600 ticks, one more `ModEffects.WHISKEY_SHIELD` level with the
+    stack's duration `max(remaining, 1200)` (infinite stays infinite).
+  - Standard Revolver (`sparkdlc:standard_revolver`, 制式左轮, `revolver/`): extends Wathe's `RevolverItem`, in
+    `wathe:guns` and `sparkdlc:pistols`, model parent `wathe:item/revolver`, `ITEM_COOLDOWNS` copies the revolver's row.
+    Rounds are a CUSTOM_DATA count (`StandardRevolverRounds`, no cap). Empty: the client plays a dispenser-fail click
+    and `message.sparkdlc.standard_revolver.no_rounds`, sends no shot. `mixin/role/neutral/vulture/
+    GunShootPayloadStandardRevolverMixin` refuses an empty one at HEAD, spends a round at the receiver's
+    `recordItemUse` anchor (not in creative), and answers the receiver's one `WatheItems.REVOLVER` read with the held
+    Standard Revolver so Wathe's innocent-shot punishment treats it as the revolver (an unloaded one drops). Drops on
+    every death with its rounds (`ShouldDropOnDeath`, like Wathe's revolver); any holder can fire it. Every living
+    Vulture gets one unloaded at round start (`ON_FINISH_INITIALIZE`), not on a mid-round conversion.
+  - Text: `role.desc.vulture`, `tip.letter.vulture.tooltip3`, the ponder (`NoellesKillerScenes.vulture`) and the
+    guidebook page state the rules; the goal line is NoellesRoles' (still true).
 - `role/neutral/cat/`: Schrödinger's Cat (`sparkdlc:schrodingers_cat`) rules (`SchrodingersCatRules`: the killer's
   side and the transform gate), the spectre and transformation (`SchrodingersCatService`), the special-killer pool of
   the killer side (`SchrodingersCatKillerPool`) and the settlement exclusion
@@ -2160,12 +2281,15 @@ Current build baseline:
 - `role/neutral/koko/`: 泽渡可可 Sawatari Koko (`sparkdlc:koko`, color `0xA296CC`), contributed in PR #223, rebuilt
   in review on the Hanna model (owner spec and decisions 2026-11-13) and reworked on the owner spec of 2026-12-04 (the
   stream became a server-run minigame paid per Split Screen holder, the win no longer needs a stream, Speed III became
-  a switch, coins and the Split Screen were added, the lightstick became single use); every number lives in
-  `KokoRules`, the minigames' in `live/KokoLiveRules`.
+  a switch, coins and the Split Screen were added, the lightstick became single use) and on the owner spec of
+  2026-12-13 ("泽渡可可现在不再会夺取胜利，而是改为流量达标后跟随好人/杀手/魔女/嘉豪阵营获胜"; her solo win became a co-win
+  with the winning side, holders earn 25 coins per successful stream, the Split Screen passes to a holder's killer like
+  the witch factor); every number lives in `KokoRules`, the minigames' in `live/KokoLiveRules`.
   - Registration: a SparkFactionAPI neutral (Wathe-native NEUTRAL, FAKE mood so she has fake tasks, 10 s
     `maxSprintTime`, no round clock, no appearance condition) registered after 二阶堂希罗, before 规划大师 and the
     Insider (which stays last), and guessed in the neutral block after the Lost Soul. Drawn by Wathe's neutral pass;
-    she is not settlement-excluded, so she counts as a living neutral for every other win. `SparkDlcRoles` exposes `KOKO_ID`
+    since 2026-12-13 she is settlement-excluded like the Stowaway (see "Settlement" below), so she never counts as a
+    living player for anyone's win. `SparkDlcRoles` exposes `KOKO_ID`
     and `koko()`. She is a Witch Trial girl (`OtherWitchRoles`), so the Grand Witch's held instinct shows her in the
     other-witch colour.
   - Mana without witch skills: a mana role in `WitchManaRules` (`isManaRole`) on the Murderous Witch's natural
@@ -2206,8 +2330,12 @@ Current build baseline:
     2026-12-04, so she cannot hold a Crossing stream open on the sidewalk) counts as a FAILURE. An outcome other than
     RUNNING settles: `KokoRules.trafficFor(outcome, n, hard)` with n = split-screen holders alive at
     settlement pays n × 50 on SUCCESS (n × 100 when hard, `HARD_SUCCESS_MULTIPLIER`) and n × 25 on FAILURE (hard does
-    not change it), so a stream with no holder pays nothing; SUCCESS also opens the 15 s "see everyone" window
-    (`startInstinctAll`, `INSTINCT_ALL_TICKS`); a level-up or bass cue for her; the Speed III unlock check.
+    not change it), so a stream with no holder pays nothing; SUCCESS also pays each of those same holders
+    `HOLDER_SUCCESS_COINS` (25, owner 2026-12-13, `KokoRules.holderCoinsFor`; FAILURE pays no coins) through
+    `KokoSplitScreenService.payHolders` (`PlayerShopComponent.addToBalance`, so income observers see ordinary income,
+    and an action-bar `message.sparkdlc.koko.split_screen.reward` that does not name her) and opens the 15 s "see
+    everyone" window (`startInstinctAll`, `INSTINCT_ALL_TICKS`); a level-up or bass cue for her; the Speed III unlock
+    and win-threshold check.
     `koko_live_close` from her matching session ends it as CLOSED; a disconnect (`ServerPlayConnectionEvents.DISCONNECT`,
     run on the server thread) ends it as ABORTED for the viewers only; a streamer missing from the player list is the
     ABORTED backstop. `finish` is the one end path: drop the session, `endLive` (the 30 s `COOLDOWN_TICKS` from that
@@ -2255,6 +2383,20 @@ Current build baseline:
     (`ShopEntry.insertStackInFreeSlot`), the giver's stack shrinks, the giver alone hears a soft pickup cue and reads
     `split_screen.given` with the target's name, the target reads only the anonymous `split_screen.received`, replay
     `split_screen`; the server answers CONSUME too, so nobody sees an arm swing.
+    Kill transfer (owner 2026-12-13, "小分屏现在会跟魔女因子一样击杀传递"; `KokoSplitScreenService.afterKill` on
+    `KillPlayer.AFTER`, registered by `KokoSplitScreenService.register` from the hub), mirroring
+    `WitchFactorService.afterKill`: Wathe's death drop has already run and leaves the Split Screen on the victim (it
+    drops only the revolver and `ShouldDropOnDeath` items). `KokoRules.killTransfer`: a death the Last Stand trait
+    intercepted (`SparkTraitsApi.isLastStandDeathIntercepted`) or a victim without a copy changes nothing (KEEP);
+    otherwise every copy anywhere in the victim's inventory is removed, so none stays with the body, and one copy goes
+    to a free hotbar slot of the killer (`ShopEntry.insertStackInFreeSlot`, the hand-over's rule, action-bar
+    `message.sparkdlc.koko.split_screen.taken`) when the killer is another player of the same world, a living
+    participant of an ACTIVE round, not swallowed, not a Koko (she never receives one, as in a hand-over), holds none
+    yet (one per holder, like one factor per carrier) and has a free hotbar slot; else (no killer, a self-kill, a dead,
+    offline or other-world killer, a Koko, a holder, a full hotbar) the copies are lost, as a factor with no eligible
+    killer is. A Koko victim's unsold stack works the same: the killer gets one, the rest is lost. No replay event.
+    The holder recount picks the new holder up within 10 ticks; a stream settling in between counts the holders
+    itself.
   - Holders and the keyed instinct: the world tick (`KokoStreamService.tick`, `END_WORLD_TICK` every
     `SPLIT_SCREEN_REFRESH_TICKS` = 10) counts the holders once per world and only when a living Koko is in it, stores
     them on each living Koko's component (synced only on change) and empties them for anyone else; for a living Koko
@@ -2303,11 +2445,34 @@ Current build baseline:
     `removeStatusEffect` drops the whole stack, so it reads the stack back through the effect's NBT (`hidden_effect`),
     takes her layer out wherever it sits and re-adds the others weakest first; `speed.on` / `speed.off` on the action bar.
     `KokoStreamService.clear` (role assignment, `ResetPlayer`) removes it too, and Wathe's reset clears every effect
-    at the round's end. `KokoWinService` runs in phase `sparkdlc:koko_stream_win`, ordered after the Fiend's and the
-    Charon's phases and before `Event.DEFAULT_PHASE` (a default-phase `block()` from the Murderous Witch or the witch
-    faction would otherwise hide it): alive, not swallowed or spectating (a Rift Gate occupant) and `winTraffic`
-    (`KokoRules.wins`; live or not since 2026-12-04) is `neutralWin(koko)`; anything else is `null`, so she never
-    blocks another side.
+    at the round's end.
+  - Settlement (`KokoWinService`, owner spec 2026-12-13; it replaced her solo `neutralWin`, `KokoRules.wins` is gone):
+    `KokoSpeedService.checkUnlock` (the world tick, every stream settlement and corpse stream in the same tick as the
+    gain, and before a toggle) latches `KokoComponent.winReached` once she holds `winTraffic`
+    (`KokoRules.reachesWinTraffic`; spending traffic afterwards, e.g. on the lightstick, does not undo it; reset with
+    the rest of her state) and tells her in chat (`message.sparkdlc.koko.win_reached` with the threshold). She then
+    co-wins (`KokoRules.joinsWinningSide`: a side other than OTHER, alive at the end, latched) with:
+    civilians (PASSENGERS or TIME), killers (KILLERS) or Team Jiahao (a NEUTRAL win with a winning Team Jiahao row,
+    `JiahaoTeamWinRules.Kind.of`) through `mixin/role/neutral/koko/GameRoundEndComponentKokoWinnerMixin` (priority 520,
+    after the Stowaway's 500 and the Rival Blades' 510): at the HEAD of `sync()` on the server,
+    `KokoWinService.completeRoundEndRows` makes every ALIVE Koko row whose online player latched the threshold a
+    winner (never demoting a row) and moves winning Koko rows behind the others (Wathe titles a neutral win with the
+    first winning row), and its `didWin` HEAD answers a Koko row's own flag; and the witch faction
+    (`sparkdlc:witch` only, `KokoRules.factionSide`; not the Murderous Witch's faction) through a
+    `FactionCoWinnerRule` (`addFactionCoWinners`: not dead in Wathe's list, latched). Any other win (a neutral's solo
+    win, the Loose End, the Murderous Witch) does not include her; a dead or offline Koko never co-wins. To block
+    nobody she is settlement-excluded like the Stowaway and Schrödinger's Cat: `SettlementExclusions.registerRole`
+    (from `KokoWinService.register`), `mixin/role/neutral/koko/GameFunctionsKokoSettlementMixin` (false from
+    `isPlayerPlayingAndAlive` inside `StowawayWinScope`, so the witch faction's "only witches alive", the Corrupt Cop's
+    `aliveCount == 1` and every other listener ignore her) and `FiendWinExclusion.countsAsAlive` (NoellesRoles'
+    moment-trigger counts). One exception, scoped to the Pathogen's win loop only:
+    `mixin/role/neutral/koko/NoellesRolesPathogenKokoCountMixin` wraps the per-player alive check of NoellesRoles'
+    "every other living player is infected" loop (ordinal 3 of `lambda$registerEvents$14`) in
+    `KokoWinService.enterPathogenWinCount`, and the settlement seam (`isHiddenFromWinCheck`) answers her real state
+    there, so the Pathogen still has to infect her to win (「病原体让所有玩家感染上病毒后获胜」); every other count (the
+    Taotie's, `FiendWinExclusion`) still skips her. The phase `sparkdlc:koko_stream_win` has no listener any more; it stays as an ordering
+    anchor (after the Fiend's and the Charon's phases, before the default phase) because the Criminal Reasoner and the
+    Lone Walker order their phases after it. `game.win.koko` and `announcement.win*.koko` are no longer shown.
   - Removed on 2026-12-04, with nothing left behind: the 10 s vanilla Glowing on going live, the 20 s stream with its
     10 traffic per second (`KokoRules.pulseDue`), the instinct showing everyone for the whole stream, the half sprint
     drain while live (`KokoStaminaService` and `mixin/role/neutral/koko/KokoSprintDrainMixin`, whose
@@ -2330,12 +2495,13 @@ Current build baseline:
   - State: `KokoComponent` (`sparkdlc:koko_player`, `NEVER_COPY`, in the CCA list after 二阶堂希罗's two and before
     the Criminal Reasoner's). Server state: traffic; the live flag and session id (`KokoLiveService` owns the session
     itself); three absolute world ticks (stream ready, corpse-stream ready, end of the "see everyone" window); the
-    cheered mark; the Speed III unlock and its switch; the holder set last counted; the streamed corpses (server only).
+    cheered mark; the Speed III unlock and its switch; the win-threshold latch (`winReached`, 2026-12-13); the holder
+    set last counted; the streamed corpses (server only).
     Sync is owner-only (`shouldSyncWith` = her) and carries everything but the streamed corpses (traffic, live, session
-    id, the three ticks, cheered, unlocked, on, the holder UUIDs, at most 256; `applySyncPacket` rejects a larger
-    count); her HUD, tablet LIVE page and instinct outline read the getters and count the ticks down against the
-    client world clock (the Noa precedent). NBT keeps traffic, the three ticks, cheered, unlocked, on and the streamed
-    corpses; not the live flag or session id (a disconnect aborts the session) nor the holders (recounted within half
+    id, the three ticks, cheered, unlocked, on, win reached, the holder UUIDs, at most 256; `applySyncPacket` rejects a
+    larger count); her HUD, tablet LIVE page and instinct outline read the getters and count the ticks down against the
+    client world clock (the Noa precedent). NBT keeps traffic, the three ticks, cheered, unlocked, on, win reached
+    (`WinReached`) and the streamed corpses; not the live flag or session id (a disconnect aborts the session) nor the holders (recounted within half
     a second). The forced-cooldown store `sparkdlc:koko_stream` (store 30) only moves the stream ready tick later.
   - Payloads and policy (records in `role/neutral/koko/net/`; rows in `config/payload-policy/actions.tsv`, generated
     into `net/policy/GeneratedPayloadPolicy`): `use_koko_stream` keeps Tono Hanna's cells (denied under the opening safe
@@ -2372,7 +2538,8 @@ Current build baseline:
     `split_screen_unknown` without one; under her role id because it is her item).
   - Client (`client/role/neutral/koko/`, presentation only; `KokoClient.init` from `SparkDLCClient`): one
     confirmed-server `HudRenderCallback` draws `KokoStreamHud` (pure `KokoStreamHudRules`: owner-only bottom-right
-    rows in the Fiend Dash corner layout, top to bottom: traffic against `winTraffic`; the stream (live · game,
+    rows in the Fiend Dash corner layout, top to bottom: traffic against `winTraffic` (once `winReached`,
+    `hud.sparkdlc.koko.traffic_reached`: reached, she wins with the winning side); the stream (live · game,
     cooling, needs 60 mana, ready with the G key); cheered; the "see everyone" countdown; the corpse stream (cooling,
     ready); split-screen viewers; Speed III (locked until N traffic, off / on with the N key)) and
     `live/KokoLiveViewerHud` (a 120 x 96 game window on the right edge, vertically centred, under
@@ -2397,11 +2564,13 @@ Current build baseline:
     `tip.letter.koko.tooltip1`-`6`, `hud.sparkdlc.koko.*` (corner rows, `live.viewer.title`, `live.progress`,
     `live.game.snake|pong|crossing`), `screen.sparkdlc.koko.live.*` (her live screen),
     `screen.sparkdlc.tablet.tab.live[.short]` and `screen.sparkdlc.tablet.live.*` (the tablet page),
-    `message.sparkdlc.koko.*` (no mana, corpse, live results, lightstick, split screen, speed),
-    `gui.sparkdlc.shop.traffic_price`, `shop.error.sparkdlc.koko.*`, the lightstick and Split Screen names and
-    tooltips, and the thirteen `replay.skill.sparkdlc.koko.*` keys. The guidebook page is
+    `message.sparkdlc.koko.*` (no mana, corpse, live results, lightstick, split screen incl. `reward` and `taken`,
+    speed, `win_reached`), `gui.sparkdlc.shop.traffic_price`, `shop.error.sparkdlc.koko.*`, the lightstick and Split
+    Screen names and tooltips (the Split Screen's `watch`, `give`, `reward` with the coins, `kill`), and the thirteen
+    `replay.skill.sparkdlc.koko.*` keys. Letter, goal, `role.desc` and guidebook text state the co-win (2026-12-13). The guidebook page is
     `guidebook/roles/sparkdlc/koko.json` (Chinese).
-  - Game tests: `KokoRulesGameTest` (pure rules: the payout per holder, the win without a stream, the Speed III
+  - Game tests: `KokoRulesGameTest` (pure rules: the payout per holder, the holders' coins, the latched threshold
+    and the winning sides, `KokoWinService.completeRoundEndRows` on plain rows, the kill transfer, the Speed III
     unlock, the go-live, corpse, speed-toggle and give verdicts, the lightstick denials) and `KokoLiveGamesGameTest`
     (fixed seeds: the frame wire round trip, goals per mode, the snake's wall, self and beans up to a win, Pong's idle
     loss and a tracking win, Crossing's safe sidewalk, move cooldown and the 1.5x hard clock), both listed in the
@@ -2729,11 +2898,11 @@ Current build baseline:
     role is the Cat Necromancer is voided, any weapon, both modes; every other pair passes. Classic hook: a
     `KillPlayer.BEFORE` `ClassicProtection.before` line in `CatKillerFeatureService` (roles' step, after the Rival
     Blades'); parity fixture `CatKillerProtectionParityFixture`.
-  - Mute (`CatKillerSpeech`, owner 2026-12-12: "猫娘杀手不再能说话"): a living Cat Killer is muted exactly like a
-    T-Virus Pathogen: chat and command messages refused in its own phase `sparkdlc:cat_killer_mute` before the default
-    phase (action-bar `message.sparkdlc.cat_killer.muted`), the microphone cancelled in `SparkDlcVoiceChatPlugin`
-    (still hears), the public tablet chat refused in `TabletStateService.sendPublicChat`; the killers' tablet channel
-    stays, as it does for the Pathogen. Test: `CatNecromancerGameTest.aLivingCatKillerCannotSpeak`.
+  - Mute (`CatKillerSpeech`, owner 2026-12-12: "猫娘杀手不再能说话"): a living Cat Killer is muted the way a T-Virus
+    Pathogen was until 2026-12-13: chat and command messages refused in its own phase `sparkdlc:cat_killer_mute`
+    before the default phase (action-bar `message.sparkdlc.cat_killer.muted`), the microphone cancelled in
+    `SparkDlcVoiceChatPlugin` (still hears), the public tablet chat refused in `TabletStateService.sendPublicChat`; the
+    killers' tablet channel stays. Test: `CatNecromancerGameTest.aLivingCatKillerCannotSpeak`.
   - Shops (`CatNecromancerShopService`, `CatKillerShopService`, both sides): in the default `BuildShopEntries` phase
     the shop is cleared down to Wathe's `lockpick` row under its own id (`sparkdlc_cat_necromancer_lockpick`,
     `sparkdlc_cat_killer_lockpick`), at Wathe's price read from its field (owner 2026-12-11; StarRailExpress sold it
@@ -7964,7 +8133,8 @@ player's state again to a viewer who stops being a Party Animal); the Ghost Trig
 (`SpecterRules.mayPlaceGhostTrigger`); the Virus (`VirusService.useVirus` with `PathogenRules.virusVerdict`; the two refusals that name what the target
 is, a Pathogen or already a carrier, keep their wording only for a user who may know it, `PathogenVisibility.isPathogen`
 / `seesCarriers`, and read "unavailable" for everyone else, so a looted Virus is no role test; since 2026-12-12 its
-sneeze sounds only for a target not infected yet, `PathogenRules.sneezesOnInfection`, and it can also lace a food
+sneeze sounds only for a target not infected yet, `PathogenRules.sneezesOnInfection`, and since 2026-12-13 that target
+is also told at once (NoellesRoles' delayed sneeze and line are cancelled), and it can also lace a food
 platter or drink tray, `mixin/role/neutral/pathogen/FoodPlatterBlockVirusMixin` (a platter hook: rounds run in
 adventure mode, so an item's `useOnBlock` is never asked) -> `VirusPlatterService` with `PathogenRules.platterVerdict`: the
 plate's Virus layer is `mixin/role/neutral/pathogen/BeveragePlateBlockEntityVirusMixin` (lacer and match on the
@@ -9292,8 +9462,8 @@ every player; its packet carries only a presence flag, the moment Fiend's UUID, 
 Dash cooldown (the real value only to the moment Fiend, 0 to everyone else), never absolute server time or the match
 id; clients count both down only for display, and it is never persisted. It also keeps a
 server-only, never-synced spent ledger bound to the match id. A dormant Fiend (Fiend role, playing and alive, not
-the moment Fiend, not spent) dies only to `wathe:fell_out_of_train`, `wathe:escaped`, `wathe:vanilla_death` and the
-feign-death `sparkdlc:fiend_devoured` (below):
+the moment Fiend, not spent) dies only to `wathe:fell_out_of_train` (a credited push excepted, see "Push immunity"
+below), `wathe:escaped`, `wathe:vanilla_death` and the feign-death `sparkdlc:fiend_devoured` (below):
 `mixin/role/neutral/fiend/GameFunctionsFiendImmunityMixin` is a cancellable HEAD guard on Wathe's 5-arg `killPlayer`
 (priority 1090, so SparkFactionAPI's affect veto runs first, and the Bodyguard gear guard (Democracy Shield, vest) at 1100
 and the Charon's pardon guard at 1200 run after it: owner 2026-11-20, a hit the immunity ignores spends no gear) that
@@ -9324,7 +9494,7 @@ Jester-moment and Corrupt Cop loops (`lambda$registerEvents$14` alive-check ordi
 `countAliveAndNotSwallowed` and Taotie `hasSwallowedEveryone` reach `FiendWinExclusion` through additive
 `@WrapOperation`s pinned to b58fa5f. The Lone Dancer's curtain call (`DualFacedDancer.tryFinish`, PR #45) goes further:
 it never waits for a Fiend at all, by the raw role, dormant, in its Moment or spent, so feigning everyone else finishes
-it and the Fiend is left alive (`LoneDancerGameTest.fiendNeverHoldsUpTheSoloFinish`). The Fiend Moment is a 200-gold, stock-1 shop entry whose all-or-nothing
+it and the Fiend is left alive (`LoneDancerGameTest.fiendNeverHoldsUpTheSoloFinish`). The Fiend Moment is a 100-gold (owner request 2026-12-13, was 200), stock-1 shop entry whose all-or-nothing
 `onBuy` starts it (crowbar and Speed II for 2400 ticks, no shield; owner tuning 2026-10-04); the crowbar carries the
 `sparkdlc:fiend_moment_crowbar` custom-data marker and every marked stack is taken back when the moment ends
 without a win, and a disconnect (`wathe:escaped`) ends it as "ended", not "slain". `FiendWinService` runs in
@@ -9355,6 +9525,35 @@ shown only to the moment Fiend (`client/role/neutral/fiend/FiendDashHud`, drawn 
 `SparkDLCClient`'s ability-key dispatch sends the request through `client/role/neutral/fiend/FiendDashClient`.
 The Fiend is absent from `isRegisteredSkillRole` and `WitchSkillRegistry` and never renders in the
 `gui.sparkdlc.skills` panel.
+Death gold and push immunity (owner request 2026-12-13: "魔人以任何一种原因死亡都会获得50金币"; "如果被其他人推出列车而死会
+免疫这次死亡并传送回自己房间并获得50金币（开启时刻之后该机制作废）"). Death gold: `FiendLifecycleService`'s
+`KillPlayer.AFTER` listener (Wathe fires it only for a death it committed, so a cancelled or protected death and a feign
+never pay) adds `FiendRules.DEATH_GOLD` (50) to the dead Fiend's Wathe balance at once when `FiendRules.paysForDeath`
+holds: the Fiend role, an ACTIVE round, and no Last Stand interception (`SparkTraitsApi.isLastStandDeathIntercepted`);
+every reason pays (a train fall, a disconnect, `/kill`, the Vulture's `sparkdlc:fiend_devoured`, a kill during the
+moment), with the action-bar line `message.sparkdlc.fiend.reward.death`. The coin counter stays hidden while the Fiend
+is dead (`FiendEconomyService` shows it only while playing and alive), so a revived Fiend has the gold. Push immunity:
+`FiendPushRescueService` is a death-saver (a `KillPlayer.BEFORE` listener in its own phase `sparkdlc:fiend_push_rescue`,
+ordered before `Event.DEFAULT_PHASE`, so it answers before the traits' and roles' savers and spends no Last Stand;
+listed in `gradle/verify/damage-parity.gradle` as such). A train fall is a death of position, not an attack: Wathe's
+fall check calls the kill itself in both damage modes, the dormant immunity lets `wathe:fell_out_of_train` through,
+and this saver answers it, like the Rival Blades' train-fall rescue. `FiendRules.rescuesPushedFall` holds for a
+dormant Fiend that has never had a Fiend Moment in this match (`FiendMomentWorldComponent.hadMoment`, a server-only
+match-bound set marked at every moment start and cleared with the spent ledger: once a moment starts the mechanism is
+off for the rest of the round, even after the moment ends or the Fiend is revived), a fall credited to another player
+(`FiendRules.fallCreditor`, the Wraith room conversion's credit: the kill's own killer, which already is Wathe's last
+attacker or the `FirePokerFallAttributionService` pusher, unless it is the Fiend itself, else
+`WraithSwapperFallAttribution`'s Swapper unless it is the Fiend) and a destination: its room spawn
+(`role/special/wraith/conversion/WraithRoomDestination.resolve`, unchanged), or, on a map with no room or spawn for it,
+beside the pusher while that pusher is a living player standing on the ground in the same world (so the immunity holds
+on legacy maps too). Then the death is cancelled, the Fiend is dismounted, moved (`WraithRoomDestination.placeInRoom`,
+or the same 7-arg teleport to the pusher's position keeping its own yaw/pitch; zero velocity and fall distance) and
+extinguished, paid `FiendRules.PUSH_RESCUE_GOLD` (50; no death gold, it is no death) with the
+action-bar line `message.sparkdlc.fiend.push_rescued`, and the replay global event `sparkdlc:fiend_push_rescue`
+(Fiend and pusher UUIDs, `replay.global.sparkdlc.fiend_push_rescue`) is recorded; a failing reward never undoes the
+rescue. An uncredited fall, a self-push, no room spawn and no standing pusher, or a Fiend that has had a moment dies as
+before (and is paid the death gold). A lethal hit that launched the Fiend off the train still starts its 20 s feign
+once it lands, now in its room. Game test: `role/neutral/fiend/FiendRulesGameTest` (pure verdicts).
 Feign death (owner request 2026-10-16): a dormant Fiend fakes death for 5 s (`FiendRules.FEIGN_TICKS`) once 60 s
 (`FEIGN_INTERVAL_TICKS`) have passed since its cycle was scheduled on the first ACTIVE tick of the match or since its
 last revival, and every kill the dormant immunity cancels (any reason: lethal force, owner answer) starts one at once
@@ -10028,14 +10227,16 @@ deliberate and kept:
    13 roles whose ability packet reads or writes it on the server: Voodoo, Morphling (gated only), Vulture, Swapper
    (write-only; its gate is client-side), Recaller, Phantom, Pathogen, Noisemaker, Reporter, Detective, Silencer,
    Party Animal and Spirit Walker (`noellesroles:spiritualist`). The nominal is the full post-use value the holder's
-   current role writes: the Pathogen's dynamic `PathogenPlayerComponent.getBaseCooldownTicks`, else the literal
+   current role writes: the Pathogen's dynamic `PathogenPlayerComponent.getBaseCooldownTicks` (a fixed 120 in the
+   Pathogen Moment), else the literal
    mirrored in `NoellesAbilityNominals` (ticks: Voodoo 600, Vulture 100, Swapper 1200, Recaller 600 = the recall,
    placing the mark writes 200, Phantom 1800, Noisemaker 3600, Reporter 600, Detective 1800, Silencer 900, Party
    Animal 1200, Spirit Walker 1200); the Morphling, which only gates on the counter, has none. A contract test reads
    the pinned jar's bytecode, so a NoellesRoles bump that changes any write fails it.
    6. `noellesroles:taotie_swallow` (`setSwallowCooldown`; nominal = the private per-round
    `calculatedSwallowCooldown` every swallow writes, read through the cooldown-owned
-   `TaotiePlayerComponentAccessor`; non-positive means unknown), 7. `noellesroles:assassin` (`setCooldown`;
+   `TaotiePlayerComponentAccessor`; since 2026-12-13 the current step `max(5 s, 45 s - 7 s × swallows)` kept by
+   `TaotiePlayerComponentSwallowCooldownMixin`; non-positive means unknown), 7. `noellesroles:assassin` (`setCooldown`;
    nominal `AssassinPlayerComponent.COOLDOWN_TICKS`). NoellesRoles gates use `isRole`, so these stores (and the
    nominal lookup) also match the acting role of a disguised Black Raven (`ForcedCooldownRoles`). All members are
    checked against the pinned NoellesRoles 1.7.6 jar.

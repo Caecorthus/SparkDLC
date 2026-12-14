@@ -165,6 +165,8 @@ import dev.caecorthus.sparkdlc.role.neutral.koko.KokoLightstickItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoSplitScreenItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.gun.ShriekGunItem;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.zone.DeepDarkSporeFlaskItem;
@@ -176,6 +178,7 @@ import dev.caecorthus.sparkdlc.role.witch.riftwalker.RiftwalkerRules;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateItem;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateRemoverItem;
 import dev.doctor4t.wathe.game.GameConstants;
+import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.item.CocktailItem;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
@@ -1081,6 +1084,12 @@ public final class SparkDlcItems {
      * 解剖袋（所有者 2026-12-09）：对尸体右键打开其背包并拿走一组物品；在拾荒者商店出售，不属于任何职业的物品。
      */
     public static final Identifier DISSECTION_BAG_ID = SparkDLC.id("dissection_bag");
+    /**
+     * The Standard Revolver (owner 2026-12-13): Wathe's revolver whose shots need loaded rounds; the Vulture's starter
+     * gun, loaded from the Vulture's shop, an item of no role.
+     * 制式左轮（所有者 2026-12-13）：射击需要装弹的 Wathe 左轮；秃鹫的开局枪械，在秃鹫商店装弹，不属于任何职业的物品。
+     */
+    public static final Identifier STANDARD_REVOLVER_ID = SparkDLC.id("standard_revolver");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1209,6 +1218,7 @@ public final class SparkDlcItems {
     private static Item oraFist;
     private static Item ripple;
     private static Item dissectionBag;
+    private static Item standardRevolver;
 
     private static boolean roleItemsRegistered;
 
@@ -1920,6 +1930,17 @@ public final class SparkDlcItems {
                 DISSECTION_BAG_ID,
                 new DissectionBagItem(new Item.Settings().maxCount(1))
         );
+        // The Standard Revolver (owner 2026-12-13), appended after the Dissection Bag so earlier raw ids keep their
+        // order. Wathe's gun receiver reads its cooldown from Wathe's own table: the revolver's row is copied for it.
+        // 制式左轮（所有者 2026-12-13），追加在解剖袋之后，保持既有 id 顺序不变。Wathe 的枪械接收器从 Wathe 自己的表读取冷却：
+        // 为它复制左轮那一行。
+        standardRevolver = Registry.register(
+                Registries.ITEM,
+                STANDARD_REVOLVER_ID,
+                new StandardRevolverItem(StandardRevolverItem.createSettings())
+        );
+        GameConstants.ITEM_COOLDOWNS.put(standardRevolver, GameConstants.ITEM_COOLDOWNS.getOrDefault(
+                WatheItems.REVOLVER, StandardRevolverRules.FALLBACK_COOLDOWN_TICKS));
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -1986,6 +2007,13 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return dissectionBag;
+    }
+
+    public static Item standardRevolver() {
+        if (standardRevolver == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return standardRevolver;
     }
 
     public static Item tomato() {

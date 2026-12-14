@@ -44,26 +44,27 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * The communication rules of a self-select opening (owner 2026-12-14): who is silent, who may talk to whom in text
  * and in voice, and that nobody the opening does not concern is touched. The voice half is tested as rules: the
- * decisions the voice plugin asks ({@code isSilenced}, {@code mayHear}) and the channel bookkeeping over a fake
- * {@link SelfSelectVoiceBackend}; no test here talks to a real Simple Voice Chat server.
+ * three decisions the voice plugin asks on its own thread ({@code isParticipant}: the microphone leaves its ordinary
+ * route; {@code voiceRecipients}: who the server relays it to; {@code mayHear}: which packets reach a listener). No
+ * test here talks to a real Simple Voice Chat server.
  * <p>
  * The class sits in the feature's package so it reaches the package-private {@code open} / {@code close} /
  * {@code onChat} (one runtime package under Knot). The rules are one static state on a shared game-test server, so
  * every test closes what it opened.
  * <p>
  * 自选局开局阶段的交流规则（所有者 2026-12-14）：谁保持沉默、谁能以文字和语音与谁交流，以及与开局阶段无关的人不受任何影响。
- * 语音部分按规则测试：语音插件询问的判定（{@code isSilenced}、{@code mayHear}），以及基于假的 {@link SelfSelectVoiceBackend} 的
- * 频道记账；这里没有任何测试与真实的 Simple Voice Chat 服务端通信。
+ * 语音部分按规则测试：语音插件在其线程上询问的三项判定（{@code isParticipant}：麦克风离开常规路由；{@code voiceRecipients}：
+ * 服务端把它转发给谁；{@code mayHear}：哪些语音包能到达某名听者）。这里没有任何测试与真实的 Simple Voice Chat 服务端通信。
  * 本类放在功能所在的包中，以便访问包内可见的 {@code open} / {@code close} / {@code onChat}（Knot 下属于同一运行时包）。规则是
  * 共享游戏测试服务器上的一份静态状态，因此每个测试都会关闭自己打开的内容。
  */
@@ -96,8 +97,9 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
             check(SelfSelectComms.isOpen(), "open");
             check(SelfSelectComms.talkGroupOf(witchA) == Seat.WITCH && SelfSelectComms.talkGroupOf(witchB) == Seat.WITCH
                     && SelfSelectComms.talkGroupOf(jiahao) == Seat.JIAHAO, "the two talk groups are recorded");
-            check(SelfSelectComms.talkGroupOf(killer) == null && SelfSelectComms.isSilenced(killer),
-                    "the killers get no group, even when one is passed, and stay silent");
+            check(SelfSelectComms.talkGroupOf(killer) == null
+                    && SelfSelectComms.voiceRecipients(killer, anyone -> true).isEmpty(),
+                    "the killers get no group, even when one is passed, and reach nobody");
             check(SelfSelectComms.talkGroupOf(viewer) == null && SelfSelectComms.talkGroupOf(outsider) == null
                     && SelfSelectComms.talkGroupOf(null) == null, "nobody else is in a group");
             check(SelfSelectComms.isParticipant(viewer) && SelfSelectComms.isParticipant(witchA)
@@ -114,7 +116,7 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
 
             SelfSelectComms.close(server);
             check(!SelfSelectComms.isOpen() && !SelfSelectComms.isParticipant(killer)
-                    && SelfSelectComms.talkGroupOf(witchA) == null && !SelfSelectComms.isSilenced(killer),
+                    && SelfSelectComms.talkGroupOf(witchA) == null,
                     "close forgets everything");
             SelfSelectComms.close(server);
             check(!SelfSelectComms.isOpen(), "closing twice is safe");
@@ -127,14 +129,81 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
     // ---- Voice decisions / 语音判定 ----
 
     /**
-     * The two rules the voice thread asks. A participant outside the talk groups has no microphone; a member's voice
-     * reaches members of the same group and nobody else, a silent participant's reaches nobody; whoever the opening
-     * does not concern speaks and is heard as always; once closed, nothing is decided here.
-     * 语音线程询问的两条规则。不在可交流分组中的参与者没有麦克风；成员的声音只到达同组成员，沉默参与者的声音到达不了任何人；
-     * 与开局阶段无关的人照常说话、照常被听到；关闭之后这里不再做任何判定。
+     * The relay: speaker to exact recipient set. A member of a talk group reaches the other members of the same group
+     * who are connected, never themselves and never the other group; a participant in no group reaches nobody; a
+     * player the opening does not concern is not relayed at all. Before the opening and after it nothing is relayed.
+     * 转发：说话者对应的精确接收者集合。可交流分组的成员到达同组中已连接的其他成员，不含自己，也绝不到达另一个分组；不在分组中的
+     * 参与者到达不了任何人；与开局阶段无关的玩家根本不被转发。开局阶段之前与之后都不转发任何东西。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void voiceIsSilentOutsideTheTalkGroupsAndPrivateInside(TestContext context) {
+    public void aMembersVoiceIsRelayedToTheRestOfTheirGroupOnly(TestContext context) {
+        MinecraftServer server = context.getWorld().getServer();
+        UUID witchA = id("relay-witch-a");
+        UUID witchB = id("relay-witch-b");
+        UUID witchC = id("relay-witch-c");
+        UUID jiahaoA = id("relay-jiahao-a");
+        UUID jiahaoB = id("relay-jiahao-b");
+        UUID killer = id("relay-killer");
+        UUID viewer = id("relay-viewer");
+        UUID outsider = id("relay-outsider");
+        List<UUID> everyone = List.of(witchA, witchB, witchC, jiahaoA, jiahaoB, killer, viewer, outsider);
+        Predicate<UUID> all = anyone -> true;
+        try {
+            for (UUID speaker : everyone) {
+                check(SelfSelectComms.voiceRecipients(speaker, all).isEmpty(), "nothing is relayed before the opening");
+            }
+            SelfSelectComms.open(server, List.of(witchA, witchB, witchC, jiahaoA, jiahaoB, killer, viewer), Map.of(
+                    Seat.WITCH, Set.of(witchA, witchB, witchC), Seat.JIAHAO, Set.of(jiahaoA, jiahaoB),
+                    Seat.KILLER, Set.of(killer, viewer)));
+
+            Map<UUID, Set<UUID>> expected = Map.of(
+                    witchA, Set.of(witchB, witchC), witchB, Set.of(witchA, witchC), witchC, Set.of(witchA, witchB),
+                    jiahaoA, Set.of(jiahaoB), jiahaoB, Set.of(jiahaoA),
+                    killer, Set.of(), viewer, Set.of(), outsider, Set.of());
+            for (UUID speaker : everyone) {
+                Set<UUID> recipients = SelfSelectComms.voiceRecipients(speaker, all);
+                check(recipients.equals(expected.get(speaker)), name(speaker, everyone) + " is relayed to exactly "
+                        + names(expected.get(speaker), everyone) + ", not " + names(recipients, everyone));
+            }
+            check(SelfSelectComms.voiceRecipients(null, all).isEmpty(), "a speaker nobody can name is relayed to nobody");
+
+            // A member who left the server, or whose voice chat is not connected, is no recipient; the others are.
+            // 离开服务器或语音未连接的成员不是接收者；其余成员仍是。
+            Predicate<UUID> withoutB = member -> !member.equals(witchB);
+            check(SelfSelectComms.voiceRecipients(witchA, withoutB).equals(Set.of(witchC)),
+                    "a disconnected member is not a recipient: "
+                            + names(SelfSelectComms.voiceRecipients(witchA, withoutB), everyone));
+            check(SelfSelectComms.voiceRecipients(witchC, withoutB).equals(Set.of(witchA)),
+                    "for any speaker of the group");
+            check(SelfSelectComms.voiceRecipients(jiahaoA, member -> false).isEmpty(),
+                    "a member whose whole group is away is relayed to nobody");
+            // Only members of the speaker's own group are ever asked about. / 只会询问说话者本组的成员。
+            Set<UUID> asked = new HashSet<>();
+            SelfSelectComms.voiceRecipients(witchA, member -> asked.add(member));
+            check(asked.equals(Set.of(witchB, witchC)), "nobody outside the group is looked up: " + names(asked, everyone));
+
+            SelfSelectComms.close(server);
+            for (UUID speaker : everyone) {
+                check(SelfSelectComms.voiceRecipients(speaker, all).isEmpty(), "nothing is relayed after the opening");
+            }
+        } finally {
+            SelfSelectComms.close(server);
+        }
+        context.complete();
+    }
+
+    /**
+     * The two rules beside the relay. Every participant's microphone leaves its ordinary route, a talk-group member's
+     * too (the relay is their only route); a player the opening does not concern keeps theirs. Of every voice packet
+     * on its way to one listener, a participant is played only those of a member of their own talk group, so one in
+     * no group hears nothing, not even an outsider standing beside them; an outsider is played no participant's voice
+     * and every outsider's. Once closed, nothing is decided here.
+     * 转发之外的两条规则。每一名参与者的麦克风都离开常规路由，可交流分组的成员也一样（转发是他们唯一的途径）；与开局阶段无关的玩家
+     * 保留常规路由。在每个发往某名听者的语音包中，参与者只会被播放同组成员的声音，因此不在分组中的参与者什么也听不到，连站在身边的
+     * 局外人也听不到；局外人听不到任何参与者，但能听到每一名局外人。关闭之后这里不再做任何判定。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aParticipantHearsOnlyTheirOwnTalkGroup(TestContext context) {
         MinecraftServer server = context.getWorld().getServer();
         UUID witchA = id("voice-witch-a");
         UUID witchB = id("voice-witch-b");
@@ -142,41 +211,51 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
         UUID jiahaoB = id("voice-jiahao-b");
         UUID killer = id("voice-killer");
         UUID viewer = id("voice-viewer");
-        UUID outsider = id("voice-outsider");
-        List<UUID> everyone = List.of(witchA, witchB, jiahaoA, jiahaoB, killer, viewer, outsider);
+        UUID outsiderA = id("voice-outsider-a");
+        UUID outsiderB = id("voice-outsider-b");
+        List<UUID> participants = List.of(witchA, witchB, jiahaoA, jiahaoB, killer, viewer);
+        List<UUID> everyone = List.of(witchA, witchB, jiahaoA, jiahaoB, killer, viewer, outsiderA, outsiderB);
         try {
-            for (UUID speaker : everyone) {
-                check(!SelfSelectComms.isSilenced(speaker), "nobody is silenced before the opening");
+            for (UUID player : everyone) {
+                check(!SelfSelectComms.isParticipant(player), "no microphone is rerouted before the opening");
             }
-            SelfSelectComms.open(server, List.of(witchA, witchB, jiahaoA, jiahaoB, killer, viewer), Map.of(
+            SelfSelectComms.open(server, participants, Map.of(
                     Seat.WITCH, Set.of(witchA, witchB), Seat.JIAHAO, Set.of(jiahaoA, jiahaoB)));
-            check(SelfSelectComms.isSilenced(killer) && SelfSelectComms.isSilenced(viewer),
-                    "a participant outside the talk groups is muted");
-            check(!SelfSelectComms.isSilenced(witchA) && !SelfSelectComms.isSilenced(witchB)
-                    && !SelfSelectComms.isSilenced(jiahaoA) && !SelfSelectComms.isSilenced(jiahaoB),
-                    "a talk-group member keeps the microphone");
-            check(!SelfSelectComms.isSilenced(outsider) && !SelfSelectComms.isSilenced(null),
-                    "a player the opening does not concern is not muted");
+            for (UUID player : everyone) {
+                check(SelfSelectComms.isParticipant(player) == participants.contains(player),
+                        "exactly the participants' microphones leave the ordinary route: " + name(player, everyone));
+            }
 
+            // Who is played whose voice. / 谁能被播放谁的声音。
             Map<UUID, Set<UUID>> heardBy = Map.of(
                     witchA, Set.of(witchA, witchB), witchB, Set.of(witchA, witchB),
                     jiahaoA, Set.of(jiahaoA, jiahaoB), jiahaoB, Set.of(jiahaoA, jiahaoB),
                     killer, Set.of(), viewer, Set.of(),
-                    outsider, new HashSet<>(everyone));
+                    outsiderA, Set.of(outsiderA, outsiderB), outsiderB, Set.of(outsiderA, outsiderB));
             for (UUID speaker : everyone) {
                 for (UUID listener : everyone) {
                     boolean expected = heardBy.get(speaker).contains(listener);
                     check(SelfSelectComms.mayHear(speaker, listener) == expected,
                             name(speaker, everyone) + " -> " + name(listener, everyone) + " should be " + expected);
                 }
-                check(SelfSelectComms.mayHear(speaker, null) == speaker.equals(outsider),
-                        "a listener nobody can name hears only outsiders: " + name(speaker, everyone));
+                // The relay only ever sends what the listener rule lets through. / 转发只会发送逐听者规则放行的内容。
+                for (UUID recipient : SelfSelectComms.voiceRecipients(speaker, anyone -> true)) {
+                    check(SelfSelectComms.mayHear(speaker, recipient), "a relayed voice is let through");
+                }
             }
-            check(SelfSelectComms.mayHear(null, killer), "a sound without a speaker is not a participant's voice");
+            // A packet whose speaker or listener cannot be named: a sound of no player reaches no participant, and a
+            // participant's voice reaches no unnamed listener. / 无法确定说话者或听者的语音包：不属于任何玩家的声音到达不了
+            // 参与者，参与者的声音也到达不了无法确定的听者。
+            for (UUID participant : participants) {
+                check(!SelfSelectComms.mayHear(null, participant) && !SelfSelectComms.mayHear(participant, null),
+                        "nothing unnamed passes a participant: " + name(participant, everyone));
+            }
+            check(SelfSelectComms.mayHear(null, outsiderA) && SelfSelectComms.mayHear(outsiderA, null)
+                    && SelfSelectComms.mayHear(null, null), "outside the opening nothing is decided");
 
             SelfSelectComms.close(server);
             for (UUID speaker : everyone) {
-                check(!SelfSelectComms.isSilenced(speaker), "nobody is silenced after the opening");
+                check(!SelfSelectComms.isParticipant(speaker), "every microphone is back on its ordinary route");
                 for (UUID listener : everyone) {
                     check(SelfSelectComms.mayHear(speaker, listener), "everybody hears everybody after the opening");
                 }
@@ -382,299 +461,7 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
         context.complete();
     }
 
-    // ---- Voice channels / 语音频道 ----
-
-    /**
-     * The channel bookkeeping over a fake voice mod. Each talk group gets its own channel when its first member with
-     * voice is moved in; a member without voice is skipped; at the end a member goes back to the group they were in
-     * before if it still exists, else to no group, a member who left by hand stays where they went, an intruder is
-     * taken out, and no channel is left behind.
-     * 基于假语音模组的频道记账。每个可交流分组在第一名有语音的成员被移入时得到自己的频道；没有语音的成员被跳过；结束时成员回到
-     * 此前所在的群组（若仍存在），否则不在任何群组；手动退出的成员留在自己去的地方；混入者被移出；不留下任何频道。
-     */
-    @GameTest(templateName = EMPTY_STRUCTURE)
-    public void voiceChannelsMoveMembersInAndBack(TestContext context) {
-        FakeVoice voice = new FakeVoice();
-        SelfSelectVoiceGroups groups = new SelfSelectVoiceGroups(voice);
-        UUID witchInGroup = voice.player("witch-in-group");
-        UUID witchFree = voice.player("witch-free");
-        UUID witchMute = id("fake-witch-without-voice");
-        UUID witchWanderer = voice.player("witch-wanderer");
-        UUID jiahaoLostGroup = voice.player("jiahao-lost-group");
-        UUID intruder = voice.player("intruder");
-        UUID bystander = voice.player("bystander");
-        UUID friendOutside = voice.player("friend-outside");
-        UUID friends = voice.group(witchInGroup, friendOutside);
-        UUID doomed = voice.group(jiahaoLostGroup, bystander);
-        UUID elsewhere = voice.group(intruder);
-
-        groups.open(Map.of(Seat.WITCH, Set.of(witchInGroup, witchFree, witchMute, witchWanderer),
-                Seat.JIAHAO, Set.of(jiahaoLostGroup)));
-        check(voice.created.size() == 2, "one channel per talk group: " + voice.created);
-        UUID witchChannel = voice.groupOf(witchInGroup);
-        UUID jiahaoChannel = voice.groupOf(jiahaoLostGroup);
-        check(witchChannel != null && jiahaoChannel != null && !witchChannel.equals(jiahaoChannel)
-                && voice.created.containsAll(List.of(witchChannel, jiahaoChannel)), "each group has its own channel");
-        check(witchChannel.equals(voice.groupOf(witchFree)) && witchChannel.equals(voice.groupOf(witchWanderer)),
-                "the witches share theirs");
-        check(voice.groupOf(witchMute) == null && voice.moved.stream().noneMatch(witchMute::equals),
-                "a member without voice is skipped");
-        check(doomed.equals(voice.groupOf(bystander)) && elsewhere.equals(voice.groupOf(intruder)),
-                "nobody else is moved");
-
-        // A voice chat that only reconnects changes nothing. / 仅仅是语音重连不会改变任何东西。
-        int movesBefore = voice.moved.size();
-        groups.join(witchInGroup, Seat.WITCH);
-        check(voice.moved.size() == movesBefore && witchChannel.equals(voice.groupOf(witchInGroup)),
-                "a member already inside is left alone");
-
-        // During the opening: one witch walks out into another group, the group one member came from dies, and a
-        // forged join puts a stranger into the witches' channel. / 开局阶段期间：一名魔女自己走进别的群组，一名成员原先所在的
-        // 群组消失，一个伪造的加入把陌生人放进魔女的频道。
-        voice.move(witchWanderer, elsewhere);
-        voice.move(bystander, null);
-        check(!voice.groupExists(doomed) && voice.groupExists(friends),
-                "the fake drops an emptied group, as the voice mod does");
-        voice.move(intruder, witchChannel);
-
-        groups.close(List.of(witchInGroup, witchFree, witchWanderer, jiahaoLostGroup, intruder, bystander));
-        check(friends.equals(voice.groupOf(witchInGroup)), "a member goes back to the group they were in: "
-                + voice.groupOf(witchInGroup));
-        check(voice.groupOf(witchFree) == null, "a member who was in no group ends in none");
-        check(voice.groupOf(jiahaoLostGroup) == null, "so does one whose group is gone");
-        check(elsewhere.equals(voice.groupOf(witchWanderer)), "a member who left by hand stays where they went");
-        check(voice.groupOf(intruder) == null, "an intruder is taken out");
-        check(voice.removed.containsAll(voice.created) && !voice.groupExists(witchChannel)
-                && !voice.groupExists(jiahaoChannel), "no channel is left behind: " + voice.removed);
-        check(!voice.removedWithSomebodyInside, "a channel is removed only once it is empty");
-
-        int movesAfter = voice.moved.size();
-        int removedAfter = voice.removed.size();
-        groups.close(List.of(witchInGroup, witchFree, intruder));
-        check(voice.moved.size() == movesAfter && voice.removed.size() == removedAfter,
-                "closing again moves nobody: nothing is remembered");
-        check(friends.equals(voice.groupOf(witchInGroup)), "and the returned member stays");
-        context.complete();
-    }
-
-    /**
-     * The order of the way back. A member who sat alone in a temporary group of their own leaves it empty for the
-     * whole opening, and the voice mod drops an empty temporary group the moment anybody leaves any group; so the
-     * members who return to a group are moved before the members who go to no group, whatever order they joined in.
-     * 送回的顺序。独自待在自建临时群组里的成员在整个开局阶段都让该群组空着，而语音模组会在任何人离开任何群组的那一刻丢弃空的临时
-     * 群组；因此无论加入顺序如何，要回到某个群组的成员都先于去往“无群组”的成员被移动。
-     */
-    @GameTest(templateName = EMPTY_STRUCTURE)
-    public void membersReturnToTheirGroupBeforeAnybodyLeaves(TestContext context) {
-        for (boolean loneFirst : new boolean[]{true, false}) {
-            FakeVoice voice = new FakeVoice();
-            SelfSelectVoiceGroups groups = new SelfSelectVoiceGroups(voice);
-            UUID lone = voice.player("order-lone");
-            UUID free = voice.player("order-free");
-            UUID own = voice.group(lone);
-            if (loneFirst) {
-                groups.join(lone, Seat.WITCH);
-                groups.join(free, Seat.WITCH);
-            } else {
-                groups.join(free, Seat.WITCH);
-                groups.join(lone, Seat.WITCH);
-            }
-            check(voice.groupExists(own) && voice.created.size() == 1 && voice.groupOf(lone).equals(voice.groupOf(free)),
-                    "both sit in the one channel, and the emptied group still exists");
-            groups.close(List.of(free, lone));
-            check(own.equals(voice.groupOf(lone)) && voice.groupExists(own),
-                    "the member is back in their own group (lone joined first: " + loneFirst + "): "
-                            + voice.groupOf(lone));
-            check(voice.groupOf(free) == null && !voice.groupExists(voice.created.get(0)),
-                    "the other is in no group and the channel is gone");
-        }
-        context.complete();
-    }
-
-    /**
-     * A member who left the server and came back is in no group and is put back into the channel, and nothing is
-     * restored for them at the end; a channel is made only for a group with a member who has voice; and when the voice
-     * mod can make no channel, nobody is moved.
-     * 离开服务器又回来的成员不在任何群组中，会被放回频道，结束时不为其恢复任何群组；只有存在有语音成员的分组才会创建频道；
-     * 语音模组无法创建频道时，没有人被移动。
-     */
-    @GameTest(templateName = EMPTY_STRUCTURE)
-    public void voiceChannelsFollowAReconnectAndFailSoft(TestContext context) {
-        FakeVoice voice = new FakeVoice();
-        SelfSelectVoiceGroups groups = new SelfSelectVoiceGroups(voice);
-        UUID witch = voice.player("reconnect-witch");
-        UUID other = voice.player("reconnect-other");
-        UUID voiceless = id("fake-jiahao-without-voice");
-        UUID old = voice.group(witch, other);
-
-        groups.open(Map.of(Seat.WITCH, Set.of(witch), Seat.JIAHAO, Set.of(voiceless)));
-        check(voice.created.size() == 1, "no channel for a group nobody with voice is in: " + voice.created);
-        UUID channel = voice.groupOf(witch);
-        check(channel != null && !channel.equals(old), "the witch is in the channel");
-
-        // She leaves the server: the voice mod forgets her group and drops the emptied channel.
-        // 她离开服务器：语音模组忘掉她的群组，并丢弃清空了的频道。
-        voice.move(witch, null);
-        groups.forget(witch);
-        check(!voice.groupExists(channel), "the emptied channel is gone");
-        groups.join(witch, Seat.WITCH);
-        check(channel.equals(voice.groupOf(witch)) && voice.created.size() == 1,
-                "she is put back into the same channel: " + voice.groupOf(witch));
-
-        groups.close(List.of(witch, other));
-        check(voice.groupOf(witch) == null && old.equals(voice.groupOf(other)),
-                "a player who came back is restored to no group, though the old one still exists");
-        check(!voice.groupExists(channel), "the channel is removed");
-
-        voice.refusesChannels = true;
-        int moves = voice.moved.size();
-        groups.open(Map.of(Seat.WITCH, Set.of(witch)));
-        check(voice.moved.size() == moves && voice.groupOf(witch) == null, "without a channel nobody is moved");
-        groups.close(List.of(witch));
-        check(voice.moved.size() == moves, "and nothing is undone");
-        context.complete();
-    }
-
-    /**
-     * {@link SelfSelectComms} drives the channels: open moves the members in, opening again takes the old channels
-     * down before it makes new ones, a voice chat that connects during the opening joins its channel, and close moves
-     * everybody back while the opening's rules still hold (so no voice of a channel is public for a moment). The fake
-     * replaces the installed voice half for this test only.
-     * {@link SelfSelectComms} 驱动频道：打开时把成员移入；再次打开会先拆掉旧频道再创建新的；开局阶段期间才连上的语音会加入自己的
-     * 频道；关闭时在开局阶段的规则仍然生效的情况下把所有人移回（因此频道里的声音没有任何一刻是公开的）。假实现只在本测试中替换
-     * 已安装的语音部分。
-     */
-    @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theOpeningDrivesTheVoiceChannels(TestContext context) throws ReflectiveOperationException {
-        MinecraftServer server = context.getWorld().getServer();
-        Field installed = SelfSelectComms.class.getDeclaredField("voice");
-        installed.setAccessible(true);
-        Object before = installed.get(null);
-        FakeVoice voice = new FakeVoice();
-        UUID witch = voice.player("driven-witch");
-        UUID late = id("fake-driven-late-witch");
-        UUID killer = voice.player("driven-killer");
-        UUID outsider = voice.player("driven-outsider");
-        try {
-            SelfSelectComms.installVoiceBackend(voice);
-            SelfSelectComms.voiceConnected(witch);
-            check(voice.moved.isEmpty(), "a voice chat that connects outside an opening changes nothing");
-
-            SelfSelectComms.open(server, List.of(witch, late, killer), Map.of(Seat.WITCH, Set.of(witch, late)));
-            UUID first = voice.groupOf(witch);
-            check(first != null && voice.created.equals(List.of(first)), "open moves the witch into a channel");
-            check(voice.groupOf(killer) == null && voice.groupOf(outsider) == null && voice.groupOf(late) == null,
-                    "and nobody else");
-
-            // The second witch's voice chat connects now. / 第二名魔女的语音此时才连上。
-            voice.withVoice.add(late);
-            SelfSelectComms.voiceConnected(late);
-            check(first.equals(voice.groupOf(late)), "a voice chat that connects during the opening joins the channel");
-            SelfSelectComms.voiceConnected(killer);
-            SelfSelectComms.voiceConnected(outsider);
-            check(voice.groupOf(killer) == null && voice.groupOf(outsider) == null,
-                    "but only for a member of a talk group");
-
-            SelfSelectComms.open(server, List.of(witch, killer), Map.of(Seat.WITCH, Set.of(witch)));
-            UUID second = voice.groupOf(witch);
-            check(second != null && !second.equals(first) && voice.removed.equals(List.of(first))
-                    && voice.groupOf(late) == null, "opening again takes the old channel down first: " + voice.removed);
-
-            SelfSelectComms.close(server);
-            check(voice.groupOf(witch) == null && voice.removed.equals(List.of(first, second)),
-                    "close moves the witch back and removes the channel");
-            check(!voice.movedWhileClosed, "every move happened under the opening's rules: the members leave their"
-                    + " channel before the silence ends");
-            check(!SelfSelectComms.isOpen(), "then the opening is closed");
-        } finally {
-            SelfSelectComms.close(server);
-            installed.set(null, before);
-        }
-        context.complete();
-    }
-
     // ---- Helpers / 辅助 ----
-
-    /**
-     * A voice mod in memory. Like Simple Voice Chat it drops an emptied temporary group the moment somebody leaves a
-     * group, and re-creates a channel when a player is moved into one that was dropped.
-     * 内存中的语音模组。与 Simple Voice Chat 一样，它在任何人离开某个群组的那一刻丢弃已清空的临时群组，并在玩家被移入一个已被丢弃的
-     * 频道时重建它。
-     */
-    private static final class FakeVoice implements SelfSelectVoiceBackend {
-        final Set<UUID> withVoice = new HashSet<>();
-        final List<UUID> created = new ArrayList<>();
-        final List<UUID> removed = new ArrayList<>();
-        /** The player of every move, in order. / 按顺序记录每次移动的玩家。 */
-        final List<UUID> moved = new ArrayList<>();
-        boolean refusesChannels;
-        boolean removedWithSomebodyInside;
-        boolean movedWhileClosed;
-        private final Map<UUID, UUID> groupOf = new HashMap<>();
-        private final Set<UUID> groups = new HashSet<>();
-        private int next;
-
-        UUID player(String name) {
-            UUID uuid = id("fake-" + name);
-            withVoice.add(uuid);
-            return uuid;
-        }
-
-        UUID group(UUID... members) {
-            UUID group = id("fake-group-" + next++);
-            groups.add(group);
-            for (UUID member : members) {
-                groupOf.put(member, group);
-            }
-            return group;
-        }
-
-        @Override
-        public boolean hasVoice(UUID player) {
-            return withVoice.contains(player);
-        }
-
-        @Override
-        public @Nullable UUID groupOf(UUID player) {
-            return groupOf.get(player);
-        }
-
-        @Override
-        public @Nullable UUID createChannel() {
-            if (refusesChannels) {
-                return null;
-            }
-            UUID channel = id("fake-channel-" + next++);
-            groups.add(channel);
-            created.add(channel);
-            return channel;
-        }
-
-        @Override
-        public boolean groupExists(UUID group) {
-            return groups.contains(group);
-        }
-
-        @Override
-        public void move(UUID player, @Nullable UUID group) {
-            moved.add(player);
-            movedWhileClosed |= !SelfSelectComms.isOpen();
-            if (group == null) {
-                groupOf.remove(player);
-                groups.removeIf(existing -> !groupOf.containsValue(existing));
-            } else if (groups.contains(group) || created.contains(group)) {
-                groups.add(group);
-                groupOf.put(player, group);
-            }
-        }
-
-        @Override
-        public void removeChannel(UUID channel) {
-            removedWithSomebodyInside |= groupOf.containsValue(channel);
-            groups.remove(channel);
-            removed.add(channel);
-        }
-    }
 
     private static UUID id(String name) {
         return UUID.nameUUIDFromBytes(("sparkdlc-gametest-self-select-comms-" + name).getBytes(StandardCharsets.UTF_8));
@@ -682,6 +469,10 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
 
     private static String name(UUID player, List<UUID> everyone) {
         return "#" + everyone.indexOf(player);
+    }
+
+    private static List<String> names(Set<UUID> players, List<UUID> everyone) {
+        return players.stream().map(player -> name(player, everyone)).sorted().toList();
     }
 
     private static boolean chat(ServerPlayerEntity sender) {

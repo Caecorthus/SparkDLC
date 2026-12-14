@@ -513,6 +513,10 @@ public final class SparkDLC implements ModInitializer {
         // has just become a spectator, appended last; it only sends packets.
         // 旁观者查看存活玩家血量（2026-12-03）：为刚成为旁观者的玩家补发同步的刻末步骤，追加在最后；它只发送数据包。
         BodyHealthSpectators.register();
+        // The ward (owner 2026-12-13): cleared by ResetPlayer and by a death, appended last so that every listener
+        // above keeps its place.
+        // 灵障（所有者 2026-12-13）：由 ResetPlayer 与死亡清空，追加在最后，使上方每个监听器的位置不变。
+        dev.caecorthus.sparkdlc.health.ward.Wards.register();
     }
 
     /**

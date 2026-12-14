@@ -47,6 +47,7 @@
       "dev.caecorthus.sparkdlc.gametest.LimitedInventoryGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyDamageGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyArmorGameTest",
+      "dev.caecorthus.sparkdlc.gametest.WardGameTest",
       "dev.caecorthus.sparkdlc.gametest.BodyFootGameTest",
       "dev.caecorthus.sparkdlc.gametest.KnifeBladeGameTest",
       "dev.caecorthus.sparkdlc.gametest.BlastBodyDamageGameTest",

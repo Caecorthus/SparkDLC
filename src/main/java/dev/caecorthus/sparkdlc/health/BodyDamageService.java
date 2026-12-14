@@ -8,6 +8,8 @@ import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionDecision;
 import dev.caecorthus.sparkdlc.attack.api.Protections;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
+import dev.caecorthus.sparkdlc.health.ward.WardRules;
+import dev.caecorthus.sparkdlc.health.ward.Wards;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.enchantment.EnchantmentHelper;
@@ -346,6 +348,13 @@ public final class BodyDamageService {
      *     instead: its whole amount is multiplied, turned into body points once and shared as before, so a small hit
      *     spread over several parts is not rounded up to a point per part. Scaled down to nothing, it is
      *     {@code VOIDED}.</li>
+     *     <li value="4">(4a) The ward ({@code health.ward.Wards}, owner 2026-12-13): a victim's ward takes the hit's
+     *     body points, all of them while it lasts, before armour and the parts; it is no rule of the attack core (no
+     *     layer, no pierce, no repeat) and takes a hit whether or not it is offered to shields. What it took reaches
+     *     neither armour (no wear) nor a part (no wound); the rest of the hit goes on, shared as before or part by
+     *     part in proportion. A hit it took whole has landed on the ward: the hurt shows, {@code onLanding} runs and
+     *     the outcome is {@link AttackOutcome#WOUNDED} with the parts untouched (a weapon pays what a wound costs,
+     *     not what a shield's absorb costs).</li>
      *     <li>The pool is remembered, the vanilla hurt shows (unless {@link BodyHit.Builder#withoutHurtShown}) and
      *     {@code onLanding} runs, the hit is written through the armour and the pieces wear. A pool that is not
      *     lethal afterwards: {@link AttackOutcome#WOUNDED}.</li>
@@ -366,7 +375,7 @@ public final class BodyDamageService {
      * </ol>
      * With {@link #KILL_LATER} as {@code kill}, steps 6 to 8 wait for the end of {@link #runWithDeferredKills}.
      * The damage of a condition ({@link BodyHit#condition()}) skips step 3 (no rule is asked, see
-     * {@link BodyHit.Builder#asCondition}) and step 8, and is written contained ({@link BodyDamageRules#applyContained}).
+     * {@link BodyHit.Builder#asCondition}), step 4a (the ward does not take it) and step 8, and is written contained ({@link BodyDamageRules#applyContained}).
      *
      * 落点：受击接受评判并写入血量池的唯一位置。本类的所有入口最终都到这里；需要原有入口所不提供的东西（来源位置、穿透、无视
      * 护盾的受击）的武器，自行构造 {@link BodyHit} 并调用它。不按 {@link #applies} 做开关判断：由调用方先行询问。依次为：
@@ -383,6 +392,11 @@ public final class BodyDamageService {
      *     就是按这些数值、各落各部位的一击，护甲公式与损耗看到的都是削弱后的数值。分担式受击（{@link BodyHit.Builder#on}、
      *     {@link BodyHit.Builder#unarmored}）在每个部位上的系数都相同时（原版抗性提升）仍保持分担：其总量乘以系数、只换算一次部位
      *     点数，再照常分担，因此分摊到多个部位的小额受击不会被每个部位各进位到 1 点。被缩放到零时为 {@code VOIDED}。</li>
+     *     <li value="4">（4a）灵障（{@code health.ward.Wards}，所有者 2026-12-13）：受害者的灵障先于护甲与各部位承受这一击的
+     *     部位伤害点，尚存时全部承受；它不是攻击核心的规则（没有层数、穿透与重复），无论受击是否交给护盾都会承受。它承受的部分
+     *     既不到达护甲（不损耗）也不到达部位（不留伤口）；受击剩余的部分继续落下，照旧分担，或按比例落到各部位。被它整个承受的
+     *     受击算作落在灵障上：表现受击、执行 {@code onLanding}，结局为 {@link AttackOutcome#WOUNDED}，各部位不变（武器付出的是
+     *     造成伤势的代价，而非被护盾吸收的代价）。</li>
      *     <li>记下血量池，表现原版受击（除非 {@link BodyHit.Builder#withoutHurtShown}）并执行 {@code onLanding}，这一击经
      *     护甲写入，穿戴物损耗。之后血量池未致死：{@link AttackOutcome#WOUNDED}。</li>
      *     <li>血量池致死：在 {@link AttackScope#runAnswered} 之内执行 {@code kill}：免疫已就这一击作答，护盾被询问过时也已作答，
@@ -397,8 +411,8 @@ public final class BodyDamageService {
      *     而血量池被恢复、或击杀被取消时为零）在有任何部位缺少血量时告知每个 {@link BodyWoundListener}。</li>
      * </ol>
      * 以 {@link #KILL_LATER} 作为 {@code kill} 时，第 6 至 8 步推迟到 {@link #runWithDeferredKills} 结束时进行。
-     * 伤病状态造成的伤害（{@link BodyHit#condition()}）跳过第 3 步（不询问任何规则，见 {@link BodyHit.Builder#asCondition}）
-     * 与第 8 步，并以受限方式写入（{@link BodyDamageRules#applyContained}）。
+     * 伤病状态造成的伤害（{@link BodyHit#condition()}）跳过第 3 步（不询问任何规则，见 {@link BodyHit.Builder#asCondition}）、
+     * 第 4a 步（灵障不承受它）与第 8 步，并以受限方式写入（{@link BodyDamageRules#applyContained}）。
      */
     public static AttackOutcome land(BodyHit hit, Runnable kill) {
         Landed landed = landOnce(hit, kill);
@@ -455,18 +469,38 @@ public final class BodyDamageService {
                 return Landed.now(AttackOutcome.VOIDED);
             }
         }
+        // What is landing after the rules: shared over the hit's targets, or an amount of its own on each part.
+        // 规则作答之后落下的内容：由这一击的目标分担，或每个部位各有一个数值。
+        boolean shared = !Float.isNaN(sharedFactor) || scaled == null && hit.sharedTargets() != null;
+        if (shared && Float.isNaN(sharedFactor)) {
+            sharedPoints = hit.sharedPoints();
+            sharedAmount = hit.amount();
+        }
+        float[] amounts = shared ? null : scaled != null ? scaled : hit.amountsScaledBy(null);
+        // Step 4a, the ward: it takes the hit's body points before armour and the parts do. A hit it takes whole has
+        // landed all the same (on the ward): it shows as a hit and is WOUNDED, with nothing written to the parts.
+        // 第 4a 步，灵障：它先于护甲与各部位承受这一击的部位伤害点。被它整个承受的受击同样算作落下（落在灵障上）：照常表现受击，
+        // 结局为 WOUNDED，但不向任何部位写入。
+        if (Wards.points(victim) > 0) {
+            int[] partPoints = shared ? null : pointsOf(amounts, pool.totalMaxHealth());
+            int incoming = shared ? sharedPoints : BodyHealthRules.total(partPoints);
+            int soaked = Wards.soak(victim, incoming);
+            if (soaked >= incoming) {
+                hit.runOnLanding();
+                return Landed.now(AttackOutcome.WOUNDED);
+            }
+            if (shared) {
+                sharedAmount = sharedAmount * (incoming - soaked) / incoming;
+                sharedPoints = incoming - soaked;
+            } else {
+                amounts = amountsOf(WardRules.remaining(partPoints, soaked));
+            }
+        }
         int[] before = pool.snapshot();
         hit.runOnLanding();
-        boolean lethal;
-        if (!Float.isNaN(sharedFactor)) {
-            lethal = strikeShared(hit, pool, sharedPoints, sharedAmount);
-        } else if (scaled != null) {
-            lethal = strikeEachPart(hit, pool, scaled);
-        } else if (hit.sharedTargets() != null) {
-            lethal = strikeShared(hit, pool, hit.sharedPoints(), hit.amount());
-        } else {
-            lethal = strikeEachPart(hit, pool, hit.amountsScaledBy(null));
-        }
+        boolean lethal = shared
+                ? strikeShared(hit, pool, sharedPoints, sharedAmount)
+                : strikeEachPart(hit, pool, amounts);
         if (!lethal) {
             settled(hit, pool, before);
             return Landed.now(AttackOutcome.WOUNDED);
@@ -517,12 +551,12 @@ public final class BodyDamageService {
 
     /**
      * Whether {@code hit} would leave its victim's pool lethal if it landed now as it is, unscaled and unshielded: the
-     * landing's own arithmetic (shares and overflow by the current maxima, the armour of each slot by its durability
-     * now, the protection enchantments; a condition contained) on a copy of the pool, writing, wearing and running
+     * landing's own arithmetic (the victim's ward first, shares and overflow by the current maxima, the armour of each
+     * slot by its durability now, the protection enchantments; a condition contained) on a copy of the pool, writing, wearing and running
      * nothing. For a protection that answers before the shields and holds only a hit that would kill (the Charon's
      * pardon, owner ruling 3 of 2026-12-03). Read-only, not gated ({@link #applies}).
      * {@code hit} 若此刻按原样（未缩放、无护盾）落下，是否会让受害者的血量池处于致死状态：在血量池的副本上执行落点自身的算术（按
-     * 当前上限分摊与溢出、各槽护甲按此刻的耐久、保护类附魔；伤病状态受限写入），不写入、不损耗、不执行任何东西。供在护盾之前作答、
+     * 当前上限分摊与溢出、各槽护甲按此刻的耐久、保护类附魔；伤病状态受限写入；受害者的灵障先承受），不写入、不损耗、不执行任何东西。供在护盾之前作答、
      * 且只扣住会致死的受击的保护使用（卡戎的宽恕，所有者裁决 3，2026-12-03）。只读，不做开关判断（{@link #applies}）。
      */
     public static boolean wouldBeLethal(BodyHit hit) {
@@ -541,22 +575,43 @@ public final class BodyDamageService {
         // As strikeShared and strikeEachPart: the enchantments shrink the body points, the armour sees the vanilla
         // amount. / 与 strikeShared、strikeEachPart 相同：附魔缩小部位伤害点数，护甲看到的是原版数值。
         float enchantments = hit.armored() ? enchantmentPassThrough(victim, hit.source()) : 1.0F;
+        // The ward takes its part first, as in the landing (step 4a); nothing is taken from it here.
+        // 与落点相同（第 4a 步），灵障先承受它的部分；这里不从中扣除任何东西。
+        int ward = Wards.points(victim);
+        int wholePool = pool.totalMaxHealth();
         Set<BodyPart> targets = hit.sharedTargets();
         if (targets != null) {
             int damage = hit.sharedPoints();
+            float sharedAmount = hit.amount();
+            int soaked = WardRules.soaked(ward, damage);
+            if (soaked >= damage) {
+                return BodyDamageRules.isLethal(health);
+            }
+            if (soaked > 0) {
+                sharedAmount = sharedAmount * (damage - soaked) / damage;
+                damage -= soaked;
+            }
             if (enchantments < 1.0F) {
-                damage = BodyDamageRules.fromVanilla(hit.amount() * enchantments, pool.totalMaxHealth());
+                damage = BodyDamageRules.fromVanilla(sharedAmount * enchantments, wholePool);
             }
             float[] passThrough = hit.armored() && !hit.source().isIn(DamageTypeTags.BYPASSES_ARMOR)
-                    ? armorPassThrough(victim, hit.amount())
+                    ? armorPassThrough(victim, sharedAmount)
                     : null;
             BodyDamageRules.apply(health, max, targets, damage, passThrough == null ? UNARMORED : passThrough);
             return BodyDamageRules.isLethal(health);
         }
         float[] amounts = hit.amountsScaledBy(null);
+        if (ward > 0) {
+            int[] partPoints = pointsOf(amounts, wholePool);
+            int incoming = BodyHealthRules.total(partPoints);
+            int soaked = WardRules.soaked(ward, incoming);
+            if (soaked >= incoming) {
+                return BodyDamageRules.isLethal(health);
+            }
+            amounts = amountsOf(WardRules.remaining(partPoints, soaked));
+        }
         int[] damage = new int[PART_COUNT];
         float amount = 0.0F;
-        int wholePool = pool.totalMaxHealth();
         for (int part = 0; part < PART_COUNT; part++) {
             if (BodyDamageRules.fromVanilla(amounts[part], wholePool) > 0) {
                 damage[part] = BodyDamageRules.fromVanilla(amounts[part] * enchantments, wholePool);
@@ -607,6 +662,33 @@ public final class BodyDamageService {
             }
         }
         return false;
+    }
+
+    /**
+     * The body points each part takes of a hit with {@code amounts} (vanilla points) on each part, as
+     * {@link #strikeEachPart} counts them before the enchantments.
+     * 每个部位各有 {@code amounts}（原版点数）的受击在各部位上折合的部位伤害点，与 {@link #strikeEachPart} 在附魔之前的算法相同。
+     */
+    private static int[] pointsOf(float[] amounts, int wholePool) {
+        int[] points = new int[PART_COUNT];
+        for (int part = 0; part < PART_COUNT; part++) {
+            points[part] = BodyDamageRules.fromVanilla(amounts[part], wholePool);
+        }
+        return points;
+    }
+
+    /**
+     * The vanilla amounts worth exactly {@code points} body points on each part ({@link BodyDamageRules#fromVanilla}
+     * of each gives the points back), for what a ward left of a hit.
+     * 各部位恰好折合 {@code points} 点部位伤害的原版数值（对每一项取 {@link BodyDamageRules#fromVanilla} 即得回这些点数），用于灵障
+     * 承受之后受击剩下的部分。
+     */
+    private static float[] amountsOf(int[] points) {
+        float[] amounts = new float[PART_COUNT];
+        for (int part = 0; part < PART_COUNT; part++) {
+            amounts[part] = (float) points[part] / BodyDamageRules.VANILLA_DAMAGE_SCALE;
+        }
+        return amounts;
     }
 
     /**

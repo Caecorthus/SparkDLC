@@ -703,6 +703,13 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.ALWAYS_COPY)
                 .end(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent::new);
+        // Ward (owner 2026-12-13): the body points in front of a player's body in body-health mode, one number for
+        // the whole player, saved, synced to everyone; not a role component, appended last.
+        // 灵障（所有者 2026-12-13）：部位血量模式下挡在玩家身体之前的部位伤害点，整名玩家只有一个数值，随存档保存，同步给所有人；
+        // 不属于任何职业，追加在最后。
+        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.health.ward.WardComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(dev.caecorthus.sparkdlc.health.ward.WardComponent::new);
     }
 
     @Override

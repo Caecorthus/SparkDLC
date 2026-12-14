@@ -134,6 +134,11 @@ public final class SparkDlcCommands {
         TeamFightCommand.register(sparkdlc);
         LoadOutCommand.register(sparkdlc);
 
+        // The ward of the body-health system (owner 2026-12-13): reading and editing it (node sparkdlc.command.admin),
+        // appended last. A new command: it has no old spelling.
+        // 部位血量系统的灵障（所有者 2026-12-13）：读取与编辑（节点 sparkdlc.command.admin），追加在最后。新指令：没有旧写法。
+        WardCommand.register(sparkdlc);
+
         // Old spellings last: an alias shares the finished node it stands for.
         // 旧写法放在最后：别名共用它所代表的、已经注册完成的节点。
         LegacyCommandAliases.register(dispatcher);

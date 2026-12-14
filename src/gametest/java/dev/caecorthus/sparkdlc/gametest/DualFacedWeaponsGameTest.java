@@ -30,6 +30,7 @@ import net.minecraft.nbt.NbtList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.test.GameTestException;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Hand;
@@ -114,16 +115,19 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
             game.addRole(actor.getUuid(), DualFacedRoles.resolve(DualFacedRoles.DANCER));
             ItemStack gun = DualFacedWeapons.dancerGun();
             actor.setStackInHand(Hand.MAIN_HAND, gun);
-            target.refreshPositionAndAngles(at.x, at.y, at.z + 12, 0, 0);
+            // The two range shots can reach into the next chunk, which nothing keeps loaded on some runs of the suite;
+            // see standWhereFound: this was the miss that came and went (first seen 2026-12-12).
+            // 两次射程射击可能伸进下一个区块，而在某些测试运行中没有任何东西让它保持加载；见 standWhereFound：
+            // 这就是时有时无的未命中（首次出现于 2026-12-12）。
+            standWhereFound(world, target, at.x, at.y, at.z + 12);
             DualFacedWeapons.receive(actor, target.getId(), false, id -> {
-                // Intermittent in the full suite (2026-12-12): say what the ray met, so the next miss explains itself.
-                // 在完整测试中偶发失败（2026-12-12）：说明射线碰到了什么，下次未命中时即可自证原因。
+                // Says what the ray met, so that a miss explains itself. / 说明射线碰到了什么，未命中时即可自证原因。
                 test.assertEquals(target.getId(), id, "dancer gun hits [" + describeLine(actor, target) + "]");
                 gun.set(WatheDataComponentTypes.USED, true);
                 DualFacedWeapons.accepted(actor);
             });
             test.assertFalse(gun.getOrDefault(WatheDataComponentTypes.USED, true), "dancer hit restores the round");
-            target.refreshPositionAndAngles(at.x, at.y, at.z + 17, 0, 0);
+            standWhereFound(world, target, at.x, at.y, at.z + 17);
             DualFacedWeapons.receive(actor, target.getId(), false, id -> {
                 test.assertEquals(-1, id, "target beyond dancer range is a miss");
                 gun.set(WatheDataComponentTypes.USED, true);
@@ -238,6 +242,30 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
     }
 
     /** What a 15-block dancer ray from {@code actor} meets, and the target's state. / 独舞者 15 格射线碰到了什么，以及目标的状态。 */
+    /**
+     * Stands {@code player} at the position and waits until the world finds the player there. A chunk that was not
+     * loaded is there for block reads at once, but its entities are tracked only a moment later (the chunk manager
+     * confirms the new level through a worker thread), and until then no entity ray finds anyone standing in it: a
+     * shot within range reads as a miss. The wait runs the chunk manager's tasks and gives up after ten seconds.
+     * 让 {@code player} 站到该位置，并等到世界能在那里找到这名玩家。原先未加载的区块可以立刻读取方块，但它的实体要稍后才被跟踪
+     * （区块管理器经由工作线程确认新的加载级别），在此之前任何实体射线都找不到站在里面的人：射程内的射击会被当作未命中。
+     * 等待期间执行区块管理器的任务，十秒后放弃。
+     */
+    private static void standWhereFound(ServerWorld world, FakePlayer player, double x, double y, double z) {
+        world.getChunk(BlockPos.ofFloored(x, y, z));
+        player.refreshPositionAndAngles(x, y, z, 0, 0);
+        long deadline = System.nanoTime() + 10_000_000_000L;
+        while (world.getOtherEntities(null, player.getBoundingBox(), entity -> entity == player).isEmpty()) {
+            if (System.nanoTime() > deadline) {
+                throw new GameTestException("the world does not find " + player.getName().getString() + " at "
+                        + player.getPos());
+            }
+            if (!world.getChunkManager().executeQueuedTasks()) {
+                java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
+            }
+        }
+    }
+
     private static String describeLine(FakePlayer actor, FakePlayer target) {
         var ray = net.minecraft.entity.projectile.ProjectileUtil.getCollision(actor,
                 entity -> entity instanceof net.minecraft.entity.player.PlayerEntity player

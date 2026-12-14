@@ -40,13 +40,27 @@ public class MagicianPlaybackEntity extends LivingEntity {
     private static final TrackedData<Boolean> SITTING = DataTracker.registerData(MagicianPlaybackEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
     private static final TrackedData<Integer> SWING_SEQUENCE = DataTracker.registerData(MagicianPlaybackEntity.class, TrackedDataHandlerRegistry.INTEGER);
     private static final TrackedData<Boolean> SWING_OFF_HAND = DataTracker.registerData(MagicianPlaybackEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+    /**
+     * Synced to every tracking client: this puppet is a body another feature holds
+     * ({@link MagicianPlaybackManager#spawnHeldPuppet}, the Sack Ghost's realm body), never a Magician's playback. Held
+     * bodies are public (everyone sees them outlined), so this tells nothing about a Magician. Registered last, so a
+     * client of an older server simply reads false.
+     * 同步给每个追踪的客户端：该皮套是其他功能持有的身体（{@link MagicianPlaybackManager#spawnHeldPuppet}，布袋鬼里世界的本体），
+     * 绝不是魔术师的回放。被持有的身体是公开的（所有人都能看到其描边），因此它不会透露任何魔术师的信息。最后注册，连接旧服务端的
+     * 客户端读到的就是 false。
+     */
+    private static final TrackedData<Boolean> HELD_BODY = DataTracker.registerData(MagicianPlaybackEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
     private final ItemStack[] armor = {ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY};
     private ItemStack main = ItemStack.EMPTY, off = ItemStack.EMPTY;
     private @Nullable UUID owner;
     /** Client puppet renderer only, for one draw; see {@link #setDrawnSeated}. / 仅客户端皮套渲染器在一次绘制内设置。 */
     private boolean drawnSeated;
     public MagicianPlaybackEntity(EntityType<? extends LivingEntity> type, World world) { super(type, world); noClip = true; setNoGravity(true); }
-    @Override protected void initDataTracker(DataTracker.Builder b) { super.initDataTracker(b); b.add(DISGUISE, Optional.empty()); b.add(NAME, ""); b.add(USING, false); b.add(ACTIVE_OFF_HAND, false); b.add(USE_LEFT, 0); b.add(SITTING, false); b.add(SWING_SEQUENCE, 0); b.add(SWING_OFF_HAND, false); }
+    @Override protected void initDataTracker(DataTracker.Builder b) { super.initDataTracker(b); b.add(DISGUISE, Optional.empty()); b.add(NAME, ""); b.add(USING, false); b.add(ACTIVE_OFF_HAND, false); b.add(USE_LEFT, 0); b.add(SITTING, false); b.add(SWING_SEQUENCE, 0); b.add(SWING_OFF_HAND, false); b.add(HELD_BODY, false); }
+    /** Server: marks a held body before it is spawned; see {@link #HELD_BODY}. / 服务端：生成前标记为被持有的身体；见 {@link #HELD_BODY}。 */
+    void markHeldBody() { dataTracker.set(HELD_BODY, true); }
+    /** Both sides: whether this puppet is a held body (synced). / 两端：该皮套是否为被持有的身体（已同步）。 */
+    public boolean isHeldBody() { return dataTracker.get(HELD_BODY); }
     public void setIdentity(@Nullable UUID owner, @Nullable UUID disguise, String name) { this.owner = owner; dataTracker.set(DISGUISE, Optional.ofNullable(disguise)); dataTracker.set(NAME, name == null ? "" : name); }
     /** Server only; always null on the client. / 仅服务端；客户端上恒为 null。 */
     public @Nullable UUID owner() { return owner; }

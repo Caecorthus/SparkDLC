@@ -65,29 +65,33 @@ public final class RemiliaServantInstinctRules {
 
     /**
      * The colour the killers' instinct gives {@code target}, or null to leave it to the usual killer colours (Wathe's
-     * red for a fellow killer): a living servant other than the viewer is {@link #SERVANT_COLOR}; every other player,
+     * red for a fellow killer): a living servant other than the viewer, not spectating or in creative (Wathe's own
+     * exclusion), is {@link #SERVANT_COLOR}; every other player,
      * a plain killer and Remilia included, is null. Asked only where the killers' held instinct already colours a
      * player, after every hide, so only the colour changes.
-     * 杀手本能给 {@code target} 的颜色；返回 null 表示交给通常的杀手颜色（同伙杀手为 Wathe 的红色）：观察者以外的存活仆从为
+     * 杀手本能给 {@code target} 的颜色；返回 null 表示交给通常的杀手颜色（同伙杀手为 Wathe 的红色）：观察者以外、未处于旁观或创造模式
+     * （Wathe 自身的排除）的存活仆从为
      * {@link #SERVANT_COLOR}；其他所有玩家（包括普通杀手和蕾米莉亚）为 null。只在杀手按住的本能已经为玩家着色、且所有隐藏都判过之后
      * 询问，因此只改变颜色。
      */
     public static @Nullable Integer killerInstinctColor(boolean targetIsServant, boolean targetPlayingAndAlive,
-                                                        boolean targetIsViewer) {
-        return targetIsServant && targetPlayingAndAlive && !targetIsViewer ? SERVANT_COLOR : null;
+                                                        boolean targetSpectatingOrCreative, boolean targetIsViewer) {
+        return targetIsServant && targetPlayingAndAlive && !targetSpectatingOrCreative && !targetIsViewer
+                ? SERVANT_COLOR : null;
     }
 
     /**
      * The trait HEAD's question ({@code client/mixin/trait/WatheClientMixin}, beside the Commander's) for a viewer
-     * that sees by killer instinct: {@link #killerInstinctColor(boolean, boolean, boolean)} on the synced real role
-     * and life of {@code target}. Common classes only, so a server game test can call it.
+     * that sees by killer instinct: {@link #killerInstinctColor(boolean, boolean, boolean, boolean)} on the synced real
+     * role, life and game mode of {@code target}. Common classes only, so a server game test can call it.
      * 词条 HEAD（{@code client/mixin/trait/WatheClientMixin}，与指挥官的并列）为按杀手本能观察的观察者提出的问题：按 {@code target}
-     * 同步的真实职业与存活状态调用 {@link #killerInstinctColor(boolean, boolean, boolean)}。只用通用类，因此服务端游戏测试可以调用。
+     * 同步的真实职业、存活状态与游戏模式调用 {@link #killerInstinctColor(boolean, boolean, boolean, boolean)}。只用通用类，因此服务端游戏测试可以调用。
      */
     public static @Nullable Integer killerInstinctColor(PlayerEntity viewer, PlayerEntity target,
                                                         GameWorldComponent game) {
         return killerInstinctColor(RemiliaServantRules.isServant(game.getRole(target)),
-                GameFunctions.isPlayerPlayingAndAlive(target), viewer == target);
+                GameFunctions.isPlayerPlayingAndAlive(target), GameFunctions.isPlayerSpectatingOrCreative(target),
+                viewer == target);
     }
 
     /**

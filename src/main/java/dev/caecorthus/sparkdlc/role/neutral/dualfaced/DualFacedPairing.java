@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
@@ -68,21 +69,34 @@ public final class DualFacedPairing {
         return DualFacedRoles.is(GameWorldComponent.KEY.get(player.getWorld()).getRole(player), DualFacedRoles.INITIAL);
     }
 
-    /** Wathe already generated the first task. Complete its deal BEFORE Wathe iterates the map.
-     * Wathe 首次正常生成任务后、遍历任务表前补齐其他类型，保留已存在任务的进度。 */
-    public static void firstDeal(PlayerEntity player, PlayerMoodComponent mood, PlayerMoodComponent.TrainTask generated) {
-        if (generated == null || !isInitial(player) || !DualFacedPair.KEY.get(player).beginFirstDeal()) return;
-        for (PlayerMoodComponent.Task type : PlayerMoodComponent.Task.values()) {
-            if (type == generated.getType() || mood.tasks.containsKey(type)) continue;
+    /** Wathe already generated the first task. Complete its deal BEFORE Wathe iterates the map, and return the task
+     * Wathe inserts: the generated one, or a built-in in place of an appended StarRailExpress task, so the deal stays
+     * Wathe's four.
+     * Wathe 首次正常生成任务后、遍历任务表前补齐其他类型，保留已存在任务的进度；返回 Wathe 要插入的任务：生成的那个，
+     * 或在抽到追加的残月任务时换成一个内置任务，使发牌仍是 Wathe 的四种。 */
+    public static PlayerMoodComponent.TrainTask firstDeal(PlayerEntity player, PlayerMoodComponent mood,
+                                                         PlayerMoodComponent.TrainTask generated) {
+        if (generated == null || !isInitial(player) || !DualFacedPair.KEY.get(player).beginFirstDeal()) return generated;
+        PlayerMoodComponent.TrainTask inserted = generated;
+        boolean replace = ExtraMoodTasks.isExtra(generated.getType());
+        for (PlayerMoodComponent.Task type : ExtraMoodTasks.builtIns()) {
+            if (!replace && type == generated.getType() || mood.tasks.containsKey(type)) continue;
             PlayerMoodComponent.TrainTask task = switch (type) {
                 case SLEEP -> new PlayerMoodComponent.SleepTask(GameConstants.SLEEP_TASK_DURATION);
                 case OUTSIDE -> new PlayerMoodComponent.OutsideTask(GameConstants.OUTSIDE_TASK_DURATION);
                 case EAT -> new PlayerMoodComponent.EatTask();
                 case DRINK -> new PlayerMoodComponent.DrinkTask();
             };
+            if (replace) {
+                // Wathe inserts and counts this one in place of the appended task. / 由 Wathe 代替追加任务插入并计数。
+                inserted = task;
+                replace = false;
+                continue;
+            }
             mood.tasks.put(type, task);
             mood.timesGotten.merge(type, 2, (previous, ignored) -> previous + 1);
         }
+        return inserted;
     }
 
     private static @Nullable ServerPlayerEntity partnerOf(ServerPlayerEntity player) {

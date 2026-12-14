@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskKind;
 import com.mojang.authlib.GameProfile;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
@@ -35,6 +37,30 @@ public final class DualFacedPairGameTest implements FabricGameTest {
         for (var id : List.of(DualFacedRoles.GUN, DualFacedRoles.BLADE, DualFacedRoles.AVENGER, DualFacedRoles.DANCER)) {
             Role transformed = DualFacedRoles.resolve(id);
             require(WatheRoles.ROLES.contains(transformed) && !transformed.shouldAppear(eighteen), "transformation only: " + id);
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void firstDealReplacesAnAppendedTaskWithABuiltIn(TestContext context) {
+        var world = context.getWorld();
+        var game = GameWorldComponent.KEY.get(world);
+        PlayerEntity player = context.createMockPlayer(GameMode.SURVIVAL);
+        var participant = player.getUuid();
+        Role previous = game.getRole(participant);
+        try {
+            game.addRole(participant, DualFacedRoles.resolve(DualFacedRoles.INITIAL));
+            DualFacedPair.KEY.get(player).reset(UUID.randomUUID());
+            var mood = PlayerMoodComponent.KEY.get(player);
+            var appended = ExtraMoodTasks.task(ExtraMoodTaskKind.READ_BOOK);
+            var inserted = DualFacedPairing.firstDeal(player, mood, ExtraMoodTasks.create(appended));
+            require(inserted != null && !ExtraMoodTasks.isExtra(inserted.getType()), "an appended first task was kept");
+            mood.tasks.put(inserted.getType(), inserted); // Wathe inserts the returned task.
+            require(mood.tasks.size() == 4 && !mood.tasks.containsKey(appended), "the first deal is not Wathe's four");
+        } finally {
+            PlayerMoodComponent.KEY.get(player).tasks.clear();
+            if (previous == null) game.getRoles().remove(participant);
+            else game.addRole(participant, previous);
         }
         context.complete();
     }

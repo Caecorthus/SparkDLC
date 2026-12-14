@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.natsume;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.player.PlayerEntity;
@@ -62,7 +63,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
      * 不再写入。
      */
     static final String LEGACY_PURPLE_TASK = "PurpleTask";
-    private static final int ALL_PURPLE = (1 << PlayerMoodComponent.Task.values().length) - 1;
+    private static final int ALL_PURPLE = (1 << ExtraMoodTasks.builtIns().length) - 1; // purple tasks are Wathe's own four / 紫色任务只有 Wathe 的四种
 
     private final PlayerEntity player;
     /** Server only: hypnosis window. / 仅服务端：催眠窗口。 */
@@ -459,10 +460,10 @@ public final class NatsumeComponent implements AutoSyncedComponent {
                     mask |= 1 << task.ordinal();
                 }
             }
-            return mask;
+            return mask & ALL_PURPLE;
         }
         PlayerMoodComponent.Task legacy = readLegacyPurpleTask(tag);
-        return legacy == null ? 0 : 1 << legacy.ordinal();
+        return legacy == null ? 0 : 1 << legacy.ordinal() & ALL_PURPLE;
     }
 
     /**

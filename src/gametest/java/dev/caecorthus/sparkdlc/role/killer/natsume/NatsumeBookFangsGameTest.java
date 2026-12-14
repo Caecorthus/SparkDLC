@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.natsume;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
@@ -58,7 +59,7 @@ import java.util.UUID;
  * 运行任何真实的服务端刻。
  */
 public final class NatsumeBookFangsGameTest implements FabricGameTest {
-    private static final int ALL_PURPLE = (1 << PlayerMoodComponent.Task.values().length) - 1;
+    private static final int ALL_PURPLE = (1 << ExtraMoodTasks.builtIns().length) - 1;
     /** The floor the Round lays under the line, relative to the anchor. / Round 在直线下方铺设的地面（相对锚点）。 */
     private static final int FLOOR_MIN_X = -4;
     private static final int FLOOR_MAX_X = 4;

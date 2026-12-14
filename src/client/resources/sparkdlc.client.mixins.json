@@ -70,6 +70,7 @@
     "role.jiahao.corruptcop.SoundSystemAccessor",
     "role.jiahao.corruptcop.WatheClientInstinctConcealMixin",
     "wathe.InstinctLightGateMixin",
+    "wathe.InstinctMoodleProbeMixin",
     "role.civilian.noisemaker.NoisemakerInventoryScreenMixin",
     "role.killer.phantom.PhantomBackpackInventoryScreenMixin",
     "role.killer.phantom.PhantomInstinctVetoMixin",

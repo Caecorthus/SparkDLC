@@ -48,6 +48,14 @@ public final class MapContentClient {
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getTranslucent(), MapContentBlocks.translucentBlocks());
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutout(), OriginalSceneBlocks.cutoutBlocks());
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getTranslucent(), OriginalSceneBlocks.translucentBlocks());
+        // The scene bush is a leaf block; the folk fixtures draw only through their own renderer, and only while
+        // this module owns them. / 场景灌木是树叶方块；民俗任务台只经自己的渲染器绘制，且仅在本模块拥有它们时。
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutoutMipped(),
+                dev.caecorthus.sparkdlc.compat.mapcontent.SceneTaskBlocks.cutoutMippedBlocks());
+        if (dev.caecorthus.sparkdlc.compat.mapcontent.SceneTaskBlocks.folkEntityType() != null) {
+            net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(
+                    dev.caecorthus.sparkdlc.compat.mapcontent.SceneTaskBlocks.folkEntityType(), SceneFolkTaskRenderer::new);
+        }
         MapZiplineRenderer.register();
         dev.caecorthus.sparkdlc.client.compat.mapcontent.scene.SceneAmbienceClient.register();
         EntityRendererRegistry.register(MapSeatEntity.TYPE, EmptyEntityRenderer::new);

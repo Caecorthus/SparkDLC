@@ -32,6 +32,16 @@ public final class MapTaskService {
     private static final Map<ServerWorld, NbtCompound> CONFIG = new IdentityHashMap<>();
     private static final Map<ServerWorld, UUID> ROUNDS = new IdentityHashMap<>();
     private static boolean registered;
+    /** Bounces on the hay mat a harvest task needs, as in StarRailExpress. / 活动筋骨任务所需的草垫蹦跶次数，同残月。 */
+    static final int MAT_BOUNCES = 4;
+    /** StarRailExpress's stove timing: five seconds within four blocks of the lit stove. / 残月炉灶计时：在点燃的炉灶四格内待五秒。 */
+    private static final int STOVE_TICKS = 100;
+    private static final double STOVE_RADIUS = 4.0;
+    /** Ticks before the same player's next bounce counts. / 同一玩家下一次蹦跶计数前的间隔刻数。 */
+    private static final int MAT_DEBOUNCE = 10;
+    /** Scene tasks one use of their fixture finishes. / 使用一次任务点即完成的场景任务。 */
+    private static final java.util.Set<String> ONE_USE = java.util.Set.of(
+            "prune_bush", "brew_tea", "dye_cloth", "write_scroll", "draw_well_water", "strike_gong");
     private MapTaskService() { }
 
     public static synchronized void register() {
@@ -64,7 +74,7 @@ public final class MapTaskService {
         var runtime = NativeSlimeWorld.find(world);
         if (runtime != null) return runtime.taskEnabled(type);
         var document = CONFIG.get(world);
-        return document == null ? type.nativeTask() : MapTaskConfiguration.taskEnabled(document, type);
+        return document == null ? type.nativeTask() && !type.optIn() : MapTaskConfiguration.taskEnabled(document, type);
     }
     private static boolean sceneTasksEnabled(ServerWorld world) {
         var runtime = NativeSlimeWorld.find(world);
@@ -128,6 +138,29 @@ public final class MapTaskService {
         }
         if (!state.carrying || !validParcel(player.getMainHandStack(), player, state)) return false;
         removeParcels(player);
+        complete(player, state);
+        return true;
+    }
+    /**
+     * A player used a scene task fixture (stove, bush or a Jiangnan folk fixture). Only the task the player holds
+     * moves: lighting a stove anchors the warm-up to that stove, and the one-use fixtures finish their task on the
+     * spot. Anything else is a plain interaction with no task effect. / 玩家使用了场景任务点（炉灶、灌木或江南
+     * 民俗任务台）。只推进玩家持有的任务：点燃炉灶把取暖锚定到这座炉灶，一次性任务点当场完成任务。其余情况只是
+     * 普通交互，对任务无影响。
+     *
+     * @return whether the held task advanced or finished / 持有的任务是否推进或完成
+     */
+    public static boolean useScenePoint(ServerPlayerEntity player, String scene, BlockPos pos) {
+        if (!eligible(player)) return false;
+        var state = bind(player);
+        if (state.task == null || !scene.equals(state.scene)) return false;
+        if ("light_stove".equals(scene)) {
+            if (!pos.equals(state.stove)) {
+                state.stove = pos.toImmutable(); state.progress = 0; state.sync();
+            }
+            return true;
+        }
+        if (!ONE_USE.contains(scene)) return false;
         complete(player, state);
         return true;
     }
@@ -253,7 +286,49 @@ public final class MapTaskService {
             }
             return;
         }
-        if (!"pray".equals(state.scene)) return;
+        switch (state.scene) {
+            case "pray" -> tickPray(player, world, state);
+            case "light_stove" -> tickStove(player, world, state);
+            default -> { }
+        }
+    }
+    /** Stay within four blocks of the lit stove the player lit for this task. / 守在本次任务点燃的炉灶四格内。 */
+    private static void tickStove(ServerPlayerEntity player, ServerWorld world, MapTaskPlayerComponent state) {
+        BlockPos anchor = state.stove;
+        if (anchor == null) return;
+        boolean warm = false;
+        if (world.isChunkLoaded(anchor)) {
+            var block = world.getBlockState(anchor);
+            if (!"light_stove".equals(MapTaskPoints.pointKind(block))) state.stove = null;
+            else warm = block.getOrEmpty(net.minecraft.state.property.Properties.LIT).orElse(false)
+                    && player.squaredDistanceTo(anchor.toCenterPos()) <= STOVE_RADIUS * STOVE_RADIUS;
+        }
+        int before = state.progress;
+        state.progress = warm ? state.progress + 1 : 0;
+        if (state.progress >= STOVE_TICKS) complete(player, state);
+        else if (state.progress != before && (state.progress == 0 || state.progress % 5 == 0)) state.sync();
+    }
+    /**
+     * A server player jumped ({@code SceneMatJumpMixin}): a takeoff from a hay mat is one bounce of a held harvest
+     * task, at most one per {@link #MAT_DEBOUNCE} ticks of the player's own age. / 服务端玩家起跳
+     * （{@code SceneMatJumpMixin}）：从草垫起跳即持有的活动筋骨任务的一次蹦跶，按玩家自身年龄每 {@link #MAT_DEBOUNCE}
+     * 刻至多一次。
+     */
+    public static void onJump(ServerPlayerEntity player) {
+        var state = MapTaskPlayerComponent.KEY.get(player);
+        if (state.task == null || !"harvest_crop".equals(state.scene) || !player.isOnGround() || !eligible(player)) return;
+        var world = player.getServerWorld();
+        BlockPos mat = player.getSteppingPos();
+        if (!world.isChunkLoaded(mat) || !"harvest_crop".equals(MapTaskPoints.pointKind(world.getBlockState(mat)))) return;
+        if (player.age - state.bounceAge < MAT_DEBOUNCE) return;
+        state.bounceAge = player.age;
+        world.spawnParticles(new net.minecraft.particle.BlockStateParticleEffect(net.minecraft.particle.ParticleTypes.BLOCK,
+                world.getBlockState(mat)), mat.getX() + 0.5, mat.getY() + 1.0, mat.getZ() + 0.5, 8, 0.3, 0.1, 0.3, 0.05);
+        state.progress++;
+        if (state.progress >= MAT_BOUNCES) complete(player, bind(player));
+        else state.sync();
+    }
+    private static void tickPray(ServerPlayerEntity player, ServerWorld world, MapTaskPlayerComponent state) {
         var hit = player.raycast(6.0, 1.0F, false);
         boolean looking = hit.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK
                 && hit instanceof net.minecraft.util.hit.BlockHitResult blockHit

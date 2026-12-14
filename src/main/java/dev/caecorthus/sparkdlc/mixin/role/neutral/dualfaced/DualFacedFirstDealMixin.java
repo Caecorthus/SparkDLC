@@ -19,7 +19,6 @@ public abstract class DualFacedFirstDealMixin {
             target = "Ldev/doctor4t/wathe/cca/PlayerMoodComponent;generateTask()Ldev/doctor4t/wathe/cca/PlayerMoodComponent$TrainTask;"),
             require = 1, allow = 1)
     private PlayerMoodComponent.TrainTask sparkdlc$completeFirstDeal(PlayerMoodComponent.TrainTask generated) {
-        DualFacedPairing.firstDeal(player, (PlayerMoodComponent) (Object) this, generated);
-        return generated;
+        return DualFacedPairing.firstDeal(player, (PlayerMoodComponent) (Object) this, generated);
     }
 }

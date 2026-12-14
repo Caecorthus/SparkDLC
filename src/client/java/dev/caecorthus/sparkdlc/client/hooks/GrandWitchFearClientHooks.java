@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.hooks;
 
+import dev.caecorthus.sparkdlc.client.input.InstinctKeyController;
 import dev.caecorthus.sparkdlc.client.render.LocalViewerSnapshot;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchFearService;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
@@ -47,7 +48,10 @@ public final class GrandWitchFearClientHooks {
                 GrandWitchFearClientHooks::isLocalPlayerFeared)) {
             return false;
         }
-        if (WatheClient.instinctKeybind != null && WatheClient.instinctKeybind.isPressed()) {
+        // The instinct moodles' probe holds the key for a question, not a press: no message then.
+        // 本能 moodle 的探测只是为了提问而视为按住按键，并非玩家按下：此时不发提示。
+        if (WatheClient.instinctKeybind != null && !InstinctKeyController.isKeyForced()
+                && WatheClient.instinctKeybind.isPressed()) {
             sendInstinctBlocked(player);
         }
         return true;

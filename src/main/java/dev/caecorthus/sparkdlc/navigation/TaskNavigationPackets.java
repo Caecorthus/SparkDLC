@@ -17,7 +17,12 @@ import net.minecraft.util.math.Vec3d;
 /** Explicit owner toggle and bounded private routes. Clients supply no destination or player identity. */
 public final class TaskNavigationPackets {
     public static final int MAX_PATH_POINTS = 4096;
-    public static final int MAX_TARGETS = 4;
+    /**
+     * Targets per snapshot, and the bound of a target's task ordinal: Wathe's four tasks plus the appended
+     * StarRailExpress ones (twelve) fit, with room in the one-int duplicate mask. / 每份快照的目标数上限，也是目标任务
+     * 序号的上界：Wathe 的四种任务加追加的残月任务（共十二种）都放得下，且不超出一个 int 的去重掩码。
+     */
+    public static final int MAX_TARGETS = 16;
     private static boolean registered;
 
     private TaskNavigationPackets() {}
@@ -81,7 +86,7 @@ public final class TaskNavigationPackets {
                 if ((seen & bit) != 0) throw new IllegalArgumentException("Duplicate navigation task");
                 seen |= bit;
             }
-            if (round < 1 || task < -1 || task > 3 || path.size() > MAX_PATH_POINTS || !Float.isFinite(distance) || distance < 0
+            if (round < 1 || task < -1 || task >= MAX_TARGETS || path.size() > MAX_PATH_POINTS || !Float.isFinite(distance) || distance < 0
                     || pathKept && !path.isEmpty()) {
                 throw new IllegalArgumentException("Invalid navigation snapshot");
             }

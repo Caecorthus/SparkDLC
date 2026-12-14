@@ -50,15 +50,62 @@ public final class MapTaskPoints {
         }
     }
     private MapTaskPoints() { }
+    /**
+     * The scene tasks one point serves on its own, each with the block id of that point; the point kind is the
+     * scene id itself. / 单个点位即可承担的场景任务及其点位方块 id；点位类型即场景 id 本身。
+     */
+    public static final Map<String,String> SINGLE_POINT_SCENES;
+    private static final Map<String,String> SCENE_OF_BLOCK = new HashMap<>();
+    static {
+        var scenes = new LinkedHashMap<String,String>();
+        scenes.put("pray", "noellesroles:scene_statue");
+        scenes.put("light_stove", "noellesroles:scene_stove");
+        scenes.put("prune_bush", "noellesroles:scene_bush");
+        scenes.put("harvest_crop", "noellesroles:scene_crop");
+        scenes.put("brew_tea", "starrailexpress:jiangnan_tea_stove");
+        scenes.put("dye_cloth", "starrailexpress:jiangnan_dye_rack");
+        scenes.put("write_scroll", "starrailexpress:jiangnan_calligraphy_desk");
+        scenes.put("draw_well_water", "starrailexpress:jiangnan_well_winch");
+        scenes.put("strike_gong", "starrailexpress:jiangnan_opera_gong");
+        SINGLE_POINT_SCENES = Collections.unmodifiableMap(scenes);
+        scenes.forEach((scene, block) -> SCENE_OF_BLOCK.put(block, scene));
+    }
     private static String kind(BlockState state) {
         String id=Registries.BLOCK.getId(state.getBlock()).toString();
+        String scene = SCENE_OF_BLOCK.get(id);
+        if (scene != null) return servesHere(scene, state) ? scene : "";
         return switch (id) {
-            case "noellesroles:scene_statue" -> "pray";
             case "noellesroles:transport_point" -> state.get(dev.caecorthus.sparkdlc.compat.mapcontent.MapTransportPointBlock.END)?"transport_end":"transport_start";
             case "starrailexpress:minigame_quest_block", "starrailexpress:minigame_quest_panel" -> "minigame";
             default -> "";
         };
     }
+    /**
+     * Whether this block can serve its scene task here: the statue and the hay mat need no handler of their own, but
+     * a stove, bush or folk fixture reports its use only when this module owns the block — a same-id block of the
+     * original mod reports to the original's task system instead, so its task could never finish here. / 该方块能否
+     * 在此承担其场景任务：雕像与草垫无需自身处理器，而炉灶、灌木与民俗任务台只有在本模块拥有该方块时才上报使用——
+     * 原模组的同 id 方块会上报给原作的任务系统，任务在此永远无法完成。
+     */
+    private static boolean servesHere(String scene, BlockState state) {
+        return scene.equals("pray") || scene.equals("harvest_crop")
+                || dev.caecorthus.sparkdlc.compat.mapcontent.SceneTaskBlocks.owns(state.getBlock());
+    }
+    /**
+     * Whether the map's own rules let players do what the scene task asks: the hay mat needs jumping, and a
+     * right-click fixture must not be on the map's interaction blacklist, which rejects the click before the block
+     * sees it. / 地图自身规则是否允许玩家完成该场景任务：草垫需要能跳，右键类任务点不能在地图交互黑名单上——黑名单会在
+     * 方块收到点击前将其拒绝。
+     */
+    private static boolean allowedByMap(ServerWorld world, String scene) {
+        var rules = dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent.KEY.get(world);
+        if (scene.equals("pray")) return true;
+        if (scene.equals("harvest_crop")) return rules.getJumpConfig().allowed();
+        var block = Registries.BLOCK.getOrEmpty(net.minecraft.util.Identifier.of(SINGLE_POINT_SCENES.get(scene))).orElse(null);
+        return block != null && !rules.getInteractionBlacklistConfig().isBlacklisted(block);
+    }
+    /** The point kind a block state stands for, or an empty string. / 方块状态所代表的点位类型，否则为空字符串。 */
+    static String pointKind(BlockState state) { return kind(state); }
     public record Point(String kind, BlockPos pos) {
         public Point { pos = pos.toImmutable(); }
     }
@@ -107,7 +154,7 @@ public final class MapTaskPoints {
             if (!type.isEmpty() && !type.equals("minigame:unsupported")) present.add(type);
         }
         var result=new ArrayList<String>();
-        if (present.contains("pray")) result.add("pray");
+        for (String scene : SINGLE_POINT_SCENES.keySet()) if (present.contains(scene) && allowedByMap(world, scene)) result.add(scene);
         if (present.contains("transport_start") && present.contains("transport_end")) result.add("transport");
         present.stream().filter(type->type.startsWith("minigame:")).forEach(result::add);
         return result;

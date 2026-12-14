@@ -23,6 +23,7 @@
       "dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentGameTest",
       "dev.caecorthus.sparkdlc.gametest.RealityAnchorGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPairGameTest",
+      "dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskGameTest",
       "dev.caecorthus.sparkdlc.gametest.DualFacedWeaponsGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawayGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.koko.KokoLiveGamesGameTest",
@@ -140,7 +141,8 @@
       "dev.caecorthus.sparkdlc.compat.MapContentDecorGameTest",
       "dev.caecorthus.sparkdlc.compat.MapContentMachinesGameTest",
       "dev.caecorthus.sparkdlc.compat.MapContentInteractionGameTest",
-      "dev.caecorthus.sparkdlc.compat.MapContentHazardsGameTest"
+      "dev.caecorthus.sparkdlc.compat.MapContentHazardsGameTest",
+      "dev.caecorthus.sparkdlc.compat.MapSceneFixtureTaskGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

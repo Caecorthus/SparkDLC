@@ -20,7 +20,10 @@ import net.minecraft.util.math.BlockPos;
 public final class MapTaskPointClient {
     private static final String KEY="screen.sparkdlc.mapedit.task_points.";
     private static final String[] KINDS = java.util.stream.Stream.concat(
-            java.util.stream.Stream.of("transport_start", "transport_end", "pray"),
+            java.util.stream.Stream.concat(java.util.stream.Stream.of("transport_start", "transport_end"),
+                    // Every other scene task is served by one point whose kind is its own key. / 其余场景任务各由
+                    // 一个点位承担，点位类型即其键名。
+                    MapTaskConfiguration.Feature.SCENE.stream().filter(f -> f != MapTaskConfiguration.Feature.TRANSPORT).map(f -> f.key)),
             MapTaskConfiguration.MINIGAMES.stream().map(game -> "minigame:" + game)).toArray(String[]::new);
     private static MapTaskPointPackets.State state;
     private static long request=1,deadline;

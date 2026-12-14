@@ -195,6 +195,10 @@ public final class SparkDLC implements ModInitializer {
         // 粘液弹与燃烧弹（不属于任何职业的物品，2026-12-08）：sparkdlc:slimed 效果、区域的世界刻末步骤及其收尾与停服清理，追加在
         // 最后，所有更早的监听器位置不变；该效果是最后注册的状态效果，因此更早的原始 id 都不移动。
         dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeService.register();
+        // The two instinct moodles (2026-12-13): display-only effects, registered after sparkdlc:slimed, the last effect
+        // before them, so no earlier raw id moves. / 两个本能 moodle（2026-12-13）：仅用于显示的效果，在它们之前最后注册的
+        // sparkdlc:slimed 之后注册，因此更早的原始 id 都不移动。
+        dev.caecorthus.sparkdlc.instinct.InstinctMoodleEffects.register();
         // The Rival Longblade (an item of no role, 2026-12-08): its two blade-clash sounds, registered last so no earlier
         // raw id moves, then its attack routing, death and round-end deletion, appended last so every earlier listener
         // keeps its place. / 对立长刀（不属于任何职业的物品，2026-12-08）：两条拼刀声音，最后注册，更早的原始 id 都不移动；然后是其
@@ -221,6 +225,7 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.SceneItems.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.player.MapPlayerBaselineService.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbienceParticles.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbience.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.LinkedMapScenes.register();

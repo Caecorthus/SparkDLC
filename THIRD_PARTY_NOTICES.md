@@ -1062,6 +1062,50 @@ The linked maps also use the following collaborator-supplied resources and behav
 - `catmoon-train/wathe-extra-items-1.21.1` at `f5924af050b33cedf2bca008e6ff951bb6aa9483`: radio and map items, see `licenses/wathe-extra-items-1.21.1-linked.txt`.
 - `catmoon-train/WathExtras` at `6612164144c8085c566888353b692f841f44e1d2`: black moquette, maroon riveted hull small wall and map item assets supplied for this collaboration. Artwork remains reserved to its rightsholders, see `licenses/WathExtras-linked.txt`.
 
+## StarRailExpress mood tasks
+
+The eight non-scene mood tasks (reading at a lectern, exercise, meditating, bathing, the toilet, sitting down, playing a
+note block and being alone) were adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`3dba73fa6eeaa2692561c7646d783269d1ac6f70`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/moodtask/ExtraMoodTaskKind.java` and `ExtraTrainTask.java`, from the
+  `ReadBookTask`, `ExerciseTask`, `MeditateTask`, `BatheTask`, `ToiletTask`, `ChairTask`, `NoteBlockTask` and
+  `BeAloneTask` classes of `src/main/java/io/wifi/starrailexpress/cca/SREPlayerTaskComponent.java`, with their
+  durations from `src/main/java/io/wifi/starrailexpress/game/GameConstants.java`
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains covered by
+GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13. A verbatim copy of the upstream
+license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
+## StarRailExpress scene fixture tasks
+
+The stove, bush and hay-mat scene tasks and the five Jiangnan folk task fixtures were adapted from
+[catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
+`3dba73fa6eeaa2692561c7646d783269d1ac6f70`, credited upstream to the Catmoon Train Team.
+
+The following files contain adapted code:
+
+- `src/main/java/dev/caecorthus/sparkdlc/compat/mapcontent/SceneTaskBlocks.java`, from
+  `src/main/java/org/agmas/noellesroles/content/block/scene/StoveBlock.java`, `BushBlock.java` and `CropBlock.java`,
+  `src/main/java/org/agmas/noellesroles/content/block_entity/scene/CropBlockEntity.java`, and
+  `src/main/java/io/wifi/starrailexpress/jiangnan/block/JiangnanFolkTaskBlock.java` and
+  `JiangnanFolkTaskBlockEntity.java`
+- `src/main/java/dev/caecorthus/sparkdlc/compat/mapcontent/task/MapTaskService.java` (the stove, hay-mat and one-use
+  fixture rules), from `src/main/java/org/agmas/noellesroles/client/scene/SceneTaskManager.java`
+- `src/client/java/dev/caecorthus/sparkdlc/client/compat/mapcontent/SceneFolkTaskRenderer.java`, from the `FolkTask`
+  renderer of `src/main/java/io/wifi/starrailexpress/jiangnan/client/renderer/JiangnanInteractiveRenderers.java` and
+  the helpers of `src/main/java/io/wifi/starrailexpress/jiangnan/client/mesh/JiangnanMeshPrimitives.java` and
+  `JiangnanMeshGeometry.java`
+- the blockstates and models of `scene_stove`, `scene_bush`, `scene_crop` and the five `jiangnan_*` fixtures under
+  `src/main/resources/assets/noellesroles/` and `src/main/resources/assets/starrailexpress/`
+
+The upstream README and root license declare GPL-3.0-only. The upstream-derived portion remains covered by
+GPL-3.0-only; SparkDLC's AGPL-3.0-only work is combined with it under GPLv3 section 13. A verbatim copy of the upstream
+license is included at `licenses/StarRailExpress-GPL-3.0-only.txt`.
+
 ## StarRailExpress map fallback block visuals
 
 `dev.caecorthus.sparkdlc.compat.SreMapBlocks` registers the twelve `starrailexpress` block IDs used by

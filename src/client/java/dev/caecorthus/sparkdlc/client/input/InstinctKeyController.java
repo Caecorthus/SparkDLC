@@ -21,6 +21,8 @@ import dev.caecorthus.sparkdlc.input.InstinctToggleState;
  */
 public final class InstinctKeyController {
     private static final InstinctToggleState STATE = new InstinctToggleState();
+    /** While true the key reads as held, for the instinct moodles' probe. / 为 true 时按键读作按住，供本能 moodle 探测。 */
+    private static boolean forcedOn;
 
     private InstinctKeyController() {
     }
@@ -38,13 +40,38 @@ public final class InstinctKeyController {
 
     public static boolean effectivePressed(boolean physicalDown) {
         SparkDlcConfigManager configManager = SparkDLCClient.configManager();
+        if (forcedOn) {
+            return true;
+        }
         if (configManager == null) {
             return physicalDown;
         }
         return STATE.effectivePressed(configManager.config().instinctKeyMode(), physicalDown);
     }
 
+    /**
+     * {@code question} asked as if the instinct key were held (instinct moodles: would instinct work now?). Only the
+     * raw key value changes: every input lock and every instinct gate still answers.
+     * 在本能键视为按住的情况下询问 {@code question}（本能 moodle：此刻本能能否生效？）。只改变原始按键值：所有输入锁与本能
+     * 入口照常作答。
+     */
+    public static boolean askWithKeyHeld(java.util.function.BooleanSupplier question) {
+        boolean previous = forcedOn;
+        forcedOn = true;
+        try {
+            return question.getAsBoolean();
+        } finally {
+            forcedOn = previous;
+        }
+    }
+
+    /** Whether {@link #askWithKeyHeld} is running: no message may follow from it. / {@link #askWithKeyHeld} 是否正在执行：不得因此发出提示。 */
+    public static boolean isKeyForced() {
+        return forcedOn;
+    }
+
     public static void reset() {
         STATE.reset();
+        forcedOn = false;
     }
 }

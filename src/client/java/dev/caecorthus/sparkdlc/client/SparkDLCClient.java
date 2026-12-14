@@ -351,6 +351,11 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 地图环境边界：快照缓存、编辑预览时钟与雪源。追加在编辑器之后，使编辑器自己的换图清理在共享
         // tick 上先执行。
         dev.caecorthus.sparkdlc.client.mapedit.MapEnvironmentClient.register();
+        // The instinct moodles (2026-12-13): the end-of-tick choice of 本能 / 本能屏蔽 for the status-effect row and the
+        // disconnect reset, appended after every earlier tick listener so the instinct state they read is final.
+        // 本能 moodle（2026-12-13）：刻末为状态效果行选择“本能”或“本能屏蔽”，以及断线重置；追加在所有更早的 tick 监听器之后，
+        // 使其读取的本能状态已是本刻最终值。
+        dev.caecorthus.sparkdlc.client.instinct.InstinctMoodles.register();
         net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlocks(
                 net.minecraft.client.render.RenderLayer.getCutout(), dev.caecorthus.sparkdlc.compat.SreMapBlocks.cutoutBlocks());
         dev.caecorthus.sparkdlc.client.compat.mapcontent.MapContentClient.register();

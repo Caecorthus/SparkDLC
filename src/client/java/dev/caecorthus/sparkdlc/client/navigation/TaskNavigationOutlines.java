@@ -308,7 +308,7 @@ public final class TaskNavigationOutlines {
                 && NavigationSession.snapshotWorld.equals(world.getRegistryKey().getValue());
     }
 
-    /** Sleep, eat and drink goals live in blocks; the outside goal is a patch of sky and gets the ground marker. / 方块目标判定。 */
+    /** Sleep, eat, drink and fixture goals live in blocks; the outside goal is a patch of sky and gets the ground marker. / 方块目标判定。 */
     private static boolean isBlockGoal(int taskOrdinal) {
         PlayerMoodComponent.Task[] types = PlayerMoodComponent.Task.values();
         if (taskOrdinal < 0 || taskOrdinal >= types.length) {
@@ -355,6 +355,10 @@ public final class TaskNavigationOutlines {
                     outlines.setColor(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF, 255);
                     if (task == PlayerMoodComponent.Task.SLEEP) {
                         rendered |= renderBed(world, client, target.goal(), matrices, OUTLINE_ONLY);
+                    } else if (task != PlayerMoodComponent.Task.EAT && task != PlayerMoodComponent.Task.DRINK) {
+                        // A StarRailExpress fixture (lectern, note block, toilet, seat): its own baked model.
+                        // 残月任务设施（讲台、音符盒、马桶、座位）：画它自己的烘焙模型。
+                        rendered |= renderExtraBlock(world, client, target.goal(), matrices, OUTLINE_ONLY, outlines);
                     } else {
                         rendered |= renderPlatter(world, client, target.goal(), matrices, OUTLINE_ONLY, outlines);
                     }
@@ -486,6 +490,25 @@ public final class TaskNavigationOutlines {
                         pos.getZ() - cameraZ + box.minZ);
                 matrices.scale((float) box.getLengthX(), (float) box.getLengthY(), (float) box.getLengthZ());
                 renderAxisAlignedFill(client, state, matrices, outlines);
+            } finally {
+                matrices.pop();
+            }
+            return true;
+        }
+        if (state.getRenderType() == net.minecraft.block.BlockRenderType.ENTITYBLOCK_ANIMATED) {
+            // A fixture drawn only by its block entity (the Jiangnan folk fixtures): that renderer, through the
+            // outline-only provider. / 只由方块实体绘制的任务点（江南民俗任务台）：经仅描边 provider 调用其渲染器。
+            var entity = world.getBlockEntity(pos);
+            var renderer = entity == null ? null : client.getBlockEntityRenderDispatcher().get(entity);
+            if (renderer == null) {
+                return false;
+            }
+            matrices.push();
+            try {
+                matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
+                renderer.render(entity, client.getRenderTickCounter().getTickDelta(false), matrices, provider,
+                        net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
+                        net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
             } finally {
                 matrices.pop();
             }

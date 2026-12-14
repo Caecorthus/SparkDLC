@@ -100,6 +100,7 @@ public final class MapContentBlocks {
         registerTmm();
         registerNoellesRoles();
         OriginalSceneBlocks.register();
+        SceneTaskBlocks.register();
         MapZiplineBlock.register();
         for (String wood : List.of("dark_oak", "spruce")) {
             register("watheextended", wood + "_cabinet", new dev.doctor4t.wathe.block.CabinetBlock(
@@ -425,6 +426,7 @@ public final class MapContentBlocks {
         for (String path : List.of("dark_oak_cabinet", "spruce_cabinet", "music_disc_box")) {
             ids.add(Identifier.of("watheextended", path));
         }
+        ids.addAll(SceneTaskBlocks.supportedBlockIds());
         return ids;
     }
 
@@ -438,6 +440,8 @@ public final class MapContentBlocks {
         for (String path : List.of("camera", "security_monitor", "toilet")) {
             ids.add(Identifier.of("trainmurdermystery", path));
         }
+        ids.add(Identifier.of(SceneTaskBlocks.NR, "scene_crop"));
+        ids.add(Identifier.of(SceneTaskBlocks.SRE, "jiangnan_folk_task"));
         return ids;
     }
 

@@ -6,10 +6,12 @@ import java.util.UUID;
 
 /**
  * Per-caster count of bait casts in a row without a rare catch (owner 2026-12-14). Keyed by the caster, never by the
- * role or the rod: whoever casts builds their own count. Round-scoped and server-thread only; cleared at round start
- * and end, on reset, on disconnect and when the server stops. Never saved, never sent.
+ * role or the rod: whoever casts builds their own count. Round-scoped and server-thread only; cleared on Wathe's
+ * {@code ResetPlayer} (fired for every player of the world at round start and end), on disconnect and when the server
+ * stops. Never saved, never sent; the Lone Walker's rewind puts it back with the rest of the player.
  * 每位抛竿者连续用鱼饵未钓到稀有渔获的次数（所有者 2026-12-14）。按抛竿者计，不看职业也不看鱼竿：谁抛竿谁累计。
- * 只在一局内、只在服务端线程使用；开局、结算、重置、断线和关服时清空。不存档，不同步。
+ * 只在一局内、只在服务端线程使用；在 Wathe 的 {@code ResetPlayer}（开局与结算时对本世界每名玩家触发）、断线和关服时清空。
+ * 不存档，不同步；孤行者的回溯会连同玩家其他状态一起把它放回。
  */
 public final class FisherCatchPity {
     private static final Map<UUID, Integer> DRY_CASTS = new HashMap<>();
@@ -28,6 +30,15 @@ public final class FisherCatchPity {
             DRY_CASTS.remove(caster);
         } else {
             DRY_CASTS.merge(caster, 1, Integer::sum);
+        }
+    }
+
+    /** Puts a count back, as the Lone Walker's rewind does. / 放回一个计数，孤行者回溯时使用。 */
+    public static void restore(UUID caster, int dryCasts) {
+        if (dryCasts > 0) {
+            DRY_CASTS.put(caster, dryCasts);
+        } else {
+            DRY_CASTS.remove(caster);
         }
     }
 

@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherCatch;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherCatchPity;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherCatchTable;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.PlayerStatsBeforeRefugee;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.block_entity.BeveragePlateBlockEntity;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -16,6 +17,7 @@ import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityType;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -34,6 +36,7 @@ import net.minecraft.test.TestContext;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.math.random.Random;
@@ -91,8 +94,10 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
 
     /**
      * A Civilian with ten dry casts behind them casts once more and lands a Swordfish or a Glimmerfish, which resets the
-     * count; a cast refused for a full hotbar spends no bait and counts nothing.
-     * 已连续落空十次的平民再抛一竿，钓到剑鱼或灵光鱼，计数清零；快捷栏满被拒绝的抛竿不花鱼饵也不计数。
+     * count; a cast refused for a full hotbar spends no bait and counts nothing; real casts count every miss and reset on
+     * a rare fish; the Lone Walker's rewind gives the count back with the bait.
+     * 已连续落空十次的平民再抛一竿，钓到剑鱼或灵光鱼，计数清零；快捷栏满被拒绝的抛竿不花鱼饵也不计数；真实抛竿每次落空都计数，
+     * 钓到稀有就清零；孤行者的回溯连同鱼饵一起退回计数。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aCivilianCastingAfterTenDryCastsLandsARareFish(TestContext context) {
@@ -132,7 +137,7 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
             PlayerInventory inventory = caster.getInventory();
             inventory.selectedSlot = 0;
             inventory.setStack(0, new ItemStack(SparkDlcItems.fishingRod()));
-            inventory.setStack(8, new ItemStack(SparkDlcItems.fishBait(), 4));
+            inventory.setStack(8, new ItemStack(SparkDlcItems.fishBait(), 12));
 
             // A full hotbar refuses the cast before the roll: no bait spent, the count untouched.
             // 快捷栏满时在抽取前拒绝：不花鱼饵，计数不变。
@@ -143,7 +148,7 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
                 FisherCatchPity.record(uuid, FisherCatch.SKUNK);
             }
             cast(caster, world, hit);
-            check(inventory.getStack(8).getCount() == 4 && FisherCatchPity.dryCasts(uuid) == 3,
+            check(inventory.getStack(8).getCount() == 12 && FisherCatchPity.dryCasts(uuid) == 3,
                     "a refused cast spends no bait and counts nothing");
             for (int slot = 1; slot < 8; slot++) {
                 inventory.setStack(slot, ItemStack.EMPTY);
@@ -154,24 +159,36 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
                 FisherCatchPity.record(uuid, FisherCatch.SALMON);
             }
             check(FisherCatchPity.dryCasts(uuid) == 10, "ten dry casts are counted");
+            PlayerStatsBeforeRefugee beforeTheMoment = PlayerStatsBeforeRefugee.capture(caster);
             cast(caster, world, hit);
-            check(inventory.getStack(8).getCount() == 3, "the cast spends one bait");
-            int rare = 0;
-            for (int slot = 0; slot < PlayerInventory.getHotbarSize(); slot++) {
-                ItemStack stack = inventory.getStack(slot);
-                if (stack.isOf(SparkDlcItems.swordfish()) || stack.isOf(SparkDlcItems.glimmerfish())) {
-                    rare += stack.getCount();
-                }
-            }
-            check(rare == 1, "the eleventh cast lands a Swordfish or a Glimmerfish");
+            check(inventory.getStack(8).getCount() == 11, "the cast spends one bait");
+            check(rareFish(inventory) == 1, "the eleventh cast lands a Swordfish or a Glimmerfish");
             check(FisherCatchPity.dryCasts(uuid) == 0, "the rare catch resets the count");
 
-            // The next cast is an ordinary draw again and counts once if it is not rare.
-            // 下一竿重新按普通表抽取，不是稀有就计一次。
-            cast(caster, world, hit);
-            check(inventory.getStack(8).getCount() == 2, "the next cast spends one bait");
-            check(FisherCatchPity.dryCasts(uuid) <= 1, "the count restarts from zero");
+            // The Lone Walker's rewind gives back the bait, takes the fish and gives the guarantee back.
+            // 孤行者回溯退回鱼饵、收回鱼，也退回保底。
+            beforeTheMoment.restore(caster);
+            check(inventory.getStack(8).getCount() == 12 && rareFish(inventory) == 0
+                            && FisherCatchPity.dryCasts(uuid) == 10,
+                    "the rewind puts back the bait, the empty hands and the ten dry casts");
+            FisherCatchPity.clear(uuid);
+
+            // Real casts: every miss counts, a rare fish resets. / 真实抛竿：每次落空都计数，稀有清零。
+            int expected = 0;
+            for (int i = 0; i < 6; i++) {
+                int rareBefore = rareFish(inventory);
+                int baitBefore = inventory.getStack(8).getCount();
+                cast(caster, world, hit);
+                check(inventory.getStack(8).getCount() == baitBefore - 1, "every real cast spends one bait");
+                expected = rareFish(inventory) > rareBefore ? 0 : expected + 1;
+                check(FisherCatchPity.dryCasts(uuid) == expected,
+                        "real cast " + i + " leaves " + FisherCatchPity.dryCasts(uuid) + " dry casts, not " + expected);
+            }
         } finally {
+            // A random cast may have left a tray pufferfish. / 随机抛竿可能在托盘上留下河豚。
+            for (Entity fish : world.getEntitiesByType(EntityType.PUFFERFISH, new Box(pos).expand(4.0), fish -> true)) {
+                fish.discard();
+            }
             if (caster != null) {
                 FisherCatchPity.clear(caster.getUuid());
                 game.getRoles().remove(caster.getUuid());
@@ -186,6 +203,17 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
             context.setBlockState(relative, Blocks.AIR.getDefaultState());
         }
         context.complete();
+    }
+
+    private static int rareFish(PlayerInventory inventory) {
+        int rare = 0;
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (stack.isOf(SparkDlcItems.swordfish()) || stack.isOf(SparkDlcItems.glimmerfish())) {
+                rare += stack.getCount();
+            }
+        }
+        return rare;
     }
 
     /** One real cast; the rod cooldown is only an anti-double-click guard. / 一次真实抛竿；鱼竿冷却只是防连点。 */

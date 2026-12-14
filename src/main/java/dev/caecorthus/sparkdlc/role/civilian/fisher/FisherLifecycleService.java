@@ -42,7 +42,6 @@ public final class FisherLifecycleService {
             server = null;
         });
         GameEvents.ON_GAME_START.register(mode -> {
-            FisherCatchPity.clearAll();
             if (server != null) {
                 FisherPufferfishService.sweepAll(server);
             }
@@ -65,13 +64,16 @@ public final class FisherLifecycleService {
                 FisherPufferfishService.clearPlayer(victim.getUuid());
             }
         });
+        // Wathe's initializeGame and finalizeGame reset every player of their own world, so the catch pity is cleared
+        // per player there and never server-wide: a round stopped in one world leaves another world's round alone.
+        // Wathe 的 initializeGame 与 finalizeGame 会重置本世界每名玩家，因此保底计数在那里按玩家清除，从不全服清除：
+        // 一个世界结束对局不会影响另一个世界正在进行的对局。
         ResetPlayer.EVENT.register(player -> {
             FisherPufferfishService.clearPlayer(player.getUuid());
             FisherCatchPity.clear(player.getUuid());
         });
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
             if (world instanceof ServerWorld serverWorld) {
-                FisherCatchPity.clearAll();
                 FisherPufferfishService.sweepAll(serverWorld.getServer());
             }
         });

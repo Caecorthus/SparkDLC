@@ -781,6 +781,14 @@ public final class SparkTraitsApi {
      * 有意绕过身份资格与槽位上限：交出该词条的规则由调用方负责（猫娘召唤师把自己的善良传给她复活的猫娘杀手）。玩家为空、id 未注册或
      * 已持有该词条时不做任何事。
      */
+    /**
+     * Whether the world's trait settings have {@code traitId} switched on (the switch round-start role-required traits
+     * obey). / 世界词条设置中 {@code traitId} 是否开启（开局职业必带词条遵循的开关）。
+     */
+    public static boolean isTraitEnabled(World world, Identifier traitId) {
+        return TraitWorldComponent.KEY.get(world).isTraitEnabled(traitId);
+    }
+
     public static void grantActiveTraitForRuntime(ServerPlayerEntity player, Identifier traitId) {
         if (player == null || traitId == null || TraitRegistry.get(traitId) == null) {
             return;

@@ -1,7 +1,7 @@
 package dev.caecorthus.sparkdlc.block.teleport;
 
 import dev.caecorthus.sparkdlc.SparkDlcBlockEntities;
-import dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger;
+import dev.caecorthus.sparkdlc.round.mapreset.api.MapEditBlockEdits;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.nbt.NbtCompound;
@@ -57,14 +57,14 @@ public class TeleportPadBlockEntity extends BlockEntity {
 
     /**
      * A link or notice change touches only this block entity, which the map editor's block-write hook never sees: hand
-     * the pad's before value to the change ledger (a no-op outside an editing scope) so the edit counts as unsaved work,
-     * can be undone and is persisted with the draft.
+     * the pad's before value to the change ledger (the linker's use and left-click run inside the interaction manager's
+     * ledger scope; elsewhere a no-op) so the edit counts as unsaved work, can be undone and is persisted with the draft.
      * 绑定或提示的修改只触及方块实体，地图编辑器的方块写入钩子看不到：把传送点修改前的值交给改动账本（不在编辑作用域内时不做任何事），
      * 使这次修改计为未保存的工作、可撤销，并随草稿保存。
      */
     private void recordEdit() {
         if (world instanceof ServerWorld serverWorld) {
-            MapEditChangeLedger.beforeBlockWrite(serverWorld, pos);
+            MapEditBlockEdits.beforeBlockEntityEdit(serverWorld, pos);
         }
     }
 

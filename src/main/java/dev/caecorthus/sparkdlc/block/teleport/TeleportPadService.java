@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.block.teleport;
 
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
-import dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
@@ -162,9 +161,7 @@ public final class TeleportPadService {
             return;
         }
         if (world.getBlockEntity(pos) instanceof TeleportPadBlockEntity pad) {
-            try (var ignored = MapEditChangeLedger.begin(player)) {
-                pad.setAnnounce(!pad.announces());
-            }
+            pad.setAnnounce(!pad.announces());
             notice(player, pad.announces() ? "announce_on" : "announce_off", coords(pos));
         }
     }
@@ -175,14 +172,6 @@ public final class TeleportPadService {
             notice(player, "no_permission");
             return;
         }
-        // One editor scope for the whole click: every pad it relinks or detaches is one undoable batch.
-        // 整次点击一个编辑作用域：它重新绑定或解除的所有传送点是一批可撤销的修改。
-        try (var ignored = MapEditChangeLedger.begin(player)) {
-            applyLinker(player, stack, world, clicked);
-        }
-    }
-
-    private static void applyLinker(ServerPlayerEntity player, ItemStack stack, ServerWorld world, BlockPos clicked) {
         boolean clickedPad = world.getBlockState(clicked).isOf(SparkDlcBlocks.teleportPad());
         if (player.isSneaking()) {
             unlink(player, world, clicked, clickedPad);

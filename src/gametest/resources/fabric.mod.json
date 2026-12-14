@@ -23,6 +23,7 @@
       "dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanWinGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanAskRuleGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentGameTest",
+      "dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerGiftWatchGameTest",
       "dev.caecorthus.sparkdlc.gametest.RealityAnchorGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedPairGameTest",
       "dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskGameTest",

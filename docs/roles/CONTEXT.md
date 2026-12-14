@@ -871,7 +871,7 @@ Current build baseline:
   (binding, grants, balance, purchases), the restricted native shop, the Timekeeper counter policy
   (`TimekeeperCounter`, AFTER-only), replay formatters, and lifecycle cleanup; its mixins live in
   `mixin/role/killer/timestealer/` and `client/mixin/role/killer/timestealer/`, client presentation (stamp HUD, stamp price
-  label, Clock crosshair) in `client/role/killer/timestealer/`. Cross-mod seams go through
+  label, Clock crosshair, the caster's theft highlight) in `client/role/killer/timestealer/`. Cross-mod seams go through
   `compat/noellesroles/NoellesTimekeeperPurchase` (the NoellesRoles reduce-time item identity),
   `compat/noellesroles/NoellesSilenceBridge` (NoellesRoles silence), and the `noellesroles:time_keeper` id
   (`TIMEKEEPER`) in `compat/noellesroles/NoellesRoleIds`. Naming: the item is 时间怀表 / Time Pocket Watch
@@ -8525,7 +8525,8 @@ the Toll Bell (`BellTollService.use`: an exactly ACTIVE round, playing and alive
 the trait weapon lock; targets unchanged; the glint flag in `BellRingerEchoRuntime.refreshTollReady` follows a living
 participant who holds a bell, `BellRingerLoadoutService.holdsBell`; the sweep is `stripsStray`);
 the Time Stealer Clock and Gift Watch (`TimeStealerTargeting.canUseWhenReady` / `canUseGiftWhenReady`: no role and no
-Conscience faction; the cooldowns are the user's own `ClockReadyAt` / `GiftReadyAt`, kept across a role change and
+Conscience faction; the Gift Watch's theft cancel of 2026-12-14 goes through the same gate, so any holder, a civilian
+too, cancels a theft with it; the curse's highlight is the caster's whatever his role; the cooldowns are the user's own `ClockReadyAt` / `GiftReadyAt`, kept across a role change and
 shown through `TimeStealerLoadoutService.tickOtherHolder`; a Clock kill is attributed to its online caster whatever
 his role, `TimeStealerRules.settleActor(casterPresent, affectAllowed)`, which replaces the role half of Q7 (a caster
 who went offline or died into a Wraith still leaves the kill unattributed); the crosshair hint
@@ -9000,7 +9001,13 @@ forced kill proceeds. The Bell Ringer never renders in the
 Time Stealer state never enters that shared schema either. The victim-owned `sparkdlc:time_theft`
 (stealer UUID, match id, theft tick, last applied stage) and the stealer-owned
 `sparkdlc:time_stealer` (authoritative `ClockReadyAt` tick, match id, and the `UndeliveredStamps`
-retry counter) are both `NEVER_COPY`, never synced, and bound to the current Wathe match id (bound
+retry counter) are both `NEVER_COPY` and bound to the current Wathe match id; `sparkdlc:time_stealer` is never synced,
+and `sparkdlc:time_theft` syncs one boolean, "you cast this curse", to the curse's caster alone (since 2026-12-14,
+owner "窃时现在会高亮被窃时的玩家": at the start, through CCA's tracking sync, and a last `false` to the former caster
+from `TimeTheftPlayerComponent.clear`, so every end of a curse turns it off). The caster's client outlines the victim
+through walls in the role colour (`client/role/killer/timestealer/TimeTheftClientHighlight`, `always(COLOR, 95)`, the
+Seeker breaker mark's priority and hiding rules) while he is playing and alive; it belongs to the curse, so a caster of
+any role sees it, and the victim and everyone else receive nothing. The components are (bound
 in a SparkWitch `ON_FINISH_INITIALIZE` phase ordered after Wathe's default phase, and re-bound by a
 holder's own tick if that was missed); a stale match clears a curse. The Clock is a plain `Item#use`
 with a server-side ray (7.0 blocks, unexpanded-hitbox line of sight, ineligible players transparent)
@@ -9015,8 +9022,9 @@ s, then Slowness I-IV (no particles) and a chime sent to the victim alone at 15/
 lethal fifth chime at 35 s. Second owner-approved exception: the Clock curse kill
 (`sparkdlc:time_stolen`) is a forced, terminal kill (registered as SparkTraits-terminal when the
 server starts) that settles exactly once, after the curse and its Slowness are cleared, and pierces
-every role, item, and trait protection. Only a Timekeeper purchase lifts a curse before it settles;
-curses keep running after the Time Stealer dies, changes role, or disconnects.
+every role, item, and trait protection. Only a Timekeeper purchase (every curse) or a Gift Watch aimed at the victim
+(his curse, below) lifts a curse before it settles; curses keep running after the Time Stealer dies, changes role, or
+disconnects.
 `TimeStealerRules.settleActor` picks the outcome: ATTRIBUTED when the stealer is online, still
 exactly the Time Stealer, and SparkFactionAPI's structural `canAffectPlayer` allows the kill;
 UNATTRIBUTED when the stealer is offline or no longer the Time Stealer, so the curse still kills
@@ -9039,10 +9047,11 @@ A Conscience Time Stealer also earns one stamp per completed task (owner decisio
 role's own `TaskComplete` listener pays a living exact Time Stealer whose SparkFactionAPI effective
 faction is known and not `wathe:killer` (`TimeStealerRules.earnsTaskStamp`), since Wathe fires
 `TaskComplete` for a killer's fake tasks too; the grant keeps its usual holder and match gates.
-The same Conscience Time Stealer also holds a second bound watch, the Gift Watch
-(`sparkdlc:time_stealer_gift_watch`, owner decision 2026-10-05), the Clock in reverse. It is
-granted lazily from the living holder's tick (`TimeGiftWatchLoadout`, because SparkTraits Conscience
-settles after RoleAssigned) and kept in the hotbar next to the Clock without ever displacing it;
+Every Time Stealer also holds a second bound watch, the Gift Watch
+(`sparkdlc:time_stealer_gift_watch`, owner decision 2026-10-05, then for a Conscience Time Stealer only; every Time
+Stealer since 2026-12-14, owner "现在正常窃时也会拥有赠时怀表", `TimeStealerRules.holdsGiftWatch`), the Clock in reverse.
+It is granted from the living holder's tick (`TimeGiftWatchLoadout`; the lazy grant dates from the Conscience-only
+days, when the trait settled after RoleAssigned) and kept in the hotbar next to the Clock without ever displacing it;
 since 2026-12-01 nobody loses a copy for role or faction. It uses the Clock's ray and target vetoes (`canGift`), with its
 own SparkFactionAPI action id `sparkdlc:time_gift` and "already gifted" in place of "already
 stolen", and never the user; Seeker devices neither absorb nor block it. Its 45 s cooldown (also from the first grant of the round) is the
@@ -9053,6 +9062,13 @@ Speed I-IV with a private chime at 15/20/25/30 s, and at 35 s Speed V for 5 s, f
 (`setMood(1)`) and a private actionbar line, after which the gift ends and its Speed runs out. No
 effect is ever removed early, the Timekeeper never lifts a gift, a gift and a curse on the same
 player run independently, and gifts keep running after the giver dies or leaves.
+Aimed at a player whose time is being stolen, the Gift Watch cancels that curse instead of giving (owner 2026-12-14,
+"赠时怀表现在对被窃时的玩家使用可以取消这次窃时"; `TimeStealerTargeting.canCancelTheft`, the gift's veto with "is being
+stolen from" in place of "already gifted", and `TimeTheftRuntime.cancel`): the curse and only its own Slowness are
+cleared exactly as by the Timekeeper (the victim's "time returned" line if he heard a chime, the caster's "theft
+undone" line), nobody dies, no stamp or round time moves, no gift starts on top of it, and the watch takes its usual
+45 s `GiftReadyAt` cooldown (it is not used up); the ray picks the nearest player who is either cancellable or
+giftable. The replay record carries `cancel: 1` and reads `replay.item_use.sparkdlc.time_stealer_gift_watch.cancel`.
 Removing the curse's Slowness is chain surgery (`SlownessChain`, `TimeTheftSlowness`): the live
 effect is read through `StatusEffectInstance.CODEC`, only the curse's own node is taken out, and
 foreign Slowness (a Control Expert stun, Grand Witch Heaviness) keeps its level and duration. Known
@@ -9064,7 +9080,7 @@ within one tick) is removed with it, and after a reload the curse conservatively
 ownership flag is not persisted); and a changed chain is written back as a new effect instance, so a
 role that tracks its own effect by identity (the Control Expert's owned-effect record) may not
 recognise a restored foreign instance, which is harmless because Wathe clears every effect on reset.
-The only rescue is the NoellesRoles Timekeeper counter: a committed `ShopPurchase.AFTER` purchase
+The world-wide rescue is the NoellesRoles Timekeeper counter (the Gift Watch cancel above lifts one curse): a committed `ShopPurchase.AFTER` purchase
 whose display item is `noellesroles:timekeeper_reduce_time`, in an `ACTIVE` round, by a living
 player whose current Wathe role is exactly `noellesroles:time_keeper` and whose SparkFactionAPI
 effective faction is known and not `wathe:killer`, lifts every curse in the world, grace period

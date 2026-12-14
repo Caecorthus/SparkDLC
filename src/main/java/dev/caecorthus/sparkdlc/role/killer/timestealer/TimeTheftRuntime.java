@@ -19,12 +19,13 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Victim-side curse runtime: starts a theft, advances stages from the victim's own component tick, settles the lethal
- * stage once through {@code TimeStealerKillService}, and lifts curses (Timekeeper purge, death, reset).
+ * stage once through {@code TimeStealerKillService}, and lifts curses (Timekeeper purge, a Gift Watch cancel, death,
+ * reset).
  * Server authority: the stage comes from absolute world ticks and the unsynced {@code sparkdlc:time_theft}
  * component; the victim only perceives vanilla Slowness (no particles) and chimes sent to their client alone, and
  * nothing here depends on the Time Stealer still being online, alive, or the Time Stealer (owner decision Q7).
  * 受害者侧诅咒运行时：开始窃取、由受害者自身组件 tick 推进阶段、经 {@code TimeStealerKillService} 对致死阶段结算一次，
- * 并解除诅咒（计时员清除、死亡、重置）。服务端权威：阶段来自绝对世界 tick 与不同步的 {@code sparkdlc:time_theft}
+ * 并解除诅咒（计时员清除、赠时怀表取消、死亡、重置）。服务端权威：阶段来自绝对世界 tick 与不同步的 {@code sparkdlc:time_theft}
  * 组件；受害者只能感知原版缓慢（无粒子）与只发给其本人客户端的钟声，且这里的一切都不依赖窃时者是否仍在线、存活或仍是
  * 窃时者（所有者决定 Q7）。
  */
@@ -179,6 +180,38 @@ public final class TimeTheftRuntime {
             notifyStealers(world.getServer(), stealers);
         }
         return lifted;
+    }
+
+    /**
+     * A Gift Watch aimed at {@code victim} cancels the curse on him (owner 2026-12-14, "赠时怀表现在对被窃时的玩家使用
+     * 可以取消这次窃时"): the curse and only its own Slowness are cleared, so the fifth chime never comes, nobody dies
+     * and no stamp or round time changes hands. The feedback is the Timekeeper's, for this one curse: a victim who
+     * already heard a chime gets the private "time returned" line and sound (one still in the silent period never knew),
+     * and the caster, if online, is told his theft was undone. False when the victim is not being stolen from. The Gift
+     * Watch service owns every user and target rule.
+     * 对 {@code victim} 使用的赠时怀表取消他身上的诅咒（所有者 2026-12-14，“赠时怀表现在对被窃时的玩家使用可以取消这次
+     * 窃时”）：清除诅咒，并且只移除诅咒自己的缓慢，第五声钟不会到来，没有人死亡，邮票与对局时间都不变。反馈与计时员相同，
+     * 只针对这一道诅咒：已听过钟声的受害者收到私有的“时间归还”提示与音效（仍在静默期的受害者从未察觉），施咒者在线时收到
+     * 窃时被夺回的通知。受害者没有被窃时返回 false。使用者与目标的规则都由赠时怀表服务负责。
+     */
+    public static boolean cancel(ServerPlayerEntity victim) {
+        if (victim == null) {
+            return false;
+        }
+        TimeTheftPlayerComponent state = TimeTheftPlayerComponent.KEY.get(victim);
+        if (!state.isStolen()) {
+            return false;
+        }
+        UUID stealerUuid = state.stealer();
+        boolean heardChime = state.stage() >= 1;
+        clear(victim, state);
+        if (heardChime) {
+            announceTimeReturned(victim);
+        }
+        if (stealerUuid != null) {
+            notifyStealers(victim.getServer(), Set.of(stealerUuid));
+        }
+        return true;
     }
 
     /**

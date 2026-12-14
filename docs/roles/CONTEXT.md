@@ -1525,13 +1525,16 @@ Current build baseline:
     SparkStrength, Knight duel). Thrown and delayed weapons (grenade, M67, poison, other mods' projectiles) have no
     such seam: they are spent as usual and only the kill is voided. Raven Form: a kill the rule voids never ends the
     crow session (`BlackRavenCrowTargets.killCanLand`), and the two receiver seams resolve a crow to its owner.
-  - Ghost Trigger (`GhostTriggerItem` / `GhostTriggerEntity`, Specter shop 50 coins, POISON frame, registered in the
+  - Ghost Trigger (`GhostTriggerItem` / `GhostTriggerEntity`, Specter shop 75 coins since owner 2026-12-14 (was 50),
+    POISON frame, registered in the
     DEFAULT `BuildShopEntries` phase so Charisma applies; placed by whoever holds it since 2026-11-30, gate
     `SpecterRules.mayPlaceGhostTrigger`, no role on the server or in the client swing predictor): one per support
     block, arms after 0.5 s; victims follow
     `HunterTrapEntity.canCatch` (owner and killer teammates included, Wraiths only for their bound killer) plus a role.
     Effect (`SpecterTriggerService`): −30 effective real sanity (never raises a negative bar), blindness and Slowness II
-    for 2 s, a private cave sound, a viewer-only `GhostVisageEntity` (not hittable, `canBeSpectated` viewer only), an
+    for 2 s, a private cave sound, a viewer-only `GhostVisageEntity` (not hittable, `canBeSpectated` viewer only), the
+    placer's skill-one cooldown set to 0 (`SpecterSkillService.refreshFromTrigger`, owner 2026-12-14: only the
+    mark/shriek, never the Otherworld; a running mark is kept; not when the placer steps on their own trigger), then an
     automatic mark when the owner's skill one is ready and passes `mayCast` (so only for a placer who is a Specter:
     the mark is the Specter's skill), and cowardice for non-killer fake-mood
     roles and the Savior (`sparkdlc:savior`, a role from the still-open PR #200; the id check fails closed). Triggers

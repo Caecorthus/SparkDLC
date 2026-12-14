@@ -35,6 +35,7 @@
       "dev.caecorthus.sparkdlc.role.civilian.xiake.XiaKeGameTest",
       "dev.caecorthus.sparkdlc.role.civilian.judge.JudgeSentenceGameTest",
       "dev.caecorthus.sparkdlc.role.killer.specter.SpecterBuffGameTest",
+      "dev.caecorthus.sparkdlc.role.killer.specter.SpecterTriggerRefreshGameTest",
       "dev.caecorthus.sparkdlc.role.killer.dream.RoleBalanceSmokeGameTest",
       "dev.caecorthus.sparkdlc.gametest.RoleTuningGameTest",
       "dev.caecorthus.sparkdlc.role.killer.commander.CommanderGameTest",

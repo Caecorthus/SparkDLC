@@ -477,6 +477,12 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         activeTaskMask = buf.readVarInt() & 15;
         knifeHits = buf.readVarInt();
         manic = buf.readBoolean();
+        // Appended last (2026-12-14): a server of an older build sends nothing here, which reads as no mark.
+        // 追加在末尾（2026-12-14）：旧版本服务端在此不发送任何内容，读作没有标记。
+        if (!buf.isReadable()) {
+            shownTaskMarks = Set.of();
+            return;
+        }
         int marks = buf.readVarInt();
         UUID[] marked = new UUID[Math.max(0, marks)];
         for (int index = 0; index < marked.length; index++) {

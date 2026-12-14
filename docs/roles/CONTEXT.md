@@ -1206,16 +1206,17 @@ Current build baseline:
     the target). A cast starts the 90 s cooldown, spends a charge and hypnotises the target for `durationTicksFor`
     with blindness for the whole window.
   - Task mark (owner 2026-12-14, `NatsumeTaskMarks`): a skill-1 cast that took hold (never a Book Fangs bite) on a
-    player other than her with REAL mood and at least one unfinished Wathe task marks that player for
+    player other than her with REAL effective mood (`SparkTraitsApi.effectiveMoodType`, so a Conscience killer counts) and at least one unfinished Wathe task marks that player for
     `NatsumeRules.TASK_MARK_TICKS` (45 s); a new cast on a marked player restarts it, never a second mark. While she
     holds the instinct key, a marked player is outlined `TASK_MARK_COLOR` pink (client
-    `NatsumeTaskMarkInstinctHooks`, keyed, priority 90, reads an immutable volatile set so it is safe off the client
+    `NatsumeTaskMarkInstinctHooks`, keyed, priority 97, above the always-on lethal / time-theft marks at 95, reads an immutable volatile set so it is safe off the client
     thread). A completed task ends the mark unpaid: Wathe's `TaskComplete`, plus the Bell Ringer Echo and purple
-    completions whose `TaskComplete` `PlayerMoodComponentBellEchoMixin` suppresses. 45 s without one pays her
+    completions whose `TaskComplete` `PlayerMoodComponentBellEchoMixin` suppresses, and a finished map scene task or
+    minigame (`MapTaskService.complete` / `finishMinigame`; not the sewer cleanup duty reward). 45 s without one pays her
     `TASK_MARK_REWARD` (50) through Wathe's `addToBalance` (ordinary killer income) with the chat line
     `message.sparkdlc.natsume.task_mark_reward`, and ends the mark (one reward per mark). Marks live on her
     `NatsumeComponent` (server map of marked player to deadline tick, never saved; the owner's sync packet appends the
-    marked UUIDs last) and end silently when the marked player dies, leaves the round or goes offline, and all of them
+    marked UUIDs last; a client reads a packet without them, from an older server, as no mark) and end silently when the marked player dies, leaves the round or goes offline, and all of them
     when she dies, is no longer an active 夏目安安, disconnects, or the round ends.
   - Hypnosis (`NatsumeService.hypnotise(caster, victim, ticks, blindWholeWindow, purpleOnEnd)`, the one seam both
     skills use; a victim not active in an ACTIVE round is ignored): starts or extends, never shortens, the victim's

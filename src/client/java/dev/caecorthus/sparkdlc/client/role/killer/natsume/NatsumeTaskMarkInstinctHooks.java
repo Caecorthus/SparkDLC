@@ -19,18 +19,19 @@ import org.jetbrains.annotations.Nullable;
  * Client seam: 夏目安安's task-mark outline, one Wathe {@link GetInstinctHighlight} listener. While a living 夏目安安
  * holds the instinct key, every player her skill 1 marked ({@code NatsumeComponent#hasTaskMark}, synced to her alone)
  * is outlined in {@link NatsumeRules#TASK_MARK_COLOR} pink instead of the killer green. A keyed answer at
- * {@link #PRIORITY}, the Sphinx Hao level: below Wathe's {@code skip()} (100), so every hide still wins; it answers
+ * {@link #PRIORITY}: above the always-on lethal and time-theft marks (95) and the Seeker mark (95), so her pink shows
+ * while she holds the key, and below Wathe's {@code skip()} (100), so every hide still wins; it answers
  * only while the key is held, so a key-up frame never masks a lower always-on outline. Wathe may call this off the
  * client thread (Entity Culling): it reads only the immutable marked set behind a volatile field and synced
  * components. Presentation only; the server alone marks, pays and clears.
  * 客户端接缝：夏目安安的任务标记描边，唯一一个 Wathe {@link GetInstinctHighlight} 监听器。存活的夏目安安按住本能键时，被她的
  * 技能一标记的每名玩家（{@code NatsumeComponent#hasTaskMark}，只同步给她本人）以 {@link NatsumeRules#TASK_MARK_COLOR} 粉色描边，
- * 取代杀手的绿色。按键型答复，优先级 {@link #PRIORITY}（与狮身豪相同）：低于 Wathe 的 {@code skip()}（100），因此所有隐藏仍然
- * 优先；只在按住按键时作答，松开按键的帧不会遮住更低优先级的常亮描边。Wathe 可能在客户端线程之外（Entity Culling）调用本方法：
+ * 取代杀手的绿色。按键型答复，优先级 {@link #PRIORITY}：高于常亮的致命标记与偷时标记（95）以及搜寻者标记（95），使她按住按键时显示粉色；
+ * 低于 Wathe 的 {@code skip()}（100），因此所有隐藏仍然优先；只在按住按键时作答，松开按键的帧不会遮住更低优先级的常亮描边。Wathe 可能在客户端线程之外（Entity Culling）调用本方法：
  * 它只读取 volatile 字段后的不可变标记集合与已同步的组件。仅用于展示；标记、奖励与清除只由服务端决定。
  */
 public final class NatsumeTaskMarkInstinctHooks {
-    public static final int PRIORITY = 90;
+    public static final int PRIORITY = 97;
     private static boolean registered;
 
     private NatsumeTaskMarkInstinctHooks() {

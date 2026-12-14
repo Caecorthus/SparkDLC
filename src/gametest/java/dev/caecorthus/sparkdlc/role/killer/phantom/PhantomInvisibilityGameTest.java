@@ -6,6 +6,7 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
@@ -63,6 +64,70 @@ public final class PhantomInvisibilityGameTest implements FabricGameTest {
             round.tick();
             test.assertEquals(3, phantom.getStatusEffect(StatusEffects.SPEED).getAmplifier(), "stronger speed kept");
             test.assertEquals(15, phantom.getStatusEffect(StatusEffects.SPEED).getDuration(), "stronger speed untouched");
+        }
+        test.complete();
+    }
+
+    /**
+     * Owner, 2026-12-14: psycho mode voids the invisibility's Speed. The running grant goes at once, nothing new comes
+     * while the psycho ticks run, another source's Speed is never touched, and the grants resume afterwards.
+     * 所有者 2026-12-14：疯魔让隐身给的速度失效。尚未到期的那一次立刻消失，疯魔计时在走时不再发放，其他来源的速度从不受影响，
+     * 疯魔结束后恢复发放。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void psychoModeVoidsTheSpeed(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity phantom = round.add(Noellesroles.PHANTOM, 0);
+            ServerPlayerEntity calmPhantom = round.add(Noellesroles.PHANTOM, 2);
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(phantom);
+            phantom.addStatusEffect(new StatusEffectInstance(StatusEffects.INVISIBILITY, 600, 0, false, false, true));
+            calmPhantom.addStatusEffect(new StatusEffectInstance(StatusEffects.INVISIBILITY, 600, 0, false, false, true));
+            round.tick();
+            test.assertTrue(phantom.getStatusEffect(StatusEffects.SPEED) != null, "speed before the psycho mode");
+
+            psycho.setPsychoTicks(200);
+            round.tick();
+            test.assertTrue(phantom.getStatusEffect(StatusEffects.SPEED) == null, "the running grant is taken back");
+            test.assertTrue(phantom.getStatusEffect(StatusEffects.INVISIBILITY) != null, "the invisibility stays");
+            test.assertTrue(calmPhantom.getStatusEffect(StatusEffects.SPEED) != null, "another Phantom keeps its speed");
+            round.tick();
+            test.assertTrue(phantom.getStatusEffect(StatusEffects.SPEED) == null, "nothing is granted during it");
+
+            // Going invisible while already in psycho mode gives no Speed either.
+            // 已在疯魔中再隐身，同样没有速度。
+            phantom.removeStatusEffect(StatusEffects.INVISIBILITY);
+            round.tick();
+            phantom.addStatusEffect(new StatusEffectInstance(StatusEffects.INVISIBILITY, 600, 0, false, false, true));
+            round.tick();
+            test.assertTrue(phantom.getStatusEffect(StatusEffects.SPEED) == null, "psycho first, then invisible");
+
+            // Another source's Speed, stronger or weaker, is not the skill's and stays.
+            // 其他来源的速度（更强或更弱）不是技能给的，保持不动。
+            phantom.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 300, 3, false, true, true));
+            round.tick();
+            test.assertEquals(3, phantom.getStatusEffect(StatusEffects.SPEED).getAmplifier(), "stronger speed kept");
+            phantom.removeStatusEffect(StatusEffects.SPEED);
+            phantom.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 300, 0, false, true, true));
+            round.tick();
+            test.assertEquals(0, phantom.getStatusEffect(StatusEffects.SPEED).getAmplifier(), "weaker speed kept");
+            test.assertEquals(300, phantom.getStatusEffect(StatusEffects.SPEED).getDuration(), "and untouched");
+
+            // The psycho mode ends first: the grants resume over the weaker Speed, which vanilla hides under ours.
+            // 疯魔先结束：恢复发放，盖在更弱的速度之上（原版把它藏在我们的下面）。
+            psycho.setPsychoTicks(0);
+            round.tick();
+            test.assertEquals(PhantomInvisibilityRules.SPEED_AMPLIFIER,
+                    phantom.getStatusEffect(StatusEffects.SPEED).getAmplifier(), "speed is back after the psycho mode");
+
+            // A second psycho mode takes our grant back and puts the hidden weaker Speed back in its place.
+            // 再次疯魔：收回我们的那一次，并把藏着的更弱速度放回原位。
+            psycho.setPsychoTicks(200);
+            round.tick();
+            StatusEffectInstance restored = phantom.getStatusEffect(StatusEffects.SPEED);
+            test.assertTrue(restored != null, "the weaker speed from elsewhere survives");
+            test.assertEquals(0, restored.getAmplifier(), "it is the weaker one");
+            test.assertEquals(300, restored.getDuration(), "with its own time left");
+            test.assertTrue(restored.shouldShowParticles(), "and its own look");
         }
         test.complete();
     }
@@ -132,6 +197,14 @@ public final class PhantomInvisibilityGameTest implements FabricGameTest {
         test.assertFalse(PhantomInvisibilityRules.refreshesSpeed(true, 3, false, 1, full), "stronger kept");
         test.assertFalse(PhantomInvisibilityRules.refreshesSpeed(true, 2, true, -1, full), "endless kept");
         test.assertFalse(PhantomInvisibilityRules.refreshesSpeed(false, 0, false, 0, 0), "nothing left");
+        test.assertTrue(PhantomInvisibilityRules.psychoVoidsSpeed(1), "psycho ticks running: no speed");
+        test.assertFalse(PhantomInvisibilityRules.psychoVoidsSpeed(0), "no psycho mode: speed as before");
+        test.assertTrue(PhantomInvisibilityRules.isOwnGrant(2, false, 40, full, 0), "just granted");
+        test.assertTrue(PhantomInvisibilityRules.isOwnGrant(2, false, 25, full, 15), "aged with the grant");
+        test.assertFalse(PhantomInvisibilityRules.isOwnGrant(3, false, 25, full, 15), "another level");
+        test.assertFalse(PhantomInvisibilityRules.isOwnGrant(2, true, -1, full, 15), "endless");
+        test.assertFalse(PhantomInvisibilityRules.isOwnGrant(2, false, 38, full, 15), "lasts longer than ours would");
+        test.assertFalse(PhantomInvisibilityRules.isOwnGrant(2, false, 1, full, full), "ours has run out");
         test.complete();
     }
 

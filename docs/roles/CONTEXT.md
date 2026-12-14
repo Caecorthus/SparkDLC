@@ -676,8 +676,16 @@ Current build baseline:
   invisibility flag, whatever gave it (its own ability key or another Phantom's backpack); roles and the flag are
   synced, so both sides ask `isInvisiblePhantom` alike.
   - Speed III (`PhantomInvisibilitySpeedService`, END_WORLD_TICK, ACTIVE rounds): 40-tick grants without particles,
-    renewed at 20 left and never longer than the invisibility left, so the speed ends with it and is never removed
-    actively; a stronger or endless Speed is left alone, a weaker one returns as vanilla's hidden effect.
+    renewed at 20 left and never longer than the invisibility left, so the speed ends with it and the end of the
+    invisibility never removes it actively; a stronger or endless Speed is left alone, a weaker one returns as
+    vanilla's hidden effect.
+  - Psycho mode voids that Speed (owner 2026-12-14, `PhantomInvisibilityRules.psychoVoidsSpeed`): while the Phantom's
+    `PlayerPsychoComponent` ticks run (whatever started them), the service grants nothing and takes the running grant
+    back at once. It takes only its own grant (`isOwnGrant`: Speed III, finite, exactly as old as the grant it
+    remembers per player) and puts back a weaker Speed vanilla hid under it (read from the instance's NBT
+    `hidden_effect`); another source's Speed is never touched. The invisibility and the highlight rule are unchanged,
+    and the grants resume if the invisibility outlasts the psycho mode. Test:
+    `PhantomInvisibilityGameTest.psychoModeVoidsTheSpeed`.
   - No highlight of any kind outside the Final Moment (`suppressesHighlight`, `SparkTraitsApi.isFinalMomentActive`),
     for every viewer, fellow killers and spectators included: `client/mixin/role/killer/phantom/PhantomOutlineVetoMixin`
     (outermost `@WrapMethod` on `MinecraftClient.hasOutline`, priority 3000, above the Undercover veto) turns off every

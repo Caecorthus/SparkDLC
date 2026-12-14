@@ -551,8 +551,13 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   then second row 27-35, then hidden 9-26; capacity and stack merging stay
   vanilla. A default Wathe shop purchase (no custom buy handler) whose hotbar is
   full is placed with `setStack` in the first empty second-row slot. The static
-  `ShopEntry.insertStackInFreeSlot` stays hotbar-only (the psycho bat needs the
-  hotbar). SparkDLC's own purchase deliveries (custom buy handlers, the vending
+  `ShopEntry.insertStackInFreeSlot` stays hotbar-only for empty slots (the
+  psycho bat needs the hotbar), but first (owner 2026-12-14, "新获得的可堆叠的物品
+  优先堆叠") tops up the shown stacks of the same item and components with the
+  whole stack, all or nothing (`ShopEntryStackFirstMixin` at its HEAD,
+  `LimitedInventoryDelivery.topUpShownStacks`; the Angler's catch asks the same
+  before its reserved slot, Sphinx Hao's ammo room check is `hasRoomFor`).
+  SparkDLC's own purchase deliveries (custom buy handlers, the vending
   machine, the tablet's medical shop, the Dream brew) go through
   `inventory/LimitedInventoryDelivery`: `insertInShownSlot` is that static
   first, then the same second-row fallback (`insertInSecondRow`, which the

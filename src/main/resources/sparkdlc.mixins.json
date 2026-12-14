@@ -34,6 +34,7 @@
     "inventory.PsychoHotbarServerMixin",
     "inventory.PsychoHotbarComponentMixin",
     "inventory.ShopEntrySecondRowMixin",
+    "inventory.ShopEntryStackFirstMixin",
     "faction.KillerShopBuilderMixin",
     "faction.KnifeStabPayloadReceiverMixin",
     "faction.ExemptionLivingEntityCollisionMixin",

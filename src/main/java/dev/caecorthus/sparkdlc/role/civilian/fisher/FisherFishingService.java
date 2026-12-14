@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.fisher;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.doctor4t.wathe.block_entity.BeveragePlateBlockEntity;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.event.Event;
@@ -87,7 +88,13 @@ public final class FisherFishingService {
         FisherCatch caught = FisherCatchTable.roll(fisher.getServerWorld().random);
         bait.decrement(1);
         if (caught.givesItem()) {
-            FisherInventory.deliver(fisher.getInventory().main, slot, catchStack(caught));
+            // Owner 2026-12-14: a catch joins the same fish already in a shown slot first; the reserved slot is only the
+            // fallback, so the room asked before the roll stays the same for every catch.
+            // 所有者 2026-12-14：渔获先并入显示栏位中已有的同种鱼；预留栏位只作后备，因此抽奖前要求的空位对任何渔获都不变。
+            ItemStack fish = catchStack(caught);
+            if (!LimitedInventoryDelivery.topUpShownStacks(fisher, fish)) {
+                FisherInventory.deliver(fisher.getInventory().main, slot, fish);
+            }
         } else if (caught == FisherCatch.PUFFERFISH) {
             FisherPufferfishService.spawnAt(fisher.getServerWorld(), hit.getBlockPos(), fisher);
         }

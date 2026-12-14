@@ -83,6 +83,8 @@ public final class FerrymanMomentService {
         final Map<ServerPlayerEntity, UUID> waiting = new LinkedHashMap<>();
         final Set<UUID> accepted = new LinkedHashSet<>();
         boolean paying;
+        /** Made by the no-asking path: never re-entered, so one still parked here is stale. / 免询问路径所建：不会重入，残留即过期。 */
+        boolean direct;
 
         Invitation(ServerPlayerEntity owner, int wanted) {
             this.owner = owner;
@@ -141,6 +143,12 @@ public final class FerrymanMomentService {
         if (!FerrymanRules.MOMENT_SHOP_ENTRY_ID.equals(entry.id())) return null;
         ServerWorld world = owner.getServerWorld();
         Invitation current = INVITATIONS.get(world);
+        if (current != null && current.direct) {
+            // A no-asking purchase that a later shop step refused left its invitation behind: drop it and start over,
+            // so this purchase counts the souls waiting now. / 免询问的购买被商店后续步骤拒绝后留下的邀约：丢弃并重新计算。
+            INVITATIONS.remove(world);
+            current = null;
+        }
         if (current != null) {
             if (current.owner == owner && current.paying) return null;
             return ShopPurchase.PurchaseResult.deny("message.sparkdlc.revive_offer.pending");
@@ -173,6 +181,7 @@ public final class FerrymanMomentService {
                 direct.accepted.add(soul.getUuid());
             }
             direct.paying = true;
+            direct.direct = true;
             INVITATIONS.put(world, direct);
             return null;
         }
@@ -248,6 +257,10 @@ public final class FerrymanMomentService {
             return false;
         }
         eligible.removeIf(soul -> !invite.accepted.contains(soul.getUuid()));
+        // Raise in the invitation's order (the shuffle, or the order of consent), not the order of ferrying.
+        // 按邀约的顺序复活（洗牌结果或同意的先后），而不是摆渡的先后。
+        List<UUID> order = new ArrayList<>(invite.accepted);
+        eligible.sort(java.util.Comparator.comparingInt(soul -> order.indexOf(soul.getUuid())));
         int wanted = invite.wanted;
         Set<UUID> revived = new LinkedHashSet<>();
         for (ServerPlayerEntity soul : eligible) {

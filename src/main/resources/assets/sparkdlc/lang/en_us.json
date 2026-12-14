@@ -200,6 +200,7 @@
   "screen.sparkdlc.inventory.body_part.left_foot": "Left Foot",
   "screen.sparkdlc.inventory.body_part.right_foot": "Right Foot",
   "screen.sparkdlc.inventory.body_part.hp": "HP %s / %s",
+  "hud.sparkdlc.ward": "Ward",
   "hud.sparkdlc.spectator_health.alive": "Alive",
   "hud.sparkdlc.spectator_health.more": "+%s more",
   "hud.sparkdlc.spectator_health.part.head": "Head",

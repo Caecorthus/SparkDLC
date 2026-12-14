@@ -200,6 +200,7 @@
   "screen.sparkdlc.inventory.body_part.left_foot": "左脚",
   "screen.sparkdlc.inventory.body_part.right_foot": "右脚",
   "screen.sparkdlc.inventory.body_part.hp": "HP %s / %s",
+  "hud.sparkdlc.ward": "灵障",
   "hud.sparkdlc.spectator_health.alive": "存活",
   "hud.sparkdlc.spectator_health.more": "还有 %s 人",
   "hud.sparkdlc.spectator_health.part.head": "头",

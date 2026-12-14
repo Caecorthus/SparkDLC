@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.ward.Wards;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -209,7 +210,7 @@ final class HudSnapshotSpectatorRound {
         SPAWNED.put(standIn.uuid(), entity);
     }
 
-    /** Health, then bleeding and fractures, through the public writers. / 先血量、再出血与骨折，经由公开的写入方法。 */
+    /** Health and ward, then bleeding and fractures, through the public writers. / 先设血量与灵障、再设出血与骨折，经由公开的写入方法。 */
     private static void stageState(@Nullable ServerPlayerEntity entity, HudSnapshotSpectators.StandIn standIn) {
         if (entity == null) {
             throw new IllegalStateException("stand-in " + standIn.name() + " was never spawned");
@@ -219,6 +220,7 @@ final class HudSnapshotSpectatorRound {
             health[part.ordinal()] = standIn.health(part);
         }
         BodyHealthComponent.KEY.get(entity).restore(health);
+        Wards.set(entity, standIn.ward());
         HudSnapshotRound.stageConditions(entity, standIn.name(), standIn.conditions());
     }
 

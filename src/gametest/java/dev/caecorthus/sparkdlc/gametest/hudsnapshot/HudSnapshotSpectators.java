@@ -93,8 +93,13 @@ record HudSnapshotSpectators(List<StandIn> standIns, int target, View view) {
      * @param health     health per {@link BodyPart}, in declaration order / 各 {@link BodyPart} 的血量，按声明顺序
      * @param conditions bleeding and fractures; input effects are not used here / 出血与骨折；这里不用输入效果
      * @param arrival    when its state is written / 其状态何时写入
+     * @param ward       whole-player ward points / 整名玩家的灵障点数
      */
-    record StandIn(String name, int[] health, HudSnapshotConditions conditions, Arrival arrival) {
+    record StandIn(String name, int[] health, HudSnapshotConditions conditions, Arrival arrival, int ward) {
+        StandIn(String name, int[] health, HudSnapshotConditions conditions, Arrival arrival) {
+            this(name, health, conditions, arrival, 0);
+        }
+
         StandIn {
             if (name.length() > 16) {
                 throw new IllegalArgumentException(name + ": a profile name has at most 16 characters");
@@ -160,6 +165,15 @@ record HudSnapshotSpectators(List<StandIn> standIns, int target, View view) {
     }
 
     // ---- the scenes / 场景 ----
+
+    /** A seven-digit focus with a wound, alongside warded and unwarded roster rows. / 七位灵障且受伤的焦点玩家，与有、无灵障的名单行。 */
+    static HudSnapshotSpectators ward() {
+        return new HudSnapshotSpectators(List.of(
+                new StandIn("ConductorMarlene", new int[] {28, 52, 41, 18, 47, 60, 22, 0, 14},
+                        HudSnapshotConditions.heavyBleeding(BodyPart.CHEST), Arrival.DAMAGED_AFTER_DEATH, 1_234_567),
+                new StandIn("Passenger01", full(), HudSnapshotConditions.NONE, Arrival.BEFORE_DEATH, 5_000),
+                new StandIn("Passenger02", full(), HudSnapshotConditions.NONE, Arrival.AFTER_DEATH)), 0, View.AIM);
+    }
 
     /**
      * Six living passengers, the target damaged in every way the card draws: mixed health, a destroyed left foot,

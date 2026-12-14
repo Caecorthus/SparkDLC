@@ -1,0 +1,291 @@
+package dev.caecorthus.sparkdlc.client.gamemode.selfselect;
+
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectChatC2SPayload;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.ToIntFunction;
+import net.minecraft.util.Identifier;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The faction chat of the self-select opening as the client keeps it, and the faction roster next to it: plain data and
+ * rules, no client class, so the game tests run it on the server.
+ * <p>
+ * Every line is plain text. What arrives from the server is never read as a formatting code, a translation key or a
+ * component: control characters and the section sign are dropped on arrival, and the screen draws the result with an
+ * empty style. The log keeps the last {@link #MAX_MESSAGES} lines.
+ * <p>
+ * 客户端保存的自选开局阵营聊天及其旁边的阵营名单：纯数据与规则，不含客户端类，因此游戏测试可以在服务端运行。每一行都是纯文本：
+ * 服务端发来的内容绝不当作格式代码、翻译键或文本组件解读——控制字符与分节符在到达时即被丢弃，界面再以空样式绘制。日志只保留
+ * 最近 {@link #MAX_MESSAGES} 行。
+ */
+public final class SelfSelectChatLog {
+    /** Lines kept; older ones are dropped. / 保留的行数，更早的被丢弃。 */
+    public static final int MAX_MESSAGES = 100;
+    /** Longest name shown, in code points (the wire allows 64). / 显示的名字最长码点数（传输上限为 64）。 */
+    public static final int MAX_NAME = 24;
+    private static final String SEPARATOR = ": ";
+
+    /** One chat line as received. / 收到的一行聊天。 */
+    public record Message(String name, String text, boolean self) {
+    }
+
+    /**
+     * One wrapped line on screen: its text and how many of its leading chars belong to the {@code name: } prefix (0
+     * on a continuation line). 屏幕上换行后的一行：文字，以及开头属于 {@code 名字: } 前缀的字符数（续行为 0）。
+     */
+    public record Line(String text, int nameChars, boolean self) {
+    }
+
+    private final List<Message> messages = new ArrayList<>();
+    private int revision;
+    // Wrapped lines of the current revision at one width. / 当前版本在某一宽度下的换行结果。
+    private List<Line> wrapped = List.of();
+    private int wrappedRevision = -1;
+    private int wrappedWidth = -1;
+
+    /** Adds a received line; a line with no text left after cleaning is ignored. / 加入收到的一行；清理后没有文字的行被忽略。 */
+    public void add(@Nullable UUID sender, String name, String text, @Nullable UUID self) {
+        String cleanText = clean(text, SelfSelectChatC2SPayload.MAX_CHARS).strip();
+        if (cleanText.isEmpty()) {
+            return;
+        }
+        String cleanName = clean(name, MAX_NAME).strip();
+        messages.add(new Message(cleanName.isEmpty() ? "?" : cleanName, cleanText,
+                sender != null && sender.equals(self)));
+        while (messages.size() > MAX_MESSAGES) {
+            messages.remove(0);
+        }
+        revision++;
+    }
+
+    public void clear() {
+        if (!messages.isEmpty()) {
+            messages.clear();
+            revision++;
+        }
+    }
+
+    public List<Message> messages() {
+        return List.copyOf(messages);
+    }
+
+    /** Changes whenever the log does. / 日志变化时随之变化。 */
+    public int revision() {
+        return revision;
+    }
+
+    /** Forget the cached wrap (the font changed). / 丢弃缓存的换行结果（字体变了）。 */
+    public void invalidateWrap() {
+        wrappedRevision = -1;
+    }
+
+    /**
+     * Every message wrapped to {@code width}, oldest first; {@code measure} gives the width of a string.
+     * 所有消息按 {@code width} 换行，最早的在前；{@code measure} 给出字符串宽度。
+     */
+    public List<Line> lines(int width, ToIntFunction<String> measure) {
+        if (wrappedRevision == revision && wrappedWidth == width) {
+            return wrapped;
+        }
+        List<Line> lines = new ArrayList<>();
+        for (Message message : messages) {
+            String prefix = message.name() + SEPARATOR;
+            String whole = prefix + message.text();
+            for (int[] range : ranges(whole, width, measure)) {
+                int nameChars = Math.max(0, Math.min(prefix.length(), range[1]) - range[0]);
+                lines.add(new Line(whole.substring(range[0], range[1]), nameChars, message.self()));
+            }
+        }
+        wrapped = List.copyOf(lines);
+        wrappedRevision = revision;
+        wrappedWidth = width;
+        return wrapped;
+    }
+
+    /**
+     * What typing {@code draft} and pressing Enter sends: cleaned, trimmed and cut to the wire limit; empty means
+     * nothing is sent. 输入 {@code draft} 并按回车后发送的内容：清理、去首尾空白并截到传输上限；为空表示不发送。
+     */
+    public static String outgoing(String draft) {
+        return clean(draft, SelfSelectChatC2SPayload.MAX_CHARS).strip();
+    }
+
+    /**
+     * {@code raw} without control and invisible characters and without legacy formatting codes (a section sign and
+     * the character after it, as vanilla strips them), cut to {@code max} chars without splitting a surrogate pair.
+     * 去掉控制字符、不可见字符与旧式格式代码（分节符及其后一个字符，与原版的剥离方式相同）的 {@code raw}，截到 {@code max} 个字符
+     * 且不拆开代理对。
+     */
+    public static String clean(@Nullable String raw, int max) {
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder(Math.min(raw.length(), max));
+        for (int i = 0; i < raw.length(); ) {
+            int codePoint = raw.codePointAt(i);
+            int length = Character.charCount(codePoint);
+            i += length;
+            if (codePoint == '§') {
+                if (i < raw.length()) {
+                    i += Character.charCount(raw.codePointAt(i));
+                }
+                continue;
+            }
+            if (Character.isISOControl(codePoint)
+                    || Character.getType(codePoint) == Character.SURROGATE
+                    || Character.getType(codePoint) == Character.FORMAT
+                    || Character.getType(codePoint) == Character.LINE_SEPARATOR
+                    || Character.getType(codePoint) == Character.PARAGRAPH_SEPARATOR) {
+                continue;
+            }
+            if (out.length() + length > max) {
+                break;
+            }
+            out.appendCodePoint(codePoint);
+        }
+        return out.toString();
+    }
+
+    /**
+     * Greedy wrap by code point: a line breaks at its last space when it has one (the space is dropped), else right
+     * before the code point that does not fit, so CJK text and a long unbroken word both wrap. Every line holds at
+     * least one code point, whatever the width.
+     * 按码点贪心换行：行内有空格时在最后一个空格处断开（空格丢弃），否则在放不下的码点之前断开，因此中日韩文字与没有空格的长串
+     * 都能换行。无论宽度多小，每行至少有一个码点。
+     */
+    public static List<String> wrap(String text, int width, ToIntFunction<String> measure) {
+        List<String> lines = new ArrayList<>();
+        for (int[] range : ranges(text, width, measure)) {
+            lines.add(text.substring(range[0], range[1]));
+        }
+        return lines;
+    }
+
+    /** The lines of {@link #wrap} as {@code [start, end)} char ranges of {@code text}. / {@link #wrap} 各行在 {@code text} 中的字符区间。 */
+    private static List<int[]> ranges(String text, int width, ToIntFunction<String> measure) {
+        List<int[]> ranges = new ArrayList<>();
+        int lineStart = 0;
+        int lineWidth = 0;
+        // The last space of the running line and the width of what follows it. / 当前行最后一个空格及其后内容的宽度。
+        int breakAt = -1;
+        int widthAfterBreak = 0;
+        int i = 0;
+        while (i < text.length()) {
+            int codePoint = text.codePointAt(i);
+            int length = Character.charCount(codePoint);
+            int advance = measure.applyAsInt(text.substring(i, i + length));
+            if (i > lineStart && lineWidth + advance > width) {
+                if (codePoint == ' ') {
+                    ranges.add(new int[]{lineStart, i});
+                    i += length;
+                    lineStart = i;
+                    lineWidth = 0;
+                    breakAt = -1;
+                    continue;
+                }
+                if (breakAt > lineStart) {
+                    // Break at the space and look at this code point again on the new line.
+                    // 在空格处断行，再在新行上重新判断这个码点。
+                    ranges.add(new int[]{lineStart, breakAt});
+                    lineStart = breakAt + 1;
+                    lineWidth = widthAfterBreak;
+                    breakAt = -1;
+                    continue;
+                }
+                ranges.add(new int[]{lineStart, i});
+                lineStart = i;
+                lineWidth = 0;
+                breakAt = -1;
+            }
+            if (codePoint == ' ') {
+                if (i == lineStart && !ranges.isEmpty()) {
+                    // No continuation line starts with a space. / 续行不以空格开头。
+                    i += length;
+                    lineStart = i;
+                    continue;
+                }
+                breakAt = i;
+                widthAfterBreak = 0;
+            } else if (breakAt >= 0) {
+                widthAfterBreak += advance;
+            }
+            lineWidth += advance;
+            i += length;
+        }
+        if (lineStart < text.length() || ranges.isEmpty()) {
+            ranges.add(new int[]{lineStart, text.length()});
+        }
+        return ranges;
+    }
+
+    /**
+     * {@code text} cut to {@code maxWidth} with a trailing "…" when it does not fit (the ellipsis counts; a space
+     * before it is dropped). The rule of {@code ExpressPaint.ellipsize}, with the width as a function.
+     * 放不下时把 {@code text} 截到 {@code maxWidth} 并加“…”（省略号计入宽度；其前的空格去掉）。与 {@code ExpressPaint.ellipsize}
+     * 同一规则，宽度以函数给出。
+     */
+    public static String ellipsize(String text, int maxWidth, ToIntFunction<String> measure) {
+        if (measure.applyAsInt(text) <= maxWidth) {
+            return text;
+        }
+        StringBuilder kept = new StringBuilder();
+        for (int codePoint : text.codePoints().toArray()) {
+            int before = kept.length();
+            kept.appendCodePoint(codePoint);
+            if (measure.applyAsInt(kept + "…") > maxWidth) {
+                kept.setLength(before);
+                break;
+            }
+        }
+        return kept.toString().stripTrailing() + "…";
+    }
+
+    // ================================================================ roster / 名单
+
+    /** What a faction member is doing, as the recipient may know it. / 接收者可知的阵营成员状态。 */
+    public enum Status {
+        /** Picks are open and this member has picked nothing. / 选择开放中，尚未选择。 */
+        NOT_PICKED,
+        /** Picks are open and this member currently picks {@code role}. / 选择开放中，当前选的是 {@code role}。 */
+        PICKING,
+        /** {@code role} is this member's role for the round. / {@code role} 是其本局身份。 */
+        FINAL,
+        /** Nothing to say (the draw's result has not arrived). / 无可显示（抽签结果尚未到达）。 */
+        UNKNOWN
+    }
+
+    /** One row of the faction roster. / 阵营名单的一行。 */
+    public record Member(String name, boolean self, Status status, @Nullable Identifier role) {
+    }
+
+    /**
+     * The roster of {@code view}'s faction, in the server's order: a member whose role is known shows it; while picks
+     * are open the others show their live pick. 由 {@code view} 得出的阵营名单，保持服务端顺序：身份已知的成员显示其身份；
+     * 选择开放期间其余成员显示当前选择。
+     */
+    public static List<Member> roster(View view, Phase phase, @Nullable UUID self) {
+        List<Member> members = new ArrayList<>(view.mates().size());
+        for (var mate : view.mates()) {
+            String name = clean(mate.name(), MAX_NAME).strip();
+            Status status;
+            Identifier role = null;
+            if (mate.role() != null) {
+                status = Status.FINAL;
+                role = mate.role();
+            } else if (phase != Phase.CHOOSING) {
+                status = Status.UNKNOWN;
+            } else if (mate.choice() >= 0 && mate.choice() < view.options().size()) {
+                status = Status.PICKING;
+                role = view.options().get(mate.choice());
+            } else {
+                status = Status.NOT_PICKED;
+            }
+            members.add(new Member(name.isEmpty() ? "?" : name, mate.id().equals(self), status, role));
+        }
+        return List.copyOf(members);
+    }
+}

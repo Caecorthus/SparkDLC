@@ -1,8 +1,10 @@
 package dev.caecorthus.sparkdlc.client.codex.gui;
 
+import dev.caecorthus.sparkdlc.client.codex.CodexClient;
 import dev.caecorthus.sparkdlc.client.codex.roles.RoleCatalog;
 import dev.caecorthus.sparkdlc.client.codex.roles.TraitCatalog;
 import dev.caecorthus.sparkdlc.client.codex.ui.Theme;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.PlayerSkinDrawer;
@@ -33,15 +35,17 @@ public final class RoleListScreen extends Screen {
     private final Set<String> selectedTraits = new LinkedHashSet<>();
     private String notice = "";
     private long noticeAt;
-    private final java.util.List<String> pendingCommands = new java.util.ArrayList<>();
     private boolean dlcOnly = true;
     private boolean choosingTarget;
+    /** The confirmed target, null for the operator themself (@s). / 已确认的目标，null 表示自己（@s）。 */
     private String targetName;
+    /** The picker's own choice, applied only on Execute: a name, or self. / 选择面板自己的选择，仅在点执行时生效：玩家名或自己。 */
+    private String pickedName;
+    private boolean pickedSelf;
     private TextFieldWidget targetSearch;
     private int targetPage;
     private static final int PICK_COLS = 6;
     private static final int PICK_ROWS = 3;
-    private int pendingDelay;
 
     private TextFieldWidget search;
     private RoleCatalog.Entry selected;
@@ -76,8 +80,6 @@ public final class RoleListScreen extends Screen {
     @Override
     protected void init() {
         RoleCatalog.reload();
-        TraitCatalog.reload();
-        dev.caecorthus.sparkdlc.client.codex.roles.RoleTraits.reload();
         entries.clear();
         entries.addAll(RoleCatalog.all());
 
@@ -167,7 +169,10 @@ public final class RoleListScreen extends Screen {
         selectedTraits.clear();
     }
 
-    /** 默认只列「本身份 / 本阵营 / 通用」；打开“全部”时把所有已注册词条都列出来（含隐藏词条）。 */
+    /**
+     * The traits an operator lock of the selected role can hold, from the trait registry (see TraitCatalog).
+     * 所选身份的管理员锁定能持有的词条，取自词条注册表（见 TraitCatalog）。
+     */
     private void rebuildTraits() {
         traits.clear();
         if (selected == null) {
@@ -177,30 +182,11 @@ public final class RoleListScreen extends Screen {
         if (Boolean.getBoolean("sparkdlc.codex.debugdemo")) {
             traits.addAll(DemoData.traits(entry.faction()));
         } else {
-            String roleKey = entry.ns() + ":" + entry.id();
-            boolean vigilante = entry.id().equalsIgnoreCase("vigilante")
-                    || "VIGILANTE".equalsIgnoreCase(entry.faction());
-            for (dev.caecorthus.sparkdlc.client.codex.roles.RoleTraits.Trait trait
-                    : dev.caecorthus.sparkdlc.client.codex.roles.RoleTraits.forRules(roleKey, entry.faction(), vigilante)) {
-                addTraitEntry(trait, entry.ns(), "");
-            }
+            traits.addAll(TraitCatalog.forRole(entry));
         }
         int visible = Math.max(1, (traitBottom - traitTop) / TRAIT_ROW);
         traitMaxScroll = Math.max(0, traits.size() - visible);
         traitScroll = Math.max(0, Math.min(traitScroll, traitMaxScroll));
-    }
-
-    private void addTraitEntry(dev.caecorthus.sparkdlc.client.codex.roles.RoleTraits.Trait trait, String fallbackNs, String tag) {
-        int colon = trait.id().indexOf(':');
-        String ns = colon > 0 ? trait.id().substring(0, colon) : fallbackNs;
-        String id = colon > 0 ? trait.id().substring(colon + 1) : trait.id();
-        for (TraitCatalog.Entry existing : traits) {
-            if (existing.id().equals(id) && existing.ns().equals(ns)) {
-                return;
-            }
-        }
-        String name = tag == null || tag.isEmpty() ? trait.name() : "[" + tag + "] " + trait.name();
-        traits.add(new TraitCatalog.Entry(name, id, ns, trait.universal() ? "UNIVERSAL" : "", null));
     }
 
     private static String shortNs(String ns) {
@@ -248,7 +234,7 @@ public final class RoleListScreen extends Screen {
 
         if (!choosingTarget) {
             int hintX = buttonX + 84 + 6 + 52 + 10;
-            Theme.textClipped(context, "G / Esc 关闭 · 滚轮翻页 · 点词条多选",
+            Theme.textClipped(context, "Esc 关闭 · 滚轮翻页 · 点词条多选",
                     hintX, buttonY + 3, panelX + panelW - 12 - hintX, Theme.TEXT_DIM);
         }
 
@@ -349,7 +335,7 @@ public final class RoleListScreen extends Screen {
     }
 
     private void renderButton(DrawContext context, int mouseX, int mouseY) {
-        boolean enabled = selected != null;
+        boolean enabled = selected != null && selected.forceable();
 
         int execX = buttonX;
         int execW = 84;
@@ -379,13 +365,17 @@ public final class RoleListScreen extends Screen {
         }
         // 执行按钮：先选目标
         if (mouseX >= buttonX && mouseX < buttonX + 84 && mouseY >= buttonY && mouseY < buttonY + buttonH) {
-            openTargetPicker();
+            if (requireForceable()) {
+                openTargetPicker();
+            }
             return true;
         }
         // 复制按钮
         int copyX = buttonX + 84 + 6;
         if (mouseX >= copyX && mouseX < copyX + 52 && mouseY >= buttonY && mouseY < buttonY + buttonH) {
-            copyCommand();
+            if (requireForceable()) {
+                copyCommand();
+            }
             return true;
         }
         // DLC / 全部 切换
@@ -399,32 +389,74 @@ public final class RoleListScreen extends Screen {
             return true;
         }
         // 右侧词条多选
+        int traitRows = Math.max(1, (traitBottom - traitTop) / TRAIT_ROW);
         if (selected != null && mouseX >= traitLeft && mouseX < panelX + panelW - 12
-                && mouseY >= traitTop && mouseY < traitBottom) {
+                && mouseY >= traitTop && mouseY < traitTop + traitRows * TRAIT_ROW) {
             int index = traitScroll + (int) ((mouseY - traitTop) / TRAIT_ROW);
             if (index >= 0 && index < traits.size()) {
-                String id = fullId(traits.get(index));
-                if (selectedTraits.remove(id)) {
-                    return true;
-                }
-                java.util.List<String> clash = dev.caecorthus.sparkdlc.client.codex.roles.TraitConflicts.conflictsWith(selectedTraits, id);
-                if (!clash.isEmpty()) {
-                    notice = "与已选的 " + String.join("、", clash) + " 互斥，不能同时选";
+                String refusal = toggleTrait(traits.get(index));
+                if (refusal != null) {
+                    notice = refusal;
                     noticeAt = System.currentTimeMillis();
-                    return true;
                 }
-                selectedTraits.add(id);
                 return true;
             }
         }
         // 左侧身份
-        if (mouseX >= panelX + 8 && mouseX < listRight && mouseY >= listTop && mouseY < listBottom) {
+        int roleRows = Math.max(1, (listBottom - listTop) / ROW);
+        if (mouseX >= panelX + 8 && mouseX < listRight && mouseY >= listTop && mouseY < listTop + roleRows * ROW) {
             int index = scroll + (int) ((mouseY - listTop) / ROW);
             if (index >= 0 && index < filtered.size()) {
                 select(filtered.get(index));
                 return true;
             }
         }
+        return false;
+    }
+
+    /**
+     * Ticks or unticks a trait; returns why a tick was refused (a clash, or no free slot left), else null. Free traits
+     * (those that take no slot) can always join, as the server's lock accepts them past three.
+     * 勾选或取消勾选一个词条；被拒绝时返回原因（互斥，或已没有空余槽位），否则返回 null。免费词条（不占槽位）总能加入，服务端锁定
+     * 在三条之外也接受它们。
+     */
+    private String toggleTrait(TraitCatalog.Entry trait) {
+        String id = fullId(trait);
+        if (selectedTraits.remove(id)) {
+            return null;
+        }
+        java.util.List<String> clash = dev.caecorthus.sparkdlc.client.codex.roles.TraitConflicts.conflictsWith(selectedTraits, id);
+        if (!clash.isEmpty()) {
+            return "与已选的 " + String.join("、", clash) + " 互斥，不能同时选";
+        }
+        if (trait.occupiesSlot() && occupiedSlots() >= SparkTraitsApi.maxTraitSlots()) {
+            return "最多锁定 " + SparkTraitsApi.maxTraitSlots() + " 个占槽词条";
+        }
+        selectedTraits.add(id);
+        return null;
+    }
+
+    private int occupiedSlots() {
+        int count = 0;
+        for (TraitCatalog.Entry trait : traits) {
+            if (selectedTraits.contains(fullId(trait)) && trait.occupiesSlot()) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Whether the selected role can be locked with /wathe:forceRole; says why not otherwise (a special role such as the
+     * Wraith, a language-file row, or a path another role shadows).
+     * 所选身份能否用 /wathe:forceRole 锁定；不能时说明原因（冤魂等特殊身份、语言文件兜底条目，或被另一身份占用的路径）。
+     */
+    private boolean requireForceable() {
+        if (selected != null && selected.forceable()) {
+            return true;
+        }
+        notice = "该身份无法用 /wathe:forceRole 锁定";
+        noticeAt = System.currentTimeMillis();
         return false;
     }
 
@@ -446,8 +478,9 @@ public final class RoleListScreen extends Screen {
             int cy = gridTop + (rel / PICK_COLS) * cellH;
             if (mouseX >= cx && mouseX < cx + cellW - 2 && mouseY >= cy && mouseY < cy + cellH - 2) {
                 GameProfile profile = players.get(i).getProfile();
-                targetName = profile == null ? null : profile.getName();
-                notice = "已选择目标：" + targetName + "（再点执行发送）";
+                pickedName = profile == null ? null : profile.getName();
+                pickedSelf = false;
+                notice = "已选择目标：" + pickedName + "（再点执行发送）";
                 noticeAt = System.currentTimeMillis();
                 return true;
             }
@@ -471,18 +504,20 @@ public final class RoleListScreen extends Screen {
         if (mouseY >= pageY && mouseY < pageY + 14) {
             // 自己
             if (mouseX >= bx && mouseX < bx + 46) {
-                targetName = null;
+                pickedName = null;
+                pickedSelf = true;
                 notice = "目标已设为：自己(@s)";
                 noticeAt = System.currentTimeMillis();
                 return true;
             }
             // 执行
             if (mouseX >= bx + 52 && mouseX < bx + 104) {
-                if (targetName == null) {
+                if (!pickedSelf && pickedName == null) {
                     notice = "先点一个头像选目标，或者点「自己」";
                     noticeAt = System.currentTimeMillis();
                     return true;
                 }
+                targetName = pickedSelf ? null : pickedName;
                 closeTargetPicker();
                 executeCommands();
                 return true;
@@ -516,6 +551,8 @@ public final class RoleListScreen extends Screen {
         }
         choosingTarget = true;
         targetPage = 0;
+        pickedName = null;
+        pickedSelf = false;
         if (targetSearch != null) {
             targetSearch.setVisible(true);
             targetSearch.setText("");
@@ -581,7 +618,7 @@ public final class RoleListScreen extends Screen {
             int cy = gridTop + (rel / PICK_COLS) * cellH;
 
             boolean hover = mouseX >= cx && mouseX < cx + cellW - 2 && mouseY >= cy && mouseY < cy + cellH - 2;
-            boolean picked = targetName != null && targetName.equals(name);
+            boolean picked = pickedName != null && pickedName.equals(name);
             Theme.card(context, cx, cy, cellW - 2, cellH - 2, picked ? 0x66F2B04A : (hover ? Theme.CARD_HOVER : Theme.CARD));
             if (picked) {
                 Theme.outline(context, cx, cy, cellW - 2, cellH - 2, Theme.ACCENT);
@@ -619,18 +656,19 @@ public final class RoleListScreen extends Screen {
         // 自己 / 执行 / 取消
         int bx = panelX + panelW - 12 - 46 * 3 - 12;
         int selfW = 46;
-        Theme.card(context, bx, pageY, selfW, 14, "@s".equals(targetName) || targetName == null ? Theme.ACCENT : Theme.CARD);
-        Theme.text(context, "自己", bx + 10, pageY + 3, "@s".equals(targetName) || targetName == null ? 0xFF1A1310 : Theme.TEXT_DIM);
+        Theme.card(context, bx, pageY, selfW, 14, pickedSelf ? Theme.ACCENT : Theme.CARD);
+        Theme.text(context, "自己", bx + 10, pageY + 3, pickedSelf ? 0xFF1A1310 : Theme.TEXT_DIM);
 
         int execX = bx + selfW + 6;
-        Theme.card(context, execX, pageY, 52, 14, targetName == null ? Theme.CARD_SUNK : Theme.ACCENT_SOFT);
-        Theme.text(context, "执行", execX + 14, pageY + 3, targetName == null ? Theme.TEXT_DIM : 0xFF1A1310);
+        boolean ready = pickedSelf || pickedName != null;
+        Theme.card(context, execX, pageY, 52, 14, ready ? Theme.ACCENT_SOFT : Theme.CARD_SUNK);
+        Theme.text(context, "执行", execX + 14, pageY + 3, ready ? 0xFF1A1310 : Theme.TEXT_DIM);
 
         int cancelX = execX + 52 + 6;
         Theme.card(context, cancelX, pageY, 46, 14, Theme.CARD);
         Theme.text(context, "取消", cancelX + 10, pageY + 3, Theme.TEXT_DIM);
 
-        Theme.textClipped(context, "目标：" + (targetName == null ? "自己(@s)" : targetName),
+        Theme.textClipped(context, "目标：" + (pickedSelf ? "自己(@s)" : pickedName == null ? "未选择" : pickedName),
                 panelX + 12 + 90, pageY + 3, panelW - 220, Theme.TEXT_DIM);
     }
 
@@ -664,9 +702,7 @@ public final class RoleListScreen extends Screen {
             noticeAt = System.currentTimeMillis();
             return;
         }
-        pendingCommands.clear();
-        pendingCommands.addAll(commands);
-        pendingDelay = 0;
+        CodexClient.send(commands);
         notice = "开始执行 " + commands.size() + " 条指令…";
         noticeAt = System.currentTimeMillis();
     }
@@ -682,7 +718,6 @@ public final class RoleListScreen extends Screen {
             return;
         }
         RoleCatalog.reload();
-        dev.caecorthus.sparkdlc.client.codex.roles.RoleTraits.reload();
         String keepId = selected == null ? null : selected.id();
         String keepNs = selected == null ? null : selected.ns();
         entries.clear();
@@ -703,20 +738,6 @@ public final class RoleListScreen extends Screen {
     public void tick() {
         super.tick();
         refreshRuntimeCatalog();
-        if (pendingCommands.isEmpty()) {
-            return;
-        }
-        if (pendingDelay-- > 0) {
-            return;
-        }
-        String command = pendingCommands.remove(0);
-        if (this.client != null && this.client.player != null
-                && this.client.player.networkHandler != null) {
-            this.client.player.networkHandler.sendChatCommand(command);
-            notice = "已发送：" + command;
-            noticeAt = System.currentTimeMillis();
-        }
-        pendingDelay = 4;
     }
 
     @Override
@@ -735,19 +756,20 @@ public final class RoleListScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (search != null && search.isFocused() && keyCode != 256) {
-            return super.keyPressed(keyCode, scanCode, modifiers);
-        }
-        if (keyCode == 256 && choosingTarget) {
-            closeTargetPicker();
+        // A focused search box takes every key but Escape, so typing a name never closes the codex.
+        // 搜索框获得焦点时接收除 Esc 以外的全部按键，输入名字时不会关闭图鉴。
+        boolean typing = (search != null && search.isFocused()) || (targetSearch != null && targetSearch.isFocused());
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+            if (choosingTarget) {
+                closeTargetPicker();
+            } else {
+                this.close();
+            }
             return true;
         }
-        if (keyCode == 71 || keyCode == 256) {
+        if (!typing && CodexClient.matchesOpenKey(keyCode, scanCode)) {
             this.close();
             return true;
-        }
-        if (choosingTarget && targetSearch != null && targetSearch.isFocused()) {
-            return super.keyPressed(keyCode, scanCode, modifiers);
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
@@ -772,13 +794,12 @@ public final class RoleListScreen extends Screen {
 
     /** 调试用：切换某个词条。 */
     public void debugToggleTrait(String traitId) {
-        if (selectedTraits.remove(traitId)) {
-            return;
+        for (TraitCatalog.Entry trait : traits) {
+            if (fullId(trait).equals(traitId)) {
+                toggleTrait(trait);
+                return;
+            }
         }
-        if (!dev.caecorthus.sparkdlc.client.codex.roles.TraitConflicts.conflictsWith(selectedTraits, traitId).isEmpty()) {
-            return;
-        }
-        selectedTraits.add(traitId);
     }
 
     /** 在给定宽度里居中绘制一行文字。 */

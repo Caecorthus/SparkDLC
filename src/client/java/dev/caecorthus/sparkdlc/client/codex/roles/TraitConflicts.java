@@ -5,6 +5,8 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.caecorthus.sparkdlc.trait.api.Trait;
+import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
 import net.minecraft.util.Identifier;
 
 import java.io.InputStreamReader;
@@ -24,7 +26,7 @@ import java.util.Set;
  * <ol>
  *   <li>打包的 {@code assets/sparkdlc/codex/trait_conflicts.json} —— 从
  *       {@code Trait#incompatibleTraits()} 的字节码里提取（双向对称）；</li>
- *   <li>运行时反射补全：读已注册 trait 的 {@code incompatibleTraits()}。</li>
+ *   <li>运行时补全：读已注册 trait 的 {@code incompatibleTraits()}（The registered traits' own incompatibleTraits()）。</li>
  * </ol>
  */
 public final class TraitConflicts {
@@ -94,31 +96,11 @@ public final class TraitConflicts {
         }
     }
 
+    /** The registered traits' own {@code incompatibleTraits()}, both ways. / 已注册词条自身的 {@code incompatibleTraits()}，双向登记。 */
     private static void readRuntime() {
-        for (String className : new String[]{
-                "dev.caecorthus.sparkdlc.trait.api.TraitRegistry",
-                "dev.caecorthus.sparktraits.api.TraitRegistry"}) {
-            try {
-                Class<?> registry = Class.forName(className);
-                Object values = registry.getMethod("values").invoke(null);
-                if (!(values instanceof Iterable<?> iterable)) {
-                    continue;
-                }
-                for (Object trait : iterable) {
-                    Identifier id = (Identifier) trait.getClass().getMethod("id").invoke(trait);
-                    Object incompatible = trait.getClass().getMethod("incompatibleTraits").invoke(trait);
-                    if (id == null || !(incompatible instanceof Iterable<?> others)) {
-                        continue;
-                    }
-                    for (Object other : others) {
-                        String otherId = other.toString();
-                        add(id.toString(), otherId);
-                    }
-                }
-            } catch (ClassNotFoundException ignored) {
-                // 下一个
-            } catch (Throwable ignored) {
-                // 部分 trait 不实现该方法
+        for (Trait trait : TraitRegistry.values()) {
+            for (Identifier other : trait.incompatibleTraits()) {
+                add(trait.id().toString(), other.toString());
             }
         }
     }

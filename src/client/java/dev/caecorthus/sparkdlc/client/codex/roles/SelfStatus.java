@@ -1,17 +1,19 @@
 package dev.caecorthus.sparkdlc.client.codex.roles;
 
+import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.text.Text;
-
-import java.lang.reflect.Method;
+import net.minecraft.util.Identifier;
 
 /**
- * 「我自己」的当前身份（只读客户端已同步的 {@code GameWorldComponent}）。
- *
- * <p>注意：{@code /wathe:forceRole} 写入的锁定名单在 {@code ScoreboardRoleSelectorComponent}，
- * 它的 writeToNbt 是空的，服务端从不下发，客户端无法得知——所以这里不再展示锁定状态。</p>
+ * The local player's current role, read from the synced {@code GameWorldComponent}. A role locked with
+ * {@code /wathe:forceRole} is not shown: Wathe never sends the lock list ({@code ScoreboardRoleSelectorComponent}) to
+ * clients.
+ * 本地玩家的当前身份，读取已同步的 {@code GameWorldComponent}。{@code /wathe:forceRole} 锁定的身份不显示：Wathe 从不把锁定名单
+ * （{@code ScoreboardRoleSelectorComponent}）下发给客户端。
  */
 public final class SelfStatus {
 
@@ -28,77 +30,22 @@ public final class SelfStatus {
         if (player == null || world == null) {
             return new Info("", "");
         }
-        try {
-            Object game = watheComponent(world);
-            if (game != null) {
-                Object role = invokeWith(game, "getRole", player);
-                if (role != null) {
-                    String id = roleIdOf(role);
-                    return new Info(nameOf(id, role), id);
-                }
-            }
-        } catch (Throwable ignored) {
-            // 没装 Wathe / 结构不同
-        }
-        return new Info("", "");
-    }
-
-    private static Object watheComponent(Object holder) throws Exception {
-        Class<?> clazz = Class.forName("dev.doctor4t.wathe.cca.GameWorldComponent");
-        Object key = clazz.getField("KEY").get(null);
-        if (key == null || holder == null) {
-            return null;
-        }
-        for (Method m : key.getClass().getMethods()) {
-            if (m.getName().equals("get") && m.getParameterCount() == 1
-                    && m.getParameterTypes()[0].isAssignableFrom(holder.getClass())) {
-                return m.invoke(key, holder);
-            }
-        }
-        return null;
-    }
-
-    private static Object invokeWith(Object target, String name, Object arg) throws Exception {
-        for (Method m : target.getClass().getMethods()) {
-            if (m.getName().equals(name) && m.getParameterCount() == 1
-                    && m.getParameterTypes()[0].isAssignableFrom(arg.getClass())) {
-                return m.invoke(target, arg);
-            }
-        }
-        return null;
-    }
-
-    private static String roleIdOf(Object role) {
+        Role role = GameWorldComponent.KEY.get(world).getRole(player);
         if (role == null) {
-            return "";
+            return new Info("", "");
         }
-        try {
-            Object id = role.getClass().getMethod("identifier").invoke(role);
-            return (String) id.getClass().getMethod("getPath").invoke(id);
-        } catch (Throwable t) {
-            return "";
-        }
+        Identifier id = role.identifier();
+        return new Info(nameOf(id), id.getPath());
     }
 
-    private static String nameOf(String id, Object role) {
-        if (id == null || id.isEmpty()) {
-            return "";
+    private static String nameOf(Identifier id) {
+        String nsKey = "announcement.role." + id.getNamespace() + "." + id.getPath();
+        String translated = Text.translatable(nsKey).getString();
+        if (!translated.equals(nsKey)) {
+            return translated;
         }
-        if (role != null) {
-            try {
-                Object idObj = role.getClass().getMethod("identifier").invoke(role);
-                String ns = (String) idObj.getClass().getMethod("getNamespace").invoke(idObj);
-                String key = "announcement.role." + ns + "." + id;
-                String translated = Text.translatable(key).getString();
-                if (!translated.equals(key)) {
-                    return translated;
-                }
-            } catch (Throwable ignored) {
-                // 忽略
-            }
-        }
-        String key = "announcement.role." + id;
-        String translated = Text.translatable(key).getString();
-        return translated.equals(key) ? id : translated;
+        String key = "announcement.role." + id.getPath();
+        translated = Text.translatable(key).getString();
+        return translated.equals(key) ? id.getPath() : translated;
     }
 }

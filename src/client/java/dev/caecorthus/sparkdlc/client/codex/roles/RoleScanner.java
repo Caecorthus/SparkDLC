@@ -93,58 +93,6 @@ public final class RoleScanner {
         return new ArrayList<>(found.values());
     }
 
-    /**
-     * 通用扫描：把 {@code <keyPrefix><...><keySuffix>} 形式的键收集成条目。
-     * 例：prefix="trait." suffix=".name" → {@code trait.sparkdlc.herculean_strength.name}。
-     */
-    public static List<Entry> scanKeys(List<Path> roots, Set<String> knownMods, String keyPrefix, String keySuffix) {
-        Map<String, Entry> found = new LinkedHashMap<>();
-        for (Path root : roots) {
-            Path assets = root.resolve("assets");
-            if (!Files.isDirectory(assets)) {
-                continue;
-            }
-            try (Stream<Path> namespaces = Files.list(assets)) {
-                for (Path nsDir : namespaces.toList()) {
-                    if (!Files.isDirectory(nsDir)) {
-                        continue;
-                    }
-                    String owner = nsDir.getFileName().toString().toLowerCase(Locale.ROOT);
-                    Map<String, String> zh = readLang(nsDir.resolve("lang").resolve("zh_cn.json"));
-                    Map<String, String> en = readLang(nsDir.resolve("lang").resolve("en_us.json"));
-                    Set<String> keys = new LinkedHashSet<>(zh.keySet());
-                    keys.addAll(en.keySet());
-                    for (String key : keys) {
-                        if (!key.startsWith(keyPrefix) || !key.endsWith(keySuffix)) {
-                            continue;
-                        }
-                        String suffix = key.substring(keyPrefix.length(), key.length() - keySuffix.length());
-                        String ns = owner;
-                        String id = suffix;
-                        for (String candidate : knownMods) {
-                            if (suffix.startsWith(candidate + ".")) {
-                                ns = candidate;
-                                id = suffix.substring(candidate.length() + 1);
-                                break;
-                            }
-                        }
-                        String name = zh.get(key);
-                        if (name == null || name.isBlank()) {
-                            name = en.get(key);
-                        }
-                        if (name == null || name.isBlank()) {
-                            continue;
-                        }
-                        found.putIfAbsent(ns + ":" + id, new Entry(name, id, ns));
-                    }
-                }
-            } catch (Throwable ignored) {
-                // 跳过
-            }
-        }
-        return new ArrayList<>(found.values());
-    }
-
     private static Map<String, String> readLang(Path file) {
         Map<String, String> map = new LinkedHashMap<>();
         if (!Files.isRegularFile(file)) {

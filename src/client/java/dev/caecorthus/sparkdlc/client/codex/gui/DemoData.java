@@ -20,7 +20,7 @@ final class DemoData {
                 entry("侦探", "detective", "noellesroles", "CIVILIAN"),
                 entry("控场专家", "control_expert", "sparkdlc", "CIVILIAN"),
                 entry("杀手", "killer", "wathe", "KILLER"),
-                entry("黑羽鸦", "black_raven", "sparkdlc", "KILLER"),
+                entry("黑羽鸦", "black_raven", "sparkdlc", "CIVILIAN"),
                 entry("卡戎", "ferryman", "sparkdlc", "NEUTRAL"),
                 entry("冤魂", "wraith", "sparkdlc", "NEUTRAL"),
                 entry("魔术师", "magician", "sparkdlc", "NEUTRAL"),

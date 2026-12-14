@@ -58,10 +58,14 @@ _Avoid_: shared corner line, corner slot reservation (the per-role guesses the p
 The full-screen, pure black screen of a self-select round's opening (`client.gamemode.selfselect`, 20 s to choose and
 10 s to read; owner 2026-12-14). `SelfSelectClient` puts `SelfSelectScreen` up while the synced board
 (`gamemode.selfselect.SelfSelectComponent`) is open and has a view for the local player, and takes it down when the
-opening ends (the dual-select rules: never over the death or terrain screen, an open container closed through the
-player, never forced back over another screen); Esc does nothing. Everything shown is the local `View` and the
-phase, read each frame, so a pick, the faction's picks, the draw and a re-deal are followed without reopening:
-- every seat: a header with the mode, the phase, the seconds left (`chooseTicksLeft()` while choosing, `ticksLeft()`
+opening ends. Everyone stays inside it for the whole opening, so unlike dual select it comes back over whatever
+replaces it (a container the server opens is closed through the player); only the death screen, terrain loading,
+a confirmation or disconnect screen and the game menu are left alone. Esc never closes it: it opens the game menu
+(the way out of the server), and the opening is back the moment the menu is left. Everything shown is the local
+`View` and the phase, read each frame, so a pick, the faction's picks, the draw and a re-deal are followed without
+reopening; an input that arrives after a sync changed its meaning but before the next frame is swallowed:
+- every seat: a header with the mode, the phase ("选择身份" only for a seat that picks, "别人在选身份" for the
+  others), the seconds left (`chooseTicksLeft()` while choosing, `ticksLeft()`
   while reading; the synced value, never a local count) and the seat of a player who picks; a list column on the
   left; the guide article of the row being read in the middle;
 - a viewer (civilians, police, neutrals, Conscience killers, locked players): their role, then one row per trait;
@@ -76,8 +80,9 @@ phase, read each frame, so a pick, the faction's picks, the draw and a re-deal a
   player marked) and the faction chat (`SelfSelectChatC2SPayload` out on Enter, `SelfSelectChatS2CPayload` in;
   Enter or a click focuses the input, and while it is focused no key reaches the screen's own keys). Chat lines are
   plain text: `SelfSelectChatLog` drops control characters and formatting codes on arrival and the screen draws
-  them with an empty style, so nothing from the payload is read as formatting or a translation key. The log is cleared
-  when the opening ends.
+  them with an empty style, so nothing from the payload is read as formatting or a translation key. The log, the
+  typed line and its focus belong to one group (the seat and its members): they are dropped when the opening ends
+  and when a re-deal changes the group.
 The article is the guidebook's: the entry of the role or trait from `GuidebookResources.catalog` (authored, or the
 page `GuidebookRuntimeCatalog` generates), its blocks from `GuidebookArticles.blocks` (the one recipe the full guide,
 the inventory drawer and the trait cards also use), typeset by `GuidebookContentRenderer.layout` at the guide's text

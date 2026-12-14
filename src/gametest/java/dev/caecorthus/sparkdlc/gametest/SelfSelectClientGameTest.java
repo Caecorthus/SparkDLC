@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gametest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Group;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Line;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Member;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Status;
@@ -32,6 +33,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
 
@@ -204,12 +207,35 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                 "READING without a final role yet keeps the offer readable, with nothing to pick");
 
         // A re-deal: the offer changes while the screen is up. / 重新发牌：界面打开期间可选名单变化。
-        View redealt = picker(Seat.KILLER, List.of(KILLER, BOMBER), -1, List.of());
+        View redealt = picker(Seat.KILLER, List.of(KILLER, ABYSS, BOMBER), -1, List.of());
         List<Row> redealtRows = SelfSelectTabs.rows(redealt, Phase.CHOOSING);
-        check(SelfSelectTabs.select(redealtRows, reading, redealt, Phase.CHOOSING) == 2,
+        check(before.indexOf(reading) == 2 && SelfSelectTabs.select(redealtRows, reading, redealt, Phase.CHOOSING) == 3
+                && BOMBER.equals(redealtRows.get(3).id()),
                 "the role being read is followed to its new place in the offer");
         check(SelfSelectTabs.select(redealtRows, before.get(1), redealt, Phase.CHOOSING) == 1,
                 "a role no longer offered falls back to the first option");
+
+        // The list follows the row to its new place, and only then. / 列表跟着该行到新位置，且只在这种时候才动。
+        Frame small = SelfSelectLayout.frame(new Spec(427, 240, true, false, 2, 0));
+        int listRows = 13;
+        int maxScroll = SelfSelectLayout.maxListScroll(small, listRows);
+        check(maxScroll > 0 && !SelfSelectLayout.row(small, 11, 0).intersects(small.listView()),
+                "twelve options do not fit the smallest window: row 11 starts out of view");
+        int settled = SelfSelectLayout.settle(small, small, listRows, 1, 11, false, 0);
+        check(SelfSelectLayout.row(small, 11, settled).inside(small.listView()),
+                "a re-deal that moves the row being read out of view scrolls it back in");
+        check(SelfSelectLayout.settle(small, small, listRows, 1, 1, false, maxScroll) == maxScroll,
+                "a sync that moves nothing leaves the player's own scrolling alone");
+        check(SelfSelectLayout.row(small, 1, SelfSelectLayout.settle(small, small, listRows, 1, 1, true, maxScroll))
+                .inside(small.listView()), "another row at the same place is shown");
+        Frame shorter = SelfSelectLayout.frame(new Spec(427, 240, true, false, 6, 0));
+        check(shorter.listView().height() < small.listView().height()
+                && !SelfSelectLayout.row(shorter, 11, settled).inside(shorter.listView())
+                && SelfSelectLayout.row(shorter, 11, SelfSelectLayout.settle(small, shorter, listRows, 11, 11, false,
+                settled)).inside(shorter.listView()), "a smaller view keeps the row being read in it");
+        check(SelfSelectLayout.row(small, 11, SelfSelectLayout.settle(null, small, listRows, -1, 11, false, 0))
+                .inside(small.listView()), "the first layout shows the selected row");
+        check(SelfSelectLayout.settle(small, small, 3, 1, -1, true, 999) == 0, "nothing selected: the scroll is only kept in range");
 
         List<Row> stepped = SelfSelectTabs.rows(viewer(CIVILIAN, List.of(TRAIT_A), List.of()), Phase.READING);
         check(SelfSelectTabs.step(stepped, 1, 1) == 3 && SelfSelectTabs.step(stepped, 3, -1) == 1,
@@ -238,7 +264,7 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
             for (int options : offers) {
                 for (boolean picking : new boolean[]{false, true}) {
                     for (boolean faction : new boolean[]{false, true}) {
-                        for (int noteLines : new int[]{0, 2, 3}) {
+                        for (int noteLines : new int[]{0, 2, 5}) {
                             int members = faction ? (options == 12 ? 8 : 3) : 0;
                             Spec spec = new Spec(window[0], window[1], picking, faction, noteLines, members);
                             checkFrame(spec, 1 + options, members);
@@ -260,6 +286,18 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         check(plain.column().equals(noted.column()) && plain.reader().equals(noted.reader())
                 && plain.listView().width() == noted.listView().width() && plain.pickButton().width()
                 == noted.pickButton().width(), "the note changes no width");
+        // The note gets the lines it really wraps to (a narrow English column needs many), down to the smallest window
+        // the game scales to; only a hopeless window gives fewer, keeping two rows of the list.
+        // 说明得到它实际换行所需的行数（英文窄栏需要很多行），直到游戏缩放所能得到的最小窗口；只有无可救药的窗口才少给，并保留列表两行。
+        for (int[] window : new int[][]{{320, 240}, {427, 240}}) {
+            Frame frame = SelfSelectLayout.frame(new Spec(window[0], window[1], true, false, 8, 0));
+            check(frame.noteLines() == 8 && frame.note().height() == 8 * SelfSelectLayout.LINE
+                    && frame.listView().height() >= 4 * SelfSelectLayout.ROW,
+                    "eight note lines fit " + window[0] + "x" + window[1] + " beside four rows");
+        }
+        Frame cramped = SelfSelectLayout.frame(new Spec(200, 120, true, false, 8, 0));
+        check(cramped.noteLines() == 1 && cramped.listView().height() >= 2 * SelfSelectLayout.ROW,
+                "a hopeless window trims the note before the list: " + cramped.noteLines());
         // A window too small to use still yields boxes with a size (nothing is drawn with a negative width).
         // 小到无法使用的窗口仍给出有大小的区域（不会以负宽度绘制）。
         for (int[] tiny : new int[][]{{200, 120}, {120, 60}, {40, 30}, {1, 1}}) {
@@ -329,9 +367,20 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                 int cx = visible.x() + visible.width() / 2;
                 int cy = visible.y() + visible.height() / 2;
                 check(SelfSelectLayout.rowAt(frame, rows, scroll, cx, cy) == i, "a click on row " + i + " finds it" + at);
+                int rowRight = SelfSelectLayout.rowRight(frame, rows);
                 check(SelfSelectLayout.rowAt(frame, rows, scroll, visible.x(), visible.y()) == i
-                        && SelfSelectLayout.rowAt(frame, rows, scroll, visible.right() - 1, visible.bottom() - 1) == i,
+                        && SelfSelectLayout.rowAt(frame, rows, scroll, rowRight - 1, visible.bottom() - 1) == i,
                         "also at its corners" + at);
+                Rect gutter = SelfSelectLayout.listScrollbar(frame, rows);
+                check((gutter != null) == (maxScroll > 0) && rowRight == frame.listView().right()
+                        - (maxScroll > 0 ? SelfSelectLayout.SCROLLBAR : 0), "a scrolling list keeps a gutter" + at);
+                if (gutter != null) {
+                    check(gutter.inside(frame.listView()) && gutter.x() == rowRight
+                            && gutter.contains(gutter.x() + 1, cy), "the gutter is the list's right edge" + at);
+                    check(SelfSelectLayout.rowAt(frame, rows, scroll, gutter.x(), cy) == -1
+                            && SelfSelectLayout.rowAt(frame, rows, scroll, gutter.right() - 1, cy) == -1,
+                            "a click on the scrollbar reads no row" + at);
+                }
             }
             if (frame.pickButton() != null) {
                 Rect button = frame.pickButton();
@@ -341,6 +390,16 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
             check(SelfSelectLayout.rowAt(frame, rows, scroll, frame.listView().x() - 1, frame.listView().y()) == -1
                     && SelfSelectLayout.rowAt(frame, rows, scroll, frame.listView().x(), frame.listView().bottom()) == -1,
                     "outside the list view is no row" + at);
+        }
+        if (maxScroll > 0) {
+            Rect view = frame.listView();
+            check(SelfSelectLayout.listScrollAt(frame, rows, 20, view.y()) == 0
+                    && SelfSelectLayout.listScrollAt(frame, rows, 20, view.bottom()) == maxScroll
+                    && SelfSelectLayout.listScrollAt(frame, rows, 20, view.y() - 50) == 0
+                    && SelfSelectLayout.listScrollAt(frame, rows, 20, view.bottom() + 50) == maxScroll,
+                    "dragging the scrollbar reaches both ends and no further" + at);
+            int middle = SelfSelectLayout.listScrollAt(frame, rows, 20, view.y() + view.height() / 2.0);
+            check(maxScroll < 4 || (middle > 0 && middle < maxScroll), "and the middle in between" + at);
         }
         for (int i = 0; i < rows; i++) {
             int revealed = SelfSelectLayout.reveal(frame, rows, i, i % 2 == 0 ? 0 : maxScroll);
@@ -518,6 +577,109 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
     }
 
     /**
+     * The chat belongs to one communication group (the seat and its members): picks and the draw keep the log, a
+     * re-deal into another faction or with other members empties it.
+     * 聊天属于一个交流分组（分组及其成员）：选择与抽签不影响记录，重新发牌到另一阵营或成员变了则清空。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theChatIsForgottenWhenTheGroupChanges(TestContext context) {
+        UUID self = UUID.randomUUID();
+        UUID alex = UUID.randomUUID();
+        UUID kim = UUID.randomUUID();
+        List<Identifier> offer = List.of(GRAND_WITCH, ABYSS, ACCOMPLICE);
+        List<Mate> mates = List.of(new Mate(alex, "Alex", -1, null), new Mate(self, "Steve", -1, null));
+        Group witches = SelfSelectChatLog.group(picker(Seat.WITCH, offer, -1, mates));
+        check(witches != null && witches.seat() == Seat.WITCH && witches.members().equals(Set.of(alex, self)),
+                "a seat that talks has a group: the seat and its members");
+        check(SelfSelectChatLog.group(View.NONE) == null && SelfSelectChatLog.group(viewer(CIVILIAN, List.of(),
+                List.of())) == null && SelfSelectChatLog.group(picker(Seat.KILLER, List.of(NINJA, KILLER), 0,
+                List.of())) == null, "no group for a player outside the opening, a viewer or a killer");
+        List<Mate> later = List.of(new Mate(self, "Steve", 2, ACCOMPLICE), new Mate(alex, "Alex2", 0, GRAND_WITCH));
+        check(witches.equals(SelfSelectChatLog.group(drawn(Seat.WITCH, offer, 2, ACCOMPLICE, BEWITCHED, List.of(),
+                later))), "picks, names, order and the draw do not change the group");
+        Group jiahao = SelfSelectChatLog.group(picker(Seat.JIAHAO, offer, -1, mates));
+        Group joined = SelfSelectChatLog.group(picker(Seat.WITCH, offer, -1, List.of(mates.get(0), mates.get(1),
+                new Mate(kim, "Kim", -1, null))));
+        check(!witches.equals(jiahao) && !witches.equals(joined), "another faction or other members is another group");
+
+        SelfSelectChatLog log = new SelfSelectChatLog();
+        check(log.enter(witches) && !log.enter(witches), "entering the same group again changes nothing");
+        log.add(alex, "Alex", "hello witches", self);
+        log.add(self, "Steve", "hi", self);
+        check(!log.enter(SelfSelectChatLog.group(picker(Seat.WITCH, offer, 1, later))) && log.messages().size() == 2,
+                "a pick keeps the log");
+        int revision = log.revision();
+        check(log.enter(jiahao) && log.messages().isEmpty() && log.revision() != revision
+                && log.lines(200, FONT).isEmpty(), "a re-deal into another faction empties the log");
+        log.add(alex, "Alex", "hello jiahao", self);
+        check(log.enter(joined) && log.messages().isEmpty(), "so do other members");
+        log.add(alex, "Alex", "x", self);
+        check(log.enter(null) && log.messages().isEmpty() && !log.enter(null), "and a seat that does not talk");
+        log.enter(witches);
+        log.add(alex, "Alex", "y", self);
+        log.clear();
+        check(log.messages().isEmpty() && log.enter(witches), "the end of the opening forgets the group too");
+        context.complete();
+    }
+
+    /**
+     * A reader who scrolled back stays on the line they were reading when lines arrive, when the cap drops the
+     * oldest line, and when another width wraps the lines differently.
+     * 往回翻看的玩家在新行到达、达到上限丢弃最早一行、宽度变化导致换行不同时，都停在原来阅读的那一行。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aScrolledBackChatStaysOnItsLine(TestContext context) {
+        UUID self = UUID.randomUUID();
+        SelfSelectChatLog log = new SelfSelectChatLog();
+        check(SelfSelectChatLog.scrollTo(log.lines(10_000, FONT), 0, 0) == 0, "an empty log has nothing to scroll to");
+        for (int i = 0; i < SelfSelectChatLog.MAX_MESSAGES - 1; i++) {
+            log.add(self, "Steve", "line " + i, self);
+        }
+        List<Line> lines = log.lines(10_000, FONT);
+        check(lines.size() == SelfSelectChatLog.MAX_MESSAGES - 1 && lines.get(0).message() == 0
+                && lines.get(0).part() == 0 && lines.get(98).message() == 98, "lines carry their message's number");
+        Line reading = lines.get(lines.size() - 1 - 10);
+        check(SelfSelectChatLog.scrollTo(lines, reading.message(), reading.part()) == 10,
+                "the scroll of a line is how many lines lie below it");
+
+        log.add(self, "Steve", "one more", self);
+        lines = log.lines(10_000, FONT);
+        int scroll = SelfSelectChatLog.scrollTo(lines, reading.message(), reading.part());
+        check(lines.size() == SelfSelectChatLog.MAX_MESSAGES && scroll == 11
+                && lines.get(lines.size() - 1 - scroll).equals(reading), "a new line pushes the reader one line back");
+
+        // At the cap the line count no longer grows: the oldest line goes, and the reader still stays put.
+        // 达到上限后行数不再增加：最早的一行被丢弃，读者仍停在原处。
+        log.add(self, "Steve", "over the cap", self);
+        lines = log.lines(10_000, FONT);
+        scroll = SelfSelectChatLog.scrollTo(lines, reading.message(), reading.part());
+        check(lines.size() == SelfSelectChatLog.MAX_MESSAGES && lines.get(0).message() == 1 && scroll == 12
+                && lines.get(lines.size() - 1 - scroll).equals(reading),
+                "at the cap the reader stays on the same line: scroll " + scroll);
+        check(SelfSelectChatLog.scrollTo(lines, 0, 0) == lines.size() - 1,
+                "a reader of the dropped line is left on the oldest line there is");
+
+        // Another width: the message wraps into more lines; the reader stays on the same message.
+        // 宽度变化：该消息换成更多行；读者仍停在同一条消息上。
+        SelfSelectChatLog wrapped = new SelfSelectChatLog();
+        wrapped.add(self, "Steve", "first", self);
+        wrapped.add(self, "Steve", "aaaa bbbb cccc dddd eeee ffff", self);
+        wrapped.add(self, "Steve", "last", self);
+        List<Line> narrow = wrapped.lines(60, FONT);
+        long parts = narrow.stream().filter(line -> line.message() == 1).count();
+        check(parts >= 3 && narrow.stream().filter(line -> line.message() == 1).map(Line::part).toList()
+                .equals(java.util.stream.IntStream.range(0, (int) parts).boxed().toList()),
+                "the lines of one message are numbered from 0: " + parts);
+        int second = SelfSelectChatLog.scrollTo(narrow, 1, 1);
+        check(narrow.get(narrow.size() - 1 - second).message() == 1 && narrow.get(narrow.size() - 1 - second).part() == 1,
+                "a continuation line is found by its part");
+        List<Line> wide = wrapped.lines(10_000, FONT);
+        check(wide.size() == 3 && SelfSelectChatLog.scrollTo(wide, 1, 2) == 1,
+                "when the part no longer exists, the nearest earlier line of the same message");
+        context.complete();
+    }
+
+    /**
      * A name too long for its place is cut with an ellipsis and fits; one that fits is left alone. Checked with long
      * role names of both languages at the narrowest row.
      * 放不下的名字以省略号截断后能放下；放得下的保持原样。用两种语言的长身份名在最窄的行上检查。
@@ -525,8 +687,25 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void longNamesAreCutWithAnEllipsis(TestContext context) {
         Frame narrow = SelfSelectLayout.frame(new Spec(427, 240, true, true, 2, 3));
-        // A row's name starts 14 px in and ends 3 px before the row's right edge. / 行内名字自左 14 像素起，止于行右缘前 3 像素。
-        int room = narrow.listView().width() - 17;
+        // The narrowest a name ever gets: the smallest window, a list that scrolls (13 rows), and the picked row's
+        // star-only chip (11 px in ExpressPaint) with its gap.
+        // 名字可能得到的最窄宽度：最小的窗口、可滚动的列表（13 行），加上已选行只画星标的徽记（ExpressPaint 中为 11 像素）及其间隔。
+        int plainRoom = SelfSelectLayout.nameRoom(narrow, 3, 0);
+        int scrollingRoom = SelfSelectLayout.nameRoom(narrow, 13, 0);
+        int pickedRoom = SelfSelectLayout.nameRoom(narrow, 13, 11);
+        check(plainRoom == narrow.listView().width() - SelfSelectLayout.NAME_INSET - SelfSelectLayout.NAME_MARGIN
+                && scrollingRoom == plainRoom - SelfSelectLayout.SCROLLBAR && pickedRoom == scrollingRoom - 15
+                && pickedRoom >= 40, "the room of a name: " + plainRoom + " / " + scrollingRoom + " / " + pickedRoom);
+        check(SelfSelectLayout.nameRoom(SelfSelectLayout.frame(new Spec(40, 30, true, true, 0, 0)), 13, 60) == 0,
+                "never negative");
+        for (int room : new int[]{plainRoom, scrollingRoom, pickedRoom}) {
+            namesFit(room);
+        }
+        check(SelfSelectChatLog.ellipsize("Team Jiahao", 0, FONT).equals("\u2026"), "no room leaves the ellipsis alone");
+        context.complete();
+    }
+
+    private static void namesFit(int room) {
         for (String name : new String[]{"Scarlet Devil Mansion's Head Maid Sakuya Izayoi", "Schr\u00F6dinger's Cat",
                 "红魔馆的女仆长十六夜咲夜大小姐",
                 "薛定谔之猫", "Killer", "杀手"}) {
@@ -541,8 +720,6 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                 check(FONT.applyAsInt(shown) > room - 16, "and uses the room it has: " + shown);
             }
         }
-        check(SelfSelectChatLog.ellipsize("Team Jiahao", 0, FONT).equals("\u2026"), "no room leaves the ellipsis alone");
-        context.complete();
     }
 
     // ---- Texts / 文字 ----
@@ -558,6 +735,7 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
             JsonObject lang = lang(language);
             expect(lang, language, "gamemode.sparkdlc.self_select_murder", 0);
             expect(lang, language, KEY + "phase.choosing", 0);
+            expect(lang, language, KEY + "phase.choosing_viewer", 0);
             expect(lang, language, KEY + "phase.reading", 0);
             expect(lang, language, KEY + "countdown", 1);
             for (Seat seat : Seat.values()) {
@@ -596,7 +774,7 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         check(lang.has(key), language + " lacks " + key);
         String text = lang.get(key).getAsString();
         check(!text.isBlank(), language + " " + key + " is empty");
-        check(placeholders(text) == arguments, language + " " + key + " takes " + arguments + " argument(s)");
+        check(placeholders(text) == arguments, language + " " + key + " takes " + arguments + " argument(s): " + text);
     }
 
     private static JsonObject lang(String language) {
@@ -610,14 +788,33 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         }
     }
 
-    /** Counts {@code %s} and positional {@code %n$s} placeholders. / 统计 {@code %s} 与带序号的 {@code %n$s} 占位符。 */
+    /**
+     * How many arguments {@code text} takes: the count of its {@code %s}, or, when it numbers them ({@code %n$s}), the
+     * highest number, provided every number from 1 up to it is used. -1 for a text that mixes the two styles or
+     * skips a number (so {@code %1$s %1$s} takes one argument, not two).
+     * {@code text} 接受的参数个数：{@code %s} 的个数；若带序号（{@code %n$s}）则为最大序号，且 1 到该序号都必须用到。两种写法混用或
+     * 跳号时为 -1（因此 {@code %1$s %1$s} 接受一个参数，而不是两个）。
+     */
     private static int placeholders(String text) {
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("%(\\d+\\$)?s").matcher(text);
-        int count = 0;
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("%(?:(\\d+)\\$)?s").matcher(text);
+        int plain = 0;
+        Set<Integer> numbered = new TreeSet<>();
         while (matcher.find()) {
-            count++;
+            if (matcher.group(1) == null) {
+                plain++;
+            } else {
+                numbered.add(Integer.parseInt(matcher.group(1)));
+            }
         }
-        return count;
+        if (numbered.isEmpty()) {
+            return plain;
+        }
+        for (int index = 1; index <= numbered.size(); index++) {
+            if (!numbered.contains(index)) {
+                return -1;
+            }
+        }
+        return plain == 0 ? numbered.size() : -1;
     }
 
     private static void check(boolean condition, String what) {

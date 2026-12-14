@@ -36,6 +36,12 @@ public final class SelfSelectLayout {
     /** The sheet's text column is this much narrower than the sheet (the guide's 11 px margins). / 纸页版心比纸页窄的量（指南两侧各 11 像素）。 */
     public static final int SHEET_MARGINS = 22;
     public static final int GAP = 4;
+    /** Width kept free at the right of a scrolling list for its scrollbar. / 可滚动列表右侧为滚动条留出的宽度。 */
+    public static final int SCROLLBAR = 5;
+    /** A row's name starts this far from the row's left edge (after the gem). / 行内名字距行左缘的距离（宝石之后）。 */
+    public static final int NAME_INSET = 14;
+    /** Room kept between a row's name (or its chip) and the row's right edge. / 行内名字（或徽记）与行右缘之间的留白。 */
+    public static final int NAME_MARGIN = 3;
 
     static final int MAX_WIDTH = 700;
     static final int MAX_WIDTH_FACTION = 920;
@@ -212,10 +218,38 @@ public final class SelfSelectLayout {
         return new Rect(view.x(), view.y() + index * ROW - scroll, view.width(), ROW);
     }
 
-    /** The row under the pointer, -1 for none; only the part of a row inside the list view counts. / 指针下的行，没有则为 -1；只有位于列表视口内的部分才算。 */
+    /**
+     * Right edge of the rows: the list view's, less the scrollbar's gutter when the list scrolls.
+     * 各行的右缘：列表视口的右缘；列表可滚动时再减去滚动条的槽宽。
+     */
+    public static int rowRight(Frame frame, int rows) {
+        return frame.listView().right() - (maxListScroll(frame, rows) > 0 ? SCROLLBAR : 0);
+    }
+
+    /** The scrollbar's gutter of the list, null when the list does not scroll. / 列表滚动条的槽；列表不可滚动时为 null。 */
+    public static @Nullable Rect listScrollbar(Frame frame, int rows) {
+        Rect view = frame.listView();
+        return maxListScroll(frame, rows) > 0
+                ? new Rect(view.right() - SCROLLBAR, view.y(), SCROLLBAR, view.height()) : null;
+    }
+
+    /**
+     * Width left for a row's name: from after the gem to the row's right edge, less the chip of a picked row
+     * ({@code chipWidth}, 0 for none) and its gap.
+     * 留给行内名字的宽度：自宝石之后到行右缘，再减去已选行的徽记（{@code chipWidth}，没有则为 0）及其间隔。
+     */
+    public static int nameRoom(Frame frame, int rows, int chipWidth) {
+        return Math.max(0, rowRight(frame, rows) - NAME_MARGIN - (chipWidth > 0 ? chipWidth + 4 : 0)
+                - (frame.listView().x() + NAME_INSET));
+    }
+
+    /**
+     * The row under the pointer, -1 for none; only the part of a row inside the list view counts, and the scrollbar's
+     * gutter belongs to no row. 指针下的行，没有则为 -1；只有位于列表视口内的部分才算，滚动条的槽不属于任何行。
+     */
     public static int rowAt(Frame frame, int rows, int scroll, double mouseX, double mouseY) {
         Rect view = frame.listView();
-        if (!view.contains(mouseX, mouseY)) {
+        if (!view.contains(mouseX, mouseY) || mouseX >= rowRight(frame, rows)) {
             return -1;
         }
         int index = Math.floorDiv((int) Math.floor(mouseY) - view.y() + scroll, ROW);
@@ -232,6 +266,30 @@ public final class SelfSelectLayout {
             next = top + ROW - frame.listView().height();
         }
         return clamp(next, 0, maxListScroll(frame, rows));
+    }
+
+    /**
+     * The list's scroll after a sync. The row being read is brought back into view when the sync moved it (another
+     * index: a re-deal reordered the offer), replaced it, or changed the view's size; otherwise the player's own
+     * scrolling is left alone, so a faction member's pick does not pull the list back.
+     * 一次同步之后列表的滚动量。同步让正在阅读的行换了位置（下标变了：重新发牌打乱了名单）、换了内容，或改变了视口大小时，把该行
+     * 带回视口内；其余情况不动玩家自己的滚动，因此阵营成员的一次选择不会把列表拉回去。
+     */
+    public static int settle(@Nullable Frame before, Frame after, int rows, int selectedBefore, int selected,
+                             boolean subjectChanged, int scroll) {
+        boolean reveal = selected >= 0 && (subjectChanged || selected != selectedBefore || before == null
+                || before.listView().height() != after.listView().height());
+        return reveal ? reveal(after, rows, selected, scroll) : clamp(scroll, 0, maxListScroll(after, rows));
+    }
+
+    /**
+     * The list's scroll that puts the middle of its scrollbar thumb ({@code thumb} px tall) under the pointer.
+     * 让列表滚动条滑块（高 {@code thumb} 像素）的中点位于指针处的滚动量。
+     */
+    public static int listScrollAt(Frame frame, int rows, int thumb, double mouseY) {
+        Rect view = frame.listView();
+        double fraction = (mouseY - view.y() - thumb / 2.0) / Math.max(1, view.height() - thumb);
+        return (int) Math.round(Math.max(0, Math.min(1, fraction)) * maxListScroll(frame, rows));
     }
 
     // ================================================================ faction column / 阵营栏

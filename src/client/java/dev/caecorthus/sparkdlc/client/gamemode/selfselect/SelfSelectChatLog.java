@@ -3,8 +3,12 @@ package dev.caecorthus.sparkdlc.client.gamemode.selfselect;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectChatC2SPayload;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
 import net.minecraft.util.Identifier;
@@ -29,18 +33,33 @@ public final class SelfSelectChatLog {
     public static final int MAX_NAME = 24;
     private static final String SEPARATOR = ": ";
 
-    /** One chat line as received. / 收到的一行聊天。 */
-    public record Message(String name, String text, boolean self) {
+    /**
+     * One chat line as received. {@code number} counts the lines of this log from its start and is never reused, so
+     * it still names the line after older ones were dropped.
+     * 收到的一行聊天。{@code number} 自日志创建起累计编号且从不复用，因此更早的行被丢弃后它仍指向同一行。
+     */
+    public record Message(String name, String text, boolean self, long number) {
     }
 
     /**
-     * One wrapped line on screen: its text and how many of its leading chars belong to the {@code name: } prefix (0
-     * on a continuation line). 屏幕上换行后的一行：文字，以及开头属于 {@code 名字: } 前缀的字符数（续行为 0）。
+     * One wrapped line on screen: its text, how many of its leading chars belong to the {@code name: } prefix (0 on a
+     * continuation line), and which line of which message it is ({@code part} counts from 0).
+     * 屏幕上换行后的一行：文字、开头属于 {@code 名字: } 前缀的字符数（续行为 0），以及它是哪条消息的第几行（{@code part} 从 0 起）。
      */
-    public record Line(String text, int nameChars, boolean self) {
+    public record Line(String text, int nameChars, boolean self, long message, int part) {
+    }
+
+    /**
+     * Who a chat line can reach: the seat and the faction's members. Two views with the same group share one chat;
+     * a re-deal into another group (or one that changes the members) starts a new one.
+     * 一行聊天能到达的范围：分组与阵营成员。分组相同的两个视图共用一份聊天；重新发牌换了分组（或成员变了）则开始新的一份。
+     */
+    public record Group(Seat seat, Set<UUID> members) {
     }
 
     private final List<Message> messages = new ArrayList<>();
+    private @Nullable Group group;
+    private long nextNumber;
     private int revision;
     // Wrapped lines of the current revision at one width. / 当前版本在某一宽度下的换行结果。
     private List<Line> wrapped = List.of();
@@ -55,7 +74,7 @@ public final class SelfSelectChatLog {
         }
         String cleanName = clean(name, MAX_NAME).strip();
         messages.add(new Message(cleanName.isEmpty() ? "?" : cleanName, cleanText,
-                sender != null && sender.equals(self)));
+                sender != null && sender.equals(self), nextNumber++));
         while (messages.size() > MAX_MESSAGES) {
             messages.remove(0);
         }
@@ -63,10 +82,40 @@ public final class SelfSelectChatLog {
     }
 
     public void clear() {
+        group = null;
         if (!messages.isEmpty()) {
             messages.clear();
             revision++;
         }
+    }
+
+    /**
+     * The communication group of {@code view}, null for a view that does not talk.
+     * {@code view} 的交流分组；不可交流的视图为 null。
+     */
+    public static @Nullable Group group(View view) {
+        if (!view.concerns() || !view.seat().talks()) {
+            return null;
+        }
+        Set<UUID> members = new TreeSet<>();
+        view.mates().forEach(mate -> members.add(mate.id()));
+        return new Group(view.seat(), Set.copyOf(members));
+    }
+
+    /**
+     * Tells the log which group the local player is in now. Lines of another group are forgotten: after a re-deal
+     * from one faction into another (the board never closed in between) nobody reads what the old faction said.
+     * Returns whether the group changed.
+     * 告知日志本地玩家当前所在的分组。其他分组的行会被清除：从一个阵营重新发牌到另一个阵营（其间告示板从未关闭）之后，谁也读不到
+     * 旧阵营说过的话。返回分组是否发生了变化。
+     */
+    public boolean enter(@Nullable Group next) {
+        if (Objects.equals(group, next)) {
+            return false;
+        }
+        clear();
+        group = next;
+        return true;
     }
 
     public List<Message> messages() {
@@ -95,15 +144,42 @@ public final class SelfSelectChatLog {
         for (Message message : messages) {
             String prefix = message.name() + SEPARATOR;
             String whole = prefix + message.text();
+            int part = 0;
             for (int[] range : ranges(whole, width, measure)) {
                 int nameChars = Math.max(0, Math.min(prefix.length(), range[1]) - range[0]);
-                lines.add(new Line(whole.substring(range[0], range[1]), nameChars, message.self()));
+                lines.add(new Line(whole.substring(range[0], range[1]), nameChars, message.self(),
+                        message.number(), part++));
             }
         }
         wrapped = List.copyOf(lines);
         wrappedRevision = revision;
         wrappedWidth = width;
         return wrapped;
+    }
+
+    /**
+     * How far {@code lines} must be scrolled back from the newest line to keep line {@code part} of message
+     * {@code message} at the bottom of the view. The reader stays on what they were reading whatever happens to the
+     * list: new lines below, the oldest lines dropped at the cap, or a new width that wraps the message differently
+     * (then its nearest earlier part). If the message itself was dropped, the oldest line left.
+     * 为了让消息 {@code message} 的第 {@code part} 行保持在视口底部，{@code lines} 需要从最新一行回滚多少行。无论列表如何变化
+     * （下方新增了行、达到上限后最早的行被丢弃、宽度变化导致该消息换行不同——此时取其最接近的较早一行），读者都停在原来阅读的位置。
+     * 若该消息本身已被丢弃，则停在剩下的最早一行。
+     */
+    public static int scrollTo(List<Line> lines, long message, int part) {
+        int found = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            Line line = lines.get(i);
+            if (line.message() == message && line.part() <= part) {
+                found = i;
+            } else if (line.message() > message) {
+                if (found < 0) {
+                    found = i;
+                }
+                break;
+            }
+        }
+        return found < 0 ? 0 : lines.size() - 1 - found;
     }
 
     /**

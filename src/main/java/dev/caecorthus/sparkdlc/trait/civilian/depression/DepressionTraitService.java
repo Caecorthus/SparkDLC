@@ -226,9 +226,12 @@ public final class DepressionTraitService {
                         TraitPlayerComponent.KEY.get(victim).getActiveTraitIds(),
                         DeathCause.of(victim, deathReason).weapon())
                 : 0;
+        // A death that pays no direct kill reward (a TR shell's) pays none for its fake either, or the missing money
+        // would tell the two apart. / 不给直接击杀奖励的死亡（TR 弹的）在假死时同样不给，否则有没有这笔钱就能分辨真假。
+        boolean directReward = !FactionEconomyRules.paysNoKillReward(victim, deathReason);
         int reward = DepressionRules.fakeDeathReward(DepressionRules.normalDirectKillReward(
-                originalKiller,
-                FactionEconomyRules.receivesCustomKillReward(killer, game),
+                directReward && originalKiller,
+                directReward && FactionEconomyRules.receivesCustomKillReward(killer, game),
                 impostorReward
         ));
         if (reward > 0) {

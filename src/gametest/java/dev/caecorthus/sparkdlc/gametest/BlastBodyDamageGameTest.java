@@ -847,14 +847,14 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
 
     /**
      * A TR shell pays its gunner no hit reward, through the real blast: not for a target it only wounds (owner
-     * 2026-12-14) and not for one it kills (owner 2026-12-12; the kill still pays the faction's kill reward). The same
-     * gunner is paid
+     * 2026-12-14) and not for one it kills (owner 2026-12-12), and its kill pays no kill reward either (owner
+     * 2026-12-14), while another kill of the same gunner pays the witch faction's. The same gunner is paid
      * {@link PotionGunnerRules#HIT_REWARD} for the same target by a GW-DK shell, so it is the shell that decides.
      * TR 弹经由真实的爆炸流程不给药炮手任何命中奖励：只炸伤的目标不给（所有者 2026-12-14），炸死的目标也不给（所有者
-     * 2026-12-12；击杀仍会发阵营的击杀奖励）。同一名药炮手用 GW-DK 弹炸到同一目标照常得到 {@link PotionGunnerRules#HIT_REWARD}，可见决定这一点的是炮弹。
+     * 2026-12-12），它的击杀也不发击杀奖励（所有者 2026-12-14），而同一名药炮手的其他击杀照常发魔女阵营的击杀奖励。同一名药炮手用 GW-DK 弹炸到同一目标照常得到 {@link PotionGunnerRules#HIT_REWARD}，可见决定这一点的是炮弹。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void aTrShellPaysNoHitReward(TestContext context) {
+    public void aTrShellPaysItsGunnerNothing(TestContext context) {
         Round round = new Round(context, "tr_reward");
         try {
             ServerPlayerEntity gunner = round.enlist("gunner", SparkDlcRoles.potionGunner(), ALOFT);
@@ -878,17 +878,23 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             check(purse.getBalance() == 100 + PotionGunnerRules.HIT_REWARD, "a GW-DK shell pays its hit reward: "
                     + purse.getBalance());
 
-            // A TR shell that kills pays no hit reward either. What the gunner gets is the witch faction's kill reward,
-            // Wathe's MONEY_PER_KILL, which any kill of theirs pays (FactionKillRewardAdapter), not the shell.
-            // 炸死人的 TR 弹同样不付命中奖励。药炮手拿到的是魔女阵营的击杀奖励，即 Wathe 的 MONEY_PER_KILL：其任何击杀都会发
-            // （FactionKillRewardAdapter），与炮弹无关。
+            // A TR shell that kills pays nothing either: no hit reward and no kill reward (owner 2026-12-14).
+            // 炸死人的 TR 弹同样一分不给：没有命中奖励，也没有击杀奖励（所有者 2026-12-14）。
             body.restoreAll();
             int beforeKill = purse.getBalance();
             PotionBlastService.detonate(shell(round, gunner, PotionShellType.TR),
                     victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 1.0));
             round.checkKilled(victim, gunner, SparkDlcDeathReasons.POTION_SHELL);
-            check(purse.getBalance() == beforeKill + GameConstants.MONEY_PER_KILL, "a TR kill pays the faction's kill "
-                    + "reward and no hit reward: " + beforeKill + " -> " + purse.getBalance());
+            check(purse.getBalance() == beforeKill, "a TR kill paid the gunner: " + beforeKill + " -> "
+                    + purse.getBalance());
+
+            // Any other kill of the same gunner still pays the witch faction's kill reward.
+            // 同一名药炮手的其他击杀照常发魔女阵营的击杀奖励。
+            round.revive(victim);
+            GameFunctions.killPlayer(victim, true, gunner, GameConstants.DeathReasons.KNIFE);
+            round.checkKilled(victim, gunner, GameConstants.DeathReasons.KNIFE);
+            check(purse.getBalance() == beforeKill + GameConstants.MONEY_PER_KILL, "a knife kill pays the faction's "
+                    + "kill reward: " + beforeKill + " -> " + purse.getBalance());
         } finally {
             round.restore();
         }

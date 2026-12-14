@@ -811,6 +811,14 @@ The time stop ("The World") is a shared service a role starts; it names no role.
     also left empty under the AXMC attachment sheet, which draws the inventory beneath itself
     (`LimitedInventoryArmorSlots.DrawsInventoryBelow`, `showsGatedInventory`).
     The Medium's 招魂 drawer starts 4 px right of the panel (`MediumHauntDrawer.minLeft`).
+- `faction/api/KillRewardExemption` (2026-12-14): a rule naming deaths that pay their killer no direct kill reward,
+  registered with `SparkFactionApi.registerKillRewardExemption` and read through
+  `FactionEconomyRules.paysNoKillReward(victim, deathReason)` inside the kill. Three payers ask it: the custom-faction
+  payment (`FactionKillRewardAdapter`), Wathe's own kill money (`mixin.faction.GameFunctionsKillRewardExemptionMixin`,
+  the first `addToBalance` of `killPlayer`; its config entry stands after the Black Raven wallet mixin so it is the
+  outer wrap) and the Depression fake-death half share. Teammate shares, the civilian-death pool and bounties are not
+  asked. The only rule so far is the Potion Gunner's TR shell (`PotionGunnerRules.killPaysNoReward`, by
+  `DeathCause.weapon()`).
 - `round/settlement/SettlementExclusions`: SparkWitch registers
   `sparkdlc:black_raven`, `sparkdlc:stowaway`,
   `sparkdlc:schrodingers_cat` and `sparkdlc:koko` (2026-12-13, from

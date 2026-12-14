@@ -10858,7 +10858,11 @@ special-accomplice pool from `PotionGunnerFeatureService`, and its post-promotio
   - Effects run inside `JudgeKillAttribution.runWith` for the gunner.
   - +15 gold per caught player who is neither an ally nor the gunner, paid only to an online, living, non-spectator
     gunner who is still exactly the Potion Gunner after the effect. A TR shell pays nothing, for the players it
-    kills (owner 2026-12-12) and for those it leaves alive (owner 2026-12-14). A gunner inside a Rift Gate counts as a
+    kills (owner 2026-12-12) and for those it leaves alive (owner 2026-12-14). A TR kill also pays no direct kill
+    reward to whoever fired it (owner 2026-12-14): `PotionGunnerRules.killPaysNoReward`, registered as a
+    `faction.api.KillRewardExemption`, is asked by the faction core's custom payment (`FactionKillRewardAdapter`), by
+    `GameFunctionsKillRewardExemptionMixin` for Wathe's own kill money, and by the Depression fake-death half share;
+    it judges by `DeathCause.weapon()`, so a bleed-out of a TR wound counts. Teammate shares are untouched. A gunner inside a Rift Gate counts as a
     non-spectator here (an alive spectator, Riftwalker D3; owner 2026-10-04, `PotionBlastRewards.notSpectating`).
 - **Effects.**
   - GW-DK: Blindness + Slowness II for up to 7 s.

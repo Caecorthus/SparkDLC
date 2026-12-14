@@ -66,6 +66,18 @@ public final class PotionGunnerRules {
      */
     public static final int HIT_REWARD = 15;
 
+    /**
+     * A death whose weapon is the TR shell (the blast itself, or the bleed-out of a wound it left) pays whoever fired
+     * it no direct kill reward: not Wathe's kill money, not the witch faction's same amount (owner 2026-12-14, "也去掉").
+     * Registered as a {@code KillRewardExemption}; {@code weapon} is {@code DeathCause.weapon()}.
+     * 死因武器为 TR 弹的死亡（爆炸本身，或它留下的伤口造成的流血致死）不给开炮者任何直接击杀奖励：既无 Wathe 的击杀奖金，也无魔女
+     * 阵营的同额奖励（所有者 2026-12-14，“也去掉”）。注册为 {@code KillRewardExemption}；{@code weapon} 即
+     * {@code DeathCause.weapon()}。
+     */
+    public static boolean killPaysNoReward(@Nullable Identifier weapon) {
+        return DEATH_REASON_ID.equals(weapon);
+    }
+
     public static final int SLOWNESS_II_AMPLIFIER = 1;
     /** GW-DK Blindness + Slowness II at the blast centre. / GW-DK 爆心处的失明与缓慢 II 时长。 */
     public static final int DK_MAX_TICKS = 140;

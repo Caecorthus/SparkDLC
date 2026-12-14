@@ -701,6 +701,7 @@
     "compat.globe.MoonlightGlobeSavedDataMixin",
     "minecraft.DataPackContentsCommandTreeMixin",
     "role.killer.sackghost.GameFunctionsSackGhostDevourRewardMixin",
+    "faction.GameFunctionsKillRewardExemptionMixin",
     "role.killer.sackghost.GameFunctionsSackGhostEscapeMixin",
     "role.civilian.barbarian.BarbarianGunPickupMixin",
     "role.civilian.barbarian.BarbarianPsychoMixin",

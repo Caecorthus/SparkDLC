@@ -11,9 +11,6 @@ import dev.caecorthus.sparkdlc.guidebook.GuidebookLayout.Region;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookPanelState;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookTab;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookBlock;
-import dev.caecorthus.sparkdlc.guidebook.content.GuidebookBlockType;
-import dev.caecorthus.sparkdlc.guidebook.content.GuidebookRun;
-import dev.caecorthus.sparkdlc.guidebook.content.GuidebookTone;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -50,15 +47,7 @@ final class GuidebookSidebarTraits {
 
     private Card card(GuidebookEntry entry, TextRenderer font, int measure,
                       Function<String, String> translate, GuidebookPanelState state) {
-        List<GuidebookBlock> blocks = new ArrayList<>();
-        if (entry.pages().isEmpty()) {
-            List<String> keys = entry.pageKeys().isEmpty() ? List.of(entry.summaryKey()) : entry.pageKeys();
-            for (String translation : keys) blocks.add(new GuidebookBlock(GuidebookBlockType.PARAGRAPH,
-                    List.of(GuidebookRun.translated(translation, false, false, GuidebookTone.DEFAULT))));
-        } else for (var page : entry.pages()) {
-            if (!blocks.isEmpty()) blocks.add(new GuidebookBlock(GuidebookBlockType.SPACER, List.of()));
-            blocks.addAll(page.blocks());
-        }
+        List<GuidebookBlock> blocks = GuidebookArticles.blocks(entry);
         var body = GuidebookSidebarContent.layout(entry.id(), blocks, font, measure, translate, state, false).body();
         var title = font.wrapLines(Text.literal(translate.apply(entry.nameKey())), Math.max(1, measure - 32));
         int headerHeight = Math.max(24, title.size() * (font.fontHeight + 2) + 12);

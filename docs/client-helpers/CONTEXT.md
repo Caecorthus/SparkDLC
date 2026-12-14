@@ -54,6 +54,39 @@ rolls over at `render` HEAD), and reserves the rows NoellesRoles draws itself by
 height from other features' lines.
 _Avoid_: shared corner line, corner slot reservation (the per-role guesses the portal replaces)
 
+**Self-select opening screen**:
+The full-screen, pure black screen of a self-select round's opening (`client.gamemode.selfselect`, 20 s to choose and
+10 s to read; owner 2026-12-14). `SelfSelectClient` puts `SelfSelectScreen` up while the synced board
+(`gamemode.selfselect.SelfSelectComponent`) is open and has a view for the local player, and takes it down when the
+opening ends (the dual-select rules: never over the death or terrain screen, an open container closed through the
+player, never forced back over another screen); Esc does nothing. Everything shown is the local `View` and the
+phase, read each frame, so a pick, the faction's picks, the draw and a re-deal are followed without reopening:
+- every seat: a header with the mode, the phase, the seconds left (`chooseTicksLeft()` while choosing, `ticksLeft()`
+  while reading; the synced value, never a local count) and the seat of a player who picks; a list column on the
+  left; the guide article of the row being read in the middle;
+- a viewer (civilians, police, neutrals, Conscience killers, locked players): their role, then one row per trait;
+  the Undercover also gets the killers' offer (`View.killerOptions`) under its own caption;
+- a picker while choosing: one row per offered role. Clicking a row only opens its guide; the "选这个" button under
+  the list sends `SelfSelectChoiceC2SPayload` (two actions on purpose, so browsing never changes a pick). The picked
+  row carries a gilt chip taken from `View.choice`, the pick the server holds; a note under the button says that not
+  picking gives a random role;
+- a picker while reading: the final role (selected when the draw arrives), the starting role when it differs (a witch
+  who starts as the Bewitched, with a note naming both), then the traits;
+- Witch faction and Team Jiahao: a third column with the roster (`View.mates`: live pick, then final role, the local
+  player marked) and the faction chat (`SelfSelectChatC2SPayload` out on Enter, `SelfSelectChatS2CPayload` in;
+  Enter or a click focuses the input, and while it is focused no key reaches the screen's own keys). Chat lines are
+  plain text: `SelfSelectChatLog` drops control characters and formatting codes on arrival and the screen draws
+  them with an empty style, so nothing from the payload is read as formatting or a translation key. The log is cleared
+  when the opening ends.
+The article is the guidebook's: the entry of the role or trait from `GuidebookResources.catalog` (authored, or the
+page `GuidebookRuntimeCatalog` generates), its blocks from `GuidebookArticles.blocks` (the one recipe the full guide,
+the inventory drawer and the trait cards also use), typeset by `GuidebookContentRenderer.layout` at the guide's text
+size and painted by `ReaderPainter` on its paper `Sheet`, in Chinese like the guide. Demo buttons are left out (a demo
+would open another screen over the opening) and there is no "查看源码" button. Geometry and hit testing are one pure
+model, `SelfSelectLayout`; the rows and what may be picked are `SelfSelectTabs`; `SelfSelectClientGameTest` checks
+them, the roster and the chat log without a client.
+_Avoid_: role picker (viewers pick nothing), lobby screen, chat screen
+
 **Round-start map briefing**:
 `mapintro` captures the server map's configured name and description, starting participant count and effective jump
 rule once on `ON_FINISH_INITIALIZE`, then sends one public `map_intro` snapshot. `client.hud.mapintro` waits for the

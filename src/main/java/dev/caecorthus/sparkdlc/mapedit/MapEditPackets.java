@@ -13,6 +13,7 @@ import dev.caecorthus.sparkdlc.mapedit.net.MapEditMaintenanceC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditMaintenanceS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditPublishC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditRefreshC2SPacket;
+import dev.caecorthus.sparkdlc.mapedit.net.MapEditRoomDoorC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditSimulationC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditStateS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditWorkspaceActionC2SPacket;
@@ -50,6 +51,7 @@ public final class MapEditPackets {
 
         PayloadTypeRegistry.playC2S().register(MapEditOpenC2SPacket.ID, MapEditOpenC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(MapEditNavigateC2SPacket.ID, MapEditNavigateC2SPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(MapEditRoomDoorC2SPacket.ID, MapEditRoomDoorC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(dev.caecorthus.sparkdlc.mapedit.net.MapEditRepairC2SPacket.ID,
                 dev.caecorthus.sparkdlc.mapedit.net.MapEditRepairC2SPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(MapEditMaintenanceC2SPacket.ID, MapEditMaintenanceC2SPacket.CODEC);
@@ -79,6 +81,8 @@ public final class MapEditPackets {
                 (payload, context) -> context.server().execute(() -> MapRepairService.handle(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(MapEditNavigateC2SPacket.ID, (payload, context) ->
                 context.server().execute(() -> MapEditService.handleNavigate(context.player(), payload)));
+        ServerPlayNetworking.registerGlobalReceiver(MapEditRoomDoorC2SPacket.ID, (payload, context) ->
+                context.server().execute(() -> MapEditService.handleRoomDoor(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(MapEditMaintenanceC2SPacket.ID, (payload, context) ->
                 context.server().execute(() -> MapMaintenanceService.handle(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(dev.caecorthus.sparkdlc.mapedit.net.MapImportRequestC2SPacket.ID,

@@ -1154,6 +1154,19 @@ public final class MapEditScreen extends Screen {
         y = sectionEnd(start, y + 34, MODULE_ROOM);
 
         start = y;
+        y = sectionStart(y, tr("room_door.title"));
+        caption(y, tr("room_door.key", room.displayName(roomIndex)), TEXT, x, w);
+        y += LINE;
+        y = panelCaptionBlock(y, tr("room_door.name_help").getString(), MUTED) + 4;
+        boolean doorEditable = canPick(false) && MapEditClientState.canSave() && !MapEditClientState.simulating()
+                && net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.canSend(
+                        dev.caecorthus.sparkdlc.mapedit.net.MapEditRoomDoorC2SPacket.ID);
+        int half = (w - 4) / 2;
+        rows.add(new Row(y, ROW_H, tr("room_door.bind"), null, doorEditable ? "bindRoomDoor:" + roomIndex : "noop", false, x, half));
+        rows.add(new Row(y, ROW_H, tr("room_door.unbind"), null, doorEditable ? "unbindRoomDoor:" + roomIndex : "noop", false,
+                x + half + 4, w - half - 4));
+        y = sectionEnd(start, y + ROW_H, MODULE_ACTIONS);
+        start = y;
         y = sectionStart(y, tr("atrium.section.points"));
         caption(y, tr("workbench.points", room.spawnPoints().size()), TEXT, x, w);
         y += LINE + 6;
@@ -5792,6 +5805,20 @@ public final class MapEditScreen extends Screen {
                             folds().removeRoom(index);
                             selection = null;
                         }, 2);
+                        return;
+                    }
+                    if (action.startsWith("bindRoomDoor:") || action.startsWith("unbindRoomDoor:")) {
+                        if (!flushForm() || client == null || !canPick(false) || !MapEditClientState.canSave()
+                                || MapEditClientState.simulating()) return;
+                        if (MapEditClientState.dirty()) {
+                            client.player.sendMessage(tr("room_door.save_first"), false);
+                            return;
+                        }
+                        int index = Integer.parseInt(action.substring(action.indexOf(':') + 1));
+                        remember();
+                        MapEditClientState.armPick(new MapEditPickTarget.RoomDoor(index, MapEditClientState.revision(), action.startsWith("bind")));
+                        MapEditClientState.setDrawerWanted(false);
+                        client.setScreen(null);
                         return;
                     }
                     if (action.startsWith("addSpawnHere:")) {

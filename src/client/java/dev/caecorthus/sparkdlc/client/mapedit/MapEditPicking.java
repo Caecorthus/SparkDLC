@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.client.mapedit;
 
 import dev.caecorthus.sparkdlc.mapedit.MapEditSelection;
+import dev.caecorthus.sparkdlc.mapedit.net.MapEditRoomDoorC2SPacket;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.text.Text;
@@ -58,6 +60,10 @@ public final class MapEditPicking {
         if (target == null || client.player == null || client.currentScreen != null) {
             return false;
         }
+        if (target instanceof MapEditPickTarget.RoomDoor door) {
+            captureRoomDoor(client, door);
+            return true;
+        }
         if (!target.areaPick()) {
             return true;
         }
@@ -80,6 +86,10 @@ public final class MapEditPicking {
     public static void onFinishKey(MinecraftClient client) {
         MapEditPickTarget target = MapEditClientState.armedPick();
         if (target == null || client.player == null || client.currentScreen != null) {
+            return;
+        }
+        if (target instanceof MapEditPickTarget.RoomDoor door) {
+            captureRoomDoor(client, door);
             return;
         }
         ClientPlayerEntity player = client.player;
@@ -112,6 +122,30 @@ public final class MapEditPicking {
         client.setScreen(MapEditScreen.reopen());
     }
 
+    private static void captureRoomDoor(MinecraftClient client, MapEditPickTarget.RoomDoor target) {
+        var map = MapEditClientState.sessionMap();
+        if (client.world == null || map == null || !MapEditClientState.inSessionWorld(client.world.getRegistryKey())) {
+            cancel(client);
+            return;
+        }
+        if (MapEditClientState.revision() != target.revision() || MapEditClientState.dirty() || !MapEditClientState.canSave()) {
+            client.player.sendMessage(Text.translatable("screen.sparkdlc.mapedit.room_door.stale"), true);
+            cancel(client);
+            return;
+        }
+        if (!(client.crosshairTarget instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
+            client.player.sendMessage(Text.translatable("screen.sparkdlc.mapedit.room_door.invalid_door"), true);
+            return;
+        }
+        if (!ClientPlayNetworking.canSend(MapEditRoomDoorC2SPacket.ID)) {
+            cancel(client);
+            return;
+        }
+        ClientPlayNetworking.send(new MapEditRoomDoorC2SPacket(map, client.world.getRegistryKey().getValue(),
+                target.revision(), target.roomIndex(), hit.getBlockPos(), target.bind()));
+        cancel(client);
+    }
+
     public static boolean cancel(MinecraftClient client) {
             if (!armed()) return false;
             MapEditClientState.disarmPick();
@@ -134,7 +168,9 @@ public final class MapEditPicking {
             String key = "screen.sparkdlc.mapedit.workbench.";
             Text label = Text.translatable("screen.sparkdlc.mapedit.field." + target.fieldKey());
             draw.drawText(client.textRenderer, label, x + 8, y + 7, 0xFFFFC3A8, false);
-            Text help = Text.translatable(key + (target.areaPick() ? "pick_area_hint" : "pick_pose_hint"));
+            Text help = target instanceof MapEditPickTarget.RoomDoor
+                    ? Text.translatable("screen.sparkdlc.mapedit.room_door.pick")
+                    : Text.translatable(key + (target.areaPick() ? "pick_area_hint" : "pick_pose_hint"));
             draw.drawText(client.textRenderer, help, x + 8, y + 20, 0xFFFAF9F5, false);
             draw.drawText(client.textRenderer, Text.translatable(key + "pick_finish_hint", finishKey), x + 8, y + 34, 0xFFB0AEA5, false);
             if (target.areaPick()) {

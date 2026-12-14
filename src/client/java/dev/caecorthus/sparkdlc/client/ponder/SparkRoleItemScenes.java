@@ -459,7 +459,7 @@ final class SparkRoleItemScenes {
         SceneCaptions.keyframeCaption(scene, 90, "拿鱼竿右键饮料托盘，每钓一次用掉 1 个鱼饵（放在背包哪里都行），快捷栏一般要留个空位");
         scene.idle(100);
         Actors.hold(scene, fisher, cod);
-        SceneCaptions.keyframeCaption(scene, 80, "钓到什么全凭运气，这次是鳕鱼：右键立刻吃掉，不挥手，理智回复 20%%");
+        SceneCaptions.keyframeCaption(scene, 80, "钓到什么看运气，这次是鳕鱼：右键立刻吃掉，不挥手，理智回复 20%%");
         scene.idle(40);
         scene.overlay().showControls(overHead, Pointing.DOWN, 30).rightClick().withItem(cod);
         scene.idle(10);

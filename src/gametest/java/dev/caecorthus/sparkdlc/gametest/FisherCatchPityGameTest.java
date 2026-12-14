@@ -175,15 +175,20 @@ public final class FisherCatchPityGameTest implements FabricGameTest {
 
             // Real casts: every miss counts, a rare fish resets. / 真实抛竿：每次落空都计数，稀有清零。
             int expected = 0;
+            boolean sawMiss = false;
             for (int i = 0; i < 6; i++) {
                 int rareBefore = rareFish(inventory);
                 int baitBefore = inventory.getStack(8).getCount();
                 cast(caster, world, hit);
                 check(inventory.getStack(8).getCount() == baitBefore - 1, "every real cast spends one bait");
                 expected = rareFish(inventory) > rareBefore ? 0 : expected + 1;
+                sawMiss |= expected > 0;
                 check(FisherCatchPity.dryCasts(uuid) == expected,
                         "real cast " + i + " leaves " + FisherCatchPity.dryCasts(uuid) + " dry casts, not " + expected);
             }
+            // Six rare fish in a row by chance is one in a million; a cast stuck on the rare pool shows up here.
+            // 自然连出六条稀有鱼的概率是百万分之一；若抛竿卡在稀有池里，这里会暴露。
+            check(sawMiss, "ordinary casts still miss: the guarantee is not every cast");
         } finally {
             // A random cast may have left a tray pufferfish. / 随机抛竿可能在托盘上留下河豚。
             for (Entity fish : world.getEntitiesByType(EntityType.PUFFERFISH, new Box(pos).expand(4.0), fish -> true)) {

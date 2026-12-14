@@ -356,8 +356,8 @@ final class SparkCivilianScenes {
         WatheItemScenes.openDoor(scene, door, false);
         SceneCaptions.caption(scene, 80, "门照样 5 秒后自动关上；被卡住的门它打不开");
         scene.idle(90);
-        SceneCaptions.caption(scene, 80, "钓到什么全凭运气：也可能空军，或钓到剑鱼、河豚等");
-        scene.idle(90);
+        SceneCaptions.caption(scene, 110, "钓到什么看运气：也可能空军，或钓到剑鱼、河豚等；连着 10 次没钓到剑鱼或灵光鱼，下一次一定钓到其中一条");
+        scene.idle(120);
         scene.markAsFinished();
     }
 

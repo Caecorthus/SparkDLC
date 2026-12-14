@@ -3715,7 +3715,7 @@
   "announcement.goal.sparkdlc.fisher": "Fish at the drink trays, live off your catch, and find the killers.",
   "announcement.goals.fisher": "Fish at the drink trays, live off your catch, and find the killers.",
   "tip.letter.fisher.tooltip1": "You start with a Fishing Rod and earn 50 coins per task. Shop: Bait for 25 coins.",
-  "tip.letter.fisher.tooltip2": "Hold the rod and use a drink tray to spend one Bait and catch a fish. Sometimes nothing bites.",
+  "tip.letter.fisher.tooltip2": "Hold the rod and use a drink tray to spend one Bait and catch a fish. Sometimes nothing bites. After 10 casts in a row without a Swordfish or Glimmerfish, the next cast brings one of them.",
   "tip.letter.fisher.tooltip3": "Salmon, Cod, Clownfish, Goldfish: use to eat instantly and restore sanity. Clownfish adds Speed; Goldfish adds 50 coins.",
   "tip.letter.fisher.tooltip4": "Key Fish: opens one locked door or train door, then it is gone. Jammed doors stay shut.",
   "tip.letter.fisher.tooltip5": "Swordfish: works like a knife, one use only. Kill an innocent and you die too.",

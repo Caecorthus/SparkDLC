@@ -19,7 +19,8 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
-/** Round-start rod and Angler cleanup; the spirit service owns Glimmerfish state. / 开局鱼竿与钓鱼佬清理；灵光状态归灵光服务。 */
+/** Round-start rod and Angler cleanup (pufferfish, catch pity); the spirit service owns Glimmerfish state.
+ * 开局鱼竿与钓鱼佬清理（河豚、保底计数）；灵光状态归灵光服务。 */
 public final class FisherLifecycleService {
     private static final Identifier FINISH_INITIALIZE_PHASE = SparkDLC.id("fisher_finish_initialize");
     private static boolean registered;
@@ -37,9 +38,11 @@ public final class FisherLifecycleService {
         ServerLifecycleEvents.SERVER_STOPPING.register(FisherPufferfishService::sweepAll);
         ServerLifecycleEvents.SERVER_STOPPED.register(stopped -> {
             FisherPufferfishService.clearTracking();
+            FisherCatchPity.clearAll();
             server = null;
         });
         GameEvents.ON_GAME_START.register(mode -> {
+            FisherCatchPity.clearAll();
             if (server != null) {
                 FisherPufferfishService.sweepAll(server);
             }
@@ -62,13 +65,20 @@ public final class FisherLifecycleService {
                 FisherPufferfishService.clearPlayer(victim.getUuid());
             }
         });
-        ResetPlayer.EVENT.register(player -> FisherPufferfishService.clearPlayer(player.getUuid()));
+        ResetPlayer.EVENT.register(player -> {
+            FisherPufferfishService.clearPlayer(player.getUuid());
+            FisherCatchPity.clear(player.getUuid());
+        });
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
             if (world instanceof ServerWorld serverWorld) {
+                FisherCatchPity.clearAll();
                 FisherPufferfishService.sweepAll(serverWorld.getServer());
             }
         });
-        ServerDisconnectCleanup.register((player, server) -> FisherPufferfishService.clearPlayer(player.getUuid()));
+        ServerDisconnectCleanup.register((player, server) -> {
+            FisherPufferfishService.clearPlayer(player.getUuid());
+            FisherCatchPity.clear(player.getUuid());
+        });
     }
 
     private static void grantRoundStartRods(ServerWorld world, GameWorldComponent game) {

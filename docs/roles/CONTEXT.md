@@ -9460,7 +9460,11 @@ path, and before rolling reserves an empty hotbar slot (or the single-Bait slot 
 a no-room refusal only sets the 20-tick rod cooldown, never rolls or spends bait. Whoever holds the
 rod may cast it (owner 2026-11-30; `FisherFishingService.fish` reads no role, only
 `FisherParticipants.isLivingParticipant`, the rod cooldown, bait and the reserved slot), and the
-catch goes to the caster. Catches go only
+catch goes to the caster. Bait pity (owner 2026-12-14): `FisherCatchPity` counts, per caster UUID, bait casts in a
+row without a Swordfish or Glimmerfish; after `FisherRules.RARE_PITY_DRY_CASTS` (10) such casts the next one draws
+only from those two by their weights (`FisherCatchTable.roll(random, dryCasts)`). A refused cast (full hotbar) spends
+no bait and counts nothing; the count is in memory only and is cleared at round start and end, on `ResetPlayer`, on
+disconnect and when the server stops. Catches go only
 into the hotbar, tray contents and poison are never touched, and feedback and sounds are private. Fish use never calls vanilla food
 completion, so Wathe's EAT and DRINK tasks never complete from a fish; fish use and the Glimmerfish
 start share one living-participant check (`FisherParticipants`), and a Glimmerfish is consumed only

@@ -85,7 +85,13 @@ public final class FisherFishingService {
             fisher.sendMessage(Text.translatable("message.sparkdlc.fisher.inventory_full"), true);
             return;
         }
-        FisherCatch caught = FisherCatchTable.roll(fisher.getServerWorld().random);
+        // Owner 2026-12-14: ten bait casts in a row without a Swordfish or Glimmerfish make the next one of them. Counted
+        // per caster, only for casts that spend bait (a full-inventory refusal above spends none and counts nothing).
+        // 所有者 2026-12-14：连续十次用鱼饵没钓到剑鱼或灵光鱼，下一竿必出其一。按抛竿者计，只算花掉鱼饵的抛竿
+        // （上面背包满的拒绝不花鱼饵，也不计数）。
+        FisherCatch caught = FisherCatchTable.roll(fisher.getServerWorld().random,
+                FisherCatchPity.dryCasts(fisher.getUuid()));
+        FisherCatchPity.record(fisher.getUuid(), caught);
         bait.decrement(1);
         if (caught.givesItem()) {
             // Owner 2026-12-14: a catch joins the same fish already in a shown slot first; the reserved slot is only the

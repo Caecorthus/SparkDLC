@@ -53,6 +53,12 @@ public final class FisherRules {
     public static final double SWORDFISH_REACH = 3.0;
     public static final int SWORDFISH_MIN_HOLD_TICKS = 11;
 
+    /**
+     * Owner 2026-12-14: after this many bait casts in a row without a Swordfish or Glimmerfish, the next cast is one.
+     * 所有者 2026-12-14：连续这么多次用鱼饵没钓到剑鱼或灵光鱼，下一竿必出其中之一。
+     */
+    public static final int RARE_PITY_DRY_CASTS = 10;
+
     public static final int BAIT_MAX_COUNT = 16;
     public static final int FISH_MAX_COUNT = 16;
 

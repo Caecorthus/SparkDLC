@@ -116,6 +116,7 @@
       "dev.caecorthus.sparkdlc.role.neutral.furandoru.FurandoruGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostGameTest",
       "dev.caecorthus.sparkdlc.gametest.PathogenVirusPlatterGameTest",
+      "dev.caecorthus.sparkdlc.gametest.FisherCatchPityGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenMomentRulesGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostFxRulesGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostCoreGameTest",

@@ -34,6 +34,13 @@ public enum FisherCatch {
         return givesItem;
     }
 
+    /**
+     * The two rare catches the bait pity guarantees (owner 2026-12-14). / 鱼饵保底必出的两种稀有渔获（所有者 2026-12-14）。
+     */
+    public boolean isRare() {
+        return this == SWORDFISH || this == GLIMMERFISH;
+    }
+
     /** Lang key of the catch name shown in the action bar. / 动作栏里显示的渔获名称键。 */
     public String translationKey() {
         return "message.sparkdlc.fisher.catch." + name().toLowerCase(Locale.ROOT);

@@ -62,6 +62,29 @@ public final class HunterOrthopedistPairingService {
         }
     }
 
+    /**
+     * Whether {@code player} holds the only Orthopedist of a deal that has a Hunter. A step that gives a dealt
+     * civilian another role after this pairing (the Conscience compensation) leaves that player alone: the Hunter
+     * would be left without the partner it was dealt with, and a deal that runs this pairing again with every seat
+     * taken (the real start of a self-select round, after its opening showed the roles) would demote that Hunter to
+     * the plain Killer, a role its player never read. The Dio + Jotaro pair needs no such guard there: Jotaro is a
+     * police role, which the compensation never drafts.
+     * {@code player} 是否持有一次有猎人的发牌中唯一的骨科大夫。在本配对之后给已发牌好人改换身份的步骤（善良补偿）不会动这名
+     * 玩家：否则猎人会失去与它一同发放的搭档，而在所有座位都已发完的情况下再次执行本配对的发牌（自选局在开局阶段展示过身份之后
+     * 的真正开局）会把这名猎人降为普通杀手，即玩家从未读过的身份。迪奥 + 承太郎在那里不需要这样的保护：承太郎是警职，善良补偿
+     * 从不选取警职。
+     */
+    public static boolean isLastOrthopedistOfAHunter(
+            GameWorldComponent gameComponent,
+            List<ServerPlayerEntity> players,
+            ServerPlayerEntity player
+    ) {
+        Role orthopedist = SparkDlcRoles.orthopedist();
+        return gameComponent.getRole(player) == orthopedist
+                && countRole(gameComponent, players, SparkDlcRoles.hunter()) > 0
+                && countRole(gameComponent, players, orthopedist) == 1;
+    }
+
     private static int countRole(GameWorldComponent gameComponent, List<ServerPlayerEntity> players, Role role) {
         int count = 0;
         for (ServerPlayerEntity player : players) {

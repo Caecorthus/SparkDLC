@@ -1340,10 +1340,10 @@ public final class SelfSelectGameTest implements FabricGameTest {
 
     /**
      * A role an admin forces onto somebody else during the opening wins: the picker who had won that role draws
-     * again (a special role of the group nobody holds, the blank role when none is left), so no special role starts
+     * again (a special role of the faction nobody holds, the blank role when none is left), so no special role starts
      * twice, and the traits follow the role the picker ends up with.
-     * 管理员在开局阶段把某个身份强制给别人时，以管理员为准：原本赢得该身份的自选者重新抽取（本组无人持有的特殊身份，一个都不剩时为
-     * 白板身份），因此不会有特殊身份重复开局，词条也随该自选者最终拿到的身份校验。
+     * 管理员在开局阶段把某个身份强制给别人时，以管理员为准：原本赢得该身份的自选者重新抽取（本阵营无人持有的特殊身份，一个都不剩时
+     * 为白板身份），因此不会有特殊身份重复开局，词条也随该自选者最终拿到的身份校验。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aRoleAnAdminGaveAwayDuringTheOpeningIsDrawnAgain(TestContext test) {
@@ -1411,6 +1411,348 @@ public final class SelfSelectGameTest implements FabricGameTest {
             require(variant.identifier().equals(table.witchWorld.getPendingForcedAccompliceRoles()
                     .get(otherWitch.getUuid())), "the other witch keeps her pick");
             require(table.board.phase() == Phase.IDLE, "the real start ends the opening");
+        }
+        test.complete();
+    }
+
+    /**
+     * Reviewer's case (round 2): an admin forced a killer role before the opening and the plan gave that killer
+     * Conscience, so the role stayed in the offer and a real killer won it. At the real start Wathe deals the forced
+     * role first; it is the very role the opening had for that player, so it reserves nothing and the winner keeps
+     * the role, with no admin edit during the opening at all.
+     * 审阅者的用例（第二轮）：管理员在开局阶段之前强制了一个杀手身份，而方案给了这名杀手【善良】，因此该身份留在选项中并被一名
+     * 真正的杀手赢得。真正开局时 Wathe 先发放强制身份；它正是开局阶段为该玩家确定的身份，因此不占用任何东西，赢家保留这个身份
+     * （开局阶段期间管理员没有做任何改动）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aConscienceKillersForcedRoleReservesNothingAtTheRelease(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(12);
+            List<Role> pool = table.specialKillers(players, List.of(WatheRoles.CIVILIAN));
+            Role shared = pool.stream().filter(role -> !SparkTraitsApi.hasRoleRequiredTrait(role)).findFirst()
+                    .orElseThrow(() -> new GameTestException("the test needs a special killer"));
+            table.enableOnly(pool, List.of(shared));
+            ServerPlayerEntity conscience = players.get(0);
+            ServerPlayerEntity picker = players.get(1);
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            dealt.put(conscience, shared);
+            dealt.put(picker, WatheRoles.KILLER);
+            players.subList(2, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+            SelfSelectOpening opening = table.deal(dealt, Map.of(conscience.getUuid(), List.of(TraitIds.CONSCIENCE)),
+                    Set.of(conscience.getUuid()), 41L);
+            Group group = opening.groups.get(Seat.KILLER);
+            require(group != null && group.pickers().equals(List.of(picker.getUuid()))
+                            && group.offered().equals(List.of(shared, WatheRoles.KILLER)),
+                    "the role a Conscience killer was forced into is offered to the one killer who picks");
+
+            SelfSelectService.open(table.world, opening);
+            SelfSelectService.choose(picker, 0);
+            hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+            require(!attempt(table), "the start is let through");
+            require(opening.drawn.get(picker.getUuid()) == shared, "the picker won the role");
+            Map<UUID, Role> expected = new LinkedHashMap<>();
+            Map<UUID, List<Identifier>> shown = new LinkedHashMap<>();
+            for (ServerPlayerEntity player : players) {
+                expected.put(player.getUuid(), opening.startRole(player.getUuid()));
+                shown.put(player.getUuid(), opening.traits.traitsOf(player.getUuid()));
+            }
+
+            // The force the admin set before the opening is what Wathe's forced-role pass deals at the real start.
+            // 管理员在开局阶段之前设置的强制身份，由 Wathe 的强制身份步骤在真正开局时发放。
+            table.selector.addForcedRole(shared, conscience.getUuid());
+            record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game));
+
+            requireStarted(table, players, expected, shown);
+            require(table.game.getRole(conscience) == shared && table.game.getRole(picker) == shared,
+                    "the Conscience killer and the winner both start as the role: " + id(table.game.getRole(picker)));
+        }
+        test.complete();
+    }
+
+    /**
+     * A role an admin forces onto somebody during the opening also unseats a faction member who only kept that role
+     * (nothing was drawn for them): a killer who reads, and a locked Grand Witch whose faction has no picker. Both
+     * draw again, special roles first, so neither role starts twice. Outside the three factions nothing is dealt
+     * again: a civilian keeps the role they read beside the admin's copy of it (accepted as is).
+     * 管理员在开局阶段强制给某人的身份，同样会让只是保留该身份的阵营成员（没有为其抽取过任何东西）让位：只阅读的杀手，以及阵营中
+     * 无人自选的被锁定大魔女。两人重新抽取，优先特殊身份，因此这两个身份都不会重复开局。三个阵营之外不会重新发牌：平民保留自己
+     * 读过的身份，即使管理员又强制了一个相同的身份（按现状接受）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aKeptRoleAnAdminGaveAwayIsDrawnAgain(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(14);
+            List<Role> pool = table.specialKillers(players, List.of(WatheRoles.CIVILIAN));
+            require(pool.size() >= 3, "the test needs three special killers");
+            Role kept = pool.get(0);
+            List<Role> spare = pool.subList(1, 3);
+            table.enableOnly(pool, pool.subList(0, 3));
+            Role orthopedist = SparkDlcRoles.orthopedist();
+            table.enable(orthopedist);
+            ServerPlayerEntity keeper = players.get(0);
+            ServerPlayerEntity picker = players.get(1);
+            ServerPlayerEntity lockedWitch = players.get(2);
+            ServerPlayerEntity doctor = players.get(3);
+            ServerPlayerEntity newKiller = players.get(4);
+            ServerPlayerEntity newWitch = players.get(5);
+            ServerPlayerEntity newDoctor = players.get(6);
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            dealt.put(keeper, kept);
+            dealt.put(picker, WatheRoles.KILLER);
+            dealt.put(lockedWitch, SparkDlcRoles.grandWitch());
+            dealt.put(doctor, orthopedist);
+            players.subList(4, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+            // The killer and the witch keep their deal: an admin forced a skill on them (they are no forced roles).
+            // 这名杀手与这名魔女保留发到的身份：管理员为他们强制了技能（并非强制身份）。
+            SelfSelectOpening opening = table.deal(dealt, Map.of(),
+                    Set.of(keeper.getUuid(), lockedWitch.getUuid()), 43L);
+            Group killers = opening.groups.get(Seat.KILLER);
+            require(!opening.picks(keeper.getUuid()) && killers.pickers().equals(List.of(picker.getUuid()))
+                            && new HashSet<>(killers.specials()).equals(new HashSet<>(spare))
+                            && killers.offered().size() == 2,
+                    "one killer picks beside the kept role, from the two other roles: " + ids(killers.offered()));
+            require(opening.groups.get(Seat.WITCH) == null && !opening.picks(lockedWitch.getUuid())
+                            && !opening.specials.get(Seat.WITCH).isEmpty()
+                            && !opening.specials.get(Seat.WITCH).contains(SparkDlcRoles.grandWitch()),
+                    "nobody of the Witch faction picks, and its pool is known all the same");
+
+            SelfSelectService.open(table.world, opening);
+            SelfSelectService.choose(picker, 0);
+            hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+            require(!attempt(table), "the start is let through");
+            Role won = opening.drawn.get(picker.getUuid());
+            require(spare.contains(won), "the picker won the offered special role: " + id(won));
+
+            table.selector.addForcedRole(kept, newKiller.getUuid());
+            table.selector.addForcedRole(SparkDlcRoles.grandWitch(), newWitch.getUuid());
+            table.selector.addForcedRole(orthopedist, newDoctor.getUuid());
+            MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+
+            require(table.game.getAllWithRole(kept).equals(List.of(newKiller.getUuid()))
+                            && table.game.getAllWithRole(SparkDlcRoles.grandWitch()).equals(List.of(newWitch.getUuid())),
+                    "the admin's faction roles stand and neither starts twice: " + table.game.getAllWithRole(kept)
+                            + " / " + table.game.getAllWithRole(SparkDlcRoles.grandWitch()));
+            Role again = table.game.getRole(keeper);
+            require(spare.contains(again) && again != won,
+                    "the killer who had kept the role draws the special role nobody holds: " + id(again));
+            require(table.game.getRole(picker) == won, "the picker starts as picked");
+            Identifier lock = table.witchWorld.getPendingForcedAccompliceRoles().get(lockedWitch.getUuid());
+            require(table.game.getRole(lockedWitch) == SparkDlcRoles.bewitched() && lock != null
+                            && opening.specials.get(Seat.WITCH).stream()
+                            .anyMatch(special -> special.identifier().equals(lock)),
+                    "the witch who had kept the Grand Witch starts as the Bewitched of a special role: " + lock);
+            require(table.game.getRole(doctor) == orthopedist && table.game.getRole(newDoctor) == orthopedist,
+                    "a civilian keeps the role they read beside the admin's copy: " + id(table.game.getRole(doctor)));
+            require(table.board.phase() == Phase.IDLE, "the real start ends the opening");
+        }
+        test.complete();
+    }
+
+    /**
+     * When an admin's forced role overrides a winner, the role that winner had won is nobody's any more: the picker
+     * the forced role unseats takes it instead of the blank role.
+     * 管理员的强制身份覆盖了某位赢家时，该赢家原本赢得的身份不再属于任何人：被强制身份挤掉的自选者拿到它，而不是白板身份。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void anOverriddenWinIsFreeAgain(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(12);
+            List<Role> pool = table.specialKillers(players, List.of(WatheRoles.CIVILIAN));
+            require(pool.size() >= 2, "the test needs two special killers");
+            Role first = pool.get(0);
+            Role second = pool.get(1);
+            table.enableOnly(pool, List.of(first, second));
+            ServerPlayerEntity unseated = players.get(0);
+            ServerPlayerEntity overridden = players.get(1);
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            dealt.put(unseated, WatheRoles.KILLER);
+            dealt.put(overridden, WatheRoles.KILLER);
+            players.subList(2, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+            SelfSelectOpening opening = table.deal(dealt, Map.of(), Set.of(), 47L);
+            Group group = opening.groups.get(Seat.KILLER);
+            require(group.offered().size() == 3 && group.offered().containsAll(List.of(first, second)),
+                    "the two killers are offered the two special roles and the blank: " + ids(group.offered()));
+            SelfSelectService.open(table.world, opening);
+            SelfSelectService.choose(unseated, group.offered().indexOf(first));
+            SelfSelectService.choose(overridden, group.offered().indexOf(second));
+            hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+            require(!attempt(table), "the start is let through");
+            require(opening.drawn.get(unseated.getUuid()) == first && opening.drawn.get(overridden.getUuid()) == second,
+                    "both won what they picked");
+
+            table.selector.addForcedRole(first, overridden.getUuid());
+            MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+
+            require(table.game.getRole(overridden) == first, "the admin's forced role stands");
+            require(table.game.getRole(unseated) == second,
+                    "the killer it unseats takes the role the other one no longer holds: "
+                            + id(table.game.getRole(unseated)));
+        }
+        test.complete();
+    }
+
+    /**
+     * A role an admin forces during the opening also unseats a winner whose role may not start beside it (the Sack
+     * Ghost beside a Specter, at 24 players): that winner draws again and gets the one role that stands beside the
+     * forced one.
+     * 管理员在开局阶段强制的身份，同样会让不能与之同局的赢家让位（24 人时布袋鬼与幽魂）：这名赢家重新抽取，拿到唯一能与强制身份
+     * 同局的身份。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aForcedRoleUnseatsARoleItExcludes(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(24);
+            Role sackGhost = SparkDlcRoles.sackGhost();
+            Role specter = SparkDlcRoles.specter();
+            Role bellRinger = SparkDlcRoles.bellRinger();
+            List<Role> three = List.of(sackGhost, specter, bellRinger);
+            three.forEach(table::enable);
+            table.enableOnly(List.of(), three);
+            List<ServerPlayerEntity> killers = players.subList(0, 4);
+            ServerPlayerEntity newSpecter = players.get(10);
+            SelfSelectOpening opening = table.deal(killerTable(players, List.of()), Map.of(), Set.of(), 53L);
+            Group group = opening.groups.get(Seat.KILLER);
+            require(group != null && new HashSet<>(group.specials()).equals(new HashSet<>(three)),
+                    "the four killers are offered the three roles: " + ids(group.offered()));
+            SelfSelectService.open(table.world, opening);
+            SelfSelectService.choose(killers.get(0), group.offered().indexOf(sackGhost));
+            hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+            require(!attempt(table), "the start is let through");
+            require(killers.stream().map(killer -> opening.drawn.get(killer.getUuid())).toList()
+                            .equals(List.of(sackGhost, WatheRoles.KILLER, WatheRoles.KILLER, WatheRoles.KILLER)),
+                    "the Sack Ghost was won, and beside it everyone else is a plain Killer");
+
+            table.selector.addForcedRole(specter, newSpecter.getUuid());
+            MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+
+            require(table.game.getAllWithRole(specter).equals(List.of(newSpecter.getUuid())),
+                    "the admin's Specter stands");
+            require(table.game.getAllWithRole(sackGhost).isEmpty(),
+                    "no Sack Ghost starts beside the Specter: " + table.game.getAllWithRole(sackGhost));
+            require(table.game.getRole(killers.get(0)) == bellRinger,
+                    "the killer who had won the Sack Ghost draws the role that stands beside the Specter: "
+                            + id(table.game.getRole(killers.get(0))));
+            for (ServerPlayerEntity other : killers.subList(1, 4)) {
+                require(table.game.getRole(other) == WatheRoles.KILLER, "the other killers start as they read");
+            }
+        }
+        test.complete();
+    }
+
+    /**
+     * The real start takes exactly the pending trait locks its plan read. A lock an admin adds beside one of them
+     * during the opening waits for the next round while the one the plan read is taken; a lock the admin removed and
+     * set again during the opening is a new lock and waits too, although it names the same trait.
+     * 真正开局只取走其方案读取过的那些待生效词条锁定。管理员在开局阶段期间在其旁边新增的锁定留给下一局，而方案读取过的那一个被
+     * 取走；管理员在开局阶段期间移除后重新设置的锁定是一个新的锁定，尽管词条相同，同样留给下一局。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theRealStartTakesExactlyTheTraitLocksItsPlanRead(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(12);
+            TraitPlayerComponent untouched = TraitPlayerComponent.KEY.get(players.get(0));
+            TraitPlayerComponent added = TraitPlayerComponent.KEY.get(players.get(1));
+            TraitPlayerComponent setAgain = TraitPlayerComponent.KEY.get(players.get(2));
+            TraitPlayerComponent removed = TraitPlayerComponent.KEY.get(players.get(3));
+            List<TraitPlayerComponent> locked = List.of(untouched, added, setAgain, removed);
+            try {
+                locked.forEach(traits -> traits.addPendingTrait(TraitIds.CHILDISH));
+                removed.addPendingTrait(TraitIds.STANDS_FIRM);
+                SelfSelectOpening opening = SelfSelectDraw.preview(table.world, table.game, players);
+                require(opening.traits.entry(players.get(3).getUuid()).pendingLocks()
+                        .equals(List.of(TraitIds.CHILDISH, TraitIds.STANDS_FIRM)), "the plan read both locks");
+                SelfSelectService.open(table.world, opening);
+
+                // The admin's edits while the opening runs. / 开局阶段进行期间管理员的改动。
+                added.addPendingTrait(TraitIds.STANDS_FIRM);
+                setAgain.removePendingTrait(TraitIds.CHILDISH);
+                setAgain.addPendingTrait(TraitIds.CHILDISH);
+                removed.removePendingTrait(TraitIds.STANDS_FIRM);
+
+                hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+                require(!attempt(table), "the start is let through");
+                MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+
+                require(untouched.getPendingTraitIds().isEmpty(),
+                        "a lock nobody touched is taken: " + untouched.getPendingTraitIds());
+                require(List.copyOf(added.getPendingTraitIds()).equals(List.of(TraitIds.STANDS_FIRM)),
+                        "the lock the plan read is taken, the one added beside it waits: "
+                                + added.getPendingTraitIds());
+                require(List.copyOf(setAgain.getPendingTraitIds()).equals(List.of(TraitIds.CHILDISH)),
+                        "a lock removed and set again is a new lock and waits: " + setAgain.getPendingTraitIds());
+                require(removed.getPendingTraitIds().isEmpty(),
+                        "beside a lock the admin removed, the other one the plan read is still taken: "
+                                + removed.getPendingTraitIds());
+            } finally {
+                locked.forEach(TraitPlayerComponent::clearPendingTraits);
+            }
+        }
+        test.complete();
+    }
+
+    /**
+     * Reviewer's case (round 2): a Hunter who carries Conscience only reads, and the one player who could make up for
+     * the Conscience killer is the Hunter's Orthopedist. The compensation leaves that player alone, so the real
+     * start's pairing pass finds the Orthopedist and the Hunter starts as the Hunter it read for 30 s.
+     * 审阅者的用例（第二轮）：带【善良】的猎人只阅读，而唯一能补上这名善良杀手的玩家正是猎人的骨科大夫。善良补偿不会动这名玩家，
+     * 因此真正开局的配对步骤能找到骨科大夫，猎人以它读了 30 秒的猎人身份开局。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aConscienceHunterStartsAsTheHunterItRead(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            boolean conscienceEnabled = table.traits.isTraitEnabled(TraitIds.CONSCIENCE);
+            List<ServerPlayerEntity> players = table.add(3);
+            ServerPlayerEntity hunter = players.get(0);
+            ServerPlayerEntity killer = players.get(1);
+            ServerPlayerEntity partner = players.get(2);
+            TraitPlayerComponent hunterTraits = TraitPlayerComponent.KEY.get(hunter);
+            try {
+                table.traits.setTraitEnabled(TraitIds.CONSCIENCE, true);
+                table.enable(SparkDlcRoles.hunter());
+                table.enable(SparkDlcRoles.orthopedist());
+                table.selector.addForcedRole(SparkDlcRoles.hunter(), hunter.getUuid());
+                table.selector.addForcedRole(WatheRoles.KILLER, killer.getUuid());
+                hunterTraits.addPendingTrait(TraitIds.CONSCIENCE);
+                Map<Role, List<UUID>> forced = copy(table.selector.forcedRoles);
+
+                SelfSelectOpening opening = SelfSelectDraw.preview(table.world, table.game, players);
+                require(opening.dealt.get(hunter.getUuid()) == SparkDlcRoles.hunter()
+                                && opening.traits.carriesConscience(hunter.getUuid())
+                                && opening.seats.get(hunter.getUuid()) == Seat.VIEWER,
+                        "the Hunter carries Conscience and only reads: " + id(opening.dealt.get(hunter.getUuid()))
+                                + " " + opening.traits.traitsOf(hunter.getUuid()));
+                require(opening.dealt.get(partner.getUuid()) == SparkDlcRoles.orthopedist(),
+                        "the compensation leaves the Hunter's only Orthopedist alone: "
+                                + id(opening.dealt.get(partner.getUuid())));
+
+                SelfSelectService.open(table.world, opening);
+                require(SparkDlcRoles.hunter().identifier().equals(seenBy(table, hunter).role()),
+                        "the player reads the Hunter");
+                hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+                require(!attempt(table), "the start is let through");
+                Map<UUID, Role> expected = new LinkedHashMap<>();
+                Map<UUID, List<Identifier>> shown = new LinkedHashMap<>();
+                for (ServerPlayerEntity player : players) {
+                    expected.put(player.getUuid(), opening.startRole(player.getUuid()));
+                    shown.put(player.getUuid(), opening.traits.traitsOf(player.getUuid()));
+                }
+                require(copy(table.selector.forcedRoles).equals(forced), "the admin's forced roles are still set");
+                record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(
+                        table.world, players, table.game));
+                requireStarted(table, players, expected, shown);
+                require(table.game.getRole(hunter) == SparkDlcRoles.hunter()
+                                && table.game.getRole(partner) == SparkDlcRoles.orthopedist(),
+                        "the Hunter starts as the Hunter, beside its Orthopedist");
+            } finally {
+                hunterTraits.clearPendingTraits();
+                table.traits.setTraitEnabled(TraitIds.CONSCIENCE, conscienceEnabled);
+            }
         }
         test.complete();
     }

@@ -194,6 +194,95 @@ public final class ConscienceCompensationKillerGameTest implements FabricGameTes
         test.complete();
     }
 
+    /**
+     * The compensation never takes the last Orthopedist away from a Hunter (review of the self-select mode,
+     * 2026-12-14): it runs after the Hunter + Orthopedist pairing, so nothing would deal the Hunter another partner,
+     * and a self-select round, which deals the previewed roles again at its real start, would demote that Hunter to
+     * the plain killer. With the Orthopedist the only civilian who could make up for a Conscience Hunter, nobody is
+     * drafted; with other civilians beside it, one of them is, never the Orthopedist.
+     * 善良补偿绝不会从猎人身边拿走最后一名骨科大夫（自选模式审阅，2026-12-14）：补偿在猎人 + 骨科大夫配对之后执行，没有任何步骤
+     * 会再给猎人发一名搭档，而自选局会在真正开局时把预览过的身份再发一遍，届时这名猎人会被降为普通杀手。当骨科大夫是唯一能补上
+     * 善良猎人的平民时，不选取任何人；旁边还有其他平民时，选取其中一人，绝不会是骨科大夫。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCompensationLeavesAHuntersLastOrthopedist(TestContext test) {
+        ServerWorld world = test.getWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        TraitWorldComponent traits = TraitWorldComponent.KEY.get(world);
+        Set<Identifier> disabledBefore = new HashSet<>(game.getDisabledRoles());
+        NbtCompound savedGame = new NbtCompound();
+        game.writeToNbt(savedGame, world.getRegistryManager());
+        boolean conscienceEnabledBefore = traits.isTraitEnabled(ConscienceTrait.ID);
+        float rollChanceBefore = traits.getTraitSlotRollChance();
+        List<ServerPlayerEntity> cast = new ArrayList<>();
+        try {
+            Role hunter = SparkDlcRoles.hunter();
+            Role orthopedist = SparkDlcRoles.orthopedist();
+            Role ninja = SparkDlcRoles.ninja();
+            check(game.getRoles().isEmpty(), "no roles are dealt when the test starts: " + game.getRoles());
+            traits.setTraitEnabled(ConscienceTrait.ID, true);
+            traits.setTraitSlotRollChance(0.0f);
+            only(game, hunter, ninja);
+            game.setRoleEnabled(orthopedist, true);
+            ServerPlayerEntity conscienceHunter = join(world, game, cast, "pair-hunter", hunter);
+            ServerPlayerEntity killer = join(world, game, cast, "pair-killer", WatheRoles.KILLER);
+            ServerPlayerEntity partner = join(world, game, cast, "pair-orthopedist", orthopedist);
+
+            // The Orthopedist is the only civilian: nobody makes up for the Conscience Hunter.
+            // 骨科大夫是唯一的平民：没有人去补善良猎人的位置。
+            check(TraitPlayerComponent.KEY.get(conscienceHunter).addPendingTrait(ConscienceTrait.ID),
+                    "the Hunter is locked to Conscience");
+            TraitAssignmentService.RoundPlan alone = TraitAssignmentService.planBeforeRoleAssigned(
+                    world, game, List.copyOf(cast), 2, Set.of());
+            check(alone.plans().stream().anyMatch(plan -> plan.player() == conscienceHunter
+                            && plan.traits().contains(ConscienceTrait.ID)),
+                    "the plan keeps Conscience on the Hunter");
+            check(game.getRole(partner) == orthopedist && game.getRole(conscienceHunter) == hunter
+                            && game.getRole(killer) == WatheRoles.KILLER,
+                    "the Hunter's only Orthopedist is not made a killer: " + name(game.getRole(partner)));
+
+            // With two more civilians, each of them a special role like the Orthopedist, one of those is drafted.
+            // 再加两名平民（与骨科大夫一样都是特殊身份）时，被选取的是他们之一。
+            List<Role> specialCivilians = new ArrayList<>();
+            for (Role role : WatheRoles.ROLES) {
+                if (specialCivilians.size() < 2 && role != orthopedist && game.isRoleEnabled(role)
+                        && TraitAssignmentService.canUseAsConscienceCompensationTarget(role, List.of(), false, false)
+                        && !WatheRoles.VANILLA_ROLES.contains(role)) {
+                    specialCivilians.add(role);
+                }
+            }
+            check(specialCivilians.size() == 2, "the test needs two special civilian roles: " + specialCivilians.size());
+            List<ServerPlayerEntity> civilians = List.of(
+                    join(world, game, cast, "pair-civ-1", specialCivilians.get(0)),
+                    join(world, game, cast, "pair-civ-2", specialCivilians.get(1)));
+            for (int round = 0; round < 30; round++) {
+                game.addRole(conscienceHunter, hunter);
+                game.addRole(killer, WatheRoles.KILLER);
+                game.addRole(partner, orthopedist);
+                for (int i = 0; i < civilians.size(); i++) {
+                    game.addRole(civilians.get(i), specialCivilians.get(i));
+                }
+                check(TraitPlayerComponent.KEY.get(conscienceHunter).addPendingTrait(ConscienceTrait.ID),
+                        "the Hunter is locked to Conscience again");
+                TraitAssignmentService.planBeforeRoleAssigned(world, game, List.copyOf(cast), 2, Set.of());
+                long drafted = civilians.stream().filter(civilian -> game.getRole(civilian).canUseKiller()).count();
+                check(game.getRole(partner) == orthopedist && drafted == 1,
+                        "round " + round + ": one of the other civilians is drafted, never the Orthopedist: "
+                                + name(game.getRole(partner)) + ", " + drafted + " drafted");
+            }
+        } finally {
+            for (ServerPlayerEntity player : cast) {
+                TraitPlayerComponent.KEY.get(player).clearPendingTraits();
+            }
+            traits.clearRoundState();
+            traits.setTraitEnabled(ConscienceTrait.ID, conscienceEnabledBefore);
+            traits.setTraitSlotRollChance(rollChanceBefore);
+            game.readFromNbt(savedGame, world.getRegistryManager());
+            restoreSwitches(game, disabledBefore);
+        }
+        test.complete();
+    }
+
     private static ServerPlayerEntity join(
             ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> cast, String name, Role role) {
         FakePlayer player = FakePlayer.get(world, new GameProfile(uuid(name), name));

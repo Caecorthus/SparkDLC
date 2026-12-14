@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.trait.assignment;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.DioJotaroPairingService;
+import dev.caecorthus.sparkdlc.role.HunterOrthopedistPairingService;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
@@ -106,9 +107,14 @@ public final class TraitAssignmentService {
             int publicKillerCount,
             Set<UUID> lockedRolePlayers
     ) {
-        Map<UUID, List<Identifier>> locksBefore = new HashMap<>();
+        Map<UUID, List<PlannedRoundTraits.PendingLock>> locksBefore = new HashMap<>();
         for (ServerPlayerEntity player : players) {
-            locksBefore.put(player.getUuid(), List.copyOf(TraitPlayerComponent.KEY.get(player).getPendingTraitIds()));
+            TraitPlayerComponent playerTraits = TraitPlayerComponent.KEY.get(player);
+            List<PlannedRoundTraits.PendingLock> read = new ArrayList<>();
+            for (Identifier traitId : playerTraits.getPendingTraitIds()) {
+                read.add(new PlannedRoundTraits.PendingLock(traitId, playerTraits.pendingTraitStamp(traitId)));
+            }
+            locksBefore.put(player.getUuid(), read);
         }
         RoundPlan roundPlan = TraitWorldComponent.KEY.get(world).planningAhead(
                 () -> plan(world, gameComponent, players, publicKillerCount, lockedRolePlayers, false));
@@ -127,12 +133,15 @@ public final class TraitAssignmentService {
      * checked against (an admin forced another role meanwhile) is fitted to it first; a player the plan does not know
      * (they joined after it was made) is planned alone, by their pending locks or a fresh roll that leaves out
      * Conscience and Impostor, whose killer compensation was settled with the plan. Clears the trait world's round
-     * state like any round start, and only now takes the pending trait locks the plan was made from: from a player
-     * whose pending locks are still the ones the plan read (locks an admin changed meanwhile stay for the next round).
+     * state like any round start, and only now takes the pending trait locks the plan was made from: exactly the
+     * locks the plan read, told by their stamp ({@code TraitPlayerComponent.pendingTraitStamp}). A lock an admin set
+     * meanwhile (another trait, or the same trait removed and set again) stays for the next round, and a lock the
+     * admin removed is simply gone.
      * 方案已提前制定（{@link #planAhead}）的对局的真正开局：为真正开局时的玩家实体重建方案，而不是重新规划。身份已不是其词条校验时
      * 所对应身份的玩家（期间被管理员强制了其他身份）会先按新身份校验；方案不认识的玩家（在方案制定之后加入）单独规划：按其待生效锁定，
      * 或重新抽取（不含善良与内鬼，它们的杀手补偿已随方案确定）。与任何开局一样清空词条世界组件的本局状态，并且直到此刻才取走方案
-     * 所依据的待生效词条锁定：仅当玩家的待生效锁定仍是方案读取时的那些（期间被管理员改动过的锁定留给下一局）。
+     * 所依据的待生效词条锁定：只取走方案读取过的那些锁定，凭戳记辨认（{@code TraitPlayerComponent.pendingTraitStamp}）。管理员
+     * 在此期间设置的锁定（其他词条，或同一词条被移除后重新设置）留给下一局，被管理员移除的锁定则不再存在。
      */
     public static RoundPlan planFromPinned(
             ServerWorld world,
@@ -156,10 +165,14 @@ public final class TraitAssignmentService {
                 entry = pinned.entry(player.getUuid());
             }
             plans.add(new PlayerPlan(player, entry.locked(), entry.random()));
+            // Exactly the locks the plan read: a lock set since (another trait, or the same trait removed and set
+            // again) was not part of the plan and waits for the next round.
+            // 只取走方案读取过的那些锁定：此后才设置的锁定（其他词条，或同一词条被移除后重新设置）不在方案之内，留给下一局。
             TraitPlayerComponent playerTraits = TraitPlayerComponent.KEY.get(player);
-            if (!entry.pendingLocks().isEmpty()
-                    && entry.pendingLocks().equals(List.copyOf(playerTraits.getPendingTraitIds()))) {
-                playerTraits.clearPendingTraits();
+            for (PlannedRoundTraits.PendingLock read : entry.readLocks()) {
+                if (playerTraits.pendingTraitStamp(read.trait()) == read.stamp()) {
+                    playerTraits.removePendingTrait(read.trait());
+                }
             }
         }
         if (!unplanned.isEmpty()) {
@@ -214,7 +227,7 @@ public final class TraitAssignmentService {
         }
         forceRoleRequiredTraits(gameComponent, traitWorld, List.of(plan));
         pinned.replace(player.getUuid(), new PlannedRoundTraits.Entry(
-                plan.lockedTraits(), plan.randomTraits(), entry.pendingLocks(), roleId(role)));
+                plan.lockedTraits(), plan.randomTraits(), entry.readLocks(), roleId(role)));
     }
 
     private static Identifier roleId(Role role) {
@@ -477,8 +490,15 @@ public final class TraitAssignmentService {
             Set<UUID> lockedRolePlayers,
             Random random
     ) {
+        // The last Orthopedist of a Hunter stays: the compensation runs after the pairing, so nothing would deal the
+        // Hunter another partner (HunterOrthopedistPairingService.isLastOrthopedistOfAHunter).
+        // 猎人的最后一名骨科大夫不动：补偿在配对之后执行，没有任何步骤会再给猎人发一名搭档
+        //（HunterOrthopedistPairingService.isLastOrthopedistOfAHunter）。
+        List<ServerPlayerEntity> dealtPlayers = plans.stream().map(PlayerPlan::player).toList();
         List<PlayerPlan> eligiblePlans = plans.stream()
                 .filter(plan -> canBecomeExtraKiller(gameComponent, plan, lockedRolePlayers))
+                .filter(plan -> !HunterOrthopedistPairingService.isLastOrthopedistOfAHunter(
+                        gameComponent, dealtPlayers, plan.player()))
                 .toList();
         return pickWeightedConscienceCompensationCandidate(
                 eligiblePlans,

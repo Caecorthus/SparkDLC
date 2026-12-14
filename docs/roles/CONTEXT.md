@@ -91,7 +91,13 @@ special killer role that is enabled, meets its appearance condition, is not Dio 
 `wathe:killer`. Since 2026-12-14 (owner: "善良可以变成任何支持善良的杀手而不受本局已出现杀手的限制") a role held only by
 players whose plan carries Conscience counts as free, so the compensation killer may repeat the Conscience killer's
 role (a Conscience Ninja and a real Ninja in one round); the real killers still differ from each other, and a second
-compensation killer cannot repeat the first one's role. The other "held by nobody" pools (Schrödinger's Cat, police
+compensation killer cannot repeat the first one's role. The civilian who is drafted (`chooseExtraKiller`) is never
+the only Orthopedist of a round with a Hunter (`HunterOrthopedistPairingService.isLastOrthopedistOfAHunter`,
+2026-12-14): the compensation runs after the Hunter + Orthopedist pairing, so the Hunter would be left without a
+partner, and a self-select round, which deals the previewed roles again at its real start, would demote it to
+`wathe:killer` after its player read "Hunter" (`ConscienceCompensationKillerGameTest.theCompensationLeavesAHuntersLastOrthopedist`,
+`SelfSelectGameTest.aConscienceHunterStartsAsTheHunterItRead`); when that Orthopedist is the only civilian who could
+be drafted, nobody is. Jotaro needs no such rule (police are never drafted). The other "held by nobody" pools (Schrödinger's Cat, police
 slots, XiaKe, Grand Witch, Bewitched promotion, Black Raven disguises) are separate rules and still count every holder.
 Roles that read "the" holder of a killer role must cope with this pair: NoellesRoles' Bodyguard copies the target of
 the first living Serial Killer it finds, whichever of the two that is (not changed).
@@ -10361,11 +10367,13 @@ tasks it is promoted to an accomplice role through the pool above.
   promotion commits. Next-round locks survive round end and the stop Wathe runs on every world at server start
   (Wathe's forced roles are not saved, so re-run `/wathe forceRole` after a restart). The command still runs through `Wathe.executeSupporterCommand`, so the console stores nothing (use `execute as`).
 - **Self-select rounds (owner 2026-12-14).** In a round of the self-select mode (`gamemode.selfselect`, see the "Game
-  modes" row of the root `CONTEXT.md`) every witch picks her own role in the opening and the pick is the lock: at the
-  real start `SelfSelectService.dealFinalRoles` drops every next-round lock
-  (`WitchWorldComponent.clearPendingForcedAccompliceRoles`) and writes one per witch who starts as the Bewitched, for
-  the role she picked or drew, before `ON_FINISH_INITIALIZE` arms them; the lottery gives each special accomplice to
-  one witch, so the "one holder per special accomplice" rule holds, and any number may hold the Accomplice lock. A
+  modes" row of the root `CONTEXT.md`) every witch who picks chooses her own role in the opening and the pick is the
+  lock: at the real start `SelfSelectService.dealFinalRoles` drops every next-round lock
+  (`WitchWorldComponent.clearPendingForcedAccompliceRoles`) and writes one per picking witch who starts as the
+  Bewitched, for the role she picked or drew, before `ON_FINISH_INITIALIZE` arms them (a Bewitched an admin decided
+  for does not pick, keeps the deal, gets no lock and promotes through the ordinary roll); the lottery gives each
+  special accomplice to one witch, so the "one holder per special accomplice" rule holds, and any number may hold the
+  Accomplice lock. A
   round can start without a Grand Witch (nobody is forced to take her). The admin locks do nothing there:
   `/sparkdlc forceAccompliceRole` and `/sparkdlc forcePromotion` are refused with `…self_select_round` while a
   self-select round is starting or running in any world (`SelfSelectService.isRoundInProgress`; the old spellings share
@@ -10373,8 +10381,10 @@ tasks it is promoted to an accomplice role through the pool above.
   (`WraithPromotionQueue.forcedPromotion`; the lock stays for a later round of another mode). A member of the Witch
   faction an admin decided for (`/wathe forceRole`, `/sparkdlc forceAbility`) does not pick but stays in the faction
   for the opening: she is on its roster, in its chat and voice, and reads her dealt role from the first tick
-  (`SelfSelectComponent.View.picks()`); if an admin forces the Grand Witch (or any special role a witch won) onto
-  somebody else during the opening, that witch draws again at the start (`SelfSelectDraw.redraw`). The Undercover of
+  (`SelfSelectComponent.View.picks()`); if an admin forces the Grand Witch (or any special role a witch won or
+  kept) onto somebody else during the opening, that witch draws again at the start (`SelfSelectDraw.reconcile`: a
+  special role of the faction nobody holds, else the Accomplice) and starts as the Bewitched locked to it, also when
+  she had not picked. The Undercover of
   a self-select round is shown the roles the killers may pick from in the opening, and every Undercover of the round
   that starts (one forced during the opening included) gets them as one chat line once all roles are final
   (`SelfSelectService.tellUndercovers`, `message.sparkdlc.self_select.undercover_killer_options`). Outside this mode

@@ -4388,7 +4388,7 @@
   "entity.sparkdlc.ghost_visage": "Ghost Visage",
   "subtitles.sparkdlc.ambient.specter_otherworld_bgm": "Otherworld BGM",
   "item.sparkdlc.ghost_trigger.tooltip.line1": "Use: place an invisible trigger on the surface you aim at; it arms after 0.5 s.",
-  "item.sparkdlc.ghost_trigger.tooltip.line2": "Whoever steps on it loses 30 sanity, is blinded and slowed for 2 s and sees a ghost. If your mark is ready, they are marked too. Its placer's shriek skill is ready again.",
+  "item.sparkdlc.ghost_trigger.tooltip.line2": "Whoever steps on it loses 30 sanity, is blinded and slowed for 2 s and sees a ghost. If it is someone else and you could mark them now, they are marked too. Its placer's shriek skill is ready again.",
   "item.sparkdlc.ghost_trigger.tooltip.line3": "Only players who can see poison notice its particles. Spent when triggered.",
   "item.sparkdlc.peachwood_sword.tooltip.line1": "Given during the Otherworld to non-killers with real sanity at or below 35, or with Cowardice.",
   "item.sparkdlc.peachwood_sword.tooltip.line2": "Only hurts the Specter: a fully charged hit counts as four knife stabs in a row.",

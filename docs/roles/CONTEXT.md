@@ -11391,12 +11391,15 @@ always present, see the batch 2 fusion note):
   (`noellesroles:party_animal_buzz`, `lambda$registerPackets$13`) falls back to the Party Animal herself when she has no
   mark and the packet names no valid other player (none in the crosshair, beyond 3 blocks, out of sight, dead or
   swallowed). `mixin/role/killer/partyanimal/PartyAnimalSelfBuzzConfirmMixin` (HEAD, `require = 1`, last in the common
-  config so the faction and trait guards on the same receiver come first) drops that press; in an ACTIVE round it
-  also leaves a single-use pending prompt (30 s, `PartyAnimalSelfBuzz.PENDING_TICKS`; cleared on death, disconnect,
-  role assignment, reset, `ON_FINISH_FINALIZE`) and sends the empty S2C `sparkdlc:party_animal_self_buzz_ask`. The
-  client (`PartyAnimalSelfBuzzClient`) opens a vanilla `ConfirmScreen` (「确认对自己使用技能吗？」 是 / 否) only when no
-  screen is open (a screen may own a server session, e.g. a repair screen cancels on removal); otherwise the ask is
-  dropped and the press does nothing. 是 or 否/Escape sends C2S `sparkdlc:confirm_party_animal_self_buzz` (a boolean;
+  config so the faction and trait guards on the same receiver come first) drops that press, but only when the client
+  can receive the ask (`ServerPlayNetworking.canSend`); a client without that receiver keeps NoellesRoles' own self
+  buzz. In an ACTIVE round it also leaves a single-use pending prompt (30 s,
+  `PartyAnimalSelfBuzzPackets.ANSWER_WINDOW_TICKS`; cleared on death, disconnect, role assignment, reset,
+  `ON_FINISH_FINALIZE`) and sends the empty S2C `sparkdlc:party_animal_self_buzz_ask`; a self press while a prompt is
+  still open is ignored (no new deadline, no second ask). The client (`PartyAnimalSelfBuzzClient`) opens a vanilla
+  `ConfirmScreen` (「确认对自己使用技能吗？」 是 / 否) only when no screen is open (a screen may own a server session,
+  e.g. a repair screen cancels on removal); otherwise the ask is dropped and the press does nothing. The dialog closes
+  itself unanswered 30 s (wall clock) after it opened. 是 or 否/Escape sends C2S `sparkdlc:confirm_party_animal_self_buzz` (a boolean;
   policy row copies `party_animal_buzz`). `PartyAnimalSelfBuzz.answer` consumes the prompt; only 是 to a live prompt in
   an ACTIVE round that passes `wouldBuzzSelf` again (raw role, alive, not swallowed, ability cooldown 0,
   `SparkTraitsApi.isRoleSkillBlocked`, no running mark) replays NoellesRoles 1.7.6's self branch (one level up to 3,

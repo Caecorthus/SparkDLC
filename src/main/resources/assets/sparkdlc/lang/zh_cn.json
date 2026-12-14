@@ -4388,7 +4388,7 @@
   "entity.sparkdlc.ghost_visage": "鬼魂幻影",
   "subtitles.sparkdlc.ambient.specter_otherworld_bgm": "里世界 BGM",
   "item.sparkdlc.ghost_trigger.tooltip.line1": "使用：在瞄准的表面放置隐形触发器，0.5 秒后布防。",
-  "item.sparkdlc.ghost_trigger.tooltip.line2": "踩中者扣除 30 理智，失明并缓慢 2 秒，还会看见鬼影；若你的标记可用，对方也会被标记。放置者的尖啸技能马上就能再用。",
+  "item.sparkdlc.ghost_trigger.tooltip.line2": "踩中者扣除 30 理智，失明并缓慢 2 秒，还会看见鬼影。若踩中的是别人，且你这时能标记他，他也会被标记。放置者的尖啸技能马上就能再用。",
   "item.sparkdlc.ghost_trigger.tooltip.line3": "只有能看见下毒的人才能看到它的粒子。触发后即消耗。",
   "item.sparkdlc.peachwood_sword.tooltip.line1": "里世界开启期间，发给非杀手阵营中真实理智不高于 35 或带有怯懦的玩家。",
   "item.sparkdlc.peachwood_sword.tooltip.line2": "只能伤害幽魂：满蓄力命中视为连续 4 次刀刺。",

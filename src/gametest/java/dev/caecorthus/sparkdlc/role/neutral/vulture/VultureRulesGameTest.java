@@ -112,10 +112,14 @@ public final class VultureRulesGameTest implements FabricGameTest {
         check(StandardRevolverRules.fires(1), "one round fires");
         check(StandardRevolverRules.afterShot(1) == 0 && StandardRevolverRules.afterShot(0) == 0,
                 "a shot spends one round, never below 0");
-        check(StandardRevolverRules.afterLoad(0) == 1 && StandardRevolverRules.afterLoad(7) == 8,
-                "a purchase loads one round, no cap");
-        check(StandardRevolverRules.afterLoad(Integer.MAX_VALUE) == Integer.MAX_VALUE, "loading never overflows");
+        check(StandardRevolverRules.MAX_ROUNDS == 6, "the cylinder holds 6 rounds");
+        check(StandardRevolverRules.afterLoad(0) == 1 && StandardRevolverRules.afterLoad(5) == 6,
+                "a purchase loads one round");
+        check(StandardRevolverRules.canLoad(5) && !StandardRevolverRules.canLoad(6), "a full gun takes no more");
+        check(StandardRevolverRules.afterLoad(6) == 6 && StandardRevolverRules.afterLoad(Integer.MAX_VALUE) == 6,
+                "loading never passes 6");
         check(StandardRevolverRules.clamp(-3) == 0, "a negative count reads as empty");
+        check(StandardRevolverRules.clamp(9) == 6, "an over-full count reads as 6");
         check(StandardRevolverRules.FALLBACK_COOLDOWN_TICKS == 200, "the revolver's 10 s cooldown");
         context.complete();
     }

@@ -17,7 +17,7 @@ import java.util.List;
 public final class VultureShopRules {
     public static final String ROUND_ENTRY_ID = "sparkdlc_vulture_revolver_round";
     public static final String SHIELD_ENTRY_ID = "sparkdlc_vulture_shield";
-    /** One Standard Revolver round, unlimited. / 一发制式左轮子弹，不限量。 */
+    /** One Standard Revolver round (the gun holds 6). / 一发制式左轮子弹（枪最多装 6 发）。 */
     public static final int ROUND_PRICE = 75;
     /** One whiskey shield layer. / 一层威士忌护盾。 */
     public static final int SHIELD_PRICE = 75;

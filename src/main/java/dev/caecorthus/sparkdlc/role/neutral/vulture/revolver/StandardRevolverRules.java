@@ -12,17 +12,20 @@ public final class StandardRevolverRules {
      * copies it. / Wathe 左轮的冷却（10 秒），仅当制式左轮复制时 Wathe 自己的表中没有左轮条目才使用。
      */
     public static final int FALLBACK_COOLDOWN_TICKS = 200;
+    /** The cylinder holds 6 rounds (owner 2026-12-13: 「制式左轮子弹上限为 6」). / 弹巢最多 6 发（所有者 2026-12-13：「制式左轮子弹上限为 6」）。 */
+    public static final int MAX_ROUNDS = 6;
 
     private StandardRevolverRules() {
     }
 
-    /**
-     * Loaded rounds read from a stack, never below 0. No upper bound: the owner set no cylinder size, and every round is
-     * bought one at a time.
-     * 从物品堆读取的已装填数，不小于 0。没有上限：所有者未规定弹巢容量，每发子弹都是单独购买的。
-     */
+    /** Loaded rounds kept within 0..{@link #MAX_ROUNDS}. / 已装填数限制在 0..{@link #MAX_ROUNDS} 之内。 */
     public static int clamp(int rounds) {
-        return Math.max(0, rounds);
+        return Math.max(0, Math.min(MAX_ROUNDS, rounds));
+    }
+
+    /** Whether one more round fits. / 是否还能再装一发。 */
+    public static boolean canLoad(int loaded) {
+        return loaded < MAX_ROUNDS;
     }
 
     /** A pull of the trigger fires only with a round loaded. / 只有装了子弹扣扳机才会开火。 */
@@ -35,8 +38,8 @@ public final class StandardRevolverRules {
         return clamp(loaded - 1);
     }
 
-    /** Rounds after loading one (saturating). / 装填一发后的子弹数（饱和不溢出）。 */
+    /** Rounds after loading one, never past {@link #MAX_ROUNDS}. / 装填一发后的子弹数，不超过 {@link #MAX_ROUNDS}。 */
     public static int afterLoad(int loaded) {
-        return loaded >= Integer.MAX_VALUE ? Integer.MAX_VALUE : clamp(loaded + 1);
+        return clamp(clamp(loaded) + 1);
     }
 }

@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.neutral.vulture;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverRules;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ShopStacks;
@@ -27,8 +28,8 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  *   <li>Money: shown to a Vulture while alive, hidden once dead ({@code CanSeeMoney}, Pathogen's contract); the only
  *   income is the every-third-body bonus ({@link VultureEatService}); the balance starts at Wathe's 0.</li>
- *   <li>Shop (the exact Vulture role, each entry through the Charisma discount): 制式左轮子弹, 75 coins, unlimited, loads
- *   one round into the buyer's Standard Revolver (main hand first) and charges nothing without one; 一层护盾, 75 coins,
+ *   <li>Shop (the exact Vulture role, each entry through the Charisma discount): 制式左轮子弹, 75 coins, loads one round into
+ *   the buyer's Standard Revolver (main hand first, up to 6) and charges nothing without one or when full; 一层护盾, 75 coins,
  *   a 30 s purchase cooldown, one more NoellesRoles whiskey shield layer whose stack lasts at least 60 s from now
  *   ({@link VultureShopRules#shieldDuration}).</li>
  *   <li>Starter gun: at round start every living Vulture gets one unloaded Standard Revolver (a shown slot, else the
@@ -108,13 +109,19 @@ public final class VultureShopService {
                 .build();
     }
 
-    /** False (nothing charged) without a Standard Revolver. / 没有制式左轮时返回 false（不扣费）。 */
+    /**
+     * False (nothing charged) without a Standard Revolver or when every one carried is full.
+     * 没有制式左轮或身上每把都已装满时返回 false（不扣费）。
+     */
     private static boolean buyRound(PlayerEntity player) {
-        if (StandardRevolverService.loadRound(player)) {
+        StandardRevolverService.LoadResult result = StandardRevolverService.loadRound(player);
+        if (result == StandardRevolverService.LoadResult.LOADED) {
             return true;
         }
-        player.sendMessage(Text.translatable("message.sparkdlc.vulture.no_standard_revolver")
-                .formatted(Formatting.RED), true);
+        Text refusal = result == StandardRevolverService.LoadResult.FULL
+                ? Text.translatable("message.sparkdlc.vulture.standard_revolver_full", StandardRevolverRules.MAX_ROUNDS)
+                : Text.translatable("message.sparkdlc.vulture.no_standard_revolver");
+        player.sendMessage(refusal.copy().formatted(Formatting.RED), true);
         return false;
     }
 

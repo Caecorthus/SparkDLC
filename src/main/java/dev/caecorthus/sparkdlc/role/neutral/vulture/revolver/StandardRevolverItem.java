@@ -108,7 +108,8 @@ public final class StandardRevolverItem extends RevolverItem {
 
     @Override
     public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
-        tooltip.add(Text.translatable("item.sparkdlc.standard_revolver.tooltip.rounds", rounds(stack))
+        tooltip.add(Text.translatable("item.sparkdlc.standard_revolver.tooltip.rounds", rounds(stack),
+                        StandardRevolverRules.MAX_ROUNDS)
                 .formatted(Formatting.GRAY));
         tooltip.add(Text.translatable("item.sparkdlc.standard_revolver.tooltip").formatted(Formatting.GRAY));
         super.appendTooltip(stack, context, tooltip, type);

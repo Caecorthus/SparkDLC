@@ -52,20 +52,49 @@ public final class StandardRevolverService {
         StandardRevolverItem.setRounds(gun, StandardRevolverRules.afterShot(StandardRevolverItem.rounds(gun)));
     }
 
+    /** What a round purchase did. / 一次子弹购买的结果。 */
+    public enum LoadResult {
+        LOADED,
+        NO_GUN,
+        FULL
+    }
+
     /**
-     * Loads one round into the buyer's Standard Revolver: the one in the main hand, else the first one carried. False
-     * (nothing loaded) without one.
-     * 向买家的制式左轮装填一发：主手那把，否则身上第一把。没有时返回 false（不装填）。
+     * Loads one round into the buyer's Standard Revolver: the one in the main hand if it has room, else the first carried
+     * one with room. {@link LoadResult#NO_GUN} without one, {@link LoadResult#FULL} when every one carried already holds
+     * {@link StandardRevolverRules#MAX_ROUNDS}; nothing is loaded then.
+     * 向买家的制式左轮装填一发：主手那把有空位就装它，否则装身上第一把有空位的。没有制式左轮时返回 {@link LoadResult#NO_GUN}，
+     * 身上每把都已装满 {@link StandardRevolverRules#MAX_ROUNDS} 发时返回 {@link LoadResult#FULL}；这两种情况都不装填。
      */
-    public static boolean loadRound(PlayerEntity player) {
-        ItemStack gun = findGun(player);
+    public static LoadResult loadRound(PlayerEntity player) {
+        if (findGun(player) == null) {
+            return LoadResult.NO_GUN;
+        }
+        ItemStack gun = findGunWithRoom(player);
         if (gun == null) {
-            return false;
+            return LoadResult.FULL;
         }
         StandardRevolverItem.setRounds(gun, StandardRevolverRules.afterLoad(StandardRevolverItem.rounds(gun)));
         player.getInventory().markDirty();
         player.currentScreenHandler.sendContentUpdates();
-        return true;
+        return LoadResult.LOADED;
+    }
+
+    private static @Nullable ItemStack findGunWithRoom(PlayerEntity player) {
+        ItemStack mainHand = player.getMainHandStack();
+        if (StandardRevolverItem.isStandardRevolver(mainHand)
+                && StandardRevolverRules.canLoad(StandardRevolverItem.rounds(mainHand))) {
+            return mainHand;
+        }
+        PlayerInventory inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.getStack(slot);
+            if (StandardRevolverItem.isStandardRevolver(stack)
+                    && StandardRevolverRules.canLoad(StandardRevolverItem.rounds(stack))) {
+                return stack;
+            }
+        }
+        return null;
     }
 
     /** Whether the player carries a Standard Revolver. / 玩家是否带着制式左轮。 */

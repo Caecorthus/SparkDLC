@@ -2258,13 +2258,14 @@ Current build baseline:
   - Bonus: when NoellesRoles' eaten count reaches 3, 6, 9, ... the Vulture gets 100 coins once per threshold
     (`message.sparkdlc.vulture.eat.bonus`); the paid count is saved in the component and reset with it.
   - Economy and shop (`VultureShopService`): `CanSeeMoney` ALLOW alive / DENY dead for the exact role, no task pay,
-    balance from Wathe's 0. Shop (Charisma discount): `sparkdlc_vulture_revolver_round` 75, unlimited, loads one round
-    into the buyer's Standard Revolver (main hand first; none carried: refused, nothing charged);
+    balance from Wathe's 0. Shop (Charisma discount): `sparkdlc_vulture_revolver_round` 75, loads one round
+    into the buyer's Standard Revolver (main hand first if it has room, else the first carried one with room; none
+    carried or all full: refused, nothing charged, `message.sparkdlc.vulture.standard_revolver_full`);
     `sparkdlc_vulture_shield` 75, purchase cooldown 600 ticks, one more `ModEffects.WHISKEY_SHIELD` level with the
     stack's duration `max(remaining, 1200)` (infinite stays infinite).
   - Standard Revolver (`sparkdlc:standard_revolver`, 制式左轮, `revolver/`): extends Wathe's `RevolverItem`, in
     `wathe:guns` and `sparkdlc:pistols`, model parent `wathe:item/revolver`, `ITEM_COOLDOWNS` copies the revolver's row.
-    Rounds are a CUSTOM_DATA count (`StandardRevolverRounds`, no cap). Empty: the client plays a dispenser-fail click
+    Rounds are a CUSTOM_DATA count (`StandardRevolverRounds`, at most `StandardRevolverRules.MAX_ROUNDS` = 6, owner 2026-12-13). Empty: the client plays a dispenser-fail click
     and `message.sparkdlc.standard_revolver.no_rounds`, sends no shot. `mixin/role/neutral/vulture/
     GunShootPayloadStandardRevolverMixin` refuses an empty one at HEAD, spends a round at the receiver's
     `recordItemUse` anchor (not in creative), and answers the receiver's one `WatheItems.REVOLVER` read with the held

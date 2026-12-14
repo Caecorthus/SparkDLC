@@ -465,11 +465,13 @@ public final class SelfSelectGameTest implements FabricGameTest {
             }
             require(!seenBy(table, table.fake("ss-outsider")).concerns(), "a player outside the opening is sent nothing");
 
-            // A pick is seen by the faction at once, and by no killer. / 选择立即被本阵营看到，杀手之间则看不到。
+            // A pick is seen by the faction with the next held tick, and by no killer.
+            // 选择随下一个被按住的刻被本阵营看到，杀手之间则看不到。
             SelfSelectService.choose(bewitched, 1);
             SelfSelectService.choose(killer, 0);
+            hold(table, 1);
             require(seenBy(table, bewitched).choice() == 1, "the picker sees their own pick");
-            require(seenBy(table, grandWitch).mates().get(1).choice() == 1, "the faction sees the pick at once");
+            require(seenBy(table, grandWitch).mates().get(1).choice() == 1, "the faction sees the pick");
             require(seenBy(table, killer).choice() == 0 && seenBy(table, plainKiller).choice() == -1
                     && seenBy(table, plainKiller).mates().isEmpty(), "a killer's pick is shown to nobody else");
             require(seenBy(table, lockedWitch).mates().get(1).choice() == 1,
@@ -481,7 +483,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
             SelfSelectService.choose(lockedInsider, 0);
             require(seenBy(table, lockedWitch).choice() == -1 && !opening.picks.containsKey(lockedWitch.getUuid())
                     && !opening.picks.containsKey(lockedInsider.getUuid()), "a locked member cannot pick");
-            hold(table, SelfSelectComponent.CHOOSE_TICKS);
+            hold(table, SelfSelectComponent.CHOOSE_TICKS - 1);
             require(table.board.phase() == Phase.READING, "picks are closed");
             require(!opening.drawn.containsKey(lockedWitch.getUuid())
                             && !opening.drawn.containsKey(lockedInsider.getUuid())
@@ -1006,9 +1008,11 @@ public final class SelfSelectGameTest implements FabricGameTest {
             require(opening.picks.isEmpty(), "a bad index, a viewer and an outsider pick nothing: " + opening.picks);
             SelfSelectService.choose(first, 2);
             SelfSelectService.choose(first, 1);
-            require(seenBy(table, first).choice() == 1, "the last pick counts");
+            require(opening.picks.equals(Map.of(first.getUuid(), 1)), "the last pick counts, at once");
+            hold(table, 1);
+            require(seenBy(table, first).choice() == 1, "and it is what the picker is sent with the next tick");
 
-            hold(table, SelfSelectComponent.CHOOSE_TICKS);
+            hold(table, SelfSelectComponent.CHOOSE_TICKS - 1);
             SelfSelectService.choose(first, 0);
             SelfSelectService.choose(second, 2);
             require(opening.picks.equals(Map.of(first.getUuid(), 1)), "a pick after the lottery is ignored");

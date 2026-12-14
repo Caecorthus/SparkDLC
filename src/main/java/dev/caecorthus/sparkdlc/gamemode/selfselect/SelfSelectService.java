@@ -97,7 +97,14 @@ public final class SelfSelectService {
         ServerPlayNetworking.registerGlobalReceiver(SelfSelectChatC2SPayload.ID, (payload, context) ->
                 SelfSelectComms.onChat(context.player(), payload.text()));
         ServerTickEvents.END_SERVER_TICK.register(SelfSelectService::dropAbandonedOpening);
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> left(server, handler.getPlayer().getUuid()));
+        // Fabric may fire DISCONNECT on the network thread; the opening and its communication rules change on the
+        // server thread only. execute() runs at once on the server thread and otherwise queues, well before the same
+        // player can log in again. / Fabric 可能在网络线程触发 DISCONNECT；开局阶段及其交流规则只在服务端线程上变更。
+        // execute() 在服务端线程上立即执行，否则排队，远早于同一名玩家能够重新登录。
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            UUID player = handler.getPlayer().getUuid();
+            server.execute(() -> left(server, player));
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> forget());
     }
 
@@ -162,17 +169,49 @@ public final class SelfSelectService {
         if (ticksLeft <= 0) {
             // The opening is over: this very attempt runs the real start, which deals the final roles.
             // 开局阶段结束：就在这一次尝试中运行真正的开局，由它发放最终身份。
-            board.publish(Phase.READY, 0, current.views());
+            publish(board, current, Phase.READY, 0);
             SelfSelectComms.close(server);
             return false;
         }
         if (ticksLeft == SelfSelectComponent.READ_TICKS) {
+            // The draw reads the picks themselves, so one made since the last tick counts although it was never sent.
+            // 抽签读取的是选择本身，因此上一刻之后才做出的选择虽然从未发出，同样算数。
             SelfSelectDraw.settle(current, world, game, new Random(world.getRandom().nextLong()));
-            board.publish(Phase.READING, ticksLeft, current.views());
+            publish(board, current, Phase.READING, ticksLeft);
             return true;
         }
-        board.countDownTo(ticksLeft, ticksLeft % 20 == 0);
+        countDown(board, current, ticksLeft);
         return true;
+    }
+
+    /**
+     * The whole board to everyone: a phase change (the deal, the draw, the end) or a change of the participants.
+     * Never held back, and it carries every pick, so no pick is left to send.
+     * 把整块告示板发给所有人：阶段变化（发牌、抽签、结束）或参与者变化。从不延后；它带着全部选择，因此不再有待发的选择。
+     */
+    private static void publish(SelfSelectComponent board, SelfSelectOpening current, Phase phase, int ticksLeft) {
+        board.publish(phase, ticksLeft, current.views());
+        current.picksSent();
+    }
+
+    /**
+     * One tick of the countdown, and the picks made since the last one, sent once whatever their number: to their
+     * audience only ({@link SelfSelectOpening#takePickAudience}), or inside the countdown's own sync in the one tick
+     * of a second that goes to everyone anyway.
+     * 倒计时的一刻，以及自上一刻以来做出的选择：无论有多少次都只发送一次，且只发给其受众
+     * （{@link SelfSelectOpening#takePickAudience}）；若恰逢每秒发给所有人的那一刻，则并入倒计时自己的那次同步。
+     */
+    private static void countDown(SelfSelectComponent board, SelfSelectOpening current, int ticksLeft) {
+        Set<UUID> audience = current.takePickAudience();
+        boolean toEveryone = ticksLeft % 20 == 0;
+        if (audience.isEmpty()) {
+            board.countDownTo(ticksLeft, toEveryone);
+        } else if (toEveryone) {
+            board.publish(board.phase(), ticksLeft, current.views());
+        } else {
+            board.countDownTo(ticksLeft, false);
+            board.publishTo(current.views(), audience);
+        }
     }
 
     private static boolean begin(ServerWorld world, GameWorldComponent game, SelfSelectComponent board) {
@@ -207,15 +246,19 @@ public final class SelfSelectService {
             }
         });
         SelfSelectComms.open(server, List.copyOf(dealt.seats.keySet()), talkGroups);
-        board(server).publish(Phase.CHOOSING, SelfSelectComponent.TOTAL_TICKS, dealt.views());
+        publish(board(server), dealt, Phase.CHOOSING, SelfSelectComponent.TOTAL_TICKS);
     }
 
     /**
      * A pick from a client: taken only while picks are open, from a player who picks, for an index of that group's
-     * offered list. The last pick counts. A pick equal to the one already held is dropped, so repeating it costs
-     * nothing; a new one is sent to the picker and, in a faction that talks, to the faction, and to nobody else.
-     * 来自客户端的一次选择：仅在选择开放期间接受，且玩家是自选者、下标落在该分组提供的名单之内。以最后一次选择为准。与已持有的选择
-     * 相同的选择会被丢弃，因此重复发送没有任何代价；新的选择只发给选择者本人，可交流阵营则发给本阵营，不发给其他任何人。
+     * offered list. The last pick counts, and it counts at once. A pick equal to the one already held is dropped, so
+     * repeating it costs nothing; a new one is sent to the picker and, in a faction that talks, to the faction, and
+     * to nobody else. It is sent with the next held tick, not here ({@link #countDown}): a client alternating between
+     * two roles would otherwise have every view rebuilt and its whole faction synced for each packet it sends.
+     * 来自客户端的一次选择：仅在选择开放期间接受，且玩家是自选者、下标落在该分组提供的名单之内。以最后一次选择为准，且立即生效。
+     * 与已持有的选择相同的选择会被丢弃，因此重复发送没有任何代价；新的选择只发给选择者本人，可交流阵营则发给本阵营，不发给其他
+     * 任何人。它随下一个被按住的刻发出，而不是在这里（{@link #countDown}）：否则在两个身份之间来回切换的客户端，每发一个包都会让
+     * 服务端重建全部视图并同步其整个阵营。
      */
     static void choose(ServerPlayerEntity player, int index) {
         MinecraftServer server = player.getServer();
@@ -231,21 +274,22 @@ public final class SelfSelectService {
                 || index < 0 || index >= group.offered().size()) {
             return;
         }
-        Integer held = current.picks.put(uuid, index);
-        if (held != null && held == index) {
-            return;
-        }
-        board.publishTo(current.views(), current.pickAudience(uuid));
+        current.pick(uuid, index);
     }
 
     /**
-     * A participant left the server during the opening: the opening forgets them ({@link SelfSelectOpening#forget})
-     * and the others' rosters are brought up to date. The opening goes on for everybody else; when too few are left
-     * for the mode, Wathe or the map workflow stops attempting the start and the opening is dropped as abandoned.
-     * 一名参与者在开局阶段离开了服务器：开局阶段忘掉他（{@link SelfSelectOpening#forget}），并更新其他人的名单。开局阶段对其余
-     * 所有人照常进行；剩下的人数不足以开局时，Wathe 或地图流程会停止尝试开局，开局阶段随即作为被放弃的阶段被丢弃。
+     * A player left the server during the opening. The communication rules forget them first
+     * ({@link SelfSelectComms#forget}), then the opening does ({@link SelfSelectOpening#forget}), and the others'
+     * rosters are brought up to date. If they come back before the opening ends they are an outsider: no view, no
+     * silence, no faction chat or voice. The opening goes on for everybody else; when too few are left for the mode,
+     * Wathe or the map workflow stops attempting the start and the opening is dropped as abandoned.
+     * 一名玩家在开局阶段离开了服务器。交流规则先忘掉他（{@link SelfSelectComms#forget}），随后开局阶段忘掉他
+     * （{@link SelfSelectOpening#forget}），并更新其他人的名单。若他在开局阶段结束前回来，就是局外人：没有视图、不被沉默、也没有
+     * 阵营聊天或语音。开局阶段对其余所有人照常进行；剩下的人数不足以开局时，Wathe 或地图流程会停止尝试开局，开局阶段随即作为
+     * 被放弃的阶段被丢弃。
      */
     static void left(MinecraftServer server, UUID player) {
+        SelfSelectComms.forget(player);
         SelfSelectOpening current = current(server);
         if (current == null || !current.seats.containsKey(player)) {
             return;
@@ -253,7 +297,7 @@ public final class SelfSelectService {
         current.forget(player);
         SelfSelectComponent board = board(server);
         if (board.isOpen()) {
-            board.publish(board.phase(), board.ticksLeft(), current.views());
+            publish(board, current, board.phase(), board.ticksLeft());
         }
     }
 

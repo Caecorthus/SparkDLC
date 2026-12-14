@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.gamemode.selfselect;
 
+import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
@@ -13,17 +14,25 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
-import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.impl.networking.ChannelInfoHolder;
 import net.minecraft.network.ClientConnection;
+import net.minecraft.network.NetworkPhase;
 import net.minecraft.network.NetworkSide;
-import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.NetworkState;
 import net.minecraft.network.PacketCallbacks;
+import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.listener.ServerPlayPacketListener;
+import net.minecraft.network.message.MessageType;
+import net.minecraft.network.message.SignedMessage;
 import net.minecraft.network.packet.Packet;
-import net.minecraft.network.packet.c2s.common.CustomPayloadC2SPacket;
+import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.network.state.PlayStateFactories;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ConnectedClientData;
@@ -40,7 +49,6 @@ import org.jetbrains.annotations.Nullable;
 import org.ladysnake.cca.internal.base.ComponentUpdatePayload;
 
 import java.lang.reflect.Field;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -75,6 +83,8 @@ import static dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest.uui
  */
 public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
     private static final String UNDERCOVER_LINE = "message.sparkdlc.self_select.undercover_killer_options";
+    /** The protocol the server's login switches a connection to. / 服务器的登录处理把连接切换到的协议。 */
+    private static final NetworkState.Factory<ServerPlayPacketListener, RegistryByteBuf> PLAY = PlayStateFactories.C2S;
     /** The channel Cardinal Components syncs scoreboard components on. / Cardinal Components 同步计分板组件所用的频道。 */
     private static final Identifier SCOREBOARD_SYNC = Identifier.of("cardinal-components", "scoreboard_sync");
 
@@ -177,28 +187,68 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             require(undercoverView.seat() == Seat.VIEWER
                             && undercoverView.killerOptions().equals(opening.groups.get(Seat.KILLER).offeredIds()),
                     "the Undercover is shown what the killers may pick");
-            // A pick is sent to the picker and, in a faction that talks, to the faction: nobody else gets a packet, and
-            // a pick that changes nothing sends none. / 一次选择只发给选择者本人，可交流阵营则发给本阵营：其他人不会收到
-            // 数据包，没有改变任何东西的选择也不发包。
+            // A pick is recorded at once and sent with the next held tick: to the picker and, in a faction that talks,
+            // to the faction. Nobody else gets a packet. / 选择立即记录，并随下一个被按住的刻发出：发给选择者本人，可交流
+            // 阵营则发给本阵营。其他人不会收到数据包。
             require(stage.synced().equals(uuids(players)), "the opening was sent to everyone: "
                     + stage.synced().size() + " players, " + stage.syncCount() + " packets");
+            ServerPlayerEntity witchPicker = witchPickers.get(0);
+            ServerPlayerEntity killerPicker = killerPickers.get(0);
             stage.clearSyncs();
-            SelfSelectService.choose(witchPickers.get(0), 1);
+            SelfSelectService.choose(witchPicker, 1);
+            require(opening.picks.get(witchPicker.getUuid()) == 1 && stage.syncCount() == 0
+                            && seenBy(table, witchPicker).choice() == -1,
+                    "a pick is recorded at once and sent to nobody yet: " + stage.syncCount() + " packets");
+            hold(table, 1);
             require(stage.synced().equals(uuids(witches)) && stage.syncCount() == witches.size(),
-                    "a witch's pick is sent to the witches, once each: " + stage.synced().size() + " players, "
-                            + stage.syncCount() + " packets");
+                    "with the next tick a witch's pick is sent to the witches, once each: " + stage.synced().size()
+                            + " players, " + stage.syncCount() + " packets");
+            require(witches.stream().allMatch(witch -> choiceOf(seenBy(table, witch), witchPicker) == 1),
+                    "and every witch's roster carries it");
             stage.clearSyncs();
-            SelfSelectService.choose(killerPickers.get(0), 1);
-            require(stage.synced().equals(Set.of(killerPickers.get(0).getUuid())) && stage.syncCount() == 1,
+            SelfSelectService.choose(killerPicker, 1);
+            hold(table, 1);
+            require(stage.synced().equals(Set.of(killerPicker.getUuid())) && stage.syncCount() == 1
+                            && seenBy(table, killerPicker).choice() == 1,
                     "a killer's pick is sent to that killer alone: " + stage.synced());
             stage.clearSyncs();
             for (int repeat = 0; repeat < 20; repeat++) {
-                SelfSelectService.choose(witchPickers.get(0), 1);
-                SelfSelectService.choose(killerPickers.get(0), 1);
+                SelfSelectService.choose(witchPicker, 1);
+                SelfSelectService.choose(killerPicker, 1);
                 SelfSelectService.choose(lockedWitch, 0);
                 SelfSelectService.choose(undercover, 0);
             }
+            hold(table, 1);
             require(stage.syncCount() == 0, "a repeated pick and a refused pick send nothing: " + stage.syncCount());
+            // A client that keeps changing its pick: however many packets it sends in a tick, the faction is sent the
+            // board once, with the last pick; a pick that ends the tick where it was sent is sent to nobody.
+            // 不断改选的客户端：一刻之内无论发来多少个包，本阵营只收到一次告示板，带着最后的选择；刻末回到已发出选择的改选
+            // 不发给任何人。
+            for (int flip = 0; flip < 50; flip++) {
+                SelfSelectService.choose(witchPicker, 0);
+                SelfSelectService.choose(witchPicker, 1);
+                SelfSelectService.choose(killerPicker, 0);
+                SelfSelectService.choose(killerPicker, 1);
+            }
+            require(stage.syncCount() == 0, "no pick is sent off the tick: " + stage.syncCount());
+            hold(table, 1);
+            require(stage.syncCount() == 0, "a pick changed and changed back within a tick is news for nobody: "
+                    + stage.syncCount());
+            for (int flip = 0; flip < 50; flip++) {
+                SelfSelectService.choose(witchPicker, 1);
+                SelfSelectService.choose(witchPicker, 0);
+                SelfSelectService.choose(killerPicker, 1);
+                SelfSelectService.choose(killerPicker, 0);
+            }
+            hold(table, 1);
+            Set<UUID> flipAudience = new LinkedHashSet<>(uuids(witches));
+            flipAudience.add(killerPicker.getUuid());
+            require(stage.synced().equals(flipAudience) && stage.syncCount() == flipAudience.size(),
+                    "a hundred changed picks in one tick are one packet for each of their audience: "
+                            + stage.synced().size() + " players, " + stage.syncCount() + " packets");
+            require(seenBy(table, witchPicker).choice() == 0 && seenBy(table, killerPicker).choice() == 0
+                            && choiceOf(seenBy(table, lockedWitch), witchPicker) == 0,
+                    "and what is sent is the last pick");
             for (ServerPlayerEntity picker : players) {
                 if (opening.picks(picker.getUuid())) {
                     require(seenBy(table, picker).picks() && seenBy(table, picker).role() == null,
@@ -207,17 +257,47 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
                 }
             }
 
-            // The countdown goes to everyone once a second, and to nobody in between.
-            // 倒计时每秒发给所有人一次，其间不发给任何人。
+            // The countdown goes to everyone once a second, and to nobody in between; a pick made in the tick before
+            // rides in that packet instead of costing its audience a second one.
+            // 倒计时每秒发给所有人一次，其间不发给任何人；前一刻做出的选择搭这个包发出，而不是让其受众多收一个包。
+            hold(table, 1);
             stage.clearSyncs();
-            hold(table, 19);
-            require(stage.syncCount() == 0, "between two seconds nobody is sent the board: " + stage.syncCount());
+            hold(table, 13);
+            require(table.board.ticksLeft() == SelfSelectComponent.TOTAL_TICKS - 19 && stage.syncCount() == 0,
+                    "between two seconds nobody is sent the board: " + stage.syncCount());
+            SelfSelectService.choose(witchPicker, 1);
             hold(table, 1);
             require(stage.synced().equals(uuids(players)) && stage.syncCount() == players.size(),
-                    "once a second the countdown goes to everyone: " + stage.syncCount());
-            hold(table, SelfSelectComponent.CHOOSE_TICKS - 20);
+                    "once a second the countdown goes to everyone, once each: " + stage.syncCount());
+            require(witches.stream().allMatch(witch -> choiceOf(seenBy(table, witch), witchPicker) == 1),
+                    "and it carries the pick made since the last tick");
+            stage.clearSyncs();
+            hold(table, 1);
+            require(stage.syncCount() == 0, "which is not sent a second time: " + stage.syncCount());
+            SelfSelectService.choose(witchPicker, 0);
+
+            // The last tick in which picks are open: a pick made after it was never sent, and the draw still counts
+            // it. The draw itself goes to everyone at once. / 选择开放的最后一刻：此后做出的选择从未发出，抽签照样算数。
+            // 抽签结果本身立即发给所有人。
+            hold(table, SelfSelectComponent.CHOOSE_TICKS - 22);
+            require(table.board.phase() == Phase.CHOOSING
+                            && table.board.ticksLeft() == SelfSelectComponent.READ_TICKS + 1,
+                    "one tick before the draw picks are still open");
+            SelfSelectOpening.Group killerGroup = opening.groups.get(Seat.KILLER);
+            int blankIndex = killerGroup.offered().indexOf(killerGroup.blank());
+            require(blankIndex > 0 && seenBy(table, killerPicker).choice() == 0, "the killer holds another pick");
+            stage.clearSyncs();
+            SelfSelectService.choose(killerPicker, blankIndex);
+            require(stage.syncCount() == 0, "the last pick is not sent on its own");
+            hold(table, 1);
             require(table.board.phase() == Phase.READING && table.board.ticksLeft() == SelfSelectComponent.READ_TICKS,
                     "after 20 s of held attempts the draw is done");
+            require(opening.drawn.get(killerPicker.getUuid()) == killerGroup.blank()
+                            && killerGroup.blank().identifier().equals(seenBy(table, killerPicker).role()),
+                    "the pick made after the last tick of the choice is the one the draw settled: "
+                            + id(opening.drawn.get(killerPicker.getUuid())));
+            require(stage.synced().equals(uuids(players)) && stage.syncCount() == players.size(),
+                    "the draw goes to everyone in its own tick, once each: " + stage.syncCount());
             Map<UUID, Role> expected = new LinkedHashMap<>();
             Map<UUID, List<Identifier>> planned = new LinkedHashMap<>();
             Map<UUID, View> shown = new LinkedHashMap<>();
@@ -441,6 +521,177 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
         test.complete();
     }
 
+    /**
+     * A participant whose connection drops during the opening and who logs in again before it ends, through the
+     * server's own disconnect and login paths. The opening forgot them when they left, so they come back as an
+     * outsider like any late joiner: no view, no role to come, free to write in public, outside their former
+     * faction's chat and voice relay, and no pick of theirs is taken. Their former mates go on without them.
+     * 一名参与者在开局阶段掉线，并在阶段结束前重新登录，走的是服务器自己的断线与登录路径。他离开时开局阶段已经忘掉了他，因此他
+     * 回来时与任何中途加入的玩家一样是局外人：没有视图、不会被发身份、可以公开发言、不在原阵营的聊天与语音转发之内，他的选择也
+     * 不被接受。原来的队友照常继续。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aParticipantWhoReconnectsDuringTheOpeningIsAnOutsider(TestContext test) {
+        try (Table table = new Table(test); Stage stage = new Stage(table)) {
+            MinecraftServer server = table.world.getServer();
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = stage.seat(30);
+            List<Role> specials = table.specialKillers(players, List.of());
+            require(specials.size() >= 2, "the test needs two special killers, found " + specials.size());
+            table.enableOnly(List.of(), specials.subList(0, 2));
+            ServerPlayerEntity lockedWitch = players.get(0);
+            table.selector.addForcedRole(SparkDlcRoles.grandWitch(), lockedWitch.getUuid());
+
+            require(attempt(table), "the first start attempt is held");
+            SelfSelectOpening opening = SelfSelectService.current(server);
+            require(opening != null && table.board.phase() == Phase.CHOOSING, "the opening runs");
+            List<ServerPlayerEntity> witches = seated(players, opening, Seat.WITCH);
+            List<ServerPlayerEntity> witchPickers = witches.stream().filter(w -> opening.picks(w.getUuid())).toList();
+            List<ServerPlayerEntity> killerPickers = seated(players, opening, Seat.KILLER);
+            require(witchPickers.size() == 2 && witches.contains(lockedWitch) && !killerPickers.isEmpty(),
+                    "two witches pick beside the locked one, and some killer picks");
+            ServerPlayerEntity witch = witchPickers.get(0);
+            ServerPlayerEntity mate = witchPickers.get(1);
+            ServerPlayerEntity killer = killerPickers.get(0);
+            List<ServerPlayerEntity> staying = players.stream().filter(p -> p != witch && p != killer).toList();
+            Set<UUID> witchesLeft = Set.of(mate.getUuid(), lockedWitch.getUuid());
+            SelfSelectService.choose(witch, 0);
+            SelfSelectService.choose(killer, 0);
+            hold(table, 1);
+            require(SelfSelectComms.talkGroupOf(witch.getUuid()) == Seat.WITCH && SelfSelectFlowAccess.silenced(killer.getUuid())
+                            && !mayWrite(witch) && !mayWrite(killer)
+                            && SelfSelectComms.voiceRecipients(mate.getUuid()).equals(Set.of(witch.getUuid(), lockedWitch.getUuid())),
+                    "while they are there the witch is in her faction and the killer silent");
+            stage.heard(witch).clear();
+            stage.heard(killer).clear();
+
+            // The connection drops: the server's own disconnect path. / 掉线：服务器自己的断线路径。
+            stage.disconnect(witch);
+            stage.disconnect(killer);
+            for (ServerPlayerEntity gone : List.of(witch, killer)) {
+                UUID uuid = gone.getUuid();
+                require(!opening.seats.containsKey(uuid) && !seenBy(table, gone).concerns(),
+                        "the opening forgot " + gone.getName().getString());
+                require(!SelfSelectComms.isParticipant(uuid) && SelfSelectComms.talkGroupOf(uuid) == null,
+                        "and so did the communication rules");
+            }
+            require(mateIds(seenBy(table, mate)).equals(witchesLeft) && mateIds(seenBy(table, lockedWitch)).equals(witchesLeft),
+                    "the witches' roster lost the one who left");
+            require(SelfSelectComms.voiceRecipients(mate.getUuid()).equals(Set.of(lockedWitch.getUuid())),
+                    "and so did their voice relay");
+
+            // They log in again: the server's own login path. / 重新登录：服务器自己的登录路径。
+            ServerPlayerEntity witchBack = stage.reconnect(witch);
+            ServerPlayerEntity killerBack = stage.reconnect(killer);
+            require(server.getPlayerManager().getPlayer(witch.getUuid()) == witchBack
+                            && server.getPlayerManager().getPlayer(killer.getUuid()) == killerBack,
+                    "the server lists both again");
+            require(table.board.phase() == Phase.CHOOSING && SelfSelectService.current(server) == opening
+                    && SelfSelectComms.isOpen(), "the opening goes on");
+            stage.clearLines();
+            for (ServerPlayerEntity back : List.of(witchBack, killerBack)) {
+                UUID uuid = back.getUuid();
+                String who = back.getName().getString();
+                require(!SelfSelectComms.isParticipant(uuid) && SelfSelectComms.talkGroupOf(uuid) == null
+                        && !SelfSelectFlowAccess.silenced(uuid), who + " is back as an outsider");
+                require(mayWrite(back) && !stage.heard(back).contains(SelfSelectComms.SILENT_KEY),
+                        who + " may write in public: " + stage.heard(back));
+                require(!seenBy(table, back).concerns() && !opening.seats.containsKey(uuid)
+                        && !SelfSelectFlowAccess.startRoles(server).containsKey(uuid), who + " has no view and no role to come");
+                require(SelfSelectComms.voiceRecipients(uuid).isEmpty()
+                                && staying.stream().noneMatch(other -> SelfSelectComms.mayHear(uuid, other.getUuid())
+                                || SelfSelectComms.mayHear(other.getUuid(), uuid)),
+                        who + " neither hears nor is heard by anybody of the opening");
+                SelfSelectService.choose(back, 1);
+                require(!opening.picks.containsKey(uuid), who + " picks nothing");
+            }
+            require(SelfSelectComms.voiceRecipients(mate.getUuid()).equals(Set.of(lockedWitch.getUuid())),
+                    "the witches' voice relay still leaves her out");
+            SelfSelectComms.onChat(witchBack, "back");
+            SelfSelectComms.onChat(killerBack, "back");
+            require(stage.noLines(), "a line from the witch who came back is relayed to nobody");
+            SelfSelectComms.onChat(mate, "who is there");
+            require(stage.lines(mate).size() == 1 && stage.lines(lockedWitch).size() == 1
+                            && stage.lines(witchBack).isEmpty() && stage.lines(killerBack).isEmpty(),
+                    "and the faction's lines no longer reach her: " + stage.lines(witchBack));
+            // A mate's pick goes to the witches who are left. / 队友的选择只发给留下的魔女。
+            stage.clearSyncs();
+            SelfSelectService.choose(mate, 1);
+            hold(table, 1);
+            require(stage.synced().equals(witchesLeft), "a mate's pick is sent to the witches who are left: " + stage.synced());
+
+            // Through the draw to the end: nothing brings them back in. / 经过抽签直到结束：没有任何东西把他们重新拉进来。
+            hold(table, SelfSelectComponent.CHOOSE_TICKS - 2);
+            require(table.board.phase() == Phase.READING, "the draw is done");
+            for (ServerPlayerEntity back : List.of(witchBack, killerBack)) {
+                UUID uuid = back.getUuid();
+                require(!seenBy(table, back).concerns() && !opening.drawn.containsKey(uuid)
+                                && !SelfSelectComms.isParticipant(uuid) && SelfSelectComms.talkGroupOf(uuid) == null,
+                        back.getName().getString() + " is still an outsider after the draw");
+            }
+            require(mateIds(seenBy(table, mate)).equals(witchesLeft), "the roster of the draw is the witches who stayed");
+            require(staying.stream().allMatch(player -> SelfSelectComms.isParticipant(player.getUuid())
+                    && seenBy(table, player).role() != null), "everybody who stayed is still held and reads a role");
+            hold(table, SelfSelectComponent.READ_TICKS - 1);
+            require(!attempt(table) && !SelfSelectComms.isOpen(), "the opening ends for everybody");
+        }
+        test.complete();
+    }
+
+    /**
+     * A player who logs in while the opening runs, through the server's own login path, is an outsider: no view, no
+     * silence, no faction, no pick, and nothing the opening sends concerns them. That such a player is routed to the
+     * lobby and stays out of the round's roster is the map workflow's part ({@code SlimeMapFlowGameTest}).
+     * 在开局阶段进行期间通过服务器自己的登录路径进服的玩家是局外人：没有视图、不被沉默、没有阵营、不能选择，开局阶段发出的任何
+     * 内容都与他无关。这样的玩家被送往大厅并留在对局名单之外，属于地图流程的部分（{@code SlimeMapFlowGameTest}）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aPlayerWhoJoinsDuringTheOpeningIsAnOutsider(TestContext test) {
+        try (Table table = new Table(test); Stage stage = new Stage(table)) {
+            MinecraftServer server = table.world.getServer();
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = stage.seat(20);
+            require(attempt(table), "the first start attempt is held");
+            SelfSelectOpening opening = SelfSelectService.current(server);
+            require(opening != null && opening.seats.keySet().equals(uuids(players)), "the table takes part");
+            hold(table, 5);
+
+            ServerPlayerEntity late = stage.join("ss-late");
+            UUID uuid = late.getUuid();
+            require(server.getPlayerManager().getPlayer(uuid) == late, "the server lists the late joiner");
+            require(SelfSelectService.current(server) == opening && opening.seats.keySet().equals(uuids(players)),
+                    "the opening is the table's alone");
+            require(!seenBy(table, late).concerns() && !SelfSelectComms.isParticipant(uuid)
+                            && SelfSelectComms.talkGroupOf(uuid) == null && mayWrite(late)
+                            && !stage.heard(late).contains(SelfSelectComms.SILENT_KEY),
+                    "the late joiner has no view and is not silenced");
+            SelfSelectService.choose(late, 0);
+            SelfSelectComms.onChat(late, "hello");
+            require(!opening.picks.containsKey(uuid) && stage.noLines(), "and neither picks nor talks to a faction");
+
+            hold(table, SelfSelectComponent.CHOOSE_TICKS - 5);
+            require(table.board.phase() == Phase.READING && !seenBy(table, late).concerns()
+                            && !SelfSelectFlowAccess.startRoles(server).containsKey(uuid)
+                            && !SelfSelectFlowAccess.plannedTraits(server).containsKey(uuid),
+                    "the draw settles nothing for the late joiner");
+            require(players.stream().allMatch(player -> seenBy(table, player).role() != null), "and a role for everyone else");
+        }
+        test.complete();
+    }
+
+    /** Whether vanilla chat lets this player's line through (the gate every public line passes). / 原版聊天是否放行该玩家的发言（所有公共发言都经过的关卡）。 */
+    private static boolean mayWrite(ServerPlayerEntity sender) {
+        return ServerMessageEvents.ALLOW_CHAT_MESSAGE.invoker().allowChatMessage(
+                SignedMessage.ofUnsigned(sender.getUuid(), "hello"), sender,
+                MessageType.params(MessageType.CHAT, sender));
+    }
+
+    /** The live pick of {@code member} on this view's roster; -2 when they are not on it. / 该视图的名单上 {@code member} 的实时选择；不在名单上时为 -2。 */
+    private static int choiceOf(View view, ServerPlayerEntity member) {
+        return view.mates().stream().filter(mate -> mate.id().equals(member.getUuid()))
+                .mapToInt(SelfSelectComponent.Mate::choice).findFirst().orElse(-2);
+    }
+
     private static Set<UUID> mateIds(View view) {
         Set<UUID> ids = new LinkedHashSet<>();
         view.mates().forEach(mate -> ids.add(mate.id()));
@@ -469,21 +720,27 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
      * What the table needs beyond {@link Table} to run from Wathe's ready list with players who can be reached: the
      * ready area drawn around the players, each of them in vanilla's map and list of online players (the faction chat
      * looks its recipients up in the map, the board syncs to the list) with a connection that keeps what it is sent.
-     * {@link #close} puts all of it back.
+     * It can also drop a player's connection and log a player in through the server's own paths. {@link #close} puts
+     * all of it back.
      * 除 {@link Table} 之外，从 Wathe 的就绪名单出发并让玩家能被送达所需的一切：围绕玩家划定的准备区；每名玩家都在原版在线玩家表
-     * 与在线玩家列表中（阵营聊天在表中查找接收者，告示板向列表同步），并带有一条记下所收内容的连接。{@link #close} 把这一切恢复
-     * 原状。
+     * 与在线玩家列表中（阵营聊天在表中查找接收者，告示板向列表同步），并带有一条记下所收内容的连接。它还能通过服务器自己的路径让
+     * 玩家掉线、让玩家登录。{@link #close} 把这一切恢复原状。
      */
     private static final class Stage implements AutoCloseable {
         private final Table table;
+        private final MinecraftServer server;
         private final Map<UUID, ServerPlayerEntity> online;
         private final MapVariablesWorldComponent areas;
         private final Box readyAreaBefore;
         private final List<ServerPlayerEntity> cast = new ArrayList<>();
+        /** Players the server's login path brought in; the disconnect path takes them out again. / 经服务器登录路径进服的玩家；由断线路径再送出去。 */
+        private final List<ServerPlayerEntity> loggedIn = new ArrayList<>();
+        private final Map<ServerPlayerEntity, Wire> wires = new LinkedHashMap<>();
 
         Stage(Table table) {
             this.table = table;
-            this.online = onlinePlayers(table.world.getServer());
+            this.server = table.world.getServer();
+            this.online = onlinePlayers(server);
             this.areas = MapVariablesWorldComponent.KEY.get(table.world);
             this.readyAreaBefore = areas.getReadyArea();
         }
@@ -494,29 +751,81 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             for (ServerPlayerEntity player : players) {
                 Box box = player.getBoundingBox();
                 ready = ready == null ? box : ready.union(box);
-                new Ears(player);
+                // As the server's login does: a play handler on the connection, and the connection listening to it.
+                // 与服务器的登录处理相同：连接上挂一个游戏阶段处理器，连接再把它设为监听者。
+                Wire wire = new Wire();
+                wire.transitionInbound(PLAY.bind(RegistryByteBuf.makeFactory(server.getRegistryManager())),
+                        new ServerPlayNetworkHandler(server, wire, player,
+                                ConnectedClientData.createDefault(player.getGameProfile(), false)));
+                wires.put(player, wire);
                 require(online.putIfAbsent(player.getUuid(), player) == null, "a fresh player joins the online map");
-                table.world.getServer().getPlayerManager().getPlayerList().add(player);
+                server.getPlayerManager().getPlayerList().add(player);
                 cast.add(player);
-                announceChatChannel(player);
+                requireChannels(player);
             }
             areas.setReadyArea(ready.expand(0.25));
             return players;
         }
 
+        /**
+         * The player's connection drops, as the server meets it: the socket closes, at which Fabric fires its
+         * disconnect event for every listener of the mod, and the server's network tick then hands the closed
+         * connection to vanilla's clean-up, which takes the player out of the world and of the lists of online
+         * players.
+         * 该玩家掉线，按服务器遇到的方式：套接字关闭，此时 Fabric 为本模组的每个监听器触发断线事件；随后服务器的网络 tick 把这条
+         * 已关闭的连接交给原版的清理流程，由它把玩家移出世界与在线玩家列表。
+         */
+        void disconnect(ServerPlayerEntity player) {
+            wires.get(player).drop();
+            require(server.getPlayerManager().getPlayer(player.getUuid()) == null
+                            && !server.getPlayerManager().getPlayerList().contains(player) && player.isRemoved(),
+                    player.getGameProfile().getName() + " is gone from the server");
+            loggedIn.remove(player);
+        }
+
+        /** The player who left logs in again: a new entity of the same profile. / 离开的玩家重新登录：同一档案的新实体。 */
+        ServerPlayerEntity reconnect(ServerPlayerEntity gone) {
+            return logIn(gone.getGameProfile());
+        }
+
+        /** A player nobody has seen logs in. / 一名从未出现过的玩家登录。 */
+        ServerPlayerEntity join(String name) {
+            return logIn(new GameProfile(UUID.randomUUID(), name));
+        }
+
+        /**
+         * Vanilla's own login of a play connection ({@code PlayerManager.onPlayerConnect}): the saved player data,
+         * the lists of online players, the world, and Fabric's join event for every listener of the mod. The
+         * connection's socket goes nowhere and it keeps what it is sent.
+         * 原版对游戏连接的登录处理（{@code PlayerManager.onPlayerConnect}）：存档中的玩家数据、在线玩家列表、世界，以及为本模组
+         * 每个监听器触发的 Fabric 进服事件。连接的套接字不通向任何地方，只记下发给它的内容。
+         */
+        private ServerPlayerEntity logIn(GameProfile profile) {
+            ServerPlayerEntity player = new ServerPlayerEntity(server, table.world, profile,
+                    SyncedClientOptions.createDefault());
+            Wire wire = new Wire();
+            wires.put(player, wire);
+            loggedIn.add(player);
+            server.getPlayerManager().onPlayerConnect(wire, player, ConnectedClientData.createDefault(profile, false));
+            require(server.getPlayerManager().getPlayerList().contains(player) && !player.isRemoved(),
+                    profile.getName() + " is logged in");
+            requireChannels(player);
+            return player;
+        }
+
         List<SelfSelectChatS2CPayload> lines(ServerPlayerEntity player) {
-            return ((Ears) player.networkHandler).lines;
+            return wires.get(player).lines;
         }
 
         List<String> heard(ServerPlayerEntity player) {
-            return ((Ears) player.networkHandler).heard;
+            return wires.get(player).heard;
         }
 
         /** Who was sent the board since the last {@link #clearSyncs}. / 自上次 {@link #clearSyncs} 以来收到过告示板的玩家。 */
         Set<UUID> synced() {
             Set<UUID> synced = new LinkedHashSet<>();
-            cast.forEach(player -> {
-                if (((Ears) player.networkHandler).boardSyncs > 0) {
+            wires.forEach((player, wire) -> {
+                if (wire.boardSyncs > 0) {
                     synced.add(player.getUuid());
                 }
             });
@@ -525,25 +834,28 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
 
         /** How many board packets were sent since the last {@link #clearSyncs}. / 自上次 {@link #clearSyncs} 以来发出的告示板数据包数。 */
         int syncCount() {
-            return cast.stream().mapToInt(player -> ((Ears) player.networkHandler).boardSyncs).sum();
+            return wires.values().stream().mapToInt(wire -> wire.boardSyncs).sum();
         }
 
         void clearSyncs() {
-            cast.forEach(player -> ((Ears) player.networkHandler).boardSyncs = 0);
+            wires.values().forEach(wire -> wire.boardSyncs = 0);
         }
 
         boolean noLines() {
-            return cast.stream().allMatch(player -> lines(player).isEmpty());
+            return wires.values().stream().allMatch(wire -> wire.lines.isEmpty());
         }
 
         void clearLines() {
-            cast.forEach(player -> lines(player).clear());
+            wires.values().forEach(wire -> wire.lines.clear());
         }
 
         @Override
         public void close() {
+            for (ServerPlayerEntity player : List.copyOf(loggedIn)) {
+                disconnect(player);
+            }
             cast.forEach(player -> online.remove(player.getUuid(), player));
-            table.world.getServer().getPlayerManager().getPlayerList().removeAll(cast);
+            server.getPlayerManager().getPlayerList().removeAll(cast);
             areas.setReadyArea(readyAreaBefore);
         }
     }
@@ -561,16 +873,17 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
     }
 
     /**
-     * The mock client says it can receive the faction chat line and the sync of scoreboard components (the board
-     * is one), as a real client does with {@code minecraft:register}.
-     * 假客户端声明自己能接收阵营聊天行与计分板组件的同步（告示板就是其中之一），与真实客户端通过 {@code minecraft:register} 所做的
-     * 相同。
+     * What the stand-in client says it can receive, as a real client of the mod does with {@code minecraft:register}
+     * before it enters the play protocol: the faction chat line and every component sync of Cardinal Components (the
+     * board is a scoreboard component). A client without the component channels is kicked by the first sync.
+     * 替身客户端声明自己能接收的内容，与真实的模组客户端在进入游戏协议之前通过 {@code minecraft:register} 所做的相同：阵营聊天行，
+     * 以及 Cardinal Components 的每一种组件同步（告示板是计分板组件）。没有组件频道的客户端会在第一次同步时被踢出。
      */
-    private static void announceChatChannel(ServerPlayerEntity player) {
-        PacketByteBuf wire = new PacketByteBuf(Unpooled.buffer());
-        wire.writeIdentifier(Identifier.ofVanilla("register"));
-        wire.writeBytes((SelfSelectChatS2CPayload.ID.id() + "\0" + SCOREBOARD_SYNC).getBytes(StandardCharsets.US_ASCII));
-        player.networkHandler.onCustomPayload(CustomPayloadC2SPacket.CODEC.decode(wire));
+    private static final List<Identifier> CLIENT_CHANNELS = List.of(SelfSelectChatS2CPayload.ID.id(), SCOREBOARD_SYNC,
+            Identifier.of("cardinal-components", "team_sync"), Identifier.of("cardinal-components", "entity_sync"),
+            Identifier.of("cardinal-components", "world_sync"));
+
+    private static void requireChannels(ServerPlayerEntity player) {
         require(ServerPlayNetworking.canSend(player, SelfSelectChatS2CPayload.ID),
                 player.getGameProfile().getName() + " can receive the faction chat");
         require(ServerPlayNetworking.canSend(player, SCOREBOARD_SYNC),
@@ -578,50 +891,53 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
     }
 
     /**
-     * Sends nothing; keeps every faction chat line of the opening and the translation key of every game line, and
-     * counts the syncs of the board. Component syncs do not pass through the handler: Fabric's packet sender, which
-     * Cardinal Components uses, writes to the connection, so the connection counts them.
-     * 不发送；记下开局阶段的每一行阵营聊天、每条游戏文本的翻译键，并统计告示板的同步次数。组件同步不经过处理器：Cardinal
-     * Components 所用的 Fabric 数据包发送器直接写入连接，因此由连接来计数。
+     * A server-side connection whose socket is a channel that goes nowhere. It keeps every faction chat line of the
+     * opening and the translation key of every game line written to it, and counts the syncs of the board: whatever
+     * the server sends a player, through the network handler or (as Cardinal Components does for component syncs)
+     * through Fabric's packet sender, is written to the connection. Everything else is the real connection: the
+     * server's login path switches it to the play protocol, and it can be dropped as a socket drops.
+     * 一条服务端连接，其套接字是一个不通向任何地方的通道。它记下写入其中的开局阶段每一行阵营聊天、每条游戏文本的翻译键，并统计
+     * 告示板的同步次数：服务器发给玩家的一切，无论经由网络处理器，还是（像 Cardinal Components 同步组件那样）经由 Fabric 的
+     * 数据包发送器，都会写入连接。其余部分就是真实的连接：服务器的登录路径把它切换到游戏协议，它也能像套接字断开那样掉线。
      */
-    private static final class Ears extends ServerPlayNetworkHandler {
+    private static final class Wire extends ClientConnection {
         final List<SelfSelectChatS2CPayload> lines = new ArrayList<>();
         final List<String> heard = new ArrayList<>();
         int boardSyncs;
-
-        Ears(ServerPlayerEntity player) {
-            super(player.getServer(), new Wire(), player,
-                    ConnectedClientData.createDefault(player.getGameProfile(), false));
-            ((Wire) connection).ears = this;
-        }
-
-        @Override
-        public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks) {
-            if (packet instanceof CustomPayloadS2CPacket custom
-                    && custom.payload() instanceof SelfSelectChatS2CPayload line) {
-                lines.add(line);
-            }
-            if (packet instanceof GameMessageS2CPacket message
-                    && message.content().getContent() instanceof TranslatableTextContent text) {
-                heard.add(text.getKey());
-            }
-        }
-    }
-
-    /** A connection that goes nowhere and tells its {@link Ears} of every board sync written to it. / 不通向任何地方的连接，把写入其中的每次告示板同步告知其 {@link Ears}。 */
-    private static final class Wire extends ClientConnection {
-        @Nullable Ears ears;
+        private final EmbeddedChannel socket;
 
         Wire() {
-            super(NetworkSide.CLIENTBOUND);
+            super(NetworkSide.SERVERBOUND);
+            socket = new EmbeddedChannel(this);
+            // Where Fabric keeps the channels a client declared before the play protocol; the play handler takes
+            // them from here when it is made. / Fabric 在此保存客户端在进入游戏协议之前声明的频道；游戏阶段处理器创建时从这里取走。
+            ((ChannelInfoHolder) (Object) this).fabric_getPendingChannelsNames(NetworkPhase.PLAY).addAll(CLIENT_CHANNELS);
+        }
+
+        /**
+         * The socket closes (the connection goes inactive, where Fabric fires the disconnect event), then what the
+         * server's network tick does with every connection it finds closed.
+         * 套接字关闭（连接变为不活动，Fabric 在此触发断线事件），随后执行服务器的网络 tick 对每条已关闭连接所做的处理。
+         */
+        void drop() {
+            socket.close();
+            handleDisconnection();
         }
 
         @Override
         public void send(Packet<?> packet, @Nullable PacketCallbacks callbacks, boolean flush) {
-            if (ears != null && packet instanceof CustomPayloadS2CPacket custom
-                    && custom.payload() instanceof ComponentUpdatePayload<?> update
-                    && SelfSelectComponent.KEY.getId().equals(update.componentKeyId())) {
-                ears.boardSyncs++;
+            if (packet instanceof CustomPayloadS2CPacket custom) {
+                if (custom.payload() instanceof SelfSelectChatS2CPayload line) {
+                    lines.add(line);
+                }
+                if (custom.payload() instanceof ComponentUpdatePayload<?> update
+                        && SelfSelectComponent.KEY.getId().equals(update.componentKeyId())) {
+                    boardSyncs++;
+                }
+            }
+            if (packet instanceof GameMessageS2CPacket message
+                    && message.content().getContent() instanceof TranslatableTextContent text) {
+                heard.add(text.getKey());
             }
             if (callbacks != null) {
                 // The sender releases its buffer here. / 发送方在此释放缓冲区。

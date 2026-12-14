@@ -191,6 +191,70 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         if (player != null) player.getServerWorld().removePlayer(player, net.minecraft.entity.Entity.RemovalReason.DISCARDED);
     }
 
+    /**
+     * A player who logs in through the server's own login path ({@code PlayerManager.onPlayerConnect}: the lists of
+     * online players, the world, Fabric's join event and with it the map workflow's join route), standing at
+     * {@code position} of the lobby as a returning player stands where they logged out. The connection's socket goes
+     * nowhere.
+     * 通过服务器自己的登录路径进服的玩家（{@code PlayerManager.onPlayerConnect}：在线玩家列表、世界、Fabric 的进服事件，以及由它
+     * 触发的地图流程进服分流），站在大厅的 {@code position}，如同回到服务器的玩家站在自己下线的位置。连接的套接字不通向任何地方。
+     */
+    private static ServerPlayerEntity loggedInActor(MinecraftServer server, String name, Vec3d position) {
+        var profile = new com.mojang.authlib.GameProfile(UUID.randomUUID(), name);
+        ServerPlayerEntity player = new ServerPlayerEntity(server, server.getOverworld(), profile,
+                net.minecraft.network.packet.c2s.common.SyncedClientOptions.createDefault()) {
+            @Override public void tick() { }
+        };
+        player.setPosition(position);
+        NowhereConnection connection = new NowhereConnection();
+        server.getPlayerManager().onPlayerConnect(connection, player,
+                net.minecraft.server.network.ConnectedClientData.createDefault(profile, false));
+        expect(server.getPlayerManager().getPlayer(profile.getId()) == player && !player.isRemoved(), name + " is not logged in");
+        LOGINS.put(player, connection);
+        return player;
+    }
+
+    /**
+     * A player {@link #loggedInActor} brought in leaves as a dropped connection does: the socket closes (Fabric's
+     * disconnect event), then the server's network tick hands the closed connection to vanilla's clean-up.
+     * 由 {@link #loggedInActor} 带进来的玩家像掉线那样离开：套接字关闭（Fabric 的断线事件），随后服务器的网络 tick 把这条已关闭的
+     * 连接交给原版的清理流程。
+     */
+    private static void logOut(@Nullable ServerPlayerEntity player) {
+        NowhereConnection connection = player == null ? null : LOGINS.remove(player);
+        if (connection != null) {
+            connection.socket.close();
+            connection.handleDisconnection();
+        }
+    }
+
+    private static final Map<ServerPlayerEntity, NowhereConnection> LOGINS = new java.util.IdentityHashMap<>();
+
+    /** A server-side connection whose socket is a channel that goes nowhere; it sends nothing. / 一条服务端连接，其套接字是不通向任何地方的通道；它什么都不发送。 */
+    private static final class NowhereConnection extends net.minecraft.network.ClientConnection {
+        final io.netty.channel.embedded.EmbeddedChannel socket;
+
+        NowhereConnection() {
+            super(net.minecraft.network.NetworkSide.SERVERBOUND);
+            socket = new io.netty.channel.embedded.EmbeddedChannel(this);
+            // The component sync channels a real client declares before the play protocol (Fabric keeps them here
+            // for the play handler); a client without them is kicked by the first component sync.
+            // 真实客户端在进入游戏协议之前声明的组件同步频道（Fabric 在此为游戏阶段处理器保存）；没有它们的客户端会在第一次组件
+            // 同步时被踢出。
+            var declared = ((net.fabricmc.fabric.impl.networking.ChannelInfoHolder) (Object) this)
+                    .fabric_getPendingChannelsNames(net.minecraft.network.NetworkPhase.PLAY);
+            for (String sync : List.of("entity_sync", "world_sync", "scoreboard_sync", "team_sync")) {
+                declared.add(Identifier.of("cardinal-components", sync));
+            }
+        }
+
+        @Override
+        public void send(net.minecraft.network.packet.Packet<?> packet,
+                         @Nullable net.minecraft.network.PacketCallbacks callbacks, boolean flush) {
+            if (callbacks != null) callbacks.onSuccess();
+        }
+    }
+
     /** Side-effect-free game mode probe: records where and with whom a round was initialised. */
     private static final class ProbeGameMode extends GameMode {
         final AtomicReference<ServerWorld> initializedWorld = new AtomicReference<>();
@@ -535,6 +599,8 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         AtomicReference<ServerPlayerEntity> editor = new AtomicReference<>();
         AtomicReference<ServerPlayerEntity> entrant = new AtomicReference<>();
         AtomicReference<ServerPlayerEntity> rejoiner = new AtomicReference<>();
+        // Logs in while the self-select opening is held in the copy. / 在自选开局阶段于副本中被按住期间登录。
+        AtomicReference<ServerPlayerEntity> lateLogin = new AtomicReference<>();
         AtomicReference<ServerWorld> copy = new AtomicReference<>();
         AtomicReference<CompletableFuture<SourceMapRetirement.Inspection>> retirement = new AtomicReference<>();
         int[] quiet = {0};
@@ -1008,11 +1074,15 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         //     it (the copy's own attempt later in that tick must not move its clock), each later tick counts it down
         //     by exactly one, and the attempt that ends it, 600 ticks after the first, runs the real start in that
         //     same call, after the silence is lifted. The round then starts once, with the roles and traits the
-        //     opening settled.
+        //     opening settled. A player who logs in once the start is dispatched, while the copy is STARTING, is
+        //     routed to the lobby and stays outside all of it: no opening view, no silence, no faction line, no
+        //     role; like every other player outside the roster, they watch the round once it runs.
         // 10. 一局自选。开局阶段会按住 Wathe 的开局 30 秒，而服务会丢弃开局不再被尝试的开局阶段（刻末时最近一次尝试已超过
         //     一刻）。因此流程必须把副本每一刻的尝试都送到开局阶段：分发流程的第一次调用打开它（同一刻稍后副本自己的尝试不得推进
         //     计时），此后每一刻恰好让它倒数一刻，第一次尝试之后第 600 刻的那次尝试结束它，并在同一次调用里、沉默解除之后运行真正的
-        //     开局。随后对局只开始一次，使用开局阶段确定的身份与词条。
+        //     开局。随后对局只开始一次，使用开局阶段确定的身份与词条。在开局已被分发、副本处于 STARTING 期间登录的玩家会被送往
+        //     大厅，并始终处于这一切之外：没有开局视图、不被沉默、没有阵营频道、没有身份；与名单外的其他玩家一样，对局开始后
+        //     他进入观战。
         steps.add(new Step("self-select-round-leaves-the-lobby", ctx -> {
             if (voting.isVotingActive()) voting.reset();
             SlimeMaps.Status status = statusOf(server, MAP_A);
@@ -1058,6 +1128,11 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             expect(SelfSelectComms.isOpen() && table.stream().allMatch(player -> SelfSelectComms.isParticipant(player.getUuid())),
                     "the roster is not under the opening's silence");
             SelfSelectFlowAccess.pickFirstOption(server, table);
+            // The start is dispatched, the copy is STARTING and the opening runs: now somebody logs in, standing in
+            // the lobby's ready area as a player who logged out there would.
+            // 开局已分发，副本处于 STARTING，开局阶段正在进行：此时有人登录，并像在准备区下线的玩家那样站在大厅的准备区里。
+            lateLogin.set(loggedInActor(server, "FlowSelfLate", inReadyArea));
+            expect(lateLogin.get().getServerWorld() == lobby, "the login during the opening did not land in the lobby");
             return true;
         }, 400));
 
@@ -1086,6 +1161,21 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE
                             && statusOf(server, MAP_A).phase() == SlimeMaps.Phase.ACTIVE,
                     "the held round is not the copy's alone: lobby " + lobbyGame.getGameStatus() + ", map " + statusOf(server, MAP_A).phase());
+            // The player who logged in after the dispatch is no part of the opening, in any tick of it.
+            // 在分发之后登录的玩家，在开局阶段的任何一刻都不属于它。
+            ServerPlayerEntity late = lateLogin.get();
+            expect(late.getServerWorld() == lobby && !late.isSpectator(), "the late login left the lobby during the opening" + at);
+            if (tick - firstSeen[0] >= 10) {
+                expect(near(late.getPos(), SlimeMaps.lobbySpawn(lobby).pos),
+                        "the late login was not routed to the lobby spawn: " + late.getPos() + at);
+            }
+            expect(!SelfSelectFlowAccess.shown(server, late).concerns(), "the late login was given an opening view" + at);
+            expect(!SelfSelectComms.isParticipant(late.getUuid()) && SelfSelectComms.talkGroupOf(late.getUuid()) == null,
+                    "the late login is under the opening's silence or in a faction line" + at);
+            expect(!SelfSelectFlowAccess.startRoles(server).containsKey(late.getUuid())
+                            && !SelfSelectFlowAccess.plannedTraits(server).containsKey(late.getUuid())
+                            && !arenaGame.getRoles().containsKey(late.getUuid()) && !lobbyGame.getRoles().containsKey(late.getUuid()),
+                    "the late login was settled or dealt a role" + at);
             if (opening.phase() == SelfSelectComponent.Phase.READING) {
                 shownRoles.clear();
                 shownRoles.putAll(SelfSelectFlowAccess.startRoles(server));
@@ -1134,6 +1224,16 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             expect(SlimeMaps.lockedStartPlayers(arena) == null, "the start roster stayed locked after the round started");
             expect(voter.get().getServerWorld() == arena && voter.get().isSpectator(),
                     "the observer does not watch the started round");
+            // The late login was dealt nothing and watches the round like any player outside the roster.
+            // 中途登录的玩家没有被发任何东西，并与名单外的其他玩家一样观战。
+            ServerPlayerEntity late = lateLogin.get();
+            expect(!arenaGame.getRoles().containsKey(late.getUuid()) && arenaGame.getRole(late) == null
+                            && !lobbyGame.getRoles().containsKey(late.getUuid())
+                            && TraitPlayerComponent.KEY.get(late).getActiveTraitIds().isEmpty(),
+                    "the late login was dealt a role or traits: " + arenaGame.getRole(late));
+            expect(arenaGame.getRoles().size() == table.size(), "the round dealt " + arenaGame.getRoles().size()
+                    + " roles to a roster of " + table.size());
+            expect(late.getServerWorld() == arena && late.isSpectator(), "the late login does not watch the started round");
             expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE, "the round leaked into the lobby");
             // A start attempt on the running round opens nothing and deals nothing again.
             // 对进行中的对局再尝试开局，不会再打开开局阶段，也不会重新发牌。
@@ -1151,9 +1251,11 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         steps.add(new Step("self-select-round-ends-in-the-lobby", ctx -> {
             SlimeMaps.Status status = statusOf(server, MAP_A);
             expect(status.phase() != SlimeMaps.Phase.FAILED, "map A failed when the self-select round ended: " + status.failure());
-            if (!table.stream().allMatch(player -> player.getServerWorld() == lobby) || voter.get().getServerWorld() != lobby) return false;
+            if (!table.stream().allMatch(player -> player.getServerWorld() == lobby) || voter.get().getServerWorld() != lobby
+                    || lateLogin.get().getServerWorld() != lobby) return false;
             table.forEach(SlimeMapFlowGameTest::removeOnline);
             table.clear();
+            logOut(lateLogin.getAndSet(null));
             return true;
         }, 400));
 

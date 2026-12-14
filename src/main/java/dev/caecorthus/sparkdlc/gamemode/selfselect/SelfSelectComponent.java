@@ -227,13 +227,13 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
     }
 
     /**
-     * Server: replaces the views and syncs the board to {@code recipients} only. A pick changes nothing for anybody
-     * outside its audience (the picker, and the faction of a seat that talks), so nobody else is sent a packet: a
-     * packet off the countdown's cadence would tell a modified client when somebody picked, and one pick would cost
-     * a packet per online player.
-     * 服务端：替换各视图，但只把告示板同步给 {@code recipients}。一次选择不会改变其受众（选择者本人，以及可交流分组的整个阵营）
-     * 之外任何人看到的内容，因此不向其他人发包：偏离倒计时节奏的数据包会让改过的客户端得知有人在何时做了选择，而且每次选择都要给
-     * 每名在线玩家发一个包。
+     * Server: replaces the views and syncs the board to {@code recipients} only; the service calls it at most once a
+     * tick, for all the picks of that tick. A pick changes nothing for anybody outside its audience (the picker, and
+     * the faction of a seat that talks), so nobody else is sent a packet: a packet off the countdown's cadence would
+     * tell a modified client when somebody picked, and one pick would cost a packet per online player.
+     * 服务端：替换各视图，但只把告示板同步给 {@code recipients}；服务每刻至多调用一次，一并带上该刻内的全部选择。一次选择不会改变
+     * 其受众（选择者本人，以及可交流分组的整个阵营）之外任何人看到的内容，因此不向其他人发包：偏离倒计时节奏的数据包会让改过的
+     * 客户端得知有人在何时做了选择，而且每次选择都要给每名在线玩家发一个包。
      */
     void publishTo(Map<UUID, View> newViews, Set<UUID> recipients) {
         views.clear();

@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.gamemode.selfselect;
 
 import dev.doctor4t.wathe.api.Role;
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
@@ -82,6 +84,23 @@ public final class SelfSelectFlowAccess {
             }
         }
         return traits;
+    }
+
+    /**
+     * What the board would send this player now, read back through a client-side copy of it;
+     * {@link SelfSelectComponent.View#NONE} for a player the opening does not concern.
+     * 告示板此刻会发给该玩家的内容，通过它的客户端副本读回；与开局阶段无关的玩家为 {@link SelfSelectComponent.View#NONE}。
+     */
+    public static SelfSelectComponent.View shown(MinecraftServer server, ServerPlayerEntity player) {
+        RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), server.getRegistryManager());
+        try {
+            SelfSelectService.board(server).writeSyncPacket(buf, player);
+            SelfSelectComponent copy = new SelfSelectComponent(server.getScoreboard(), null);
+            copy.applySyncPacket(buf);
+            return copy.localView();
+        } finally {
+            buf.release();
+        }
     }
 
     /**

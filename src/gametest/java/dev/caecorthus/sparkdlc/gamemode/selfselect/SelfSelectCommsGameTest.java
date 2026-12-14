@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.gamemode.selfselect;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
+import dev.caecorthus.sparkdlc.voice.SelfSelectVoiceRelayProbe;
+import dev.caecorthus.sparkdlc.voice.SelfSelectVoiceRelayProbe.Line;
 import io.netty.buffer.Unpooled;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
@@ -44,19 +46,18 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
 
 /**
  * The communication rules of a self-select opening (owner 2026-12-14): who is silent, who may talk to whom in text
  * and in voice, and that nobody the opening does not concern is touched. The voice half is tested as rules: the
  * three decisions the voice plugin asks on its own thread ({@code isParticipant}: the microphone leaves its ordinary
- * route; {@code voiceRecipients}: who the server relays it to; {@code mayHear}: which packets reach a listener). No
- * test here talks to a real Simple Voice Chat server.
+ * route; {@code voiceRecipients}: who the server relays it to; {@code mayHear}: which packets reach a listener), and
+ * the plugin's relay handler once against a stand-in voice server. No test here talks to a real Simple Voice Chat
+ * server.
  * <p>
  * The class sits in the feature's package so it reaches the package-private {@code open} / {@code close} /
  * {@code onChat} (one runtime package under Knot). The rules are one static state on a shared game-test server, so
@@ -64,7 +65,8 @@ import java.util.function.Predicate;
  * <p>
  * 自选局开局阶段的交流规则（所有者 2026-12-14）：谁保持沉默、谁能以文字和语音与谁交流，以及与开局阶段无关的人不受任何影响。
  * 语音部分按规则测试：语音插件在其线程上询问的三项判定（{@code isParticipant}：麦克风离开常规路由；{@code voiceRecipients}：
- * 服务端把它转发给谁；{@code mayHear}：哪些语音包能到达某名听者）。这里没有任何测试与真实的 Simple Voice Chat 服务端通信。
+ * 服务端把它转发给谁；{@code mayHear}：哪些语音包能到达某名听者），另有一次针对替身语音服务端运行插件的转发处理器。这里没有任何
+ * 测试与真实的 Simple Voice Chat 服务端通信。
  * 本类放在功能所在的包中，以便访问包内可见的 {@code open} / {@code close} / {@code onChat}（Knot 下属于同一运行时包）。规则是
  * 共享游戏测试服务器上的一份静态状态，因此每个测试都会关闭自己打开的内容。
  */
@@ -98,7 +100,7 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
             check(SelfSelectComms.talkGroupOf(witchA) == Seat.WITCH && SelfSelectComms.talkGroupOf(witchB) == Seat.WITCH
                     && SelfSelectComms.talkGroupOf(jiahao) == Seat.JIAHAO, "the two talk groups are recorded");
             check(SelfSelectComms.talkGroupOf(killer) == null
-                    && SelfSelectComms.voiceRecipients(killer, anyone -> true).isEmpty(),
+                    && SelfSelectComms.voiceRecipients(killer).isEmpty(),
                     "the killers get no group, even when one is passed, and reach nobody");
             check(SelfSelectComms.talkGroupOf(viewer) == null && SelfSelectComms.talkGroupOf(outsider) == null
                     && SelfSelectComms.talkGroupOf(null) == null, "nobody else is in a group");
@@ -129,11 +131,11 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
     // ---- Voice decisions / 语音判定 ----
 
     /**
-     * The relay: speaker to exact recipient set. A member of a talk group reaches the other members of the same group
-     * who are connected, never themselves and never the other group; a participant in no group reaches nobody; a
-     * player the opening does not concern is not relayed at all. Before the opening and after it nothing is relayed.
-     * 转发：说话者对应的精确接收者集合。可交流分组的成员到达同组中已连接的其他成员，不含自己，也绝不到达另一个分组；不在分组中的
-     * 参与者到达不了任何人；与开局阶段无关的玩家根本不被转发。开局阶段之前与之后都不转发任何东西。
+     * The relay: speaker to exact recipient set. A member of a talk group reaches the other members of the same
+     * group, never themselves and never the other group; a participant in no group reaches nobody; a player the
+     * opening does not concern is not relayed at all. Before the opening and after it nothing is relayed.
+     * 转发：说话者对应的精确接收者集合。可交流分组的成员到达同组的其他成员，不含自己，也绝不到达另一个分组；不在分组中的参与者
+     * 到达不了任何人；与开局阶段无关的玩家根本不被转发。开局阶段之前与之后都不转发任何东西。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aMembersVoiceIsRelayedToTheRestOfTheirGroupOnly(TestContext context) {
@@ -147,10 +149,9 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
         UUID viewer = id("relay-viewer");
         UUID outsider = id("relay-outsider");
         List<UUID> everyone = List.of(witchA, witchB, witchC, jiahaoA, jiahaoB, killer, viewer, outsider);
-        Predicate<UUID> all = anyone -> true;
         try {
             for (UUID speaker : everyone) {
-                check(SelfSelectComms.voiceRecipients(speaker, all).isEmpty(), "nothing is relayed before the opening");
+                check(SelfSelectComms.voiceRecipients(speaker).isEmpty(), "nothing is relayed before the opening");
             }
             SelfSelectComms.open(server, List.of(witchA, witchB, witchC, jiahaoA, jiahaoB, killer, viewer), Map.of(
                     Seat.WITCH, Set.of(witchA, witchB, witchC), Seat.JIAHAO, Set.of(jiahaoA, jiahaoB),
@@ -161,33 +162,172 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
                     jiahaoA, Set.of(jiahaoB), jiahaoB, Set.of(jiahaoA),
                     killer, Set.of(), viewer, Set.of(), outsider, Set.of());
             for (UUID speaker : everyone) {
-                Set<UUID> recipients = SelfSelectComms.voiceRecipients(speaker, all);
+                Set<UUID> recipients = SelfSelectComms.voiceRecipients(speaker);
                 check(recipients.equals(expected.get(speaker)), name(speaker, everyone) + " is relayed to exactly "
                         + names(expected.get(speaker), everyone) + ", not " + names(recipients, everyone));
             }
-            check(SelfSelectComms.voiceRecipients(null, all).isEmpty(), "a speaker nobody can name is relayed to nobody");
-
-            // A member who left the server, or whose voice chat is not connected, is no recipient; the others are.
-            // 离开服务器或语音未连接的成员不是接收者；其余成员仍是。
-            Predicate<UUID> withoutB = member -> !member.equals(witchB);
-            check(SelfSelectComms.voiceRecipients(witchA, withoutB).equals(Set.of(witchC)),
-                    "a disconnected member is not a recipient: "
-                            + names(SelfSelectComms.voiceRecipients(witchA, withoutB), everyone));
-            check(SelfSelectComms.voiceRecipients(witchC, withoutB).equals(Set.of(witchA)),
-                    "for any speaker of the group");
-            check(SelfSelectComms.voiceRecipients(jiahaoA, member -> false).isEmpty(),
-                    "a member whose whole group is away is relayed to nobody");
-            // Only members of the speaker's own group are ever asked about. / 只会询问说话者本组的成员。
-            Set<UUID> asked = new HashSet<>();
-            SelfSelectComms.voiceRecipients(witchA, member -> asked.add(member));
-            check(asked.equals(Set.of(witchB, witchC)), "nobody outside the group is looked up: " + names(asked, everyone));
+            check(SelfSelectComms.voiceRecipients(null).isEmpty(), "a speaker nobody can name is relayed to nobody");
 
             SelfSelectComms.close(server);
             for (UUID speaker : everyone) {
-                check(SelfSelectComms.voiceRecipients(speaker, all).isEmpty(), "nothing is relayed after the opening");
+                check(SelfSelectComms.voiceRecipients(speaker).isEmpty(), "nothing is relayed after the opening");
             }
         } finally {
             SelfSelectComms.close(server);
+        }
+        context.complete();
+    }
+
+    /**
+     * The voice plugin's relay handler itself, on one microphone packet against a stand-in voice server
+     * ({@link SelfSelectVoiceRelayProbe}). A participant's packet is always cancelled; a member's is handed over for
+     * exactly the other members whose voice chat is connected and not switched off. The voice server also gives a
+     * connection object for a player whose voice chat never connected, and for one who switched it off: neither is
+     * handed a packet. Each connection is looked up once per packet, nobody outside the speaker's group is looked up,
+     * and a player the opening does not concern is left alone.
+     * 语音插件的转发处理器本身，针对替身语音服务端处理单个麦克风包（{@link SelfSelectVoiceRelayProbe}）。参与者的语音包总是被
+     * 取消；成员的语音包恰好交给语音已连接且未关闭的其他成员。语音服务端对语音从未连上的玩家、以及关闭了语音的玩家同样会给出
+     * 连接对象：两者都不会收到语音包。每个包对每条连接只查询一次，说话者分组之外的人不会被查询，与开局阶段无关的玩家不受影响。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theRelayHandsAPacketOnlyToMembersWhoseVoiceChatCanTakeIt(TestContext context) {
+        MinecraftServer server = context.getWorld().getServer();
+        UUID speaker = id("line-witch-speaker");
+        UUID listening = id("line-witch-listening");
+        UUID notConnected = id("line-witch-not-connected");
+        UUID switchedOff = id("line-witch-switched-off");
+        UUID unknown = id("line-witch-unknown");
+        UUID jiahao = id("line-jiahao");
+        UUID killer = id("line-killer");
+        UUID outsider = id("line-outsider");
+        List<UUID> everyone = List.of(speaker, listening, notConnected, switchedOff, unknown, jiahao, killer, outsider);
+        Map<UUID, Line> lines = Map.of(speaker, Line.LISTENING, listening, Line.LISTENING,
+                notConnected, Line.NOT_CONNECTED, switchedOff, Line.SWITCHED_OFF,
+                jiahao, Line.LISTENING, killer, Line.LISTENING, outsider, Line.LISTENING);
+        try {
+            SelfSelectVoiceRelayProbe.Relay before = SelfSelectVoiceRelayProbe.speak(speaker, lines);
+            check(!before.cancelled() && before.sentTo().isEmpty() && before.lookups().isEmpty(),
+                    "before the opening the handler leaves a microphone packet alone");
+
+            SelfSelectComms.open(server, List.of(speaker, listening, notConnected, switchedOff, unknown, jiahao, killer),
+                    Map.of(Seat.WITCH, Set.of(speaker, listening, notConnected, switchedOff, unknown),
+                            Seat.JIAHAO, Set.of(jiahao)));
+
+            SelfSelectVoiceRelayProbe.Relay relay = SelfSelectVoiceRelayProbe.speak(speaker, lines);
+            check(relay.cancelled(), "a member's microphone leaves its ordinary route");
+            check(relay.sentTo().equals(List.of(listening)),
+                    "the packet is handed over for the one member who can take it, once: " + names(relay.sentTo(), everyone));
+            check(relay.lookups().equals(Map.of(listening, 1, notConnected, 1, switchedOff, 1, unknown, 1)),
+                    "each other member's connection is looked up once per packet, and nobody else's: "
+                            + lookups(relay, everyone));
+
+            SelfSelectVoiceRelayProbe.Relay alone = SelfSelectVoiceRelayProbe.speak(jiahao, lines);
+            check(alone.cancelled() && alone.sentTo().isEmpty() && alone.lookups().isEmpty(),
+                    "a group of one is cancelled and relayed to nobody");
+            SelfSelectVoiceRelayProbe.Relay silent = SelfSelectVoiceRelayProbe.speak(killer, lines);
+            check(silent.cancelled() && silent.sentTo().isEmpty() && silent.lookups().isEmpty(),
+                    "a participant in no group is cancelled and relayed to nobody");
+            SelfSelectVoiceRelayProbe.Relay apart = SelfSelectVoiceRelayProbe.speak(outsider, lines);
+            check(!apart.cancelled() && apart.sentTo().isEmpty() && apart.lookups().isEmpty(),
+                    "a player the opening does not concern keeps the ordinary route");
+
+            // A member who left the server is no recipient and is not even looked up. / 离开服务器的成员不是接收者，甚至不会被查询。
+            SelfSelectComms.forget(listening);
+            SelfSelectVoiceRelayProbe.Relay afterLeave = SelfSelectVoiceRelayProbe.speak(speaker, lines);
+            check(afterLeave.cancelled() && afterLeave.sentTo().isEmpty() && !afterLeave.lookups().containsKey(listening),
+                    "a member who left is handed nothing: " + names(afterLeave.sentTo(), everyone));
+        } finally {
+            SelfSelectComms.close(server);
+        }
+        context.complete();
+    }
+
+    /**
+     * A participant who leaves the server is forgotten by every rule at once: no participant any more (their public
+     * text and their microphone are their own again), in no talk group (no faction chat in or out, no relay in or
+     * out), while the others keep their group. The last member to leave takes the group with them. Forgetting a
+     * player the opening does not concern, or one already forgotten, changes nothing, and so does forgetting while
+     * nothing is open.
+     * 离开服务器的参与者会被所有规则同时忘掉：不再是参与者（公共文字与麦克风重新归他自己），不在任何可交流分组中（阵营聊天收发
+     * 皆无，转发收发皆无），而其他人保留自己的分组。最后一名成员离开时分组随之消失。忘掉一名与开局阶段无关的玩家、或已被忘掉的
+     * 玩家，不会改变任何东西；未打开时调用同样如此。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aParticipantWhoLeftIsForgottenByEveryRule(TestContext context) {
+        ServerWorld world = context.getWorld();
+        MinecraftServer server = world.getServer();
+        Map<UUID, ServerPlayerEntity> online = onlinePlayers(server);
+        ServerPlayerEntity witchStays = newPlayer(world, "left_witch_a");
+        ServerPlayerEntity witchLeaves = newPlayer(world, "left_witch_b");
+        ServerPlayerEntity jiahaoLeaves = newPlayer(world, "left_jiahao");
+        ServerPlayerEntity killerLeaves = newPlayer(world, "left_killer");
+        ServerPlayerEntity killerStays = newPlayer(world, "left_killer_b");
+        ServerPlayerEntity outsider = newPlayer(world, "left_outsider");
+        List<ServerPlayerEntity> cast = List.of(witchStays, witchLeaves, jiahaoLeaves, killerLeaves, killerStays, outsider);
+        UUID stays = witchStays.getUuid();
+        UUID leaves = witchLeaves.getUuid();
+        try {
+            SelfSelectComms.forget(leaves);
+            check(!SelfSelectComms.isOpen(), "forgetting while nothing is open opens nothing");
+            for (ServerPlayerEntity player : cast) {
+                check(online.putIfAbsent(player.getUuid(), player) == null, "a fresh player joins the online map");
+                announceChatChannel(player);
+            }
+            SelfSelectComms.open(server,
+                    List.of(stays, leaves, jiahaoLeaves.getUuid(), killerLeaves.getUuid(), killerStays.getUuid()),
+                    Map.of(Seat.WITCH, Set.of(stays, leaves), Seat.JIAHAO, Set.of(jiahaoLeaves.getUuid())));
+            check(SelfSelectComms.voiceRecipients(stays).equals(Set.of(leaves)) && SelfSelectComms.mayHear(leaves, stays)
+                    && !chat(witchLeaves) && !chat(killerLeaves), "while they are there the rules hold them");
+            heard(witchLeaves).clear();
+            heard(killerLeaves).clear();
+
+            SelfSelectComms.forget(leaves);
+            SelfSelectComms.forget(killerLeaves.getUuid());
+            SelfSelectComms.forget(outsider.getUuid());
+            SelfSelectComms.forget(leaves);
+            check(SelfSelectComms.isOpen(), "the opening goes on for the others");
+            for (ServerPlayerEntity gone : List.of(witchLeaves, killerLeaves)) {
+                String who = gone.getGameProfile().getName();
+                check(!SelfSelectComms.isParticipant(gone.getUuid()) && SelfSelectComms.talkGroupOf(gone.getUuid()) == null,
+                        who + " is no participant and in no group any more");
+                check(chat(gone) && command(gone) && heard(gone).isEmpty(),
+                        who + " may write in public again and is told nothing: " + heard(gone));
+                check(SelfSelectComms.voiceRecipients(gone.getUuid()).isEmpty(), who + " is relayed to nobody");
+                // Now an outsider beside participants: they hear each other no more than any outsider would.
+                // 现在是参与者身边的局外人：与任何局外人一样，彼此听不到。
+                check(!SelfSelectComms.mayHear(gone.getUuid(), stays) && !SelfSelectComms.mayHear(stays, gone.getUuid())
+                        && SelfSelectComms.mayHear(gone.getUuid(), outsider.getUuid())
+                        && SelfSelectComms.mayHear(outsider.getUuid(), gone.getUuid()),
+                        who + " hears and is heard like an outsider");
+            }
+            check(SelfSelectComms.isParticipant(stays) && SelfSelectComms.talkGroupOf(stays) == Seat.WITCH
+                    && SelfSelectComms.voiceRecipients(stays).isEmpty() && SelfSelectComms.mayHear(stays, stays),
+                    "the witch who stays keeps her group, now alone in it");
+            check(SelfSelectComms.isParticipant(killerStays.getUuid()) && !chat(killerStays),
+                    "the killer who stays is still silent");
+            heard(killerStays).clear();
+
+            SelfSelectComms.onChat(witchLeaves, "still here?");
+            check(noLines(cast), "a line from the witch who left is relayed to nobody");
+            SelfSelectComms.onChat(witchStays, "anyone?");
+            check(lines(witchStays).size() == 1 && lines(witchLeaves).isEmpty(),
+                    "and the faction's lines no longer reach her: " + lines(witchLeaves));
+            clearLines(cast);
+
+            // The last member takes the group with them. / 最后一名成员离开时分组随之消失。
+            SelfSelectComms.forget(jiahaoLeaves.getUuid());
+            check(SelfSelectComms.talkGroupOf(jiahaoLeaves.getUuid()) == null
+                    && !SelfSelectComms.isParticipant(jiahaoLeaves.getUuid())
+                    && SelfSelectComms.voiceRecipients(jiahaoLeaves.getUuid()).isEmpty(), "a group of one is gone with its member");
+            SelfSelectComms.onChat(jiahaoLeaves, "alone");
+            check(noLines(cast), "and nothing is relayed from it");
+            check(SelfSelectComms.isParticipant(stays) && SelfSelectComms.isParticipant(killerStays.getUuid()),
+                    "the others are still held");
+        } finally {
+            SelfSelectComms.close(server);
+            for (ServerPlayerEntity player : cast) {
+                online.remove(player.getUuid(), player);
+            }
         }
         context.complete();
     }
@@ -239,7 +379,7 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
                             name(speaker, everyone) + " -> " + name(listener, everyone) + " should be " + expected);
                 }
                 // The relay only ever sends what the listener rule lets through. / 转发只会发送逐听者规则放行的内容。
-                for (UUID recipient : SelfSelectComms.voiceRecipients(speaker, anyone -> true)) {
+                for (UUID recipient : SelfSelectComms.voiceRecipients(speaker)) {
                     check(SelfSelectComms.mayHear(speaker, recipient), "a relayed voice is let through");
                 }
             }
@@ -471,8 +611,14 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
         return "#" + everyone.indexOf(player);
     }
 
-    private static List<String> names(Set<UUID> players, List<UUID> everyone) {
+    private static List<String> names(Collection<UUID> players, List<UUID> everyone) {
         return players.stream().map(player -> name(player, everyone)).sorted().toList();
+    }
+
+    private static String lookups(SelfSelectVoiceRelayProbe.Relay relay, List<UUID> everyone) {
+        List<String> counts = new ArrayList<>();
+        relay.lookups().forEach((player, count) -> counts.add(name(player, everyone) + " x" + count));
+        return counts.stream().sorted().toList().toString();
     }
 
     private static boolean chat(ServerPlayerEntity sender) {

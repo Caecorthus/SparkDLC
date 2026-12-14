@@ -140,18 +140,18 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
      * perception; all of them are registered at a priority below this one). The handlers of the same
      * priority registered before it (Jester moment, Depression, the play-dead mutes, time stop) only cancel, and a
      * voice they cancelled is not relayed either. (2) A talk-group member's packet is relayed, on the voice thread it
-     * arrived on, as a static (non-positional) packet to each other member of the same group who has a voice
-     * connection: never back to the speaker, never to anybody else. (3) Every voice packet on its way to one listener,
-     * the relay included and whoever built it, passes {@link SelfSelectComms#mayHear}: a participant hears only
-     * their own talk group, and nobody else hears a participant. A player the opening does not concern is touched by
-     * none of the three among their own kind.
+     * arrived on, as a static (non-positional) packet to each other member of the same group whose voice chat is
+     * connected and not switched off ({@link #canReceiveVoice}): never back to the speaker, never to anybody else.
+     * (3) Every voice packet on its way to one listener, the relay included and whoever built it, passes
+     * {@link SelfSelectComms#mayHear}: a participant hears only their own talk group, and nobody else hears a
+     * participant. A player the opening does not concern is touched by none of the three among their own kind.
      * 自选局的开局阶段（所有者 2026-12-14；规则见 {@link SelfSelectComms}）。不涉及任何 Simple Voice Chat 群组：STARTING 期间
      * Wathe 每秒清除游玩区域内每名玩家的群组，而该模组会把“谁与谁同组”告诉所有客户端，这会暴露魔女阵营与嘉豪阵营。
      * （1）参与者的麦克风从不走常规路由：事件被取消，而 Simple Voice Chat 不再分发已取消的事件，因此不会产生近距离或群组语音包，
      * 更低优先级的处理器也都不会运行（下方的变形与记者转发、NoellesRoles 的处理器、Wathe 对讲机、盲人感知；它们的
      * 优先级都低于此处）。同优先级且更早注册的处理器（小丑时刻、抑郁、装死静音、时停）都只做取消，被它们取消的声音同样不会被转发。
-     * （2）可交流分组成员的语音包在其到达的语音线程上，以静态（无位置）语音包转发给同组中每一名有语音连接的其他成员：绝不回发给
-     * 说话者，也绝不发给其他任何人。（3）每个发往某名听者的语音包（包括上述转发，无论由谁构造）都经过
+     * （2）可交流分组成员的语音包在其到达的语音线程上，以静态（无位置）语音包转发给同组中每一名语音已连接且未关闭的其他成员
+     * （{@link #canReceiveVoice}）：绝不回发给说话者，也绝不发给其他任何人。（3）每个发往某名听者的语音包（包括上述转发，无论由谁构造）都经过
      * {@link SelfSelectComms#mayHear}：参与者只能听到自己的可交流分组，其他任何人都听不到参与者。与开局阶段无关的玩家彼此之间
      * 不受这三条中任何一条影响。
      */
@@ -162,27 +162,45 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         registration.registerEvent(StaticSoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
     }
 
-    private void relaySelfSelectSpeaker(MicrophonePacketEvent event) {
+    // Package-private for the game test of the relay; nothing else calls it. / 包内可见，供转发的游戏测试调用；别处不调用。
+    void relaySelfSelectSpeaker(MicrophonePacketEvent event) {
         UUID speaker = playerUuid(event.getSenderConnection());
         if (!SelfSelectComms.isParticipant(speaker)) {
             return;
         }
         event.cancel();
-        VoicechatServerApi api = event.getVoicechat();
-        Set<UUID> recipients = SelfSelectComms.voiceRecipients(speaker, member -> api.getConnectionOf(member) != null);
+        Set<UUID> recipients = SelfSelectComms.voiceRecipients(speaker);
         if (recipients.isEmpty()) {
             return;
         }
-        // Built from the microphone packet, so it keeps the speaker as its sender: the listener's client plays it at
-        // the volume it set for that player, and the per-listener rule below recognises it.
-        // 由麦克风包构造，因此保留说话者作为发送者：听者的客户端按其为该玩家设定的音量播放，下方的逐听者规则也能认出它。
-        StaticSoundPacket relayed = event.getPacket().staticSoundPacketBuilder().build();
+        VoicechatServerApi api = event.getVoicechat();
+        StaticSoundPacket relayed = null;
         for (UUID recipient : recipients) {
+            // Looked up once per packet: a connection object is a snapshot of the player's voice state.
+            // 每个包只查询一次：连接对象是该玩家语音状态的一份快照。
             VoicechatConnection connection = api.getConnectionOf(recipient);
-            if (connection != null) {
-                api.sendStaticSoundPacketTo(connection, relayed);
+            if (!canReceiveVoice(connection)) {
+                continue;
             }
+            if (relayed == null) {
+                // Built from the microphone packet, so it keeps the speaker as its sender: the listener's client
+                // plays it at the volume it set for that player, and the per-listener rule below recognises it.
+                // 由麦克风包构造，因此保留说话者作为发送者：听者的客户端按其为该玩家设定的音量播放，下方的逐听者规则也能认出它。
+                relayed = event.getPacket().staticSoundPacketBuilder().build();
+            }
+            api.sendStaticSoundPacketTo(connection, relayed);
         }
+    }
+
+    /**
+     * Whether a voice packet can be delivered over this connection. Simple Voice Chat hands out a connection object
+     * for every online player it keeps a state for, also one whose voice chat never connected or who switched it
+     * off; a packet submitted for those still runs every plugin's sound-packet listeners before it is thrown away.
+     * 语音包能否通过这条连接送达。Simple Voice Chat 会为它保有状态的每名在线玩家给出连接对象，包括语音从未连上或已关闭语音的
+     * 玩家；为这些玩家提交的语音包在被丢弃之前，仍会先跑一遍所有插件的语音包监听器。
+     */
+    private static boolean canReceiveVoice(@Nullable VoicechatConnection connection) {
+        return connection != null && connection.isConnected() && !connection.isDisabled();
     }
 
     private <T extends Packet> void blockSelfSelectListener(SoundPacketEvent<T> event) {

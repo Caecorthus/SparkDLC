@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.gamemode.selfselect;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -19,7 +18,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
 
 /**
  * Who may talk to whom during the opening of a self-select round (owner 2026-12-14): the killers may not communicate
@@ -72,16 +70,14 @@ public final class SelfSelectComms {
     }
 
     /**
-     * Start-up: a stopping server closes the opening, and a player who leaves is forgotten by the rate limit (they
-     * stay a member: when they come back, the faction chat and the voice relay reach them again). Neither listener
-     * answers an ordered event.
-     * 启动：服务器停止时关闭开局阶段的交流；玩家离开时，限流忘掉他（成员身份保留：他回来后阵营聊天与语音转发重新送达）。
-     * 两个监听器都不回答任何有序事件。
+     * Start-up: a stopping server closes the opening. A player who leaves the server is not handled here:
+     * {@link SelfSelectService#left} tells {@link #forget}, together with the opening itself. The listener answers no
+     * ordered event.
+     * 启动：服务器停止时关闭开局阶段的交流。玩家离开服务器不在这里处理：由 {@link SelfSelectService#left} 连同开局阶段本身一起
+     * 通知 {@link #forget}。该监听器不回答任何有序事件。
      */
     public static void register() {
         ServerLifecycleEvents.SERVER_STOPPING.register(SelfSelectComms::close);
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                RECENT_LINES.remove(handler.getPlayer().getUuid()));
     }
 
     /**
@@ -128,6 +124,42 @@ public final class SelfSelectComms {
         RECENT_LINES.clear();
     }
 
+    /**
+     * Server thread: a participant left the server, so the opening no longer knows them
+     * ({@link SelfSelectOpening#forget}) and neither do these rules. The snapshot is replaced by one without them
+     * (participants, seat lookup and group membership at once, so the voice thread never sees half of it): if they
+     * come back before the opening ends they are an outsider like any other late joiner, neither silenced nor inside
+     * a faction's chat or voice relay. Their rate-limit entry goes too. Safe for a player the opening does not
+     * concern and while nothing is open.
+     * 服务端线程：一名参与者离开了服务器，开局阶段从此不再认识他（{@link SelfSelectOpening#forget}），这些规则也一样。快照被替换为
+     * 不含他的一份（参与者、分组查询与分组成员同时替换，语音线程不会看到只改了一半的状态）：若他在开局阶段结束前回来，就与其他
+     * 中途加入的玩家一样是局外人，既不被沉默，也不在任何阵营的聊天或语音转发之内。他的限流记录同样被清除。对与开局阶段无关的
+     * 玩家、以及未打开时调用都安全。
+     */
+    static void forget(UUID player) {
+        RECENT_LINES.remove(player);
+        State current = state;
+        if (current == null || !current.participants().contains(player)) {
+            return;
+        }
+        Set<UUID> participants = new HashSet<>(current.participants());
+        participants.remove(player);
+        Map<UUID, SelfSelectComponent.Seat> seatOf = new HashMap<>(current.seatOf());
+        SelfSelectComponent.Seat seat = seatOf.remove(player);
+        Map<SelfSelectComponent.Seat, Set<UUID>> groups = new EnumMap<>(SelfSelectComponent.Seat.class);
+        groups.putAll(current.groups());
+        if (seat != null) {
+            Set<UUID> members = new HashSet<>(groups.get(seat));
+            members.remove(player);
+            if (members.isEmpty()) {
+                groups.remove(seat);
+            } else {
+                groups.put(seat, Set.copyOf(members));
+            }
+        }
+        state = new State(Set.copyOf(participants), Map.copyOf(seatOf), Map.copyOf(groups));
+    }
+
     /** Any thread: whether an opening's rules are in force. / 任意线程：开局阶段的交流规则是否生效。 */
     public static boolean isOpen() {
         return state != null;
@@ -154,26 +186,23 @@ public final class SelfSelectComms {
 
     /**
      * Any thread (the voice thread asks it for every microphone packet of a participant, whose ordinary routing the
-     * plugin has cancelled): who the server relays this speaker's voice to. A member of a talk group reaches the
-     * other members of the same group for whom {@code connected} holds, never themselves; everybody else reaches
-     * nobody through the relay (a participant in no group is silent, and a player the opening does not concern is
-     * not relayed at all: their microphone is left to its ordinary routing).
-     * 任意线程（语音线程对参与者的每个麦克风包调用，其常规路由已被插件取消）：服务端把这名说话者的声音转发给谁。可交流分组的成员
-     * 只到达同组中满足 {@code connected} 的其他成员，不含自己；其他任何人都无法通过转发到达任何人（不在分组中的参与者保持沉默；
-     * 与开局阶段无关的玩家根本不被转发，其麦克风仍走常规路由）。
+     * plugin has cancelled): who the server may relay this speaker's voice to. A member of a talk group reaches the
+     * other members of the same group, never themselves; everybody else reaches nobody through the relay (a
+     * participant in no group is silent, and a player the opening does not concern is not relayed at all: their
+     * microphone is left to its ordinary routing). Whether a recipient's voice chat can take the packet is the
+     * plugin's question, asked once per recipient and packet.
+     * 任意线程（语音线程对参与者的每个麦克风包调用，其常规路由已被插件取消）：服务端可以把这名说话者的声音转发给谁。可交流分组的
+     * 成员只到达同组的其他成员，不含自己；其他任何人都无法通过转发到达任何人（不在分组中的参与者保持沉默；与开局阶段无关的玩家
+     * 根本不被转发，其麦克风仍走常规路由）。接收者的语音能否收下这个包由插件判断，每个包对每名接收者只问一次。
      */
-    public static Set<UUID> voiceRecipients(@Nullable UUID speaker, Predicate<UUID> connected) {
+    public static Set<UUID> voiceRecipients(@Nullable UUID speaker) {
         State current = state;
         SelfSelectComponent.Seat group = current == null || speaker == null ? null : current.seatOf().get(speaker);
         if (group == null) {
             return Set.of();
         }
-        Set<UUID> recipients = new HashSet<>();
-        for (UUID member : current.groups().get(group)) {
-            if (!member.equals(speaker) && connected.test(member)) {
-                recipients.add(member);
-            }
-        }
+        Set<UUID> recipients = new HashSet<>(current.groups().get(group));
+        recipients.remove(speaker);
         return recipients;
     }
 

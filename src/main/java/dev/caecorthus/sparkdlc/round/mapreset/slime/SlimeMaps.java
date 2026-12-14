@@ -487,6 +487,9 @@ public final class SlimeMaps {
             MapSelectionSettings.applyToComponent(mapConfig, MapSelectionSettings.Kind.ROLE, settings);
             arenaGame.readFromNbt(settings, arena.getRegistryManager());
             MapSelectionSettings.initializeTraits(lobby, arena, mapConfig);
+            // Every other server-wide setting kept in a world component: the copy came with its template's values.
+            // 其余保存在世界组件里的全服设置：副本带来的是其模板里的值。
+            dev.caecorthus.sparkdlc.round.mapreset.api.LobbySettings.carryIntoMatch(lobby, arena);
             arenaGame.setGameMode(start.mode());
             arenaGame.setMapEffect(start.effect());
             GameTimeComponent.KEY.get(arena).setResetTime(start.time());

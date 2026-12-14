@@ -5,6 +5,10 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionMapComponent;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent;
+import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseRules;
+import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
+import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
@@ -1527,6 +1531,31 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
         return saved;
     }
 
+    /**
+     * What the components that hold server-wide settings save in {@code world}: the tablet's, the Detective's case
+     * board and the trait pool.
+     * {@code world} 中存放全服设置的组件各自保存的内容：平板、侦探的案件板与词条池。
+     */
+    private static NbtCompound serverWideOf(ServerWorld world) {
+        NbtCompound tablet = new NbtCompound();
+        TabletWorldComponent.KEY.get(world).writeToNbt(tablet, world.getRegistryManager());
+        NbtCompound cases = new NbtCompound();
+        DetectiveCaseWorldComponent.KEY.get(world).writeToNbt(cases, world.getRegistryManager());
+        NbtCompound traits = new NbtCompound();
+        TraitWorldComponent.KEY.get(world).writeToNbt(traits, world.getRegistryManager());
+        NbtCompound saved = new NbtCompound();
+        saved.put("tablet", tablet);
+        saved.put("cases", cases);
+        saved.put("traits", traits);
+        return saved;
+    }
+
+    private static void restoreServerWide(ServerWorld world, NbtCompound saved) {
+        TabletWorldComponent.KEY.get(world).readFromNbt(saved.getCompound("tablet"), world.getRegistryManager());
+        DetectiveCaseWorldComponent.KEY.get(world).readFromNbt(saved.getCompound("cases"), world.getRegistryManager());
+        TraitWorldComponent.KEY.get(world).readFromNbt(saved.getCompound("traits"), world.getRegistryManager());
+    }
+
     /** Runs one changing set-up command in the session's copy; it must count as exactly one edit. / 在会话副本中执行一条改动设置的命令；它必须恰好记为一次编辑。 */
     private static void edit(TestContext ctx, SlimeMapEdits.Session session, ServerCommandSource admin, String command,
             int expected) throws ReflectiveOperationException {
@@ -1639,6 +1668,55 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             ctx.assertTrue(editGeneration(session.get()) == generation && !SlimeMapEdits.hasUnsavedChanges(map),
                     "looking at the set-up, a refused command or a command in another world counted as an edit");
             ctx.assertTrue(setupOf(world).equals(untouched), "a read-only or refused command changed the set-up");
+            return true;
+        }, 20));
+
+        // 1b. A server-wide setting is not the map's. Its command, run inside the copy, changes the lobby and
+        //     leaves the copy and the editor's counter alone; asked there, it answers with the lobby's value.
+        // 1b. 全服设置不属于地图。在副本里执行它的命令会改动大厅，副本和编辑器的计数都不受影响；在副本里查询时回答大厅的值。
+        steps.add(new Step("setup-server-wide-settings", ctx -> {
+            ServerWorld world = copy.get();
+            ServerWorld lobby = server.getOverworld();
+            ServerCommandSource admin = administrator(world, MapVariablesWorldComponent.KEY.get(world).getPlayArea().getCenter());
+            Identifier trait = Identifier.of("sparkdlc", "introverted");
+            Map<ServerWorld, NbtCompound> before = new java.util.LinkedHashMap<>();
+            for (ServerWorld loaded : server.getWorlds()) before.put(loaded, serverWideOf(loaded));
+            long generation = editGeneration(session.get());
+            try {
+                TabletWorldComponent tablet = TabletWorldComponent.KEY.get(lobby);
+                TraitWorldComponent traits = TraitWorldComponent.KEY.get(lobby);
+                DetectiveCaseWorldComponent cases = DetectiveCaseWorldComponent.KEY.get(lobby);
+                traits.setTraitEnabled(trait, true);
+                NbtCompound copyBefore = serverWideOf(world);
+                int chances = tablet.emergencyMeetingChances() + 4;
+                int voteSeconds = tablet.meetingDurationTicks() / 20 + 17;
+                int limit = cases.getSuspectLimit() == DetectiveCaseRules.MAX_SUSPECT_LIMIT
+                        ? DetectiveCaseRules.MIN_SUSPECT_LIMIT : DetectiveCaseRules.MAX_SUSPECT_LIMIT;
+                int percent = Math.round(traits.getTraitSlotRollChance() * 100) > 50 ? 20 : 80;
+                run(admin, "sparkdlc emergencyMeetingChances " + chances);
+                run(admin, "sparkdlc voteTime " + voteSeconds);
+                run(admin, "sparkdlc tabletChatInterval 2.5");
+                run(admin, "sparkdlc detectiveCaseLimit " + limit);
+                run(admin, "sparkdlc disableTrait " + trait);
+                run(admin, "sparkdlc traitSlotRollChance " + percent);
+                ctx.assertTrue(tablet.emergencyMeetingChances() == chances && tablet.meetingDurationTicks() == voteSeconds * 20
+                                && tablet.chatIntervalTicks() == 50 && cases.getSuspectLimit() == limit
+                                && !traits.isTraitEnabled(trait)
+                                && Math.round(traits.getTraitSlotRollChance() * 100) == percent,
+                        "a server-wide setting command run in an editing copy did not change the lobby: "
+                                + serverWideOf(lobby));
+                ctx.assertTrue(serverWideOf(world).equals(copyBefore),
+                        "a server-wide setting was written into the editing copy: " + serverWideOf(world)
+                                + " instead of " + copyBefore);
+                ctx.assertTrue(run(admin, "sparkdlc detectiveCaseLimit") == limit
+                                && run(admin, "sparkdlc tabletChatInterval") == 50
+                                && run(admin, "sparkdlc traitSlotRollChance") == percent,
+                        "asked in an editing copy, a server-wide setting did not answer with the lobby's value");
+                ctx.assertTrue(editGeneration(session.get()) == generation && !SlimeMapEdits.hasUnsavedChanges(map),
+                        "a server-wide setting command counted as an edit of the map");
+            } finally {
+                before.forEach(SlimeMapEditGameTest::restoreServerWide);
+            }
             return true;
         }, 20));
 
@@ -1773,6 +1851,48 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
                     "the read-only branches no longer answer in a frozen editing copy");
             return true;
         }, 20));
+        // 5b. While the reset runs, its replacement copy is a loaded world that no session holds yet. A server-wide
+        //     setting command must leave it alone too: the editor would save the value into the map.
+        // 5b. 重置进行期间，替换用的副本是一个尚无会话持有的已加载世界。全服设置的命令同样不能写入它：编辑器会把该值存进地图。
+        steps.add(new Step("setup-reset-replacement-takes-no-setting", ctx -> {
+            ServerWorld replacement = null;
+            for (ServerWorld loaded : server.getWorlds()) {
+                NativeSlimeWorld slime = NativeSlimeWorld.find(loaded);
+                if (slime != null && slime.editor() && !SlimeMapEdits.isEditingCopy(loaded)) replacement = loaded;
+            }
+            if (replacement == null) {
+                ctx.assertTrue(!reset.get().isDone(),
+                        "the reset finished without its replacement copy ever being seen in the world list");
+                return false;
+            }
+            ServerWorld lobby = server.getOverworld();
+            Map<ServerWorld, NbtCompound> before = new java.util.LinkedHashMap<>();
+            for (ServerWorld loaded : server.getWorlds()) before.put(loaded, serverWideOf(loaded));
+            try {
+                TabletWorldComponent tablet = TabletWorldComponent.KEY.get(lobby);
+                DetectiveCaseWorldComponent cases = DetectiveCaseWorldComponent.KEY.get(lobby);
+                int chances = tablet.emergencyMeetingChances() + 5;
+                int limit = cases.getSuspectLimit() == DetectiveCaseRules.MAX_SUSPECT_LIMIT
+                        ? DetectiveCaseRules.MIN_SUSPECT_LIMIT : DetectiveCaseRules.MAX_SUSPECT_LIMIT;
+                ServerCommandSource console = administrator(lobby, Vec3d.ZERO);
+                run(console, "sparkdlc emergencyMeetingChances " + chances);
+                run(console, "sparkdlc voteTime " + (tablet.meetingDurationTicks() / 20 + 9));
+                run(console, "sparkdlc tabletChatInterval 3.5");
+                run(console, "sparkdlc detectiveCaseLimit " + limit);
+                ctx.assertTrue(tablet.emergencyMeetingChances() == chances && tablet.chatIntervalTicks() == 70
+                        && cases.getSuspectLimit() == limit, "the console's server-wide settings did not reach the lobby");
+                ctx.assertTrue(serverWideOf(replacement).equals(before.get(replacement)),
+                        "a server-wide setting was written into the replacement copy of a reset: "
+                                + serverWideOf(replacement) + " instead of " + before.get(replacement));
+                ctx.assertTrue(serverWideOf(copy.get()).equals(before.get(copy.get())),
+                        "a server-wide setting was written into the copy being reset");
+                ctx.assertTrue(run(administrator(replacement, Vec3d.ZERO), "sparkdlc detectiveCaseLimit") == limit,
+                        "asked in the replacement copy, the suspect limit is not the lobby's");
+            } finally {
+                before.forEach(SlimeMapEditGameTest::restoreServerWide);
+            }
+            return true;
+        }, 4000));
         steps.add(new Step("setup-reset-settled", ctx -> {
             if (!reset.get().isDone()) return false;
             ctx.assertTrue(!reset.get().isCompletedExceptionally(), "the reset to the published map failed");

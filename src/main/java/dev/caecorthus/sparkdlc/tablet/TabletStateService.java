@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.tablet.net.SyncTabletSnapshotS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.net.TabletChatNotifyS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.net.TabletSnapshot;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
+import dev.caecorthus.sparkdlc.round.mapreset.api.LobbySettings;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.DoorLogTabletSnapshots;
 import dev.caecorthus.sparkdlc.sabotage.PowerMonitorTabletSnapshots;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerSharedCameras;
@@ -121,6 +122,10 @@ public final class TabletStateService {
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register(
                 (player, origin, destination) -> forgetSentSnapshot(player));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> SENT_SNAPSHOTS.clear());
+        // /sparkdlc emergencyMeetingChances, voteTime and tabletChatInterval are the lobby's: a round takes them when
+        // it starts. / 这三条指令的设置以大厅为准：对局开始时取用。
+        LobbySettings.carriedIntoMatch((lobby, match) -> TabletWorldComponent.KEY.get(match)
+                .copyAdminSettingsFrom(TabletWorldComponent.KEY.get(lobby)));
     }
 
     /**

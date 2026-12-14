@@ -2291,11 +2291,14 @@ Current build baseline:
     `wathe:guns` and `sparkdlc:pistols`, model parent `wathe:item/revolver`, `ITEM_COOLDOWNS` copies the revolver's row.
     Rounds are a CUSTOM_DATA count (`StandardRevolverRounds`, at most `StandardRevolverRules.MAX_ROUNDS` = 6, owner 2026-12-13). Empty: the client plays a dispenser-fail click
     and `message.sparkdlc.standard_revolver.no_rounds`, sends no shot. `mixin/role/neutral/vulture/
-    GunShootPayloadStandardRevolverMixin` refuses an empty one at HEAD, spends a round at the receiver's
-    `recordItemUse` anchor (not in creative), and answers the receiver's one `WatheItems.REVOLVER` read with the held
-    Standard Revolver so Wathe's innocent-shot punishment treats it as the revolver (an unloaded one drops). Drops on
-    every death with its rounds (`ShouldDropOnDeath`, like Wathe's revolver); any holder can fire it. Every living
-    Vulture gets one unloaded at round start (`ON_FINISH_INITIALIZE`), not on a mid-round conversion.
+    GunShootPayloadStandardRevolverMixin` refuses an empty one at HEAD and spends a round at the receiver's
+    `recordItemUse` anchor (not in creative). It never drops (owner 2026-12-14: "秃鹫的制式左轮会掉。不应该掉的"), whoever
+    holds it: Wathe's innocent-shot punishment tests `isOf(WatheItems.REVOLVER)` and `FactionGunPunishmentAdapter`
+    does the same, so shooting a good player costs nothing (no backfire, no gun taken or dropped, no mood 0, no pickup
+    block; do not redirect that read or widen the adapter), and there is no `ShouldDropOnDeath` listener, so a death
+    leaves it with its rounds in the dead holder's inventory. Any holder can fire it. Every living Vulture gets one
+    unloaded at round start (`ON_FINISH_INITIALIZE`), not on a mid-round conversion. Test:
+    `GunBodyShotGameTest.theStandardRevolverNeverDrops`.
   - Text: `role.desc.vulture`, `tip.letter.vulture.tooltip3`, the ponder (`NoellesKillerScenes.vulture`) and the
     guidebook page state the rules; the goal line is NoellesRoles' (still true).
 - `role/neutral/cat/`: Schrödinger's Cat (`sparkdlc:schrodingers_cat`) rules (`SchrodingersCatRules`: the killer's

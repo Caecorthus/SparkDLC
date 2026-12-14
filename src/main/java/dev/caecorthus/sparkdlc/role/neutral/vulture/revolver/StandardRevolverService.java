@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.neutral.vulture.revolver;
 
-import dev.doctor4t.wathe.api.event.ShouldDropOnDeath;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
@@ -8,26 +7,17 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Server side of the Standard Revolver ({@link StandardRevolverItem}): the rounds a shot spends, the round a purchase
- * loads, and the death drop. Wathe drops its revolver on every death ({@code GameFunctions.shouldDropOnDeath} answers
- * {@code true} for it before asking {@link ShouldDropOnDeath}), so the Standard Revolver drops too, with the rounds
- * still in it; whoever picks it up can fire them.
- * 制式左轮（{@link StandardRevolverItem}）的服务端：射击消耗的子弹、购买装填的子弹，以及死亡掉落。Wathe 的左轮在每次死亡时都会
- * 掉落（{@code GameFunctions.shouldDropOnDeath} 在询问 {@link ShouldDropOnDeath} 之前就对它答复 {@code true}），因此制式左轮
- * 同样掉落，其中的子弹仍在；捡到的人可以把它们打出去。
+ * Server side of the Standard Revolver ({@link StandardRevolverItem}): the rounds a shot spends and the round a
+ * purchase loads. The gun never leaves its holder by itself (owner 2026-12-14: "秃鹫的制式左轮会掉。不应该掉的"): it is
+ * not Wathe's revolver and registers no {@code ShouldDropOnDeath} listener, so a death leaves it, rounds included, in
+ * the dead holder's inventory, and the innocent-shot punishment does not know it
+ * ({@code mixin.role.neutral.vulture.GunShootPayloadStandardRevolverMixin}).
+ * 制式左轮（{@link StandardRevolverItem}）的服务端：射击消耗的子弹与购买装填的子弹。这把枪不会自己离开持有者（所有者
+ * 2026-12-14：“秃鹫的制式左轮会掉。不应该掉的”）：它不是 Wathe 的左轮，也不注册 {@code ShouldDropOnDeath} 监听器，因此死亡时它
+ * 连同子弹留在死者的物品栏里；误伤好人的惩罚也不认它（{@code mixin.role.neutral.vulture.GunShootPayloadStandardRevolverMixin}）。
  */
 public final class StandardRevolverService {
-    private static boolean registered;
-
     private StandardRevolverService() {
-    }
-
-    public static synchronized void register() {
-        if (registered) {
-            return;
-        }
-        registered = true;
-        ShouldDropOnDeath.EVENT.register((stack, victim) -> StandardRevolverItem.isStandardRevolver(stack));
     }
 
     /**

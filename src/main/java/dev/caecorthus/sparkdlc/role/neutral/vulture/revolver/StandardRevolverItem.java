@@ -20,16 +20,18 @@ import java.util.List;
 /**
  * The Standard Revolver ({@code sparkdlc:standard_revolver}, 制式左轮): Wathe's own revolver (it extends
  * {@link RevolverItem}, sits in {@code wathe:guns} and {@code sparkdlc:pistols}, and fires through Wathe's
- * {@code wathe:gunshoot} receiver with Wathe's 30-block aim, 10 s cooldown, kill and innocent-shot rules,
+ * {@code wathe:gunshoot} receiver with Wathe's 30-block aim, 10 s cooldown and kill,
  * {@code mixin.role.neutral.vulture.GunShootPayloadStandardRevolverMixin}), except that each shot spends one loaded
- * round. The rounds are a count in CUSTOM_DATA ({@code StandardRevolverRounds}, the Sniper M1903A4's
+ * round and that it never drops (owner 2026-12-14): no innocent-shot punishment, no drop on death. The rounds are a
+ * count in CUSTOM_DATA ({@code StandardRevolverRounds}, the Sniper M1903A4's
  * {@code LoadedRounds} model), filled one at a time by the Vulture's shop.
  * <p>Empty: pulling the trigger sends nothing; the shooter's own client plays a dry click and shows an action-bar hint
  * (no shot, no cooldown). The server refuses a {@code wathe:gunshoot} for an empty one as well. Whoever holds it can
  * use it (the mod's any-holder rule); only the Vulture's shop loads it.</p>
  * 制式左轮（{@code sparkdlc:standard_revolver}）：就是 Wathe 自己的左轮（继承 {@link RevolverItem}，位于 {@code wathe:guns} 与
- * {@code sparkdlc:pistols}，经 Wathe 的 {@code wathe:gunshoot} 接收器开火，沿用 Wathe 的 30 格瞄准、10 秒冷却、击杀与误伤好人
- * 规则，见 {@code mixin.role.neutral.vulture.GunShootPayloadStandardRevolverMixin}），只是每次射击消耗一发已装填的子弹。子弹是
+ * {@code sparkdlc:pistols}，经 Wathe 的 {@code wathe:gunshoot} 接收器开火，沿用 Wathe 的 30 格瞄准、10 秒冷却与击杀，见
+ * {@code mixin.role.neutral.vulture.GunShootPayloadStandardRevolverMixin}），只是每次射击消耗一发已装填的子弹，而且它永不掉落
+ * （所有者 2026-12-14）：没有误伤好人的惩罚，死亡时也不掉落。子弹是
  * CUSTOM_DATA 中的计数（{@code StandardRevolverRounds}，沿用狙击手 M1903A4 的 {@code LoadedRounds} 模式），由秃鹫的商店
  * 逐发装填。
  * <p>空枪：扣扳机不发送任何内容；射手自己的客户端播放空响并在动作栏提示（不开火、不进冷却）。服务端同样拒绝空枪的

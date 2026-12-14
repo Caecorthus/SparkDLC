@@ -14,10 +14,10 @@ import net.minecraft.util.Identifier;
 /**
  * The self-select game mode ({@code sparkdlc:self_select_murder}, owner 2026-12-14): a classic murder round whose
  * start is held for {@link SelfSelectComponent#TOTAL_TICKS} behind Wathe's black fade while every player sits in a
- * black screen. The killers, the Conscience killers, the Witch faction and Team Jiahao pick their role from the roles
+ * black screen. The killers, the Witch faction and Team Jiahao pick their role from the roles
  * offered to their group; everyone else reads the guide of the role and traits they were dealt.
  * 自选模式（{@code sparkdlc:self_select_murder}，所有者 2026-12-14）：一局经典谋杀，开局在 Wathe 的黑屏之后被按住
- * {@link SelfSelectComponent#TOTAL_TICKS} 刻，期间所有玩家停在一个全黑界面里。杀手、善良杀手、魔女阵营与嘉豪阵营从本分组可选的
+ * {@link SelfSelectComponent#TOTAL_TICKS} 刻，期间所有玩家停在一个全黑界面里。杀手、魔女阵营与嘉豪阵营从本分组可选的
  * 身份中自选；其余玩家阅读自己发到的身份与词条的指南。
  */
 public final class SelfSelectService {

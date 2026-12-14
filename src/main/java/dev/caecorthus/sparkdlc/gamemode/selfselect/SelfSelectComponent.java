@@ -57,12 +57,14 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
 
     /** The group a player sits in during the opening. / 玩家在开局阶段所属的分组。 */
     public enum Seat {
-        /** Keeps the dealt role and only reads its guide: civilians, neutrals, police, admin-locked players. / 保留发到的身份、只阅读指南：平民、中立、警职与被管理员锁定的玩家。 */
+        /**
+         * Keeps the dealt role and only reads its guide: civilians, police, neutrals, killers carrying Conscience
+         * (owner 2026-12-14), admin-locked players.
+         * 保留发到的身份、只阅读指南：平民、警职、中立、带【善良】的杀手（所有者 2026-12-14）与被管理员锁定的玩家。
+         */
         VIEWER,
         /** Picks a killer role; knows no teammate and may not communicate. / 选择杀手身份；不知道队友，也不能交流。 */
         KILLER,
-        /** A killer carrying Conscience: picks among the killer roles that support it, alone. / 带【善良】的杀手：独自在支持善良的杀手身份中选择。 */
-        CONSCIENCE_KILLER,
         /** Picks a Witch-faction role; sees the faction and may talk to it. / 选择魔女阵营身份；能看到本阵营并与之交流。 */
         WITCH,
         /** Picks a Team Jiahao role; sees the faction and may talk to it. / 选择嘉豪阵营身份；能看到本阵营并与之交流。 */

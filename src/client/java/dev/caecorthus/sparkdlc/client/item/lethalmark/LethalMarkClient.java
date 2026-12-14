@@ -68,6 +68,17 @@ public final class LethalMarkClient {
         GetInstinctHighlight.EVENT.register(LethalMarkClient::highlight);
     }
 
+    /**
+     * The mark's colour for {@code entity}, or null: for the Conscience branch of the trait instinct hook, which answers
+     * before Wathe dispatches {@link GetInstinctHighlight} and would otherwise hide this keyless outline.
+     * 该实体的标记颜色，或 null：供词条本能钩子的善良分支使用；该分支在 Wathe 派发 {@link GetInstinctHighlight} 之前就给出
+     * 结果，否则会把这道免按键描边一并隐藏。
+     */
+    @Nullable
+    public static Integer keylessColor(Entity entity) {
+        return highlight(entity) == null ? null : COLOR;
+    }
+
     @Nullable
     private static GetInstinctHighlight.HighlightResult highlight(Entity entity) {
         Set<UUID> marked = victims;

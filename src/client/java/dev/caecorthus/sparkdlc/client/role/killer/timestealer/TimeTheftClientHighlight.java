@@ -44,6 +44,17 @@ public final class TimeTheftClientHighlight {
         GetInstinctHighlight.EVENT.register(TimeTheftClientHighlight::highlight);
     }
 
+    /**
+     * The curse's outline colour for {@code target}, or null: for the Conscience branch of the trait instinct hook,
+     * which answers before Wathe dispatches {@link GetInstinctHighlight} and would otherwise hide it.
+     * 该目标的诅咒描边颜色，或 null：供词条本能钩子的善良分支使用；该分支在 Wathe 派发 {@link GetInstinctHighlight} 之前就
+     * 给出结果，否则会把它隐藏。
+     */
+    @Nullable
+    public static Integer keylessColor(Entity target) {
+        return highlight(target) == null ? null : TimeStealerRules.COLOR;
+    }
+
     @Nullable
     private static GetInstinctHighlight.HighlightResult highlight(Entity target) {
         if (!(target instanceof PlayerEntity victim) || !SparkDlcServerConnection.isConfirmedServer()

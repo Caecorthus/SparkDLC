@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.client.mixin.trait;
 
+import dev.caecorthus.sparkdlc.client.item.lethalmark.LethalMarkClient;
+import dev.caecorthus.sparkdlc.client.role.killer.timestealer.TimeTheftClientHighlight;
 import dev.caecorthus.sparkdlc.client.role.civilian.coroner.CoronerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.commander.CommanderClient;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.BlackRavenInstinctClientHooks;
@@ -211,6 +213,19 @@ public abstract class WatheClientMixin {
 
         if (context.hasConscience()) {
             if (context.conscienceDelegatesToNative()) {
+                return;
+            }
+            // The keyless next-hit mark (blade / Dream axe) and the time-theft curse outline belong to an item or a
+            // curse the viewer used, not to the killer instinct Conscience restricts, so they show for a Conscience
+            // viewer too, ahead of the Conscience colour, with their own hiding rules (owner 2026-12-14).
+            // 免按键的下一击标记（义之剑 / 巨幕铁斧）与窃时诅咒描边属于观察者用过的物品或诅咒，而非善良所限制的杀手本能，
+            // 因此善良观察者同样能看到，且先于善良颜色，并沿用它们各自的隐藏规则（所有者 2026-12-14）。
+            Integer usedItemOutline = LethalMarkClient.keylessColor(playerTarget);
+            if (usedItemOutline == null) {
+                usedItemOutline = TimeTheftClientHighlight.keylessColor(playerTarget);
+            }
+            if (usedItemOutline != null) {
+                cir.setReturnValue(usedItemOutline);
                 return;
             }
             // Bomb holders keep Bomber instinct visibility beyond Conscience's normal 10-block range.

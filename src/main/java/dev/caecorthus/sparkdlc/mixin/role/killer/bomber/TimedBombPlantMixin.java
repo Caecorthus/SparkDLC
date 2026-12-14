@@ -30,10 +30,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * （{@code transferBomb}）两者都不是。原调用总会执行，因此验尸官的放置重定向与魔人记账在 {@code placeBomb} 上的钩子照常运行。
  * 仅服务端（该调用位于方法的服务端分支内）。
  *
- * <p>The plant itself is refused while the user's plant deadline runs ({@link TimedBombService#plantCoolingDown}),
- * which NoellesRoles' 3 s pass cooldown cannot shorten. A holder of a beeping bomb is never stopped here: that use is
+ * <p>The plant itself is refused while the user's plant cooldown runs ({@link TimedBombService#plantCoolingDown}),
+ * including the part a 3 s pass cooldown covered while they carried a bomb. A holder of a beeping bomb is never stopped here: that use is
  * NoellesRoles' pass, gated by its own cooldown.
- * 用户的放置截止时间未到时（{@link TimedBombService#plantCoolingDown}）拒绝放置本身，NoellesRoles 的 3 秒传递冷却无法缩短它。
+ * 用户的放置冷却未结束时（{@link TimedBombService#plantCoolingDown}）拒绝放置本身，包括其带着炸弹期间被 3 秒传递冷却覆盖的部分。
  * 携带滴滴响炸弹的人在这里从不被拦下：那次使用是 NoellesRoles 的传递，由它自己的冷却限制。</p>
  */
 @Mixin(TimedBombItem.class)

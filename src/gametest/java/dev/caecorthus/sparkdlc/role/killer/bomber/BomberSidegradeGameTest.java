@@ -20,6 +20,10 @@ import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetDeathCauseGroup;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneCombatService;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneRules;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
+import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
+import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceTrait;
+import dev.caecorthus.sparkdlc.trait.killer.escape.LastEscapeKillScope;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -147,6 +151,7 @@ public final class BomberSidegradeGameTest implements FabricGameTest {
             ServerPlayerEntity next = stage.add(WatheRoles.CIVILIAN);
             ServerPlayerEntity spareTarget = stage.add(WatheRoles.CIVILIAN);
             ServerPlayerEntity last = stage.add(WatheRoles.CIVILIAN);
+            ServerPlayerEntity other = stage.add(WatheRoles.CIVILIAN);
             stage.add(WatheRoles.CIVILIAN);
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(bomber);
             shop.setBalance(0);
@@ -163,8 +168,8 @@ public final class BomberSidegradeGameTest implements FabricGameTest {
                             + ExactItemCooldowns.remainingTicks(bomber, ModItems.TIMED_BOMB) + " / "
                             + TimedBombService.plantTicksLeft(bomber));
 
-            // The 3 s run out (the plant deadline, counted in server ticks, does not move inside this tick).
-            // 3 秒走完（以服务器刻计的放置截止时刻在本刻之内不会变化）。
+            // The 3 s run out (what they covered, counted in server ticks, does not move inside this tick).
+            // 3 秒走完（被它覆盖的部分以服务器刻计，在本刻之内不会变化）。
             bomber.getItemCooldownManager().remove(ModItems.TIMED_BOMB);
             check(new ItemStack(ModItems.TIMED_BOMB).useOnEntity(bomber, next, Hand.MAIN_HAND).isAccepted()
                     && BomberPlayerComponent.KEY.get(next).hasBomb()
@@ -173,16 +178,41 @@ public final class BomberSidegradeGameTest implements FabricGameTest {
                     "after passing on, the rest of the 20 s shows again: "
                             + ExactItemCooldowns.remainingTicks(bomber, ModItems.TIMED_BOMB));
 
-            bomber.getItemCooldownManager().remove(ModItems.TIMED_BOMB);
-            ItemStack spare = new ItemStack(ModItems.TIMED_BOMB, 1);
+            ItemStack spare = new ItemStack(ModItems.TIMED_BOMB, 2);
+            bomber.setStackInHand(Hand.MAIN_HAND, spare);
             ActionResult spareUse = spare.useOnEntity(bomber, spareTarget, Hand.MAIN_HAND);
             check(!spareUse.isAccepted() && !BomberPlayerComponent.KEY.get(spareTarget).hasBomb()
-                            && spare.getCount() == 1,
-                    "a spare bomb is not planted while the 20 s run, even with no vanilla cooldown left: " + spareUse
-                            + ", deadline " + TimedBombService.plantTicksLeft(bomber));
+                            && spare.getCount() == 2,
+                    "a spare bomb is not planted while the 20 s run: " + spareUse + ", "
+                            + TimedBombService.plantTicksLeft(bomber));
             check(!BomberTrapService.canPlantTimedBomb(bomber), "nor hidden in a tray or bed");
             check(shop.getBalance() == BomberRules.BOMB_ATTACHED_REWARD, "only the first attachment paid: "
                     + shop.getBalance());
+
+            // A real shortening is the authority: Last Escape halves the carried bomb's cooldown, and planting
+            // follows it. / 真正的缩短照常生效：最后的逃脱把携带炸弹的冷却减半，放置随之改变。
+            LastEscapeKillScope.halveCooldowns(bomber);
+            int halved = ExactItemCooldowns.remainingTicks(bomber, ModItems.TIMED_BOMB);
+            check(halved > 0 && halved < COOLDOWN && TimedBombService.plantTicksLeft(bomber) == halved,
+                    "Last Escape shortens the plant cooldown too: " + halved + " / "
+                            + TimedBombService.plantTicksLeft(bomber));
+            bomber.getItemCooldownManager().remove(ModItems.TIMED_BOMB);
+            check(spare.useOnEntity(bomber, spareTarget, Hand.MAIN_HAND).isAccepted()
+                    && BomberPlayerComponent.KEY.get(spareTarget).hasBomb(), "once it is over, the spare is planted");
+
+            // A bomb of the Bomber's own starting to beep writes NoellesRoles' 3 s too; it does not shorten the 20 s
+            // either. / 炸弹客自己身上的炸弹开始滴滴响时，NoellesRoles 同样写入 3 秒；它也不缩短这 20 秒。
+            check(BomberTrapService.tryAttachTimedBomb(bomber, null), "a bomb is attached to the Bomber");
+            stage.beep(bomber);
+            check(ExactItemCooldowns.remainingTicks(bomber, ModItems.TIMED_BOMB)
+                            == BomberPlayerComponent.TRANSFER_COOLDOWN_TICKS && TimedBombService.plantTicksLeft(bomber) == COOLDOWN,
+                    "beeping shows the 3 s and keeps the 20 s: "
+                            + ExactItemCooldowns.remainingTicks(bomber, ModItems.TIMED_BOMB) + " / "
+                            + TimedBombService.plantTicksLeft(bomber));
+            bomber.getItemCooldownManager().remove(ModItems.TIMED_BOMB);
+            check(new ItemStack(ModItems.TIMED_BOMB).useOnEntity(bomber, other, Hand.MAIN_HAND).isAccepted()
+                    && ExactItemCooldowns.remainingTicks(bomber, ModItems.TIMED_BOMB) == COOLDOWN,
+                    "passed on, the 20 s shows again");
 
             // A real Bomber with no plant behind them passes a bomb: no use, no cooldown of ours.
             // 身后没有放置的真正炸弹客传出炸弹：不算使用，没有我们的冷却。
@@ -196,6 +226,44 @@ public final class BomberSidegradeGameTest implements FabricGameTest {
                     && !TimedBombService.plantCoolingDown(bomber), "a pass gives the Bomber no cooldown");
             check(ExactItemCooldowns.remainingTicks(last, ModItems.TIMED_BOMB)
                     == BomberPlayerComponent.TRANSFER_COOLDOWN_TICKS, "the receiver keeps NoellesRoles' 3 s");
+        } finally {
+            stage.close();
+        }
+        test.complete();
+    }
+
+    /**
+     * A Bomber with the Conscience trait whose own bomb comes back survives its non-lethal explosion, and the rest of
+     * the 20 s the pass cooldown covered is shown again as soon as the bomb is gone.
+     * 带善良天赋的炸弹客的炸弹被传回来，他在不致命的爆炸中活下来；炸弹一消失，被传递冷却覆盖的 20 秒剩余部分就重新显示出来。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aConscienceBomberWhoSurvivesHisBombSeesTheCooldownAgain(TestContext test)
+            throws ReflectiveOperationException {
+        Stage stage = new Stage(test);
+        try {
+            ServerPlayerEntity bomber = stage.add(Noellesroles.BOMBER);
+            ServerPlayerEntity victim = stage.add(WatheRoles.CIVILIAN);
+            stage.add(WatheRoles.CIVILIAN);
+            stage.add(WatheRoles.CIVILIAN);
+            TraitPlayerComponent.KEY.get(bomber).setActiveTraits(List.of(ConscienceTrait.ID),
+                    TraitAssignmentReason.COMMAND);
+            ItemStack bombs = stage.arm(bomber, 1);
+
+            check(bombs.useOnEntity(bomber, victim, Hand.MAIN_HAND).isAccepted(), "the Bomber plants a bomb");
+            stage.beep(victim);
+            victim.getItemCooldownManager().remove(ModItems.TIMED_BOMB);
+            check(new ItemStack(ModItems.TIMED_BOMB).useOnEntity(victim, bomber, Hand.MAIN_HAND).isAccepted(),
+                    "the victim passes the bomb back");
+            BomberPlayerComponent carried = BomberPlayerComponent.KEY.get(bomber);
+            for (int tick = 0; tick <= BomberPlayerComponent.BEEP_DURATION_TICKS && carried.hasBomb(); tick++) {
+                carried.serverTick();
+            }
+            check(!carried.hasBomb() && GameFunctions.isPlayerPlayingAndAlive(bomber),
+                    "the Conscience Bomber survives his own bomb");
+            check(ExactItemCooldowns.remainingTicks(bomber, ModItems.TIMED_BOMB) == COOLDOWN
+                            && TimedBombService.plantTicksLeft(bomber) == COOLDOWN,
+                    "the rest of the 20 s shows again: " + ExactItemCooldowns.remainingTicks(bomber, ModItems.TIMED_BOMB));
         } finally {
             stage.close();
         }

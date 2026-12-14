@@ -16,6 +16,7 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.recruit.RecruitRules;
 import dev.caecorthus.sparkdlc.role.killer.bomber.BomberRules;
+import dev.caecorthus.sparkdlc.role.killer.bomber.BomberTrapService;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaRules;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DancerFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRoles;
@@ -281,16 +282,28 @@ public final class DeathCauseConsumersGameTest implements FabricGameTest {
             for (int index = 0; index < 4; index++) {
                 victims.add(round.player("victim" + index, WatheRoles.CIVILIAN, 4 + 2 * index));
             }
-            round.player("spare", WatheRoles.CIVILIAN, 12);
+            ServerPlayerEntity carrier = round.player("carrier", WatheRoles.CIVILIAN, 12);
+            round.player("spare", WatheRoles.CIVILIAN, 14);
             round.begin();
             int next = 0;
+            int bomberByDrone = 0;
             for (ServerPlayerEntity pilot : List.of(bomber, killer)) {
                 int byDrone = bleedOutGain(round, pilot, victims.get(next++), SparkDlcDeathReasons.DRONE_EXPLOSION);
                 int byKnife = bleedOutGain(round, pilot, victims.get(next++), GameConstants.DeathReasons.KNIFE);
                 int bonus = pilot == bomber ? BomberRules.DRONE_KILL_BONUS : 0;
                 check(byDrone - byKnife == bonus, "a drone bleed-out pays " + pilot.getName().getString() + " "
                         + bonus + " more than a knife bleed-out: " + byDrone + " against " + byKnife);
+                if (pilot == bomber) {
+                    bomberByDrone = byDrone;
+                }
             }
+            // A carrier of the Bomber's own bomb who bleeds out of his drone wound pays no NoellesRoles carrier
+            // bounty on top, as when the drone used the bomb reason.
+            // 带着炸弹客自己炸弹的人因其无人机伤口流血而死，不额外付 NoellesRoles 的携弹者赏金，与无人机使用炸弹死因时相同。
+            check(BomberTrapService.tryAttachTimedBomb(carrier, bomber.getUuid()), "the carrier gets the Bomber's bomb");
+            int byDroneCarrier = bleedOutGain(round, bomber, carrier, SparkDlcDeathReasons.DRONE_EXPLOSION);
+            check(byDroneCarrier == bomberByDrone, "a bleeding carrier pays the Bomber no carrier bounty: "
+                    + byDroneCarrier + " against " + bomberByDrone);
         } finally {
             round.restore();
         }

@@ -384,7 +384,7 @@ public final class PartygoerWeaponHits {
             carried.reset();
             // reset() cleared the item's cooldown: show the rest of the plant deadline again.
             // reset() 清除了物品冷却：重新显示剩余的放置截止时间。
-            TimedBombService.showPlantCooldown(bomber);
+            TimedBombService.restorePlantCooldown(bomber);
             return ActionResult.CONSUME;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(bomber.getWorld());

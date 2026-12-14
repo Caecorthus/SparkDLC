@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.agmas.noellesroles.ModItems;
+import org.agmas.noellesroles.bomber.BomberPlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -28,29 +29,35 @@ import java.util.UUID;
  * 冷却属于物品：谁使用就给谁，不问职业（所有者 2026-12-01，单独作为物品的东西永远不绑定角色）。谁能放置仍由 NoellesRoles
  * 与陷阱服务的规则决定。</p>
  *
- * <p>The 20 s is kept here as each holder's plant deadline, the authority every plant path asks
- * ({@link #plantCoolingDown}: a plant on a player, on a Partygoer, a tray or bed trap), and shown as the item's vanilla
- * cooldown. NoellesRoles writes its own 3 s pass cooldown over the same vanilla cooldown when a beeping bomb is passed
- * (it gates passing, not planting), so the vanilla cooldown alone could not hold the 20 s: a Bomber handed a bomb back
- * would plant again 3 s after passing it on. A received bomb never touches the deadline; once the holder has passed
- * the bomb on, the rest of the deadline is shown again ({@link #showPlantCooldown}).
- * 这 20 秒作为每个持有者的放置截止时刻保存在这里，所有放置途径都询问它（{@link #plantCoolingDown}：放到玩家身上、放到派对客身上、
- * 托盘或床陷阱），并显示为物品的原版冷却。传递滴滴响的炸弹时，NoellesRoles 会把自己的 3 秒传递冷却写进同一个原版冷却（它限制的
- * 是传递而不是放置），因此只靠原版冷却守不住这 20 秒：被传回炸弹的炸弹客把炸弹传出去 3 秒后就能再放。收到炸弹从不改动截止时刻；
- * 持有者把炸弹传出去之后，剩余的截止时间会重新显示出来（{@link #showPlantCooldown}）。</p>
+ * <p>The 20 s is the item's vanilla cooldown, with one exception kept here. NoellesRoles writes its own 3 s pass
+ * cooldown over that same cooldown when a beeping bomb is passed to someone (it gates passing, not planting), which
+ * would let a Bomber handed a bomb back plant again 3 s after passing it on. So a pass write never shortens the plant
+ * cooldown: what it overwrote is held here ({@link #holdThroughPass}) while the receiver carries the bomb (a carrier
+ * of a beeping bomb can only pass it), and shown again exactly as soon as a living carrier no longer has it
+ * ({@link #restorePlantCooldown}: passed on, handed to a Partygoer, or gone off without killing them). Every other
+ * cooldown write, a shortening included (Last Escape halving carried cooldowns, an admin clear), is the authority as
+ * it is: every plant path reads the vanilla cooldown through {@link #plantCoolingDown}.
+ * 这 20 秒就是物品的原版冷却，只有一个例外记在这里。滴滴响的炸弹传给别人时，NoellesRoles 会把自己的 3 秒传递冷却写进同一个
+ * 原版冷却（它限制的是传递而不是放置），这会让被传回炸弹的炸弹客把炸弹传出去 3 秒后就能再放。因此传递写入从不缩短放置冷却：它
+ * 覆盖掉的部分在接手者带着炸弹期间保存在这里（{@link #holdThroughPass}；带着滴滴响炸弹的人只能把它传出去），一旦活着的携带者
+ * 不再带着它（传出去、交给派对客，或爆炸却没炸死他），就精确地重新显示出来（{@link #restorePlantCooldown}）。其他所有冷却写入，
+ * 包括缩短（最后的逃脱把携带物品的冷却减半、管理员清除），都照原样生效：所有放置途径都经 {@link #plantCoolingDown} 读取原版冷却。</p>
  */
 public final class TimedBombService {
-    /** Holder UUID → server tick at which they may plant again. / 持有者 UUID → 可再次放置的服务器刻。 */
-    private static final Map<UUID, Integer> PLANT_READY_AT = new HashMap<>();
+    /**
+     * Receiver UUID → server tick until which the plant cooldown a pass write covered runs.
+     * 接手者 UUID → 被传递写入覆盖的放置冷却持续到的服务器刻。
+     */
+    private static final Map<UUID, Integer> HELD_THROUGH_PASS = new HashMap<>();
     private static boolean registered;
 
     private TimedBombService() {
     }
 
     /**
-     * Forgets a player's deadline when Wathe resets them (death, round start and end) and when an admin clears the
-     * timed bomb's cooldown, and every deadline when the server stops.
-     * Wathe 重置玩家（死亡、开局与结束）以及管理员清除定时炸弹冷却时忘掉该玩家的截止时刻；服务器停止时全部忘掉。
+     * Forgets what a player holds when Wathe resets them (death, round start and end) and when an admin clears the
+     * timed bomb's cooldown, and everything when the server stops.
+     * Wathe 重置玩家（死亡、开局与结束）以及管理员清除定时炸弹冷却时忘掉该玩家保存的冷却；服务器停止时全部忘掉。
      */
     public static synchronized void register() {
         if (registered) {
@@ -59,15 +66,15 @@ public final class TimedBombService {
         registered = true;
         ResetPlayer.EVENT.register(player -> {
             if (!player.getWorld().isClient) {
-                PLANT_READY_AT.remove(player.getUuid());
+                HELD_THROUGH_PASS.remove(player.getUuid());
             }
         });
         AdminCooldownClear.registerBeforeRemove((player, item) -> {
             if (item == ModItems.TIMED_BOMB) {
-                PLANT_READY_AT.remove(player.getUuid());
+                HELD_THROUGH_PASS.remove(player.getUuid());
             }
         });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> PLANT_READY_AT.clear());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> HELD_THROUGH_PASS.clear());
     }
 
     /**
@@ -76,60 +83,69 @@ public final class TimedBombService {
      * cooldown effects apply to it as to any other item.
      * {@code user} 刚使用了定时炸弹（放到玩家或派对客身上，或藏进托盘或床里）：该物品冷却
      * {@link BomberRules#TIMED_BOMB_USE_COOLDOWN_TICKS}。普通的物品冷却写入，因此持有者身上的冷却效果与对其他物品一样生效。
-     * The plant deadline is the length that write really got. / 放置截止时刻取这次写入实际得到的时长。
      */
     public static void afterUse(@Nullable PlayerEntity user) {
-        if (user == null || user.getWorld().isClient || user.getServer() == null) {
+        if (user == null || user.getWorld().isClient) {
             return;
         }
+        HELD_THROUGH_PASS.remove(user.getUuid());
         user.getItemCooldownManager().set(ModItems.TIMED_BOMB, BomberRules.TIMED_BOMB_USE_COOLDOWN_TICKS);
-        int ticks = ExactItemCooldowns.remainingTicks(user, ModItems.TIMED_BOMB);
-        if (ticks > 0) {
-            PLANT_READY_AT.put(user.getUuid(), user.getServer().getTicks() + ticks);
-        } else {
-            PLANT_READY_AT.remove(user.getUuid());
+    }
+
+    /**
+     * A beeping bomb was just passed to {@code receiver}, whose timed bomb had {@code remainingBefore} ticks of
+     * cooldown before NoellesRoles wrote its 3 s pass cooldown: the part the write cut off is held until the receiver
+     * no longer carries the bomb.
+     * 一颗滴滴响的炸弹刚传给 {@code receiver}；在 NoellesRoles 写入 3 秒传递冷却之前，其定时炸弹还剩 {@code remainingBefore}
+     * 刻冷却：被这次写入截掉的部分保存到接手者不再带着炸弹为止。
+     */
+    public static void holdThroughPass(@Nullable PlayerEntity receiver, int remainingBefore) {
+        if (receiver == null || receiver.getWorld().isClient || receiver.getServer() == null
+                || remainingBefore <= ExactItemCooldowns.remainingTicks(receiver, ModItems.TIMED_BOMB)) {
+            return;
+        }
+        HELD_THROUGH_PASS.merge(receiver.getUuid(), receiver.getServer().getTicks() + remainingBefore, Math::max);
+    }
+
+    /**
+     * If {@code player} is alive and no longer carries a bomb, shows the plant cooldown a pass write covered again,
+     * exactly, when it is longer than what the item shows now. Cheap when nothing is held; called on every tick of the
+     * player's bomb component and right where a carrier gets rid of the bomb.
+     * 若 {@code player} 活着且不再带着炸弹，而被传递写入覆盖的放置冷却比物品现在显示的更长，就把它精确地重新显示出来。没有保存
+     * 任何冷却时开销很小；在玩家炸弹组件的每一刻以及携带者甩掉炸弹的地方调用。
+     */
+    public static void restorePlantCooldown(@Nullable PlayerEntity player) {
+        if (player == null || player.getWorld().isClient || player.getServer() == null
+                || !HELD_THROUGH_PASS.containsKey(player.getUuid())
+                || BomberPlayerComponent.KEY.get(player).hasBomb() || !GameFunctions.isPlayerPlayingAndAlive(player)) {
+            return;
+        }
+        int left = HELD_THROUGH_PASS.remove(player.getUuid()) - player.getServer().getTicks();
+        if (left > 0 && player instanceof ServerPlayerEntity serverPlayer
+                && ExactItemCooldowns.remainingTicks(serverPlayer, ModItems.TIMED_BOMB) < left) {
+            ExactItemCooldowns.setPastModifiers(serverPlayer, ModItems.TIMED_BOMB, left);
         }
     }
 
     /**
-     * Ticks before {@code player} may plant a timed bomb again (0 when free), whatever the item's vanilla cooldown
-     * says. Server only; 0 on the client. / {@code player} 还要多少刻才能再放定时炸弹（0 表示可以），不看物品的原版冷却。
-     * 仅服务端；客户端为 0。
+     * Ticks before {@code player} may plant a timed bomb again (0 when free): the item's cooldown, or the part a pass
+     * write covered while they still carry the bomb. Server only; 0 on the client.
+     * {@code player} 还要多少刻才能再放定时炸弹（0 表示可以）：物品冷却，或在其仍带着炸弹期间被传递写入覆盖的部分。仅服务端；
+     * 客户端为 0。
      */
     public static int plantTicksLeft(@Nullable PlayerEntity player) {
         if (player == null || player.getWorld().isClient || player.getServer() == null) {
             return 0;
         }
-        Integer readyAt = PLANT_READY_AT.get(player.getUuid());
-        if (readyAt == null) {
-            return 0;
-        }
-        int left = readyAt - player.getServer().getTicks();
-        if (left <= 0) {
-            PLANT_READY_AT.remove(player.getUuid());
-            return 0;
-        }
-        return left;
+        restorePlantCooldown(player);
+        int shown = ExactItemCooldowns.remainingTicks(player, ModItems.TIMED_BOMB);
+        Integer heldUntil = HELD_THROUGH_PASS.get(player.getUuid());
+        return heldUntil == null ? shown : Math.max(shown, heldUntil - player.getServer().getTicks());
     }
 
-    /** Whether {@code player}'s plant deadline is still running. / {@code player} 的放置截止时刻是否未到。 */
+    /** Whether {@code player} may not plant a timed bomb yet. / {@code player} 是否还不能放定时炸弹。 */
     public static boolean plantCoolingDown(@Nullable PlayerEntity player) {
         return plantTicksLeft(player) > 0;
-    }
-
-    /**
-     * {@code player} just got rid of a beeping bomb (passed it on, or handed it to a Partygoer): NoellesRoles left
-     * the item's vanilla cooldown at its 3 s pass value, or cleared it, so the rest of the plant deadline is shown
-     * again, exactly, when it is longer.
-     * {@code player} 刚甩掉一颗滴滴响的炸弹（传给别人或交给派对客）：NoellesRoles 把物品的原版冷却留在 3 秒的传递值，或清除了它，
-     * 因此当放置截止时间更长时，把剩余部分精确地重新显示出来。
-     */
-    public static void showPlantCooldown(@Nullable PlayerEntity player) {
-        int left = plantTicksLeft(player);
-        if (left > 0 && player instanceof ServerPlayerEntity serverPlayer
-                && ExactItemCooldowns.remainingTicks(serverPlayer, ModItems.TIMED_BOMB) < left) {
-            ExactItemCooldowns.setPastModifiers(serverPlayer, ModItems.TIMED_BOMB, left);
-        }
     }
 
     /**

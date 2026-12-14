@@ -186,6 +186,7 @@ public final class MapTaskService {
         int balanceBefore = shop.getBalance();
         MapTaskRewards.awardBase(player, taskType);
         RoleEconomyService.onTaskComplete(player);
+        sceneTaskCompleted(player);
         state.sync();
         player.sendMessage(Text.translatable("message.sparkdlc.map_tasks.complete"), true);
         int moodGain = Math.round((moodComponent.getMood() - moodBefore) * 100.0F);
@@ -206,8 +207,18 @@ public final class MapTaskService {
         if (state.task == null || !("minigame:" + type).equals(state.scene)) return false;
         state.dropTask(); state.completed++;
         MapTaskRewards.awardBase(player, MapTaskConfiguration.TaskType.fromId("minigame:" + type));
+        sceneTaskCompleted(player);
         state.nextRefresh = player.getServerWorld().getTime() + MapTaskConfiguration.number(configuration(player.getServerWorld()), MapTaskConfiguration.NumberField.REFRESH_SECONDS) * 20L;
         state.sync(); return true;
+    }
+    /**
+     * A finished scene task or minigame is a completed task for the features that react to one without being paid
+     * through Wathe's {@code TaskComplete}: 夏目安安's task marks end unpaid. Native rewards are not dispatched again.
+     * 完成的场景任务或小游戏，对那些不经 Wathe {@code TaskComplete} 结算、但需要响应“完成任务”的功能而言就是完成了一项任务：
+     * 夏目安安的任务标记结束且不奖励。不会再次派发原生奖励。
+     */
+    private static void sceneTaskCompleted(ServerPlayerEntity player) {
+        dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeTaskMarks.onTaskCompleted(player);
     }
     /**
      * The protected reward endpoint of the sewer cleanup duty: whoever runs the cleanup calls this once per

@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.role.killer.natsume;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService;
+import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
@@ -16,6 +18,8 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
@@ -23,6 +27,7 @@ import net.minecraft.world.level.ServerWorldProperties;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -32,13 +37,47 @@ import java.util.UUID;
  * that player; 45 s without a completed task pays her 50 coins once and ends the mark, a completed task ends it unpaid,
  * a new cast starts the 45 s again, and a player without tasks, a fake-mood killer or herself is never marked. The
  * cast goes through {@link NatsumeService#cast}; the mark tick ({@link NatsumeTaskMarks#tick}) is driven by hand on a
- * moved clock, so no real server tick of the faked ACTIVE round runs.
+ * moved clock, so no real server tick of the faked ACTIVE round runs. A finished map scene task (minigame) counts as a
+ * completed task too.
  * 夏目安安的任务标记（所有者 2026-12-14）：技能一施放在拥有真实理智且有未完成任务的玩家身上时标记该玩家；45 秒内没有完成任务
  * 则她获得一次 50 金币且标记结束，完成任务则标记结束且不奖励，再次施放重新计时 45 秒，没有任务的玩家、假理智的杀手或她自己
  * 永不被标记。施放经由 {@link NatsumeService#cast}；标记刻（{@link NatsumeTaskMarks#tick}）在推后的时钟上手动驱动，因此伪造的
- * ACTIVE 对局不会运行任何真实的服务端刻。
+ * ACTIVE 对局不会运行任何真实的服务端刻。完成的地图场景任务（小游戏）同样算作完成任务。
  */
 public final class NatsumeTaskMarkGameTest implements FabricGameTest {
+    private static final String REWARD_MESSAGE = "message.sparkdlc.natsume.task_mark_reward";
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFinishedMapTaskEndsTheMarkUnpaid(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            NbtCompound settings = new NbtCompound();
+            MapTaskConfiguration.setEnabled(settings, MapTaskConfiguration.Feature.MINIGAMES, true);
+            MapTaskService.configureWorld(round.world, settings);
+            ServerPlayerEntity natsume = round.natsume();
+            ServerPlayerEntity target = round.add(WatheRoles.CIVILIAN, 2);
+            round.giveTask(target);
+            NatsumeComponent state = NatsumeComponent.KEY.get(natsume);
+            PlayerShopComponent wallet = PlayerShopComponent.KEY.get(natsume);
+            int before = wallet.getBalance();
+            try {
+                test.assertTrue(MapTaskService.assign(target, "minigame:math"), "a map minigame task is assigned");
+                round.cast(natsume, target);
+                test.assertTrue(state.hasTaskMark(target.getUuid()), "marked at the cast");
+
+                test.assertTrue(MapTaskService.finishMinigame(target, "math"), "the map task is finished");
+                test.assertFalse(state.hasTaskMark(target.getUuid()), "a finished map task removes the pink mark");
+
+                round.advance(900);
+                NatsumeTaskMarks.tick(natsume, state, round.world.getTime());
+                test.assertEquals(wallet.getBalance(), before, "and no reward follows");
+                test.assertFalse(round.heard(natsume).contains(REWARD_MESSAGE), "nor a message");
+            } finally {
+                MapTaskService.clear(target);
+                MapTaskService.forgetWorld(round.world);
+            }
+        }
+        test.complete();
+    }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void anUnfinishedTaskPaysAfter45Seconds(TestContext test) throws ReflectiveOperationException {
@@ -54,19 +93,26 @@ public final class NatsumeTaskMarkGameTest implements FabricGameTest {
             test.assertTrue(NatsumeComponent.KEY.get(target).isHypnotised(), "the cast hypnotises");
             test.assertTrue(state.hasTaskMark(target.getUuid()), "a civilian with an unfinished task is marked");
 
-            round.advance(NatsumeRules.TASK_MARK_TICKS - 1);
+            // Literal owner numbers, not the production constants: 45 s = 900 ticks, 50 coins.
+            // 使用所有者给出的字面数值而非生产常量：45 秒 = 900 刻，50 金币。
+            round.advance(899);
             NatsumeTaskMarks.tick(natsume, state, round.world.getTime());
-            test.assertTrue(state.hasTaskMark(target.getUuid()), "the mark holds until the 45 s are up");
-            test.assertEquals(wallet.getBalance(), before, "nothing is paid early");
+            test.assertTrue(state.hasTaskMark(target.getUuid()), "the mark holds at tick 899");
+            test.assertEquals(wallet.getBalance(), before, "nothing is paid at tick 899");
+            test.assertFalse(round.heard(natsume).contains(REWARD_MESSAGE), "and no message yet");
 
             round.advance(1);
             NatsumeTaskMarks.tick(natsume, state, round.world.getTime());
-            test.assertEquals(wallet.getBalance(), before + NatsumeRules.TASK_MARK_REWARD, "45 s without a task pay 50");
+            test.assertEquals(wallet.getBalance(), before + 50, "tick 900 pays exactly 50");
             test.assertFalse(state.hasTaskMark(target.getUuid()), "the paid mark ends, and the pink with it");
+            test.assertEquals(round.heard(natsume).stream().filter(REWARD_MESSAGE::equals).count(), 1L,
+                    "she is told once");
 
             round.advance(NatsumeRules.TASK_MARK_TICKS);
             NatsumeTaskMarks.tick(natsume, state, round.world.getTime());
-            test.assertEquals(wallet.getBalance(), before + NatsumeRules.TASK_MARK_REWARD, "one reward per mark");
+            test.assertEquals(wallet.getBalance(), before + 50, "one reward per mark");
+            test.assertEquals(round.heard(natsume).stream().filter(REWARD_MESSAGE::equals).count(), 1L,
+                    "and one message");
         }
         test.complete();
     }
@@ -162,6 +208,7 @@ public final class NatsumeTaskMarkGameTest implements FabricGameTest {
         private final NbtCompound savedGame = new NbtCompound();
         private final Map<UUID, ServerPlayerEntity> online;
         private final List<ServerPlayerEntity> participants = new ArrayList<>();
+        private final Map<UUID, List<String>> heard = new HashMap<>();
 
         @SuppressWarnings("unchecked")
         Round(TestContext test) throws ReflectiveOperationException {
@@ -182,7 +229,18 @@ public final class NatsumeTaskMarkGameTest implements FabricGameTest {
         }
 
         ServerPlayerEntity add(Role role, int x) {
-            FakePlayer player = FakePlayer.get(world, new GameProfile(UUID.randomUUID(), "mark-" + participants.size()));
+            UUID id = UUID.randomUUID();
+            List<String> lines = new ArrayList<>();
+            heard.put(id, lines);
+            // Records the translation key of every message the player is sent. / 记录发给该玩家的每条消息的翻译键。
+            FakePlayer player = new FakePlayer(world, new GameProfile(id, "mark-" + participants.size())) {
+                @Override
+                public void sendMessage(Text message, boolean overlay) {
+                    if (message.getContent() instanceof TranslatableTextContent translatable) {
+                        lines.add(translatable.getKey());
+                    }
+                }
+            };
             participants.add(player);
             player.setPosition(Vec3d.ofBottomCenter(anchor.add(x, 0, 0)));
             player.changeGameMode(GameMode.SURVIVAL);
@@ -190,6 +248,10 @@ public final class NatsumeTaskMarkGameTest implements FabricGameTest {
             online.put(player.getUuid(), player);
             game.addRole(player, role);
             return player;
+        }
+
+        List<String> heard(ServerPlayerEntity player) {
+            return heard.getOrDefault(player.getUuid(), List.of());
         }
 
         /** One unfinished drink task. / 一项未完成的喝饮料任务。 */

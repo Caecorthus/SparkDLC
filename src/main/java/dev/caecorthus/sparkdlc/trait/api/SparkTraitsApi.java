@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.trait.assignment.TraitRoleChangeRevalidation;
 import dev.caecorthus.sparkdlc.trait.presentation.OwnerInventoryPresentation;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveInstinctService;
+import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.RoundEndTraitResolver;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
@@ -400,6 +401,16 @@ public final class SparkTraitsApi {
         return player != null
                 && traitId != null
                 && TraitPlayerComponent.KEY.get(player).hasActiveTrait(traitId);
+    }
+
+    /**
+     * The player's effective mood type: the one Wathe's mood component runs on after the traits' rules (Conscience
+     * gives REAL, NONE while a Wraith is active; Impostor gives FAKE; otherwise the role's own; no role reads NONE).
+     * Both sides. / 玩家的有效理智类型：按词条规则得出、Wathe 理智组件实际使用的类型（善良为 REAL，冤魂激活时为 NONE；
+     * 内鬼为 FAKE；否则为职业自身的类型；没有职业时为 NONE）。双端可用。
+     */
+    public static Role.MoodType effectiveMoodType(PlayerEntity player, @Nullable Role role) {
+        return EffectiveTraitService.effectiveMoodType(player, role);
     }
 
     /**

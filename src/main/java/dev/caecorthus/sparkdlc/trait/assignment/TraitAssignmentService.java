@@ -23,6 +23,7 @@ import net.minecraft.util.Identifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Random;
@@ -273,6 +274,9 @@ public final class TraitAssignmentService {
         int extraKillers = EffectiveTraitEligibility.requiredExtraKillersForConscience(publicKillerCount, originalKillerCount, conscienceCount);
         RoleSelectionContext selectionContext = createRoleSelectionContext(world, gameComponent, players);
         RoleHistoryComponent roleHistory = RoleHistoryComponent.KEY.get(world.getScoreboard());
+        // Fixed for the whole loop: a compensation killer is never given Conscience (reroll exclusions below).
+        // 整个循环内不变：补偿杀手不会抽到善良（见下方重抽排除项）。
+        Set<UUID> conscienceHolders = conscienceHolders(plans);
 
         for (int i = 0; i < extraKillers; i++) {
             PlayerPlan extraKiller = chooseExtraKiller(gameComponent, roleHistory, plans, lockedRolePlayers, random);
@@ -280,7 +284,8 @@ public final class TraitAssignmentService {
                 SparkDLC.LOGGER.warn("Could not add an extra killer for Conscience compensation.");
                 return;
             }
-            Role compensationRole = chooseConscienceCompensationKillerRole(gameComponent, selectionContext, random);
+            Role compensationRole = chooseConscienceCompensationKillerRole(
+                    gameComponent, selectionContext, conscienceHolders, random);
             if (compensationRole == null) {
                 SparkDLC.LOGGER.warn("Could not add an extra killer for Conscience compensation because no enabled killer role is available.");
                 return;
@@ -411,14 +416,40 @@ public final class TraitAssignmentService {
                 && !traits.contains(ConscienceTrait.ID);
     }
 
+    /** The players whose plan holds Conscience. / 方案中带有善良的玩家。 */
+    private static Set<UUID> conscienceHolders(List<PlayerPlan> plans) {
+        Set<UUID> holders = new HashSet<>();
+        for (PlayerPlan plan : plans) {
+            if (plan.traits().contains(ConscienceTrait.ID)) {
+                holders.add(plan.player().getUuid());
+            }
+        }
+        return holders;
+    }
+
+    /** The pick with no Conscience holder known: every holder of a role blocks it. / 不知道善良持有者时的选取：任何持有者都会占用该职业。 */
+    static Role chooseConscienceCompensationKillerRole(
+            GameWorldComponent gameComponent,
+            RoleSelectionContext selectionContext,
+            Random random
+    ) {
+        return chooseConscienceCompensationKillerRole(gameComponent, selectionContext, Set.of(), random);
+    }
+
     /**
      * The killer role a compensation civilian becomes: a random special killer the round start could still deal
-     * (enabled, appearance condition met, unheld), the plain killer when none is left. Dio is left out, see below.
-     * 补偿平民变成的杀手职业：开局仍可发放的随机特殊杀手（已启用、满足出现条件、无人担任），一个都不剩时为普通杀手。迪奥被排除，见下。
+     * (enabled, appearance condition met, held by no real killer), the plain killer when none is left. A role held only
+     * by {@code conscienceHolders} is still free (owner 2026-12-14: "善良可以变成任何支持善良的杀手而不受本局已出现杀手的限制"):
+     * the Conscience killer plays for the innocents, so the killer that makes up for them may repeat their role, while
+     * the real killers keep roles that differ from each other. Dio is left out, see below.
+     * 补偿平民变成的杀手职业：开局仍可发放的随机特殊杀手（已启用、满足出现条件、没有真杀手担任），一个都不剩时为普通杀手。只被
+     * {@code conscienceHolders} 担任的职业仍算空缺（所有者 2026-12-14）：善良杀手为好人而战，补上的杀手可以与其职业相同，而真杀手
+     * 之间的职业仍互不相同。迪奥被排除，见下。
      */
     static Role chooseConscienceCompensationKillerRole(
             GameWorldComponent gameComponent,
             RoleSelectionContext selectionContext,
+            Set<UUID> conscienceHolders,
             Random random
     ) {
         Role basicKillerFallback = null;
@@ -432,7 +463,7 @@ public final class TraitAssignmentService {
             if (!canUseAsConscienceCompensationKiller(
                     role,
                     gameComponent.isRoleEnabled(role),
-                    !gameComponent.getAllWithRole(role).isEmpty(),
+                    isHeldOutside(gameComponent.getAllWithRole(role), conscienceHolders),
                     role.shouldAppear(selectionContext)
             )) {
                 continue;
@@ -444,6 +475,16 @@ public final class TraitAssignmentService {
             specialKillerCandidates.add(role);
         }
         return pickShuffledConscienceCompensationKillerRole(specialKillerCandidates, basicKillerFallback, random);
+    }
+
+    /** True when someone outside {@code exempt} is among {@code holders}. / {@code holders} 中有不在 {@code exempt} 内的人时为 true。 */
+    static boolean isHeldOutside(Collection<UUID> holders, Set<UUID> exempt) {
+        for (UUID holder : holders) {
+            if (!exempt.contains(holder)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static Role pickShuffledConscienceCompensationKillerRole(
@@ -458,6 +499,7 @@ public final class TraitAssignmentService {
         return basicKillerFallback;
     }
 
+    /** {@code alreadyAssigned}: held by somebody who is no Conscience holder. / {@code alreadyAssigned}：被不是善良持有者的人担任。 */
     static boolean canUseAsConscienceCompensationKiller(
             Role role,
             boolean roleEnabled,

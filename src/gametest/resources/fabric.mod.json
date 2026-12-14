@@ -152,7 +152,8 @@
       "dev.caecorthus.sparkdlc.compat.MapContentInteractionGameTest",
       "dev.caecorthus.sparkdlc.compat.MapContentHazardsGameTest",
       "dev.caecorthus.sparkdlc.compat.MapSceneFixtureTaskGameTest",
-      "dev.caecorthus.sparkdlc.replay.ReplayMapVoteGameTest"
+      "dev.caecorthus.sparkdlc.replay.ReplayMapVoteGameTest",
+      "dev.caecorthus.sparkdlc.gametest.AssassinGuessGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

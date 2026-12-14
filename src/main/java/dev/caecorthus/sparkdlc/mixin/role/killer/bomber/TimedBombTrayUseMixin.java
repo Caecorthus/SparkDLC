@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.mixin.role.killer.bomber;
 
 import dev.caecorthus.sparkdlc.role.killer.bomber.BomberTrapService;
+import dev.caecorthus.sparkdlc.role.killer.bomber.TimedBombService;
 import dev.caecorthus.sparkdlc.role.killer.bomber.TimedBombTrapHolder;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.doctor4t.wathe.block.FoodPlatterBlock;
@@ -144,6 +145,8 @@ public abstract class TimedBombTrayUseMixin {
 
         trap.sparkdlc$setTimedBombTrapOwner(player.getUuid());
         handStack.decrementUnlessCreative(1, player);
+        // Hiding the bomb is a use of it: 20 s item cooldown (owner 2026-12-14). / 藏炸弹也是一次使用：物品冷却 20 秒（所有者 2026-12-14）。
+        TimedBombService.afterUse(player);
         player.playSoundToPlayer(SoundEvents.BLOCK_BREWING_STAND_BREW, SoundCategory.BLOCKS, 0.5F, 1.0F);
         BomberTrapService.recordTrapPlacement(serverPlayer, BomberTrapService.TIMED_BOMB_TRAY_EMBEDDED, pos);
         cir.setReturnValue(ActionResult.SUCCESS);

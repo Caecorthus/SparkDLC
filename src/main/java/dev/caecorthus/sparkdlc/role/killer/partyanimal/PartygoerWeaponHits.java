@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.PartygoerEntity;
 import dev.caecorthus.sparkdlc.item.ninja.NinjaKnifeItem;
 import dev.caecorthus.sparkdlc.role.NonPlayerTargetWeapons;
+import dev.caecorthus.sparkdlc.role.killer.bomber.TimedBombService;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneHitGeometry;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponHits;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponRules;
@@ -381,16 +382,27 @@ public final class PartygoerWeaponHits {
             }
             // Handed on to a Partygoer: clear the carrier's bomb state and item. / 交给派对客：清除携带者的炸弹状态与物品。
             carried.reset();
+            // reset() cleared the item's cooldown: show the rest of the plant deadline again.
+            // reset() 清除了物品冷却：重新显示剩余的放置截止时间。
+            TimedBombService.restorePlantCooldown(bomber);
             return ActionResult.CONSUME;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(bomber.getWorld());
         if (!game.isRole(bomber, Noellesroles.BOMBER) && !CoronerService.hasBomberDisguise(bomber)) {
             return null;
         }
+        if (TimedBombService.plantCoolingDown(bomber)) {
+            // Still inside the 20 s plant deadline. / 仍在 20 秒放置截止时间内。
+            return null;
+        }
         if (!PartygoerService.killByWeapon(bomber, partygoer, Noellesroles.DEATH_REASON_BOMB)) {
             return null;
         }
         stack.decrementUnlessCreative(1, bomber);
+        // Planting on a Partygoer is a use like planting on a player: 20 s item cooldown (owner 2026-12-14). No player
+        // is attached, so nothing is paid for it.
+        // 放到派对客身上与放到玩家身上一样是一次使用：物品冷却 20 秒（所有者 2026-12-14）。没有玩家被装上炸弹，因此不付钱。
+        TimedBombService.afterUse(bomber);
         return ActionResult.CONSUME;
     }
 

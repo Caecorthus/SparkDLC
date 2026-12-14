@@ -72,7 +72,6 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
-import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -644,10 +643,10 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
     /**
      * The M67 and the bomb drone, through the entry both call with their own numbers: 2 points a ray within 5 and 4
      * blocks. A survivor takes the rays as one hit and the blast's kill call is not run; a lethal hit runs it once,
-     * and the death carries the killer and the very reason object the blast passed (NoellesRoles compares its bomb
-     * reason by reference).
+     * and the death carries the killer and the very reason object the blast passed (the drone's own
+     * {@code sparkdlc:drone_explosion} since 2026-12-14).
      * M67 与炸弹无人机，通过二者共同调用的入口并使用各自的数值：每条射线 2 点，射程分别为 5 格与 4 格。幸存者把射线作为一击承受，
-     * 爆炸的击杀调用不会执行；致死的一击只执行它一次，且死亡带有爆炸传入的凶手与死因对象本身（NoellesRoles 按引用比较其炸弹死因）。
+     * 爆炸的击杀调用不会执行；致死的一击只执行它一次，且死亡带有爆炸传入的凶手与死因对象本身（自 2026-12-14 起无人机使用自有的 {@code sparkdlc:drone_explosion}）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theM67AndTheBombDroneSettleTheirRaysAsOneHit(TestContext context) {
@@ -670,7 +669,7 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
                     new Blast("M67", M67Rules.BLAST_RADIUS, M67Rules.BLAST_RAY_DAMAGE,
                             GameConstants.DeathReasons.GRENADE, 4.0),
                     new Blast("bomb drone", DroneRules.BOMB_BLAST_RADIUS, DroneRules.BOMB_BLAST_RAY_DAMAGE,
-                            Noellesroles.DEATH_REASON_BOMB, 3.5))) {
+                            SparkDlcDeathReasons.DRONE_EXPLOSION, 3.5))) {
                 round.revive(victim);
                 int[] kills = new int[1];
                 Runnable kill = () -> {

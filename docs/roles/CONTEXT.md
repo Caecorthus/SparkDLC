@@ -253,7 +253,8 @@ cooldown; whose passive
 魔女化 (Witchification) grants a witch factor, Speed II and a derringer after enough kills; and whose shop replaces
 the killer shop with a knife, lockpick, crowbar, Fire Poker, the Rope (`sparkdlc:rope`, a strangle from behind) and
 the Noose (`sparkdlc:noose`, 2026-12-04, a trap hung under a block that lifts and strangles whoever walks under it).
-She is a mana role on the Witch Maiden's numbers, never a Witch-skill role.
+She is a mana role on the Witch Maiden's numbers, never a Witch-skill role; each kill she answers for gives her 50
+mana (`HiroKillMana`, owner 2026-12-14).
 It also adds the Blind (`sparkdlc:blind`), a civilian whose screen stays black but for dim line art of the map's
 blocks and who perceives people and things through sounds, helped by a White Cane, the Attune skill and a ComTac VIII
 headset.
@@ -894,7 +895,7 @@ Current build baseline:
   (binding, grants, balance, purchases), the restricted native shop, the Timekeeper counter policy
   (`TimekeeperCounter`, AFTER-only), replay formatters, and lifecycle cleanup; its mixins live in
   `mixin/role/killer/timestealer/` and `client/mixin/role/killer/timestealer/`, client presentation (stamp HUD, stamp price
-  label, Clock crosshair) in `client/role/killer/timestealer/`. Cross-mod seams go through
+  label, Clock crosshair, the caster's theft highlight) in `client/role/killer/timestealer/`. Cross-mod seams go through
   `compat/noellesroles/NoellesTimekeeperPurchase` (the NoellesRoles reduce-time item identity),
   `compat/noellesroles/NoellesSilenceBridge` (NoellesRoles silence), and the `noellesroles:time_keeper` id
   (`TIMEKEEPER`) in `compat/noellesroles/NoellesRoleIds`. Naming: the item is 时间怀表 / Time Pocket Watch
@@ -1031,8 +1032,10 @@ Current build baseline:
     `EntityPose.SLEEPING` it lies: `MagicianPlaybackEntity.calculateBoundingBox` gives the lying box
     (`MagicianPuppetBodySize.lyingBox`: 2.0 long, 0.6 wide, 0.4 high times the body scale, centred 0.8 behind the
     position towards the feet), `lyingDirection()` is the head's direction (the entity's yaw) and
-    `getSleepingDirection` returns it so the vanilla renderer lays the model down without a bed; nothing new is
-    tracked. The Savior Pistol reaches a held puppet with its own death reason (`onAddonGunShot` overload with
+    `getSleepingDirection` returns it so the vanilla renderer lays the model down without a bed. One tracked flag,
+    `HELD_BODY` (registered last, set before the spawn, read by `isHeldBody()`), tells every client which puppet is a
+    held body (2026-12-14, for the Sack Ghost body's public outline); a Magician's playback never has it, so it names
+    no Magician. The Savior Pistol reaches a held puppet with its own death reason (`onAddonGunShot` overload with
     `heldReason`); a Magician's decoy still ends as a gun kill.
   - Presentation (D6): `client/role/killer/magician/MagicianPuppetStandIn` answers every skin, name-label and instinct-glow
     question for a puppet with a stand-in player (the copied player when loaded, else a detached client-only copy
@@ -1166,7 +1169,7 @@ Current build baseline:
   `NatsumeShopRules`; the special-task, charge and mania numbers are literals in `NatsumeTasks` and `NatsumeComponent`.
   Mixins in `mixin/role/killer/natsume/`, client in `client/role/killer/natsume/` plus `client/hud/NatsumeHudRenderer`
   and `client/mixin/role/killer/natsume/`. Game tests: `NatsumeSavedDataGameTest`, `NatsumeBookFangsGameTest`,
-  `NatsumeMischiefGameTest`, and her cases in `RoleTuningGameTest`.
+  `NatsumeMischiefGameTest`, `NatsumeTaskMarkGameTest`, and her cases in `RoleTuningGameTest`.
   - Registration: a SparkFactionAPI killer (Wathe-native killer, REAL mood, unlimited stamina, round clock, the
     default one-player spawn group) registered after the Dominator and the Accountant, right before the Insider (the
     fork also put it after the Accountant), and guessed in the killer block right after the Dominator, before the
@@ -1201,7 +1204,7 @@ Current build baseline:
     her the completed and active special-task masks (`taskMask`, `activeTaskMask`), knife count, the remainder towards
     the next charge, charges, the mania end and both cooldown ready ticks. The owner alone receives, in this order, the
     shown hypnosis-cooldown, Book Fangs-cooldown and hypnosis seconds, the purple mask, charges, both task masks, knife
-    count and the mania flag; the client never predicts them, and `isHypnotised()` / `isLocked()` read the shown
+    count, the mania flag and the players she task-marked; the client never predicts them, and `isHypnotised()` / `isLocked()` read the shown
     hypnosis second on both sides. NBT keeps `CooldownReadyTick`, `FangsCooldownReadyTick`, `PurpleTasks` (a list of
     Wathe task constant names; the PR #21 single `PurpleTask`, a name or an int ordinal, still reads as a one-bit mask
     and is never written), `ManiaUntil`, `SpecialTasks`, `ActiveSpecialTasks`, `KnifeHits`, `HypnosisCharges` and
@@ -1227,6 +1230,22 @@ Current build baseline:
     `canAffectPlayer` with `sparkdlc:natsume_hypnosis`. The server checks no range or line of sight (the client picks
     the target). A cast starts the 90 s cooldown, spends a charge and hypnotises the target for `durationTicksFor`
     with blindness for the whole window.
+  - Task mark (owner 2026-12-14, `NatsumeTaskMarks`): a skill-1 cast that took hold (never a Book Fangs bite) on a
+    player other than her with REAL effective mood (`SparkTraitsApi.effectiveMoodType`, so a Conscience killer counts) and at least one unfinished Wathe task marks that player for
+    `NatsumeRules.TASK_MARK_TICKS` (45 s); a new cast on a marked player restarts it, never a second mark. While she
+    holds the instinct key, a marked player is outlined `TASK_MARK_COLOR` pink (client
+    `NatsumeTaskMarkInstinctHooks`, keyed, priority 97, above the always-on lethal / time-theft marks at 95, reads an immutable volatile set so it is safe off the client
+    thread). The trait instinct hook (`client/mixin/trait/WatheClientMixin`) answers effective-killer viewers with
+    alignment and disguise colours before the event, so it asks `NatsumeTaskMarkInstinctHooks.winningPink` first and
+    takes the pink only when it is the event's winning verdict (a marked Conscience killer is pink, not green; a
+    `skip()` still hides). A completed task ends the mark unpaid: Wathe's `TaskComplete`, plus the Bell Ringer Echo and purple
+    completions whose `TaskComplete` `PlayerMoodComponentBellEchoMixin` suppresses, and a finished map scene task or
+    minigame (`MapTaskService.complete` / `finishMinigame`; not the sewer cleanup duty reward). 45 s without one pays her
+    `TASK_MARK_REWARD` (50) through Wathe's `addToBalance` (ordinary killer income) with the chat line
+    `message.sparkdlc.natsume.task_mark_reward`, and ends the mark (one reward per mark). Marks live on her
+    `NatsumeComponent` (server map of marked player to deadline tick, never saved; the owner's sync packet appends the
+    marked UUIDs last; a client reads a packet without them, from an older server, as no mark) and end silently when the marked player dies, leaves the round or goes offline, and all of them
+    when she dies, is no longer an active 夏目安安, disconnects, or the round ends.
   - Hypnosis (`NatsumeService.hypnotise(caster, victim, ticks, blindWholeWindow, purpleOnEnd)`, the one seam both
     skills use; a victim not active in an ACTIVE round is ignored): starts or extends, never shortens, the victim's
     window; the caster of record is the latest one. Skill 1's length: 12 s for a non-police civilian, 8 s for everyone
@@ -1548,13 +1567,16 @@ Current build baseline:
     SparkStrength, Knight duel). Thrown and delayed weapons (grenade, M67, poison, other mods' projectiles) have no
     such seam: they are spent as usual and only the kill is voided. Raven Form: a kill the rule voids never ends the
     crow session (`BlackRavenCrowTargets.killCanLand`), and the two receiver seams resolve a crow to its owner.
-  - Ghost Trigger (`GhostTriggerItem` / `GhostTriggerEntity`, Specter shop 50 coins, POISON frame, registered in the
+  - Ghost Trigger (`GhostTriggerItem` / `GhostTriggerEntity`, Specter shop 75 coins since owner 2026-12-14 (was 50),
+    POISON frame, registered in the
     DEFAULT `BuildShopEntries` phase so Charisma applies; placed by whoever holds it since 2026-11-30, gate
     `SpecterRules.mayPlaceGhostTrigger`, no role on the server or in the client swing predictor): one per support
     block, arms after 0.5 s; victims follow
     `HunterTrapEntity.canCatch` (owner and killer teammates included, Wraiths only for their bound killer) plus a role.
     Effect (`SpecterTriggerService`): −30 effective real sanity (never raises a negative bar), blindness and Slowness II
-    for 2 s, a private cave sound, a viewer-only `GhostVisageEntity` (not hittable, `canBeSpectated` viewer only), an
+    for 2 s, a private cave sound, a viewer-only `GhostVisageEntity` (not hittable, `canBeSpectated` viewer only), the
+    placer's skill-one cooldown set to 0 (`SpecterSkillService.refreshFromTrigger`, owner 2026-12-14: only the
+    mark/shriek, never the Otherworld; a running mark is kept; also when the placer steps on their own trigger), then an
     automatic mark when the owner's skill one is ready and passes `mayCast` (so only for a placer who is a Specter:
     the mark is the Specter's skill), and cowardice for non-killer fake-mood
     roles and the Savior (`sparkdlc:savior`, a role from the still-open PR #200; the id check fails closed). Triggers
@@ -1622,8 +1644,12 @@ Current build baseline:
     before the Insider, and guessed in the killer block right after the Specter, before the Murderous Witch. No witch skill
     (not in `isRegisteredSkillRole`), never in the `gui.sparkdlc.skills` panel; code reads the raw role.
   - Mana (owner 2026-11-11): exactly the Witch Maiden's system through `skill/mana/WitchManaRules` (`isManaRole`,
-    `naturalCap` 250, 20-tick regeneration; 0 at role assignment, no kill or task rewards). Nothing else is
-    role-specific: `WitchManaService.assignForRole`, the component sync, `/sparkdlc setMana`, the top-right
+    `naturalCap` 250, 20-tick regeneration; 0 at role assignment, no task reward). Kill mana (owner 2026-12-14, no
+    number given; `HiroRules.KILL_MANA` 50 is the maintainer's pick): `HiroKillMana`, a `KillPlayer.AFTER` listener
+    registered right after 魔女化's; the responsible player is `DeathCause.attacker`, else the killer, else
+    `JudgeKillAttribution.committedResponsible`, and it counts the kills 魔女化 counts (`HiroWitchificationRules.countsKill`),
+    so a 死亡回归 victim pays once, at the real death, and nothing if revived. Not capped (like every mana reward).
+    `WitchManaRules.killReward` still pays her nothing. Nothing else is role-specific: `WitchManaService.assignForRole`, the component sync, `/sparkdlc setMana`, the top-right
     `WitchManaHudRenderer` row (stacked under SparkStrength's killer team purse) and every `hasManaSystem` reader
     are role-neutral. So the Fire Poker's debuff branch (20 mana) applies to her like to any mana holder (owner
     2026-11-11); `FirePokerCombatService` is unchanged.
@@ -3190,7 +3216,13 @@ Current build baseline:
       colours for a servant. `RemiliaServantInstinct.cohort`: for a living servant viewer every target but Remilia
       gets `CohortResult.hide(120)` (above the Undercover's and the Grand Witch's 110 and every show), so Wathe's
       "cohort" name-tag line, `TraitRoleNameRendererMixin.showsCohort` and the speaker HUD's cohort colour show it for
-      Remilia only. The other killers' view of a servant is untouched (they see a fellow killer). Not covered: the
+      Remilia only. The other killers see a servant as a fellow killer, drawn in its role colour (owner 2026-12-14:
+      "大小姐的仆从现在在杀手本能里是职业色（防止杀手不知道这是仆从被砍死）"): the trait HEAD
+      (`client/mixin/trait/WatheClientMixin`) asks `RemiliaServantInstinctRules.killerInstinctColor` right after the
+      Commander, for an effective-killer viewer holding the key and past every hide, and answers
+      `RemiliaServantInstinctRules.SERVANT_COLOR` (`RemiliaServantRules.ROLE_COLOR`) for a living servant other than
+      the viewer; every other target (a plain killer, Remilia) gets null and keeps Wathe's killer red. A servant
+      viewer's own wrapper above still repaints it the passenger green. Not covered: the
       Morphling "original body revealed to a local killer holding instinct" (`MorphlingAppearanceClientHelper`) and
       the blackout team sight treat a servant like any killer.
   - `gradle/verify/upstream-selectors.gradle` (`watheClientMixinContracts`) pins the servant's `WatheClient`
@@ -3203,7 +3235,8 @@ Current build baseline:
     the cause change and what it leaves alone, other roles'
     corpse clicks, the mark and its exclusions, the accepted rise, refusals and stale answers, the forced-cooldown
     store, the expiry, water and light, the use lock on a servant and on a Civilian with the same status, the
-    knife-only shop), `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`
+    knife-only shop, the servant's colour in the killers' instinct and a plain killer's left alone),
+    `ModeParityGameTest` (two modes), `ImmunityParityGameTest` (order), `ApprenticeWandGameTest`
     (the 【联动-残月】 order: Barbarian, Tomato Head, Priest, Decree Mage, Cat Necromancer, Cat Killer, Remilia,
     Remilia's Servant, Sack Ghost, Dio, Magic Apprentice, Maid Sakuya, Jotaro, Rival Blades, Lone Walker, the Devil's
     Sister).
@@ -3781,6 +3814,19 @@ Current build baseline:
       rule gives keeps its colour and every veto (HEAD cancels, wrappers, an event `skip()`) still hides its target;
       invisible, swallowed and trait-hidden players are not shown (StarRailExpress used vanilla glowing, which shows
       them).
+    - The lying body, seen by everyone (owner 2026-12-14: "布袋鬼里世界本体改为可被全场玩家透视吧";
+      `SackGhostBodyOutline`, pure `SackGhostBodyOutlineRules`): the server marks the body itself, the synced
+      `MagicianPlaybackEntity.isHeldBody()` flag that only `spawnHeldPuppet` sets (see the Magician), so the outline
+      lasts exactly as long as the body entity on each client: through a paused realm clock (a time stop), with any
+      number of ghosts, never on a Magician playback disguised as the ghost and replaying a sleep, and with no read
+      of the client's realm countdown (an older server's body reads false). That body is outlined through walls in the Sack Ghost's role colour `0x4B0082`, without the key, for every viewer (every
+      side, the ghost itself, spectators). The role colour and not the cyan: the cyan is every participant's realm
+      outline, so a cyan body would read as one more player. A HEAD inject at priority 450 in
+      `WatheClientSackGhostRealmOutlineMixin` answers before the Magician's puppet answer (600, which would draw the
+      body as the realm ghost, whom almost nobody sees). Every `@WrapMethod` still encloses it; the Grand Witch's
+      Fear/Obscure veto (`WatheClientFearInstinctMixin`) lets it through as a public outline, like the Rival Blades
+      glow, while a viewer with no instinct at all (a Lone Walker watcher, a player held by Remilia's mark) and the
+      Blind still see none. It is drawn as far as the lying puppet is (64 blocks, `MagicianPlaybackEntityRenderer`).
     - `SackGhostRealmFog` (`SackGhostRealmFogMixin`, at the `setupTerrain` call site in `WorldRenderer.render`, the
       Blind's and the blackout's point; nothing in `SODIUM_SKIPPED_MIXINS`): terrain fog 0..17 blocks, eased with the
       strength, for a local player inside who is not an effective killer, only where Wathe's own fog applies (foggy
@@ -3802,7 +3848,8 @@ Current build baseline:
     the warning levels, the target line, the shop); `SackGhostArtsGameTest` (11 tests, every cast made by a plain
     Wathe killer or civilian); `SackGhostRealmGameTest` (the opening's gates and its freeze of enemies but not of
     killer teammates, the realm ghost voiding everything but true damage, the three weapons killing the realm ghost
-    and being answered by the substitute death outside the realm, a weapon on the body, the realm melee and its marks,
+    and being answered by the substitute death outside the realm, a weapon on the body, what lets every client outline
+    the body, the realm melee and its marks,
     the natural end executing the marked for good and an interrupted end nobody, the return to the body, the shade's
     12 s and recharge, forced kills, vanilla damage); `SackGhostCountersGameTest` (9 tests: a Final Moment Loose
     End's weapons against both forms and its fist, a Loose End outside one, the Lone Walker and a civilian refused;
@@ -5623,8 +5670,9 @@ Current build baseline:
     victim inside dies to an attacker outside. It passes for an attack nobody answers for, a forced one, a
     trait-terminal reason, and harm set up earlier, listed one by one in `DELAYED_REASONS` (StarRailExpress matches
     substrings of the reason): `wathe:poison` (also the needle, the gas, the Hunter's trap), `sparkdlc:bleed_out`,
-    `sparkdlc:tofana_elixir`, `wathe:grenade` (Wathe's grenade and the M67), `noellesroles:bomb` (the timed bomb; a
-    drone's bomb shares the reason), `sparkdlc:incendiary_grenade`, `sparkdlc:apprentice_fire_field`,
+    `sparkdlc:tofana_elixir`, `wathe:grenade` (Wathe's grenade and the M67), `noellesroles:bomb` (the timed bomb),
+    `sparkdlc:drone_explosion` (the bomb drone, which shared the timed bomb's reason until 2026-12-14 and still passes),
+    `sparkdlc:incendiary_grenade`, `sparkdlc:apprentice_fire_field`,
     `sparkdlc:mischief_pencil`, `noellesroles:voodoo`, `sparkdlc:sack_ghost_parasite`, `noellesroles:digested`, and
     `noellesroles:bodyguard_sacrifice` (where an attack already let through ends, not a new attack). A new delayed
     reason is added to that set. **Judged when the attack lands**: a bullet or a blade in flight and the Charon's
@@ -8340,7 +8388,14 @@ blade or the axe accepts, a mark, a protected victim and a kill included, shows 
 `util.NonlethalMeleeHit`: `health.BodyHurt.showSwing`, then the unchanged `ChargedMeleeKnockback`); it deals no damage
 and never calls `LivingEntity.damage`, so it sets no invulnerability frames, lands nothing on the pool and asks no
 protection, and an axe swing never disables a raised shield (the Democracy Shield included) ahead of its own kill. In
-health mode the arrow carries the shot line, the blade a stab line and the axe a chop line (`WeaponDamageTooltips`). What stays with
+health mode the arrow carries the shot line, the blade a stab line and the axe a chop line (`WeaponDamageTooltips`). Next-hit
+sight (owner 2026-12-14, "侠客/巨幕 能够透视下一击会被自己杀死的玩家"; `item.lethalmark.LethalMarks`,
+`client.item.lethalmark.LethalMarkClient`, `LethalMarksGameTest` has a Civilian use each): while a pair window of the
+blade (5 s) or the axe (30 s) is open, whoever struck its first hit sees the marked victim outlined through walls in
+crimson, without the instinct key, in both damage modes; each weapon registers a `LethalMarks.Source` that reads its
+own pending mark (`XiaKe.pendingVictims`, `DreamRole.pendingAxeVictims`), never a role. The list is recomputed at the
+end of each server tick and sent to its player alone when it changes (`sparkdlc:lethal_marks`, S2C); a closed window,
+a dead or departed victim, a dead attacker or a round that is not active ends it. The masked axe marks nobody. What stays with
 the roles: the Detective's marks, arrow replenish and deduction (a non-Detective's shot creates no Detective state),
 and the Dream's mask, brew, strength (a pierce floor of his attacks, see Protections) and mask kills.
 The Apprentice Wand (`item/apprenticewand/`, 2026-12-08, the Magic Apprentice's starter item): its whole state (mana,
@@ -8537,7 +8592,8 @@ the Toll Bell (`BellTollService.use`: an exactly ACTIVE round, playing and alive
 the trait weapon lock; targets unchanged; the glint flag in `BellRingerEchoRuntime.refreshTollReady` follows a living
 participant who holds a bell, `BellRingerLoadoutService.holdsBell`; the sweep is `stripsStray`);
 the Time Stealer Clock and Gift Watch (`TimeStealerTargeting.canUseWhenReady` / `canUseGiftWhenReady`: no role and no
-Conscience faction; the cooldowns are the user's own `ClockReadyAt` / `GiftReadyAt`, kept across a role change and
+Conscience faction; the Gift Watch's theft cancel of 2026-12-14 goes through the same gate, so any holder, a civilian
+too, cancels a theft with it; the curse's highlight is the caster's whatever his role; the cooldowns are the user's own `ClockReadyAt` / `GiftReadyAt`, kept across a role change and
 shown through `TimeStealerLoadoutService.tickOtherHolder`; a Clock kill is attributed to its online caster whatever
 his role, `TimeStealerRules.settleActor(casterPresent, affectAllowed)`, which replaces the role half of Q7 (a caster
 who went offline or died into a Wraith still leaves the kill unattributed); the crosshair hint
@@ -8649,6 +8705,42 @@ with its owner's death or disconnect, not with a role change. `TabletChannelReso
 a living Bomber and to any living player with a drone of their own (`DroneService.holdsDrones`: an item, a placed drone
 or a queued return), because the page is how a drone is piloted; it lists only the viewer's own drones. Stays with the
 Bomber: the starter drone (`settleStarter`, behind `isRealBomber`), the drone shop and the tablet eligibility line.
+The Bomber sidegrade (owner 2026-12-14, 炸弹客平调; numbers in `role/killer/bomber/BomberRules`):
+- Each successful use of NoellesRoles' timed bomb puts the item on a 20 s cooldown for whoever made it
+  (`TimedBombService.afterUse`): a plant on a player (`mixin/role/killer/bomber/TimedBombPlantMixin`, a wrap of the
+  only `placeBomb` call of `TimedBombItem#useOnEntity`), on a Partygoer (`PartygoerWeaponHits.onTimedBomb`), and a
+  tray or bed trap (`TimedBombTrayUseMixin` / `TimedBombBedUseMixin`). The 20 s is the vanilla item cooldown (no role
+  read), with one exception: NoellesRoles' 3 s pass cooldown, a plain `set` over that same cooldown on a pass's
+  receiver and on a carrier whose bomb starts beeping (it gates passing, not planting), never shortens it. What such a
+  write cut off is held in `TimedBombService` while the player carries the bomb (`holdThroughPass`, from
+  `TimedBombPassCooldownMixin` on `transferBomb` and `serverTick`) and shown again exactly as soon as a living carrier
+  no longer has it (`restorePlantCooldown`: the passer at the end of a pass, the Partygoer hand-off, and the end of
+  every bomb tick, which covers the Conscience trait's non-lethal explosion). Every other write, a shortening included
+  (Last Escape halving carried cooldowns, an admin clear, which also drops what is held), is the authority as it is;
+  every plant path asks `plantCoolingDown` (the HEAD of `TimedBombItem#useOnEntity` for a holder with no beeping
+  bomb, `onTimedBomb`, `BomberTrapService.canPlantTimedBomb`). A pass of a beeping bomb is no use. The opening 45 s
+  and who may plant at all (the Bomber, the Coroner's Bomber disguise: NoellesRoles' rule, not widened) are
+  unchanged.
+- A player getting a bomb attached (a plant, or a tray or bed trap through `BomberTrapService.tryAttachTimedBomb`)
+  pays the bomb's owner 75 once (`TimedBombService.onAttached`), when the owner is online, alive, playing and the real
+  Bomber (`DroneService.isRealBomber`: a bounty stays with the role, the Coroner's disguise is not paid), is not the
+  victim, and the victim's effective faction (`SparkFactionApi.resolveEffectiveFaction`) is not the owner's.
+- A timed-bomb kill pays the Bomber 100 in all: Wathe's own kill money; NoellesRoles' extra +50 for a Bomber's
+  `noellesroles:bomb` kill is skipped (`NoellesBomberKillRewardsMixin`, the second `addToBalance` of its
+  `KillPlayer.AFTER` lambda `$16`, only for that reason). 150 before. NoellesRoles' carrier bounties (100, or 150 for
+  a fall or an escape, when a carrier of someone's bomb dies of anything else) are unchanged, and a Bomber's drone
+  kill of a carrier still pays none, as when the drone used the bomb reason (the same mixin answers that lambda's
+  `hasBomb` with no for a Bomber's kill whose `DeathCause` weapon is `sparkdlc:drone_explosion`, so a bleed-out of a
+  drone wound too); another killer's drone kill pays it, as before.
+- The bomb drone's blast kills with its own reason `sparkdlc:drone_explosion` (无人机爆炸; players, Raven Form crows,
+  Partygoers), no longer `noellesroles:bomb`. Every reader of the bomb reason that the drone used to reach takes the
+  drone's reason the same way: the Prophet's EXPLOSION group, `BodyWoundKinds` BLAST, the Bodyguard's blast-scoped
+  shield row, the Rys-T's ranged and blast sets, the Knight's human-lethal set, the Decree Mage's delayed reasons, the
+  致命视角 achievement (drone kills only; it is judged live at the end of a round, so no older rounds are read). A
+  drone kill pays the
+  Bomber 25 on top of the kill money once the death is confirmed, judged by `DeathCause.weapon()` so a bleed-out of a
+  drone wound counts (`DroneKillRewards.confirmedKill`, from `GameFunctionsConfirmedRoleKillMixin`). 150 before
+  (Wathe 100 + NoellesRoles' timed-bomb +50).
 The junction-box tools: `SabotageAccess.mayPry` (alive in an ACTIVE round) for the pry tool or Wathe lockpick, with
 the action locks, the box state and the held item as before; no role and, since 2026-12-02, no Undercover stage is
 read, so a stage-2 Undercover who holds one pries like anyone. The tablet hack of a pried box was open to every tablet
@@ -8988,7 +9080,13 @@ forced kill proceeds. The Bell Ringer never renders in the
 Time Stealer state never enters that shared schema either. The victim-owned `sparkdlc:time_theft`
 (stealer UUID, match id, theft tick, last applied stage) and the stealer-owned
 `sparkdlc:time_stealer` (authoritative `ClockReadyAt` tick, match id, and the `UndeliveredStamps`
-retry counter) are both `NEVER_COPY`, never synced, and bound to the current Wathe match id (bound
+retry counter) are both `NEVER_COPY` and bound to the current Wathe match id; `sparkdlc:time_stealer` is never synced,
+and `sparkdlc:time_theft` syncs one boolean, "you cast this curse", to the curse's caster alone (since 2026-12-14,
+owner "窃时现在会高亮被窃时的玩家": at the start, through CCA's tracking sync, and a last `false` to the former caster
+from `TimeTheftPlayerComponent.clear`, so every end of a curse turns it off). The caster's client outlines the victim
+through walls in the role colour (`client/role/killer/timestealer/TimeTheftClientHighlight`, `always(COLOR, 95)`, the
+Seeker breaker mark's priority and hiding rules) while he is playing and alive; it belongs to the curse, so a caster of
+any role sees it, and the victim and everyone else receive nothing. The components are (bound
 in a SparkWitch `ON_FINISH_INITIALIZE` phase ordered after Wathe's default phase, and re-bound by a
 holder's own tick if that was missed); a stale match clears a curse. The Clock is a plain `Item#use`
 with a server-side ray (7.0 blocks, unexpanded-hitbox line of sight, ineligible players transparent)
@@ -9003,8 +9101,9 @@ s, then Slowness I-IV (no particles) and a chime sent to the victim alone at 15/
 lethal fifth chime at 35 s. Second owner-approved exception: the Clock curse kill
 (`sparkdlc:time_stolen`) is a forced, terminal kill (registered as SparkTraits-terminal when the
 server starts) that settles exactly once, after the curse and its Slowness are cleared, and pierces
-every role, item, and trait protection. Only a Timekeeper purchase lifts a curse before it settles;
-curses keep running after the Time Stealer dies, changes role, or disconnects.
+every role, item, and trait protection. Only a Timekeeper purchase (every curse) or a Gift Watch aimed at the victim
+(his curse, below) lifts a curse before it settles; curses keep running after the Time Stealer dies, changes role, or
+disconnects.
 `TimeStealerRules.settleActor` picks the outcome: ATTRIBUTED when the stealer is online, still
 exactly the Time Stealer, and SparkFactionAPI's structural `canAffectPlayer` allows the kill;
 UNATTRIBUTED when the stealer is offline or no longer the Time Stealer, so the curse still kills
@@ -9027,10 +9126,11 @@ A Conscience Time Stealer also earns one stamp per completed task (owner decisio
 role's own `TaskComplete` listener pays a living exact Time Stealer whose SparkFactionAPI effective
 faction is known and not `wathe:killer` (`TimeStealerRules.earnsTaskStamp`), since Wathe fires
 `TaskComplete` for a killer's fake tasks too; the grant keeps its usual holder and match gates.
-The same Conscience Time Stealer also holds a second bound watch, the Gift Watch
-(`sparkdlc:time_stealer_gift_watch`, owner decision 2026-10-05), the Clock in reverse. It is
-granted lazily from the living holder's tick (`TimeGiftWatchLoadout`, because SparkTraits Conscience
-settles after RoleAssigned) and kept in the hotbar next to the Clock without ever displacing it;
+Every Time Stealer also holds a second bound watch, the Gift Watch
+(`sparkdlc:time_stealer_gift_watch`, owner decision 2026-10-05, then for a Conscience Time Stealer only; every Time
+Stealer since 2026-12-14, owner "现在正常窃时也会拥有赠时怀表", `TimeStealerRules.holdsGiftWatch`), the Clock in reverse.
+It is granted from the living holder's tick (`TimeGiftWatchLoadout`; the lazy grant dates from the Conscience-only
+days, when the trait settled after RoleAssigned) and kept in the hotbar next to the Clock without ever displacing it;
 since 2026-12-01 nobody loses a copy for role or faction. It uses the Clock's ray and target vetoes (`canGift`), with its
 own SparkFactionAPI action id `sparkdlc:time_gift` and "already gifted" in place of "already
 stolen", and never the user; Seeker devices neither absorb nor block it. Its 45 s cooldown (also from the first grant of the round) is the
@@ -9041,6 +9141,13 @@ Speed I-IV with a private chime at 15/20/25/30 s, and at 35 s Speed V for 5 s, f
 (`setMood(1)`) and a private actionbar line, after which the gift ends and its Speed runs out. No
 effect is ever removed early, the Timekeeper never lifts a gift, a gift and a curse on the same
 player run independently, and gifts keep running after the giver dies or leaves.
+Aimed at a player whose time is being stolen, the Gift Watch cancels that curse instead of giving (owner 2026-12-14,
+"赠时怀表现在对被窃时的玩家使用可以取消这次窃时"; `TimeStealerTargeting.canCancelTheft`, the gift's veto with "is being
+stolen from" in place of "already gifted", and `TimeTheftRuntime.cancel`): the curse and only its own Slowness are
+cleared exactly as by the Timekeeper (the victim's "time returned" line if he heard a chime, the caster's "theft
+undone" line), nobody dies, no stamp or round time moves, no gift starts on top of it, and the watch takes its usual
+45 s `GiftReadyAt` cooldown (it is not used up); the ray picks the nearest player who is either cancellable or
+giftable. The replay record carries `cancel: 1` and reads `replay.item_use.sparkdlc.time_stealer_gift_watch.cancel`.
 Removing the curse's Slowness is chain surgery (`SlownessChain`, `TimeTheftSlowness`): the live
 effect is read through `StatusEffectInstance.CODEC`, only the curse's own node is taken out, and
 foreign Slowness (a Control Expert stun, Grand Witch Heaviness) keeps its level and duration. Known
@@ -9052,7 +9159,7 @@ within one tick) is removed with it, and after a reload the curse conservatively
 ownership flag is not persisted); and a changed chain is written back as a new effect instance, so a
 role that tracks its own effect by identity (the Control Expert's owned-effect record) may not
 recognise a restored foreign instance, which is harmless because Wathe clears every effect on reset.
-The only rescue is the NoellesRoles Timekeeper counter: a committed `ShopPurchase.AFTER` purchase
+The world-wide rescue is the NoellesRoles Timekeeper counter (the Gift Watch cancel above lifts one curse): a committed `ShopPurchase.AFTER` purchase
 whose display item is `noellesroles:timekeeper_reduce_time`, in an `ACTIVE` round, by a living
 player whose current Wathe role is exactly `noellesroles:time_keeper` and whose SparkFactionAPI
 effective faction is known and not `wathe:killer`, lifts every curse in the world, grace period
@@ -11435,6 +11542,24 @@ always present, see the batch 2 fusion note):
   `DoubleBarrelShotgunItem` (the Hunter shotgun's junction-box hit), the users of `PartygoerWeaponTarget`,
   `PartygoerCorpseComponent` and `PartygoerHitGeometry` (the Party Animal's Partygoer, below), and the client
   `client/role/civilian/emma/EmmaVisibleName`.
+- **Party Animal self voice change confirm (owner 2026-12-14).** NoellesRoles' buzz receiver
+  (`noellesroles:party_animal_buzz`, `lambda$registerPackets$13`) falls back to the Party Animal herself when she has no
+  mark and the packet names no valid other player (none in the crosshair, beyond 3 blocks, out of sight, dead or
+  swallowed). `mixin/role/killer/partyanimal/PartyAnimalSelfBuzzConfirmMixin` (HEAD, `require = 1`, last in the common
+  config so the faction and trait guards on the same receiver come first) drops that press, but only when the client
+  can receive the ask (`ServerPlayNetworking.canSend`); a client without that receiver keeps NoellesRoles' own self
+  buzz. In an ACTIVE round it also leaves a single-use pending prompt (30 s,
+  `PartyAnimalSelfBuzzPackets.ANSWER_WINDOW_TICKS`; cleared on death, disconnect, role assignment, reset,
+  `ON_FINISH_FINALIZE`) and sends the empty S2C `sparkdlc:party_animal_self_buzz_ask`; a self press while a prompt is
+  still open is ignored (no new deadline, no second ask). The client (`PartyAnimalSelfBuzzClient`) opens a vanilla
+  `ConfirmScreen` (「确认对自己使用技能吗？」 是 / 否) only when no screen is open (a screen may own a server session,
+  e.g. a repair screen cancels on removal); otherwise the ask is dropped and the press does nothing. The dialog closes
+  itself unanswered 30 s (wall clock) after it opened. 是 or 否/Escape sends C2S `sparkdlc:confirm_party_animal_self_buzz` (a boolean;
+  policy row copies `party_animal_buzz`). `PartyAnimalSelfBuzz.answer` consumes the prompt; only 是 to a live prompt in
+  an ACTIVE round that passes `wouldBuzzSelf` again (raw role, alive, not swallowed, ability cooldown 0,
+  `SparkTraitsApi.isRoleSkillBlocked`, no running mark) replays NoellesRoles 1.7.6's self branch (one level up to 3,
+  7 min 30 s, 60 s cooldown, `tip.partyanimal.self`, replay `self_buzz`). A NoellesRoles update that changes the self
+  branch's numbers must be mirrored there.
 - **SparkStrength Partygoer (2026-10-21).** The Party Animal's summoned zombie (`sparkdlc:partygoer`) dies in one
   hit to anything that can kill a player (owner rule). SparkStrength already answers the weapons it reaches through
   `SeekerDeviceHits`/`MagicianPuppetHits`; SparkWitch kills it itself on the paths those seams don't cover: the
@@ -11753,8 +11878,8 @@ Seeker car.
       `crowMeleeStandIn` (reach 3 + 0.5, crit sound at the crow); `sparkdlc:tomahawk`; the tomahawk's 小脑 rule
       and its kill cooldown.
     - SparkStrength Bomber bomb drone: `DroneCombatService#detonate` calls `SparkRoleApi.killCrowsInBlast` after its
-      player kills (radius 4, inside its `AttackOriginScope` blast); NoellesRoles `DEATH_REASON_BOMB` instance, the
-      pilot credited; none. A grenade drone drops an ordinary M67 (covered by the M67 seam).
+      player kills (radius 4, inside its `AttackOriginScope` blast); `sparkdlc:drone_explosion` (NoellesRoles
+      `DEATH_REASON_BOMB` until 2026-12-14), the pilot credited; none. A grenade drone drops an ordinary M67 (covered by the M67 seam).
     - Not lethal to the Black Raven, so they never touch the crow: Taser, Shock Device, Holy Flash, Shriek Gun, Time
       Stealer Clock, Hunter traps, Taotie heads, and the Demon Hunter pistol (it kills only Jesters and frenzied
       players).

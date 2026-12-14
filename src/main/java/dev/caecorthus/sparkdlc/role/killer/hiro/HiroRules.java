@@ -13,12 +13,14 @@ import org.jetbrains.annotations.Nullable;
  * sub-packages: {@code returning} (死亡回归 Return by Death, ability key G), {@code witchification} (魔女化, passive) and
  * {@code shop}; the Rope is {@code item/rope} with its own {@code RopeRules}.
  * <p>Mana (owner 2026-11-11): Hiro uses exactly the Witch Maiden's mana system (0 at round start, +1 per 20 ticks,
- * natural cap 250, no kill or task rewards), wired in {@code mana/WitchManaRules}; it pays only for 死亡回归. She is never
- * a Witch-skill role and never appears in the {@code gui.sparkdlc.skills} panel.
+ * natural cap 250, no task reward), wired in {@code mana/WitchManaRules}; since owner 2026-12-14 each kill also gives
+ * {@link #KILL_MANA} ({@link HiroKillMana}). It pays only for 死亡回归. She is never a Witch-skill role and never
+ * appears in the {@code gui.sparkdlc.skills} panel.
  * 二阶堂希罗（杀手）：本职业的全部数值与真实身份判定。功能状态位于子包：{@code returning}（死亡回归，技能键 G）、
  * {@code witchification}（魔女化，被动）与 {@code shop}；绳索位于 {@code item/rope}，数值在其 {@code RopeRules} 中。
- * <p>魔力（所有者 2026-11-11）：希罗沿用与巫女完全相同的魔力系统（开局 0、每 20 tick +1、自然上限 250、无击杀或任务奖励），
- * 在 {@code mana/WitchManaRules} 中接入；魔力只用于死亡回归。她不是魔女技能职业，也绝不出现在 {@code gui.sparkdlc.skills} 面板中。
+ * <p>魔力（所有者 2026-11-11）：希罗沿用与巫女完全相同的魔力系统（开局 0、每 20 tick +1、自然上限 250、无任务奖励），
+ * 在 {@code mana/WitchManaRules} 中接入；所有者 2026-12-14 起每次击杀另给 {@link #KILL_MANA}（{@link HiroKillMana}）。
+ * 魔力只用于死亡回归。她不是魔女技能职业，也绝不出现在 {@code gui.sparkdlc.skills} 面板中。
  */
 public final class HiroRules {
     public static final Identifier ROLE_ID = SparkDLC.id("nikaido_hiro");
@@ -42,6 +44,10 @@ public final class HiroRules {
     public static final int RETURN_COOLDOWN_TICKS = 900;
     // Mana spent when the skill is cast (WitchPlayerComponent#spendMana). / 施放时消耗的魔力（WitchPlayerComponent#spendMana）。
     public static final int RETURN_MANA_COST = 100;
+    // Mana per kill (owner 2026-12-14 asked for kill mana without a number; 50 = the Grand Witch's plain kill reward,
+    // half a 死亡回归). / 每次击杀的魔力（所有者 2026-12-14 要求击杀加魔力但未给数值；50 = 大魔女的普通击杀奖励，
+    // 即半次死亡回归）。
+    public static final int KILL_MANA = 50;
     // A cancelled attack: +75 coins, 5 s Glowing, 10 s all-item cooldown. / 攻击被取消：+75 金币、5 秒发光、全物品 10 秒冷却。
     public static final int RETURN_REWARD_COINS = 75;
     public static final int RETURN_GLOW_TICKS = 100;

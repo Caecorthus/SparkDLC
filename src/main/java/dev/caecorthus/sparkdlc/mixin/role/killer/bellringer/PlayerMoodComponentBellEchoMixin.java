@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerEchoRuntime;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumePurpleTasks;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeService;
+import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeTaskMarks;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeTasks;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.player.PlayerEntity;
@@ -76,10 +77,12 @@ public abstract class PlayerMoodComponentBellEchoMixin {
      * Server authority: the Echo task (checked first), and otherwise 夏目安安's purple task (which also clears its bit:
      * {@link NatsumePurpleTasks#consumeCompletion}), keep Wathe's mood gain (halved for a purple task, below) and
      * TaskCompletePayload (both run before this call) but swap the TaskComplete invoker for a no-op, so no mod's
-     * listener pays or counts them.
+     * listener pays or counts them. Either still ends 夏目安安's task marks on the player
+     * ({@link NatsumeTaskMarks#onTaskCompleted}).
      * 服务端权威：回响任务（先检查），否则为夏目安安的紫色任务（同时清除其位：{@link NatsumePurpleTasks#consumeCompletion}），
      * 保留 Wathe 的理智回复（紫色任务减半，见下）与 TaskCompletePayload（二者都在此调用之前执行），但将 TaskComplete
-     * 调用器替换为空实现，使任何模组的监听器都不会为其发放奖励或计数。
+     * 调用器替换为空实现，使任何模组的监听器都不会为其发放奖励或计数。两者仍会结束该玩家身上夏目安安的任务标记
+     * （{@link NatsumeTaskMarks#onTaskCompleted}）。
      */
     @ModifyExpressionValue(
             method = "serverTick",
@@ -91,10 +94,16 @@ public abstract class PlayerMoodComponentBellEchoMixin {
             Object invoker,
             @Local PlayerMoodComponent.TrainTask task
     ) {
-        return BellRingerEchoRuntime.consumeEchoCompletion(player, task)
-                || NatsumePurpleTasks.consumeCompletion(player, task)
-                ? BellRingerEchoRuntime.SUPPRESSED_TASK_COMPLETE
-                : invoker;
+        if (!BellRingerEchoRuntime.consumeEchoCompletion(player, task)
+                && !NatsumePurpleTasks.consumeCompletion(player, task)) {
+            return invoker;
+        }
+        // Still a completed task for 夏目安安's task marks, though no TaskComplete fires.
+        // 虽不触发 TaskComplete，对夏目安安的任务标记仍算完成了一项任务。
+        if (player instanceof ServerPlayerEntity server) {
+            NatsumeTaskMarks.onTaskCompleted(server);
+        }
+        return BellRingerEchoRuntime.SUPPRESSED_TASK_COMPLETE;
     }
 
     /**

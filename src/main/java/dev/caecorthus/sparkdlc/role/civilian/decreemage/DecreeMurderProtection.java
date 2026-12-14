@@ -58,7 +58,8 @@ public final class DecreeMurderProtection {
      *     <li>{@code sparkdlc:bleed_out}: a wound that bleeds out in health mode;</li>
      *     <li>{@code sparkdlc:tofana_elixir}: the Tofana backlash;</li>
      *     <li>{@code wathe:grenade}: Wathe's grenade and the M67 (thrown first, exploding later);</li>
-     *     <li>{@code noellesroles:bomb}: the timed bomb (and the bomb a drone drops, which shares the reason);</li>
+     *     <li>{@code noellesroles:bomb}: the timed bomb; {@code sparkdlc:drone_explosion}: the bomb drone, which
+     *     passed the timed bomb's reason until 2026-12-14 and keeps passing this rule as it did;</li>
      *     <li>{@code sparkdlc:incendiary_grenade}, {@code sparkdlc:apprentice_fire_field}: burning in an area laid
      *     earlier;</li>
      *     <li>{@code sparkdlc:mischief_pencil}: a placed trap;</li>
@@ -71,7 +72,8 @@ public final class DecreeMurderProtection {
      * "fire_tick"、"c4_explosion"、"grenade"、"infection"、"curse"、"delayed"），在本模组中逐一列出；新增此类死因须加在这里。
      * {@code wathe:poison}：Wathe 的毒及一切以它下毒的东西（毒针、毒气、猎人陷阱）；{@code sparkdlc:bleed_out}：血量模式下
      * 伤口失血致死；{@code sparkdlc:tofana_elixir}：托法娜反噬；{@code wathe:grenade}：Wathe 手雷与 M67（先投出、后爆炸）；
-     * {@code noellesroles:bomb}：定时炸弹（以及无人机投下的炸弹，二者共用该死因）；{@code sparkdlc:incendiary_grenade}、
+     * {@code noellesroles:bomb}：定时炸弹；{@code sparkdlc:drone_explosion}：炸弹无人机，它在 2026-12-14 之前沿用定时炸弹的死因，
+     * 并照旧放行；{@code sparkdlc:incendiary_grenade}、
      * {@code sparkdlc:apprentice_fire_field}：在此前铺下的区域中燃烧；{@code sparkdlc:mischief_pencil}：已放置的陷阱；
      * {@code noellesroles:voodoo}：巫毒的诅咒；{@code sparkdlc:sack_ghost_parasite}：把受害者吸干的寄生诡物；
      * {@code noellesroles:digested}：被吞下的玩家在结束时被消化；{@code noellesroles:bodyguard_sacrifice}：保镖替被保护者而死——
@@ -83,6 +85,7 @@ public final class DecreeMurderProtection {
             TofanaRules.DEATH_REASON_ID,
             GameConstants.DeathReasons.GRENADE,
             Identifier.of("noellesroles", "bomb"),
+            SparkDlcDeathReasons.DRONE_EXPLOSION,
             SparkDlcDeathReasons.INCENDIARY_GRENADE,
             SparkDlcDeathReasons.APPRENTICE_FIRE_FIELD,
             SparkDlcDeathReasons.MISCHIEF_PENCIL,

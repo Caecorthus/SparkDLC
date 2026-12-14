@@ -329,10 +329,12 @@ final class SparkKillerScenes {
      * never swings the arm. Aimed at a visible player within 7 blocks it starts a theft (45 s cooldown, a miss is
      * free). Nothing happens for 15 s; then every 5 s a chime only the victim hears and Slowness I-IV without
      * particles; at 35 s a forced kill that shields and psycho mode cannot stop. The round loses 30 s and a living
-     * Time Stealer gets a time stamp. A real Timekeeper buying the time reduction lifts every theft.
+     * Time Stealer gets a time stamp. A real Timekeeper buying the time reduction lifts every theft, and a Gift Watch
+     * aimed at a victim lifts his. While a theft runs, its caster sees the victim through walls (owner 2026-12-14).
      * 窃时者：时间怀表手持隐藏，使用时绝不挥手。对准 7 格内看得见的玩家即开始窃取（冷却 45 秒，没打中不算）。前 15 秒毫无
      * 动静；之后每 5 秒一声只有被窃者听得到的钟声，并获得无粒子的缓慢 I～IV；35 秒时强制击杀，护盾和疯魔都挡不住。对局时间
-     * 扣 30 秒，活着的窃时者得到 1 枚时光邮票。真正的计时员购买减少时间会解除所有窃取。
+     * 扣 30 秒，活着的窃时者得到 1 枚时光邮票。真正的计时员购买减少时间会解除所有窃取，对被窃者用赠时怀表会解除他身上的
+     * 窃取。窃取进行期间施咒者能隔墙看到被窃者（所有者 2026-12-14）。
      */
     private static void timeStealer(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_time_stealer", "窃时者：窃走对方的时间");
@@ -391,6 +393,8 @@ final class SparkKillerScenes {
         scene.idle(100);
         SceneCaptions.caption(scene, 80, "但真正的计时员买一次“减少时间”，所有被窃的人都会得救");
         scene.idle(90);
+        SceneCaptions.keyframeCaption(scene, 90, "被你偷走时间的人，你隔着墙也看得见；有人对他用赠时怀表，也能救下他");
+        scene.idle(100);
         scene.markAsFinished();
     }
 

@@ -119,7 +119,10 @@ public final class BomberTrapService {
         if (BomberPlayerComponent.KEY.get(player).hasBomb()) {
             return false;
         }
-        if (player.getItemCooldownManager().isCoolingDown(ModItems.TIMED_BOMB)) {
+        // The vanilla cooldown, and the plant deadline it may no longer show (NoellesRoles' 3 s pass cooldown writes
+        // over it). / 原版冷却，以及它可能已不再显示的放置截止时刻（NoellesRoles 的 3 秒传递冷却会覆盖它）。
+        if (player.getItemCooldownManager().isCoolingDown(ModItems.TIMED_BOMB)
+                || TimedBombService.plantCoolingDown(player)) {
             return false;
         }
 
@@ -149,6 +152,9 @@ public final class BomberTrapService {
         accessor.sparkdlc$setBomberUuid(bomberUuid);
         accessor.sparkdlc$setLastDisplayedSeconds(-1);
         component.sync();
+        // A trap that attaches its bomb is an attachment like a direct plant (owner 2026-12-14, the 75-coin reward).
+        // 陷阱把炸弹装到人身上与直接放置一样算一次安装（所有者 2026-12-14，75 金币奖励）。
+        TimedBombService.onAttached(target, bomberUuid);
         return true;
     }
 

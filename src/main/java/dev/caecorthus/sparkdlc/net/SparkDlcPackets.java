@@ -64,6 +64,7 @@ import dev.caecorthus.sparkdlc.role.killer.hunter.net.HunterNetworking;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KidnapperThrowService;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPackets;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumePackets;
+import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyAnimalSelfBuzzPackets;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerPackets;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackInvisibilityC2SPacket;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackService;
@@ -177,6 +178,10 @@ public final class SparkDlcPackets {
                 dev.caecorthus.sparkdlc.timestop.net.TimeStopSyncS2CPayload.CODEC);
         // Administrator editing sessions and shared-draft state.
         dev.caecorthus.sparkdlc.mapedit.MapEditPackets.register();
+        // Next-hit sight: the players the receiver's next hit with a two-hit weapon would kill (S2C only).
+        // 下一击透视：接收者用两击武器再打一下就会杀死的玩家（仅服务端到客户端）。
+        PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.item.lethalmark.LethalMarksS2CPayload.ID,
+                dev.caecorthus.sparkdlc.item.lethalmark.LethalMarksS2CPayload.CODEC);
     }
 
     /** Civilian roles. / 平民职业。 */
@@ -313,6 +318,8 @@ public final class SparkDlcPackets {
         dev.caecorthus.sparkdlc.role.killer.commander.CommanderPackets.register();
         dev.caecorthus.sparkdlc.role.killer.dream.DreamMaskMusicS2CPacket.register();
         PartygoerPackets.register();
+        // Party Animal's self voice change confirm (owner 2026-12-14). / 派对狂对自己变声的确认（所有者 2026-12-14）。
+        PartyAnimalSelfBuzzPackets.register();
         SaboteurNetworking.register();
         SpecterPackets.register();
         dev.caecorthus.sparkdlc.role.killer.ninja.NinjaSecondSkill.register();

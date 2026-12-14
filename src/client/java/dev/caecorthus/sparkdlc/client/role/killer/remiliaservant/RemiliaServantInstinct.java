@@ -28,8 +28,12 @@ import org.jetbrains.annotations.Nullable;
  *   line's layout and the speaker HUD's cohort colour all ask this event, so a servant gets it for nobody but
  *   Remilia.</li>
  * </ul>
- * Reads the local player's real synced role only; nothing is sent, and the other killers' view of the servant is
- * untouched.
+ * <ul>
+ *   <li>{@link RemiliaServantInstinctRules#killerInstinctColor}, asked by the trait HEAD ({@code client/mixin/trait/WatheClientMixin}) beside the
+ *   Commander: the other killers' held instinct draws a living servant in its role colour instead of the killer red
+ *   (owner 2026-12-14), so they know it is a servant.</li>
+ * </ul>
+ * Reads the local player's real synced role only; nothing is sent.
  * 仅客户端：大小姐的仆从能得知的其他玩家信息（{@link RemiliaServantInstinctRules}）。
  * <ul>
  *   <li>{@link #recolor} 由 {@code RemiliaServantInstinctMixin} 在 Wathe 的整个 {@code getInstinctHighlight} 外层调用：存活的仆从
@@ -40,7 +44,11 @@ import org.jetbrains.annotations.Nullable;
  *   <li>{@link #cohort} 是 Wathe {@code ShouldShowCohort} 监听器：名牌下的红色“同伙”行、词条行的排版与语音 HUD 的同伙颜色都询问
  *   这个事件，因此仆从只对蕾米莉亚得到它。</li>
  * </ul>
- * 只读取本地玩家同步的真实职业；不发送任何数据，其他杀手看仆从的方式不变。
+ * <ul>
+ *   <li>{@link RemiliaServantInstinctRules#killerInstinctColor} 由词条 HEAD（{@code client/mixin/trait/WatheClientMixin}）在指挥官之后询问：其他杀手按住本能时，
+ *   存活的仆从显示为它的职业色而不是杀手红（所有者 2026-12-14），让他们知道这是仆从。</li>
+ * </ul>
+ * 只读取本地玩家同步的真实职业；不发送任何数据。
  */
 public final class RemiliaServantInstinct {
     private static boolean registered;

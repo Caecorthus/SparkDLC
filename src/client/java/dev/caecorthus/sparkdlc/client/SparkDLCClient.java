@@ -119,6 +119,7 @@ import dev.caecorthus.sparkdlc.client.role.killer.magician.MagicianPuppetStandIn
 import dev.caecorthus.sparkdlc.client.role.killer.morphling.MorphlingClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.ninja.NinjaGrappleClientPull;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartyBalloonClientHooks;
+import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartyAnimalSelfBuzzClient;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerInstinctClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.saboteur.SaboteurClientAbilityRules;
@@ -528,6 +529,8 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 直接调用按键注册表挂接到“职业技能 2”按键。
         VultureSuperCurseClientHooks.register();
         PartygoerClientHooks.register();
+        // Party Animal's self voice change confirm screen (owner 2026-12-14). / 派对狂对自己变声的确认界面（所有者 2026-12-14）。
+        PartyAnimalSelfBuzzClient.register();
         PartygoerInstinctClientHooks.register();
         WaiterTaskRevealClientHooks.register();
     }
@@ -872,6 +875,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // every earlier client listener keeps its place. / 恶魔之妹的拨快时针音乐（所有者 2026-12-12），一条背景环境音，在本步骤中
         // 追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.role.neutral.furandoru.FurandoruClockMusic.register();
+        // Next-hit sight (2026-12-14): the receiver of the server's lethal-mark list and its outline, appended last in
+        // this step, so every earlier client listener keeps its place. / 下一击透视（2026-12-14）：服务端致命标记名单的
+        // 接收器及其描边，在本步骤中追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.item.lethalmark.LethalMarkClient.register();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

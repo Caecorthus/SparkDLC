@@ -65,13 +65,14 @@ public final class TimeStealerRules {
     public static final int TASK_STAMP_REWARD = 1;
 
     /**
-     * Gift Watch (owner decision 2026-10-05): a Conscience Time Stealer's second bound watch, the curse in reverse. It
-     * keeps the curse's timeline ({@link #dueStage}): Speed I-IV at 15/20/25/30 s, then at 35 s Speed V for
-     * {@link #GIFT_FINAL_SPEED_TICKS} and full sanity. Its own 45 s cooldown (also at round start) is independent of
-     * the Clock's.
-     * 赠时怀表（所有者决定 2026-10-05）：善良窃时者的第二块绑定怀表，即反向的诅咒。沿用诅咒时间轴（{@link #dueStage}）：
-     * 15/20/25/30 秒速度 I-IV，35 秒速度 V 持续 {@link #GIFT_FINAL_SPEED_TICKS} 并恢复全部理智。其 45 秒冷却（开局亦然）
-     * 与时钟的冷却相互独立。
+     * Gift Watch (owner decision 2026-10-05): the Time Stealer's second bound watch (every Time Stealer's since
+     * 2026-12-14), the curse in reverse. It keeps the curse's timeline ({@link #dueStage}): Speed I-IV at
+     * 15/20/25/30 s, then at 35 s Speed V for {@link #GIFT_FINAL_SPEED_TICKS} and full sanity. Aimed at a player whose
+     * time is being stolen it cancels that theft instead (owner 2026-12-14). Its own 45 s cooldown (also at round
+     * start) is independent of the Clock's.
+     * 赠时怀表（所有者决定 2026-10-05）：窃时者的第二块绑定怀表（2026-12-14 起每名窃时者都有），即反向的诅咒。沿用诅咒
+     * 时间轴（{@link #dueStage}）：15/20/25/30 秒速度 I-IV，35 秒速度 V 持续 {@link #GIFT_FINAL_SPEED_TICKS} 并恢复全部
+     * 理智。对准时间正被窃取的玩家时改为取消这次窃时（所有者 2026-12-14）。其 45 秒冷却（开局亦然）与时钟的冷却相互独立。
      */
     public static final Identifier GIFT_WATCH_ID = SparkDLC.id("time_stealer_gift_watch");
     /** Action id the Gift Watch asks {@code canAffectPlayer} about. / 赠时怀表向 {@code canAffectPlayer} 询问的动作 id。 */
@@ -207,14 +208,14 @@ public final class TimeStealerRules {
     }
 
     /**
-     * Owner decision 2026-10-05: only a Conscience Time Stealer is granted the Gift Watch, read the same way as the
-     * task stamps (effective faction known and not {@code wathe:killer}). This decides the grant and the reconcile of
-     * the role's own copy only; using or keeping a watch never asks it (owner 2026-12-01).
-     * 所有者决定 2026-10-05：赠时怀表只发给善良窃时者，判定方式与任务邮票相同（有效阵营已知且不是 {@code wathe:killer}）。
+     * Every Time Stealer is granted the Gift Watch (owner 2026-12-14, "现在正常窃时也会拥有赠时怀表"; from 2026-10-05
+     * until then only a Conscience Time Stealer was). This decides the grant and the reconcile of the role's own copy
+     * only; using or keeping a watch never asks it (owner 2026-12-01).
+     * 每名窃时者都会得到赠时怀表（所有者 2026-12-14，“现在正常窃时也会拥有赠时怀表”；2026-10-05 起到此前只发给善良窃时者）。
      * 它只决定发放与职业自身副本的校正；使用或保留怀表从不询问它（所有者 2026-12-01）。
      */
-    public static boolean holdsGiftWatch(boolean exactTimeStealer, @Nullable Identifier effectiveFaction) {
-        return exactTimeStealer && isConscienceFaction(effectiveFaction);
+    public static boolean holdsGiftWatch(boolean exactTimeStealer) {
+        return exactTimeStealer;
     }
 
     /** The Conscience trait resolves a killer role to a non-killer faction. / 善良词条把杀手职业解析为非杀手阵营。 */

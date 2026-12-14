@@ -24,14 +24,18 @@ import java.util.function.BooleanSupplier;
  * role skills, whatever their faction. Non-police civilians stay hypnotised 12 s, everyone else 8 s
  * ({@link #durationTicks}). Cooldown: 60 s at role assignment, 90 s after each cast. Skill 2 (Book Fangs, second skill
  * key, {@link #FANGS_MANA_COST} mana) bites along a line in front of her; its victims get a 15 s hypnosis with only
- * 3 s of blindness and, when that window runs out, her purple tasks.
+ * 3 s of blindness and, when that window runs out, her purple tasks. A skill-1 cast on a player with real sanity and
+ * an unfinished task also marks that player ({@link NatsumeTaskMarks}): pink in her instinct view, and
+ * {@link #TASK_MARK_REWARD} coins for her unless the player finishes a task within {@link #TASK_MARK_TICKS}.
  * 夏目安安——杀手阵营的催眠师（PR #194，PR #21 与 2026-12-04 两次重做）。所有数值与纯规则门槛都在这里。
  * <p>她的特殊任务（{@link NatsumeTasks}）获得催眠次数（每完成两项一次，至多 {@link #MAX_CHARGES} 次）。技能一（技能键）需要
  * 一次催眠次数且冷却就绪，施放消耗一次：催眠准星所指的玩家（客户端射线，至多 {@link #AIM_RANGE} 格）或在背包目标名单中选中的
  * 玩家（包括她自己）；服务端不设距离或视线限制。被催眠者失明、每秒失去 {@link #SANITY_PER_SECOND} 真实理智（崩溃死亡记在她
  * 名下），且无论阵营都无法使用道具、攻击与职业技能。非警察平民被催眠 12 秒，其余所有人 8 秒（{@link #durationTicks}）。冷却：
  * 分配职业时 60 秒，每次施放后 90 秒。技能二（书页尖牙，第二技能键，{@link #FANGS_MANA_COST} 点魔力）沿她面前的直线撕咬；
- * 被咬者被催眠 15 秒但只失明 3 秒，该窗口自然结束时获得她的紫色任务。
+ * 被咬者被催眠 15 秒但只失明 3 秒，该窗口自然结束时获得她的紫色任务。技能一施放在拥有真实理智且有未完成任务的玩家身上时，
+ * 还会标记该玩家（{@link NatsumeTaskMarks}）：在她的本能视野中显示粉色；若该玩家未在 {@link #TASK_MARK_TICKS} 内完成任务，
+ * 她获得 {@link #TASK_MARK_REWARD} 金币。
  */
 public final class NatsumeRules {
 
@@ -107,7 +111,28 @@ public final class NatsumeRules {
     /** Sanity reward of a completed purple task (half of Wathe's 0.5). 完成一项紫色任务的理智奖励（Wathe 0.5 的一半）。 */
     public static final float PURPLE_SANITY_REWARD = 0.25F;
 
+    /**
+     * Task mark of a skill-1 cast (owner 2026-12-14): how long the marked player has to finish a task, 45 s from the
+     * cast (a new cast on the same player starts it again). / 技能一施放的任务标记（所有者 2026-12-14）：被标记者完成一项任务
+     * 的时限，自施放起 45 秒（对同一玩家再次施放会重新计时）。
+     */
+    public static final int TASK_MARK_TICKS = 45 * TickTime.TICKS_PER_SECOND;
+    /** Coins she gets when a marked player finishes no task in time. / 被标记者未按时完成任务时她获得的金币。 */
+    public static final int TASK_MARK_REWARD = 50;
+    /** Pink of a marked player in her instinct view. / 她本能视野中被标记者的粉色。 */
+    public static final int TASK_MARK_COLOR = 0xFF6EC7;
+
     private NatsumeRules() {
+    }
+
+    /**
+     * Whether a skill-1 cast marks its target: never herself; only a player with real sanity (so real Wathe tasks,
+     * not a killer's fake ones) who holds at least one unfinished task at the cast.
+     * 技能一的施放是否标记目标：绝不标记她自己；只标记拥有真实理智（因而是真正的 Wathe 任务，而非杀手的假任务）、且施放时
+     * 至少持有一项未完成任务的玩家。
+     */
+    public static boolean marksTaskTarget(boolean self, boolean realMood, boolean holdsTask) {
+        return !self && realMood && holdsTask;
     }
 
     public static boolean isNatsume(@Nullable Role role) {

@@ -1,8 +1,12 @@
 package dev.caecorthus.sparkdlc.client.mixin.trait;
 
+import dev.caecorthus.sparkdlc.client.item.lethalmark.LethalMarkClient;
+import dev.caecorthus.sparkdlc.client.role.killer.timestealer.TimeTheftClientHighlight;
 import dev.caecorthus.sparkdlc.client.role.civilian.coroner.CoronerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.commander.CommanderClient;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.BlackRavenInstinctClientHooks;
+import dev.caecorthus.sparkdlc.client.role.killer.natsume.NatsumeTaskMarkInstinctHooks;
+import dev.caecorthus.sparkdlc.client.role.killer.remiliaservant.RemiliaServantInstinctRules;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.caecorthus.sparkdlc.client.trait.instinct.GoingDarkInstinctClientHooks;
@@ -212,6 +216,21 @@ public abstract class WatheClientMixin {
             if (context.conscienceDelegatesToNative()) {
                 return;
             }
+            // The keyless next-hit mark (blade / Dream axe) and the time-theft curse outline belong to an item or a
+            // curse the viewer used, not to the killer instinct Conscience restricts, so they show for a Conscience
+            // viewer too, ahead of the Conscience colour, with their own hiding rules (owner 2026-12-14). Only when
+            // the mark is what Wathe's event would draw: a higher answer, such as a priority-100 skip() (the
+            // uncamouflaged Stowaway behind a wall), still wins, as for the Party Animal's keyless outlines.
+            // 免按键的下一击标记（义之剑 / 巨幕铁斧）与窃时诅咒描边属于观察者用过的物品或诅咒，而非善良所限制的杀手本能，
+            // 因此善良观察者同样能看到，且先于善良颜色，并沿用它们各自的隐藏规则（所有者 2026-12-14）。仅当 Wathe 事件
+            // 实际会画出该标记时才采用：更高的答复（例如优先级 100 的 skip()，墙后未伪装的偷渡者）仍然优先，与派对狂的
+            // 免按键描边相同。
+            Integer usedItemOutline = sparkdlc$winningKeylessMark(playerTarget,
+                    LethalMarkClient.keylessColor(playerTarget), TimeTheftClientHighlight.keylessColor(playerTarget));
+            if (usedItemOutline != null) {
+                cir.setReturnValue(usedItemOutline);
+                return;
+            }
             // Bomb holders keep Bomber instinct visibility beyond Conscience's normal 10-block range.
             // 持弹者保留炸弹客本能可视，不受善良普通目标 10 格限制影响。
             boolean bombHolderIgnoresRange = context.isBomber()
@@ -272,11 +291,29 @@ public abstract class WatheClientMixin {
             cir.setReturnValue(-1);
             return;
         }
+        // 夏目安安's keyed task-mark pink beats the alignment and disguise fallbacks below (a Conscience killer she
+        // marked would otherwise read civilian green), but only when it is what Wathe's event would draw, so every
+        // skip() veto still hides the target.
+        // 夏目安安按键显示的任务标记粉色优先于下方的阵营与伪装兜底色（否则她标记的善良杀手会显示为平民绿），但仅当 Wathe
+        // 事件实际会画出它时才采用，因此所有 skip() 否决仍会隐藏目标。
+        Integer taskMarkColor = NatsumeTaskMarkInstinctHooks.winningPink(viewer, playerTarget);
+        if (taskMarkColor != null) {
+            cir.setReturnValue(taskMarkColor);
+            return;
+        }
         // Commander: threats orange, the Commander grey, before the Morphling disguise colour.
         // 指挥官：威胁为橙色，指挥官为灰色，优先于变形者伪装颜色。
         Integer commanderColor = CommanderClient.instinctColor(viewer, playerTarget, game);
         if (commanderColor != null) {
             cir.setReturnValue(commanderColor);
+            return;
+        }
+        // Remilia's Servant in its own role colour, so the killers can tell a servant from a fellow killer (owner
+        // 2026-12-14). A servant viewer's wrapper still repaints it in the passenger green.
+        // 大小姐的仆从显示为它自己的职业色，让杀手分得清仆从和同伙杀手（所有者 2026-12-14）。仆从观察者的包装仍会把它改画成乘客绿。
+        Integer servantColor = RemiliaServantInstinctRules.killerInstinctColor(viewer, playerTarget, game);
+        if (servantColor != null) {
+            cir.setReturnValue(servantColor);
             return;
         }
         Integer morphlingColor = sparkdlc$conscienceMorphlingDisguiseColor(playerTarget, game, morphling);
@@ -304,6 +341,25 @@ public abstract class WatheClientMixin {
                 cir.setReturnValue(PartyAnimalInstinctClientHooks.nativeKillerInstinctColor(context, playerTarget));
             }
         }
+    }
+
+    /**
+     * The keyless mark colour Wathe's event would actually draw on {@code target}: one of {@code first} /
+     * {@code second} (each the mark's own answer, or null), and only when the event's winning verdict is that keyless
+     * colour, so a higher answer (a skip() veto, a keyed outline while the key is held) still wins.
+     * Wathe 事件实际会在目标上画出的免按键标记颜色：{@code first} / {@code second} 之一（各为该标记自身的答复或 null），且仅当
+     * 事件的胜出裁决正是该免按键颜色时才返回，因此更高的答复（skip() 否决、按键时的按键描边）仍然优先。
+     */
+    private static Integer sparkdlc$winningKeylessMark(PlayerEntity target, Integer first, Integer second) {
+        if (first == null && second == null) {
+            return null;
+        }
+        GetInstinctHighlight.HighlightResult verdict = GetInstinctHighlight.EVENT.invoker().getHighlight(target);
+        if (verdict == null || verdict.isSkip() || verdict.requiresKeybind() || verdict.color() == -1) {
+            return null;
+        }
+        int color = verdict.color();
+        return (first != null && first == color) || (second != null && second == color) ? color : null;
     }
 
     /**

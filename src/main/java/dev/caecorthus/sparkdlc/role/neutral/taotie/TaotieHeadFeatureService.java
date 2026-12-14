@@ -17,9 +17,12 @@ import java.util.OptionalInt;
 /**
  * Taotie head registration, called once from {@code RoleKitEvents} (main initializer, so the daze guards also run on
  * the client): the daze interaction lock, the forced-cooldown store ({@code ForcedCooldowns}) and the per-round
- * cleanup. The packet, entity, components, payload guard and replay line are wired in their own registries.
+ * cleanup, plus (owner 2026-12-13) the Taotie economy ({@link TaotieEconomyService}) and shop
+ * ({@link TaotieShopService}). The packet, entity, components, payload guard and replay line are wired in their own
+ * registries.
  * 饕餮头颅注册入口，由 {@code RoleKitEvents} 调用一次（主初始化器，因此眩晕守卫在客户端也会运行）：眩晕交互锁、强制冷却
- * 存储（{@code ForcedCooldowns}）与单局清理。数据包、实体、组件、数据包拦截与回放文本在各自的注册处接入。
+ * 存储（{@code ForcedCooldowns}）与单局清理，另有（所有者 2026-12-13）饕餮经济（{@link TaotieEconomyService}）与商店
+ * （{@link TaotieShopService}）。数据包、实体、组件、数据包拦截与回放文本在各自的注册处接入。
  */
 public final class TaotieHeadFeatureService {
     private static boolean registered;
@@ -33,6 +36,9 @@ public final class TaotieHeadFeatureService {
         }
         registered = true;
         TaotieHeadDazeGuards.register();
+        // Owner 2026-12-13: task pay, money counter and the 本能透视 shop row (both sides). / 所有者 2026-12-13：任务收入、金币显示与「本能透视」商店条目（两端）。
+        TaotieEconomyService.register();
+        TaotieShopService.register();
         // Forced-cooldown seam: forced-cooldown features may floor/extend the head cooldown. Nominal = the tier for the
         // current living stomach (60 s when empty).
         // 强制冷却接缝：强制冷却功能可为头颅冷却设下限或延长；标称值为当前体内存活人数对应的档位（体内为空时 60 秒）。

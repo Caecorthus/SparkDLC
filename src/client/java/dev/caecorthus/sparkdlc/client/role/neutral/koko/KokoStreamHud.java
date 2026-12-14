@@ -78,7 +78,8 @@ public final class KokoStreamHud {
         int players = game.getAllPlayers().size();
         KokoLiveGameKind liveKind = state.isLive() ? KokoLiveClientState.ownKind() : null;
         List<KokoStreamHudRules.Line> lines = KokoStreamHudRules.lines(new KokoStreamHudRules.State(
-                state.traffic(), KokoRules.winTraffic(players), KokoRules.speedTraffic(players), state.isLive(),
+                state.traffic(), KokoRules.winTraffic(players), state.winReached(), KokoRules.speedTraffic(players),
+                state.isLive(),
                 liveKind == null ? null : liveKind.translationKey(), state.cooldownRemaining(now),
                 witch.hasManaSystem(), witch.getMana(), state.cheered(), state.instinctAllRemaining(now),
                 state.corpseCooldownRemaining(now), state.splitScreenHolders().size(), state.speedUnlocked(),

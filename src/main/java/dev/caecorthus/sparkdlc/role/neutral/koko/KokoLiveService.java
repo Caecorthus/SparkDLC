@@ -47,8 +47,9 @@ import org.jetbrains.annotations.Nullable;
  *   <li>Every server tick: abort on death, a role change, a round that is not ACTIVE, a disconnect or a Taotie's
  *   swallow; otherwise apply the input, advance the game one server tick and send {@code koko_live_frame} to her and
  *   to every viewer (each living split-screen holder and every spectator).</li>
- *   <li>End: SUCCESS pays {@link KokoRules#trafficFor} for the holders alive at settlement and opens her 15 s "see
- *   everyone" window; FAILURE pays the failure rate; CLOSED ({@code koko_live_close}) and ABORTED pay nothing. Every
+ *   <li>End: SUCCESS pays {@link KokoRules#trafficFor} for the holders alive at settlement, pays each of those holders
+ *   {@link KokoRules#HOLDER_SUCCESS_COINS} coins (owner 2026-12-13) and opens her 15 s "see everyone" window; FAILURE
+ *   pays the failure rate (no coins); CLOSED ({@code koko_live_close}) and ABORTED pay nothing. Every
  *   end starts the 30 s cooldown and sends {@code koko_live_end} to her and that tick's viewers, plus an action-bar
  *   line to her.</li>
  * </ul>
@@ -60,8 +61,9 @@ import org.jetbrains.annotations.Nullable;
  * 数据包的客户端在扣除任何东西之前即被拒绝。输入（{@code koko_live_input}）：只接受会话本人且会话 id 匹配的数据包；保留最新
  * 的按住掩码，按下边沿按位或累积，到下一刻统一应用一次。每个服务端刻：死亡、换职业、回合不再是 ACTIVE、断线或被饕餮吞下时
  * 中断；否则应用输入、推进一个服务端刻，并把 {@code koko_live_frame} 发给她和每名观众（每名存活的小分屏持有者与每名旁观者）。
- * 结束：SUCCESS 按结算时存活的持有者人数支付 {@link KokoRules#trafficFor}，并打开她 15 秒的“看到所有人”窗口；FAILURE 按失败
- * 比例支付；CLOSED（{@code koko_live_close}）与 ABORTED 没有流量。每次结束都开始 30 秒冷却，并向她与该刻的观众发送
+ * 结束：SUCCESS 按结算时存活的持有者人数支付 {@link KokoRules#trafficFor}，并给这些持有者每人
+ * {@link KokoRules#HOLDER_SUCCESS_COINS} 金币（所有者 2026-12-13），打开她 15 秒的“看到所有人”窗口；FAILURE 按失败比例支付
+ * （没有金币）；CLOSED（{@code koko_live_close}）与 ABORTED 没有流量。每次结束都开始 30 秒冷却，并向她与该刻的观众发送
  * {@code koko_live_end}，另给她一条动作栏提示。会话只存在于内存中，服务器停止时丢弃；身份分配与 Wathe 的
  * {@code ResetPlayer} 通过 {@code KokoStreamService.clear} 中断她的会话。
  */
@@ -282,10 +284,11 @@ public final class KokoLiveService {
                                List<ServerPlayerEntity> viewers) {
         ServerWorld world = player.getServerWorld();
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
-        int holders = KokoSplitScreenService.holders(world, game).size();
-        int traffic = KokoRules.trafficFor(outcome, holders, session.game.hard());
+        List<ServerPlayerEntity> holders = KokoSplitScreenService.holders(world, game);
+        int traffic = KokoRules.trafficFor(outcome, holders.size(), session.game.hard());
         KokoComponent state = KokoComponent.KEY.get(player);
         state.addTraffic(traffic);
+        KokoSplitScreenService.payHolders(holders, KokoRules.holderCoinsFor(outcome));
         boolean success = outcome == KokoLiveOutcome.SUCCESS;
         if (success) {
             state.startInstinctAll(world.getTime());

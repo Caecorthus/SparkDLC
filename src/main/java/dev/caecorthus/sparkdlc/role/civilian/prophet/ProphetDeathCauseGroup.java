@@ -140,6 +140,9 @@ public enum ProphetDeathCauseGroup {
             // 迪奥（2026-12-09）：在日光下燃烧是死于他自身的本质；最后的狂欢到时是职业自身的时限，与野人的同组。
             entry("sparkdlc:dio_sunlight", SUPERNATURAL),
             entry("sparkdlc:dio_final_carnival_end", PENALTY),
+            // The Pathogen Moment's virus detonation (2026-12-13): a death by the disease, grouped as supernatural.
+            // 病原时刻的引爆病毒（2026-12-13）：死于病毒，归为超自然。
+            entry("sparkdlc:pathogen_detonation", SUPERNATURAL),
             // Knight rule deaths (self-execution, lost duel, pushing a good player off) are penalties like Wathe's
             // shot_innocent.
             // 骑士规则死亡（自裁、决斗失败、推好人下车）与 Wathe 的 shot_innocent 一样属于惩罚。

@@ -1253,7 +1253,7 @@ final class SparkCivilianScenes {
      * stood (spawned there, as the Jester's is, so it lies a block further back than a kill's) and the Fiend is an
      * unseen spectator that cannot move, act, speak or buy; when the time is up it revives on that spot and the corpse
      * is gone. If a Vulture eats the fake corpse meanwhile, the Fiend dies for real. Before the Moment it also feigns
-     * for 5 s once 60 s have passed since the round start or its last revival. The 200-coin Fiend Moment (one per
+     * for 5 s once 60 s have passed since the round start or its last revival. The 100-coin Fiend Moment (one per
      * round) ends the immunity and the feigning and gives Speed II and a crowbar; for its 2 minutes the Fiend sees
      * every living player outlined in his colour through walls and everyone sees him (not while Cooling Oil blinds the
      * viewer, nor hidden Wraiths). The door's own right-click runs first, so the crowbar reaches a locked or jammed
@@ -1264,7 +1264,7 @@ final class SparkCivilianScenes {
      * 50 金币和 4 张便条；中枪得 50 金币，立即让 8 格内其他人的物品冷却提升到 20 秒，复活时再给 5 秒速度 III（无粒子）。
      * 假死时原地留下一具假尸体（与小丑一样生成在他站的地方，所以比击杀留下的尸体靠后一格），魔人成为别人看不见的旁观者，
      * 不能移动、行动、说话或购买；时间到就在原地复活，尸体消失。假死期间尸体若被秃鹫吃掉，魔人就真的死亡。买下时刻前，
-     * 开局或上次复活后满 60 秒时他还会自动假死 5 秒。花 200 金币买下魔人时刻（每局一次）会失去免疫、不再假死，获得速度 II
+     * 开局或上次复活后满 60 秒时他还会自动假死 5 秒。花 100 金币买下魔人时刻（每局一次）会失去免疫、不再假死，获得速度 II
      * 和一把撬棍；时刻持续 2 分钟，期间魔人隔墙看到所有活人以他的颜色描边，所有人也看得到他（被风油精糊眼的人和隐藏的冤魂
      * 除外）。门自己的右键先生效，所以撬棍只作用于上锁或卡住的门（潜行右键时任何门都行），把门撬开且不再关上，除非工程师修好
      * 它（挥手，撬门声很响），之后冷却 5 秒。疾驰（技能键，仅限时刻中）：10 秒速度 IV，冷却 30 秒。撑过时刻即独自获胜。
@@ -1349,7 +1349,7 @@ final class SparkCivilianScenes {
         Actors.highlight(scene, fiend, crimson, 436);
         Actors.highlight(scene, killer, crimson, 436);
         Actors.highlight(scene, vigilante, crimson, 436);
-        SceneCaptions.keyframeCaption(scene, 90, "攒够 200 金币买下魔人时刻：你和活人一般互相隔墙可见（框为示意）");
+        SceneCaptions.keyframeCaption(scene, 90, "攒够 100 金币买下魔人时刻：你和活人一般互相隔墙可见（框为示意）");
         scene.idle(100);
         Actors.walk(scene, fiend, new Vec3d(0.5, 0, 0.2), 6);
         scene.idle(8);

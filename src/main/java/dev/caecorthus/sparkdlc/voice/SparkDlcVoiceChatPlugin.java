@@ -32,7 +32,6 @@ import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanMomentService;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.jester.JesterMomentService;
-import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenVisibility;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithCommunicationPolicy;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
@@ -58,18 +57,18 @@ import org.jetbrains.annotations.Nullable;
  * in registration order, which used to be plugin order (role kits, traits, the mod's own roles) and is now the order
  * of the calls below. The plugin id is only printed in Simple Voice Chat's log; nothing is saved under it.
  *
- * <p>Role kits: the Morphling serum voice disguise, the Reporter's relays, and the mutes of the Jester's moment and
- * of a T-Virus-revived Pathogen. Traits: the two-way mute of a Depression psycho. The mod's own roles: the Wraith
- * life-cycle voice rules, the mutes of players who play dead or are hidden, the Saboteur's faction voice, the Blind's
- * lowest-priority voice perception, and on a physical client the Holy Flash and BEAR hearing filters
- * ({@link ClientVoiceReceivers}).</p>
+ * <p>Role kits: the Morphling serum voice disguise, the Reporter's relays, and the mute of the Jester's moment
+ * (a T-Virus-revived Pathogen has spoken again since 2026-12-13). Traits: the two-way mute of a Depression psycho.
+ * The mod's own roles: the Wraith life-cycle voice rules, the mutes of players who play dead or are hidden, the
+ * Saboteur's faction voice, the Blind's lowest-priority voice perception, and on a physical client the Holy Flash and
+ * BEAR hearing filters ({@link ClientVoiceReceivers}).</p>
  *
  * 本模组唯一的 Simple Voice Chat 插件（{@code fabric.mod.json} 的 {@code voicechat}）。它取代了三个插件，
  * {@link #registerEvents} 按它们原有的顺序与优先级注册各处理器：Simple Voice Chat 用稳定排序按优先级排列同一事件的处理器，
  * 因此同优先级的处理器按注册顺序执行；该顺序原先是插件顺序（职业套件、词条、本模组自有职业），现在就是下面调用的顺序。
  * 插件 id 只出现在 Simple Voice Chat 的日志里，没有任何数据以它为名保存。
  *
- * <p>职业套件：变形试剂的语音伪装、记者的转发，以及小丑时刻与被 T病毒复活的病原体的静音。词条：抑郁疯魔期间的双向静音。
+ * <p>职业套件：变形试剂的语音伪装、记者的转发，以及小丑时刻的静音（被 T病毒复活的病原体自 2026-12-13 起可以说话）。词条：抑郁疯魔期间的双向静音。
  * 本模组自有职业：冤魂生命周期各阶段的语音规则、装死或隐藏玩家的静音、破坏者的阵营语音、盲人最低优先级的语音感知，
  * 以及物理客户端上的圣光弹与 BEAR 听力滤波（{@link ClientVoiceReceivers}）。</p>
  *
@@ -79,8 +78,6 @@ import org.jetbrains.annotations.Nullable;
  * 这样 B 的原始语音仍然保留，同时 A 附近的玩家也会听见“从 A 身上传来的 B 声音”。</p>
  *
  * <p>小丑时刻：被触发时刻的小丑从中枪起到时刻结束既不能说话也听不到（见 {@link JesterMomentService#isVoiceBlocked}）。</p>
- *
- * <p>病原体：被 T病毒复活的存活病原体不能说话，但仍能听见（见 {@link PathogenVisibility#isMuted}）。</p>
  */
 public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
     /** Server API, kept so gameplay code can drop a revived player out of its group. / 服务端 API，供玩法代码把复活的玩家移出语音分组。 */
@@ -153,14 +150,12 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         }
     }
 
-    /** Jester moment, muted Pathogen, Morphling disguise and Reporter relays. / 小丑时刻、病原体静音、变形伪装与记者转发。 */
+    /** Jester moment, Morphling disguise and Reporter relays. / 小丑时刻、变形伪装与记者转发。 */
     private void registerRoleKitVoiceRules(EventRegistration registration) {
         // Highest priority: Simple Voice Chat stops dispatching once an event is cancelled, so a muted Jester's voice
         // never reaches Wathe's walkie-talkie relay, the Noisemaker broadcast or the morph relay below.
         // 最高优先级：事件被取消后 Simple Voice Chat 不再分发，因此静音小丑的声音不会进入 Wathe 对讲机、喧哗者广播或下方的伪装转发。
         registration.registerEvent(MicrophonePacketEvent.class, this::blockJesterMomentSpeaker, Integer.MAX_VALUE);
-        // A living Pathogen revived by a T-Virus never speaks; it still hears. / T病毒复活的存活病原体不能说话，但仍能听见。
-        registration.registerEvent(MicrophonePacketEvent.class, this::blockMutedPathogenSpeaker, Integer.MAX_VALUE);
         // Every server-to-client voice packet, including relays other plugins build, passes these per-listener events.
         // 每个服务端发往客户端的语音包（包括其他插件构造的转发）都会经过这些逐接收者事件。
         registration.registerEvent(EntitySoundPacketEvent.class, this::blockJesterMomentListener, Integer.MAX_VALUE);
@@ -217,12 +212,6 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
 
     private void blockJesterMomentSpeaker(MicrophonePacketEvent event) {
         if (JesterMomentService.isVoiceBlocked(resolveServerPlayer(event.getSenderConnection()))) {
-            event.cancel();
-        }
-    }
-
-    private void blockMutedPathogenSpeaker(MicrophonePacketEvent event) {
-        if (PathogenVisibility.isMuted(resolveServerPlayer(event.getSenderConnection()))) {
             event.cancel();
         }
     }
@@ -607,8 +596,8 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
             return;
         }
         if (dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerSpeech.isMuted(speaker)) {
-            // A living Cat Killer cannot speak (owner 2026-12-12): muted but still hears, like a T-Virus Pathogen.
-            // 存活的猫娘杀手不能说话（所有者 2026-12-12）：被静音但仍能听见，与 T病毒病原体相同。
+            // A living Cat Killer cannot speak (owner 2026-12-12): muted but still hears.
+            // 存活的猫娘杀手不能说话（所有者 2026-12-12）：被静音但仍能听见。
             event.cancel();
             return;
         }

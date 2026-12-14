@@ -1,17 +1,29 @@
 package dev.caecorthus.sparkdlc.role.neutral.koko;
 
+import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcFactions;
+import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
 import dev.caecorthus.sparkdlc.role.neutral.koko.live.KokoLiveOutcome;
+import dev.doctor4t.wathe.cca.GameRoundEndComponent;
+import dev.doctor4t.wathe.game.GameFunctions;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Identifier;
 
 /**
- * The pure rules of the reworked 泽渡可可 (owner spec 2026-12-04): the stream payout per split-screen holder, the win
- * without the live requirement, the Speed III unlock, the go-live, corpse-stream, speed-toggle and Split Screen give
+ * The pure rules of the reworked 泽渡可可 (owner specs 2026-12-04 and 2026-12-13): the stream payout per split-screen
+ * holder and the holders' coins, the latched threshold and the co-win with the winning side (and the round-end rows
+ * it completes), the Speed III unlock, the go-live, corpse-stream, speed-toggle and Split Screen give and kill-transfer
  * verdicts, and the lightstick denials. Pure functions only: no player, no world.
- * 重做后的泽渡可可的纯规则（所有者规格 2026-12-04）：按小分屏持有者计算的直播奖励、不再要求直播的胜利、速度 III 解锁、
- * 开播、尸体直播、速度开关与小分屏赠送的判定，以及应援棒的拒绝原因。只测纯函数：没有玩家，也没有世界。
+ * 重做后的泽渡可可的纯规则（所有者规格 2026-12-04 与 2026-12-13）：按小分屏持有者计算的直播奖励与持有者的金币、锁存的阈值与
+ * 跟随获胜方一同获胜（及其补全的结算行）、速度 III 解锁、开播、尸体直播、速度开关、小分屏赠送与击杀传递的判定，以及应援棒的
+ * 拒绝原因。只测纯函数：没有玩家，也没有世界。
  */
 public final class KokoRulesGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -27,16 +39,116 @@ public final class KokoRulesGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void winNoLongerNeedsTheStream(TestContext context) {
+    public void holdersEarnCoinsOnlyOnSuccess(TestContext context) {
+        check(KokoRules.holderCoinsFor(KokoLiveOutcome.SUCCESS) == 25, "a success pays each holder 25 coins");
+        check(KokoRules.holderCoinsFor(KokoLiveOutcome.FAILURE) == 0, "a failure pays nothing");
+        check(KokoRules.holderCoinsFor(KokoLiveOutcome.RUNNING) == 0, "a running stream pays nothing");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void thresholdLatchesAndJoinsTheWinningSide(TestContext context) {
         check(KokoRules.winTraffic(8) == 700 && KokoRules.speedTraffic(8) == 350, "thresholds keep their formula");
-        check(KokoRules.wins(true, true, false, 700, 8), "alive at the threshold wins, live or not");
-        check(!KokoRules.wins(true, true, false, 699, 8), "below the threshold does not win");
-        check(!KokoRules.wins(true, false, false, 700, 8), "a dead Koko does not win");
-        check(!KokoRules.wins(true, true, true, 700, 8), "a swallowed Koko does not win");
-        check(!KokoRules.wins(false, true, false, 700, 8), "only a Koko wins this way");
+        check(KokoRules.reachesWinTraffic(false, 700, 8), "the threshold latches at 700 with 8 players");
+        check(!KokoRules.reachesWinTraffic(false, 699, 8), "not below it");
+        check(!KokoRules.reachesWinTraffic(true, 0, 8), "a latched threshold does not latch again, whatever she spent");
+        check(KokoRules.statusSide(GameFunctions.WinStatus.PASSENGERS, false) == KokoRules.WinningSide.CIVILIANS,
+                "passengers are the civilians");
+        check(KokoRules.statusSide(GameFunctions.WinStatus.TIME, false) == KokoRules.WinningSide.CIVILIANS,
+                "the clock running out is the civilians' win");
+        check(KokoRules.statusSide(GameFunctions.WinStatus.KILLERS, false) == KokoRules.WinningSide.KILLERS,
+                "killers are the killers");
+        check(KokoRules.statusSide(GameFunctions.WinStatus.NEUTRAL, true) == KokoRules.WinningSide.TEAM_JIAHAO,
+                "a neutral win with a Team Jiahao winner is Team Jiahao's");
+        check(KokoRules.statusSide(GameFunctions.WinStatus.NEUTRAL, false) == KokoRules.WinningSide.OTHER,
+                "any other neutral win is not hers");
+        check(KokoRules.statusSide(GameFunctions.WinStatus.LOOSE_END, false) == KokoRules.WinningSide.OTHER,
+                "the Loose End is not hers");
+        check(KokoRules.statusSide(GameFunctions.WinStatus.NONE, true) == KokoRules.WinningSide.OTHER,
+                "no win is not hers");
+        check(KokoRules.factionSide(SparkDlcFactions.WITCH) == KokoRules.WinningSide.WITCHES,
+                "the witch faction's win is hers to join");
+        check(KokoRules.factionSide(SparkDlcFactions.MURDEROUS_WITCH) == KokoRules.WinningSide.OTHER,
+                "the Murderous Witch's is not");
+        check(KokoRules.joinsWinningSide(KokoRules.WinningSide.KILLERS, true, true), "alive and reached: she joins");
+        check(!KokoRules.joinsWinningSide(KokoRules.WinningSide.KILLERS, false, true), "a dead Koko does not");
+        check(!KokoRules.joinsWinningSide(KokoRules.WinningSide.WITCHES, true, false), "below the threshold she does not");
+        check(!KokoRules.joinsWinningSide(KokoRules.WinningSide.OTHER, true, true), "never another side's solo win");
         check(KokoRules.unlocksSpeed(false, 350, 8), "Speed III unlocks at half the threshold");
         check(!KokoRules.unlocksSpeed(false, 349, 8), "not below it");
         check(!KokoRules.unlocksSpeed(true, 1000, 8), "an unlocked Speed III does not unlock again");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void roundEndRowsLetHerJoinTheWinningSide(TestContext context) {
+        UUID koko = UUID.randomUUID();
+        UUID lateKoko = UUID.randomUUID();
+        UUID killer = UUID.randomUUID();
+        Set<UUID> reached = Set.of(koko);
+        // Killers win: the reached ALIVE Koko joins and moves last; the one below the threshold does not.
+        // 杀手获胜：达标且存活的可可加入并移到最后；未达标的不加入。
+        List<GameRoundEndComponent.RoundEndData> rows = new ArrayList<>(List.of(
+                row(koko, KokoRules.ROLE_ID, GameRoundEndComponent.PlayerEndStatus.ALIVE, false),
+                row(lateKoko, KokoRules.ROLE_ID, GameRoundEndComponent.PlayerEndStatus.ALIVE, false),
+                row(killer, Identifier.of("wathe", "killer"), GameRoundEndComponent.PlayerEndStatus.ALIVE, true)));
+        KokoWinService.completeRoundEndRows(rows, GameFunctions.WinStatus.KILLERS, reached::contains);
+        check(rows.size() == 3 && rows.get(2).player().getId().equals(koko) && rows.get(2).isWinner(),
+                "the reached Koko wins with the killers, behind the other rows");
+        check(!rows.get(0).isWinner() && rows.get(0).player().getId().equals(lateKoko),
+                "a Koko below the threshold does not");
+        KokoWinService.completeRoundEndRows(rows, GameFunctions.WinStatus.KILLERS, reached::contains);
+        check(rows.get(2).player().getId().equals(koko) && rows.get(2).isWinner(), "idempotent");
+
+        // A dead Koko never joins. / 死亡的可可永不加入。
+        List<GameRoundEndComponent.RoundEndData> dead = new ArrayList<>(List.of(
+                row(koko, KokoRules.ROLE_ID, GameRoundEndComponent.PlayerEndStatus.DEAD, false)));
+        KokoWinService.completeRoundEndRows(dead, GameFunctions.WinStatus.PASSENGERS, reached::contains);
+        check(!dead.get(0).isWinner(), "a dead Koko loses with everyone else");
+
+        // Team Jiahao's neutral win includes her; another neutral's solo win does not.
+        // 嘉豪阵营的中立胜利包括她；其他中立的独自胜利不包括。
+        List<GameRoundEndComponent.RoundEndData> jiahao = new ArrayList<>(List.of(
+                row(koko, KokoRules.ROLE_ID, GameRoundEndComponent.PlayerEndStatus.ALIVE, false),
+                row(killer, InsiderRules.CORRUPT_COP_ID, GameRoundEndComponent.PlayerEndStatus.ALIVE, true)));
+        KokoWinService.completeRoundEndRows(jiahao, GameFunctions.WinStatus.NEUTRAL, reached::contains);
+        check(jiahao.get(1).player().getId().equals(koko) && jiahao.get(1).isWinner()
+                && jiahao.get(0).isWinner(), "she wins with Team Jiahao, after its row");
+        List<GameRoundEndComponent.RoundEndData> solo = new ArrayList<>(List.of(
+                row(koko, KokoRules.ROLE_ID, GameRoundEndComponent.PlayerEndStatus.ALIVE, false),
+                row(killer, Identifier.of("sparkdlc", "furandoru"), GameRoundEndComponent.PlayerEndStatus.ALIVE,
+                        true)));
+        KokoWinService.completeRoundEndRows(solo, GameFunctions.WinStatus.NEUTRAL, reached::contains);
+        check(!solo.get(0).isWinner() && solo.get(1).isWinner(), "a neutral's solo win is not hers");
+
+        // A row another writer already made a winner (a witch faction co-winner) keeps it and moves last.
+        // 其他写入方已标为获胜的行（魔女阵营的共同赢家）保持获胜并移到最后。
+        List<GameRoundEndComponent.RoundEndData> witch = new ArrayList<>(List.of(
+                row(koko, KokoRules.ROLE_ID, GameRoundEndComponent.PlayerEndStatus.ALIVE, true),
+                row(killer, Identifier.of("sparkdlc", "grand_witch"), GameRoundEndComponent.PlayerEndStatus.ALIVE,
+                        true)));
+        KokoWinService.completeRoundEndRows(witch, GameFunctions.WinStatus.NEUTRAL, id -> false);
+        check(witch.get(1).player().getId().equals(koko) && witch.get(1).isWinner(),
+                "a co-winner row is never demoted");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void splitScreenPassesToTheKillerLikeAWitchFactor(TestContext context) {
+        check(KokoRules.killTransfer(true, true, true, false, false, true) == KokoRules.KillTransfer.TRANSFER,
+                "an eligible killer with room takes it");
+        check(KokoRules.killTransfer(false, true, true, false, false, true) == KokoRules.KillTransfer.KEEP,
+                "a death the Last Stand intercepted changes nothing");
+        check(KokoRules.killTransfer(true, false, true, false, false, true) == KokoRules.KillTransfer.KEEP,
+                "nothing to pass without a Split Screen");
+        check(KokoRules.killTransfer(true, true, false, false, false, true) == KokoRules.KillTransfer.LOSE,
+                "no eligible killer (none, self, dead, offline): it is lost, as a factor is");
+        check(KokoRules.killTransfer(true, true, true, true, false, true) == KokoRules.KillTransfer.LOSE,
+                "a Koko killer does not take it");
+        check(KokoRules.killTransfer(true, true, true, false, true, true) == KokoRules.KillTransfer.LOSE,
+                "a killer who already holds one does not take another");
+        check(KokoRules.killTransfer(true, true, true, false, false, false) == KokoRules.KillTransfer.LOSE,
+                "a full hotbar loses it");
         context.complete();
     }
 
@@ -94,6 +206,12 @@ public final class KokoRulesGameTest implements FabricGameTest {
         check(KokoRules.lightstickDenial(true, true, false, true, 500) != null, "not while cheered");
         check(KokoRules.lightstickDenial(true, false, true, true, 500) != null, "not while holding one");
         context.complete();
+    }
+
+    private static GameRoundEndComponent.RoundEndData row(UUID id, Identifier role,
+                                                          GameRoundEndComponent.PlayerEndStatus status, boolean winner) {
+        return new GameRoundEndComponent.RoundEndData(new GameProfile(id, "p" + id.toString().substring(0, 8)), role,
+                status, winner);
     }
 
     private static void check(boolean condition, String message) {

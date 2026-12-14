@@ -10,7 +10,7 @@ import java.util.List;
 
 /**
  * Pure presentation rules of Koko's owner-only rows in the bottom-right corner, top to bottom: her traffic against the
- * round's win threshold; her stream ("live · game", "available in N s", "needs 60 mana", "ready (press G)"); "cheered:
+ * round's win threshold (once reached, latched, "reached: you win with the winning side", owner 2026-12-13); her stream ("live · game", "available in N s", "needs 60 mana", "ready (press G)"); "cheered:
  * the next stream is hard" while she holds the mark; the 15 s "see everyone" countdown after a successful stream; her
  * corpse stream ("available in N s" / "ready"); her split-screen viewers; and her Speed III ("locked until N traffic",
  * "off (press N)", "on (press N)"). Inputs are the local player's own synced state only (her {@code KokoComponent}
@@ -20,7 +20,8 @@ import java.util.List;
  * line, lifted above the hotbar column at narrow GUI widths) and stack upwards from it; her mana stays in the shared
  * top-right mana row. Role-owned presentation; never the witch skill inventory panel and never the action bar. No
  * Minecraft client types, so it is unit-testable.
- * 可可右下角仅本人可见各行的纯展示规则，自上而下：流量与本局获胜阈值；直播（“直播中 · 游戏”“N 秒后可用”“需要 60 魔力”
+ * 可可右下角仅本人可见各行的纯展示规则，自上而下：流量与本局获胜阈值（达到后锁存，显示“已达标：随获胜方一同获胜”，所有者
+ * 2026-12-13）；直播（“直播中 · 游戏”“N 秒后可用”“需要 60 魔力”
  * “就绪（按 G）”）；持有应援标记时的“应援中：下次直播为困难”；直播成功后 15 秒的“全员透视”倒计时；尸体直播（“N 秒后可用”/
  * “就绪”）；分屏观众人数；速度 III（“流量达到 N 解锁”“关闭（按 N）”“开启（按 N）”）。输入只有本地玩家自己的同步状态（依据
  * 客户端世界时钟读取的 KokoComponent、魔力、用于阈值的本局名单、她自己打开的直播的游戏），因此这些行不会泄露其他玩家，也不做
@@ -30,6 +31,11 @@ import java.util.List;
  */
 public final class KokoStreamHudRules {
     public static final String TRAFFIC_KEY = "hud.sparkdlc.koko.traffic";
+    /**
+     * The traffic row once her threshold was reached this round: she now wins with the winning side.
+     * 本局达到过阈值后的流量行：她现在会随获胜方一同获胜。
+     */
+    public static final String TRAFFIC_REACHED_KEY = "hud.sparkdlc.koko.traffic_reached";
     public static final String LIVE_KEY = "hud.sparkdlc.koko.stream.live";
     /** Live, but this client has not seen the game yet (no open packet). / 直播中，但本客户端尚未得知游戏。 */
     public static final String LIVE_UNKNOWN_KEY = "hud.sparkdlc.koko.stream.live_unknown";
@@ -107,7 +113,8 @@ public final class KokoStreamHudRules {
      * 各行读取的全部数据，已从她的同步状态取出。liveGameKey 是她自己打开的直播的游戏（本客户端尚未得知时为 null）；刻数均为剩余
      * 刻数（0 表示没有）。
      */
-    public record State(int traffic, int winTraffic, int speedTraffic, boolean live, @Nullable String liveGameKey,
+    public record State(int traffic, int winTraffic, boolean winReached, int speedTraffic, boolean live,
+                        @Nullable String liveGameKey,
                         int streamCooldownTicks, boolean hasManaSystem, int mana, boolean cheered,
                         int instinctAllTicks, int corpseCooldownTicks, int viewers, boolean speedUnlocked,
                         boolean speedOn) {
@@ -137,7 +144,7 @@ public final class KokoStreamHudRules {
      */
     public static List<Line> lines(State state) {
         List<Line> lines = new ArrayList<>(7);
-        lines.add(trafficLine(state.traffic(), state.winTraffic()));
+        lines.add(trafficLine(state.traffic(), state.winTraffic(), state.winReached()));
         lines.add(streamLine(state.live(), state.liveGameKey(), state.streamCooldownTicks(), state.hasManaSystem(),
                 state.mana()));
         if (state.cheered()) {
@@ -154,10 +161,15 @@ public final class KokoStreamHudRules {
         return lines;
     }
 
-    /** The traffic row: "traffic N / threshold". / 流量行：“流量 N / 阈值”。 */
-    public static Line trafficLine(int traffic, int winTraffic) {
-        return new Line(Slot.TRAFFIC, TRAFFIC_KEY, Argument.TRAFFIC, Math.max(0, traffic), READY_COLOR, winTraffic,
-                null, KeyHint.NONE);
+    /**
+     * The traffic row: "traffic N / threshold", and once the threshold was reached this round (latched, whatever she
+     * spent since) "traffic N / threshold · reached: you win with the winning side". She never wins alone.
+     * 流量行：“流量 N / 阈值”；本局达到过阈值后（锁存，无论之后花掉多少）为“流量 N / 阈值 · 已达标：随获胜方一同获胜”。她从不
+     * 独自获胜。
+     */
+    public static Line trafficLine(int traffic, int winTraffic, boolean winReached) {
+        return new Line(Slot.TRAFFIC, winReached ? TRAFFIC_REACHED_KEY : TRAFFIC_KEY, Argument.TRAFFIC,
+                Math.max(0, traffic), READY_COLOR, winTraffic, null, KeyHint.NONE);
     }
 
     /**

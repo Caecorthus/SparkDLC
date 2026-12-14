@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceService;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponHits;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
@@ -134,7 +135,7 @@ public final class SeekerDeviceHits {
             return false;
         }
         SeekerBreakSource source;
-        if (gun.isOf(WatheItems.REVOLVER)) {
+        if (gun.isOf(WatheItems.REVOLVER) || StandardRevolverItem.isStandardRevolver(gun)) {
             source = SeekerBreakSource.REVOLVER;
         } else if (gun.isOf(WatheItems.DERRINGER)) {
             source = SeekerBreakSource.DERRINGER;

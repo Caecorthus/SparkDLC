@@ -365,6 +365,7 @@
     "role.civilian.windspirit.WindSpiritInstinctMixin",
     "role.killer.witchmaiden.BeveragePlateBlockEntityPoisonAppleParticleMixin",
     "role.neutral.pathogen.BeveragePlateVirusParticleMixin",
+    "role.neutral.pathogen.TranslatableTextContentPathogenDetonateMixin",
     "role.killer.witchmaiden.FocusedFootstepsClientPlayerMovementMixin",
     "role.killer.witchmaiden.FocusedFootstepsKeyboardInputMixin",
     "role.killer.witchmaiden.FocusedFootstepsOwnerSyncMixin",

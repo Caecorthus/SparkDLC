@@ -257,6 +257,14 @@ public final class SparkDlcDeathReasons {
      * 不是攻击：强制、没有击杀者，并登记为词条终结死因。由 {@code role/killer/dio} 发出。
      */
     public static final Identifier DIO_FINAL_CARNIVAL_END = SparkDLC.id("dio_final_carnival_end");
+    /**
+     * The Pathogen Moment's 引爆病毒 (owner 2026-12-13): a Pathogen detonated the shop Virus in a carrier within 3 blocks.
+     * An ordinary, non-forced attack of the Pathogen, so protections and shields answer it. Issued by
+     * {@code role/neutral/pathogen}.
+     * 病原时刻的引爆病毒（所有者 2026-12-13）：病原体引爆了 3 格内带毒者身上的商店病毒。病原体的一次普通、非强制攻击，因此各项
+     * 保护与护盾照常作答。由 {@code role/neutral/pathogen} 发出。
+     */
+    public static final Identifier PATHOGEN_DETONATION = SparkDLC.id("pathogen_detonation");
 
     private SparkDlcDeathReasons() {
     }

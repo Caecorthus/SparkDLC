@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.client.role.killer.morphling;
 
 import dev.caecorthus.sparkdlc.client.render.ClientFrame;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerCorpseClient;
-import dev.caecorthus.sparkdlc.client.role.neutral.pathogen.PathogenGrayCrowdClient;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphBodyDisguiseWorldComponent;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphMarkPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
@@ -124,13 +123,6 @@ public final class MorphlingAppearanceClientHelper {
             return null;
         }
 
-        // A revived (converted) Pathogen sees every non-Pathogen as a gray Steve, disguises included.
-        // 被复活的转化病原体眼中，所有非病原体（包括伪装者）都是灰色史蒂夫。
-        SkinTextures pathogenView = PathogenGrayCrowdClient.skinFor(player);
-        if (pathogenView != null) {
-            return pathogenView;
-        }
-
         MorphlingPlayerComponent originalMorph = MorphlingPlayerComponent.KEY.get(player);
         if (originalMorph.getMorphTicks() > 0) {
             /*
@@ -186,10 +178,6 @@ public final class MorphlingAppearanceClientHelper {
         SkinTextures partygoer = PartygoerCorpseClient.skinFor(body);
         if (partygoer != null) {
             return partygoer;
-        }
-        SkinTextures pathogenView = PathogenGrayCrowdClient.skinForBody(body);
-        if (pathogenView != null) {
-            return pathogenView;
         }
         if (shouldRevealOriginalBodyToLocalKiller()) {
             return resolveOriginalSkinTextures(body.getPlayerUuid());

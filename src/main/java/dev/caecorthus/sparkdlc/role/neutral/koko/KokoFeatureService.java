@@ -19,8 +19,9 @@ import net.minecraft.server.network.ServerPlayerEntity;
  * whose receivers only act on the server — Fabric already runs them on the server thread — and the three S2C types
  * {@code koko_live_open}, {@code koko_live_frame} and {@code koko_live_end}, registered here so both sides know them;
  * the client receivers are the client's), the replay formatter, her shop ({@link KokoShopService}), her coins
- * ({@link KokoEconomyService}), her master key and its doors ({@link KokoKeyService}), her win
- * ({@link KokoWinService}), the live sessions ({@link KokoLiveService}), the corpse-stream interaction and world tick
+ * ({@link KokoEconomyService}), her master key and its doors ({@link KokoKeyService}), her settlement (the
+ * co-win with the winning side and the settlement exclusion, {@link KokoWinService}), the Split Screen's kill transfer
+ * ({@link KokoSplitScreenService}), the live sessions ({@link KokoLiveService}), the corpse-stream interaction and world tick
  * ({@link KokoStreamService}) and the per-round state in {@link KokoComponent}: role assignment aborts a running
  * session, clears it and starts the 60 s opening cooldown for a drawn Koko; Wathe's {@code ResetPlayer} (every round
  * end) does the same without the cooldown.
@@ -31,7 +32,8 @@ import net.minecraft.server.network.ServerPlayerEntity;
  * {@code koko_live_input}、{@code koko_live_close} 与 {@code koko_speed_toggle}，其接收器只在服务端执行——Fabric 已在服务端
  * 线程上运行它们；以及三个 S2C 类型 {@code koko_live_open}、{@code koko_live_frame} 与 {@code koko_live_end}，在此注册使两端都
  * 知道它们，客户端接收器由客户端注册）、回放格式化器、商店（{@link KokoShopService}）、金币（{@link KokoEconomyService}）、
- * 万能钥匙及其可开的门（{@link KokoKeyService}）、胜利条件（{@link KokoWinService}）、直播会话（{@link KokoLiveService}）、尸体
+ * 万能钥匙及其可开的门（{@link KokoKeyService}）、结算（跟随获胜方一同获胜与结算排除，{@link KokoWinService}）、小分屏的击杀
+ * 传递（{@link KokoSplitScreenService}）、直播会话（{@link KokoLiveService}）、尸体
  * 直播交互与世界刻（{@link KokoStreamService}），以及 {@link KokoComponent} 中的每局状态：身份分配时中断进行中的会话、清空状态，
  * 并为抽到的可可开始 60 秒开局冷却；Wathe 的 {@code ResetPlayer}（每局结束）做同样的事，但不设冷却。
  * <p>魔力不在此处发放。她通过 {@code WitchManaRules} 加入共享魔力系统，恢复方式与杀意魔女相同，另加每个任务 20 点，由
@@ -68,6 +70,7 @@ public final class KokoFeatureService {
         KokoEconomyService.register();
         KokoKeyService.register();
         KokoWinService.register();
+        KokoSplitScreenService.register();
         KokoLiveService.register();
         KokoStreamService.register();
         RoleAssigned.EVENT.register((player, role) -> {

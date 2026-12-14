@@ -134,6 +134,7 @@ import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRound;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDazeComponent;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.SkateboardRideComponent;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.VultureEatComponent;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.VultureSuperCursePlayerComponent;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.zone.AbyssZoneExposureComponent;
 import dev.caecorthus.sparkdlc.role.witch.accomplice.variant.AccompliceVariantRoundComponent;
@@ -249,6 +250,9 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, VultureSuperCursePlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(VultureSuperCursePlayerComponent::new);
+        registry.beginRegistration(PlayerEntity.class, VultureEatComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(VultureEatComponent::new);
         registry.beginRegistration(PlayerEntity.class, PartyAnimalSkillComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(PartyAnimalSkillComponent::new);
@@ -763,6 +767,11 @@ public final class SparkDlcComponents
         // 恶魔之妹的组件之后。
         registry.register(dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlComponent.KEY,
                 dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlComponent::new);
+        // The Pathogen Moment (owner 2026-12-13): started or not and its progress, synced to Pathogens only; appended
+        // last, after the Conductor's door control.
+        // 病原时刻（所有者 2026-12-13）：是否已开始及其进度，只同步给病原体；追加在最后，位于列车长车门控制之后。
+        registry.register(dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenMomentWorldComponent.KEY,
+                dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenMomentWorldComponent::new);
     }
 
     @Override

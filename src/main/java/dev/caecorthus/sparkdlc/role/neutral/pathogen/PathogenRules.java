@@ -8,10 +8,11 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Pure rules for the Pathogen buff (owner decisions 2026-10-06): task money, the Virus / T-Virus shop, carriers,
- * the antidote cure, revives and outline colours. Inputs in, values out, no world access.
- * 病原体增强的纯规则（所有者 2026-10-06 决定）：任务金币、病毒 / T病毒商店、带毒者、解毒剂治疗、复活与描边颜色。
- * 只接收输入、返回结果，不访问世界。
+ * Pure rules for the Pathogen buff (owner decisions 2026-10-06) and its 2026-12-13 rework: task money, the Virus /
+ * T-Virus shop, carriers, the antidote cure, revives, outline colours and the Pathogen Moment (its start, quota,
+ * cooldown and buffs). Inputs in, values out, no world access.
+ * 病原体增强（所有者 2026-10-06 决定）及其 2026-12-13 改版的纯规则：任务金币、病毒 / T病毒商店、带毒者、解毒剂治疗、复活、
+ * 描边颜色以及病原时刻（开始条件、名额、冷却与增益）。只接收输入、返回结果，不访问世界。
  */
 public final class PathogenRules {
     public static final Identifier PATHOGEN_ID = Identifier.of("noellesroles", "pathogen");
@@ -31,6 +32,27 @@ public final class PathogenRules {
     /** Carrier spread radius, centre to centre like NoellesRoles' own infection. / 带毒者传播半径，与 NoellesRoles 感染一样按中心距离。 */
     public static final double SPREAD_RANGE = 3.0;
     public static final int SPREAD_INTERVAL_TICKS = 30 * 20;
+    /**
+     * The Pathogen's ability range, centre to centre and strictly less, as NoellesRoles' own infect (3 blocks).
+     * 病原体技能距离，按中心距离且严格小于，与 NoellesRoles 自身的感染相同（3 格）。
+     */
+    public static final double ABILITY_RANGE = 3.0;
+    /**
+     * Pathogen Moment (owner 2026-12-13): the ability cooldown, fixed at 6 s whatever the player count.
+     * 病原时刻（所有者 2026-12-13）：技能冷却固定为 6 秒，与人数无关。
+     */
+    public static final int MOMENT_COOLDOWN_TICKS = 6 * 20;
+    /** Pathogen Moment: permanent Speed II (amplifier 1). / 病原时刻：永久速度 II（等级参数 1）。 */
+    public static final int MOMENT_SPEED_AMPLIFIER = 1;
+    /** Pathogen Moment: one round-long whiskey shield layer, once. / 病原时刻：一层整局有效的威士忌护盾，只给一次。 */
+    public static final int MOMENT_SHIELD_LAYERS = 1;
+    /** One player in this many of the round's roster is the moment's quota. / 本局总人数中每这么多人计一个名额。 */
+    public static final int MOMENT_QUOTA_DIVISOR = 6;
+    /**
+     * The moment's check and progress resync run this often (ticks); the HUD numbers lag at most this much.
+     * 病原时刻的判定与进度同步间隔（tick）；HUD 数字最多滞后这么多。
+     */
+    public static final int MOMENT_CHECK_INTERVAL_TICKS = 10;
     /** Carriers re-sync this often so a Toxicologist or Pathogen who appears mid-round learns the state. / 带毒状态的重同步间隔。 */
     public static final int CARRIER_RESYNC_INTERVAL_TICKS = 40;
 
@@ -194,13 +216,31 @@ public final class PathogenRules {
      * 使用严格小于；没有时返回 {@code null}（本次落空）。距离相同时保留先出现者。
      */
     public static @Nullable UUID pickSpreadTarget(List<SpreadCandidate> candidates) {
-        double best = SPREAD_RANGE * SPREAD_RANGE;
+        return pickNearest(candidates, SPREAD_RANGE);
+    }
+
+    /**
+     * The Pathogen ability's target in the Pathogen Moment, among carriers or among uninfected players: the nearest
+     * eligible candidate in line of sight strictly within {@link #ABILITY_RANGE}, centre to centre, exactly as
+     * NoellesRoles' own infect picks; {@code null} when none. Ties keep the first candidate.
+     * 病原时刻中病原体技能的目标（在带毒者或未感染者中选）：{@link #ABILITY_RANGE} 内（严格小于，按中心距离）视线中最近的
+     * 一名合格者，与 NoellesRoles 自身的感染选取方式完全相同；没有时返回 {@code null}。距离相同时保留先出现者。
+     */
+    public static @Nullable UUID pickAbilityTarget(List<SpreadCandidate> candidates) {
+        return pickNearest(candidates, ABILITY_RANGE);
+    }
+
+    private static @Nullable UUID pickNearest(List<SpreadCandidate> candidates, double range) {
+        double best = range * range;
         UUID chosen = null;
         for (SpreadCandidate candidate : candidates) {
             if (!candidate.eligible() || !candidate.visible()) {
                 continue;
             }
-            if (candidate.distanceSquared() < best) {
+            // Equal distances go to the smaller UUID, so the client prompt and the server pick agree whatever order
+            // their player lists come in. / 距离相同时取较小的 UUID，使客户端提示与服务端选择不受各自玩家列表顺序影响而一致。
+            if (candidate.distanceSquared() < best
+                    || (chosen != null && candidate.distanceSquared() == best && candidate.id().compareTo(chosen) < 0)) {
                 best = candidate.distanceSquared();
                 chosen = candidate.id();
             }
@@ -278,35 +318,39 @@ public final class PathogenRules {
     }
 
     /**
-     * 2026-10-07: a living converted Pathogen (revived by a T-Virus) cannot speak, by voice or by text. The original
-     * Pathogen is never muted, and a converted one that dies again talks with the dead as usual.
-     * 2026-10-07：存活的转化病原体（被 T病毒复活者）不能说话（语音与文字）。原生病原体从不被禁言，转化病原体再次死亡后
-     * 照常与死者交流。
+     * The Pathogen Moment quota (owner 2026-12-13, 「本局人数/6」): the round's roster size divided by 6, rounded down.
+     * 病原时刻的名额（所有者 2026-12-13，「本局人数/6」）：本局总人数除以 6，向下取整。
      */
-    public static boolean isMuted(boolean pathogenRole, boolean converted, boolean playingAndAlive) {
-        return pathogenRole && converted && playingAndAlive;
+    public static int momentQuota(int rosterSize) {
+        return Math.max(0, rosterSize) / MOMENT_QUOTA_DIVISOR;
     }
 
     /**
-     * 2026-10-07: a living converted Pathogen sees every other non-Pathogen (players and corpses) as a gray Steve.
-     * 2026-10-07：存活的转化病原体眼中，除病原体以外的其他人（玩家与尸体）都显示为灰色史蒂夫。
+     * How many of the living non-Pathogens must be infected (「存活玩家人数-（本局人数/6）」), never below 0.
+     * 存活的非病原体中需要被感染的人数（「存活玩家人数-（本局人数/6）」），不小于 0。
      */
-    public static boolean seesAsGrayCrowd(boolean viewerIsLivingConvertedPathogen, boolean targetIsViewer,
-                                          boolean targetIsPathogen) {
-        return viewerIsLivingConvertedPathogen && !targetIsViewer && !targetIsPathogen;
+    public static int momentInfectionGoal(int alive, int quota) {
+        return Math.max(0, alive - quota);
     }
 
     /**
-     * One ABGR pixel (NativeImage order) turned gray by luminance; alpha is kept, so the overlay layer stays sparse.
-     * 将一个 ABGR 像素（NativeImage 顺序）按亮度转为灰色；保留透明度，外层贴图仍保持镂空。
+     * Whether the Pathogen Moment starts (owner 2026-12-13): at least {@code alive - quota} of the living non-Pathogens
+     * are infected AND at least {@code quota} of them carry the shop Virus. Both counts are over the same living
+     * non-Pathogens; the caller asks only during an ACTIVE round with a living Pathogen, once per round.
+     * 病原时刻是否开始（所有者 2026-12-13）：存活的非病原体中至少 {@code alive - quota} 人被感染，并且至少 {@code quota}
+     * 人携带商店病毒。两个计数都针对同一批存活的非病原体；调用方只在 ACTIVE 对局且有存活病原体时询问，每局一次。
      */
-    public static int grayPixel(int abgr) {
-        int alpha = (abgr >>> 24) & 0xFF;
-        int blue = (abgr >>> 16) & 0xFF;
-        int green = (abgr >>> 8) & 0xFF;
-        int red = abgr & 0xFF;
-        int luminance = Math.min(255, (int) Math.round(0.299 * red + 0.587 * green + 0.114 * blue));
-        return (alpha << 24) | (luminance << 16) | (luminance << 8) | luminance;
+    public static boolean momentStarts(int alive, int infected, int carriers, int quota) {
+        return infected >= alive - quota && carriers >= quota;
+    }
+
+    /**
+     * The ability cooldown after a use: fixed {@link #MOMENT_COOLDOWN_TICKS} during the moment, else NoellesRoles'
+     * player-count base.
+     * 使用技能后的冷却：病原时刻中固定为 {@link #MOMENT_COOLDOWN_TICKS}，否则为 NoellesRoles 按人数给出的基础冷却。
+     */
+    public static int abilityCooldownTicks(boolean moment, int baseTicks) {
+        return moment ? MOMENT_COOLDOWN_TICKS : baseTicks;
     }
 
     /**

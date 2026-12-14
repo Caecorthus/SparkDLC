@@ -71,21 +71,25 @@ final class SelfSelectRules {
 
     /**
      * The draw when picks close. In a random order of the pickers: whoever picked the blank role gets it; the first
-     * to have picked a special role wins it (so its winner is uniform among those who picked it), unless a role
-     * already won excludes it. Then everyone left (lost, or picked nothing) draws, one by one, uniformly from the
-     * offered special roles nobody holds, then from the group's other special roles nobody holds, and gets the blank
-     * role only when no special role is left (owner: "优先抽特殊身份，而不是白板（除非实在没身份了）").
+     * to have picked a special role wins it (so its winner is uniform among those who picked it), unless the roles
+     * already settled in this draw take it away: one of them excludes it, or with them in play it may no longer
+     * appear. Then everyone left (lost, or picked nothing) draws, one by one, uniformly from the offered special roles
+     * that are still free in that sense, then from the group's other special roles that are, and gets the blank role
+     * only when no special role is left (owner: "优先抽特殊身份，而不是白板（除非实在没身份了）").
      * 选择截止时的抽签。按分组玩家的随机顺序：选白板身份的人直接拿到；最先选到某个特殊身份的人赢得它（因此赢家在选它的人中等概率），
-     * 除非已被赢得的身份与它互斥。随后剩下的人（没抽中或没选）依次在无人持有的已提供特殊身份中等概率抽取，其次是本组其余无人持有的
-     * 特殊身份，只有一个特殊身份都不剩时才拿白板（所有者：“优先抽特殊身份，而不是白板（除非实在没身份了）”）。
+     * 除非本次抽签中已确定的身份让它不再可得：其中某个与它互斥，或有它们在场时它已不能出现。随后剩下的人（没抽中或没选）依次在仍然
+     * 可得的已提供特殊身份中等概率抽取，其次是本组其余仍然可得的特殊身份，只有一个特殊身份都不剩时才拿白板（所有者：“优先抽特殊
+     * 身份，而不是白板（除非实在没身份了）”）。
      *
      * @param picks    each picker's pick, absent or null for none; a pick that was not offered counts as none
      * @param offered  what {@link #offer} returned
      * @param specials every special role of the group, offered or not
      * @param excludes whether two roles may not be in play together (asked both ways)
+     * @param appears  whether a role may still appear beside the special roles already settled in this draw (the
+     *                 second argument, in the order they were settled)
      */
     static <P, R> Map<P, R> draw(List<P> pickers, Map<P, R> picks, List<R> offered, List<R> specials, R blank,
-                                 BiPredicate<R, R> excludes, Random random) {
+                                 BiPredicate<R, R> excludes, BiPredicate<R, Collection<R>> appears, Random random) {
         List<P> order = new ArrayList<>(pickers);
         Collections.shuffle(order, random);
         Map<P, R> won = new LinkedHashMap<>();
@@ -95,7 +99,7 @@ final class SelfSelectRules {
             R pick = picks.get(picker);
             if (pick != null && pick.equals(blank)) {
                 won.put(picker, blank);
-            } else if (pick != null && offered.contains(pick) && isFree(pick, held, excludes)) {
+            } else if (pick != null && offered.contains(pick) && isFree(pick, held, excludes, appears)) {
                 won.put(picker, pick);
                 held.add(pick);
             } else {
@@ -107,9 +111,9 @@ final class SelfSelectRules {
         List<R> otherSpecials = new ArrayList<>(specials);
         otherSpecials.removeAll(offered);
         for (P picker : left) {
-            R role = drawFree(offeredSpecials, held, excludes, random);
+            R role = drawFree(offeredSpecials, held, excludes, appears, random);
             if (role == null) {
-                role = drawFree(otherSpecials, held, excludes, random);
+                role = drawFree(otherSpecials, held, excludes, appears, random);
             }
             if (role == null) {
                 role = blank;
@@ -125,23 +129,30 @@ final class SelfSelectRules {
         return result;
     }
 
-    private static <R> @Nullable R drawFree(List<R> candidates, Set<R> held, BiPredicate<R, R> excludes,
-                                             Random random) {
+    /**
+     * One role drawn uniformly from the {@code candidates} that are still free beside {@code held}, null when none
+     * is. The re-draw of a single player uses it too (a picker whose role an admin gave to somebody else meanwhile).
+     * 从 {@code candidates} 中在 {@code held} 之外仍然可得的身份里等概率抽取一个；一个都没有时为 null。单个玩家的重抽也用它
+     * （其身份在此期间被管理员给了别人的自选者）。
+     */
+    static <R> @Nullable R drawFree(List<R> candidates, Collection<R> held, BiPredicate<R, R> excludes,
+                                    BiPredicate<R, Collection<R>> appears, Random random) {
         List<R> free = new ArrayList<>();
         for (R candidate : candidates) {
-            if (isFree(candidate, held, excludes)) {
+            if (isFree(candidate, held, excludes, appears)) {
                 free.add(candidate);
             }
         }
         return free.isEmpty() ? null : free.get(random.nextInt(free.size()));
     }
 
-    private static <R> boolean isFree(R role, Collection<R> held, BiPredicate<R, R> excludes) {
+    private static <R> boolean isFree(R role, Collection<R> held, BiPredicate<R, R> excludes,
+                                      BiPredicate<R, Collection<R>> appears) {
         for (R other : held) {
             if (other.equals(role) || excludes.test(role, other) || excludes.test(other, role)) {
                 return false;
             }
         }
-        return true;
+        return appears.test(role, held);
     }
 }

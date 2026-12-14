@@ -125,6 +125,57 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
     }
 
     /**
+     * A member of a talking faction who keeps the dealt role (an admin decided for them) has the faction seat but no
+     * offer: the screen gives them the viewer's rows (role, traits) in both phases and nothing to pick, and still the
+     * faction's communication group and roster. On that roster a mate who keeps the dealt role shows it from the first
+     * tick, never "not picked"; a mate who picks shows nothing until the draw, since the reader holds no offer to
+     * resolve the pick with.
+     * 保留发到身份的可交流阵营成员（管理员已替其决定）拥有阵营分组但没有可选名单：界面在两个阶段都给他观看者的行（身份、词条），
+     * 没有可选的内容，同时仍有本阵营的交流分组与名单。名单上保留发到身份的队友从第一刻起显示其身份，绝不显示“还没选”；自选的
+     * 队友在抽签前不显示内容，因为读者手里没有用来解读其选择的名单。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFactionMemberWhoKeepsTheDealtRoleReadsAndTalks(TestContext context) {
+        UUID self = UUID.randomUUID();
+        UUID mate = UUID.randomUUID();
+        List<Mate> mates = List.of(new Mate(mate, "Alex", 1, null), new Mate(self, "Steve", -1, GRAND_WITCH));
+        View locked = new View(Seat.WITCH, List.of(), -1, GRAND_WITCH, null, List.of(TRAIT_A), mates, List.of());
+        check(locked.seat().picks() && !locked.picks(), "the seat picks, this member does not");
+        check(picker(Seat.WITCH, List.of(GRAND_WITCH, ACCOMPLICE), -1, mates).picks()
+                && !viewer(CIVILIAN, List.of(), List.of()).picks() && !View.NONE.picks(),
+                "a member with an offer picks; a viewer and an outsider do not");
+        for (Phase phase : new Phase[]{Phase.CHOOSING, Phase.READING}) {
+            List<Row> rows = SelfSelectTabs.rows(locked, phase);
+            check(kinds(rows).equals(List.of(Kind.HEADER, Kind.ROLE, Kind.HEADER, Kind.TRAIT)),
+                    "in " + phase + " the member reads the role and the traits: " + kinds(rows));
+            check(GRAND_WITCH.equals(rows.get(1).id()) && TRAIT_A.equals(rows.get(3).id()),
+                    "the dealt role and its traits");
+            check(!SelfSelectTabs.picking(locked, phase), "never picking in " + phase);
+            check(rows.stream().noneMatch(row -> SelfSelectTabs.canPick(locked, phase, row)),
+                    "no row can be picked in " + phase);
+            check(SelfSelectTabs.select(rows, null, locked, phase) == 1, "the role is read first");
+        }
+        SelfSelectChatLog.Group group = SelfSelectChatLog.group(locked);
+        check(group != null && group.seat() == Seat.WITCH && group.members().equals(Set.of(self, mate)),
+                "the member is in the faction's communication group: " + group);
+
+        List<Member> own = SelfSelectChatLog.roster(locked, Phase.CHOOSING, self);
+        check(own.size() == 2 && own.get(1).self() && own.get(1).status() == Status.FINAL
+                && GRAND_WITCH.equals(own.get(1).role()), "the member's own row shows the kept role: " + own);
+        check(own.get(0).status() == Status.UNKNOWN && own.get(0).role() == null,
+                "a mate's pick cannot be named without an offer, and is not called 'not picked': " + own.get(0));
+
+        // The same faction as a picking mate sees it. / 自选的队友眼中的同一个阵营。
+        View picking = picker(Seat.WITCH, List.of(ABYSS, ACCOMPLICE), 1, mates);
+        List<Member> seen = SelfSelectChatLog.roster(picking, Phase.CHOOSING, mate);
+        check(seen.get(1).status() == Status.FINAL && GRAND_WITCH.equals(seen.get(1).role()),
+                "a mate with no pick but a known role shows the role while picks are open: " + seen.get(1));
+        check(seen.get(0).self() && seen.get(0).status() == Status.PICKING && ACCOMPLICE.equals(seen.get(0).role()),
+                "next to the picker's own live pick");
+        context.complete();
+    }
+
+    /**
      * A picker sees the offer while picks are open and may pick any offered role but the one already held; reading a
      * row is never a pick.
      * 选择开放期间自选者看到可选名单，可以选除已选之外的任何可选身份；阅读某行从不等于选择。

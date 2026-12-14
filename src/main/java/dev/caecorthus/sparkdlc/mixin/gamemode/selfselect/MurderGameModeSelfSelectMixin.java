@@ -10,6 +10,8 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.List;
 
@@ -37,5 +39,23 @@ public abstract class MurderGameModeSelfSelectMixin {
                                                        Operation<Void> original) {
         original.call(selector, world, game, players);
         SelfSelectService.dealFinalRoles(world, game, players);
+    }
+
+    // After the RoleAssigned loop every role of the round is final (forced roles, pairings, the Conscience
+    // compensation, a late joiner's deal). Not at RETURN: the trait step's RETURN hook always sets the return value,
+    // which skips every RETURN hook injected after it.
+    // RoleAssigned 循环之后，本局所有身份都已确定（强制身份、配对、善良补偿、后加入者的发牌）。不放在 RETURN：词条步骤的 RETURN
+    // 钩子总会设置返回值，这会跳过排在它之后注入的所有 RETURN 钩子。
+    @Inject(
+            method = "assignRolesAndGetKillerCount",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Ldev/doctor4t/wathe/cca/GameWorldComponent;getRoleHistoryWindow()I"
+            )
+    )
+    private static void sparkdlc$tellUndercoversTheKillersOffer(ServerWorld world, List<ServerPlayerEntity> players,
+                                                                GameWorldComponent game,
+                                                                CallbackInfoReturnable<Integer> cir) {
+        SelfSelectService.tellUndercovers(world, game, players);
     }
 }

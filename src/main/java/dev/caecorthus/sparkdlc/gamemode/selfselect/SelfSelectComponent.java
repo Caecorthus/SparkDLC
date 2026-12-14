@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -58,19 +59,34 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
     /** The group a player sits in during the opening. / 玩家在开局阶段所属的分组。 */
     public enum Seat {
         /**
-         * Keeps the dealt role and only reads its guide: civilians, police, neutrals, killers carrying Conscience
-         * (owner 2026-12-14), admin-locked players.
-         * 保留发到的身份、只阅读指南：平民、警职、中立、带【善良】的杀手（所有者 2026-12-14）与被管理员锁定的玩家。
+         * Keeps the dealt role and only reads its guide: civilians, police, neutrals, and the killers who do not pick
+         * (carrying Conscience, owner 2026-12-14; locked by an admin; holding a role dealt with another player's).
+         * 保留发到的身份、只阅读指南：平民、警职、中立，以及不自选的杀手（带【善良】，所有者 2026-12-14；被管理员锁定；持有与
+         * 其他玩家的身份一同发放的身份）。
          */
         VIEWER,
         /** Picks a killer role; knows no teammate and may not communicate. / 选择杀手身份；不知道队友，也不能交流。 */
         KILLER,
-        /** Picks a Witch-faction role; sees the faction and may talk to it. / 选择魔女阵营身份；能看到本阵营并与之交流。 */
+        /**
+         * The Witch faction: sees the faction and may talk to it; picks a Witch-faction role, unless an admin decided
+         * for this member, who then keeps the dealt role ({@link View#picks()} is false).
+         * 魔女阵营：能看到本阵营并与之交流；选择魔女阵营身份，除非管理员已替该成员决定，此时其保留发到的身份
+         * （{@link View#picks()} 为 false）。
+         */
         WITCH,
-        /** Picks a Team Jiahao role; sees the faction and may talk to it. / 选择嘉豪阵营身份；能看到本阵营并与之交流。 */
+        /**
+         * Team Jiahao: sees the faction and may talk to it; picks a Team Jiahao role, unless an admin decided for this
+         * member, who then keeps the dealt role ({@link View#picks()} is false).
+         * 嘉豪阵营：能看到本阵营并与之交流；选择嘉豪阵营身份，除非管理员已替该成员决定，此时其保留发到的身份
+         * （{@link View#picks()} 为 false）。
+         */
         JIAHAO;
 
-        /** Whether this seat picks its role. / 该分组是否自选身份。 */
+        /**
+         * Whether this seat is one whose members pick their role. One member of a faction seat may still keep the
+         * dealt role: whether a given player picks is {@link View#picks()}.
+         * 该分组的成员是否自选身份。阵营分组中的个别成员仍可能保留发到的身份：某名玩家是否自选以 {@link View#picks()} 为准。
+         */
         public boolean picks() {
             return this != VIEWER;
         }
@@ -93,21 +109,22 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
     /**
      * Everything one player is told about the opening.
      * <ul>
-     * <li>{@code options}: the roles offered to the player's group, the same list for the whole group; empty for a
-     * viewer.</li>
+     * <li>{@code options}: the roles offered to the player's group, the same list for every picker of the group;
+     * empty for a player who does not pick (a viewer, or a faction member who keeps the dealt role).</li>
      * <li>{@code choice}: the player's own pick, an index into {@code options}, -1 for none.</li>
-     * <li>{@code role}: the role whose guide the player reads. A viewer has it from the first tick; a picker gets it
-     * when the draw is done ({@link Phase#READING}), null before.</li>
+     * <li>{@code role}: the role whose guide the player reads. A player who does not pick has it from the first tick;
+     * a picker gets it when the draw is done ({@link Phase#READING}), null before.</li>
      * <li>{@code startsAs}: the role the player starts the round as when that is not {@code role} (a witch who picked
      * a role reached by promotion starts as the Bewitched), null otherwise.</li>
-     * <li>{@code traits}: the player's traits, with {@code role}: from the first tick for a viewer, in READING for a
-     * picker.</li>
+     * <li>{@code traits}: the player's traits, with {@code role}: from the first tick for a player who does not pick,
+     * in READING for a picker.</li>
      * <li>{@code mates}: the players of the recipient's faction, the recipient included, for a seat that
      * {@link Seat#talks()}; empty otherwise.</li>
      * <li>{@code killerOptions}: for the Undercover only, the roles the killers may pick from; empty otherwise.</li>
      * </ul>
-     * 一名玩家在开局阶段被告知的全部内容。{@code options}：其分组可选的身份（全组同一份名单，观看者为空）；{@code choice}：本人的
-     * 选择（{@code options} 的下标，-1 表示未选）；{@code role}：其阅读指南的身份（观看者从第一刻起就有，自选者在抽签完成即
+     * 一名玩家在开局阶段被告知的全部内容。{@code options}：其分组可选的身份（该组每名自选者同一份名单；不自选的玩家——观看者，
+     * 或保留发到身份的阵营成员——为空）；{@code choice}：本人的
+     * 选择（{@code options} 的下标，-1 表示未选）；{@code role}：其阅读指南的身份（不自选的玩家从第一刻起就有，自选者在抽签完成即
      * {@link Phase#READING} 时得到，之前为 null）；{@code startsAs}：开局身份与 {@code role} 不同时的开局身份（选了需晋升身份的魔女
      * 以魔化使开局），否则为 null；{@code traits}：本人的词条，与 {@code role} 同时给出；{@code mates}：可交流分组的本阵营玩家
      * （含本人），否则为空；{@code killerOptions}：仅卧底可见的杀手可选身份，否则为空。
@@ -135,6 +152,19 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
         /** Whether the opening has anything to show this player. / 开局阶段是否有内容要展示给该玩家。 */
         public boolean concerns() {
             return this != NONE;
+        }
+
+        /**
+         * Whether this player picks their role: they sit in a seat that picks and were offered something. A member of
+         * the Witch faction or of Team Jiahao who keeps the dealt role (an admin forced their role or skill) has the
+         * faction seat, with its roster and chat, but no options; they read their role and traits from the first tick
+         * like a viewer. Ask this, not {@link Seat#picks()}, whenever one player's screen or pick is concerned.
+         * 该玩家是否自选身份：坐在可自选的分组，且收到了选项。保留发到身份的魔女阵营或嘉豪阵营成员（管理员强制了其身份或技能）拥有
+         * 阵营分组及其名单与聊天，但没有选项；与观看者一样，从第一刻起就阅读自己的身份与词条。凡涉及某一名玩家的界面或选择，都应
+         * 询问本方法，而不是 {@link Seat#picks()}。
+         */
+        public boolean picks() {
+            return seat.picks() && !options.isEmpty();
         }
     }
 
@@ -184,9 +214,9 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
     }
 
     /**
-     * Server: replaces the whole board and syncs it. The service calls this whenever anything a client shows changes
-     * (the deal, a pick, the draw, the countdown's seconds).
-     * 服务端：替换整块告示板并同步。客户端展示的任何内容变化时（发牌、选择、抽签、倒计时的秒数）由服务调用。
+     * Server: replaces the whole board and syncs it to everyone. The service calls this when the phase changes (the
+     * deal, the draw, the end) or the set of participants does; a pick goes through {@link #publishTo}.
+     * 服务端：替换整块告示板并同步给所有人。阶段变化（发牌、抽签、结束）或参与者变化时由服务调用；选择走 {@link #publishTo}。
      */
     void publish(Phase newPhase, int newTicksLeft, Map<UUID, View> newViews) {
         phase = newPhase;
@@ -194,6 +224,21 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
         views.clear();
         views.putAll(newViews);
         KEY.sync(scoreboard);
+    }
+
+    /**
+     * Server: replaces the views and syncs the board to {@code recipients} only. A pick changes nothing for anybody
+     * outside its audience (the picker, and the faction of a seat that talks), so nobody else is sent a packet: a
+     * packet off the countdown's cadence would tell a modified client when somebody picked, and one pick would cost
+     * a packet per online player.
+     * 服务端：替换各视图，但只把告示板同步给 {@code recipients}。一次选择不会改变其受众（选择者本人，以及可交流分组的整个阵营）
+     * 之外任何人看到的内容，因此不向其他人发包：偏离倒计时节奏的数据包会让改过的客户端得知有人在何时做了选择，而且每次选择都要给
+     * 每名在线玩家发一个包。
+     */
+    void publishTo(Map<UUID, View> newViews, Set<UUID> recipients) {
+        views.clear();
+        views.putAll(newViews);
+        KEY.sync(scoreboard, this, recipient -> recipients.contains(recipient.getUuid()));
     }
 
     /** Server: the countdown alone, synced only when asked (once a second is enough). / 服务端：只更新倒计时，仅在要求时同步（每秒一次即可）。 */

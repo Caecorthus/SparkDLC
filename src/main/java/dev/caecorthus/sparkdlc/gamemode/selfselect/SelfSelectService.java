@@ -15,6 +15,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
@@ -45,13 +46,13 @@ import java.util.UUID;
  * {@link SelfSelectComponent#TOTAL_TICKS} 刻，期间所有玩家停在一个全黑界面里。杀手、魔女阵营与嘉豪阵营从本分组可选的
  * 身份中自选；其余玩家阅读自己发到的身份与词条的指南。
  * <p>
- * Flow, counted in held start attempts like dual select: the first attempt runs the preview draw and the trait plan
+ * Flow, counted in server ticks with a held start attempt: the first attempt runs the preview draw and the trait plan
  * ({@link SelfSelectDraw#preview}) and opens the board; picks are open for {@link SelfSelectComponent#CHOOSE_TICKS},
  * then the lottery settles them ({@link SelfSelectDraw#settle}) and everyone reads their final role and traits for
  * {@link SelfSelectComponent#READ_TICKS}; then the start runs once, as in a classic round, except that every
  * participant's role is dealt right after Wathe's forced roles ({@link #dealFinalRoles}) and the traits are the ones
  * shown ({@link #takePinnedTraits}). Every start step therefore sees only the final role, and nothing is taken back.
- * 流程（与双选一样按被按住的开局尝试计数）：第一次尝试运行预览抽取与词条规划（{@link SelfSelectDraw#preview}）并打开告示板；
+ * 流程（按“有开局尝试被按住的服务器刻”计数）：第一次尝试运行预览抽取与词条规划（{@link SelfSelectDraw#preview}）并打开告示板；
  * 选择开放 {@link SelfSelectComponent#CHOOSE_TICKS} 刻，随后抽签决定结果（{@link SelfSelectDraw#settle}），所有人阅读自己的
  * 最终身份与词条 {@link SelfSelectComponent#READ_TICKS} 刻；之后开局像经典局一样只运行一次，区别仅在于每名参与者的身份紧接
  * Wathe 的强制身份发放（{@link #dealFinalRoles}），词条即展示过的那些（{@link #takePinnedTraits}）。因此开局的每一步都只看到
@@ -72,6 +73,16 @@ public final class SelfSelectService {
     private static @Nullable PlannedRoundTraits pinnedTraits;
     private static @Nullable RegistryKey<World> pinnedWorld;
     private static int pinnedTick;
+    /**
+     * What the killers of that opening were offered, for the Undercovers of the same start; kept apart from the trait
+     * plan because the trait step takes its plan earlier in the start than the Undercovers are told.
+     * 那次开局阶段杀手的可选名单，供同一次开局的卧底得知；与词条方案分开保存，因为在同一次开局中，词条步骤取走方案的时刻早于告知
+     * 卧底的时刻。
+     */
+    private static @Nullable KillerOffer pinnedKillerOffer;
+
+    private record KillerOffer(List<Role> roles, RegistryKey<World> world, int tick) {
+    }
 
     private SelfSelectService() {
     }
@@ -86,6 +97,7 @@ public final class SelfSelectService {
         ServerPlayNetworking.registerGlobalReceiver(SelfSelectChatC2SPayload.ID, (payload, context) ->
                 SelfSelectComms.onChat(context.player(), payload.text()));
         ServerTickEvents.END_SERVER_TICK.register(SelfSelectService::dropAbandonedOpening);
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> left(server, handler.getPlayer().getUuid()));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> forget());
     }
 
@@ -113,7 +125,10 @@ public final class SelfSelectService {
 
     /**
      * Called at the head of every {@code GameFunctions.initializeGame}; returns whether this start attempt is held.
-     * 在每次 {@code GameFunctions.initializeGame} 开头调用；返回本次开局尝试是否被按住。
+     * The opening's clock moves once per server tick, whatever the number of attempts in it: in the tick the opening
+     * begins, the map workflow's dispatch and the match copy's own tick both attempt the start.
+     * 在每次 {@code GameFunctions.initializeGame} 开头调用；返回本次开局尝试是否被按住。无论一刻内有多少次尝试，开局阶段的计时
+     * 每个服务器刻只走一次：在开局阶段开始的那一刻，地图流程的分发与比赛副本自己的 tick 都会尝试开局。
      */
     public static boolean holdStart(ServerWorld world) {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
@@ -131,10 +146,17 @@ public final class SelfSelectService {
             // 其他维度的第二个自选局等待本次开局阶段结束。
             return true;
         }
-        current.lastHoldTick = server.getTicks();
+        int now = server.getTicks();
         if (board.phase() == Phase.READY) {
+            current.lastHoldTick = now;
             return false;
         }
+        if (current.lastHoldTick == now) {
+            // A second attempt in the same tick: held, and the clock already moved (or was set) in this tick.
+            // 同一刻内的又一次尝试：照样按住，但计时在这一刻已经走过（或刚被设定）。
+            return true;
+        }
+        current.lastHoldTick = now;
         holdInPlace(world, current.anchors);
         int ticksLeft = board.ticksLeft() - 1;
         if (ticksLeft <= 0) {
@@ -163,7 +185,6 @@ public final class SelfSelectService {
         if (dealt.seats.isEmpty()) {
             // The draw dealt nobody: nothing to show, start as a classic round would.
             // 抽取没有给任何人发身份：无可展示，像经典局一样开局。
-            dealt.traits.giveBackConsumedLocks(server);
             return false;
         }
         open(world, dealt);
@@ -190,10 +211,11 @@ public final class SelfSelectService {
     }
 
     /**
-     * A pick from a client: taken only while picks are open, from a player whose seat picks, for an index of that
-     * group's offered list. The last pick counts; the group sees it at once.
-     * 来自客户端的一次选择：仅在选择开放期间接受，且玩家所在分组可以自选、下标落在该分组提供的名单之内。以最后一次选择为准；
-     * 本分组立即看到。
+     * A pick from a client: taken only while picks are open, from a player who picks, for an index of that group's
+     * offered list. The last pick counts. A pick equal to the one already held is dropped, so repeating it costs
+     * nothing; a new one is sent to the picker and, in a faction that talks, to the faction, and to nobody else.
+     * 来自客户端的一次选择：仅在选择开放期间接受，且玩家是自选者、下标落在该分组提供的名单之内。以最后一次选择为准。与已持有的选择
+     * 相同的选择会被丢弃，因此重复发送没有任何代价；新的选择只发给选择者本人，可交流阵营则发给本阵营，不发给其他任何人。
      */
     static void choose(ServerPlayerEntity player, int index) {
         MinecraftServer server = player.getServer();
@@ -202,26 +224,53 @@ public final class SelfSelectService {
             return;
         }
         SelfSelectComponent board = board(server);
-        Seat seat = current.seats.get(player.getUuid());
+        UUID uuid = player.getUuid();
+        Seat seat = current.seats.get(uuid);
         SelfSelectOpening.Group group = seat == null ? null : current.groups.get(seat);
-        if (board.phase() != Phase.CHOOSING || group == null || !seat.picks()
+        if (board.phase() != Phase.CHOOSING || group == null || !current.picks(uuid)
                 || index < 0 || index >= group.offered().size()) {
             return;
         }
-        current.picks.put(player.getUuid(), index);
-        board.publish(Phase.CHOOSING, board.ticksLeft(), current.views());
+        Integer held = current.picks.put(uuid, index);
+        if (held != null && held == index) {
+            return;
+        }
+        board.publishTo(current.views(), current.pickAudience(uuid));
+    }
+
+    /**
+     * A participant left the server during the opening: the opening forgets them ({@link SelfSelectOpening#forget})
+     * and the others' rosters are brought up to date. The opening goes on for everybody else; when too few are left
+     * for the mode, Wathe or the map workflow stops attempting the start and the opening is dropped as abandoned.
+     * 一名参与者在开局阶段离开了服务器：开局阶段忘掉他（{@link SelfSelectOpening#forget}），并更新其他人的名单。开局阶段对其余
+     * 所有人照常进行；剩下的人数不足以开局时，Wathe 或地图流程会停止尝试开局，开局阶段随即作为被放弃的阶段被丢弃。
+     */
+    static void left(MinecraftServer server, UUID player) {
+        SelfSelectOpening current = current(server);
+        if (current == null || !current.seats.containsKey(player)) {
+            return;
+        }
+        current.forget(player);
+        SelfSelectComponent board = board(server);
+        if (board.isOpen()) {
+            board.publish(board.phase(), board.ticksLeft(), current.views());
+        }
     }
 
     /**
      * Deals every participant's final role, right after Wathe's forced roles: a viewer the role the preview dealt, a
      * picker the role they picked or drew; a witch whose role is reached by promotion starts as the Bewitched with the
      * promotion locked to that role (the lock is written here, before the finish-initialize step arms the pending
-     * locks; locks an admin set before the round are dropped). A role an admin forced meanwhile wins; a player who
+     * locks; locks an admin set before the round are dropped). A role an admin forced meanwhile wins: that player
+     * keeps it, and a picker whose special role the admin gave to somebody else draws again
+     * ({@link SelfSelectDraw#redraw}); nothing else is re-planned for an admin's edit during the opening. A player who
      * joined during the opening is dealt by the draw as usual. Ends the opening and hands its trait plan to the trait
-     * step of this same start.
+     * step of this same start, which fits the traits of anyone whose role is no longer the one they were checked for.
      * 紧接 Wathe 的强制身份之后发放每名参与者的最终身份：观看者为预览发到的身份，自选者为选到或抽到的身份；身份需要晋升才能得到的
      * 魔女以魔化使开局，晋升锁定为该身份（锁定在此写入，早于初始化完成步骤启用待生效锁定；开局前由管理员设置的锁定被丢弃）。管理员
-     * 在此期间强制的身份优先；开局阶段中加入的玩家照常由抽取发牌。随后结束开局阶段，并把词条方案交给同一次开局的词条步骤。
+     * 在此期间强制的身份优先：该玩家保留它，而特殊身份被管理员给了别人的自选者重新抽取（{@link SelfSelectDraw#redraw}）；除此之外
+     * 不会因管理员在开局阶段的改动而重新规划任何东西。开局阶段中加入的玩家照常由抽取发牌。随后结束开局阶段，并把词条方案交给同一次
+     * 开局的词条步骤，由它为身份已不同于校验时身份的玩家重新校验词条。
      */
     public static void dealFinalRoles(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
         if (DrawPreview.isPreviewing() || !isSelfSelectRound(game)) {
@@ -235,27 +284,76 @@ public final class SelfSelectService {
         }
         WitchWorldComponent witchWorld = WitchWorldComponent.KEY.get(server.getOverworld());
         witchWorld.clearPendingForcedAccompliceRoles();
+        Random random = new Random(world.getRandom().nextLong());
+        // Whatever the role map holds before the opening deals anything was put there by an admin.
+        // 在开局阶段发放任何身份之前，身份表里已有的身份都是管理员放进去的。
+        Set<Role> forced = new LinkedHashSet<>(game.getRoles().values());
         for (ServerPlayerEntity player : players) {
             UUID uuid = player.getUuid();
-            Role start = current.startRole(uuid);
-            if (start == null || game.hasAnyRole(player)) {
+            if (current.startRole(uuid) == null || game.hasAnyRole(player)) {
                 continue;
             }
-            game.addRole(player, start);
+            SelfSelectOpening.Group group = current.groups.get(current.seats.get(uuid));
+            Role won = current.drawn.get(uuid);
+            if (group != null && won != null && won != group.blank() && forced.contains(won)) {
+                current.drawn.put(uuid, SelfSelectDraw.redraw(current, forced, uuid, group, random));
+            }
+            game.addRole(player, current.startRole(uuid));
             Role finalRole = current.finalRole(uuid);
             if (current.startsAsBewitched(uuid, finalRole)) {
                 witchWorld.setPendingForcedAccompliceRole(uuid, finalRole.identifier());
             }
-            if (start == Noellesroles.UNDERCOVER) {
-                tellUndercover(player, current);
-            }
         }
+        SelfSelectOpening.Group killers = current.groups.get(Seat.KILLER);
+        pinnedKillerOffer = killers == null ? null
+                : new KillerOffer(killers.offered(), current.worldKey, server.getTicks());
         pinnedTraits = current.traits;
         pinnedWorld = current.worldKey;
         pinnedTick = server.getTicks();
         opening = null;
         openingServer = null;
         board.clear();
+    }
+
+    /**
+     * Owner: "卧底开局知道杀手阵营能选的所有身份". Called when the role draw of the real start has dealt everyone and
+     * every role is final: each Undercover of the round is told what the killers were offered, one chat line, so the
+     * list outlives the opening screen. That includes an Undercover an admin forced during the opening, who was shown
+     * nothing.
+     * 所有者：“卧底开局知道杀手阵营能选的所有身份”。在真正开局的身份抽取结束、所有身份都已确定时调用：把杀手可选的身份用一行聊天
+     * 消息告知本局的每一名卧底，让这份名单在开局界面关闭后仍可查看。其中包括在开局阶段才被管理员强制指定、因而什么都没看到的卧底。
+     */
+    public static void tellUndercovers(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
+        KillerOffer pinned = pinnedKillerOffer;
+        if (DrawPreview.isPreviewing() || pinned == null) {
+            return;
+        }
+        boolean sameTick = world.getServer().getTicks() == pinned.tick();
+        if (sameTick && !world.getRegistryKey().equals(pinned.world())) {
+            // Another world's start in the tick of the deal: the list waits for its own start.
+            // 发牌的同一刻里另一个世界的开局：名单留给它自己的开局。
+            return;
+        }
+        // Told once; a list whose start never got this far is dropped by the next start that does.
+        // 只告知一次；开局没能走到这一步的名单，由下一次走到这里的开局丢弃。
+        pinnedKillerOffer = null;
+        if (!sameTick) {
+            return;
+        }
+        List<Role> offer = pinned.roles();
+        MutableText roles = Text.empty();
+        for (int i = 0; i < offer.size(); i++) {
+            if (i > 0) {
+                roles.append(Text.translatable("message.sparkdlc.self_select.undercover_killer_options.separator"));
+            }
+            roles.append(Text.translatable(RoleDisplayTextRules.roleTranslationKey(offer.get(i))));
+        }
+        Text line = Text.translatable("message.sparkdlc.self_select.undercover_killer_options", roles);
+        for (ServerPlayerEntity player : players) {
+            if (game.getRole(player) == Noellesroles.UNDERCOVER) {
+                player.sendMessage(line, false);
+            }
+        }
     }
 
     /**
@@ -284,25 +382,6 @@ public final class SelfSelectService {
     }
 
     /**
-     * Owner: "卧底开局知道杀手阵营能选的所有身份": one chat line at the start, so the list outlives the opening screen.
-     * 所有者：“卧底开局知道杀手阵营能选的所有身份”：开局时发一行聊天消息，让这份名单在开局界面关闭后仍可查看。
-     */
-    private static void tellUndercover(ServerPlayerEntity player, SelfSelectOpening current) {
-        SelfSelectOpening.Group killers = current.groups.get(Seat.KILLER);
-        if (killers == null || killers.offered().isEmpty()) {
-            return;
-        }
-        MutableText roles = Text.empty();
-        for (int i = 0; i < killers.offered().size(); i++) {
-            if (i > 0) {
-                roles.append(Text.translatable("message.sparkdlc.self_select.undercover_killer_options.separator"));
-            }
-            roles.append(Text.translatable(RoleDisplayTextRules.roleTranslationKey(killers.offered().get(i))));
-        }
-        player.sendMessage(Text.translatable("message.sparkdlc.self_select.undercover_killer_options", roles), false);
-    }
-
-    /**
      * Keeps every participant where the preview found them, so the ready list Wathe reads at the real start is the one
      * the roles were dealt to.
      * 让每名参与者留在预览时的位置，使 Wathe 真正开局时读取的就绪名单就是发牌时的那一份。
@@ -320,10 +399,10 @@ public final class SelfSelectService {
 
     /**
      * An opening whose start Wathe no longer attempts (the round was stopped or reset, the world unloaded) is dropped:
-     * the board closes on every client, the silence ends, nothing is dealt, and the pending trait locks the plan
-     * consumed go back to their players.
-     * Wathe 不再尝试开局的开局阶段（对局被停止或重置、世界被卸载）会被丢弃：所有客户端的告示板关闭，沉默结束，不发放任何东西，
-     * 方案消耗掉的待生效词条锁定归还给各自的玩家。
+     * the board closes on every client, the silence ends and nothing is dealt. Nothing has to be given back: the plan
+     * took no pending trait lock from anybody.
+     * Wathe 不再尝试开局的开局阶段（对局被停止或重置、世界被卸载）会被丢弃：所有客户端的告示板关闭，沉默结束，不发放任何东西。
+     * 没有需要归还的东西：方案没有从任何人身上取走待生效词条锁定。
      */
     static void dropAbandonedOpening(MinecraftServer server) {
         SelfSelectOpening current = current(server);
@@ -333,11 +412,11 @@ public final class SelfSelectService {
         opening = null;
         openingServer = null;
         SelfSelectComms.close(server);
-        current.traits.giveBackConsumedLocks(server);
         board(server).clear();
     }
 
-    private static @Nullable SelfSelectOpening current(MinecraftServer server) {
+    /** The running opening of this server, null when none runs. / 该服务器上正在进行的开局阶段；没有时为 null。 */
+    static @Nullable SelfSelectOpening current(MinecraftServer server) {
         if (opening != null && openingServer != server) {
             // Left behind by a server that is gone. / 由已经不存在的服务器遗留。
             forget();
@@ -350,11 +429,7 @@ public final class SelfSelectService {
         openingServer = null;
         pinnedTraits = null;
         pinnedWorld = null;
-    }
-
-    /** The server's view of the running opening, for the comms and the tests of this package. / 服务端所见的进行中的开局阶段，供本包的交流部分与测试使用。 */
-    static @Nullable SelfSelectOpening opening(MinecraftServer server) {
-        return current(server);
+        pinnedKillerOffer = null;
     }
 
     static SelfSelectComponent board(MinecraftServer server) {

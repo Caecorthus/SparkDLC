@@ -24,6 +24,8 @@ import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -33,19 +35,20 @@ import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 
 /**
  * The two draws of a self-select opening. {@link #preview} runs Wathe's own role draw (with every hook the mod adds to
  * it) and the round's trait plan once, ahead of the start, to learn who sits in which group and what each group may
  * pick from; like the dual-select preview it leaves nothing behind (RoleAssigned, role history and committing the
  * traits are skipped while {@link DrawPreview#isPreviewing()} is true; the role map, the game profiles and Wathe's
- * forced-role list are put back in the same call, so no client receives the preview) except the pending trait locks
- * the plan consumed, which live on in the pinned plan. {@link #settle} is the lottery when picks close.
+ * forced-role list are put back in the same call, so no client receives the preview; a pending trait lock is only
+ * read and stays on its player). {@link #settle} is the lottery when picks close.
  * <p>
  * 自选开局的两次抽取。{@link #preview} 在开局之前运行一次 Wathe 自己的身份抽取（连同本模组加在其中的全部钩子）与本局的词条规划，
  * 以得知谁在哪个分组、各分组可以从哪些身份中选择；与双选预览一样不留痕迹（{@link DrawPreview#isPreviewing()} 为真期间跳过
- * RoleAssigned、身份历史与词条提交；身份表、对局档案与 Wathe 的强制身份名单在同一次调用内恢复，因此没有客户端会收到预览），唯一的
- * 例外是规划消耗掉的待生效词条锁定，它们保存在固定下来的方案里。{@link #settle} 是选择截止时的抽签。
+ * RoleAssigned、身份历史与词条提交；身份表、对局档案与 Wathe 的强制身份名单在同一次调用内恢复，因此没有客户端会收到预览；待生效
+ * 词条锁定只被读取，仍留在玩家身上）。{@link #settle} 是选择截止时的抽签。
  */
 final class SelfSelectDraw {
     private SelfSelectDraw() {
@@ -65,8 +68,9 @@ final class SelfSelectDraw {
                 // 抽取中的词条步骤已制定本局方案并交出（TraitAssignmentAndWinMixin）。
                 PlannedRoundTraits traits = Objects.requireNonNull(DrawPreview.plannedTraits(),
                         "the preview draw planned no traits");
-                // Seats and offers are settled while the preview roles are still in place: appearance rules may read
-                // them. / 分组与选项在预览身份仍在时确定：出现条件可能会读取它们。
+                // Seats and offers are settled while the preview roles are still in the role map: the appearance
+                // rules read the roles that stay from it (offer() takes the pickers' provisional roles out first).
+                // 分组与选项在预览身份仍位于身份表时确定：出现条件从中读取会留下的身份（offer() 会先取出自选者的临时身份）。
                 return seated(world, game, players, traits, locked,
                         selector.createSelectionContext(world, game, players),
                         new Random(world.getRandom().nextLong()));
@@ -89,7 +93,7 @@ final class SelfSelectDraw {
     static SelfSelectOpening seated(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players,
                                     PlannedRoundTraits traits, Set<UUID> locked, RoleSelectionContext context,
                                     Random random) {
-        SelfSelectOpening opening = new SelfSelectOpening(world.getRegistryKey(), traits);
+        SelfSelectOpening opening = new SelfSelectOpening(world.getRegistryKey(), traits, context);
         for (ServerPlayerEntity player : players) {
             Role role = game.getRole(player);
             if (role == null || role == WatheRoles.NO_ROLE) {
@@ -108,9 +112,14 @@ final class SelfSelectDraw {
     /**
      * Who picks and who only reads. The killers, the Witch faction and Team Jiahao pick; everyone else reads, and so
      * does a member of those three who keeps the dealt role: a killer carrying Conscience (owner 2026-12-14), a player
-     * an admin decided for, and the holder of a role that is dealt together with another player's.
+     * an admin decided for, and the holder of a role that is dealt together with another player's. A killer who only
+     * reads sits as a viewer. A member of the Witch faction or of Team Jiahao who only reads keeps the faction seat
+     * (owner: "嘉豪 + 魔女阵营：开局知道己方阵营的玩家；期间可以交流"): they see the faction and talk to it, and are
+     * simply not among {@link SelfSelectOpening#pickers}.
      * 谁自选、谁只阅读。杀手、魔女阵营与嘉豪阵营自选；其余玩家只阅读，这三组中保留发到身份的成员也一样：带【善良】的杀手（所有者
-     * 2026-12-14）、管理员已替其决定的玩家，以及与其他玩家的身份一同发放的身份的持有者。
+     * 2026-12-14）、管理员已替其决定的玩家，以及与其他玩家的身份一同发放的身份的持有者。只阅读的杀手坐在观看者分组。只阅读的魔女
+     * 阵营或嘉豪阵营成员保留阵营分组（所有者：“嘉豪 + 魔女阵营：开局知道己方阵营的玩家；期间可以交流”）：他们能看到本阵营并与之
+     * 交流，只是不在 {@link SelfSelectOpening#pickers} 之中。
      */
     private static void seat(SelfSelectOpening opening, Set<UUID> locked) {
         opening.dealt.forEach((player, role) -> {
@@ -119,8 +128,14 @@ final class SelfSelectDraw {
                 opening.factions.computeIfAbsent(faction, ignored -> new ArrayList<>()).add(player);
             }
             boolean keeps = locked.contains(player)
-                    || faction == Seat.KILLER && (opening.traits.carriesConscience(player) || !isOpenKillerSeat(role));
-            opening.seats.put(player, keeps ? Seat.VIEWER : faction);
+                    || faction == Seat.KILLER && (opening.traits.carriesConscience(player)
+                    || !isOpenKillerSeat(role) && !isStranded(role, opening.dealt.values()));
+            // A member of a talking faction stays with it even when they keep the dealt role; a killer who keeps
+            // theirs only reads. / 可交流阵营的成员即使保留发到的身份也留在本阵营；保留身份的杀手只阅读。
+            opening.seats.put(player, keeps && !faction.talks() ? Seat.VIEWER : faction);
+            if (!keeps && faction.picks()) {
+                opening.pickers.add(player);
+            }
         });
     }
 
@@ -151,23 +166,67 @@ final class SelfSelectDraw {
                 && role != SparkDlcRoles.hunter();
     }
 
+    /**
+     * A tied killer role the preview dealt without its partner. The Conscience compensation picks its killer role
+     * after the pairing pass, so it can make a Hunter with no Orthopedist; at the real start every participant is
+     * already seated when the pairing pass runs, so it would demote that Hunter to the plain Killer, a role the
+     * player never read. Such a seat is an ordinary picker instead. A Dio without a Jotaro is treated the same way
+     * (the compensation leaves Dio out today, so nothing deals one). The Serial Killer is not listed: no pass deals
+     * or checks a partner for it at the start, so it starts as what was read.
+     * 预览发出的、没有搭档的绑定杀手身份。善良补偿在配对之后才选取杀手身份，因此可能产生没有骨科大夫的猎人；真正开局时，配对步骤
+     * 运行之前所有参与者都已入座，它会把这名猎人降为普通杀手，而玩家从未读过这个身份。这样的座位改为普通的自选座位。没有承太郎的
+     * 迪奥同样处理（补偿目前不会选迪奥，因此现在没有任何步骤会发出这样的迪奥）。连环杀手不在此列：开局时没有任何步骤为它发放或
+     * 检查搭档，因此它以读到的身份开局。
+     */
+    static boolean isStranded(Role role, Collection<Role> dealt) {
+        return role == SparkDlcRoles.hunter() && !dealt.contains(SparkDlcRoles.orthopedist())
+                || role == SparkDlcRoles.dio() && !dealt.contains(SparkDlcRoles.jotaro());
+    }
+
+    /**
+     * Whether the player's dealt role is in play whatever is picked: everyone who does not pick, except a killer
+     * carrying Conscience (owner: "善良可以变成任何支持善良的杀手而不受本局已出现杀手的限制": a real killer may hold the
+     * same role, so that role blocks nothing).
+     * 无论怎么选，该玩家发到的身份是否都会在场：所有不自选的玩家，带【善良】的杀手除外（所有者：“善良可以变成任何支持善良的杀手而
+     * 不受本局已出现杀手的限制”：真正的杀手可以持有同一个身份，因此该身份不占用任何东西）。
+     */
+    static boolean stays(SelfSelectOpening opening, UUID player) {
+        return !opening.picks(player) && !(factionSeat(opening.dealt.get(player)) == Seat.KILLER
+                && opening.traits.carriesConscience(player));
+    }
+
     private static void offer(SelfSelectOpening opening, GameWorldComponent game, RoleSelectionContext context,
                               Random random) {
-        // What stays in play whatever is picked: the viewers' roles. A Conscience killer's role is left out on purpose
-        // (owner: "善良可以变成任何支持善良的杀手而不受本局已出现杀手的限制"): a real killer may hold the same role.
-        // 无论怎么选都会在场的身份：观看者的身份。带【善良】的杀手的身份被有意排除（所有者：“善良可以变成任何支持善良的杀手而不受
-        // 本局已出现杀手的限制”）：真正的杀手可以持有同一个身份。
         Set<Role> staying = new LinkedHashSet<>();
-        opening.seats.forEach((player, seat) -> {
-            if (seat == Seat.VIEWER && !(factionSeat(opening.dealt.get(player)) == Seat.KILLER
-                    && opening.traits.carriesConscience(player))) {
+        opening.seats.keySet().forEach(player -> {
+            if (stays(opening, player)) {
                 staying.add(opening.dealt.get(player));
             }
         });
+        // The pools are read with only the staying roles in the role map: a picker's provisional role is given up,
+        // so it must not switch off a role whose appearance rule reads the roles in play (the Sack Ghost, the Specter
+        // and the Bell Ringer suppress each other). The draw enforces those rules between the winners instead.
+        // 读取身份池时身份表中只留会留下的身份：自选者的临时身份会被放弃，因此不能让它关掉出现条件读取在场身份的身份（布袋鬼、
+        // 幽魂与敲钟人互相压制）。这些规则改由抽签在赢家之间执行。
+        Map<Seat, List<Role>> pools = new EnumMap<>(Seat.class);
+        Map<UUID, Role> rolesBefore = new HashMap<>(game.getRoles());
+        try {
+            opening.seats.keySet().forEach(player -> {
+                if (!stays(opening, player)) {
+                    game.getRoles().remove(player);
+                }
+            });
+            for (Seat seat : List.of(Seat.KILLER, Seat.WITCH, Seat.JIAHAO)) {
+                pools.put(seat, candidates(seat, context));
+            }
+        } finally {
+            game.getRoles().clear();
+            game.getRoles().putAll(rolesBefore);
+        }
         for (Seat seat : List.of(Seat.KILLER, Seat.WITCH, Seat.JIAHAO)) {
             List<UUID> pickers = new ArrayList<>();
             opening.seats.forEach((player, playerSeat) -> {
-                if (playerSeat == seat) {
+                if (playerSeat == seat && opening.picks(player)) {
                     pickers.add(player);
                 }
             });
@@ -175,7 +234,7 @@ final class SelfSelectDraw {
                 continue;
             }
             List<Role> specials = new ArrayList<>();
-            for (Role candidate : candidates(seat, context)) {
+            for (Role candidate : pools.get(seat)) {
                 if (game.isRoleEnabled(candidate) && !staying.contains(candidate) && compatible(candidate, staying)) {
                     specials.add(candidate);
                 }
@@ -256,30 +315,45 @@ final class SelfSelectDraw {
     }
 
     /**
-     * The lottery when picks close: each group draws by {@link SelfSelectRules#draw}. Then the traits of every picker
-     * whose starting role is no longer the previewed one are fitted to it. That check reads the role map, so the roles
-     * the round will start with are written into it for the length of this call and taken out again before it
-     * returns; nothing syncs the game component in between, so no client sees them. Viewers' plans never change.
-     * 选择截止时的抽签：各分组按 {@link SelfSelectRules#draw} 抽取。随后，开局身份已不同于预览身份的自选玩家，其词条按新身份重新
-     * 校验。校验会读取身份表，因此在本次调用期间把开局将使用的身份写入其中，并在返回之前取出；其间没有任何东西同步对局组件，所以没有
-     * 客户端会看到它们。观看者的方案永不变化。
+     * The lottery when picks close: each group draws by {@link SelfSelectRules#draw}. A picker who is not in the
+     * world right now takes no part, so they neither win nor hold a special role. Among the killers a special role
+     * is free only while its appearance rule still holds beside the roles that stay and the ones already settled in
+     * this draw (asked with the preview's selection context, as the offer was). Then the traits of every picker whose
+     * starting role is no longer the previewed one are fitted to it.
+     * Both checks read the role map, so the roles in question are written into it for the length of this call and
+     * taken out again before it returns; nothing syncs the game component in between, so no client sees them.
+     * Viewers' plans never change.
+     * 选择截止时的抽签：各分组按 {@link SelfSelectRules#draw} 抽取。此刻不在该世界中的自选者不参与，因此既不会赢得也不会占用
+     * 特殊身份。在杀手之间，只有当某个特殊身份的出现条件在“会留下的身份加上本次抽签已确定的身份”旁边仍然成立时，它才可得。随后，
+     * 开局身份已不同于预览身份的自选玩家，其词条按新身份重新校验。两项检查都会读取身份表，因此在本次调用期间把相应的身份写入其中，
+     * 并在返回之前取出；其间没有任何东西同步对局组件，所以没有客户端会看到它们。观看者的方案永不变化。
      */
     static void settle(SelfSelectOpening opening, ServerWorld world, GameWorldComponent game, Random random) {
-        opening.groups.forEach((seat, group) -> {
-            Map<UUID, Role> picks = new HashMap<>();
-            for (UUID picker : group.pickers()) {
-                Integer index = opening.picks.get(picker);
-                if (index != null && index >= 0 && index < group.offered().size()) {
-                    picks.put(picker, group.offered().get(index));
-                }
-            }
-            opening.drawn.putAll(SelfSelectRules.draw(group.pickers(), picks, group.offered(), group.specials(),
-                    group.blank(), SelfSelectDraw::excludes, random));
-        });
-        opening.drawDone = true;
-
         Map<UUID, Role> rolesBefore = new HashMap<>(game.getRoles());
         try {
+            opening.groups.forEach((seat, group) -> {
+                List<UUID> drawing = new ArrayList<>();
+                Map<UUID, Role> picks = new HashMap<>();
+                for (UUID picker : group.pickers()) {
+                    if (world.getPlayerByUuid(picker) == null) {
+                        continue;
+                    }
+                    drawing.add(picker);
+                    Integer index = opening.picks.get(picker);
+                    if (index != null && index >= 0 && index < group.offered().size()) {
+                        picks.put(picker, group.offered().get(index));
+                    }
+                }
+                BiPredicate<Role, Collection<Role>> appears = seat == Seat.KILLER
+                        ? (role, settled) -> appearsBeside(opening, game, role, settled)
+                        : (role, settled) -> true;
+                opening.drawn.putAll(SelfSelectRules.draw(drawing, picks, group.offered(), group.specials(),
+                        group.blank(), SelfSelectDraw::excludes, appears, random));
+            });
+            opening.drawDone = true;
+
+            game.getRoles().clear();
+            game.getRoles().putAll(rolesBefore);
             for (UUID player : opening.seats.keySet()) {
                 Role start = opening.startRole(player);
                 if (start != null) {
@@ -287,8 +361,6 @@ final class SelfSelectDraw {
                 }
             }
             for (UUID picker : opening.drawn.keySet()) {
-                // A picker who is not there right now is fitted at the real start instead.
-                // 此刻不在场的自选玩家改在真正开局时校验。
                 if (opening.startRole(picker) != opening.dealt.get(picker)
                         && world.getPlayerByUuid(picker) instanceof ServerPlayerEntity player) {
                     opening.traits.fitToCurrentRole(world, game, player);
@@ -298,5 +370,48 @@ final class SelfSelectDraw {
             game.getRoles().clear();
             game.getRoles().putAll(rolesBefore);
         }
+    }
+
+    /**
+     * Whether {@code role} may still appear when the round holds the roles that stay and {@code settled}. The role
+     * map is overwritten for the question; the caller restores it.
+     * 当本局持有“会留下的身份”与 {@code settled} 时，{@code role} 是否仍可出现。提问期间身份表会被覆盖，由调用方恢复。
+     */
+    private static boolean appearsBeside(SelfSelectOpening opening, GameWorldComponent game, Role role,
+                                         Collection<Role> settled) {
+        game.getRoles().clear();
+        for (UUID player : opening.seats.keySet()) {
+            if (stays(opening, player)) {
+                game.getRoles().put(player, opening.dealt.get(player));
+            }
+        }
+        long seat = 0;
+        for (Role other : settled) {
+            // Any key will do: the rules ask which roles are in play, not who holds them.
+            // 用什么键都可以：规则只问哪些身份在场，不问由谁持有。
+            game.getRoles().put(new UUID(0L, seat++), other);
+        }
+        return role.shouldAppear(opening.context);
+    }
+
+    /**
+     * A picker's role when the one they won is no longer theirs to take at the real start (an admin forced it onto
+     * somebody else during the opening): by the draw's own rule for a player left without a role, a special role of
+     * the group nobody holds (not {@code forced}, not a role that stays, not another picker's), else the blank role.
+     * 自选者赢得的身份在真正开局时已不能再由其担任（管理员在开局阶段把它强制给了别人）时，该自选者的身份：按抽签对“没拿到身份的
+     * 玩家”的同一条规则，在本组无人持有的特殊身份中抽取（{@code forced}、会留下的身份与其他自选者的身份都算持有），否则为白板身份。
+     */
+    static Role redraw(SelfSelectOpening opening, Set<Role> forced, UUID picker, Group group, Random random) {
+        Set<Role> held = new LinkedHashSet<>(forced);
+        for (UUID player : opening.seats.keySet()) {
+            if (stays(opening, player)) {
+                held.add(opening.dealt.get(player));
+            } else if (!player.equals(picker) && opening.drawn.get(player) != null) {
+                held.add(opening.drawn.get(player));
+            }
+        }
+        Role role = SelfSelectRules.drawFree(group.specials(), held, SelfSelectDraw::excludes, (free, taken) -> true,
+                random);
+        return role == null ? group.blank() : role;
     }
 }

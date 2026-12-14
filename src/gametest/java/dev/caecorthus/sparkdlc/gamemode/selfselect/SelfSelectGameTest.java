@@ -40,6 +40,8 @@ import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -57,6 +59,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -67,6 +70,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 
 /**
@@ -122,7 +126,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
             require(copy(table.selector.forcedRoles).equals(forcedBefore),
                     "Wathe's forced roles are what they were before the preview: " + table.selector.forcedRoles);
             require(usedUniqueTraits(table).equals(uniqueBefore), "the preview marks no unique trait as used");
-            require(table.board.phase() == Phase.IDLE && SelfSelectService.opening(table.world.getServer()) == null,
+            require(table.board.phase() == Phase.IDLE && SelfSelectService.current(table.world.getServer()) == null,
                     "the preview opens nothing by itself");
 
             Set<UUID> everyone = uuids(players);
@@ -145,16 +149,20 @@ public final class SelfSelectGameTest implements FabricGameTest {
                         "the preview snapshots no traits of " + player.getName().getString());
             }
 
-            // The one thing the plan takes: pending trait locks. It keeps them and can give them back.
-            // 方案唯一取走的东西：待生效词条锁定。它保存着它们，并且可以归还。
+            // A pending trait lock is read for the plan and stays on its player: nothing is lost if the round
+            // never starts. / 待生效词条锁定只被读取用于规划，并留在玩家身上：对局没有开始也不会丢失任何东西。
             TraitPlayerComponent lockedTraits = TraitPlayerComponent.KEY.get(traitLocked);
-            require(lockedTraits.getPendingTraitIds().isEmpty(), "the plan consumed the pending trait lock");
-            PlannedRoundTraits.Entry entry = opening.traits.entry(traitLocked.getUuid());
-            require(entry != null && entry.consumedLocks().equals(List.of(TraitIds.CHILDISH)),
-                    "the plan keeps the lock it consumed");
-            opening.traits.giveBackConsumedLocks(table.world.getServer());
             require(List.copyOf(lockedTraits.getPendingTraitIds()).equals(List.of(TraitIds.CHILDISH)),
-                    "a plan that is dropped gives the lock back: " + lockedTraits.getPendingTraitIds());
+                    "the preview leaves the pending trait lock on its player: " + lockedTraits.getPendingTraitIds());
+            PlannedRoundTraits.Entry entry = opening.traits.entry(traitLocked.getUuid());
+            require(entry != null && entry.pendingLocks().equals(List.of(TraitIds.CHILDISH)),
+                    "the plan remembers the lock it was made from");
+            for (ServerPlayerEntity player : players) {
+                if (player != traitLocked) {
+                    require(opening.traits.entry(player.getUuid()).pendingLocks().isEmpty(),
+                            "a player without a lock has none in the plan");
+                }
+            }
         }
         test.complete();
     }
@@ -178,7 +186,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
                 table.selector.removeForcedRole(forced.getUuid());
                 String at = "run " + run + ": ";
 
-                Set<Role> staying = new HashSet<>();
+                Map<UUID, Role> staying = new LinkedHashMap<>();
                 for (ServerPlayerEntity player : players) {
                     UUID uuid = player.getUuid();
                     Role role = opening.dealt.get(uuid);
@@ -187,13 +195,14 @@ public final class SelfSelectGameTest implements FabricGameTest {
                     Seat expected = faction;
                     if (player == forced) {
                         expected = Seat.VIEWER;
-                    } else if (faction == Seat.KILLER && (conscience || isTied(role))) {
+                    } else if (faction == Seat.KILLER
+                            && (conscience || isTied(role) && !lacksPartner(role, opening.dealt.values()))) {
                         expected = Seat.VIEWER;
                     }
                     require(opening.seats.get(uuid) == expected, at + id(role) + (conscience ? " with Conscience" : "")
                             + " sits as " + opening.seats.get(uuid) + " instead of " + expected);
                     if (expected == Seat.VIEWER && !(faction == Seat.KILLER && conscience)) {
-                        staying.add(role);
+                        staying.put(uuid, role);
                     }
                     coverage.merge(expected.name(), 1, Integer::sum);
                     if (faction == Seat.KILLER && conscience) {
@@ -209,7 +218,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
                         continue;
                     }
                     require(group != null && group.pickers().equals(pickers), at + seat + " has its pickers");
-                    requireOffer(table, at + seat + ": ", seat, group, staying);
+                    requireOffer(table, at + seat + ": ", seat, group, players, staying);
                 }
                 require(table.game.getRoles().keySet().stream().noneMatch(uuids(players)::contains),
                         at + "the preview leaves no role behind");
@@ -221,11 +230,23 @@ public final class SelfSelectGameTest implements FabricGameTest {
         test.complete();
     }
 
-    private static void requireOffer(Table table, String at, Seat seat, Group group, Set<Role> staying) {
+    /**
+     * The offer of one group against the pool the rules give, which is worked out here and not read off the group:
+     * every enabled special role of the group that may appear beside the roles that stay, is held by none of them and
+     * excludes none of them.
+     * 对照规则给出的身份池检查某个分组的选项。身份池在这里独立算出，而不是从分组里读取：该分组中已启用、在“会留下的身份”旁边可以
+     * 出现、未被其中任何人持有、且不与其中任何身份互斥的全部特殊身份。
+     */
+    private static void requireOffer(Table table, String at, Seat seat, Group group, List<ServerPlayerEntity> players,
+                                     Map<UUID, Role> stayingRoles) {
+        Set<Role> staying = new HashSet<>(stayingRoles.values());
+        Set<Role> pool = table.pool(seat, players, stayingRoles);
+        require(new HashSet<>(group.specials()).equals(pool) && group.specials().size() == pool.size(),
+                at + "the pool is " + ids(group.specials()) + " instead of " + ids(List.copyOf(pool)));
         List<Role> offered = group.offered();
         int pickers = group.pickers().size();
-        int expectedSize = Math.min(group.specials().size() + 1, (int) Math.ceil(1.5 * pickers));
-        require(offered.size() == expectedSize, at + pickers + " pickers and " + group.specials().size()
+        int expectedSize = Math.min(pool.size() + 1, (int) Math.ceil(1.5 * pickers));
+        require(offered.size() == expectedSize, at + pickers + " pickers and " + pool.size()
                 + " special roles are offered " + offered.size() + " roles instead of " + expectedSize);
         require(new HashSet<>(offered).size() == offered.size(), at + "a role is offered twice");
         require(offered.getLast() == SelfSelectDraw.blank(seat) && group.blank() == SelfSelectDraw.blank(seat),
@@ -260,15 +281,19 @@ public final class SelfSelectGameTest implements FabricGameTest {
 
     /**
      * A table dealt by hand, with every kind of seat: who picks, what each group is offered, and what each player is
-     * sent. Nobody is sent more than their own view.
-     * 手工发牌的一桌，包含每一种分组：谁自选、各分组能选什么，以及每名玩家收到什么。任何人收到的都只有自己的视图。
+     * sent. Nobody is sent more than their own view. A member of the Witch faction or of Team Jiahao an admin decided
+     * for keeps the faction seat (roster, talk group) but picks nothing and reads the dealt role from the first tick; a
+     * locked killer is a plain viewer.
+     * 手工发牌的一桌，包含每一种分组：谁自选、各分组能选什么，以及每名玩家收到什么。任何人收到的都只有自己的视图。管理员已替其
+     * 决定的魔女阵营或嘉豪阵营成员保留阵营分组（名单、交流分组），但不自选，并从第一刻起阅读发到的身份；被锁定的杀手只是观看者。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void seatsOffersAndViewsOfADealtTable(TestContext test) {
         try (Table table = new Table(test)) {
-            List<ServerPlayerEntity> players = table.add(16);
+            List<ServerPlayerEntity> players = table.add(18);
             List<Role> fixed = List.of(SparkDlcRoles.dio(), SparkDlcRoles.jotaro(), Noellesroles.SERIAL_KILLER,
-                    SparkDlcRoles.hunter(), Noellesroles.UNDERCOVER, WatheRoles.CIVILIAN, table.neutral());
+                    SparkDlcRoles.hunter(), SparkDlcRoles.orthopedist(), Noellesroles.UNDERCOVER, WatheRoles.CIVILIAN,
+                    table.neutral());
             List<Role> specials = table.specialKillers(players, fixed);
             require(specials.size() >= 4, "the test needs four special killers, found " + specials.size());
             Role x = specials.get(0);
@@ -291,6 +316,8 @@ public final class SelfSelectGameTest implements FabricGameTest {
             ServerPlayerEntity neutral = players.get(13);
             ServerPlayerEntity hunter = players.get(14);
             ServerPlayerEntity plainKiller = players.get(15);
+            ServerPlayerEntity lockedInsider = players.get(16);
+            ServerPlayerEntity orthopedist = players.get(17);
             Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
             dealt.put(killer, x);
             dealt.put(conscience, y);
@@ -308,9 +335,12 @@ public final class SelfSelectGameTest implements FabricGameTest {
             dealt.put(neutral, table.neutral());
             dealt.put(hunter, SparkDlcRoles.hunter());
             dealt.put(plainKiller, WatheRoles.KILLER);
-            Map<UUID, List<Identifier>> traits = Map.of(conscience.getUuid(), List.of(TraitIds.CONSCIENCE));
+            dealt.put(lockedInsider, SparkDlcRoles.insider());
+            dealt.put(orthopedist, SparkDlcRoles.orthopedist());
+            Map<UUID, List<Identifier>> traits = Map.of(conscience.getUuid(), List.of(TraitIds.CONSCIENCE),
+                    lockedWitch.getUuid(), List.of(TraitIds.CHILDISH));
             SelfSelectOpening opening = table.deal(dealt, traits,
-                    Set.of(lockedKiller.getUuid(), lockedWitch.getUuid()), 7L);
+                    Set.of(lockedKiller.getUuid(), lockedWitch.getUuid(), lockedInsider.getUuid()), 7L);
 
             Map<ServerPlayerEntity, Seat> expected = new LinkedHashMap<>();
             dealt.keySet().forEach(player -> expected.put(player, Seat.VIEWER));
@@ -318,10 +348,17 @@ public final class SelfSelectGameTest implements FabricGameTest {
             expected.put(plainKiller, Seat.KILLER);
             expected.put(grandWitch, Seat.WITCH);
             expected.put(bewitched, Seat.WITCH);
+            expected.put(lockedWitch, Seat.WITCH);
             expected.put(corruptCop, Seat.JIAHAO);
             expected.put(insider, Seat.JIAHAO);
+            expected.put(lockedInsider, Seat.JIAHAO);
             expected.forEach((player, seat) -> require(opening.seats.get(player.getUuid()) == seat,
                     id(dealt.get(player)) + " sits as " + opening.seats.get(player.getUuid()) + " instead of " + seat));
+            Set<UUID> pickers = new LinkedHashSet<>();
+            for (ServerPlayerEntity picker : List.of(killer, grandWitch, bewitched, corruptCop, insider, plainKiller)) {
+                pickers.add(picker.getUuid());
+            }
+            require(opening.pickers.equals(pickers), "exactly the open seats pick: " + opening.pickers);
 
             Group killers = opening.groups.get(Seat.KILLER);
             Group witches = opening.groups.get(Seat.WITCH);
@@ -345,6 +382,9 @@ public final class SelfSelectGameTest implements FabricGameTest {
                     "two of Team Jiahao are offered the Corrupt Cop, one more and the Insider: " + ids(jiahao.offered()));
             require(opening.factions.get(Seat.WITCH).equals(List.of(grandWitch.getUuid(), bewitched.getUuid(),
                     lockedWitch.getUuid())), "the Witch faction counts its locked member");
+            require(witches.pickers().equals(List.of(grandWitch.getUuid(), bewitched.getUuid()))
+                            && jiahao.pickers().equals(List.of(corruptCop.getUuid(), insider.getUuid())),
+                    "a locked member is in no draw: " + witches.pickers() + " / " + jiahao.pickers());
 
             SelfSelectService.open(table.world, opening);
             require(table.board.phase() == Phase.CHOOSING && table.board.ticksLeft() == SelfSelectComponent.TOTAL_TICKS,
@@ -361,8 +401,8 @@ public final class SelfSelectGameTest implements FabricGameTest {
                             && conscienceView.options().isEmpty() && conscienceView.mates().isEmpty()
                             && conscienceView.traits().equals(opening.traits.shownTraitsOf(conscience.getUuid())),
                     "a Conscience killer reads the dealt role and traits and picks nothing: " + conscienceView);
-            for (ServerPlayerEntity viewer : List.of(dio, jotaro, serialKiller, lockedKiller, lockedWitch, civilian,
-                    undercover, neutral, hunter)) {
+            for (ServerPlayerEntity viewer : List.of(dio, jotaro, serialKiller, lockedKiller, civilian,
+                    undercover, neutral, hunter, orthopedist)) {
                 View view = seenBy(table, viewer);
                 require(view.seat() == Seat.VIEWER && dealt.get(viewer).identifier().equals(view.role())
                                 && view.startsAs() == null && view.options().isEmpty() && view.choice() == -1
@@ -382,7 +422,42 @@ public final class SelfSelectGameTest implements FabricGameTest {
                 require(mate.name().equals(table.name(mate.id())), "a mate is shown by name: " + mate.name());
             }
             require(seenBy(table, corruptCop).mates().stream().map(Mate::id).toList()
-                    .equals(List.of(corruptCop.getUuid(), insider.getUuid())), "Team Jiahao sees its two members");
+                            .equals(List.of(corruptCop.getUuid(), insider.getUuid(), lockedInsider.getUuid())),
+                    "Team Jiahao sees its three members");
+
+            // Owner: "嘉豪 + 魔女阵营：开局知道己方阵营的玩家；期间可以交流". A locked member belongs to the faction: the
+            // same roster, the talk group, the dealt role and its traits from the first tick, and nothing to pick.
+            // 所有者：“嘉豪 + 魔女阵营：开局知道己方阵营的玩家；期间可以交流”。被锁定的成员属于本阵营：同一份名单、交流分组、
+            // 从第一刻起就有的发到身份与词条，且没有可选的内容。
+            View lockedWitchView = seenBy(table, lockedWitch);
+            require(lockedWitchView.seat() == Seat.WITCH && !lockedWitchView.picks() && witchView.picks()
+                            && lockedWitchView.options().isEmpty() && lockedWitchView.choice() == -1,
+                    "a locked witch keeps the faction seat and picks nothing: " + lockedWitchView);
+            require(SparkDlcRoles.bewitched().identifier().equals(lockedWitchView.role())
+                            && lockedWitchView.startsAs() == null
+                            && lockedWitchView.traits().equals(List.of(TraitIds.CHILDISH)),
+                    "she reads the dealt role and its traits from the first tick: " + lockedWitchView);
+            require(lockedWitchView.mates().equals(witchView.mates()) && lockedWitchView.killerOptions().isEmpty(),
+                    "and sees the faction as the others do: " + lockedWitchView.mates());
+            View lockedInsiderView = seenBy(table, lockedInsider);
+            require(lockedInsiderView.seat() == Seat.JIAHAO && !lockedInsiderView.picks()
+                            && lockedInsiderView.options().isEmpty()
+                            && SparkDlcRoles.insider().identifier().equals(lockedInsiderView.role())
+                            && lockedInsiderView.mates().equals(seenBy(table, corruptCop).mates()),
+                    "a locked member of Team Jiahao likewise: " + lockedInsiderView);
+            View lockedKillerView = seenBy(table, lockedKiller);
+            require(lockedKillerView.seat() == Seat.VIEWER && !lockedKillerView.picks(),
+                    "a locked killer stays a plain viewer");
+            require(SelfSelectComms.talkGroupOf(lockedWitch.getUuid()) == Seat.WITCH
+                            && SelfSelectComms.talkGroupOf(lockedInsider.getUuid()) == Seat.JIAHAO
+                            && !SelfSelectComms.isSilenced(lockedWitch.getUuid())
+                            && SelfSelectComms.mayHear(grandWitch.getUuid(), lockedWitch.getUuid())
+                            && SelfSelectComms.mayHear(lockedWitch.getUuid(), bewitched.getUuid()),
+                    "the locked members are in their faction's talk group");
+            require(SelfSelectComms.talkGroupOf(lockedKiller.getUuid()) == null
+                            && SelfSelectComms.isSilenced(lockedKiller.getUuid())
+                            && !SelfSelectComms.mayHear(lockedWitch.getUuid(), lockedInsider.getUuid()),
+                    "a locked killer is silent, and the two factions do not hear each other");
             for (ServerPlayerEntity player : players) {
                 List<Identifier> killerOptions = seenBy(table, player).killerOptions();
                 require(player == undercover ? killerOptions.equals(killers.offeredIds()) : killerOptions.isEmpty(),
@@ -397,6 +472,30 @@ public final class SelfSelectGameTest implements FabricGameTest {
             require(seenBy(table, grandWitch).mates().get(1).choice() == 1, "the faction sees the pick at once");
             require(seenBy(table, killer).choice() == 0 && seenBy(table, plainKiller).choice() == -1
                     && seenBy(table, plainKiller).mates().isEmpty(), "a killer's pick is shown to nobody else");
+            require(seenBy(table, lockedWitch).mates().get(1).choice() == 1,
+                    "the locked member's roster follows the picks too");
+
+            // A locked member's pick is refused, and the draw leaves them as dealt, with their traits.
+            // 被锁定成员的选择会被拒绝；抽签让其保持发到的身份与词条。
+            SelfSelectService.choose(lockedWitch, 0);
+            SelfSelectService.choose(lockedInsider, 0);
+            require(seenBy(table, lockedWitch).choice() == -1 && !opening.picks.containsKey(lockedWitch.getUuid())
+                    && !opening.picks.containsKey(lockedInsider.getUuid()), "a locked member cannot pick");
+            hold(table, SelfSelectComponent.CHOOSE_TICKS);
+            require(table.board.phase() == Phase.READING, "picks are closed");
+            require(!opening.drawn.containsKey(lockedWitch.getUuid())
+                            && !opening.drawn.containsKey(lockedInsider.getUuid())
+                            && opening.startRole(lockedWitch.getUuid()) == SparkDlcRoles.bewitched()
+                            && opening.finalRole(lockedInsider.getUuid()) == SparkDlcRoles.insider(),
+                    "the draw leaves the locked members as dealt");
+            View afterDraw = seenBy(table, lockedWitch);
+            require(SparkDlcRoles.bewitched().identifier().equals(afterDraw.role()) && afterDraw.startsAs() == null
+                            && afterDraw.traits().equals(List.of(TraitIds.CHILDISH)) && !afterDraw.picks(),
+                    "and what she reads does not change: " + afterDraw);
+            require(afterDraw.mates().stream().allMatch(mate -> mate.role() != null),
+                    "after the draw the roster shows every member's role: " + afterDraw.mates());
+            require(SparkDlcRoles.bewitched().identifier().equals(afterDraw.mates().get(2).role()),
+                    "her own row keeps the dealt role");
         }
         test.complete();
     }
@@ -424,6 +523,8 @@ public final class SelfSelectGameTest implements FabricGameTest {
 
         List<String> pickers = List.of("p1", "p2", "p3", "p4");
         Map<String, Integer> wins = new HashMap<>();
+        Map<String, Integer> shyOutcomes = new HashMap<>();
+        BiPredicate<String, Collection<String>> any = (role, held) -> true;
         // Seeds from one stream, as in play (the world's random seeds each lottery): consecutive small seeds give
         // java.util.Random correlated first draws. / 种子取自同一随机流，与实际游戏一致（每次抽签由世界随机数播种）：
         // 连续的小种子会让 java.util.Random 的首次取值相互关联。
@@ -435,7 +536,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
             Map<String, String> all = SelfSelectRules.draw(pickers,
                     Map.of("p1", "a", "p2", "a", "p3", "a", "p4", "a"),
                     List.of("a", "b", "blank"), List.of("a", "b", "c", "d"), "blank", (r, o) -> false,
-                    new Random(seed));
+                    any, new Random(seed));
             require(new HashSet<>(all.values()).equals(Set.of("a", "b", "c", "d")),
                     "seed " + seed + ": four pickers of one role take the four special roles: " + all);
             all.forEach((picker, role) -> {
@@ -447,31 +548,48 @@ public final class SelfSelectGameTest implements FabricGameTest {
             // 特殊身份少于人数：只有一个特殊身份都不剩时才发白板。
             Map<String, String> few = SelfSelectRules.draw(pickers,
                     Map.of("p1", "a", "p2", "a", "p3", "a"),
-                    List.of("a", "b", "blank"), List.of("a", "b"), "blank", (r, o) -> false, new Random(seed));
+                    List.of("a", "b", "blank"), List.of("a", "b"), "blank", (r, o) -> false, any, new Random(seed));
             require(Collections.frequency(few.values(), "a") == 1 && Collections.frequency(few.values(), "b") == 1
                     && Collections.frequency(few.values(), "blank") == 2, "seed " + seed + ": " + few);
             // Offered special roles go before the ones that were not offered. / 已提供的特殊身份先于未提供的。
             Map<String, String> order = SelfSelectRules.draw(List.of("p1", "p2"), Map.of("p1", "a"),
                     List.of("a", "b", "blank"), List.of("a", "b", "c", "d"), "blank", (r, o) -> false,
-                    new Random(seed));
+                    any, new Random(seed));
             require(order.equals(Map.of("p1", "a", "p2", "b")), "seed " + seed + ": " + order);
             // The blank role is never limited. / 白板身份不限人数。
             Map<String, String> blanks = SelfSelectRules.draw(pickers,
                     Map.of("p1", "blank", "p2", "blank", "p3", "blank", "p4", "b"),
-                    List.of("a", "b", "blank"), List.of("a", "b"), "blank", (r, o) -> false, new Random(seed));
+                    List.of("a", "b", "blank"), List.of("a", "b"), "blank", (r, o) -> false, any, new Random(seed));
             require(blanks.equals(Map.of("p1", "blank", "p2", "blank", "p3", "blank", "p4", "b")),
                     "seed " + seed + ": " + blanks);
             // A role that excludes one already won counts as taken. / 与已被赢得的身份互斥的身份视为已被占用。
             Map<String, String> clash = SelfSelectRules.draw(List.of("p1", "p2"), Map.of("p1", "a", "p2", "b"),
                     List.of("a", "b", "blank"), List.of("a", "b", "c"), "blank",
-                    (r, o) -> r.equals("a") && o.equals("b"), new Random(seed));
+                    (r, o) -> r.equals("a") && o.equals("b"), any, new Random(seed));
             require(clash.containsValue("c") && (clash.containsValue("a") != clash.containsValue("b")),
                     "seed " + seed + ": " + clash);
+            // A role that may not appear beside one already settled counts as taken; settled first, it stands, and
+            // the other role may still join it. / 在已确定的身份旁边不能出现的身份视为已被占用；若它先被确定则保持不变，
+            // 另一个身份仍可加入。
+            Map<String, String> shy = SelfSelectRules.draw(List.of("p1", "p2"), Map.of("p1", "a", "p2", "b"),
+                    List.of("a", "b", "blank"), List.of("a", "b"), "blank", (r, o) -> false,
+                    (role, held) -> !(role.equals("b") && held.contains("a")), new Random(seed));
+            require(shy.get("p1").equals("a") && List.of("b", "blank").contains(shy.get("p2")),
+                    "seed " + seed + ": " + shy);
+            shyOutcomes.merge(shy.get("p2"), 1, Integer::sum);
+            // Nor is it drawn by a player who lost. / 没抽中的玩家也抽不到它。
+            Map<String, String> shyDraw = SelfSelectRules.draw(List.of("p1", "p2"), Map.of("p1", "a", "p2", "a"),
+                    List.of("a", "blank"), List.of("a", "b", "c"), "blank", (r, o) -> false,
+                    (role, held) -> !(role.equals("b") && held.contains("a")), new Random(seed));
+            require(Collections.frequency(shyDraw.values(), "a") == 1 && Collections.frequency(shyDraw.values(), "c") == 1,
+                    "seed " + seed + ": " + shyDraw);
             // A pick that was not offered is no pick. / 不在选项中的选择不算选择。
             Map<String, String> stray = SelfSelectRules.draw(List.of("p1"), Map.of("p1", "d"),
-                    List.of("a", "blank"), List.of("a", "d"), "blank", (r, o) -> false, new Random(seed));
+                    List.of("a", "blank"), List.of("a", "d"), "blank", (r, o) -> false, any, new Random(seed));
             require(stray.equals(Map.of("p1", "a")), "seed " + seed + ": " + stray);
         }
+        require(shyOutcomes.getOrDefault("b", 0) > 60 && shyOutcomes.getOrDefault("blank", 0) > 60,
+                "which of two such roles is settled first is the draw's random order: " + shyOutcomes);
         for (String picker : pickers) {
             require(wins.getOrDefault(picker, 0) > 60, "each picker of a role wins it about as often: " + wins);
         }
@@ -573,10 +691,10 @@ public final class SelfSelectGameTest implements FabricGameTest {
 
             hold(table, SelfSelectComponent.READ_TICKS - 1);
             require(table.board.phase() == Phase.READING, "the roles are read for 10 s");
-            require(!SelfSelectService.holdStart(table.world) && table.board.phase() == Phase.READY,
+            require(!attempt(table) && table.board.phase() == Phase.READY,
                     "then the start is let through");
             require(!seenBy(table, killers.get(0)).concerns(), "and the opening screen closes");
-            require(!SelfSelectService.holdStart(table.world), "the start stays open until it has run");
+            require(!attempt(table), "the start stays open until it has run");
             SelfSelectService.choose(killers.get(0), 0);
 
             Map<UUID, Role> expected = new LinkedHashMap<>();
@@ -602,7 +720,13 @@ public final class SelfSelectGameTest implements FabricGameTest {
         try (Table table = new Table(test)) {
             table.traits.setTraitSlotRollChance(1.0f);
             List<ServerPlayerEntity> players = table.add(20);
+            TraitPlayerComponent lockedBefore = TraitPlayerComponent.KEY.get(players.get(0));
+            lockedBefore.addPendingTrait(TraitIds.CHILDISH);
             SelfSelectOpening opening = SelfSelectDraw.preview(table.world, table.game, players);
+            // An admin locks a trait for somebody else while the opening runs: that lock is for the next round.
+            // 管理员在开局阶段进行期间为另一个人锁定词条：这个锁定属于下一局。
+            TraitPlayerComponent lockedDuring = TraitPlayerComponent.KEY.get(players.get(1));
+            lockedDuring.addPendingTrait(TraitIds.CHILDISH);
             Map<UUID, List<Identifier>> previewed = new LinkedHashMap<>();
             players.forEach(player -> previewed.put(player.getUuid(), opening.traits.traitsOf(player.getUuid())));
             require(previewed.values().stream().anyMatch(traits -> !traits.isEmpty()), "the preview planned traits");
@@ -634,19 +758,25 @@ public final class SelfSelectGameTest implements FabricGameTest {
                 }
             }
             hold(table, SelfSelectComponent.READ_TICKS - 1);
-            require(!SelfSelectService.holdStart(table.world), "the start is let through after 30 s");
+            require(!attempt(table), "the start is let through after 30 s");
+            require(List.copyOf(lockedBefore.getPendingTraitIds()).equals(List.of(TraitIds.CHILDISH)),
+                    "the whole opening leaves the pending trait lock on its player");
 
             Map<UUID, Role> expected = new LinkedHashMap<>();
             players.forEach(player -> expected.put(player.getUuid(), opening.startRole(player.getUuid())));
             record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game));
             requireStarted(table, players, expected, shown);
+            require(lockedBefore.getPendingTraitIds().isEmpty(),
+                    "the real start takes the lock its plan was made from: " + lockedBefore.getPendingTraitIds());
+            require(List.copyOf(lockedDuring.getPendingTraitIds()).equals(List.of(TraitIds.CHILDISH)),
+                    "and leaves a lock that was set after the plan: " + lockedDuring.getPendingTraitIds());
             LOGGER.info("Self-select natural opening: seats {}, traits {}", opening.seats.values(), shown.values());
         }
         test.complete();
     }
 
     /** The real start dealt exactly these roles, once, with exactly these traits, and ended the opening. / 真正开局恰好发放了这些身份（各一次）与这些词条，并结束了开局阶段。 */
-    private static void requireStarted(Table table, List<ServerPlayerEntity> players, Map<UUID, Role> expected,
+    static void requireStarted(Table table, List<ServerPlayerEntity> players, Map<UUID, Role> expected,
                                        Map<UUID, List<Identifier>> traits) {
         for (ServerPlayerEntity player : players) {
             Role role = table.game.getRole(player);
@@ -665,7 +795,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
         require(calls.keySet().equals(uuids(players)), "RoleAssigned fired for the dealt players only");
         calls.forEach((player, roles) -> require(roles.size() == 1 && roles.getFirst() == expected.get(player),
                 "RoleAssigned fired once, with the starting role, for " + player + ": " + ids(roles)));
-        require(table.board.phase() == Phase.IDLE && SelfSelectService.opening(table.world.getServer()) == null,
+        require(table.board.phase() == Phase.IDLE && SelfSelectService.current(table.world.getServer()) == null,
                 "the real start ends the opening");
         require(SelfSelectService.takePinnedTraits(table.world) == null, "the pinned trait plan was taken by the start");
         if (table.game.getRoleHistoryWindow() > 0) {
@@ -731,7 +861,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
                     "after the lottery the faction sees everyone's role: " + riftView.mates());
 
             hold(table, SelfSelectComponent.READ_TICKS - 1);
-            require(!SelfSelectService.holdStart(table.world), "the start is let through");
+            require(!attempt(table), "the start is let through");
             MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
 
             require(table.game.getRole(dealtGrandWitch) == SparkDlcRoles.bewitched()
@@ -760,15 +890,20 @@ public final class SelfSelectGameTest implements FabricGameTest {
 
     /**
      * {@code /sparkdlc forceAccompliceRole} and {@code /sparkdlc forcePromotion} are refused while a self-select round
-     * starts or runs and not otherwise, and the Wraith queue ignores a promotion lock in a self-select round only.
-     * {@code /sparkdlc forceAccompliceRole} 与 {@code /sparkdlc forcePromotion} 在自选局开局或进行期间被拒绝，其他时候不会；
-     * 冤魂晋升队列只在自选局中忽略晋升锁定。
+     * starts or runs; outside a round they really set their lock (run by a real player's source: Wathe's supporter
+     * gate lets neither the console nor a fake player through). The Wraith queue of a running round ignores a
+     * promotion lock in a self-select round only.
+     * {@code /sparkdlc forceAccompliceRole} 与 {@code /sparkdlc forcePromotion} 在自选局开局或进行期间被拒绝；对局之外它们会
+     * 真正写入锁定（由真实玩家的命令源执行：Wathe 的支持者检查既不放行控制台，也不放行假玩家）。进行中的对局里，冤魂晋升队列只在
+     * 自选局中忽略晋升锁定。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void adminPromotionLocksDoNothingInASelfSelectRound(TestContext test) {
         try (Table table = new Table(test)) {
             ServerPlayerEntity player = table.add(1).getFirst();
-            ServerCommandSource source = table.world.getServer().getCommandSource().withWorld(table.world)
+            ServerPlayerEntity admin = new ServerPlayerEntity(table.world.getServer(), table.world,
+                    new GameProfile(UUID.randomUUID(), "ss-admin"), SyncedClientOptions.createDefault());
+            ServerCommandSource source = admin.getCommandSource().withWorld(table.world)
                     .withPosition(player.getPos()).withLevel(4).withSilent();
             Map<String, String> commands = new LinkedHashMap<>();
             commands.put("sparkdlc forceAccompliceRole accomplice @a[distance=..8]",
@@ -782,8 +917,21 @@ public final class SelfSelectGameTest implements FabricGameTest {
 
             require(!SelfSelectService.isRoundInProgress(table.world.getServer()),
                     "a lobby that only has the mode selected is no round in progress");
-            commands.forEach((command, key) -> require(refusal(table, source, command) == null,
-                    "outside a round " + command + " is not refused: " + refusal(table, source, command)));
+            Identifier accomplice = SparkDlcRoles.accomplice().identifier();
+            for (String command : commands.keySet()) {
+                require(run(table, source, command) == 1, "outside a round " + command + " runs");
+                if (command.contains("forceAccompliceRole")) {
+                    require(accomplice.equals(table.witchWorld.getPendingForcedAccompliceRoles().get(player.getUuid())),
+                            command + " locks the promotion for the next round: "
+                                    + table.witchWorld.getPendingForcedAccompliceRoles());
+                    table.witchWorld.clearPendingForcedAccompliceRoles();
+                } else {
+                    require(SparkDlcRoles.CURSER_ID.equals(table.witchWorld.getForcedWraithPromotion(player.getUuid())),
+                            command + " locks the Wraith promotion: "
+                                    + table.witchWorld.getForcedWraithPromotion(player.getUuid()));
+                    table.witchWorld.clearForcedWraithPromotion(player.getUuid());
+                }
+            }
 
             for (GameWorldComponent.GameStatus status : List.of(GameWorldComponent.GameStatus.STARTING,
                     GameWorldComponent.GameStatus.ACTIVE)) {
@@ -811,17 +959,19 @@ public final class SelfSelectGameTest implements FabricGameTest {
                 table.game.setGameMode(selfSelect);
             }
 
-            // The Wraith queue. / 冤魂晋升队列。
+            // The Wraith queue of a running round. / 进行中的对局里的冤魂晋升队列。
             table.witchWorld.setForcedWraithPromotion(player.getUuid(), SparkDlcRoles.CURSER_ID);
-            require(WraithPromotionAccess.forcedPromotion(player) == null,
-                    "in a self-select round the Wraith queue ignores the promotion lock");
-            require(SparkDlcRoles.CURSER_ID.equals(table.witchWorld.getForcedWraithPromotion(player.getUuid())),
-                    "and leaves the lock in place");
-            table.game.setGameMode(WatheGameModes.MURDER);
+            table.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
             try {
+                require(WraithPromotionAccess.forcedPromotion(player) == null,
+                        "in a running self-select round the Wraith queue ignores the promotion lock");
+                require(SparkDlcRoles.CURSER_ID.equals(table.witchWorld.getForcedWraithPromotion(player.getUuid())),
+                        "and leaves the lock in place");
+                table.game.setGameMode(WatheGameModes.MURDER);
                 require(SparkDlcRoles.CURSER_ID.equals(WraithPromotionAccess.forcedPromotion(player)),
-                        "in another mode the Wraith queue applies the lock");
+                        "in a running round of another mode the Wraith queue applies the lock");
             } finally {
+                table.game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
                 table.game.setGameMode(selfSelect);
             }
         }
@@ -895,7 +1045,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
             SelfSelectService.choose(first, 0);
             SelfSelectService.choose(second, 1);
             hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
-            require(!SelfSelectService.holdStart(table.world), "the start is let through");
+            require(!attempt(table), "the start is let through");
             Role picked = opening.drawn.get(second.getUuid());
             require(opening.traits.traitsOf(first.getUuid()).contains(TraitIds.TEAM_FIRST),
                     "a killer trait stays with a killer who picked another killer role");
@@ -917,9 +1067,9 @@ public final class SelfSelectGameTest implements FabricGameTest {
     }
 
     /**
-     * An opening Wathe no longer tries to start is dropped: the board closes, nothing is dealt, and the consumed trait
-     * locks go back.
-     * Wathe 不再尝试开局的开局阶段会被丢弃：告示板关闭，不发放任何东西，被消耗的词条锁定归还。
+     * An opening Wathe no longer tries to start is dropped: the board closes, nothing is dealt, and the pending trait
+     * locks are where they were, because the plan never took them.
+     * Wathe 不再尝试开局的开局阶段会被丢弃：告示板关闭，不发放任何东西；待生效词条锁定原封不动，因为方案从未取走它们。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void anAbandonedOpeningIsDropped(TestContext test) {
@@ -932,15 +1082,15 @@ public final class SelfSelectGameTest implements FabricGameTest {
             hold(table, 5);
 
             SelfSelectService.dropAbandonedOpening(table.world.getServer());
-            require(SelfSelectService.opening(table.world.getServer()) == opening && table.board.isOpen(),
+            require(SelfSelectService.current(table.world.getServer()) == opening && table.board.isOpen(),
                     "an opening whose start was just attempted goes on");
             opening.lastHoldTick -= 2;
             SelfSelectService.dropAbandonedOpening(table.world.getServer());
-            require(SelfSelectService.opening(table.world.getServer()) == null && table.board.phase() == Phase.IDLE,
+            require(SelfSelectService.current(table.world.getServer()) == null && table.board.phase() == Phase.IDLE,
                     "an opening whose start is no longer attempted is dropped");
             require(!seenBy(table, traitLocked).concerns(), "the opening screen closes");
             require(List.copyOf(TraitPlayerComponent.KEY.get(traitLocked).getPendingTraitIds())
-                    .equals(List.of(TraitIds.CHILDISH)), "the consumed trait lock goes back");
+                    .equals(List.of(TraitIds.CHILDISH)), "the pending trait lock never left its player");
             require(table.game.getRoles().keySet().stream().noneMatch(uuids(players)::contains), "nothing was dealt");
             require(SelfSelectService.takePinnedTraits(table.world) == null, "no trait plan waits for a start");
             SelfSelectService.choose(players.get(1), 0);
@@ -948,11 +1098,408 @@ public final class SelfSelectGameTest implements FabricGameTest {
         test.complete();
     }
 
-    /** {@code attempts} held start attempts, each of which must be held. / {@code attempts} 次被按住的开局尝试，每一次都必须被按住。 */
-    private static void hold(Table table, int attempts) {
-        for (int attempt = 0; attempt < attempts; attempt++) {
-            require(SelfSelectService.holdStart(table.world), "the start is held while the opening runs ("
+    /**
+     * Reviewer's case: 24 players, four killers who pick, and only the Sack Ghost, the Specter and the Bell Ringer
+     * enabled, whose appearance rules switch each other off. A role only a picker was dealt is given up, so it takes
+     * nothing out of the offer; a role that stays does. The lottery then keeps the rules between the winners: the
+     * Sack Ghost never starts beside either of the other two.
+     * 审阅者的用例：24 名玩家、四名自选的杀手，特殊杀手只启用布袋鬼、幽魂与敲钟人，它们的出现条件互相关闭。只有自选者发到的身份会被
+     * 放弃，因此不会从选项中拿走任何东西；会留下的身份则会。随后抽签在赢家之间维持这些规则：布袋鬼永远不会与另外两者之一同时开局。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRoleOnlyAPickerWasDealtTakesNothingOutOfTheOffer(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(24);
+            Role sackGhost = SparkDlcRoles.sackGhost();
+            Role specter = SparkDlcRoles.specter();
+            Role bellRinger = SparkDlcRoles.bellRinger();
+            Set<Role> three = Set.of(sackGhost, specter, bellRinger);
+            three.forEach(table::enable);
+            table.enableOnly(List.of(), List.copyOf(three));
+            require(table.pool(Seat.KILLER, players, Map.of()).equals(three),
+                    "with nobody seated the three roles may all appear: " + table.pool(Seat.KILLER, players, Map.of()));
+            List<ServerPlayerEntity> killers = players.subList(0, 4);
+
+            // Whatever the pickers were dealt, the offer is the three roles and the plain Killer.
+            // 无论自选者发到了什么，选项都是这三个身份加上普通杀手。
+            for (List<Role> provisional : List.of(List.of(sackGhost), List.of(specter, bellRinger), List.<Role>of())) {
+                SelfSelectOpening opening = table.deal(killerTable(players, provisional), Map.of(), Set.of(), 31L);
+                Group group = opening.groups.get(Seat.KILLER);
+                require(group != null && group.pickers().equals(List.copyOf(uuids(killers))), "the four killers pick");
+                require(new HashSet<>(group.specials()).equals(three) && group.offered().size() == 4
+                                && new HashSet<>(group.offered().subList(0, 3)).equals(three)
+                                && group.offered().getLast() == WatheRoles.KILLER,
+                        "pickers dealt " + ids(provisional) + " are offered the three roles and the blank: "
+                                + ids(group.offered()));
+            }
+
+            // A role that stays in play (its holder was decided by an admin) does take the others out.
+            // 会留在场上的身份（其持有者由管理员决定）则确实会排除其他身份。
+            SelfSelectOpening ghostStays = table.deal(killerTable(players, List.of(sackGhost)), Map.of(),
+                    Set.of(killers.get(0).getUuid()), 31L);
+            require(ghostStays.groups.get(Seat.KILLER).specials().isEmpty()
+                            && ghostStays.groups.get(Seat.KILLER).offered().equals(List.of(WatheRoles.KILLER)),
+                    "beside a Sack Ghost that stays nothing but the blank is offered: "
+                            + ids(ghostStays.groups.get(Seat.KILLER).offered()));
+            SelfSelectOpening specterStays = table.deal(killerTable(players, List.of(specter)), Map.of(),
+                    Set.of(killers.get(0).getUuid()), 31L);
+            require(specterStays.groups.get(Seat.KILLER).specials().equals(List.of(bellRinger)),
+                    "beside a Specter that stays only the Bell Ringer is left: "
+                            + ids(specterStays.groups.get(Seat.KILLER).specials()));
+
+            // The lottery: one picker for each of the three, the fourth picks nothing.
+            // 抽签：三个身份各有一人选择，第四人不选。
+            Map<UUID, Role> rolesBefore = new HashMap<>(table.game.getRoles());
+            int ghostRuns = 0;
+            int pairRuns = 0;
+            Random seeds = new Random(20261214L);
+            for (int run = 0; run < 60; run++) {
+                SelfSelectOpening opening = table.deal(killerTable(players, List.of(sackGhost)), Map.of(), Set.of(), run);
+                Group group = opening.groups.get(Seat.KILLER);
+                opening.picks.put(killers.get(0).getUuid(), group.offered().indexOf(sackGhost));
+                opening.picks.put(killers.get(1).getUuid(), group.offered().indexOf(specter));
+                opening.picks.put(killers.get(2).getUuid(), group.offered().indexOf(bellRinger));
+                SelfSelectDraw.settle(opening, table.world, table.game, new Random(seeds.nextLong()));
+                List<Role> drawn = killers.stream().map(killer -> opening.drawn.get(killer.getUuid())).toList();
+                if (drawn.contains(sackGhost)) {
+                    ghostRuns++;
+                    require(drawn.equals(List.of(sackGhost, WatheRoles.KILLER, WatheRoles.KILLER, WatheRoles.KILLER)),
+                            "run " + run + ": beside the Sack Ghost everyone else is a plain Killer: " + ids(drawn));
+                } else {
+                    pairRuns++;
+                    require(drawn.equals(List.of(WatheRoles.KILLER, specter, bellRinger, WatheRoles.KILLER)),
+                            "run " + run + ": the Specter and the Bell Ringer start together, without the Sack Ghost: "
+                                    + ids(drawn));
+                }
+                require(table.game.getRoles().equals(rolesBefore), "run " + run + ": the lottery leaves the role map alone");
+            }
+            require(ghostRuns > 5 && pairRuns > 5, "both outcomes are drawn: " + ghostRuns + " / " + pairRuns);
+        }
+        test.complete();
+    }
+
+    /** A table of four killers and civilians; the first killers hold {@code provisional}, the others the plain Killer. / 四名杀手加平民的一桌；前几名杀手持有 {@code provisional}，其余为普通杀手。 */
+    private static Map<ServerPlayerEntity, Role> killerTable(List<ServerPlayerEntity> players, List<Role> provisional) {
+        Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+        for (int i = 0; i < players.size(); i++) {
+            dealt.put(players.get(i), i < provisional.size() ? provisional.get(i)
+                    : i < 4 ? WatheRoles.KILLER : WatheRoles.CIVILIAN);
+        }
+        return dealt;
+    }
+
+    /**
+     * A Hunter the preview dealt without an Orthopedist (the Conscience compensation can make one) would be demoted
+     * to the plain Killer by the pairing pass of the real start, a role the player never read: such a player picks
+     * like any killer. A Hunter with an Orthopedist keeps the role, and so does the Orthopedist.
+     * 预览发出的、没有骨科大夫的猎人（善良补偿可能产生）会在真正开局的配对步骤中被降为普通杀手，而玩家从未读过这个身份：这样的玩家
+     * 与任何杀手一样自选。有骨科大夫的猎人保留身份，骨科大夫也一样。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aTiedKillerWithoutItsPartnerPicks(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(12);
+            ServerPlayerEntity hunter = players.get(0);
+            ServerPlayerEntity killer = players.get(1);
+            ServerPlayerEntity third = players.get(2);
+            Map<ServerPlayerEntity, Role> paired = new LinkedHashMap<>();
+            paired.put(hunter, SparkDlcRoles.hunter());
+            paired.put(killer, WatheRoles.KILLER);
+            paired.put(third, SparkDlcRoles.orthopedist());
+            players.subList(3, players.size()).forEach(player -> paired.put(player, WatheRoles.CIVILIAN));
+            SelfSelectOpening withPartner = table.deal(paired, Map.of(), Set.of(), 13L);
+            require(withPartner.seats.get(hunter.getUuid()) == Seat.VIEWER && !withPartner.picks(hunter.getUuid())
+                            && withPartner.seats.get(third.getUuid()) == Seat.VIEWER
+                            && withPartner.finalRole(hunter.getUuid()) == SparkDlcRoles.hunter()
+                            && withPartner.finalRole(third.getUuid()) == SparkDlcRoles.orthopedist(),
+                    "a Hunter with an Orthopedist keeps the role, the Orthopedist too");
+            require(withPartner.groups.get(Seat.KILLER).pickers().equals(List.of(killer.getUuid())), "one killer picks");
+
+            Map<ServerPlayerEntity, Role> lonelyDio = new LinkedHashMap<>(paired);
+            lonelyDio.put(hunter, SparkDlcRoles.dio());
+            lonelyDio.put(third, WatheRoles.CIVILIAN);
+            require(table.deal(lonelyDio, Map.of(), Set.of(), 13L).picks(hunter.getUuid()),
+                    "a Dio without a Jotaro picks");
+
+            Map<ServerPlayerEntity, Role> lonely = new LinkedHashMap<>(paired);
+            lonely.put(third, WatheRoles.CIVILIAN);
+            SelfSelectOpening opening = table.deal(lonely, Map.of(), Set.of(), 13L);
+            Group group = opening.groups.get(Seat.KILLER);
+            require(opening.seats.get(hunter.getUuid()) == Seat.KILLER && opening.picks(hunter.getUuid())
+                            && group.pickers().equals(List.of(hunter.getUuid(), killer.getUuid())),
+                    "a Hunter without an Orthopedist picks: " + opening.seats.get(hunter.getUuid()));
+            require(!group.specials().contains(SparkDlcRoles.hunter()), "and the Hunter is no role to pick");
+
+            SelfSelectService.open(table.world, opening);
+            require(seenBy(table, hunter).picks() && seenBy(table, hunter).role() == null,
+                    "that player is shown an offer, not the Hunter: " + seenBy(table, hunter));
+            hold(table, SelfSelectComponent.CHOOSE_TICKS);
+            Map<UUID, Role> expected = new LinkedHashMap<>();
+            Map<UUID, List<Identifier>> shown = new LinkedHashMap<>();
+            for (ServerPlayerEntity player : players) {
+                expected.put(player.getUuid(), opening.startRole(player.getUuid()));
+                shown.put(player.getUuid(), opening.traits.traitsOf(player.getUuid()));
+            }
+            Role read = expected.get(hunter.getUuid());
+            require(read != SparkDlcRoles.hunter() && read.identifier().equals(seenBy(table, hunter).role()),
+                    "the player reads the drawn role: " + id(read));
+            hold(table, SelfSelectComponent.READ_TICKS - 1);
+            require(!attempt(table), "the start is let through");
+            record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game));
+            requireStarted(table, players, expected, shown);
+            require(table.game.getAllWithRole(SparkDlcRoles.hunter()).isEmpty(), "nobody starts as a Hunter");
+        }
+        test.complete();
+    }
+
+    /**
+     * Participants who leave during the opening are forgotten: no view, no row on a roster, no part in the lottery
+     * (a picker who is simply not in the world at the draw takes no part either). Nothing is dealt again: the start
+     * deals the others what they read, so a killer who left is one killer fewer.
+     * 在开局阶段离开的参与者会被忘掉：没有视图、不在任何名单上、不参与抽签（抽签时只是不在世界中的自选者同样不参与）。不会重新
+     * 发牌：开局按其余人读到的内容发放，因此离开的杀手就是少了一名杀手。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aParticipantWhoLeavesIsForgotten(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(14);
+            ServerPlayerEntity leaver = players.get(0);
+            ServerPlayerEntity stays = players.get(1);
+            ServerPlayerEntity missing = players.get(2);
+            ServerPlayerEntity grandWitch = players.get(3);
+            ServerPlayerEntity bewitched = players.get(4);
+            ServerPlayerEntity civilianLeaver = players.get(5);
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            for (ServerPlayerEntity killer : List.of(leaver, stays, missing)) {
+                dealt.put(killer, WatheRoles.KILLER);
+            }
+            dealt.put(grandWitch, SparkDlcRoles.grandWitch());
+            dealt.put(bewitched, SparkDlcRoles.bewitched());
+            players.subList(5, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+            SelfSelectOpening opening = table.deal(dealt, Map.of(), Set.of(), 17L);
+            Group killers = opening.groups.get(Seat.KILLER);
+            require(killers != null && killers.pickers().size() == 3 && killers.offered().size() == 5,
+                    "three killers are offered five roles");
+            Role wanted = killers.offered().get(0);
+            SelfSelectService.open(table.world, opening);
+            // All three want the same role. / 三人都想要同一个身份。
+            for (ServerPlayerEntity killer : List.of(leaver, stays, missing)) {
+                SelfSelectService.choose(killer, 0);
+            }
+            SelfSelectService.choose(bewitched, 1);
+            require(seenBy(table, grandWitch).mates().size() == 2, "the witches see each other");
+
+            table.leave(leaver);
+            table.leave(bewitched);
+            table.leave(civilianLeaver);
+            table.vanish(missing);
+            for (ServerPlayerEntity gone : List.of(leaver, bewitched, civilianLeaver)) {
+                require(!seenBy(table, gone).concerns() && !opening.seats.containsKey(gone.getUuid())
+                                && opening.finalRole(gone.getUuid()) == null,
+                        "a player who left is no participant any more");
+            }
+            require(opening.groups.get(Seat.KILLER).pickers().equals(List.of(stays.getUuid(), missing.getUuid())),
+                    "the killers' group lost its leaver");
+            require(seenBy(table, grandWitch).mates().stream().map(Mate::id).toList()
+                    .equals(List.of(grandWitch.getUuid())), "the roster lost the witch who left");
+            require(seenBy(table, stays).options().equals(killers.offeredIds()), "the offer is what it was");
+            SelfSelectService.choose(leaver, 1);
+            require(!opening.picks.containsKey(leaver.getUuid()), "a player who left picks nothing");
+
+            hold(table, SelfSelectComponent.CHOOSE_TICKS);
+            require(opening.drawn.get(stays.getUuid()) == wanted,
+                    "the one picker still there wins the role all three wanted: " + id(opening.drawn.get(stays.getUuid())));
+            require(!opening.drawn.containsKey(leaver.getUuid()) && !opening.drawn.containsKey(missing.getUuid()),
+                    "neither the leaver nor a picker who is not in the world is drawn anything");
+            require(opening.drawn.get(grandWitch.getUuid()) != null, "the witch who stayed is drawn a role");
+
+            hold(table, SelfSelectComponent.READ_TICKS - 1);
+            require(!attempt(table), "the start is let through");
+            List<ServerPlayerEntity> roster = players.stream()
+                    .filter(player -> !List.of(leaver, missing, bewitched, civilianLeaver).contains(player)).toList();
+            Map<UUID, Role> expected = new LinkedHashMap<>();
+            Map<UUID, List<Identifier>> shown = new LinkedHashMap<>();
+            for (ServerPlayerEntity player : roster) {
+                expected.put(player.getUuid(), opening.startRole(player.getUuid()));
+                shown.put(player.getUuid(), opening.traits.traitsOf(player.getUuid()));
+            }
+            record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, roster, table.game));
+            requireStarted(table, roster, expected, shown);
+            require(roster.stream().filter(player -> SelfSelectDraw.factionSeat(table.game.getRole(player)) == Seat.KILLER)
+                            .toList().equals(List.of(stays)),
+                    "the killers who left are not replaced: one killer starts");
+            for (ServerPlayerEntity gone : List.of(leaver, missing, bewitched, civilianLeaver)) {
+                require(!table.game.hasAnyRole(gone), "a player who left is dealt nothing");
+            }
+        }
+        test.complete();
+    }
+
+    /**
+     * A role an admin forces onto somebody else during the opening wins: the picker who had won that role draws
+     * again (a special role of the group nobody holds, the blank role when none is left), so no special role starts
+     * twice, and the traits follow the role the picker ends up with.
+     * 管理员在开局阶段把某个身份强制给别人时，以管理员为准：原本赢得该身份的自选者重新抽取（本组无人持有的特殊身份，一个都不剩时为
+     * 白板身份），因此不会有特殊身份重复开局，词条也随该自选者最终拿到的身份校验。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRoleAnAdminGaveAwayDuringTheOpeningIsDrawnAgain(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(14);
+            ServerPlayerEntity first = players.get(0);
+            ServerPlayerEntity second = players.get(1);
+            ServerPlayerEntity witch = players.get(2);
+            ServerPlayerEntity otherWitch = players.get(3);
+            ServerPlayerEntity newWitch = players.get(4);
+            ServerPlayerEntity newKiller = players.get(5);
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            dealt.put(first, WatheRoles.KILLER);
+            dealt.put(second, WatheRoles.KILLER);
+            dealt.put(witch, SparkDlcRoles.grandWitch());
+            dealt.put(otherWitch, SparkDlcRoles.bewitched());
+            players.subList(4, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+            SelfSelectOpening opening = table.deal(dealt, Map.of(), Set.of(), 23L);
+            Group killers = opening.groups.get(Seat.KILLER);
+            Group witches = opening.groups.get(Seat.WITCH);
+            require(killers.offered().size() == 3 && killers.specials().size() >= 3 && witches.offered().size() == 3,
+                    "two killers and two witches are offered three roles each");
+            SelfSelectService.open(table.world, opening);
+            SelfSelectService.choose(first, 0);
+            SelfSelectService.choose(second, 1);
+            SelfSelectService.choose(witch, 0);
+            SelfSelectService.choose(otherWitch, 1);
+            hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+            require(!attempt(table), "the start is let through");
+            Role won = opening.drawn.get(first.getUuid());
+            Role kept = opening.drawn.get(second.getUuid());
+            Role variant = opening.drawn.get(otherWitch.getUuid());
+            require(won == killers.offered().get(0) && kept == killers.offered().get(1)
+                            && opening.drawn.get(witch.getUuid()) == SparkDlcRoles.grandWitch()
+                            && AccompliceVariants.isVariant(variant),
+                    "everyone won what they picked");
+
+            // During the opening an admin gave two of those roles to somebody else.
+            // 管理员在开局阶段把其中两个身份给了别人。
+            table.selector.addForcedRole(won, newKiller.getUuid());
+            table.selector.addForcedRole(SparkDlcRoles.grandWitch(), newWitch.getUuid());
+            MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+
+            require(table.game.getRole(newKiller) == won && table.game.getRole(newWitch) == SparkDlcRoles.grandWitch(),
+                    "the admin's forced roles stand");
+            require(table.game.getAllWithRole(won).equals(List.of(newKiller.getUuid()))
+                            && table.game.getAllWithRole(SparkDlcRoles.grandWitch()).equals(List.of(newWitch.getUuid())),
+                    "and neither role starts twice: " + table.game.getAllWithRole(won) + " / "
+                            + table.game.getAllWithRole(SparkDlcRoles.grandWitch()));
+            Role again = table.game.getRole(first);
+            require(again != won && again != kept && killers.specials().contains(again),
+                    "the killer who had won the role draws another special role nobody holds: " + id(again));
+            require(table.game.getRole(second) == kept, "the other killer starts as picked");
+            require(!SparkTraitsApi.hasRoleRequiredTrait(again)
+                            || !TraitPlayerComponent.KEY.get(first).getActiveTraitIds().isEmpty(),
+                    "the traits are fitted to the role drawn again: "
+                            + TraitPlayerComponent.KEY.get(first).getActiveTraitIds());
+            Identifier lock = table.witchWorld.getPendingForcedAccompliceRoles().get(witch.getUuid());
+            require(table.game.getRole(witch) == SparkDlcRoles.bewitched() && lock != null
+                            && !lock.equals(SparkDlcRoles.grandWitch().identifier()) && !lock.equals(variant.identifier())
+                            && (lock.equals(SparkDlcRoles.accomplice().identifier()) || witches.specials().stream()
+                            .anyMatch(special -> special.identifier().equals(lock))),
+                    "the witch who had won the Grand Witch starts as the Bewitched of a role nobody holds: " + lock);
+            require(variant.identifier().equals(table.witchWorld.getPendingForcedAccompliceRoles()
+                    .get(otherWitch.getUuid())), "the other witch keeps her pick");
+            require(table.board.phase() == Phase.IDLE, "the real start ends the opening");
+        }
+        test.complete();
+    }
+
+    /**
+     * The opening's clock counts server ticks, not start attempts: the map workflow attempts the start twice in the
+     * tick the opening begins (the dispatch from the lobby, then the match copy's own tick). Real ticks, in a batch
+     * of its own because the table stays open across them.
+     * 开局阶段的计时按服务器刻计数，而不是按开局尝试计数：地图流程会在开局阶段开始的那一刻尝试开局两次（大厅的分发，以及比赛副本
+     * 自己的 tick）。使用真实的刻；由于牌桌要跨刻保持打开，本测试单独占一个批次。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "self_select_clock", tickLimit = 60)
+    public void theClockMovesOncePerServerTick(TestContext test) {
+        Table table = new Table(test);
+        try {
+            MinecraftServer server = table.world.getServer();
+            List<ServerPlayerEntity> players = table.add(8);
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            dealt.put(players.get(0), WatheRoles.KILLER);
+            players.subList(1, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+            SelfSelectService.open(table.world, table.deal(dealt, Map.of(), Set.of(), 3L));
+            int opened = server.getTicks();
+            for (int attempt = 0; attempt < 3; attempt++) {
+                require(SelfSelectService.holdStart(table.world), "an attempt in the tick the opening began is held");
+            }
+            require(table.board.ticksLeft() == SelfSelectComponent.TOTAL_TICKS,
+                    "attempts in the tick the opening began leave the whole time: " + table.board.ticksLeft());
+            tickTheClock(test, table, opened, 1);
+        } catch (Throwable failure) {
+            table.close();
+            throw failure;
+        }
+    }
+
+    private static void tickTheClock(TestContext test, Table table, int opened, int step) {
+        test.waitAndRun(1, () -> {
+            try {
+                int elapsed = table.world.getServer().getTicks() - opened;
+                require(elapsed == step, "step " + step + " runs " + elapsed + " server ticks after the opening began");
+                require(SelfSelectService.current(table.world.getServer()) != null && table.board.isOpen(),
+                        "an opening attempted every tick goes on");
+                // One, two or three attempts in this tick. / 这一刻内尝试一次、两次或三次。
+                for (int attempt = 0; attempt <= step % 3; attempt++) {
+                    require(SelfSelectService.holdStart(table.world), "the start is held");
+                }
+                require(table.board.ticksLeft() == SelfSelectComponent.TOTAL_TICKS - elapsed,
+                        elapsed + " server ticks after the opening began " + table.board.ticksLeft() + " ticks are left");
+            } catch (Throwable failure) {
+                table.close();
+                throw failure;
+            }
+            if (step < 12) {
+                tickTheClock(test, table, opened, step + 1);
+            } else {
+                table.close();
+                test.complete();
+            }
+        });
+    }
+
+    /**
+     * A start attempt in a server tick of its own. The opening's clock moves once per server tick and these tests run
+     * inside one, so the opening is told its last attempt was a tick ago; a second attempt in the same tick is made by
+     * calling {@link SelfSelectService#holdStart} directly.
+     * 发生在独立一刻内的一次开局尝试。开局阶段的计时每个服务器刻只走一次，而这些测试都在同一刻内运行，因此先让开局阶段认为上一次
+     * 尝试是一刻之前；同一刻内的第二次尝试则直接调用 {@link SelfSelectService#holdStart}。
+     */
+    static boolean attempt(Table table) {
+        SelfSelectOpening opening = SelfSelectService.current(table.world.getServer());
+        if (opening != null) {
+            opening.lastHoldTick = table.world.getServer().getTicks() - 1;
+        }
+        return SelfSelectService.holdStart(table.world);
+    }
+
+    /** {@code ticks} server ticks with a start attempt, each of which must be held. / {@code ticks} 个带有开局尝试的服务器刻，每一次尝试都必须被按住。 */
+    static void hold(Table table, int ticks) {
+        for (int tick = 0; tick < ticks; tick++) {
+            require(attempt(table), "the start is held while the opening runs ("
                     + table.board.phase() + ", " + table.board.ticksLeft() + " ticks left)");
+        }
+    }
+
+    /** What a command returns; a refusal fails the test. / 命令的返回值；被拒绝则测试失败。 */
+    private static int run(Table table, ServerCommandSource source, String command) {
+        try {
+            return table.world.getServer().getCommandManager().getDispatcher().execute(command, source);
+        } catch (CommandSyntaxException exception) {
+            throw new GameTestException(command + " is refused: " + exception.getMessage());
         }
     }
 
@@ -972,7 +1519,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
      * What the server would send this player, read back through a client-side copy of the board.
      * 服务端会发给该玩家的内容，通过告示板的客户端副本读回。
      */
-    private static View seenBy(Table table, ServerPlayerEntity player) {
+    static View seenBy(Table table, ServerPlayerEntity player) {
         RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), table.world.getRegistryManager());
         try {
             table.board.writeSyncPacket(buf, player);
@@ -990,6 +1537,12 @@ public final class SelfSelectGameTest implements FabricGameTest {
                 || role.getSpawnGroupSize() > 1 || role.getSlotCost() > 1;
     }
 
+    /** A Hunter without an Orthopedist, a Dio without a Jotaro. / 没有骨科大夫的猎人、没有承太郎的迪奥。 */
+    private static boolean lacksPartner(Role role, Collection<Role> dealt) {
+        return role == SparkDlcRoles.hunter() && !dealt.contains(SparkDlcRoles.orthopedist())
+                || role == SparkDlcRoles.dio() && !dealt.contains(SparkDlcRoles.jotaro());
+    }
+
     private static Set<Identifier> usedUniqueTraits(Table table) {
         Set<Identifier> used = new LinkedHashSet<>();
         dev.caecorthus.sparkdlc.trait.api.TraitRegistry.values().forEach(trait -> {
@@ -1000,7 +1553,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
         return used;
     }
 
-    private static <T> T record(Supplier<T> action) {
+    static <T> T record(Supplier<T> action) {
         if (!listening) {
             listening = true;
             RoleAssigned.EVENT.register((player, role) -> {
@@ -1024,13 +1577,13 @@ public final class SelfSelectGameTest implements FabricGameTest {
         return copy;
     }
 
-    private static Set<UUID> uuids(List<ServerPlayerEntity> players) {
+    static Set<UUID> uuids(List<ServerPlayerEntity> players) {
         Set<UUID> uuids = new LinkedHashSet<>();
         players.forEach(player -> uuids.add(player.getUuid()));
         return uuids;
     }
 
-    private static String id(@Nullable Role role) {
+    static String id(@Nullable Role role) {
         return role == null ? "nothing" : role.identifier().toString();
     }
 
@@ -1038,7 +1591,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
         return roles.stream().map(SelfSelectGameTest::id).toList();
     }
 
-    private static void require(boolean value, String description) {
+    static void require(boolean value, String description) {
         if (!value) {
             throw new GameTestException(description);
         }
@@ -1049,7 +1602,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
      * the tests touch remembered so that {@link #close} puts it back.
      * 一张自选牌桌：开启自选模式、世界中的假玩家，并记住开局阶段、抽取与测试会触及的每个全局状态，由 {@link #close} 恢复。
      */
-    private static final class Table implements AutoCloseable {
+    static final class Table implements AutoCloseable {
         final ServerWorld world;
         final GameWorldComponent game;
         final ScoreboardRoleSelectorComponent selector;
@@ -1087,7 +1640,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
             previousPendingLocks = new LinkedHashMap<>(witchWorld.getPendingForcedAccompliceRoles());
             history.writeToNbt(previousHistory, world.getRegistryManager());
             previousTraitChance = traits.getTraitSlotRollChance();
-            require(board.phase() == Phase.IDLE && SelfSelectService.opening(world.getServer()) == null,
+            require(board.phase() == Phase.IDLE && SelfSelectService.current(world.getServer()) == null,
                     "no other opening is running");
             GameMode selfSelect = WatheGameModes.GAME_MODES.get(SelfSelectService.MODE_ID);
             require(selfSelect instanceof SelfSelectGameMode, "the self-select mode is registered");
@@ -1116,6 +1669,26 @@ public final class SelfSelectGameTest implements FabricGameTest {
                 added.add(player);
             }
             return added;
+        }
+
+        /** The player leaves the server while the table is open. / 该玩家在牌桌开着时离开服务器。 */
+        void leave(ServerPlayerEntity player) {
+            vanish(player);
+            SelfSelectService.left(world.getServer(), player.getUuid());
+        }
+
+        /** The player is gone from the world without the server saying so. / 该玩家从世界中消失，而服务器没有发出离开的通知。 */
+        void vanish(ServerPlayerEntity player) {
+            require(connected.remove(player), "the player stands at the table");
+            world.removePlayer(player, Entity.RemovalReason.DISCARDED);
+        }
+
+        /** Enables a role until the table closes. / 在牌桌关闭之前启用某个身份。 */
+        void enable(Role role) {
+            if (!game.isRoleEnabled(role)) {
+                previousEnabled.putIfAbsent(role, false);
+                game.setRoleEnabled(role, true);
+            }
         }
 
         String name(UUID uuid) {
@@ -1161,6 +1734,52 @@ public final class SelfSelectGameTest implements FabricGameTest {
             return found;
         }
 
+        /**
+         * The special roles a group of this table may be offered when only {@code staying} is in play: the role map
+         * holds exactly those roles while the appearance rules are asked.
+         * 当在场的只有 {@code staying} 时，这张牌桌的某个分组可以被提供的特殊身份：询问出现条件期间，身份表中恰好只有这些身份。
+         */
+        Set<Role> pool(Seat seat, List<ServerPlayerEntity> table, Map<UUID, Role> staying) {
+            List<Role> candidates = new ArrayList<>();
+            Map<UUID, Role> before = new HashMap<>(game.getRoles());
+            try {
+                game.getRoles().clear();
+                game.getRoles().putAll(staying);
+                RoleSelectionContext context = selector.createSelectionContext(world, game, table);
+                switch (seat) {
+                    case KILLER -> {
+                        for (Role role : WatheRoles.ROLES) {
+                            if (SelfSelectDraw.factionSeat(role) == Seat.KILLER && role.canUseKiller()
+                                    && !WatheRoles.VANILLA_ROLES.contains(role)
+                                    && !WatheRoles.SPECIAL_ROLES.contains(role) && !isTied(role)
+                                    && role.shouldAppear(context)) {
+                                candidates.add(role);
+                            }
+                        }
+                    }
+                    case WITCH -> {
+                        candidates.add(SparkDlcRoles.grandWitch());
+                        candidates.addAll(AccompliceVariants.variants());
+                    }
+                    case JIAHAO -> candidates.addAll(List.of(Noellesroles.CORRUPT_COP, SparkDlcRoles.sphinxHao(),
+                            SparkDlcRoles.sniper()));
+                    case VIEWER -> {
+                    }
+                }
+            } finally {
+                game.getRoles().clear();
+                game.getRoles().putAll(before);
+            }
+            Set<Role> pool = new LinkedHashSet<>();
+            for (Role role : candidates) {
+                if (game.isRoleEnabled(role) && !staying.containsValue(role) && staying.values().stream()
+                        .noneMatch(other -> other != role && (role.excludes(other) || other.excludes(role)))) {
+                    pool.add(role);
+                }
+            }
+            return pool;
+        }
+
         /** Disables every role of {@code pool} but {@code kept} until the table closes. / 在牌桌关闭之前，禁用 {@code pool} 中除 {@code kept} 之外的全部身份。 */
         void enableOnly(List<Role> pool, List<Role> kept) {
             for (Role role : WatheRoles.ROLES) {
@@ -1200,7 +1819,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
         @Override
         public void close() {
             recording = false;
-            SelfSelectOpening running = SelfSelectService.opening(world.getServer());
+            SelfSelectOpening running = SelfSelectService.current(world.getServer());
             if (running != null) {
                 running.lastHoldTick = world.getServer().getTicks() - 10;
                 SelfSelectService.dropAbandonedOpening(world.getServer());

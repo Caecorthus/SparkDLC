@@ -60,14 +60,16 @@ public final class ConscienceCompensationKillerGameTest implements FabricGameTes
                     "Dio is enabled, can appear and is held by nobody");
             Random random = new Random(20261209L);
             for (int pick = 0; pick < 50; pick++) {
-                Role role = TraitAssignmentService.chooseConscienceCompensationKillerRole(game, round, random);
+                Role role = TraitAssignmentService.chooseConscienceCompensationKillerRole(
+                        game, round, Set.of(), random);
                 check(role == WatheRoles.KILLER, "with only Dio switched on the pick is the plain killer: "
                         + (role == null ? "nothing" : role.identifier()));
             }
 
             only(game, dio, ninja);
             for (int pick = 0; pick < 50; pick++) {
-                Role role = TraitAssignmentService.chooseConscienceCompensationKillerRole(game, round, random);
+                Role role = TraitAssignmentService.chooseConscienceCompensationKillerRole(
+                        game, round, Set.of(), random);
                 check(role == ninja, "with Dio and the Ninja switched on the pick is the Ninja: "
                         + (role == null ? "nothing" : role.identifier()));
             }
@@ -78,9 +80,9 @@ public final class ConscienceCompensationKillerGameTest implements FabricGameTes
     }
 
     /**
-     * The pick itself: the Ninja held by one player. Blocked when that player is no Conscience holder (also through the
-     * overload that knows none), free when the player is one, and blocked again once a second, real Ninja exists.
-     * 选取本身：忍者由一名玩家担任。该玩家不是善良持有者时被占用（不知道任何持有者的重载同样如此），是善良持有者时空缺；一旦再有
+     * The pick itself: the Ninja held by one player. Blocked when that player is no Conscience holder (also when no
+     * holder is known at all), free when the player is one, and blocked again once a second, real Ninja exists.
+     * 选取本身：忍者由一名玩家担任。该玩家不是善良持有者时被占用（完全不知道任何持有者时同样如此），是善良持有者时空缺；一旦再有
      * 第二个真忍者，又被占用。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -98,7 +100,8 @@ public final class ConscienceCompensationKillerGameTest implements FabricGameTes
             game.addRole(holder, ninja);
             Random random = new Random(20261214L);
             for (int pick = 0; pick < 50; pick++) {
-                Role unknown = TraitAssignmentService.chooseConscienceCompensationKillerRole(game, round, random);
+                Role unknown = TraitAssignmentService.chooseConscienceCompensationKillerRole(
+                        game, round, Set.of(), random);
                 Role other = TraitAssignmentService.chooseConscienceCompensationKillerRole(
                         game, round, Set.of(realNinja), random);
                 check(unknown == WatheRoles.KILLER && other == WatheRoles.KILLER,

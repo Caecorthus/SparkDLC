@@ -88,6 +88,7 @@
       "dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectGameTest",
       "dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectCommsGameTest",
       "dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest",
+      "dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectOpeningFlowGameTest",
       "dev.caecorthus.sparkdlc.gametest.PistolsGameTest",
       "dev.caecorthus.sparkdlc.navigation.TaskNavigationGameTest",
       "dev.caecorthus.sparkdlc.trait.global.StandsFirmSelectionGameTest",

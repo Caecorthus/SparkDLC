@@ -339,9 +339,10 @@ public final class SelfSelectChatLog {
     }
 
     /**
-     * The roster of {@code view}'s faction, in the server's order: a member whose role is known shows it; while picks
-     * are open the others show their live pick. 由 {@code view} 得出的阵营名单，保持服务端顺序：身份已知的成员显示其身份；
-     * 选择开放期间其余成员显示当前选择。
+     * The roster of {@code view}'s faction, in the server's order: a member whose role is known shows it (a member who
+     * keeps the dealt role shows it from the first tick); while picks are open the others show their live pick, or
+     * nothing yet when the recipient does not pick. 由 {@code view} 得出的阵营名单，保持服务端顺序：身份已知的成员显示其
+     * 身份（保留发到身份的成员从第一刻起就显示）；选择开放期间其余成员显示当前选择，接收者本人不自选时则暂不显示。
      */
     public static List<Member> roster(View view, Phase phase, @Nullable UUID self) {
         List<Member> members = new ArrayList<>(view.mates().size());
@@ -352,7 +353,9 @@ public final class SelfSelectChatLog {
             if (mate.role() != null) {
                 status = Status.FINAL;
                 role = mate.role();
-            } else if (phase != Phase.CHOOSING) {
+            } else if (phase != Phase.CHOOSING || !view.picks()) {
+                // A member who does not pick holds no offer, so a mate's pick (an index into it) cannot be named.
+                // 不自选的成员手里没有可选名单，因此无法说出队友所选（名单下标）是哪个身份。
                 status = Status.UNKNOWN;
             } else if (mate.choice() >= 0 && mate.choice() < view.options().size()) {
                 status = Status.PICKING;

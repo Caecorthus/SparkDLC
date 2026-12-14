@@ -10263,9 +10263,15 @@ tasks it is promoted to an accomplice role through the pool above.
   `/sparkdlc forceAccompliceRole` and `/sparkdlc forcePromotion` are refused with `…self_select_round` while a
   self-select round is starting or running in any world (`SelfSelectService.isRoundInProgress`; the old spellings share
   the node), and the Wraith promotion queue does not read a forced promotion in such a round
-  (`WraithPromotionQueue.forcedPromotion`; the lock stays for a later round of another mode). The Undercover of a
-  self-select round is shown the roles the killers may pick from in the opening and gets them as one chat line at the
-  start (`message.sparkdlc.self_select.undercover_killer_options`). Outside this mode nothing changes.
+  (`WraithPromotionQueue.forcedPromotion`; the lock stays for a later round of another mode). A member of the Witch
+  faction an admin decided for (`/wathe forceRole`, `/sparkdlc forceAbility`) does not pick but stays in the faction
+  for the opening: she is on its roster, in its chat and voice, and reads her dealt role from the first tick
+  (`SelfSelectComponent.View.picks()`); if an admin forces the Grand Witch (or any special role a witch won) onto
+  somebody else during the opening, that witch draws again at the start (`SelfSelectDraw.redraw`). The Undercover of
+  a self-select round is shown the roles the killers may pick from in the opening, and every Undercover of the round
+  that starts (one forced during the opening included) gets them as one chat line once all roles are final
+  (`SelfSelectService.tellUndercovers`, `message.sparkdlc.self_select.undercover_killer_options`). Outside this mode
+  nothing changes.
 - **Client.** `client/role/witch/bewitched/BewitchedClientPresentation` draws `hud.sparkdlc.bewitched.progress` (`n/2`)
   bottom-right for a living Bewitched on a confirmed SparkWitch server through `HudRenderCallback` (hidden under F1 or
   without Wathe's train HUD).

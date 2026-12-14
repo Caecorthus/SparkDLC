@@ -84,7 +84,7 @@ public final class SelfSelectTabs {
 
     /** Whether the player may pick now. / 玩家此刻是否可以选择。 */
     public static boolean picking(View view, Phase phase) {
-        return view.concerns() && view.seat().picks() && phase == Phase.CHOOSING;
+        return view.concerns() && view.picks() && phase == Phase.CHOOSING;
     }
 
     public static List<Row> rows(View view, Phase phase) {
@@ -102,7 +102,7 @@ public final class SelfSelectTabs {
             if (view.startsAs() != null && !view.startsAs().equals(view.role())) {
                 rows.add(Row.of(Kind.STARTS_AS, view.startsAs()));
             }
-        } else if (view.seat().picks()) {
+        } else if (view.picks()) {
             // The draw's result has not arrived yet: keep the offer readable instead of an empty column.
             // 抽签结果尚未到达：继续显示可选名单供阅读，而不是空栏。
             options(rows, view);

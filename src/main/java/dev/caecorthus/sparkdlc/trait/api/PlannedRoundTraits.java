@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.trait.api;
 
 import dev.caecorthus.sparkdlc.trait.assignment.TraitAssignmentService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
@@ -32,17 +31,17 @@ import java.util.UUID;
 public final class PlannedRoundTraits {
     /**
      * One player's plan: the admin-locked traits that landed, the traits rolled or forced on top, the pending locks
-     * the plan consumed (as they were before it, so they can be given back), and the role the two lists were last
-     * checked against.
-     * 一名玩家的方案：生效的管理员锁定词条、在其之上抽到或强制获得的词条、方案消耗掉的待生效锁定（规划前的原样，以便归还），以及
-     * 这两份名单最近一次校验时所对应的身份。
+     * the plan was made from (read, not taken: they stay on the player until the real start commits the plan), and
+     * the role the two lists were last checked against.
+     * 一名玩家的方案：生效的管理员锁定词条、在其之上抽到或强制获得的词条、方案所依据的待生效锁定（只读取、不取走：它们留在玩家身上，
+     * 直到真正开局提交方案），以及这两份名单最近一次校验时所对应的身份。
      */
-    public record Entry(List<Identifier> locked, List<Identifier> random, List<Identifier> consumedLocks,
+    public record Entry(List<Identifier> locked, List<Identifier> random, List<Identifier> pendingLocks,
                         @Nullable Identifier role) {
         public Entry {
             locked = List.copyOf(locked);
             random = List.copyOf(random);
-            consumedLocks = List.copyOf(consumedLocks);
+            pendingLocks = List.copyOf(pendingLocks);
         }
 
         /** Locked first, then the rest, without repeats. / 锁定词条在前，其余在后，不重复。 */
@@ -122,14 +121,5 @@ public final class PlannedRoundTraits {
      */
     public void fitToCurrentRole(ServerWorld world, GameWorldComponent game, ServerPlayerEntity player) {
         TraitAssignmentService.fitPinnedToCurrentRole(this, world, game, player);
-    }
-
-    /**
-     * The round the plan was made for will not start: every online player gets back the pending trait locks the plan
-     * consumed, unless they were given new ones meanwhile.
-     * 方案所对应的对局不会开始：把方案消耗掉的待生效词条锁定归还给每名在线玩家，除非其间又被设置了新的锁定。
-     */
-    public void giveBackConsumedLocks(MinecraftServer server) {
-        TraitAssignmentService.giveBackConsumedLocks(this, server);
     }
 }

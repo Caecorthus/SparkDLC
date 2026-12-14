@@ -551,7 +551,7 @@ public final class SelfSelectScreen extends Screen {
             context.fill(box.x() + 6, barY, box.x() + 6 + filled, barY + 1, seconds <= 5 ? ALERT_TEXT : BRASS_HI);
         }
         Seat seat = view.seat();
-        if (view.concerns() && seat.picks()) {
+        if (view.concerns() && view.picks()) {
             String seatName = Text.translatable(KEY + "seat." + seat.name().toLowerCase(Locale.ROOT)).getString();
             int colour = legible(seatColour(seat));
             String shown = fit(seatName, (right - box.x() - 8) / 2 - 8);
@@ -583,14 +583,15 @@ public final class SelfSelectScreen extends Screen {
     }
 
     /**
-     * The phase as this player lives it: only a seat that picks is told to pick; everyone else is told that others
-     * are picking. 本玩家所处的阶段：只有可自选的分组会被告知“选择身份”，其余玩家被告知别人正在选。
+     * The phase as this player lives it: only a player who picks is told to pick; everyone else (a faction member who
+     * keeps the dealt role included) is told that others are picking. 本玩家所处的阶段：只有自选的玩家会被告知“选择身份”，
+     * 其余玩家（含保留发到身份的阵营成员）被告知别人正在选。
      */
     private String phaseKey() {
         if (phase != Phase.CHOOSING) {
             return KEY + "phase.reading";
         }
-        return KEY + (view.concerns() && view.seat().picks() ? "phase.choosing" : "phase.choosing_viewer");
+        return KEY + (view.concerns() && view.picks() ? "phase.choosing" : "phase.choosing_viewer");
     }
 
     private static int seatColour(Seat seat) {

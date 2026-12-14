@@ -433,12 +433,13 @@ final class RoleKitKillerItemScenes {
      * Virus (SparkDLC VirusItem, VirusService, PathogenRules, VirusCarrierComponent, PathogenShopService,
      * HiddenEquipmentHelperMixin; NoellesRoles InfectedPlayerComponent): the Pathogen's shop sells it for 50, it stacks
      * and is hidden in hand. Right-clicking a living player within 3 blocks in sight makes them infected and a carrier
-     * and they sneeze at once (the panda sneeze, volume 2); Pathogens and carriers are refused and the virus is kept.
+     * and they sneeze at once (the panda sneeze, volume 2) and are told at once that they feel unwell (2026-12-13);
+     * Pathogens and carriers are refused and the virus is kept.
      * The Pathogen sees a carrier dark green while in sight. Every 30 s a carrier infects the nearest uninfected
      * non-Pathogen within 3 blocks in sight and sneezes again; those it infects do not spread it. A Toxicologist sees
      * carriers in sight and the antidote cures them.
      * 病毒：病原体商店卖，50 金币，能叠加，拿在手里别人看不见。右键 3 格内视线可及的活人：对方被感染并成为带毒者，立刻打个
-     * 喷嚏（熊猫喷嚏声，音量 2）；对病原体和已带毒的人无效，病毒保留。病原体在视线内看到带毒者的深绿色轮廓。带毒者每 30 秒
+     * 喷嚏（熊猫喷嚏声，音量 2），并立刻收到身体不适的提示（2026-12-13）；对病原体和已带毒的人无效，病毒保留。病原体在视线内看到带毒者的深绿色轮廓。带毒者每 30 秒
      * 传染一次 3 格内、视线可及、离他最近的未感染非病原体，并再打一个喷嚏；被他传染的人不会再往外传。毒理学家能看到视线内的
      * 带毒者，解毒剂能把他治好。
      */
@@ -476,7 +477,7 @@ final class RoleKitKillerItemScenes {
                 .text("阿嚏！")
                 .pointAt(carrierSpot.add(0, 1.9, 0))
                 .placeNearTarget();
-        SceneCaptions.keyframeCaption(scene, 90, "右键 3 格内视线可及的活人：他一般会立刻打个喷嚏（附近都听得到），成为带毒者");
+        SceneCaptions.keyframeCaption(scene, 90, "右键 3 格内视线可及的活人：他会立刻打个喷嚏（附近都听得到）并收到“你被传染了”的提示，成为带毒者");
         scene.idle(100);
         SceneCaptions.caption(scene, 90, "你一般能在视线内看到带毒者的深绿色轮廓（只在你屏幕上，隔墙不显示，方框为示意）");
         Vec3d back = new Vec3d(5.6, 1, 1.0);
@@ -512,19 +513,19 @@ final class RoleKitKillerItemScenes {
 
     /**
      * T-Virus (SparkDLC TVirusItem, PathogenReviveService, PathogenRules, PathogenShopService,
-     * PathogenTeamService, PathogenGrayCrowdClient, HiddenEquipmentHelperMixin): only an original Pathogen's shop sells
+     * PathogenTeamService, HiddenEquipmentHelperMixin): only an original Pathogen's shop sells
      * it, 150, one per round; hidden in hand. Right-clicking the newest real body of a dead, spectating player (not a
      * fake or hidden body, not oneself) revives that player at the body's position (Wathe spawns bodies a block ahead
      * of the death spot) and yaw, as a converted
      * Pathogen: inventory cleared, balance 0, NoellesRoles' Pathogen kit (a neutral master key), a shop with only the
-     * Virus; the body goes and a zombie villager's "converted" sound plays. A failed try keeps the item. A living
-     * converted Pathogen cannot speak and sees every non-Pathogen as a gray Steve; Pathogens see each other through
-     * walls at any distance and all win together.
+     * Virus; the body goes and a zombie villager's "converted" sound plays. A failed try keeps the item. Since
+     * 2026-12-13 a converted Pathogen speaks and sees everyone as usual; Pathogens see each other through walls at any
+     * distance and all win together.
      * T病毒：只有开局就是病原体的人商店有卖，150 金币，每局 1 支；拿在手里别人看不见。右键一名已死亡、处于旁观的玩家最新的
      * 真实尸体（不能是假尸体、被藏起的尸体或自己的），死者在尸体实体处（Wathe 把尸体生成在死亡位置前方一格）按其朝向复活为
      * 转化病原体：背包清空、金币归零，拿到 NoellesRoles
-     * 给病原体的物品（中立万能钥匙），商店只卖病毒；尸体消失，响起僵尸村民的“转化”声。没成功时物品保留。活着的转化病原体不能
-     * 说话，眼中除病原体以外的人都是灰色史蒂夫；病原体之间不论多远都能隔墙看到彼此，并且一起获胜。
+     * 给病原体的物品（中立万能钥匙），商店只卖病毒；尸体消失，响起僵尸村民的“转化”声。没成功时物品保留。自 2026-12-13 起转化病原体
+     * 能正常说话，看到的人也与平时一样；病原体之间不论多远都能隔墙看到彼此，并且一起获胜。
      */
     private static void tVirus(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("sparkdlc_t_virus", "T病毒：把死人拉进你的队伍");
@@ -571,7 +572,7 @@ final class RoleKitKillerItemScenes {
         SceneCaptions.keyframeCaption(scene, 90, "他的背包清空、金币归零，拿到中立万能钥匙和感染技能；他的商店只卖【病毒】");
         Actors.walk(scene, revived, new Vec3d(-1.2, 0, 1.2), 24);
         scene.idle(100);
-        SceneCaptions.caption(scene, 90, "复活的同伴活着时说不了话；在他眼里，除病原体以外的人都是灰色的史蒂夫");
+        SceneCaptions.caption(scene, 90, "复活的同伴和其他病原体一样能说话，看到的人也和平时一样；病原时刻开始后他同样获得速度和护盾");
         scene.idle(100);
         SceneCaptions.caption(scene, 90, "每名死者只有最新的那具尸体有效；假尸体、被藏起来的尸体、冤魂等都不行；没复活成功不会用掉");
         scene.idle(100);

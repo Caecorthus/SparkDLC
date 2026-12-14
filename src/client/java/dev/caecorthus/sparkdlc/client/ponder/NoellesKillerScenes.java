@@ -172,15 +172,18 @@ final class NoellesKillerScenes {
     }
 
     /**
-     * Vulture (Noellesroles VULTURE_PACKET receiver, NoellesrolesClient body raycast and highlights): holding the
-     * instinct key outlines bodies, through walls, on the Vulture's screen. The ability key eats the body under the
-     * crosshair within 2 blocks: it is removed with 30 smoke and 10 soul particles everyone near sees, and the Vulture
-     * gets 10 s of Speed III and outlines on the other living players for 10 s. 30 s opening cooldown by default,
-     * then 5 s; a living Vulture that has eaten half the starting players' bodies (rounded down) wins at once
-     * (CheckWinCondition).
-     * 秃鹫：按住本能透视键时，秃鹫屏幕上的尸体会显出轮廓，隔墙也行。准星对准 2 格内的尸体按技能键即可吃掉：尸体消失，
-     * 原地冒出 30 个烟雾和 10 个灵魂粒子，附近的人都看得见；秃鹫获得 10 秒速度 III，10 秒内能看到其他活人的轮廓。
-     * 开局冷却默认 30 秒，之后 5 秒；活着的秃鹫吃够开局人数一半（向下取整）的尸体立即获胜。
+     * Vulture (Noellesroles VULTURE_PACKET receiver, NoellesrolesClient body raycast and highlights; SparkDLC
+     * VultureEatService, owner 2026-12-13): holding the instinct key outlines bodies, through walls, on the Vulture's
+     * screen. An empty-hand right click on a body within 3 blocks, or the ability key on the body under the crosshair
+     * within 2 blocks, starts a 3 s meal like Dio's feed: rooted, lying down, no jump, dropped if the body ends up more
+     * than 5 blocks away. Then the body is removed with 30 smoke and 10 soul particles everyone near sees, and the
+     * Vulture sees outlines on the other living players for 10 s (no Speed III any more). 30 s opening cooldown by
+     * default, then 5 s; every third body pays 100 coins; a living Vulture that has eaten half the starting players'
+     * bodies (rounded down) wins at once (CheckWinCondition).
+     * 秃鹫：按住本能透视键时，秃鹫屏幕上的尸体会显出轮廓，隔墙也行。空手右键 3 格内的尸体，或准星对准 2 格内的尸体按技能键，
+     * 即像迪奥吸食一样开始 3 秒进食：定身、趴下、不能跳，尸体离开 5 格以外则中断。随后尸体消失，原地冒出 30 个烟雾和 10 个
+     * 灵魂粒子，附近的人都看得见；秃鹫 10 秒内能看到其他活人的轮廓（不再获得速度 III）。开局冷却默认 30 秒，之后 5 秒；每吃
+     * 三具尸体得 100 金币；活着的秃鹫吃够开局人数一半（向下取整）的尸体立即获胜。
      */
     private static void vulture(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_vulture", "秃鹫：吃掉尸体");
@@ -208,28 +211,29 @@ final class NoellesKillerScenes {
         Actors.turn(scene, vulture, SCREEN_RIGHT);
         scene.idle(6);
         Actors.lookPitch(scene, vulture, 45);
-        SceneCaptions.keyframeCaption(scene, 65, "走到 2 格内，准星对准尸体，按技能键（默认 G）");
+        SceneCaptions.keyframeCaption(scene, 65, "空手右键尸体，或准星对准它按技能键（默认 G）");
         scene.idle(65);
+        // The 3 s meal (60 ticks): rooted and lying down, like Dio's feed.
+        // 3 秒进食（60 刻）：与迪奥吸食一样定身趴下。
+        SceneCaptions.keyframeCaption(scene, 60, "进食 3 秒：趴在原地，不能走也不能跳；离尸体超过 5 格就中断");
+        scene.idle(60);
         Vec3d smoke = feet.add(0, 0.5, 0);
         spray(scene, ParticleTypes.SMOKE, smoke, 30, 0.3, 0.02);
         spray(scene, ParticleTypes.SOUL, smoke, 10, 0.2, 0.01);
         Actors.vanish(scene, victim);
-        // Speed III and the outlines on the living both last 10 s from the meal.
-        // 速度 III 与活人轮廓都从吃完起持续 10 秒。
+        // The outlines on the living last 10 s from the meal. / 活人轮廓从吃完起持续 10 秒。
         Actors.highlight(scene, passenger, color, 200);
         scene.idle(10);
-        SceneCaptions.keyframeCaption(scene, 75, "尸体当场被吃掉，原地冒出烟雾和灵魂粒子，旁人也看得见");
-        scene.idle(85);
         Actors.lookPitch(scene, vulture, 0);
         scene.overlay().showText(95)
                 .colored(PonderPalette.GREEN)
-                .text("吃完 10 秒内：速度 III，还能隔墙看到活人（只在你屏幕上）")
+                .text("吃完尸体消失、冒出烟雾；10 秒内隔墙看到活人（只在你屏幕上），不再加速")
                 .independent()
                 .attachKeyFrame();
         scene.idle(10);
-        Actors.walk(scene, vulture, new Vec3d(2.4, 0, 2.4), 11);
+        Actors.walk(scene, vulture, new Vec3d(2.4, 0, 2.4), 22);
         scene.idle(95);
-        SceneCaptions.caption(scene, 80, "吃够开局人数一半的尸体就赢；每吃一具冷却 5 秒");
+        SceneCaptions.caption(scene, 80, "吃够开局人数一半的尸体就赢；每吃一具冷却 5 秒，每吃三具得 100 金币");
         scene.idle(90);
         SceneCaptions.caption(scene, 80, "吃尸体等于帮杀手毁掉证据，被人撞见容易被当成帮凶");
         scene.idle(90);
@@ -830,7 +834,7 @@ final class NoellesKillerScenes {
         scene.idle(100);
         SceneCaptions.caption(scene, 90, "他没死，只能透过你的眼睛看；说话只有你和肚子里的人听得到");
         scene.idle(100);
-        SceneCaptions.caption(scene, 80, "吞完要冷却 20～50 秒（开局人越多越短）；演示省略了等待");
+        SceneCaptions.caption(scene, 80, "吞完冷却 45 秒，每吞一人少 7 秒，最少 5 秒；演示省略了等待");
         ElementLink<ActorElement> vigilante = Actors.enter(scene, RoleColors.VIGILANTE, Text.literal("义警"),
                 new Vec3d(0.8, 1, 6.0), SCREEN_LEFT, Direction.DOWN);
         Actors.hold(scene, vigilante, stack("wathe:revolver"));
@@ -1820,16 +1824,20 @@ final class NoellesKillerScenes {
 
     /**
      * Pathogen infection (NoellesRoles ability packet, PathogenPlayerComponent, InfectedPlayerComponent,
-     * NoellesrolesClient highlight; SparkDLC PathogenClientHooks): the ability key needs no aim; it infects the
-     * nearest living, uninfected player within 3 blocks in line of sight, with nothing to see or hear. The Pathogen
-     * sees infected players it has in sight outlined in its own colour (Virus carriers darker), never through walls. 10
-     * s opening cooldown, then 20, 15, 10 or 7 s by starting player count. 10-30 s after the infection the victim
-     * sneezes, a sound only (panda sneeze, volume 2) with no particles, and is told they feel unwell. Killers count
-     * too: the Pathogen wins once every other living player is infected (unless the Shadow Jester finale is running).
-     * 病原体感染：技能键不用瞄准，感染 3 格内、视线可及、离得最近的一名未感染活人，看不到也听不到任何动静。病原体能看到
-     * 视线内已感染者身上自己颜色的轮廓（带毒者颜色更深），隔墙不显示。开局冷却 10 秒，之后按开局人数为 20、15、10 或 7
-     * 秒。感染后 10～30 秒被感染者打一个喷嚏，只有声音（熊猫喷嚏声，音量 2），没有粒子，并收到身体不适的提示。杀手也要
-     * 感染：其他活人全部感染时病原体获胜（双影谢幕期间除外）。
+     * NoellesrolesClient highlight; SparkDLC PathogenClientHooks, NoellesPathogenAbilityMixin, PathogenMomentService):
+     * the ability key needs no aim; it infects the nearest living, uninfected player within 3 blocks in line of sight,
+     * with nothing to see or hear, and since 2026-12-13 the victim never sneezes or is told about it. The Pathogen sees
+     * infected players it has in sight outlined in its own colour (Virus carriers darker), never through walls. 10 s
+     * opening cooldown, then 20, 15, 10 or 7 s by starting player count. Killers count too: the Pathogen wins once every
+     * other living player is infected (unless the Shadow Jester finale is running). With enough infected and enough
+     * carriers the Pathogen Moment starts: permanent Speed II and a shield layer for every Pathogen, progress in the
+     * bottom-right corner, and the key detonates the nearest carrier within 3 blocks (else it infects as before), on a
+     * fixed 6 s cooldown.
+     * 病原体感染：技能键不用瞄准，感染 3 格内、视线可及、离得最近的一名未感染活人，看不到也听不到任何动静；自 2026-12-13 起
+     * 被感染者既不会打喷嚏，也不会收到提示。病原体能看到视线内已感染者身上自己颜色的轮廓（带毒者颜色更深），隔墙不显示。开局
+     * 冷却 10 秒，之后按开局人数为 20、15、10 或 7 秒。杀手也要感染：其他活人全部感染时病原体获胜（双影谢幕期间除外）。感染与
+     * 带毒者都足够多时病原时刻开始：每名病原体获得永久速度 II 与一层护盾，右下角显示进度，技能键改为引爆 3 格内最近的带毒者
+     * （没有时照常感染），冷却固定 6 秒。
      */
     private static void pathogen(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_pathogen", "病原体：悄悄感染");
@@ -1852,20 +1860,22 @@ final class NoellesKillerScenes {
         // The outline lasts as long as the Pathogen has the vigilante in sight. 只要病原体看得见义警，轮廓就一直在。
         Actors.highlight(scene, vigilante, color, 480);
         scene.idle(30);
-        SceneCaptions.keyframeCaption(scene, 90, "不用瞄准，对方毫无察觉；你看得到他的绿色轮廓（隔墙不显示）");
+        SceneCaptions.keyframeCaption(scene, 90, "不用瞄准，对方毫无察觉，不会打喷嚏也不会收到提示；你看得到他的绿色轮廓（隔墙不显示）");
         scene.idle(100);
         SceneCaptions.caption(scene, 80, "冷却 7～20 秒（开局人越多越短，演示缩短了）；杀手也得感染");
         Actors.walk(scene, pathogen, new Vec3d(-1.8, 0, 2.0), 30);
         scene.idle(60);
         Actors.highlight(scene, killer, color, 250);
         scene.idle(30);
+        // The Pathogen Moment starts above the Pathogen, who now stands at (2.6, 1, 3.6).
+        // 病原时刻在病原体头顶开始，此时他站在 (2.6, 1, 3.6)。
         scene.overlay().showText(40)
-                .text("阿嚏！")
-                .pointAt(new Vec3d(3.0, 2.9, 2.0))
+                .text("病原时刻！")
+                .pointAt(new Vec3d(2.6, 2.9, 3.6))
                 .placeNearTarget();
-        SceneCaptions.keyframeCaption(scene, 90, "10～30 秒后他会打个喷嚏，附近都听得到（演示缩短了）");
+        SceneCaptions.keyframeCaption(scene, 90, "感染够多、带毒者也够多时病原时刻开始：你获得永久速度 II 和一层护盾（右下角能看进度）");
         scene.idle(100);
-        SceneCaptions.caption(scene, 90, "喷嚏只有声音；他还会收到“身体不太舒服”的提示");
+        SceneCaptions.caption(scene, 90, "病原时刻中技能键改为引爆 3 格内的带毒者，冷却固定 6 秒；附近没有带毒者时照常感染");
         scene.idle(100);
         scene.markAsFinished();
     }

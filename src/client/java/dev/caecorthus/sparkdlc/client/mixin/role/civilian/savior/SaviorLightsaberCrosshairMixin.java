@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.mixin.role.civilian.savior;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
 import dev.doctor4t.wathe.client.gui.CrosshairRenderer;
 import dev.doctor4t.wathe.index.WatheItems;
 import net.minecraft.item.Item;
@@ -37,7 +38,11 @@ public abstract class SaviorLightsaberCrosshairMixin {
         }
         // The saber uses the bat crosshair; the pistol uses the revolver target crosshair, so aiming at a player
         // changes the pip exactly like Wathe's revolver. / 光剑用球棒准星；手枪用左轮的目标准星，瞄人时准星会变化。
+        // A loaded Standard Revolver (the Vulture's) fires through Wathe's revolver receiver, so it gets the same
+        // crosshair; an empty one only dry-clicks, so it keeps the plain crosshair.
+        // 已装弹的制式左轮（秃鹫）经 Wathe 左轮接收器开火，因此使用同一准星；空枪只会空响，保留普通准星。
         return (item == WatheItems.BAT && stack.isOf(SparkDlcItems.saviorLightsaber()))
-                || (item == WatheItems.REVOLVER && stack.isOf(SparkDlcItems.saviorPistol()));
+                || (item == WatheItems.REVOLVER && (stack.isOf(SparkDlcItems.saviorPistol())
+                || StandardRevolverItem.rounds(stack) > 0));
     }
 }

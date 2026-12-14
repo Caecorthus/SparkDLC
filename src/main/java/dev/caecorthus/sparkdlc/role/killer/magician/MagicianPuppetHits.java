@@ -15,6 +15,7 @@ import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRuntimeComponent;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher.PotionBackblastRules;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastCover;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
@@ -132,7 +133,8 @@ public final class MagicianPuppetHits {
     public static boolean onGunPayload(ServerPlayerEntity shooter, @Nullable Entity target, ItemStack gun) {
         if (shooter == null || shooter.getWorld().isClient() || shooter.isSpectator()
                 || !(target instanceof MagicianPlaybackEntity puppet) || gun == null
-                || !(gun.isOf(WatheItems.REVOLVER) || gun.isOf(WatheItems.DERRINGER))
+                || !(gun.isOf(WatheItems.REVOLVER) || gun.isOf(WatheItems.DERRINGER)
+                || StandardRevolverItem.isStandardRevolver(gun))
                 || !hittableBy(shooter, puppet)) {
             return false;
         }

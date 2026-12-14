@@ -31,7 +31,8 @@ public final class PistolsGameTest implements FabricGameTest {
             "sparkdlc:savior_pistol",
             "sparkdlc:sphinx_hao_hand_gun",
             "sparkdlc:gun_of_benevolence",
-            "sparkdlc:outlaw_gun");
+            "sparkdlc:outlaw_gun",
+            "sparkdlc:standard_revolver");
 
     private static final String SHOTGUN = "sparkdlc:double_barrel_shotgun";
 

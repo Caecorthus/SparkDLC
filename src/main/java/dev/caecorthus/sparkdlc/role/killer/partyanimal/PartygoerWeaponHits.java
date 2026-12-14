@@ -18,6 +18,7 @@ import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRuntimeComponent;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastCover;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -215,7 +216,8 @@ public final class PartygoerWeaponHits {
             return;
         }
         ItemStack gun = shooter.getMainHandStack();
-        if (gun.isOf(WatheItems.REVOLVER) || gun.isOf(WatheItems.DERRINGER)) {
+        if (gun.isOf(WatheItems.REVOLVER) || gun.isOf(WatheItems.DERRINGER)
+                || StandardRevolverItem.isStandardRevolver(gun)) {
             killTargeted(shooter, partygoer, GameConstants.DeathReasons.GUN, PartygoerWeaponRules.GUN_MAX_DISTANCE);
         }
     }

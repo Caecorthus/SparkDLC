@@ -89,6 +89,11 @@ public final class XiaKe {
      * 2026-12-03：一次 7.0 的刺击，与小刀相同）。
      */
     public static final float SECOND_HIT_DAMAGE = 7.0F;
+    /**
+     * The Blade of Justice's cooldown at round start, 45 s before trait modifiers (owner 2026-12-14).
+     * 正义之刃的开局冷却，词条倍率生效前为 45 秒（所有者 2026-12-14）。
+     */
+    public static final int BLADE_OPENING_COOLDOWN_TICKS = 900;
     public static final Identifier ID = SparkDLC.id("xia_ke");
     public static final Identifier BLADE = SparkDLC.id("blade_of_justice");
     public static final Identifier GUN = SparkDLC.id("gun_of_benevolence");
@@ -172,10 +177,23 @@ public final class XiaKe {
         return strike == null || now > strike.until() ? List.of() : List.of(strike.target());
     }
 
+    /**
+     * The round-start kit of the role: both items, the gun locked for an exact 60 s and the blade for
+     * {@link #BLADE_OPENING_COOLDOWN_TICKS}. The blade's opening cooldown is written through a plain {@code set} on
+     * purpose (owner 2026-12-14, "能吃词条 buff"): the cooldown modifiers on {@code ItemCooldownManager.set} (the Fast
+     * Hands trait x0.9, NoellesRoles Stimulation x0.8, ...) shorten it. Traits are committed before
+     * {@code ON_FINISH_INITIALIZE}, so they are already in force here. It belongs to this grant, not to the item: a
+     * blade obtained any other way has no opening cooldown (items are never role-bound, AGENTS.md).
+     * 职业的开局装备：两件物品，枪精确锁定 60 秒，剑锁定 {@link #BLADE_OPENING_COOLDOWN_TICKS}。剑的开局冷却刻意经普通
+     * {@code set} 写入（所有者 2026-12-14：「能吃词条 buff」）：挂在 {@code ItemCooldownManager.set} 上的冷却倍率（快手词条
+     * ×0.9、NoellesRoles 亢奋 ×0.8 等）会缩短它。词条在 {@code ON_FINISH_INITIALIZE} 之前已提交，此处已生效。它属于这次发放而
+     * 非物品本身：以其他方式得到的剑没有开局冷却（物品永不绑定职业，AGENTS.md）。
+     */
     static void grantLoadout(ServerPlayerEntity player) {
         player.getInventory().offerOrDrop(SparkDlcItems.bladeOfJustice().getDefaultStack());
         player.getInventory().offerOrDrop(SparkDlcItems.gunOfBenevolence().getDefaultStack());
         ExactItemCooldowns.setPastModifiers(player, SparkDlcItems.gunOfBenevolence(), 1200);
+        player.getItemCooldownManager().set(SparkDlcItems.bladeOfJustice(), BLADE_OPENING_COOLDOWN_TICKS);
     }
 
     static boolean canAct(ServerPlayerEntity player, GameWorldComponent game) {

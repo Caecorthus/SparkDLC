@@ -39,6 +39,7 @@ import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerShopService;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunGuards;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphlingService;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphlingShopService;
+import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyAnimalSelfBuzz;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonService;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonShopService;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerService;
@@ -164,6 +165,9 @@ public final class RoleKitEvents {
         // 派对狂的派对客：任务解锁、生命周期、KillPlayer.AFTER 上的狂怒与对局结束清理。
         PartygoerSkillService.register();
         PartygoerService.register();
+        // Party Animal's self voice change confirm: drops a pending prompt on death, disconnect, role change, round end.
+        // 派对狂对自己变声的确认：死亡、掉线、职业变更、对局结束时清除待确认请求。
+        PartyAnimalSelfBuzz.register();
         // Wathe bat on a Partygoer (left-click callback in the drone weapon phase); every other weapon hooks in place.
         // Wathe 球棒打派对客（无人机武器阶段的左键回调）；其余武器各自就地挂钩。
         PartygoerWeaponHits.register();

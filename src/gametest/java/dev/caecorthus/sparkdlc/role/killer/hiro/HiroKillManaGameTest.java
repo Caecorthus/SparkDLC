@@ -52,12 +52,17 @@ public final class HiroKillManaGameTest implements FabricGameTest {
 
             GameFunctions.killPlayer(first, false, hiro, GameConstants.DeathReasons.KNIFE);
             test.assertFalse(GameFunctions.isPlayerPlayingAndAlive(first), "Hiro's stab kills");
-            test.assertEquals(before + HiroRules.KILL_MANA, mana.getMana(), "a kill gives Hiro 50 mana");
+            test.assertEquals(before + 50, mana.getMana(), "a kill gives Hiro 50 mana");
 
             before = mana.getMana();
+            WitchPlayerComponent killerMana = WitchPlayerComponent.KEY.get(killer);
+            int killerBefore = killerMana.getMana();
+            boolean killerHadMana = killerMana.hasManaSystem();
             GameFunctions.killPlayer(second, false, killer, GameConstants.DeathReasons.KNIFE);
             test.assertFalse(GameFunctions.isPlayerPlayingAndAlive(second), "the other killer's stab kills");
             test.assertEquals(before, mana.getMana(), "another killer's kill gives Hiro nothing");
+            test.assertEquals(killerBefore, killerMana.getMana(), "an ordinary killer's kill gives them no mana");
+            test.assertEquals(killerHadMana, killerMana.hasManaSystem(), "an ordinary killer gains no mana pool");
         } finally {
             for (ServerPlayerEntity player : players) {
                 online.remove(player.getUuid());

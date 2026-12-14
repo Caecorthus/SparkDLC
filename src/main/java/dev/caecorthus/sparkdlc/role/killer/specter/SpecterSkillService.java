@@ -84,9 +84,11 @@ public final class SpecterSkillService {
      * One of {@code owner}'s ghost triggers fired (owner 2026-12-14): skill one (mark and shriek) is ready again at
      * once, whatever cooldown it had (the opening one, a shriek's, or a forced one written through the store). Only
      * skill one: the Otherworld keeps its cooldown. A running mark has no cooldown to clear, so it is left as it is.
+     * Also when the placer steps on her own trigger.
      * Nothing here reads the placer's role: only a Specter has this cooldown, everyone else's is always 0.
      * {@code owner} 的鬼魂触发器被踩中（所有者 2026-12-14）：技能一（标记与尖啸）立即就绪，无论当前是哪种冷却（开局冷却、
      * 尖啸冷却或经存储写入的强制冷却）。只刷新技能一，里世界的冷却保持不变。进行中的标记本来就没有冷却，保持原样。
+     * 放置者踩中自己的触发器时同样刷新。
      * 这里不读取放置者的职业：只有幽魂有这项冷却，其他人的始终为 0。
      */
     static void refreshFromTrigger(ServerPlayerEntity owner) {

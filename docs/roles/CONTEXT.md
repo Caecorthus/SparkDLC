@@ -1550,7 +1550,7 @@ Current build baseline:
     Effect (`SpecterTriggerService`): −30 effective real sanity (never raises a negative bar), blindness and Slowness II
     for 2 s, a private cave sound, a viewer-only `GhostVisageEntity` (not hittable, `canBeSpectated` viewer only), the
     placer's skill-one cooldown set to 0 (`SpecterSkillService.refreshFromTrigger`, owner 2026-12-14: only the
-    mark/shriek, never the Otherworld; a running mark is kept; not when the placer steps on their own trigger), then an
+    mark/shriek, never the Otherworld; a running mark is kept; also when the placer steps on their own trigger), then an
     automatic mark when the owner's skill one is ready and passes `mayCast` (so only for a placer who is a Specter:
     the mark is the Specter's skill), and cowardice for non-killer fake-mood
     roles and the Savior (`sparkdlc:savior`, a role from the still-open PR #200; the id check fails closed). Triggers
@@ -11480,13 +11480,17 @@ always present, see the batch 2 fusion note):
   (`noellesroles:party_animal_buzz`, `lambda$registerPackets$13`) falls back to the Party Animal herself when she has no
   mark and the packet names no valid other player (none in the crosshair, beyond 3 blocks, out of sight, dead or
   swallowed). `mixin/role/killer/partyanimal/PartyAnimalSelfBuzzConfirmMixin` (HEAD, `require = 1`, last in the common
-  config so the faction and trait guards on the same receiver come first) drops that press and sends the empty S2C
-  `sparkdlc:party_animal_self_buzz_ask`; the client (`PartyAnimalSelfBuzzClient`) opens a vanilla `ConfirmScreen`
-  (「确认对自己使用技能吗？」 是 / 否). 是 sends the empty C2S `sparkdlc:confirm_party_animal_self_buzz` (policy row copies
-  `party_animal_buzz`); `PartyAnimalSelfBuzz.confirm` re-checks every gate (`wouldBuzzSelf`: raw role, alive, not
-  swallowed, ability cooldown 0, `SparkTraitsApi.isRoleSkillBlocked`, no running mark) and replays NoellesRoles 1.7.6's
-  self branch (one level up to 3, 7 min 30 s, 60 s cooldown, `tip.partyanimal.self`, replay `self_buzz`). 否 or closing
-  sends nothing. A NoellesRoles update that changes the self branch's numbers must be mirrored there.
+  config so the faction and trait guards on the same receiver come first) drops that press; in an ACTIVE round it
+  also leaves a single-use pending prompt (30 s, `PartyAnimalSelfBuzz.PENDING_TICKS`; cleared on death, disconnect,
+  role assignment, reset, `ON_FINISH_FINALIZE`) and sends the empty S2C `sparkdlc:party_animal_self_buzz_ask`. The
+  client (`PartyAnimalSelfBuzzClient`) opens a vanilla `ConfirmScreen` (「确认对自己使用技能吗？」 是 / 否) only when no
+  screen is open (a screen may own a server session, e.g. a repair screen cancels on removal); otherwise the ask is
+  dropped and the press does nothing. 是 or 否/Escape sends C2S `sparkdlc:confirm_party_animal_self_buzz` (a boolean;
+  policy row copies `party_animal_buzz`). `PartyAnimalSelfBuzz.answer` consumes the prompt; only 是 to a live prompt in
+  an ACTIVE round that passes `wouldBuzzSelf` again (raw role, alive, not swallowed, ability cooldown 0,
+  `SparkTraitsApi.isRoleSkillBlocked`, no running mark) replays NoellesRoles 1.7.6's self branch (one level up to 3,
+  7 min 30 s, 60 s cooldown, `tip.partyanimal.self`, replay `self_buzz`). A NoellesRoles update that changes the self
+  branch's numbers must be mirrored there.
 - **SparkStrength Partygoer (2026-10-21).** The Party Animal's summoned zombie (`sparkdlc:partygoer`) dies in one
   hit to anything that can kill a player (owner rule). SparkStrength already answers the weapons it reaches through
   `SeekerDeviceHits`/`MagicianPuppetHits`; SparkWitch kills it itself on the paths those seams don't cover: the

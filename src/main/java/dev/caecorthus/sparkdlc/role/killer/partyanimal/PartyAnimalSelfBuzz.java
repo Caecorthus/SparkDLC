@@ -2,11 +2,19 @@ package dev.caecorthus.sparkdlc.role.killer.partyanimal;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.doctor4t.wathe.api.event.GameEvents;
+import dev.doctor4t.wathe.api.event.KillPlayer;
+import dev.doctor4t.wathe.api.event.ResetPlayer;
+import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
@@ -27,18 +35,21 @@ import org.jetbrains.annotations.Nullable;
  * Animal herself whenever she has no mark and the packet names no other valid player: no one in the crosshair, too far
  * (beyond 3 blocks), out of sight, dead or swallowed. That self branch is now held at the receiver's HEAD
  * ({@code mixin.role.killer.partyanimal.PartyAnimalSelfBuzzConfirmMixin}): the press is dropped and the server asks the
- * client ({@link PartyAnimalSelfBuzzPackets.Ask}). 是 sends {@link PartyAnimalSelfBuzzPackets.Confirm}, and
- * {@link #confirm} checks every gate again and runs the self branch exactly as NoellesRoles 1.7.6 does it: the voice
- * goes one level up (at most 3) for 7 min 30 s, the skill cools down 60 s, no coins, the same chat line and replay
- * record. 否 or closing the screen sends nothing, so nothing is spent. Marking and releasing on another player are
- * untouched.
+ * client ({@link PartyAnimalSelfBuzzPackets.Ask}), leaving one pending request for 30 s. The answer
+ * ({@link PartyAnimalSelfBuzzPackets.Confirm}) consumes it; 是 then checks every gate again (an ACTIVE round
+ * included) and runs the self branch exactly as NoellesRoles 1.7.6 does it: the voice goes one level up (at most 3)
+ * for 7 min 30 s, the skill cools down 60 s, no coins, the same chat line and replay record. 否, Escape, closing the
+ * screen, a client that could not show it, an expired or missing request: nothing is spent. The request is also
+ * dropped on death, disconnect, a role change, a reset and the round end. Marking and releasing on another player
+ * are untouched.
  * <p>派对狂对自己变声，需先确认（所有者 2026-12-14）。NoellesRoles 的技能键处理（{@code noellesroles:party_animal_buzz}
  * 接收器）在她没有标记、且数据包没有指向其他有效玩家时（准星没对着人、超出 3 格、看不见、已死亡或被吞下）会改为作用于她自己。
  * 这一自身分支现在在接收器 HEAD 被拦下（{@code mixin.role.killer.partyanimal.PartyAnimalSelfBuzzConfirmMixin}）：本次按键作废，
- * 服务端询问客户端（{@link PartyAnimalSelfBuzzPackets.Ask}）。选“是”发送 {@link PartyAnimalSelfBuzzPackets.Confirm}，
- * {@link #confirm} 重新检查全部门槛，并与 NoellesRoles 1.7.6 完全相同地执行自身分支：声音升高一级（最高 3 级）、持续 7 分 30 秒、
- * 技能冷却 60 秒、没有金币、相同的聊天提示与回放记录。选“否”或关闭界面不发送任何东西，因此不消耗任何东西。对其他玩家的标记与
- * 释放不受影响。
+ * 服务端询问客户端（{@link PartyAnimalSelfBuzzPackets.Ask}），并留下一个 30 秒内有效的待确认请求。答复
+ * （{@link PartyAnimalSelfBuzzPackets.Confirm}）会消耗该请求；选“是”时重新检查全部门槛（包括 ACTIVE 对局），并与
+ * NoellesRoles 1.7.6 完全相同地执行自身分支：声音升高一级（最高 3 级）、持续 7 分 30 秒、技能冷却 60 秒、没有金币、相同的
+ * 聊天提示与回放记录。选“否”、按 Esc、关闭界面、客户端无法显示界面、请求已过期或不存在：都不消耗任何东西。死亡、掉线、职业
+ * 变更、重置与对局结束时请求也会被清除。对其他玩家的标记与释放不受影响。
  */
 public final class PartyAnimalSelfBuzz {
     /** NoellesRoles' Party Animal skill id: its replay line and its {@code canAffectPlayer} action. / NoellesRoles 派对狂技能 id。 */
@@ -48,37 +59,80 @@ public final class PartyAnimalSelfBuzz {
     static final int DURATION_TICKS = GameConstants.getInTicks(7, 30);
     static final int COOLDOWN_TICKS = GameConstants.getInTicks(1, 0);
     static final int MAX_LEVEL = 3;
+    /** How long a prompt stays answerable. / 询问保持可答复的时长。 */
+    static final int PENDING_TICKS = 30 * 20;
     private static final double TARGET_RANGE_SQUARED = 3.0 * 3.0;
+    /** Player -> server tick after which the pending prompt no longer counts. Server thread only. / 仅服务端主线程。 */
+    private static final Map<UUID, Integer> PENDING = new HashMap<>();
+    private static boolean registered;
 
     private PartyAnimalSelfBuzz() {
     }
 
     /**
-     * Called at the HEAD of NoellesRoles' buzz receiver: when this press would take the self branch, drop it and ask
-     * the client instead (true means "cancel the receiver"). A press that would be refused anyway (not a living Party
-     * Animal, cooling down, skill blocked, or the named player is protected by the faction rules) is left to the
-     * receiver and its other guards, so no screen opens for it.
-     * 在 NoellesRoles 变声接收器的 HEAD 调用：本次按键将走自身分支时作废它并改为询问客户端（返回 true 表示取消接收器）。
-     * 本来就会被拒绝的按键（不是存活的派对狂、冷却中、技能被封锁，或所指玩家受阵营规则保护）交给接收器及其他守卫处理，不打开界面。
+     * Drops a pending prompt on death, disconnect, a role change, a reset, the round end and server stop.
+     * 在死亡、掉线、职业变更、重置、对局结束与服务器停止时清除待确认请求。
+     */
+    public static synchronized void register() {
+        if (registered) {
+            return;
+        }
+        registered = true;
+        KillPlayer.AFTER.register((victim, killer, reason) -> PENDING.remove(victim.getUuid()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> PENDING.remove(handler.player.getUuid()));
+        RoleAssigned.EVENT.register((player, role) -> PENDING.remove(player.getUuid()));
+        ResetPlayer.EVENT.register(player -> PENDING.remove(player.getUuid()));
+        GameEvents.ON_FINISH_FINALIZE.register((world, game) -> PENDING.clear());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> PENDING.clear());
+    }
+
+    /**
+     * Called at the HEAD of NoellesRoles' buzz receiver: when this press would take the self branch, drop it (true means
+     * "cancel the receiver"); in an ACTIVE round, also leave a pending request and ask the client. A press that would be
+     * refused anyway (not a living Party Animal, cooling down, skill blocked, or the named player is protected by the
+     * faction rules) is left to the receiver and its other guards, so no screen opens for it.
+     * 在 NoellesRoles 变声接收器的 HEAD 调用：本次按键将走自身分支时作废它（返回 true 表示取消接收器）；在 ACTIVE 对局中还会留下
+     * 待确认请求并询问客户端。本来就会被拒绝的按键（不是存活的派对狂、冷却中、技能被封锁，或所指玩家受阵营规则保护）交给接收器及
+     * 其他守卫处理，不打开界面。
      */
     public static boolean holdForConfirm(ServerPlayerEntity player, @Nullable UUID namedTarget) {
         if (!wouldBuzzSelf(player, namedTarget)) {
             return false;
         }
-        if (ServerPlayNetworking.canSend(player, PartyAnimalSelfBuzzPackets.Ask.ID)) {
-            ServerPlayNetworking.send(player, new PartyAnimalSelfBuzzPackets.Ask());
+        if (isActiveRound(player) && player.getServer() != null) {
+            PENDING.put(player.getUuid(), player.getServer().getTicks() + PENDING_TICKS);
+            if (ServerPlayNetworking.canSend(player, PartyAnimalSelfBuzzPackets.Ask.ID)) {
+                ServerPlayNetworking.send(player, new PartyAnimalSelfBuzzPackets.Ask());
+            }
         }
         return true;
     }
 
     /**
-     * The player chose 是: every gate again (the press may be old), then the self branch. A refusal changes nothing.
-     * 玩家选了“是”：重新检查全部门槛（按键可能已过时），然后执行自身分支。被拒绝时不改变任何东西。
+     * The answer to a prompt: it consumes the pending request; 是 then re-checks every gate (the press may be old) and
+     * runs the self branch. Without a live request, or on 否, nothing changes.
+     * 对询问的答复：消耗待确认请求；选“是”时重新检查全部门槛（按键可能已过时）并执行自身分支。没有有效请求或选“否”时不改变任何东西。
      */
-    public static void confirm(ServerPlayerEntity player) {
-        if (player == null || !wouldBuzzSelf(player, player.getUuid())) {
+    public static void answer(ServerPlayerEntity player, boolean accepted) {
+        if (player == null || player.getServer() == null) {
             return;
         }
+        Integer deadline = PENDING.remove(player.getUuid());
+        if (deadline == null || player.getServer().getTicks() > deadline || !accepted
+                || !isActiveRound(player) || !wouldBuzzSelf(player, player.getUuid())) {
+            return;
+        }
+        apply(player);
+    }
+
+    /** Whether a prompt of {@code player} is still answerable. / {@code player} 的询问是否仍可答复。 */
+    static boolean hasPending(ServerPlayerEntity player) {
+        Integer deadline = PENDING.get(player.getUuid());
+        return deadline != null && player.getServer() != null && player.getServer().getTicks() <= deadline;
+    }
+
+    /** NoellesRoles 1.7.6's self branch. / NoellesRoles 1.7.6 的自身分支。 */
+    private static void apply(ServerPlayerEntity player) {
         HeliumBuzzPlayerComponent buzz = HeliumBuzzPlayerComponent.KEY.get(player);
         int current = buzz.isActive() ? buzz.getAmplifier() + 1 : 0;
         int level = Math.min(MAX_LEVEL, current + 1);
@@ -89,6 +143,10 @@ public final class PartyAnimalSelfBuzz {
         data.putString("action", "self_buzz");
         data.putInt("level", level);
         GameRecordManager.recordSkillUse(player, SKILL_ID, null, data);
+    }
+
+    private static boolean isActiveRound(ServerPlayerEntity player) {
+        return GameWorldComponent.KEY.get(player.getWorld()).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE;
     }
 
     /**

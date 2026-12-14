@@ -25,9 +25,10 @@ import net.minecraft.world.GameMode;
 
 /**
  * Owner 2026-12-14: the Ghost Trigger costs 75, and a trigger that fires sets its placer's skill one (mark / shriek)
- * ready, never the Otherworld; a running mark is kept, and stepping on one's own trigger refreshes nothing.
+ * ready, never the Otherworld; a running mark is kept, and stepping on one's own trigger refreshes too but never
+ * marks oneself.
  * 所有者 2026-12-14：鬼魂触发器 75 金币；触发器被踩中时放置者的技能一（标记/尖啸）立即就绪，里世界不刷新；进行中的标记
- * 保持不变，踩中自己的触发器不刷新。
+ * 保持不变；踩中自己的触发器同样刷新，但绝不标记自己。
  */
 public final class SpecterTriggerRefreshGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -64,12 +65,12 @@ public final class SpecterTriggerRefreshGameTest implements FabricGameTest {
                     "the Otherworld keeps its cooldown");
             test.assertTrue(skill.isMarked(victim.getUuid()), "the refreshed skill marks the victim at once");
 
-            // Stepping on one's own trigger refreshes nothing. / 踩中自己的触发器不刷新。
+            // Stepping on one's own trigger refreshes too, but never marks oneself. / 踩中自己的触发器同样刷新，但不标记自己。
             skill.clearMark();
             skill.setCooldownTicks(SpecterRules.SHRIEK_COOLDOWN_TICKS);
             SpecterTriggerService.applyTrigger(specter, specter.getUuid());
-            test.assertEquals(SpecterRules.SHRIEK_COOLDOWN_TICKS, skill.getCooldownTicks(),
-                    "the Specter's own step does not refresh the shriek");
+            test.assertEquals(0, skill.getCooldownTicks(), "the Specter's own step refreshes the shriek");
+            test.assertFalse(skill.hasActiveMark(), "the Specter's own step marks nobody");
 
             // A running mark is kept: nothing to refresh, and the victim is not marked over it.
             // 进行中的标记保持不变：没有可刷新的冷却，踩中者也不会覆盖它。

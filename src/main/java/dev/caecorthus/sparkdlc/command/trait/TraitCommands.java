@@ -9,6 +9,7 @@ import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.command.SparkDlcCommands;
 import dev.caecorthus.sparkdlc.command.WatheForcedRoles;
+import dev.caecorthus.sparkdlc.round.mapreset.api.LobbySettings;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -18,11 +19,13 @@ import net.minecraft.command.argument.EntityArgumentType;
 import net.minecraft.command.argument.IdentifierArgumentType;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 import static net.minecraft.server.command.CommandManager.argument;
@@ -48,10 +51,32 @@ public final class TraitCommands {
         sparkdlc.addChild(traitSlotRollChanceCommand("traitSlotRollChance").build());
     }
 
+    /**
+     * The trait pools {@code enableTrait}, {@code disableTrait} and {@code traitSlotRollChance} change. Which traits
+     * can be rolled is a server-wide setting ({@link LobbySettings}): every round takes the lobby's when it starts,
+     * with the map's own choices on top. So the lobby is always written, wherever the command is run; before, a
+     * change made inside a match lasted until that match ended, and one made in an editing copy of the map editor
+     * did nothing but sit in the map's saved data. The world the command is run in is written too (a match the
+     * administrator is standing in), never an editing copy. A match elsewhere is left alone: its map's choices are
+     * already applied there, and a lobby command must not undo them.
+     * {@code enableTrait}、{@code disableTrait} 与 {@code traitSlotRollChance} 所修改的词条池。可抽取哪些词条是全服设置
+     * （{@link LobbySettings}）：每一局开始时取用大厅的值，再叠加地图自己的选择。因此无论在哪里执行都会写入大厅；此前在对局里
+     * 做的改动只持续到该局结束，在地图编辑器的编辑副本里做的改动则毫无作用，只是留在地图的存档数据里。执行处所在的世界也会写入
+     * （管理员所在的对局），编辑副本除外。别处的对局不受影响：那里已经套用了其地图的选择，大厅里的命令不应撤销它们。
+     */
+    private static List<TraitWorldComponent> traitPools(ServerCommandSource source) {
+        ServerWorld lobby = source.getServer().getOverworld();
+        ServerWorld here = LobbySettings.read(source.getWorld());
+        return here == lobby
+                ? List.of(TraitWorldComponent.KEY.get(lobby))
+                : List.of(TraitWorldComponent.KEY.get(lobby), TraitWorldComponent.KEY.get(here));
+    }
+
     private static LiteralArgumentBuilder<ServerCommandSource> listTraitsCommand(String literalName) {
         return literal(literalName)
                 .executes(context -> {
-                    TraitWorldComponent worldTraits = TraitWorldComponent.KEY.get(context.getSource().getWorld());
+                    TraitWorldComponent worldTraits = TraitWorldComponent.KEY.get(
+                            LobbySettings.read(context.getSource().getWorld()));
                     if (TraitRegistry.values().isEmpty()) {
                         context.getSource().sendFeedback(() -> Text.literal("No traits registered."), false);
                         return 0;
@@ -72,7 +97,9 @@ public final class TraitCommands {
                         .executes(context -> {
                             Identifier traitId = getTraitId(context);
                             requireTrait(traitId);
-                            TraitWorldComponent.KEY.get(context.getSource().getWorld()).setTraitEnabled(traitId, enabled);
+                            for (TraitWorldComponent traits : traitPools(context.getSource())) {
+                                traits.setTraitEnabled(traitId, enabled);
+                            }
                             context.getSource().sendFeedback(() -> Text.literal((enabled ? "Enabled " : "Disabled ") + traitId), true);
                             return 1;
                         }));
@@ -133,7 +160,8 @@ public final class TraitCommands {
     private static LiteralArgumentBuilder<ServerCommandSource> traitSlotRollChanceCommand(String literalName) {
         return literal(literalName)
                 .executes(context -> {
-                    float chance = TraitWorldComponent.KEY.get(context.getSource().getWorld()).getTraitSlotRollChance();
+                    float chance = TraitWorldComponent.KEY.get(LobbySettings.read(context.getSource().getWorld()))
+                            .getTraitSlotRollChance();
                     context.getSource().sendFeedback(() -> formatTraitSlotRollChanceFeedback(chance), false);
                     return traitSlotRollChanceToPercent(chance);
                 })
@@ -141,7 +169,9 @@ public final class TraitCommands {
                         .requires(source -> source.hasPermissionLevel(2))
                         .executes(context -> {
                             float chance = traitSlotRollChanceFromPercent(IntegerArgumentType.getInteger(context, "percent"));
-                            TraitWorldComponent.KEY.get(context.getSource().getWorld()).setTraitSlotRollChance(chance);
+                            for (TraitWorldComponent traits : traitPools(context.getSource())) {
+                                traits.setTraitSlotRollChance(chance);
+                            }
                             context.getSource().sendFeedback(() -> formatTraitSlotRollChanceSetFeedback(chance), true);
                             return traitSlotRollChanceToPercent(chance);
                         }));

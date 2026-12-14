@@ -437,6 +437,17 @@ public final class TabletWorldComponent implements AutoSyncedComponent {
         chatIntervalTicks = Math.max(0, ticks);
     }
 
+    /**
+     * Takes the three admin settings (meeting chances, vote time, chat interval) of {@code lobby}: they are
+     * server-wide, and a match copy would otherwise start with the values of its map's template.
+     * 取用 {@code lobby} 的三项管理员设置（会议次数、投票时间、聊天间隔）：它们全服生效，否则对局副本开局时用的是其地图模板里的值。
+     */
+    public void copyAdminSettingsFrom(TabletWorldComponent lobby) {
+        emergencyMeetingChances = lobby.emergencyMeetingChances;
+        meetingDurationTicks = lobby.meetingDurationTicks;
+        chatIntervalTicks = lobby.chatIntervalTicks;
+    }
+
     /** See {@link TabletRules#chatCooldownTicks}. / 见 TabletRules#chatCooldownTicks。 */
     public int chatCooldownTicks(UUID playerUuid, long currentTick) {
         return TabletRules.chatCooldownTicks(lastChatTicks.getOrDefault(playerUuid, Long.MIN_VALUE), chatIntervalTicks,

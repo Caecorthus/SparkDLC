@@ -5,6 +5,9 @@ import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
 import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
+import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseRules;
+import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
+import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeRegionStorageInvoker;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeServerAccessor;
@@ -32,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -50,7 +54,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
+import net.minecraft.server.command.CommandOutput;
+import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.test.GameTestException;
+import net.minecraft.text.Text;
+import net.minecraft.util.math.Vec2f;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
@@ -284,6 +292,19 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         }
     }
 
+    private static ServerCommandSource administrator(ServerWorld world) {
+        return new ServerCommandSource(CommandOutput.DUMMY, Vec3d.ZERO, Vec2f.ZERO, world, 4, "SlimeMapFlowGameTest",
+                Text.literal("SlimeMapFlowGameTest"), world.getServer(), null);
+    }
+
+    private static int run(ServerCommandSource source, String command) {
+        try {
+            return source.getServer().getCommandManager().getDispatcher().execute(command, source);
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException failure) {
+            throw new GameTestException("'" + command + "' failed: " + failure.getMessage());
+        }
+    }
+
     private static void expect(boolean condition, String message) {
         if (!condition) throw new GameTestException(message);
     }
@@ -451,6 +472,18 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         Identifier otherTrait = Identifier.of("sparkdlc", "anxiety");
         boolean roleBefore = lobbyGame.isRoleEnabled(role), otherRoleBefore = lobbyGame.isRoleEnabled(otherRole);
         boolean traitBefore = lobbyTraits.isTraitEnabled(trait), otherTraitBefore = lobbyTraits.isTraitEnabled(otherTrait);
+        // Server-wide settings kept in world components: the lobby's values must be the round's.
+        // 保存在世界组件里的全服设置：对局必须使用大厅的值。
+        TabletWorldComponent lobbyTablet = TabletWorldComponent.KEY.get(lobby);
+        DetectiveCaseWorldComponent lobbyCases = DetectiveCaseWorldComponent.KEY.get(lobby);
+        int chancesBefore = lobbyTablet.emergencyMeetingChances(), voteTicksBefore = lobbyTablet.meetingDurationTicks();
+        int chatTicksBefore = lobbyTablet.chatIntervalTicks(), suspectsBefore = lobbyCases.getSuspectLimit();
+        float slotChanceBefore = lobbyTraits.getTraitSlotRollChance();
+        int chances = chancesBefore + 3, voteTicks = voteTicksBefore + 340, chatTicks = chatTicksBefore + 50;
+        int suspects = suspectsBefore == DetectiveCaseRules.MAX_SUSPECT_LIMIT
+                ? DetectiveCaseRules.MIN_SUSPECT_LIMIT : DetectiveCaseRules.MAX_SUSPECT_LIMIT;
+        // Never the default a fresh template has. / 绝不取新模板的默认值。
+        float slotChance = slotChanceBefore == 0.35F ? 0.45F : 0.35F;
         LobbyMapResetComponent synced = LobbyMapResetComponent.KEY.get(server.getScoreboard());
         BlockPos origin = context.getAbsolutePos(new BlockPos(1, 2, 1));
         Vec3d inReadyArea = Vec3d.ofBottomCenter(origin.up());
@@ -637,6 +670,19 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             lobbyGame.setRoleEnabled(otherRole, false);
             lobbyTraits.setTraitEnabled(trait, true);
             lobbyTraits.setTraitEnabled(otherTrait, false);
+            // Set on the lobby alone, with the copy already built from its template: only the round start can
+            // bring them over. / 只设置在大厅上，而副本已由模板建成：只有开局流程能把它们带过去。
+            lobbyTablet.setEmergencyMeetingChances(chances);
+            lobbyTablet.setMeetingDurationTicks(voteTicks);
+            lobbyTablet.setChatIntervalTicks(chatTicks);
+            lobbyCases.setSuspectLimit(suspects);
+            lobbyTraits.setTraitSlotRollChance(slotChance);
+            TabletWorldComponent copyTablet = TabletWorldComponent.KEY.get(copy.get());
+            expect(copyTablet.emergencyMeetingChances() != chances && copyTablet.meetingDurationTicks() != voteTicks
+                    && copyTablet.chatIntervalTicks() != chatTicks
+                    && DetectiveCaseWorldComponent.KEY.get(copy.get()).getSuspectLimit() != suspects
+                    && TraitWorldComponent.KEY.get(copy.get()).getTraitSlotRollChance() != slotChance,
+                    "the prepared copy already has the lobby's settings: the fixture proves nothing");
             entrant.set(onlineActor(lobby, "FlowEntrant", inReadyArea));
             GameFunctions.startGame(lobby, mode, effect, 200);
             expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING, "the lobby did not begin its start fade");
@@ -655,6 +701,16 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
                     && !arenaTraits.isTraitEnabled(trait) && arenaTraits.isTraitEnabled(otherTrait), "map choices did not override lobby settings");
             expect(lobbyGame.isRoleEnabled(role) && !lobbyGame.isRoleEnabled(otherRole)
                     && lobbyTraits.isTraitEnabled(trait) && !lobbyTraits.isTraitEnabled(otherTrait), "map choices leaked to the lobby");
+            TabletWorldComponent arenaTablet = TabletWorldComponent.KEY.get(copy.get());
+            expect(arenaTablet.emergencyMeetingChances() == chances && arenaTablet.meetingDurationTicks() == voteTicks
+                    && arenaTablet.chatIntervalTicks() == chatTicks,
+                    "the round did not take the lobby's tablet settings: " + arenaTablet.emergencyMeetingChances() + " chances, "
+                            + arenaTablet.meetingDurationTicks() + " vote ticks, " + arenaTablet.chatIntervalTicks() + " chat ticks");
+            expect(DetectiveCaseWorldComponent.KEY.get(copy.get()).getSuspectLimit() == suspects,
+                    "the round did not take the lobby's suspect limit: "
+                            + DetectiveCaseWorldComponent.KEY.get(copy.get()).getSuspectLimit());
+            expect(arenaTraits.getTraitSlotRollChance() == slotChance,
+                    "the round did not take the lobby's trait slot chance: " + arenaTraits.getTraitSlotRollChance());
             expect(mode.initializedPlayers.equals(List.of(entrant.get().getUuid())), "wrong roster: " + mode.initializedPlayers);
             expect(entrant.get().getServerWorld() == copy.get() && entrant.get().getPos().distanceTo(DERIVED_SPAWN) < 2,
                     "the entrant is not at the derived spawn: " + entrant.get().getServerWorld().getRegistryKey().getValue()
@@ -663,6 +719,80 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             expect(status.phase() == SlimeMaps.Phase.ACTIVE, "the map is not ACTIVE: " + status.phase());
             return true;
         }, 200));
+
+        // 5a. The same settings changed by command while the round runs. The tablet's and the Detective's apply at
+        //     once wherever a round is, from anywhere; the trait pool is written in the lobby and where the
+        //     command is run, so a lobby command leaves the map's own choices in the running match alone.
+        // 5a. 对局进行中用命令修改同样的设置。平板与侦探的设置无论在哪里执行都立即作用于对局所在之处；词条池写入大厅以及命令
+        //     执行处，因此大厅里的命令不会动进行中对局里地图自己的选择。
+        steps.add(new Step("commands-reach-the-round-and-the-lobby", ctx -> {
+            ServerWorld arena = copy.get();
+            ServerCommandSource inLobby = administrator(lobby), inArena = administrator(arena);
+            TabletWorldComponent arenaTablet = TabletWorldComponent.KEY.get(arena);
+            DetectiveCaseWorldComponent arenaCases = DetectiveCaseWorldComponent.KEY.get(arena);
+            var arenaTraits = TraitWorldComponent.KEY.get(arena);
+            Map<ServerWorld, int[]> before = new HashMap<>();
+            for (ServerWorld loaded : server.getWorlds()) {
+                TabletWorldComponent tablet = TabletWorldComponent.KEY.get(loaded);
+                before.put(loaded, new int[] {tablet.emergencyMeetingChances(), tablet.meetingDurationTicks(),
+                        tablet.chatIntervalTicks(), DetectiveCaseWorldComponent.KEY.get(loaded).getSuspectLimit()});
+            }
+            try {
+                int seconds = voteTicks / 20 + 7;
+                run(inLobby, "sparkdlc voteTime " + seconds);
+                run(inLobby, "sparkdlc emergencyMeetingChances " + (chances + 1));
+                run(inArena, "sparkdlc tabletChatInterval 4.5");
+                run(inArena, "sparkdlc detectiveCaseLimit " + suspectsBefore);
+                for (ServerWorld world : List.of(lobby, arena)) {
+                    TabletWorldComponent tablet = TabletWorldComponent.KEY.get(world);
+                    expect(tablet.meetingDurationTicks() == seconds * 20 && tablet.emergencyMeetingChances() == chances + 1
+                                    && tablet.chatIntervalTicks() == 90
+                                    && DetectiveCaseWorldComponent.KEY.get(world).getSuspectLimit() == suspectsBefore,
+                            "a tablet or Detective setting command did not reach " + world.getRegistryKey().getValue());
+                }
+            } finally {
+                before.forEach((world, values) -> {
+                    TabletWorldComponent tablet = TabletWorldComponent.KEY.get(world);
+                    tablet.setEmergencyMeetingChances(values[0]);
+                    tablet.setMeetingDurationTicks(values[1]);
+                    tablet.setChatIntervalTicks(values[2]);
+                    DetectiveCaseWorldComponent.KEY.get(world).setSuspectLimit(values[3]);
+                });
+            }
+            expect(arenaTablet.emergencyMeetingChances() == chances && arenaCases.getSuspectLimit() == suspects,
+                    "the round's settings were not put back");
+
+            // From the lobby: the lobby alone. The match keeps what its map chose (trait off, otherTrait on).
+            // 在大厅执行：只改大厅。对局保留其地图的选择（trait 关、otherTrait 开）。
+            int percent = Math.round(slotChance * 100) + 10;
+            expect(run(inLobby, "sparkdlc traitSlotRollChance " + percent) == percent
+                            && run(inLobby, "sparkdlc traitSlotRollChance") == percent
+                            && run(inArena, "sparkdlc traitSlotRollChance") == Math.round(slotChance * 100),
+                    "a lobby trait slot command changed the running match, or did not change the lobby");
+            run(inLobby, "sparkdlc enableTrait " + otherTrait);
+            run(inLobby, "sparkdlc disableTrait " + otherTrait);
+            run(inLobby, "sparkdlc disableTrait " + trait);
+            run(inLobby, "sparkdlc enableTrait " + trait);
+            expect(!arenaTraits.isTraitEnabled(trait) && arenaTraits.isTraitEnabled(otherTrait)
+                            && lobbyTraits.isTraitEnabled(trait) && !lobbyTraits.isTraitEnabled(otherTrait),
+                    "a lobby trait command undid the map's choices in the running match");
+            // From inside the match: the match and the lobby, so the change outlives the round.
+            // 在对局里执行：对局和大厅都改，因此改动不会随这一局结束而消失。
+            run(inArena, "sparkdlc enableTrait " + trait);
+            expect(arenaTraits.isTraitEnabled(trait) && lobbyTraits.isTraitEnabled(trait),
+                    "enableTrait run in a match did not enable the trait there");
+            run(inArena, "sparkdlc disableTrait " + trait);
+            expect(!arenaTraits.isTraitEnabled(trait) && !lobbyTraits.isTraitEnabled(trait),
+                    "disableTrait run in a match did not reach the lobby: the next round would have the trait again");
+            expect(run(inArena, "sparkdlc traitSlotRollChance " + (percent + 10)) == percent + 10
+                            && Math.round(arenaTraits.getTraitSlotRollChance() * 100) == percent + 10
+                            && Math.round(lobbyTraits.getTraitSlotRollChance() * 100) == percent + 10,
+                    "traitSlotRollChance run in a match did not reach both the match and the lobby");
+            lobbyTraits.setTraitEnabled(trait, true);
+            lobbyTraits.setTraitSlotRollChance(slotChance);
+            arenaTraits.setTraitSlotRollChance(slotChance);
+            return true;
+        }, 20));
 
         steps.add(new Step("non-roster-and-late-join-spectate", ctx -> {
             ServerWorld arena = copy.get();
@@ -843,6 +973,11 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             lobbyGame.setRoleEnabled(otherRole, otherRoleBefore);
             lobbyTraits.setTraitEnabled(trait, traitBefore);
             lobbyTraits.setTraitEnabled(otherTrait, otherTraitBefore);
+            lobbyTraits.setTraitSlotRollChance(slotChanceBefore);
+            lobbyTablet.setEmergencyMeetingChances(chancesBefore);
+            lobbyTablet.setMeetingDurationTicks(voteTicksBefore);
+            lobbyTablet.setChatIntervalTicks(chatTicksBefore);
+            lobbyCases.setSuspectLimit(suspectsBefore);
             if (lobbyFileBefore == null) Files.deleteIfExists(lobbyFile);
             else Files.write(lobbyFile, lobbyFileBefore);
             return true;

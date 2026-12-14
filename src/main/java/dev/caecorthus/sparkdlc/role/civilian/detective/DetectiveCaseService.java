@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveInterrogationRes
 import dev.caecorthus.sparkdlc.role.civilian.detective.OpenDetectiveFolderS2CPacket;
 import dev.caecorthus.sparkdlc.role.civilian.detective.OpenDetectiveInterrogationS2CPacket;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
+import dev.caecorthus.sparkdlc.round.mapreset.api.LobbySettings;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -76,6 +77,10 @@ public final class DetectiveCaseService {
         registered = true;
         ServerEntityEvents.ENTITY_LOAD.register(DetectiveCaseService::captureCrimeScene);
         ServerTickEvents.END_SERVER_TICK.register(DetectiveCaseService::flushFolderSyncs);
+        // The suspect limit is the lobby's: a match copy starts with the value of its map's template otherwise.
+        // 嫌疑人上限以大厅为准：否则对局副本开局时用的是其地图模板里的值。
+        LobbySettings.carriedIntoMatch((lobby, match) -> DetectiveCaseWorldComponent.KEY.get(match)
+                .setSuspectLimit(DetectiveCaseWorldComponent.KEY.get(lobby).getSuspectLimit()));
     }
 
     /**
@@ -288,13 +293,16 @@ public final class DetectiveCaseService {
     }
 
     /**
-     * Admin setting: stored in every ServerWorld (the player component reads its own world's value), then every
-     * online folder is re-synced so open HUDs and screens show the new limit.
-     * 管理员设置：写入每个 ServerWorld（玩家组件读取所在世界的值），再重新同步所有在线玩家的文件夹，使 HUD 与界面即时更新。
+     * Admin setting, server-wide ({@link LobbySettings}): stored in the lobby and every world a round can be in (the
+     * player component reads its own world's value), never in an editing copy of the map editor; then every online
+     * folder is re-synced so open HUDs and screens show the new limit. A round takes the lobby's value when it starts
+     * ({@link #register}).
+     * 管理员设置，全服生效（{@link LobbySettings}）：写入大厅以及可能进行对局的每个世界（玩家组件读取所在世界的值），绝不写入
+     * 地图编辑器的编辑副本；再重新同步所有在线玩家的文件夹，使 HUD 与界面即时更新。对局开始时取用大厅的值（{@link #register}）。
      */
     public static void setSuspectLimit(MinecraftServer server, int limit) {
         int clamped = DetectiveCaseRules.clampSuspectLimit(limit);
-        for (ServerWorld world : server.getWorlds()) {
+        for (ServerWorld world : LobbySettings.written(server)) {
             DetectiveCaseWorldComponent.KEY.get(world).setSuspectLimit(clamped);
         }
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {

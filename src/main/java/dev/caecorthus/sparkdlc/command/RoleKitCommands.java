@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.command;
 
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.round.mapreset.api.LobbySettings;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseRules;
@@ -39,6 +40,13 @@ public final class RoleKitCommands {
     private RoleKitCommands() {
     }
 
+    /**
+     * The tablet's and the Detective's settings below are server-wide ({@link LobbySettings}): a change is written to
+     * the lobby and every world a round can be in, never to an editing copy of the map editor, and a round takes the
+     * lobby's values when it starts.
+     * 下面平板与侦探的设置是全服设置（{@link LobbySettings}）：改动写入大厅以及可能进行对局的每个世界，绝不写入地图编辑器的
+     * 编辑副本；对局开始时取用大厅的值。
+     */
     public static void register(LiteralCommandNode<ServerCommandSource> sparkdlc) {
         sparkdlc.addChild(CommandManager.literal("emergencyMeetingChances")
                 .requires(source -> source.hasPermissionLevel(DEFAULT_COMMAND_LEVEL))
@@ -56,7 +64,7 @@ public final class RoleKitCommands {
     }
 
     private static int setEmergencyMeetingChances(ServerCommandSource source, int chances) {
-        for (ServerWorld world : source.getServer().getWorlds()) {
+        for (ServerWorld world : LobbySettings.written(source.getServer())) {
             TabletWorldComponent.KEY.get(world).setEmergencyMeetingChances(chances);
         }
         source.sendFeedback(
@@ -78,7 +86,7 @@ public final class RoleKitCommands {
 
     private static int setVoteTime(ServerCommandSource source, int seconds) {
         int ticks = TabletRules.ticksFromSeconds(seconds);
-        for (ServerWorld world : source.getServer().getWorlds()) {
+        for (ServerWorld world : LobbySettings.written(source.getServer())) {
             TabletWorldComponent.KEY.get(world).setMeetingDurationTicks(ticks);
         }
         source.sendFeedback(
@@ -103,7 +111,7 @@ public final class RoleKitCommands {
     }
 
     private static int queryDetectiveCaseLimit(ServerCommandSource source) {
-        int limit = DetectiveCaseService.getSuspectLimit(source.getWorld());
+        int limit = DetectiveCaseService.getSuspectLimit(LobbySettings.read(source.getWorld()));
         source.sendFeedback(
                 () -> Text.translatable("commands.sparkdlc.detective_case_limit.query", limit),
                 false
@@ -137,7 +145,7 @@ public final class RoleKitCommands {
     }
 
     private static int queryTabletChatInterval(ServerCommandSource source) {
-        int ticks = TabletWorldComponent.KEY.get(source.getWorld()).chatIntervalTicks();
+        int ticks = TabletWorldComponent.KEY.get(LobbySettings.read(source.getWorld())).chatIntervalTicks();
         source.sendFeedback(() -> ticks <= 0
                         ? Text.translatable("commands.sparkdlc.tablet_chat_interval.query_off")
                         : Text.translatable("commands.sparkdlc.tablet_chat_interval.query", secondsLabel(ticks)),
@@ -147,7 +155,7 @@ public final class RoleKitCommands {
 
     private static int setTabletChatInterval(ServerCommandSource source, double seconds) {
         int ticks = TabletRules.ticksFromSeconds(seconds);
-        for (ServerWorld world : source.getServer().getWorlds()) {
+        for (ServerWorld world : LobbySettings.written(source.getServer())) {
             TabletWorldComponent.KEY.get(world).setChatIntervalTicks(ticks);
         }
         source.sendFeedback(() -> ticks <= 0

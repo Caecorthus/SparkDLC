@@ -67,10 +67,10 @@ public final class TimeStealerTargeting {
 
     /**
      * Gift Watch use gate (owner decision 2026-10-05): the Clock's gates with its own {@code GiftReadyAt} cooldown.
-     * Since the owner's 2026-12-01 rule the holder's role and faction are not read: the watch is granted only to a
-     * Conscience Time Stealer ({@link TimeStealerRules#holdsGiftWatch}), but whoever holds one uses it.
+     * Since the owner's 2026-12-01 rule the holder's role and faction are not read: the watch is granted to the Time
+     * Stealer ({@link TimeStealerRules#holdsGiftWatch}), but whoever holds one uses it.
      * 赠时怀表使用判定（所有者决定 2026-10-05）：时钟的各项判定，使用其独立的 {@code GiftReadyAt} 冷却。按所有者
-     * 2026-12-01 的规则不再读取持有者的职业与阵营：怀表只发给善良窃时者（{@link TimeStealerRules#holdsGiftWatch}），
+     * 2026-12-01 的规则不再读取持有者的职业与阵营：怀表发给窃时者（{@link TimeStealerRules#holdsGiftWatch}），
      * 但谁持有谁就能用。
      */
     public static boolean canUseGift(ServerPlayerEntity user, ItemStack watch) {
@@ -95,6 +95,28 @@ public final class TimeStealerTargeting {
                 () -> vendettaAllows(user, target),
                 () -> DirectSkillTargeting.canAffect(user, target, TimeStealerRules.GIFT_ACTION_ID, game),
                 () -> TimeGiftPlayerComponent.KEY.get(target).isGifted());
+    }
+
+    /**
+     * Gift Watch cancel target (owner 2026-12-14, "赠时怀表现在对被窃时的玩家使用可以取消这次窃时"): the gift's veto
+     * ({@link #affects}, the Gift Watch's own action id) with "is being stolen from" in place of "already gifted", so a
+     * player who is also being gifted can still be rescued. Whoever cast the theft does not matter.
+     * 赠时怀表取消窃时的目标（所有者 2026-12-14，“赠时怀表现在对被窃时的玩家使用可以取消这次窃时”）：与赠时相同的否决
+     * （{@link #affects}，使用赠时怀表自己的动作 id），但以“正被窃取”代替“已在赠时中”，因此同时在受赠的玩家也能被救下。
+     * 窃时由谁施下无关紧要。
+     */
+    public static boolean canCancelTheft(ServerPlayerEntity user, ServerPlayerEntity target) {
+        if (user == null || target == null) {
+            return false;
+        }
+        GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
+        return affects(
+                isSamePlayer(user, target),
+                () -> isParticipant(target, game),
+                () -> SparkTraitsApi.isLastEscapeActive(target),
+                () -> vendettaAllows(user, target),
+                () -> DirectSkillTargeting.canAffect(user, target, TimeStealerRules.GIFT_ACTION_ID, game),
+                () -> !TimeTheftPlayerComponent.KEY.get(target).isStolen());
     }
 
     /** Authoritative Gift Watch cooldown gate. / 赠时怀表的权威冷却判定。 */

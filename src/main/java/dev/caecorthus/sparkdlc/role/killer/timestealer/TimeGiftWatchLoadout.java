@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.killer.timestealer;
 
-import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import java.util.function.IntPredicate;
@@ -9,16 +8,17 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 
 /**
- * Gift Watch loadout (owner decision 2026-10-05), driven by {@link TimeStealerLoadoutService}. The Conscience trait
- * settles after Wathe's RoleAssigned, so the watch is granted lazily from the living holder's tick, not at role
- * assignment: a Conscience Time Stealer keeps exactly one Gift Watch in the hotbar next to the Clock, and its first
- * grant of the round writes the 45 s round-start cooldown. Nobody loses a copy for his role or faction (owner
- * 2026-12-01): a Time Stealer without Conscience who holds one is simply not reconciled. Like the Clock it never
- * creates item entities, and every placement is an explicit slot write.
- * 赠时怀表装备（所有者决定 2026-10-05），由 {@link TimeStealerLoadoutService} 驱动。善良词条在 Wathe 的
- * RoleAssigned 之后才确定，因此赠时怀表由存活持有者的 tick 延迟发放，而不是在职业分配时发放：善良窃时者在快捷栏里于时钟之外
- * 恰好保留一块赠时怀表，本局首次发放时写入 45 秒开局冷却。没有人会因职业或阵营失去副本（所有者 2026-12-01）：持有怀表
- * 但没有善良词条的窃时者只是不被校正。与时钟一样从不生成物品实体，每次放置都是显式的栏位写入。
+ * Gift Watch loadout (owner decision 2026-10-05), driven by {@link TimeStealerLoadoutService}. The watch is granted
+ * from the living holder's tick, not at role assignment (it was lazy because the Conscience trait, which alone used to
+ * earn it, settles after Wathe's RoleAssigned; since 2026-12-14 every Time Stealer gets it, owner "现在正常窃时也会拥有
+ * 赠时怀表", and the tick grant stays): a Time Stealer keeps exactly one Gift Watch in the hotbar next to the Clock, and
+ * its first grant of the round writes the 45 s round-start cooldown. Nobody loses a copy for his role or faction (owner
+ * 2026-12-01). Like the Clock it never creates item entities, and every placement is an explicit slot write.
+ * 赠时怀表装备（所有者决定 2026-10-05），由 {@link TimeStealerLoadoutService} 驱动。赠时怀表由存活持有者的 tick 发放，
+ * 而不是在职业分配时发放（此前只有善良词条能得到它，而善良在 Wathe 的 RoleAssigned 之后才确定，所以延迟发放；2026-12-14 起
+ * 每名窃时者都有，所有者“现在正常窃时也会拥有赠时怀表”，tick 发放保留）：窃时者在快捷栏里于时钟之外恰好保留一块赠时怀表，
+ * 本局首次发放时写入 45 秒开局冷却。没有人会因职业或阵营失去副本（所有者 2026-12-01）。与时钟一样从不生成物品实体，每次
+ * 放置都是显式的栏位写入。
  */
 final class TimeGiftWatchLoadout {
     private static final int NO_SLOT = -1;
@@ -29,13 +29,7 @@ final class TimeGiftWatchLoadout {
     /** Living exact Time Stealer's tick. / 存活精确窃时者的 tick。 */
     static void tickHolder(ServerPlayerEntity player) {
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
-        if (!TimeStealerRules.holdsGiftWatch(TimeStealerRules.isTimeStealer(game.getRole(player)),
-                SparkFactionApi.resolveEffectiveFaction(player, game))) {
-            // Not granted one, but a copy he holds stays his: only its cooldown display is kept honest.
-            // 不发放，但他手中的副本仍归他：只维护其冷却显示。
-            if (TimeStealerPlayerComponent.KEY.get(player).giftReadyAt() > player.getServerWorld().getTime()) {
-                TimeGiftWatchService.keepDisplayedCooldown(player);
-            }
+        if (!TimeStealerRules.holdsGiftWatch(TimeStealerRules.isTimeStealer(game.getRole(player)))) {
             return;
         }
         ensureGiftWatchInHotbar(player);

@@ -24,6 +24,7 @@ import org.jetbrains.annotations.Nullable;
 public final class TimeStealerReplay {
     static final String CLOCK_KEY = "replay.item_use.sparkdlc.time_stealer_pocket_watch";
     static final String GIFT_KEY = "replay.item_use.sparkdlc.time_stealer_gift_watch";
+    static final String GIFT_CANCEL_KEY = "replay.item_use.sparkdlc.time_stealer_gift_watch.cancel";
     static final String PURCHASE_KEY = "replay.item_use.sparkdlc.time_stamp_purchase";
     /** Wathe's own keys for the recording player and the target ({@code GameRecordManager#addEvent}). / Wathe 自身写入的记录玩家与目标键。 */
     static final String WATHE_ACTOR_KEY = "actor";
@@ -62,7 +63,12 @@ public final class TimeStealerReplay {
                 ReplayGenerator.formatPlayerName(data.getUuid(WATHE_TARGET_KEY), players));
     }
 
-    /** (actor, target) for the Gift Watch; both are required. / 赠时怀表的（使用者、目标）；两者都必须存在。 */
+    /**
+     * (actor, target) for the Gift Watch; both are required. A record flagged {@code TimeGiftWatchService.REPLAY_CANCEL_KEY}
+     * reads as a cancelled theft, any other as a gift.
+     * 赠时怀表的（使用者、目标）；两者都必须存在。带 {@code TimeGiftWatchService.REPLAY_CANCEL_KEY} 标记的记录显示为取消窃时，
+     * 其余显示为赠时。
+     */
     static @Nullable Text formatGift(GameRecordEvent event, GameRecordManager.MatchRecord match,
                                      @Nullable ServerWorld world) {
         NbtCompound data = event.data();
@@ -70,7 +76,8 @@ public final class TimeStealerReplay {
             return null;
         }
         Map<UUID, ReplayGenerator.PlayerInfo> players = ReplayGenerator.getPlayerInfoCache(match);
-        return Text.translatable(GIFT_KEY,
+        String key = data.getBoolean(TimeGiftWatchService.REPLAY_CANCEL_KEY) ? GIFT_CANCEL_KEY : GIFT_KEY;
+        return Text.translatable(key,
                 ReplayGenerator.formatPlayerName(data.getUuid(WATHE_ACTOR_KEY), players),
                 ReplayGenerator.formatPlayerName(data.getUuid(WATHE_TARGET_KEY), players));
     }

@@ -28,7 +28,6 @@ import net.minecraft.nbt.NbtString;
 import net.minecraft.particle.DustParticleEffect;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
@@ -236,16 +235,18 @@ final class SparkRoleItemScenes {
 
     /**
      * Gift Watch (TimeGiftWatchItem, TimeGiftWatchService, TimeGiftWatchLoadout, TimeGiftRuntime, TimeStealerRules,
-     * TimeStealerTargeting; the NoellesHiddenEquipmentRegistry list): only a Time Stealer whose effective faction is
-     * not the killers' (the Conscience trait) holds it, next to the curse watch; it is hidden in hand and its use
+     * TimeStealerTargeting; the NoellesHiddenEquipmentRegistry list): every Time Stealer holds it (since 2026-12-14),
+     * next to the curse watch; it is hidden in hand and its use
      * never swings. Aimed at a player within 7 blocks and in sight (any faction, never oneself, not one currently being
      * gifted) it starts a gift: nothing for 15 s, then Speed I-IV with a chime only the target hears at 15, 20, 25 and
      * 30 s, and at 35 s Speed V for 5 s and full sanity. No particles. 45 s cooldown after a gift and at round start; a
-     * miss is free. The Timekeeper never lifts a gift. The notes over the head stand in for the private chimes.
-     * 赠时怀表：只有有效阵营不是杀手的窃时者（善良词条）才有，和诅咒用的时间怀表放在一起；手持隐藏，使用不挥手。
+     * miss is free. The Timekeeper never lifts a gift. Aimed at a player whose time is being stolen it cancels that
+     * theft instead (owner 2026-12-14). The notes over the head stand in for the private chimes.
+     * 赠时怀表：每名窃时者都有（2026-12-14 起），和诅咒用的时间怀表放在一起；手持隐藏，使用不挥手。
      * 对准 7 格内看得见的玩家（不分阵营，不能对自己，正在受赠的不行）即开始赠时：前 15 秒毫无动静，之后在 15、20、25、
      * 30 秒依次获得速度 I～IV 并听到只有自己听得见的钟声，35 秒时速度 V 持续 5 秒并恢复全部理智。没有粒子。赠时成功后冷
-     * 却 45 秒，开局亦然；没对准不进冷却。计时员解除不了赠时。头顶的音符代表私有钟声。
+     * 却 45 秒，开局亦然；没对准不进冷却。计时员解除不了赠时。对准时间正被窃取的人时改为取消这次窃时（所有者 2026-12-14）。
+     * 头顶的音符代表私有钟声。
      */
     private static void giftWatch(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("sparkdlc_time_stealer_gift_watch", "赠时怀表：把时间送给别人");
@@ -256,11 +257,11 @@ final class SparkRoleItemScenes {
         scene.idle(5);
         Vec3d feet = new Vec3d(5.8, 1, 1.2);
         ElementLink<ActorElement> stealer = Actors.enter(scene, RoleColors.of("sparkdlc:time_stealer", 0x2E8B7A),
-                Text.literal("窃时者").append(Text.literal("（善良）").formatted(Formatting.GRAY)), feet,
+                Text.literal("窃时者"), feet,
                 SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, stealer, watch);
         scene.idle(20);
-        SceneCaptions.keyframeCaption(scene, 90, "只有带【善良】词条的窃时者，才会在时间怀表之外多一块赠时怀表");
+        SceneCaptions.keyframeCaption(scene, 90, "窃时者在时间怀表之外，还多带一块赠时怀表");
         scene.idle(100);
         scene.overlay().showControls(feet.add(0, 2.6, 0), Pointing.DOWN, 30).rightClick().withItem(watch);
         SceneCaptions.keyframeCaption(scene, 90, "其他活人看不见它；对准 7 格内看得见的人右键，把时间送给他，没有挥手动作");
@@ -297,6 +298,8 @@ final class SparkRoleItemScenes {
                 .attachKeyFrame();
         scene.idle(100);
         SceneCaptions.caption(scene, 80, "计时员解除不了赠时；正在受赠的人不能再被赠，35 秒结束后才行");
+        scene.idle(90);
+        SceneCaptions.keyframeCaption(scene, 80, "对时间被偷走的人用：改为夺回他的时间，他不会死");
         scene.idle(90);
         scene.markAsFinished();
     }

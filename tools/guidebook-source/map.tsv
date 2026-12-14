@@ -1462,6 +1462,8 @@ noellesroles:pathogen	noellesroles	src/main/java/org/agmas/noellesroles/pathogen
 noellesroles:pathogen	noellesroles	src/main/java/org/agmas/noellesroles/pathogen/InfectedPlayerComponent.java
 noellesroles:pathogen	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/pathogen/PathogenRules.java
 noellesroles:pathogen	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/pathogen/VirusService.java
+noellesroles:pathogen	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/pathogen/PathogenMomentService.java
+noellesroles:pathogen	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/pathogen/PathogenMomentWorldComponent.java
 noellesroles:pathogen	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/pathogen/VirusCarrierComponent.java
 noellesroles:pathogen	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/pathogen/PathogenReviveService.java
 noellesroles:pathogen	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/neutral/pathogen/PathogenStrainComponent.java

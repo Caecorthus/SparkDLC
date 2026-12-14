@@ -505,7 +505,7 @@ final class RoleKitKillerItemScenes {
         scene.idle(100);
         scene.overlay().showText(90)
                 .colored(PonderPalette.GREEN)
-                .text("感染本身不伤人：其他活着的人全被感染时，病原体获胜")
+                .text("只感染不算赢：其他活着的人全都携带病毒时，病原体获胜")
                 .independent();
         scene.idle(100);
         scene.markAsFinished();

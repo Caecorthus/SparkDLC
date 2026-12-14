@@ -2214,9 +2214,16 @@ Current build baseline:
     had already infected it; NoellesRoles' delayed copy is cancelled the same way.
   - In the Pathogen Moment the client keeps NoellesRoles' ability prompt on the server's real target
     (`client/role/neutral/pathogen/PathogenMomentTargetClient`, an end-client-tick phase after the default one): the
-    nearest carrier in range and in sight replaces `NoellesrolesClient.pathogenNearestTarget`, and
+    player `PathogenRules.pickMomentTarget` names replaces `NoellesrolesClient.pathogenNearestTarget`, and
     `client/mixin/role/neutral/pathogen/TranslatableTextContentPathogenDetonateMixin` builds the prompt's
-    `tip.pathogen.infect` as `tip.sparkdlc.pathogen.detonate` (「按 %s 键以引爆 %s 的病毒」) while it does.
+    `tip.pathogen.infect` as `tip.sparkdlc.pathogen.give_virus` (「按 %s 键让 %s 携带病毒」) or
+    `tip.sparkdlc.pathogen.detonate` (「按 %s 键以引爆 %s 的病毒」) while it does. The compass strings and distance stay
+    NoellesRoles' own, so the arrow keeps pointing at the nearest player without the Virus.
+  - Compass in the moment (owner 2026-12-14, 「追踪改为追踪没有商店买的病毒的人」):
+    `client/mixin/role/neutral/pathogen/NoellesPathogenMomentCompassMixin` wraps the one `isInfected()` read of
+    NoellesRoles' target search (`NoellesrolesClient.lambda$onInitializeClient$13`) with
+    `PathogenMomentService.compassSkips`: outside the moment NoellesRoles' answer, in the moment "carries the Virus or
+    is a Pathogen" (`PathogenRules.compassSkips`), so the action-bar arrow seeks the nearest player without the Virus.
   - T-Virus: a converted Pathogen is no longer muted (chat, commands, voice, tablet) and no longer sees the gray crowd
     (`PathogenGrayCrowdClient` deleted); `message.sparkdlc.pathogen.revived` says so.
   - Pathogen Moment (病原时刻, `PathogenMomentService`, `PathogenMomentWorldComponent` = `sparkdlc:pathogen_moment`,
@@ -2227,19 +2234,28 @@ Current build baseline:
     subtitle and chat line to everyone, replay `sparkdlc:pathogen_moment_start`; every living Pathogen (and any converted
     later) gets infinite Speed II (re-applied if removed, taken away when it stops being a living Pathogen and at round
     start/end) and one round-long whiskey layer once (`NoellesShieldLayersCompat.addRoundLongWhiskeyLayers`).
-  - Detonation: the same mixin runs `PathogenMomentService.tryDetonate` right before the receiver reads
-    `Noellesroles.PATHOGEN`; in the moment, with NoellesRoles' own gates (role, cooldown, alive, not swallowed), the
-    nearest carrier within 3 blocks in sight (`PathogenRules.pickAbilityTarget`; not a Pathogen, not swallowed,
-    `DirectSkillTargeting.allows`) is killed through `Attacks.strike` outright (killer = the Pathogen, reason
+  - The key in the moment (owner 2026-12-14, 「会先给没有商店买的病毒的人上商店买的病毒，然后再引爆」): the same mixin
+    runs `PathogenMomentService.useMomentAbility` right before the receiver reads `Noellesroles.PATHOGEN`; in the
+    moment, with NoellesRoles' own gates (role, cooldown, alive, not swallowed), `PathogenRules.pickMomentTarget` picks
+    among the players within 3 blocks in sight (living, not a Pathogen, not swallowed, `DirectSkillTargeting.allows`):
+    first the nearest one WITHOUT the Virus, who becomes a carrier silently (`VirusService.giveSilently`: counted as
+    infected, no sneeze or line, replay `sparkdlc:pathogen_virus_used`, no item or coins); only with no such player the
+    nearest carrier, who is detonated: killed through `Attacks.strike` outright (killer = the Pathogen, reason
     `sparkdlc:pathogen_detonation`, Prophet SUPERNATURAL; sneeze and slime particles and sounds, replay
-    `sparkdlc:pathogen_detonated`), and the cooldown is set first so NoellesRoles' branch does nothing. With no carrier
-    NoellesRoles infects as before; in the moment its `getBaseCooldownTicks` read is a fixed 120 ticks
+    `sparkdlc:pathogen_detonated`). The cooldown is set first so NoellesRoles' branch does nothing. With nobody to act
+    on NoellesRoles infects as before; in the moment its `getBaseCooldownTicks` read is a fixed 120 ticks
     (`PathogenRules.abilityCooldownTicks`, also the forced-cooldown nominal in `NoellesAbilityCooldownStore`). Nobody in
     range: nothing happens, no cooldown.
   - HUD: `client/role/neutral/pathogen/PathogenMomentHud`, a skill-zone `CornerHudStack` element for living Pathogens:
     `hud.sparkdlc.pathogen.moment_progress` (「病原时刻：感染 x/y · 病毒 a/b」, y = max(0, alive - quota), b = quota)
     until the start, then `hud.sparkdlc.pathogen.moment_active`.
-  - Win unchanged (`PathogenTeamWinMixin`). The NoellesRoles letter line `tip.letter.pathogen.tooltip2` is retuned to
+  - Win (owner 2026-12-14, 「胜利条件应该是让所有人感染商店买的病毒」): every other living player carries the shop
+    Virus; a plain infection no longer wins. `mixin/role/neutral/pathogen/NoellesPathogenCarrierWinMixin` wraps the one
+    `isInfected()` read of NoellesRoles' win listener (`lambda$registerEvents$14`) with
+    `PathogenMomentService.countsTowardWin` (carrier, or a Pathogen: `PathogenRules.countsTowardWin`). Who the loop asks
+    about is unchanged (the Black Raven skipped, Koko counted, a swallowed player counted), and the Pathogens still win
+    together (`PathogenTeamWinMixin`). The moment's start condition still counts plain infections. The NoellesRoles
+    letter line `tip.letter.pathogen.tooltip2` is retuned to
     `tip.letter.sparkdlc.pathogen.tooltip2` (`UpstreamTextKeys`). Tests: `PathogenMomentRulesGameTest`.
 - `role/neutral/vulture/`: the mod's additions to the NoellesRoles Vulture (`noellesroles:vulture`, 秃鹫): the Skateboard
   (`VultureSkateboard*`), the Super Curse (`VultureSuperCurse*`) and, since the owner spec of 2026-12-13, the rework
@@ -2481,7 +2497,7 @@ Current build baseline:
     `mixin/role/neutral/koko/NoellesRolesPathogenKokoCountMixin` wraps the per-player alive check of NoellesRoles'
     "every other living player is infected" loop (ordinal 3 of `lambda$registerEvents$14`) in
     `KokoWinService.enterPathogenWinCount`, and the settlement seam (`isHiddenFromWinCheck`) answers her real state
-    there, so the Pathogen still has to infect her to win (「病原体让所有玩家感染上病毒后获胜」); every other count (the
+    there, so the Pathogen still has to give her the Virus to win (「病原体让所有玩家感染上病毒后获胜」); every other count (the
     Taotie's, `FiendWinExclusion`) still skips her. The phase `sparkdlc:koko_stream_win` has no listener any more; it stays as an ordering
     anchor (after the Fiend's and the Charon's phases, before the default phase) because the Criminal Reasoner and the
     Lone Walker order their phases after it. `game.win.koko` and `announcement.win*.koko` are no longer shown.

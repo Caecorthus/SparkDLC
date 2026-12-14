@@ -184,10 +184,10 @@ public final class KokoWinService {
     /**
      * True while NoellesRoles' Pathogen win asks whether one other player is alive (set by
      * {@code NoellesRolesPathogenKokoCountMixin}). There Koko still counts: the Pathogen wins only once every living
-     * player is infected (owner: 「病原体让所有玩家感染上病毒后获胜」). Every other win check, the Taotie's and the
+     * player carries the shop Virus (owner: 「病原体让所有玩家感染上病毒后获胜」; 2026-12-14: the bought Virus is meant). Every other win check, the Taotie's and the
      * counts behind {@code FiendWinExclusion} included, still skips her. Server thread only.
      * NoellesRoles 的病原体胜利询问某个其他玩家是否存活时为 true（由 {@code NoellesRolesPathogenKokoCountMixin} 设置）。
-     * 那里可可仍计入：病原体须让所有存活玩家都被感染才获胜（主人：「病原体让所有玩家感染上病毒后获胜」）。其余所有胜负判定，
+     * 那里可可仍计入：病原体须让所有存活玩家都携带商店病毒才获胜（主人：「病原体让所有玩家感染上病毒后获胜」；2026-12-14：指商店买的病毒）。其余所有胜负判定，
      * 包括饕餮的与 {@code FiendWinExclusion} 背后的计数，仍跳过她。仅服务端线程。
      */
     private static boolean pathogenWinCount;

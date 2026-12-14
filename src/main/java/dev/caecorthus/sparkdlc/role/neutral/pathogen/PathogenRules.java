@@ -9,10 +9,12 @@ import java.util.UUID;
 
 /**
  * Pure rules for the Pathogen buff (owner decisions 2026-10-06) and its 2026-12-13 rework: task money, the Virus /
- * T-Virus shop, carriers, the antidote cure, revives, outline colours and the Pathogen Moment (its start, quota,
- * cooldown and buffs). Inputs in, values out, no world access.
+ * T-Virus shop, carriers, the antidote cure, revives, outline colours, the win (everyone carries the shop Virus, owner
+ * 2026-12-14) and the Pathogen Moment (its start, quota, cooldown, buffs and what the ability key does in it). Inputs
+ * in, values out, no world access.
  * 病原体增强（所有者 2026-10-06 决定）及其 2026-12-13 改版的纯规则：任务金币、病毒 / T病毒商店、带毒者、解毒剂治疗、复活、
- * 描边颜色以及病原时刻（开始条件、名额、冷却与增益）。只接收输入、返回结果，不访问世界。
+ * 描边颜色、胜利（所有人都携带商店病毒，所有者 2026-12-14）以及病原时刻（开始条件、名额、冷却、增益与时刻中技能键的作用）。
+ * 只接收输入、返回结果，不访问世界。
  */
 public final class PathogenRules {
     public static final Identifier PATHOGEN_ID = Identifier.of("noellesroles", "pathogen");
@@ -211,23 +213,86 @@ public final class PathogenRules {
     /**
      * Q2: the nearest eligible (living, uninfected, non-Pathogen, not swallowed) player in line of sight within
      * {@link #SPREAD_RANGE}, strictly closer like NoellesRoles' own infect; {@code null} when none (the check misses).
-     * Ties keep the first candidate.
+     * Ties go to the smaller UUID.
      * Q2：{@link #SPREAD_RANGE} 内、视线中最近的一名合格玩家（存活、未感染、非病原体、未被吞下），与 NoellesRoles 感染一样
-     * 使用严格小于；没有时返回 {@code null}（本次落空）。距离相同时保留先出现者。
+     * 使用严格小于；没有时返回 {@code null}（本次落空）。距离相同时取较小的 UUID。
      */
     public static @Nullable UUID pickSpreadTarget(List<SpreadCandidate> candidates) {
         return pickNearest(candidates, SPREAD_RANGE);
     }
 
     /**
-     * The Pathogen ability's target in the Pathogen Moment, among carriers or among uninfected players: the nearest
-     * eligible candidate in line of sight strictly within {@link #ABILITY_RANGE}, centre to centre, exactly as
-     * NoellesRoles' own infect picks; {@code null} when none. Ties keep the first candidate.
-     * 病原时刻中病原体技能的目标（在带毒者或未感染者中选）：{@link #ABILITY_RANGE} 内（严格小于，按中心距离）视线中最近的
-     * 一名合格者，与 NoellesRoles 自身的感染选取方式完全相同；没有时返回 {@code null}。距离相同时保留先出现者。
+     * The Pathogen ability's target in the Pathogen Moment within one group of candidates (the players without the
+     * Virus, or the carriers): the nearest eligible candidate in line of sight strictly within {@link #ABILITY_RANGE},
+     * centre to centre, exactly as NoellesRoles' own infect picks; {@code null} when none. Ties go to the smaller UUID.
+     * 病原时刻中病原体技能在一组候选者（未携带病毒者，或带毒者）里的目标：{@link #ABILITY_RANGE} 内（严格小于，按中心距离）视线中
+     * 最近的一名合格者，与 NoellesRoles 自身的感染选取方式完全相同；没有时返回 {@code null}。距离相同时取较小的 UUID。
      */
     public static @Nullable UUID pickAbilityTarget(List<SpreadCandidate> candidates) {
         return pickNearest(candidates, ABILITY_RANGE);
+    }
+
+    /** What the ability key does to its target in the Pathogen Moment. / 病原时刻中技能键对目标做的事。 */
+    public enum MomentAction {
+        /** The target gets the shop Virus (becomes a carrier). / 目标获得商店病毒（成为带毒者）。 */
+        GIVE_VIRUS,
+        /** The carrier's Virus is detonated. / 引爆带毒者身上的病毒。 */
+        DETONATE
+    }
+
+    /** One player in reach of the ability key in the Pathogen Moment. / 病原时刻中技能键够得到的一名玩家。 */
+    public record MomentCandidate(UUID id, double distanceSquared, boolean eligible, boolean visible,
+                                  boolean carrier) {
+    }
+
+    /** The ability key's target in the Pathogen Moment and what happens to it. / 病原时刻中技能键的目标及其结果。 */
+    public record MomentTarget(UUID id, MomentAction action) {
+    }
+
+    /**
+     * The ability key in the Pathogen Moment (owner 2026-12-14: 「会先给没有商店买的病毒的人上商店买的病毒，然后再引爆」):
+     * first the nearest eligible player in sight and in range who does not carry the Virus gets it; only with no such
+     * player in range is the nearest carrier detonated. Each group is picked by {@link #pickAbilityTarget}; {@code null}
+     * when neither has anyone. The server and the client prompt both ask here, so they name the same player.
+     * 病原时刻中的技能键（所有者 2026-12-14）：先让范围内视线中最近的一名未携带病毒的合格玩家带上病毒；范围内没有这样的玩家时才引爆
+     * 最近的带毒者。两组各自按 {@link #pickAbilityTarget} 选取；两组都没有人时返回 {@code null}。服务端与客户端提示都在这里询问，
+     * 因此指向同一名玩家。
+     */
+    public static @Nullable MomentTarget pickMomentTarget(List<MomentCandidate> candidates) {
+        UUID uncarrying = pickAbilityTarget(momentGroup(candidates, false));
+        if (uncarrying != null) {
+            return new MomentTarget(uncarrying, MomentAction.GIVE_VIRUS);
+        }
+        UUID carrier = pickAbilityTarget(momentGroup(candidates, true));
+        return carrier == null ? null : new MomentTarget(carrier, MomentAction.DETONATE);
+    }
+
+    private static List<SpreadCandidate> momentGroup(List<MomentCandidate> candidates, boolean carriers) {
+        return candidates.stream()
+                .filter(candidate -> candidate.carrier() == carriers)
+                .map(candidate -> new SpreadCandidate(candidate.id(), candidate.distanceSquared(),
+                        candidate.eligible(), candidate.visible()))
+                .toList();
+    }
+
+    /**
+     * The Pathogen's win, asked per other living player (owner 2026-12-14: 「胜利条件应该是让所有人感染商店买的病毒」): the
+     * player counts once it carries the shop Virus; a plain infection (the ability's, or one a carrier passed on) does
+     * not. A fellow Pathogen always counts, as it always counted as infected.
+     * 病原体的胜利，对其他每名存活玩家逐一询问（所有者 2026-12-14）：该玩家携带商店病毒才算数；普通感染（技能造成的，或带毒者传染的）
+     * 不算。病原体同伴始终算数，与此前始终视为已感染相同。
+     */
+    public static boolean countsTowardWin(boolean isPathogen, boolean isCarrier) {
+        return isPathogen || isCarrier;
+    }
+
+    /**
+     * Whether the Pathogen's compass passes over a player: outside the moment NoellesRoles' own answer (the infected),
+     * in the moment (owner 2026-12-14: 「追踪改为追踪没有商店买的病毒的人」) whoever already counts toward the win.
+     * 病原体的指针是否跳过某名玩家：时刻之外沿用 NoellesRoles 自己的回答（已感染者）；时刻中（所有者 2026-12-14）跳过已计入胜利的人。
+     */
+    public static boolean compassSkips(boolean moment, boolean infected, boolean isPathogen, boolean isCarrier) {
+        return moment ? countsTowardWin(isPathogen, isCarrier) : infected;
     }
 
     private static @Nullable UUID pickNearest(List<SpreadCandidate> candidates, double range) {

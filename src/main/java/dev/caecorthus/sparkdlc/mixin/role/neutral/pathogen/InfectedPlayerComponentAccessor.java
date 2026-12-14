@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.role.neutral.pathogen;
 
+import net.minecraft.entity.player.PlayerEntity;
 import org.agmas.noellesroles.pathogen.InfectedPlayerComponent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
@@ -17,4 +18,12 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface InfectedPlayerComponentAccessor {
     @Accessor(value = "sneezeSoundDelay", remap = false)
     int sparkdlc$getSneezeSoundDelay();
+
+    /**
+     * The player this component belongs to, for the two seams that replace "is infected" with "carries the Virus" (the
+     * Pathogen's win and its compass in the Pathogen Moment, owner 2026-12-14).
+     * 该组件所属的玩家，供把“是否已感染”换成“是否携带病毒”的两处接缝使用（病原体的胜利及其在病原时刻中的指针，所有者 2026-12-14）。
+     */
+    @Accessor(value = "player", remap = false)
+    PlayerEntity sparkdlc$getPlayer();
 }

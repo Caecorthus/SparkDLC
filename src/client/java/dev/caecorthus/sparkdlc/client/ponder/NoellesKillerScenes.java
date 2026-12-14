@@ -1828,16 +1828,17 @@ final class NoellesKillerScenes {
      * the ability key needs no aim; it infects the nearest living, uninfected player within 3 blocks in line of sight,
      * with nothing to see or hear, and since 2026-12-13 the victim never sneezes or is told about it. The Pathogen sees
      * infected players it has in sight outlined in its own colour (Virus carriers darker), never through walls. 10 s
-     * opening cooldown, then 20, 15, 10 or 7 s by starting player count. Killers count too: the Pathogen wins once every
-     * other living player is infected (unless the Shadow Jester finale is running). With enough infected and enough
-     * carriers the Pathogen Moment starts: permanent Speed II and a shield layer for every Pathogen, progress in the
-     * bottom-right corner, and the key detonates the nearest carrier within 3 blocks (else it infects as before), on a
-     * fixed 6 s cooldown.
+     * opening cooldown, then 20, 15, 10 or 7 s by starting player count. Killers count too: since 2026-12-14 the
+     * Pathogen wins once every other living player carries the shop Virus (unless the Shadow Jester finale is running);
+     * an infection alone does not win. With enough infected and enough carriers the Pathogen Moment starts: permanent
+     * Speed II and a shield layer for every Pathogen, progress in the bottom-right corner, and the key gives the Virus
+     * to the nearest player within 3 blocks who does not carry it, else detonates the nearest carrier there, on a fixed
+     * 6 s cooldown.
      * 病原体感染：技能键不用瞄准，感染 3 格内、视线可及、离得最近的一名未感染活人，看不到也听不到任何动静；自 2026-12-13 起
      * 被感染者既不会打喷嚏，也不会收到提示。病原体能看到视线内已感染者身上自己颜色的轮廓（带毒者颜色更深），隔墙不显示。开局
-     * 冷却 10 秒，之后按开局人数为 20、15、10 或 7 秒。杀手也要感染：其他活人全部感染时病原体获胜（双影谢幕期间除外）。感染与
-     * 带毒者都足够多时病原时刻开始：每名病原体获得永久速度 II 与一层护盾，右下角显示进度，技能键改为引爆 3 格内最近的带毒者
-     * （没有时照常感染），冷却固定 6 秒。
+     * 冷却 10 秒，之后按开局人数为 20、15、10 或 7 秒。杀手也算在内：自 2026-12-14 起其他活人全部携带商店病毒时病原体获胜
+     * （双影谢幕期间除外），只是感染不算。感染与带毒者都足够多时病原时刻开始：每名病原体获得永久速度 II 与一层护盾，右下角显示
+     * 进度，技能键改为让 3 格内最近的未携带病毒者带上病毒，没有这样的人时引爆那里最近的带毒者，冷却固定 6 秒。
      */
     private static void pathogen(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_pathogen", "病原体：悄悄感染");
@@ -1851,7 +1852,7 @@ final class NoellesKillerScenes {
         ElementLink<ActorElement> pathogen = Actors.enter(scene, color, Text.literal("病原体"),
                 new Vec3d(6.2, 1, 0.8), SCREEN_RIGHT, Direction.DOWN);
         scene.idle(15);
-        SceneCaptions.keyframeCaption(scene, 80, "病原体（中立）：一般把其他活人全部感染就能获胜");
+        SceneCaptions.keyframeCaption(scene, 80, "病原体（中立）：一般让其他活人全都携带病毒就能获胜");
         scene.idle(40);
         Actors.walk(scene, pathogen, new Vec3d(-1.8, 0, 0.8), 26);
         scene.idle(50);
@@ -1862,7 +1863,7 @@ final class NoellesKillerScenes {
         scene.idle(30);
         SceneCaptions.keyframeCaption(scene, 90, "不用瞄准，对方毫无察觉，不会打喷嚏也不会收到提示；你看得到他的绿色轮廓（隔墙不显示）");
         scene.idle(100);
-        SceneCaptions.caption(scene, 80, "冷却 7～20 秒（开局人越多越短，演示缩短了）；杀手也得感染");
+        SceneCaptions.caption(scene, 80, "冷却 7～20 秒（开局人越多越短，演示缩短了）；杀手也能感染");
         Actors.walk(scene, pathogen, new Vec3d(-1.8, 0, 2.0), 30);
         scene.idle(60);
         Actors.highlight(scene, killer, color, 250);
@@ -1875,7 +1876,7 @@ final class NoellesKillerScenes {
                 .placeNearTarget();
         SceneCaptions.keyframeCaption(scene, 90, "感染够多、带毒者也够多时病原时刻开始：你获得永久速度 II 和一层护盾（右下角能看进度）");
         scene.idle(100);
-        SceneCaptions.caption(scene, 90, "病原时刻中技能键改为引爆 3 格内的带毒者，冷却固定 6 秒；附近没有带毒者时照常感染");
+        SceneCaptions.caption(scene, 90, "病原时刻中按技能键：3 格内有人没带毒就让他携带病毒，否则引爆带毒者；冷却固定 6 秒");
         scene.idle(100);
         scene.markAsFinished();
     }

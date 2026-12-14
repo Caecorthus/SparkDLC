@@ -25,10 +25,11 @@ import java.util.UUID;
  *     <li>Its infection is silent: the one {@code InfectedPlayerComponent.setInfected} call in the receiver (the
  *     Pathogen's infect) is wrapped so the 10-30 s sneeze and "you feel unwell" line it schedules are cancelled for that
  *     call only.</li>
- *     <li>In the Pathogen Moment the key detonates the nearest carrier first: right before the receiver reads
- *     {@code Noellesroles.PATHOGEN} (once, the head of the Pathogen branch) {@code PathogenMomentService.tryDetonate}
- *     runs with the same gates and, on a detonation, starts the cooldown, so NoellesRoles' branch then does nothing;
- *     with no carrier in range NoellesRoles infects as before.</li>
+ *     <li>In the Pathogen Moment the key first gives the shop Virus to the nearest player without it, and with no
+ *     such player in range detonates the nearest carrier (owner 2026-12-14): right before the receiver reads
+ *     {@code Noellesroles.PATHOGEN} (once, the head of the Pathogen branch)
+ *     {@code PathogenMomentService.useMomentAbility} runs with the same gates and, when it acted, starts the cooldown,
+ *     so NoellesRoles' branch then does nothing; with nobody to act on NoellesRoles infects as before.</li>
  *     <li>In the moment the cooldown NoellesRoles writes after an infect ({@code getBaseCooldownTicks}, read once) is a
  *     fixed 6 s.</li>
  * </ul>
@@ -39,9 +40,10 @@ import java.util.UUID;
  * <ul>
  *     <li>技能感染无声：包装接收器中唯一一次 {@code InfectedPlayerComponent.setInfected} 调用（病原体的感染），只为这一次调用取消
  *     它安排的 10～30 秒喷嚏与“身体不太舒服”提示。</li>
- *     <li>病原时刻中技能键优先引爆最近的带毒者：在接收器读取 {@code Noellesroles.PATHOGEN}（仅一次，即病原体分支的开头）之前，
- *     以相同门槛执行 {@code PathogenMomentService.tryDetonate}，引爆时开始冷却，于是 NoellesRoles 的分支随后不做任何事；范围内
- *     没有带毒者时由 NoellesRoles 照常感染。</li>
+ *     <li>病原时刻中技能键先让最近的未携带病毒者带上商店病毒，范围内没有这样的玩家时才引爆最近的带毒者（所有者 2026-12-14）：在
+ *     接收器读取 {@code Noellesroles.PATHOGEN}（仅一次，即病原体分支的开头）之前，以相同门槛执行
+ *     {@code PathogenMomentService.useMomentAbility}，生效时开始冷却，于是 NoellesRoles 的分支随后不做任何事；没有可作用的人时由
+ *     NoellesRoles 照常感染。</li>
  *     <li>时刻中 NoellesRoles 感染后写入的冷却（{@code getBaseCooldownTicks}，只读取一次）固定为 6 秒。</li>
  * </ul>
  * 这里不取消任何东西，因此该接收器上的 HEAD 守卫（被沉默的杀手、律令、黑警切换）仍排在这一切之前。
@@ -59,9 +61,9 @@ public abstract class NoellesPathogenAbilityMixin {
             allow = 1,
             remap = false
     )
-    private static void sparkdlc$detonateInPathogenMoment(AbilityC2SPacket payload,
-                                                          ServerPlayNetworking.Context context, CallbackInfo ci) {
-        PathogenMomentService.tryDetonate(context.player());
+    private static void sparkdlc$momentAbility(AbilityC2SPacket payload,
+                                               ServerPlayNetworking.Context context, CallbackInfo ci) {
+        PathogenMomentService.useMomentAbility(context.player());
     }
 
     @WrapOperation(

@@ -382,10 +382,17 @@ public final class PartygoerWeaponHits {
             }
             // Handed on to a Partygoer: clear the carrier's bomb state and item. / 交给派对客：清除携带者的炸弹状态与物品。
             carried.reset();
+            // reset() cleared the item's cooldown: show the rest of the plant deadline again.
+            // reset() 清除了物品冷却：重新显示剩余的放置截止时间。
+            TimedBombService.showPlantCooldown(bomber);
             return ActionResult.CONSUME;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(bomber.getWorld());
         if (!game.isRole(bomber, Noellesroles.BOMBER) && !CoronerService.hasBomberDisguise(bomber)) {
+            return null;
+        }
+        if (TimedBombService.plantCoolingDown(bomber)) {
+            // Still inside the 20 s plant deadline. / 仍在 20 秒放置截止时间内。
             return null;
         }
         if (!PartygoerService.killByWeapon(bomber, partygoer, Noellesroles.DEATH_REASON_BOMB)) {

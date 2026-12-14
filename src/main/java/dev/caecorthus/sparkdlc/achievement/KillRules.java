@@ -29,10 +29,7 @@ final class KillRules {
     static final String CEREMONIAL_BLADE = "sparkdlc:ceremonial_blade";
     static final String MIGHTY_FORCE = "sparkdlc:mighty_force";
     static final String BOMB = "noellesroles:bomb";
-    /**
-     * The bomb drone's own reason since 2026-12-14; a drone kill recorded before that carries {@link #BOMB}.
-     * 炸弹无人机自 2026-12-14 起的自有死因；此前记录的无人机击杀带的是 {@link #BOMB}。
-     */
+    /** The bomb drone's own reason (since 2026-12-14). / 炸弹无人机的自有死因（自 2026-12-14 起）。 */
     static final String DRONE_EXPLOSION = "sparkdlc:drone_explosion";
     static final String GRENADE = "wathe:grenade";
     static final String POTION_SHELL = "sparkdlc:potion_shell";
@@ -120,13 +117,13 @@ final class KillRules {
     // ---- Several at once 一次多杀 ----
 
     /**
-     * 致命视角: one bomb-drone detonation kills 3 as the Bomber. A drone kill is {@link #DRONE_EXPLOSION}, or
-     * {@link #BOMB} in a round recorded before 2026-12-14.
-     * 炸弹客的自爆无人机一次炸死 3 人。无人机击杀为 {@link #DRONE_EXPLOSION}，2026-12-14 之前记录的对局中为 {@link #BOMB}。
+     * 致命视角: one bomb-drone detonation kills 3 as the Bomber. Only drone kills ({@link #DRONE_EXPLOSION}) count; a
+     * timed bomb going off on the same tick is no part of it. Judged on the round that just ended, never on older ones.
+     * 炸弹客的自爆无人机一次炸死 3 人。只算无人机击杀（{@link #DRONE_EXPLOSION}），同一刻爆炸的定时炸弹不算在内。只判定刚结束的
+     * 这一局，从不回看更早的对局。
      */
     static boolean bombDroneTriple(AchievementContext context) {
-        List<MatchEvent> bombKills = Rules.myKills(context, kill ->
-                (Rules.reason(kill, DRONE_EXPLOSION) || Rules.reason(kill, BOMB))
+        List<MatchEvent> bombKills = Rules.myKills(context, kill -> Rules.reason(kill, DRONE_EXPLOSION)
                 && Rules.killedAs(context, kill, BOMBER));
         return Rules.myGlobalEvents(context, BOMB_DRONE_DETONATED).stream().anyMatch(detonation ->
                 bombKills.stream().filter(kill -> kill.tick() == detonation.tick()).count() >= 3);

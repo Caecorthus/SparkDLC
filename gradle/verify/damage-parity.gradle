@@ -196,7 +196,7 @@ def killHooks = [
         "mixin/role/killer/timestealer/GameFunctionsTimeStolenClockMixin"      : ["bookkeeping", "the Clock curse's death (time_stolen) adds no civilian-death round time"],
         "mixin/role/special/wraith/WraithDeathCaptureMixin"                    : ["bookkeeping", "snapshots a dying player's role, faction and traits for a Wraith conversion"],
         "mixin/trait/NoellesRolesSerialKillerRewardMixin"                      : ["bookkeeping", "a Conscience Serial Killer gets no NoellesRoles target-kill bonus"],
-        "mixin/role/killer/bomber/NoellesBomberBombKillBonusMixin"             : ["bookkeeping", "a timed-bomb kill pays no NoellesRoles +50 on top of Wathe's kill money (owner 2026-12-14)"],
+        "mixin/role/killer/bomber/NoellesBomberKillRewardsMixin"               : ["bookkeeping", "a timed-bomb kill pays no NoellesRoles +50 on top of Wathe's kill money, and a Bomber's drone kill no carrier bounty, as before its own reason (owner 2026-12-14)"],
         "role/civilian/bear/BearLifecycleService"                              : ["bookkeeping", "deletes a dead holder's BEAR items"],
         "role/civilian/blind/kit/BlindKitWiring"                               : ["bookkeeping", "strips the Blind kit from the dead"],
         "role/civilian/blind/perception/BlindPerceptionWiring"                 : ["bookkeeping", "marks the Blind's perception targets dirty after a death"],

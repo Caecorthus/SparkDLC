@@ -8622,23 +8622,31 @@ The Bomber sidegrade (owner 2026-12-14, 炸弹客平调; numbers in `role/killer
 - Each successful use of NoellesRoles' timed bomb puts the item on a 20 s cooldown for whoever made it
   (`TimedBombService.afterUse`): a plant on a player (`mixin/role/killer/bomber/TimedBombPlantMixin`, a wrap of the
   only `placeBomb` call of `TimedBombItem#useOnEntity`), on a Partygoer (`PartygoerWeaponHits.onTimedBomb`), and a
-  tray or bed trap (`TimedBombTrayUseMixin` / `TimedBombBedUseMixin`). A pass of a beeping bomb is no use and keeps
-  NoellesRoles' 3 s pass cooldown (which, being a plain `set`, also replaces a running 20 s one on the receiver).
-  The opening 45 s and who may plant at all are unchanged.
+  tray or bed trap (`TimedBombTrayUseMixin` / `TimedBombBedUseMixin`). The 20 s is a per-holder plant deadline kept
+  in `TimedBombService` (no role read), asked by every plant path (`plantCoolingDown`: the HEAD of
+  `TimedBombItem#useOnEntity` for a holder with no beeping bomb, `onTimedBomb`, `BomberTrapService.canPlantTimedBomb`)
+  and shown as the vanilla item cooldown, because NoellesRoles' 3 s pass cooldown is a plain `set` over that same
+  cooldown: a receiver's display drops to 3 s (it gates passing, not planting) and the deadline stays. Once the bomb
+  is passed on (`TimedBombPassCooldownMixin`, TAIL of `transferBomb`) or handed to a Partygoer, the rest is shown
+  again (`showPlantCooldown`). A pass of a beeping bomb is no use. Wathe's player reset and an admin clear of the
+  timed bomb drop the deadline. The opening 45 s and who may plant at all (the Bomber, the Coroner's Bomber disguise:
+  NoellesRoles' rule, not widened) are unchanged.
 - A player getting a bomb attached (a plant, or a tray or bed trap through `BomberTrapService.tryAttachTimedBomb`)
   pays the bomb's owner 75 once (`TimedBombService.onAttached`), when the owner is online, alive, playing and the real
   Bomber (`DroneService.isRealBomber`: a bounty stays with the role, the Coroner's disguise is not paid), is not the
   victim, and the victim's effective faction (`SparkFactionApi.resolveEffectiveFaction`) is not the owner's.
 - A timed-bomb kill pays the Bomber 100 in all: Wathe's own kill money; NoellesRoles' extra +50 for a Bomber's
-  `noellesroles:bomb` kill is skipped (`NoellesBomberBombKillBonusMixin`, the second `addToBalance` of its
+  `noellesroles:bomb` kill is skipped (`NoellesBomberKillRewardsMixin`, the second `addToBalance` of its
   `KillPlayer.AFTER` lambda `$16`, only for that reason). 150 before. NoellesRoles' carrier bounties (100, or 150 for
-  a fall or an escape, when a carrier of someone's bomb dies of anything else) are unchanged, so a bomb drone killing
-  a bomb carrier now pays that bounty too.
+  a fall or an escape, when a carrier of someone's bomb dies of anything else) are unchanged, and a Bomber's drone
+  kill of a carrier still pays none, as when the drone used the bomb reason (the same mixin answers that lambda's
+  `hasBomb` with no for a Bomber's `sparkdlc:drone_explosion` kill); another killer's drone kill pays it, as before.
 - The bomb drone's blast kills with its own reason `sparkdlc:drone_explosion` (无人机爆炸; players, Raven Form crows,
   Partygoers), no longer `noellesroles:bomb`. Every reader of the bomb reason that the drone used to reach takes the
   drone's reason the same way: the Prophet's EXPLOSION group, `BodyWoundKinds` BLAST, the Bodyguard's blast-scoped
   shield row, the Rys-T's ranged and blast sets, the Knight's human-lethal set, the Decree Mage's delayed reasons, the
-  致命视角 achievement (which also reads `noellesroles:bomb` for rounds recorded before). A drone kill pays the
+  致命视角 achievement (drone kills only; it is judged live at the end of a round, so no older rounds are read). A
+  drone kill pays the
   Bomber 25 on top of the kill money once the death is confirmed, judged by `DeathCause.weapon()` so a bleed-out of a
   drone wound counts (`DroneKillRewards.confirmedKill`, from `GameFunctionsConfirmedRoleKillMixin`). 150 before
   (Wathe 100 + NoellesRoles' timed-bomb +50).

@@ -6,11 +6,16 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.caecorthus.sparkdlc.role.killer.bomber.TimedBombService;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.ActionResult;
+import net.minecraft.util.Hand;
 import org.agmas.noellesroles.bomber.BomberPlayerComponent;
 import org.agmas.noellesroles.item.TimedBombItem;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * External seam (pinned NoellesRoles {@code 1.7.6-h1.5.6-spark}), owner 2026-12-14 (炸弹客平调): NoellesRoles' timed bomb
@@ -24,9 +29,26 @@ import org.spongepowered.asm.mixin.injection.At;
  * 也是一次安装。原调用之后，放置者的定时炸弹冷却 20 秒，炸弹主人可因此次安装得到金币（{@link TimedBombService}）。传递滴滴响的炸弹
  * （{@code transferBomb}）两者都不是。原调用总会执行，因此验尸官的放置重定向与魔人记账在 {@code placeBomb} 上的钩子照常运行。
  * 仅服务端（该调用位于方法的服务端分支内）。
+ *
+ * <p>The plant itself is refused while the user's plant deadline runs ({@link TimedBombService#plantCoolingDown}),
+ * which NoellesRoles' 3 s pass cooldown cannot shorten. A holder of a beeping bomb is never stopped here: that use is
+ * NoellesRoles' pass, gated by its own cooldown.
+ * 用户的放置截止时间未到时（{@link TimedBombService#plantCoolingDown}）拒绝放置本身，NoellesRoles 的 3 秒传递冷却无法缩短它。
+ * 携带滴滴响炸弹的人在这里从不被拦下：那次使用是 NoellesRoles 的传递，由它自己的冷却限制。</p>
  */
 @Mixin(TimedBombItem.class)
 public abstract class TimedBombPlantMixin {
+    @Inject(method = "useOnEntity", at = @At("HEAD"), cancellable = true)
+    private void sparkdlc$plantDeadline(ItemStack stack, PlayerEntity user, LivingEntity entity, Hand hand,
+                                        CallbackInfoReturnable<ActionResult> cir) {
+        if (entity instanceof PlayerEntity && !user.getWorld().isClient
+                && !BomberPlayerComponent.KEY.get(user).isBeeping()
+                && TimedBombService.plantCoolingDown(user)) {
+            // NoellesRoles' answer for a refused plant. / NoellesRoles 拒绝放置时的返回值。
+            cir.setReturnValue(ActionResult.PASS);
+        }
+    }
+
     @WrapOperation(
             method = "useOnEntity",
             at = @At(

@@ -207,6 +207,7 @@
       "sparkdlc:team_fight_settings",
       "sparkdlc:team_fight_loadout",
       "sparkdlc:demolition_round",
+      "sparkdlc:demolition_map",
       "sparkdlc:map_tasks"
     ],
     "sparkdlc:native_wathe_factions": {

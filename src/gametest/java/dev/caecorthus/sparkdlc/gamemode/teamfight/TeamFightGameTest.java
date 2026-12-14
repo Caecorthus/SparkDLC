@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionMapComponent;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorPiece;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSetEdit;
@@ -918,12 +919,19 @@ public final class TeamFightGameTest implements FabricGameTest {
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
     public void aRoundDealsTeamsAndEndsWithTheLastTeamStanding(TestContext test) {
-        try (Round table = new Round(test, false)) {
+        // The demolition mode's own spawn points on the same map, the other way round and elsewhere: a team fight
+        // never stands anyone on them (owner 2026-12-13: the two modes' set-ups are apart).
+        // 同一张地图上爆破模式自己的出生点，顺序相反且位置不同：团队战绝不会把任何人送到那里（所有者 2026-12-13：两种模式的设置分开）。
+        try (Round table = new Round(test, false);
+             DemolitionPoints ignored = new DemolitionPoints(table.world,
+                     spawnPoint(Vec3d.ofBottomCenter(table.anchor.add(6, 0, 1)), 0.0F),
+                     spawnPoint(Vec3d.ofBottomCenter(table.anchor.add(1, 0, 6)), 0.0F))) {
             Vec3d firstSpawn = Vec3d.ofBottomCenter(table.anchor.add(0, 0, 5));
             Vec3d secondSpawn = Vec3d.ofBottomCenter(table.anchor.add(5, 0, 5));
             table.map.addSpawnPoint(spawnPoint(firstSpawn, 90.0F));
             table.map.addSpawnPoint(spawnPoint(secondSpawn, -90.0F));
             table.map.setTeams(2);
+            require(ignored.map.spawnPoints().size() == 2, "the demolition mode has two spawn points of its own here");
             require(TeamFightMapPoints.inPlayArea(table.world, firstSpawn.x, firstSpawn.y, firstSpawn.z)
                     && TeamFightMapPoints.inPlayArea(table.world, secondSpawn.x, secondSpawn.y, secondSpawn.z),
                     "both team spawn points are inside the play area");
@@ -1438,6 +1446,32 @@ public final class TeamFightGameTest implements FabricGameTest {
         public void close() {
             map.readFromNbt(previous, lookup);
             map.sync();
+        }
+    }
+
+    /**
+     * The demolition mode's own spawn points on the test world for one test; {@link #close} puts the map's own
+     * set-up back.
+     * 一个测试期间测试世界上爆破模式自己的出生点；{@link #close} 会恢复地图原有的设置。
+     */
+    private static final class DemolitionPoints implements AutoCloseable {
+        final DemolitionMapComponent map;
+        private final RegistryWrapper.WrapperLookup lookup;
+        private final NbtCompound previous = new NbtCompound();
+
+        DemolitionPoints(ServerWorld world, TeamFightMapComponent.SpawnPoint... points) {
+            map = DemolitionMapComponent.KEY.get(world);
+            lookup = world.getRegistryManager();
+            map.writeToNbt(previous, lookup);
+            map.readFromNbt(new NbtCompound(), lookup);
+            for (TeamFightMapComponent.SpawnPoint point : points) {
+                map.addSpawnPoint(point);
+            }
+        }
+
+        @Override
+        public void close() {
+            map.readFromNbt(previous, lookup);
         }
     }
 

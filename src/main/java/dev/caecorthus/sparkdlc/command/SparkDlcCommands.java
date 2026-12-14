@@ -134,6 +134,13 @@ public final class SparkDlcCommands {
         TeamFightCommand.register(sparkdlc);
         LoadOutCommand.register(sparkdlc);
 
+        // Demolition mode (owner 2026-12-13: its commands are apart from the team fight's): the mode's own set-up of a
+        // map (node sparkdlc.command.admin), appended last. Where its attacking team was set before (a subcommand of
+        // the team fight's command) is an old spelling of the legacy layer.
+        // 爆破模式（所有者 2026-12-13：它的指令与团队战的分开）：该模式自己的地图设置（节点 sparkdlc.command.admin），追加在最后。
+        // 此前用来设定其进攻队伍的写法（团队战命令的一条子命令）属于兼容层的旧写法。
+        DemolitionCommand.register(sparkdlc);
+
         // Old spellings last: an alias shares the finished node it stands for.
         // 旧写法放在最后：别名共用它所代表的、已经注册完成的节点。
         LegacyCommandAliases.register(dispatcher);

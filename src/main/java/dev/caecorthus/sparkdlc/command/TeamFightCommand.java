@@ -12,7 +12,6 @@ import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.LiteralCommandNode;
-import dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionRules;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapPoints;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRules;
@@ -26,14 +25,16 @@ import net.minecraft.text.Text;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
 /**
  * {@code /sparkdlc teamFight} (administrators; owner 2026-12-05): the set-up of the team fight mode
- * ({@code gamemode.teamfight}) and of the demolition mode built on it ({@code gamemode.demolition}). Team spawn
- * points, the team limit, the zone centre and the attacking team belong to the map the command is run in (a Wathe
- * map is a dimension); the part maxima and the armor sets are server-wide.
+ * ({@code gamemode.teamfight}). Team spawn points, the team limit and the zone centre belong to the map the command
+ * is run in (a Wathe map is a dimension); the part maxima and the armor sets are server-wide and are the Operator's,
+ * so they also hold in a mode built on the team fight. The demolition mode's own set-up (its spawn points, its
+ * attacking team) is {@code /sparkdlc demolition} ({@link DemolitionCommand}; owner 2026-12-13: the two modes'
+ * commands are apart); where its attacking team was set under this command until then is an old spelling of the
+ * legacy layer ({@code legacy.LegacyCommandAliases}).
  * <ul>
  *     <li>no argument: what is set up here.</li>
  *     <li>{@code healthSet <body_part> <HP>}: the Operator's maximum of one part, from the next round on.</li>
@@ -45,12 +46,11 @@ import java.util.concurrent.CompletableFuture;
  *     <li>{@code armorSet}: opens the armor set editor.</li>
  *     <li>{@code zoneCenter [<x> <z>] | clear}: where the closing zone ends; the middle of the play area when
  *     cleared.</li>
- *     <li>{@code attackers <team>}: which of the two teams attacks in a demolition round here (owner 2026-12-06:
- *     chosen by the administrator, not drawn); team 1 when never set.</li>
  * </ul>
- * {@code /sparkdlc teamFight}（管理员；所有者 2026-12-05）：团队战模式（{@code gamemode.teamfight}）及建立在其上的爆破模式
- * （{@code gamemode.demolition}）的设置。团队出生点、队伍上限、缩圈圆心与进攻队伍属于执行命令时所在的地图（一张 Wathe 地图就是
- * 一个维度）；部位上限与护甲套全服通用。
+ * {@code /sparkdlc teamFight}（管理员；所有者 2026-12-05）：团队战模式（{@code gamemode.teamfight}）的设置。团队出生点、队伍上限与
+ * 缩圈圆心属于执行命令时所在的地图（一张 Wathe 地图就是一个维度）；部位上限与护甲套全服通用，属于干员，因此在建立于团队战之上的
+ * 模式里同样生效。爆破模式自己的设置（它的出生点、进攻队伍）是 {@code /sparkdlc demolition}（{@link DemolitionCommand}；所有者
+ * 2026-12-13：两种模式的指令分开）。此前在本命令之下设定该模式进攻队伍的写法属于兼容层的旧写法（{@code legacy.LegacyCommandAliases}）。
  * <ul>
  *     <li>无参数：显示此处的设置。</li>
  *     <li>{@code healthSet <body_part> <HP>}：干员某一部位的上限，自下一局起生效。</li>
@@ -60,8 +60,6 @@ import java.util.concurrent.CompletableFuture;
  *     <li>{@code teams <num>}：此地图一局最多的队伍数；不能超过此地图的团队出生点数量。</li>
  *     <li>{@code armorSet}：打开护甲套编辑界面。</li>
  *     <li>{@code zoneCenter [<x> <z>] | clear}：缩圈最终收拢的位置；清除后取游玩区域中心。</li>
- *     <li>{@code attackers <team>}：此地图爆破对局中两支队伍里由哪一支进攻（所有者 2026-12-06：由管理员选定，而非随机）；
- *     从未设定时为第 1 队。</li>
  * </ul>
  */
 public final class TeamFightCommand {
@@ -78,10 +76,6 @@ public final class TeamFightCommand {
     private static final DynamicCommandExceptionType NO_SUCH_SPAWN_POINT = new DynamicCommandExceptionType(
             team -> Text.translatableWithFallback(KEY_PREFIX + "spawn.missing",
                     "Team %s has no spawn point on this map", team));
-    private static final DynamicCommandExceptionType OUTSIDE_PLAY_AREA = new DynamicCommandExceptionType(
-            point -> Text.translatableWithFallback(KEY_PREFIX + "outside",
-                    "%s is not in this map's play area, reset template or ready area, so it would be outside the "
-                            + "round; stand where the point should be, or name coordinates inside one of them", point));
     private static final SimpleCommandExceptionType NO_ZONE_CENTER = new SimpleCommandExceptionType(
             Text.translatableWithFallback(KEY_PREFIX + "zone.none", "This map has no zone centre set"));
 
@@ -127,11 +121,7 @@ public final class TeamFightCommand {
                                 .then(CommandManager.argument("z", DoubleArgumentType.doubleArg())
                                         .executes(context -> setZoneCenter(context, true))))
                         .then(CommandManager.literal("clear")
-                                .executes(context -> clearZoneCenter(context.getSource()))))
-                .then(CommandManager.literal("attackers")
-                        .then(CommandManager.argument("team",
-                                        IntegerArgumentType.integer(1, DemolitionRules.TEAMS))
-                                .executes(TeamFightCommand::setAttackers))).build());
+                                .executes(context -> clearZoneCenter(context.getSource())))).build());
     }
 
     private static int info(ServerCommandSource source) {
@@ -160,10 +150,6 @@ public final class TeamFightCommand {
                 "Operator health: %s", parts.toString()), false);
         source.sendFeedback(() -> Text.translatableWithFallback(KEY_PREFIX + "info.armor",
                 "Armor sets: %s", settings.armorSets().size()), false);
-        int attackers = DemolitionRules.attackers(map.attackers());
-        source.sendFeedback(() -> Text.translatableWithFallback(KEY_PREFIX + "info.attackers",
-                "Demolition on this map: team %s attacks, team %s defends",
-                attackers, DemolitionRules.defenders(attackers)), false);
         return Command.SINGLE_SUCCESS;
     }
 
@@ -184,29 +170,19 @@ public final class TeamFightCommand {
     private static int addSpawnPoint(CommandContext<ServerCommandSource> context, int given)
             throws CommandSyntaxException {
         ServerCommandSource source = context.getSource();
-        Vec3d at = source.getPosition();
-        double x = given >= 1 ? DoubleArgumentType.getDouble(context, "x") : at.x;
-        double y = given >= 2 ? DoubleArgumentType.getDouble(context, "y") : at.y;
-        double z = given >= 3 ? DoubleArgumentType.getDouble(context, "z") : at.z;
         // Stored in play-area coordinates: a point given in the reset template or the ready area is moved to where
         // it is during a round, and one that is in none of them is refused (TeamFightMapPoints).
         // 以游玩区域坐标保存：在重置模板或准备区域中给出的点被换算到对局时的位置，不在任何区域内的点被拒绝。
-        TeamFightMapPoints.Resolved resolved = TeamFightMapPoints.resolve(source.getWorld(), new Vec3d(x, y, z),
-                false);
-        if (resolved == null) {
-            throw OUTSIDE_PLAY_AREA.create(number(x) + ", " + number(y) + ", " + number(z));
-        }
-        Vec3d point = resolved.point();
-        // Vec2f rotation of a command source: x is the pitch, y the yaw. / 命令源的 Vec2f 朝向：x 为俯仰，y 为偏航。
-        int team = map(source).addSpawnPoint(new TeamFightMapComponent.SpawnPoint(point.x, point.y, point.z,
-                source.getRotation().y, source.getRotation().x));
+        MapPointArguments.Resolved resolved = MapPointArguments.spawnPoint(context, given);
+        TeamFightMapComponent.SpawnPoint point = resolved.point();
+        int team = map(source).addSpawnPoint(point);
         if (team == 0) {
             throw SPAWN_POINTS_FULL.create(TeamFightMapComponent.MAX_SPAWN_POINTS);
         }
         source.sendFeedback(() -> Text.translatableWithFallback(
                 KEY_PREFIX + "spawn.added" + suffix(resolved.origin()),
                 "Team %s spawns at %s, %s, %s on this map" + fallbackSuffix(resolved.origin()),
-                team, number(point.x), number(point.y), number(point.z)), true);
+                team, number(point.x()), number(point.y()), number(point.z())), true);
         return team;
     }
 
@@ -270,7 +246,7 @@ public final class TeamFightCommand {
         TeamFightMapPoints.Resolved resolved = TeamFightMapPoints.resolve(source.getWorld(),
                 new Vec3d(x, source.getPosition().y, z), true);
         if (resolved == null) {
-            throw OUTSIDE_PLAY_AREA.create(number(x) + ", " + number(z));
+            throw MapPointArguments.OUTSIDE_PLAY_AREA.create(number(x) + ", " + number(z));
         }
         Vec3d point = resolved.point();
         map(source).setZoneCenter(new TeamFightMapComponent.ZoneCenter(point.x, point.z));
@@ -279,34 +255,6 @@ public final class TeamFightCommand {
                 "The zone of this map closes on %s, %s" + fallbackSuffix(resolved.origin()),
                 number(point.x), number(point.z)), true);
         return Command.SINGLE_SUCCESS;
-    }
-
-    private static int setAttackers(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
-        int team = IntegerArgumentType.getInteger(context, "team");
-        map(source).setAttackers(team);
-        source.sendFeedback(() -> Text.translatableWithFallback(KEY_PREFIX + "attackers.set",
-                "In a demolition round on this map team %s attacks and team %s defends (from the next round on)",
-                team, DemolitionRules.defenders(team)), true);
-        return team;
-    }
-
-    // The lang key suffix and English tail that say a point was moved into the play area.
-    // 说明某个点已被换算进游玩区域的语言键后缀与英文尾句。
-    private static String suffix(TeamFightMapPoints.Origin origin) {
-        return switch (origin) {
-            case PLAY_AREA -> "";
-            case TEMPLATE -> ".from_template";
-            case READY_AREA -> ".from_ready";
-        };
-    }
-
-    private static String fallbackSuffix(TeamFightMapPoints.Origin origin) {
-        return switch (origin) {
-            case PLAY_AREA -> "";
-            case TEMPLATE -> " (given in the reset template, moved to the play area)";
-            case READY_AREA -> " (given in the ready area, moved to the play area)";
-        };
     }
 
     private static int clearZoneCenter(ServerCommandSource source) throws CommandSyntaxException {
@@ -325,7 +273,15 @@ public final class TeamFightCommand {
     }
 
     private static String number(double value) {
-        return String.format(Locale.ROOT, "%.1f", value);
+        return MapPointArguments.number(value);
+    }
+
+    private static String suffix(TeamFightMapPoints.Origin origin) {
+        return MapPointArguments.suffix(origin);
+    }
+
+    private static String fallbackSuffix(TeamFightMapPoints.Origin origin) {
+        return MapPointArguments.fallbackSuffix(origin);
     }
 
     private static CompletableFuture<Suggestions> suggestParts(CommandContext<ServerCommandSource> context,

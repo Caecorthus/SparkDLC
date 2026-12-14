@@ -783,6 +783,11 @@ public final class SparkDlcComponents
         // 持有；与团队战对局一样存档）。
         registry.register(dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionRoundComponent.KEY,
                 dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionRoundComponent::new);
+        // The demolition mode's own set-up of a map (owner 2026-12-13: apart from the team fight's): its two teams'
+        // spawn points and the team that attacks first; saved, never synced.
+        // 爆破模式自己的地图设置（所有者 2026-12-13：与团队战的分开）：两支队伍的出生点与先进攻的队伍；存档、不同步。
+        registry.register(dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionMapComponent.KEY,
+                dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionMapComponent::new);
     }
 
     @Override

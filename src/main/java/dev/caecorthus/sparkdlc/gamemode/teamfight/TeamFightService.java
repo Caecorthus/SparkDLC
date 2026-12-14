@@ -263,15 +263,19 @@ public final class TeamFightService {
     // ---- round ----
 
     static void begin(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
-        begin(world, game, players, TeamFightMapComponent.KEY.get(world).teams());
+        TeamFightMapComponent map = TeamFightMapComponent.KEY.get(world);
+        begin(world, game, players, map.teams(), map.spawnPoints());
     }
 
     /**
-     * Begins a round with at most {@code teamLimit} teams (the map's own limit in a team fight).
-     * 以至多 {@code teamLimit} 支队伍开始一局（团队战中即地图自己的上限）。
+     * Begins a round with at most {@code teamLimit} teams on {@code spawnPoints}, the n-th being team n's: in a team
+     * fight the map's own limit and team spawn points, in a mode built on it that mode's (the demolition mode keeps
+     * its own two, owner 2026-12-13).
+     * 以至多 {@code teamLimit} 支队伍、在 {@code spawnPoints}（第 n 个属于第 n 队）上开始一局：团队战中即地图自己的队伍上限与团队
+     * 出生点，建立在它之上的模式则用该模式自己的（爆破模式有自己的两个出生点，所有者 2026-12-13）。
      */
     public static void begin(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players,
-                             int teamLimit) {
+                             int teamLimit, List<TeamFightMapComponent.SpawnPoint> spawnPoints) {
         MinecraftServer server = world.getServer();
         TeamFightSettingsComponent settings = TeamFightSettingsComponent.get(server);
         // The mode needs body health; a server that had it off gets it back off after the round.
@@ -282,8 +286,6 @@ public final class TeamFightService {
             settings.setHealthModeForced(true);
         }
 
-        TeamFightMapComponent map = TeamFightMapComponent.KEY.get(world);
-        List<TeamFightMapComponent.SpawnPoint> spawnPoints = map.spawnPoints();
         int teams = TeamFightRules.teamCount(teamLimit, spawnPoints.size(), players.size());
         List<ServerPlayerEntity> order = new ArrayList<>(players);
         Collections.shuffle(order, new Random(world.getRandom().nextLong()));
@@ -292,9 +294,10 @@ public final class TeamFightService {
         // since, nobody is sent outside the round: the teams then start where Wathe put them.
         // 出生点以游玩区域坐标保存（TeamFightMapPoints）；若此后地图的区域被修改过，也不会把任何人送到对局之外：
         // 各队改在 Wathe 安排的位置开局。
-        boolean useSpawnPoints = !teamSpawnPoints(world, teams).isEmpty();
+        boolean useSpawnPoints = !usableSpawnPoints(world, spawnPoints, teams).isEmpty();
         if (!useSpawnPoints && spawnPoints.size() >= teams) {
-            SparkDLC.LOGGER.warn("Team fight in {}: a team spawn point is outside the play area, teams start at "
+            // Also the path of a mode built on the team fight, with that mode's own points. / 构建在团队战之上的模式（使用它自己的出生点）同样走这里。
+            SparkDLC.LOGGER.warn("Round in {}: a team spawn point is outside the play area, teams start at "
                     + "Wathe's spawn positions", world.getRegistryKey().getValue());
         }
 
@@ -328,13 +331,14 @@ public final class TeamFightService {
     }
 
     /**
-     * The spawn points of the map's first {@code teams} teams, indexed by team - 1. Empty when the map has fewer, or
-     * when one of them is outside the play area as it is now: the teams then start where Wathe put them.
-     * 地图前 {@code teams} 支队伍的出生点，以“队伍编号 - 1”为下标。地图的出生点不足，或其中之一位于当前的游玩区域之外时为空：
-     * 此时各队在 Wathe 安排的位置开局。
+     * The first {@code teams} of {@code points} (a mode's team spawn points on this map), indexed by team - 1. Empty
+     * when there are fewer, or when one of them is outside the play area as it is now: the teams then start where
+     * Wathe put them.
+     * {@code points}（某个模式在此地图上的团队出生点）中的前 {@code teams} 个，以“队伍编号 - 1”为下标。数量不足，或其中之一位于
+     * 当前的游玩区域之外时为空：此时各队在 Wathe 安排的位置开局。
      */
-    public static List<TeamFightMapComponent.SpawnPoint> teamSpawnPoints(ServerWorld world, int teams) {
-        List<TeamFightMapComponent.SpawnPoint> points = TeamFightMapComponent.KEY.get(world).spawnPoints();
+    public static List<TeamFightMapComponent.SpawnPoint> usableSpawnPoints(
+            ServerWorld world, List<TeamFightMapComponent.SpawnPoint> points, int teams) {
         if (teams < 1 || points.size() < teams) {
             return List.of();
         }

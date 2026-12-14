@@ -117,6 +117,7 @@ command	sparkwitch:witchFactor	sparkdlc witchFactor
 command_alias	sparkStrength:detectiveCaseLimit	sparkdlc detectiveCaseLimit	misspelt root SparkStrength always registered beside its command; an alias of the legacy layer since stage 3 (LegacyCommandAliases), hidden from suggestions
 command_alias	sparkStrength:tabletChatInterval	sparkdlc tabletChatInterval	misspelt root SparkStrength always registered beside its command; an alias of the legacy layer since stage 3 (LegacyCommandAliases), hidden from suggestions
 command_alias	sparkstength:voteTime	sparkdlc voteTime	misspelt root SparkStrength always registered beside its command; an alias of the legacy layer since stage 3 (LegacyCommandAliases), hidden from suggestions
+command_path	sparkdlc teamFight attackers	sparkdlc demolition attackers	subcommand of the team fight branch builds (feat/tacz, 2026-12-06 to 2026-12-13), never in a release; moved on 2026-12-13 when the demolition mode got its own command (/sparkdlc demolition); the old path is an alias of the legacy layer (LegacyCommandAliases), hidden from suggestions
 component	sparkfactionapi:anti_fast_round	sparkdlc:anti_fast_round	
 component	sparkfactionapi:map_reset	sparkdlc:map_reset	
 component	sparkfactionapi:round_end	sparkdlc:round_end	

@@ -68,25 +68,28 @@ import java.util.function.IntPredicate;
  * Commands against the real server dispatcher: the full list of what the mod registers (pinned, so a change is
  * deliberate), the one {@code /sparkdlc} root with {@code /replay} as the same command under both of its names, the
  * one {@code /wathe} root Wathe's commands also hang under, and the compatibility layer: every spelling that was
- * ever published — the colon roots {@code sparkdlc:xxx} and {@code wathe:xxx}, the roots of the five former mods —
- * is the same command as the canonical one, in the tree a client is sent and in a data-pack function too; an id
- * typed in a former namespace resolves; and a permission provider that still grants or denies a former node is
- * honoured.
+ * ever published — the colon roots {@code sparkdlc:xxx} and {@code wathe:xxx}, the roots of the five former mods,
+ * the old path of a subcommand that moved inside the tree — is the same command as the canonical one, in the tree a
+ * client is sent and in a data-pack function too; an id typed in a former namespace resolves; and a permission
+ * provider that still grants or denies a former node is honoured.
  * 针对真实服务器分发器的命令测试：本模组注册的完整命令列表（固定下来，任何改动都必须是有意的）、唯一的 {@code /sparkdlc} 根节点、
  * 在两个名字下是同一条命令的 {@code /replay}、Wathe 命令同时挂载的唯一 {@code /wathe} 根节点，以及兼容层：发布过的每一种写法——
- * 冒号根节点 {@code sparkdlc:xxx} 与 {@code wathe:xxx}、五个旧模组的根节点——都与规范写法是同一条命令，在发给客户端的命令树里
- * 和数据包函数里同样如此；以旧命名空间输入的 id 能够解析；仍在授予或拒绝旧节点的权限提供者继续生效。
+ * 冒号根节点 {@code sparkdlc:xxx} 与 {@code wathe:xxx}、五个旧模组的根节点、在命令树里换了位置的子命令的旧路径——都与规范写法是
+ * 同一条命令，在发给客户端的命令树里和数据包函数里同样如此；以旧命名空间输入的 id 能够解析；仍在授予或拒绝旧节点的权限提供者
+ * 继续生效。
  */
 public final class SparkDlcCommandTest implements FabricGameTest {
     /**
      * Every executable path of the mod's own commands, in registration order: the subcommands of the one
      * {@code /sparkdlc} root (the order the five mods registered their own roots in before the fusion, with
      * {@code mapControl} and {@code slimeMap} after the anti-fast-round command, then {@code healthMode}, the map
-     * editor, and the team fight mode's {@code teamFight} and {@code loadOut}), and the {@code /replay} root, which
-     * shares its node with {@code /sparkdlc replay}.
+     * editor, the team fight mode's {@code teamFight} and {@code loadOut}, and the demolition mode's
+     * {@code demolition}), and the {@code /replay} root, which shares its node with {@code /sparkdlc replay}. The
+     * old path of a subcommand that moved is no current command and is not listed here: see {@link #MOVED_PATHS}.
      * 本模组自有命令的全部可执行路径，按注册顺序排列：唯一 {@code /sparkdlc} 根节点的子命令（即融合前五个模组注册各自根节点的顺序，
-     * 防速通命令之后是 {@code mapControl} 与 {@code slimeMap}，然后是 {@code healthMode}、地图编辑器，以及团队战模式的
-     * {@code teamFight} 与 {@code loadOut}），以及与 {@code /sparkdlc replay} 共用节点的 {@code /replay} 根节点。
+     * 防速通命令之后是 {@code mapControl} 与 {@code slimeMap}，然后是 {@code healthMode}、地图编辑器、团队战模式的
+     * {@code teamFight} 与 {@code loadOut}，以及爆破模式的 {@code demolition}），以及与 {@code /sparkdlc replay} 共用节点的
+     * {@code /replay} 根节点。已移动子命令的旧路径不是当前命令，不在此列：见 {@link #MOVED_PATHS}。
      */
     private static final List<String> CURRENT_COMMANDS = List.of(
             "sparkdlc replay",
@@ -168,8 +171,16 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc teamFight zoneCenter",
             "sparkdlc teamFight zoneCenter <x> <z>",
             "sparkdlc teamFight zoneCenter clear",
-            "sparkdlc teamFight attackers <team>",
             "sparkdlc loadOut",
+            "sparkdlc demolition",
+            "sparkdlc demolition spawnPoint",
+            "sparkdlc demolition spawnPoint <x>",
+            "sparkdlc demolition spawnPoint <x> <y>",
+            "sparkdlc demolition spawnPoint <x> <y> <z>",
+            "sparkdlc demolition spawnPoint list",
+            "sparkdlc demolition spawnPoint remove <team>",
+            "sparkdlc demolition spawnPoint clear",
+            "sparkdlc demolition attackers <team>",
             "replay",
             "replay chat");
 
@@ -241,10 +252,27 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkStrength:detectiveCaseLimit", "sparkStrength:tabletChatInterval", "sparkstength:voteTime");
 
     /**
-     * Subcommands added after 2.0.1: they were never a colon root, so no old spelling of them may appear.
-     * 2.0.1 之后新增的子命令：它们从来不是冒号根节点，因此不得出现它们的旧写法。
+     * Old path of a subcommand that moved inside the tree to the current path it must be (the {@code command_path}
+     * rows of {@code tools/unify/legacy-ids.tsv}), in table order: {@code sparkdlc teamFight attackers}, which
+     * builds of the team fight branch had from 2026-12-06, moved on 2026-12-13 when the demolition mode got its own
+     * command. The old path keeps working as the same command (also through the old root of its parent,
+     * {@code sparkdlc:teamFight attackers}), but it is no current command: {@link #CURRENT_COMMANDS} does not list
+     * it and tab completion does not offer it.
+     * 在命令树里换了位置的子命令的旧路径到它必须对应的当前路径（{@code tools/unify/legacy-ids.tsv} 的 {@code command_path} 行），
+     * 保持表内顺序：团队战分支的构建自 2026-12-06 起提供的 {@code sparkdlc teamFight attackers}，在 2026-12-13 爆破模式有了自己的
+     * 命令时移动。旧路径作为同一条命令继续可用（经由其父节点的旧根节点 {@code sparkdlc:teamFight attackers} 也一样），但它不是
+     * 当前命令：{@link #CURRENT_COMMANDS} 不列出它，Tab 补全也不提示它。
      */
-    private static final List<String> COMMANDS_WITHOUT_AN_OLD_NAME = List.of("replay", "slimeMap", "map");
+    private static final Map<String, String> MOVED_PATHS = movedPaths();
+
+    /**
+     * Subcommands added after 2.0.1: they were never a colon root, so no old root of them may appear. (One
+     * subcommand of {@code demolition} has an old path, which is no root: {@link #MOVED_PATHS}.)
+     * 2.0.1 之后新增的子命令：它们从来不是冒号根节点，因此不得出现它们的旧根节点。（{@code demolition} 有一条子命令带有旧路径，
+     * 但那不是根节点：见 {@link #MOVED_PATHS}。）
+     */
+    private static final List<String> COMMANDS_WITHOUT_AN_OLD_NAME = List.of("replay", "slimeMap", "map",
+            "demolition");
 
     /**
      * One input per shape of every current {@code /sparkdlc} command. Selectors only have to parse; nothing here is
@@ -287,8 +315,12 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc teamFight spawnPoint list", "sparkdlc teamFight spawnPoint remove 1",
             "sparkdlc teamFight spawnPoint clear", "sparkdlc teamFight teams 2", "sparkdlc teamFight armorSet",
             "sparkdlc teamFight zoneCenter", "sparkdlc teamFight zoneCenter 1.5 2.5",
-            "sparkdlc teamFight zoneCenter clear", "sparkdlc teamFight attackers 1",
-            "sparkdlc loadOut");
+            "sparkdlc teamFight zoneCenter clear",
+            "sparkdlc loadOut",
+            "sparkdlc demolition", "sparkdlc demolition spawnPoint", "sparkdlc demolition spawnPoint 1.5",
+            "sparkdlc demolition spawnPoint 1.5 64", "sparkdlc demolition spawnPoint 1.5 64 2.5",
+            "sparkdlc demolition spawnPoint list", "sparkdlc demolition spawnPoint remove 1",
+            "sparkdlc demolition spawnPoint clear", "sparkdlc demolition attackers 1");
 
     /**
      * Current permission node to the subcommands it guards. The nodes and their former names come from the legacy
@@ -298,7 +330,7 @@ public final class SparkDlcCommandTest implements FabricGameTest {
     private static final Map<String, List<String>> NODE_COMMANDS = Map.of(
             "sparkdlc.command.admin", List.of("clearCooldown", "addTask", "deleteTask",
                     "completeTask", "setSanity", "antifastround",
-                    "mapControl", "slimeMap", "healthMode", "teamFight"),
+                    "mapControl", "slimeMap", "healthMode", "teamFight", "demolition"),
             "sparkdlc.command.setmana", List.of("setMana"),
             "sparkdlc.command.forceability", List.of("forceAbility"),
             "sparkdlc.command.forcepromotion", List.of("forcePromotion"),
@@ -332,11 +364,14 @@ public final class SparkDlcCommandTest implements FabricGameTest {
         MinecraftServer server = context.getWorld().getServer();
         CommandDispatcher<ServerCommandSource> dispatcher = server.getCommandManager().getDispatcher();
         List<String> own = new ArrayList<>();
+        // The old path of a moved subcommand is in the tree under the /sparkdlc root too; it is kept apart, because
+        // it is no current command. / 已移动子命令的旧路径同样位于 /sparkdlc 根节点之下；它不是当前命令，因此单独存放。
+        List<String> ownMoved = new ArrayList<>();
         List<String> all = List.of(dispatcher.getAllUsage(dispatcher.getRoot(), server.getCommandSource(), false));
         for (String command : all) {
             String root = rootOf(command);
             if (root.equals("replay") || root.equals("sparkdlc")) {
-                own.add(command);
+                (isMovedPath(command) ? ownMoved : own).add(command);
             }
         }
         if (!own.equals(CURRENT_COMMANDS)) {
@@ -361,21 +396,36 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             throw new GameTestException("the command rows of legacy-ids.tsv changed: expected " + OLD_NAMES
                     + ", found " + LegacyCommandAliases.names());
         }
+        // The moved subcommands: the table names exactly the pinned ones, in order, and each old path offers exactly
+        // the usages of its current path.
+        // 已移动的子命令：对照表给出的恰好是固定下来的那些路径且顺序一致，每条旧路径提供的用法恰好是其当前路径的用法。
+        if (!MOVED_PATHS.equals(LegacyCommandAliases.moved())
+                || !List.copyOf(MOVED_PATHS.keySet()).equals(List.copyOf(LegacyCommandAliases.moved().keySet()))) {
+            throw new GameTestException("the command_path rows of legacy-ids.tsv changed: expected " + MOVED_PATHS
+                    + ", found " + LegacyCommandAliases.moved());
+        }
+        List<String> movedUsages = movedUsages();
+        if (movedUsages.size() < MOVED_PATHS.size() || !movedUsages.equals(ownMoved)) {
+            throw new GameTestException("the old paths of the moved subcommands should offer " + movedUsages
+                    + " but offer " + ownMoved);
+        }
         for (Map.Entry<String, String> name : OLD_NAMES.entrySet()) {
-            List<String> expected = new ArrayList<>();
-            for (String command : CURRENT_COMMANDS) {
-                if (command.equals(name.getValue()) || command.startsWith(name.getValue() + " ")) {
-                    expected.add(name.getKey() + command.substring(name.getValue().length()));
-                }
-            }
+            // An old root shares the children of its command, the old literal of a moved subcommand included: that
+            // one is expected under the old root as well, and again kept apart from the current commands.
+            // 旧根节点共用其命令的子节点，包括已移动子命令的旧字面量：旧根节点下同样应当有它，并且同样与当前命令分开存放。
+            List<String> expected = respelt(CURRENT_COMMANDS, name.getValue(), name.getKey());
+            List<String> expectedMoved = respelt(movedUsages, name.getValue(), name.getKey());
             List<String> offered = new ArrayList<>();
+            List<String> offeredMoved = new ArrayList<>();
             for (String command : all) {
                 if (rootOf(command).equals(name.getKey())) {
-                    offered.add(command);
+                    String canonical = name.getValue() + command.substring(name.getKey().length());
+                    (isMovedPath(canonical) ? offeredMoved : offered).add(command);
                 }
             }
-            if (expected.isEmpty() || !expected.equals(offered)) {
-                throw new GameTestException(name.getKey() + " should offer " + expected + " but offers " + offered);
+            if (expected.isEmpty() || !expected.equals(offered) || !expectedMoved.equals(offeredMoved)) {
+                throw new GameTestException(name.getKey() + " should offer " + expected + " and the old paths "
+                        + expectedMoved + " but offers " + offered + " and " + offeredMoved);
             }
         }
         for (String command : COMMANDS_WITHOUT_AN_OLD_NAME) {
@@ -391,10 +441,14 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      * node, the same child nodes, no redirect, and for every input the same parse (same nodes after the command's
      * own literal, same executor, nothing left over). Checked for every alias of the legacy table (the colon roots
      * of 2.0.1 and the roots of the five former mods) and for every colon root Wathe registers against its
-     * {@code /wathe} subcommand.
+     * {@code /wathe} subcommand. The old path of a moved subcommand is checked the same way, typed under its old
+     * parent and through that parent's old root, except for the requirement: its literal asks for the whole current
+     * path (see {@link #aMovedSubcommandIsUsableWhereItsCurrentPathIs}).
      * 旧写法必须是同一条命令，而不是相似的另一条：节点上是同一个执行器与权限要求对象，子节点相同，没有 redirect，并且每条输入的
      * 解析结果相同（命令自身字面量之后的节点相同、执行器相同、没有剩余输入）。对照表中的每个别名（2.0.1 的冒号根节点与五个旧模组的
-     * 根节点）都要检查，Wathe 注册的每个冒号根节点也要与其 {@code /wathe} 子命令对照检查。
+     * 根节点）都要检查，Wathe 注册的每个冒号根节点也要与其 {@code /wathe} 子命令对照检查。已移动子命令的旧路径以同样方式检查——
+     * 既在旧父节点下输入，也经由该父节点的旧根节点输入——只有权限要求除外：它的字面量询问的是整条当前路径
+     * （见 {@link #aMovedSubcommandIsUsableWhereItsCurrentPathIs}）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void everyOldSpellingIsTheSameCommand(TestContext context) {
@@ -430,31 +484,66 @@ public final class SparkDlcCommandTest implements FabricGameTest {
         }
 
         Map<String, List<String>> oldNamesOf = oldNamesOf(spellings);
+        // A moved subcommand: its old literal is a node of its own with the executor and the very child nodes of
+        // the current node, no redirect; the old parent hides it from tab completion and the current parent does
+        // not hide the current literal.
+        // 已移动的子命令：旧字面量是一个独立的节点，带有当前节点的执行器与同一批子节点，没有 redirect；旧父节点在 Tab 补全中
+        // 隐藏它，当前父节点则不隐藏当前字面量。
+        for (Map.Entry<String, String> moved : movedSpellings(oldNamesOf).entrySet()) {
+            List<String> oldPath = List.of(moved.getKey().split(" "));
+            List<String> currentPath = List.of(moved.getValue().split(" "));
+            CommandNode<ServerCommandSource> current = dispatcher.findNode(currentPath);
+            CommandNode<ServerCommandSource> old = dispatcher.findNode(oldPath);
+            if (current == null || old == null) {
+                throw new GameTestException("missing command " + (current == null ? moved.getValue() : moved.getKey()));
+            }
+            if (old == current || old.getCommand() != current.getCommand() || old.getRedirect() != null
+                    || current.getRedirect() != null
+                    || !sameNodes(List.copyOf(old.getChildren()), List.copyOf(current.getChildren()))) {
+                throw new GameTestException(moved.getKey() + " is not the same command as " + moved.getValue());
+            }
+            CommandNode<ServerCommandSource> oldParent = dispatcher.findNode(oldPath.subList(0, oldPath.size() - 1));
+            CommandNode<ServerCommandSource> currentParent =
+                    dispatcher.findNode(currentPath.subList(0, currentPath.size() - 1));
+            if (!LegacyCommandAliases.movedNamesUnder(root, oldParent).contains(oldPath.getLast())) {
+                throw new GameTestException(moved.getKey() + " would be offered by tab completion");
+            }
+            if (LegacyCommandAliases.movedNamesUnder(root, currentParent).contains(currentPath.getLast())) {
+                throw new GameTestException(moved.getValue() + " must not be hidden from tab completion");
+            }
+        }
+
         Set<String> sampled = new TreeSet<>();
         List<String> inputs = new ArrayList<>(SAMPLE_INPUTS);
         inputs.addAll(WATHE_SAMPLE_INPUTS);
         RETIRED_MAP_VARIABLE_WRITES.forEach((branch, arguments) ->
                 inputs.add("wathe mapVariables set " + branch + " " + arguments));
         for (String input : inputs) {
-            String path = pathOf(input);
-            List<String> oldRoots = oldNamesOf.get(path);
-            if (oldRoots == null) {
+            List<OldSpelling> oldSpellings = oldSpellingsOf(input, oldNamesOf);
+            if (oldSpellings.isEmpty()) {
                 continue;
             }
-            sampled.add(path);
+            sampled.add(pathOf(input));
+            for (String moved : MOVED_PATHS.values()) {
+                if (isUnder(input, moved)) {
+                    sampled.add(moved);
+                }
+            }
             ParseResults<ServerCommandSource> current = parseFully(dispatcher, input, source);
             List<CommandNode<ServerCommandSource>> currentNodes = nodes(current);
-            for (String oldRoot : oldRoots) {
-                ParseResults<ServerCommandSource> old =
-                        parseFully(dispatcher, oldRoot + input.substring(path.length()), source);
+            for (OldSpelling oldSpelling : oldSpellings) {
+                ParseResults<ServerCommandSource> old = parseFully(dispatcher, oldSpelling.input(), source);
                 List<CommandNode<ServerCommandSource>> oldNodes = nodes(old);
                 if (old.getContext().getCommand() != current.getContext().getCommand() || !sameNodes(
-                        oldNodes.subList(1, oldNodes.size()), currentNodes.subList(2, currentNodes.size()))) {
-                    throw new GameTestException("'" + input + "' does not parse to the same command under " + oldRoot);
+                        oldNodes.subList(oldSpelling.ownNodes(), oldNodes.size()),
+                        currentNodes.subList(oldSpelling.canonicalNodes(), currentNodes.size()))) {
+                    throw new GameTestException("'" + input + "' does not parse to the same command as '"
+                            + oldSpelling.input() + "'");
                 }
             }
         }
         Set<String> aliased = new TreeSet<>(LegacyCommandAliases.names().values());
+        aliased.addAll(MOVED_PATHS.values());
         aliased.removeAll(sampled);
         if (!aliased.isEmpty()) {
             throw new GameTestException("every command with an old name needs a sample input; none for " + aliased);
@@ -516,13 +605,39 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             }
         }
         Map<String, List<String>> oldNamesOf = oldNamesOf(spellings);
+        // A moved subcommand: the client knows the old path with the shape of the current one, and what decides the
+        // hiding works on the tree it rebuilt (the packet merges equal nodes, so the hiding goes by the parent).
+        // 已移动的子命令：客户端以当前路径的结构认得旧路径，决定隐藏的逻辑在它重建的命令树上同样有效（数据包会合并相等的节点，
+        // 因此隐藏按父节点判断）。
+        for (Map.Entry<String, String> moved : movedSpellings(oldNamesOf).entrySet()) {
+            List<String> oldPath = List.of(moved.getKey().split(" "));
+            List<String> currentPath = List.of(moved.getValue().split(" "));
+            CommandNode<CommandSource> current = client.findNode(currentPath);
+            CommandNode<CommandSource> old = client.findNode(oldPath);
+            if (current == null || old == null) {
+                throw new GameTestException("the client tree lacks "
+                        + (current == null ? moved.getValue() : moved.getKey()));
+            }
+            if ((old.getCommand() == null) != (current.getCommand() == null)
+                    || !List.copyOf(old.getChildren()).equals(List.copyOf(current.getChildren()))) {
+                throw new GameTestException("the client sees " + moved.getKey() + " with another shape than "
+                        + moved.getValue());
+            }
+            CommandNode<CommandSource> oldParent = client.findNode(oldPath.subList(0, oldPath.size() - 1));
+            CommandNode<CommandSource> currentParent = client.findNode(currentPath.subList(0, currentPath.size() - 1));
+            if (!LegacyCommandAliases.movedNamesUnder(received, oldParent).contains(oldPath.getLast())) {
+                throw new GameTestException("a client would be offered " + moved.getKey() + " by tab completion");
+            }
+            if (LegacyCommandAliases.movedNamesUnder(received, currentParent).contains(currentPath.getLast())) {
+                throw new GameTestException("a client would not be offered " + moved.getValue()
+                        + " by tab completion");
+            }
+        }
         List<String> inputs = new ArrayList<>(SAMPLE_INPUTS);
         inputs.addAll(WATHE_SAMPLE_INPUTS);
         for (String input : inputs) {
-            String path = pathOf(input);
             List<String> typedInputs = new ArrayList<>(List.of(input));
-            oldNamesOf.getOrDefault(path, List.of())
-                    .forEach(oldRoot -> typedInputs.add(oldRoot + input.substring(path.length())));
+            oldSpellingsOf(input, oldNamesOf).forEach(oldSpelling -> typedInputs.add(oldSpelling.input()));
             for (String typed : typedInputs) {
                 ParseResults<CommandSource> parse = client.parse(typed, source);
                 if (parse.getReader().canRead() || !parse.getExceptions().isEmpty()
@@ -609,13 +724,13 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      * against the dispatcher with a source of the function permission level that has no world and no server, and
      * drops the whole function when one line does not parse; this test does exactly that parse
      * ({@code CommandFunction.create}, what {@code FunctionLoader} calls) for every sample input under every
-     * spelling, the four retired map-variable writes included. A line loads under an old spelling exactly when it
-     * loads under the canonical one (a command above the function permission level loads under neither), and the
-     * retired writes and the commands of the default level must load.
+     * spelling, the four retired map-variable writes and the old path of a moved subcommand included. A line loads
+     * under an old spelling exactly when it loads under the canonical one (a command above the function permission
+     * level loads under neither), and the retired writes and the commands of the default level must load.
      * 在空格根节点出现之前编写的数据包函数仍能加载。Minecraft 用一个具有函数权限等级、没有世界也没有服务器的命令源，针对分发器解析
-     * 函数的每一行，只要有一行无法解析就丢弃整个函数；本测试对每条示例输入的每种写法（包括四个已退役的地图变量写入）执行的正是
-     * 这一解析（{@code CommandFunction.create}，即 {@code FunctionLoader} 调用的方法）。一行在旧写法下能加载，当且仅当它在
-     * 规范写法下能加载（高于函数权限等级的命令在两种写法下都不能加载）；已退役的写入与默认等级的命令必须能加载。
+     * 函数的每一行，只要有一行无法解析就丢弃整个函数；本测试对每条示例输入的每种写法（包括四个已退役的地图变量写入与已移动子命令的
+     * 旧路径）执行的正是这一解析（{@code CommandFunction.create}，即 {@code FunctionLoader} 调用的方法）。一行在旧写法下能加载，
+     * 当且仅当它在规范写法下能加载（高于函数权限等级的命令在两种写法下都不能加载）；已退役的写入与默认等级的命令必须能加载。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void oldSpellingsLoadInADataPackFunction(TestContext context) {
@@ -639,7 +754,6 @@ public final class SparkDlcCommandTest implements FabricGameTest {
         List<String> loaded = new ArrayList<>();
         int oldLines = 0;
         for (String input : inputs) {
-            String path = pathOf(input);
             String canonicalFailure = functionFailure(dispatcher, functionSource, List.of(input));
             if (canonicalFailure != null && mustLoad.contains(input)) {
                 throw new GameTestException("a function with the line '" + input + "' would be dropped: "
@@ -648,8 +762,8 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             if (canonicalFailure == null) {
                 loaded.add(input);
             }
-            for (String oldRoot : oldNamesOf.getOrDefault(path, List.of())) {
-                String line = oldRoot + input.substring(path.length());
+            for (OldSpelling oldSpelling : oldSpellingsOf(input, oldNamesOf)) {
+                String line = oldSpelling.input();
                 String failure = functionFailure(dispatcher, functionSource, List.of(line));
                 if ((failure == null) != (canonicalFailure == null)) {
                     throw new GameTestException("in a function '" + input + "' "
@@ -677,11 +791,12 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      * {@code /reload} builds a new command dispatcher: Minecraft constructs a fresh {@code DataPackContents}, whose
      * constructor creates the command manager (every registration callback runs again) before any function is
      * parsed against it. This test constructs one the same way — without applying it to the server — and expects
-     * the new dispatcher to be complete: every old spelling an alias of its canonical command, every Wathe command
-     * under both roots as shared nodes, and the retired writes retired.
+     * the new dispatcher to be complete: every old spelling an alias of its canonical command (the old path of a
+     * moved subcommand too), every Wathe command under both roots as shared nodes, and the retired writes retired.
      * {@code /reload} 会构建新的命令分发器：Minecraft 构造一个新的 {@code DataPackContents}，其构造器创建命令管理器
      * （所有注册回调再次运行），之后才针对它解析函数。本测试以同样的方式构造一个——不把它应用到服务器——并要求新的分发器是完整的：
-     * 每种旧写法都是其规范命令的别名，每条 Wathe 命令都以共用节点的形式位于两个根节点之下，已退役的写入处于退役状态。
+     * 每种旧写法都是其规范命令的别名（已移动子命令的旧路径也是），每条 Wathe 命令都以共用节点的形式位于两个根节点之下，
+     * 已退役的写入处于退役状态。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aReloadBuildsEverySpellingAgain(TestContext context) throws ReflectiveOperationException {
@@ -709,6 +824,15 @@ public final class SparkDlcCommandTest implements FabricGameTest {
                     || !sameNodes(List.copyOf(old.getChildren()), List.copyOf(current.getChildren()))) {
                 throw new GameTestException("after a reload " + name.getKey() + " is not the same command as "
                         + name.getValue());
+            }
+        }
+        for (Map.Entry<String, String> moved : movedSpellings(oldNamesOf(spellings)).entrySet()) {
+            CommandNode<ServerCommandSource> current = dispatcher.findNode(List.of(moved.getValue().split(" ")));
+            CommandNode<ServerCommandSource> old = dispatcher.findNode(List.of(moved.getKey().split(" ")));
+            if (current == null || old == null || old == current || old.getCommand() != current.getCommand()
+                    || !sameNodes(List.copyOf(old.getChildren()), List.copyOf(current.getChildren()))) {
+                throw new GameTestException("after a reload " + moved.getKey() + " is not the same command as "
+                        + moved.getValue());
             }
         }
         ServerCommandSource source = server.getCommandSource();
@@ -1244,6 +1368,95 @@ public final class SparkDlcCommandTest implements FabricGameTest {
     }
 
     /**
+     * The old path of a moved subcommand is usable exactly where its current path is. Its literal sits under
+     * another parent than the current node, so the requirement object of that node would not do (the current
+     * {@code attackers} literal has none of its own: the administrator requirement is on {@code demolition}); the
+     * old literal asks every node of the current path instead. For every spelling of the old path, at every op
+     * level and whatever a permission provider answers on the administrator node or its former name: the node is
+     * usable exactly when every node of the current path is, and an input parses exactly when its current spelling
+     * does. The one moved subcommand is an administrator tool, so a plain player is refused and an explicit deny
+     * stops an operator.
+     * 已移动子命令的旧路径恰好在其当前路径可用的地方可用。它的字面量所在的父节点与当前节点的父节点不同，因此不能只带当前节点的
+     * 权限要求对象（当前的 {@code attackers} 字面量自身没有权限要求：管理员要求在 {@code demolition} 上）；旧字面量询问的是当前路径上的
+     * 每个节点。对旧路径的每种写法、每个 OP 等级，以及权限提供者对管理员节点或其旧名字的任何回答：该节点恰好在当前路径的每个节点
+     * 都可用时可用，一条输入恰好在其当前写法能解析时能解析。唯一一条已移动的子命令是管理工具，因此普通玩家被拒绝，明确的拒绝也能
+     * 拦住管理员。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aMovedSubcommandIsUsableWhereItsCurrentPathIs(TestContext context) {
+        ServerWorld world = context.getWorld();
+        CommandDispatcher<ServerCommandSource> dispatcher = world.getServer().getCommandManager().getDispatcher();
+        String node = "sparkdlc.command.admin";
+        String formerNode = LegacyPermissions.legacyNodes(node).getFirst();
+        List<Map<String, TriState>> providerAnswers = List.of(Map.of(), Map.of(node, TriState.TRUE),
+                Map.of(node, TriState.FALSE), Map.of(formerNode, TriState.TRUE), Map.of(formerNode, TriState.FALSE));
+        Map<String, String> movedSpellings = movedSpellings(oldNamesOf(LegacyCommandAliases.names()));
+        registerProvider();
+        try {
+            for (Map.Entry<String, String> moved : movedSpellings.entrySet()) {
+                List<String> currentPath = List.of(moved.getValue().split(" "));
+                CommandNode<ServerCommandSource> old = dispatcher.findNode(List.of(moved.getKey().split(" ")));
+                if (old == null || dispatcher.findNode(currentPath) == null) {
+                    throw new GameTestException("missing command " + (old == null ? moved.getKey() : moved.getValue()));
+                }
+                List<String> inputs = new ArrayList<>();
+                for (String input : SAMPLE_INPUTS) {
+                    if (isUnder(input, moved.getValue())) {
+                        inputs.add(input);
+                    }
+                }
+                if (inputs.isEmpty()) {
+                    throw new GameTestException("no sample input for " + moved.getValue());
+                }
+                for (Map<String, TriState> answers : providerAnswers) {
+                    PROVIDER_ANSWERS.clear();
+                    PROVIDER_ANSWERS.putAll(answers);
+                    for (int level : new int[]{0, 2, 4}) {
+                        ServerCommandSource source = probe(world, level);
+                        String situation = " at op level " + level + " with the provider answering " + answers;
+                        boolean currentUsable = true;
+                        for (int length = 1; length <= currentPath.size(); length++) {
+                            currentUsable &= dispatcher.findNode(currentPath.subList(0, length)).canUse(source);
+                        }
+                        if (old.canUse(source) != currentUsable) {
+                            throw new GameTestException(moved.getKey() + " is " + (currentUsable ? "refused" : "usable")
+                                    + " although " + moved.getValue() + " is " + (currentUsable ? "usable" : "refused")
+                                    + situation);
+                        }
+                        for (String input : inputs) {
+                            String oldInput = moved.getKey() + input.substring(moved.getValue().length());
+                            if (parses(dispatcher, oldInput, source) != parses(dispatcher, input, source)) {
+                                throw new GameTestException("'" + oldInput + "' and '" + input
+                                        + "' are not usable alike" + situation);
+                            }
+                        }
+                    }
+                }
+                PROVIDER_ANSWERS.clear();
+                Check check = new Check(moved.getKey(), level -> old.canUse(probe(world, level)));
+                expect(check, 0, false, "no provider answer, not an operator");
+                expect(check, 2, true, "no provider answer, operator");
+                PROVIDER_ANSWERS.put(node, TriState.FALSE);
+                expect(check, 4, false, "administrator node denied to an operator");
+                PROVIDER_ANSWERS.put(node, TriState.TRUE);
+                expect(check, 0, true, "administrator node granted");
+                for (String input : inputs) {
+                    String oldInput = moved.getKey() + input.substring(moved.getValue().length());
+                    PROVIDER_ANSWERS.clear();
+                    if (parses(dispatcher, oldInput, probe(world, 0))
+                            || !parses(dispatcher, oldInput, probe(world, 2))) {
+                        throw new GameTestException("'" + oldInput + "' must be refused to a plain player and usable"
+                                + " by an operator");
+                    }
+                }
+            }
+        } finally {
+            PROVIDER_ANSWERS.clear();
+        }
+        context.complete();
+    }
+
+    /**
      * A permission provider is simulated through fabric-permissions-api's own event. For every renamed node, on the
      * subcommand that asks it: the current node decides when set, otherwise the former node, otherwise the op
      * level; an explicit deny on the former node also stops an operator. Commands that never had a node still
@@ -1448,12 +1661,104 @@ public final class SparkDlcCommandTest implements FabricGameTest {
         return oldNamesOf;
     }
 
+    /** Whether {@code command} is at {@code path} or below it. / {@code command} 是否位于 {@code path} 处或其下。 */
+    private static boolean isUnder(String command, String path) {
+        return command.equals(path) || command.startsWith(path + " ");
+    }
+
+    /** Whether {@code command} is spelt with the old path of a moved subcommand. / {@code command} 是否以已移动子命令的旧路径书写。 */
+    private static boolean isMovedPath(String command) {
+        for (String old : MOVED_PATHS.keySet()) {
+            if (isUnder(command, old)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The commands at or below {@code path}, spelt with {@code spelling} instead.
+     * {@code path} 处及其下的命令，改用 {@code spelling} 书写。
+     */
+    private static List<String> respelt(List<String> commands, String path, String spelling) {
+        List<String> respelt = new ArrayList<>();
+        for (String command : commands) {
+            if (isUnder(command, path)) {
+                respelt.add(spelling + command.substring(path.length()));
+            }
+        }
+        return respelt;
+    }
+
+    /**
+     * The usages the old paths of the moved subcommands must offer: those of their current paths, respelt.
+     * 已移动子命令的旧路径必须提供的用法：其当前路径的用法，改用旧路径书写。
+     */
+    private static List<String> movedUsages() {
+        List<String> usages = new ArrayList<>();
+        MOVED_PATHS.forEach((old, current) -> usages.addAll(respelt(CURRENT_COMMANDS, current, old)));
+        return usages;
+    }
+
+    /**
+     * Every spelling of the old path of each moved subcommand to its current path: the old path itself, then the
+     * same path typed through each old root of the command it begins with ({@code sparkdlc teamFight attackers}
+     * and {@code sparkdlc:teamFight attackers}).
+     * 每条已移动子命令旧路径的每种写法到其当前路径：旧路径本身，然后是经由其开头那条命令的每个旧根节点输入的同一路径
+     * （{@code sparkdlc teamFight attackers} 与 {@code sparkdlc:teamFight attackers}）。
+     */
+    private static Map<String, String> movedSpellings(Map<String, List<String>> oldNamesOf) {
+        Map<String, String> spellings = new LinkedHashMap<>();
+        MOVED_PATHS.forEach((old, current) -> {
+            spellings.put(old, current);
+            String command = pathOf(old);
+            for (String oldRoot : oldNamesOf.getOrDefault(command, List.of())) {
+                spellings.put(oldRoot + old.substring(command.length()), current);
+            }
+        });
+        return spellings;
+    }
+
+    /**
+     * An old spelling of a canonical input, and how many leading nodes of its parse and of the canonical parse
+     * spell the command; the nodes after them must be the very same.
+     * 规范输入的一种旧写法，以及它的解析与规范解析中各有多少个开头节点用于书写命令；其后的节点必须完全相同。
+     */
+    private record OldSpelling(String input, int ownNodes, int canonicalNodes) {
+    }
+
+    /**
+     * Every old spelling of a canonical input: under each old root of its command, and, for a moved subcommand,
+     * under each spelling of its old path.
+     * 规范输入的每种旧写法：其命令的每个旧根节点之下，以及（对已移动的子命令）其旧路径的每种写法之下。
+     */
+    private static List<OldSpelling> oldSpellingsOf(String input, Map<String, List<String>> oldNamesOf) {
+        List<OldSpelling> spellings = new ArrayList<>();
+        String path = pathOf(input);
+        for (String oldRoot : oldNamesOf.getOrDefault(path, List.of())) {
+            spellings.add(new OldSpelling(oldRoot + input.substring(path.length()), 1, 2));
+        }
+        movedSpellings(oldNamesOf).forEach((old, current) -> {
+            if (isUnder(input, current)) {
+                spellings.add(new OldSpelling(old + input.substring(current.length()), old.split(" ").length,
+                        current.split(" ").length));
+            }
+        });
+        return spellings;
+    }
+
     private static Map<String, String> oldNames(String... oldNames) {
         Map<String, String> names = new LinkedHashMap<>();
         for (String oldName : oldNames) {
             names.put(oldName, "sparkdlc " + oldName.substring(oldName.indexOf(':') + 1));
         }
         return names;
+    }
+
+    private static Map<String, String> movedPaths() {
+        Map<String, String> paths = new LinkedHashMap<>();
+        paths.put("sparkdlc teamFight attackers", "sparkdlc demolition attackers");
+        return paths;
     }
 
     private static Map<String, String> retiredWrites() {
@@ -1489,6 +1794,17 @@ public final class SparkDlcCommandTest implements FabricGameTest {
         } catch (IllegalArgumentException unparsed) {
             return String.valueOf(unparsed.getMessage());
         }
+    }
+
+    /**
+     * Whether all of {@code input} is an executable command for {@code source}.
+     * 对 {@code source} 而言，{@code input} 整体是否为一条可执行的命令。
+     */
+    private static boolean parses(CommandDispatcher<ServerCommandSource> dispatcher, String input,
+            ServerCommandSource source) {
+        ParseResults<ServerCommandSource> parse = dispatcher.parse(input, source);
+        return parse.getContext().getCommand() != null && parse.getExceptions().isEmpty()
+                && !parse.getReader().canRead();
     }
 
     /** Parses {@code input} and insists that all of it is an executable command. / 解析 {@code input}，并要求其整体是一条可执行的命令。 */

@@ -2568,6 +2568,21 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "()V"
         ],
         [
+                // Replay map vote: a result still waiting for its round is void at startVoting's only Map.clear,
+                // where Wathe drops the old ballots; a vote refused at the head of the method never reaches it.
+                // 回放地图投票：仍在等待对局的结果在 startVoting 唯一的 Map.clear（Wathe 丢弃旧选票处）作废；
+                // 在方法开头被拒绝的投票到不了这里。
+                configName: "replay.MapVotingComponentReplayMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/replay/MapVotingComponentReplayMixin.class",
+                handler: "sparkdlc\$forgetPreviousMapVote",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "startVoting()V",
+                atTarget: "Ljava/util/Map;clear()V",
+                providerEntry: "dev/doctor4t/wathe/cca/MapVotingComponent.class",
+                providerMethod: "startVoting",
+                providerDescriptor: "()V"
+        ],
+        [
                 // Sack Ghost substitute death: killPlayer's single ServerPlayerEntity#changeGameMode (vanilla, remapped), order 1300.
                 // 布袋鬼替死：killPlayer 中唯一的 ServerPlayerEntity#changeGameMode（原版，已重映射），order 1300。
                 configName: "role.killer.sackghost.GameFunctionsSackGhostEscapeMixin",

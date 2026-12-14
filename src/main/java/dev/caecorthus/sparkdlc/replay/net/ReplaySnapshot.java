@@ -138,13 +138,21 @@ public record ReplaySnapshot(
 
     /**
      * The map that won the opening map vote and everyone who voted for it; voters of other maps are left out on
-     * purpose. Empty when the round started without a vote.
-     * 开局地图投票中抽中的地图，以及投给它的所有玩家；投给其它地图的人故意不列。没有投票时为空。
+     * purpose. Absent from the snapshot when the round started without a vote.
+     * 开局地图投票中抽中的地图，以及投给它的所有玩家；投给其它地图的人故意不列。这一局没有投票时快照中不带此项。
      */
-    public record MapVote(Identifier map, List<UUID> voters) {
+    public record MapVote(Identifier map, List<Voter> voters) {
         public MapVote {
             voters = List.copyOf(voters);
         }
+    }
+
+    /**
+     * One voter. A voter need not be in {@link #players()} (left before the round, or only watched it), so the name
+     * known when the pick landed travels along; empty when the server knew none.
+     * 一名投票者。投票者不一定在 {@link #players()} 里（开局前离开，或只是旁观），所以带上抽中落定时已知的名字；服务器不知道时为空。
+     */
+    public record Voter(UUID uuid, String name) {
     }
 
     private static void write(ReplaySnapshot snapshot, RegistryByteBuf buf) {
@@ -159,8 +167,9 @@ public record ReplaySnapshot(
             MapVote vote = snapshot.mapVote.get();
             buf.writeIdentifier(vote.map());
             writeCount(buf, vote.voters().size(), MAX_PLAYERS);
-            for (UUID voter : vote.voters()) {
-                buf.writeUuid(voter);
+            for (Voter voter : vote.voters()) {
+                buf.writeUuid(voter.uuid);
+                buf.writeString(voter.name, MAX_NAME_LENGTH);
             }
         }
         writeCount(buf, snapshot.players.size(), MAX_PLAYERS);
@@ -219,9 +228,9 @@ public record ReplaySnapshot(
         if (buf.readBoolean()) {
             Identifier map = buf.readIdentifier();
             int voterCount = readCount(buf, MAX_PLAYERS);
-            List<UUID> voters = new ArrayList<>(voterCount);
+            List<Voter> voters = new ArrayList<>(voterCount);
             for (int v = 0; v < voterCount; v++) {
-                voters.add(buf.readUuid());
+                voters.add(new Voter(buf.readUuid(), buf.readString(MAX_NAME_LENGTH)));
             }
             mapVote = Optional.of(new MapVote(map, voters));
         }

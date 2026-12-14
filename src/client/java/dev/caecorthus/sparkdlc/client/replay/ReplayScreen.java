@@ -30,6 +30,8 @@ public class ReplayScreen extends Screen {
     private static final double ROSTER_WHEEL = 24;
     private static final double TIMELINE_WHEEL = 30;
     private static final int SEARCH_MAX_LENGTH = 64;
+    /** Below this width the footer under the roster is not worth a line. 名单下方的脚注窄于此宽度时不显示。 */
+    private static final int MAP_VOTE_MIN_WIDTH = 60;
 
     private final ReplaySnapshot snapshot;
     private final @Nullable Screen parent;
@@ -51,7 +53,13 @@ public class ReplayScreen extends Screen {
     private String countLine = "";
     private int countVersion = -1;
     private String rosterTitle = "";
-    private String mapVoteLine = "";
+    private String mapVoteLabel = "";
+    private String mapVoteSeparator = "";
+    private List<String> mapVoteNames = List.of();
+    /** Footer lines as drawn, already cut to the footer. 脚注实际绘制的各行，已按脚注大小裁好。 */
+    private List<String> mapVoteShown = List.of();
+    /** Every name, shown on hover when the footer had to cut some. 完整名单；脚注放不下时悬停显示。 */
+    private @Nullable List<OrderedText> mapVoteTooltip;
 
     public ReplayScreen(ReplaySnapshot snapshot, @Nullable Screen parent) {
         super(Text.translatable("screen.sparkdlc.replay.title"));
@@ -96,7 +104,9 @@ public class ReplayScreen extends Screen {
         }
         tooltips.setScreenWidth(width);
         rosterTitle = Text.translatable(ReplayTexts.PLAYERS, snapshot.players().size()).getString();
-        mapVoteLine = mapVoteText(snapshot);
+        mapVoteLabel = Text.translatable(ReplayTexts.MAP_VOTE).getString();
+        mapVoteSeparator = Text.translatable(ReplayTexts.MAP_VOTE_SEPARATOR).getString();
+        mapVoteNames = mapVoteNames(snapshot);
 
         TextFieldWidget field = new TextFieldWidget(textRenderer, 0, 0, 10, 10,
                 Text.translatable(ReplayTexts.SEARCH));
@@ -112,9 +122,17 @@ public class ReplayScreen extends Screen {
 
     private void relayout() {
         boolean chip = model.playerFilter() != null;
-        ReplayScreenLayout probe = ReplayScreenLayout.compute(width, height, 1, chip, countReserve);
+        // Neither column's width depends on the tab rows or the footer lines, so one probe answers both.
+        // 两栏宽度都不随标签行数与脚注行数变化，探测一次即可得到两者。
+        ReplayScreenLayout probe = ReplayScreenLayout.compute(width, height, 1, chip, countReserve, 0);
         int rows = tabs.rowsFor(probe.timeline().width());
-        layout = rows == 1 ? probe : ReplayScreenLayout.compute(width, height, rows, chip, countReserve);
+        int voteWidth = Math.max(0, probe.roster().width() - 2);
+        // No names means the round had no vote: the roster keeps the whole column. 没有名字即本局没有投票，名单占满整栏。
+        List<String> voteLines = mapVoteNames.isEmpty() || voteWidth < MAP_VOTE_MIN_WIDTH
+                ? List.of()
+                : wrapNames(mapVoteLabel, mapVoteNames, mapVoteSeparator, voteWidth);
+        layout = ReplayScreenLayout.compute(width, height, rows, chip, countReserve, voteLines.size());
+        fitMapVote(voteLines, voteWidth);
 
         header.layout(layout);
         tabs.layout(layout.tabs());
@@ -219,6 +237,9 @@ public class ReplayScreen extends Screen {
             roster.renderTitle(context);
             roster.render(context, mouseX, mouseY, model.playerFilter(), hoverEnabled, hover, tooltips);
             drawMapVoteFooter(context);
+            if (hoverEnabled && mapVoteTooltip != null && layout.rosterFooter().contains(mouseX, mouseY)) {
+                hover.lines(mapVoteTooltip);
+            }
 
             tabs.render(context, mouseX, mouseY, hoverEnabled);
             drawSearch(context, mouseX, mouseY, hoverEnabled);
@@ -291,36 +312,94 @@ public class ReplayScreen extends Screen {
     }
 
     /**
-     * Names the players who voted for the map the roulette drew; voters of other maps are deliberately left out.
-     * 点名投票给轮盘抽中地图的玩家；投给其它地图的人故意不列。
+     * Names of the players who voted for the map the roulette drew; voters of other maps are deliberately left out.
+     * A voter in the roster is called what the roster calls them; one who is not (left before the round, or watched
+     * it) by the name the server sent along. Empty when the round had no vote, and then the footer is not shown at
+     * all; the single entry "none" when there was a vote and the roulette drew a map nobody had voted for.
+     * 投票给轮盘抽中地图的玩家名字；投给其它地图的人故意不列。在名单中的投票者沿用名单上的名字；不在名单中的（开局前离开或旁观）
+     * 用服务端随附的名字。本局没有投票时为空，此时脚注完全不显示；有投票但轮盘抽中了没人投的地图时，只有一项“无”。
      */
-    private static String mapVoteText(ReplaySnapshot snapshot) {
+    private static List<String> mapVoteNames(ReplaySnapshot snapshot) {
         ReplaySnapshot.MapVote vote = snapshot.mapVote().orElse(null);
-        if (vote == null || vote.voters().isEmpty()) {
-            return Text.translatable(ReplayTexts.MAP_VOTE_NONE).getString();
+        if (vote == null) {
+            return List.of();
         }
-        Map<UUID, String> names = new HashMap<>();
+        if (vote.voters().isEmpty()) {
+            return List.of(Text.translatable(ReplayTexts.MAP_VOTE_NONE).getString());
+        }
+        Map<UUID, String> roster = new HashMap<>();
         for (ReplaySnapshot.Player player : snapshot.players()) {
-            names.put(player.uuid(), player.name());
+            roster.put(player.uuid(), player.name());
         }
-        List<String> voters = new ArrayList<>(vote.voters().size());
-        for (UUID uuid : vote.voters()) {
-            String name = names.get(uuid);
-            voters.add(name != null ? name : uuid.toString().substring(0, 8));
+        List<String> names = new ArrayList<>(vote.voters().size());
+        for (ReplaySnapshot.Voter voter : vote.voters()) {
+            String name = roster.get(voter.uuid());
+            if (name == null || name.isEmpty()) {
+                name = voter.name().isEmpty() ? voter.uuid().toString().substring(0, 8) : voter.name();
+            }
+            names.add(name);
         }
-        return Text.translatable(ReplayTexts.MAP_VOTE, String.join("、", voters)).getString();
+        return names;
+    }
+
+    /**
+     * Greedy wrap of "label name, name, ..." that only breaks after the label or between two names, so no name is
+     * split across lines; a line that is still too wide (one long name, a narrow column) is left to the caller's
+     * ellipsis.
+     * 对“标签 名字、名字……”的贪心换行，只在标签之后或两个名字之间断行，名字不会被拆到两行；仍然过宽的行（单个长名字、栏太窄）
+     * 交给调用方省略。
+     */
+    private List<String> wrapNames(String label, List<String> names, String separator, int width) {
+        List<String> lines = new ArrayList<>();
+        StringBuilder line = new StringBuilder(label);
+        for (int i = 0; i < names.size(); i++) {
+            String piece = i + 1 < names.size() ? names.get(i) + separator : names.get(i);
+            if (!line.isEmpty() && textRenderer.getWidth(line + piece.stripTrailing()) > width) {
+                lines.add(line.toString().stripTrailing());
+                line.setLength(0);
+            }
+            line.append(piece);
+        }
+        lines.add(line.toString().stripTrailing());
+        return lines;
+    }
+
+    /**
+     * Cuts the wrapped lines to what the layout granted. When lines are left over, the last one shown runs into the
+     * next and ends in an ellipsis, and hovering the footer lists everyone.
+     * 把换好行的文字裁到布局给出的大小。有剩余行时，最后显示的一行接上下一行并以省略号结尾，悬停脚注可看到全部名字。
+     */
+    private void fitMapVote(List<String> lines, int width) {
+        int room = layout.rosterFooter().height() / ReplayScreenLayout.ROSTER_FOOTER_LINE_HEIGHT;
+        List<String> shown = new ArrayList<>(Math.max(0, Math.min(room, lines.size())));
+        // Wrapping stripped the blank a separator may end in; put it back where two lines are joined again.
+        // 换行时去掉了分隔符末尾可能带的空白；把两行重新接上时补回去。
+        String glue = mapVoteSeparator.substring(mapVoteSeparator.stripTrailing().length());
+        for (int i = 0; i < room && i < lines.size(); i++) {
+            boolean cut = i == room - 1 && i + 1 < lines.size();
+            String line = cut ? lines.get(i) + glue + lines.get(i + 1) : lines.get(i);
+            shown.add(ReplayPaint.ellipsize(textRenderer, line, width));
+        }
+        boolean complete = shown.size() == lines.size() && shown.equals(lines);
+        mapVoteShown = shown;
+        if (complete || shown.isEmpty()) {
+            mapVoteTooltip = null;
+            return;
+        }
+        int tipWidth = Math.max(40, Math.min(ReplayTooltips.MAX_WIDTH, this.width - 24));
+        List<OrderedText> tip = new ArrayList<>();
+        for (String line : wrapNames(mapVoteLabel, mapVoteNames, mapVoteSeparator, tipWidth)) {
+            tip.add(Text.literal(line).asOrderedText());
+        }
+        mapVoteTooltip = tip;
     }
 
     private void drawMapVoteFooter(DrawContext c) {
-        if (layout == null) {
-            return;
-        }
         ReplayRect footer = layout.rosterFooter();
-        if (footer.height() <= 0 || mapVoteLine.isEmpty()) {
-            return;
+        for (int i = 0; i < mapVoteShown.size(); i++) {
+            c.drawText(textRenderer, mapVoteShown.get(i), footer.x() + 1,
+                    footer.y() + i * ReplayScreenLayout.ROSTER_FOOTER_LINE_HEIGHT, FAINT, false);
         }
-        String shown = textRenderer.trimToWidth(mapVoteLine, Math.max(10, footer.width() - 8));
-        c.drawText(textRenderer, shown, footer.x() + 4, footer.y() + (footer.height() - 8) / 2, FAINT, false);
     }
 
     private void drawChip(DrawContext c, int mouseX, int mouseY, boolean hoverEnabled) {

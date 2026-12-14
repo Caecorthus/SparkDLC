@@ -1,0 +1,125 @@
+package dev.caecorthus.sparkdlc.replay;
+
+import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.replay.net.ReplaySnapshot;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.UserCache;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * The map vote that opens a round: the map the roulette drew and who had voted for it, kept for that round's replay.
+ * A drawn vote waits ({@code pending}) until a round starts on its map, then belongs to that round ({@code active})
+ * until the round's replay is made. So a vote opened while a round still runs cannot replace that round's voters, and a
+ * round that starts without a vote of its own (the next vote was refused: lobby map reset, nobody but editors online)
+ * shows none. Wathe opening a new vote drops a pending result that never got its round. Names are taken when the pick
+ * lands, so a voter who leaves before the round, or only watches it, is still named. Server-side and in memory, like
+ * {@link ReplayArchive}; server thread only.
+ * 开启一局的地图投票：轮盘抽中的地图与投过它的人，留给这一局的回放使用。抽中的结果先等待（{@code pending}），直到有一局在这张图上
+ * 开始，随后归这一局所有（{@code active}），直到这一局的回放生成。所以对局进行中开启的投票不会顶掉这一局的投票者；没有自己投票的
+ * 一局（下一次投票被拒绝：大厅地图重置中、在线者只有编辑者）什么都不显示。Wathe 开启新投票时，丢弃一直没等到对局的等待结果。
+ * 名字在抽中落定时取得，所以开局前离开或只旁观的投票者仍能被点名。仅服务端、仅内存，与 {@link ReplayArchive} 相同；只在服务器线程使用。
+ */
+public final class ReplayMapVote {
+    private static volatile @Nullable ReplaySnapshot.MapVote pending;
+    private static volatile @Nullable ReplaySnapshot.MapVote active;
+
+    private ReplayMapVote() {
+    }
+
+    /** Wathe forgot the old ballots: a new vote opens, and a result still waiting for its round is void. 新投票开启，等待中的结果作废。 */
+    public static void voteOpened() {
+        pending = null;
+    }
+
+    /**
+     * The roulette drew {@code map}; {@code voters} are the players whose ballot was on it. Replaces a result still
+     * waiting. The list is cut to the codec cap, because the snapshot codec throws on a longer one.
+     * 轮盘抽中了 {@code map}，{@code voters} 是把票投给它的玩家。覆盖仍在等待的结果。名单按编解码上限截断，因为快照编解码遇到更长的
+     * 列表会抛异常。
+     */
+    public static void drawn(@Nullable MinecraftServer server, Identifier map, Collection<UUID> voters) {
+        List<ReplaySnapshot.Voter> named = new ArrayList<>(voters.size());
+        for (UUID uuid : voters) {
+            named.add(new ReplaySnapshot.Voter(uuid, name(server, uuid)));
+        }
+        // Ballots live in a HashMap; sort so the line reads the same every time. 选票存在 HashMap 中；排序使每次显示一致。
+        named.sort(Comparator.comparing(ReplaySnapshot.Voter::name, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(ReplaySnapshot.Voter::uuid));
+        if (named.size() > ReplaySnapshot.MAX_PLAYERS) {
+            named = named.subList(0, ReplaySnapshot.MAX_PLAYERS);
+        }
+        pending = new ReplaySnapshot.MapVote(map, named);
+    }
+
+    /**
+     * A round finished initializing in {@code world}. A waiting result becomes this round's when the round is played on
+     * the map it drew (a match copy counts as its map), and is void otherwise: somebody started another map by hand.
+     * Without a waiting result nothing changes, because a game mode may initialize one round more than once.
+     * 一局在 {@code world} 中完成初始化。等待中的结果若抽中的正是这一局所用的地图（比赛副本按其源地图算），就归这一局；否则作废
+     * （有人手动开了别的地图）。没有等待中的结果时什么都不改，因为有的游戏模式会对同一局初始化不止一次。
+     */
+    static void roundStarted(ServerWorld world) {
+        ReplaySnapshot.MapVote vote = pending;
+        if (vote == null) {
+            return;
+        }
+        pending = null;
+        Identifier played = SlimeMaps.logicalKey(world).getValue();
+        if (played.equals(vote.map())) {
+            active = vote;
+        } else {
+            active = null;
+            SparkDLC.LOGGER.info("The map vote drew {} but the round started on {}; its replay names no voters",
+                    vote.map(), played);
+        }
+    }
+
+    /** The vote of the round being played, if that round was opened by one. 当前这一局的投票；这一局不是由投票开启时为空。 */
+    static Optional<ReplaySnapshot.MapVote> current() {
+        return Optional.ofNullable(active);
+    }
+
+    /** The round's replay was made: its vote is spent, and the next round must not show it again. 这一局的回放已生成，其投票用完。 */
+    static void roundReplayed() {
+        active = null;
+    }
+
+    /** Drops everything; the state is static and must not reach another world of an integrated server. 全部丢弃。 */
+    static void clear() {
+        pending = null;
+        active = null;
+    }
+
+    /** Online name, else the server's profile cache (no lookup), else empty. 在线名字，否则读服务器档案缓存（不联网），否则为空。 */
+    private static String name(@Nullable MinecraftServer server, UUID uuid) {
+        if (server == null) {
+            return "";
+        }
+        ServerPlayerEntity online = server.getPlayerManager().getPlayer(uuid);
+        String name = null;
+        if (online != null) {
+            name = online.getGameProfile().getName();
+        } else {
+            UserCache cache = server.getUserCache();
+            if (cache != null) {
+                name = cache.getByUuid(uuid).map(GameProfile::getName).orElse(null);
+            }
+        }
+        if (name == null) {
+            return "";
+        }
+        return name.length() > ReplaySnapshot.MAX_NAME_LENGTH ? name.substring(0, ReplaySnapshot.MAX_NAME_LENGTH) : name;
+    }
+}

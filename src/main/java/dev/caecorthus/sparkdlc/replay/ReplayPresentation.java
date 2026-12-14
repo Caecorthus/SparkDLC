@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.replay;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.replay.net.ReplaySnapshotPayload;
+import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.record.GameRecordEvent;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import dev.doctor4t.wathe.record.replay.ReplayGenerator;
@@ -36,11 +37,32 @@ public final class ReplayPresentation {
     public static void register() {
         // The archive is static; drop it so an integrated server never shows another world's replay.
         // 存档为静态状态；服务器停止时清空，避免单人模式切换世界后看到其他世界的回放。
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> ReplayArchive.clear());
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            ReplayArchive.clear();
+            ReplayMapVote.clear();
+        });
+        // The map vote that drew this round's map becomes this round's. 抽中本局地图的那次投票归本局所有。
+        GameEvents.ON_FINISH_INITIALIZE.register((world, game) -> {
+            if (world instanceof ServerWorld serverWorld) {
+                ReplayMapVote.roundStarted(serverWorld);
+            }
+        });
     }
 
-    /** Wraps {@code ReplayGenerator.generateAndSend}. 包裹 {@code ReplayGenerator.generateAndSend}。 */
+    /**
+     * Wraps {@code ReplayGenerator.generateAndSend}. The map vote that opened this round is spent once its replay is
+     * made, whatever became of the replay: the next round must not show it again.
+     * 包裹 {@code ReplayGenerator.generateAndSend}。开启这一局的地图投票在其回放生成后即用完，无论回放成败：下一局不得再显示它。
+     */
     public static void generate(ServerWorld world, GameRecordManager.MatchRecord match, Runnable original) {
+        try {
+            present(world, match, original);
+        } finally {
+            ReplayMapVote.roundReplayed();
+        }
+    }
+
+    private static void present(ServerWorld world, GameRecordManager.MatchRecord match, Runnable original) {
         ReplaySession session;
         try {
             session = ReplaySession.build(world, match);

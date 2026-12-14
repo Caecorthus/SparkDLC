@@ -1,0 +1,159 @@
+package dev.caecorthus.sparkdlc.gamemode.selfselect;
+
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Mate;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
+import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
+import dev.doctor4t.wathe.api.Role;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
+import org.agmas.noellesroles.Noellesroles;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Everything the server knows about one self-select opening, from the preview draw to the real start: who sits where,
+ * what each group is offered, the picks, the drawn roles and the pinned trait plan. Server only, never saved and never
+ * synced: the board ({@link SelfSelectComponent}) only receives the views built here, one per player, so a client
+ * learns nothing but its own view.
+ * 服务端对一次自选开局所知的一切，从预览抽取到真正开局：谁在哪个分组、每个分组能选什么、各人的选择、抽签得出的身份，以及固定下来的
+ * 词条方案。仅存在于服务端，不写入存档，也不同步：告示板（{@link SelfSelectComponent}）只收到这里构建的视图（每名玩家一份），
+ * 因此客户端除自己的视图之外一无所知。
+ */
+final class SelfSelectOpening {
+    /**
+     * The picking players of one seat and what they may take: {@code offered} is the shared list on their screens
+     * (the blank role last), {@code specials} every special role of the group's pool, offered or not.
+     * 某个分组中自选的玩家及其可选内容：{@code offered} 是他们界面上共用的名单（白板身份在最后），{@code specials} 是该分组
+     * 身份池里的全部特殊身份（无论是否提供）。
+     */
+    record Group(List<UUID> pickers, List<Role> offered, List<Role> specials, Role blank) {
+        Group {
+            pickers = List.copyOf(pickers);
+            offered = List.copyOf(offered);
+            specials = List.copyOf(specials);
+        }
+
+        List<Identifier> offeredIds() {
+            return offered.stream().map(Role::identifier).toList();
+        }
+    }
+
+    final RegistryKey<World> worldKey;
+    /** Where the preview found each participant; they are held there. / 预览时每名参与者所在的位置；他们被留在原地。 */
+    final Map<UUID, Vec3d> anchors = new LinkedHashMap<>();
+    /** Every participant's seat, in the order of the ready list. / 每名参与者的分组，按就绪名单的顺序。 */
+    final Map<UUID, Seat> seats = new LinkedHashMap<>();
+    /** Game profile names, for the faction rosters. / 对局档案中的名字，用于阵营名单。 */
+    final Map<UUID, String> names = new LinkedHashMap<>();
+    /** The role the preview dealt. / 预览发到的身份。 */
+    final Map<UUID, Role> dealt = new LinkedHashMap<>();
+    /** The Witch faction and Team Jiahao this round, viewers (locked members) included. / 本局的魔女阵营与嘉豪阵营，含只观看的（被锁定的）成员。 */
+    final Map<Seat, List<UUID>> factions = new EnumMap<>(Seat.class);
+    final Map<Seat, Group> groups = new EnumMap<>(Seat.class);
+    /** Picks, as indices into the group's offered list. / 各人的选择，为分组所提供名单的下标。 */
+    final Map<UUID, Integer> picks = new LinkedHashMap<>();
+    /** The picked or drawn role of each picker, once the draw is done. / 抽签完成后每名自选玩家选到或抽到的身份。 */
+    final Map<UUID, Role> drawn = new LinkedHashMap<>();
+    /** The trait plan of the preview, pinned for the real start. / 预览时的词条方案，固定到真正开局。 */
+    final PlannedRoundTraits traits;
+    /** Whether the draw has settled the picks. / 抽签是否已经决定了各人的选择结果。 */
+    boolean drawDone;
+    /** The server tick of the last held start attempt. / 最近一次被按住的开局尝试所在的服务器刻。 */
+    int lastHoldTick;
+
+    SelfSelectOpening(RegistryKey<World> worldKey, PlannedRoundTraits traits) {
+        this.worldKey = worldKey;
+        this.traits = traits;
+    }
+
+
+    /**
+     * The role whose guide the player reads and that they end up as: the dealt role for a viewer, the picked or drawn
+     * role for a picker (null before the draw).
+     * 玩家阅读其指南、并最终成为的身份：观看者为发到的身份，自选者为选到或抽到的身份（抽签前为 null）。
+     */
+    @Nullable Role finalRole(UUID player) {
+        Seat seat = seats.get(player);
+        if (seat == null) {
+            return null;
+        }
+        return seat.picks() ? drawn.get(player) : dealt.get(player);
+    }
+
+    /**
+     * The role the player starts the round as. A witch whose final role is reached by promotion starts as the
+     * Bewitched (owner: "如果选的不是大魔女而是需要晋升的职业，则开局为魔化使").
+     * 玩家开局时的身份。最终身份需要晋升才能得到的魔女以魔化使开局（所有者：“如果选的不是大魔女而是需要晋升的职业，则开局为魔化使”）。
+     */
+    @Nullable Role startRole(UUID player) {
+        Role role = finalRole(player);
+        return startsAsBewitched(player, role) ? SparkDlcRoles.bewitched() : role;
+    }
+
+    boolean startsAsBewitched(UUID player, @Nullable Role finalRole) {
+        return seats.get(player) == Seat.WITCH && finalRole != null && finalRole != SparkDlcRoles.grandWitch();
+    }
+
+    /** The view of every participant, as the board publishes it. / 每名参与者的视图，即告示板发布的内容。 */
+    Map<UUID, View> views() {
+        boolean done = drawDone;
+        Map<UUID, View> views = new LinkedHashMap<>();
+        for (Map.Entry<UUID, Seat> entry : seats.entrySet()) {
+            UUID player = entry.getKey();
+            Seat seat = entry.getValue();
+            Group group = groups.get(seat);
+            Role role = seat.picks() && !done ? null : finalRole(player);
+            views.put(player, new View(
+                    seat,
+                    seat.picks() && group != null ? group.offeredIds() : List.of(),
+                    seat.picks() ? picks.getOrDefault(player, -1) : -1,
+                    role == null ? null : role.identifier(),
+                    startsAsBewitched(player, role) ? SparkDlcRoles.bewitched().identifier() : null,
+                    role == null ? List.of() : traits.shownTraitsOf(player),
+                    seat.talks() ? mates(seat, done) : List.of(),
+                    killerOptionsFor(player)));
+        }
+        return views;
+    }
+
+    /**
+     * The faction as its picking members see it: every member's live pick while picks are open, their role once the
+     * draw is done. A member who only reads (locked by an admin) has no pick, and their role, which is settled from the
+     * start, shows from the start.
+     * 自选成员眼中的本阵营：选择开放期间为每名成员的实时选择，抽签完成后为其身份。只观看的成员（被管理员锁定）没有选择，其身份从
+     * 一开始就已确定，也从一开始就显示。
+     */
+    private List<Mate> mates(Seat faction, boolean done) {
+        List<Mate> mates = new ArrayList<>();
+        for (UUID member : factions.getOrDefault(faction, List.of())) {
+            boolean picks = seats.get(member) == faction;
+            Role role = picks && !done ? null : finalRole(member);
+            mates.add(new Mate(member, names.getOrDefault(member, ""), picks ? picks(member) : -1,
+                    role == null ? null : role.identifier()));
+        }
+        return mates;
+    }
+
+    private int picks(UUID player) {
+        return picks.getOrDefault(player, -1);
+    }
+
+    /**
+     * Owner: "卧底开局知道杀手阵营能选的所有身份": the Undercover, and nobody else, is told what the killers are offered.
+     * 所有者：“卧底开局知道杀手阵营能选的所有身份”：只有卧底会被告知杀手可选的身份。
+     */
+    List<Identifier> killerOptionsFor(UUID player) {
+        Group killers = groups.get(Seat.KILLER);
+        return killers != null && dealt.get(player) == Noellesroles.UNDERCOVER ? killers.offeredIds() : List.of();
+    }
+}

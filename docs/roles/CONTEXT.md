@@ -69,10 +69,10 @@ neutral passes, before the civilians and before anything is announced, equipped 
 Jotaro turns one not-yet-seated player, a would-be civilian, into Jotaro, so the killer, police and neutral counts
 are untouched; with no free seat or with Jotaro switched off every Dio falls back to `wathe:killer`. A Jotaro an
 admin forced without a Dio is left as forced (the mixin's second injector remembers the forced Jotaros right before
-Wathe's forced-role pass empties its list); any other Jotaro without a Dio, which only the dual-select plan of a pair
-whose Dio left or was forced into another role before the real deal can produce, goes back to "no role yet" at the
+Wathe's forced-role pass empties its list); any other Jotaro without a Dio, which only the dual-select or self-select
+plan of a pair whose Dio left or was forced into another role before the real deal can produce, goes back to "no role yet" at the
 seam and is seated by the civilian pass (`DioJotaroPairingRules.loneJotaroReturns`). Lists that know the pair: `DualSelectOffers.tiedRoles` (neither side
-of a switch), `SchrodingersCatKillerPool.completesMidRound` and the Conscience compensation killer pick in
+of a switch), `SelfSelectDraw.isOpenKillerSeat` (a Dio keeps his deal and is never offered), `SchrodingersCatKillerPool.completesMidRound` and the Conscience compensation killer pick in
 `TraitAssignmentService` (no Dio from a mid-round or post-pairing conversion, both through
 `DioJotaroPairingService.bringsPartnerAtDeal`); the Black Raven needs no row (Jotaro is refused as police and never
 listed). Jotaro moves in every time stop (mover rule in `JotaroFeatureService`); Dio does not, except as the owner
@@ -10118,7 +10118,7 @@ SparkTraits `isBlockingTeamWinNeutral`.
 
 Variants never appear naturally; the Bewitched promotion rolls the special-accomplice pool.
 `BewitchedPromotionService.promote` picks the role once, before any mutation (`BewitchedPromotionRules.choose`):
-1. **Lock.** The player's `/sparkdlc forceAccompliceRole` lock wins: the plain Accomplice always; a special
+1. **Lock.** The player's lock (`/sparkdlc forceAccompliceRole`, or the player's own pick in a self-select round) wins: the plain Accomplice always; a special
    accomplice not used this round even when it is disabled; a used one (or an id no longer registered) is ignored and
    the roll runs.
 2. **Roll.** The pure `AccompliceVariantRoll.pick` makes a uniform choice among the registered variants
@@ -10221,6 +10221,19 @@ tasks it is promoted to an accomplice role through the pool above.
   overworld store, by `BewitchedFeatureService` at `ON_FINISH_FINALIZE`, and cleared for the player when its
   promotion commits. Next-round locks survive round end and the stop Wathe runs on every world at server start
   (Wathe's forced roles are not saved, so re-run `/wathe forceRole` after a restart). The command still runs through `Wathe.executeSupporterCommand`, so the console stores nothing (use `execute as`).
+- **Self-select rounds (owner 2026-12-14).** In a round of the self-select mode (`gamemode.selfselect`, see the "Game
+  modes" row of the root `CONTEXT.md`) every witch picks her own role in the opening and the pick is the lock: at the
+  real start `SelfSelectService.dealFinalRoles` drops every next-round lock
+  (`WitchWorldComponent.clearPendingForcedAccompliceRoles`) and writes one per witch who starts as the Bewitched, for
+  the role she picked or drew, before `ON_FINISH_INITIALIZE` arms them; the lottery gives each special accomplice to
+  one witch, so the "one holder per special accomplice" rule holds, and any number may hold the Accomplice lock. A
+  round can start without a Grand Witch (nobody is forced to take her). The admin locks do nothing there:
+  `/sparkdlc forceAccompliceRole` and `/sparkdlc forcePromotion` are refused with `…self_select_round` while a
+  self-select round is starting or running in any world (`SelfSelectService.isRoundInProgress`; the old spellings share
+  the node), and the Wraith promotion queue does not read a forced promotion in such a round
+  (`WraithPromotionQueue.forcedPromotion`; the lock stays for a later round of another mode). The Undercover of a
+  self-select round is shown the roles the killers may pick from in the opening and gets them as one chat line at the
+  start (`message.sparkdlc.self_select.undercover_killer_options`). Outside this mode nothing changes.
 - **Client.** `client/role/witch/bewitched/BewitchedClientPresentation` draws `hud.sparkdlc.bewitched.progress` (`n/2`)
   bottom-right for a living Bewitched on a confirmed SparkWitch server through `HudRenderCallback` (hidden under F1 or
   without Wathe's train HUD).

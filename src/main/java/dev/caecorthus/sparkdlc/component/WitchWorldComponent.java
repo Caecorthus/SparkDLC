@@ -101,6 +101,15 @@ public final class WitchWorldComponent implements AutoSyncedComponent, ServerTic
         return pendingForcedAccompliceRoles.set(playerUuid, roleId) || dropped;
     }
 
+    /**
+     * Drops every next-round lock. A self-select round calls it when its roles are dealt: there the players' own picks
+     * decide the Bewitched promotions, and an admin lock set before the round does nothing.
+     * 清除所有下一局锁定。自选局在发放身份时调用：那里由玩家自己的选择决定魔化使的晋升，开局前设置的管理员锁定不起作用。
+     */
+    public void clearPendingForcedAccompliceRoles() {
+        pendingForcedAccompliceRoles.clearAll();
+    }
+
     public boolean clearForcedAccompliceRole(UUID playerUuid) {
         return forcedAccompliceRoles.clear(playerUuid);
     }

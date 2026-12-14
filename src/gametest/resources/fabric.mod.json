@@ -86,6 +86,7 @@
       "dev.caecorthus.sparkdlc.gametest.DeathCauseConsumersGameTest",
       "dev.caecorthus.sparkdlc.achievement.DeathCauseAchievementGameTest",
       "dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectGameTest",
+      "dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest",
       "dev.caecorthus.sparkdlc.gametest.PistolsGameTest",
       "dev.caecorthus.sparkdlc.navigation.TaskNavigationGameTest",
       "dev.caecorthus.sparkdlc.trait.global.StandsFirmSelectionGameTest",

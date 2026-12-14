@@ -140,7 +140,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
                 UUID uuid = player.getUuid();
                 boolean witch = witches.contains(player);
                 require(SelfSelectComms.isParticipant(uuid), player.getName().getString() + " is a participant");
-                require(SelfSelectComms.isSilenced(uuid) == !witch
+                require(SelfSelectFlowAccess.silenced(uuid) == !witch
                                 && SelfSelectComms.talkGroupOf(uuid) == (witch ? Seat.WITCH : null),
                         id(opening.dealt.get(uuid)) + " is " + (witch ? "in the witches' group" : "silent") + ": "
                                 + SelfSelectComms.talkGroupOf(uuid));
@@ -245,7 +245,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
 
             hold(table, SelfSelectComponent.READ_TICKS - 1);
             require(table.board.phase() == Phase.READING && table.board.ticksLeft() == 1 && SelfSelectComms.isOpen()
-                            && SelfSelectComms.isSilenced(killerPickers.get(0).getUuid()),
+                            && SelfSelectFlowAccess.silenced(killerPickers.get(0).getUuid()),
                     "the silence lasts to the last held attempt");
 
             // The attempt that is let through: the rules are closed before anything is dealt.
@@ -257,7 +257,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             require(players.stream().noneMatch(table.game::hasAnyRole), "no role is dealt yet");
             for (ServerPlayerEntity player : players) {
                 UUID uuid = player.getUuid();
-                require(!SelfSelectComms.isSilenced(uuid) && !SelfSelectComms.isParticipant(uuid)
+                require(!SelfSelectFlowAccess.silenced(uuid) && !SelfSelectComms.isParticipant(uuid)
                         && SelfSelectComms.talkGroupOf(uuid) == null, "nobody is silenced or grouped any more");
             }
             SelfSelectComms.onChat(witchPickers.get(0), "late");
@@ -273,7 +273,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             require(dealtWhileSilent == 0, dealtWhileSilent + " roles were dealt while the silence was still on");
 
             requireStarted(table, players, expected, planned);
-            require(!SelfSelectComms.isOpen() && players.stream().noneMatch(p -> SelfSelectComms.isSilenced(p.getUuid())),
+            require(!SelfSelectComms.isOpen() && players.stream().noneMatch(p -> SelfSelectFlowAccess.silenced(p.getUuid())),
                     "after the start nobody is silenced");
             for (ServerPlayerEntity player : players) {
                 View view = shown.get(player.getUuid());
@@ -337,7 +337,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             for (ServerPlayerEntity player : players) {
                 boolean talks = jiahao.contains(player);
                 require(SelfSelectComms.isParticipant(player.getUuid())
-                                && SelfSelectComms.isSilenced(player.getUuid()) == !talks
+                                && SelfSelectFlowAccess.silenced(player.getUuid()) == !talks
                                 && SelfSelectComms.talkGroupOf(player.getUuid()) == (talks ? Seat.JIAHAO : null),
                         id(opening.dealt.get(player.getUuid())) + " is " + (talks ? "in Team Jiahao's group" : "silent"));
             }
@@ -365,7 +365,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             require(!SelfSelectComms.isOpen(), "the communication rules are closed");
             for (ServerPlayerEntity player : players) {
                 UUID uuid = player.getUuid();
-                require(!SelfSelectComms.isSilenced(uuid) && !SelfSelectComms.isParticipant(uuid)
+                require(!SelfSelectFlowAccess.silenced(uuid) && !SelfSelectComms.isParticipant(uuid)
                         && SelfSelectComms.talkGroupOf(uuid) == null, "nobody is silenced or grouped any more");
                 require(!seenBy(table, player).concerns(), "the opening screen is closed");
             }

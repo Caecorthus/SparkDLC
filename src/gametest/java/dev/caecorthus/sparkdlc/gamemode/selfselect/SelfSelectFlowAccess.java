@@ -83,4 +83,12 @@ public final class SelfSelectFlowAccess {
         }
         return traits;
     }
+
+    /**
+     * A participant outside every talk group: no public chat, no faction chat, and the voice relay reaches nobody.
+     * 不在任何可交流分组中的参与者：没有公共聊天，没有阵营聊天，语音转发也到不了任何人。
+     */
+    public static boolean silenced(@Nullable UUID player) {
+        return SelfSelectComms.isParticipant(player) && SelfSelectComms.talkGroupOf(player) == null;
+    }
 }

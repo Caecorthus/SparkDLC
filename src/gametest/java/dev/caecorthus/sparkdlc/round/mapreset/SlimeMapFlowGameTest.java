@@ -1118,7 +1118,7 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
                     "the opening was held for " + selfSelectTicksHeld + " ticks instead of " + SelfSelectComponent.TOTAL_TICKS);
             expect(opening.phase() == SelfSelectComponent.Phase.IDLE && SelfSelectFlowAccess.opening(server) == null,
                     "the opening outlived the start of its round: " + opening.phase());
-            expect(!SelfSelectComms.isOpen() && table.stream().noneMatch(player -> SelfSelectComms.isSilenced(player.getUuid())),
+            expect(!SelfSelectComms.isOpen() && table.stream().noneMatch(player -> SelfSelectFlowAccess.silenced(player.getUuid())),
                     "somebody is still silenced in the running round");
             expect(shownRoles.keySet().equals(table.stream().map(ServerPlayerEntity::getUuid).collect(java.util.stream.Collectors.toSet())),
                     "the opening did not settle a role for every player of the roster: " + shownRoles.size());

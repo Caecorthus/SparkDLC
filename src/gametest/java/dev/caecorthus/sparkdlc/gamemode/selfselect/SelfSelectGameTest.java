@@ -450,12 +450,12 @@ public final class SelfSelectGameTest implements FabricGameTest {
                     "a locked killer stays a plain viewer");
             require(SelfSelectComms.talkGroupOf(lockedWitch.getUuid()) == Seat.WITCH
                             && SelfSelectComms.talkGroupOf(lockedInsider.getUuid()) == Seat.JIAHAO
-                            && !SelfSelectComms.isSilenced(lockedWitch.getUuid())
+                            && !SelfSelectFlowAccess.silenced(lockedWitch.getUuid())
                             && SelfSelectComms.mayHear(grandWitch.getUuid(), lockedWitch.getUuid())
                             && SelfSelectComms.mayHear(lockedWitch.getUuid(), bewitched.getUuid()),
                     "the locked members are in their faction's talk group");
             require(SelfSelectComms.talkGroupOf(lockedKiller.getUuid()) == null
-                            && SelfSelectComms.isSilenced(lockedKiller.getUuid())
+                            && SelfSelectFlowAccess.silenced(lockedKiller.getUuid())
                             && !SelfSelectComms.mayHear(lockedWitch.getUuid(), lockedInsider.getUuid()),
                     "a locked killer is silent, and the two factions do not hear each other");
             for (ServerPlayerEntity player : players) {

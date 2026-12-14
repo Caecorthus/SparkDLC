@@ -467,7 +467,14 @@ public final class TaskNavigationOutlines {
         return true;
     }
 
-    /** One extra-provider position, drawn from the original block models and renderers in the loaded chunk. */
+    /**
+     * One extra-provider position, drawn from the block actually there in the loaded chunk: its baked model (with the
+     * axis-aligned fill pass), its block entity renderer for a block drawn only that way, and for a Wathe room door
+     * both, since the moving leaf is a block entity render. No entity is spawned and no stand-in model is used; a block
+     * with neither draws nothing.
+     * 一个额外 provider 位置，按已加载区块中实际存在的方块绘制：烘焙模型（连同轴对齐填充通道）、只由方块实体渲染的方块用其
+     * 渲染器，Wathe 房门两者都画，因为活动门板由方块实体渲染。不生成实体、不替换替身模型；两者皆无的方块不绘制。
+     */
     private static boolean renderExtraBlock(ClientWorld world, MinecraftClient client, BlockPos pos,
                                             MatrixStack matrices, VertexConsumerProvider provider,
                                             OutlineVertexConsumerProvider outlines) {

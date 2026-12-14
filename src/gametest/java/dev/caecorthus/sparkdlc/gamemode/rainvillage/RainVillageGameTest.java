@@ -248,7 +248,22 @@ public final class RainVillageGameTest implements FabricGameTest {
                         && round.sideOf(UUID.randomUUID()) == null,
                 "each member has its side, a stranger none");
         RainVillageRoundComponent again = reload(round, new RainVillageRoundComponent(world), lookup);
-        require(again.active() && again.decided() && again.sides().equals(sides), "and is written as it was read");
+        require(again.active() && again.decided() && again.sides().equals(sides) && !again.healthModeForced(),
+                "and is written as it was read");
+
+        // The switch it owes is saved with the round, and on its own once the round is gone: the debt lasts until the
+        // switch is given back. / 它欠下的开关随对局存盘，对局不在之后也单独保存：这笔账一直记到开关归还为止。
+        round.setHealthModeForced(true);
+        again = reload(round, new RainVillageRoundComponent(world), lookup);
+        require(again.active() && again.healthModeForced(), "a round that turned the switch on comes back owing it");
+        RainVillageRoundComponent over = new RainVillageRoundComponent(world);
+        over.setHealthModeForced(true);
+        NbtCompound owed = new NbtCompound();
+        over.writeToNbt(owed, lookup);
+        require(owed.getSize() == 1 && owed.getBoolean("HealthModeForced"), "the debt alone is saved: " + owed);
+        again = reload(over, new RainVillageRoundComponent(world), lookup);
+        require(!again.active() && again.healthModeForced(), "and read back without a round");
+        round.setHealthModeForced(false);
 
         // The sync packet carries the sides, not the server's own "decided". / 同步数据包携带阵营，不含仅服务端的“已分胜负”。
         RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), world.getRegistryManager());
@@ -341,7 +356,8 @@ public final class RainVillageGameTest implements FabricGameTest {
             require(souls.size() == 2 && operators.size() == 4,
                     "six players with two configured souls: " + table.round.sides());
             require(!TeamFightRoundComponent.KEY.get(table.world).active(), "the mode is no team fight round");
-            require(!table.healthMode.isEnabled(), "the server-wide body-health switch is not touched");
+            require(table.healthMode.isEnabled() && table.round.healthModeForced(),
+                    "the round turns the server-wide body-health switch on and remembers that it did");
 
             List<ServerPlayerEntity> ghosts = table.withRole(SparkDlcRoles.sackGhost());
             List<ServerPlayerEntity> spirits = table.withRole(VengefulSpiritRole.ROLE);
@@ -363,10 +379,9 @@ public final class RainVillageGameTest implements FabricGameTest {
                 }
                 require(BodyPoolCoverage.extraCovered(player) && BodyPoolCoverage.healthModeFor(player)
                                 && BodyPoolCoverage.covers(player),
-                        name + " is on the body-health pool though the server-wide switch is off");
+                        name + " is on the body-health pool");
             }
-            require(!BodyPoolCoverage.extraCovered(outsider) && !BodyPoolCoverage.healthModeFor(outsider),
-                    "somebody outside the round is not on the pool");
+            require(!BodyPoolCoverage.extraCovered(outsider), "the mode's own rule covers nobody outside the round");
 
             // Friendly fire is off from the first tick; there is no truce. / 自第一刻起关闭友伤；没有非交战时间。
             for (ServerPlayerEntity actor : players) {
@@ -446,7 +461,8 @@ public final class RainVillageGameTest implements FabricGameTest {
             table.finishFinalize();
             require(!table.round.active() && table.round.sides().isEmpty() && !table.round.decided(),
                     "the round component is cleared");
-            require(!table.healthMode.isEnabled(), "the server-wide switch is still off");
+            require(!table.healthMode.isEnabled() && !table.round.healthModeForced(),
+                    "the round gives the server-wide switch back: off again, as the server had it");
             for (ServerPlayerEntity player : players) {
                 require(!BodyPoolCoverage.extraCovered(player) && !BodyPoolCoverage.healthModeFor(player),
                         player.getName().getString() + " is off the body-health pool after the round");
@@ -548,6 +564,71 @@ public final class RainVillageGameTest implements FabricGameTest {
      * When the time runs out with both sides alive, nobody wins.
      * 时间耗尽时双方都有人存活，则无人获胜。
      */
+    /**
+     * The whole body-health system is on for as long as a round runs (owner: "必须开启血量系统"): a server that had
+     * the switch on keeps it on afterwards, a switch turned off under a running round is back on with the next tick,
+     * and a round that owes the switch hands the debt to a team fight still running in another world.
+     * 对局进行期间整套部位血量系统都开启（所有者：“必须开启血量系统”）：原本开着开关的服务器在对局后保持开启；进行中的对局里被
+     * 关掉的开关在下一 tick 重新打开；欠着开关的对局结束时，会把这笔账转给另一个世界里仍在进行的团队战。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void theRoundKeepsTheBodyHealthSwitchOn(TestContext test) {
+        // A server with the switch already on: nothing is owed and nothing changes.
+        // 开关本就开着的服务器：不欠任何东西，也不改变任何东西。
+        try (Round table = new Round(test)) {
+            table.healthMode.setEnabled(true);
+            table.add(2);
+            table.begin();
+            table.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            require(table.healthMode.isEnabled() && !table.round.healthModeForced(),
+                    "a switch that was on already is not the round's to give back");
+            table.finishFinalize();
+            require(table.healthMode.isEnabled() && !table.round.healthModeForced(),
+                    "the server keeps the switch on after the round");
+        }
+
+        try (Round table = new Round(test)) {
+            table.healthMode.setEnabled(true);
+            table.add(2);
+            table.begin();
+            table.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            // Whatever turns it off in the middle of the round. / 对局中途无论是谁把它关掉。
+            table.healthMode.setEnabled(false);
+            table.tick(1);
+            require(table.healthMode.isEnabled() && table.round.healthModeForced() && !table.round.decided(),
+                    "the next tick turns the switch back on, and the round now owes it");
+
+            // A team fight round in another world when this round ends: it inherits the debt in its own saved flag,
+            // and the switch stays on for it.
+            // 本局结束时另一个世界里有团队战对局：它在自己已保存的标记中接下这笔账，开关为它保持开启。
+            ServerWorld elsewhere = null;
+            for (ServerWorld other : table.world.getServer().getWorlds()) {
+                if (other != table.world && !TeamFightRoundComponent.KEY.get(other).active()) {
+                    elsewhere = other;
+                    break;
+                }
+            }
+            if (elsewhere != null) {
+                TeamFightRoundComponent teamFight = TeamFightRoundComponent.KEY.get(elsewhere);
+                teamFight.begin(Map.of(UUID.randomUUID(), 0), 1);
+                try {
+                    require(!table.settings.healthModeForced(), "the team fight owed nothing before");
+                    table.finishFinalize();
+                    require(table.healthMode.isEnabled() && !table.round.healthModeForced()
+                                    && table.settings.healthModeForced(),
+                            "the switch stays on for the team fight, which now owes it");
+                } finally {
+                    teamFight.clear();
+                }
+            } else {
+                table.finishFinalize();
+                require(!table.healthMode.isEnabled() && !table.round.healthModeForced(),
+                        "the round turns off the switch it turned on");
+            }
+        }
+        test.complete();
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
     public void theTimeRunningOutIsADraw(TestContext test) {
         try (Round table = new Round(test)) {
@@ -807,6 +888,7 @@ public final class RainVillageGameTest implements FabricGameTest {
                 }
             }
             round.clear();
+            round.setHealthModeForced(false);
             for (ServerPlayerEntity player : connected) {
                 // What Wathe's finalize does for every player: ends whatever a role kept on them.
                 // Wathe 收尾时对每名玩家所做的：结束身份留在他们身上的一切。

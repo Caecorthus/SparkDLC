@@ -3,13 +3,12 @@ package dev.caecorthus.sparkdlc.role.witch.potiongunner.shell;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerRules;
 
 import java.util.List;
-import java.util.function.Predicate;
 
 /**
  * Pure per-shell hit reward: {@link PotionGunnerRules#HIT_REWARD} for every caught player that is neither the gunner
- * nor an ally, paid once per shell, and only while the gunner is online, alive, playing (not spectating, or inside a
+ * nor an ally (none for a TR shell), paid once per shell, and only while the gunner is online, alive, playing (not spectating, or inside a
  * Rift Gate) and still exactly the Potion Gunner (no posthumous pay, as with the Time Stealer's stamps).
- * 纯计算的每颗炮弹命中奖励：每名被波及且既非药炮手本人也非己方的玩家计 {@link PotionGunnerRules#HIT_REWARD}，
+ * 纯计算的每颗炮弹命中奖励：每名被波及且既非药炮手本人也非己方的玩家计 {@link PotionGunnerRules#HIT_REWARD}（TR 弹不计），
  * 每颗炮弹结算一次；仅在药炮手在线、存活、仍在对局中（非旁观，或位于裂隙门内）且仍精确为药炮手时发放
  * （与窃时者印章一样没有身后奖励）。
  */
@@ -18,15 +17,18 @@ public final class PotionBlastRewards {
     }
 
     /**
-     * Hits that count for the reward, read after the effect ran. A shell that kills ({@code killingShell}, TR) pays
-     * only for the targets still living afterwards: a player it blew up gives nothing (owner 2026-12-12).
-     * 计入奖励的命中数，在效果执行之后读取。会炸死人的炮弹（{@code killingShell}，即 TR）只对之后仍存活的目标付钱：
-     * 被它炸死的玩家不给钱（所有者 2026-12-12）。
+     * Hits that count for the reward. A shell that kills ({@code killingShell}, TR) counts none: it pays neither for
+     * the players it blew up (owner 2026-12-12) nor for those it caught and left alive (owner 2026-12-14).
+     * 计入奖励的命中数。会炸死人的炮弹（{@code killingShell}，即 TR）一个都不计：被它炸死的玩家不给钱（所有者 2026-12-12），
+     * 炸到但没炸死的玩家也不给（所有者 2026-12-14）。
      */
-    public static int rewardedHits(List<PotionBlastHit> hits, boolean killingShell, Predicate<PotionBlastHit> livingAfter) {
+    public static int rewardedHits(List<PotionBlastHit> hits, boolean killingShell) {
+        if (killingShell) {
+            return 0;
+        }
         int count = 0;
         for (PotionBlastHit hit : hits) {
-            if (hit.rewarded() && (!killingShell || livingAfter.test(hit))) {
+            if (hit.rewarded()) {
                 count++;
             }
         }

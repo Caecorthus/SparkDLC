@@ -10857,7 +10857,8 @@ special-accomplice pool from `PotionGunnerFeatureService`, and its post-promotio
     and exact-pair approval; an offline gunner vetoes nobody, and the faction filter still applies.
   - Effects run inside `JudgeKillAttribution.runWith` for the gunner.
   - +15 gold per caught player who is neither an ally nor the gunner, paid only to an online, living, non-spectator
-    gunner who is still exactly the Potion Gunner after the effect. A gunner inside a Rift Gate counts as a
+    gunner who is still exactly the Potion Gunner after the effect. A TR shell pays nothing, for the players it
+    kills (owner 2026-12-12) and for those it leaves alive (owner 2026-12-14). A gunner inside a Rift Gate counts as a
     non-spectator here (an alive spectator, Riftwalker D3; owner 2026-10-04, `PotionBlastRewards.notSpectating`).
 - **Effects.**
   - GW-DK: Blindness + Slowness II for up to 7 s.

@@ -58,10 +58,11 @@ public final class PotionGunnerRules {
     public static final int SHELL_LIFETIME_TICKS = 100;
 
     /**
-     * Gold paid per non-allied player caught in one blast. A TR shell pays it only for those it leaves alive: whoever
-     * it blows up pays nothing (owner 2026-12-12, "TR 弹现在改成炸死的人将不会给经济").
-     * 每颗炮弹每波及一名非己方玩家所得金币。TR 弹只对炸后仍活着的人付这笔钱：被它炸死的人不给钱（所有者 2026-12-12，
-     * “TR 弹现在改成炸死的人将不会给经济”）。
+     * Gold paid per non-allied player caught in one blast of a GW-DK, GW-AC or GW-MR shell. A TR shell pays nothing,
+     * neither for those it blows up (owner 2026-12-12, "TR 弹现在改成炸死的人将不会给经济") nor for those it leaves
+     * alive (owner 2026-12-14, "TR 炸到人但没炸死也不给经济了").
+     * GW-DK、GW-AC、GW-MR 弹每波及一名非己方玩家所得金币。TR 弹一分不给：被它炸死的人不给钱（所有者 2026-12-12，
+     * “TR 弹现在改成炸死的人将不会给经济”），炸到但没炸死的人也不给（所有者 2026-12-14，“TR 炸到人但没炸死也不给经济了”）。
      */
     public static final int HIT_REWARD = 15;
 

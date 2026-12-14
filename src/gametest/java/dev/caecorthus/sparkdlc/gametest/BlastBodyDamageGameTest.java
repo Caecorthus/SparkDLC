@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
 import dev.caecorthus.sparkdlc.health.BodyArmorSlot;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
@@ -30,12 +31,15 @@ import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastContext;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastHit;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastResolver;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastService;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionShellEntity;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.effect.TrShellEffect;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.GrenadeEntity;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -841,6 +845,56 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * A TR shell pays its gunner no hit reward, through the real blast: not for a target it only wounds (owner
+     * 2026-12-14) and not for one it kills (owner 2026-12-12; the kill still pays the faction's kill reward). The same
+     * gunner is paid
+     * {@link PotionGunnerRules#HIT_REWARD} for the same target by a GW-DK shell, so it is the shell that decides.
+     * TR 弹经由真实的爆炸流程不给药炮手任何命中奖励：只炸伤的目标不给（所有者 2026-12-14），炸死的目标也不给（所有者
+     * 2026-12-12；击杀仍会发阵营的击杀奖励）。同一名药炮手用 GW-DK 弹炸到同一目标照常得到 {@link PotionGunnerRules#HIT_REWARD}，可见决定这一点的是炮弹。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aTrShellPaysNoHitReward(TestContext context) {
+        Round round = new Round(context, "tr_reward");
+        try {
+            ServerPlayerEntity gunner = round.enlist("gunner", SparkDlcRoles.potionGunner(), ALOFT);
+            ServerPlayerEntity victim = round.enlist("victim", WatheRoles.CIVILIAN, new BlockPos(1, 2, 1));
+            round.begin(true);
+            BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
+            PlayerShopComponent purse = PlayerShopComponent.KEY.get(gunner);
+            purse.setBalance(100);
+
+            // The wounding shell of aTrShellCastsItsRaysThroughItsCube. / 即 aTrShellCastsItsRaysThroughItsCube 中只致伤的那一发。
+            PotionBlastService.detonate(shell(round, gunner, PotionShellType.TR),
+                    victim.getPos().add(4.2, FLOOR_BLAST_HEIGHT, 1.0));
+            check(GameFunctions.isPlayerPlayingAndAlive(victim) && round.kills().isEmpty()
+                    && body.totalHealth() < BodyHealthRules.TOTAL_MAX, "the test needs a wounded survivor: "
+                    + body.totalHealth() + ", " + round.kills());
+            check(purse.getBalance() == 100, "a TR shell paid for a survivor: " + purse.getBalance());
+
+            // The same gunner and target with a GW-DK shell: paid. / 同一名药炮手与目标，换成 GW-DK 弹：照常付钱。
+            PotionBlastService.detonate(shell(round, gunner, PotionShellType.DK),
+                    victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 1.0));
+            check(purse.getBalance() == 100 + PotionGunnerRules.HIT_REWARD, "a GW-DK shell pays its hit reward: "
+                    + purse.getBalance());
+
+            // A TR shell that kills pays no hit reward either. What the gunner gets is the witch faction's kill reward,
+            // Wathe's MONEY_PER_KILL, which any kill of theirs pays (FactionKillRewardAdapter), not the shell.
+            // 炸死人的 TR 弹同样不付命中奖励。药炮手拿到的是魔女阵营的击杀奖励，即 Wathe 的 MONEY_PER_KILL：其任何击杀都会发
+            // （FactionKillRewardAdapter），与炮弹无关。
+            body.restoreAll();
+            int beforeKill = purse.getBalance();
+            PotionBlastService.detonate(shell(round, gunner, PotionShellType.TR),
+                    victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 1.0));
+            round.checkKilled(victim, gunner, SparkDlcDeathReasons.POTION_SHELL);
+            check(purse.getBalance() == beforeKill + GameConstants.MONEY_PER_KILL, "a TR kill pays the faction's kill "
+                    + "reward and no hit reward: " + beforeKill + " -> " + purse.getBalance());
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
     // ---- Helpers ----
 
     /**
@@ -943,6 +997,13 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
                 gunner.getUuid(), gunner);
         check(hits.size() == 1 && hits.get(0).target() == victim, "the TR shell resolves " + hits);
         return hits.get(0);
+    }
+
+    /** A match shell of {@code type} as the launcher makes it, not spawned. / 与炮筒所造一致的一颗 {@code type} 对局炮弹，未加入世界。 */
+    private static PotionShellEntity shell(Round round, ServerPlayerEntity gunner, PotionShellType type) {
+        PotionShellEntity shell = new PotionShellEntity(round.world, gunner);
+        shell.setItem(new ItemStack(SparkDlcItems.potionShell(type)));
+        return shell;
     }
 
     private static PotionBlastContext context(Round round, Vec3d centre, ServerPlayerEntity gunner,

@@ -7,7 +7,6 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPuppetHits;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerRules;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
-import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.effect.PotionShellTargets;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.session.RiftSessionService;
 import dev.caecorthus.sparkdlc.util.OffMatchUse;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -91,11 +90,9 @@ public final class PotionBlastService {
         } else {
             stolen[0] = PotionShellEffects.apply(context);
         }
-        // TR pays only for the targets it left alive (owner 2026-12-12). A dormant Fiend that feigns death counts as
-        // killed on purpose: paying for it would tell the gunner the "corpse" is alive.
-        // TR 只对炸后仍存活的目标付钱（所有者 2026-12-12）。装死的休眠魔人有意按被炸死计算：给钱会让药炮手知道这具“尸体”还活着。
-        payReward(world, gunner, PotionBlastRewards.rewardedHits(hits, type.hitsEveryone(),
-                hit -> PotionShellTargets.isLiving(hit.target())), stolen[0]);
+        // TR pays for nobody, killed or left alive (owner 2026-12-12 and 2026-12-14).
+        // TR 对谁都不付钱，无论炸死还是没炸死（所有者 2026-12-12 与 2026-12-14）。
+        payReward(world, gunner, PotionBlastRewards.rewardedHits(hits, type.hitsEveryone()), stolen[0]);
     }
 
     private static void present(ServerWorld world, PotionShellEntity shell, Vec3d center) {

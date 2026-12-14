@@ -43,6 +43,7 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemUsageContext;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtList;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.MinecraftServer;
@@ -55,6 +56,7 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
 import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
@@ -69,6 +71,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -433,14 +436,30 @@ public final class DemolitionGameTest implements FabricGameTest {
                         && replayed.truceTicks() == DemolitionRules.TRUCE_TICKS && replayed.teams().equals(matchTeams),
                 "a restarted round is in its truce again, with the teams it had");
 
-        TeamFightMapComponent map = new TeamFightMapComponent(world);
-        require(map.attackers() == 0 && reload(map, new TeamFightMapComponent(world), lookup).attackers() == 0,
-                "a map names no attacking team until it is told one");
+        // The mode's own set-up of a map: two spawn points at most, the attacking team, nothing saved until set.
+        // 本模式自己的地图设置：至多两个出生点、进攻队伍，未设置时什么也不保存。
+        DemolitionMapComponent map = new DemolitionMapComponent(world);
+        NbtCompound untouched = new NbtCompound();
+        map.writeToNbt(untouched, lookup);
+        require(map.attackers() == 0 && map.spawnPoints().isEmpty() && untouched.isEmpty()
+                        && reload(map, new DemolitionMapComponent(world), lookup).attackers() == 0,
+                "a map names no attacking team and no spawn point until it is told one: " + untouched);
         map.setAttackers(2);
-        require(reload(map, new TeamFightMapComponent(world), lookup).attackers() == 2,
-                "the map's attacking team survives a save and load");
+        TeamFightMapComponent.SpawnPoint attackersPoint = new TeamFightMapComponent.SpawnPoint(1.5, 64.0, 2.5, 90.0F, 5.0F);
+        TeamFightMapComponent.SpawnPoint defendersPoint = new TeamFightMapComponent.SpawnPoint(9.5, 65.0, 8.5, -90.0F, 0.0F);
+        require(map.addSpawnPoint(attackersPoint) == 1 && map.addSpawnPoint(defendersPoint) == 2
+                        && map.addSpawnPoint(attackersPoint) == 0,
+                "the mode's two teams get a spawn point each and there is no third: " + map.spawnPoints());
+        DemolitionMapComponent reloaded = reload(map, new DemolitionMapComponent(world), lookup);
+        require(reloaded.attackers() == 2 && reloaded.spawnPoints().equals(List.of(attackersPoint, defendersPoint)),
+                "the map's attacking team and spawn points survive a save and load: " + reloaded.spawnPoints());
+        require(!map.removeSpawnPoint(3) && !map.removeSpawnPoint(0) && map.removeSpawnPoint(1)
+                        && map.spawnPoints().equals(List.of(defendersPoint)),
+                "removing team 1's point moves the other one up: " + map.spawnPoints());
+        map.clearSpawnPoints();
         map.setAttackers(-3);
-        require(map.attackers() == 0 && DemolitionRules.attackers(map.attackers()) == 1, "never a negative team");
+        require(map.spawnPoints().isEmpty() && map.attackers() == 0 && DemolitionRules.attackers(map.attackers()) == 1,
+                "never a negative team");
 
         // The teams' round keeps the length of its truce, which is this mode's own; a team fight's is not written.
         // 队伍所在的对局会保存非交战时间的长度（本模式有自己的值）；团队战自己的长度不会写入存档。
@@ -459,35 +478,322 @@ public final class DemolitionGameTest implements FabricGameTest {
         test.complete();
     }
 
+    /**
+     * {@code /sparkdlc demolition} through the dispatcher (owner 2026-12-13: the mode's commands are its own): the
+     * attacking team and the two spawn points it stores are the demolition mode's, the team fight's set-up of the
+     * same map is neither read nor changed by it, and {@code /sparkdlc teamFight} changes nothing of the mode's.
+     * {@code teamFight attackers}, where the attacking team was set before, is still the same command.
+     * 经由命令分发器执行 {@code /sparkdlc demolition}（所有者 2026-12-13：本模式的指令归它自己）：它保存的进攻队伍与两个出生点属于
+     * 爆破模式，同一张地图的团队战设置既不被它读取也不被它修改，{@code /sparkdlc teamFight} 也不会改动本模式的任何设置。
+     * 此前用来设定进攻队伍的 {@code teamFight attackers} 仍是同一条命令。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theAttackersCommandNamesTheMapsAttackingTeam(TestContext test) {
+    public void theDemolitionCommandSetsUpTheModeOnItsOwn(TestContext test) {
         ServerWorld world = test.getWorld();
         RegistryWrapper.WrapperLookup lookup = world.getRegistryManager();
         CommandDispatcher<ServerCommandSource> dispatcher = world.getServer().getCommandManager().getDispatcher();
-        TeamFightMapComponent map = TeamFightMapComponent.KEY.get(world);
+        DemolitionMapComponent map = DemolitionMapComponent.KEY.get(world);
+        TeamFightMapComponent teamFight = TeamFightMapComponent.KEY.get(world);
+        MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(world);
         NbtCompound mapBefore = new NbtCompound();
+        NbtCompound teamFightBefore = new NbtCompound();
+        NbtCompound areasBefore = new NbtCompound();
         map.writeToNbt(mapBefore, lookup);
+        teamFight.writeToNbt(teamFightBefore, lookup);
+        areas.writeToNbt(areasBefore, lookup);
         try {
             map.readFromNbt(new NbtCompound(), lookup);
-            ServerCommandSource admin = source(world, 4);
-            ServerCommandSource plain = source(world, 0);
-            require(map.attackers() == 0, "a fresh map names no attacking team");
+            teamFight.readFromNbt(new NbtCompound(), lookup);
+            areas.setPlayArea(new Box(100.0, 60.0, 100.0, 200.0, 90.0, 200.0));
+            // The administrator stands in the play area; a command source's rotation: x is the pitch, y the yaw.
+            // 管理员站在游玩区域内；命令源的朝向：x 为俯仰，y 为偏航。
+            Vec3d standing = new Vec3d(150.5, 70.0, 150.5);
+            Vec2f facing = new Vec2f(15.0F, 90.0F);
+            ServerCommandSource admin = source(world, 4).withPosition(standing).withRotation(facing);
+            ServerCommandSource plain = source(world, 0).withPosition(standing).withRotation(facing);
+            require(map.attackers() == 0 && map.spawnPoints().isEmpty(), "a fresh map has no demolition set-up");
 
-            require(run(dispatcher, admin, "sparkdlc teamFight attackers 2") == 2 && map.attackers() == 2,
+            require(run(dispatcher, admin, "sparkdlc demolition attackers 2") == 2 && map.attackers() == 2,
                     "team 2 attacks on this map: " + map.attackers());
-            require(run(dispatcher, admin, "sparkdlc teamFight attackers 1") == 1 && map.attackers() == 1,
+            require(run(dispatcher, admin, "sparkdlc demolition attackers 1") == 1 && map.attackers() == 1,
                     "team 1 attacks again: " + map.attackers());
-            for (String refused : List.of("sparkdlc teamFight attackers 0", "sparkdlc teamFight attackers 3",
-                    "sparkdlc teamFight attackers")) {
+            for (String refused : List.of("sparkdlc demolition attackers 0", "sparkdlc demolition attackers 3",
+                    "sparkdlc demolition attackers")) {
                 require(failure(dispatcher, admin, refused) != null && map.attackers() == 1, "'" + refused + "' is refused");
             }
+            // The spelling published before the split is the same command. / 拆分之前发布的写法是同一条命令。
+            require(run(dispatcher, admin, "sparkdlc teamFight attackers 2") == 2 && map.attackers() == 2,
+                    "the old spelling still names the mode's attacking team: " + map.attackers());
+
+            TeamFightMapComponent.SpawnPoint typed = new TeamFightMapComponent.SpawnPoint(110.0, 61.0, 190.5, 90.0F, 15.0F);
+            TeamFightMapComponent.SpawnPoint stood = new TeamFightMapComponent.SpawnPoint(150.5, 70.0, 150.5, 90.0F, 15.0F);
+            require(run(dispatcher, admin, "sparkdlc demolition spawnPoint list") == 0, "an empty map lists nothing");
+            require(run(dispatcher, admin, "sparkdlc demolition spawnPoint 110 61 190.5") == 1
+                            && map.spawnPoints().equals(List.of(typed)),
+                    "the first spawn point is team 1's, at the typed coordinates: " + map.spawnPoints());
+            require(run(dispatcher, admin, "sparkdlc demolition spawnPoint") == 2
+                            && map.spawnPoints().equals(List.of(typed, stood)),
+                    "the second is team 2's, where the administrator stands: " + map.spawnPoints());
+            require(failure(dispatcher, admin, "sparkdlc demolition spawnPoint") != null
+                            && failure(dispatcher, admin, "sparkdlc demolition spawnPoint 0 0 0") != null
+                            && map.spawnPoints().equals(List.of(typed, stood)),
+                    "the mode has two teams: a third spawn point is refused");
+            CommandSyntaxException full = failure(dispatcher, admin, "sparkdlc demolition spawnPoint 0 0 0");
+            require(full != null && "commands.sparkdlc.demolition.spawn.full".equals(key(full.getRawMessage())),
+                    "and it is refused for being the third, before its place is looked at: " + full);
+            require(run(dispatcher, admin, "sparkdlc demolition spawnPoint list") == 2, "the list counts the spawn points");
+            require(run(dispatcher, admin, "sparkdlc demolition") == 1, "without an argument the set-up is shown");
+            // What each mode's command says, by message: the mode's sides and its two points here, nothing of the
+            // mode under the team fight's.
+            // 两种模式的指令各自显示什么（按消息核对）：这里是本模式的攻守与两个出生点，团队战的指令之下没有本模式的任何内容。
+            List<Text> shown = new ArrayList<>();
+            ServerCommandSource reader = source(world, 4, shown).withPosition(standing).withRotation(facing);
+            require(run(dispatcher, reader, "sparkdlc demolition") == 1, "the set-up is shown to whoever asks");
+            require(keys(shown).equals(List.of("commands.sparkdlc.demolition.info.sides",
+                            "commands.sparkdlc.demolition.spawn.entry", "commands.sparkdlc.demolition.spawn.entry",
+                            "commands.sparkdlc.demolition.info.operator")),
+                    "the mode's command shows the sides, both spawn points and where the Operator is set: " + keys(shown));
+            require(Arrays.equals(arguments(shown.get(0)), new Object[] {2, 1})
+                            && Arrays.equals(arguments(shown.get(1)), new Object[] {1, "110.0", "61.0", "190.5"})
+                            && Arrays.equals(arguments(shown.get(2)), new Object[] {2, "150.5", "70.0", "150.5"}),
+                    "with team 2 attacking and each team's point: " + Arrays.toString(arguments(shown.get(0))) + ", "
+                            + Arrays.toString(arguments(shown.get(1))) + ", " + Arrays.toString(arguments(shown.get(2))));
+            shown.clear();
+            require(run(dispatcher, reader, "sparkdlc teamFight") == 1 && !shown.isEmpty(), "the team fight shows its own");
+            for (String key : keys(shown)) {
+                require(key.startsWith("commands.sparkdlc.teamfight.") && !key.contains("attackers"),
+                        "the team fight's command shows nothing of this mode: " + keys(shown));
+            }
+            shown.clear();
+            require(run(dispatcher, reader, "sparkdlc demolition spawnPoint remove 2") == 1
+                            && keys(shown).equals(List.of("commands.sparkdlc.demolition.spawn.removed")),
+                    "removing team 2's point moves nothing up: " + keys(shown));
+            shown.clear();
+            require(run(dispatcher, reader, "sparkdlc demolition spawnPoint") == 2
+                            && keys(shown).equals(List.of("commands.sparkdlc.demolition.spawn.added"))
+                            && map.spawnPoints().equals(List.of(typed, stood)),
+                    "the second point completes the pair, with nothing more to say: " + keys(shown));
+            shown.clear();
+            require(teamFight.spawnPoints().isEmpty() && teamFight.teams() == 0,
+                    "the team fight's set-up of the map is untouched: " + teamFight.spawnPoints());
+
+            // The other way round: the team fight's command stores the team fight's points and nothing here.
+            // 反过来：团队战的命令只保存团队战的出生点，不改动这里的任何内容。
+            require(run(dispatcher, admin, "sparkdlc teamFight spawnPoint 120.5 61 120.5") == 1
+                            && run(dispatcher, admin, "sparkdlc teamFight spawnPoint clear") == 1
+                            && map.spawnPoints().equals(List.of(typed, stood)) && map.attackers() == 2,
+                    "the team fight's spawn points come and go without the mode's: " + map.spawnPoints());
+
+            require(run(dispatcher, reader, "sparkdlc demolition spawnPoint remove 1") == 1
+                            && map.spawnPoints().equals(List.of(stood))
+                            && keys(shown).equals(List.of("commands.sparkdlc.demolition.spawn.removed",
+                                    "commands.sparkdlc.demolition.spawn.moved_up"))
+                            && Arrays.equals(arguments(shown.get(1)), new Object[] {2, 1}),
+                    "removing team 1's point moves team 2's up, and says so: " + map.spawnPoints() + " " + keys(shown));
+            shown.clear();
+            require(failure(dispatcher, admin, "sparkdlc demolition spawnPoint remove 2") != null
+                            && failure(dispatcher, admin, "sparkdlc demolition spawnPoint remove 3") != null
+                            && map.spawnPoints().equals(List.of(stood)), "a team without a spawn point has none to remove");
+            require(failure(dispatcher, admin, "sparkdlc demolition spawnPoint 0 0 0") != null
+                            && map.spawnPoints().equals(List.of(stood)), "a point outside the play area is refused");
+            require(run(dispatcher, admin, "sparkdlc demolition spawnPoint clear") == 1 && map.spawnPoints().isEmpty()
+                            && map.attackers() == 2, "clear removes the spawn points and keeps the attacking team");
+            require(run(dispatcher, reader, "sparkdlc demolition spawnPoint") == 1
+                            && keys(shown).equals(List.of("commands.sparkdlc.demolition.spawn.added",
+                                    "commands.sparkdlc.demolition.spawn.incomplete")),
+                    "a first point alone is saved with the note that it is not played on yet: " + keys(shown));
+            require(run(dispatcher, admin, "sparkdlc demolition spawnPoint clear") == 1 && map.spawnPoints().isEmpty(),
+                    "and cleared again");
+
             // Under the shared /sparkdlc root a refused subcommand is an unknown argument, not an unknown command.
             // 在共用的 /sparkdlc 根节点下，被拒绝的子命令是未知参数，而不是未知命令。
-            CommandSyntaxException denied = failure(dispatcher, plain, "sparkdlc teamFight attackers 2");
-            require(denied != null && denied.getType() == CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownArgument()
-                    && map.attackers() == 1, "a player without the permission does not have the command: " + denied);
+            for (String command : List.of("sparkdlc demolition", "sparkdlc demolition attackers 1",
+                    "sparkdlc demolition spawnPoint", "sparkdlc teamFight attackers 1")) {
+                CommandSyntaxException denied = failure(dispatcher, plain, command);
+                require(denied != null
+                                && denied.getType() == CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownArgument()
+                                && map.attackers() == 2 && map.spawnPoints().isEmpty(),
+                        "a player without the permission does not have '" + command + "': " + denied);
+            }
         } finally {
             map.readFromNbt(mapBefore, lookup);
+            teamFight.readFromNbt(teamFightBefore, lookup);
+            areas.readFromNbt(areasBefore, lookup);
+            areas.sync();
+        }
+        test.complete();
+    }
+
+    /**
+     * A map saved before the two modes' set-ups were split (2026-12-13) keeps what the demolition mode had on it: the
+     * team fight's spawn points of teams 1 and 2 and the attacking team become the mode's own, once, as they were when
+     * the map was loaded. After that, and on a map saved since, the two modes share nothing.
+     * 两种模式的设置拆分（2026-12-13）之前保存的地图保留爆破模式原有的内容：团队战第 1、2 队的出生点与进攻队伍按地图加载时的样子
+     * 一次性成为本模式自己的设置。此后，以及在拆分之后保存的地图上，两种模式不再共用任何东西。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aMapSavedBeforeTheSplitKeepsItsDemolitionSetUp(TestContext test) {
+        ServerWorld world = test.getWorld();
+        RegistryWrapper.WrapperLookup lookup = world.getRegistryManager();
+        TeamFightMapComponent.SpawnPoint first = new TeamFightMapComponent.SpawnPoint(1.5, 64.0, 2.5, 90.0F, 0.0F);
+        TeamFightMapComponent.SpawnPoint second = new TeamFightMapComponent.SpawnPoint(9.5, 64.0, 2.5, -90.0F, 12.5F);
+        TeamFightMapComponent.SpawnPoint third = new TeamFightMapComponent.SpawnPoint(5.5, 64.0, 9.5, 0.0F, 0.0F);
+        // What a build before the split wrote: the shared spawn points, the team limit, the attacking team.
+        // 拆分之前的构建写下的内容：共用的出生点、队伍上限、进攻队伍。
+        // Spelt key by key, as that build's writer did, never through today's writer.
+        // 逐个键写出，与当时构建的写法一致，绝不经过今天的写入代码。
+        NbtCompound before = new NbtCompound();
+        before.put("SpawnPoints", preSplitSpawnPoints(first, second, third));
+        before.putInt("Teams", 3);
+        before.putInt("Attackers", 2);
+
+        TeamFightMapComponent old = new TeamFightMapComponent(world);
+        old.readFromNbt(before, lookup);
+        require(old.spawnPoints().equals(List.of(first, second, third)) && old.teams() == 3,
+                "the team fight's own set-up is read as before: " + old.spawnPoints());
+        // Not taken yet: a save and a load later it is still owed, as it was first read, whatever the team fight's
+        // own points became meanwhile.
+        // 尚未取走：保存并重新读取之后它仍然欠着，内容与最初读出时相同，无论团队战自己的出生点其间变成了什么。
+        old.removeSpawnPoint(1);
+        NbtCompound resaved = new NbtCompound();
+        old.writeToNbt(resaved, lookup);
+        require(!resaved.contains("Attackers"), "the attacking team is not written in the old place again: " + resaved);
+        TeamFightMapComponent restarted = new TeamFightMapComponent(world);
+        restarted.readFromNbt(resaved, lookup);
+        TeamFightMapComponent.DemolitionLegacy owed = restarted.takeDemolitionLegacy();
+        require(owed != null && owed.spawnPoints().equals(List.of(first, second)) && owed.attackers() == 2,
+                "the mode is owed the points of teams 1 and 2 and its attacking team: " + owed);
+        require(restarted.takeDemolitionLegacy() == null && restarted.spawnPoints().equals(List.of(second, third)),
+                "it is handed over once, and the team fight keeps its own points");
+        NbtCompound settled = new NbtCompound();
+        restarted.writeToNbt(settled, lookup);
+        TeamFightMapComponent later = new TeamFightMapComponent(world);
+        later.readFromNbt(settled, lookup);
+        require(later.takeDemolitionLegacy() == null && later.spawnPoints().equals(List.of(second, third)),
+                "a map saved since the split owes nothing");
+
+        // A map with fewer than two points was not played on them, and one that never named a team names none.
+        // 不足两个出生点的地图当时并不使用它们；从未指定过队伍的地图也不会凭空得到一个。
+        NbtCompound onePoint = new NbtCompound();
+        onePoint.put("SpawnPoints", preSplitSpawnPoints(first));
+        TeamFightMapComponent lone = new TeamFightMapComponent(world);
+        lone.readFromNbt(onePoint, lookup);
+        require(lone.takeDemolitionLegacy() == null && lone.spawnPoints().equals(List.of(first)),
+                "one spawn point and no attacking team: nothing is owed");
+        onePoint.putInt("Attackers", 2);
+        lone.readFromNbt(onePoint, lookup);
+        TeamFightMapComponent.DemolitionLegacy onlyTeam = lone.takeDemolitionLegacy();
+        require(onlyTeam != null && onlyTeam.spawnPoints().isEmpty() && onlyTeam.attackers() == 2,
+                "the attacking team alone is owed: " + onlyTeam);
+
+        // A map that never had either mode set up saves as it did before the split: being loaded by this build
+        // changes neither its saved data nor the content digest a source map is compared by.
+        // 从未设置过任何一种模式的地图，存档与拆分之前相同：被本构建加载不会改变它的存档数据，也不会改变比对源地图用的内容摘要。
+        NbtCompound untouchedBefore = new NbtCompound();
+        untouchedBefore.put("SpawnPoints", new NbtList());
+        untouchedBefore.putInt("Teams", 0);
+        TeamFightMapComponent untouched = new TeamFightMapComponent(world);
+        untouched.readFromNbt(untouchedBefore, lookup);
+        NbtCompound untouchedAfter = new NbtCompound();
+        untouched.writeToNbt(untouchedAfter, lookup);
+        require(untouchedAfter.equals(untouchedBefore), "an untouched map saves as before: " + untouchedAfter);
+        NbtCompound loneAfter = new NbtCompound();
+        TeamFightMapComponent single = new TeamFightMapComponent(world);
+        NbtCompound singleBefore = new NbtCompound();
+        singleBefore.put("SpawnPoints", preSplitSpawnPoints(first));
+        singleBefore.putInt("Teams", 0);
+        single.readFromNbt(singleBefore, lookup);
+        single.writeToNbt(loneAfter, lookup);
+        require(loneAfter.equals(singleBefore), "so does a map with one team spawn point: " + loneAfter);
+        NbtCompound noDemolition = new NbtCompound();
+        new DemolitionMapComponent(world).writeToNbt(noDemolition, lookup);
+        require(noDemolition.isEmpty(), "and the mode's own component saves nothing while unset: " + noDemolition);
+
+        // On the world itself: the first look at the mode's set-up takes it over; what the mode already has of its
+        // own is never replaced.
+        // 在世界本身上：第一次查看本模式的设置时即接过它；本模式已有的自己的设置绝不会被替换。
+        DemolitionMapComponent map = DemolitionMapComponent.KEY.get(world);
+        TeamFightMapComponent teamFight = TeamFightMapComponent.KEY.get(world);
+        NbtCompound mapBefore = new NbtCompound();
+        NbtCompound teamFightBefore = new NbtCompound();
+        map.writeToNbt(mapBefore, lookup);
+        teamFight.writeToNbt(teamFightBefore, lookup);
+        try {
+            map.readFromNbt(new NbtCompound(), lookup);
+            teamFight.readFromNbt(before, lookup);
+            teamFight.clearSpawnPoints();
+            DemolitionMapComponent taken = DemolitionMapComponent.of(world);
+            require(taken == map && map.spawnPoints().equals(List.of(first, second)) && map.attackers() == 2,
+                    "the map's demolition set-up is what it was before the split: " + map.spawnPoints());
+            require(teamFight.spawnPoints().isEmpty() && teamFight.takeDemolitionLegacy() == null,
+                    "and the team fight's later changes did not reach it");
+            map.clearSpawnPoints();
+            require(DemolitionMapComponent.of(world).spawnPoints().isEmpty() && map.attackers() == 2,
+                    "cleared spawn points do not come back");
+
+            map.readFromNbt(new NbtCompound(), lookup);
+            map.setAttackers(1);
+            teamFight.readFromNbt(before, lookup);
+            require(DemolitionMapComponent.of(world).attackers() == 1 && map.spawnPoints().isEmpty()
+                            && teamFight.takeDemolitionLegacy() == null,
+                    "a set-up of the mode's own is kept, and the old one is dropped");
+
+            // The first thing to touch such a map may be a command, a writing one included: what the map had comes
+            // over before the command changes anything, so naming the attackers does not cost the spawn points.
+            // 最先碰到这种地图的可能是一条指令，包括会写入的指令：地图原有的设置先被接过，然后指令才做修改，
+            // 因此指定进攻队伍不会丢掉出生点。
+            CommandDispatcher<ServerCommandSource> dispatcher = world.getServer().getCommandManager().getDispatcher();
+            ServerCommandSource admin = source(world, 4);
+            record FirstTouch(String command, int result, List<TeamFightMapComponent.SpawnPoint> points, int attackers) {
+            }
+            for (FirstTouch touch : List.of(
+                    new FirstTouch("sparkdlc demolition spawnPoint list", 2, List.of(first, second), 2),
+                    new FirstTouch("sparkdlc demolition attackers 1", 1, List.of(first, second), 1),
+                    // The spelling of before the split. / 拆分之前的写法。
+                    new FirstTouch("sparkdlc teamFight attackers 1", 1, List.of(first, second), 1),
+                    new FirstTouch("sparkdlc demolition spawnPoint clear", 2, List.of(), 2))) {
+                map.readFromNbt(new NbtCompound(), lookup);
+                teamFight.readFromNbt(before, lookup);
+                int result = run(dispatcher, admin, touch.command());
+                require(result == touch.result() && map.spawnPoints().equals(touch.points())
+                                && map.attackers() == touch.attackers(),
+                        "'" + touch.command() + "' as the first touch returns " + result + " and leaves "
+                                + map.spawnPoints() + ", attackers " + map.attackers());
+                require(teamFight.spawnPoints().equals(List.of(first, second, third)) && teamFight.teams() == 3
+                                && teamFight.takeDemolitionLegacy() == null,
+                        "'" + touch.command() + "' leaves the team fight's own set-up alone and nothing owed: "
+                                + teamFight.spawnPoints());
+            }
+
+            // The usual map of before: two points and no attacking team ever named. The points come over just the
+            // same; cleared by command they stay cleared, across a save and a load of both components as well (the
+            // mode's component is then empty again, which is how a map looks that was never taken over).
+            // 拆分之前最常见的地图：两个出生点，从未指定过进攻队伍。出生点同样会被接过；用指令清空之后它们保持清空，两个组件
+            // 保存并重新读取之后也是如此（此时本模式的组件再次为空，与从未被接过的地图看起来一样）。
+            NbtCompound pairOnly = new NbtCompound();
+            pairOnly.put("SpawnPoints", preSplitSpawnPoints(first, second));
+            pairOnly.putInt("Teams", 0);
+            map.readFromNbt(new NbtCompound(), lookup);
+            teamFight.readFromNbt(pairOnly, lookup);
+            require(run(dispatcher, admin, "sparkdlc demolition spawnPoint list") == 2
+                            && map.spawnPoints().equals(List.of(first, second)) && map.attackers() == 0,
+                    "two points without an attacking team come over as well: " + map.spawnPoints());
+            map.readFromNbt(new NbtCompound(), lookup);
+            teamFight.readFromNbt(pairOnly, lookup);
+            require(run(dispatcher, admin, "sparkdlc demolition spawnPoint clear") == 2 && map.spawnPoints().isEmpty()
+                            && map.attackers() == 0, "they are cleared by command: " + map.spawnPoints());
+            NbtCompound savedMap = new NbtCompound();
+            NbtCompound savedTeamFight = new NbtCompound();
+            map.writeToNbt(savedMap, lookup);
+            teamFight.writeToNbt(savedTeamFight, lookup);
+            map.readFromNbt(savedMap, lookup);
+            teamFight.readFromNbt(savedTeamFight, lookup);
+            require(run(dispatcher, admin, "sparkdlc demolition spawnPoint list") == 0 && map.spawnPoints().isEmpty()
+                            && teamFight.spawnPoints().equals(List.of(first, second)),
+                    "and stay cleared after a save and a load: " + map.spawnPoints());
+        } finally {
+            map.readFromNbt(mapBefore, lookup);
+            teamFight.readFromNbt(teamFightBefore, lookup);
         }
         test.complete();
     }
@@ -557,7 +863,7 @@ public final class DemolitionGameTest implements FabricGameTest {
     public void oneLivingAttackerHoldsTheBombAfterTheKits(TestContext test) {
         Item bombItem = SparkDlcItems.demolitionBomb();
         try (Round table = new Round(test, DemolitionService.MODE_ID)) {
-            table.map.setAttackers(2);
+            table.demolitionMap.setAttackers(2);
             List<ServerPlayerEntity> players = table.add(4);
             table.begin();
             require(table.bomb.active() && table.bomb.attackers() == 2 && table.bomb.defenders() == 1
@@ -593,7 +899,7 @@ public final class DemolitionGameTest implements FabricGameTest {
         try (Round table = new Round(test, DemolitionService.MODE_ID)) {
             table.add(4);
             table.start();
-            require(table.map.attackers() == 0 && table.bomb.attackers() == 1 && table.bomb.defenders() == 2,
+            require(table.demolitionMap.attackers() == 0 && table.bomb.attackers() == 1 && table.bomb.defenders() == 2,
                     "team 1 attacks on a map that names no team");
             require(holders(table.attackers(), bombItem).size() == 1 && holders(table.defenders(), bombItem).isEmpty(),
                     "the bomb is with team 1");
@@ -1085,7 +1391,7 @@ public final class DemolitionGameTest implements FabricGameTest {
         }
 
         try (Round table = new Round(test, DemolitionService.MODE_ID)) {
-            table.map.setAttackers(2);
+            table.demolitionMap.setAttackers(2);
             table.add(4);
             table.start();
             table.pastTruce();
@@ -1562,10 +1868,10 @@ public final class DemolitionGameTest implements FabricGameTest {
     /**
      * The next round brings every team member back: alive, on the own view, whole with the Operator's part maxima,
      * with a new kit and the coins of before, where the round began; and the field is cleared of the last round's
-     * bodies and dropped items, the bomb included, which is handed out anew. No team spawn points here, so everyone
-     * goes back to where they stood at the start of the match.
+     * bodies and dropped items, the bomb included, which is handed out anew. No usable pair of the mode's own spawn
+     * points here, so everyone goes back to where they stood at the start of the match.
      * 下一回合让每名队伍成员恢复原状：存活、视角回到自己身上、按干员的部位上限恢复完好、领取新的配装并保留此前的金币、回到回合开始的
-     * 位置；场上清除上一回合的尸体与掉落物（包括炸弹，它会重新发放）。这里没有队伍出生点，因此所有人回到比赛开始时所站的位置。
+     * 位置；场上清除上一回合的尸体与掉落物（包括炸弹，它会重新发放）。这里爆破模式没有成对的可用出生点，因此所有人回到比赛开始时所站的位置。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
     public void theNextRoundBringsEveryoneBackWholeWithANewKit(TestContext test) {
@@ -1578,11 +1884,42 @@ public final class DemolitionGameTest implements FabricGameTest {
             table.settings.setPartMax(BodyPart.CHEST, 150);
             int[] operatorMax = TeamFightRules.defaultPartMax();
             operatorMax[BodyPart.CHEST.ordinal()] = 150;
+            // The mode's own pair of spawn points is incomplete (team 1's only) while the team fight has a usable pair
+            // on the same map: the mode borrows nothing, both teams start where Wathe puts them, in every round
+            // (owner 2026-12-13: the two modes' set-ups are apart).
+            // 本模式自己的出生点不成对（只有第 1 队的），而同一张地图上团队战有一对可用的出生点：本模式什么都不借用，
+            // 每个回合两队都在 Wathe 安排的位置开局（所有者 2026-12-13：两种模式的设置互不相干）。
+            Vec3d ownOnly = Vec3d.ofBottomCenter(table.anchor.add(0, 0, 5));
+            table.demolitionMap.addSpawnPoint(new TeamFightMapComponent.SpawnPoint(ownOnly.x, ownOnly.y, ownOnly.z, 0.0F, 0.0F));
+            List<Vec3d> notHere = new ArrayList<>(List.of(ownOnly));
+            for (Vec3d spawn : List.of(Vec3d.ofBottomCenter(table.anchor.add(6, 0, 1)),
+                    Vec3d.ofBottomCenter(table.anchor.add(1, 0, 6)))) {
+                table.map.addSpawnPoint(new TeamFightMapComponent.SpawnPoint(spawn.x, spawn.y, spawn.z, 0.0F, 0.0F));
+                notHere.add(spawn);
+            }
+            require(TeamFightService.usableSpawnPoints(world, table.map.spawnPoints(), DemolitionRules.TEAMS).size()
+                            == DemolitionRules.TEAMS
+                            && TeamFightService.usableSpawnPoints(world, table.demolitionMap.spawnPoints(),
+                                    DemolitionRules.TEAMS).isEmpty(),
+                    "the team fight's pair is usable, the mode's own is not a pair");
             List<ServerPlayerEntity> players = table.add(4);
             players.forEach(player -> TeamFightLoadoutComponent.KEY.get(player).setLoadout(saved));
-            table.start();
+            // Where everyone stands before the start (this fixture starts the mode without Wathe's own teleport): the
+            // mode moves nobody at its start, and brings everyone back here for round 2.
+            // 开局之前每个人所站的位置（本测试台启动模式时不经过 Wathe 自身的传送）：模式开局时不移动任何人，第 2 回合再把所有人带回这里。
             Map<UUID, Vec3d> startedAt = new LinkedHashMap<>();
             players.forEach(player -> startedAt.put(player.getUuid(), player.getPos()));
+            table.start();
+            for (ServerPlayerEntity player : players) {
+                require(player.getPos().squaredDistanceTo(startedAt.get(player.getUuid())) < EPSILON,
+                        player.getName().getString() + " is moved at the start without a pair of the mode's own, to "
+                                + player.getPos());
+                for (Vec3d spawn : notHere) {
+                    require(player.getPos().squaredDistanceTo(spawn) > 0.25,
+                            player.getName().getString() + " starts on a spawn point that is not the mode's pair: "
+                                    + player.getPos());
+                }
+            }
             table.pastTruce();
 
             ServerPlayerEntity carrier = table.carrier();
@@ -1718,8 +2055,8 @@ public final class DemolitionGameTest implements FabricGameTest {
     }
 
     /**
-     * The sides switch after {@link DemolitionRules#HALF_ROUNDS} rounds, on a map with a spawn point per team and
-     * team 2 attacking first. For the first half every round keeps the sides and brings each team back to its own
+     * The sides switch after {@link DemolitionRules#HALF_ROUNDS} rounds, on a map with a spawn point of the mode's own per team
+     * and team 2 attacking first. For the first half every round keeps the sides and brings each team back to its own
      * spawn point; from the round after, the other team attacks, carries the bomb and starts where the attackers
      * start, so the two teams have changed places, and they stay so in the round after that. Every round is played
      * and ended by the mode.
@@ -1735,18 +2072,31 @@ public final class DemolitionGameTest implements FabricGameTest {
             Vec3d[] spawns = {
                     Vec3d.ofBottomCenter(table.anchor.add(0, 0, 5)), Vec3d.ofBottomCenter(table.anchor.add(5, 0, 5))};
             float[] yaws = {90.0F, -90.0F};
-            table.map.setAttackers(2);
+            table.demolitionMap.setAttackers(2);
             for (int point = 0; point < spawns.length; point++) {
-                table.map.addSpawnPoint(new TeamFightMapComponent.SpawnPoint(spawns[point].x, spawns[point].y,
+                table.demolitionMap.addSpawnPoint(new TeamFightMapComponent.SpawnPoint(spawns[point].x, spawns[point].y,
                         spawns[point].z, yaws[point], 0.0F));
             }
-            require(TeamFightService.teamSpawnPoints(world, DemolitionRules.TEAMS).size() == DemolitionRules.TEAMS,
-                    "both team spawn points are inside the play area");
+            require(TeamFightService.usableSpawnPoints(world, table.demolitionMap.spawnPoints(), DemolitionRules.TEAMS)
+                            .size() == DemolitionRules.TEAMS, "both team spawn points are inside the play area");
+            // The team fight's own points on the same map, the other way round and elsewhere: this mode never
+            // stands anyone on them (owner 2026-12-13).
+            // 同一张地图上团队战自己的出生点，顺序相反且位置不同：本模式绝不会把任何人送到那里（所有者 2026-12-13）。
+            Vec3d[] teamFightSpawns = {
+                    Vec3d.ofBottomCenter(table.anchor.add(6, 0, 1)), Vec3d.ofBottomCenter(table.anchor.add(1, 0, 6))};
+            for (Vec3d spawn : teamFightSpawns) {
+                table.map.addSpawnPoint(new TeamFightMapComponent.SpawnPoint(spawn.x, spawn.y, spawn.z, 0.0F, 0.0F));
+            }
+            require(TeamFightService.usableSpawnPoints(world, table.map.spawnPoints(), DemolitionRules.TEAMS)
+                            .size() == DemolitionRules.TEAMS, "the team fight's points would be usable too");
             List<ServerPlayerEntity> players = table.add(4);
             table.start();
             int first = table.bomb.firstAttackers();
             int second = DemolitionRules.defenders(first);
             require(first == 2 && second == 1 && table.bomb.attackers() == 2, "team 2 attacks first, as the map says");
+            // Who is in which team, as dealt: no later round deals anew. / 发牌时谁在哪一队：之后的任何回合都不会重新分队。
+            Map<UUID, Integer> dealt = Map.copyOf(table.round.teams());
+            require(dealt.size() == players.size(), "everyone is dealt a team: " + dealt);
 
             // The first half: the same sides, team n at spawn point n, whoever wins.
             // 上半场：攻守不变，第 n 队在第 n 个出生点，无论谁赢。
@@ -1754,6 +2104,8 @@ public final class DemolitionGameTest implements FabricGameTest {
                 require(table.bomb.roundNumber() == number && table.bomb.attackers() == first
                                 && table.bomb.defenders() == second && table.bomb.firstAttackers() == first,
                         "team " + first + " attacks in round " + number + ": team " + table.bomb.attackers());
+                require(dealt.equals(table.round.teams()), "the teams of round " + number + " are those dealt: "
+                        + table.round.teams());
                 require(holders(table.team(first), bombItem).size() == 1 && holders(table.team(second), bombItem).isEmpty(),
                         "the bomb of round " + number + " is with team " + first);
                 requireTeamAt(table, 1, spawns[0], yaws[0], "round " + number);
@@ -1775,8 +2127,9 @@ public final class DemolitionGameTest implements FabricGameTest {
                 require(table.bomb.roundNumber() == number && table.bomb.attackers() == second
                                 && table.bomb.defenders() == first && table.bomb.firstAttackers() == first,
                         "team " + second + " attacks in round " + number + ": team " + table.bomb.attackers());
-                require(table.attackers().equals(table.team(second)) && table.defenders().equals(table.team(first)),
-                        "the teams are the same, the sides are not");
+                require(dealt.equals(table.round.teams()) && table.attackers().equals(table.team(second))
+                                && table.defenders().equals(table.team(first)),
+                        "the teams are the same, the sides are not: " + table.round.teams());
                 require(holders(table.team(second), bombItem).size() == 1 && holders(table.team(first), bombItem).isEmpty()
                                 && table.round.teamOf(table.carrier()) == second,
                         "the bomb of round " + number + " is with team " + second);
@@ -1803,6 +2156,80 @@ public final class DemolitionGameTest implements FabricGameTest {
                             && DemolitionService.mayPickUpBomb(table.team(second).get(0))
                             && !DemolitionService.mayPickUpBomb(table.team(first).get(0)),
                     "after the switch team " + second + " plants and team " + first + " does not");
+        }
+        test.complete();
+    }
+
+    /**
+     * A map set up before the split is played as it was without anybody running a command first: the first round of
+     * a match takes the old set-up over, the points of the team fight's teams 1 and 2 and the attacking team, as they
+     * were read, whatever the team fight's own points became since.
+     * 拆分之前设置好的地图，不必先执行任何指令就能照原样进行：比赛的第一回合接过旧设置——团队战第 1、2 队的出生点与进攻队伍，
+     * 以读出时的内容为准，无论团队战自己的出生点此后变成了什么。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void aMatchOnAMapOfBeforeTheSplitTakesItsOldSetUpOver(TestContext test) {
+        try (Round table = new Round(test, DemolitionService.MODE_ID)) {
+            Vec3d[] spawns = {
+                    Vec3d.ofBottomCenter(table.anchor.add(0, 0, 5)), Vec3d.ofBottomCenter(table.anchor.add(5, 0, 5))};
+            float[] yaws = {90.0F, -90.0F};
+            table.map.readFromNbt(preSplitMap(spawns, yaws, 2), table.lookup);
+            // The team fight's own points move after the load. / 加载之后团队战自己的出生点换了位置。
+            table.map.clearSpawnPoints();
+            for (Vec3d spawn : List.of(Vec3d.ofBottomCenter(table.anchor.add(6, 0, 1)),
+                    Vec3d.ofBottomCenter(table.anchor.add(1, 0, 6)))) {
+                table.map.addSpawnPoint(new TeamFightMapComponent.SpawnPoint(spawn.x, spawn.y, spawn.z, 0.0F, 0.0F));
+            }
+            require(table.demolitionMap.spawnPoints().isEmpty() && table.demolitionMap.attackers() == 0,
+                    "the mode has no set-up of its own yet");
+            table.add(4);
+            table.start();
+            require(table.bomb.firstAttackers() == 2 && table.bomb.attackers() == 2,
+                    "team 2 attacks, as the map said before the split: team " + table.bomb.attackers());
+            requireTeamAt(table, 1, spawns[0], yaws[0], "round 1");
+            requireTeamAt(table, 2, spawns[1], yaws[1], "round 1");
+            require(table.demolitionMap.spawnPoints().size() == DemolitionRules.TEAMS
+                            && table.demolitionMap.attackers() == 2 && table.map.takeDemolitionLegacy() == null
+                            && table.map.spawnPoints().size() == 2,
+                    "the old set-up is the mode's own now and owed no longer: " + table.demolitionMap.spawnPoints());
+        }
+        test.complete();
+    }
+
+    /**
+     * A match that was going on when the server changed builds goes on as it was: its next round takes the map's old
+     * set-up over and stands the teams on the old points, and the sides stay the match's own (they are saved with
+     * the match, not read from the map again).
+     * 服务器更换构建时正在进行的比赛照原样继续：它的下一回合接过地图的旧设置，把两队放到原来的出生点上；攻守仍是这场比赛自己的
+     * （随比赛保存，不会再从地图读取）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void aRunningMatchTakesTheOldSetUpOverAtItsNextRound(TestContext test) {
+        try (Round table = new Round(test, DemolitionService.MODE_ID)) {
+            Vec3d[] spawns = {
+                    Vec3d.ofBottomCenter(table.anchor.add(0, 0, 5)), Vec3d.ofBottomCenter(table.anchor.add(5, 0, 5))};
+            float[] yaws = {90.0F, -90.0F};
+            List<ServerPlayerEntity> players = table.add(4);
+            table.start();
+            int first = table.bomb.firstAttackers();
+            require(first == 1 && table.demolitionMap.spawnPoints().isEmpty(), "team 1 attacks on a map that says nothing");
+            scatter(players);
+            table.winRound(1);
+            table.requireRoundWon(1, "round 1 goes to team 1");
+            // In the pause the map's set-up is where a build of before the split saved it; the team fight's own points
+            // are gone since.
+            // 回合间隙里，地图的设置位于拆分之前的构建保存它的位置；团队战自己的出生点此后已被清空。
+            table.map.readFromNbt(preSplitMap(spawns, yaws, 2), table.lookup);
+            table.map.clearSpawnPoints();
+            table.throughIntermission();
+            requireTeamAt(table, 1, spawns[0], yaws[0], "round 2");
+            requireTeamAt(table, 2, spawns[1], yaws[1], "round 2");
+            require(table.bomb.firstAttackers() == first && table.bomb.attackers() == first,
+                    "the sides of a running match are the match's: team " + table.bomb.attackers());
+            require(table.demolitionMap.spawnPoints().size() == DemolitionRules.TEAMS
+                            && table.demolitionMap.attackers() == 2 && table.map.takeDemolitionLegacy() == null
+                            && table.map.spawnPoints().isEmpty(),
+                    "the old set-up is the mode's own now and owed no longer: " + table.demolitionMap.spawnPoints());
         }
         test.complete();
     }
@@ -2155,6 +2582,85 @@ public final class DemolitionGameTest implements FabricGameTest {
                 Text.literal("DemolitionGameTest"), world.getServer(), null);
     }
 
+    /** A command source whose feedback is kept, message by message. / 反馈被逐条记录下来的命令源。 */
+    private static ServerCommandSource source(ServerWorld world, int level, List<Text> shown) {
+        CommandOutput output = new CommandOutput() {
+            @Override
+            public void sendMessage(Text message) {
+                shown.add(message);
+            }
+
+            @Override
+            public boolean shouldReceiveFeedback() {
+                return true;
+            }
+
+            @Override
+            public boolean shouldTrackOutput() {
+                return false;
+            }
+
+            @Override
+            public boolean shouldBroadcastConsoleToOps() {
+                return false;
+            }
+        };
+        return new ServerCommandSource(output, Vec3d.ZERO, Vec2f.ZERO, world, level, "DemolitionGameTest",
+                Text.literal("DemolitionGameTest"), world.getServer(), null);
+    }
+
+    /** The translation key of a message, or its text when it has none. / 消息的翻译键；没有翻译键时为其文本。 */
+    private static String key(com.mojang.brigadier.Message message) {
+        return message instanceof Text text && text.getContent() instanceof TranslatableTextContent content
+                ? content.getKey() : message.getString();
+    }
+
+    private static List<String> keys(List<Text> messages) {
+        List<String> keys = new ArrayList<>();
+        messages.forEach(message -> keys.add(key(message)));
+        return keys;
+    }
+
+    private static Object[] arguments(Text message) {
+        return message.getContent() instanceof TranslatableTextContent content ? content.getArgs() : new Object[0];
+    }
+
+    /**
+     * What a build before the split saved for a map whose teams 1 and 2 spawn at {@code spawns}, facing {@code yaws},
+     * and whose attacking team is {@code attackers}.
+     * 拆分之前的构建为一张地图保存的内容：第 1、2 队出生在 {@code spawns}、朝向 {@code yaws}，进攻队伍为 {@code attackers}。
+     */
+    private static NbtCompound preSplitMap(Vec3d[] spawns, float[] yaws, int attackers) {
+        TeamFightMapComponent.SpawnPoint[] points = new TeamFightMapComponent.SpawnPoint[spawns.length];
+        for (int index = 0; index < spawns.length; index++) {
+            points[index] = new TeamFightMapComponent.SpawnPoint(spawns[index].x, spawns[index].y, spawns[index].z,
+                    yaws[index], 0.0F);
+        }
+        NbtCompound saved = new NbtCompound();
+        saved.put("SpawnPoints", preSplitSpawnPoints(points));
+        saved.putInt("Teams", 0);
+        saved.putInt("Attackers", attackers);
+        return saved;
+    }
+
+    /**
+     * Team spawn points as a build before the split saved them: one compound per point, in team order.
+     * 拆分之前的构建保存的团队出生点：每个出生点一个复合标签，按队伍顺序排列。
+     */
+    private static NbtList preSplitSpawnPoints(TeamFightMapComponent.SpawnPoint... points) {
+        NbtList list = new NbtList();
+        for (TeamFightMapComponent.SpawnPoint point : points) {
+            NbtCompound saved = new NbtCompound();
+            saved.putDouble("X", point.x());
+            saved.putDouble("Y", point.y());
+            saved.putDouble("Z", point.z());
+            saved.putFloat("Yaw", point.yaw());
+            saved.putFloat("Pitch", point.pitch());
+            list.add(saved);
+        }
+        return list;
+    }
+
     private static int run(CommandDispatcher<ServerCommandSource> dispatcher, ServerCommandSource source,
                            String command) {
         try {
@@ -2183,10 +2689,10 @@ public final class DemolitionGameTest implements FabricGameTest {
     /**
      * A table on the test world for one round of {@code modeId} (demolition, or the plain team fight for comparison):
      * that mode switched on, an empty role map, time on the clock, a play area around the test, a bomb site block,
-     * the team fight's map and settings at their defaults, and every global the round touches remembered so that
+     * the team fight's and the mode's own map set-up and the settings at their defaults, and every global the round touches remembered so that
      * {@link #close} puts it back. {@link #close} runs once, also when a later step asks for it again.
      * 测试世界上供 {@code modeId}（爆破模式，或用于对照的普通团队战）进行一局的牌桌：开启该模式、清空身份表、计时器留有时间、游玩区域
-     * 围绕测试所在处、放好一个安放点方块、团队战的地图与设置取默认值，并记住对局会触及的每个全局状态，由 {@link #close} 恢复。
+     * 围绕测试所在处、放好一个安放点方块、团队战与本模式各自的地图设置及全服设置取默认值，并记住对局会触及的每个全局状态，由 {@link #close} 恢复。
      * {@link #close} 只执行一次，之后的步骤再次调用也无妨。
      */
     private static final class Round implements AutoCloseable {
@@ -2197,6 +2703,8 @@ public final class DemolitionGameTest implements FabricGameTest {
         final TeamFightRoundComponent round;
         final DemolitionRoundComponent bomb;
         final TeamFightMapComponent map;
+        /** The demolition mode's own set-up of the map. / 爆破模式自己的地图设置。 */
+        final DemolitionMapComponent demolitionMap;
         final TeamFightSettingsComponent settings;
         final HealthModeComponent healthMode;
         final GameTimeComponent time;
@@ -2218,6 +2726,7 @@ public final class DemolitionGameTest implements FabricGameTest {
         private final NbtCompound previousTime = new NbtCompound();
         private final NbtCompound previousResults = new NbtCompound();
         private final NbtCompound previousMap = new NbtCompound();
+        private final NbtCompound previousDemolitionMap = new NbtCompound();
         private final NbtCompound previousSettings = new NbtCompound();
         private final NbtCompound previousAreas = new NbtCompound();
         private final boolean previousHealthMode;
@@ -2237,6 +2746,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             round = TeamFightRoundComponent.KEY.get(world);
             bomb = DemolitionRoundComponent.KEY.get(world);
             map = TeamFightMapComponent.KEY.get(world);
+            demolitionMap = DemolitionMapComponent.KEY.get(world);
             settings = TeamFightSettingsComponent.get(server);
             healthMode = HealthModeComponent.KEY.get(server.getScoreboard());
             time = GameTimeComponent.KEY.get(world);
@@ -2252,6 +2762,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             time.writeToNbt(previousTime, lookup);
             results.writeToNbt(previousResults, lookup);
             map.writeToNbt(previousMap, lookup);
+            demolitionMap.writeToNbt(previousDemolitionMap, lookup);
             settings.writeToNbt(previousSettings, lookup);
             areas.writeToNbt(previousAreas, lookup);
             previousHealthMode = healthMode.isEnabled();
@@ -2267,6 +2778,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             time.setResetTime(roundTime);
             time.setTime(roundTime);
             map.readFromNbt(new NbtCompound(), lookup);
+            demolitionMap.readFromNbt(new NbtCompound(), lookup);
             settings.readFromNbt(new NbtCompound(), lookup);
             // Wathe kills a living player below the play area's floor. / Wathe 会杀死低于游玩区域底部的存活玩家。
             areas.setPlayArea(new Box(anchor).expand(32.0));
@@ -2567,6 +3079,7 @@ public final class DemolitionGameTest implements FabricGameTest {
             time.readFromNbt(previousTime, lookup);
             results.readFromNbt(previousResults, lookup);
             map.readFromNbt(previousMap, lookup);
+            demolitionMap.readFromNbt(previousDemolitionMap, lookup);
             settings.readFromNbt(previousSettings, lookup);
             areas.readFromNbt(previousAreas, lookup);
             areas.sync();

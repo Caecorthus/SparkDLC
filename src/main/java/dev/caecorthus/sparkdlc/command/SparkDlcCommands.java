@@ -134,9 +134,16 @@ public final class SparkDlcCommands {
         TeamFightCommand.register(sparkdlc);
         LoadOutCommand.register(sparkdlc);
 
+        // Demolition mode (owner 2026-12-13: its commands are apart from the team fight's): the mode's own set-up of a
+        // map (node sparkdlc.command.admin), appended last. Where its attacking team was set before (a subcommand of
+        // the team fight's command) is an old spelling of the legacy layer.
+        // 爆破模式（所有者 2026-12-13：它的指令与团队战的分开）：该模式自己的地图设置（节点 sparkdlc.command.admin），追加在最后。
+        // 此前用来设定其进攻队伍的写法（团队战命令的一条子命令）属于兼容层的旧写法。
+        DemolitionCommand.register(sparkdlc);
+
         // The ward of the body-health system (owner 2026-12-13): reading and editing it (node sparkdlc.command.admin),
-        // appended after the team fight's commands. A new command: it has no old spelling.
-        // 部位血量系统的灵障（所有者 2026-12-13）：读取与编辑（节点 sparkdlc.command.admin），追加在团队战的命令之后。新指令：没有旧写法。
+        // appended after the modes' set-up commands above. A new command: it has no old spelling.
+        // 部位血量系统的灵障（所有者 2026-12-13）：读取与编辑（节点 sparkdlc.command.admin），追加在上面各模式的设置指令之后。新指令：没有旧写法。
         WardCommand.register(sparkdlc);
 
         // Rain-Prayer Village mode (owner 2026-12-13): its set-up on a map (node sparkdlc.command.admin), appended after

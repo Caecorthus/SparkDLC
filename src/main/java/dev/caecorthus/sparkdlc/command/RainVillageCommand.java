@@ -19,6 +19,9 @@ import net.minecraft.text.Text;
  *     few players for it keeps at least one Operator ({@link RainVillageRules#soulCount}).</li>
  *     <li>{@code souls auto}: back to the default, one player in {@link RainVillageRules#SOUL_DIVISOR}.</li>
  * </ul>
+ * Both branches that change the set-up ({@code souls <count>}, {@code souls auto}) are a {@link MapSetupEdit}: run in
+ * the map editor's editing copy they are an edit of the map (the copy counts as changed, and they are refused while
+ * the copy is frozen for a reset), as the set-up commands of the team fight and the demolition mode are.
  * A new command: it never had another spelling, so the legacy layer knows nothing of it.
  * <p>
  * {@code /sparkdlc rainVillage}（管理员；所有者 2026-12-13）：祈雨村模式（{@code gamemode.rainvillage}）在执行命令时所在地图上的
@@ -29,6 +32,8 @@ import net.minecraft.text.Text;
  *     （{@link RainVillageRules#soulCount}）。</li>
  *     <li>{@code souls auto}：恢复默认，每 {@link RainVillageRules#SOUL_DIVISOR} 名玩家一名怨魂。</li>
  * </ul>
+ * 改动设置的两个分支（{@code souls <count>}、{@code souls auto}）都是 {@link MapSetupEdit}：在地图编辑器的编辑副本里执行时，
+ * 它是对地图的一次编辑（副本记为已改动，副本为重置而冻结时拒绝执行），与团队战和爆破模式的设置指令一致。
  * 这是一条新命令：它从未有过别的写法，因此兼容层对它一无所知。
  */
 public final class RainVillageCommand {
@@ -43,9 +48,9 @@ public final class RainVillageCommand {
                 .executes(context -> info(context.getSource()))
                 .then(CommandManager.literal("souls")
                         .then(CommandManager.argument("count", IntegerArgumentType.integer(1))
-                                .executes(RainVillageCommand::setSouls))
+                                .executes(MapSetupEdit.of(RainVillageCommand::setSouls)))
                         .then(CommandManager.literal("auto")
-                                .executes(context -> clearSouls(context.getSource())))).build());
+                                .executes(MapSetupEdit.of(context -> clearSouls(context.getSource()))))).build());
     }
 
     private static int info(ServerCommandSource source) {

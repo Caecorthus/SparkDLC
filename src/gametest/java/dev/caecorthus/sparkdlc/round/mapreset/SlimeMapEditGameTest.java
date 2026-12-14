@@ -1,7 +1,10 @@
 package dev.caecorthus.sparkdlc.round.mapreset;
 
 import com.mojang.authlib.GameProfile;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionMapComponent;
+import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
@@ -31,11 +34,19 @@ import net.minecraft.util.Identifier;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.command.CommandOutput;
+import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
+import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec2f;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.ChunkSerializer;
 import org.jetbrains.annotations.Nullable;
 
@@ -1450,6 +1461,351 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
         }, 30));
 
         return steps;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Per-map set-up commands are edits of the map / 按地图保存的设置命令是对地图的编辑
+    // ---------------------------------------------------------------------------------------------
+
+    private static final String RESET_FROZEN_KEY = "commands.sparkdlc.map_setup.reset_frozen";
+    private static final String IDLE_TICKS_PROPERTY = "sparkdlc.editorIdleTicks";
+
+    /** An administrator standing at {@code standing} in {@code world}. / 站在 {@code world} 中 {@code standing} 处的管理员。 */
+    private static ServerCommandSource administrator(ServerWorld world, Vec3d standing) {
+        return new ServerCommandSource(CommandOutput.DUMMY, standing, Vec2f.ZERO, world, 4, "SlimeMapEditGameTest",
+                Text.literal("SlimeMapEditGameTest"), world.getServer(), null);
+    }
+
+    private static int run(ServerCommandSource source, String command) {
+        try {
+            return source.getServer().getCommandManager().getDispatcher().execute(command, source);
+        } catch (CommandSyntaxException failure) {
+            throw new GameTestException("'" + command + "' failed: " + failure.getMessage());
+        }
+    }
+
+    private static @Nullable CommandSyntaxException failure(ServerCommandSource source, String command) {
+        try {
+            source.getServer().getCommandManager().getDispatcher().execute(command, source);
+            return null;
+        } catch (CommandSyntaxException failure) {
+            return failure;
+        }
+    }
+
+    /** Whether the command was refused with the reset-freeze message, not for a reason of its own. / 该命令是否是以重置冻结的提示被拒绝，而非出于它自身的原因。 */
+    private static boolean refusedAsFrozen(ServerCommandSource source, String command) {
+        CommandSyntaxException failure = failure(source, command);
+        return failure != null && failure.getRawMessage() instanceof Text text
+                && text.getContent() instanceof TranslatableTextContent content
+                && RESET_FROZEN_KEY.equals(content.getKey());
+    }
+
+    /** The edit counter of the session's copy: what the editor compares with its saved mark. / 会话副本的编辑计数：编辑器拿它与已保存标记比较。 */
+    private static long editGeneration(SlimeMapEdits.Session session) throws ReflectiveOperationException {
+        var stateField = SlimeMapEdits.Session.class.getDeclaredField("state");
+        stateField.setAccessible(true);
+        Object state = stateField.get(session);
+        var generation = state.getClass().getDeclaredField("editGeneration");
+        generation.setAccessible(true);
+        return generation.getLong(state);
+    }
+
+    /**
+     * What the team fight's and the demolition mode's set-up components of {@code world} save. Read through the
+     * keys, not {@code DemolitionMapComponent.of}: looking must not carry anything over.
+     * {@code world} 的团队战与爆破模式设置组件各自保存的内容。通过组件键读取而不是 {@code DemolitionMapComponent.of}：查看不应触发任何迁移。
+     */
+    private static NbtCompound setupOf(ServerWorld world) {
+        NbtCompound teamFight = new NbtCompound();
+        TeamFightMapComponent.KEY.get(world).writeToNbt(teamFight, world.getRegistryManager());
+        NbtCompound demolition = new NbtCompound();
+        DemolitionMapComponent.KEY.get(world).writeToNbt(demolition, world.getRegistryManager());
+        NbtCompound saved = new NbtCompound();
+        saved.put("teamFight", teamFight);
+        saved.put("demolition", demolition);
+        return saved;
+    }
+
+    /** Runs one changing set-up command in the session's copy; it must count as exactly one edit. / 在会话副本中执行一条改动设置的命令；它必须恰好记为一次编辑。 */
+    private static void edit(TestContext ctx, SlimeMapEdits.Session session, ServerCommandSource admin, String command,
+            int expected) throws ReflectiveOperationException {
+        long before = editGeneration(session);
+        int result = run(admin, command);
+        ctx.assertTrue(result == expected, "'" + command + "' returned " + result + ", not " + expected);
+        ctx.assertTrue(editGeneration(session) == before + 1,
+                "'" + command + "' did not count as one edit of the editing copy");
+    }
+
+    /**
+     * A command that changes the set-up a map keeps in a world component ({@code /sparkdlc teamFight spawnPoint |
+     * teams | zoneCenter}, {@code /sparkdlc demolition spawnPoint | attackers}, {@code /sparkdlc rainVillage souls};
+     * {@code command.MapSetupEdit}) is an
+     * edit of the map when it is run in the editing copy, although it writes no block:
+     * <ul>
+     *     <li>the read-only branches, a branch that fails and the same command in a world that is no editing copy
+     *     leave the copy unchanged; every changing branch counts as one edit and makes the copy unsaved;</li>
+     *     <li>with such commands as the only edits, the set-up survives a save and a reopen;</li>
+     *     <li>closed without a save, the copy keeps a recovery draft (before this, a copy whose only edit was a
+     *     command looked saved and was unloaded without one, so the change was gone);</li>
+     *     <li>while the copy is frozen for a reset to the published map every changing branch is refused with the
+     *     reset message and changes nothing, the read-only ones still answer, and after the reset the commands work
+     *     again on the rebuilt copy.</li>
+     * </ul>
+     * 会改动地图保存在世界组件中的设置的命令（{@code /sparkdlc teamFight spawnPoint | teams | zoneCenter}、
+     * {@code /sparkdlc demolition spawnPoint | attackers}、{@code /sparkdlc rainVillage souls}；{@code command.MapSetupEdit}）在编辑副本里执行时，即使没有写入任何方块，
+     * 也是对地图的一次编辑：
+     * <ul>
+     *     <li>只读分支、失败的分支，以及在非编辑副本的世界里执行同一条命令，都不改变副本的状态；每个改动分支记为一次编辑，并使副本
+     *     变为未保存；</li>
+     *     <li>只执行过这类命令时，设置经保存与重开后仍在；</li>
+     *     <li>不保存就关闭时，副本留下恢复草稿（此前，唯一的编辑是一条命令的副本看上去已保存，卸载时不留草稿，改动随之丢失）；</li>
+     *     <li>副本为重置到已发布内容而冻结期间，每个改动分支都以重置提示被拒绝且不改动任何内容，只读分支照常回答；重置完成后命令在
+     *     重建的副本上恢复可用。</li>
+     * </ul>
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "slime_setup_command", tickLimit = 12000)
+    public void setupCommandsAreEditsOfTheEditingCopy(TestContext context) throws Exception {
+        ServerWorld source = context.getWorld();
+        MinecraftServer server = source.getServer();
+        Identifier map = source.getRegistryKey().getValue();
+        String mapId = map.toString();
+        BlockPos pos = context.getAbsolutePos(new BlockPos(2, 2, 2));
+        String idleTicksBefore = System.getProperty(IDLE_TICKS_PROPERTY);
+        AtomicReference<Editor> editor = new AtomicReference<>();
+        AtomicReference<SlimeMapEdits.Session> session = new AtomicReference<>();
+        AtomicReference<ServerWorld> copy = new AtomicReference<>();
+        // The set-up as it was saved, and as it was after one more command that was never saved.
+        // 保存时的设置，以及此后又执行了一条从未保存的命令之后的设置。
+        AtomicReference<NbtCompound> saved = new AtomicReference<>();
+        AtomicReference<NbtCompound> unsaved = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Boolean>> saving = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Void>> reset = new AtomicReference<>();
+        List<Step> steps = new ArrayList<>();
+
+        steps.add(resetStep(server, "setup-start-clean"));
+        steps.add(new Step("setup-fixture", ctx -> {
+            // A short idle cache keeps the unload of a closed copy inside the tick budget. / 短空闲缓存让已关闭副本的卸载留在刻预算内。
+            System.setProperty(IDLE_TICKS_PROPERTY, "10");
+            removeStoredMap(server, mapId);
+            source.setBlockState(pos, Blocks.GOLD_BLOCK.getDefaultState());
+            writeInitialTemplate(source, realStore(server), mapId, source.getChunk(pos.getX() >> 4, pos.getZ() >> 4));
+            editor.set(Editor.create(source, "setup-editor"));
+            session.set(SlimeMapEdits.open(source, editor.get()));
+            return true;
+        }, 30));
+        steps.add(new Step("setup-ready", ctx -> {
+            ctx.assertTrue(!session.get().failed(), "set-up fixture failed to open: " + session.get().failure());
+            if (!session.get().ready() || session.get().world() == null) return false;
+            copy.set(session.get().world());
+            ctx.assertTrue(SlimeMapEdits.isEditingCopy(copy.get()), "the fixture's world is not an editing copy");
+            ctx.assertTrue(!SlimeMapEdits.hasUnsavedChanges(map), "a freshly opened copy already counts as changed");
+            return true;
+        }, 2000));
+
+        // 1. What is no edit: looking, failing, and the same command somewhere else.
+        // 1. 不算编辑的情况：查看、失败，以及在别处执行同一条命令。
+        steps.add(new Step("setup-no-edit", ctx -> {
+            ServerWorld world = copy.get();
+            Box area = MapVariablesWorldComponent.KEY.get(world).getPlayArea();
+            ctx.assertTrue(area != null, "the editing copy has no play area to name points in");
+            ServerCommandSource admin = administrator(world, area.getCenter());
+            long generation = editGeneration(session.get());
+            NbtCompound untouched = setupOf(world);
+            for (String looking : List.of("sparkdlc teamFight", "sparkdlc teamFight spawnPoint list",
+                    "sparkdlc demolition", "sparkdlc demolition spawnPoint list", "sparkdlc rainVillage")) {
+                run(admin, looking);
+            }
+            for (String failing : List.of("sparkdlc teamFight spawnPoint remove 1", "sparkdlc teamFight teams 2",
+                    "sparkdlc teamFight zoneCenter clear", "sparkdlc teamFight spawnPoint 0 -4000 0",
+                    "sparkdlc demolition spawnPoint remove 1", "sparkdlc demolition spawnPoint 0 -4000 0")) {
+                ctx.assertTrue(failure(admin, failing) != null, "'" + failing + "' did not fail on an empty map");
+            }
+            // The world the tests run in is no editing copy: the command still runs there, and the editor hears
+            // nothing of it. Its components are put back as they were.
+            // 测试所在的世界不是编辑副本：命令在那里照常执行，编辑器对此一无所知。之后把它的组件恢复原状。
+            NbtCompound sourceTeamFight = new NbtCompound();
+            NbtCompound sourceDemolition = new NbtCompound();
+            TeamFightMapComponent.KEY.get(source).writeToNbt(sourceTeamFight, source.getRegistryManager());
+            DemolitionMapComponent.KEY.get(source).writeToNbt(sourceDemolition, source.getRegistryManager());
+            try {
+                ctx.assertTrue(!SlimeMapEdits.isEditingCopy(source), "the test world itself is an editing copy");
+                ctx.assertTrue(run(administrator(source, area.getCenter()), "sparkdlc demolition attackers 2") == 2
+                                && DemolitionMapComponent.KEY.get(source).attackers() == 2,
+                        "outside an editing copy the command no longer sets the map up");
+            } finally {
+                TeamFightMapComponent.KEY.get(source).readFromNbt(sourceTeamFight, source.getRegistryManager());
+                DemolitionMapComponent.KEY.get(source).readFromNbt(sourceDemolition, source.getRegistryManager());
+            }
+            ctx.assertTrue(editGeneration(session.get()) == generation && !SlimeMapEdits.hasUnsavedChanges(map),
+                    "looking at the set-up, a refused command or a command in another world counted as an edit");
+            ctx.assertTrue(setupOf(world).equals(untouched), "a read-only or refused command changed the set-up");
+            return true;
+        }, 20));
+
+        // 2. Every changing branch is one edit; nothing else is edited in this copy.
+        // 2. 每个改动分支都是一次编辑；此副本中没有其他任何编辑。
+        steps.add(new Step("setup-commands-only", ctx -> {
+            ServerWorld world = copy.get();
+            Vec3d centre = MapVariablesWorldComponent.KEY.get(world).getPlayArea().getCenter();
+            ServerCommandSource admin = administrator(world, centre);
+            String x = String.format(java.util.Locale.ROOT, "%.1f", centre.x + 2.0);
+            String y = String.format(java.util.Locale.ROOT, "%.1f", centre.y + 1.0);
+            String z = String.format(java.util.Locale.ROOT, "%.1f", centre.z + 2.0);
+            SlimeMapEdits.Session editing = session.get();
+            edit(ctx, editing, admin, "sparkdlc demolition spawnPoint", 1);
+            ctx.assertTrue(SlimeMapEdits.hasUnsavedChanges(map)
+                            && SlimeMapEdits.workspace(map, editor.get().getUuid()).getBoolean("unsaved"),
+                    "a set-up command as the only edit left the editing copy looking saved");
+            edit(ctx, editing, admin, "sparkdlc demolition spawnPoint " + x, 2);
+            edit(ctx, editing, admin, "sparkdlc demolition spawnPoint remove 1", 1);
+            edit(ctx, editing, admin, "sparkdlc demolition spawnPoint clear", 1);
+            edit(ctx, editing, admin, "sparkdlc demolition spawnPoint " + x + " " + y, 1);
+            edit(ctx, editing, admin, "sparkdlc demolition spawnPoint " + x + " " + y + " " + z, 2);
+            edit(ctx, editing, admin, "sparkdlc demolition attackers 2", 2);
+            edit(ctx, editing, admin, "sparkdlc teamFight spawnPoint", 1);
+            edit(ctx, editing, admin, "sparkdlc teamFight spawnPoint " + x, 2);
+            edit(ctx, editing, admin, "sparkdlc teamFight spawnPoint " + x + " " + y, 3);
+            edit(ctx, editing, admin, "sparkdlc teamFight spawnPoint remove 3", 1);
+            edit(ctx, editing, admin, "sparkdlc teamFight spawnPoint clear", 2);
+            edit(ctx, editing, admin, "sparkdlc teamFight spawnPoint " + x + " " + y + " " + z, 1);
+            edit(ctx, editing, admin, "sparkdlc teamFight spawnPoint", 2);
+            edit(ctx, editing, admin, "sparkdlc teamFight teams 2", 2);
+            edit(ctx, editing, admin, "sparkdlc teamFight zoneCenter", 1);
+            edit(ctx, editing, admin, "sparkdlc teamFight zoneCenter clear", 1);
+            edit(ctx, editing, admin, "sparkdlc teamFight zoneCenter " + x + " " + z, 1);
+            // The old spelling of the attacking team is the same command, so the same edit.
+            // 进攻队伍的旧写法是同一条命令，因此也是同样的一次编辑。
+            edit(ctx, editing, admin, "sparkdlc teamFight attackers 1", 1);
+            edit(ctx, editing, admin, "sparkdlc demolition attackers 2", 2);
+            // The Rain-Prayer Village mode's soul count is such a set-up too; it is put back to its default here.
+            // 祈雨村模式的怨魂数同样是这样的设置；这里把它恢复为默认值。
+            edit(ctx, editing, admin, "sparkdlc rainVillage souls 3", 3);
+            edit(ctx, editing, admin, "sparkdlc rainVillage souls auto", 1);
+            DemolitionMapComponent demolition = DemolitionMapComponent.KEY.get(world);
+            TeamFightMapComponent teamFight = TeamFightMapComponent.KEY.get(world);
+            ctx.assertTrue(demolition.attackers() == 2 && demolition.spawnPoints().size() == 2
+                            && teamFight.spawnPoints().size() == 2 && teamFight.teams() == 2
+                            && teamFight.zoneCenter() != null,
+                    "the commands did not set the editing copy up: " + setupOf(world));
+            saved.set(setupOf(world));
+            saving.set(SlimeMapEdits.save(map, editor.get()));
+            return true;
+        }, 20));
+
+        // 3. Save, close, let the copy unload, reopen: the set-up is the map's.
+        // 3. 保存、关闭、等副本卸载、重开：这份设置已属于地图。
+        steps.add(new Step("setup-saved", ctx -> {
+            if (!saving.get().isDone()) return false;
+            ctx.assertTrue(!saving.get().isCompletedExceptionally() && saving.get().join(), "the save of the set-up failed");
+            ctx.assertTrue(!SlimeMapEdits.hasUnsavedChanges(map), "the copy still counts as changed after its save");
+            SlimeMapEdits.close(editor.get());
+            return true;
+        }, 1500));
+        steps.add(new Step("setup-unloaded", ctx -> NativeSlimeWorld.find(copy.get()) == null, 1500));
+        steps.add(new Step("setup-reopen", ctx -> {
+            session.set(SlimeMapEdits.open(source, editor.get()));
+            return true;
+        }, 20));
+        steps.add(new Step("setup-survived-save", ctx -> {
+            ctx.assertTrue(!session.get().failed(), "reopen after the save failed: " + session.get().failure());
+            if (!session.get().ready() || session.get().world() == null) return false;
+            ServerWorld world = session.get().world();
+            ctx.assertTrue(world != copy.get(), "the reopen did not build a new copy from the draft");
+            copy.set(world);
+            ctx.assertTrue(setupOf(world).equals(saved.get()),
+                    "the set-up did not survive save and reopen: " + setupOf(world) + " instead of " + saved.get());
+            ctx.assertTrue(!SlimeMapEdits.hasUnsavedChanges(map)
+                            && !SlimeMapEdits.workspace(map, editor.get().getUuid()).getBoolean("recovery"),
+                    "a saved copy reopened as changed or with a recovery offer");
+            return true;
+        }, 2000));
+
+        // 4. One command, then closed without a save: the change must come back as a recovery draft.
+        // 4. 只执行一条命令，然后不保存就关闭：改动必须以恢复草稿的形式回来。
+        steps.add(new Step("setup-command-then-close", ctx -> {
+            ServerWorld world = copy.get();
+            ServerCommandSource admin = administrator(world, MapVariablesWorldComponent.KEY.get(world).getPlayArea().getCenter());
+            edit(ctx, session.get(), admin, "sparkdlc demolition attackers 1", 1);
+            ctx.assertTrue(SlimeMapEdits.hasUnsavedChanges(map), "the command after the save did not make the copy unsaved");
+            unsaved.set(setupOf(world));
+            ctx.assertTrue(!unsaved.get().equals(saved.get()), "the command after the save changed nothing");
+            SlimeMapEdits.close(editor.get());
+            return true;
+        }, 20));
+        steps.add(new Step("setup-unloaded-unsaved", ctx -> NativeSlimeWorld.find(copy.get()) == null, 1500));
+        steps.add(new Step("setup-reopen-unsaved", ctx -> {
+            session.set(SlimeMapEdits.open(source, editor.get()));
+            return true;
+        }, 20));
+        steps.add(new Step("setup-recovered", ctx -> {
+            ctx.assertTrue(!session.get().failed(), "reopen after the unsaved close failed: " + session.get().failure());
+            if (!session.get().ready() || session.get().world() == null) return false;
+            ctx.assertTrue(SlimeMapEdits.workspace(map, editor.get().getUuid()).getBoolean("recovery"),
+                    "a copy closed with an unsaved set-up command kept no recovery draft: the change is lost");
+            ctx.assertTrue(setupOf(session.get().world()).equals(saved.get()),
+                    "the unconfirmed recovery was applied silently");
+            SlimeMapEdits.resolveRecovery(map, true);
+            ServerWorld world = session.get().world();
+            copy.set(world);
+            ctx.assertTrue(setupOf(world).equals(unsaved.get()),
+                    "the recovery draft does not hold the unsaved set-up command: " + setupOf(world) + " instead of "
+                            + unsaved.get());
+            return true;
+        }, 2000));
+
+        // 5. Frozen for a reset to the published map: refused, nothing changed; afterwards the commands work again.
+        // 5. 为重置到已发布内容而冻结：被拒绝且不改动任何内容；重置之后命令恢复可用。
+        steps.add(new Step("setup-frozen", ctx -> {
+            ServerWorld world = copy.get();
+            ServerCommandSource admin = administrator(world, MapVariablesWorldComponent.KEY.get(world).getPlayArea().getCenter());
+            reset.set(SlimeMapEdits.resetPublishedAsync(map, editor.get().getUuid()));
+            ctx.assertTrue(!reset.get().isCompletedExceptionally(), "the reset to the published map was refused");
+            ctx.assertTrue(SlimeMapEdits.resetFrozen(world), "the accepted reset did not freeze the editing copy");
+            long generation = editGeneration(session.get());
+            for (String changing : List.of("sparkdlc demolition spawnPoint", "sparkdlc demolition spawnPoint remove 1",
+                    "sparkdlc demolition spawnPoint clear", "sparkdlc demolition attackers 2",
+                    "sparkdlc teamFight spawnPoint", "sparkdlc teamFight spawnPoint remove 1",
+                    "sparkdlc teamFight spawnPoint clear", "sparkdlc teamFight teams 2", "sparkdlc teamFight zoneCenter",
+                    "sparkdlc teamFight zoneCenter clear", "sparkdlc teamFight attackers 2",
+                    "sparkdlc rainVillage souls 3", "sparkdlc rainVillage souls auto")) {
+                ctx.assertTrue(refusedAsFrozen(admin, changing),
+                        "'" + changing + "' was not refused with the reset message in a frozen editing copy");
+            }
+            ctx.assertTrue(setupOf(world).equals(unsaved.get()), "a refused command changed the frozen copy's set-up");
+            ctx.assertTrue(editGeneration(session.get()) == generation, "a refused command counted as an edit");
+            ctx.assertTrue(run(admin, "sparkdlc demolition") == 1 && run(admin, "sparkdlc demolition spawnPoint list") == 2
+                            && run(admin, "sparkdlc teamFight") == 1 && run(admin, "sparkdlc teamFight spawnPoint list") == 2,
+                    "the read-only branches no longer answer in a frozen editing copy");
+            return true;
+        }, 20));
+        steps.add(new Step("setup-reset-settled", ctx -> {
+            if (!reset.get().isDone()) return false;
+            ctx.assertTrue(!reset.get().isCompletedExceptionally(), "the reset to the published map failed");
+            ServerWorld world = session.get().world();
+            ctx.assertTrue(world != null && world != copy.get() && !SlimeMapEdits.resetFrozen(world),
+                    "the reset did not hand over a rebuilt, unfrozen copy");
+            ctx.assertTrue(DemolitionMapComponent.KEY.get(world).attackers() == 0
+                            && DemolitionMapComponent.KEY.get(world).spawnPoints().isEmpty()
+                            && TeamFightMapComponent.KEY.get(world).spawnPoints().isEmpty(),
+                    "the published map has no set-up, but the reset copy has: " + setupOf(world));
+            ctx.assertTrue(!SlimeMapEdits.hasUnsavedChanges(map), "the reset copy already counts as changed");
+            ServerCommandSource admin = administrator(world, MapVariablesWorldComponent.KEY.get(world).getPlayArea().getCenter());
+            edit(ctx, session.get(), admin, "sparkdlc demolition attackers 2", 2);
+            ctx.assertTrue(SlimeMapEdits.hasUnsavedChanges(map), "after the reset a set-up command is no edit any more");
+            SlimeMapEdits.close(editor.get());
+            return true;
+        }, 4000));
+        steps.add(new Step("setup-cleanup", ctx -> {
+            SlimeMapEdits.onStop(server);
+            SlimeMapEdits.clear(server);
+            SlimeMapEdits.start(server, realStore(server));
+            removeStoredMap(server, mapId);
+            if (idleTicksBefore == null) System.clearProperty(IDLE_TICKS_PROPERTY);
+            else System.setProperty(IDLE_TICKS_PROPERTY, idleTicksBefore);
+            return true;
+        }, 30));
+        poll(context, steps, 0, 0);
     }
 
     private static void deleteRecursively(Path path) throws java.io.IOException {

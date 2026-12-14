@@ -287,7 +287,7 @@ One row per id that existed before the rename: `kind`, `old_id`, `new_id`, `note
 the vanilla registry (`item`, `block`, `entity_type`, `sound_event`, `data_component_type`, `particle_type`,
 `mob_effect`, `armor_material`, `creative_mode_tab`), tags are `tag/<registry>`. Other kinds: `payload_c2s`,
 `payload_s2c`, `login_channel`, `component`, `role`, `faction`, `trait`, `skill`, `secondary_ability`,
-`death_reason`, the replay kinds, `command`, `command_alias`, `permission`, `shop_entry`, `key_binding`,
+`death_reason`, the replay kinds, `command`, `command_alias`, `command_path`, `permission`, `shop_entry`, `key_binding`,
 `key_category`, `settings_key`, `settings_store`, `file` (config and data files the mod writes), `file_fold` (a
 file whose keys are folded into another one, see "One name" below), `system_property` (`-D` developer switches),
 `mod_metadata_key`, `attribute_modifier`, `event_phase`, `action_id`, `role_change_cause`, `reload_listener`,
@@ -318,6 +318,15 @@ root literal `legacy.LegacyCommandAliases` adds as the same command (shared node
 registers them, `command.WatheCommandTree` adds `/wathe <name>` as the same command, and the client hides the colon
 spelling the same way. `id-inventory.tsv` is the dump taken at the rename and keeps the names of that day.
 
+A `command_path` row (2026-12-13) is a subcommand that moved inside the tree: `old_id` and `new_id` are both paths
+with spaces. The one row is `sparkdlc teamFight attackers` → `sparkdlc demolition attackers`, moved when the
+demolition mode got its own command (only builds of the team fight branch, 2026-12-06 to 2026-12-13, had the old
+path). `legacy.LegacyCommandAliases` adds the last literal of the old path under the old parent as the same command
+(shared nodes, no redirect; usable only by a source that may use the current path), before the old roots, so the
+old path also works through the old root of its parent (`sparkdlc:teamFight attackers`);
+`client.legacy.LegacyCommandSuggestions` hides that literal among the children of the old parent and nowhere else.
+An old root stays a `command` row; a `command_path` row always has a parent path.
+
 改名前存在的每个 id 一行：`kind`、`old_id`、`new_id`、`note`。注册表种类以原版注册表命名，标签为 `tag/<注册表>`。名字没有变化的行
 （`retired_trait`）也在表中；`private_data_name` 是私有数据名（NBT 键、物品自定义数据键、记录字段、实体标签与计分板队伍，
 2026-11-20 改名，见“统一名字”）；`command_alias` 是职业套件命令的三个拼写别名（自第三阶段起为当前根节点的别名），
@@ -328,7 +337,13 @@ spelling the same way. `id-inventory.tsv` is the dump taken at the rename and ke
 冒号根节点（`sparkdlc:setMana` 等）也各有一行 `command`，与五个旧模组的 28 个根节点和三个拼写别名并列；每一行都是
 `legacy.LegacyCommandAliases` 作为同一条命令添加（共用节点，不是 redirect）、并由 `client.legacy.LegacyCommandSuggestions` 从 Tab 补全中
 隐藏的根字面量。2.0.1 之后新增的子命令（`slimeMap`、`map`、`replay`）从未有过冒号根节点，没有对应的行；Wathe 自己的 `wathe:<name>`
-根节点也不在表中：它们由 Wathe 注册，`command.WatheCommandTree` 把 `/wathe <name>` 添加为同一条命令，客户端以同样方式隐藏冒号写法。注册表、标签、数据包、组件、职业、阵营、天赋、技能、回放格式化器和命令的行来自改名前
+根节点也不在表中：它们由 Wathe 注册，`command.WatheCommandTree` 把 `/wathe <name>` 添加为同一条命令，客户端以同样方式隐藏冒号写法。
+`command_path` 行（2026-12-13）是在命令树里换了位置的子命令：`old_id` 与 `new_id` 都是带空格的路径。目前只有一行，
+`sparkdlc teamFight attackers` → `sparkdlc demolition attackers`，在爆破模式有了自己的命令时移动（旧路径只在团队战分支
+2026-12-06 至 2026-12-13 的构建中出现过）。`legacy.LegacyCommandAliases` 把旧路径的最后一个字面量作为同一条命令挂在旧的父节点下
+（共用节点，不是 redirect；只有能使用当前路径的命令源才能使用），并且先于旧根节点添加，因此旧路径经由其父节点的旧根节点
+（`sparkdlc:teamFight attackers`）同样可用；`client.legacy.LegacyCommandSuggestions` 只在旧父节点的子节点补全中隐藏该字面量。
+旧根节点仍属于 `command` 行；`command_path` 行一定带有父路径。注册表、标签、数据包、组件、职业、阵营、天赋、技能、回放格式化器和命令的行来自改名前
 无界面服务器的运行时导出；改名后的同一导出与经本表映射的旧导出完全一致（16,229 行，无差异）。
 
 此后对照表由手工维护：融合后的模组改名一个已发布的 id 时，为其旧的 `sparkdlc:` 名称加一行，原先指向它的行改指新名称。

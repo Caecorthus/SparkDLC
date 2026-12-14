@@ -73,8 +73,10 @@ import java.util.UUID;
  * mode adds:
  * <ul>
  *     <li><b>Sides</b>: one team attacks, the other defends. The attacking team is the map's
- *     ({@code /sparkdlc teamFight attackers <team>}, team 1 when unset); players are dealt into the teams as in a
- *     team fight.</li>
+ *     ({@code /sparkdlc demolition attackers <team>}, team 1 when unset); players are dealt into the teams as in a
+ *     team fight. What a map sets up for this mode is the mode's own ({@link DemolitionMapComponent}, owner
+ *     2026-12-13): its two teams' spawn points ({@code /sparkdlc demolition spawnPoint}) are not the team
+ *     fight's.</li>
  *     <li><b>Opening</b>: the truce lasts {@link DemolitionRules#TRUCE_TICKS} (10 s) here, and for as long nobody
  *     can walk or jump (two transient attribute modifiers); looking around, the loadout and the refit stay open,
  *     which is what the time is for.</li>
@@ -113,8 +115,9 @@ import java.util.UUID;
  * 爆破模式 {@code sparkdlc:demolition}（所有者 2026-12-06），建立在团队战之上：干员、配装、商店、关闭友伤与开局的非交战时间都沿用
  * {@link TeamFightService}，且恰好两支队伍。本模式增加的内容：
  * <ul>
- *     <li><b>攻守</b>：一队进攻，另一队防守。进攻队伍由地图决定（{@code /sparkdlc teamFight attackers <team>}，未设置时为第 1 队）；
- *     玩家分队方式与团队战相同。</li>
+ *     <li><b>攻守</b>：一队进攻，另一队防守。进攻队伍由地图决定（{@code /sparkdlc demolition attackers <team>}，未设置时为
+ *     第 1 队）；玩家分队方式与团队战相同。地图为本模式所做的设置归本模式自己（{@link DemolitionMapComponent}，所有者
+ *     2026-12-13）：两支队伍的出生点（{@code /sparkdlc demolition spawnPoint}）不是团队战的出生点。</li>
  *     <li><b>开局</b>：本模式的非交战时间为 {@link DemolitionRules#TRUCE_TICKS}（10 秒），期间任何人都不能行走或跳跃（两个
  *     临时属性修饰符）；视角、配装与改枪照常可用，这段时间正是为此准备的。</li>
  *     <li><b>不带绳索</b>：本模式发放配装时不发静力绳。</li>
@@ -246,8 +249,9 @@ public final class DemolitionService {
     // ---- round ----
 
     static void begin(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
-        TeamFightService.begin(world, game, players, DemolitionRules.TEAMS);
-        int attackers = DemolitionRules.attackers(TeamFightMapComponent.KEY.get(world).attackers());
+        DemolitionMapComponent map = DemolitionMapComponent.of(world);
+        TeamFightService.begin(world, game, players, DemolitionRules.TEAMS, map.spawnPoints());
+        int attackers = DemolitionRules.attackers(map.attackers());
         DemolitionRoundComponent bomb = DemolitionRoundComponent.KEY.get(world);
         bomb.begin(attackers);
 
@@ -453,7 +457,8 @@ public final class DemolitionService {
         List<ServerPlayerEntity> members = TeamFightService.restartRound(world, game);
         // The spawn points belong to the sides: the attackers start where the first attackers did.
         // 出生点属于攻守双方：进攻方在最初的进攻方出生的地方开局。
-        List<TeamFightMapComponent.SpawnPoint> spawns = TeamFightService.teamSpawnPoints(world, DemolitionRules.TEAMS);
+        List<TeamFightMapComponent.SpawnPoint> spawns = TeamFightService.usableSpawnPoints(world,
+                DemolitionMapComponent.of(world).spawnPoints(), DemolitionRules.TEAMS);
         int attackersPoint = bomb.firstAttackers();
         int defendersPoint = DemolitionRules.defenders(attackersPoint);
         for (ServerPlayerEntity player : members) {

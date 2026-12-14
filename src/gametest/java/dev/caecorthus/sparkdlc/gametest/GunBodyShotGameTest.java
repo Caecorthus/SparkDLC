@@ -19,6 +19,8 @@ import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotAim;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotService;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverService;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.api.TraitRemovalReason;
 import dev.caecorthus.sparkdlc.trait.civilian.jester.JesterTrait;
@@ -46,6 +48,7 @@ import net.fabricmc.fabric.api.networking.v1.PacketSender;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Item;
@@ -581,6 +584,80 @@ public final class GunBodyShotGameTest implements FabricGameTest {
             round.restore();
         }
         context.complete();
+    }
+
+    /**
+     * The Standard Revolver never drops (owner 2026-12-14: "秃鹫的制式左轮会掉。不应该掉的"), whoever holds it. Under the
+     * harshest setting (a certain backfire and the "kill the shooter" punishment) a shot that kills a civilian costs
+     * the shooter nothing but the round: a Vulture with health mode off and on, and a civilian holder, the one Wathe's
+     * revolver backfires on. A death then leaves the gun, rounds included, in the dead holder's inventory.
+     * 制式左轮永不掉落（所有者 2026-12-14：“秃鹫的制式左轮会掉。不应该掉的”），无论谁持有。在最严厉的设置下（必然走火加“击杀射手”
+     * 惩罚），打死平民的一枪除了那发子弹之外不让射手付出任何代价：血量模式关闭与开启时的秃鹫，以及平民持有者（Wathe 左轮会对其
+     * 走火的那一类）。随后的死亡把枪连同子弹留在死者的物品栏里。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theStandardRevolverNeverDrops(TestContext context) {
+        Round round = new Round(context, "standard", SparkDlcItems.standardRevolver());
+        try {
+            round.begin(false, Noellesroles.VULTURE, WatheRoles.CIVILIAN);
+            round.join(round.victim);
+            round.game.setShootInnocentPunishment(GameWorldComponent.ShootInnocentPunishment.KILL_SHOOTER);
+            round.game.setBackfireChance(1.0F);
+            for (int loaded = 1; loaded <= 4; loaded++) {
+                check(StandardRevolverService.loadRound(round.shooter) == StandardRevolverService.LoadResult.LOADED
+                        && StandardRevolverItem.rounds(round.shooter.getMainHandStack()) == loaded,
+                        "the shop loads round " + loaded);
+            }
+            aim(round.shooter, round.feet, HEAD_UP);
+
+            checkStandardRevolverShot(round, "a Vulture, health mode off", 3);
+
+            round.mode.setEnabled(true);
+            checkStandardRevolverShot(round, "a Vulture, health mode on", 2);
+
+            round.mode.setEnabled(false);
+            round.game.addRole(round.shooter, WatheRoles.CIVILIAN);
+            checkStandardRevolverShot(round, "a civilian holder", 1);
+
+            ItemStack held = round.shooter.getMainHandStack();
+            check(!GameFunctions.shouldDropOnDeath(held, round.shooter), "Wathe's death loop is told to keep it");
+            GameFunctions.killPlayer(round.shooter, true, null, GameConstants.DeathReasons.GENERIC);
+            check(round.game.isPlayerDead(round.shooter.getUuid()), "the holder died");
+            check(round.holdsGun() && StandardRevolverItem.rounds(round.shooter.getMainHandStack()) == 1,
+                    "the dead holder keeps the gun and its round");
+            check(droppedStandardRevolvers(round).isEmpty(), "the death drops no Standard Revolver");
+        } finally {
+            droppedStandardRevolvers(round).forEach(Entity::discard);
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * One killing shot of the round's Standard Revolver at the revived victim: the victim dies, nothing is queued (the
+     * gun drop and the custom-faction punishment both go through Wathe's {@code Scheduler}), the shooter lives and
+     * still holds the gun, now with {@code roundsLeft} rounds, and no Standard Revolver lies on the ground.
+     * 用本局的制式左轮对复活后的受害者打出致命一枪：受害者死亡，没有任何任务入队（缴枪与自定义阵营惩罚都经由 Wathe 的
+     * {@code Scheduler}），射手存活且仍持有这把枪（剩 {@code roundsLeft} 发），地上也没有制式左轮。
+     */
+    private static void checkStandardRevolverShot(Round round, String who, int roundsLeft) {
+        if (round.game.isPlayerDead(round.victim.getUuid())) {
+            round.revive(round.victim);
+        }
+        round.cool();
+        List<Scheduler.ScheduledTask> queued = round.shootQueuing();
+        check(round.game.isPlayerDead(round.victim.getUuid()), who + ": the shot kills the civilian");
+        check(queued.isEmpty(), who + ": no punishment is queued: " + queued.size());
+        check(GameFunctions.isPlayerPlayingAndAlive(round.shooter), who + ": no backfire, no shooter kill");
+        check(round.holdsGun() && StandardRevolverItem.rounds(round.shooter.getMainHandStack()) == roundsLeft,
+                who + ": the gun stays in hand, one round spent: "
+                        + StandardRevolverItem.rounds(round.shooter.getMainHandStack()));
+        check(droppedStandardRevolvers(round).isEmpty(), who + ": no Standard Revolver is dropped");
+    }
+
+    private static List<ItemEntity> droppedStandardRevolvers(Round round) {
+        return round.world.getEntitiesByClass(ItemEntity.class, new Box(round.feet, round.feet).expand(16.0),
+                item -> StandardRevolverItem.isStandardRevolver(item.getStack()));
     }
 
     /**

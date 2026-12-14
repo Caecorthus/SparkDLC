@@ -8622,15 +8622,18 @@ The Bomber sidegrade (owner 2026-12-14, 炸弹客平调; numbers in `role/killer
 - Each successful use of NoellesRoles' timed bomb puts the item on a 20 s cooldown for whoever made it
   (`TimedBombService.afterUse`): a plant on a player (`mixin/role/killer/bomber/TimedBombPlantMixin`, a wrap of the
   only `placeBomb` call of `TimedBombItem#useOnEntity`), on a Partygoer (`PartygoerWeaponHits.onTimedBomb`), and a
-  tray or bed trap (`TimedBombTrayUseMixin` / `TimedBombBedUseMixin`). The 20 s is a per-holder plant deadline kept
-  in `TimedBombService` (no role read), asked by every plant path (`plantCoolingDown`: the HEAD of
-  `TimedBombItem#useOnEntity` for a holder with no beeping bomb, `onTimedBomb`, `BomberTrapService.canPlantTimedBomb`)
-  and shown as the vanilla item cooldown, because NoellesRoles' 3 s pass cooldown is a plain `set` over that same
-  cooldown: a receiver's display drops to 3 s (it gates passing, not planting) and the deadline stays. Once the bomb
-  is passed on (`TimedBombPassCooldownMixin`, TAIL of `transferBomb`) or handed to a Partygoer, the rest is shown
-  again (`showPlantCooldown`). A pass of a beeping bomb is no use. Wathe's player reset and an admin clear of the
-  timed bomb drop the deadline. The opening 45 s and who may plant at all (the Bomber, the Coroner's Bomber disguise:
-  NoellesRoles' rule, not widened) are unchanged.
+  tray or bed trap (`TimedBombTrayUseMixin` / `TimedBombBedUseMixin`). The 20 s is the vanilla item cooldown (no role
+  read), with one exception: NoellesRoles' 3 s pass cooldown, a plain `set` over that same cooldown on a pass's
+  receiver and on a carrier whose bomb starts beeping (it gates passing, not planting), never shortens it. What such a
+  write cut off is held in `TimedBombService` while the player carries the bomb (`holdThroughPass`, from
+  `TimedBombPassCooldownMixin` on `transferBomb` and `serverTick`) and shown again exactly as soon as a living carrier
+  no longer has it (`restorePlantCooldown`: the passer at the end of a pass, the Partygoer hand-off, and the end of
+  every bomb tick, which covers the Conscience trait's non-lethal explosion). Every other write, a shortening included
+  (Last Escape halving carried cooldowns, an admin clear, which also drops what is held), is the authority as it is;
+  every plant path asks `plantCoolingDown` (the HEAD of `TimedBombItem#useOnEntity` for a holder with no beeping
+  bomb, `onTimedBomb`, `BomberTrapService.canPlantTimedBomb`). A pass of a beeping bomb is no use. The opening 45 s
+  and who may plant at all (the Bomber, the Coroner's Bomber disguise: NoellesRoles' rule, not widened) are
+  unchanged.
 - A player getting a bomb attached (a plant, or a tray or bed trap through `BomberTrapService.tryAttachTimedBomb`)
   pays the bomb's owner 75 once (`TimedBombService.onAttached`), when the owner is online, alive, playing and the real
   Bomber (`DroneService.isRealBomber`: a bounty stays with the role, the Coroner's disguise is not paid), is not the
@@ -8640,7 +8643,8 @@ The Bomber sidegrade (owner 2026-12-14, 炸弹客平调; numbers in `role/killer
   `KillPlayer.AFTER` lambda `$16`, only for that reason). 150 before. NoellesRoles' carrier bounties (100, or 150 for
   a fall or an escape, when a carrier of someone's bomb dies of anything else) are unchanged, and a Bomber's drone
   kill of a carrier still pays none, as when the drone used the bomb reason (the same mixin answers that lambda's
-  `hasBomb` with no for a Bomber's `sparkdlc:drone_explosion` kill); another killer's drone kill pays it, as before.
+  `hasBomb` with no for a Bomber's kill whose `DeathCause` weapon is `sparkdlc:drone_explosion`, so a bleed-out of a
+  drone wound too); another killer's drone kill pays it, as before.
 - The bomb drone's blast kills with its own reason `sparkdlc:drone_explosion` (无人机爆炸; players, Raven Form crows,
   Partygoers), no longer `noellesroles:bomb`. Every reader of the bomb reason that the drone used to reach takes the
   drone's reason the same way: the Prophet's EXPLOSION group, `BodyWoundKinds` BLAST, the Bodyguard's blast-scoped

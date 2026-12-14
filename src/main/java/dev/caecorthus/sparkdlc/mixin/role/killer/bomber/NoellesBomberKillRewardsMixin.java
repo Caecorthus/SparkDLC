@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -58,10 +59,14 @@ public abstract class NoellesBomberKillRewardsMixin {
      * reason, so a Bomber's drone kill took the first branch and never the carrier bounty of the {@code else}. With the
      * drone's own reason it would fall through to that bounty when the victim carries a bomb, so for a Bomber's
      * {@code sparkdlc:drone_explosion} kill the carrier check answers no, exactly where the first branch used to be
-     * taken. Any other killer's drone kill pays the bounty as it did before.
+     * taken. The kill is judged by its weapon ({@link DeathCause#weapon}), so a carrier who bleeds out of a Bomber's
+     * drone wound in health mode pays no bounty either (the drone bonus is judged the same way). Any other killer's
+     * drone kill pays the bounty as it did before.
      * 「自爆无人机不再被认定为定时炸弹击杀」保持无人机击杀原来的收益：2026-12-14 之前无人机使用炸弹死因，所以炸弹客的无人机击杀
      * 走第一个分支，从不进入 {@code else} 的携弹者赏金。换成无人机自有死因后，受害者带着炸弹时会落到那笔赏金上；因此对炸弹客的
-     * {@code sparkdlc:drone_explosion} 击杀，携弹判断回答否，恰好对应原来走第一个分支的情形。其他凶手的无人机击杀照旧付这笔赏金。
+     * {@code sparkdlc:drone_explosion} 击杀，携弹判断回答否，恰好对应原来走第一个分支的情形。按击杀的武器（{@link DeathCause#weapon}）
+     * 判断，因此血量模式下因炸弹客无人机的伤口流血而死的携弹者同样不付赏金（无人机奖励也这样判断）。其他凶手的无人机击杀照旧付这笔
+     * 赏金。
      */
     @WrapOperation(
             method = "lambda$registerEvents$16",
@@ -77,8 +82,10 @@ public abstract class NoellesBomberKillRewardsMixin {
             @Local(argsOnly = true, ordinal = 0) ServerPlayerEntity victim,
             @Local(argsOnly = true, ordinal = 1) ServerPlayerEntity killer,
             @Local(argsOnly = true) Identifier deathReason) {
-        if (killer != null && SparkDlcDeathReasons.DRONE_EXPLOSION.equals(deathReason)
-                && GameWorldComponent.KEY.get(victim.getWorld()).isRole(killer, Noellesroles.BOMBER)) {
+        DeathCause cause = DeathCause.of(victim, deathReason);
+        ServerPlayerEntity attacker = cause.attacker() != null ? cause.attacker() : killer;
+        if (attacker != null && SparkDlcDeathReasons.DRONE_EXPLOSION.equals(cause.weapon())
+                && GameWorldComponent.KEY.get(victim.getWorld()).isRole(attacker, Noellesroles.BOMBER)) {
             return false;
         }
         return original.call(component);

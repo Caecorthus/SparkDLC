@@ -2,7 +2,7 @@ package dev.caecorthus.sparkdlc.mixin.gamemode.dualselect;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectDraw;
+import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
@@ -24,10 +24,11 @@ import java.util.UUID;
  * The dual-select seams in Wathe's role draw. In the real draw, the picked roles are dealt right after Wathe's forced
  * roles, so every later pass (factions, killers, the third faction, neutrals, pairings, civilians) finds those players
  * already seated, and RoleAssigned, role history, traits, the welcome, shops and letters all see the final role once.
- * In the preview draw, the two hand-out steps inside the draw (RoleAssigned and role history) are skipped.
+ * In a preview draw (dual select's or self select's, {@link DrawPreview}), the two hand-out steps inside the draw
+ * (RoleAssigned and role history) are skipped.
  * 双选在 Wathe 身份抽取中的接缝。真正抽取时，选定的身份紧接 Wathe 的强制身份发放，之后的每一轮（阵营、杀手、第三方阵营、中立、
  * 配对、平民）都会发现这些玩家已有座位，RoleAssigned、身份历史、词条、欢迎词、商店与信件都只以最终身份处理一次。
- * 预览抽取时，跳过抽取内部的两个发放步骤（RoleAssigned 与身份历史）。
+ * 预览抽取时（双选或自选的预览，{@link DrawPreview}），跳过抽取内部的两个发放步骤（RoleAssigned 与身份历史）。
  */
 @Mixin(value = MurderGameMode.class, remap = false)
 public abstract class MurderGameModeDualSelectMixin {
@@ -54,7 +55,7 @@ public abstract class MurderGameModeDualSelectMixin {
     )
     private static void sparkdlc$noRoleAssignedInPreview(RoleAssigned listeners, PlayerEntity player, Role role,
                                                          Operation<Void> original) {
-        if (!DualSelectDraw.isPreviewing()) {
+        if (!DrawPreview.isPreviewing()) {
             original.call(listeners, player, role);
         }
     }
@@ -68,7 +69,7 @@ public abstract class MurderGameModeDualSelectMixin {
     )
     private static void sparkdlc$noRoleHistoryInPreview(RoleHistoryComponent history, UUID player, GameEntry entry,
                                                         int window, Operation<Void> original) {
-        if (!DualSelectDraw.isPreviewing()) {
+        if (!DrawPreview.isPreviewing()) {
             original.call(history, player, entry, window);
         }
     }

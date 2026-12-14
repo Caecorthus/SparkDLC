@@ -7,10 +7,14 @@ import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Grou
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Line;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Member;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Status;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectInputGuard;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectInputGuard.Deal;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout.Frame;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout.Rect;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout.Spec;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectMenuPath;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectMenuPath.Shown;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectTabs;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectTabs.Kind;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectTabs.Row;
@@ -40,14 +44,17 @@ import java.util.function.ToIntFunction;
 
 /**
  * The opening screen of the self-select mode, as pure rules (no client class is loaded: this runs on the test server):
- * the rows of the list column for every seat and phase and which one is read after each sync, what may be picked, the
- * screen's geometry for small and large windows and short and long offers (nothing overlaps, everything stays on
- * screen, a click lands on the row drawn there), the faction roster, the chat log (plain text, wrapping, limits), long
- * names cut with an ellipsis, and that every text the screen shows exists in both languages with the arguments it
- * passes. What the screen draws with these (the painting itself) is not covered here.
+ * the rows of the list column for every seat and phase and which one is read after each sync, what may be picked, that
+ * a pick is sent only for the button the player saw enabled, which screens the opening covers again and which it
+ * leaves alone (the game menu and where the player went from it), the screen's geometry for small and large windows
+ * and short and long offers (nothing overlaps, everything stays on screen, a click lands on the row drawn there), the
+ * faction roster, the chat log (plain text, wrapping, limits), long names cut with an ellipsis, and that every text
+ * the screen shows exists in both languages with the arguments it passes. What the screen draws with these (the
+ * painting itself) is not covered here.
  * 自选模式的开局界面，以纯规则测试（不加载任何客户端类：运行在测试服务端上）：各分组各阶段列表栏的行及每次同步后阅读哪一行、
- * 哪些可以选、大小窗口与长短名单下的界面几何（互不重叠、不出屏幕、点击落在画在那里的行上）、阵营名单、聊天记录（纯文本、换行、
- * 上限）、过长名字以省略号截断，以及界面显示的每条文字在两种语言中都存在且参数个数一致。界面据此进行的绘制本身不在此覆盖。
+ * 哪些可以选、只有玩家看到为可用的按钮才会发送选择、开局界面会重新盖住哪些界面又放过哪些（游戏菜单以及玩家从它进入的界面）、
+ * 大小窗口与长短名单下的界面几何（互不重叠、不出屏幕、点击落在画在那里的行上）、阵营名单、聊天记录（纯文本、换行、上限）、
+ * 过长名字以省略号截断，以及界面显示的每条文字在两种语言中都存在且参数个数一致。界面据此进行的绘制本身不在此覆盖。
  */
 public final class SelfSelectClientGameTest implements FabricGameTest {
     private static final String KEY = "screen.sparkdlc.self_select.";
@@ -298,6 +305,201 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         context.complete();
     }
 
+    // ---- Input against the frame last drawn / 输入与上一帧 ----
+
+    /** The deal of {@code view} with row {@code selected} read, as the screen builds it. / 按界面的方式构建：{@code view} 在阅读第 {@code selected} 行时的发牌内容。 */
+    private static Deal deal(View view, Phase phase, int selected, Frame frame) {
+        return new Deal(SelfSelectTabs.rows(view, phase), selected, SelfSelectTabs.picking(view, phase),
+                SelfSelectChatLog.group(view), frame);
+    }
+
+    /** One frame: the pick button is drawn enabled exactly when the row being read can be picked. / 绘制一帧：“选这个”按钮恰在所读的行可选时绘制为可用。 */
+    private static void draw(SelfSelectInputGuard guard, View view, Phase phase, Row reading) {
+        guard.drawn(SelfSelectTabs.canPick(view, phase, reading) ? reading : null);
+    }
+
+    /** What a click on the pick button does with {@code reading} under {@code view}. / 在 {@code view} 下对 {@code reading} 点击“选这个”按钮的结果。 */
+    private static boolean click(SelfSelectInputGuard guard, View view, Phase phase, Row reading) {
+        return guard.mayPick(reading, SelfSelectTabs.canPick(view, phase, reading));
+    }
+
+    /**
+     * A pick is sent only for the button the player saw enabled. With A the held pick, the player sends B and reads A
+     * again: its button is drawn disabled ("picked"). When the server's record moves to B just before a click on that
+     * button, the click sends nothing, although A can be picked by then; the next frame draws the button enabled and
+     * the click after it picks. Syncs that change nothing the player acts on (a faction member's picks, however
+     * often) swallow no click, and after every sync that does, one frame makes the button usable again.
+     * 只有玩家看到为可用的按钮才会发送选择。已选 A 时，玩家发送 B 后又回到 A：其按钮绘制为不可用（“已选”）。若服务端记录在点击该
+     * 按钮前一刻换成了 B，这次点击不发送任何内容，尽管此时 A 已可选；下一帧把按钮绘制为可用，其后的点击才生效。不改变玩家所操作
+     * 内容的同步（阵营成员的选择，无论多频繁）不会吞掉点击；每一次确实改变了的同步之后，只需一帧按钮就恢复可用。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aPickActsOnlyOnTheButtonThePlayerSaw(TestContext context) {
+        Phase phase = Phase.CHOOSING;
+        List<Identifier> offer = List.of(GRAND_WITCH, ABYSS, ACCOMPLICE);
+        UUID self = UUID.randomUUID();
+        UUID mate = UUID.randomUUID();
+        List<Mate> mates = List.of(new Mate(self, "Steve", 0, null), new Mate(mate, "Alex", -1, null));
+        Frame frame = SelfSelectLayout.frame(new Spec(854, 480, true, true, 2, mates.size()));
+        View heldA = picker(Seat.WITCH, offer, 0, mates);
+        List<Row> rows = SelfSelectTabs.rows(heldA, phase);
+        Row a = rows.get(1);
+        Row b = rows.get(2);
+        SelfSelectInputGuard guard = new SelfSelectInputGuard();
+        check(guard.stale() && !click(guard, heldA, phase, b), "nothing is picked before the first frame");
+
+        // A is held; the player reads B and picks it. / 已选 A；玩家阅读 B 并选择它。
+        draw(guard, heldA, phase, b);
+        check(!guard.stale() && click(guard, heldA, phase, b), "the button drawn enabled for B picks B");
+        check(!click(guard, heldA, phase, a), "and no other row: A was not what the button showed");
+
+        // Back on A before the server answers: the button is drawn disabled. / 服务端回应之前回到 A：按钮绘制为不可用。
+        draw(guard, heldA, phase, a);
+        check(!click(guard, heldA, phase, a), "the held pick cannot be sent again");
+        // The record moves to B: the deal the player sees is unchanged, but A could now be picked.
+        // 记录换成了 B：玩家看到的发牌内容没变，但 A 此刻变得可选了。
+        View heldB = picker(Seat.WITCH, offer, 1, List.of(new Mate(self, "Steve", 1, null), mates.get(1)));
+        check(!guard.synced(deal(heldA, phase, 1, frame), deal(heldB, phase, 1, frame)) && !guard.stale(),
+                "the server's record of a pick does not change the deal");
+        check(SelfSelectTabs.canPick(heldB, phase, a), "A can be picked once B is held");
+        check(!click(guard, heldB, phase, a), "but the click lands on the button the player saw: disabled");
+        draw(guard, heldB, phase, a);
+        check(click(guard, heldB, phase, a), "one frame later the button is enabled, and it picks");
+
+        // The other way round: drawn enabled, no longer pickable when the click arrives.
+        // 反过来：绘制为可用，但点击到达时已不可选。
+        draw(guard, heldA, phase, b);
+        check(!click(guard, heldB, phase, b), "a row that became the held pick is not sent again");
+
+        // A row moved to with a key is picked only after its button was drawn. / 用按键移到的行，要等其按钮绘制之后才能选。
+        draw(guard, heldA, phase, b);
+        Row c = rows.get(3);
+        check(!click(guard, heldA, phase, c), "Down then Enter inside one frame picks nothing");
+        draw(guard, heldA, phase, c);
+        check(click(guard, heldA, phase, c), "after the frame it does");
+
+        // A faction member picking over and over (a sync every tick) swallows nothing.
+        // 阵营成员反复改选（每刻一次同步）不会吞掉任何输入。
+        draw(guard, heldA, phase, b);
+        View before = heldA;
+        for (int i = 0; i < 200; i++) {
+            View after = picker(Seat.WITCH, offer, 0, List.of(mates.get(0), new Mate(mate, "Alex", i % 3, null)));
+            check(!after.equals(before), "each sync is a new view");
+            check(!guard.synced(deal(before, phase, 2, frame), deal(after, phase, 2, frame)) && !guard.stale(),
+                    "a mate's pick " + i + " leaves the player's inputs alone");
+            check(click(guard, after, phase, b), "and the pick button still picks after sync " + i);
+            before = after;
+        }
+
+        // A sync that changes the deal swallows inputs until the next frame, and never longer.
+        // 改变发牌内容的同步会吞掉下一帧之前的输入，但不会更久。
+        List<List<Identifier>> offers = List.of(List.of(ABYSS, GRAND_WITCH, ACCOMPLICE), offer);
+        View shown = heldA;
+        int shownSelected = 2;
+        for (int i = 0; i < 40; i++) {
+            View redealt = picker(Seat.WITCH, offers.get(i % 2), -1, mates);
+            List<Row> redealtRows = SelfSelectTabs.rows(redealt, phase);
+            int selected = SelfSelectTabs.select(redealtRows, b, redealt, phase);
+            Row reading = redealtRows.get(selected);
+            check(guard.synced(deal(shown, phase, shownSelected, frame), deal(redealt, phase, selected, frame))
+                    && guard.stale(), "re-deal " + i + " changes the deal");
+            check(!click(guard, redealt, phase, reading), "an input before the next frame is swallowed");
+            draw(guard, redealt, phase, reading);
+            check(!guard.stale() && click(guard, redealt, phase, reading), "the frame after re-deal " + i
+                    + " makes the pick button usable again");
+            shown = redealt;
+            shownSelected = selected;
+            b = reading;
+        }
+        // Another window size is another deal too (the boxes moved). / 窗口尺寸变了也算发牌内容变了（区域移位）。
+        Frame resized = SelfSelectLayout.frame(new Spec(640, 360, true, true, 2, mates.size()));
+        check(guard.synced(deal(shown, phase, shownSelected, frame), deal(shown, phase, shownSelected, resized))
+                && guard.stale(), "boxes elsewhere make an input stale");
+
+        // Picks closed: nothing is drawn enabled, nothing is sent. / 选择关闭后：没有按钮可用，也不会发送任何内容。
+        draw(guard, heldA, Phase.READING, a);
+        check(!click(guard, heldA, Phase.READING, a) && !guard.mayPick(null, true), "no pick outside CHOOSING or without a row");
+        context.complete();
+    }
+
+    /**
+     * The opening covers again whatever replaces it, except the vanilla screens it must not fight and the game menu
+     * the player opened with Esc together with the screens the player went to from it. A screen joins that path only
+     * by a click or a key on a screen already on it; one that appears over the menu any other way (the server's sign
+     * editor) is covered, and the exemption ends with the menu instead of outliving it.
+     * 开局界面会重新盖住任何替换它的界面，但不包括不能与之争抢的原版界面，以及玩家按 Esc 打开的游戏菜单和玩家从它进入的界面。只有
+     * 在已在路径上的界面上点击或按键才能让另一个界面加入路径；以其他方式出现在菜单之上的界面（服务端的告示牌编辑界面）会被盖住，
+     * 豁免随菜单结束，而不会在菜单消失后继续存在。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theMenuExemptionEndsWithTheMenu(TestContext context) {
+        SelfSelectMenuPath path = new SelfSelectMenuPath();
+        Object opening = "opening";
+        Object menu = new Object();
+        Object options = new Object();
+        Object video = new Object();
+        Object signEditor = new Object();
+        Object prompt = new Object();
+        Object chest = new Object();
+
+        check(path.covers(null, Shown.NOTHING) && path.covers(signEditor, Shown.OTHER) && path.covers(menu, Shown.OTHER)
+                && path.covers(chest, Shown.CONTAINER), "without the menu everything that replaces the opening is covered");
+        check(!path.covers(opening, Shown.OPENING) && !path.covers(prompt, Shown.PROTECTED),
+                "but never the opening itself or a protected vanilla screen");
+        check(!path.went(signEditor, options) && path.covers(options, Shown.OTHER),
+                "an input on a screen outside the path adopts nothing");
+
+        // Esc: the menu, and where the player goes from it. / Esc：游戏菜单，以及玩家从它进入的界面。
+        path.open(menu);
+        check(path.holds(menu) && !path.covers(menu, Shown.OTHER), "the game menu is left alone");
+        check(!path.went(menu, menu) && !path.went(menu, null), "an input that opens nothing adds nothing");
+        check(path.went(menu, options) && !path.covers(options, Shown.OTHER), "the options the player opened are left alone");
+        check(path.went(options, video) && !path.covers(video, Shown.OTHER), "and what is under them");
+        check(!path.went(video, options) && !path.covers(options, Shown.OTHER) && !path.covers(menu, Shown.OTHER),
+                "going back stays on the path");
+
+        // A prompt over the menu is protected, and the menu it returns to is still the player's.
+        // 菜单之上的提示受保护，提示结束后回到的菜单仍是玩家打开的那个。
+        check(!path.covers(prompt, Shown.PROTECTED) && path.holds(menu) && !path.covers(menu, Shown.OTHER),
+                "a protected screen over the menu keeps the path");
+
+        // The server opens a sign editor over the menu: no input of the player led there.
+        // 服务端在菜单之上打开告示牌编辑界面：并非玩家的输入所致。
+        check(!path.holds(signEditor), "a screen that just appears is not on the path");
+        check(path.covers(signEditor, Shown.OTHER), "the opening comes back over a screen the server put over the menu");
+        check(!path.holds(menu) && !path.holds(options) && path.covers(options, Shown.OTHER),
+                "and the menu exemption is over");
+        check(!path.went(menu, video), "an old menu adopts nothing either");
+
+        // The same from the options, and for a container. / 在选项界面中同理；容器亦然。
+        path.open(menu);
+        path.went(menu, options);
+        check(path.covers(signEditor, Shown.OTHER) && !path.holds(options), "also when the player was in the options");
+        path.open(menu);
+        check(path.covers(chest, Shown.CONTAINER) && !path.holds(menu), "a container over the menu is covered");
+        path.open(menu);
+        check(path.went(menu, chest) && path.covers(chest, Shown.CONTAINER), "a container is never exempt");
+
+        // Leaving the menu (no screen) or being back in the opening ends the path; Esc starts a new one.
+        // 离开菜单（没有界面）或回到开局界面都会结束路径；再按 Esc 开始新的路径。
+        path.open(menu);
+        path.went(menu, options);
+        check(path.covers(null, Shown.NOTHING) && !path.holds(menu) && !path.holds(options), "back in the game: covered, path forgotten");
+        path.open(menu);
+        check(!path.covers(opening, Shown.OPENING) && !path.holds(menu), "the opening on screen forgets the path");
+        Object secondMenu = new Object();
+        for (int i = 0; i < 5; i++) {
+            path.open(secondMenu);
+            check(!path.covers(secondMenu, Shown.OTHER) && !path.holds(menu),
+                    "the player can always get to the menu again (" + i + "), and only to the new one");
+            check(path.covers(signEditor, Shown.OTHER), "whatever was covered in between");
+        }
+        path.open(menu);
+        path.leave();
+        check(!path.holds(menu) && path.covers(menu, Shown.OTHER), "the end of the opening forgets the path");
+        context.complete();
+    }
+
     // ---- Geometry / 几何 ----
 
     /**
@@ -309,7 +511,10 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theLayoutNeverOverlapsAndStaysOnScreen(TestContext context) {
-        int[][] windows = {{427, 240}, {854, 480}, {1280, 720}, {1920, 1080}, {640, 360}, {480, 270}, {3840, 2160}};
+        // 320x240 is the smallest window the game scales to (GUI scale 1 on the smallest window it allows).
+        // 320x240 是游戏缩放所能得到的最小窗口（最小窗口下 GUI 缩放为 1）。
+        int[][] windows = {{320, 240}, {427, 240}, {854, 480}, {1280, 720}, {1920, 1080}, {640, 360}, {480, 270},
+                {3840, 2160}};
         int[] offers = {2, 5, 12};
         for (int[] window : windows) {
             for (int options : offers) {
@@ -463,10 +668,16 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         // The reader. / 阅读栏。
         check(frame.sheet().inside(frame.reader()) && frame.sheet().width() < frame.reader().width(),
                 "the sheet lies inside the reader panel" + at);
-        check(frame.reader().width() >= SelfSelectLayout.MIN_READER_WIDTH,
+        // With three columns the smallest window is narrower than the reader's minimum plus both side columns at their
+        // floors: there the reader takes all that is left, still wider than either side column.
+        // 三栏时最小的窗口比“阅读栏最小宽度加上两侧栏的下限”还窄：此时阅读栏拿走剩下的全部宽度，仍比任何一个侧栏都宽。
+        boolean squeezed = spec.faction() && spec.width() < 427;
+        check(frame.reader().width() >= (squeezed ? 130 : SelfSelectLayout.MIN_READER_WIDTH)
+                && frame.reader().width() > frame.column().width()
+                && (frame.faction() == null || frame.reader().width() > frame.faction().width()),
                 "the reader keeps a readable width: " + frame.reader().width() + at);
-        check(frame.measure() == frame.sheet().width() - SelfSelectLayout.SHEET_MARGINS && frame.measure() >= 110,
-                "the guide's measure: " + frame.measure() + at);
+        check(frame.measure() == frame.sheet().width() - SelfSelectLayout.SHEET_MARGINS
+                && frame.measure() >= (squeezed ? 98 : 110), "the guide's measure: " + frame.measure() + at);
         check(frame.sheet().height() >= 150, "the sheet shows a good part of a page" + at);
 
         if (!spec.faction()) {
@@ -732,26 +943,53 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
 
     /**
      * A name too long for its place is cut with an ellipsis and fits; one that fits is left alone. Checked with long
-     * role names of both languages at the narrowest row.
-     * 放不下的名字以省略号截断后能放下；放得下的保持原样。用两种语言的长身份名在最窄的行上检查。
+     * role names of both languages at the narrowest rows there are: the smallest window the game scales to (320x240)
+     * and the next common one (427x240), with the faction column, a scrolling list and the picked row's chip. No
+     * width is promised to a name: it is cut to the room there is, and that room ends before the chip and inside the
+     * row.
+     * 放不下的名字以省略号截断后能放下；放得下的保持原样。用两种语言的长身份名在最窄的行上检查：游戏缩放所能得到的最小窗口
+     * （320x240）与次小的常见窗口（427x240），带阵营栏、可滚动的列表以及已选行的徽记。不保证名字有多宽：名字按现有宽度截断，而这段
+     * 宽度在徽记之前、行之内结束。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void longNamesAreCutWithAnEllipsis(TestContext context) {
-        Frame narrow = SelfSelectLayout.frame(new Spec(427, 240, true, true, 2, 3));
-        // The narrowest a name ever gets: the smallest window, a list that scrolls (13 rows), and the picked row's
-        // star-only chip (11 px in ExpressPaint) with its gap.
-        // 名字可能得到的最窄宽度：最小的窗口、可滚动的列表（13 行），加上已选行只画星标的徽记（ExpressPaint 中为 11 像素）及其间隔。
-        int plainRoom = SelfSelectLayout.nameRoom(narrow, 3, 0);
-        int scrollingRoom = SelfSelectLayout.nameRoom(narrow, 13, 0);
-        int pickedRoom = SelfSelectLayout.nameRoom(narrow, 13, 11);
-        check(plainRoom == narrow.listView().width() - SelfSelectLayout.NAME_INSET - SelfSelectLayout.NAME_MARGIN
-                && scrollingRoom == plainRoom - SelfSelectLayout.SCROLLBAR && pickedRoom == scrollingRoom - 15
-                && pickedRoom >= 40, "the room of a name: " + plainRoom + " / " + scrollingRoom + " / " + pickedRoom);
+        for (int width : new int[]{320, 427}) {
+            String at = " at " + width + "x240";
+            Frame narrow = SelfSelectLayout.frame(new Spec(width, 240, true, true, 2, 3));
+            // The narrowest a name ever gets: a list that scrolls (13 rows), and the picked row's star-only chip
+            // (11 px in ExpressPaint) with its gap.
+            // 名字可能得到的最窄宽度：可滚动的列表（13 行），加上已选行只画星标的徽记（ExpressPaint 中为 11 像素）及其间隔。
+            int plainRoom = SelfSelectLayout.nameRoom(narrow, 3, 0);
+            int scrollingRoom = SelfSelectLayout.nameRoom(narrow, 13, 0);
+            int pickedRoom = SelfSelectLayout.nameRoom(narrow, 13, 11);
+            check(SelfSelectLayout.maxListScroll(narrow, 3) == 0 && SelfSelectLayout.maxListScroll(narrow, 13) > 0,
+                    "three rows fit, thirteen scroll" + at);
+            check(plainRoom == narrow.listView().width() - SelfSelectLayout.NAME_INSET - SelfSelectLayout.NAME_MARGIN
+                    && scrollingRoom == plainRoom - SelfSelectLayout.SCROLLBAR && pickedRoom == scrollingRoom - 15
+                    && pickedRoom > 0, "the room of a name: " + plainRoom + " / " + scrollingRoom + " / " + pickedRoom + at);
+            // Where the screen draws them: the name from after the gem, the chip against the row's right margin. The
+            // name's room ends before the chip begins and the chip ends inside the row, left of the scrollbar.
+            // 界面绘制它们的位置：名字从宝石之后开始，徽记贴着行的右侧留白。名字的可用宽度在徽记开始之前结束，徽记在行内、滚动条
+            // 左侧结束。
+            Rect row = SelfSelectLayout.row(narrow, 1, 0);
+            int rowRight = SelfSelectLayout.rowRight(narrow, 13);
+            int nameX = row.x() + SelfSelectLayout.NAME_INSET;
+            int chipRight = rowRight - SelfSelectLayout.NAME_MARGIN;
+            Rect gutter = SelfSelectLayout.listScrollbar(narrow, 13);
+            check(nameX + pickedRoom < chipRight - 11 && chipRight <= rowRight && gutter != null
+                    && rowRight == gutter.x() && nameX + scrollingRoom <= chipRight && nameX > row.x(),
+                    "a picked name ends before its chip, and the chip before the scrollbar" + at);
+            for (int room : new int[]{plainRoom, scrollingRoom, pickedRoom}) {
+                namesFit(room);
+            }
+            // The faction column's roster rows: a member's name and pick are cut to the row, less its scrollbar.
+            // 阵营栏名单的各行：成员名字与所选身份按行宽截断，再减去滚动条。
+            Rect member = SelfSelectLayout.member(narrow, 0, 0);
+            check(member.width() - 2 - SelfSelectLayout.SCROLLBAR > 0, "a roster row has room for a name" + at);
+            namesFit(member.width() - 2 - SelfSelectLayout.SCROLLBAR - 8);
+        }
         check(SelfSelectLayout.nameRoom(SelfSelectLayout.frame(new Spec(40, 30, true, true, 0, 0)), 13, 60) == 0,
                 "never negative");
-        for (int room : new int[]{plainRoom, scrollingRoom, pickedRoom}) {
-            namesFit(room);
-        }
         check(SelfSelectChatLog.ellipsize("Team Jiahao", 0, FONT).equals("\u2026"), "no room leaves the ellipsis alone");
         context.complete();
     }

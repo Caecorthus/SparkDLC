@@ -25,6 +25,7 @@ import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.WELL_LI
 import dev.caecorthus.sparkdlc.SparkDlcFactions;
 import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Member;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectInputGuard.Deal;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout.Frame;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout.Rect;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectTabs.Kind;
@@ -139,10 +140,11 @@ public final class SelfSelectScreen extends Screen {
     // Who the chat reaches now; a change forgets the typed line (it was written to other people).
     // 聊天当前能到达的范围；变化时丢弃已输入的文字（那是写给另一批人的）。
     private @Nullable SelfSelectChatLog.Group group;
-    // Counts the syncs that changed what an input would do; the frame last drawn remembers the count it showed.
-    // 累计“改变了输入含义”的同步次数；上次绘制的那一帧记下它所显示的次数。
-    private int dealStamp;
-    private int drawnStamp = -1;
+    // Holds every input to the frame the player saw: the deal it showed, and the row its pick button was enabled for.
+    // 让每次输入都对应玩家看到的那一帧：该帧显示的发牌内容，以及该帧“选这个”按钮可用时所对应的行。
+    private final SelfSelectInputGuard guard = new SelfSelectInputGuard();
+    // The row this frame draws the pick button enabled for; null for none. / 本帧把“选这个”按钮绘制为可用时所对应的行；没有则为 null。
+    private @Nullable Row pickDrawn;
 
     private @Nullable TextFieldWidget chatInput;
     private String chatDraft = "";
@@ -158,15 +160,6 @@ public final class SelfSelectScreen extends Screen {
 
     /** A row's name and colour, resolved once. / 一行的名字与颜色，只解析一次。 */
     private record Label(String name, int rgb) {
-    }
-
-    /**
-     * What decides the meaning of a click or a key: the rows, the one being read, whether picks are open, who the
-     * chat reaches, and where everything is.
-     * 决定一次点击或按键含义的内容：各行、正在阅读的行、选择是否开放、聊天能到达的范围，以及各区域的位置。
-     */
-    private record Deal(List<Row> rows, int selected, boolean picking, @Nullable SelfSelectChatLog.Group group,
-                        @Nullable Frame frame) {
     }
 
     /** A guide article laid for the sheet. / 为纸页排好的指南正文。 */
@@ -206,13 +199,18 @@ public final class SelfSelectScreen extends Screen {
      * default row is selected and its article starts at the top.
      * <p>
      * A sync that changes what a click or a key would do (other rows, another row selected, picks opened or closed,
-     * another faction, boxes elsewhere) is counted: an input that arrives before the next frame was meant for what
-     * the player still sees, so {@link #stale()} has it swallowed instead of applied to the new deal.
+     * another faction, boxes elsewhere) is reported to the {@link SelfSelectInputGuard}: an input that arrives before
+     * the next frame was meant for what the player still sees, so {@link #stale()} has it swallowed instead of
+     * applied to the new deal. A sync that only changes whether the row being read can be picked (the server's
+     * record of the player's own pick came back) leaves the other inputs alone; the guard holds the pick itself to
+     * the button as it was drawn.
      * <p>
      * 让各行、选中项与几何跟上同步的告示板。每帧绘制与每次输入之前调用，因此任何事件都不会作用于过期的行。正在阅读的行在同步后
      * 仍然显示则保持选中；不再显示时（抽签把可选名单换成了最终身份、重新发牌改变了名单）选中默认行，其正文从头显示。
-     * 若一次同步改变了点击或按键的含义（行变了、选中的行变了、选择开放或关闭了、换了阵营、区域位置变了），则计数一次：在下一帧
-     * 绘制之前到达的输入是针对玩家眼前仍看到的内容的，因此由 {@link #stale()} 判定后吞掉，而不是作用于新的一局发牌。
+     * 若一次同步改变了点击或按键的含义（行变了、选中的行变了、选择开放或关闭了、换了阵营、区域位置变了），则报告给
+     * {@link SelfSelectInputGuard}：在下一帧绘制之前到达的输入是针对玩家眼前仍看到的内容的，因此由 {@link #stale()} 判定后吞掉，
+     * 而不是作用于新的一局发牌。只改变“正在阅读的行能否选择”的同步（服务端对本人选择的记录回传了）不影响其他输入；选择本身由
+     * guard 按按钮绘制时的状态把关。
      */
     private void follow() {
         if (client == null || client.world == null || textRenderer == null) {
@@ -262,8 +260,7 @@ public final class SelfSelectScreen extends Screen {
         layout();
         listScroll = SelfSelectLayout.settle(frameBefore, frame, rows.size(), selectedBefore, selected, moved,
                 listScroll);
-        if (!deal().equals(dealBefore)) {
-            dealStamp++;
+        if (guard.synced(dealBefore, deal())) {
             draggingList = false;
         }
     }
@@ -280,7 +277,18 @@ public final class SelfSelectScreen extends Screen {
      * 点击“选这个”也不能发出一份从未绘制过的名单中的选项。
      */
     private boolean stale() {
-        return dealStamp != drawnStamp;
+        return guard.stale();
+    }
+
+    /**
+     * Whether a pick input (the button, Enter) sends {@code row}: it can be picked now, and the frame the player is
+     * looking at drew the button enabled for it. The button drawn disabled on the held pick ("picked") thus stays
+     * dead when the server's record moves to another row just before the click.
+     * 一次选择输入（按钮、回车）是否发送 {@code row}：该行此刻可选，且玩家眼前这一帧正是为它把按钮绘制为可用。因此在已选身份上
+     * 绘制为不可用（“已选”）的按钮，即使服务端记录在点击前一刻换到了另一行，也仍然不起作用。
+     */
+    private boolean mayPick(@Nullable Row row) {
+        return guard.mayPick(row, canPick(row));
     }
 
     private void layout() {
@@ -499,6 +507,7 @@ public final class SelfSelectScreen extends Screen {
             return;
         }
         tooltip = null;
+        pickDrawn = null;
         drawHeader(context);
         drawColumn(context, mouseX, mouseY);
         drawReader(context, mouseX, mouseY);
@@ -511,7 +520,7 @@ public final class SelfSelectScreen extends Screen {
             int y = MathHelper.clamp(mouseY - 4, 6, Math.max(6, this.height - 14));
             ExpressPaint.tooltip(context, textRenderer, tooltip, x, y, tipWidth);
         }
-        drawnStamp = dealStamp;
+        guard.drawn(pickDrawn);
     }
 
     private String fit(String text, int maxWidth) {
@@ -644,6 +653,7 @@ public final class SelfSelectScreen extends Screen {
         Rect button = frame.pickButton();
         if (button != null) {
             boolean enabled = canPick(current);
+            pickDrawn = enabled ? current : null;
             boolean hot = enabled && button.contains(mouseX, mouseY);
             ExpressPaint.roundedFill(context, button.x(), button.y(), button.width(), button.height(),
                     enabled ? (hot ? BUTTON_HOVER : BAND) : WELL);
@@ -889,7 +899,7 @@ public final class SelfSelectScreen extends Screen {
         Rect pick = frame.pickButton();
         Row current = selectedRow();
         if (pick != null && pick.contains(mouseX, mouseY)) {
-            if (canPick(current)) {
+            if (mayPick(current)) {
                 sendPick(current);
             }
             return true;
@@ -1052,7 +1062,7 @@ public final class SelfSelectScreen extends Screen {
                 // 有聊天的分组里回车是聊天键；其余分组里回车选择正在阅读的身份。
                 if (chatInput != null) {
                     focusChat();
-                } else if (canPick(selectedRow())) {
+                } else if (mayPick(selectedRow())) {
                     sendPick(selectedRow());
                 }
             }

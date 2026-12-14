@@ -59,11 +59,23 @@ The full-screen, pure black screen of a self-select round's opening (`client.gam
 10 s to read; owner 2026-12-14). `SelfSelectClient` puts `SelfSelectScreen` up while the synced board
 (`gamemode.selfselect.SelfSelectComponent`) is open and has a view for the local player, and takes it down when the
 opening ends. Everyone stays inside it for the whole opening, so unlike dual select it comes back over whatever
-replaces it (a container the server opens is closed through the player); only the death screen, terrain loading,
-a confirmation or disconnect screen and the game menu are left alone. Esc never closes it: it opens the game menu
-(the way out of the server), and the opening is back the moment the menu is left. Everything shown is the local
-`View` and the phase, read each frame, so a pick, the faction's picks, the draw and a re-deal are followed without
-reopening; an input that arrives after a sync changed its meaning but before the next frame is swallowed:
+replaces it (a container the server opens is closed through the player). Two kinds of screen are left alone:
+the vanilla ones that must not be fought (`DeathScreen`, `DownloadingTerrainScreen`, `ConfirmScreen` — the server's
+resource pack prompt, a link —, `DisconnectedScreen` and `MessageScreen`), and the game menu with the screens the
+player went to from it. Esc never closes the opening: it opens the game menu (the way out of the server), and the
+opening is back the moment the menu is left. `SelfSelectMenuPath` keeps that exemption to the menu: the path starts
+with the menu Esc opened, and a screen joins it only when it is on screen right after a screen of the path handled
+a click or a key (Fabric's per-screen after-input events), so the options, what is under them and another mod's
+settings are reached whatever their classes are. A screen that comes over the menu any other way (a sign editor or
+a book the server opens) is covered, a container always is, and the path is forgotten when the player is out of it
+(no screen, the opening itself, a screen that was covered); a protected screen over the menu keeps the path, since
+a prompt returns to the menu it came over. Everything shown is the local `View` and the phase, read each frame, so
+a pick, the faction's picks, the draw and a re-deal are followed without reopening. `SelfSelectInputGuard` keeps an
+input on the frame the player saw: one that arrives after a sync changed the deal (rows, the row read, picks open or
+closed, the group, the boxes) but before the next frame is swallowed, and a pick (the button, Enter) is sent only for
+the row the last frame drew the button enabled for, so a button drawn "已选" does not fire because the server's
+record moved a moment before the click. Syncs that change neither (a faction member's picks) swallow nothing.
+What is shown:
 - every seat: a header with the mode, the phase ("选择身份" only for a seat that picks, "别人在选身份" for the
   others), the seconds left (`chooseTicksLeft()` while choosing, `ticksLeft()`
   while reading; the synced value, never a local count) and the seat of a player who picks; a list column on the
@@ -88,8 +100,9 @@ page `GuidebookRuntimeCatalog` generates), its blocks from `GuidebookArticles.bl
 the inventory drawer and the trait cards also use), typeset by `GuidebookContentRenderer.layout` at the guide's text
 size and painted by `ReaderPainter` on its paper `Sheet`, in Chinese like the guide. Demo buttons are left out (a demo
 would open another screen over the opening) and there is no "查看源码" button. Geometry and hit testing are one pure
-model, `SelfSelectLayout`; the rows and what may be picked are `SelfSelectTabs`; `SelfSelectClientGameTest` checks
-them, the roster and the chat log without a client.
+model, `SelfSelectLayout` (down to 320x240, the smallest window the game scales to; a name is promised no width,
+only cut to its room); the rows and what may be picked are `SelfSelectTabs`; `SelfSelectClientGameTest` checks
+them, the input guard, the menu path, the roster and the chat log without a client.
 _Avoid_: role picker (viewers pick nothing), lobby screen, chat screen
 
 **Round-start map briefing**:

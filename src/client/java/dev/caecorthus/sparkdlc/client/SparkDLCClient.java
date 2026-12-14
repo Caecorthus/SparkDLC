@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.client.health.WeaponDamageTooltips;
 import dev.caecorthus.sparkdlc.client.health.condition.BodyConditionClient;
 import dev.caecorthus.sparkdlc.client.health.condition.WatheBloodRequirement;
 import dev.caecorthus.sparkdlc.client.health.spectator.SpectatorHealthHud;
+import dev.caecorthus.sparkdlc.client.health.ward.WardHudPainter;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementAdvancements;
 import dev.caecorthus.sparkdlc.client.achievement.AchievementClientState;
 import dev.caecorthus.sparkdlc.client.block.ShiningNeonPillarClient;
@@ -372,6 +373,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         var sreGlass = dev.caecorthus.sparkdlc.compat.SreMapBlocks.glassBlock();
         if (sreGlass != null) net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(
                 sreGlass, net.minecraft.client.render.RenderLayer.getTranslucent());
+        ClientTickEvents.END_CLIENT_TICK.register(WardHudPainter::tick);
     }
 
     /**

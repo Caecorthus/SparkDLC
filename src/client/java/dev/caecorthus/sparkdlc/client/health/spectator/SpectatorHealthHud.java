@@ -5,6 +5,8 @@ import dev.caecorthus.sparkdlc.client.gui.style.ExpressUi;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.health.BodyPortraitPainter;
 import dev.caecorthus.sparkdlc.client.health.BodyPortraitRules;
+import dev.caecorthus.sparkdlc.client.health.ward.WardHudPainter;
+import dev.caecorthus.sparkdlc.client.health.ward.WardHudRules;
 import dev.caecorthus.sparkdlc.client.voice.VoiceGroupHudArea;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthSpectators;
@@ -51,6 +53,7 @@ import java.util.UUID;
  * a bar of the whole pool and its number; the player in focus is highlighted. A participant this client does not
  * track (too far away, so their health is not synced here) is listed with a dash.</li>
  * </ul>
+ * Both panels also show the tracked player's ward as a talisman and a separate point count.
  * Both step around Simple Voice Chat's group heads ({@link VoiceGroupHudArea}): Wathe puts every dead player into the
  * spectators' voice group, whose column of heads sits at the top-left by default. With the server's health mode off
  * the HUD shows only while some living participant this client tracks is on the pool anyway (a coverage rule,
@@ -67,6 +70,7 @@ import java.util.UUID;
  * <li>存活名单（右侧边缘）：按名字列出每名存活参与者，带头像、任一部位出血时的血滴、整个血量池的条及其数值；焦点玩家高亮。本客户端
  * 未追踪的参与者（距离过远，其血量不会同步到这里）以短横线列出。</li>
  * </ul>
+ * 两处均以纸符及独立点数显示已追踪玩家的灵障。
  * 两者都会避开 Simple Voice Chat 的群组头像（{@link VoiceGroupHudArea}）：Wathe 把每名死亡玩家放入旁观者语音群组，其头像列默认位于
  * 左上角。服务器的血量模式关闭时，只有本客户端追踪的某名存活参与者仍处于血量池上（覆盖规则，{@code health.BodyPoolCoverage}）时
  * 才显示，并且只列出、只聚焦这些玩家。
@@ -174,7 +178,8 @@ public final class SpectatorHealthHud {
         int inset = ExpressUi.INSET;
         int portraitWidth = BodyPortraitRules.WIDTH * SpectatorHealthRules.PORTRAIT_SCALE;
         int portraitHeight = BodyPortraitRules.HEIGHT * SpectatorHealthRules.PORTRAIT_SCALE;
-        int headerHeight = SpectatorHealthRules.CARD_FACE_WELL;
+        WardHudRules.Frame ward = WardHudPainter.frame(player);
+        int headerHeight = SpectatorHealthRules.CARD_FACE_WELL + (ward.visible() ? SpectatorHealthRules.ROSTER_ROW : 0);
         int bodyTop = 6 + headerHeight + 8;
         int height = bodyTop + portraitHeight + inset;
         int screenWidth = context.getScaledWindowWidth();
@@ -222,6 +227,14 @@ public final class SpectatorHealthHud {
         if (barRight - textX >= 12) {
             bar(context, textX, numbersY + 2, barRight - textX, 4, total, totalMax, true);
         }
+        if (ward.visible()) {
+            int badgeX = right - WardHudPainter.badgeWidth(font, ward);
+            int wardY = numbersY + SpectatorHealthRules.ROSTER_ROW;
+            if (wellX + font.getWidth(WardHudPainter.NAME) + 2 <= badgeX) {
+                context.drawText(font, WardHudPainter.NAME, wellX, wardY, InventoryCardPaint.MUTED, false);
+            }
+            WardHudPainter.drawBadge(context, font, ward, badgeX, wardY);
+        }
 
         ExpressUi.rule(context, x + inset, right, y + bodyTop - 5);
 
@@ -260,30 +273,46 @@ public final class SpectatorHealthHud {
 
     private static void renderRoster(DrawContext context, TextRenderer font, MinecraftClient client) {
         ClientWorld world = client.world;
-        List<Row> rows = rows(client, world);
+        List<Row> rows = rows(client, world, font);
         if (rows.isEmpty()) {
             return;
         }
         int inset = ExpressUi.INSET;
         // Three digits, or more for a pool scaled past 999. / 三位数；缩放后超过 999 的血量池更宽。
         int widestTotal = 0;
+        int widestWard = 0;
         for (Row row : rows) {
             if (row.player() != null) {
                 widestTotal = Math.max(widestTotal, BodyHealthComponent.KEY.get(row.player()).totalMaxHealth());
             }
+            widestWard = Math.max(widestWard, row.wardWidth());
         }
         int valueWidth = Math.max(font.getWidth("000"), font.getWidth(String.valueOf(widestTotal)));
-        int otherWidth = inset + 8 + 4 + 4 + DROP_WIDTH + 3 + SpectatorHealthRules.ROSTER_BAR_WIDTH + 4 + valueWidth
-                + inset;
-        int nameWidth = SpectatorHealthRules.rosterNameWidth(context.getScaledWindowWidth(), otherWidth);
-        int width = otherWidth + nameWidth;
+        int fixedWidth = inset + 8 + 4 + 4 + DROP_WIDTH + 3 + 4 + valueWidth + inset;
+        int screenWidth = context.getScaledWindowWidth();
+        int room = SpectatorHealthRules.rosterWidthLimit(screenWidth) - fixedWidth
+                - SpectatorHealthRules.ROSTER_NAME_MIN_WIDTH;
+        int columnWidth = Math.max(SpectatorHealthRules.ROSTER_BAR_WIDTH, Math.min(widestWard, room));
+        int nameWidth = SpectatorHealthRules.rosterNameWidth(screenWidth, fixedWidth + columnWidth);
+        int width = fixedWidth + columnWidth + nameWidth;
         int screenHeight = context.getScaledWindowHeight();
         int fit = SpectatorHealthRules.rosterFit(screenHeight, ExpressUi.CONTENT_TOP, ExpressUi.CONTENT_BOTTOM);
-        int playerRows = SpectatorHealthRules.rosterPlayerRows(rows.size(), fit);
-        int drawnRows = playerRows < rows.size() ? playerRows + 1 : playerRows;
-        int height = ExpressUi.CONTENT_TOP + drawnRows * SpectatorHealthRules.ROSTER_ROW + ExpressUi.CONTENT_BOTTOM - 1;
+        // Wrap only a badge that would crowd the name or crosshair. The footer still counts people, not lines.
+        // 只有挤占名字或准星的纸符才换行；末行仍显示省略的人数。
+        int playerLines = 0;
+        for (Row row : rows) {
+            playerLines += row.lines(columnWidth);
+        }
+        int lineLimit = SpectatorHealthRules.rosterPlayerRows(playerLines, fit);
+        int playerRows = rows.size();
+        while (playerRows > 1 && playerLines > lineLimit) {
+            playerRows--;
+            playerLines -= rows.get(playerRows).lines(columnWidth);
+        }
+        int drawnLines = playerLines + (playerRows < rows.size() ? 1 : 0);
+        int height = ExpressUi.CONTENT_TOP + drawnLines * SpectatorHealthRules.ROSTER_ROW + ExpressUi.CONTENT_BOTTOM - 1;
         SpectatorHealthRules.Point origin = SpectatorHealthRules.rosterOrigin(
-                context.getScaledWindowWidth() - SpectatorHealthRules.ROSTER_MARGIN - width,
+                screenWidth - SpectatorHealthRules.ROSTER_MARGIN - width,
                 SpectatorHealthRules.rosterTop(screenHeight, height), width, height, voiceGroupHud(context));
         int x = origin.x();
         int y = origin.y();
@@ -292,14 +321,17 @@ public final class SpectatorHealthHud {
                 Text.literal(String.valueOf(rows.size())));
         UUID focused = SpectatorHealthFocus.focused();
         int right = x + width - inset;
+        int nextY = y + ExpressUi.CONTENT_TOP;
         for (int i = 0; i < playerRows; i++) {
             Row row = rows.get(i);
-            int rowY = y + ExpressUi.CONTENT_TOP + i * SpectatorHealthRules.ROSTER_ROW;
+            int rowY = nextY;
+            int rowHeight = row.lines(columnWidth) * SpectatorHealthRules.ROSTER_ROW;
+            nextY += rowHeight;
             boolean isFocus = row.uuid().equals(focused);
             if (isFocus) {
                 InventoryCardPaint.batch(context, () -> {
-                    context.fill(x + 3, rowY - 1, x + width - 3, rowY + SpectatorHealthRules.ROSTER_ROW - 1, FOCUS_ROW);
-                    context.fill(x + 3, rowY - 1, x + 4, rowY + SpectatorHealthRules.ROSTER_ROW - 1,
+                    context.fill(x + 3, rowY - 1, x + width - 3, rowY + rowHeight - 1, FOCUS_ROW);
+                    context.fill(x + 3, rowY - 1, x + 4, rowY + rowHeight - 1,
                             InventoryCardPaint.POLISHED);
                 });
             }
@@ -311,8 +343,9 @@ public final class SpectatorHealthHud {
             context.drawText(font, InventoryCardPaint.ellipsize(font, row.name(), nameWidth),
                     nameX, rowY, nameColor, true);
             int valueRight = right;
-            int barX = valueRight - valueWidth - 4 - SpectatorHealthRules.ROSTER_BAR_WIDTH;
-            int dropX = barX - 3 - DROP_WIDTH;
+            int columnRight = valueRight - valueWidth - 4;
+            int barX = columnRight - SpectatorHealthRules.ROSTER_BAR_WIDTH;
+            int dropX = columnRight - columnWidth - 3 - DROP_WIDTH;
             if (row.player() == null) {
                 context.drawText(font, UNKNOWN, valueRight - font.getWidth(UNKNOWN), rowY, InventoryCardPaint.FAINT,
                         false);
@@ -325,19 +358,30 @@ public final class SpectatorHealthHud {
             if (BodyConditions.bleedingTier(row.player()) > 0) {
                 InventoryCardPaint.bitmap(context, dropX, rowY + 1, DROP, ".#.", ".#.", "###", "###", ".#.");
             }
-            bar(context, barX, rowY + 2, SpectatorHealthRules.ROSTER_BAR_WIDTH, 3, total, totalMax, false);
+            if (row.wardWidth() > 0 && row.wardWidth() <= columnWidth) {
+                WardHudPainter.drawBadge(context, font, row.ward(), columnRight - row.wardWidth(), rowY);
+                bar(context, valueRight - valueWidth, rowY + 9, valueWidth, 1, total, totalMax, false);
+            } else {
+                bar(context, barX, rowY + 2, SpectatorHealthRules.ROSTER_BAR_WIDTH, 3, total, totalMax, false);
+                if (row.wardWidth() > columnWidth) {
+                    WardHudPainter.drawBadge(context, font, row.ward(), nameX, rowY + SpectatorHealthRules.ROSTER_ROW);
+                }
+            }
             String value = String.valueOf(total);
             context.drawText(font, value, valueRight - font.getWidth(value), rowY, textColor(total, totalMax), true);
         }
         if (playerRows < rows.size()) {
-            int rowY = y + ExpressUi.CONTENT_TOP + playerRows * SpectatorHealthRules.ROSTER_ROW;
             Text more = Text.translatable(MORE_KEY, rows.size() - playerRows);
-            context.drawText(font, more, x + inset, rowY, InventoryCardPaint.MUTED, false);
+            context.drawText(font, more, x + inset, nextY, InventoryCardPaint.MUTED, false);
         }
     }
 
     /** One roster row: the player when this client tracks them. / 名单的一行：本客户端追踪该玩家时含玩家实体。 */
-    private record Row(UUID uuid, String name, SkinTextures skin, @Nullable PlayerEntity player) {
+    private record Row(UUID uuid, String name, SkinTextures skin, @Nullable PlayerEntity player,
+                       WardHudRules.@Nullable Frame ward, int wardWidth) {
+        int lines(int columnWidth) {
+            return wardWidth > columnWidth ? 2 : 1;
+        }
     }
 
     /**
@@ -347,7 +391,7 @@ public final class SpectatorHealthHud {
      * 按 Wathe 的名单（{@code getAllAlivePlayers}，同步给所有客户端）列出本局除本地玩家外的每名存活参与者，按名字排序；没有玩家列表
      * 条目（已离开）的参与者不列出。全局血量模式关闭时，只列出被覆盖规则放上血量池、且本客户端追踪的参与者。
      */
-    private static List<Row> rows(MinecraftClient client, ClientWorld world) {
+    private static List<Row> rows(MinecraftClient client, ClientWorld world, TextRenderer font) {
         ClientPlayNetworkHandler network = client.getNetworkHandler();
         if (network == null) {
             return List.of();
@@ -369,7 +413,9 @@ public final class SpectatorHealthHud {
             if (!healthMode && (player == null || !BodyPoolCoverage.healthModeFor(player))) {
                 continue;
             }
-            rows.add(new Row(uuid, entry.getProfile().getName(), entry.getSkinTextures(), player));
+            WardHudRules.Frame ward = player == null ? null : WardHudPainter.frame(player);
+            int wardWidth = ward == null ? 0 : WardHudPainter.badgeWidth(font, ward);
+            rows.add(new Row(uuid, entry.getProfile().getName(), entry.getSkinTextures(), player, ward, wardWidth));
         }
         rows.sort((a, b) -> SpectatorHealthRules.ROSTER_ORDER.compare(a.name(), b.name()));
         return rows;

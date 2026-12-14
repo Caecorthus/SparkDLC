@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.health;
 
+import dev.caecorthus.sparkdlc.client.health.ward.WardHudPainter;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
@@ -56,14 +57,18 @@ public final class BodyHealthHud {
         // Placed by the top-left corner, which steps around Simple Voice Chat's group heads.
         // 位置由左上角决定，它会避开 Simple Voice Chat 的群组头像。
         BodyHealthHudRules.Cell figure = BodyHealthHudRules.figure();
-        render(context, figure.x(), figure.y());
+        render(context, figure.x(), figure.y(), false);
     }
 
     /**
-     * The figure at ({@code originX}, {@code originY}), under the same gate ({@link BodyHealthHudRules#visible}).
-     * 在 ({@code originX}, {@code originY}) 处绘制示意图，门槛相同（{@link BodyHealthHudRules#visible}）。
+     * The inventory figure at its equipment-panel origin, under the same gate ({@link BodyHealthHudRules#visible}).
+     * 在背包装备面板的原点处绘制示意图，门槛相同（{@link BodyHealthHudRules#visible}）。
      */
     public static void render(DrawContext context, int originX, int originY) {
+        render(context, originX, originY, true);
+    }
+
+    private static void render(DrawContext context, int originX, int originY, boolean besideEquipment) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (!BodyHealthHudRules.visible(client)) {
             return;
@@ -81,6 +86,8 @@ public final class BodyHealthHud {
             context.fill(box.x() + 1, box.y() + 1, box.x() + box.width() - 1, box.y() + box.height() - 1,
                     BodyHealthHudRules.fillColor(current, max));
         }
+        WardHudPainter.drawFigure(context, client.textRenderer, WardHudPainter.frame(player), originX, originY,
+                besideEquipment);
     }
 
     /**

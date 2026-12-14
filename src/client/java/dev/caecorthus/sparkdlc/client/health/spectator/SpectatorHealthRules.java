@@ -227,8 +227,13 @@ public final class SpectatorHealthRules {
      * {@link #ROSTER_NAME_MIN_WIDTH}；{@code otherWidth} 为名单除名字列外的宽度。
      */
     public static int rosterNameWidth(int screenWidth, int otherWidth) {
-        int room = screenWidth - ROSTER_MARGIN - (screenWidth / 2 + CENTRE_CLEAR) - otherWidth;
+        int room = rosterWidthLimit(screenWidth) - otherWidth;
         return Math.max(ROSTER_NAME_MIN_WIDTH, Math.min(ROSTER_NAME_WIDTH, room));
+    }
+
+    /** Width clear of the crosshair labels at the right edge. / 右侧不遮挡准星标签的可用宽度。 */
+    static int rosterWidthLimit(int screenWidth) {
+        return screenWidth - ROSTER_MARGIN - (screenWidth / 2 + CENTRE_CLEAR);
     }
 
     /**

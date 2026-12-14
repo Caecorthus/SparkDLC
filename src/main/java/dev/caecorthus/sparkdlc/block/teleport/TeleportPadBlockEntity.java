@@ -1,10 +1,12 @@
 package dev.caecorthus.sparkdlc.block.teleport;
 
 import dev.caecorthus.sparkdlc.SparkDlcBlockEntities;
+import dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3i;
 import org.jetbrains.annotations.Nullable;
@@ -37,6 +39,7 @@ public class TeleportPadBlockEntity extends BlockEntity {
 
     /** Server: links the pad to {@code target}, or unlinks it with null. / 服务端：把传送点绑定到 {@code target}，传 null 则解除绑定。 */
     void setTarget(@Nullable BlockPos target) {
+        recordEdit();
         offset = target == null || target.equals(pos) ? null : target.subtract(pos);
         markDirty();
     }
@@ -47,8 +50,28 @@ public class TeleportPadBlockEntity extends BlockEntity {
     }
 
     void setAnnounce(boolean announce) {
+        recordEdit();
         this.announce = announce;
         markDirty();
+    }
+
+    /**
+     * A link or notice change touches only this block entity, which the map editor's block-write hook never sees: hand
+     * the pad's before value to the change ledger (a no-op outside an editing scope) so the edit counts as unsaved work,
+     * can be undone and is persisted with the draft.
+     * 绑定或提示的修改只触及方块实体，地图编辑器的方块写入钩子看不到：把传送点修改前的值交给改动账本（不在编辑作用域内时不做任何事），
+     * 使这次修改计为未保存的工作、可撤销，并随草稿保存。
+     */
+    private void recordEdit() {
+        if (world instanceof ServerWorld serverWorld) {
+            MapEditChangeLedger.beforeBlockWrite(serverWorld, pos);
+        }
+    }
+
+    /** Pasting a copied pad carries its link: operators only, like the vending machine. / 粘贴复制的传送点会带上绑定：仅限管理员，与售货机相同。 */
+    @Override
+    public boolean copyItemDataRequiresOperator() {
+        return true;
     }
 
     @Override

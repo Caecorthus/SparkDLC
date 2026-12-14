@@ -285,7 +285,7 @@ public final class SparkDlcItemGroups {
 
     /** Items of the mod's own roles kept out of the tab and listed under Operator Utilities. / 管理员专用物品。 */
     private static List<Item> operatorOnlyItems() {
-        return List.of(SparkDlcItems.riftGateRemover());
+        return List.of(SparkDlcItems.riftGateRemover(), SparkDlcBlocks.teleportLinker());
     }
 
     /**

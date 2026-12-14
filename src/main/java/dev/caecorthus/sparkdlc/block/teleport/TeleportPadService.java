@@ -1,6 +1,10 @@
 package dev.caecorthus.sparkdlc.block.teleport;
 
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
+import dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger;
+import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
+import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
+import dev.caecorthus.sparkdlc.timestop.api.TimeStops;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.block.BlockState;
 import net.minecraft.component.DataComponentTypes;
@@ -104,12 +108,35 @@ public final class TeleportPadService {
                 || (player.isCreative() && player.isSneaking())) {
             return false;
         }
+        // A position lock (an Engineer capture, a time stop) pulls the player back each tick: moving them would only
+        // start a teleport loop. / 位置锁（工程师捕捉、时停）每刻把玩家拉回原处：传送只会形成来回循环。
+        if (EngineerStunnedPlayerComponent.KEY.get(player).isStunned() || TimeStops.isFrozen(player)) {
+            return false;
+        }
         if (!world.getBlockState(standing).isOf(SparkDlcBlocks.teleportPad())
                 || !(world.getBlockEntity(standing) instanceof TeleportPadBlockEntity pad)) {
             return false;
         }
         BlockPos target = pad.target();
-        if (target == null || !isTeleportBlock(world.getBlockState(target))) {
+        BlockState targetState = target == null ? null : world.getBlockState(target);
+        if (targetState == null || !isTeleportBlock(targetState)) {
+            return false;
+        }
+        // A pad target must still point back: a pad rebuilt at the partner's place, or re-paired elsewhere, is no
+        // partner. / 目标是传送点时必须仍指回这里：在配对位置重建、或已与别处配对的传送点不再是配对。
+        if (targetState.isOf(SparkDlcBlocks.teleportPad())
+                && !(world.getBlockEntity(target) instanceof TeleportPadBlockEntity partner && standing.equals(partner.target()))) {
+            return false;
+        }
+        // Never into a wall: the landing's top must hold the player, inside the world border. / 绝不传进墙里：落点上方
+        // 须容得下玩家，且在世界边界内。
+        double dx = target.getX() + 0.5 - player.getX(), dy = target.getY() + 1.0 - player.getY(), dz = target.getZ() + 0.5 - player.getZ();
+        var box = player.getBoundingBox().offset(dx, dy, dz);
+        if (!world.getWorldBorder().contains(box) || !world.isSpaceEmpty(player, box)) {
+            return false;
+        }
+        // Decree Mage 禁止传送 binds walking onto a pad too. / 律令法师“禁止传送”同样约束走上传送点。
+        if (DecreeEntryGates.blocksTeleportOf(player)) {
             return false;
         }
         player.teleport(world, target.getX() + 0.5, target.getY() + 1.0, target.getZ() + 0.5,
@@ -135,7 +162,9 @@ public final class TeleportPadService {
             return;
         }
         if (world.getBlockEntity(pos) instanceof TeleportPadBlockEntity pad) {
-            pad.setAnnounce(!pad.announces());
+            try (var ignored = MapEditChangeLedger.begin(player)) {
+                pad.setAnnounce(!pad.announces());
+            }
             notice(player, pad.announces() ? "announce_on" : "announce_off", coords(pos));
         }
     }
@@ -146,6 +175,14 @@ public final class TeleportPadService {
             notice(player, "no_permission");
             return;
         }
+        // One editor scope for the whole click: every pad it relinks or detaches is one undoable batch.
+        // 整次点击一个编辑作用域：它重新绑定或解除的所有传送点是一批可撤销的修改。
+        try (var ignored = MapEditChangeLedger.begin(player)) {
+            applyLinker(player, stack, world, clicked);
+        }
+    }
+
+    private static void applyLinker(ServerPlayerEntity player, ItemStack stack, ServerWorld world, BlockPos clicked) {
         boolean clickedPad = world.getBlockState(clicked).isOf(SparkDlcBlocks.teleportPad());
         if (player.isSneaking()) {
             unlink(player, world, clicked, clickedPad);

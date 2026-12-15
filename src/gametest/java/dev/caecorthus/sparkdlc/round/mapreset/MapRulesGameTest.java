@@ -1,0 +1,235 @@
+package dev.caecorthus.sparkdlc.round.mapreset;
+
+import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
+import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
+import dev.caecorthus.sparkdlc.mapedit.MapEditSpawnPoint;
+import dev.caecorthus.sparkdlc.mapedit.MapRules;
+import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
+import dev.doctor4t.wathe.api.WatheGameModes;
+import dev.doctor4t.wathe.cca.AutoStartComponent;
+import dev.doctor4t.wathe.cca.MapVotingComponent;
+import dev.doctor4t.wathe.config.datapack.MapEnhancementsConfiguration;
+import dev.doctor4t.wathe.config.datapack.MapRegistry;
+import dev.doctor4t.wathe.config.datapack.MapRegistryEntry;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtSizeTracker;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.test.GameTest;
+import net.minecraft.test.TestContext;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.WorldSavePath;
+import net.minecraft.util.math.Vec3d;
+
+/**
+ * The round rules a map and the shared lobby set: resolution, the automatic start, the vote, the round start, the vote
+ * registration and the lobby file. / 地图与共享大厅设定的对局规则：解析、自动开始、投票、开局、投票登记与大厅文件。
+ */
+public final class MapRulesGameTest implements FabricGameTest {
+    private static NbtCompound root() { return new NbtCompound(); }
+
+    private static NbtCompound withRooms(int... capacities) {
+        NbtCompound config = new NbtCompound();
+        List<MapEditConfig.Room> rooms = new ArrayList<>();
+        for (int capacity : capacities) {
+            rooms.add(new MapEditConfig.Room(List.of(new MapEditSpawnPoint(0.5, 65, 0.5, 0, 0)), capacity, null));
+        }
+        MapEditConfig.writeRooms(config, rooms);
+        return config;
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_resolution")
+    public void aMapsRulesWinOverTheLobbysWhichWinOverTheOldBehaviour(TestContext context) {
+        NbtCompound lobby = root();
+        MapRules.set(lobby, MapRules.Field.TIME_OF_DAY, MapRules.NIGHT);
+        MapRules.set(lobby, MapRules.Field.TIME_FLOW, MapRules.FLOW_FROZEN);
+        MapRules.set(lobby, MapRules.Field.ROUND_MINUTES, 12);
+        MapRules.set(lobby, MapRules.Field.MIN_PLAYERS, 4);
+        MapRules.setGameMode(lobby, WatheGameModes.DISCOVERY_ID.toString());
+        NbtCompound map = withRooms(3, 2);
+        MapRules.set(map, MapRules.Field.TIME_OF_DAY, MapRules.MAP_TIME);
+
+        context.assertTrue(MapRules.timeOfDay(map, lobby) == MapRules.MAP_TIME, "the map's own time lost to the lobby's");
+        context.assertTrue(MapRules.timeFlow(map, lobby) == MapRules.FLOW_FROZEN, "the lobby's time flow was not inherited");
+        context.assertTrue(MapRules.roundMinutes(map, lobby) == 12, "the lobby's round length was not inherited");
+        context.assertTrue(MapRules.gameMode(map, lobby).equals(WatheGameModes.DISCOVERY_ID.toString()), "the lobby's mode was not inherited");
+        context.assertTrue(MapRules.minPlayers(map, lobby) == 4 && MapRules.maxPlayers(map, 50) == 5,
+                "inherited bounds: " + MapRules.minPlayers(map, lobby) + "-" + MapRules.maxPlayers(map, 50));
+        context.assertTrue(MapRules.timeOfDay(root(), root()) == MapRules.MAP_TIME && MapRules.roundMinutes(root(), root()) == 0
+                        && MapRules.gameMode(root(), root()).isEmpty() && MapRules.minPlayers(root(), root()) == MapRules.DEFAULT_MIN_PLAYERS,
+                "an empty rule set changed the old behaviour");
+        context.assertTrue(MapRules.maxPlayers(root(), 40) == 40, "a map without rooms did not fall back to the server cap");
+
+        NbtCompound definition = new NbtCompound();
+        definition.putInt("MinPlayers", 2);
+        definition.putInt("MaxPlayers", 8);
+        map.put("MapDefinition", definition);
+        context.assertTrue(MapRules.minPlayers(map, lobby) == 2 && MapRules.maxPlayers(map, 50) == 8
+                        && MapRules.minSource(map) == MapRules.BoundSource.DEFINITION,
+                "the imported definition's bounds were not the fallback");
+        MapRules.set(map, MapRules.Field.MIN_PLAYERS, 3);
+        context.assertTrue(MapRules.minPlayers(map, lobby) == 3 && MapRules.minSource(map) == MapRules.BoundSource.OWN,
+                "the map's own minimum did not win");
+        MapRules.set(map, MapRules.Field.MAX_PLAYERS, 2);
+        context.assertTrue(MapRules.validate(map).contains("rules.players:order"), "a minimum above the maximum validated");
+        int[] bounds = MapRules.voteBounds(map, lobby, 50);
+        context.assertTrue(bounds[0] <= bounds[1], "vote bounds out of order");
+        MapRules.set(map, MapRules.Field.MAX_PLAYERS, null);
+
+        // The lobby patch carries only changed leaves, an empty compound clears one. / 大厅补丁只带改动的叶子，空 compound 清除。
+        NbtCompound draft = lobby.copy();
+        MapRules.set(draft, MapRules.Field.ROUND_MINUTES, null);
+        MapRules.set(draft, MapRules.Field.VOTE_SECONDS, 45);
+        NbtCompound patch = new NbtCompound();
+        MapRules.addLobbyPatch(patch, lobby, draft);
+        NbtCompound applied = lobby.copy();
+        MapRules.apply(applied, patch);
+        context.assertTrue(applied.equals(draft), "the lobby patch did not reproduce the draft: " + applied);
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_vote")
+    public void theVoteSkipsRecentMapsAndDrawsTheCandidateCount(TestContext context) {
+        List<MapVotingComponent.VotingMapEntry> available = new ArrayList<>();
+        for (String id : new String[]{"a", "b", "c", "d"}) {
+            available.add(new MapVotingComponent.VotingMapEntry(Identifier.of("test", id), id, "", 1, 16));
+        }
+        List<MapVotingComponent.UnavailableMapEntry> unavailable = new ArrayList<>();
+        MapControl.applyVoteRules(available, unavailable, List.of(Identifier.of("test", "a")), 2, new Random(7));
+        context.assertTrue(available.size() == 2 && available.stream().noneMatch(entry -> entry.dimensionId().getPath().equals("a")),
+                "candidates after the rules: " + available);
+        context.assertTrue(unavailable.stream().anyMatch(entry -> entry.reason().equals(MapControl.RECENT_REASON))
+                        && unavailable.stream().filter(entry -> entry.reason().equals(MapControl.NOT_DRAWN_REASON)).count() == 1,
+                "unavailable after the rules: " + unavailable);
+        // Every map recent: nothing would be left, so the recent rule steps back. / 全部最近玩过：规则退让。
+        List<MapVotingComponent.VotingMapEntry> only = new ArrayList<>(List.of(
+                new MapVotingComponent.VotingMapEntry(Identifier.of("test", "a"), "a", "", 1, 16)));
+        MapControl.applyVoteRules(only, new ArrayList<>(), List.of(Identifier.of("test", "a")), 0, new Random(1));
+        context.assertTrue(only.size() == 1, "the only map left the vote");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_autostart")
+    public void theAutomaticStartFollowsTheLobbyRules(TestContext context) {
+        MinecraftServer server = context.getWorld().getServer();
+        AutoStartComponent autoStart = AutoStartComponent.KEY.get(server.getOverworld());
+        int original = autoStart.startTime;
+        NbtCompound before = LobbyRules.root();
+        try {
+            NbtCompound rules = root();
+            MapRules.set(rules, MapRules.Field.AUTO_START, 1);
+            MapRules.set(rules, MapRules.Field.AUTO_START_SECONDS, 7);
+            MapRules.set(rules, MapRules.Field.AUTO_START_PLAYERS, 3);
+            MapRules.set(rules, MapRules.Field.VOTE_SECONDS, 12);
+            LobbyRules.adopt(server, rules);
+            var lobbyComponent = LobbyMapResetComponent.KEY.get(server.getScoreboard());
+            context.assertTrue(autoStart.startTime == 140, "countdown ticks: " + autoStart.startTime);
+            context.assertTrue(lobbyComponent.autoStartThreshold(6) == 3 && LobbyRules.autoStartPlayers(6) == 3,
+                    "the auto-start threshold did not follow the rules");
+            context.assertTrue(LobbyRules.voteTicks() == 240, "vote ticks: " + LobbyRules.voteTicks());
+            MapRules.set(rules, MapRules.Field.AUTO_START, 0);
+            LobbyRules.adopt(server, rules);
+            context.assertTrue(autoStart.startTime == 0, "a switched-off automatic start still counts down");
+            LobbyRules.adopt(server, root());
+            context.assertTrue(lobbyComponent.autoStartThreshold(6) == 6 && LobbyRules.voteTicks() == 600,
+                    "rules nobody set changed the old behaviour");
+        } finally {
+            LobbyRules.adopt(server, before);
+            autoStart.setStartTime(original);
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_start")
+    public void aRoundStartsWithTheRulesModeAndLength(TestContext context) {
+        NbtCompound map = root();
+        MapRules.setGameMode(map, WatheGameModes.DISCOVERY_ID.toString());
+        NbtCompound lobby = root();
+        Identifier id = Identifier.of("test", "rules_start");
+        var murder = WatheGameModes.MURDER;
+        context.assertTrue(SlimeMaps.roundMode(murder, map, lobby, id) == WatheGameModes.DISCOVERY, "the map's mode was not used");
+        context.assertTrue(SlimeMaps.roundTicks(4800, murder, WatheGameModes.DISCOVERY, map, lobby)
+                        == WatheGameModes.DISCOVERY.defaultStartTime * 1200,
+                "a changed mode did not bring its own length");
+        MapRules.set(lobby, MapRules.Field.ROUND_MINUTES, 3);
+        context.assertTrue(SlimeMaps.roundTicks(4800, murder, WatheGameModes.DISCOVERY, map, lobby) == 3 * 1200,
+                "the lobby's round length was not used");
+        context.assertTrue(SlimeMaps.roundTicks(4800, murder, murder, root(), root()) == 4800, "no rules changed the length");
+        MapRules.setGameMode(map, "test:no_such_mode");
+        context.assertTrue(SlimeMaps.roundMode(murder, map, lobby, id) == murder, "an unknown mode replaced the lobby's");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_registration")
+    public void publishingRegistersTheRulesNameAndBounds(TestContext context) {
+        MinecraftServer server = context.getWorld().getServer();
+        Identifier id = Identifier.of("sparkdlc_test", "rules_registration");
+        MapRegistry.getInstance().register(id, new MapRegistryEntry(id, "Old name", Optional.empty(),
+                new MapEnhancementsConfiguration(List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
+                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                        Optional.empty(), Optional.empty()), 6, 16));
+        NbtCompound metadata = withRooms(4, 4);
+        MapRules.setText(metadata, MapRules.DISPLAY_NAME, "Rules map");
+        MapRules.setText(metadata, MapRules.DESCRIPTION, "A map with rules");
+        MapRules.set(metadata, MapRules.Field.MIN_PLAYERS, 3);
+        SlimeMapImports.refreshRegistration(server, id, metadata);
+        var entry = MapRegistry.getInstance().getMap(id);
+        context.assertTrue(entry.displayName().equals("Rules map") && entry.description().orElse("").equals("A map with rules"),
+                "the vote text was not registered: " + entry);
+        context.assertTrue(entry.minPlayers() == 3 && entry.maxPlayers() == 8, "bounds: " + entry.minPlayers() + "-" + entry.maxPlayers());
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_lobby_file")
+    public void lobbyRulesAreSavedInTheLobbyFile(TestContext context) throws Exception {
+        MinecraftServer server = context.getWorld().getServer();
+        Path file = server.getSavePath(WorldSavePath.ROOT).resolve(SharedLobbyConfig.FILE);
+        byte[] backup = Files.exists(file) ? Files.readAllBytes(file) : null;
+        NbtCompound before = LobbyRules.root();
+        try {
+            NbtCompound patch = root();
+            MapRules.set(patch, MapRules.Field.VOTE_CANDIDATES, 3);
+            MapRules.set(patch, MapRules.Field.TIME_OF_DAY, MapRules.SUNDOWN);
+            SharedLobbyConfig.save(server, null, null, patch);
+            NbtCompound saved = NbtIo.readCompressed(file, NbtSizeTracker.ofUnlimitedBytes());
+            context.assertTrue(MapRules.get(saved, MapRules.Field.VOTE_CANDIDATES).orElse(-1) == 3
+                            && MapRules.get(saved, MapRules.Field.TIME_OF_DAY).orElse(-2) == MapRules.SUNDOWN,
+                    "the lobby file lacks the rules: " + saved);
+            context.assertTrue(LobbyRules.voteCandidates() == 3, "the saved rules were not adopted");
+            NbtCompound wrapper = root();
+            MapRules.set(wrapper, MapRules.Field.VOTE_CANDIDATES, 3);
+            NbtCompound rules = wrapper.getCompound(MapEditConfig.KEY_MAP_CONFIGURATION).getCompound(MapRules.KEY);
+            rules.put(MapRules.Field.VOTE_CANDIDATES.key, new NbtCompound());
+            SharedLobbyConfig.save(server, null, null, wrapper);
+            context.assertTrue(LobbyRules.voteCandidates() == 0
+                            && MapRules.get(LobbyRules.root(), MapRules.Field.TIME_OF_DAY).orElse(-2) == MapRules.SUNDOWN,
+                    "clearing one rule did not keep the others: " + LobbyRules.root());
+        } finally {
+            if (backup != null) Files.write(file, backup);
+            else Files.deleteIfExists(file);
+            LobbyRules.adopt(server, before);
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_bots")
+    public void testBotsUseCarpetsCommandAndOnlyTouchTheirOwn(TestContext context) {
+        context.assertTrue(LobbyBots.isBot("carpet.patches.EntityPlayerMPFake", "BOT12"), "a Carpet bot was not recognised");
+        context.assertTrue(!LobbyBots.isBot("net.minecraft.server.network.ServerPlayerEntity", "BOT1"), "a real BOT1 was treated as a bot");
+        context.assertTrue(!LobbyBots.isBot("carpet.patches.EntityPlayerMPFake", "Steve"), "another fake player was treated as a test bot");
+        context.assertTrue(LobbyBots.spawnCommand("BOT3", new Vec3d(1.5, 64, -2.5), 90, 10)
+                        .equals("player BOT3 spawn at 1.500 64.000 -2.500 facing 90.00 10.00 in minecraft:overworld in survival"),
+                "spawn command: " + LobbyBots.spawnCommand("BOT3", new Vec3d(1.5, 64, -2.5), 90, 10));
+        context.assertTrue(LobbyBots.killCommand("BOT3").equals("player BOT3 kill"), "kill command");
+        context.complete();
+    }
+}

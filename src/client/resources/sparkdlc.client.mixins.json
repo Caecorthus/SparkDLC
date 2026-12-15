@@ -531,6 +531,7 @@
     "role.neutral.rivalblades.RivalBladesInstinctGateMixin",
     "role.neutral.rivalblades.RivalBladesRenderDistanceMixin",
     "role.neutral.rivalblades.RivalBladesMusicTrackerMixin",
+    "round.mapreset.LobbyPlayersRendererAutoStartMixin",
     "round.mapreset.SlimeClientWorldTransitionMixin",
     "round.mapreset.SlimeDownloadingTerrainMixin",
     "role.killer.psychoskin.RolePsychoSkinMixin",

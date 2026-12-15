@@ -120,7 +120,8 @@ public final class LobbyMapReset {
                 MapVotingComponent.KEY.get(world.getServer().getScoreboard()).isVotingActive(),
                 isPrepared(world),
                 GameFunctions.getReadyPlayerCount(world),
-                gameMode.minPlayerCount
+                dev.caecorthus.sparkdlc.component.LobbyMapResetComponent.KEY.get(world.getScoreboard())
+                        .autoStartThreshold(gameMode.minPlayerCount)
         );
         if (!resetFirst || !begin(world)) {
             return false;

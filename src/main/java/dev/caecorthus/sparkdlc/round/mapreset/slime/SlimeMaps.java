@@ -499,9 +499,13 @@ public final class SlimeMaps {
             MapSelectionSettings.applyToComponent(mapConfig, MapSelectionSettings.Kind.ROLE, settings);
             arenaGame.readFromNbt(settings, arena.getRegistryManager());
             MapSelectionSettings.initializeTraits(lobby, arena, mapConfig);
-            arenaGame.setGameMode(start.mode());
+            // The round rules: the map's game mode and round length over the lobby's, over what the lobby started
+            // with. / 对局规则：地图的游戏模式与对局时长优先于大厅的，再优先于大厅开局时传入的。
+            NbtCompound lobbyRules = dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.root();
+            GameMode mode = roundMode(start.mode(), mapConfig, lobbyRules, slot.key.getValue());
+            arenaGame.setGameMode(mode);
             arenaGame.setMapEffect(start.effect());
-            GameTimeComponent.KEY.get(arena).setResetTime(start.time());
+            GameTimeComponent.KEY.get(arena).setResetTime(roundTicks(start.time(), start.mode(), mode, mapConfig, lobbyRules));
             arenaGame.setFade(lobbyGame.getFade());
             arenaGame.setGameStatus(GameWorldComponent.GameStatus.STARTING);
             slot.startPlayers = roster.stream().map(ServerPlayerEntity::getUuid).collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -513,6 +517,9 @@ public final class SlimeMaps {
             lobbyGame.setFade(0);
             lobbyGame.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
             slot.runtime.activate();
+            slot.runtime.startRoundClock(dev.caecorthus.sparkdlc.mapedit.MapRules.timeOfDay(mapConfig, lobbyRules),
+                    dev.caecorthus.sparkdlc.mapedit.MapRules.timeFlow(mapConfig, lobbyRules));
+            dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.recordRound(slot.key.getValue());
             initializeArena(slot, arena);
         } catch (RuntimeException error) {
             abortArenaStart(slot, arena, true);
@@ -532,6 +539,33 @@ public final class SlimeMaps {
      * 发起。若尝试之后副本仍是 STARTING，说明模式按住了开局（双选抉择）：名单保持锁定，Wathe 随后的尝试（副本每刻一次）经
      * {@link #interceptInitialize} 回到这里。副本一旦变为 ACTIVE 或开局被放弃，名单立即释放，因此进行中的对局不可能被再次初始化。
      */
+    /**
+     * The game mode a round starts with: the map's or the lobby's rule when it names a registered mode, otherwise the
+     * mode the lobby started with. / 一局开局用的游戏模式：地图或大厅规则指定了已注册模式时用它，否则用大厅开局时的模式。
+     */
+    public static GameMode roundMode(GameMode started, NbtCompound mapConfig, NbtCompound lobbyRules, net.minecraft.util.Identifier map) {
+        String id = dev.caecorthus.sparkdlc.mapedit.MapRules.gameMode(mapConfig, lobbyRules);
+        if (id.isEmpty()) return started;
+        var parsed = net.minecraft.util.Identifier.tryParse(id);
+        GameMode chosen = parsed == null ? null : dev.doctor4t.wathe.api.WatheGameModes.GAME_MODES.get(parsed);
+        if (chosen == null) {
+            SparkDLC.LOGGER.warn("Map {} asks for game mode {}, which is not registered; starting {}", map, id, started.identifier);
+            return started;
+        }
+        return chosen;
+    }
+
+    /**
+     * The round length in ticks: the rules' minutes when set; otherwise the length the lobby started with, or the
+     * chosen mode's own length when the rules changed the mode. / 对局时长（tick）：规则设置了分钟数时用它；否则用大厅开局时的
+     * 时长，规则改了模式时用所选模式自身的时长。
+     */
+    public static int roundTicks(int started, GameMode startedMode, GameMode mode, NbtCompound mapConfig, NbtCompound lobbyRules) {
+        int minutes = dev.caecorthus.sparkdlc.mapedit.MapRules.roundMinutes(mapConfig, lobbyRules);
+        if (minutes > 0) return minutes * 60 * 20;
+        return mode == startedMode ? started : mode.defaultStartTime * 60 * 20;
+    }
+
     private static void initializeArena(Slot slot, ServerWorld arena) {
         GameWorldComponent arenaGame = GameWorldComponent.KEY.get(arena);
         boolean held = false;

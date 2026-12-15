@@ -47,6 +47,7 @@ public final class SharedLobbyConfig {
         var component = MapVariablesWorldComponent.KEY.get(world);
         var spawn = world.getSpawnPos();
         Path path = server.getSavePath(WorldSavePath.ROOT).resolve(FILE);
+        LobbyRules.adopt(server, new NbtCompound());
         if (!Files.exists(path) && adoptLegacyLobby(server, component)) return;
         component.setReadyArea(new Box(0, 0, 0, 0, 0, 0));
         component.setSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(
@@ -63,6 +64,9 @@ public final class SharedLobbyConfig {
                 component.setReadyArea(area);
             }
             MapSelectionSettings.applyLobby(world, root);
+            if (dev.caecorthus.sparkdlc.mapedit.MapRules.validate(root).isEmpty()) LobbyRules.adopt(server, root);
+            else SparkDLC.LOGGER.error("Ignoring invalid lobby round rules in {}: {}", path,
+                    dev.caecorthus.sparkdlc.mapedit.MapRules.validate(root));
             NbtCompound config = new NbtCompound();
             config.put("MapVariables", variables);
             var point = MapEditConfig.spawnPos(config);
@@ -143,6 +147,13 @@ public final class SharedLobbyConfig {
         if (!MapSelectionSettings.valid(patch)) throw new IOException("Invalid lobby role or trait settings");
         NbtCompound root = MapSelectionSettings.lobbyDefaults(server.getOverworld(), patch);
         if (!MapSelectionSettings.valid(root)) throw new IOException("Lobby selection exceeds the supported limits");
+        // The round rules ride in the same file: the current ones, with the patch's leaves on top. / 对局规则同文件保存：
+        // 当前规则叠加补丁中的叶子。
+        NbtCompound rules = LobbyRules.root();
+        dev.caecorthus.sparkdlc.mapedit.MapRules.apply(rules, patch);
+        var ruleProblems = dev.caecorthus.sparkdlc.mapedit.MapRules.validate(rules);
+        if (!ruleProblems.isEmpty()) throw new IOException("Invalid lobby round rules: " + ruleProblems);
+        withRules(root, rules);
         root.putInt("Version", 1);
         NbtCompound variables = new NbtCompound();
         var component = MapVariablesWorldComponent.KEY.get(server.getOverworld());
@@ -162,6 +173,33 @@ public final class SharedLobbyConfig {
         if (MapEditValidation.isValidLobbyReadyArea(readyArea)) MapEditConfig.writeLobbyReadyArea(minimal, readyArea);
         root.put("MapVariables", minimal);
         write(server, root);
+        LobbyRules.adopt(server, root);
+    }
+
+    /** Puts the rules subtree of {@code rules} into {@code root}'s configuration, replacing any there. / 写入规则子树。 */
+    private static void withRules(NbtCompound root, NbtCompound rules) {
+        NbtCompound configuration = MapEditConfig.configuration(root);
+        configuration.remove(dev.caecorthus.sparkdlc.mapedit.MapRules.KEY);
+        NbtCompound subtree = rules.getCompound(MapEditConfig.KEY_MAP_CONFIGURATION).getCompound(dev.caecorthus.sparkdlc.mapedit.MapRules.KEY);
+        if (!subtree.isEmpty()) configuration.put(dev.caecorthus.sparkdlc.mapedit.MapRules.KEY, subtree.copy());
+    }
+
+    /**
+     * The lobby rules after Wathe's own auto-start command: a countdown changed by command since the last save is
+     * mirrored into the rules, so the panel and the file show what actually runs. / Wathe 自身自动开始指令之后的大厅规则：
+     * 上次保存后被指令改动的倒计时镜像进规则，使面板与文件显示实际运行的值。
+     */
+    private static NbtCompound rulesAfterCommands(MinecraftServer server) {
+        NbtCompound rules = LobbyRules.root();
+        var auto = dev.doctor4t.wathe.cca.AutoStartComponent.KEY.get(server.getOverworld());
+        if (dev.caecorthus.sparkdlc.mapedit.MapRules.get(rules, dev.caecorthus.sparkdlc.mapedit.MapRules.Field.AUTO_START).isPresent()) {
+            dev.caecorthus.sparkdlc.mapedit.MapRules.set(rules, dev.caecorthus.sparkdlc.mapedit.MapRules.Field.AUTO_START, auto.startTime > 0 ? 1 : 0);
+            int seconds = auto.startTime / 20;
+            if (auto.startTime > 0 && dev.caecorthus.sparkdlc.mapedit.MapRules.Field.AUTO_START_SECONDS.accepts(seconds)) {
+                dev.caecorthus.sparkdlc.mapedit.MapRules.set(rules, dev.caecorthus.sparkdlc.mapedit.MapRules.Field.AUTO_START_SECONDS, seconds);
+            }
+        }
+        return rules;
     }
 
     /** Mirror command changes on world save, preserving the explicit lobby geometry. */
@@ -173,9 +211,14 @@ public final class SharedLobbyConfig {
             if (root == null || root.getInt("Version") != 1 || !MapSelectionSettings.valid(root)) return;
             NbtCompound current = MapSelectionSettings.lobbyDefaults(server.getOverworld(), new NbtCompound());
             if (!MapSelectionSettings.valid(current)) return;
+            NbtCompound rules = rulesAfterCommands(server);
+            withRules(current, rules);
             NbtCompound next = root.copy();
             next.copyFrom(current);
-            if (!next.equals(root)) write(server, next);
+            if (!next.equals(root)) {
+                write(server, next);
+                LobbyRules.adopt(server, next);
+            }
         } catch (IOException | RuntimeException error) {
             SparkDLC.LOGGER.error("Could not save lobby defaults in {}", path, error);
         }

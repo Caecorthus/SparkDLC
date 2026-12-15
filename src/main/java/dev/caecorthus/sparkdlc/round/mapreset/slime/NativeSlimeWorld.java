@@ -131,6 +131,28 @@ public final class NativeSlimeWorld implements AutoCloseable {
         return dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.get(configDocument, field);
     }
 
+    private volatile int roundTimeOfDay = dev.caecorthus.sparkdlc.mapedit.MapRules.MAP_TIME;
+    private volatile int roundTimeFlow = dev.caecorthus.sparkdlc.mapedit.MapRules.FLOW_MAP;
+
+    /**
+     * Sets the round's clock from the rules: the time of day (or the map's own) and whether it stands, cycles or
+     * follows the map's daylight rule. / 按规则设置本局时钟：时刻（或地图原有时间）以及它是冻结、循环还是跟随地图日夜规则。
+     */
+    public void startRoundClock(int timeOfDay, int flow) {
+        roundTimeOfDay = timeOfDay;
+        roundTimeFlow = flow;
+        if (timeOfDay != dev.caecorthus.sparkdlc.mapedit.MapRules.MAP_TIME) world.setTimeOfDay(timeOfDay);
+        // "Follow the map" restores the author's rule, so a copy reused for the next round never keeps the last
+        // round's choice. / “跟随地图”恢复作者的规则，复用于下一局的副本不会沿用上一局的选择。
+        boolean daylight = flow == dev.caecorthus.sparkdlc.mapedit.MapRules.FLOW_MAP ? authoredRule("doDaylightCycle", true)
+                : flow == dev.caecorthus.sparkdlc.mapedit.MapRules.FLOW_CYCLE;
+        world.getGameRules().get(net.minecraft.world.GameRules.DO_DAYLIGHT_CYCLE).set(daylight, world.getServer());
+    }
+
+    /** The round's time of day, or {@code MapRules.MAP_TIME}. / 本局时刻，或地图原有时间。 */
+    public int roundTimeOfDay() { return roundTimeOfDay; }
+    public int roundTimeFlow() { return roundTimeFlow; }
+
     /** Per-player tick checks must not copy the full environment, room list and map variables. */
     public boolean taskEnabled(MapTaskConfiguration.TaskType type) {
         return MapTaskConfiguration.taskEnabled(configDocument, type);

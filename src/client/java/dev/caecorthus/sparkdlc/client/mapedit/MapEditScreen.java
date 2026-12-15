@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.caecorthus.sparkdlc.mapedit.MapEditSpawnPoint;
 import dev.caecorthus.sparkdlc.mapedit.MapEditValidation;
 import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
+import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditWorkspaceActionC2SPacket;
 import java.text.SimpleDateFormat;
@@ -121,6 +122,8 @@ public final class MapEditScreen extends Screen {
         record TasksSel() implements Selection { }
         /** The role/trait availability lists — per-map inside a session, shared global in the lobby scope. / 身份/词条可用性清单——会话内按图，大厅范围共享全局。 */
         record SelectionSel(boolean lobby) implements Selection { }
+        /** The shared lobby's round rules. / 共享大厅的对局规则。 */
+        record LobbyRulesSel() implements Selection { }
     }
 
     /** Per-map remembered view: the selection and the panel scroll, so returning to a map restores context. / 每图记忆的视图。 */
@@ -264,6 +267,11 @@ public final class MapEditScreen extends Screen {
     private final Map<MapEditEnvironment.NumberField, Input> environmentNumbers = new java.util.EnumMap<>(MapEditEnvironment.NumberField.class);
     private final Map<MapEditEnvironment.SoundField, Input> environmentSounds = new java.util.EnumMap<>(MapEditEnvironment.SoundField.class);
     private final Map<MapTaskConfiguration.NumberField, Input> taskNumbers = new java.util.EnumMap<>(MapTaskConfiguration.NumberField.class);
+    /** The round-rule inputs of the page on screen (map properties or lobby rules). / 当前页的对局规则输入。 */
+    private final Map<MapRules.Field, Input> ruleNumbers = new java.util.EnumMap<>(MapRules.Field.class);
+    private final Map<String, Input> ruleTexts = new java.util.HashMap<>();
+    private @Nullable Input botCountInput;
+    private int botCount = 8;
     private final Map<dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.Field, Input> playerNumbers =
             new java.util.EnumMap<>(dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.Field.class);
     // The player inputs the user actually typed into. A state push restores every input's text, so an untouched
@@ -313,6 +321,7 @@ public final class MapEditScreen extends Screen {
         if (selection instanceof Selection.EnvironmentSel) return map + "|environment";
         if (selection instanceof Selection.TasksSel) return map + "|tasks";
         if (selection instanceof Selection.SelectionSel sel) return map + "|selection:" + sel.lobby();
+        if (selection instanceof Selection.LobbyRulesSel) return map + "|lobbyRules";
         if (selection instanceof Selection.ScenerySel scenery) return map + "|scenery:" + scenery.clipId();
         return map + "|browser";
     }
@@ -616,6 +625,7 @@ public final class MapEditScreen extends Screen {
         environmentNumbers.clear(); environmentSounds.clear();
         taskNumbers.clear();
         playerNumbers.clear();
+        ruleNumbers.clear(); ruleTexts.clear(); botCountInput = null;
         rewardInputs.clear();
         sceneryInputs.clear(); sceneryName = null;
         libraryRows.clear();
@@ -689,7 +699,8 @@ public final class MapEditScreen extends Screen {
             // 与大厅字段行同一可用性闸门：全局清单只在无会话且已推送大厅时存在，按图清单只在会话工作副本内存在。
             if (sel.lobby() && (MapEditClientState.hasSession() || MapEditClientState.lobby() == null)) selection = null;
             else if (!sel.lobby() && config == null) selection = null;
-        }
+        } else if (selection instanceof Selection.LobbyRulesSel
+                && (MapEditClientState.hasSession() || MapEditClientState.lobby() == null)) selection = null;
         else if (selection instanceof Selection.ScenerySel scenery) {
             if (config == null) selection = null;
             else if (scenery.clipId() != null && sceneryClip(config, scenery.clipId()) == null)
@@ -873,6 +884,9 @@ public final class MapEditScreen extends Screen {
         } else if (selection instanceof Selection.SelectionSel sel) {
             NbtCompound root = sel.lobby() ? MapEditClientState.lobby() : config;
             if (root != null) y = buildSelectionInspector(sel, root, y);
+        } else if (selection instanceof Selection.LobbyRulesSel) {
+            NbtCompound lobby = MapEditClientState.lobby();
+            if (lobby != null) y = buildLobbyRules(lobby, y);
         } else if (selection instanceof Selection.FieldSel field) {
             target = field.target();
             y = target.areaPick() ? buildAreaInspector((MapEditPickTarget.Area) target, y)
@@ -1016,6 +1030,7 @@ public final class MapEditScreen extends Screen {
         y = sectionEnd(start, y + ROW_H, MODULE_ROOM);
 
         y = buildPlayerSettings(config, y);
+        y = buildMapRules(config, y);
 
         // Every validation problem in full, one clickable row each: the capsule pill only summarizes
         // the count, this list is where the complete readable sentences live. Clicking one jumps to
@@ -1084,6 +1099,288 @@ public final class MapEditScreen extends Screen {
         y = form.rowsBottom(y, (fields.length + 1) / 2);
         y = panelCaptionBlock(y + 2, tr("player.hint").getString(), MUTED);
         return sectionEnd(start, y, MODULE_POSE);
+    }
+
+    // ------------------------------------------------------------- round rules (map properties and lobby rules)
+
+    private static final int[] TIME_PRESETS = {MapRules.DAY, MapRules.SUNDOWN, MapRules.NIGHT};
+
+    /** The map's round rules on its properties page: time, flow, length and mode, then players and the vote text. /
+     * 地图属性页上的本图对局规则：时间、流逝、时长与模式，然后是人数与投票展示文字。 */
+    private int buildMapRules(NbtCompound config, int y) {
+        NbtCompound lobby = MapEditClientState.lobby();
+        int start = y;
+        y = sectionStart(y, tr("rules.round"));
+        y = ruleClockRows(config, lobby, false, y);
+        y = ruleNumberRow(config, lobby, false, MapRules.Field.ROUND_MINUTES, y);
+        y = panelCaptionBlock(y + 2, tr("rules.inherit_hint").getString(), MUTED);
+        y = sectionEnd(start, y, MODULE_POSE);
+        start = y;
+        y = sectionStart(y, tr("rules.players_and_vote"));
+        y = ruleNumberPair(config, lobby, false, MapRules.Field.MIN_PLAYERS, MapRules.Field.MAX_PLAYERS, y);
+        y = ruleTextRow(config, MapRules.DISPLAY_NAME, MapEditClientState.sessionDisplayName(), y);
+        y = ruleTextRow(config, MapRules.DESCRIPTION, "", y);
+        y = panelCaptionBlock(y + 2, tr("rules.players_hint").getString(), MUTED);
+        return sectionEnd(start, y, MODULE_POSE);
+    }
+
+    /** The shared lobby's round rules: defaults every map inherits, the automatic start, the vote and test bots. /
+     * 共享大厅的对局规则：每张地图继承的默认值、自动开始、投票与测试假人。 */
+    private int buildLobbyRules(NbtCompound lobby, int y) {
+        int start = y;
+        y = sectionStart(y, tr("rules.round_defaults"));
+        y = ruleClockRows(lobby, null, true, y);
+        y = ruleNumberPair(lobby, null, true, MapRules.Field.ROUND_MINUTES, MapRules.Field.MIN_PLAYERS, y);
+        y = panelCaptionBlock(y + 2, tr("rules.lobby_hint").getString(), MUTED);
+        y = sectionEnd(start, y, MODULE_POSE);
+
+        start = y;
+        y = sectionStart(y, tr("rules.auto_start"));
+        int waitingTicks = lobby.getInt(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_AUTO_START_TICKS);
+        boolean on = MapRules.get(lobby, MapRules.Field.AUTO_START).orElse(waitingTicks > 0 ? 1 : 0) == 1;
+        rows.add(switchRow(y, tr("rules.auto_start_switch"), tr(on ? "atrium.state.on" : "atrium.state.off"), on, "rules:auto"));
+        y += ROW_H + 4;
+        y = ruleNumberPair(lobby, null, true, MapRules.Field.AUTO_START_SECONDS, MapRules.Field.AUTO_START_PLAYERS, y);
+        y = panelCaptionBlock(y + 2, tr("rules.auto_start_hint").getString(), MUTED);
+        y = sectionEnd(start, y, MODULE_POSE);
+
+        start = y;
+        y = sectionStart(y, tr("rules.vote"));
+        y = ruleNumberPair(lobby, null, true, MapRules.Field.VOTE_SECONDS, MapRules.Field.VOTE_CANDIDATES, y);
+        y = ruleNumberRow(lobby, null, true, MapRules.Field.VOTE_AVOID_RECENT, y);
+        y = panelCaptionBlock(y + 2, tr("rules.vote_hint").getString(), MUTED);
+        y = sectionEnd(start, y, MODULE_POSE);
+
+        start = y;
+        y = sectionStart(y, tr("rules.bots"));
+        if (!lobby.getBoolean(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_CARPET)) {
+            y = panelCaptionBlock(y, tr("rules.bots_unavailable").getString(), MUTED);
+            botCountInput = null;
+            return sectionEnd(start, y + 2, MODULE_ACTIONS);
+        }
+        caption(y, tr("rules.bots_online", lobby.getInt(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_BOTS)), MUTED, panelLeft(), panelWidth());
+        y += LINE + 4;
+        var form = MapEditFormLayout.STANDARD;
+        Text label = tr("rules.bots_count");
+        caption(form.rowTop(y, 0), label, DIM, panelLeft(), panelWidth());
+        botCountInput = input(panelLeft(), form.inputTop(y, 0), panelWidth(), Integer.toString(botCount), label);
+        y = form.rowsBottom(y, 1) + 2;
+        int half = (panelWidth() - 4) / 2;
+        rows.add(new Row(y, ROW_H, tr("rules.bots_spawn"), null, "rules:bots:spawn", false, panelLeft(), half));
+        rows.add(new Row(y, ROW_H, tr("rules.bots_clear"), null, "rules:bots:clear", false, panelLeft() + half + 4, panelWidth() - half - 4));
+        y += ROW_H + 4;
+        y = panelCaptionBlock(y, tr("rules.bots_hint").getString(), MUTED);
+        return sectionEnd(start, y, MODULE_ACTIONS);
+    }
+
+    /** The time-of-day, time-flow and game-mode cycle rows, plus the custom time input. / 时刻、流逝与模式三行及自定义时刻输入。 */
+    private int ruleClockRows(NbtCompound root, @Nullable NbtCompound lobby, boolean lobbyLevel, int y) {
+        var time = MapRules.get(root, MapRules.Field.TIME_OF_DAY);
+        Text timeState = time.isEmpty()
+                ? (lobbyLevel ? tr("rules.time.map") : tr("rules.inherit", timeName(MapRules.timeOfDay(null, lobby)).getString()))
+                : timeName(time.getAsInt());
+        rows.add(switchRow(y, tr("rules.time"), timeState, null, "rules:time"));
+        y += ROW_H;
+        boolean custom = time.isPresent() && time.getAsInt() != MapRules.MAP_TIME
+                && java.util.Arrays.stream(TIME_PRESETS).noneMatch(value -> value == time.getAsInt());
+        if (custom) {
+            y = ruleNumberRow(root, lobby, lobbyLevel, MapRules.Field.TIME_OF_DAY, y + 2);
+        } else {
+            ruleNumbers.remove(MapRules.Field.TIME_OF_DAY);
+        }
+        var flow = MapRules.get(root, MapRules.Field.TIME_FLOW);
+        Text flowState = flow.isEmpty()
+                ? (lobbyLevel ? tr("rules.flow.0") : tr("rules.inherit", tr("rules.flow." + MapRules.timeFlow(null, lobby)).getString()))
+                : tr("rules.flow." + flow.getAsInt());
+        rows.add(switchRow(y, tr("rules.flow"), flowState, null, "rules:flow"));
+        y += ROW_H;
+        String mode = MapRules.gameMode(root);
+        Text modeState = mode == null
+                ? (lobbyLevel ? tr("rules.mode.default") : tr("rules.inherit", modeName(MapRules.gameMode(null, lobby)).getString()))
+                : modeName(mode);
+        rows.add(switchRow(y, tr("rules.mode"), modeState, null, "rules:mode"));
+        return y + ROW_H + 4;
+    }
+
+    private Text timeName(int value) {
+        if (value == MapRules.MAP_TIME) return tr("rules.time.map");
+        if (value == MapRules.DAY) return tr("rules.time.day");
+        if (value == MapRules.SUNDOWN) return tr("rules.time.sundown");
+        if (value == MapRules.NIGHT) return tr("rules.time.night");
+        return tr("rules.time.custom", value);
+    }
+
+    private Text modeName(String id) {
+        if (id.isEmpty()) return tr("rules.mode.lobby");
+        Identifier parsed = Identifier.tryParse(id);
+        if (parsed == null) return Text.literal(id);
+        return Text.translatableWithFallback("gamemode." + parsed.getNamespace() + "." + parsed.getPath(), parsed.getPath());
+    }
+
+    /** The placeholder an empty rule input shows: the value it inherits. / 空规则输入的占位提示：继承到的值。 */
+    private String rulePlaceholder(NbtCompound root, @Nullable NbtCompound lobby, boolean lobbyLevel, MapRules.Field field) {
+        return switch (field) {
+            case ROUND_MINUTES -> {
+                int minutes = lobbyLevel ? 0 : MapRules.roundMinutes(null, lobby);
+                yield minutes > 0 ? tr("rules.inherit", minutes).getString() : tr("rules.minutes.mode").getString();
+            }
+            case MIN_PLAYERS -> lobbyLevel ? Integer.toString(MapRules.DEFAULT_MIN_PLAYERS)
+                    : tr("rules.inherit_from", MapRules.minPlayers(root, lobby),
+                    tr("rules.source." + MapRules.minSource(root).name().toLowerCase(Locale.ROOT)).getString()).getString();
+            case MAX_PLAYERS -> {
+                var source = MapRules.maxSource(root);
+                yield source == MapRules.BoundSource.SERVER ? tr("rules.source.server").getString()
+                        : tr("rules.inherit_from", MapRules.maxPlayers(root, 0),
+                        tr("rules.source." + source.name().toLowerCase(Locale.ROOT)).getString()).getString();
+            }
+            case AUTO_START_SECONDS -> {
+                int ticks = root.getInt(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_AUTO_START_TICKS);
+                yield Integer.toString(ticks > 0 ? ticks / 20 : 30);
+            }
+            case AUTO_START_PLAYERS -> Integer.toString(root.getInt(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_MODE_PLAYERS));
+            case VOTE_SECONDS -> Integer.toString(MapRules.DEFAULT_VOTE_SECONDS);
+            case VOTE_CANDIDATES -> tr("rules.vote_candidates.all").getString();
+            case VOTE_AVOID_RECENT -> "0";
+            default -> "";
+        };
+    }
+
+    private Input ruleInput(NbtCompound root, @Nullable NbtCompound lobby, boolean lobbyLevel, MapRules.Field field, int x, int y, int w) {
+        var value = MapRules.get(root, field);
+        Text label = tr("rules.field." + field.key);
+        Input input = input(x, y, w, value.isPresent() ? Integer.toString(value.getAsInt()) : "", label);
+        input.setPlaceholder(Text.literal(rulePlaceholder(root, lobby, lobbyLevel, field)).styled(style -> style.withColor(DIM)));
+        ruleNumbers.put(field, input);
+        return input;
+    }
+
+    private int ruleNumberRow(NbtCompound root, @Nullable NbtCompound lobby, boolean lobbyLevel, MapRules.Field field, int y) {
+        var form = MapEditFormLayout.STANDARD;
+        caption(form.rowTop(y, 0), tr("rules.field." + field.key), DIM, panelLeft(), panelWidth());
+        ruleInput(root, lobby, lobbyLevel, field, panelLeft(), form.inputTop(y, 0), panelWidth());
+        return form.rowsBottom(y, 1);
+    }
+
+    private int ruleNumberPair(NbtCompound root, @Nullable NbtCompound lobby, boolean lobbyLevel, MapRules.Field left, MapRules.Field right, int y) {
+        var form = MapEditFormLayout.STANDARD;
+        int w = (panelWidth() - 4) / 2;
+        caption(form.rowTop(y, 0), tr("rules.field." + left.key), DIM, panelLeft(), w);
+        caption(form.rowTop(y, 0), tr("rules.field." + right.key), DIM, panelLeft() + w + 4, w);
+        ruleInput(root, lobby, lobbyLevel, left, panelLeft(), form.inputTop(y, 0), w);
+        ruleInput(root, lobby, lobbyLevel, right, panelLeft() + w + 4, form.inputTop(y, 0), w);
+        return form.rowsBottom(y, 1);
+    }
+
+    private int ruleTextRow(NbtCompound root, String key, String placeholder, int y) {
+        var form = MapEditFormLayout.STANDARD;
+        Text label = tr("rules.field." + key);
+        caption(form.rowTop(y, 0), label, DIM, panelLeft(), panelWidth());
+        String value = MapRules.text(root, key);
+        Input input = input(panelLeft(), form.inputTop(y, 0), panelWidth(), value == null ? "" : value, label);
+        input.setMaxLength(key.equals(MapRules.DISPLAY_NAME) ? MapRules.MAX_NAME : MapRules.MAX_DESCRIPTION);
+        if (!placeholder.isEmpty()) input.setPlaceholder(Text.literal(placeholder).styled(style -> style.withColor(DIM)));
+        ruleTexts.put(key, input);
+        return form.rowsBottom(y, 1);
+    }
+
+    /**
+     * Writes the rule inputs into {@code root} with the parse, range-check, validate, then mutate discipline of the other
+     * pages: an empty input inherits again. / 以其他页同样的纪律把规则输入写入 {@code root}：解析、域检查、验证、再修改；
+     * 空输入恢复继承。
+     */
+    private boolean flushRules(NbtCompound root, boolean lobbyLevel) {
+        if (ruleNumbers.isEmpty() && ruleTexts.isEmpty() && botCountInput == null) return true;
+        NbtCompound candidate = root.copy();
+        for (var entry : ruleNumbers.entrySet()) {
+            MapRules.Field field = entry.getKey();
+            String text = entry.getValue().getText().trim();
+            if (text.isEmpty()) {
+                MapRules.set(candidate, field, null);
+                continue;
+            }
+            int value;
+            try {
+                value = Integer.parseInt(text);
+            } catch (NumberFormatException invalid) {
+                value = Integer.MIN_VALUE;
+            }
+            if (!field.accepts(value)) {
+                inputError = tr("rules.invalid", tr("rules.field." + field.key).getString(), field.min, field.max).getString();
+                return false;
+            }
+            MapRules.set(candidate, field, value);
+        }
+        for (var entry : ruleTexts.entrySet()) {
+            String text = entry.getValue().getText().trim();
+            MapRules.setText(candidate, entry.getKey(), text.isEmpty() ? null : text);
+        }
+        if (botCountInput != null) {
+            try {
+                botCount = Math.max(1, Math.min(dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.MAX_BOTS,
+                        Integer.parseInt(botCountInput.getText().trim())));
+            } catch (NumberFormatException invalid) {
+                inputError = tr("rules.invalid", tr("rules.bots_count").getString(), 1,
+                        dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.MAX_BOTS).getString();
+                return false;
+            }
+        }
+        if (!MapRules.validate(candidate).isEmpty()) {
+            inputError = tr("rules.invalid_order").getString();
+            return false;
+        }
+        if (!candidate.equals(root)) {
+            root.put(MapEditConfig.KEY_MAP_CONFIGURATION, MapEditConfig.configuration(candidate).copy());
+            if (lobbyLevel) MapEditClientState.markLobbyDirty();
+            else MapEditClientState.markDirty();
+        }
+        return true;
+    }
+
+    /** The cycle rows, the auto-start switch and the bot buttons. / 循环行、自动开始开关与假人按钮。 */
+    private void rulesAction(String action) {
+        boolean lobbyLevel = selection instanceof Selection.LobbyRulesSel;
+        NbtCompound root = lobbyLevel ? MapEditClientState.lobby() : MapEditClientState.working();
+        if (root == null || !flushForm()) return;
+        switch (action) {
+            case "time" -> {
+                var current = MapRules.get(root, MapRules.Field.TIME_OF_DAY);
+                java.util.List<Integer> order = new java.util.ArrayList<>();
+                order.add(null);
+                if (!lobbyLevel) order.add(MapRules.MAP_TIME);
+                for (int preset : TIME_PRESETS) order.add(preset);
+                order.add(1000);
+                Integer value = current.isPresent() ? current.getAsInt() : null;
+                int index = order.indexOf(value);
+                if (index < 0) index = order.size() - 1;
+                MapRules.set(root, MapRules.Field.TIME_OF_DAY, order.get((index + 1) % order.size()));
+            }
+            case "flow" -> {
+                var current = MapRules.get(root, MapRules.Field.TIME_FLOW);
+                int next = current.isEmpty() ? (lobbyLevel ? MapRules.FLOW_FROZEN : MapRules.FLOW_MAP) : current.getAsInt() + 1;
+                MapRules.set(root, MapRules.Field.TIME_FLOW, next > MapRules.FLOW_CYCLE ? null : next);
+            }
+            case "mode" -> {
+                java.util.List<String> order = new java.util.ArrayList<>();
+                order.add(null);
+                if (!lobbyLevel) order.add("");
+                dev.doctor4t.wathe.api.WatheGameModes.GAME_MODES.keySet().stream().map(Identifier::toString).sorted().forEach(order::add);
+                int index = order.indexOf(MapRules.gameMode(root));
+                MapRules.setGameMode(root, order.get((index + 1) % order.size()));
+            }
+            case "auto" -> {
+                int waitingTicks = root.getInt(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_AUTO_START_TICKS);
+                boolean on = MapRules.get(root, MapRules.Field.AUTO_START).orElse(waitingTicks > 0 ? 1 : 0) == 1;
+                MapRules.set(root, MapRules.Field.AUTO_START, on ? 0 : 1);
+            }
+            case "bots:spawn" -> { MapEditClientState.sendBotAction("spawn", botCount); return; }
+            case "bots:clear" -> { MapEditClientState.sendBotAction("clear", 0); return; }
+            default -> { return; }
+        }
+        if (lobbyLevel) MapEditClientState.markLobbyDirty();
+        else MapEditClientState.markDirty();
+        formEdited = false;
+        formStash.remove(formIdentity());
+        rebuildPreservingInputs();
     }
 
     /** Flushes the two player multipliers with the same parse, range-check, validate, then mutate discipline
@@ -1195,6 +1492,9 @@ public final class MapEditScreen extends Screen {
             // The shared defaults the per-map lists inherit: a binary on/off for every role and trait,
             // applying to every match started from the lobby. / 按图清单继承的共享默认值：每个身份与词条
             // 一个二元开关，适用于大厅发起的每场比赛。
+            treeRows.add(new Row(y, ROW_H, tr("rules.lobby_title"), null, "select:lobbyRules",
+                    selection instanceof Selection.LobbyRulesSel, left, w).withIcon(MapEditIcons.Icon.CLOCK, tr("rules.lobby_title")));
+            y += ROW_H;
             treeRows.add(new Row(y, ROW_H, tr("selection.title_lobby"), null, "select:lobbySelection",
                     selection instanceof Selection.SelectionSel sel && sel.lobby(), left, w).withIcon(MapEditIcons.Icon.ROLES, tr("selection.title_lobby")));
             y += ROW_H;
@@ -2458,6 +2758,9 @@ public final class MapEditScreen extends Screen {
             if (selection instanceof Selection.EnvironmentSel && config != null && !flushEnvironment(config)) return false;
             if (selection instanceof Selection.TasksSel && config != null && !flushTasks(config)) return false;
             if (selection == null && config != null && !flushPlayerSettings(config)) return false;
+            if (selection == null && config != null && !flushRules(config, false)) return false;
+            if (selection instanceof Selection.LobbyRulesSel && MapEditClientState.lobby() != null
+                    && !flushRules(MapEditClientState.lobby(), true)) return false;
             if (selection instanceof Selection.ScenerySel scenery && config != null && !flushScenery(config, scenery.clipId())) return false;
             boolean area = target instanceof MapEditPickTarget.Area;
             int expected = target == null ? 0 : area ? 6 : 5;
@@ -4784,6 +5087,7 @@ public final class MapEditScreen extends Screen {
         if (selection instanceof Selection.EnvironmentSel) return tr("environment.title");
         if (selection instanceof Selection.TasksSel) return tr("tasks.title");
         if (selection instanceof Selection.SelectionSel sel) return tr(sel.lobby() ? "selection.title_lobby" : "selection.title");
+        if (selection instanceof Selection.LobbyRulesSel) return tr("rules.lobby_title");
         if (selection instanceof Selection.ScenerySel scenery) {
             var config = MapEditClientState.working();
             var clip = config == null ? null : sceneryClip(config, scenery.clipId());
@@ -5929,6 +6233,7 @@ public final class MapEditScreen extends Screen {
             }
         }
         if (action.startsWith("env:")) { environmentAction(action.substring(4)); return; }
+        if (action.startsWith("rules:")) { rulesAction(action.substring("rules:".length())); return; }
         if (action.equals("clearSelectionSearch") && selectionFilter != null) { selectionFilter.setText(""); return; }
         if (action.startsWith("selection:")) { selectionAction(action.substring("selection:".length())); return; }
         if (action.startsWith("taskSection:")) { tasksAction("section:" + action.substring("taskSection:".length())); return; }
@@ -6024,6 +6329,9 @@ public final class MapEditScreen extends Screen {
             flushForm(); selection = new Selection.TasksSel(); scroll = 0;
         } else if (action.equals("select:selection")) {
             flushForm(); selection = new Selection.SelectionSel(false); scroll = 0;
+        } else if (action.equals("select:lobbyRules")) {
+            if (MapEditClientState.hasSession()) return;
+            flushForm(); selection = new Selection.LobbyRulesSel(); scroll = 0;
         } else if (action.equals("select:lobbySelection")) {
             // Same session gate as the ready area rows beside it. / 与身旁准备区行相同的会话闸门。
             if (MapEditClientState.hasSession()) return;
@@ -6164,7 +6472,7 @@ public final class MapEditScreen extends Screen {
             selection = new Selection.EnvironmentSel();
         } else if (issue.key().equals("invalid_tasks")) {
             selection = new Selection.TasksSel();
-        } else if (issue.key().equals("invalid_player_settings")) {
+        } else if (issue.key().equals("invalid_player_settings") || issue.key().equals("invalid_rules")) {
             selection = null;
         } else {
             selection = new Selection.FieldSel("spawnPos".equals(issue.field()) ? MapEditPickTarget.spawnPos()
@@ -6489,6 +6797,7 @@ public final class MapEditScreen extends Screen {
         String reason = tr("problem." + problem.key()).getString();
         if (problem.key().equals("invalid_tasks")) return tr("problem.describe", tr("tasks.title").getString(), reason).getString();
         if (problem.key().equals("invalid_player_settings")) return tr("problem.describe", tr("player.title").getString(), reason).getString();
+        if (problem.key().equals("invalid_rules")) return tr("problem.describe", tr("rules.round").getString(), reason).getString();
         if (problem.key().startsWith("env_") && problem.field() != null && problem.field().contains("scenery_loop"))
             return tr("problem.describe", sceneryFieldName(problem.field()).getString(), reason).getString();
         if (problem.key().startsWith("env_"))

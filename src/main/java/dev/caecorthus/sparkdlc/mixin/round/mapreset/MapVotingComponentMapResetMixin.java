@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.mixin.round.mapreset;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapReset;
 import dev.caecorthus.sparkdlc.round.mapreset.VoteParticipation;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
@@ -67,6 +68,10 @@ public abstract class MapVotingComponentMapResetMixin {
      */
     @Inject(method = "startVoting()V", at = @At("HEAD"), cancellable = true)
     private void sparkdlc$refuseVoteDuringMapReset(CallbackInfo ci) {
+        if (LegacyMapMode.enabled(server)) {
+            if (LobbyMapReset.refuseVote()) ci.cancel();
+            return;
+        }
         if (LobbyMapReset.refuseVote() || !VoteParticipation.hasParticipants(server) || SlimeMaps.isStopping(server)) {
             ci.cancel();
             return;
@@ -77,7 +82,7 @@ public abstract class MapVotingComponentMapResetMixin {
     /** A tool user's ballot never lands: they are outside the round population for the whole membership. */
     @Inject(method = "castVote(Ljava/util/UUID;I)V", at = @At("HEAD"), cancellable = true)
     private void sparkdlc$ignoreEditorBallot(UUID playerId, int mapIndex, CallbackInfo ci) {
-        if (server == null) return;
+        if (server == null || LegacyMapMode.enabled(server)) return;
         ServerPlayerEntity player = VoteParticipation.resolveOnline(server, playerId);
         if (player != null && VoteParticipation.isToolUser(player)) {
             ci.cancel();
@@ -93,7 +98,7 @@ public abstract class MapVotingComponentMapResetMixin {
      */
     @Inject(method = "serverTick()V", at = @At("HEAD"), cancellable = true)
     private void sparkdlc$holdVoteWithoutParticipants(CallbackInfo ci) {
-        if (!votingActive || server == null) return;
+        if (!votingActive || server == null || LegacyMapMode.enabled(server)) return;
         if (VoteParticipation.pruneEditorVotes(server, playerVotes, voteCounts)) sync();
         if (!VoteParticipation.hasParticipants(server)) ci.cancel();
     }
@@ -110,6 +115,8 @@ public abstract class MapVotingComponentMapResetMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/world/ServerWorld;getPlayers()Ljava/util/List;", remap = true)
     )
     private List<ServerPlayerEntity> sparkdlc$excludeToolUsersFromPopulation(ServerWorld world, Operation<List<ServerPlayerEntity>> original) {
-        return VoteParticipation.filterParticipants(original.call(world));
+        List<ServerPlayerEntity> players = original.call(world);
+        if (LegacyMapMode.enabled(world)) return players;
+        return VoteParticipation.filterParticipants(players);
     }
 }

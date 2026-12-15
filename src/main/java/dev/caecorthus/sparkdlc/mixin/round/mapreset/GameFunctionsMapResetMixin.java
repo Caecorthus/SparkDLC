@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.mixin.round.mapreset;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
+import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapReset;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.MapEffect;
@@ -32,22 +34,29 @@ public abstract class GameFunctionsMapResetMixin {
     )
     private static void sparkdlc$prepareArenaBeforeStart(ServerWorld world, GameMode mode,
                                                        MapEffect effect, int time, CallbackInfo ci) {
+        if (LegacyMapMode.enabled(world)) {
+            // Old rounds: the original lobby reset flow starts the round in this very world. / 旧版开局：原来的大厅重置流程直接在本世界开局。
+            if (LobbyMapReset.interceptStart(world, mode, effect, time)) ci.cancel();
+            return;
+        }
         if (SlimeMaps.interceptStart(world, mode, effect, time)) ci.cancel();
     }
 
     @WrapMethod(method = "initializeGame")
     private static void sparkdlc$transferOnlyUnderBlackFade(ServerWorld world, Operation<Void> original) {
-        if (!SlimeMaps.interceptInitialize(world)) original.call(world);
+        if (LegacyMapMode.enabled(world) || !SlimeMaps.interceptInitialize(world)) original.call(world);
     }
 
     @Inject(method = "finalizeVoting", at = @At("HEAD"), cancellable = true)
     private static void sparkdlc$prepareSelectedMap(ServerWorld world, Identifier dimension, CallbackInfo ci) {
+        if (LegacyMapMode.enabled(world)) return;
         SlimeMaps.selected(world.getServer(), dimension);
         ci.cancel();
     }
 
     @Inject(method = "getReadyPlayerList", at = @At("HEAD"), cancellable = true)
     private static void sparkdlc$useLobbyRoster(ServerWorld world, CallbackInfoReturnable<List<ServerPlayerEntity>> cir) {
+        if (LegacyMapMode.enabled(world)) return;
         List<ServerPlayerEntity> roster = SlimeMaps.lockedStartPlayers(world);
         if (roster != null) {
             cir.setReturnValue(roster);
@@ -78,6 +87,7 @@ public abstract class GameFunctionsMapResetMixin {
      */
     @Inject(method = "getReadyPlayerCount", at = @At("HEAD"), cancellable = true)
     private static void sparkdlc$excludeToolUsersFromReadyCount(net.minecraft.world.World world, CallbackInfoReturnable<Integer> cir) {
+        if (LegacyMapMode.enabled(world)) return;
         var areas = MapVariablesWorldComponent.KEY.get(world);
         var readyArea = areas.getReadyArea();
         if (readyArea == null) {
@@ -98,16 +108,24 @@ public abstract class GameFunctionsMapResetMixin {
             target = "Ldev/doctor4t/wathe/cca/MapVariablesWorldComponent;getPlayAreaOffset()Lnet/minecraft/util/math/Vec3i;", remap = true))
     private static Vec3i sparkdlc$keepAbsoluteEntryPoint(MapVariablesWorldComponent variables, Operation<Vec3i> original,
                                                         ServerWorld world) {
+        if (LegacyMapMode.enabled(world)) return original.call(variables);
         return SlimeMaps.lockedStartPlayers(world) == null ? original.call(variables) : null;
     }
 
     @WrapMethod(method = "stopGame")
     private static void sparkdlc$stopArenaFromSharedLobby(ServerWorld world, Operation<Void> original) {
-        original.call(SlimeMaps.roundCommandWorld(world));
+        original.call(LegacyMapMode.enabled(world) ? world : SlimeMaps.roundCommandWorld(world));
     }
 
     @WrapMethod(method = "tryResetTrain")
     private static boolean sparkdlc$useCleanSlimeArena(ServerWorld world, Operation<Boolean> original) {
+        if (LegacyMapMode.enabled(world)) {
+            // Old rounds: Wathe's own copy runs as it always did; the legacy reset's prepared state is consumed after it.
+            // 旧版开局：Wathe 自己的复制原样运行，结束后照旧消耗旧重置的“已准备”状态。
+            boolean retry = original.call(world);
+            LobbyMapReset.onWatheCopyFinished(world, retry);
+            return retry;
+        }
         // The one paste still let through on a managed world: the migration cleaning a legacy source before its
         // first capture (LegacyMapMigration.SourceReset).
         // 受管世界上唯一仍放行的粘贴：迁移在旧原图首次捕获前清理它（LegacyMapMigration.SourceReset）。
@@ -119,6 +137,7 @@ public abstract class GameFunctionsMapResetMixin {
 
     @Inject(method = "teleportPlayer", at = @At("HEAD"), cancellable = true)
     private static void sparkdlc$routeSharedLobbyJoin(ServerPlayerEntity player, CallbackInfo ci) {
+        if (LegacyMapMode.enabled(player.getServer())) return;
         SlimeMaps.joined(player);
         ci.cancel();
     }

@@ -375,8 +375,8 @@ public final class LobbyMapReset {
         }
     }
 
-    /** Server stopped: a reset never survives a restart. / 服务器停止：重置不会跨越重启。 */
-    static void clear() {
+    /** Server stopped, or the old-rounds switch was toggled: a reset never survives either. / 服务器停止或切换旧版开局开关：重置不会跨越它们。 */
+    public static void clear() {
         job = null;
         pendingStart = null;
         replayingStart = false;

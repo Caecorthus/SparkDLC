@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
 import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
 import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
+import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetRules;
 import dev.caecorthus.sparkdlc.round.mapreset.VoteParticipation;
@@ -95,6 +96,7 @@ public final class SlimeMaps {
     private SlimeMaps() { }
 
     public static void start(MinecraftServer server) {
+        if (LegacyMapMode.enabled(server)) return;
         if (owner == server) return;
         owner = server;
         stopping = false;
@@ -144,7 +146,7 @@ public final class SlimeMaps {
     }
 
     public static boolean isManaged(World world) {
-        return isManagedWorldKey(world.getRegistryKey());
+        return !LegacyMapMode.enabled(world) && isManagedWorldKey(world.getRegistryKey());
     }
 
     public static boolean isManagedWorldKey(RegistryKey<World> key) {
@@ -161,6 +163,7 @@ public final class SlimeMaps {
     }
 
     public static void selected(MinecraftServer server, Identifier dimension) {
+        if (LegacyMapMode.enabled(server)) return;
         if (owner != server) start(server);
         discover(server);
         RegistryKey<World> key = RegistryKey.of(RegistryKeys.WORLD, dimension);
@@ -181,6 +184,7 @@ public final class SlimeMaps {
 
     /** Registry maps added since start-up become known before a vote lists them. / 启动后新增的注册表地图在投票列出之前先登记。 */
     public static void beforeVote(MinecraftServer server) {
+        if (LegacyMapMode.enabled(server)) return;
         if (owner == server) discover(server);
     }
 
@@ -234,6 +238,9 @@ public final class SlimeMaps {
      * retired or absent source terrain.
      */
     public static CompletableFuture<SlimeTemplateStore.Published> save(MinecraftServer server, RegistryKey<World> logicalKey) {
+        if (LegacyMapMode.enabled(server)) {
+            return CompletableFuture.failedFuture(new IOException("The old rounds are switched on; turn them off with /sparkdlc slimeMap legacy off first"));
+        }
         registerMapKey(server, logicalKey);
         Slot slot = MAPS.get(logicalKey);
         if (slot.hasTemplate) {
@@ -259,6 +266,7 @@ public final class SlimeMaps {
     }
 
     public static void retry(MinecraftServer server, RegistryKey<World> logicalKey) {
+        if (LegacyMapMode.enabled(server)) return;
         registerMapKey(server, logicalKey);
         Slot slot = MAPS.get(logicalKey);
         if (slot.phase != Phase.FAILED) return;
@@ -281,6 +289,7 @@ public final class SlimeMaps {
 
     /** Runs the round countdown and fade only in the shared overworld lobby. */
     public static boolean interceptStart(ServerWorld world, GameMode mode, MapEffect effect, int time) {
+        if (LegacyMapMode.enabled(world)) return false;
         if (stopping) return true;
         if (startingLobbyFade && world == world.getServer().getOverworld()) {
             startingLobbyFade = false;
@@ -339,6 +348,7 @@ public final class SlimeMaps {
      * （{@code LobbyMapResetComponent#isAutoStartHeld}）。
      */
     public static boolean blocksAutoStart(ServerWorld world) {
+        if (LegacyMapMode.enabled(world)) return false;
         Slot slot = selected == null ? null : MAPS.get(selected);
         return world != world.getServer().getOverworld() || slot == null || !usable(slot)
                 || hasRunningArena() || !hasReadyArea(world);
@@ -403,6 +413,7 @@ public final class SlimeMaps {
      * 分发流程来做（{@link #initializeArena}）；不处于 STARTING 的副本不会被第二次开局。
      */
     public static boolean interceptInitialize(ServerWorld world) {
+        if (LegacyMapMode.enabled(world)) return false;
         if (NativeSlimeWorld.isRuntime(world)) {
             if (initializingArena != world) {
                 Slot heldSlot = MAPS.get(NativeSlimeWorld.sourceKey(world));
@@ -455,6 +466,7 @@ public final class SlimeMaps {
     }
 
     public static @Nullable List<ServerPlayerEntity> lockedStartPlayers(ServerWorld arena) {
+        if (LegacyMapMode.enabled(arena)) return null;
         Slot slot = MAPS.get(NativeSlimeWorld.sourceKey(arena));
         if (slot == null || slot.runtime == null || slot.runtime.world() != arena || slot.startPlayers == null) return null;
         return new ArrayList<>(arena.getPlayers(player -> slot.startPlayers.contains(player.getUuid())));
@@ -633,6 +645,7 @@ public final class SlimeMaps {
     private record EntryPoint(double x, double y, double z, float yaw, float pitch) { }
 
     public static ServerWorld roundCommandWorld(ServerWorld world) {
+        if (LegacyMapMode.enabled(world)) return world;
         if (world == world.getServer().getOverworld()) {
             ServerWorld arena = activeArena();
             if (arena != null) return arena;
@@ -650,6 +663,7 @@ public final class SlimeMaps {
 
     /** Defer world removal until every native finalize listener and world tick has finished. */
     public static void finalized(World world) {
+        if (LegacyMapMode.enabled(world)) return;
         NativeSlimeWorld instance = NativeSlimeWorld.find(world);
         if (instance == null) return;
         Slot slot = MAPS.get(NativeSlimeWorld.sourceKey(world));
@@ -663,6 +677,7 @@ public final class SlimeMaps {
 
     /** END_SERVER_TICK only: this is the sole place that creates/disposes native runtime worlds. */
     public static void tick(MinecraftServer server) {
+        if (LegacyMapMode.enabled(server)) return;
         if (owner != server || stopping) return;
         SlimeMapImports.tick(server);
         if (waitingStart != null) {
@@ -775,7 +790,7 @@ public final class SlimeMaps {
     /** Wait for the connection to finish before selecting the current lobby or arena. */
     public static void joined(ServerPlayerEntity player) {
         MinecraftServer server = player.getServer();
-        if (server == null) return;
+        if (server == null || LegacyMapMode.enabled(server)) return;
         if (!server.isOnThread()) {
             server.execute(() -> joined(player));
             return;

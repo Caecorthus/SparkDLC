@@ -30,6 +30,15 @@ public final class LobbyMapResetBootstrap {
         ServerLifecycleEvents.SERVER_STOPPED.register(
                 dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement::executePendingPostShutdown);
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            if (dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode.enabled(server)) {
+                // Old rounds: the Slime pipeline stays unstarted and the countdown is not parked by it.
+                // 旧版开局：Slime 流程不启动，倒计时也不被它停住。
+                dev.caecorthus.sparkdlc.component.LobbyMapResetComponent.KEY.get(server.getScoreboard()).setAutoStartHeld(false);
+                // Heal a ready area the new lobby had cleared before this world switched to the old rounds.
+                // 修复这个世界切回旧版之前被新版大厅清空的准备区。
+                SharedLobbyConfig.restoreOverworldLobby(server);
+                return;
+            }
             SlimeMaps.start(server);
             var selected = MapVotingComponent.KEY.get(server.getScoreboard()).getLastSelectedDimension();
             if (selected != null) SlimeMaps.selected(server, selected);
@@ -38,6 +47,13 @@ public final class LobbyMapResetBootstrap {
             if (success) dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.requestRecheck();
         });
         ServerTickEvents.END_SERVER_TICK.register(SlimeMaps::tick);
+        // The old rounds' own reset job ticks only while the old-rounds switch is on. / 旧版重置任务只在旧版开关打开时推进。
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode.enabled(server)) {
+                LobbyMapReset.tick(server);
+            }
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> LobbyMapReset.clear());
         ServerLifecycleEvents.BEFORE_SAVE.register(SharedLobbyConfig::beforeSave);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> SlimeMaps.joined(handler.player));
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> SlimeMaps.finalized(world));

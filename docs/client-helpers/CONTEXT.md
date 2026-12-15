@@ -78,16 +78,20 @@ record moved a moment before the click. Syncs that change neither (a faction mem
 
 The design is a night train ticket on black. The fixed departure clock has two digits and a lamp per second in
 groups of five. The lights are amber while choosing, mint while reading and coral in the last five seconds of
-each phase. The clock uses only the synced `chooseTicksLeft()` or `ticksLeft()`. The ticket at the right names the
-seat in its faction colour or the viewer's own role. A talking member without an offer keeps the faction ticket
-and sees a lock beside “你的身份已定” during choosing. The button still depends on `View.picks()`.
+each phase. The clock stays centred and uses only the synced `chooseTicksLeft()` or `ticksLeft()`. The ticket at
+the left names the seat in its faction colour or the viewer's own role. The train badge, mode and phase read
+left to right above the role list on the right. In tight spaces the mode drops out first. A talking member
+without an offer keeps the faction ticket and sees a lock beside “你的身份已定” during choosing. The button still
+depends on `View.picks()`.
 
 - The picker’s caption stays above the list. Scrolling, dragging and hit testing round to the same whole row.
-  The tinted row with a white name is the open guide. Its stop is filled, the others hollow. Clicking a row or
-  using the arrow keys only changes the guide. The button names the role when it fits and sends
-  `SelfSelectChoiceC2SPayload`. Enter does the same only outside a talking faction. The hint and button follow
-  the last visible row, with extra space between stops on short lists. The tallest hint sets the space for all
-  pick states so an acknowledgement or teammate's pick cannot move the button.
+  The stops run along the list's left side, facing the matching colour bar on the guide's right edge. The
+  tinted row with a white name is the open guide. Its stop is filled, the others hollow. Clicking a row,
+  Up/Down and Tab/Shift-Tab browse the list, skipping headings. The button points left toward the open guide,
+  names the role when it fits and sends `SelfSelectChoiceC2SPayload`. Enter does the same only outside a
+  talking faction. The hint and button follow the last visible row, with extra space between stops on short
+  lists. The tallest hint sets the space for all pick states so an acknowledgement or teammate's pick cannot
+  move the button.
 - The mint check and the name above the button follow the server's `View.choice` even when browsing another row.
   A gold person counts other members who want that role. A visible teammate asking for the same special role
   changes the hint to explain the draw. The last role (`SelfSelectRules.offer`) has a dashed separator, an
@@ -107,26 +111,32 @@ and sees a lock beside “你的身份已定” during choosing. The button stil
   guide's text size, in Chinese. `ReaderPainter.body` paints the blocks on ivory. The four-pixel scroll fades
   belong to this screen. The full guide keeps its original frame. Demo and source buttons are absent so they
   cannot open another screen over the opening.
-- Witch faction and Team Jiahao have a right column. Each roster row fits the member and their request or final
+- Witch faction and Team Jiahao have a left column. Each roster row fits the member and their request or final
   role on one line. The local member is marked. A locked member has no offer with which to resolve `Mate.choice`
-  and sees only whether a mate has picked until `Mate.role` arrives. Enter or a click focuses faction chat.
-  While typing, Enter sends `SelfSelectChatC2SPayload` and no key reaches the screen's own actions.
+  and sees only whether a mate has picked until `Mate.role` arrives. The list retains initial keyboard control
+  even with chat on the left. Enter or a click in the bottom-left field focuses chat. While typing, Enter sends
+  `SelfSelectChatC2SPayload`, Left/Right move the caret and Esc returns to browsing.
   `SelfSelectChatLog` strips control characters and formatting codes from `SelfSelectChatS2CPayload` on arrival.
   Each plain-text message starts beside the sender. The first line reserves the name's width, continuations get
   the full width. Chat, hints, results and promotion notices share the same plain-text wrapper. It keeps closing
   punctuation with the preceding glyph and opening punctuation with the next where they fit. The chat heading
-  and messages grow upwards from the fixed input. Spare space goes to message breaks and then line spacing.
+  and messages grow upwards from the bottom of the log. Spare space goes to message breaks and then line spacing.
+  The roster, log, individual line and input have separate drawing methods. The footer sets the log's lower
+  boundary, so the log and its scroll anchor are independent of the input widget.
   The log, draft and focus belong to the seat and its members and are cleared on group change or close.
 
-`SelfSelectLayout` owns the drawing and hit boxes. All dimensions below are GUI pixels. Chat capacity assumes
-three members. The two seating arrangements share a left edge for the reader except where minimum widths or the
-overall width caps apply.
+`SelfSelectLayout` owns the drawing and hit boxes. The roster scroll indicator is on the far left and the list's
+drag track on the far right. The article's drag track is inside the left edge of the paper, away from the stops.
+Tooltips grow inward from the outer edge of the hovered column and clear the clock, banner, promotion, pick
+button and input. The list sits at the right edge of the centred layout for every seat. Its position matches
+across seats except where minimum widths or the overall width caps apply. All dimensions below are GUI pixels.
+Chat capacity assumes three members.
 
-| Window | List / reader | List / reader / team | Chat lines |
+| Window | Reader / list | Team / reader / list | Chat lines |
 | --- | --- | --- | --- |
-| 320×240 | 80 / 228 | 68 / 148 / 88 | 11 |
-| 427×240 | 91 / 318 | 91 / 196 / 116 | 11 |
-| 640×360 | 135 / 471 | 135 / 289 / 172 | 19 |
+| 320×240 | 228 / 80 | 88 / 148 / 68 | 11 |
+| 427×240 | 318 / 91 | 116 / 196 / 91 | 11 |
+| 640×360 | 471 / 135 | 172 / 289 / 135 | 19 |
 
 At 320×240 the three-column reader still has a 130 px text measure. At 427×240 the article viewport is 163 px
 high, or 147 px with a one-line promotion notice. The centred layout caps the line length on larger screens.

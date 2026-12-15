@@ -12,14 +12,14 @@ import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The left column of the self-select opening screen as pure rules: which rows a {@link View} shows in a phase, which
+ * The right column of the self-select opening screen as pure rules: which rows a {@link View} shows in a phase, which
  * row is read by default, and what a pick may be. No client class is touched, so the game tests run it on the server.
  * <p>
  * A picker in {@link Phase#CHOOSING} sees one row per offered role. Everybody else (a viewer in any phase, a picker
  * once the draw is done) sees the role they will play, the role they start as when that differs (a witch who starts
  * as the Bewitched), their traits and, for the Undercover, the roles the killers pick from.
  * <p>
- * 自选开局界面左栏的纯规则：某个阶段的 {@link View} 显示哪些行、默认阅读哪一行、哪些行可以选。不触及任何客户端类，因此游戏测试
+ * 自选开局界面右栏的纯规则：某个阶段的 {@link View} 显示哪些行、默认阅读哪一行、哪些行可以选。不触及任何客户端类，因此游戏测试
  * 可以在服务端运行。选择阶段（{@link Phase#CHOOSING}）的自选者每个可选身份一行；其余情况（任何阶段的观看者、抽签完成后的自选者）
  * 显示将要扮演的身份、与之不同的开局身份（以魔化使开局的魔女）、词条，以及卧底可见的杀手可选身份。
  */
@@ -51,7 +51,7 @@ public final class SelfSelectTabs {
     public record Promotion(Identifier start, Identifier target) {
     }
 
-    /** The captions of the column. / 左栏的分组标题。 */
+    /** The captions of the column. / 右栏的分组标题。 */
     public enum Section {
         YOUR_ROLE,
         YOUR_TRAITS,

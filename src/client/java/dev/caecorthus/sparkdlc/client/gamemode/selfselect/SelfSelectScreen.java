@@ -59,11 +59,10 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * The opening screen of a self-select round: a pure black screen, one layout for every seat, styled as a
- * night train ticket. A header names the phase and counts it down; the list column on the left holds
- * what the player may read (their role and traits, or the roles offered to their group); the reader in the middle
- * shows the guide article of the row being read, typeset and painted by the guidebook's own renderer; a seat that
- * talks (Witch faction, Team Jiahao) gets the faction column on the right, with who is in the faction, what each
- * picks, and the faction chat.
+ * night train ticket. The phase sits above the list on the right (the player's role and traits, or the group's
+ * offer). To its left the guidebook's own renderer lays out and paints the open article. A talking seat (Witch
+ * faction, Team Jiahao) gets the left column under its ticket, with the members, their picks and faction chat.
+ * The clock stays centred for every seat.
  * <p>
  * Reading and picking are two actions on purpose: clicking a row only opens its guide, and the "pick this" button
  * under the list sends the pick, so browsing the guides never changes a pick by accident. The mark of the picked row
@@ -72,9 +71,9 @@ import org.lwjgl.glfw.GLFW;
  * {@link SelfSelectTabs}. The screen never closes itself, and Esc only leads to the game menu (the way out of the
  * server), from which the player comes straight back: {@link SelfSelectClient} takes the screen down.
  * <p>
- * 自选局的开局界面：纯黑背景，所有分组共用一套布局，以夜车票为主题。标题带写明阶段并倒计时；左侧列表栏是玩家可以
- * 阅读的内容（自己的身份与词条，或本分组的可选身份）；中间阅读栏显示当前所读那一行的指南正文，由指南自己的排版与绘制代码完成；
- * 可交流的分组（魔女阵营、嘉豪阵营）在右侧有阵营栏：阵营成员、各自的选择，以及阵营聊天。
+ * 自选局的开局界面：纯黑背景，所有分组共用一套布局，以夜车票为主题。阶段标题在右侧列表（自己的身份与词条，或本分组的
+ * 可选身份）上方。列表左边显示当前所读那一行的指南正文，由指南自己的排版与绘制代码完成。可交流的分组（魔女阵营、嘉豪阵营）
+ * 在最左侧的票签下方有阵营栏：阵营成员、各自的选择，以及阵营聊天。所有分组的倒计时均居中。
  * 阅读与选择特意分成两个动作：点击某行只打开其指南，列表下方的“选这个”按钮才发送选择，因此翻看指南不会误改选择。已选标记取自
  * 服务端记录的选择（{@code View.choice}），绝不使用本地推测。显示的一切都逐帧读取同步的 {@link SelfSelectComponent}；几何与
  * 点击判定来自 {@link SelfSelectLayout}，各行来自 {@link SelfSelectTabs}。本界面从不自行关闭，Esc 只通向游戏菜单
@@ -85,6 +84,7 @@ public final class SelfSelectScreen extends Screen {
     private static final String KEY = "screen.sparkdlc.self_select.";
     private static final int WHEEL_STEP = 22;
     private static final int CARET_ROOM = 6;
+    private static final int BANNER_ACCENT_ROOM = 4;
     private static final int BLACK = 0xFF000000;
     private static final int NIGHT = 0xFF101C28;
     private static final int SLATE = 0xFF213649;
@@ -530,11 +530,11 @@ public final class SelfSelectScreen extends Screen {
         tooltip = null;
         pickDrawn = null;
         drawHeader(context);
-        drawColumn(context, mouseX, mouseY);
-        drawReader(context, mouseX, mouseY);
         if (frame.faction() != null) {
             drawFaction(context, mouseX, mouseY, delta);
         }
+        drawReader(context, mouseX, mouseY);
+        drawColumn(context, mouseX, mouseY);
         if (tooltip != null) {
             drawTooltip(context, mouseX, mouseY, tooltip);
         }
@@ -581,8 +581,19 @@ public final class SelfSelectScreen extends Screen {
         int seconds = secondsLeft();
         int light = seconds <= 5 ? CORAL : phase == Phase.CHOOSING ? AMBER : MINT;
         int total = (phase == Phase.CHOOSING ? SelfSelectComponent.CHOOSE_TICKS : SelfSelectComponent.READ_TICKS) / 20;
+
+        // Build the right heading back from the phase. Drop the mode first, keeping the lock and clock clear.
+        // 从最右侧的阶段名向左排，空间不足时先省略模式名，保留锁与倒计时。
+        String mode = title.getString();
+        boolean locked = phase == Phase.CHOOSING && view.seat().talks() && !view.picks();
+        int textStart = clock.right() + 4 + 22;
+        int lockWidth = locked ? 11 : 0;
+        String phaseName = fit(tr(SelfSelectTabs.phaseKey(view, phase)), box.right() - textStart - lockWidth);
+        int phaseX = box.right() - textRenderer.getWidth(phaseName);
+        int modeX = phaseX - (locked ? 15 : 12) - textRenderer.getWidth(mode);
+        boolean showMode = modeX >= textStart;
         c.draw(() -> {
-            trainBadge(c, x + 1, y + 3);
+            trainBadge(c, (showMode ? modeX : phaseX - lockWidth) - 21, y + 3);
             // Equal lamps with a wider gap every five seconds. / 灯格等宽，每五秒多留一段空隙。
             int lamps = box.width() - (total - 1) - 3 * ((total - 1) / 5);
             int lit = DecorPalette.mix(light, NIGHT, 0.17);
@@ -597,31 +608,22 @@ public final class SelfSelectScreen extends Screen {
         digit(c, cx + 1, y, seconds % 10, light);
         c.drawText(textRenderer, fit(tr("seconds"), 9), cx + 19, y + 7, light, false);
 
-        int start = x + 22;
-        String mode = title.getString();
-        String phaseName = Text.translatable(KEY + SelfSelectTabs.phaseKey(view, phase)).getString();
-        boolean locked = phase == Phase.CHOOSING && view.seat().talks() && !view.picks();
-        int room = clock.x() - start - 4;
-        int separator = locked ? 15 : 12;
-        if (textRenderer.getWidth(mode) + separator + textRenderer.getWidth(phaseName) <= room) {
-            c.drawText(textRenderer, mode, start, y + 7, MUTED, false);
-            start += textRenderer.getWidth(mode) + 4;
+        if (showMode) {
+            c.drawText(textRenderer, mode, modeX, y + 7, MUTED, false);
             if (!locked) {
-                chevron(c, start, y + 8, MUTED);
-                start += 8;
+                chevron(c, phaseX - 8, y + 8, MUTED, false);
             }
         }
         if (locked) {
             // Mark the fixed assignment beside the phase, leaving the role itself open for reading.
             // 锁标在阶段旁，表示身份已定，身份行仍可打开阅读。
+            int start = phaseX - lockWidth;
             c.fill(start + 1, y + 6, start + 6, y + 10, MUTED);
             c.fill(start + 2, y + 7, start + 5, y + 10, BLACK);
             c.fill(start, y + 9, start + 7, y + 15, MUTED);
             c.fill(start + 3, y + 11, start + 4, y + 13, NIGHT);
-            start += 11;
         }
-        c.drawText(textRenderer, fit(phaseName, clock.x() - start - 4), start, y + 7,
-                phase == Phase.READING ? MINT : TEXT, false);
+        c.drawText(textRenderer, phaseName, phaseX, y + 7, phase == Phase.READING ? MINT : TEXT, false);
 
         // A locked member keeps the team ticket. A viewer has only their own role, never a guessed faction.
         // 已定身份的成员保留阵营票签。观看者只标本人的身份，不推测阵营。
@@ -633,11 +635,10 @@ public final class SelfSelectScreen extends Screen {
         }
         if (seat != null) {
             int color = legible(seat.rgb());
-            String name = fit(seat.name(), box.right() - clock.right() - 26);
-            int left = box.right() - textRenderer.getWidth(name) - 18;
-            ticket(c, left, y + 3, box.right(), y + 18, DecorPalette.mix(color, NIGHT, 0.82));
-            c.fill(left + 5, y + 6, left + 7, y + 15, color);
-            c.drawText(textRenderer, name, left + 11, y + 7, color, false);
+            String name = fit(seat.name(), clock.x() - x - 26);
+            ticket(c, x, y + 3, x + textRenderer.getWidth(name) + 18, y + 18, DecorPalette.mix(color, NIGHT, 0.82));
+            c.fill(x + 5, y + 6, x + 7, y + 15, color);
+            c.drawText(textRenderer, name, x + 11, y + 7, color, false);
         }
     }
 
@@ -680,10 +681,11 @@ public final class SelfSelectScreen extends Screen {
         c.fill(right - 2, mid - 1, right, mid + 1, BLACK);
     }
 
-    private static void chevron(DrawContext c, int x, int y, int color) {
+    private static void chevron(DrawContext c, int x, int y, int color, boolean left) {
         for (int i = 0; i < 3; i++) {
-            c.fill(x + i, y + i, x + i + 2, y + i + 1, color);
-            c.fill(x + i, y + 4 - i, x + i + 2, y + 5 - i, color);
+            int px = x + (left ? 2 - i : i);
+            c.fill(px, y + i, px + 2, y + i + 1, color);
+            c.fill(px, y + 4 - i, px + 2, y + 5 - i, color);
         }
     }
 
@@ -732,8 +734,7 @@ public final class SelfSelectScreen extends Screen {
             int total = frame.listHeight();
             int thumb = listThumb();
             int thumbY = ExpressPaint.thumbOffset(list.y(), list.height(), thumb, listScroll, list.height(), total);
-            scrollbar(context, list.right() - 3, list.y(), list.height(), thumbY, thumb,
-                    draggingList || gutter.contains(mouseX, mouseY));
+            scrollbar(context, gutter, thumbY, thumb, draggingList || gutter.contains(mouseX, mouseY));
         }
         Row current = selectedRow();
         boolean pickedCurrent = current != null && SelfSelectTabs.picked(view, phase, current);
@@ -758,10 +759,13 @@ public final class SelfSelectScreen extends Screen {
             label = fit(label, room);
             int x = button.x() + (button.width() - textRenderer.getWidth(label) - (enabled ? 9 : 0)) / 2;
             int y = button.y() + (button.height() - 8) / 2;
-            context.drawText(textRenderer, label, x, y, enabled ? NIGHT : pickedCurrent ? MINT : MUTED, false);
             if (enabled) {
-                chevron(context, x + textRenderer.getWidth(label) + 5, y + 1, NIGHT);
+                // Point to the open guide. The mode breadcrumb still reads left to right.
+                // 箭头指向当前指南，顶部的模式与阶段仍从左向右读。
+                chevron(context, x, y + 1, NIGHT, true);
+                x += 9;
             }
+            context.drawText(textRenderer, label, x, y, enabled ? NIGHT : pickedCurrent ? MINT : MUTED, false);
         }
         Rect note = frame.note();
         if (note != null) {
@@ -823,8 +827,9 @@ public final class SelfSelectScreen extends Screen {
             }
         }
 
-        // Only the current guide fills a stop. The Undercover's reference list has no selectable route.
-        // 只有正在读的站点填实。卧底看的杀手名单是资料，不连接成自选线路。
+        // Keep the route by the paper, badges on the outside. Only the open guide fills a stop.
+        // 线路贴着纸面，徽记靠外。只有正在读的站点填实。
+        // The Undercover's reference list has no selectable route. / 卧底看的杀手名单是资料，不连接成自选线路。
         int node = x + 7;
         if (unlimited) {
             infinity(c, node, y + 8, color);
@@ -839,7 +844,9 @@ public final class SelfSelectScreen extends Screen {
                 c.fill(node, y + 11, node + 1, box.bottom(), RULE);
             }
             c.fill(node - 2, y + 6, node + 3, y + 11, color);
-            if (!current) {
+            if (current) {
+                c.fill(x + 2, y + 8, node - 2, y + 9, color);
+            } else {
                 c.fill(node - 1, y + 7, node + 2, y + 10, hovered ? NIGHT : BLACK);
             }
         }
@@ -978,14 +985,16 @@ public final class SelfSelectScreen extends Screen {
         int room = box.width() - 16;
         boolean large = textRenderer.getWidth(title) * 2 <= room;
         String shown = fit(title, room);
-        int art = room - textRenderer.getWidth(shown) * (large ? 2 : 1);
+        int art = room - textRenderer.getWidth(shown) * (large ? 2 : 1) - BANNER_ACCENT_ROOM;
         c.fillGradient(x, y, end, box.bottom(), 0xFF112237, 0xFF315467);
         if (art >= 48) {
             nightTrain(c, box, art);
         }
         c.fill(x, box.bottom() - 3, end, box.bottom(), 0xFF0C1825);
         int mid = y + box.height() / 2 - 1;
-        c.fill(x, mid - 9, x + 3, mid + 9, color);
+        // Pair the ticket's colour with the open stop across the gap, clear of the locomotive.
+        // 票头色条与对面正在阅读的站点同色，和车头留出间距。
+        c.fill(end - 3, mid - 9, end, mid + 9, color);
         if (large) {
             doubleText(c, shown, x + 9, mid - 8, TEXT);
         } else {
@@ -996,7 +1005,7 @@ public final class SelfSelectScreen extends Screen {
     /** The wheels stay on the rail. In a low window shrink the sky and move the moon clear of the chimney.
      * 车轮始终贴着轨道。矮窗口压低天空，把月亮移到烟囱旁。 */
     private static void nightTrain(DrawContext c, Rect box, int width) {
-        int end = box.right();
+        int end = box.right() - BANNER_ACCENT_ROOM;
         int top = box.y();
         int y = box.bottom() - SelfSelectLayout.BANNER;
         boolean low = box.height() < SelfSelectLayout.BANNER;
@@ -1071,32 +1080,44 @@ public final class SelfSelectScreen extends Screen {
 
     /** The faction column: who is in the faction and what each picks, then the faction chat. / 阵营栏：阵营成员及各自的选择，其下为阵营聊天。 */
     private void drawFaction(DrawContext context, int mouseX, int mouseY, float delta) {
+        drawRoster(context, mouseX, mouseY);
+        drawConversation(context);
+        Rect input = frame.chatInput();
+        if (input != null) {
+            drawChatInput(context, input, mouseX, mouseY, delta);
+        }
+    }
+
+    private void drawRoster(DrawContext context, int mouseX, int mouseY) {
         caption(context, frame.rosterLabel(), KEY + "roster", false);
         Rect roster = frame.roster();
         int maxRoster = SelfSelectLayout.maxRosterScroll(frame, members.size());
         rosterScroll = MathHelper.clamp(rosterScroll, 0, maxRoster);
         if (roster.height() > 0) {
+            Rect gutter = SelfSelectLayout.rosterScrollbar(frame, members.size());
+            boolean overRows = roster.contains(mouseX, mouseY) && (gutter == null || !gutter.contains(mouseX, mouseY));
             context.enableScissor(roster.x(), roster.y(), roster.right(), roster.bottom());
             try {
                 for (int i = 0; i < members.size(); i++) {
                     Rect row = SelfSelectLayout.member(frame, i, rosterScroll);
                     if (row.bottom() > roster.y() && row.y() < roster.bottom()) {
-                        drawMember(context, members.get(i), row,
-                                roster.contains(mouseX, mouseY) && row.contains(mouseX, mouseY));
+                        drawMember(context, members.get(i), row, overRows && row.contains(mouseX, mouseY));
                     }
                 }
             } finally {
                 context.disableScissor();
             }
-            if (maxRoster > 0) {
+            if (gutter != null) {
                 int total = members.size() * frame.memberHeight();
                 int thumb = Math.min(roster.height(), ExpressPaint.thumbSize(roster.height(), roster.height(), total));
                 int thumbY = ExpressPaint.thumbOffset(roster.y(), roster.height(), thumb, rosterScroll,
                         roster.height(), total);
-                scrollbar(context, roster.right() - 3, roster.y(), roster.height(), thumbY, thumb,
-                        false);
+                scrollbar(context, gutter, thumbY, thumb, false);
             }
         }
+    }
+
+    private void drawConversation(DrawContext context) {
         Rect log = frame.chatLog();
         List<SelfSelectChatLog.Line> lines = chat.lines(Math.max(1, log.width() - 4), textRenderer::getWidth);
         if (chatScroll > 0 && lines != chatLines) {
@@ -1135,17 +1156,24 @@ public final class SelfSelectScreen extends Screen {
                 if (i > first && line.part() == 0) {
                     y += conversation.messageGap();
                 }
-                String name = line.text().substring(0, line.nameChars());
-                String rest = line.text().substring(line.nameChars());
-                context.drawText(textRenderer, plain(name), log.x() + 2, y, line.self() ? MINT : AMBER, false);
-                context.drawText(textRenderer, plain(rest), log.x() + 2 + textRenderer.getWidth(plain(name)), y, TEXT,
-                        false);
+                drawChatLine(context, line, log.x() + 2, y);
                 y += conversation.lineHeight();
             }
         } finally {
             context.disableScissor();
         }
-        Rect input = frame.chatInput();
+    }
+
+    /** Line content is independent of wrapping, scroll anchoring and the input field.
+     * 行内绘制与换行、滚动定位和输入框彼此独立。 */
+    private void drawChatLine(DrawContext context, SelfSelectChatLog.Line line, int x, int y) {
+        OrderedText name = plain(line.text().substring(0, line.nameChars()));
+        OrderedText rest = plain(line.text().substring(line.nameChars()));
+        context.drawText(textRenderer, name, x, y, line.self() ? MINT : AMBER, false);
+        context.drawText(textRenderer, rest, x + textRenderer.getWidth(name), y, TEXT, false);
+    }
+
+    private void drawChatInput(DrawContext context, Rect input, int mouseX, int mouseY, float delta) {
         ExpressPaint.roundedFill(context, input.x(), input.y(), input.width(), input.height(), NIGHT);
         ExpressPaint.roundedOutline(context, input.x(), input.y(), input.width(), input.height(),
                 typing() ? MINT : RULE);
@@ -1191,9 +1219,10 @@ public final class SelfSelectScreen extends Screen {
         }
     }
 
-    private static void scrollbar(DrawContext c, int x, int y, int height, int thumbY, int thumb, boolean hot) {
-        c.fill(x + 1, y, x + 2, y + height, SLATE);
-        c.fill(x, thumbY, x + 3, thumbY + thumb, hot ? AMBER : MUTED);
+    private static void scrollbar(DrawContext c, Rect gutter, int thumbY, int thumb, boolean hot) {
+        int x = gutter.x() + gutter.width() / 2;
+        c.fill(x, gutter.y(), x + 1, gutter.bottom(), SLATE);
+        c.fill(x - 1, thumbY, x + 2, thumbY + thumb, hot ? AMBER : MUTED);
     }
 
     /** Both live requests and settled roles share one row with the name. / 意向和最终身份都与名字同一行。 */
@@ -1213,7 +1242,7 @@ public final class SelfSelectScreen extends Screen {
         SelfSelectLayout.Cells cells = SelfSelectLayout.cells(frame, members.size(), row, textRenderer.getWidth(status));
         String name = member.self() ? tr("you") + " " + member.name() : member.name();
         if (member.self()) {
-            c.fill(row.x(), row.y(), cells.status().right() + 2, row.bottom(), NIGHT);
+            c.fill(cells.name().x() - 2, row.y(), row.right(), row.bottom(), NIGHT);
         }
         String shown = fit(name, cells.name().width());
         String value = fit(status, cells.status().width());

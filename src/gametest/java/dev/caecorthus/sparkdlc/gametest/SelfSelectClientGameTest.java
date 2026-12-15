@@ -623,20 +623,30 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         check(cramped.noteLines() == 1 && cramped.listLabel().height() == SelfSelectLayout.LABEL
                 && cramped.listView().height() >= SelfSelectLayout.ROW,
                 "a hopeless window trims the note before the list: " + cramped.noteLines());
-        // The two captures share a rail. Only the short window must scroll the twelve options.
-        // 两种座位共用左栏的宽度。十二个选项只在矮窗口需要滚动。
-        for (int[] size : new int[][]{{427, 240}, {640, 360}}) {
-            Frame solo = SelfSelectLayout.frame(new Spec(size[0], size[1], true, false, 2, 0, 13));
-            Frame team = SelfSelectLayout.frame(new Spec(size[0], size[1], true, true, 2, 3, 6));
-            check(solo.column().equals(team.column()) && solo.reader().x() == team.reader().x(),
-                    "changing seats keeps the left edge of the ticket");
-            check((SelfSelectLayout.maxListScroll(solo) > 0) == (size[1] == 240), "scroll the compact offer only");
+        // The two list minima differ at 320 px. The right edge still lines up.
+        // 320 像素下两种列表的最小宽度不同，右缘仍对齐。
+        record Size(int width, int height, int soloReader, int soloList, int faction, int teamReader, int teamList,
+                    int chatLines, int visibleOptions) {}
+        for (Size size : List.of(new Size(320, 240, 228, 80, 88, 148, 68, 11, 8),
+                new Size(427, 240, 318, 91, 116, 196, 91, 11, 7), new Size(640, 360, 471, 135, 172, 289, 135, 19, 12))) {
+            Frame solo = SelfSelectLayout.frame(new Spec(size.width(), size.height(), true, false, 2, 0, 13));
+            Frame team = SelfSelectLayout.frame(new Spec(size.width(), size.height(), true, true, 2, 3, 6));
+            check(solo.reader().width() == size.soloReader() && solo.column().width() == size.soloList()
+                    && team.faction().width() == size.faction() && team.reader().width() == size.teamReader()
+                    && team.column().width() == size.teamList() && SelfSelectLayout.chatLines(team) == size.chatLines(),
+                    "column widths and full chat lines at " + size);
+            check(solo.column().right() == team.column().right() && (size.soloList() != size.teamList()
+                    || solo.column().equals(team.column()) && solo.reader().right() == team.reader().right()),
+                    "changing seats keeps the list on the right");
+            check((SelfSelectLayout.maxListScroll(solo) > 0) == (size.height() == 240), "scroll the compact offer only");
+            check(solo.listView().height() / solo.rowHeight() == size.visibleOptions(),
+                    "whole options below the pinned heading with a two-line hint");
             check(team.note().y() - team.listView().bottom() <= 20 && team.pickButton().y() - team.note().bottom() == 2,
                     "the controls stay beside the short offer");
             check(team.listLabel().y() == team.rosterLabel().y() && team.listLabel().height() == team.rosterLabel().height(),
                     "the captions share a baseline");
-            check(team.chatLog().width() >= 116 && team.roster().height() >= 3 * SelfSelectLayout.MEMBER_ROW,
-                    "three members and the full conversation fit");
+            check(team.chatLog().width() == team.faction().width()
+                    && team.roster().height() >= 3 * SelfSelectLayout.MEMBER_ROW, "three members and the full conversation fit");
         }
         // A window too small to use still yields boxes with a size (nothing is drawn with a negative width).
         // 小到无法使用的窗口仍给出有大小的区域（不会以负宽度绘制）。
@@ -660,14 +670,21 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         check(frame.bounds().inside(screen), "the block is on screen" + at);
 
         List<Rect> columns = new ArrayList<>(List.of(frame.header(), frame.column(), frame.reader()));
+        int gap = frame.column().x() - frame.reader().right();
+        check(gap > 0 && frame.column().right() == frame.bounds().right(),
+                "the role list anchors the right edge beside the reader" + at);
         if (spec.faction()) {
             check(frame.faction() != null && frame.roster() != null && frame.rosterLabel() != null
                     && frame.chatLabel() != null && frame.chatLog() != null && frame.chatInput() != null,
                     "a seat that talks has the faction column" + at);
+            check(frame.faction().x() == frame.bounds().x() && frame.faction().right() + gap == frame.reader().x()
+                    && frame.faction().y() == frame.reader().y() && frame.faction().bottom() == frame.reader().bottom(),
+                    "the team is on the left with equal gaps around the reader" + at);
             columns.add(frame.faction());
         } else {
             check(frame.faction() == null && frame.roster() == null && frame.chatLog() == null
-                    && frame.chatInput() == null, "no faction column for a seat that does not talk" + at);
+                    && frame.chatInput() == null && frame.reader().x() == frame.bounds().x(),
+                    "the reader takes the left edge without a team" + at);
         }
         disjointInside(columns, frame.bounds(), "the header and the columns", at);
         check(frame.column().y() == frame.reader().y() && frame.column().height() == frame.reader().height(),
@@ -700,6 +717,10 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                     : frame.note().bottom() < frame.listView().y(), "the pick precedes the button, the result precedes the list" + at);
         }
         disjointInside(listParts, frame.column(), "the list, the button and the note", at);
+        for (Rect part : listParts) {
+            check(part.x() == frame.column().x() && part.right() == frame.column().right(),
+                    "every list control spans the right column" + at);
+        }
         int scrollingRows = rows - (spec.picking() ? 1 : 0);
         check(frame.listView().height() >= Math.min(4, scrollingRows) * frame.rowHeight()
                 && frame.rowHeight() >= SelfSelectLayout.ROW && frame.listView().height() % frame.rowHeight() == 0,
@@ -752,9 +773,12 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                 check(SelfSelectLayout.rowAt(frame, scroll, button.x() + 2, button.y() + 2) == -1,
                         "the pick button is no row" + at);
             }
-            check(SelfSelectLayout.rowAt(frame, scroll, frame.listView().x() - 1, frame.listView().y()) == -1
-                    && SelfSelectLayout.rowAt(frame, scroll, frame.listView().x(), frame.listView().bottom()) == -1,
-                    "outside the list view is no row" + at);
+            Rect list = frame.listView();
+            check(SelfSelectLayout.rowAt(frame, scroll, list.x() - 1, list.y()) == -1
+                    && SelfSelectLayout.rowAt(frame, scroll, list.right(), list.y()) == -1
+                    && SelfSelectLayout.rowAt(frame, scroll, list.x(), list.bottom()) == -1
+                    && SelfSelectLayout.rowAt(frame, scroll, frame.bounds().x() + 2, list.y()) == -1,
+                    "the old left-hand target and the edges outside the list read no row" + at);
         }
         if (maxScroll > 0) {
             Rect view = frame.listView();
@@ -795,20 +819,17 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
             }
             // Hovering a shared pick must not hide the promotion after the click.
             // 鼠标点到队友也想选的行后，悬停提示不能挡住晋升说明。
-            for (int x : new int[]{frame.column().right() - 6, frame.bounds().right() - 6}) {
-                for (int width : new int[]{65, 150, 500}) {
-                    Rect tip = frame.tooltip(x, frame.banner().bottom() + 8, width, 40, lines);
-                    check(tip.inside(frame.bounds()) && tip.height() == 40 && !tip.intersects(frame.header())
-                            && !tip.intersects(frame.banner()) && (page.notice() == null || !tip.intersects(page.notice()))
-                            && (frame.pickButton() == null || !tip.intersects(frame.pickButton()))
-                            && (frame.chatInput() == null || !tip.intersects(frame.chatInput())),
-                            "the clock, title, promotion and controls stay clear of tips" + at);
-                }
+            checkTips(frame, frame.listView(), lines, at);
+            if (spec.faction()) {
+                checkTips(frame, frame.roster(), lines, at);
             }
             disjointInside(parts, frame.sheet(), "the notice, body and scroll target", at);
-            check(page.text().width() == frame.measure() && page.text().right() < page.scrollHit().x()
+            check(page.text().width() == frame.measure() && page.scrollHit().x() == frame.sheet().x() + 2
+                    && page.scrollHit().right() + 3 == page.text().x() && page.scrollHit().y() == page.text().y()
                     && page.text().height() >= 105 && page.scrollHit().height() == page.text().height()
-                    && page.scrollHit().width() == SelfSelectLayout.SCROLLBAR, "the whole text column is clear" + at);
+                    && page.scrollHit().width() == SelfSelectLayout.SCROLLBAR
+                    && SelfSelectLayout.rowAt(frame, 0, page.scrollHit().x(), page.scrollHit().y()) == -1,
+                    "the article drag track stays to the left of the text, away from the stops" + at);
             check(page.maxScroll(1) == 0 && page.maxScroll(page.text().height() + 44) == 44,
                     "scroll extent follows the remaining viewport" + at);
         }
@@ -819,8 +840,11 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         // The faction column. / 阵营栏。
         disjointInside(List.of(frame.rosterLabel(), frame.roster(), frame.chatLabel(), frame.chatLog(),
                 frame.chatInput()), frame.faction(), "the parts of the faction column", at);
-        check(frame.chatInput().height() == SelfSelectLayout.INPUT && frame.chatInput().width() >= 80,
-                "the input line has room to type" + at);
+        check(frame.chatInput().height() == SelfSelectLayout.INPUT && frame.chatInput().width() >= 80
+                && frame.chatInput().x() == frame.bounds().x() && frame.chatInput().bottom() == frame.bounds().bottom()
+                && frame.chatLog().bottom() + 3 == frame.chatInput().y()
+                && SelfSelectLayout.rowAt(frame, 0, frame.chatInput().x(), frame.chatInput().y()) == -1,
+                "the input sits under the log in the lower left" + at);
         check(SelfSelectLayout.chatLines(frame) >= 11 && SelfSelectLayout.chatLines(frame) * SelfSelectLayout.LINE
                 <= frame.chatLog().height(), "the log shows at least eleven whole lines" + at);
         for (int count : new int[]{1, 3, SelfSelectLayout.chatLines(frame)}) {
@@ -838,17 +862,43 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         int rosterScroll = SelfSelectLayout.maxRosterScroll(frame, members);
         check(rosterScroll == Math.max(0, members * frame.memberHeight() - frame.roster().height()),
                 "the roster scroll" + at);
+        Rect gutter = SelfSelectLayout.rosterScrollbar(frame, members);
+        check((gutter != null) == (rosterScroll > 0) && (gutter == null || gutter.inside(frame.roster())
+                && gutter.x() == frame.bounds().x() && gutter.width() == SelfSelectLayout.SCROLLBAR
+                && gutter.height() == frame.roster().height()), "roster scroll indicator on the outer left" + at);
         Rect last = SelfSelectLayout.member(frame, members - 1, rosterScroll);
         check(last.inside(frame.roster()), "the last member can be scrolled into view" + at);
         for (int requested : new int[]{6, 42, 300}) {
             SelfSelectLayout.Cells cells = SelfSelectLayout.cells(frame, members, last, requested);
             disjointInside(List.of(cells.name(), cells.status()), last, "the player and the role", at);
             check(cells.name().width() >= 24 && cells.name().right() < cells.status().x()
-                    && cells.status().right() <= last.right() - (rosterScroll > 0 ? SelfSelectLayout.SCROLLBAR : 0),
-                    "the roster text stops before the scroll gutter" + at);
+                    && cells.name().x() == (gutter == null ? last.x() : gutter.right()) + 2
+                    && cells.status().right() == last.right() - 2, "the roster text clears the left gutter" + at);
         }
         check(SelfSelectLayout.maxChatScroll(frame, 0) == 0 && SelfSelectLayout.maxChatScroll(frame,
                 SelfSelectLayout.chatLines(frame) + 4) == 4, "the chat scrolls back by the lines that do not fit" + at);
+    }
+
+    /** Probe both ends of the actual hover region, including a list with a high button.
+     * 检查实际悬停区域的两端，也覆盖按钮靠上的短名单。 */
+    private static void checkTips(Frame frame, Rect source, int lines, String at) {
+        boolean team = source.equals(frame.roster());
+        var page = frame.page(lines);
+        for (int width : new int[]{65, 150, 500}) {
+            for (int y : new int[]{source.y(), source.bottom() - 1}) {
+                Rect tip = frame.tooltip(source.x() + 6, y, width, 40, lines);
+                check(team ? tip.x() == frame.faction().x() && tip.right() <= frame.reader().right()
+                                : tip.right() == frame.column().right() && tip.x() >= frame.reader().x(),
+                        "tips grow inward from their own edge" + at);
+                check(tip.width() == Math.min(width, team ? frame.reader().right() - source.x()
+                                : source.right() - frame.reader().x()) && tip.inside(frame.bounds()) && tip.height() == 40
+                        && !tip.intersects(frame.header()) && !tip.intersects(frame.banner())
+                        && (page.notice() == null || !tip.intersects(page.notice()))
+                        && (frame.pickButton() == null || !tip.intersects(frame.pickButton()))
+                        && (frame.chatInput() == null || !tip.intersects(frame.chatInput())),
+                        "the clock, title, promotion and controls stay clear of tips" + at);
+            }
+        }
     }
 
     private static void disjointInside(List<Rect> rects, Rect outer, String what, String at) {

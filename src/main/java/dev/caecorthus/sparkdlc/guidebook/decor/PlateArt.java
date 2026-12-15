@@ -6,16 +6,16 @@ import java.util.Objects;
  * A page's own hand-made chapter plate: a {@value #WIDTH}×{@value Plates#HEIGHT} picture painted in eight tones
  * (paper, three inks and four theme tones), plus where its story is centred and where the emblem is printed. The
  * game crops it to the text column around {@code focus}, inks the theme tones with the page's colour and prints the
- * emblem on the light carrier the picture leaves for it.
+ * emblem on the picture's light carrier or the ticket stub when that carrier is clipped.
  * 页面自己手绘的扉画：一幅 WIDTH×HEIGHT 的画，只用八个色阶（纸色、三阶墨色与四阶主题色），并记下故事中心与徽记的
- * 位置。游戏按版心宽度围绕 focus 裁切，用页面主题色为主题色阶着色，再把徽记印在画里留出的浅色底上。
+ * 位置。游戏按版心宽度围绕 focus 裁切，用页面主题色为主题色阶着色，再把徽记印在画里留出的浅色底上，裁掉时移到票根上。
  *
  * @param tones  one tone index per pixel, row by row / 每像素一个色阶序号，逐行排列
  * @param focus  x of the story's centre / 故事中心的 x
  * @param emblemX centre of the emblem's carrier / 徽记底的中心
  */
 public record PlateArt(int width, byte[] tones, int focus, int emblemX, int emblemY) {
-    /** Painted width; the widest text column is 252. 画幅宽度；最宽的版心为 252。 */
+    /** Native width of the illustration, excluding the title stub. 原画宽度，不含标题票根。 */
     public static final int WIDTH = 256;
 
     public static final int PAPER = 0;
@@ -72,7 +72,13 @@ public record PlateArt(int width, byte[] tones, int focus, int emblemX, int embl
         if (w > width) {
             return -((w - width) / 2);
         }
-        return Math.max(0, Math.min(width - w, focus - w / 2));
+        return Math.clamp(focus - w / 2, 0, width - w);
+    }
+
+    /** A narrow crop may leave the emblem to the title stub. 窄幅裁切可能需要将徽记移至标题票根。 */
+    boolean showsEmblem(int w) {
+        int x = emblemX - cropLeft(w);
+        return x >= Emblems.SIZE / 2 && x + Emblems.SIZE / 2 < w;
     }
 
     /** The colour of each tone for a plate palette. 某扉画调色板下各色阶的颜色。 */

@@ -2,12 +2,11 @@ package dev.caecorthus.sparkdlc.client.guidebook;
 
 import dev.caecorthus.sparkdlc.client.guidebook.render.GuidebookContentRenderer;
 import dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPaint;
-import dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette;
 import dev.caecorthus.sparkdlc.client.guidebook.ui.ReaderPainter;
-import dev.caecorthus.sparkdlc.client.guidebook.ui.decor.DecorSettings;
-import dev.caecorthus.sparkdlc.client.guidebook.ui.decor.GuidebookDecorator;
 import dev.caecorthus.sparkdlc.client.guidebook.ui.decor.DecorLayer;
-import dev.caecorthus.sparkdlc.guidebook.decor.PixelBuffer;
+import dev.caecorthus.sparkdlc.client.guidebook.ui.decor.DecorSettings;
+import dev.caecorthus.sparkdlc.client.guidebook.ui.decor.DrawContextSink;
+import dev.caecorthus.sparkdlc.client.guidebook.ui.decor.GuidebookDecorator;
 import dev.caecorthus.sparkdlc.client.gui.OwnerInventoryPresenter;
 import dev.caecorthus.sparkdlc.client.gui.ZoomedDrawContext;
 import dev.caecorthus.sparkdlc.client.ponder.PonderSupport;
@@ -26,6 +25,9 @@ import dev.caecorthus.sparkdlc.guidebook.content.GuidebookTone;
 import dev.caecorthus.sparkdlc.guidebook.decor.DecorRandom;
 import dev.caecorthus.sparkdlc.guidebook.decor.DecorSet;
 import dev.caecorthus.sparkdlc.guidebook.decor.DecorSetResolver;
+import dev.caecorthus.sparkdlc.guidebook.decor.DrawerPaint;
+import dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette;
+import dev.caecorthus.sparkdlc.guidebook.decor.PixelBuffer;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen.StoreItemWidget;
 import java.util.ArrayList;
@@ -38,19 +40,20 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.tooltip.HoveredTooltipPositioner;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.resource.language.TranslationStorage;
+import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Util;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The owner-only role reader beside the live inventory: the guidebook's own paper page (chapter plate, 2x title,
+ * The owner-only role reader beside the live inventory: the guidebook's ticket on dark enamel (chapter plate, 2x title,
  * faction decor) in a resizable drawer on the left, with Role / Traits tabs for the round's observed traits, opened and
  * closed by a toggle on its middle edge. The native right-hand trait/skill card is kept. {@link #roleBounds} is the panel's actual on-screen region this frame (the animated one), so hit
  * tests and outside assertions read the visible rectangle; {@link #layout}'s role region keeps the fully expanded
  * target geometry. The fold state and the animation live in statics for the client's lifetime, so reopening the
  * inventory shows the remembered state directly without a flash of the other.
- * 背包左侧的本人身份阅读区：指南自身的纸页（扉画、2 倍标题、阵营点缀）放在可调宽度的抽屉里，“身份 / 词条”两个标签页
+ * 背包左侧的本人身份阅读区：深色搪瓷底板上的指南车票（扉画、2 倍标题、阵营点缀）放在可调宽度的抽屉里，“身份 / 词条”两个标签页
  * 分别显示身份与本局已观察到的词条，由中部边缘的开关展开或收起。右侧原生的词条/技能卡片保持不变。{@link #roleBounds} 为本帧面板在屏幕上的实际区域（动画中的区域），命中测试与外部断言
  * 读取可见矩形；{@link #layout} 的 role 区域保持完全展开的目标几何。折叠状态与动画进度是客户端生命周期的静态量，
  * 重开背包直接呈现记忆状态，不会闪现另一种状态。
@@ -63,11 +66,10 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
     private static float openness = 1.0F;
     private static long opennessFrameAt;
 
-    /** Height of the folded state: exactly the chrome down to the engraved rule. 收起态高度：恰好含刻线的外框。 */
+    /** Smallest frame that shows the tab band and its lower rule. 可以完整显示标签带与下边线的最小高度。 */
     private static final int BAND_HEIGHT = GuidebookInventoryLayout.BAND_HEIGHT;
-    /** Strip under the sheet for the full-guide key line, and that line's text scale. 纸页下方完整指南按键提示的高度与字号。 */
-    private static final int FULL_GUIDE_FOOTER = 10;
-    private static final float FULL_GUIDE_SCALE = 0.75F;
+    /** Leave a full, unscaled line for the guide key. 为完整指南按键提示留一行原字号空间。 */
+    private static final int FULL_GUIDE_FOOTER = 14;
 
     private final Screen parent;
     /** The sidebar's decorator with a narrower plate threshold: the panel shrinks as a whole at GUI scale 3, so its
@@ -89,8 +91,8 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
     private int layoutWidth = -1;
     private int layoutHeight = -1;
     private ContentKey key;
-    private GuidebookEntry roleEntry;
     private Article role;
+    private List<OrderedText> waiting = List.of();
     /** Actual on-screen region of the panel this frame (the animated rect). 本帧面板实际屏幕区域。 */
     private Region roleBounds = new Region(0, 0, 0, 0);
     /** Actual on-screen region of the fold band this frame, for the click toggle. 本帧标题带的实际屏幕区域。 */
@@ -206,13 +208,15 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
         if (!Objects.equals(key == null ? null : key.roleId(), roleId)) roleScroll = 0;
         key = next;
         GuidebookEntry entry = roleId == null ? null : catalog.find(roleId).orElse(null);
-        roleEntry = entry;
         role = entry == null ? null : article(entry, font, measure);
+        waiting = entry == null ? font.wrapLines(Text.translatable("guidebook.sparkdlc.inventory.waiting"), measure)
+                : List.of();
     }
 
-    /** The sheet's text measure at a column width, floored so a narrow column still typesets. 版心宽度。 */
+    /** Keep 13 px margins normally. In a narrow inventory gap let the text borrow their inner edges.
+     * 通常留 13 像素边距，背包空隙过窄时把部分边距让给文字。 */
     private static int measure(int width) {
-        return Math.max(24, width - 26);
+        return Math.max(24, Math.max(width - 26, Math.min(40, width - 10)));
     }
 
     private Article article(GuidebookEntry entry, TextRenderer font, int measure) {
@@ -227,9 +231,14 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
                 blocks.addAll(page.blocks());
             }
         }
-        String title = translate(entry.nameKey());
+        // Cache title wrapping with the body. The caption shows the name only (owner 2026-12-14: no new text).
+        // 标题随正文缓存换行结果。标题栏只显示名称（所有者 2026-12-14：不新增文字）。
+        int titleX = DrawerPaint.titleInset(measure);
+        List<OrderedText> title = font.wrapLines(Text.literal(translate(entry.nameKey())),
+                Math.max(1, (measure - titleX - 2) / 2));
         var content = GuidebookSidebarContent.layout(entry.id(), blocks, font, measure, this::translate, FOLDS);
-        return new Article(entry.id(), title, entry.color(), content.body(), content.sections());
+        return new Article(entry.id(), title, titleX,
+                DecorSetResolver.forEntry(entry), content.body(), content.sections());
     }
 
     private String translate(String key) {
@@ -253,10 +262,6 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
         return t * t * (3.0F - 2.0F * t);
     }
 
-    private String title() {
-        return role != null ? role.title() : Text.translatable("guidebook.sparkdlc.inventory.role").getString();
-    }
-
     private static Region physical(Region rect, double zoom) {
         return GuidebookInventoryLayout.screen(rect, zoom);
     }
@@ -266,13 +271,7 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
         SurfaceKey texture = new SurfaceKey(width, height, seed, DecorSettings.density());
         if (!surface.isCurrent(texture)) {
             PixelBuffer pixels = new PixelBuffer(width, height);
-            pixels.fill(0, 0, width, height, 0xF01C1711);
-            if (DecorSettings.enabled()) {
-                DecorRandom grain = new DecorRandom(seed);
-                for (int i = 0; i < width * height / 24; i++) {
-                    pixels.set(grain.nextInt(width), grain.nextInt(height), grain.chance(0.5) ? 0x063B2A1A : 0x05DEC79A);
-                }
-            }
+            DrawerPaint.surface(pixels, width, height, seed, DecorSettings.enabled());
             surface.update(texture, pixels);
         }
         context.draw();
@@ -281,26 +280,16 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
 
     private void drawToggle(DrawContext context, TextRenderer font, Region button, boolean hovered) {
         context.draw(() -> {
-            int bg = hovered ? 0xFF3A2D1A : 0xF01C1711;
-            context.fill(button.x(), button.y() + 1, button.right() - 1, button.bottom() - 1, bg);
-            context.fill(button.x() - 1, button.y(), button.right(), button.y() + 1, 0x90A58224);
-            context.fill(button.x() - 1, button.bottom() - 1, button.right(), button.bottom(), 0x90A58224);
-            context.fill(button.right() - 1, button.y(), button.right(), button.bottom(), 0x90A58224);
-            if (openness <= 0.01F) context.fill(button.x(), button.y(), button.x() + 1, button.bottom(), 0x90A58224);
-            int cx = button.x() + button.width() / 2 - 1;
-            for (int i = 0; i < 5; i++) {
-                int dx = FOLDS.roleFolded() ? i - 2 : 2 - i;
-                context.fill(cx + dx, button.y() + 4 + i, cx + dx + 1, button.y() + 5 + i, ExpressPalette.BRASS_HI);
-                context.fill(cx + dx, button.y() + 12 - i, cx + dx + 1, button.y() + 13 - i, ExpressPalette.BRASS_HI);
-            }
             String action = Text.translatable(FOLDS.roleFolded() ? "guidebook.sparkdlc.inventory.open"
                     : "guidebook.sparkdlc.inventory.collapse").getString();
             int[] letters = action.codePoints().toArray();
-            if (letters.length == 2) {
+            boolean caption = letters.length == 2 && button.height() >= 35;
+            DrawerPaint.toggle(new DrawContextSink(context), button, FOLDS.roleFolded(), hovered, caption);
+            if (caption) {
                 for (int i = 0; i < letters.length; i++) {
                     String glyph = new String(Character.toChars(letters[i]));
                     context.drawText(font, glyph, button.x() + (button.width() - font.getWidth(glyph)) / 2,
-                            button.y() + 15 + i * 10, ExpressPalette.TEXT, false);
+                            button.y() + 15 + i * 10, GuidePalette.TEXT, false);
                 }
             }
         });
@@ -331,22 +320,22 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
         double mx = zc.mouseX(mouseX), my = zc.mouseY(mouseY);
         int bodyWidth = area.width() - GuidebookInventoryLayout.DRAWER_RAIL;
         int slideX = visible.right() - bodyWidth;
-        Text fullGuide = fullGuideHint();
+        String fullGuide = area.height() >= BAND_HEIGHT + FULL_GUIDE_FOOTER + 3 ? fullGuideHint(font, bodyWidth) : null;
         int footer = fullGuide == null ? 0 : FULL_GUIDE_FOOTER;
-        currentSheet = new ReaderPainter.Sheet(slideX + 2, area.y() + 24, bodyWidth - 4, area.height() - 27 - footer);
+        // The sheet has its own 11 px margins. The outer scissor still stops at the moving edge.
+        // 纸页自带 11 像素边距，外层裁剪始终止于移动边缘。
+        int textWidth = measure(bodyWidth);
+        int sheetX = slideX + (bodyWidth - textWidth) / 2 - 11;
+        currentSheet = new ReaderPainter.Sheet(sheetX, area.y() + 24, textWidth + 22, area.height() - 27 - footer);
         if (visible.width() > 0) {
             zc.enableScissor(visible.x(), visible.y(), visible.right(), visible.bottom());
             try {
                 drawSurface(zc, slideX, area.y(), bodyWidth, area.height());
-                zc.draw(() -> {
-                    zc.fill(visible.right() - 1, visible.y(), visible.right(), visible.bottom(), 0x70A58224);
-                    zc.fill(slideX + 13, area.y() + 21, slideX + bodyWidth - 13, area.y() + 22, 0x35C5A244);
-                });
                 drawTabs(zc, font, slideX, area.y(), bodyWidth, mx, my);
                 if (FOLDS.traitsSelected()) {
-                    DecorSet set = roleEntry == null ? DecorSetResolver.forRole(null) : DecorSetResolver.forEntry(roleEntry);
+                    DecorSet set = role == null ? DecorSetResolver.forRole(null) : role.set();
                     decorator.drawPaperWatermark(zc, currentSheet, set, GuidebookClientState.session().roundSeed(),
-                            GuidebookDecorator.SIDEBAR_WATERMARK_BRASS);
+                            GuidebookDecorator.SIDEBAR_WATERMARK_MINT);
                     traitReader.draw(zc, font, currentSheet, FOLDS, mx, my, canvasZoom, openness > 0.99F);
                 } else drawSheet(zc, font, currentSheet, mx, my);
                 if (fullGuide != null) drawFullGuideHint(zc, font, fullGuide, slideX, currentSheet.bottom(), bodyWidth);
@@ -362,32 +351,23 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
 
     /**
      * The full-guide key line ("按 X 打开完整指南"), or null while the key is unbound. In a round the key is the only
-     * way to the whole guide from this inventory, so the line stays in sight under the sheet, not only in the toggle's
-     * tooltip. 完整指南按键提示（“按 X 打开完整指南”），按键未绑定时为 null。对局中这是从背包进入完整指南的唯一途径，
-     * 因此常驻在纸页下方，而不只出现在开关的悬停提示里。
+     * way to the whole guide from this inventory. A line too long for the drawer ends in an ellipsis; the whole
+     * hint is also in the toggle's tooltip.
+     * 完整指南按键提示（“按 X 打开完整指南”），按键未绑定时为 null。对局中这是从背包进入完整指南的唯一途径。
+     * 放不下时以省略号结尾，完整文字也在开关的悬停提示里。
      */
-    private static Text fullGuideHint() {
+    private static String fullGuideHint(TextRenderer font, int width) {
         var key = GuidebookKeybind.keyBinding();
-        return key == null || key.isUnbound() ? null
-                : Text.translatable("guidebook.sparkdlc.inventory.full_guide", key.getBoundKeyLocalizedText());
+        if (key == null || key.isUnbound()) return null;
+        Text label = key.getBoundKeyLocalizedText();
+        int room = width - 12;
+        String full = Text.translatable("guidebook.sparkdlc.inventory.full_guide", label).getString();
+        return ExpressPaint.ellipsize(font, full, room);
     }
 
-    /** The full-guide line in small print, centred in the strip under the sheet and cut to fit a narrow drawer.
-     * 纸页下方的小字完整指南提示，水平居中，抽屉过窄时截断。 */
-    private static void drawFullGuideHint(DrawContext context, TextRenderer font, Text hint, int x, int top, int width) {
-        int room = (int) ((width - 2 * GuidebookInventoryLayout.TITLE_X) / FULL_GUIDE_SCALE);
-        if (room <= 0) return;
-        String line = ExpressPaint.ellipsize(font, hint.getString(), room);
-        int lineWidth = font.getWidth(line);
-        context.getMatrices().push();
-        try {
-            context.getMatrices().translate(x + (width - lineWidth * FULL_GUIDE_SCALE) / 2.0F,
-                    top + (FULL_GUIDE_FOOTER - font.fontHeight * FULL_GUIDE_SCALE) / 2.0F + 1, 0);
-            context.getMatrices().scale(FULL_GUIDE_SCALE, FULL_GUIDE_SCALE, 1);
-            context.drawText(font, line, 0, 0, ExpressPalette.FAINT, false);
-        } finally {
-            context.getMatrices().pop();
-        }
+    /** Centre on whole pixels, with the complete hint also available on hover. 整像素居中，悬停时还可查看完整提示。 */
+    private static void drawFullGuideHint(DrawContext context, TextRenderer font, String line, int x, int top, int width) {
+        context.drawText(font, line, x + (width - font.getWidth(line)) / 2, top + 3, GuidePalette.MUTED, false);
     }
 
     /**
@@ -409,20 +389,27 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
     private void drawTabs(DrawContext context, TextRenderer font, int x, int y, int width, double mouseX, double mouseY) {
         String[] labels = {Text.translatable("guidebook.sparkdlc.inventory.tab_role").getString(),
                 Text.translatable("guidebook.sparkdlc.inventory.tab_traits").getString()};
-        int tabWidth = Math.max(font.getWidth(labels[0]), font.getWidth(labels[1])) + 10;
-        int left = x + width - 12 - 2 * tabWidth;
+        // At narrow widths the tabs use the whole band except the draggable edge.
+        // 窄抽屉把标题带让给标签页，保留可拖动的边缘。
+        int pad = width >= 96 ? 12 : GuidebookInventoryLayout.RESIZE_EDGE;
+        int tabWidth = Math.min(Math.max(font.getWidth(labels[0]), font.getWidth(labels[1])) + 10, width / 2 - pad);
+        int left = x + width - pad - 2 * tabWidth;
         String heading = Text.translatable(FOLDS.traitsSelected() ? "guidebook.sparkdlc.inventory.traits_title"
                 : "guidebook.sparkdlc.inventory.role").getString();
         context.draw(() -> {
+            DrawContextSink sink = new DrawContextSink(context);
             context.drawText(font, ExpressPaint.ellipsize(font, heading, Math.max(0, left - x - 19)),
-                    x + 13, y + 8, ExpressPalette.MUTED, false);
+                    x + 13, y + 8, GuidePalette.MUTED, false);
             for (int i = 0; i < 2; i++) {
                 Region tab = new Region(left + i * tabWidth, y + 2, tabWidth, 20);
                 boolean selected = FOLDS.traitsSelected() == (i == 1);
-                if (tab.contains(mouseX, mouseY)) context.fill(tab.x() + 1, tab.y() + 1, tab.right() - 1, tab.bottom(), 0x20C5A244);
-                context.drawText(font, labels[i], tab.x() + (tab.width() - font.getWidth(labels[i])) / 2,
-                        y + 8, selected ? ExpressPalette.TEXT_HI : ExpressPalette.MUTED, false);
-                if (selected) context.fill(tab.x() + 4, y + 21, tab.right() - 4, y + 22, ExpressPalette.BRASS_HI);
+                DrawerPaint.tab(sink, tab, selected, tab.contains(mouseX, mouseY));
+                String label = labels[i];
+                if (font.getWidth(label) > tab.width() - 2) {
+                    label = label.substring(0, label.offsetByCodePoints(0, 1));
+                }
+                context.drawText(font, label, tab.x() + (tab.width() - font.getWidth(label)) / 2,
+                        y + 8, selected ? GuidePalette.NIGHT : GuidePalette.TEXT, false);
                 if (openness > 0.99F) {
                     if (i == 0) roleTabBounds = physical(tab, canvasZoom);
                     else traitsTabBounds = physical(tab, canvasZoom);
@@ -438,40 +425,43 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
         context.enableScissor(view.x(), view.y(), view.right(), view.bottom());
         try {
             if (role == null) {
-                context.drawText(font, Text.translatable("guidebook.sparkdlc.inventory.waiting"), sheet.textLeft(),
-                        view.y() + 6, ExpressPalette.MUTED, false);
+                int y = view.y() + 6;
+                for (var line : waiting) {
+                    context.drawText(font, line, sheet.textLeft(), y, GuidePalette.MUTED, false);
+                    y += GuidebookContentRenderer.LINE_HEIGHT;
+                }
                 return;
             }
             long seed = DecorRandom.pageSeed(role.id(), GuidebookClientState.session().roundSeed());
-            DecorSet set = DecorSetResolver.forEntry(roleEntry);
+            DecorSet set = role.set();
             int bannerHeight = decorator.sidebarBannerHeight(sheet.measure(), set);
-            var titleLines = font.wrapLines(Text.literal(role.title()), Math.max(1, (sheet.measure() - 17) / 2));
-            int titleHeight = Math.max(1, titleLines.size()) * (font.fontHeight + 2) * 2;
-            int headerHeight = bannerHeight + (bannerHeight > 0 ? 14 : 4) + titleHeight + 18;
+            int ticketHeight = Math.max(1, role.title().size()) * (font.fontHeight + 2) * 2 + 10;
+            int headerHeight = bannerHeight + ticketHeight + 10;
             contentHeight = headerHeight + role.body().height() + 26;
             roleScroll = clampScroll(roleScroll, Math.max(0, contentHeight - view.height()));
             int origin = view.y() - roleScroll;
-            decorator.drawPaperWatermark(context, sheet, set, seed, GuidebookDecorator.SIDEBAR_WATERMARK_BRASS);
+            decorator.drawPaperWatermark(context, sheet, set, seed, GuidebookDecorator.SIDEBAR_WATERMARK_MINT);
             if (bannerHeight > 0) {
                 Region banner = new Region(sheet.textLeft(), origin + 2, sheet.measure(), bannerHeight);
                 bannerBounds = physical(banner, canvasZoom);
                 decorator.drawSidebarBanner(context, banner, set, seed);
             }
-            int titleY = origin + bannerHeight + (bannerHeight > 0 ? 14 : 4);
+            Region ticket = new Region(sheet.textLeft(), origin + 2 + bannerHeight, sheet.measure(), ticketHeight);
             bodyOrigin = origin + headerHeight;
             context.draw(() -> {
-                ExpressPaint.gem2x(context, sheet.textLeft(), titleY + Math.max(2, (font.fontHeight * 2 - 12) / 2), role.color());
-                context.getMatrices().push();
-                try {
-                    context.getMatrices().translate(sheet.textLeft() + 17, titleY, 0);
-                    context.getMatrices().scale(2, 2, 1);
-                    for (int i = 0; i < titleLines.size(); i++) {
-                        context.drawText(font, titleLines.get(i), 0, i * (font.fontHeight + 2), ExpressPalette.TEXT_HI, false);
+                if (ticket.bottom() > view.y() && ticket.y() < view.bottom()) {
+                    DrawerPaint.ticket(new DrawContextSink(context), ticket, set.theme(), set.colour());
+                    context.getMatrices().push();
+                    try {
+                        context.getMatrices().translate(ticket.x() + role.titleX(), ticket.y() + 7, 0);
+                        context.getMatrices().scale(2, 2, 1);
+                        for (int i = 0; i < role.title().size(); i++) {
+                            context.drawText(font, role.title().get(i), 0, i * (font.fontHeight + 2), GuidePalette.TEXT, false);
+                        }
+                    } finally {
+                        context.getMatrices().pop();
                     }
-                } finally {
-                    context.getMatrices().pop();
                 }
-                context.fill(sheet.textLeft(), titleY + titleHeight + 6, sheet.textRight(), titleY + titleHeight + 7, 0x45C5A244);
                 for (var section : role.sections()) {
                     int top = bodyOrigin + section.y();
                     int bottom = Math.min(view.bottom(), top + section.height());
@@ -479,22 +469,18 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
                     if (bottom <= clippedTop || openness < 0.99F) continue;
                     Region row = new Region(sheet.textLeft(), clippedTop, sheet.measure(), bottom - clippedTop);
                     sectionHits.add(new SectionHit(section, physical(row, canvasZoom)));
-                    if (row.contains(mouseX, mouseY)) context.fill(row.x(), row.y(), row.right(), row.bottom(), 0x16FFBF49);
+                    if (row.contains(mouseX, mouseY)) context.fill(row.x(), row.y(), row.right(), row.bottom(), 0x2285E3CB);
                 }
                 var demo = demoAt(sheet, mouseX, mouseY);
                 ReaderPainter.body(context, font, role.body(), sheet.textLeft(), bodyOrigin, view.y(), view.bottom(), demo);
                 for (var section : role.sections()) {
                     int y = bodyOrigin + section.y() + 6;
                     if (y + 4 < view.y() || y - 3 >= view.bottom()) continue;
-                    int x = sheet.textRight() - 8;
-                    context.fill(x, y, x + 7, y + 1, ExpressPalette.BRASS_HI);
-                    if (section.folded()) context.fill(x + 3, y - 3, x + 4, y + 4, ExpressPalette.BRASS_HI);
+                    int x = sheet.textLeft();
+                    context.fill(x, y, x + 7, y + 1, GuidePalette.MINT);
+                    if (section.folded()) context.fill(x + 3, y - 3, x + 4, y + 4, GuidePalette.MINT);
                 }
-                if (contentHeight > view.height()) {
-                    int thumb = Math.max(12, view.height() * view.height() / contentHeight);
-                    int top = view.y() + (view.height() - thumb) * roleScroll / Math.max(1, contentHeight - view.height());
-                    context.fill(view.right() - 2, top, view.right() - 1, top + thumb, 0xB0C5A244);
-                }
+                GuidebookSidebarContent.scrollbar(context, sheet, view, contentHeight, roleScroll);
             });
             decorator.drawEndSeal(context, sheet, set, contentHeight - 26, roleScroll);
         } finally {
@@ -588,7 +574,8 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
         }
     }
 
-    private record Article(String id, String title, int color, GuidebookContentRenderer.Layout body,
+    private record Article(String id, List<OrderedText> title, int titleX,
+                           DecorSet set, GuidebookContentRenderer.Layout body,
                            List<GuidebookSidebarContent.Section> sections) { }
     private record SectionHit(GuidebookSidebarContent.Section section, Region bounds) { }
     private record SurfaceKey(int width, int height, long seed, int density) { }

@@ -18,13 +18,13 @@ public record SourceViewLayout(Region panel, Region strip, Region status, Region
     /** Width of one column: half a Unifont glyph at the game's half scale. 一列的宽度：半角 Unifont 字形在游戏内的宽度。 */
     public static final int CELL = 4;
     public static final int LINE = 9;
-    public static final int STRIP_HEIGHT = 15;
-    public static final int STATUS_HEIGHT = 12;
+    public static final int STRIP_HEIGHT = 18;
+    public static final int STATUS_HEIGHT = 14;
     /** Space above the first line and left of the first column. 首行上方与首列左侧的留白。 */
     public static final int PAD = 3;
     public static final int TRACK_WIDTH = 6;
     /** Height of one row of the file list. 文件列表每行的高度。 */
-    public static final int PICK_ROW = 11;
+    public static final int PICK_ROW = 14;
     private static final int MIN_THUMB = 12;
 
     public static SourceViewLayout of(Region sheet, int lineCount) {
@@ -105,7 +105,7 @@ public record SourceViewLayout(Region panel, Region strip, Region status, Region
      */
     public record Strip(Region back, boolean backLabel, Region tab, int nameRoom, Region count, Region previous,
                         Region next) {
-        public static final int BUTTON = 13;
+        public static final int BUTTON = 15;
         private static final int BACK_ICON = 13;
         private static final int TAB_CHROME = 5 + 4 + 5 + 4;
         private static final int MIN_NAME = 60;

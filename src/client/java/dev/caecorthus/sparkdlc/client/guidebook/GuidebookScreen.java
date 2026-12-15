@@ -6,7 +6,9 @@ import dev.caecorthus.sparkdlc.client.guidebook.source.GuidebookSources;
 import dev.caecorthus.sparkdlc.client.guidebook.source.SourceView;
 import dev.caecorthus.sparkdlc.client.guidebook.ui.DirectoryPainter;
 import dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPaint;
-import dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette;
+import dev.caecorthus.sparkdlc.client.guidebook.ui.decor.DrawContextSink;
+import dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette;
+import dev.caecorthus.sparkdlc.guidebook.decor.GuidePrint;
 import dev.caecorthus.sparkdlc.client.guidebook.ui.ReaderPainter;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookCatalog;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookEntry;
@@ -244,7 +246,7 @@ public final class GuidebookScreen extends Screen {
         // The well, caret offset and placeholder are drawn by DirectoryPainter; vanilla keeps caret and selection.
         // 凹槽与占位文字由 DirectoryPainter 绘制；光标与选区保留原版行为。
         searchField.setDrawsBackground(false);
-        searchField.setEditableColor(ExpressPalette.TEXT_HI);
+        searchField.setEditableColor(GuidePalette.TEXT);
         searchField.setPlaceholder(null);
         searchField.setText(searchQuery);
         searchField.setChangedListener(value -> {
@@ -277,8 +279,8 @@ public final class GuidebookScreen extends Screen {
      * 一次性解析所有界面文字（始终为中文），避免逐帧查询翻译。 */
     private void cacheChrome() {
         manaPriceWidth = textRenderer.getWidth("888 \uE782");
-        // Root and group counts never exceed two digits. 根与分组的计数不超过两位数。
-        countReserveWidth = textRenderer.getWidth("88");
+        // The role root now exceeds 99 entries. 身份根节点目前超过 99 项。
+        countReserveWidth = textRenderer.getWidth("888");
         titleFull = chineseString("screen.sparkdlc.guidebook");
         titleShort = chineseString("guidebook.sparkdlc.title.short");
         titleTiny = chineseString("guidebook.sparkdlc.title.tiny");
@@ -327,7 +329,7 @@ public final class GuidebookScreen extends Screen {
         // screen never re-lay the guide (or re-arm the row click guard).
         // 以障碍物推导出的几何作为键，而非障碍物本身；屏幕其他位置的控件移动不会让指南重新排版（也不会重置行点击保护）。
         LayoutKey key = new LayoutKey(width, height, isArticleOpen(), directoryExpanded, foldedNow,
-                embedded ? gap : null, embedded ? buttonSlot : null, textScale());
+                embedded ? gap : null, embedded ? buttonSlot : null, textScale(), DecorSettings.enabled());
         if (key.equals(layoutKey)) {
             return false;
         }
@@ -481,9 +483,9 @@ public final class GuidebookScreen extends Screen {
             int countReserve = countText == null ? 0 : Math.max(countReserveWidth, countWidth);
             int limit = DirectoryPainter.labelLimit(node.depth(), rowLeft, rowRight, countReserve, star, marked);
             if ((star || marked) && textRenderer.getWidth(source.name()) > limit) {
-                // Still too long once the count is gone (72 px column at 320x240): the name outranks the star as well,
+                // Still too long once the count is gone (86 px column at 320x240): the name outranks the star as well,
                 // so "大魔女" reads whole instead of "大…★". The row tooltip and the reader chip still say "本局已获得".
-                // 省略计数后仍放不下（320x240 下 72 像素目录）：名称也比星标重要，因此显示完整的“大魔女”而不是“大…★”；
+                // 省略计数后仍放不下（320x240 下 86 像素目录）：名称也比星标重要，因此显示完整的“大魔女”而不是“大…★”；
                 // 行提示与正文徽记仍会显示“本局已获得”。
                 containsMarked = false;
                 marked = false;
@@ -522,12 +524,12 @@ public final class GuidebookScreen extends Screen {
 
     /**
      * Per depth (roots 0, groups 1): whether every count at that depth is dropped because some label there would not
-     * fit beside it (72 px column at 320x240). Decided for the whole column on every label the directory can show,
-     * with the star assumed wherever one can appear and the scrollbar present, and on the fixed "88" reserve, so counts
+     * fit beside it (86 px column at 320x240). Decided for the whole column on every label the directory can show,
+     * with the star assumed wherever one can appear and the scrollbar present, and on the fixed "888" reserve, so counts
      * never show on some rows only, nor come and go as branches open, the list starts to scroll, a search narrows it
      * or its counts shrink. Names outrank counts. 按层级（根为 0、分组为 1）决定是否省略该层全部计数：只要该层有标签放不下
-     * 计数（320x240 下 72 像素目录）就整层省略。判断覆盖目录可能显示的全部标签，凡可能出现星标处都按有星标、并按有滚动条
-     * 计算，且使用固定的“88”预留宽度；因此计数不会只出现在部分行，也不会因展开分支、开始滚动、搜索过滤或计数变短而时有时无。
+     * 计数（320x240 下 86 像素目录）就整层省略。判断覆盖目录可能显示的全部标签，凡可能出现星标处都按有星标、并按有滚动条
+     * 计算，且使用固定的“888”预留宽度；因此计数不会只出现在部分行，也不会因展开分支、开始滚动、搜索过滤或计数变短而时有时无。
      * 名称比计数重要。
      */
     private boolean[] countsDropped(int rowLeft) {
@@ -582,7 +584,7 @@ public final class GuidebookScreen extends Screen {
         List<GuidebookBlock> blocks = new ArrayList<>();
         if (creditsOpen) {
             title = chineseString("guidebook.sparkdlc.credits.title");
-            gem = ExpressPalette.POLISHED;
+            gem = GuidePalette.GOLD;
             marked = false;
             crumb = titleFull;
             source = null;
@@ -624,7 +626,8 @@ public final class GuidebookScreen extends Screen {
         content = GuidebookContentRenderer.layout(new GuidebookPage(blocks), textRenderer,
                 (int) Math.floor(sheet.measure() / textScale), this::chineseString, PonderSupport::canPlay,
                 sources.isEmpty() ? null : sourceButtonLabel).scaled(textScale);
-        pageHeader = ReaderPainter.PageHeader.fit(textRenderer, title, gem, marked, markedLabel, sheet.measure());
+        pageHeader = ReaderPainter.PageHeader.fit(textRenderer, title, gem, marked, markedLabel, sheet.measure(),
+                plateShown());
         readerBand = ReaderPainter.Band.fit(textRenderer, reader, crumb, source, title, gem);
         sourceTooltip = source == null ? null : Text.literal(sourceFormat.formatted(source));
         pageSet = creditsOpen ? DecorSetResolver.forCredits() : DecorSetResolver.forEntry(selectedEntry);
@@ -673,17 +676,17 @@ public final class GuidebookScreen extends Screen {
         refreshMarks();
         if (!embedded) {
             // One quiet ground for every standalone state, the same over the title panorama and over the world (m6):
-            // vanilla's in-game dim, then the warm soft tint. Opening an entry does not darken it further; the modal
+            // vanilla's in-game dim, then the cool night tint. Opening an entry does not darken it further; the modal
             // scrim below exists only to hide the live inventory. No blur: vanilla allows only one blur per frame.
-            // 独立界面在所有状态下使用同一块安静的底色，标题全景图与游戏世界上相同（m6）：先原版游戏内压暗，再叠暖色柔和遮罩。
+            // 独立界面在所有状态下使用同一块安静的底色，标题全景图与游戏世界上相同（m6）：先原版游戏内压暗，再叠冷色夜幕。
             // 打开条目不会再加深；下方的模态遮罩只用于遮住正在运行的背包。不使用模糊：原版每帧只允许一次模糊。
             if (client.world == null) {
                 renderPanoramaBackground(context, delta);
             }
             renderInGameBackground(context);
-            context.fill(0, 0, width, height, ExpressPalette.SCRIM_SOFT);
+            context.fill(0, 0, width, height, 0x82071622);
         } else if (isModal()) {
-            context.fill(0, 0, width, height, ExpressPalette.SCRIM);
+            context.fill(0, 0, width, height, 0xCE071622);
         }
         Tip tip = null;
         if (directoryVisible()) {
@@ -735,6 +738,12 @@ public final class GuidebookScreen extends Screen {
         }
         if (readerShown) {
             zones.add(DecorZones.panelInterior(reader));
+            if (directoryShown) {
+                // Both rims face the binding. Protect the clips from either overlay.
+                // 两侧边饰都可能伸入装订处，两张覆盖层都要避开装订扣。
+                zones.add(DecorZones.claspBox(reader, reader.y() + reader.height() / 3));
+                zones.add(DecorZones.claspBox(reader, reader.bottom() - reader.height() / 3));
+            }
         }
         int density = DecorSettings.density();
         boolean foliage = DecorSettings.foliage();
@@ -742,11 +751,9 @@ public final class GuidebookScreen extends Screen {
         if (directoryShown) {
             int searchX = DirectoryPainter.searchToggle(nav, closeInBand()).x();
             List<Region> directoryZones = new ArrayList<>(zones);
-            directoryZones.addAll(DecorZones.directory(nav, titleWidth, searchX));
-            if (readerShown) {
-                directoryZones.add(DecorZones.panelInterior(reader));
-            }
-            debug.addAll(DecorZones.directory(nav, titleWidth, searchX));
+            var protectedRows = DecorZones.directory(nav, titleWidth, searchX);
+            directoryZones.addAll(protectedRows);
+            debug.addAll(protectedRows);
             decorator.drawDirectoryOverlay(context, new GuidebookDecorator.DirectoryOverlaySpec(nav, ownerSet(),
                     session.roundSeed(), directoryZones, titleWidth, searchX, density, foliage));
         }
@@ -760,17 +767,14 @@ public final class GuidebookScreen extends Screen {
                     && articleScroll > ReaderPainter.runningHeadScroll(plateShown()));
             int sourceWidth = band != null && band.source() != null ? band.sourceWidth() : 0;
             List<Region> readerZones = new ArrayList<>(zones);
-            readerZones.addAll(DecorZones.reader(reader, sheet.textLeft(), sheet.textRight(), sheet.y(),
-                    sheet.bottom(), sheet.right(), bandText, sourceWidth));
-            if (directoryShown) {
-                readerZones.add(DecorZones.panelInterior(nav));
-            }
+            var protectedPage = DecorZones.reader(reader, sheet.textLeft(), sheet.textRight(), sheet.y(),
+                    sheet.bottom(), sheet.right(), bandText, sourceWidth);
+            readerZones.addAll(protectedPage);
             if (code) {
                 // Nothing grows onto the code panel, margins included. 代码面板（含边距）上不长任何点缀。
                 readerZones.add(sheetArea());
             }
-            debug.addAll(DecorZones.reader(reader, sheet.textLeft(), sheet.textRight(), sheet.y(), sheet.bottom(),
-                    sheet.right(), bandText, sourceWidth));
+            debug.addAll(protectedPage);
             int leftEdge = directoryShown ? nav.right() : reader.x() - 8;
             decorator.drawReaderOverlay(context, new GuidebookDecorator.ReaderOverlaySpec(reader, sheet, set, seed,
                     readerZones, bandText, sourceWidth, leftEdge, density, foliage, !code));
@@ -797,10 +801,10 @@ public final class GuidebookScreen extends Screen {
     }
 
     /**
-     * Guide tooltips are always brass (ExpressPaint.tooltip), in the lobby and on the title screen too. Row tooltips
+     * Guide tooltips use the directory enamel, in the lobby and on the title screen too. Row tooltips
      * hang beside the panel on the row's label line so they never cover the row's star; icon tooltips follow the
      * pointer with vanilla's placement.
-     * 指南提示框始终为黄铜样式（ExpressPaint.tooltip），大厅与标题界面也一样。行提示位于面板右侧、与该行标签同一行，不会遮住
+     * 指南提示框与目录使用同色搪瓷，大厅与标题界面也一样。行提示位于面板右侧、与该行标签同一行，不会遮住
      * 该行的星标；图标提示沿用原版的指针定位。
      */
     private void drawTip(DrawContext context, Tip tip, int mouseX, int mouseY) {
@@ -821,13 +825,21 @@ public final class GuidebookScreen extends Screen {
         } else {
             var position = HoveredTooltipPositioner.INSTANCE.getPosition(width, height, mouseX, mouseY, tipWidth,
                     tipHeight);
-            // Vanilla only keeps the text on screen; the brass frame reaches 4 px further, so pull the box in by at
-            // most those 4 px, never under the pointer. 原版只保证文字不出屏，黄铜边框还会外延 4 像素，
+            // Vanilla only keeps the text on screen; the enamel frame reaches 4 px further, so pull the box in by at
+            // most those 4 px, never under the pointer. 原版只保证文字不出屏，搪瓷边框还会外延 4 像素，
             // 因此最多再向内收 4 像素，不会移到指针下方。
             x = Math.max(4, Math.min(position.x(), width - 4 - tipWidth));
             y = Math.max(4, Math.min(position.y(), height - 4 - tipHeight));
         }
-        ExpressPaint.tooltip(context, textRenderer, tip.lines(), x, y, tipWidth);
+        context.getMatrices().push();
+        context.getMatrices().translate(0, 0, 400);
+        int top = y;
+        context.draw(() -> GuidePrint.tooltip(new DrawContextSink(context), x, top, tipWidth, tipHeight));
+        for (int i = 0; i < tip.lines().size(); i++) {
+            context.drawText(textRenderer, tip.lines().get(i), x, y, i == 0 ? GuidePalette.TEXT : GuidePalette.MUTED, false);
+            y += i == 0 ? 12 : 10;
+        }
+        context.getMatrices().pop();
     }
 
     private Tip renderDirectory(DrawContext context, int mouseX, int mouseY, float delta) {
@@ -881,9 +893,8 @@ public final class GuidebookScreen extends Screen {
         if (!isArticleOpen()) {
             boolean frontPlate = decorator.frontPlateShown(sheet);
             context.draw(() -> {
-                ReaderPainter.frame(context, reader, DecorSettings.enabled());
-                ReaderPainter.band(context, textRenderer, reader, emptyBand, false, null, closeHover,
-                        DecorSettings.enabled());
+                ReaderPainter.frame(context, reader, DecorSettings.enabled(), directoryVisible());
+                ReaderPainter.band(context, textRenderer, reader, emptyBand, false, null, closeHover);
             });
             if (frontPlate) {
                 decorator.drawFrontispiecePlate(context, sheet, ownerSet(), session.roundSeed());
@@ -915,9 +926,8 @@ public final class GuidebookScreen extends Screen {
         // 先外框与标题带，再纸面各层（暗纹、随页滚动的扉画），最后正文：各层是夹在两个批次之间的贴图四边形，仅凭绘制顺序
         // 位于文字之下。
         context.draw(() -> {
-            ReaderPainter.frame(context, reader, DecorSettings.enabled());
-            ReaderPainter.band(context, textRenderer, reader, readerBand, running, head, closeHover,
-                    DecorSettings.enabled());
+            ReaderPainter.frame(context, reader, DecorSettings.enabled(), directoryVisible());
+            ReaderPainter.band(context, textRenderer, reader, readerBand, running, head, closeHover);
         });
         boolean viewportOpen = sheet.viewport().height() > 0 && sheet.viewport().width() > 0;
         if (viewportOpen) {
@@ -955,8 +965,8 @@ public final class GuidebookScreen extends Screen {
         }
         ReaderPainter.Band band = sourceBand;
         context.draw(() -> {
-            ReaderPainter.frame(context, reader, DecorSettings.enabled());
-            ReaderPainter.band(context, textRenderer, reader, band, false, null, closeHover, DecorSettings.enabled());
+            ReaderPainter.frame(context, reader, DecorSettings.enabled(), directoryVisible());
+            ReaderPainter.band(context, textRenderer, reader, band, false, null, closeHover);
         });
         Text tip = sheet.width() > 0 && sheet.height() > 0
                 ? sourceView.render(context, sheetArea(), mouseX, mouseY) : null;
@@ -1451,7 +1461,7 @@ public final class GuidebookScreen extends Screen {
         return ReaderPainter.maxScroll(sheet, content, plateShown());
     }
 
-    /** Whether the open page carries a chapter plate above its header. 当前页面页眉上方是否有扉画。 */
+    /** Whether the open page uses a chapter plate for its header. 当前页面页眉是否采用扉画。 */
     private boolean plateShown() {
         return decorator.plateShown(sheet.measure());
     }
@@ -1498,7 +1508,7 @@ public final class GuidebookScreen extends Screen {
 
     /** Everything that invalidates the geometry. 所有会使几何失效的输入。 */
     private record LayoutKey(int width, int height, boolean articleOpen, boolean expanded, boolean folded,
-                             Region gap, Region collapsedButton, float textScale) {
+                             Region gap, Region collapsedButton, float textScale, boolean decorated) {
     }
 
     /** A root (depth 0) or group (depth 1) label: its width and whether a star can appear on it.

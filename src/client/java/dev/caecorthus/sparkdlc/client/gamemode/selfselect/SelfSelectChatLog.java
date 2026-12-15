@@ -141,14 +141,25 @@ public final class SelfSelectChatLog {
             return wrapped;
         }
         List<Line> lines = new ArrayList<>();
+        int separatorWidth = measure.applyAsInt(SEPARATOR);
         for (Message message : messages) {
-            String prefix = message.name() + SEPARATOR;
-            String whole = prefix + message.text();
+            // Wrap only the body. The space in ": " must never strand the sender on a line by itself.
+            // 只对正文换行，避免在名字后的冒号和空格处断行，让发送者独占一行。
+            String body = message.text();
+            int firstGlyph = measure.applyAsInt(body.substring(0, body.offsetByCodePoints(0, 1)));
+            int nameRoom = Math.min(width / 2, width - separatorWidth - firstGlyph);
+            String prefix = ellipsize(message.name(), nameRoom, measure) + SEPARATOR;
+            int prefixWidth = measure.applyAsInt(prefix);
+            if (prefixWidth + firstGlyph > width) {
+                // Even "…: " will not fit. / 连“…”和分隔符也放不下。
+                prefix = "";
+                prefixWidth = 0;
+            }
             int part = 0;
-            for (int[] range : ranges(whole, width, measure)) {
-                int nameChars = Math.max(0, Math.min(prefix.length(), range[1]) - range[0]);
-                lines.add(new Line(whole.substring(range[0], range[1]), nameChars, message.self(),
-                        message.number(), part++));
+            for (int[] range : ranges(body, width, measure, prefixWidth)) {
+                String start = part == 0 ? prefix : "";
+                lines.add(new Line(start + body.substring(range[0], range[1]), start.length(),
+                        message.self(), message.number(), part++));
             }
         }
         wrapped = List.copyOf(lines);
@@ -235,17 +246,20 @@ public final class SelfSelectChatLog {
      */
     public static List<String> wrap(String text, int width, ToIntFunction<String> measure) {
         List<String> lines = new ArrayList<>();
-        for (int[] range : ranges(text, width, measure)) {
+        for (int[] range : ranges(text, width, measure, 0)) {
             lines.add(text.substring(range[0], range[1]));
         }
         return lines;
     }
 
-    /** The lines of {@link #wrap} as {@code [start, end)} char ranges of {@code text}. / {@link #wrap} 各行在 {@code text} 中的字符区间。 */
-    private static List<int[]> ranges(String text, int width, ToIntFunction<String> measure) {
+    /**
+     * Lines as {@code [start, end)} char ranges. Only the first line reserves the width of a prefix.
+     * 各行在正文中的字符区间（左闭右开），仅首行为前缀预留宽度。
+     */
+    private static List<int[]> ranges(String text, int width, ToIntFunction<String> measure, int prefixWidth) {
         List<int[]> ranges = new ArrayList<>();
         int lineStart = 0;
-        int lineWidth = 0;
+        int lineWidth = prefixWidth;
         // The last space of the running line and the width of what follows it. / 当前行最后一个空格及其后内容的宽度。
         int breakAt = -1;
         int widthAfterBreak = 0;
@@ -328,6 +342,8 @@ public final class SelfSelectChatLog {
         NOT_PICKED,
         /** Picks are open and this member currently picks {@code role}. / 选择开放中，当前选的是 {@code role}。 */
         PICKING,
+        /** There is a pick, but this recipient has no offer to resolve it. / 队友已选，接收者没有对应身份名单。 */
+        UNNAMED_PICK,
         /** {@code role} is this member's role for the round. / {@code role} 是其本局身份。 */
         FINAL,
         /** Nothing to say (the draw's result has not arrived). / 无可显示（抽签结果尚未到达）。 */
@@ -341,8 +357,8 @@ public final class SelfSelectChatLog {
     /**
      * The roster of {@code view}'s faction, in the server's order: a member whose role is known shows it (a member who
      * keeps the dealt role shows it from the first tick); while picks are open the others show their live pick, or
-     * nothing yet when the recipient does not pick. 由 {@code view} 得出的阵营名单，保持服务端顺序：身份已知的成员显示其
-     * 身份（保留发到身份的成员从第一刻起就显示）；选择开放期间其余成员显示当前选择，接收者本人不自选时则暂不显示。
+     * just whether they picked when the recipient has no offer. 由 {@code view} 得出的阵营名单，保持服务端顺序：身份已知的成员显示其
+     * 身份（保留发到身份的成员从第一刻起就显示）；选择开放期间其余成员显示当前选择，接收者本人不自选时只显示队友是否已选。
      */
     public static List<Member> roster(View view, Phase phase, @Nullable UUID self) {
         List<Member> members = new ArrayList<>(view.mates().size());
@@ -353,10 +369,12 @@ public final class SelfSelectChatLog {
             if (mate.role() != null) {
                 status = Status.FINAL;
                 role = mate.role();
-            } else if (phase != Phase.CHOOSING || !view.picks()) {
+            } else if (phase != Phase.CHOOSING) {
+                status = Status.UNKNOWN;
+            } else if (!view.picks()) {
                 // A member who does not pick holds no offer, so a mate's pick (an index into it) cannot be named.
                 // 不自选的成员手里没有可选名单，因此无法说出队友所选（名单下标）是哪个身份。
-                status = Status.UNKNOWN;
+                status = mate.choice() >= 0 ? Status.UNNAMED_PICK : Status.NOT_PICKED;
             } else if (mate.choice() >= 0 && mate.choice() < view.options().size()) {
                 status = Status.PICKING;
                 role = view.options().get(mate.choice());

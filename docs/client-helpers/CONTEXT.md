@@ -75,40 +75,49 @@ input on the frame the player saw: one that arrives after a sync changed the dea
 closed, the group, the boxes) but before the next frame is swallowed, and a pick (the button, Enter) is sent only for
 the row the last frame drew the button enabled for, so a button drawn "已选" does not fire because the server's
 record moved a moment before the click. Syncs that change neither (a faction member's picks) swallow nothing.
-What is shown:
-- every seat: a header with the mode, the phase ("选择身份" only for a seat that picks, "别人在选身份" for the
-  others), the seconds left (`chooseTicksLeft()` while choosing, `ticksLeft()`
-  while reading; the synced value, never a local count) and the seat of a player who picks; a list column on the
-  left; the guide article of the row being read in the middle;
-- a viewer (civilians, police, neutrals, Conscience killers, locked players): their role, then one row per trait;
-  the Undercover also gets the killers' offer (`View.killerOptions`) under its own caption;
-- a picker while choosing: one row per offered role. Clicking a row only opens its guide; the "选这个" button under
-  the list sends `SelfSelectChoiceC2SPayload` (two actions on purpose, so browsing never changes a pick). The picked
-  row carries a gilt chip taken from `View.choice`, the pick the server holds; a note under the button says that not
-  picking gives a random role;
-- a picker while reading: the final role (selected when the draw arrives), the starting role when it differs (a witch
-  who starts as the Bewitched, with a note naming both), then the traits;
-- Witch faction and Team Jiahao: a third column with the roster (`View.mates`: live pick, then final role, the local
-  player marked; a live pick is an index into the offered list, so only a picker can name it: a member who keeps
-  the dealt role holds no list and sees a mate's pick as unknown until the draw settles) and the faction chat (`SelfSelectChatC2SPayload` out on Enter, `SelfSelectChatS2CPayload` in;
-  Enter or a click focuses the input, and while it is focused no key reaches the screen's own keys). Chat lines are
-  plain text: `SelfSelectChatLog` drops control characters and formatting codes on arrival and the screen draws
-  them with an empty style, so nothing from the payload is read as formatting or a translation key. The log, the
-  typed line and its focus belong to one group (the seat and its members): they are dropped when the opening ends
-  and when a re-deal changes the group.
-The article is the guidebook's: the entry of the role or trait from `GuidebookResources.catalog` (authored, or the
-page `GuidebookRuntimeCatalog` generates), its blocks from `GuidebookArticles.blocks` (the one recipe the full guide,
-the inventory drawer and the trait cards also use), typeset by `GuidebookContentRenderer.layout` at the guide's text
-size and painted by `ReaderPainter` on its paper `Sheet`, in Chinese like the guide. Demo buttons are left out (a demo
-would open another screen over the opening) and there is no "查看源码" button. Geometry and hit testing are one pure
-model, `SelfSelectLayout` (down to 320x240, the smallest window the game scales to; a name is promised no width,
-only cut to its room); the rows and what may be picked are `SelfSelectTabs`; `SelfSelectClientGameTest` checks
-them, the input guard, the menu path, the roster and the chat log without a client.
+
+The design is a night train ticket on black. The fixed departure clock has two digits and one light per second
+of the current phase (amber for choosing, mint for reading, coral for the last five seconds). It uses only the synced
+`chooseTicksLeft()` or `ticksLeft()`. The ticket at the right names the seat in its faction colour, or the viewer's
+own role. A member of a talking faction without an offer keeps the faction ticket and sees “你的身份已定” during
+choosing. The button still depends on `View.picks()`, independent of the seat.
+
+- The left list is a route. Each stop has its role or trait colour. The lit row is the article being read. Clicking
+  a row or using the arrow keys only changes the article. The button under the list sends
+  `SelfSelectChoiceC2SPayload`; Enter does the same only outside a talking faction. The mint check and the name
+  above the button follow the server's `View.choice` even when reading a different row. A gold person counts other
+  members who want that role. A dashed line separates the unlimited last option (`SelfSelectRules.offer`).
+- Viewers read their own role, then one row per trait. The Undercover also sees the killers' offer
+  (`View.killerOptions`) under its own caption. Once the draw is done, pickers read their final role first,
+  then the starting role if different, then the traits. The result above the list compares the original pick
+  (`options[choice]`) with `role`, showing both names on a miss. No pick means a random draw only for a picker.
+- The illustrated ticket head and the promotion notice stay in place while the article scrolls. While choosing,
+  the Witch preview follows the option being read. Every offer except the Grand Witch starts as the Bewitched
+  (including the plain Accomplice), following `SelfSelectOpening.startsAsBewitched`. After the draw the notice
+  uses the actual `startsAs` and `role`. The article uses `GuidebookResources.catalog` (authored or generated by
+  `GuidebookRuntimeCatalog`), `GuidebookArticles.blocks` and `GuidebookContentRenderer.layout` at the guide's text
+  size, in Chinese. `ReaderPainter.body` paints the blocks on ivory. The full guide keeps its original frame.
+  Demo and source buttons are absent so they cannot open another screen over the opening.
+- Witch faction and Team Jiahao have a right column. Each roster row fits the member and their request or final
+  role on one line. The local member is marked. A locked member has no offer with which to resolve `Mate.choice`
+  and sees only whether a mate has picked until `Mate.role` arrives. Enter or a click focuses faction chat.
+  While typing, Enter sends `SelfSelectChatC2SPayload` and no key reaches the screen's own actions.
+  `SelfSelectChatLog` strips control characters and formatting codes from `SelfSelectChatS2CPayload` on arrival.
+  Each plain-text message starts beside the sender. The first line reserves the name's width, continuations get
+  the full width. The log, draft and focus belong to the seat and its members and are cleared on group change or close.
+
+`SelfSelectLayout` owns the drawing and hit boxes. At 427×240 the two columns are 107 and 302 px, or 91, 196 and
+116 px with chat (11 whole lines beside a three-member roster). At 320×240 the gaps shrink to 4 px and the
+three-column reader still has a 130 px text measure. At 640×360 the gaps grow to 10 px. The centred layout caps
+the line length on larger screens. `SelfSelectTabs` owns the rows, eligibility and result. `SelfSelectClientGameTest`
+checks both models, input guards, menu path, roster, chat wrapping and translations without a client.
+
 To look at the screen in the real game: `./gradlew runHudSnapshot -PhudSnapshotMode=selfselect` (dev-only, gametest
 `hudsnapshot.SelfSelectSnapshotScene`; opens a client window) runs a real opening per scene on the integrated server
 over the local player and stand-in players, lets `SelfSelectClient` put the screen up, and saves every scene at GUI
 scale 3 and 2 to `build/run/hudSnapshot/snapshots/ss_*.png`. The opening's clock is held by the harness there, since
-no Wathe start attempt runs in its fake round.
+no Wathe start attempt runs in its fake round. `ss_witch_shared_pick` shows both row marks while browsing another
+role. `ss_reading_won`, `ss_reading_lost` and `ss_reading_random` cover the three draw results.
 _Avoid_: role picker (viewers pick nothing), lobby screen, chat screen
 
 **Round-start map briefing**:

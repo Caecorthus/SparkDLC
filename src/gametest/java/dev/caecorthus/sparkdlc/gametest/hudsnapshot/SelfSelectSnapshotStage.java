@@ -239,8 +239,14 @@ final class SelfSelectSnapshotStage {
         if (scene.draws()) {
             SelfSelectSnapshotAccess.draw(world, seed, READING_CLOCK + 1);
             View view = SelfSelectFlowAccess.shown(server, player);
-            Identifier picked = pick >= 0 && pick < options.size() ? options.get(pick) : null;
-            if (view.role() == null || scene.loses() == view.role().equals(picked)) {
+            // The result needs the old offer and choice too. A picker who skipped the pick neither won nor lost.
+            // 显示抽签结果还要用原来的可选名单与选择。能选而没选的人既非抽中也非落选。
+            if (view.role() == null || view.choice() != pick || !view.options().equals(options)) {
+                throw new IllegalStateException(scene.fileName() + ": expected a role and the original pick " + pick
+                        + " of " + options + " after the draw, got " + view);
+            }
+            Identifier picked = pick < 0 ? null : options.get(pick);
+            if (picked != null && scene.loses() == view.role().equals(picked)) {
                 throw new IllegalStateException(scene.fileName() + ": the lottery gave " + view.role() + " for the pick "
                         + picked + ", and the scene wants the local player to " + (scene.loses() ? "lose" : "win"));
             }

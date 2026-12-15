@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.client.gamemode.selfselect;
 
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -38,6 +40,15 @@ public final class SelfSelectTabs {
         TRAIT,
         /** One role the killers pick from (the Undercover's list). / 杀手可选的一个身份（卧底的名单）。 */
         KILLER_OPTION
+    }
+
+    /** Only pickers with a settled role have a draw result. / 只有已经拿到身份的自选者有抽签结果。 */
+    public enum Result {
+        NONE, WON, LOST, RANDOM
+    }
+
+    /** The starting role and its promotion, independent of the article being scrolled. / 开局与晋升身份，不随正文滚走。 */
+    public record Promotion(Identifier start, Identifier target) {
     }
 
     /** The captions of the column. / 左栏的分组标题。 */
@@ -85,6 +96,18 @@ public final class SelfSelectTabs {
     /** Whether the player may pick now. / 玩家此刻是否可以选择。 */
     public static boolean picking(View view, Phase phase) {
         return view.concerns() && view.picks() && phase == Phase.CHOOSING;
+    }
+
+    /** The locked member has a faction and a settled role even while the team is picking.
+     * 队友还在选时，锁定的成员已经有阵营和身份。 */
+    public static String phaseKey(View view, Phase phase) {
+        if (phase != Phase.CHOOSING) {
+            return "phase.reading";
+        }
+        if (picking(view, phase)) {
+            return "phase.choosing";
+        }
+        return view.seat().talks() ? "phase.choosing_locked" : "phase.choosing_viewer";
     }
 
     public static List<Row> rows(View view, Phase phase) {
@@ -192,5 +215,53 @@ public final class SelfSelectTabs {
     /** The offered role the server holds as the player's pick, or null. / 服务端记录的本人所选身份；没有则为 null。 */
     public static @Nullable Identifier choice(View view) {
         return view.choice() >= 0 && view.choice() < view.options().size() ? view.options().get(view.choice()) : null;
+    }
+
+    /** The offer survives the draw. Compare against the final role even if the player starts as someone else.
+     * 抽签后仍有原名单。即使开局身份不同，也以最终身份对照原选择。 */
+    public static Result result(View view, Phase phase) {
+        if (phase != Phase.READING || !view.picks() || view.role() == null) {
+            return Result.NONE;
+        }
+        Identifier picked = choice(view);
+        if (picked == null) {
+            return Result.RANDOM;
+        }
+        return picked.equals(view.role()) ? Result.WON : Result.LOST;
+    }
+
+    /** Mirror SelfSelectOpening.startsAsBewitched only for the option on display. Once dealt, the board decides.
+     * 仅预览可选行时按 SelfSelectOpening.startsAsBewitched 判断（共犯也要晋升），发牌后只认同步的开局身份。 */
+    public static @Nullable Promotion promotion(View view, Phase phase, @Nullable Row row) {
+        if (picking(view, phase) && view.seat() == Seat.WITCH && row != null && row.kind() == Kind.OPTION
+                && row.id() != null && !SparkDlcRoles.GRAND_WITCH_ID.equals(row.id())) {
+            return new Promotion(SparkDlcRoles.BEWITCHED_ID, row.id());
+        }
+        return view.startsAs() != null && view.role() != null && !view.startsAs().equals(view.role())
+                ? new Promotion(view.startsAs(), view.role()) : null;
+    }
+
+    /** SelfSelectRules.offer always puts the unlimited role last, including the Undercover's copy.
+     * SelfSelectRules.offer 把不限人数的身份放在最后，卧底看到的副本也一样。 */
+    public static boolean unlimited(View view, Row row) {
+        return switch (row.kind()) {
+            case OPTION -> row.option() >= 0 && row.option() == view.options().size() - 1;
+            case KILLER_OPTION -> !view.killerOptions().isEmpty() && view.killerOptions().getLast().equals(row.id());
+            default -> false;
+        };
+    }
+
+    /** The player's check and other members' requests are independent. / 自己的勾和队友的意向分别显示。 */
+    public static int wantedByOthers(Row row, List<SelfSelectChatLog.Member> members) {
+        if (row.kind() != Kind.OPTION) {
+            return 0;
+        }
+        int count = 0;
+        for (SelfSelectChatLog.Member member : members) {
+            if (!member.self() && member.status() == SelfSelectChatLog.Status.PICKING && row.id().equals(member.role())) {
+                count++;
+            }
+        }
+        return count;
     }
 }

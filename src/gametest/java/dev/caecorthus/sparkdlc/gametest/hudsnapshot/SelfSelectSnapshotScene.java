@@ -42,8 +42,8 @@ enum SelfSelectSnapshotScene {
     KILLER_CHOOSE(scene("ss_killer_choose", Seat.KILLER, true, () -> WatheRoles.KILLER, "Rook77").reads(1)),
     /**
      * The same, after Enter on the role being read: the pick went to the server as the client's own packet and came
-     * back as the gilt chip and the "已选这个" button.
-     * 同上，但已在所读身份上按下回车：选择以客户端自己的数据包发给服务端，回传后显示为金箔徽记与“已选这个”按钮。
+     * back as the picked row and disabled button.
+     * 同上，但已在所读身份上按下回车：选择以客户端自己的数据包发给服务端，回传后标记已选的行并禁用按钮。
      */
     KILLER_PICKED(scene("ss_killer_picked", Seat.KILLER, true, () -> WatheRoles.KILLER, "Rook77").reads(1)
             .picksByEnter()),
@@ -64,6 +64,14 @@ enum SelfSelectSnapshotScene {
             .says(null, "行，我看看第二个怎么玩")
             .says("Mochi", "我还在看指南，等我一下")
             .says("Lumi", "快点选，只有二十秒，没选的话会随机分到一个身份")),
+    /**
+     * Two witches want the same role. The local player is still reading another row after picking.
+     * 两名魔女想选同一身份。本地玩家选好后仍在阅读另一行。
+     */
+    WITCH_SHARED_PICK(scene("ss_witch_shared_pick", Seat.WITCH, true, SparkDlcRoles::bewitched, "Nocturne")
+            .reads(2).picksOnServer(1).otherPicks("Mochi", 1).otherPicks("Lumi", 0)
+            .says("Mochi", "你也选了第二个？")
+            .says(null, "嗯，我再看看第三个")),
     /** Team Jiahao while picks are open: one mate, nobody has picked, the chat empty. / 选择开放期间的嘉豪阵营：一名同伴，无人选择，聊天为空。 */
     JIAHAO_CHOOSE(scene("ss_jiahao_choose", Seat.JIAHAO, true, SparkDlcRoles::insider, "Tofu233")),
     /** A passenger who only reads: the Medium's guide, and two trait rows under it. / 只阅读的乘客：通灵师的指南，其下有两个词条行。 */
@@ -92,6 +100,9 @@ enum SelfSelectSnapshotScene {
      */
     READING_LOST(scene("ss_reading_lost", Seat.KILLER, true, () -> WatheRoles.KILLER, "Rook77")
             .picksOnServer(0).otherPicks("Vex_", 0).draws(true)),
+    /** Team Jiahao after the draw, with no local pick. / 嘉豪阵营抽签后，本地玩家没有选。 */
+    READING_RANDOM(scene("ss_reading_random", Seat.JIAHAO, true, SparkDlcRoles::insider, "Tofu233")
+            .otherPicks("HaoGe", 0).draws(false)),
     /**
      * A member of the Witch faction an admin decided for (dealt the Grand Witch): the faction roster and chat, the
      * dealt role's guide from the first tick, and nothing to pick.

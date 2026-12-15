@@ -238,7 +238,7 @@ public final class RoleKitEvents {
                 VultureSuperCurseService.assignForRole(serverPlayer, role);
                 PartygoerSkillService.assignForRole(serverPlayer, role);
                 MorphlingService.assignForRole(serverPlayer, role);
-                PhantomBackpackService.assignForRole(serverPlayer, role);
+                PhantomBackpackService.clearPlayer(serverPlayer);
                 ToxicologistAntidoteService.clearPlayer(serverPlayer);
                 VeteranKnifeService.assignForRole(serverPlayer, role);
                 BodyguardShieldService.resetRound(serverPlayer);

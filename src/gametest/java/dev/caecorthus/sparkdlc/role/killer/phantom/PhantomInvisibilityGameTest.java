@@ -9,20 +9,27 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.networking.v1.PacketSender;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.GameMode;
+import org.agmas.noellesroles.AbilityPlayerComponent;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.packet.AbilityC2SPacket;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -128,6 +135,35 @@ public final class PhantomInvisibilityGameTest implements FabricGameTest {
             test.assertEquals(0, restored.getAmplifier(), "it is the weaker one");
             test.assertEquals(300, restored.getDuration(), "with its own time left");
             test.assertTrue(restored.shouldShowParticles(), "and its own look");
+        }
+        test.complete();
+    }
+
+    /**
+     * Owner, 2026-12-15: hiding oneself and hiding another player share one cooldown, whichever is used first.
+     * 所有者 2026-12-15：给自己隐身和给别人隐身共用一个冷却，先用哪个都一样。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void bothInvisibilitiesShareOneCooldown(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity phantom = round.add(Noellesroles.PHANTOM, 0);
+            ServerPlayerEntity teammate = round.add(WatheRoles.KILLER, 2);
+            round.putOnline(teammate);
+            AbilityPlayerComponent ability = AbilityPlayerComponent.KEY.get(phantom);
+
+            ability.setCooldown(0);
+            PhantomBackpackService.tryUseBackpackInvisibility(phantom, teammate.getUuid());
+            test.assertTrue(teammate.hasStatusEffect(StatusEffects.INVISIBILITY), "the teammate is hidden");
+            test.assertEquals(PhantomBackpackRules.COOLDOWN_TICKS, ability.getCooldown(), "the shared cooldown runs");
+            round.pressAbility(phantom);
+            test.assertFalse(phantom.hasStatusEffect(StatusEffects.INVISIBILITY), "the own key waits for it");
+
+            ability.setCooldown(0);
+            teammate.removeStatusEffect(StatusEffects.INVISIBILITY);
+            round.pressAbility(phantom);
+            test.assertTrue(phantom.hasStatusEffect(StatusEffects.INVISIBILITY), "the Phantom hides itself");
+            PhantomBackpackService.tryUseBackpackInvisibility(phantom, teammate.getUuid());
+            test.assertFalse(teammate.hasStatusEffect(StatusEffects.INVISIBILITY), "the backpack waits for it");
         }
         test.complete();
     }
@@ -241,9 +277,45 @@ public final class PhantomInvisibilityGameTest implements FabricGameTest {
             handle.invoke(null, world);
         }
 
+        /** The backpack finds its target through the player manager. / 背包通过玩家管理器查找目标。 */
+        void putOnline(ServerPlayerEntity player) throws ReflectiveOperationException {
+            onlinePlayers().put(player.getUuid(), player);
+        }
+
+        /** NoellesRoles' own ability key receiver, a private lambda. / NoellesRoles 技能键的接收器，是私有 lambda。 */
+        void pressAbility(ServerPlayerEntity player) throws ReflectiveOperationException {
+            var receiver = Noellesroles.class.getDeclaredMethod("lambda$registerPackets$5", AbilityC2SPacket.class,
+                    ServerPlayNetworking.Context.class);
+            receiver.setAccessible(true);
+            receiver.invoke(null, new AbilityC2SPacket(), new ServerPlayNetworking.Context() {
+                @Override
+                public MinecraftServer server() {
+                    return world.getServer();
+                }
+
+                @Override
+                public ServerPlayerEntity player() {
+                    return player;
+                }
+
+                @Override
+                public PacketSender responseSender() {
+                    throw new UnsupportedOperationException();
+                }
+            });
+        }
+
+        @SuppressWarnings("unchecked")
+        private Map<UUID, ServerPlayerEntity> onlinePlayers() throws ReflectiveOperationException {
+            var field = PlayerManager.class.getDeclaredField("playerMap");
+            field.setAccessible(true);
+            return (Map<UUID, ServerPlayerEntity>) field.get(world.getServer().getPlayerManager());
+        }
+
         @Override
-        public void close() {
+        public void close() throws ReflectiveOperationException {
             for (var player : participants) {
+                onlinePlayers().remove(player.getUuid());
                 ResetPlayer.EVENT.invoker().onReset(player);
                 world.removePlayer(player, Entity.RemovalReason.DISCARDED);
             }

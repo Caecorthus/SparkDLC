@@ -369,8 +369,8 @@ public final class LegacySavedDataGameTest implements FabricGameTest {
                 }
             });
         }
-        check(LegacyIds.renamed("component").size() + LegacyIds.renamed("component_fallback").size() == 124,
-                "expected the 122 + 2 old component keys of the table");
+        check(LegacyIds.renamed("component").size() + LegacyIds.renamed("component_fallback").size() == 123,
+                "expected the 121 + 2 old component keys of the table");
         check(missing.isEmpty(), missing.toString());
         context.complete();
     }

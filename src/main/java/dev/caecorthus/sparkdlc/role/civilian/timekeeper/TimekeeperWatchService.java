@@ -10,7 +10,6 @@ import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterSniffPlayerC
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyAnimalSkillComponent;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.VultureSuperCursePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowUserComponent;
-import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackUserComponent;
 import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumUserComponent;
 import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationComponent;
 import dev.caecorthus.sparkdlc.role.civilian.spiritualist.SpiritPossessionPlayerComponent;
@@ -228,7 +227,6 @@ public final class TimekeeperWatchService {
 
         // 以下是职业套件自己增加的专属技能冷却，只清倒计时，不清追踪/标记等业务状态。
         NoisemakerGlowUserComponent.KEY.get(player).setCooldownTicks(0);
-        PhantomBackpackUserComponent.KEY.get(player).setCooldownTicks(0);
         ProfessorSerumUserComponent.KEY.get(player).setCooldownTicks(0);
         ReporterCommunicationComponent.KEY.get(player).setCooldownTicks(0);
         DemonHunterSniffPlayerComponent.KEY.get(player).clearSniffCooldown();

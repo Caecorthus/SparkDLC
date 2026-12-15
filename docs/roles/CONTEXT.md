@@ -688,9 +688,11 @@ Current build baseline:
     `BlindClientGates.hidesEntity` hides a hook whose owner is hidden, like the fishing bobber, and otherwise draws it
     only where the Blind's echo reveals it, like every non-player entity.
 - `role/killer/phantom/`: the NoellesRoles Phantom (`noellesroles:phantom`, 幽灵). The backpack invisibility for
-  another living player (`PhantomBackpackService`, its own 90 s cooldown) and, since 2026-12-04 (owner), the invisible
-  Phantom buff in `PhantomInvisibilityRules`. "Invisible Phantom" is a playing, living Phantom with the vanilla
-  invisibility flag, whatever gave it (its own ability key or another Phantom's backpack); roles and the flag are
+  another living player (`PhantomBackpackService`; since 2026-12-15, owner, it shares one cooldown with the Phantom's
+  own key: both gate on and write 90 s to NoellesRoles' `AbilityPlayerComponent`, so the opening cooldown and every
+  forced cooldown cover both; test `PhantomInvisibilityGameTest.bothInvisibilitiesShareOneCooldown`) and, since
+  2026-12-04 (owner), the invisible Phantom buff in `PhantomInvisibilityRules`. "Invisible Phantom" is a playing,
+  living Phantom with the vanilla invisibility flag, whatever gave it (its own ability key or another Phantom's backpack); roles and the flag are
   synced, so both sides ask `isInvisiblePhantom` alike.
   - Speed III (`PhantomInvisibilitySpeedService`, END_WORLD_TICK, ACTIVE rounds): 40-tick grants without particles,
     renewed at 20 left and never longer than the invisibility left, so the speed ends with it and the end of the

@@ -140,7 +140,6 @@ component	sparkstrength:partygoer_owner	sparkdlc:partygoer_owner
 component	sparkstrength:pathogen_strain	sparkdlc:pathogen_strain	
 component	sparkstrength:perfumer_scent	sparkdlc:perfumer_scent	
 component	sparkstrength:phantom_backpack_target	sparkdlc:phantom_backpack_target	
-component	sparkstrength:phantom_backpack_user	sparkdlc:phantom_backpack_user	
 component	sparkstrength:player_collision_grace	sparkdlc:player_collision_grace	
 component	sparkstrength:professor_serum_target	sparkdlc:professor_serum_target	
 component	sparkstrength:professor_serum_user	sparkdlc:professor_serum_user	

@@ -108,7 +108,6 @@ import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonMarkComponent
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCorpseComponent;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerOwnerComponent;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackTargetComponent;
-import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackUserComponent;
 import dev.caecorthus.sparkdlc.role.killer.saboteur.SaboteurPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterCowardiceComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterFearComponent;
@@ -201,9 +200,6 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, NoisemakerGlowTargetComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(NoisemakerGlowTargetComponent::new);
-        registry.beginRegistration(PlayerEntity.class, PhantomBackpackUserComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PhantomBackpackUserComponent::new);
         registry.beginRegistration(PlayerEntity.class, PhantomBackpackTargetComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(PhantomBackpackTargetComponent::new);

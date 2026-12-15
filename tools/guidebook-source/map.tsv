@@ -1489,7 +1489,6 @@ noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/
 noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomBackpackRules.java
 noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomInvisibilitySpeedService.java
 noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomBackpackService.java
-noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomBackpackUserComponent.java
 noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomBackpackTargetComponent.java
 noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomBackpackInvisibilityC2SPacket.java
 noellesroles:phantom	noellesroles	src/client/java/org/agmas/noellesroles/client/mixin/phantom/PhantomHudMixin.java

@@ -39,6 +39,12 @@ import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -48,6 +54,7 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -601,6 +608,223 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
         context.complete();
     }
 
+    // ---- Emotes / 表情 ----
+
+    /**
+     * An emote reaches every online member of the sender's signal group whose client knows the channel, the sender
+     * included, and nobody else. The signal groups are the two talk groups and the numbered killers: a killer's emote
+     * goes out under the number, with no UUID and no name of the sender, a talk-group member's under the UUID and
+     * name. The emotes have a rate limit of their own, counted apart from the chat lines. Being a signal group makes
+     * the killers no talk group: no chat line, no voice, no public text. A killer who left is forgotten and the
+     * others keep their numbers.
+     * 一个表情会到达发送者所在信号分组中每一名在线且客户端认识该频道的成员（含发送者本人），不会到达其他任何人。信号分组即两个
+     * 可交流分组加上有编号的杀手：杀手的表情以编号发出，不带发送者的 UUID 与名字；可交流分组成员的表情带 UUID 与名字。表情有
+     * 自己的限流，与聊天行分开计数。成为信号分组并不使杀手成为可交流分组：没有聊天行、没有语音、不能公开发言。离开的杀手被忘掉，
+     * 其他人的编号不变。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void emotesReachExactlyTheSendersSignalGroup(TestContext context) {
+        ServerWorld world = context.getWorld();
+        MinecraftServer server = world.getServer();
+        Map<UUID, ServerPlayerEntity> online = onlinePlayers(server);
+        ServerPlayerEntity witchA = newPlayer(world, "emote_witch_a");
+        ServerPlayerEntity witchB = newPlayer(world, "emote_witch_b");
+        ServerPlayerEntity witchNoChannel = newPlayer(world, "emote_witch_c");
+        ServerPlayerEntity jiahao = newPlayer(world, "emote_jiahao");
+        ServerPlayerEntity killerA = newPlayer(world, "emote_killer_a");
+        ServerPlayerEntity killerB = newPlayer(world, "emote_killer_b");
+        ServerPlayerEntity viewer = newPlayer(world, "emote_viewer");
+        ServerPlayerEntity outsider = newPlayer(world, "emote_outsider");
+        UUID killerOffline = id("emote-killer-offline");
+        List<ServerPlayerEntity> cast = List.of(witchA, witchB, witchNoChannel, jiahao, killerA, killerB, viewer, outsider);
+        Identifier role = Identifier.of("sparkdlc", "some_role");
+        int thanks = SelfSelectEmote.THANKS.id();
+        try {
+            for (ServerPlayerEntity player : cast) {
+                check(online.putIfAbsent(player.getUuid(), player) == null, "a fresh player joins the online map");
+                announceChatChannel(player);
+                if (player != witchNoChannel) {
+                    announceChannel(player, SelfSelectEmoteS2CPayload.ID.id());
+                }
+            }
+            check(!ServerPlayNetworking.canSend(witchNoChannel, SelfSelectEmoteS2CPayload.ID),
+                    "one witch's client does not know the emote channel");
+
+            SelfSelectComms.onEmote(killerA, SelfSelectEmote.THANKS, Optional.empty());
+            check(noEmotes(cast), "nothing is relayed before the opening");
+
+            SelfSelectComms.open(server,
+                    List.of(witchA.getUuid(), witchB.getUuid(), witchNoChannel.getUuid(), jiahao.getUuid(),
+                            killerA.getUuid(), killerB.getUuid(), viewer.getUuid()),
+                    Map.of(Seat.WITCH, Set.of(witchA.getUuid(), witchB.getUuid(), witchNoChannel.getUuid()),
+                            Seat.JIAHAO, Set.of(jiahao.getUuid())),
+                    Map.of(killerA.getUuid(), 2, killerB.getUuid(), 1, killerOffline, 3));
+            check(SelfSelectComms.signalGroupOf(killerA.getUuid()) == Seat.KILLER
+                            && SelfSelectComms.signalGroupOf(killerOffline) == Seat.KILLER
+                            && SelfSelectComms.signalGroupOf(witchA.getUuid()) == Seat.WITCH
+                            && SelfSelectComms.signalGroupOf(jiahao.getUuid()) == Seat.JIAHAO
+                            && SelfSelectComms.signalGroupOf(viewer.getUuid()) == null
+                            && SelfSelectComms.signalGroupOf(outsider.getUuid()) == null,
+                    "the signal groups are the talk groups and the numbered killers");
+            check(SelfSelectComms.isParticipant(killerOffline), "a numbered killer is a participant");
+
+            // A numbered killer is in no talk group. / 有编号的杀手不在任何可交流分组中。
+            for (ServerPlayerEntity killer : List.of(killerA, killerB)) {
+                UUID uuid = killer.getUuid();
+                check(SelfSelectComms.talkGroupOf(uuid) == null && SelfSelectComms.voiceRecipients(uuid).isEmpty()
+                                && !SelfSelectComms.mayHear(uuid, killerA.getUuid())
+                                && !SelfSelectComms.mayHear(uuid, killerB.getUuid())
+                                && !SelfSelectComms.mayHear(witchA.getUuid(), uuid),
+                        "a numbered killer has no voice line, to the other killers either");
+                check(!chat(killer), "and writes nothing in public");
+                SelfSelectComms.onChat(killer, "psst");
+            }
+            check(noLines(cast), "and has no faction chat");
+
+            SelfSelectComms.onEmote(killerA, SelfSelectEmote.THANKS, Optional.empty());
+            SelfSelectEmoteS2CPayload numbered = new SelfSelectEmoteS2CPayload(
+                    SelfSelectComponent.Mate.numberedId(2), "", 2, thanks, Optional.empty());
+            check(emotes(killerA).equals(List.of(numbered)) && emotes(killerB).equals(List.of(numbered)),
+                    "a killer's emote reaches the killers under the number, without a name or a player's id: "
+                            + emotes(killerB));
+            check(cast.stream().filter(player -> player != killerA && player != killerB)
+                    .allMatch(player -> emotes(player).isEmpty()), "and nobody else");
+            clearEmotes(cast);
+
+            SelfSelectComms.onEmote(witchA, SelfSelectEmote.LET_ME_PICK, Optional.of(role));
+            SelfSelectEmoteS2CPayload named = new SelfSelectEmoteS2CPayload(witchA.getUuid(), "emote_witch_a", 0,
+                    SelfSelectEmote.LET_ME_PICK.id(), Optional.of(role));
+            check(emotes(witchA).equals(List.of(named)) && emotes(witchB).equals(List.of(named)),
+                    "a witch's emote reaches the witches under her name, with the role it names: " + emotes(witchB));
+            check(emotes(witchNoChannel).isEmpty(), "a client that does not know the channel is sent nothing");
+            check(cast.stream().filter(player -> player != witchA && player != witchB)
+                    .allMatch(player -> emotes(player).isEmpty()), "and nobody outside the faction");
+            clearEmotes(cast);
+
+            SelfSelectComms.onEmote(witchB, SelfSelectEmote.THANKS, Optional.of(role));
+            check(emotes(witchA).equals(List.of(new SelfSelectEmoteS2CPayload(witchB.getUuid(), "emote_witch_b", 0,
+                    thanks, Optional.empty()))), "an emote that names no role carries none: " + emotes(witchA));
+            clearEmotes(cast);
+
+            SelfSelectComms.onEmote(jiahao, SelfSelectEmote.PIGGY, Optional.empty());
+            check(emotes(jiahao).size() == 1 && cast.stream().filter(player -> player != jiahao)
+                    .allMatch(player -> emotes(player).isEmpty()), "a group of one signals to itself");
+            clearEmotes(cast);
+
+            SelfSelectComms.onEmote(viewer, SelfSelectEmote.THANKS, Optional.empty());
+            SelfSelectComms.onEmote(outsider, SelfSelectEmote.THANKS, Optional.empty());
+            SelfSelectComms.onEmote(killerB, null, Optional.empty());
+            check(noEmotes(cast), "a viewer, an outsider and an emote outside the vocabulary relay nothing");
+            // The service's entry needs a running opening, which these rules opened by hand are not.
+            // 服务的入口需要一次进行中的开局阶段，而这里手工打开的交流规则并不是。
+            SelfSelectService.emote(killerB, thanks, -1);
+            check(noEmotes(cast), "an emote is taken only from a participant of the running opening");
+
+            // The rate limit, through the real entry (the server tick does not advance inside one test call): two
+            // emotes a second, counted apart from the three chat lines. / 经由真实入口的限流（一次测试调用内服务端刻
+            // 不前进）：每秒两个表情，与三行聊天分开计数。
+            check(SelfSelectComms.EMOTES_PER_WINDOW == 2, "two emotes a second");
+            SelfSelectComms.onEmote(witchA, SelfSelectEmote.AGREE, Optional.empty());
+            SelfSelectComms.onEmote(witchA, SelfSelectEmote.REFUSE, Optional.empty());
+            check(emotes(witchB).stream().map(SelfSelectEmoteS2CPayload::emote).toList()
+                    .equals(List.of(SelfSelectEmote.AGREE.id())), "the third emote of a second is dropped: " + emotes(witchB));
+            clearEmotes(cast);
+            for (String line : List.of("one", "two", "three", "four")) {
+                SelfSelectComms.onChat(witchA, line);
+            }
+            check(lines(witchB).size() == 3, "the emotes took nothing from the chat's limit: " + lines(witchB).size());
+            clearLines(cast);
+            SelfSelectComms.onEmote(killerB, SelfSelectEmote.AGREE, Optional.empty());
+            SelfSelectComms.onEmote(killerB, SelfSelectEmote.AGREE, Optional.empty());
+            SelfSelectComms.onEmote(killerB, SelfSelectEmote.AGREE, Optional.empty());
+            check(emotes(killerA).size() == 2 && emotes(killerA).stream().allMatch(line -> line.number() == 1),
+                    "the limit is per sender: " + emotes(killerA));
+            clearEmotes(cast);
+
+            // A killer leaves: forgotten, and the other keeps the number. / 一名杀手离开：被忘掉，另一人的编号不变。
+            SelfSelectComms.forget(killerB.getUuid());
+            check(SelfSelectComms.signalGroupOf(killerB.getUuid()) == null && !SelfSelectComms.isParticipant(killerB.getUuid()),
+                    "the killer who left is in no signal group");
+            SelfSelectComms.onEmote(killerB, SelfSelectEmote.THANKS, Optional.empty());
+            check(noEmotes(cast), "and relays nothing, also once the limit forgot them");
+            SelfSelectComms.forget(witchB.getUuid());
+            SelfSelectComms.onEmote(witchB, SelfSelectEmote.THANKS, Optional.empty());
+            check(noEmotes(cast), "a witch who left neither");
+            SelfSelectComms.forget(killerOffline);
+            check(SelfSelectComms.signalGroupOf(killerA.getUuid()) == Seat.KILLER, "the last killer is still one");
+
+            SelfSelectComms.close(server);
+            SelfSelectComms.onEmote(jiahao, SelfSelectEmote.THANKS, Optional.empty());
+            check(noEmotes(cast) && SelfSelectComms.signalGroupOf(killerA.getUuid()) == null,
+                    "nothing is relayed after the close");
+        } finally {
+            SelfSelectComms.close(server);
+            for (ServerPlayerEntity player : cast) {
+                online.remove(player.getUuid(), player);
+            }
+        }
+        context.complete();
+    }
+
+    /**
+     * The vocabulary is the owner's twelve, in his order, with the wire numbers 0..11 and his exact captions in both
+     * languages; only the first names a role and has the caption for it. The emotes' limit is the chat's rule with a
+     * limit of two.
+     * 词汇表就是所有者给出的十二个，按他的顺序排列，传输编号为 0..11，两种语言的说明文字与他给出的完全一致；只有第一个可以点名身份，
+     * 并有相应的说明文字。表情的限流是聊天的那条规则，上限为两个。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theEmotesAreTheOwnersTwelve(TestContext context) {
+        List<String> zh = List.of("请让我选！", "你们先选！", "谢谢！", "同意", "拒绝", "我来主 C", "我来辅助", "我去混人群",
+                "我来当区", "我是小猪", "我是新手", "我是老资历");
+        List<String> en = List.of("Let me pick!", "You pick first!", "Thanks!", "Agree", "No", "I'll carry",
+                "I'll support", "I'll blend in", "I'll be the dead weight", "I'm a piggy", "I'm new", "I'm a veteran");
+        JsonObject zhLang = lang("zh_cn");
+        JsonObject enLang = lang("en_us");
+        SelfSelectEmote[] emotes = SelfSelectEmote.values();
+        check(emotes.length == 12, "twelve emotes: " + emotes.length);
+        for (int id = 0; id < emotes.length; id++) {
+            SelfSelectEmote emote = emotes[id];
+            check(emote.id() == id && SelfSelectEmote.byId(id) == emote, emote + " has the wire number " + id);
+            check(emote.translationKey().equals("screen.sparkdlc.self_select.emote." + emote.key()),
+                    emote + " has its caption key: " + emote.translationKey());
+            check(zhLang.has(emote.translationKey()) && zhLang.get(emote.translationKey()).getAsString().equals(zh.get(id)),
+                    emote + " reads " + zh.get(id) + " in Chinese: " + zhLang.get(emote.translationKey()));
+            check(enLang.has(emote.translationKey()) && enLang.get(emote.translationKey()).getAsString().equals(en.get(id)),
+                    emote + " reads " + en.get(id) + " in English: " + enLang.get(emote.translationKey()));
+            check(emote.namesRole() == (id == 0) && (emote.roleTranslationKey() != null) == (id == 0),
+                    "only the first emote names a role: " + emote);
+        }
+        check(SelfSelectEmote.LET_ME_PICK.id() == 0 && SelfSelectEmote.byId(-1) == null && SelfSelectEmote.byId(12) == null,
+                "a number outside the vocabulary is no emote");
+        String roleKey = SelfSelectEmote.LET_ME_PICK.roleTranslationKey();
+        check("screen.sparkdlc.self_select.emote.let_me_pick.role".equals(roleKey)
+                        && zhLang.get(roleKey).getAsString().equals("请让我选%s！")
+                        && enLang.get(roleKey).getAsString().equals("Let me pick %s!"),
+                "\"let me pick\" has the caption that names the role, in both languages");
+
+        Deque<Integer> recent = new ArrayDeque<>();
+        int window = SelfSelectComms.CHAT_WINDOW_TICKS;
+        int limit = SelfSelectComms.EMOTES_PER_WINDOW;
+        check(SelfSelectComms.allows(recent, 100, limit) && SelfSelectComms.allows(recent, 110, limit), "two emotes pass");
+        check(!SelfSelectComms.allows(recent, 110, limit) && !SelfSelectComms.allows(recent, 100 + window - 1, limit),
+                "a third within the window does not, and is not counted");
+        check(SelfSelectComms.allows(recent, 100 + window, limit) && !SelfSelectComms.allows(recent, 100 + window, limit),
+                "the oldest has left the window, the other has not");
+        check(SelfSelectComms.allows(recent, 110 + window, limit), "until it leaves too");
+        context.complete();
+    }
+
+    private static JsonObject lang(String code) {
+        String path = "/assets/sparkdlc/lang/" + code + ".json";
+        try (InputStream in = SelfSelectEmote.class.getResourceAsStream(path)) {
+            check(in != null, "the mod ships " + path);
+            return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (IOException e) {
+            throw new GameTestException(path + " cannot be read: " + e);
+        }
+    }
+
     // ---- Helpers / 辅助 ----
 
     private static UUID id(String name) {
@@ -681,13 +905,31 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
      * 假客户端声明自己能接收阵营聊天行，与真实客户端通过 {@code minecraft:register} 所做的相同；服务端通过同一个处理器读取。
      */
     private static void announceChatChannel(ServerPlayerEntity player) {
-        Identifier channel = SelfSelectChatS2CPayload.ID.id();
+        announceChannel(player, SelfSelectChatS2CPayload.ID.id());
+        check(ServerPlayNetworking.canSend(player, SelfSelectChatS2CPayload.ID),
+                player.getGameProfile().getName() + " can receive the faction chat");
+    }
+
+    /** One more channel the mock client says it can receive. / 假客户端声明自己还能接收的一个频道。 */
+    private static void announceChannel(ServerPlayerEntity player, Identifier channel) {
         PacketByteBuf wire = new PacketByteBuf(Unpooled.buffer());
         wire.writeIdentifier(Identifier.ofVanilla("register"));
         wire.writeBytes(channel.toString().getBytes(StandardCharsets.US_ASCII));
         player.networkHandler.onCustomPayload(CustomPayloadC2SPacket.CODEC.decode(wire));
-        check(ServerPlayNetworking.canSend(player, SelfSelectChatS2CPayload.ID),
-                player.getGameProfile().getName() + " can receive the faction chat");
+        check(ServerPlayNetworking.canSend(player, channel),
+                player.getGameProfile().getName() + " can receive " + channel);
+    }
+
+    private static List<SelfSelectEmoteS2CPayload> emotes(ServerPlayerEntity player) {
+        return ((ListeningNetworkHandler) player.networkHandler).emotes;
+    }
+
+    private static boolean noEmotes(List<ServerPlayerEntity> cast) {
+        return cast.stream().allMatch(player -> emotes(player).isEmpty());
+    }
+
+    private static void clearEmotes(List<ServerPlayerEntity> cast) {
+        cast.forEach(player -> emotes(player).clear());
     }
 
     private static List<String> heard(ServerPlayerEntity player) {
@@ -722,6 +964,7 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
     private static final class ListeningNetworkHandler extends ServerPlayNetworkHandler {
         final List<String> heard = new ArrayList<>();
         final List<SelfSelectChatS2CPayload> lines = new ArrayList<>();
+        final List<SelfSelectEmoteS2CPayload> emotes = new ArrayList<>();
 
         ListeningNetworkHandler(ServerPlayerEntity player) {
             super(player.getServer(), new ClientConnection(NetworkSide.CLIENTBOUND), player,
@@ -733,6 +976,10 @@ public final class SelfSelectCommsGameTest implements FabricGameTest {
             if (packet instanceof CustomPayloadS2CPacket custom
                     && custom.payload() instanceof SelfSelectChatS2CPayload line) {
                 lines.add(line);
+            }
+            if (packet instanceof CustomPayloadS2CPacket custom
+                    && custom.payload() instanceof SelfSelectEmoteS2CPayload emote) {
+                emotes.add(emote);
             }
             if (packet instanceof GameMessageS2CPacket message
                     && message.content().getContent() instanceof TranslatableTextContent text) {

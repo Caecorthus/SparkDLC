@@ -15,6 +15,7 @@ import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -22,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 
@@ -61,10 +63,11 @@ final class SelfSelectOpening {
     /**
      * Who picks. A fact of its own, not read off the seat: a member of the Witch faction or of Team Jiahao who keeps
      * the dealt role (an admin decided for them) still sits with the faction, sees it and talks to it, but picks
-     * nothing. At the release a faction member whose kept role an admin gave to somebody else joins them, with the
+     * nothing, and so does a killer who keeps theirs (locked, or tied to a partner's role): numbered, on the roster,
+     * no pick. At the release a faction member whose kept role an admin gave to somebody else joins them, with the
      * role drawn for them ({@code SelfSelectDraw.reconcile}).
      * 谁自选。这是独立的事实，不从分组推出：保留发到身份的魔女阵营或嘉豪阵营成员（管理员已替其决定）仍与本阵营坐在一起，能看到
-     * 本阵营并与之交流，但不自选。发牌时，所保留的身份被管理员给了别人的阵营成员会带着为其抽到的身份加入其中
+     * 本阵营并与之交流，但不自选；保留发到身份的杀手（被锁定，或与搭档的身份绑定）也一样：有编号、在名单上、不自选。发牌时，所保留的身份被管理员给了别人的阵营成员会带着为其抽到的身份加入其中
      * （{@code SelfSelectDraw.reconcile}）。
      */
     final Set<UUID> pickers = new LinkedHashSet<>();
@@ -74,6 +77,17 @@ final class SelfSelectOpening {
     final Map<UUID, Role> dealt = new LinkedHashMap<>();
     /** The Witch faction and Team Jiahao this round, members who do not pick (locked) included. / 本局的魔女阵营与嘉豪阵营，含不自选的（被锁定的）成员。 */
     final Map<Seat, List<UUID>> factions = new EnumMap<>(Seat.class);
+    /**
+     * The killers' numbers (owner 2026-12-14: "杀手也是可以看到队友的（但只会显示 1、2、3、4 这种数字）"): every member of
+     * the KILLER seat has one, 1..n, dealt once in a shuffled order ({@link #numberKillers}) and the same for every
+     * killer. It is all a killer learns of who the others are, so the order must say nothing: neither the ready list
+     * nor the order of joining. A killer who leaves takes their number with them; nobody is renumbered, so a number
+     * keeps meaning the same player to the end.
+     * 杀手的编号（所有者 2026-12-14：“杀手也是可以看到队友的（但只会显示 1、2、3、4 这种数字）”）：KILLER 分组的每名成员各有一个，
+     * 1..n，按打乱的顺序一次发定（{@link #numberKillers}），对每名杀手都相同。这是杀手对“其他人是谁”所知的全部，因此顺序不能透露
+     * 任何信息：既不是就绪名单的顺序，也不是进服顺序。离开的杀手带走自己的编号；其他人不重新编号，因此一个编号自始至终指同一名玩家。
+     */
+    final Map<UUID, Integer> killerNumbers = new LinkedHashMap<>();
     final Map<Seat, Group> groups = new EnumMap<>(Seat.class);
     /**
      * Every special role of each of the three factions' pools, whether or not anybody of the faction picks (a group
@@ -150,6 +164,8 @@ final class SelfSelectOpening {
         dealt.remove(player);
         names.remove(player);
         anchors.remove(player);
+        // The number goes with the player and is not handed out again. / 编号随玩家一起消失，不再发给别人。
+        killerNumbers.remove(player);
         List<UUID> faction = factions.get(seat);
         if (faction != null) {
             faction.remove(player);
@@ -202,15 +218,65 @@ final class SelfSelectOpening {
         sentPicks.putAll(picks);
     }
 
-    /** Who is sent a player's pick: the player, and the whole faction when the seat talks. / 某名玩家的选择会发给谁：本人；可交流分组则为整个阵营。 */
+    /**
+     * Deals the killers' numbers, once per opening: the members of the KILLER seat in a shuffled order.
+     * 发放杀手的编号，每次开局阶段一次：KILLER 分组的成员按打乱后的顺序编号。
+     */
+    void numberKillers(Random random) {
+        List<UUID> killers = new ArrayList<>();
+        seats.forEach((player, seat) -> {
+            if (seat == Seat.KILLER) {
+                killers.add(player);
+            }
+        });
+        Collections.shuffle(killers, random);
+        killerNumbers.clear();
+        for (int index = 0; index < killers.size(); index++) {
+            killerNumbers.put(killers.get(index), index + 1);
+        }
+    }
+
+    /** The player's number on the killers' roster, 0 for everybody else. / 该玩家在杀手名单上的编号；其他人为 0。 */
+    int killerNumber(UUID player) {
+        return killerNumbers.getOrDefault(player, 0);
+    }
+
+    /**
+     * The members of the player's faction seat, the player included: the Witch faction, Team Jiahao, or the numbered
+     * killers. Empty for a viewer. It is who sees the player's pick and who the player's emotes reach.
+     * 该玩家所在阵营分组的成员（含本人）：魔女阵营、嘉豪阵营，或有编号的杀手。观看者为空。它决定谁能看到该玩家的选择、该玩家的表情
+     * 能到达谁。
+     */
+    List<UUID> seatGroup(UUID player) {
+        Seat seat = seats.get(player);
+        if (seat == Seat.KILLER) {
+            return List.copyOf(killerNumbers.keySet());
+        }
+        return seat == null ? List.of() : List.copyOf(factions.getOrDefault(seat, List.of()));
+    }
+
+    /**
+     * Who is sent a player's pick: the player and the player's faction seat (the whole faction of a seat that talks;
+     * every numbered killer for a killer, whose roster shows what each number wants).
+     * 某名玩家的选择会发给谁：本人及其阵营分组（可交流分组为整个阵营；杀手则为每一名有编号的杀手，其名单显示每个编号想选什么）。
+     */
     Set<UUID> pickAudience(UUID player) {
         Set<UUID> audience = new LinkedHashSet<>();
         audience.add(player);
-        Seat seat = seats.get(player);
-        if (seat != null && seat.talks()) {
-            audience.addAll(factions.getOrDefault(seat, List.of()));
-        }
+        audience.addAll(seatGroup(player));
         return audience;
+    }
+
+    /**
+     * The role an emote of this player may name ("请让我选<身份>！"): the option at {@code index} of the offer the
+     * player picks from; null when the player has no offer (a member who keeps the dealt role, a viewer) or the index
+     * is outside it.
+     * 该玩家的表情可以点名的身份（“请让我选<身份>！”）：其可选名单中下标为 {@code index} 的选项；玩家没有可选名单（保留发到身份的
+     * 成员、观看者）或下标越界时为 null。
+     */
+    @Nullable Role offered(UUID player, int index) {
+        Group group = picks(player) ? groups.get(seats.get(player)) : null;
+        return group == null || index < 0 || index >= group.offered().size() ? null : group.offered().get(index);
     }
 
     /** Whether this participant picks their role. / 该参与者是否自选身份。 */
@@ -252,10 +318,33 @@ final class SelfSelectOpening {
                     role == null ? null : role.identifier(),
                     startsAsBewitched(player, role) ? SparkDlcRoles.bewitched().identifier() : null,
                     role == null ? List.of() : traits.shownTraitsOf(player),
-                    seat.talks() ? mates(seat, done) : List.of(),
-                    killerOptionsFor(player)));
+                    seat.talks() ? mates(seat, done) : seat == Seat.KILLER ? numberedMates(done) : List.of(),
+                    killerOptionsFor(player),
+                    seat == Seat.KILLER ? killerNumber(player) : 0));
         }
         return views;
+    }
+
+    /**
+     * The killers as a killer sees them: one nameless entry per number, in the order of the numbers, with that
+     * killer's live pick while picks are open and their role once the draw is done (a member who keeps the dealt
+     * role shows it from the start, as in {@link #mates}). No UUID and no name of a player
+     * is put into it, the recipient's own included: a killer finds themselves by {@link View#selfNumber()}.
+     * 杀手眼中的杀手们：每个编号一条没有名字的记录，按编号顺序排列，选择开放期间为该杀手的实时选择，抽签完成后为其身份。其中不放入
+     * 任何玩家的 UUID 与名字，接收者本人也不例外：杀手通过 {@link View#selfNumber()} 找到自己。
+     */
+    private List<Mate> numberedMates(boolean done) {
+        List<Map.Entry<UUID, Integer>> numbered = new ArrayList<>(killerNumbers.entrySet());
+        numbered.sort(Map.Entry.comparingByValue());
+        List<Mate> mates = new ArrayList<>(numbered.size());
+        for (Map.Entry<UUID, Integer> entry : numbered) {
+            UUID member = entry.getKey();
+            boolean picks = picks(member);
+            Role role = picks && !done ? null : finalRole(member);
+            mates.add(Mate.numbered(entry.getValue(), picks ? pickOf(member) : -1,
+                    role == null ? null : role.identifier()));
+        }
+        return mates;
     }
 
     /**

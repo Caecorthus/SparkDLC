@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -92,10 +93,14 @@ public final class SelfSelectService {
         PayloadTypeRegistry.playC2S().register(SelfSelectChoiceC2SPayload.ID, SelfSelectChoiceC2SPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(SelfSelectChatC2SPayload.ID, SelfSelectChatC2SPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(SelfSelectChatS2CPayload.ID, SelfSelectChatS2CPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(SelfSelectEmoteC2SPayload.ID, SelfSelectEmoteC2SPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(SelfSelectEmoteS2CPayload.ID, SelfSelectEmoteS2CPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(SelfSelectChoiceC2SPayload.ID, (payload, context) ->
                 choose(context.player(), payload.index()));
         ServerPlayNetworking.registerGlobalReceiver(SelfSelectChatC2SPayload.ID, (payload, context) ->
                 SelfSelectComms.onChat(context.player(), payload.text()));
+        ServerPlayNetworking.registerGlobalReceiver(SelfSelectEmoteC2SPayload.ID, (payload, context) ->
+                emote(context.player(), payload.emote(), payload.option()));
         ServerTickEvents.END_SERVER_TICK.register(SelfSelectService::dropAbandonedOpening);
         // Fabric may fire DISCONNECT on the network thread; the opening and its communication rules change on the
         // server thread only. execute() runs at once on the server thread and otherwise queues, well before the same
@@ -245,19 +250,21 @@ public final class SelfSelectService {
                 talkGroups.computeIfAbsent(seat, ignored -> new LinkedHashSet<>()).add(player);
             }
         });
-        SelfSelectComms.open(server, List.copyOf(dealt.seats.keySet()), talkGroups);
+        // The numbered killers are a signal group only: emotes, no text line and no voice.
+        // 有编号的杀手只是信号分组：只有表情，没有文字频道，也没有语音。
+        SelfSelectComms.open(server, List.copyOf(dealt.seats.keySet()), talkGroups, dealt.killerNumbers);
         publish(board(server), dealt, Phase.CHOOSING, SelfSelectComponent.TOTAL_TICKS);
     }
 
     /**
      * A pick from a client: taken only while picks are open, from a player who picks, for an index of that group's
      * offered list. The last pick counts, and it counts at once. A pick equal to the one already held is dropped, so
-     * repeating it costs nothing; a new one is sent to the picker and, in a faction that talks, to the faction, and
-     * to nobody else. It is sent with the next held tick, not here ({@link #countDown}): a client alternating between
+     * repeating it costs nothing; a new one is sent to the picker and the picker's faction seat (the Witch faction,
+     * Team Jiahao, or the killers, whose numbered roster shows what each number wants), and to nobody else. It is sent with the next held tick, not here ({@link #countDown}): a client alternating between
      * two roles would otherwise have every view rebuilt and its whole faction synced for each packet it sends.
      * 来自客户端的一次选择：仅在选择开放期间接受，且玩家是自选者、下标落在该分组提供的名单之内。以最后一次选择为准，且立即生效。
-     * 与已持有的选择相同的选择会被丢弃，因此重复发送没有任何代价；新的选择只发给选择者本人，可交流阵营则发给本阵营，不发给其他
-     * 任何人。它随下一个被按住的刻发出，而不是在这里（{@link #countDown}）：否则在两个身份之间来回切换的客户端，每发一个包都会让
+     * 与已持有的选择相同的选择会被丢弃，因此重复发送没有任何代价；新的选择只发给选择者本人及其阵营分组（魔女阵营、嘉豪阵营，或杀手——
+     * 其编号名单显示每个编号想选什么），不发给其他任何人。它随下一个被按住的刻发出，而不是在这里（{@link #countDown}）：否则在两个身份之间来回切换的客户端，每发一个包都会让
      * 服务端重建全部视图并同步其整个阵营。
      */
     static void choose(ServerPlayerEntity player, int index) {
@@ -275,6 +282,37 @@ public final class SelfSelectService {
             return;
         }
         current.pick(uuid, index);
+    }
+
+    /**
+     * An emote from a client (owner 2026-12-14): taken while the opening is on screen (picks open or the final roles
+     * being read), for an emote of the vocabulary.
+     * {@code option} names a role of the sender's own offer and only {@link SelfSelectEmote#LET_ME_PICK} may carry
+     * one ("请让我选<身份>！"): on that emote an index outside the sender's offer drops the whole packet (a member who
+     * keeps the dealt role has no offer, so can only send it with no role), on any other emote the index is ignored.
+     * The role, not the index, is what is relayed. Who may send (the members of the three faction seats, never a
+     * viewer), who it reaches and how often one sender may send is {@link SelfSelectComms#onEmote}'s part.
+     * 来自客户端的一个表情（所有者 2026-12-14）：仅在开局阶段展示期间（选择开放中或正在阅读最终身份）接受，表情须在词汇表内。{@code option} 点名发送者自己可选名单中的一个身份，只有
+     * {@link SelfSelectEmote#LET_ME_PICK} 可以携带（“请让我选<身份>！”）：对该表情，下标不在发送者的可选名单内时整个包被丢弃
+     * （保留发到身份的成员没有可选名单，因此只能不点名地发送）；对其他表情，下标被忽略。转发的是身份而不是下标。谁可以发送（三个阵营分组的
+     * 成员，旁观者永远不行）、它能到达谁、同一发送者多久能发一次，由 {@link SelfSelectComms#onEmote} 负责。
+     */
+    static void emote(ServerPlayerEntity player, int emoteId, int option) {
+        MinecraftServer server = player.getServer();
+        SelfSelectOpening current = server == null ? null : current(server);
+        SelfSelectEmote emote = SelfSelectEmote.byId(emoteId);
+        if (current == null || emote == null || !board(server).isOpen()) {
+            return;
+        }
+        Optional<Identifier> role = Optional.empty();
+        if (emote.namesRole() && option != SelfSelectEmoteC2SPayload.NO_OPTION) {
+            Role named = current.offered(player.getUuid(), option);
+            if (named == null) {
+                return;
+            }
+            role = Optional.of(named.identifier());
+        }
+        SelfSelectComms.onEmote(player, emote, role);
     }
 
     /**

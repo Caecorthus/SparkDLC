@@ -5784,7 +5784,8 @@ Current build baseline:
       (`gamemode.selfselect.SelfSelectComms.refusesPublicText`, 2026-12-14: asked in `SparkDLC.mayUseTextChat` and
       last in `MessageCommandDecreeSpeechMixin` / `TeamMsgCommandDecreeSpeechMixin`; every participant, by UUID,
       never by role; action-bar line `message.sparkdlc.self_select.silent`; voice in
-      `SparkDlcVoiceChatPlugin.registerSelfSelectVoiceRules`). The tablet's chat is not asked: it needs a player
+      `SparkDlcVoiceChatPlugin.registerSelfSelectVoiceRules`; the opening's emotes, the killers' only channel, are
+      a fixed vocabulary and pass none of these seams). The tablet's chat is not asked: it needs a player
       Wathe counts as playing and alive, and nobody is during STARTING. Notes: "Self-select opening: who may talk" in
       `docs/core/CONTEXT.md`.
     - Tests: `DecreeHandsGameTest`.

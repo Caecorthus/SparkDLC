@@ -155,6 +155,7 @@
       "dev.caecorthus.sparkdlc.gametest.DecreeMageGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeMageClientGameTest",
       "dev.caecorthus.sparkdlc.gametest.SelfSelectClientGameTest",
+      "dev.caecorthus.sparkdlc.gametest.SelfSelectSignalsClientGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeCombatGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeGatesGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeHandsGameTest",

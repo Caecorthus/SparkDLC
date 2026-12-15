@@ -32,6 +32,8 @@ public final class SelfSelectChatLog {
     /** Longest name shown, in code points (the wire allows 64). / 显示的名字最长码点数（传输上限为 64）。 */
     public static final int MAX_NAME = 24;
     private static final String SEPARATOR = ": ";
+    private static final String OPENING = "「『（《【〈〔“‘([{";
+    private static final String CLOSING = "，。！？、；：」』）》】〉〕…％”’,.!?;:%)]}";
 
     /**
      * One chat line as received. {@code number} counts the lines of this log from its start and is never reused, so
@@ -142,23 +144,35 @@ public final class SelfSelectChatLog {
         }
         List<Line> lines = new ArrayList<>();
         int separatorWidth = measure.applyAsInt(SEPARATOR);
+        int shortestPrefix = measure.applyAsInt("…" + SEPARATOR);
         for (Message message : messages) {
             // Wrap only the body. The space in ": " must never strand the sender on a line by itself.
             // 只对正文换行，避免在名字后的冒号和空格处断行，让发送者独占一行。
             String body = message.text();
-            int firstGlyph = measure.applyAsInt(body.substring(0, body.offsetByCodePoints(0, 1)));
-            int nameRoom = Math.min(width / 2, width - separatorWidth - firstGlyph);
+            // Make room beside the name for a whole opening group such as 「好！」.
+            // 名字旁要留出完整的首组文字（如「好！」），不能只容下左引号。
+            int firstEnd = body.offsetByCodePoints(0, 1);
+            while (firstEnd < body.length() && !canBreak(body, firstEnd)) {
+                firstEnd = body.offsetByCodePoints(firstEnd, 1);
+            }
+            int firstWidth = measure.applyAsInt(body.substring(0, firstEnd));
+            if (firstWidth + shortestPrefix > width) {
+                // Even a run of punctuation wider than the available text must not hide the sender.
+                // 即使一串标点长到放不下，也不能挤掉发送者。
+                firstWidth = measure.applyAsInt(body.substring(0, body.offsetByCodePoints(0, 1)));
+            }
+            int nameRoom = Math.min(width / 2, width - separatorWidth - firstWidth);
             String prefix = ellipsize(message.name(), nameRoom, measure) + SEPARATOR;
             int prefixWidth = measure.applyAsInt(prefix);
-            if (prefixWidth + firstGlyph > width) {
+            if (prefixWidth + firstWidth > width) {
                 // Even "…: " will not fit. / 连“…”和分隔符也放不下。
                 prefix = "";
                 prefixWidth = 0;
             }
             int part = 0;
-            for (int[] range : ranges(body, width, measure, prefixWidth)) {
+            for (String partText : wrap(body, width, measure, prefixWidth)) {
                 String start = part == 0 ? prefix : "";
-                lines.add(new Line(start + body.substring(range[0], range[1]), start.length(),
+                lines.add(new Line(start + partText, start.length(),
                         message.self(), message.number(), part++));
             }
         }
@@ -238,78 +252,66 @@ public final class SelfSelectChatLog {
     }
 
     /**
-     * Greedy wrap by code point: a line breaks at its last space when it has one (the space is dropped), else right
-     * before the code point that does not fit, so CJK text and a long unbroken word both wrap. Every line holds at
-     * least one code point, whatever the width.
-     * 按码点贪心换行：行内有空格时在最后一个空格处断开（空格丢弃），否则在放不下的码点之前断开，因此中日韩文字与没有空格的长串
-     * 都能换行。无论宽度多小，每行至少有一个码点。
+     * Wrap one plain paragraph for chat, notes, hints and results. Keep opening marks with the next glyph and closing
+     * marks with the previous one. Prefer a space or an ideograph boundary to splitting a word.
+     * 聊天、说明、提示和抽签结果共用的纯文本换行。前引号等跟随后一字，后引号等紧贴前一字。优先在空格或汉字间断行，再拆单词。
      */
     public static List<String> wrap(String text, int width, ToIntFunction<String> measure) {
+        return wrap(text, width, measure, 0);
+    }
+
+    // Only the first line reserves room for the sender. / 只有首行为发送者预留宽度。
+    private static List<String> wrap(String text, int width, ToIntFunction<String> measure, int prefixWidth) {
         List<String> lines = new ArrayList<>();
-        for (int[] range : ranges(text, width, measure, 0)) {
-            lines.add(text.substring(range[0], range[1]));
-        }
+        int start = skipSpaces(text, 0);
+        do {
+            int room = lines.isEmpty() ? width - prefixWidth : width;
+            int wordEnd = start;
+            int allowedEnd = start;
+            int end = start;
+            while (end < text.length()) {
+                int next = text.offsetByCodePoints(end, 1);
+                int advance = measure.applyAsInt(text.substring(end, next));
+                if (end > start && advance > room) {
+                    // Only a group wider than the available text area forces a split at an arbitrary code point.
+                    // 只有一组文字比可用宽度还宽，才不得不按码点硬拆。
+                    if (wordEnd > start) {
+                        end = wordEnd;
+                    } else if (allowedEnd > start) {
+                        end = allowedEnd;
+                    }
+                    break;
+                }
+                room -= advance;
+                end = next;
+                if (end < text.length() && canBreak(text, end)) {
+                    allowedEnd = end;
+                    if (Character.isWhitespace(text.codePointAt(end)) || Character.isIdeographic(text.codePointAt(end))
+                            || Character.isIdeographic(text.codePointBefore(end))) {
+                        wordEnd = end;
+                    }
+                }
+            }
+            lines.add(text.substring(start, end).stripTrailing());
+            start = skipSpaces(text, end);
+        } while (start < text.length());
         return lines;
     }
 
-    /**
-     * Lines as {@code [start, end)} char ranges. Only the first line reserves the width of a prefix.
-     * 各行在正文中的字符区间（左闭右开），仅首行为前缀预留宽度。
-     */
-    private static List<int[]> ranges(String text, int width, ToIntFunction<String> measure, int prefixWidth) {
-        List<int[]> ranges = new ArrayList<>();
-        int lineStart = 0;
-        int lineWidth = prefixWidth;
-        // The last space of the running line and the width of what follows it. / 当前行最后一个空格及其后内容的宽度。
-        int breakAt = -1;
-        int widthAfterBreak = 0;
-        int i = 0;
-        while (i < text.length()) {
-            int codePoint = text.codePointAt(i);
-            int length = Character.charCount(codePoint);
-            int advance = measure.applyAsInt(text.substring(i, i + length));
-            if (i > lineStart && lineWidth + advance > width) {
-                if (codePoint == ' ') {
-                    ranges.add(new int[]{lineStart, i});
-                    i += length;
-                    lineStart = i;
-                    lineWidth = 0;
-                    breakAt = -1;
-                    continue;
-                }
-                if (breakAt > lineStart) {
-                    // Break at the space and look at this code point again on the new line.
-                    // 在空格处断行，再在新行上重新判断这个码点。
-                    ranges.add(new int[]{lineStart, breakAt});
-                    lineStart = breakAt + 1;
-                    lineWidth = widthAfterBreak;
-                    breakAt = -1;
-                    continue;
-                }
-                ranges.add(new int[]{lineStart, i});
-                lineStart = i;
-                lineWidth = 0;
-                breakAt = -1;
-            }
-            if (codePoint == ' ') {
-                if (i == lineStart && !ranges.isEmpty()) {
-                    // No continuation line starts with a space. / 续行不以空格开头。
-                    i += length;
-                    lineStart = i;
-                    continue;
-                }
-                breakAt = i;
-                widthAfterBreak = 0;
-            } else if (breakAt >= 0) {
-                widthAfterBreak += advance;
-            }
-            lineWidth += advance;
-            i += length;
+    private static boolean canBreak(String text, int end) {
+        int before = text.codePointBefore(end);
+        if (Character.isWhitespace(before)) {
+            return false;
         }
-        if (lineStart < text.length() || ranges.isEmpty()) {
-            ranges.add(new int[]{lineStart, text.length()});
+        int next = skipSpaces(text, end);
+        return next == text.length() || (OPENING.indexOf(before) < 0 && CLOSING.indexOf(text.codePointAt(next)) < 0);
+    }
+
+    private static int skipSpaces(String text, int start) {
+        while (start < text.length() && Character.isWhitespace(text.charAt(start))) {
+            start++;
         }
-        return ranges;
+        return start;
     }
 
     /**

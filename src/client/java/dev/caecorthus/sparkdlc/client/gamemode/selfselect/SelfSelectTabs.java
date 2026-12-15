@@ -251,6 +251,17 @@ public final class SelfSelectTabs {
         };
     }
 
+    /** A shared special goes to a draw. The last role is for everyone. Only visible requests count.
+     * 多人同选特殊身份要抽签，末行不限人数。只看自己可见的队友意向。 */
+    public static boolean contested(View view, List<Row> rows, List<SelfSelectChatLog.Member> members) {
+        for (Row row : rows) {
+            if (row.kind() == Kind.OPTION && row.option() == view.choice()) {
+                return !unlimited(view, row) && wantedByOthers(row, members) > 0;
+            }
+        }
+        return false;
+    }
+
     /** The player's check and other members' requests are independent. / 自己的勾和队友的意向分别显示。 */
     public static int wantedByOthers(Row row, List<SelfSelectChatLog.Member> members) {
         if (row.kind() != Kind.OPTION) {

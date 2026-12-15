@@ -82,6 +82,8 @@ enum SelfSelectSnapshotScene {
             .traits("cautious", "task_master").reads(1)),
     /** The Undercover: its own role, and the roles the killers pick from. / 卧底：自己的身份，以及杀手可选的身份。 */
     VIEWER_UNDERCOVER(scene("ss_viewer_undercover", Seat.VIEWER, false, () -> Noellesroles.UNDERCOVER, "Basil")),
+    /** Reading the killers' offer leaves the Undercover's own role intact. / 卧底翻看杀手可选身份，自己的身份不变。 */
+    UNDERCOVER_GUIDE(scene("ss_undercover_guide", Seat.VIEWER, false, () -> Noellesroles.UNDERCOVER, "Basil").reads(1)),
     /**
      * Picks closed, a witch who got the special accomplice she picked: the role, the 魔化使 she starts as with its
      * note, her trait, the mates' final roles and the chat of the choosing phase.

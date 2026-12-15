@@ -730,6 +730,96 @@ The time stop ("The World") is a shared service a role starts; it names no role.
 - Tests: `gametest.TimeStopGameTest` (the core, the five mover rules, `grantMovement`),
   `trait.civilian.laststand.LastStandFinalMomentShieldGameTest` (a Final Moment that begins inside a stop).
 
+## Self-select opening: who may talk
+
+The communication half of the self-select mode (`gamemode.selfselect.SelfSelectComms`, owner 2026-12-14; neither
+shared core nor a role feature, like the mode itself). `SelfSelectService` calls `open(server, participants,
+talkGroups, killerNumbers)` when the opening begins and `close(server)` when it ends or is abandoned; a stopping
+server closes it too. The state is one immutable snapshot behind a volatile field, because Simple Voice Chat asks it from its own
+thread. Seats that do not `talks()` are ignored when passed, so the killers can never get a line: the numbered
+killers (`SelfSelectOpening.killerNumbers`) are kept apart, as a signal group that may only send emotes
+(`signalGroupOf`; `talkGroupOf`, `voiceRecipients` and `mayHear` never read it). A participant who
+leaves the server is forgotten here together with the opening (`SelfSelectService.left` → `forget(player)`): the
+snapshot is replaced by one without them (participants, seat lookup, group membership and the killers' numbers in
+one assignment; the other killers keep their numbers) and their rate-limit entries go, so if they log in again before the opening ends they are an outsider, neither silenced
+nor inside a faction's chat or voice.
+
+- **Public text.** No participant writes in public while it is open, the two talk groups included (their channel is
+  the faction chat below): `SparkDLC.mayUseTextChat` asks `refusesPublicText` after the Decree Mage's 禁止发言, and
+  the `/msg` and `/teammsg` mixins ask it last (`docs/roles/CONTEXT.md`, Decree Mage, `SPEECH`). Each refused attempt
+  shows `message.sparkdlc.self_select.silent` in the action bar. A player who is no participant is never asked.
+- **Faction chat.** `onChat` (from `SelfSelectChatC2SPayload`) relays a line only from a member of a talk group and
+  only to the online members of that group whose client can receive `SelfSelectChatS2CPayload`, the sender
+  included. The line is cleaned first (`sanitize`: breaks and tabs to spaces, the characters vanilla chat refuses
+  dropped, trimmed, at most `MAX_CHARS`), an empty one is dropped, a sender gets 3 lines per 20 ticks
+  (`allowsLine`), and every relayed line is written to the server log, since it passes vanilla chat by.
+- **Emotes** (owner 2026-12-14, the killers' only channel). Twelve fixed signals, `SelfSelectEmote` (wire number =
+  `id()`, 0..11 in the owner's order; captions `screen.sparkdlc.self_select.emote.<key>`). Two payloads:
+  `SelfSelectEmoteC2SPayload(emote, option)` (`sparkdlc:self_select_emote`, with a payload-policy row) and
+  `SelfSelectEmoteS2CPayload(sender, name, number, emote, role)` (`sparkdlc:self_select_emote_line`).
+  `SelfSelectService.emote` takes one only while the board of a running opening is CHOOSING or READING and for an
+  id of the vocabulary; the sender must be in a signal group (`SelfSelectComms.signalGroupOf`: the members of the
+  KILLER, WITCH and JIAHAO seats, those who keep the dealt role included (a locked witch, a locked or tied killer);
+  a viewer never, so neither a Conscience killer nor the Undercover). `option` names a role and only `LET_ME_PICK` may carry one ("请让我选<身份>！"): an index outside the
+  sender's own offer drops the packet (a member without an offer, such as a locked or tied killer, can only send -1), on any other emote it is
+  ignored; the role id, not the index, is relayed. `SelfSelectComms.onEmote` relays to the online members of the
+  sender's signal group whose client knows the channel, the sender included, 2 emotes per 20 ticks per sender
+  (`allows`, a record apart from the chat's), each written to the server log. A talk-group member's line carries
+  UUID and name like a chat line; a killer's carries the number alone (`Mate.numberedId(number)`, empty name), so
+  no client learns who a number is.
+- **Voice: a server relay, no Simple Voice Chat group** (2026-12-14). Three rules in
+  `voice.SparkDlcVoiceChatPlugin.registerSelfSelectVoiceRules`, appended after the time stop's at the highest
+  priority; common code names no Simple Voice Chat type, the plugin only asks `SelfSelectComms`.
+  (1) `isParticipant`: a participant's `MicrophonePacketEvent` is cancelled, a talk-group member's too. Simple Voice
+  Chat stops dispatching a cancelled event, so it makes no proximity or group packet and no handler of a lower
+  priority runs (this plugin's Morphling / Reporter relay, NoellesRoles' handlers, Wathe's walkie-talkie, the
+  Blind's perception: all priority 0 or lower). The handlers of the same priority registered before it (Jester
+  moment, Depression, play-dead mutes, time stop) only cancel; a voice they cancelled is not relayed.
+  (2) `voiceRecipients(speaker)`: a member's packet is relayed on the voice thread as a static (non-positional)
+  packet, built from the microphone packet so it keeps the speaker as sender, to each other member of the same group
+  whose voice chat can take it; never to the speaker, never to anybody else. "Can take it" is the plugin's own
+  check (`canReceiveVoice`: the connection exists, `isConnected()` and not `isDisabled()`), made on a connection
+  looked up once per packet: Simple Voice Chat hands out a connection object for every online player it keeps a
+  state for, also one whose voice chat never connected or is switched off.
+  (3) `mayHear(speaker, listener)`, on every entity, locational and static sound packet on its way to one listener,
+  whoever built it: a participant is played only the voices of their own talk group (one in no group hears
+  nothing, not even an outsider beside them), and nobody else is played a participant's voice. It is what lets the
+  relay of (2) through (a packet sent through the API passes these events too, without a sender connection; the
+  speaker is read from the packet). Two players the opening does not concern are never decided on.
+- **Who is talking** (owner 2026-12-14: "谁开麦谁的头像就显示") is learnt on the client, with no payload: the relayed
+  static packet is built without a channel id of its own, and Simple Voice Chat 2.6 then uses the speaker's UUID as
+  the channel id (`MicrophonePacketImpl.staticSoundPacketBuilder`), which is what `ClientReceiveSoundEvent.StaticSound
+  .getId()` returns on the listener (one event per 20 ms frame, an empty frame at the end); the own microphone is
+  `ClientSoundEvent`, fired per frame actually transmitted. `client.gamemode.selfselect.SelfSelectTalkReceiver`
+  (reached through `ClientVoiceReceivers.registerSelfSelectTalkersOnClient`, appended last in
+  `registerSelfSelectVoiceRules`) feeds `SelfSelectTalkers`. Never set a channel id on the relayed packet.
+- **Simple Voice Chat's own HUD during the opening** (read in 1.21.1-2.6.4). The group heads and the microphone /
+  speaker icons are drawn only from `voice.client.RenderEvents.onRenderHUD` (which calls
+  `GroupChatManager.renderIcons`), fired by `mixin.GuiMixin` at the head of `InGameHud.renderStatusEffectOverlay`,
+  inside the HUD pass that `GameRenderer.render` draws before the current `Screen`; there is no screen render hook.
+  So nothing of it can be above the opening screen, whose background is opaque. A player who is in a Simple Voice
+  Chat group when the round starts would still have the heads drawn under the screen (`getGroupID() != null` and
+  `show_group_hud`; no screen check), but Wathe's STARTING reset takes every participant out of their group within
+  a second anyway. Nothing was changed for it.
+- **Why no group.** A temporary hidden group was tried and dropped: (a) while STARTING, Wathe's
+  `GameWorldComponent.serverTick` calls `GameFunctions.resetPlayer` every 20 ticks for each non-creative player
+  inside the play area, and that calls `TrainVoicePlugin.resetPlayer` = `setGroup(null)`, so a group lasts a second;
+  (b) Simple Voice Chat sends every client the group of every player, hidden or not, which would tell a modded
+  client who is in the Witch faction or Team Jiahao. The relay changes nobody's voice state, so `close` has nothing
+  to undo, and what other clients can observe is nothing: the packets go only to the recipients.
+- Wathe itself neither mutes nor reroutes while STARTING: its only microphone handler is the walkie-talkie relay,
+  at priority 0, to receivers that are playing and alive (nobody is).
+- Tests: `gamemode.selfselect.SelfSelectCommsGameTest` (the state, the relay's exact recipients for every speaker,
+  the plugin's relay handler against a stand-in voice server (`voice.SelfSelectVoiceRelayProbe`: who is handed the
+  packet for each connection state, one lookup per recipient), the listener rule over every pair, a participant who
+  left under every rule, the text gates on Fabric's two events and vanilla's two direct deliveries, the faction
+  chat's recipients, the cleaning and the rate limit, the emotes' recipients for every signal group with the
+  numbered form, their own rate limit, and the vocabulary with its captions in both languages);
+  `SelfSelectOpeningFlowGameTest` drops a participant's connection and logs them in again through the server's own
+  paths, and sends emotes through `SelfSelectService.emote` in a running opening (the named role, the refused
+  indices, the phases). No test talks to a real voice server: that the client reads the speaker from the relayed
+  packet rests on the Simple Voice Chat code named above.
+
 ## Current Dependency Picture
 
 - Wathe is the hard host dependency and exact mixin target.

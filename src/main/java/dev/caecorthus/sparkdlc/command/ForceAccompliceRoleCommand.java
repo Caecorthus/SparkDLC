@@ -5,12 +5,14 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.Dynamic2CommandExceptionType;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.legacy.LegacyPermissions;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectService;
 import dev.caecorthus.sparkdlc.role.witch.accomplice.variant.AccompliceVariants;
 import dev.caecorthus.sparkdlc.role.witch.bewitched.BewitchedPromotionRules;
 import dev.caecorthus.sparkdlc.role.witch.bewitched.BewitchedPromotionService;
@@ -61,6 +63,9 @@ public final class ForceAccompliceRoleCommand {
     private static final Dynamic2CommandExceptionType ALREADY_LOCKED = new Dynamic2CommandExceptionType(
             (holder, role) -> Text.translatable(KEY_PREFIX + "already_locked", holder, role));
 
+    private static final SimpleCommandExceptionType SELF_SELECT_ROUND = new SimpleCommandExceptionType(
+            Text.translatable(KEY_PREFIX + "self_select_round"));
+
     private ForceAccompliceRoleCommand() {
     }
 
@@ -87,6 +92,12 @@ public final class ForceAccompliceRoleCommand {
             Collection<ServerPlayerEntity> players
     ) throws CommandSyntaxException {
         MinecraftServer server = source.getServer();
+        // In a self-select round every witch picks their own role, and the pick is the promotion lock; an admin lock
+        // does nothing there, so it is refused. / 自选局中每名魔女自选身份，这一选择就是晋升锁定；管理员的锁定在那里不起作用，
+        // 因此予以拒绝。
+        if (SelfSelectService.isRoundInProgress(server)) {
+            throw SELF_SELECT_ROUND.create();
+        }
         // Locks live on the overworld component, like forced Wraith promotions; the round is read where it runs.
         // 锁定与强制冤魂晋升一样保存在主世界组件上；对局状态从其实际所在的世界读取。
         WitchWorldComponent world = WitchWorldComponent.KEY.get(server.getOverworld());

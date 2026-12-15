@@ -26,10 +26,7 @@ import dev.caecorthus.sparkdlc.guidebook.decor.DecorSet;
 import dev.caecorthus.sparkdlc.guidebook.decor.DecorSetResolver;
 import dev.caecorthus.sparkdlc.guidebook.decor.DecorZones;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookBlock;
-import dev.caecorthus.sparkdlc.guidebook.content.GuidebookBlockType;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookPage;
-import dev.caecorthus.sparkdlc.guidebook.content.GuidebookRun;
-import dev.caecorthus.sparkdlc.guidebook.content.GuidebookTone;
 import dev.caecorthus.sparkdlc.guidebook.source.SourceFile;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen.StoreItemWidget;
 import java.util.ArrayList;
@@ -596,18 +593,7 @@ public final class GuidebookScreen extends Screen {
             marked = isMarked(selectedEntry);
             crumb = crumbFor(selectedEntry);
             source = sourceName(selectedEntry.sourceModId());
-            if (!selectedEntry.pages().isEmpty()) {
-                for (GuidebookPage page : selectedEntry.pages()) {
-                    if (!blocks.isEmpty()) {
-                        blocks.add(new GuidebookBlock(GuidebookBlockType.SPACER, List.of()));
-                    }
-                    blocks.addAll(page.blocks());
-                }
-            } else {
-                List<String> keys = selectedEntry.pageKeys().isEmpty()
-                        ? List.of(selectedEntry.summaryKey()) : selectedEntry.pageKeys();
-                keys.forEach(key -> blocks.add(paragraph(key)));
-            }
+            blocks.addAll(GuidebookArticles.blocks(selectedEntry));
         }
         // The credits page has no source; an entry has some when the bundle maps files to it.
         // 鸣谢页没有源码；条目是否有源码取决于源码包是否为它登记了文件。
@@ -639,11 +625,6 @@ public final class GuidebookScreen extends Screen {
     private float textScale() {
         int guiScale = client == null ? 1 : (int) Math.round(client.getWindow().getScaleFactor());
         return SparkDlcClientSettings.guidebookTextSize().scale(guiScale);
-    }
-
-    private static GuidebookBlock paragraph(String key) {
-        return new GuidebookBlock(GuidebookBlockType.PARAGRAPH,
-                List.of(GuidebookRun.translated(key, false, false, GuidebookTone.DEFAULT)));
     }
 
     /** "<group> · <tab>", the group taken from the clicked row (not persisted); factions use the overview label.

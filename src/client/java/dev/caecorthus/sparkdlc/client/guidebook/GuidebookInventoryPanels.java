@@ -18,10 +18,6 @@ import dev.caecorthus.sparkdlc.guidebook.GuidebookLayout;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookLayout.Region;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookPanelState;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookBlock;
-import dev.caecorthus.sparkdlc.guidebook.content.GuidebookBlockType;
-import dev.caecorthus.sparkdlc.guidebook.content.GuidebookPage;
-import dev.caecorthus.sparkdlc.guidebook.content.GuidebookRun;
-import dev.caecorthus.sparkdlc.guidebook.content.GuidebookTone;
 import dev.caecorthus.sparkdlc.guidebook.decor.DecorRandom;
 import dev.caecorthus.sparkdlc.guidebook.decor.DecorSet;
 import dev.caecorthus.sparkdlc.guidebook.decor.DecorSetResolver;
@@ -220,17 +216,7 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
     }
 
     private Article article(GuidebookEntry entry, TextRenderer font, int measure) {
-        List<GuidebookBlock> blocks = new ArrayList<>();
-        if (entry.pages().isEmpty()) {
-            List<String> keys = entry.pageKeys().isEmpty() ? List.of(entry.summaryKey()) : entry.pageKeys();
-            for (String translation : keys) blocks.add(new GuidebookBlock(GuidebookBlockType.PARAGRAPH,
-                    List.of(GuidebookRun.translated(translation, false, false, GuidebookTone.DEFAULT))));
-        } else {
-            for (GuidebookPage page : entry.pages()) {
-                if (!blocks.isEmpty()) blocks.add(new GuidebookBlock(GuidebookBlockType.SPACER, List.of()));
-                blocks.addAll(page.blocks());
-            }
-        }
+        List<GuidebookBlock> blocks = GuidebookArticles.blocks(entry);
         // Cache title wrapping with the body. The caption shows the name only (owner 2026-12-14: no new text).
         // 标题随正文缓存换行结果。标题栏只显示名称（所有者 2026-12-14：不新增文字）。
         int titleX = DrawerPaint.titleInset(measure);

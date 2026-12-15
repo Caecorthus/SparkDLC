@@ -1,8 +1,10 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import dev.caecorthus.sparkdlc.component.MapControlComponent;
+import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
+import dev.caecorthus.sparkdlc.round.mapreset.LobbyRules;
 import dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -390,7 +392,12 @@ public final class MapControlGameTest implements FabricGameTest {
         registry.clear();
         registry.register(map, new MapRegistryEntry(map, "Voted", Optional.empty(), enhancements(), 1, 16));
         voting.setLastSelectedDimensionDirect(map);
+        NbtCompound rulesBefore = LobbyRules.root();
+        NbtCompound rules = LobbyRules.root();
+        MapRules.set(rules, MapRules.Field.VOTE_SECONDS, 45);
+        LobbyRules.adopt(server, rules);
         if (LegacyMapMode.enabled(server) || !LegacyMapMode.set(server, true)) {
+            LobbyRules.adopt(server, rulesBefore);
             restoreMaps.run();
             throw new GameTestException("the idle test server must accept switching the old rounds on");
         }
@@ -398,6 +405,7 @@ public final class MapControlGameTest implements FabricGameTest {
             RuntimeException failure = null;
             try {
                 expect(SlimeMaps.status(server).isEmpty(), "the Slime pipeline must be taken down under the old rounds");
+                expect(LobbyRules.root().isEmpty(), "the lobby rules must be out of force under the old rounds");
                 expect(LegacyMapMode.set(server, false), "the idle test server must accept switching the old rounds off");
                 expect(SlimeMaps.isPreparing(), "the map of the last vote must be selected again");
             } catch (RuntimeException caught) {
@@ -414,6 +422,7 @@ public final class MapControlGameTest implements FabricGameTest {
                 LegacyMapMode.set(server, false);
                 lobby.setReadyArea(readyAreaBefore);
                 lobby.setSpawnPos(spawnBefore);
+                LobbyRules.adopt(server, rulesBefore);
                 if (thrown != null) {
                     throw thrown;
                 }

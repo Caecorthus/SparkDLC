@@ -284,7 +284,9 @@ public final class SharedLobbyConfig {
             next.copyFrom(current);
             if (!next.equals(root)) {
                 write(server, next);
-                LobbyRules.adopt(server, next);
+                // Under the old rounds the file keeps its rules and they stay out of force (SlimeMaps.retire).
+                // 旧版开局下文件保留其规则，但规则不生效（SlimeMaps.retire）。
+                if (!dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode.enabled(server)) LobbyRules.adopt(server, next);
             }
         } catch (IOException | RuntimeException error) {
             SparkDLC.LOGGER.error("Could not save lobby defaults in {}", path, error);

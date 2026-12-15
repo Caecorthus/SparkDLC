@@ -1406,6 +1406,11 @@ public final class SlimeMaps {
     private static void retire(MinecraftServer server) {
         stop(server);
         clear(server);
+        // The lobby rules are this pipeline's: the old rounds run Wathe's vote and countdown on Wathe's own numbers.
+        // SharedLobbyConfig.load reads them again from the lobby file when the pipeline starts.
+        // 大厅规则属于本流程：旧版开局的投票与倒计时用 Wathe 自己的数值。流程再次启动时 SharedLobbyConfig.load 会从大厅文件重新读取。
+        dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.clear();
+        dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.apply(server);
         dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig.restoreOverworldLobby(server);
     }
 

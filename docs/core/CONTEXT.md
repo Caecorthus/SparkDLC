@@ -182,6 +182,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   the map of the last vote, as at SERVER_STARTED. The dimension of a map that has a published template is not
   loaded, so the old rounds' vote lists it as unavailable (`MapControl.OLD_ROUNDS_REASON`), and
   `/sparkdlc mapControl <map> on` skips the template validation there.
+  The lobby rules (`round.mapreset.LobbyRules`) are out of force there: `SlimeMaps.retire` drops them, a world save
+  does not adopt them, and `SharedLobbyConfig.load` reads them again from the lobby file when the pipeline starts.
 - **Preserved legacy reset implementation**: the diff-copy code below runs only under the old rounds
   (`LobbyMapReset.interceptStart`, `tick`, and the narrowed Wathe copy in `GameFunctionsMapResetMixin`);
   the Slime bootstrap does not wire it into managed-arena starts. Its gradual reset restores a map's play area from its Wathe

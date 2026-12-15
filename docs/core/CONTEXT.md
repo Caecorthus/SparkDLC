@@ -469,6 +469,15 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   roster). Player names inside lines carry a `ReplayTextTags`
   insertion instead of a hover; the client resolves tooltips by UUID. Sent only
   on request.
+- Map vote names component id: `sparkdlc:map_vote_names` (scoreboard, saved,
+  never synced). `Named`: whether a replay names who voted for the drawn map,
+  on by default and when the key is missing; read when a replay is made
+  (`ReplayMapVote.shown`), so the stored replay keeps what it showed. `Votes`:
+  the administrators' log, every ballot of the latest 50 votes with the time
+  each ended, written whatever the switch says (owner 2026-12-15: a vote is
+  always named to administrators). `/sparkdlc mapVoteNames [on|off]` (admin
+  node) shows or changes the switch, `/sparkdlc mapVoteNames log [<count>]`
+  shows the latest votes.
 - After a match, clients that registered the payload get a short chat summary
   with "open replay" and "show in chat" buttons; other clients keep the full
   chat replay.

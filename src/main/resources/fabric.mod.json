@@ -205,7 +205,8 @@
       "sparkdlc:decree_mage_player",
       "sparkdlc:decree_bound",
       "sparkdlc:map_tasks",
-      "sparkdlc:pathogen_moment"
+      "sparkdlc:pathogen_moment",
+      "sparkdlc:map_vote_names"
     ],
     "sparkdlc:native_wathe_factions": {
       "sparkdlc:jiahao": "JIAHAO",

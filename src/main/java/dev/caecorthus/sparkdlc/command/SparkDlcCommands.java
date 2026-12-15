@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.command.admin.MapControlCommand;
 import dev.caecorthus.sparkdlc.command.admin.SanityCommand;
 import dev.caecorthus.sparkdlc.command.admin.SlimeMapCommand;
 import dev.caecorthus.sparkdlc.command.admin.TaskCommand;
+import dev.caecorthus.sparkdlc.command.replay.MapVoteNamesCommand;
 import dev.caecorthus.sparkdlc.command.replay.ReplayCommand;
 import dev.caecorthus.sparkdlc.command.trait.TraitCommands;
 import dev.caecorthus.sparkdlc.legacy.LegacyCommandAliases;
@@ -115,6 +116,11 @@ public final class SparkDlcCommands {
         // Body-health mode switch and body-health editing (node sparkdlc.command.admin).
         // 部位血量模式开关与部位血量编辑（节点 sparkdlc.command.admin）。
         HealthModeCommand.register(sparkdlc);
+
+        // Map vote names: whether the replay names who voted for the drawn map, and the administrators' log of every
+        // vote (node sparkdlc.command.admin).
+        // 地图投票实名：回放是否点名把票投给抽中地图的玩家，以及每次投票的管理员日志（节点 sparkdlc.command.admin）。
+        MapVoteNamesCommand.register(sparkdlc);
 
         // The map editor entry (node sparkdlc.command.admin, like every other administrator tool). The `map` group is
         // created here, before the editor registers its subtree onto the shared sparkdlc root literal: Brigadier

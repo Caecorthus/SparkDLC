@@ -102,7 +102,7 @@ public final class ReplayPresentation {
         long endedAtMillis = System.currentTimeMillis();
         ReplaySnapshotBuilder.Built built = null;
         try {
-            built = ReplaySnapshotBuilder.build(session, world.getServer().getRegistryManager());
+            built = ReplaySnapshotBuilder.build(session, world.getServer());
         } catch (RuntimeException | LinkageError e) {
             SparkDLC.LOGGER.error("Failed to build the replay screen snapshot; /replay will resend chat", e);
         }

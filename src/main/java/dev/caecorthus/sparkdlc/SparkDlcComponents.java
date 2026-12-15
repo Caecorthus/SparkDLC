@@ -805,5 +805,11 @@ public final class SparkDlcComponents
         registry.registerScoreboardComponent(
                 dev.caecorthus.sparkdlc.component.MapControlComponent.KEY,
                 dev.caecorthus.sparkdlc.component.MapControlComponent::new);
+        // Map vote names: whether the replay names who voted for the drawn map, and the administrators' log of every
+        // ballot; saved, never synced; appended last.
+        // 地图投票实名：回放是否点名把票投给抽中地图的玩家，以及记录每一张选票的管理员日志；写入存档、不同步；追加在最后。
+        registry.registerScoreboardComponent(
+                dev.caecorthus.sparkdlc.replay.MapVoteNamesComponent.KEY,
+                dev.caecorthus.sparkdlc.replay.MapVoteNamesComponent::new);
     }
 }

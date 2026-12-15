@@ -873,9 +873,23 @@ public final class SparkTraitsApi {
             ServerPlayerEntity player,
             BiConsumer<List<Text>, List<Text>> visitor
     ) {
+        replaceTraitsIneligibleForCurrentRole(player, Set.of(), visitor);
+    }
+
+    /**
+     * As {@link #replaceTraitsIneligibleForCurrentRole(ServerPlayerEntity, BiConsumer)}, and the replacement draws never
+     * give a trait of {@code neverDrawn}; one the player already holds and may keep stays.
+     * 同 {@link #replaceTraitsIneligibleForCurrentRole(ServerPlayerEntity, BiConsumer)}，且补抽绝不会给出 {@code neverDrawn}
+     * 中的天赋；玩家原本持有且可以保留的不受影响。
+     */
+    public static void replaceTraitsIneligibleForCurrentRole(
+            ServerPlayerEntity player,
+            Set<Identifier> neverDrawn,
+            BiConsumer<List<Text>, List<Text>> visitor
+    ) {
         // An active Wraith's trait snapshot belongs to the Wraith API. / 激活冤魂的天赋快照归冤魂 API 管理。
         if (visitor != null && !isWraithActive(player)) {
-            TraitRoleChangeRevalidation.replaceTraitsIneligibleForCurrentRole(player, visitor);
+            TraitRoleChangeRevalidation.replaceTraitsIneligibleForCurrentRole(player, neverDrawn, visitor);
         }
     }
 

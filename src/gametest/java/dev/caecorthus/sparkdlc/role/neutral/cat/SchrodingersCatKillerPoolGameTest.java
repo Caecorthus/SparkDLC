@@ -9,6 +9,13 @@ import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerRules;
 import dev.caecorthus.sparkdlc.role.killer.commander.CommanderRole;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.Trait;
+import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
+import dev.caecorthus.sparkdlc.trait.civilian.DopamineTrait;
+import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
@@ -488,6 +495,33 @@ public final class SchrodingersCatKillerPoolGameTest implements FabricGameTest {
         });
     }
 
+    /**
+     * A cat that loses a civilian trait on becoming a killer never draws Last Escape for it (owner 2026-12-15), even
+     * with every other trait switched off.
+     * 猫变为杀手而失去乘客词条时，补抽绝不会给出绝处逢生（所有者 2026-12-15），即使其他词条全部关闭。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "schrodingers_cat_killer_traits", tickLimit = 140)
+    public void aRisenCatNeverDrawsLastEscape(TestContext test) {
+        Round round = new Round(test);
+        Actor killer = round.add("st_ninja", SparkDlcRoles.ninja(), -2.0, 0.0);
+        round.add("st_civilian", WatheRoles.CIVILIAN, 0.0, 2.0);
+        Actor cat = round.add("st_cat", SparkDlcRoles.schrodingersCat(), 2.0, 0.0);
+        round.guard(() -> {
+            TraitWorldComponent switches = TraitWorldComponent.KEY.get(round.world);
+            for (Trait trait : TraitRegistry.values()) {
+                switches.setTraitEnabled(trait.id(), trait.id().equals(TraitIds.LAST_ESCAPE));
+            }
+            TraitPlayerComponent.KEY.get(cat).setActiveTraits(List.of(DopamineTrait.ID), TraitAssignmentReason.RANDOM);
+            return null;
+        });
+        round.kill(cat, killer);
+        round.finish(RISEN_AFTER, () -> {
+            round.checkRisen(cat);
+            check(!SparkTraitsApi.hasActiveTrait(cat, DopamineTrait.ID), "the killer lost the civilian trait");
+            check(!SparkTraitsApi.hasActiveTrait(cat, TraitIds.LAST_ESCAPE), "and did not draw Last Escape for it");
+        });
+    }
+
     // ---- Helpers / 辅助 ----
 
     private static Role commander() {
@@ -642,6 +676,7 @@ public final class SchrodingersCatKillerPoolGameTest implements FabricGameTest {
         private final NbtCompound resultsBefore = new NbtCompound();
         private final NbtCompound mapBefore = new NbtCompound();
         private final NbtCompound timeBefore = new NbtCompound();
+        private final NbtCompound traitsBefore = new NbtCompound();
         private final boolean healthModeBefore;
         private final List<Actor> cast = new ArrayList<>();
         private boolean closed;
@@ -658,6 +693,7 @@ public final class SchrodingersCatKillerPoolGameTest implements FabricGameTest {
             GameRoundEndComponent.KEY.get(world.getScoreboard()).writeToNbt(resultsBefore, world.getRegistryManager());
             MapVariablesWorldComponent.KEY.get(world).writeToNbt(mapBefore, world.getRegistryManager());
             GameTimeComponent.KEY.get(world).writeToNbt(timeBefore, world.getRegistryManager());
+            TraitWorldComponent.KEY.get(world).writeToNbt(traitsBefore, world.getRegistryManager());
             healthModeBefore = mode.isEnabled();
             guard(() -> {
                 game.clearRoleMap();
@@ -806,6 +842,7 @@ public final class SchrodingersCatKillerPoolGameTest implements FabricGameTest {
             GameRoundEndComponent.KEY.get(world.getScoreboard()).readFromNbt(resultsBefore, world.getRegistryManager());
             MapVariablesWorldComponent.KEY.get(world).readFromNbt(mapBefore, world.getRegistryManager());
             GameTimeComponent.KEY.get(world).readFromNbt(timeBefore, world.getRegistryManager());
+            TraitWorldComponent.KEY.get(world).readFromNbt(traitsBefore, world.getRegistryManager());
             HealthModeComponent.KEY.get(world.getServer().getScoreboard()).setEnabled(healthModeBefore);
             game.sync();
         }

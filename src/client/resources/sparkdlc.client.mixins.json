@@ -586,7 +586,8 @@
     "role.neutral.lonewalker.LoneWalkerWatcherProfileMixin",
     "item.gun.DestructionDerringerAimMixin",
     "item.gun.DestructionDerringerCrosshairMixin",
-    "role.civilian.piggod.PigChaseSoundSystemMixin"
+    "role.civilian.piggod.PigChaseSoundSystemMixin",
+    "role.neutral.lonewalker.OutlawGunEquipMixin"
   ],
   "injectors": {
     "defaultRequire": 1

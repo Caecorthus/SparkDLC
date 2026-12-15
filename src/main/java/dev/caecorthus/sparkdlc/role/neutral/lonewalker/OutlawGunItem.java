@@ -92,6 +92,16 @@ public class OutlawGunItem extends DerringerItem {
         return new Settings().maxCount(1);
     }
 
+    /**
+     * Fabric seam: a shot or a reload only flips the spent component, so the held gun never replays the equip animation.
+     * Fabric 接缝：射击与补弹只切换打空组件，因此手持的枪不会重播换手动画。
+     */
+    @Override
+    public boolean allowComponentsUpdateAnimation(PlayerEntity player, Hand hand, ItemStack oldStack,
+                                                  ItemStack newStack) {
+        return false;
+    }
+
     /** Installed once by the client module. / 由客户端模块安装一次。 */
     public static void installClientFire(ClientFire hook) {
         clientFire = hook == null ? NO_CLIENT_FIRE : hook;
@@ -215,7 +225,6 @@ public class OutlawGunItem extends DerringerItem {
                 SoundEvents.ITEM_TRIDENT_THROW, SoundCategory.PLAYERS, 1.0F, 1.6F);
         world.playSound(null, impact.x, impact.y, impact.z,
                 SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 0.35F, 1.8F);
-        shooter.swingHand(Hand.MAIN_HAND, true);
         return target;
     }
 

@@ -97,6 +97,9 @@ public final class FiendReactionService {
             return;
         }
         grant(fiend, reward);
+        if (reward.aura()) {
+            FiendCooldownAura.enqueue(fiend, attacker);
+        }
     }
 
     /** Bomb-pass credit (C6); only {@link FiendBombLedger} calls this. / 炸弹转手奖励（C6）；仅由 {@link FiendBombLedger} 调用。 */
@@ -125,9 +128,6 @@ public final class FiendReactionService {
         }
         if (reward.notes() > 0) {
             fiend.getInventory().offerOrDrop(new ItemStack(WatheItems.NOTE, reward.notes()));
-        }
-        if (reward.aura()) {
-            FiendCooldownAura.enqueue(fiend);
         }
         MutableText message = reward.notes() > 0
                 ? Text.translatable(reward.messageKey(), reward.gold(), reward.notes())

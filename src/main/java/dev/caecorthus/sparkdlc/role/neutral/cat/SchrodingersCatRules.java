@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.neutral.cat;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcFactions;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.game.GameConstants;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -30,6 +31,12 @@ public final class SchrodingersCatRules {
 
     /** Replay cause of the role change. / 身份变更在回放中的原因。 */
     public static final Identifier TRANSFORM_CAUSE = SparkDLC.id("schrodingers_cat_transform");
+
+    /**
+     * Traits the new role's replacement draw never gives: the cat has already survived a death once (owner 2026-12-15).
+     * 换身份后的补抽绝不会给出的词条：猫已经逃过一次死亡（所有者 2026-12-15）。
+     */
+    static final Set<Identifier> NEVER_DRAWN_TRAITS = Set.of(TraitIds.LAST_ESCAPE);
 
     /**
      * Deaths that kill the cat outright even with a killer: falling off the train (shoved or not) and the NoellesRoles

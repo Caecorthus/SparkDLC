@@ -2029,7 +2029,8 @@ Current build baseline:
     the Blind).
 - `role/neutral/fiend/`: Fiend rules (`FiendRules`), side-safe predicates (`FiendParticipation`), the
   `sparkdlc:fiend_moment` world component and its pure state, dormant immunity and hit reactions, cooldown
-  aura, bomb-pass ledger, swallow block, last-one-standing exclusion (`FiendWinExclusion`), the Fiend Moment
+  aura (a Lone Walker is spared by that of their own shot, owner 2026-12-15), bomb-pass ledger, swallow block,
+  last-one-standing exclusion (`FiendWinExclusion`), the Fiend Moment
   shop, economy, win listener, lifecycle and owned effects, the moment-only Dash (`FiendDashRules`,
   `FiendDashService`, `FiendNetworking`, `net/UseFiendDashC2SPayload`), and the dormant feign death
   (`FiendFeignRules`, `FiendFeignState`, the owner-only `sparkdlc:fiend_feign` player component
@@ -2362,7 +2363,8 @@ Current build baseline:
   side and the transform gate), the spectre and transformation (`SchrodingersCatService`), the special-killer pool of
   the killer side (`SchrodingersCatKillerPool`) and the settlement exclusion
   (`SchrodingersCatSettlement`). Its mixins live in `mixin/role/neutral/cat/`; the trait swap asks
-  `SparkTraitsApi.replaceTraitsIneligibleForCurrentRole` directly. No client code.
+  `SparkTraitsApi.replaceTraitsIneligibleForCurrentRole` directly and never draws `last_escape` (owner 2026-12-15). No
+  client code.
 - `role/neutral/koko/`: 泽渡可可 Sawatari Koko (`sparkdlc:koko`, color `0xA296CC`), contributed in PR #223, rebuilt
   in review on the Hanna model (owner spec and decisions 2026-11-13) and reworked on the owner spec of 2026-12-04 (the
   stream became a server-run minigame paid per Split Screen holder, the win no longer needs a stream, Speed III became

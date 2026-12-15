@@ -36,6 +36,23 @@
             },
             {
               "type": "section",
+              "text": "有【善良】词条时",
+              "tone": "good"
+            },
+            {
+              "type": "bullet",
+              "text": "杀手阵营的人被你杀死后，不会变成仆从。其他人才会。"
+            },
+            {
+              "type": "bullet",
+              "text": "你的仆从也带【善良】，和好人一起赢。"
+            },
+            {
+              "type": "bullet",
+              "text": "你的理智会下降。理智低于 55% 时，看不到尸体的身份和词条。"
+            },
+            {
+              "type": "section",
               "text": "尸体",
               "tone": "info"
             },

@@ -10,6 +10,8 @@ import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaComponent;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -60,7 +62,8 @@ public final class RemiliaConvertHud {
             return;
         }
         RemiliaConvertHudRules.Line line = RemiliaConvertHudRules.line(
-                RemiliaComponent.KEY.get(player).convertCooldownRemaining(client.world.getTime()));
+                RemiliaComponent.KEY.get(player).convertCooldownRemaining(client.world.getTime()),
+                SparkTraitsApi.hasActiveTrait(player, TraitIds.CONSCIENCE));
         // The corner row is taken by the shared witch skill line (defensive: Remilia has no witch skill id) or by the
         // Saint's Karma line, which any killer of a Hellfire Saint can carry, drawn flush in the corner.
         // 右下角这一行可能被共享魔女技能行占用（防御性处理：蕾米莉亚没有魔女技能 id），或被圣徒业报行占用（任何在地狱火期间击杀

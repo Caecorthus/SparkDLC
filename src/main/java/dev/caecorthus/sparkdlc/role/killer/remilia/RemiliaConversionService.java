@@ -9,6 +9,8 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorViewing;
+import dev.caecorthus.sparkdlc.faction.api.FactionIds;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.BodyRevival;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerRules;
@@ -21,6 +23,7 @@ import dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.tablet.TabletStateService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.util.RoleDisplayTextRules;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.Role;
@@ -83,6 +86,8 @@ import java.util.UUID;
  *   are an ordinary spectator from then on. The hold also ends when they are no longer a dead spectator of an ACTIVE
  *   round, and yields to a Lone Walker Moment, which holds its watchers' view itself. The mark ends a security-monitor
  *   view, and a client that only begins tracking the corpse later (a reconnect) is told the camera again.</li>
+ *   <li>Conscience (owner 2026-12-15): a Remilia holding it at the kill marks nobody of the killer faction
+ *   ({@link RemiliaRules#sparesKiller}, nothing is spent), and the servant she makes rises holding it.</li>
  *   <li>Who made whom is remembered only for the two lines and the replay ({@code MASTERS}, in memory): the rise works
  *   without it.</li>
  * </ul>
@@ -100,7 +105,8 @@ import java.util.UUID;
  * （{@code ServerPlayerEntityRemiliaHoldMixin}、{@code ServerPlayNetworkHandlerRemiliaHoldMixin}），也没有本能（只同步给本人的
  * {@code held} 标记，客户端的 {@code RemiliaHoldInstinctMixin}）。拒绝、超时或无法站起时解除固定：此后他就是普通的旁观者。不再是
  * ACTIVE 回合的死亡旁观者时固定同样结束；孤行者时刻会自行固定其观看者的视角，此时让位于它。标记会结束监控画面；之后才开始追踪
- * 尸体的客户端（重连）会再被告知一次视角。谁转换了谁只为两条提示与回放而记住（{@code MASTERS}，仅在内存
+ * 尸体的客户端（重连）会再被告知一次视角。善良（所有者 2026-12-15）：击杀时持有善良的蕾米莉亚不会标记杀手阵营的玩家
+ * （{@link RemiliaRules#sparesKiller}，不花费任何东西），她造出的仆从站起时也持有善良。谁转换了谁只为两条提示与回放而记住（{@code MASTERS}，仅在内存
  * 中）：没有它也能站起。
  */
 public final class RemiliaConversionService {
@@ -213,9 +219,15 @@ public final class RemiliaConversionService {
                         SparkTraitsApi.isLastStandDeathIntercepted(victim)))) {
             return;
         }
+        boolean conscience = heldConscience(attacker, game);
+        if (RemiliaRules.sparesKiller(conscience,
+                FactionIds.KILLER.equals(SparkFactionApi.resolveEffectiveFaction(victim, game)))) {
+            return;
+        }
         state.setConvertReadyTick(RemiliaRules.readyTickAfterConversion(now, state.convertReadyTick()));
         RemiliaServantComponent mark = RemiliaServantComponent.KEY.get(victim);
         mark.setRiseTick(RemiliaRules.riseTick(now));
+        mark.setConscience(conscience);
         // Held from now until the answer; the next tick finds the corpse (or, with none, pins them where they are).
         // A security-monitor view ends first: its delayed camera packet would otherwise show the remote camera while
         // the server holds them at the corpse.
@@ -228,6 +240,18 @@ public final class RemiliaConversionService {
         MASTERS.put(victim.getUuid(), attacker.getUuid());
         victim.sendMessage(Text.translatable(MARKED_KEY, TickTime.ceilSeconds(RemiliaRules.SERVANT_RISE_DELAY_TICKS))
                 .formatted(Formatting.GOLD), false);
+    }
+
+    /**
+     * Whether Remilia holds Conscience at this kill. A dead one has lost her traits (Conscience kills her for killing a
+     * civilian, before this phase runs), so her death snapshot answers; a living one is judged by what she holds now.
+     * 蕾米莉亚在这次击杀时是否持有善良。已死亡的她已失去词条（杀死好人时善良会让她先死，早于本阶段），由死亡快照回答；存活的她按当前
+     * 持有的词条判断。
+     */
+    private static boolean heldConscience(ServerPlayerEntity remilia, GameWorldComponent game) {
+        return game.isPlayerDead(remilia.getUuid())
+                ? SparkTraitsApi.heldTraitAtDeath(remilia, TraitIds.CONSCIENCE)
+                : SparkTraitsApi.hasActiveTrait(remilia, TraitIds.CONSCIENCE);
     }
 
     /**
@@ -471,6 +495,13 @@ public final class RemiliaConversionService {
         Role servant = SparkDlcRoles.remiliaServant();
         BodyRevival.standUpAs(world, dead, body, servant, RemiliaRules.CONVERTED_EVENT,
                 RemiliaServantRules.RISE_BALANCE, "Remilia conversion");
+        // The servant cannot roll Conscience, so it is handed over, after RoleAssigned so the trait's own hook takes
+        // away the killer walkie-talkie and before the tablet so its first view is a good player's.
+        // 仆从无法抽到善良，因此在这里传给它：放在 RoleAssigned 之后，使词条自己的钩子收走杀手对讲机；放在平板之前，使平板的首个视图就是
+        // 好人的视图。
+        if (RemiliaServantComponent.KEY.get(dead).conscience()) {
+            SparkTraitsApi.grantActiveTraitForRuntime(dead, TraitIds.CONSCIENCE);
+        }
         // After RoleAssigned, so no role listener takes them back: the 180 s (the servant's own RoleAssigned listener
         // has normally started them already; this is the same tick), the knife and the tablet.
         // 在 RoleAssigned 之后，使职业监听器不会把它们收回：180 秒（仆从自己的 RoleAssigned 监听通常已经开始计时；这里是同一刻）、

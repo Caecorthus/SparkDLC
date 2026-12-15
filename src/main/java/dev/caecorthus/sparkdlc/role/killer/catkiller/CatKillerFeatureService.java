@@ -31,9 +31,9 @@ public final class CatKillerFeatureService {
         // Listed under 【联动-残月】 in listRoles, not under the killers (owner 2026-12-09).
         // 在 listRoles 中列于【联动-残月】，而不是杀手之下（所有者 2026-12-09）。
         RoleListCategories.assign(CatKillerRules.ROLE_ID, RoleListCategories.CROSSOVER_STARRAIL);
-        // Owner 2026-12-11: Conscience conflicts with every 【联动-残月】 role; only the Cat Necromancer may hold it
-        // (and passes it to the Cat Killers she raises). / 所有者 2026-12-11：善良与所有【联动-残月】职业冲突；只有猫娘召唤师
-        // 可以持有（并传给她复活的猫娘杀手）。
+        // Owner 2026-12-11, 2026-12-15: Conscience conflicts with every 【联动-残月】 role but the Cat Necromancer and
+        // Remilia, who pass theirs to the Cat Killers and servants they make. / 所有者 2026-12-11、2026-12-15：善良与
+        // 【联动-残月】职业冲突，只有猫娘召唤师与蕾米莉亚可以持有，并传给她们造出的猫娘杀手与仆从。
         SparkTraitsApi.registerRoleExcludedTraits(CatKillerRules::isCatKiller, Set.of(TraitIds.CONSCIENCE));
         CatKillerExpiryService.register();
         CatKillerShopService.register();

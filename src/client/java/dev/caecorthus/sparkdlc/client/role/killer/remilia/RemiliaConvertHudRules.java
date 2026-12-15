@@ -22,6 +22,7 @@ import dev.caecorthus.sparkdlc.util.TickTime;
  */
 public final class RemiliaConvertHudRules {
     public static final String READY_KEY = "hud.sparkdlc.remilia.convert.ready";
+    public static final String READY_CONSCIENCE_KEY = "hud.sparkdlc.remilia.convert.ready.conscience";
     public static final String COOLDOWN_KEY = "hud.sparkdlc.remilia.convert.cooldown";
     /** Opaque Remilia role colour. / 不透明的蕾米莉亚职业色。 */
     public static final int READY_COLOR = 0xFF000000 | RemiliaRules.ROLE_COLOR;
@@ -53,14 +54,15 @@ public final class RemiliaConvertHudRules {
     }
 
     /**
-     * The cooldown in whole seconds rounded up while one remains, else the ready line.
-     * 仍有冷却时为向上取整的冷却秒数，否则为就绪行。
+     * The cooldown in whole seconds rounded up while one remains, else the ready line, which tells a Remilia holding
+     * Conscience that killers do not count ({@link RemiliaRules#sparesKiller}).
+     * 仍有冷却时为向上取整的冷却秒数，否则为就绪行；持有善良的蕾米莉亚的就绪行说明杀手不算（{@link RemiliaRules#sparesKiller}）。
      */
-    public static Line line(int cooldownTicks) {
+    public static Line line(int cooldownTicks, boolean conscience) {
         if (cooldownTicks > 0) {
             return new Line(COOLDOWN_KEY, TickTime.ceilSeconds(cooldownTicks), MUTED_COLOR);
         }
-        return new Line(READY_KEY, -1, READY_COLOR);
+        return new Line(conscience ? READY_CONSCIENCE_KEY : READY_KEY, -1, READY_COLOR);
     }
 
     /** Left x of a right-aligned line. / 右对齐行的左侧 x。 */

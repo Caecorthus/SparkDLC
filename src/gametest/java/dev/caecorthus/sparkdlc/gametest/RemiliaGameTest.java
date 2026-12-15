@@ -32,6 +32,10 @@ import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadRules;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOfferPackets;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.Trait;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.doctor4t.wathe.api.Role;
@@ -540,6 +544,71 @@ public final class RemiliaGameTest implements FabricGameTest {
             check(stage.game.getRole(remilia) == SparkDlcRoles.remilia() && stage.game.getRole(bystander) == WatheRoles.CIVILIAN
                     && GameFunctions.isPlayerPlayingAndAlive(remilia), "Remilia and a bystander are untouched");
             check(KILLS.stream().filter(kill -> kill.victim() == dead).count() == 1, "the rise kills nobody");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Owner 2026-12-15: Remilia may roll Conscience, her servant still may not. Holding it, her kill of a killer or of
+     * an Impostor marks nobody and spends nothing; her kill of a neutral and of a civilian (which kills her too) still
+     * marks, and the servant rises holding Conscience: on the good side, no walkie-talkie, not in the killers' servant
+     * colour. Without Conscience she converts a killer and the servant holds none.
+     * 所有者 2026-12-15：蕾米莉亚可以抽到善良，她的仆从仍不能。持有善良时，她杀死杀手或内鬼不标记任何人，也不花费任何东西；杀死
+     * 中立与好人（后者会让她自己也死）仍会标记，仆从站起时带善良：属于好人、没有对讲机、在杀手本能里不是仆从色。没有善良时，她能转换
+     * 杀手，仆从也不带善良。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aConscienceRemiliaSparesKillersAndPassesConscienceOn(TestContext context) {
+        Trait conscience = TraitRegistry.get(TraitIds.CONSCIENCE);
+        check(SparkTraitsApi.canLockTraitForRole(conscience, SparkDlcRoles.remilia())
+                        && !SparkTraitsApi.canLockTraitForRole(conscience, SparkDlcRoles.remiliaServant()),
+                "Remilia may hold Conscience, the servant cannot roll it");
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity remilia = stage.join("rg_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            ServerPlayerEntity killer = stage.join("rg_killer", WatheRoles.KILLER, 3.0, 0.0, null);
+            RemiliaComponent cooldown = RemiliaComponent.KEY.get(remilia);
+            SparkTraitsApi.grantActiveTraitForRuntime(remilia, TraitIds.CONSCIENCE);
+
+            ServerPlayerEntity fellow = stage.join("rg_fellow", WatheRoles.KILLER, 1.0, 0.0, null);
+            ServerPlayerEntity impostor = stage.join("rg_impostor", WatheRoles.CIVILIAN, 1.0, 1.0, null);
+            SparkTraitsApi.grantActiveTraitForRuntime(impostor, TraitIds.IMPOSTOR);
+            for (ServerPlayerEntity spared : List.of(fellow, impostor)) {
+                GameFunctions.killPlayer(spared, true, remilia, GameConstants.DeathReasons.KNIFE, true);
+                check(stage.game.isPlayerDead(spared.getUuid())
+                                && !RemiliaServantComponent.KEY.get(spared).awaitingRise()
+                                && cooldown.convertReadyTick() == 0L && GameFunctions.isPlayerPlayingAndAlive(remilia),
+                        spared.getGameProfile().getName() + " is killer-side: no mark, nothing spent");
+            }
+
+            ServerPlayerEntity neutral = stage.join("rg_neutral", SparkDlcRoles.furandoru(), 1.0, 2.0, null);
+            GameFunctions.killPlayer(neutral, true, remilia, GameConstants.DeathReasons.KNIFE, true);
+            check(RemiliaServantComponent.KEY.get(neutral).awaitingRise()
+                    && GameFunctions.isPlayerPlayingAndAlive(remilia), "a neutral is marked");
+            cooldown.clear();
+
+            ServerPlayerEntity civilian = stage.join("rg_civilian", WatheRoles.CIVILIAN, 1.0, 3.0, null);
+            GameFunctions.killPlayer(civilian, true, remilia, GameConstants.DeathReasons.KNIFE, true);
+            check(stage.game.isPlayerDead(remilia.getUuid())
+                            && !SparkTraitsApi.hasActiveTrait(remilia, TraitIds.CONSCIENCE)
+                            && RemiliaServantComponent.KEY.get(civilian).awaitingRise(),
+                    "a civilian is marked although the kill cost her life");
+            check(answered(civilian, true) && stage.game.getRole(civilian) == SparkDlcRoles.remiliaServant()
+                            && SparkTraitsApi.hasActiveTrait(civilian, TraitIds.CONSCIENCE)
+                            && FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(civilian, stage.game)),
+                    "the servant rises holding Conscience: " + SparkTraitsApi.getActiveTraitIds(civilian));
+            check(count(civilian, WatheItems.WALKIE_TALKIE) == 0 && count(civilian, WatheItems.KNIFE) == 1
+                    && count(civilian, SparkDlcItems.tablet()) == 1, "a knife and a tablet, no walkie-talkie: " + items(civilian));
+            check(RemiliaServantInstinctRules.killerInstinctColor(killer, civilian, stage.game) == null,
+                    "the killers do not see it as their servant");
+
+            ServerPlayerEntity plain = stage.join("rg_plain", SparkDlcRoles.remilia(), -1.0, 2.0, null);
+            GameFunctions.killPlayer(killer, true, plain, GameConstants.DeathReasons.KNIFE, true);
+            check(answered(killer, true) && stage.game.getRole(killer) == SparkDlcRoles.remiliaServant()
+                            && !SparkTraitsApi.hasActiveTrait(killer, TraitIds.CONSCIENCE),
+                    "without Conscience a killer is converted and gets none");
         } finally {
             stage.restore();
         }
@@ -1231,11 +1300,11 @@ public final class RemiliaGameTest implements FabricGameTest {
         check(RemiliaServantInstinctRules.SERVANT_COLOR == RemiliaServantRules.ROLE_COLOR
                 && RemiliaServantInstinctRules.SERVANT_COLOR == 0x716279, "the servant's role colour");
         check(Integer.valueOf(RemiliaServantInstinctRules.SERVANT_COLOR)
-                        .equals(RemiliaServantInstinctRules.killerInstinctColor(true, true, false, false))
-                        && RemiliaServantInstinctRules.killerInstinctColor(false, true, false, false) == null
-                        && RemiliaServantInstinctRules.killerInstinctColor(true, false, false, false) == null
-                        && RemiliaServantInstinctRules.killerInstinctColor(true, true, true, false) == null
-                        && RemiliaServantInstinctRules.killerInstinctColor(true, true, false, true) == null,
+                        .equals(RemiliaServantInstinctRules.killerInstinctColor(true, false, true, false, false))
+                        && RemiliaServantInstinctRules.killerInstinctColor(false, false, true, false, false) == null
+                        && RemiliaServantInstinctRules.killerInstinctColor(true, false, false, false, false) == null
+                        && RemiliaServantInstinctRules.killerInstinctColor(true, false, true, true, false) == null
+                        && RemiliaServantInstinctRules.killerInstinctColor(true, false, true, false, true) == null,
                 "only a living servant other than the viewer, not spectating or in creative");
         Stage stage = new Stage(context);
         try {

@@ -3083,8 +3083,14 @@ Current build baseline:
     `RemiliaComponent.convertReadyTick` = now + 120 s (never lowering a longer forced one), the victim's
     `RemiliaServantComponent.riseTick` = now + 30 s, the gold chat line
     `message.sparkdlc.remilia_blood_servant.marked` to the victim, and the victim-to-Remilia uuid is remembered in
-    memory (`MASTERS`) for the lines and the replay only. A kill inside the cooldown, or of an excluded victim, marks
-    nobody and spends nothing. No free-killer-seat check (StarRailExpress has none).
+    memory (`MASTERS`) for the lines and the replay only. Conscience (owner 2026-12-15: "转化仆从限定为击杀非杀手阵营玩家",
+    "转化的仆从会拥有善良词条"): Remilia may hold it, like the Cat Necromancer and unlike every other 【联动-残月】
+    killer. One who holds it at the kill (`heldConscience`: her active traits, or her death snapshot once she is dead,
+    as Conscience kills her for a civilian before this phase) marks nobody whose effective faction
+    (`SparkFactionApi.resolveEffectiveFaction`: Impostor in, Conscience out) is the killers
+    (`RemiliaRules.sparesKiller`, nothing spent), and the mark keeps it in `RemiliaServantComponent.conscience` (NBT
+    `Conscience`, unsynced), since she may be dead or offline at the rise. A kill inside the cooldown, or
+    of an excluded victim, marks nobody and spends nothing. No free-killer-seat check (StarRailExpress has none).
   - Rise: a due `riseTick` whose player could rise but holds another revival's open question
     (`RevivalOffers.hasOpenOffer`, one offer at a time) is moved `RemiliaRules.SERVANT_RISE_RETRY_TICKS` (1 s) ahead,
     so the spent cooldown is not lost to someone else's offer (accepting that one assigns a role, which clears the
@@ -3093,7 +3099,9 @@ Current build baseline:
     `CatNecromancerRules.revivableBody` (in the round, dead, spectating, a real body, not hidden by the Scavenger, not
     taken by Last Stand). The accepted callback checks all of it again and calls `BodyRevival.standUpAs` (see the Cat
     Necromancer section) with the role-change cause `sparkdlc:remilia_converted` and the balance
-    `RemiliaServantRules.RISE_BALANCE` (0); then the 180 s start, one Wathe knife and one tablet are given (the rise
+    `RemiliaServantRules.RISE_BALANCE` (0); a mark made with Conscience hands the servant Conscience
+    (`SparkTraitsApi.grantActiveTraitForRuntime`; the servant still cannot roll it); then the
+    180 s start, one Wathe knife and one tablet are given (the rise
     empties the inventory, and the tablet's Sabotage page is how a killer turns the lights off in this mod; its view
     is synced at once, `TabletStateService.syncTo`), the gold chat line `message.sparkdlc.remilia_blood_servant.risen`
     to the servant (Remilia's name, or the role name when she is offline), the green action-bar line
@@ -3173,13 +3181,15 @@ Current build baseline:
       playing and alive, ACTIVE round after the fade, Wathe train HUD on, F1 off, not swallowed by a Taotie) and the
       Fiend Dash layout. `RemiliaConvertHudRules.line(cooldownTicks)`: "仆从冷却：N秒" (grey,
       `hud.sparkdlc.remilia.convert.cooldown`) while `RemiliaComponent.convertCooldownRemaining(worldTime)` > 0, else
-      "下一个被你杀死的人会变成仆从" (role colour, `.ready`). It never promises a servant (who can be converted and
+      "下一个被你杀死的人会变成仆从" (role colour, `.ready`; with Conscience "下一个被你杀死的非杀手会变成仆从",
+      `.ready.conscience`). It never promises a servant (who can be converted and
       the dead player's answer are the server's). The client sends nothing.
     - `RemiliaSisterSight` (owner: "当恶魔之妹在你身旁5格内时，你将看到她的高亮的颜色"): for a living Remilia (real
       role, confirmed server, not swallowed) a living Devil's Sister within `RemiliaRules.SISTER_SIGHT_RANGE` (5
       blocks, feet to feet, edge included) answers `HighlightResult.always(FurandoruRules.ROLE_COLOR, 90)`, key held
       or not. Target gates are the other role outlines' (Koko's): playing and alive, not spectating or creative, not
       invisible (to the viewer), not swallowed, not `SparkTraitsApi.isInstinctHidden`. Being an `always` result it
+      reaches a Conscience Remilia through `keylessColor` in the trait HEAD's Conscience branch, like the lethal mark, and
       survives the sister's cloak (her section) and a blackout's key release; `skip()` (100) answers and the veto
       wrappers (Fear, a Phantom's invisibility) still hide her.
   - Client, role psycho skins (`client/role/killer/psychoskin/RolePsychoSkin`, mixins
@@ -3231,7 +3241,8 @@ Current build baseline:
       (`client/mixin/trait/WatheClientMixin`) asks `RemiliaServantInstinctRules.killerInstinctColor` right after the
       Commander, for an effective-killer viewer holding the key and past every hide, and answers
       `RemiliaServantInstinctRules.SERVANT_COLOR` (`RemiliaServantRules.ROLE_COLOR`) for a living servant other than
-      the viewer; every other target (a plain killer, Remilia) gets null and keeps Wathe's killer red. A servant
+      the viewer; a servant holding Conscience gets null and the green of every Conscience killer, as it is no teammate;
+      every other target (a plain killer, Remilia) gets null and keeps Wathe's killer red. A servant
       viewer's own wrapper above still repaints it the passenger green. Not covered: the
       Morphling "original body revealed to a local killer holding instinct" (`MorphlingAppearanceClientHelper`) and
       the blackout team sight treat a servant like any killer.

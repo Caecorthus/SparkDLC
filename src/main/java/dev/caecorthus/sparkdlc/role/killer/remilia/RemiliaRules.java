@@ -162,6 +162,15 @@ public final class RemiliaRules {
     }
 
     /**
+     * Owner 2026-12-15: a Remilia holding Conscience makes servants only of players outside the killer faction, as it
+     * stands after Conscience and Impostor; without Conscience nobody is spared.
+     * 所有者 2026-12-15：持有善良的蕾米莉亚只能把非杀手阵营的玩家变成仆从，阵营按善良与内鬼翻转之后计算；没有善良时不排除任何人。
+     */
+    public static boolean sparesKiller(boolean conscience, boolean victimKillerFaction) {
+        return conscience && victimKillerFaction;
+    }
+
+    /**
      * The ready tick after a kill at {@code now} that made a servant: the full cooldown, never earlier than a forced
      * ready tick. / 在 {@code now} 产生仆从的击杀之后的就绪刻：完整冷却，绝不早于强制冷却设定的就绪刻。
      */

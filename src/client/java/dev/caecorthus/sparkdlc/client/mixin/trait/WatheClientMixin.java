@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.client.role.civilian.coroner.CoronerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.commander.CommanderClient;
 import dev.caecorthus.sparkdlc.client.role.killer.blackraven.BlackRavenInstinctClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.natsume.NatsumeTaskMarkInstinctHooks;
+import dev.caecorthus.sparkdlc.client.role.killer.remilia.RemiliaSisterSight;
 import dev.caecorthus.sparkdlc.client.role.killer.remiliaservant.RemiliaServantInstinctRules;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -220,15 +221,17 @@ public abstract class WatheClientMixin {
             // curse the viewer used, not to the killer instinct Conscience restricts, so they show for a Conscience
             // viewer too, ahead of the Conscience colour, with their own hiding rules (owner 2026-12-14). Only when
             // the mark is what Wathe's event would draw: a higher answer, such as a priority-100 skip() (the
-            // uncamouflaged Stowaway behind a wall), still wins, as for the Party Animal's keyless outlines.
+            // uncamouflaged Stowaway behind a wall), still wins, as for the Party Animal's keyless outlines. Remilia's
+            // sight of the Devil's Sister within 5 blocks is her own passive and goes the same way.
             // 免按键的下一击标记（义之剑 / 巨幕铁斧）与窃时诅咒描边属于观察者用过的物品或诅咒，而非善良所限制的杀手本能，
             // 因此善良观察者同样能看到，且先于善良颜色，并沿用它们各自的隐藏规则（所有者 2026-12-14）。仅当 Wathe 事件
             // 实际会画出该标记时才采用：更高的答复（例如优先级 100 的 skip()，墙后未伪装的偷渡者）仍然优先，与派对狂的
-            // 免按键描边相同。
-            Integer usedItemOutline = sparkdlc$winningKeylessMark(playerTarget,
-                    LethalMarkClient.keylessColor(playerTarget), TimeTheftClientHighlight.keylessColor(playerTarget));
-            if (usedItemOutline != null) {
-                cir.setReturnValue(usedItemOutline);
+            // 免按键描边相同。蕾米莉亚能看到 5 格内的恶魔之妹是她自己的被动，同样走这里。
+            Integer ownKeylessOutline = sparkdlc$winningKeylessMark(playerTarget,
+                    LethalMarkClient.keylessColor(playerTarget), TimeTheftClientHighlight.keylessColor(playerTarget),
+                    RemiliaSisterSight.keylessColor(playerTarget));
+            if (ownKeylessOutline != null) {
+                cir.setReturnValue(ownKeylessOutline);
                 return;
             }
             // Bomb holders keep Bomber instinct visibility beyond Conscience's normal 10-block range.
@@ -345,13 +348,14 @@ public abstract class WatheClientMixin {
 
     /**
      * The keyless mark colour Wathe's event would actually draw on {@code target}: one of {@code first} /
-     * {@code second} (each the mark's own answer, or null), and only when the event's winning verdict is that keyless
+     * {@code second} / {@code third} (each the mark's own answer, or null), and only when the event's winning verdict is that keyless
      * colour, so a higher answer (a skip() veto, a keyed outline while the key is held) still wins.
-     * Wathe 事件实际会在目标上画出的免按键标记颜色：{@code first} / {@code second} 之一（各为该标记自身的答复或 null），且仅当
+     * Wathe 事件实际会在目标上画出的免按键标记颜色：{@code first} / {@code second} / {@code third} 之一（各为该标记自身的答复或 null），且仅当
      * 事件的胜出裁决正是该免按键颜色时才返回，因此更高的答复（skip() 否决、按键时的按键描边）仍然优先。
      */
-    private static Integer sparkdlc$winningKeylessMark(PlayerEntity target, Integer first, Integer second) {
-        if (first == null && second == null) {
+    private static Integer sparkdlc$winningKeylessMark(PlayerEntity target, Integer first, Integer second,
+                                                        Integer third) {
+        if (first == null && second == null && third == null) {
             return null;
         }
         GetInstinctHighlight.HighlightResult verdict = GetInstinctHighlight.EVENT.invoker().getHighlight(target);
@@ -359,7 +363,8 @@ public abstract class WatheClientMixin {
             return null;
         }
         int color = verdict.color();
-        return (first != null && first == color) || (second != null && second == color) ? color : null;
+        return (first != null && first == color) || (second != null && second == color)
+                || (third != null && third == color) ? color : null;
     }
 
     /**

@@ -119,14 +119,17 @@ final class SelfSelectDraw {
     /**
      * Who picks and who only reads. The killers, the Witch faction and Team Jiahao pick; everyone else reads, and so
      * does a member of those three who keeps the dealt role: a killer carrying Conscience (owner 2026-12-14), a player
-     * an admin decided for, and the holder of a role that is dealt together with another player's. A killer who only
-     * reads sits as a viewer. A member of the Witch faction or of Team Jiahao who only reads keeps the faction seat
-     * (owner: "嘉豪 + 魔女阵营：开局知道己方阵营的玩家；期间可以交流"): they see the faction and talk to it, and are
-     * simply not among {@link SelfSelectOpening#pickers}.
+     * an admin decided for, and the holder of a role that is dealt together with another player's. A member who only
+     * reads keeps the faction seat and is simply not among {@link SelfSelectOpening#pickers}: in the Witch faction
+     * and Team Jiahao they see the faction and talk to it (owner: "嘉豪 + 魔女阵营：开局知道己方阵营的玩家；期间可以交流"),
+     * among the killers they have a number, see the numbered roster and send emotes (the roster must show the whole
+     * team, so a locked or tied killer is on it). The one exception is the killer carrying Conscience, who sits as a
+     * viewer: no number, no roster, no emotes (owner).
      * 谁自选、谁只阅读。杀手、魔女阵营与嘉豪阵营自选；其余玩家只阅读，这三组中保留发到身份的成员也一样：带【善良】的杀手（所有者
-     * 2026-12-14）、管理员已替其决定的玩家，以及与其他玩家的身份一同发放的身份的持有者。只阅读的杀手坐在观看者分组。只阅读的魔女
-     * 阵营或嘉豪阵营成员保留阵营分组（所有者：“嘉豪 + 魔女阵营：开局知道己方阵营的玩家；期间可以交流”）：他们能看到本阵营并与之
-     * 交流，只是不在 {@link SelfSelectOpening#pickers} 之中。
+     * 2026-12-14）、管理员已替其决定的玩家，以及与其他玩家的身份一同发放的身份的持有者。只阅读的成员保留阵营分组，只是不在
+     * {@link SelfSelectOpening#pickers} 之中：魔女阵营与嘉豪阵营的这类成员能看到本阵营并与之交流（所有者：“嘉豪 + 魔女阵营：
+     * 开局知道己方阵营的玩家；期间可以交流”），杀手中的这类成员有编号、能看到编号名单并发送表情（名单必须显示整支队伍，因此被锁定
+     * 或绑定身份的杀手也在其上）。唯一的例外是带【善良】的杀手，他坐在观看者分组：没有编号、没有名单、不能发表情（所有者）。
      */
     private static void seat(SelfSelectOpening opening, Set<UUID> locked) {
         opening.dealt.forEach((player, role) -> {
@@ -134,12 +137,12 @@ final class SelfSelectDraw {
             if (faction.talks()) {
                 opening.factions.computeIfAbsent(faction, ignored -> new ArrayList<>()).add(player);
             }
-            boolean keeps = locked.contains(player)
-                    || faction == Seat.KILLER && (opening.traits.carriesConscience(player)
-                    || !isOpenKillerSeat(role) && !isStranded(role, opening.dealt.values()));
-            // A member of a talking faction stays with it even when they keep the dealt role; a killer who keeps
-            // theirs only reads. / 可交流阵营的成员即使保留发到的身份也留在本阵营；保留身份的杀手只阅读。
-            opening.seats.put(player, keeps && !faction.talks() ? Seat.VIEWER : faction);
+            boolean conscience = faction == Seat.KILLER && opening.traits.carriesConscience(player);
+            boolean keeps = locked.contains(player) || conscience
+                    || faction == Seat.KILLER && !isOpenKillerSeat(role) && !isStranded(role, opening.dealt.values());
+            // A member stays with the faction even when they keep the dealt role; only the Conscience killer is
+            // seated apart. / 成员即使保留发到的身份也留在本阵营；只有带【善良】的杀手另坐。
+            opening.seats.put(player, conscience ? Seat.VIEWER : faction);
             if (!keeps && faction.picks()) {
                 opening.pickers.add(player);
             }

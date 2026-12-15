@@ -63,10 +63,11 @@ final class SelfSelectOpening {
     /**
      * Who picks. A fact of its own, not read off the seat: a member of the Witch faction or of Team Jiahao who keeps
      * the dealt role (an admin decided for them) still sits with the faction, sees it and talks to it, but picks
-     * nothing. At the release a faction member whose kept role an admin gave to somebody else joins them, with the
+     * nothing, and so does a killer who keeps theirs (locked, or tied to a partner's role): numbered, on the roster,
+     * no pick. At the release a faction member whose kept role an admin gave to somebody else joins them, with the
      * role drawn for them ({@code SelfSelectDraw.reconcile}).
      * 谁自选。这是独立的事实，不从分组推出：保留发到身份的魔女阵营或嘉豪阵营成员（管理员已替其决定）仍与本阵营坐在一起，能看到
-     * 本阵营并与之交流，但不自选。发牌时，所保留的身份被管理员给了别人的阵营成员会带着为其抽到的身份加入其中
+     * 本阵营并与之交流，但不自选；保留发到身份的杀手（被锁定，或与搭档的身份绑定）也一样：有编号、在名单上、不自选。发牌时，所保留的身份被管理员给了别人的阵营成员会带着为其抽到的身份加入其中
      * （{@code SelfSelectDraw.reconcile}）。
      */
     final Set<UUID> pickers = new LinkedHashSet<>();
@@ -326,7 +327,8 @@ final class SelfSelectOpening {
 
     /**
      * The killers as a killer sees them: one nameless entry per number, in the order of the numbers, with that
-     * killer's live pick while picks are open and their role once the draw is done. No UUID and no name of a player
+     * killer's live pick while picks are open and their role once the draw is done (a member who keeps the dealt
+     * role shows it from the start, as in {@link #mates}). No UUID and no name of a player
      * is put into it, the recipient's own included: a killer finds themselves by {@link View#selfNumber()}.
      * 杀手眼中的杀手们：每个编号一条没有名字的记录，按编号顺序排列，选择开放期间为该杀手的实时选择，抽签完成后为其身份。其中不放入
      * 任何玩家的 UUID 与名字，接收者本人也不例外：杀手通过 {@link View#selfNumber()} 找到自己。

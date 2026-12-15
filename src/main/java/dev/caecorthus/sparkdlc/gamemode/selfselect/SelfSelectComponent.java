@@ -59,17 +59,22 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
     /** The group a player sits in during the opening. / 玩家在开局阶段所属的分组。 */
     public enum Seat {
         /**
-         * Keeps the dealt role and only reads its guide: civilians, police, neutrals, and the killers who do not pick
-         * (carrying Conscience, owner 2026-12-14; locked by an admin; holding a role dealt with another player's).
-         * 保留发到的身份、只阅读指南：平民、警职、中立，以及不自选的杀手（带【善良】，所有者 2026-12-14；被管理员锁定；持有与
-         * 其他玩家的身份一同发放的身份）。
+         * Keeps the dealt role and only reads its guide: civilians, police, neutrals, and the killer carrying
+         * Conscience (owner 2026-12-14). A killer who keeps the dealt role for another reason is no viewer: see
+         * {@link #KILLER}.
+         * 保留发到的身份、只阅读指南：平民、警职、中立，以及带【善良】的杀手（所有者 2026-12-14）。因其他原因保留发到身份的杀手
+         * 不是观看者：见 {@link #KILLER}。
          */
         VIEWER,
         /**
-         * Picks a killer role. Sees the other killers of the seat only as numbers (owner 2026-12-14: "杀手也是可以看到
+         * The killers: picks a killer role, unless an admin decided for this member or the dealt role is tied to
+         * another player's (Dio, Serial Killer, Hunter), who then keeps the dealt role ({@link View#picks()} is
+         * false) and is on the roster all the same, so that it shows the whole team. Sees the other killers of the
+         * seat only as numbers (owner 2026-12-14: "杀手也是可以看到
          * 队友的（但只会显示 1、2、3、4 这种数字）"): what each number wants and, after the draw, what it got, never who it
          * is. No text chat and no voice; the only thing a killer can say is an emote ({@link SelfSelectEmote}).
-         * 选择杀手身份。只能以编号看到本分组的其他杀手（所有者 2026-12-14：“杀手也是可以看到队友的（但只会显示 1、2、3、4 这种
+         * 杀手：选择杀手身份，除非管理员已替该成员决定，或发到的身份与其他玩家的身份绑定（迪奥、连环杀手、猎人），此时其保留
+         * 发到的身份（{@link View#picks()} 为 false），但仍在名单上，使名单显示整支队伍。只能以编号看到本分组的其他杀手（所有者 2026-12-14：“杀手也是可以看到队友的（但只会显示 1、2、3、4 这种
          * 数字）”）：每个编号想选什么、抽签后拿到什么，但绝不知道是谁。没有文字聊天，也没有语音；杀手唯一能说的是表情
          * （{@link SelfSelectEmote}）。
          */

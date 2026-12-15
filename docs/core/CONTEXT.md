@@ -759,9 +759,9 @@ nor inside a faction's chat or voice.
   `SelfSelectEmoteS2CPayload(sender, name, number, emote, role)` (`sparkdlc:self_select_emote_line`).
   `SelfSelectService.emote` takes one only while the board of a running opening is CHOOSING or READING and for an
   id of the vocabulary; the sender must be in a signal group (`SelfSelectComms.signalGroupOf`: the members of the
-  KILLER, WITCH and JIAHAO seats, those who keep the dealt role included; a viewer never, so neither a Conscience,
-  locked or tied killer nor the Undercover). `option` names a role and only `LET_ME_PICK` may carry one ("请让我选<身份>！"): an index outside the
-  sender's own offer drops the packet (a member without an offer can only send -1), on any other emote it is
+  KILLER, WITCH and JIAHAO seats, those who keep the dealt role included (a locked witch, a locked or tied killer);
+  a viewer never, so neither a Conscience killer nor the Undercover). `option` names a role and only `LET_ME_PICK` may carry one ("请让我选<身份>！"): an index outside the
+  sender's own offer drops the packet (a member without an offer, such as a locked or tied killer, can only send -1), on any other emote it is
   ignored; the role id, not the index, is relayed. `SelfSelectComms.onEmote` relays to the online members of the
   sender's signal group whose client knows the channel, the sender included, 2 emotes per 20 ticks per sender
   (`allows`, a record apart from the chat's), each written to the server log. A talk-group member's line carries

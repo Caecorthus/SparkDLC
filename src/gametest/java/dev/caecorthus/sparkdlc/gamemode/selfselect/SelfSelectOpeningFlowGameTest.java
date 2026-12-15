@@ -851,6 +851,157 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
     }
 
     /**
+     * The killers' roster is the whole team (owner 2026-12-14): a killer who keeps the dealt role, because an admin
+     * decided for them or because the role is dealt together with a partner's, is a member of the killers' seat who
+     * does not pick, exactly as a locked member of the Witch faction or of Team Jiahao keeps the faction seat. They
+     * have a number, are sent the roster and the picks, send and receive emotes, and their entry shows the kept role
+     * from the first tick (the faction rule for a member who does not pick). They never pick, their role stays
+     * reserved in the offer and in the draw, and they are as silent as every killer. The killer carrying Conscience
+     * is the one killer who is not on the roster (owner).
+     * 杀手的名单就是整支队伍（所有者 2026-12-14）：保留发到身份的杀手（管理员已替其决定，或该身份与搭档的身份一同发放）是杀手分组中
+     * 不自选的成员，与被锁定的魔女阵营或嘉豪阵营成员保留阵营分组完全相同。他们有编号、会收到名单与各人的选择、能收发表情，他们的
+     * 记录从第一刻起就显示所保留的身份（阵营对不自选成员的规则）。他们永远不自选，其身份在生成选项与抽签时依旧被占用，并且与每名
+     * 杀手一样保持沉默。带【善良】的杀手是唯一不在名单上的杀手（所有者）。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void killersWhoKeepTheirRoleAreOnTheRoster(TestContext test) {
+        try (Table table = new Table(test); Stage stage = new Stage(table)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = stage.seat(16);
+            List<ServerPlayerEntity> pickers = List.copyOf(players.subList(0, 2));
+            ServerPlayerEntity locked = players.get(2);
+            ServerPlayerEntity dio = players.get(3);
+            ServerPlayerEntity jotaro = players.get(4);
+            ServerPlayerEntity conscience = players.get(5);
+            ServerPlayerEntity civilian = players.get(6);
+            List<Role> specials = table.specialKillers(players, List.of(SparkDlcRoles.dio(), SparkDlcRoles.jotaro()));
+            require(!specials.isEmpty(), "the test needs a special killer");
+            Role lockedRole = specials.getFirst();
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            pickers.forEach(picker -> dealt.put(picker, WatheRoles.KILLER));
+            dealt.put(locked, lockedRole);
+            dealt.put(dio, SparkDlcRoles.dio());
+            dealt.put(jotaro, SparkDlcRoles.jotaro());
+            dealt.put(conscience, WatheRoles.KILLER);
+            players.subList(6, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+            SelfSelectOpening opening = table.deal(dealt, Map.of(conscience.getUuid(), List.of(TraitIds.CONSCIENCE)),
+                    Set.of(locked.getUuid()), 41L);
+            SelfSelectService.open(table.world, opening);
+
+            List<ServerPlayerEntity> kept = List.of(locked, dio);
+            List<ServerPlayerEntity> team = List.of(pickers.get(0), pickers.get(1), locked, dio);
+            Map<UUID, Integer> numbers = new LinkedHashMap<>(opening.killerNumbers);
+            require(numbers.keySet().equals(uuids(team)) && new TreeSet<>(numbers.values()).equals(new TreeSet<>(List.of(1, 2, 3, 4))),
+                    "the two who pick, the locked killer and the tied killer are numbered 1 to 4, and nobody else: " + numbers);
+            require(opening.seats.get(conscience.getUuid()) == Seat.VIEWER && opening.killerNumber(conscience.getUuid()) == 0
+                            && opening.seats.get(jotaro.getUuid()) == Seat.VIEWER,
+                    "the Conscience killer is a viewer without a number; the partner is no killer");
+            SelfSelectOpening.Group group = opening.groups.get(Seat.KILLER);
+            require(group.pickers().equals(pickers.stream().map(ServerPlayerEntity::getUuid).toList()) && opening.pickers.equals(uuids(pickers))
+                            && !group.specials().contains(lockedRole) && !group.specials().contains(SparkDlcRoles.dio()),
+                    "only the two open seats pick, and the kept roles are in nobody's offer: " + group.offeredIds());
+
+            // What each of them is sent. / 他们各自收到什么。
+            List<Mate> roster = seenBy(table, pickers.get(0)).mates();
+            requireNumbered(roster, List.of(1, 2, 3, 4));
+            for (ServerPlayerEntity member : team) {
+                Mate entry = roster.get(numbers.get(member.getUuid()) - 1);
+                require(entry.choice() == -1 && (kept.contains(member)
+                                ? dealt.get(member).identifier().equals(entry.role()) : entry.role() == null),
+                        "while picks are open an entry shows a role only for a member who keeps it: " + entry);
+                View view = seenBy(table, member);
+                require(view.seat() == Seat.KILLER && view.selfNumber() == numbers.get(member.getUuid())
+                                && view.mates().equals(roster) && view.equals(opening.views().get(member.getUuid())),
+                        "every member of the team is sent the same roster and the own number: " + view);
+                requireNoPlayerIn(table, member, players, "ss-".getBytes(StandardCharsets.UTF_8));
+            }
+            for (ServerPlayerEntity member : kept) {
+                View view = seenBy(table, member);
+                require(!view.picks() && view.options().isEmpty() && view.choice() == -1
+                                && dealt.get(member).identifier().equals(view.role()),
+                        "a killer who keeps the dealt role is offered nothing and reads it from the first tick: " + view);
+            }
+            for (ServerPlayerEntity other : List.of(conscience, jotaro, civilian)) {
+                View view = seenBy(table, other);
+                require(view.seat() == Seat.VIEWER && view.mates().isEmpty() && view.selfNumber() == 0,
+                        "nobody else has a roster or a number: " + view);
+            }
+
+            // Picks: a picker's goes to the whole team; a member who keeps the dealt role cannot make one.
+            // 选择：自选者的选择发给整支队伍；保留发到身份的成员无法选择。
+            stage.clearSyncs();
+            kept.forEach(member -> SelfSelectService.choose(member, 0));
+            hold(table, 1);
+            require(stage.syncCount() == 0 && kept.stream().noneMatch(member -> opening.picks.containsKey(member.getUuid())),
+                    "a pick from a killer who keeps the dealt role is refused and sent to nobody");
+            SelfSelectService.choose(pickers.get(0), 0);
+            hold(table, 1);
+            int pickerNumber = numbers.get(pickers.get(0).getUuid());
+            require(stage.synced().equals(uuids(team)) && stage.syncCount() == team.size(),
+                    "a pick is sent to the whole team, once each: " + stage.synced().size() + " players, "
+                            + stage.syncCount() + " packets");
+            for (ServerPlayerEntity member : team) {
+                for (Mate mate : seenBy(table, member).mates()) {
+                    require(mate.choice() == (mate.number() == pickerNumber ? 0 : -1),
+                            "the team sees the pick under number " + pickerNumber + ": " + mate);
+                }
+            }
+
+            // Silent like every killer, with the emotes as the only channel. / 与每名杀手一样沉默，表情是唯一的通道。
+            for (ServerPlayerEntity member : kept) {
+                UUID uuid = member.getUuid();
+                require(SelfSelectFlowAccess.silenced(uuid) && SelfSelectComms.talkGroupOf(uuid) == null
+                                && SelfSelectComms.signalGroupOf(uuid) == Seat.KILLER
+                                && SelfSelectComms.voiceRecipients(uuid).isEmpty() && !mayWrite(member),
+                        "a killer who keeps the dealt role has no chat and no voice");
+            }
+            require(SelfSelectComms.signalGroupOf(conscience.getUuid()) == null
+                    && SelfSelectFlowAccess.silenced(conscience.getUuid()), "the Conscience killer has no channel at all");
+            int let = SelfSelectEmote.LET_ME_PICK.id();
+            int lockedNumber = numbers.get(locked.getUuid());
+            int dioNumber = numbers.get(dio.getUuid());
+            SelfSelectService.emote(locked, let, 0);
+            SelfSelectService.emote(dio, let, 0);
+            SelfSelectService.emote(conscience, SelfSelectEmote.THANKS.id(), -1);
+            SelfSelectService.emote(jotaro, SelfSelectEmote.THANKS.id(), -1);
+            require(stage.emotesAre(List.of(), List.of()),
+                    "without an offer no role can be named, and a Conscience killer or a partner sends nothing");
+            SelfSelectService.emote(locked, SelfSelectEmote.SUPPORT.id(), -1);
+            require(stage.emotesAre(team, List.of(new SelfSelectEmoteS2CPayload(Mate.numberedId(lockedNumber), "",
+                            lockedNumber, SelfSelectEmote.SUPPORT.id(), Optional.empty()))),
+                    "a locked killer's emote reaches the team under the number: " + stage.emotes(locked));
+            stage.clearEmotes();
+            SelfSelectService.emote(dio, let, -1);
+            require(stage.emotesAre(team, List.of(new SelfSelectEmoteS2CPayload(Mate.numberedId(dioNumber), "",
+                            dioNumber, let, Optional.empty()))),
+                    "a tied killer's too, \"let me pick\" without a role: " + stage.emotes(dio));
+            stage.clearEmotes();
+            SelfSelectService.emote(pickers.get(1), SelfSelectEmote.AGREE.id(), -1);
+            require(stage.emotes(locked).size() == 1 && stage.emotes(dio).size() == 1 && stage.emotes(conscience).isEmpty(),
+                    "and they are sent the others' emotes");
+            stage.clearEmotes();
+
+            // The draw: they are in no lottery and keep the role, which every number now shows.
+            // 抽签：他们不参与任何抽签并保留身份，此时每个编号都显示身份。
+            hold(table, SelfSelectComponent.CHOOSE_TICKS);
+            require(table.board.phase() == Phase.READING && opening.drawn.keySet().equals(uuids(pickers)),
+                    "only the two who pick drew: " + opening.drawn.keySet());
+            require(opening.drawn.values().stream().noneMatch(role -> role == lockedRole || role == SparkDlcRoles.dio()),
+                    "and none of them a role a teammate keeps: " + opening.drawn);
+            for (ServerPlayerEntity member : team) {
+                View view = seenBy(table, member);
+                Role expected = kept.contains(member) ? dealt.get(member) : opening.drawn.get(member.getUuid());
+                require(expected.identifier().equals(view.role())
+                                && expected.identifier().equals(view.mates().get(view.selfNumber() - 1).role())
+                                && view.mates().stream().allMatch(mate -> mate.role() != null)
+                                && view.mates().equals(seenBy(table, pickers.get(0)).mates()),
+                        "once drawn, every number shows its killer's role: " + view);
+            }
+        }
+        test.complete();
+    }
+
+    /**
      * Owner 2026-12-14: "能不能多来一个沟通的方式？（杀手阵营也可以用）就是一个 emoji 选项" and "请让我选（选择一个身份）！".
      * Through the server's real entry, in a running opening: an emote goes to the sender's seat group (the sender
      * included) and to nobody else, a killer's under the number and a witch's under her name; the first emote may
@@ -892,9 +1043,13 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             List<Identifier> witchOffer = opening.groups.get(Seat.WITCH).offeredIds();
             require(killerOffer.size() >= 2 && witchOffer.size() >= 2 && !killerOffer.get(1).equals(witchOffer.get(1)),
                     "both groups have an offer: " + killerOffer + " / " + witchOffer);
-            require(opening.seats.get(lockedKiller.getUuid()) == Seat.VIEWER
+            require(opening.seats.get(lockedKiller.getUuid()) == Seat.KILLER && !opening.picks(lockedKiller.getUuid())
                             && opening.seats.get(lockedWitch.getUuid()) == Seat.WITCH && !opening.picks(lockedWitch.getUuid()),
-                    "the locked killer is a viewer; the locked witch keeps her seat and has no offer");
+                    "the locked killer and the locked witch keep their seats and have no offer");
+            // Who a killer's emote reaches: the whole seat, the member who keeps the dealt role included.
+            // 杀手的表情能到达谁：整个分组，包括保留发到身份的成员。
+            List<ServerPlayerEntity> team = new ArrayList<>(killers);
+            team.add(lockedKiller);
             ServerPlayerEntity first = killers.get(0);
             ServerPlayerEntity second = killers.get(1);
             ServerPlayerEntity third = killers.get(2);
@@ -908,22 +1063,23 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             SelfSelectService.emote(first, let, killerOffer.size());
             SelfSelectService.emote(first, let, -2);
             SelfSelectService.emote(lockedWitch, let, 0);
-            for (ServerPlayerEntity viewer : List.of(lockedKiller, undercover, civilian)) {
+            SelfSelectService.emote(lockedKiller, let, 0);
+            for (ServerPlayerEntity viewer : List.of(undercover, civilian)) {
                 SelfSelectService.emote(viewer, SelfSelectEmote.THANKS.id(), -1);
                 SelfSelectService.emote(viewer, let, 0);
             }
             require(stage.emotesAre(List.of(), List.of()),
                     "an emote outside the vocabulary, a role outside the sender's offer and a viewer's emote reach nobody");
 
-            // A killer's emote: to the killers who sit as killers, under the number. / 杀手的表情：发给坐在杀手分组的杀手，带编号。
+            // A killer's emote: to the killers' seat, under the number. / 杀手的表情：发给杀手分组，带编号。
             SelfSelectService.emote(first, SelfSelectEmote.THANKS.id(), -1);
-            require(stage.emotesAre(killers, List.of(new SelfSelectEmoteS2CPayload(Mate.numberedId(firstNumber), "",
+            require(stage.emotesAre(team, List.of(new SelfSelectEmoteS2CPayload(Mate.numberedId(firstNumber), "",
                             firstNumber, SelfSelectEmote.THANKS.id(), Optional.empty()))),
                     "a killer's emote reaches every numbered killer, the sender included, and names nobody: "
                             + stage.emotes(first));
             stage.clearEmotes();
             SelfSelectService.emote(first, let, 1);
-            require(stage.emotesAre(killers, List.of(new SelfSelectEmoteS2CPayload(Mate.numberedId(firstNumber), "",
+            require(stage.emotesAre(team, List.of(new SelfSelectEmoteS2CPayload(Mate.numberedId(firstNumber), "",
                             firstNumber, let, Optional.of(killerOffer.get(1))))),
                     "\"let me pick\" is relayed with the role at that index of the sender's offer: " + stage.emotes(second));
             stage.clearEmotes();
@@ -931,7 +1087,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             require(stage.emotesAre(List.of(), List.of()), "a third emote within a second is dropped");
             SelfSelectService.emote(second, SelfSelectEmote.AGREE.id(), 0);
             SelfSelectService.emote(second, SelfSelectEmote.REFUSE.id(), killerOffer.size() + 5);
-            require(stage.emotesAre(killers, List.of(
+            require(stage.emotesAre(team, List.of(
                             new SelfSelectEmoteS2CPayload(Mate.numberedId(secondNumber), "", secondNumber,
                                     SelfSelectEmote.AGREE.id(), Optional.empty()),
                             new SelfSelectEmoteS2CPayload(Mate.numberedId(secondNumber), "", secondNumber,
@@ -953,6 +1109,12 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
                             lockedWitch.getGameProfile().getName(), 0, let, Optional.empty()))),
                     "a member without an offer sends \"let me pick\" without a role");
             stage.clearEmotes();
+            int lockedNumber = opening.killerNumber(lockedKiller.getUuid());
+            SelfSelectService.emote(lockedKiller, let, -1);
+            require(lockedNumber > 0 && stage.emotesAre(team, List.of(new SelfSelectEmoteS2CPayload(
+                            Mate.numberedId(lockedNumber), "", lockedNumber, let, Optional.empty()))),
+                    "a locked killer sends it the same way, under the number: " + stage.emotes(first));
+            stage.clearEmotes();
 
             // The phase is a rule of its own: with the board showing no opening nothing is taken, although the
             // communication rules are still open (the service closes both in one call, so only a test sees this).
@@ -971,7 +1133,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             int thirdNumber = opening.killerNumber(third.getUuid());
             SelfSelectService.emote(third, SelfSelectEmote.VETERAN.id(), -1);
             SelfSelectService.emote(third, let, 0);
-            require(stage.emotesAre(killers, List.of(
+            require(stage.emotesAre(team, List.of(
                             new SelfSelectEmoteS2CPayload(Mate.numberedId(thirdNumber), "", thirdNumber,
                                     SelfSelectEmote.VETERAN.id(), Optional.empty()),
                             new SelfSelectEmoteS2CPayload(Mate.numberedId(thirdNumber), "", thirdNumber, let,

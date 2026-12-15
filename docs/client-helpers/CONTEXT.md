@@ -121,7 +121,10 @@ role. `ss_reading_won`, `ss_reading_lost` and `ss_reading_random` cover the thre
 
 Signal data for the screen (no drawing; owner 2026-12-14). The killers' roster is numbered: `View.mates()` holds
 `Mate.numbered()` entries in number order (id `Mate.numberedId(number)`, empty name) and `View.selfNumber()` is the
-local killer's own number; named mates have number 0. `SelfSelectClient.emotes()` is the `SelfSelectEmoteLog` of the
+local killer's own number; named mates have number 0. A killer who keeps the dealt role (locked by an admin, or tied
+to a partner) also sits in the KILLER seat: `View.picks()` is false, the option list is empty, the role is known from
+the first tick, and that killer's roster entry carries the role from the first tick, as a locked witch's does.
+`SelfSelectClient.emotes()` is the `SelfSelectEmoteLog` of the
 local seat group (killers, Witch faction, Team Jiahao): `SelfSelectEmoteS2CPayload` lines arrive on the client thread
 and are kept as `Line(sender, name, number, emote, role, self, arrivedMillis, sequence, afterChat)` (last 50;
 `afterChat` = the chat message number the emote follows, `arrivedMillis` on `SelfSelectEmoteLog.now()` for fading);

@@ -133,11 +133,12 @@ public final class SelfSelectGameTest implements FabricGameTest {
             require(opening.dealt.keySet().equals(everyone), "the preview dealt every player: " + opening.dealt.size());
             require(opening.seats.keySet().equals(everyone), "every dealt player has a seat");
             require(opening.traits.players().equals(everyone), "the preview planned traits for every player");
-            require(opening.dealt.get(forced.getUuid()) == WatheRoles.KILLER
-                            && opening.seats.get(forced.getUuid()) == Seat.VIEWER,
-                    "a player with a forced killer role keeps it and only reads: "
+            require(opening.dealt.get(forced.getUuid()) == WatheRoles.KILLER && !opening.picks(forced.getUuid())
+                            && opening.seats.get(forced.getUuid())
+                            == (opening.traits.carriesConscience(forced.getUuid()) ? Seat.VIEWER : Seat.KILLER),
+                    "a player with a forced killer role keeps it, sits with the killers and only reads: "
                             + id(opening.dealt.get(forced.getUuid())) + " " + opening.seats.get(forced.getUuid()));
-            require(opening.seats.get(skillLocked.getUuid()) == Seat.VIEWER, "a forced skill is never offered a pick");
+            require(!opening.picks(skillLocked.getUuid()), "a forced skill is never offered a pick");
             require(skill.equals(WitchPlayerComponent.KEY.get(skillLocked).getForcedSkillId()),
                     "the preview does not consume a forced skill");
             for (ServerPlayerEntity player : players) {
@@ -192,27 +193,35 @@ public final class SelfSelectGameTest implements FabricGameTest {
                     Role role = opening.dealt.get(uuid);
                     Seat faction = SelfSelectDraw.factionSeat(role);
                     boolean conscience = opening.traits.carriesConscience(uuid);
-                    Seat expected = faction;
-                    if (player == forced) {
-                        expected = Seat.VIEWER;
-                    } else if (faction == Seat.KILLER
-                            && (conscience || isTied(role) && !lacksPartner(role, opening.dealt.values()))) {
-                        expected = Seat.VIEWER;
-                    }
+                    // The seat is the faction's, whoever picks; only a Conscience killer is seated apart. Who picks is
+                    // a second fact: not the forced player, not a Conscience killer, not a tied killer with a partner.
+                    // 分组就是阵营的分组，与谁自选无关；只有带【善良】的杀手另坐。谁自选是另一件事：被强制的玩家、带【善良】的杀手、
+                    // 有搭档的绑定杀手都不自选。
+                    Seat expected = faction == Seat.KILLER && conscience ? Seat.VIEWER : faction;
+                    boolean picks = player != forced && faction.picks() && !(faction == Seat.KILLER
+                            && (conscience || isTied(role) && !lacksPartner(role, opening.dealt.values())));
                     require(opening.seats.get(uuid) == expected, at + id(role) + (conscience ? " with Conscience" : "")
                             + " sits as " + opening.seats.get(uuid) + " instead of " + expected);
-                    if (expected == Seat.VIEWER && !(faction == Seat.KILLER && conscience)) {
+                    require(opening.picks(uuid) == picks, at + id(role) + (conscience ? " with Conscience" : "")
+                            + (picks ? " does not pick" : " picks"));
+                    require(opening.killerNumbers.containsKey(uuid) == (expected == Seat.KILLER),
+                            at + id(role) + ": exactly the members of the killers' seat are numbered");
+                    if (!picks && !(faction == Seat.KILLER && conscience)) {
                         staying.put(uuid, role);
                     }
                     coverage.merge(expected.name(), 1, Integer::sum);
                     if (faction == Seat.KILLER && conscience) {
                         coverage.merge("conscience killers", 1, Integer::sum);
                     }
+                    if (expected == Seat.KILLER) {
+                        coverage.merge(picks ? "picking killers" : "killers who keep their role", 1, Integer::sum);
+                    }
                 }
                 for (Seat seat : Seat.values()) {
                     Group group = opening.groups.get(seat);
                     List<UUID> pickers = opening.seats.entrySet().stream()
-                            .filter(entry -> entry.getValue() == seat && seat.picks()).map(Map.Entry::getKey).toList();
+                            .filter(entry -> entry.getValue() == seat && opening.picks(entry.getKey()))
+                            .map(Map.Entry::getKey).toList();
                     if (pickers.isEmpty()) {
                         require(group == null, at + "a group without pickers has no offer");
                         continue;
@@ -224,7 +233,9 @@ public final class SelfSelectGameTest implements FabricGameTest {
                         at + "the preview leaves no role behind");
             }
             LOGGER.info("Self-select seat coverage over 32 previews: {}", coverage);
-            require(coverage.getOrDefault(Seat.KILLER.name(), 0) > 0, "no picking killer in 32 previews");
+            require(coverage.getOrDefault("picking killers", 0) > 0, "no picking killer in 32 previews");
+            require(coverage.getOrDefault("killers who keep their role", 0) > 0,
+                    "no killer who keeps the dealt role in 32 previews");
             require(coverage.getOrDefault(Seat.VIEWER.name(), 0) > 0, "no viewer in 32 previews");
         }
         test.complete();
@@ -283,9 +294,11 @@ public final class SelfSelectGameTest implements FabricGameTest {
      * A table dealt by hand, with every kind of seat: who picks, what each group is offered, and what each player is
      * sent. Nobody is sent more than their own view. A member of the Witch faction or of Team Jiahao an admin decided
      * for keeps the faction seat (roster, talk group) but picks nothing and reads the dealt role from the first tick; a
-     * locked killer is a plain viewer.
+     * locked or tied killer likewise keeps the killers' seat (number, numbered roster) and picks nothing. Only the
+     * Conscience killer is a plain viewer.
      * 手工发牌的一桌，包含每一种分组：谁自选、各分组能选什么，以及每名玩家收到什么。任何人收到的都只有自己的视图。管理员已替其
-     * 决定的魔女阵营或嘉豪阵营成员保留阵营分组（名单、交流分组），但不自选，并从第一刻起阅读发到的身份；被锁定的杀手只是观看者。
+     * 决定的魔女阵营或嘉豪阵营成员保留阵营分组（名单、交流分组），但不自选，并从第一刻起阅读发到的身份；被锁定或绑定身份的
+     * 杀手同样保留杀手分组（编号、编号名单）而不自选。只有带【善良】的杀手是单纯的观看者。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void seatsOffersAndViewsOfADealtTable(TestContext test) {
@@ -346,6 +359,9 @@ public final class SelfSelectGameTest implements FabricGameTest {
             dealt.keySet().forEach(player -> expected.put(player, Seat.VIEWER));
             expected.put(killer, Seat.KILLER);
             expected.put(plainKiller, Seat.KILLER);
+            // Killers who keep the dealt role: tied to a partner, or decided by an admin. / 保留发到身份的杀手：与搭档绑定，或由管理员决定。
+            List<ServerPlayerEntity> keptKillers = List.of(dio, serialKiller, hunter, lockedKiller);
+            keptKillers.forEach(kept -> expected.put(kept, Seat.KILLER));
             expected.put(grandWitch, Seat.WITCH);
             expected.put(bewitched, Seat.WITCH);
             expected.put(lockedWitch, Seat.WITCH);
@@ -394,31 +410,51 @@ public final class SelfSelectGameTest implements FabricGameTest {
             require(killerView.seat() == Seat.KILLER && killerView.options().equals(killers.offeredIds())
                             && killerView.choice() == -1 && killerView.role() == null && killerView.traits().isEmpty(),
                     "a killer sees the killers' options and no role yet: " + killerView);
-            // Owner 2026-12-14: "杀手也是可以看到队友的（但只会显示 1、2、3、4 这种数字）". The roster lists the two killers
-            // who sit as killers, by number and nothing else; the Conscience killer, the locked killer and the tied
-            // ones are viewers and are not on it.
-            // 所有者 2026-12-14：“杀手也是可以看到队友的（但只会显示 1、2、3、4 这种数字）”。名单只按编号列出坐在杀手分组的两名
-            // 杀手；带【善良】的杀手、被锁定的杀手与绑定身份的杀手是观看者，不在名单上。
-            require(opening.killerNumbers.keySet().equals(Set.of(killer.getUuid(), plainKiller.getUuid()))
-                            && Set.copyOf(opening.killerNumbers.values()).equals(Set.of(1, 2)),
-                    "exactly the two killers who sit as killers are numbered 1 and 2: " + opening.killerNumbers);
-            require(killerView.mates().stream().map(Mate::number).toList().equals(List.of(1, 2))
+            // Owner 2026-12-14: "杀手也是可以看到队友的（但只会显示 1、2、3、4 这种数字）". The roster lists the whole team
+            // by number and nothing else: the two who pick and the four who keep the dealt role (locked, or tied to
+            // a partner). Only the Conscience killer is a viewer and is not on it.
+            // 所有者 2026-12-14：“杀手也是可以看到队友的（但只会显示 1、2、3、4 这种数字）”。名单只按编号列出整支队伍：两名自选
+            // 的杀手，以及四名保留发到身份的杀手（被锁定，或与搭档绑定）。只有带【善良】的杀手是观看者，不在名单上。
+            List<ServerPlayerEntity> team = List.of(killer, plainKiller, dio, serialKiller, hunter, lockedKiller);
+            require(opening.killerNumbers.keySet().equals(uuids(team))
+                            && Set.copyOf(opening.killerNumbers.values()).equals(Set.of(1, 2, 3, 4, 5, 6)),
+                    "exactly the six members of the killers' seat are numbered 1 to 6: " + opening.killerNumbers);
+            require(killerView.mates().stream().map(Mate::number).toList().equals(List.of(1, 2, 3, 4, 5, 6))
                             && killerView.mates().stream().allMatch(mate -> mate.name().isEmpty() && mate.choice() == -1
-                            && mate.role() == null && mate.id().equals(Mate.numberedId(mate.number())))
+                            && mate.id().equals(Mate.numberedId(mate.number())))
                             && killerView.selfNumber() == opening.killerNumbers.get(killer.getUuid())
                             && killerView.killerOptions().isEmpty(),
                     "a killer sees the killers as numbers, without a name or a player's id: " + killerView);
-            require(seenBy(table, plainKiller).mates().equals(killerView.mates())
-                            && seenBy(table, plainKiller).selfNumber() == opening.killerNumbers.get(plainKiller.getUuid())
-                            && seenBy(table, plainKiller).selfNumber() != killerView.selfNumber(),
-                    "the other killer sees the same roster and has the other number");
+            // As in a faction that talks: while picks are open a picker's entry shows no role, and the entry of a
+            // member who keeps the dealt role shows that role from the first tick.
+            // 与可交流的阵营相同：选择开放期间，自选者的记录不显示身份，保留发到身份的成员的记录从第一刻起就显示该身份。
+            for (ServerPlayerEntity member : team) {
+                Mate entry = killerView.mates().get(opening.killerNumbers.get(member.getUuid()) - 1);
+                require(keptKillers.contains(member) ? dealt.get(member).identifier().equals(entry.role())
+                        : entry.role() == null, "the roster shows the role of " + id(dealt.get(member)) + " only if kept: " + entry);
+            }
+            for (ServerPlayerEntity member : team) {
+                View view = seenBy(table, member);
+                require(view.seat() == Seat.KILLER && view.mates().equals(killerView.mates())
+                                && view.selfNumber() == opening.killerNumbers.get(member.getUuid())
+                                && view.killerOptions().isEmpty(),
+                        "every member of the team sees the same roster and knows the own number: " + view);
+            }
+            for (ServerPlayerEntity kept : keptKillers) {
+                View view = seenBy(table, kept);
+                require(!view.picks() && view.options().isEmpty() && view.choice() == -1 && view.startsAs() == null
+                                && dealt.get(kept).identifier().equals(view.role())
+                                && view.traits().equals(opening.traits.shownTraitsOf(kept.getUuid())),
+                        "a killer who keeps the dealt role reads it from the first tick and is offered nothing: " + view);
+            }
             View conscienceView = seenBy(table, conscience);
             require(conscienceView.seat() == Seat.VIEWER && y.identifier().equals(conscienceView.role())
                             && conscienceView.options().isEmpty() && conscienceView.mates().isEmpty()
                             && conscienceView.traits().equals(opening.traits.shownTraitsOf(conscience.getUuid())),
                     "a Conscience killer reads the dealt role and traits and picks nothing: " + conscienceView);
-            for (ServerPlayerEntity viewer : List.of(dio, jotaro, serialKiller, lockedKiller, civilian,
-                    undercover, neutral, hunter, orthopedist)) {
+            require(conscienceView.selfNumber() == 0 && !opening.killerNumbers.containsKey(conscience.getUuid()),
+                    "and has no number");
+            for (ServerPlayerEntity viewer : List.of(jotaro, civilian, undercover, neutral, orthopedist)) {
                 View view = seenBy(table, viewer);
                 require(view.seat() == Seat.VIEWER && dealt.get(viewer).identifier().equals(view.role())
                                 && view.startsAs() == null && view.options().isEmpty() && view.choice() == -1
@@ -461,19 +497,23 @@ public final class SelfSelectGameTest implements FabricGameTest {
                             && SparkDlcRoles.insider().identifier().equals(lockedInsiderView.role())
                             && lockedInsiderView.mates().equals(seenBy(table, corruptCop).mates()),
                     "a locked member of Team Jiahao likewise: " + lockedInsiderView);
-            View lockedKillerView = seenBy(table, lockedKiller);
-            require(lockedKillerView.seat() == Seat.VIEWER && !lockedKillerView.picks(),
-                    "a locked killer stays a plain viewer");
             require(SelfSelectComms.talkGroupOf(lockedWitch.getUuid()) == Seat.WITCH
                             && SelfSelectComms.talkGroupOf(lockedInsider.getUuid()) == Seat.JIAHAO
                             && !SelfSelectFlowAccess.silenced(lockedWitch.getUuid())
                             && SelfSelectComms.mayHear(grandWitch.getUuid(), lockedWitch.getUuid())
                             && SelfSelectComms.mayHear(lockedWitch.getUuid(), bewitched.getUuid()),
                     "the locked members are in their faction's talk group");
-            require(SelfSelectComms.talkGroupOf(lockedKiller.getUuid()) == null
-                            && SelfSelectFlowAccess.silenced(lockedKiller.getUuid())
+            for (ServerPlayerEntity kept : keptKillers) {
+                require(SelfSelectComms.talkGroupOf(kept.getUuid()) == null
+                                && SelfSelectComms.signalGroupOf(kept.getUuid()) == Seat.KILLER
+                                && SelfSelectFlowAccess.silenced(kept.getUuid())
+                                && SelfSelectComms.voiceRecipients(kept.getUuid()).isEmpty(),
+                        "a killer who keeps the dealt role is silent like every killer, and may send emotes");
+            }
+            require(SelfSelectComms.signalGroupOf(conscience.getUuid()) == null
+                            && SelfSelectFlowAccess.silenced(conscience.getUuid())
                             && !SelfSelectComms.mayHear(lockedWitch.getUuid(), lockedInsider.getUuid()),
-                    "a locked killer is silent, and the two factions do not hear each other");
+                    "a Conscience killer is silent and sends no emotes, and the two factions do not hear each other");
             for (ServerPlayerEntity player : players) {
                 List<Identifier> killerOptions = seenBy(table, player).killerOptions();
                 require(player == undercover ? killerOptions.equals(killers.offeredIds()) : killerOptions.isEmpty(),
@@ -489,11 +529,15 @@ public final class SelfSelectGameTest implements FabricGameTest {
             require(seenBy(table, bewitched).choice() == 1, "the picker sees their own pick");
             require(seenBy(table, grandWitch).mates().get(1).choice() == 1, "the faction sees the pick");
             int killerNumber = opening.killerNumbers.get(killer.getUuid());
-            require(seenBy(table, killer).choice() == 0 && seenBy(table, plainKiller).choice() == -1
-                            && seenBy(table, plainKiller).mates().get(killerNumber - 1).choice() == 0
-                            && seenBy(table, plainKiller).mates().get(2 - killerNumber).choice() == -1,
-                    "the other killer sees the pick under the picker's number: " + seenBy(table, plainKiller).mates());
-            for (ServerPlayerEntity other : List.of(conscience, lockedKiller, dio, undercover, grandWitch, corruptCop)) {
+            require(seenBy(table, killer).choice() == 0 && seenBy(table, plainKiller).choice() == -1,
+                    "only the picker's own pick changed");
+            for (ServerPlayerEntity member : team) {
+                for (Mate mate : seenBy(table, member).mates()) {
+                    require(mate.choice() == (mate.number() == killerNumber ? 0 : -1),
+                            "every member of the team sees the pick under the picker's number: " + mate);
+                }
+            }
+            for (ServerPlayerEntity other : List.of(conscience, jotaro, undercover, grandWitch, corruptCop)) {
                 require(seenBy(table, other).mates().stream().noneMatch(Mate::numbered),
                         "nobody outside the killers' seat is shown a numbered roster: " + id(dealt.get(other)));
             }
@@ -504,8 +548,11 @@ public final class SelfSelectGameTest implements FabricGameTest {
             // 被锁定成员的选择会被拒绝；抽签让其保持发到的身份与词条。
             SelfSelectService.choose(lockedWitch, 0);
             SelfSelectService.choose(lockedInsider, 0);
+            keptKillers.forEach(kept -> SelfSelectService.choose(kept, 0));
             require(seenBy(table, lockedWitch).choice() == -1 && !opening.picks.containsKey(lockedWitch.getUuid())
                     && !opening.picks.containsKey(lockedInsider.getUuid()), "a locked member cannot pick");
+            require(keptKillers.stream().noneMatch(kept -> opening.picks.containsKey(kept.getUuid())
+                    || seenBy(table, kept).choice() != -1), "nor can a killer who keeps the dealt role");
             hold(table, SelfSelectComponent.CHOOSE_TICKS - 1);
             require(table.board.phase() == Phase.READING, "picks are closed");
             require(!opening.drawn.containsKey(lockedWitch.getUuid())
@@ -521,6 +568,20 @@ public final class SelfSelectGameTest implements FabricGameTest {
                     "after the draw the roster shows every member's role: " + afterDraw.mates());
             require(SparkDlcRoles.bewitched().identifier().equals(afterDraw.mates().get(2).role()),
                     "her own row keeps the dealt role");
+            for (ServerPlayerEntity kept : keptKillers) {
+                View view = seenBy(table, kept);
+                require(!opening.drawn.containsKey(kept.getUuid()) && opening.finalRole(kept.getUuid()) == dealt.get(kept)
+                                && dealt.get(kept).identifier().equals(view.role()) && !view.picks()
+                                && dealt.get(kept).identifier().equals(view.mates().get(view.selfNumber() - 1).role())
+                                && view.mates().stream().allMatch(mate -> mate.role() != null),
+                        "the draw leaves a killer who keeps the dealt role as dealt, on a roster of roles: " + view);
+            }
+            require(Set.copyOf(opening.drawn.keySet().stream()
+                            .filter(player -> opening.seats.get(player) == Seat.KILLER).toList())
+                            .equals(Set.of(killer.getUuid(), plainKiller.getUuid()))
+                            && opening.drawn.values().stream().noneMatch(role -> role == z || role == SparkDlcRoles.dio()
+                            || role == SparkDlcRoles.hunter() || role == Noellesroles.SERIAL_KILLER),
+                    "only the two picking killers drew, and none of them a role a teammate keeps: " + opening.drawn);
         }
         test.complete();
     }
@@ -1243,7 +1304,8 @@ public final class SelfSelectGameTest implements FabricGameTest {
             paired.put(third, SparkDlcRoles.orthopedist());
             players.subList(3, players.size()).forEach(player -> paired.put(player, WatheRoles.CIVILIAN));
             SelfSelectOpening withPartner = table.deal(paired, Map.of(), Set.of(), 13L);
-            require(withPartner.seats.get(hunter.getUuid()) == Seat.VIEWER && !withPartner.picks(hunter.getUuid())
+            require(withPartner.seats.get(hunter.getUuid()) == Seat.KILLER && !withPartner.picks(hunter.getUuid())
+                            && withPartner.killerNumbers.keySet().equals(Set.of(hunter.getUuid(), killer.getUuid()))
                             && withPartner.seats.get(third.getUuid()) == Seat.VIEWER
                             && withPartner.finalRole(hunter.getUuid()) == SparkDlcRoles.hunter()
                             && withPartner.finalRole(third.getUuid()) == SparkDlcRoles.orthopedist(),

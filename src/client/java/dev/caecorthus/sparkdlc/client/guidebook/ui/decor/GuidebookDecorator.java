@@ -6,7 +6,7 @@ import dev.caecorthus.sparkdlc.guidebook.decor.DecorPalette;
 import dev.caecorthus.sparkdlc.guidebook.decor.DecorRandom;
 import dev.caecorthus.sparkdlc.guidebook.decor.DecorSet;
 import dev.caecorthus.sparkdlc.guidebook.decor.DecorZones;
-import dev.caecorthus.sparkdlc.guidebook.decor.Emblems;
+import dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette;
 import dev.caecorthus.sparkdlc.guidebook.decor.Foliage;
 import dev.caecorthus.sparkdlc.guidebook.decor.OffsetSink;
 import dev.caecorthus.sparkdlc.guidebook.decor.Ornaments;
@@ -46,13 +46,10 @@ public final class GuidebookDecorator implements AutoCloseable {
     /** Overlay layers keep this much room around their panel for curls and vines. 覆盖层在面板四周留的余量。 */
     public static final int OVERLAY_MARGIN = 20;
     /**
-     * Sigil ink for a watermark on the sidebar's dark backing: a pale brass at ~9 % alpha, a little stronger than
-     * {@link DecorPalette#WATERMARK_BRASS} since the wood there is darker than the directory's. Pass it to
-     * {@link #drawPaperWatermark(DrawContext, ReaderPainter.Sheet, DecorSet, long, int)}.
-     * 侧栏暗底上暗纹的用色：约 9% 的淡黄铜，比 WATERMARK_BRASS 略强一点，因为那里的木底比目录更深。传给带颜色的
-     * drawPaperWatermark 重载。
+     * Mint at ~9% alpha keeps the sigil secondary on the dark drawer.
+     * 暗底抽屉用约 9% 透明度的薄荷色暗纹，避免喧宾夺主。
      */
-    public static final int SIDEBAR_WATERMARK_BRASS = 0x18C5A244;
+    public static final int SIDEBAR_WATERMARK_MINT = 0x1885E3CB;
     private static final int DEBUG_ZONE = 0x66E03030;
 
     /**
@@ -108,7 +105,7 @@ public final class GuidebookDecorator implements AutoCloseable {
      * {@code art} 是读取到的扉画本身（没有时为 null），而不只是有没有：资源重载会读出新对象（像素数组按引用比较），
      * 因此该层会重画，而不是沿用旧像素。
      */
-    private record PlateKey(DecorSet.Plate kind, String page, PlateArt art, int width, int theme, long seed) {
+    private record PlateKey(DecorSet.Plate kind, String page, PlateArt art, int width, int theme, int faction, long seed) {
     }
 
     /**
@@ -140,8 +137,8 @@ public final class GuidebookDecorator implements AutoCloseable {
                 && sheet.height() >= ReaderPainter.PLATE_BLOCK + ReaderPainter.FRONTISPIECE_HEIGHT + 8;
     }
 
-    /** The page's chapter plate at content y 3, scrolling with the page and clipped to the viewport. Call after
-     * the paper and before the content. 页面扉画，位于内容 y 3，随页滚动并裁剪到视口；在纸张之后、内容之前调用。 */
+    /** The page's chapter plate at the top of the content, scrolling with the page and clipped to the viewport. Call after
+     * the paper and before the content. 页面扉画，位于内容顶部，随页滚动并裁剪到视口；在纸张之后、内容之前调用。 */
     public void drawPagePlate(DrawContext context, ReaderPainter.Sheet sheet, DecorSet set, long seed, int scroll) {
         if (!plateShown(sheet.measure())) {
             return;
@@ -159,24 +156,22 @@ public final class GuidebookDecorator implements AutoCloseable {
 
     private static void drawPlate(DecorLayer layer, DrawContext context, ReaderPainter.Sheet sheet, DecorSet set,
                                   long seed, int top, boolean clipToViewport) {
-        int width = sheet.measure();
-        Optional<PlateArt> art = PlateArtLoader.forEntry(set.page());
-        PlateKey key = new PlateKey(set.plate(), set.page(), art.orElse(null), width, set.theme(), seed);
+        // The frontispiece has no title stub. Centre its native-width illustration on wide paper.
+        // 扉页没有标题票根，宽纸上将原宽插图居中。
+        int width = clipToViewport ? sheet.measure() : Math.min(PlateArt.WIDTH, sheet.measure());
+        if (top + Plates.HEIGHT + Plates.MARGIN <= sheet.viewport().y()) {
+            return;
+        }
+        PlateArt art = PlateArtLoader.forEntry(set.page()).orElse(null);
+        PlateKey key = new PlateKey(set.plate(), set.page(), art, width, set.theme(), set.colour(), seed);
         if (!layer.isCurrent(key)) {
-            PixelBuffer buffer = new PixelBuffer(width + 2 * Plates.MARGIN, Plates.HEIGHT + 2 * Plates.MARGIN);
-            String[] emblem = Emblems.forEntry(set.page()).orElse(null);
-            if (art.isPresent()) {
-                Plates.art(buffer, art.get(), emblem, Plates.MARGIN, Plates.MARGIN, width, set.theme());
-            } else {
-                Plates.plate(buffer, set.plate(), emblem, Plates.MARGIN, Plates.MARGIN, width, set.theme(), seed);
-            }
-            layer.update(key, buffer);
+            layer.update(key, Plates.ticket(set, art, seed, width, clipToViewport));
         }
         Region view = sheet.viewport();
         if (clipToViewport) {
             context.enableScissor(view.x(), view.y(), view.right(), view.bottom());
         }
-        layer.draw(context, sheet.textLeft() - Plates.MARGIN, top - Plates.MARGIN);
+        layer.draw(context, sheet.textLeft() + (sheet.measure() - width) / 2 - Plates.MARGIN, top - Plates.MARGIN);
         if (clipToViewport) {
             context.disableScissor();
         }
@@ -225,15 +220,7 @@ public final class GuidebookDecorator implements AutoCloseable {
         BannerKey key = new BannerKey(set.plate(), set.page(), art.orElse(null), set.theme(), seed,
                 bounds.width(), bounds.height());
         if (!sidebarBanner.isCurrent(key)) {
-            PixelBuffer buffer = new PixelBuffer(sourceWidth + 2 * Plates.MARGIN, Plates.HEIGHT + 2 * Plates.MARGIN);
-            String[] emblem = Emblems.forEntry(set.page()).orElse(null);
-            if (art.isPresent()) {
-                Plates.art(buffer, art.get(), emblem, Plates.MARGIN, Plates.MARGIN, sourceWidth, set.theme());
-            } else {
-                Plates.plate(buffer, set.plate(), emblem, Plates.MARGIN, Plates.MARGIN, sourceWidth, set.theme(),
-                        seed);
-            }
-            sidebarBanner.update(key, buffer);
+            sidebarBanner.update(key, Plates.ticket(set, art.orElse(null), seed, sourceWidth, false));
         }
         context.enableScissor(bounds.x(), bounds.y(), bounds.right(), bounds.bottom());
         context.getMatrices().push();
@@ -263,13 +250,13 @@ public final class GuidebookDecorator implements AutoCloseable {
             int cx = width / 2;
             int cy = 13;
             int reach = Math.min(64, width / 2 - 4);
-            buffer.fill(cx - reach, cy, cx - 11, cy + 1, DecorPalette.INK_RULE_SOFT);
-            buffer.fill(cx + 12, cy, cx + reach + 1, cy + 1, DecorPalette.INK_RULE_SOFT);
+            buffer.fill(cx - reach, cy, cx - 11, cy + 1, GuidePalette.INK_RULE_SOFT);
+            buffer.fill(cx + 12, cy, cx + reach + 1, cy + 1, GuidePalette.INK_RULE_SOFT);
             for (int end : new int[] {cx - reach - 2, cx + reach + 2}) {
-                buffer.set(end, cy - 1, DecorPalette.INK_RULE);
-                buffer.set(end - 1, cy, DecorPalette.INK_RULE);
-                buffer.set(end + 1, cy, DecorPalette.INK_RULE);
-                buffer.set(end, cy + 1, DecorPalette.INK_RULE);
+                buffer.set(end, cy - 1, GuidePalette.INK_RULE);
+                buffer.set(end - 1, cy, GuidePalette.INK_RULE);
+                buffer.set(end + 1, cy, GuidePalette.INK_RULE);
+                buffer.set(end, cy + 1, GuidePalette.INK_RULE);
             }
             Ornaments.waxSeal(buffer, cx, cy, DecorPalette.opaque(set.colour()), set.mark());
             endSeal.update(key, buffer);
@@ -287,14 +274,14 @@ public final class GuidebookDecorator implements AutoCloseable {
     /** Faint sigil on the sheet's lower half, under the body text; shrinks with the sheet and disappears below
      * radius 24. 纸页下半幅文字之下的淡暗纹；随纸页缩小，半径不足 24 时不画。 */
     public void drawPaperWatermark(DrawContext context, ReaderPainter.Sheet sheet, DecorSet set, long seed) {
-        drawPaperWatermark(context, sheet, set, seed, DecorPalette.WATERMARK_INK);
+        drawPaperWatermark(context, sheet, set, seed, 0x0E193642);
     }
 
     /**
      * The paper watermark in a caller-chosen ink — the same sigil, geometry and placement as the default; the
-     * sidebar passes {@link #SIDEBAR_WATERMARK_BRASS} so the faint engraving reads on its dark backing. The colour
+     * sidebar passes {@link #SIDEBAR_WATERMARK_MINT} so the faint engraving reads on its dark backing. The colour
      * is part of the layer's key, so switching inks repaints instead of reusing stale pixels.
-     * 指定用色的纸面暗纹 —— 与默认完全相同的暗纹、几何与位置；侧栏传入 {@link #SIDEBAR_WATERMARK_BRASS}，让淡刻痕在
+     * 指定用色的纸面暗纹 —— 与默认完全相同的暗纹、几何与位置；侧栏传入 {@link #SIDEBAR_WATERMARK_MINT}，让淡刻痕在
      * 暗底上能读出来。颜色计入层缓存 key，换色会重画而不会沿用旧像素。
      */
     public void drawPaperWatermark(DrawContext context, ReaderPainter.Sheet sheet, DecorSet set, long seed,
@@ -335,13 +322,13 @@ public final class GuidebookDecorator implements AutoCloseable {
         if (top < viewportTop || rowsBottom + SIGIL_GAP > top || nav.width() - 6 < 2 * SIGIL_RADIUS + 3) {
             return;
         }
-        SigilKey key = new SigilKey(set.sigil(), SIGIL_RADIUS, DecorPalette.WATERMARK_BRASS,
+        SigilKey key = new SigilKey(set.sigil(), SIGIL_RADIUS, 0x2385E3CB,
                 DecorRandom.ownerSeed("directory", seed));
         if (!directory.isCurrent(key)) {
             int size = 2 * SIGIL_RADIUS + 3;
             PixelBuffer buffer = new PixelBuffer(size, size);
             Sigils.draw(buffer, set.sigil(), SIGIL_RADIUS + 1, SIGIL_RADIUS + 1, SIGIL_RADIUS,
-                    DecorPalette.WATERMARK_BRASS, new DecorRandom(key.seed()));
+                    0x2385E3CB, new DecorRandom(key.seed()));
             directory.update(key, buffer);
         }
         directory.draw(context, nav.x() + nav.width() / 2 - SIGIL_RADIUS - 1, top - 1);
@@ -372,10 +359,10 @@ public final class GuidebookDecorator implements AutoCloseable {
             ReaderPainter.Sheet sheet = spec.sheet();
             // The length is always drawn from the seed, so the rest of the overlay is the same with or without it.
             // 长度总是从种子取出，因此有无丝带时覆盖层的其余部分完全相同。
-            int ribbonEnd = reader.y() + 21 + Math.round(reader.height() * 0.42f) + rand.nextInt(10);
+            int ribbonEnd = reader.y() + 21 + Math.min(48, reader.height() / 5) + rand.nextInt(6);
             if (spec.ribbon()) {
-                Ornaments.ribbon(sink, sheet.x() + 3, reader.y() + 21, Math.min(ribbonEnd, sheet.bottom() - 12),
-                        DecorPalette.mix(colour, DecorPalette.INK, 0.3));
+                Ornaments.ribbon(sink, sheet.x() + 2, reader.y() + 21, Math.min(ribbonEnd, sheet.bottom() - 12),
+                        DecorPalette.mix(colour, GuidePalette.NIGHT, 0.35));
             }
             if (density >= 1) {
                 List<Region> forbidden = new ArrayList<>(spec.zones());
@@ -463,9 +450,7 @@ public final class GuidebookDecorator implements AutoCloseable {
             if (spec.foliage()) {
                 DecorSet set = spec.set();
                 int f1 = nav.x() + 7 + spec.titleWidth() + 10;
-                int tagX = spec.searchToggleX() - 6 - Ornaments.TAG_WIDTH;
-                boolean tagShown = tagX - Ornaments.TAG_STRING - 6 >= nav.x() + 7 + spec.titleWidth();
-                int f2 = (tagShown ? tagX - Ornaments.TAG_STRING - 4 : spec.searchToggleX() - 6);
+                int f2 = spec.searchToggleX() - 16;
                 if (f2 - f1 >= 16) {
                     int length = Math.min(TWIG_LENGTH, f2 - f1 + 6);
                     grow(sink, spec.zones(), new Region(f1 - 3, nav.y() + 4, length + 2, 14),

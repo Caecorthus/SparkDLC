@@ -1,27 +1,10 @@
 package dev.caecorthus.sparkdlc.client.guidebook.ui;
 
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.BODY;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.BRASS;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.BRASS_HI;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.BRASS_LO;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.COIN;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.EDGE;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.FAINT;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.HEADING;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.ICON_ACTIVE;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.ICON_HOVER;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.MUTED;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.POLISHED;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.TEXT;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.TEXT_HI;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.TITLE;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.WELL;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.WELL_LIP;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.WELL_SHADE;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.*;
 
 import dev.caecorthus.sparkdlc.client.guidebook.ui.decor.DrawContextSink;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookLayout.Region;
-import dev.caecorthus.sparkdlc.guidebook.decor.Ornaments;
+import dev.caecorthus.sparkdlc.guidebook.decor.GuidePrint;
 import dev.caecorthus.sparkdlc.guidebook.decor.PixelSink;
 import java.util.List;
 import net.minecraft.client.font.TextRenderer;
@@ -30,18 +13,18 @@ import net.minecraft.text.OrderedText;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Stateless directory drawing (spec-final §4.2–4.5), ported from the mockup's {@code Parts.directory}. The screen owns
+ * Stateless directory drawing. The screen owns
  * all state and hit testing; the static geometry helpers below are the single source of every hit box, so what is
  * clicked is exactly what is painted. Row coordinates are content offsets: y 0 is the viewport top at scroll 0.
- * 无状态的目录绘制（spec-final §4.2–4.5），移植自样稿 {@code Parts.directory}。状态与命中判定由界面负责；下方的静态几何
+ * 无状态的目录绘制。状态与命中判定由界面负责；下方的静态几何
  * 方法是所有热区的唯一来源，保证点击区域与绘制位置一致。行坐标为内容偏移：滚动为 0 时 y 0 位于视口顶边。
  */
 public final class DirectoryPainter {
-    public static final int ROOT_HEIGHT = 14;
+    public static final int ROOT_HEIGHT = 17;
     /** Margin above every root row except the first; excluded from wash and hit. 非首个根行上方的间隔，不计入底色与热区。 */
     public static final int ROOT_GAP = 3;
-    public static final int ROW_HEIGHT = 12;
-    private static final int BAND_BOTTOM = 23;
+    public static final int ROW_HEIGHT = 14;
+    private static final int BAND_BOTTOM = 24;
     private static final int SEARCH_BOTTOM = 42;
     private static final int FOOTER = 22;
     private static final int EMPTY_BODY = 44;
@@ -60,8 +43,8 @@ public final class DirectoryPainter {
         return depth == 0 ? ROOT_HEIGHT : ROW_HEIGHT;
     }
 
-    /** Content-fit height: band 23 (+19 with search) + rows (44 for the empty state) + 3 + footer 22.
-     * 按内容取高：标题带 23（搜索展开再加 19）+ 行高（无结果时为 44）+ 3 + 页脚 22。 */
+    /** Content-fit height: band 24 (+19 with search) + rows (44 for the empty state) + 3 + footer 22.
+     * 按内容取高：标题带 24（搜索展开再加 19）+ 行高（无结果时为 44）+ 3 + 页脚 22。 */
     public static int need(boolean searchOpen, int rowsHeight, boolean empty) {
         return (searchOpen ? SEARCH_BOTTOM : BAND_BOTTOM) + Math.max(rowsHeight, empty ? EMPTY_BODY : 0) + 3 + FOOTER;
     }
@@ -138,21 +121,21 @@ public final class DirectoryPainter {
 
     /** Label x of a row at depth 0/1/2. 各层级行标签的横坐标。 */
     public static int labelX(int depth, int rowLeft) {
-        return rowLeft + (depth == 0 ? 11 : depth == 1 ? 18 : 25);
+        return rowLeft + (depth == 0 ? 14 : depth == 1 ? 17 : 23);
     }
 
     /**
      * Widest label that still clears the count, star and rule gap (roots and groups) or the trailing star (entries,
      * and roots or groups whose count was dropped: {@code countWidth} 0). Pass the count's fixed reserve, not its live
      * width, so a label never changes while search counts shrink. The mockups never hit this limit; it only matters in
-     * narrow columns (72 px at 320×240), where the screen drops the count before it shortens the name.
+     * narrow columns (86 px at 320×240), where the screen drops the count before it shortens the name.
      * 标签的最大宽度：根与分组行需避开计数、星标与刻线间隔；条目行（以及计数被省略、countWidth 为 0 的根与分组行）需避开末尾
-     * 星标。传入计数的固定预留宽度而非实时宽度，搜索时计数变短也不会改变标签。样稿尺寸下不会触发，只在窄目录（320×240 下 72
+     * 星标。传入计数的固定预留宽度而非实时宽度，搜索时计数变短也不会改变标签。样稿尺寸下不会触发，只在窄目录（320×240 下 86
      * 像素）中起作用，此时界面会先省略计数，再考虑截断名称。
      * <p>Before a star the gap is 3 px, not the rule's 4: the star has no left bearing and a hanzi keeps 1 px of right
-     * bearing, so the visible gap is still 4 px, and "身份与阵营" (45) keeps its count and star in the 98 px column at
+     * bearing, so the visible gap is still 4 px, and "身份与阵营" (45) keeps its count and star in the 115 px column at
      * 427×240. 星标前的间隔为 3 像素而非刻线的 4 像素：星标没有左侧留白，汉字自带 1 像素右侧留白，视觉间隔仍为 4 像素；
-     * 427×240 下 98 像素目录中的“身份与阵营”（45）因此可同时保留计数与星标。
+     * 427×240 下 115 像素目录中的“身份与阵营”（45）因此可同时保留计数与星标。
      */
     public static int labelLimit(int depth, int rowLeft, int rowRight, int countWidth, boolean star, boolean marked) {
         int x = labelX(depth, rowLeft);
@@ -184,7 +167,7 @@ public final class DirectoryPainter {
     public static Region rowTipBox(Region nav, int depth, int rowY, int labelX, int tipWidth, int tipHeight,
                                    int screenWidth, int screenHeight, List<Region> obstacles) {
         int x = nav.right() + 6;
-        int y = rowY + (depth == 0 ? 3 : 2);
+        int y = rowY + (depth == 0 ? 5 : 3);
         if (x + tipWidth + 4 > screenWidth || touches(new Region(x - 4, y - 4, tipWidth + 8, tipHeight + 8),
                 obstacles)) {
             x = Math.max(4, Math.min(labelX, screenWidth - 4 - tipWidth));
@@ -211,11 +194,11 @@ public final class DirectoryPainter {
     /**
      * One laid-out directory row. {@code top} includes the root margin, {@code bodyTop} excludes it; both are content
      * offsets. {@code count} is null when there is none or the column dropped it; {@code countReserve} is the fixed
-     * width the count may take ("88"), used for every fit decision so nothing flickers while search counts change.
+     * width the count may take ("888"), used for every fit decision so nothing flickers while search counts change.
      * {@code color} is the identity 0xRRGGBB (entries only). {@code containsMarked} and {@code marked} only drive the
      * star, so the screen clears them when the column is too narrow for it (the tooltip still says "本局已获得").
      * 一行目录的排版结果：top 含根行间隔，bodyTop 不含；二者均为内容偏移。count 在没有计数或目录过窄而省略时为 null；
-     * countReserve 为计数的固定预留宽度（“88”），所有排布判断都以它为准，搜索时计数变化也不会闪烁。color 为条目身份色。
+     * countReserve 为计数的固定预留宽度（“888”），所有排布判断都以它为准，搜索时计数变化也不会闪烁。color 为条目身份色。
      * containsMarked 与 marked 只控制星标，目录过窄放不下星标时界面会将其置为 false（行提示仍显示“本局已获得”）。
      */
     public record Row(int depth, int top, int bodyTop, OrderedText label, int labelWidth,
@@ -244,9 +227,9 @@ public final class DirectoryPainter {
                         @Nullable String selectedId, boolean closeHover, boolean searchHover, boolean creditsHover,
                         boolean foldHover, boolean thumbHot, boolean trim, int titleWidth, int accent) {
         /**
-         * @param trim       draw the frame ornaments (corner plates, inner line, nameplate, tag) / 是否画边框点缀
-         * @param titleWidth width of the shown band title, for the nameplate and the tag / 标题带标题的宽度
-         * @param accent     the player's faction colour 0xRRGGBB for the luggage tag / 行李牌的阵营色
+         * @param trim       draw the corner rails and signal / 是否画边框点缀
+         * @param titleWidth width of the shown band title, for the signal / 标题带标题的宽度
+         * @param accent     the player's faction colour 0xRRGGBB for the signal / 信号灯的阵营色
          */
         public Model {
         }
@@ -262,18 +245,7 @@ public final class DirectoryPainter {
      * 面板底与行之间。
      */
     public static void drawChrome(DrawContext c, TextRenderer f, Model m) {
-        Region nav = m.nav();
-        int x = nav.x();
-        int y = nav.y();
-        int w = nav.width();
-        int h = nav.height();
-        ExpressPaint.panel(c, x, y, w, h);
-        ExpressPaint.titleBand(c, x, y, w);
-        if (m.trim()) {
-            PixelSink sink = new DrawContextSink(c);
-            Ornaments.innerLine(sink, x, y, w, h);
-            Ornaments.cornerPlates(sink, x, y, w, h);
-        }
+        GuidePrint.frame(new DrawContextSink(c), m.nav(), false, m.trim());
         band(c, f, m);
         if (m.searchOpen()) {
             searchWell(c, f, m);
@@ -297,23 +269,27 @@ public final class DirectoryPainter {
                 noResults(c, f, m, view);
             }
             int origin = view.y() - m.scroll();
+            PixelSink sink = new DrawContextSink(c);
             for (int i = 0; i < m.rows().size(); i++) {
                 Row row = m.rows().get(i);
                 int ry = origin + row.bodyTop();
                 if (ry + bodyHeight(row.depth()) <= view.y() || ry >= view.bottom()) {
                     continue;
                 }
-                row(c, f, m, row, i, rx0, rx1, ry);
+                row(c, sink, f, m, row, i, rx0, rx1, ry);
             }
             c.disableScissor();
         }
         if (scrollable && view.height() > 0) {
-            int body = BODY & 0xFFFFFF;
+            // Revealing a selection can place it flush against either edge. Fade only the row padding.
+            // 定位到选中行后它可能紧贴上下边缘，渐隐只占行内留白，避开文字。
+            int fade = Math.min(2, view.height());
+            int clear = NIGHT & 0xFFFFFF;
             if (m.scroll() > 0) {
-                ExpressPaint.fadeTop(c, x + 3, view.y(), x + w - 8, body);
+                c.fillGradient(x + 3, view.y(), x + w - 8, view.y() + fade, 1, NIGHT, clear);
             }
             if (m.scroll() < total - view.height()) {
-                ExpressPaint.fadeBottom(c, x + 3, view.bottom(), x + w - 8, body);
+                c.fillGradient(x + 3, view.bottom() - fade, x + w - 8, view.bottom(), 1, clear, NIGHT);
             }
             int thumb = ExpressPaint.thumbSize(view.height(), view.height(), total);
             int thumbY = ExpressPaint.thumbOffset(view.y(), view.height(), thumb, m.scroll(), view.height(), total);
@@ -321,7 +297,8 @@ public final class DirectoryPainter {
             // 渐隐在 z+1 写入深度，滑杆置于 z+2 才不会被遮住。
             c.getMatrices().push();
             c.getMatrices().translate(0, 0, 2);
-            ExpressPaint.scrollbarDark(c, x + w - 8, view.y(), view.height(), thumbY, thumb, m.thumbHot());
+            GuidePrint.scroll(new DrawContextSink(c), x + w - 7, view.y(), view.height(), thumbY, thumb,
+                    m.thumbHot(), false);
             c.getMatrices().pop();
         }
     }
@@ -348,40 +325,25 @@ public final class DirectoryPainter {
         Region nav = m.nav();
         Region close = closeBox(nav);
         Region search = searchToggle(nav, m.closeInBand());
+        PixelSink sink = new DrawContextSink(c);
         if (m.closeInBand()) {
-            if (m.closeHover()) {
-                ExpressPaint.iconWash(c, close.x(), close.y(), ICON_HOVER);
-            }
-            ExpressPaint.close7(c, nav.right() - 14, nav.y() + 8, m.closeHover() ? COIN : BRASS_HI);
+            GuidePrint.control(sink, close, m.closeHover(), true);
+            ExpressPaint.close7(c, close.x() + 4, close.y() + 4, TEXT);
         }
-        if (m.searchHover() || m.searchOpen()) {
-            ExpressPaint.iconWash(c, search.x(), search.y(), m.searchHover() ? ICON_HOVER : ICON_ACTIVE);
+        boolean active = m.searchOpen() || m.searchHover();
+        GuidePrint.control(sink, search, active, false);
+        ExpressPaint.magnifier(c, search.x() + 3, search.y() + 3, active ? NIGHT : MINT);
+        if (m.trim() && nav.x() + m.titleWidth() + 25 <= search.x()) {
+            GuidePrint.jewel(sink, search.x() - 12, nav.y() + 9, m.accent());
         }
-        ExpressPaint.magnifier(c, search.x() + 2, nav.y() + 6,
-                m.searchOpen() ? COIN : m.searchHover() ? BRASS_HI : BRASS);
-        if (m.trim()) {
-            // Nameplate under the title; the luggage tag only when the band keeps 6 px between title and string.
-            // 标题下的铭牌；行李牌只在标题与绳子之间还剩 6 像素时出现。
-            PixelSink sink = new DrawContextSink(c);
-            Ornaments.nameplate(sink, nav.x() + 4, nav.y() + 5, m.titleWidth() + Ornaments.NAMEPLATE_PADDING);
-            int tagX = search.x() - 6 - Ornaments.TAG_WIDTH;
-            if (tagX - Ornaments.TAG_STRING - 6 >= nav.x() + 7 + m.titleWidth()) {
-                Ornaments.luggageTag(sink, tagX, nav.y() + 7, m.accent());
-            }
-        }
-        c.drawText(f, m.chrome().title(), nav.x() + 7, nav.y() + 7, TITLE, false);
+        c.drawText(f, m.chrome().title(), nav.x() + 7, nav.y() + 7, TEXT, false);
     }
 
     private static void searchWell(DrawContext c, TextRenderer f, Model m) {
         Region nav = m.nav();
         Region well = well(nav);
-        if (m.searchFocused()) {
-            ExpressPaint.roundedOutline(c, well.x() - 1, well.y() - 1, well.width() + 2, well.height() + 2, BRASS_HI);
-        }
-        c.fill(well.x(), well.y(), well.right(), well.bottom(), WELL);
-        c.fill(well.x(), well.y(), well.right(), well.y() + 1, WELL_SHADE);
-        c.fill(well.x(), well.bottom() - 1, well.right(), well.bottom(), WELL_LIP);
-        ExpressPaint.magnifier(c, well.x() + 3, well.y() + 3, FAINT);
+        GuidePrint.well(new DrawContextSink(c), well, m.searchFocused());
+        ExpressPaint.magnifier(c, well.x() + 3, well.y() + 3, MINT);
         if (m.queryEmpty()) {
             // Drawn by us, focused or not; 7 px further right while focused, clear of vanilla's "_" caret.
             // 占位文字由本界面绘制；聚焦时右移 7 像素，避开原版的 “_” 光标。
@@ -391,60 +353,33 @@ public final class DirectoryPainter {
         }
     }
 
-    private static void row(DrawContext c, TextRenderer f, Model m, Row row, int index, int rx0, int rx1, int ry) {
-        boolean hovered = index == m.hoveredRow();
+    private static void row(DrawContext c, PixelSink sink, TextRenderer f, Model m, Row row, int index,
+                            int left, int right, int y) {
+        boolean hot = index == m.hoveredRow();
         boolean selected = row.entryId() != null && row.entryId().equals(m.selectedId());
-        ExpressPaint.rowState(c, rx0, ry, rx1, bodyHeight(row.depth()), hovered, selected, index == m.focusedRow());
-        int labelX = labelX(row.depth(), rx0);
-        boolean star = row.containsMarked() && !row.expanded();
-        if (row.depth() == 0) {
-            ExpressPaint.chevron(c, rx0 + 3, ry + 4, row.expanded(), hovered ? POLISHED : BRASS_HI);
-            c.drawText(f, row.label(), labelX, ry + 3, hovered ? POLISHED : HEADING, false);
-            if (row.count() == null) {
-                // Narrow column: the count was dropped, the star takes its slot. 窄目录：计数已省略，星标占据其位置。
-                if (star) {
-                    ExpressPaint.star(c, rx1 - 10, ry + 3, COIN);
-                }
-                return;
-            }
-            int countX = rx1 - 3 - row.countWidth();
-            c.drawText(f, row.count(), countX, ry + 3, FAINT, true);
-            int ruleEnd = countX - 4;
-            // Whether the rule fits is decided on the count reserve, never the live count, so it cannot appear and
-            // vanish while typing a search; once drawn it runs to the live count.
-            // 刻线是否绘制按计数预留宽度判断而非实时计数，输入搜索时不会时隐时现；绘制时仍延伸到实时计数前。
-            int fitEnd = rx1 - 3 - row.countReserve() - 4;
-            if (star) {
-                ExpressPaint.star(c, countX - 11, ry + 3, COIN);
-                ruleEnd = countX - 15;
-                fitEnd -= 11;
-            }
-            int end = labelX + row.labelWidth();
-            if (fitEnd - (end + 4) >= 12) {
-                c.fill(end + 4, ry + 7, ruleEnd, ry + 8, BRASS_LO);
-                c.fill(end + 4, ry + 8, ruleEnd, ry + 9, EDGE);
-            }
-        } else if (row.depth() == 1) {
-            ExpressPaint.chevron(c, rx0 + 10, ry + 3, row.expanded(), hovered ? TEXT_HI : MUTED);
-            c.drawText(f, row.label(), labelX, ry + 2, hovered ? TEXT_HI : TEXT, true);
-            if (row.count() == null) {
-                if (star) {
-                    ExpressPaint.star(c, rx1 - 10, ry + 2, COIN);
-                }
-                return;
-            }
-            int countX = rx1 - 3 - row.countWidth();
-            c.drawText(f, row.count(), countX, ry + 2, FAINT, true);
-            if (star) {
-                ExpressPaint.star(c, countX - 11, ry + 2, COIN);
-            }
-        } else {
-            ExpressPaint.gem(c, rx0 + 17, ry + 3, row.color(), selected || hovered);
-            int color = selected || hovered ? TEXT_HI : row.overview() ? MUTED : TEXT;
-            c.drawText(f, row.label(), labelX, ry + 2, color, true);
+        int depth = row.depth();
+        int h = bodyHeight(depth);
+        GuidePrint.row(sink, left, right, y, h, depth, row.expanded(), selected, hot, index == m.focusedRow());
+        int cy = y + h / 2;
+        int textY = cy - 4;
+        int label = labelX(depth, left);
+        if (depth == 2) {
+            GuidePrint.jewel(sink, label - 8, cy - 2, row.color());
+            int ink = selected ? NIGHT : hot || !row.overview() ? TEXT : MUTED;
+            c.drawText(f, row.label(), label, textY, ink, false);
             if (row.marked()) {
-                ExpressPaint.star(c, rx1 - 10, ry + 2, COIN);
+                ExpressPaint.star(c, right - 10, textY, selected ? NIGHT : GOLD);
             }
+            return;
+        }
+        int ink = depth == 0 ? GOLD : row.expanded() ? MINT : MUTED;
+        ExpressPaint.chevron(c, label - 9, cy - 2, row.expanded(), ink);
+        c.drawText(f, row.label(), label, textY, hot ? TEXT : ink, false);
+        if (row.count() != null) {
+            c.drawText(f, row.count(), right - 3 - row.countWidth(), textY, FAINT, false);
+        }
+        if (row.containsMarked() && !row.expanded()) {
+            ExpressPaint.star(c, right - (row.count() == null ? 10 : row.countWidth() + 14), textY, GOLD);
         }
     }
 
@@ -452,21 +387,20 @@ public final class DirectoryPainter {
         Region nav = m.nav();
         int x = nav.x();
         int bottom = nav.bottom();
-        ExpressPaint.etched(c, x + 3, nav.right() - 3, bottom - 21);
         int textY = bottom - 14;
-        int color = m.creditsHover() || m.creditsOpen() ? COIN : MUTED;
+        int color = m.creditsHover() || m.creditsOpen() ? MINT : MUTED;
         if (m.creditsHover()) {
-            c.fill(x + 3, bottom - 19, linkRight(nav, m.foldable()), bottom - 3, ICON_ACTIVE);
+            c.fill(x + 3, bottom - 19, linkRight(nav, m.foldable()), bottom - 3, RAIL);
         }
-        c.drawText(f, m.chrome().credits(), x + 7, textY, color, true);
+        c.drawText(f, m.chrome().credits(), x + 7, textY, color, false);
         ExpressPaint.chevronSmall(c, x + 7 + m.chrome().creditsWidth() + 3 + (m.creditsHover() ? 1 : 0), textY + 2,
                 color);
         if (m.foldable()) {
             Region fold = foldBox(nav);
             if (m.foldHover()) {
-                ExpressPaint.iconWash(c, fold.x(), fold.y(), ICON_HOVER);
+                ExpressPaint.iconWash(c, fold.x(), fold.y(), RAIL);
             }
-            ExpressPaint.foldUp(c, nav.right() - 13, bottom - 12, m.foldHover() ? BRASS_HI : BRASS);
+            ExpressPaint.foldUp(c, nav.right() - 13, bottom - 12, m.foldHover() ? GOLD : MINT);
         }
     }
 }

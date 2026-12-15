@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.guidebook.ui;
 
 import dev.caecorthus.sparkdlc.guidebook.GuidebookLayout.Region;
+import dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette;
 import dev.caecorthus.sparkdlc.guidebook.source.SourceGrid;
 import dev.caecorthus.sparkdlc.guidebook.source.SourceTokenKind;
 import dev.caecorthus.sparkdlc.guidebook.source.SourceViewLayout;
@@ -24,25 +25,25 @@ import org.joml.Matrix4f;
  * 代码与状态行。几何来自 {@link SourceViewLayout}；状态与输入由 {@code client.guidebook.source.SourceView} 负责。
  */
 public final class SourcePainter {
-    // ---- editor palette (Darcula-like), ARGB / 编辑器配色（近似 Darcula）
-    public static final int BACKGROUND = 0xFF2B2B2B;
-    public static final int GUTTER = 0xFF313335;
-    public static final int GUTTER_RULE = 0xFF4E5154;
-    public static final int LINE_NUMBER = 0xFF7D8287;
-    public static final int CHROME = 0xFF3C3F41;
-    public static final int CHROME_EDGE = 0xFF27292A;
-    public static final int CHROME_TEXT = 0xFFC8CCD0;
-    public static final int CHROME_MUTED = 0xFF969A9E;
-    public static final int CHROME_OFF = 0xFF5F6366;
-    public static final int CHROME_HOVER = 0x26FFFFFF;
-    public static final int ACCENT = 0xFF4A88C7;
-    public static final int ORIGIN_TAG = 0xFFD0A45C;
-    public static final int LIST = 0xFF323537;
-    public static final int LIST_EDGE = 0xFF5A5D60;
-    public static final int LIST_CURRENT = 0xFF2F4F78;
-    private static final int THUMB = 0xFF5C5F62;
-    private static final int THUMB_HOT = 0xFF85898D;
-    private static final int TRACK = 0xFF2F3133;
+    // ---- editor palette (night train), ARGB / 编辑器配色（夜车）
+    public static final int BACKGROUND = 0xFF0D202C;
+    public static final int GUTTER = GuidePalette.NIGHT;
+    public static final int GUTTER_RULE = GuidePalette.RAIL;
+    public static final int LINE_NUMBER = 0xFF94AFB8;
+    public static final int CHROME = GuidePalette.PANEL;
+    public static final int CHROME_EDGE = GuidePalette.EDGE;
+    public static final int CHROME_TEXT = GuidePalette.TEXT;
+    public static final int CHROME_MUTED = GuidePalette.MUTED;
+    public static final int CHROME_OFF = 0xFF69868D;
+    public static final int CHROME_HOVER = 0x3285E3CB;
+    public static final int ACCENT = GuidePalette.MINT;
+    public static final int ORIGIN_TAG = GuidePalette.GOLD;
+    public static final int LIST = GuidePalette.NIGHT;
+    public static final int LIST_EDGE = 0xFF618F94;
+    public static final int LIST_CURRENT = 0xFF28555C;
+    private static final int THUMB = 0xFF658890;
+    private static final int THUMB_HOT = GuidePalette.GOLD;
+    private static final int TRACK = GuidePalette.NIGHT;
     /** Left and right inset of the status text. 状态行文字的左右留白。 */
     public static final int STATUS_INSET = 8;
 
@@ -59,16 +60,16 @@ public final class SourcePainter {
     /** One colour per token kind. 每个类别一种颜色。 */
     public static int color(SourceTokenKind kind) {
         return switch (kind) {
-            case PLAIN, OPERATOR -> 0xFFA9B7C6;
-            case KEYWORD -> 0xFFCC7832;
-            case TYPE -> 0xFFB9CDE0;
-            case METHOD -> 0xFFFFC66D;
-            case CONSTANT -> 0xFF9876AA;
-            case STRING -> 0xFF6A8759;
-            case NUMBER -> 0xFF6897BB;
-            case COMMENT -> 0xFF858585;
-            case DOC_COMMENT -> 0xFF629755;
-            case ANNOTATION -> 0xFFBBB529;
+            case PLAIN, OPERATOR -> 0xFFDAE9E9;
+            case KEYWORD -> 0xFFF7A37F;
+            case TYPE -> 0xFF9DD4FF;
+            case METHOD -> GuidePalette.GOLD;
+            case CONSTANT -> 0xFFD8ABFF;
+            case STRING -> 0xFFB4E696;
+            case NUMBER -> 0xFF95DAD3;
+            case COMMENT -> 0xFF93ACAF;
+            case DOC_COMMENT -> 0xFF9BC5B4;
+            case ANNOTATION -> 0xFFFFCD89;
         };
     }
 
@@ -172,9 +173,9 @@ public final class SourcePainter {
         int textY = strip.y() + (strip.height() - 1 - 8) / 2;
         int iconY = strip.y() + (strip.height() - 1 - 5) / 2;
         button(c, s.back(), hover.back());
-        ExpressPaint.bitmap(c, s.back().x() + 5, iconY, hover.back() ? CHROME_TEXT : CHROME_MUTED, ARROW_LEFT);
+        ExpressPaint.bitmap(c, s.back().x() + 5, iconY, hover.back() ? CHROME_TEXT : ACCENT, ARROW_LEFT);
         if (s.backLabel()) {
-            c.drawText(f, chrome.back(), s.back().x() + 13, textY, hover.back() ? 0xFFFFFFFF : CHROME_TEXT, false);
+            c.drawText(f, chrome.back(), s.back().x() + 13, textY, hover.back() ? 0xFFFFFFFF : ACCENT, false);
         }
         Region tab = s.tab();
         if (tab.width() > 0) {
@@ -190,7 +191,7 @@ public final class SourcePainter {
                 c.drawText(f, chrome.tag(), x + 6, textY, ORIGIN_TAG, false);
             }
             if (pickable) {
-                ExpressPaint.bitmap(c, tab.right() - 9, strip.y() + 5, hover.tab() || pickerOpen ? CHROME_TEXT
+                ExpressPaint.bitmap(c, tab.right() - 9, iconY + 1, hover.tab() || pickerOpen ? CHROME_TEXT
                         : CHROME_MUTED, CARET_DOWN);
             }
         }
@@ -198,16 +199,17 @@ public final class SourcePainter {
             c.drawText(f, chrome.count(), s.count().x(), textY, CHROME_MUTED, false);
         }
         button(c, s.previous(), hover.previous() && hasPrevious);
-        ExpressPaint.bitmap(c, s.previous().x() + 5, iconY, !hasPrevious ? CHROME_OFF : hover.previous() ? 0xFFFFFFFF
+        ExpressPaint.bitmap(c, s.previous().x() + 6, iconY, !hasPrevious ? CHROME_OFF : hover.previous() ? 0xFFFFFFFF
                 : CHROME_TEXT, ARROW_LEFT);
         button(c, s.next(), hover.next() && hasNext);
-        ExpressPaint.bitmap(c, s.next().x() + 5, iconY, !hasNext ? CHROME_OFF : hover.next() ? 0xFFFFFFFF
+        ExpressPaint.bitmap(c, s.next().x() + 6, iconY, !hasNext ? CHROME_OFF : hover.next() ? 0xFFFFFFFF
                 : CHROME_TEXT, ARROW_RIGHT);
 
         Region status = l.status();
         if (status.height() > 0) {
             c.fill(status.x(), status.y(), status.right(), status.y() + 1, CHROME_EDGE);
             c.fill(status.x(), status.y() + 1, status.right(), status.bottom(), CHROME);
+            c.fill(status.x(), status.y() + 1, status.x() + 3, status.bottom(), chrome.upstream() ? ORIGIN_TAG : ACCENT);
             // Clear of the frame's corner plates, which overlap the sheet's bottom corners. 避开压在纸张底角上的角板。
             c.drawText(f, chrome.status(), status.x() + STATUS_INSET, status.y() + 1 + (status.height() - 1 - 8) / 2,
                     CHROME_TEXT, false);
@@ -319,13 +321,14 @@ public final class SourcePainter {
             int y = in.y() + slot * SourceViewLayout.PICK_ROW;
             if (index == current) {
                 c.fill(in.x(), y, right, y + SourceViewLayout.PICK_ROW, LIST_CURRENT);
+                c.fill(in.x(), y, in.x() + 2, y + SourceViewLayout.PICK_ROW, ACCENT);
             }
             if (index == hovered) {
                 c.fill(in.x(), y, right, y + SourceViewLayout.PICK_ROW, CHROME_HOVER);
             }
-            c.drawText(f, row.name(), in.x() + 4, y + 2, index == current ? 0xFFFFFFFF : CHROME_TEXT, false);
+            c.drawText(f, row.name(), in.x() + 4, y + 3, index == current ? 0xFFFFFFFF : CHROME_TEXT, false);
             if (row.origin() != null) {
-                c.drawText(f, row.origin(), right - 4 - row.originWidth(), y + 2, ORIGIN_TAG, false);
+                c.drawText(f, row.origin(), right - 4 - row.originWidth(), y + 3, ORIGIN_TAG, false);
             }
         }
         c.disableScissor();

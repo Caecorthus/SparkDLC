@@ -118,6 +118,21 @@ over the local player and stand-in players, lets `SelfSelectClient` put the scre
 scale 3 and 2 to `build/run/hudSnapshot/snapshots/ss_*.png`. The opening's clock is held by the harness there, since
 no Wathe start attempt runs in its fake round. `ss_witch_shared_pick` shows both row marks while browsing another
 role. `ss_reading_won`, `ss_reading_lost` and `ss_reading_random` cover the three draw results.
+
+Signal data for the screen (no drawing; owner 2026-12-14). The killers' roster is numbered: `View.mates()` holds
+`Mate.numbered()` entries in number order (id `Mate.numberedId(number)`, empty name) and `View.selfNumber()` is the
+local killer's own number; named mates have number 0. `SelfSelectClient.emotes()` is the `SelfSelectEmoteLog` of the
+local seat group (killers, Witch faction, Team Jiahao): `SelfSelectEmoteS2CPayload` lines arrive on the client thread
+and are kept as `Line(sender, name, number, emote, role, self, arrivedMillis, sequence, afterChat)` (last 50;
+`afterChat` = the chat message number the emote follows, `arrivedMillis` on `SelfSelectEmoteLog.now()` for fading);
+`send(emote, option)` sends `SelfSelectEmoteC2SPayload` and mirrors the server's limit of two a second (`maySend`).
+`SelfSelectClient.talkers()` is `SelfSelectTalkers`: `talking(nowMillis)` gives the roster members of a talking
+faction whose microphone is open, in roster order, the local player included, each for 300 ms after the last audio
+frame. It is written from Simple Voice Chat's threads by `SelfSelectTalkReceiver` (through the
+`sparkdlc_client_voice` entrypoint; without that mod it stays empty) and read on the client thread; only ids on the
+roster the client tick last entered are recorded. Both are emptied exactly when the faction chat is
+(`SelfSelectClient.forget`, and a change of the group: `SelfSelectEmoteLog.group` equals `SelfSelectChatLog.group`
+for a seat that talks). `SelfSelectSignalsClientGameTest` covers both classes without a client.
 _Avoid_: role picker (viewers pick nothing), lobby screen, chat screen
 
 **Round-start map briefing**:

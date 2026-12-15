@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectMenuPath.Sho
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectChatS2CPayload;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectEmoteS2CPayload;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -19,6 +20,10 @@ import net.minecraft.client.gui.screen.MessageScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 /**
  * Client half of the self-select opening: puts up the black opening screen while the synced board is open for this
@@ -41,7 +46,10 @@ import org.jetbrains.annotations.Nullable;
  * <p>
  * This class also keeps the faction chat of the opening: lines arrive as {@link SelfSelectChatS2CPayload}, are kept
  * only for a seat that talks and only for the group they were sent to (a re-deal into another faction starts an
- * empty log), and are forgotten when the opening ends.
+ * empty log), and are forgotten when the opening ends. The opening's other two signals live here too, as data the
+ * screen reads: the emotes of the local player's seat group ({@link #emotes()}, lines arrive as
+ * {@link SelfSelectEmoteS2CPayload}; the killers have them too) and who of a talking faction has the microphone open
+ * ({@link #talkers()}, fed by Simple Voice Chat's threads). Both are emptied exactly when the faction chat is.
  * <p>
  * 自选开局阶段的客户端部分：同步告示板对本玩家开放期间显示全黑的开局界面，阶段结束时撤下。只有本类打开或关闭该界面；界面自行
  * 跟随告示板（新的选择、阵营成员的选择、抽签、重新发牌）。整个开局阶段所有人都留在黑色界面里（所有者 2026-12-14），因此与双选
@@ -51,11 +59,17 @@ import org.jetbrains.annotations.Nullable;
  * 屏幕上换成了它”时才把一个界面算进来。Esc 是离开服务器的唯一途径，必须一直可用；离开菜单后开局界面立即回来。以其他方式出现在菜单
  * 之上的界面（服务端打开的告示牌编辑界面或书本）会像平时一样被盖住，菜单的豁免也随之结束。
  * 本类还保存开局阶段的阵营聊天：各行以 {@link SelfSelectChatS2CPayload} 到达，只为可交流的分组、且只为其
- * 发往的那个分组保存（重新发牌到另一阵营后从空记录开始），阶段结束即清空。
+ * 发往的那个分组保存（重新发牌到另一阵营后从空记录开始），阶段结束即清空。开局阶段的另外两种信号也以数据的形式保存在这里供界面读取：
+ * 本地玩家所在阵营分组的表情（{@link #emotes()}，各行以 {@link SelfSelectEmoteS2CPayload} 到达；杀手同样拥有），以及可交流阵营中
+ * 谁开着麦克风（{@link #talkers()}，由 Simple Voice Chat 的线程写入）。两者都恰好在阵营聊天被清空的时刻清空。
  */
 public final class SelfSelectClient {
     /** The faction chat of the opening now on screen. / 当前开局阶段的阵营聊天。 */
     private static final SelfSelectChatLog CHAT = new SelfSelectChatLog();
+    /** The emotes of the opening now on screen. / 当前开局阶段的表情。 */
+    private static final SelfSelectEmoteLog EMOTES = new SelfSelectEmoteLog();
+    /** Who of the local player's talking faction has the microphone open. / 本地玩家所在的可交流阵营中谁开着麦克风。 */
+    private static final SelfSelectTalkers TALKERS = new SelfSelectTalkers();
     /**
      * The screen of the opening now running; one instance for the whole opening, so coming back from the game menu
      * keeps the row being read and the typed line. 当前开局阶段的界面；整个阶段共用一个实例，从游戏菜单回来后仍保留正在
@@ -75,6 +89,8 @@ public final class SelfSelectClient {
         ClientTickEvents.END_CLIENT_TICK.register(SelfSelectClient::tick);
         ClientPlayNetworking.registerGlobalReceiver(SelfSelectChatS2CPayload.ID,
                 (payload, context) -> context.client().execute(() -> onChat(context.client(), payload)));
+        ClientPlayNetworking.registerGlobalReceiver(SelfSelectEmoteS2CPayload.ID,
+                (payload, context) -> context.client().execute(() -> onEmote(context.client(), payload)));
         // Fabric drops a screen's own listeners every time the screen is laid out again (a resize, coming back to
         // it), so they are put back here for a screen of the menu path.
         // Fabric 在界面每次重新布局（窗口缩放、返回该界面）时都会丢弃它自己的监听器，因此在这里为菜单路径上的界面重新挂上。
@@ -83,6 +99,25 @@ public final class SelfSelectClient {
                 watch(opened);
             }
         });
+    }
+
+    /**
+     * The emotes of the opening now on screen, for the screen to list, pop out and send
+     * ({@link SelfSelectEmoteLog#send}). Empty outside an opening and for a viewer. Client thread.
+     * 当前开局阶段的表情，供界面列出、弹出与发送（{@link SelfSelectEmoteLog#send}）。不在开局阶段以及观看者时为空。客户端线程。
+     */
+    public static SelfSelectEmoteLog emotes() {
+        return EMOTES;
+    }
+
+    /**
+     * Who of the local player's talking faction has the microphone open ({@link SelfSelectTalkers#talking}); nobody
+     * for a killer, a viewer, outside an opening, or without Simple Voice Chat. Read on the client thread.
+     * 本地玩家所在的可交流阵营中谁开着麦克风（{@link SelfSelectTalkers#talking}）；杀手、观看者、不在开局阶段或未安装 Simple
+     * Voice Chat 时没有人。在客户端线程读取。
+     */
+    public static SelfSelectTalkers talkers() {
+        return TALKERS;
     }
 
     /**
@@ -137,6 +172,40 @@ public final class SelfSelectClient {
         CHAT.add(payload.sender(), payload.name(), payload.text(), client.player.getUuid());
     }
 
+    private static void onEmote(MinecraftClient client, SelfSelectEmoteS2CPayload payload) {
+        if (client.world == null || client.player == null) {
+            return;
+        }
+        SelfSelectComponent board = SelfSelectComponent.KEY.get(client.world.getScoreboard());
+        View view = board.localView();
+        if (!board.isOpen() || !view.concerns() || !view.seat().signals()) {
+            return;
+        }
+        // The emote belongs to the group the board shows now. / 这个表情属于告示板当前显示的分组。
+        EMOTES.enter(SelfSelectEmoteLog.group(view));
+        // A killer's line carries a number, never a player: "mine" is the local player's own number.
+        // 杀手的行只带编号、不带玩家：编号等于本地玩家自己的编号即为“我发的”。
+        boolean self = payload.number() > 0 ? payload.number() == view.selfNumber()
+                : payload.sender().equals(client.player.getUuid());
+        List<SelfSelectChatLog.Message> chat = CHAT.messages();
+        EMOTES.add(payload.sender(), payload.name(), payload.number(), payload.emote(), payload.role(), self,
+                SelfSelectEmoteLog.now(), chat.isEmpty() ? -1L : chat.getLast().number());
+    }
+
+    /**
+     * Keeps the two signal logs on the group the board shows: called every tick the opening is open, also while
+     * another screen is up, like the faction chat's.
+     * 让两份信号数据跟随告示板当前显示的分组：开局阶段开放期间每刻调用，其他界面打开时也一样，与阵营聊天相同。
+     */
+    private static void follow(View view, UUID self) {
+        EMOTES.enter(SelfSelectEmoteLog.group(view));
+        List<UUID> mates = new ArrayList<>();
+        if (view.seat().talks()) {
+            view.mates().forEach(mate -> mates.add(mate.id()));
+        }
+        TALKERS.enter(self, mates);
+    }
+
     private static void tick(MinecraftClient client) {
         if (client.world == null || client.player == null) {
             forget();
@@ -156,6 +225,7 @@ public final class SelfSelectClient {
         // Also while another screen is up: a re-deal into another faction must not keep the old faction's lines.
         // 其他界面打开时也照做：重新发牌到另一阵营后不能留着旧阵营的聊天。
         CHAT.enter(SelfSelectChatLog.group(view));
+        follow(view, client.player.getUuid());
         Shown shown = shown(current);
         if (!MENU.covers(current, shown)) {
             return;
@@ -173,6 +243,8 @@ public final class SelfSelectClient {
         screen = null;
         MENU.leave();
         CHAT.clear();
+        EMOTES.clear();
+        TALKERS.clear();
     }
 
     /**

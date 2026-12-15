@@ -110,6 +110,9 @@ final class SelfSelectDraw {
         }
         seat(opening, locked);
         offer(opening, game, context, random);
+        // After the offer, so the offers a given seed makes are the ones it made before the killers were numbered.
+        // 放在生成选项之后：同一个随机种子生成的选项与杀手编号出现之前完全相同。
+        opening.numberKillers(random);
         return opening;
     }
 

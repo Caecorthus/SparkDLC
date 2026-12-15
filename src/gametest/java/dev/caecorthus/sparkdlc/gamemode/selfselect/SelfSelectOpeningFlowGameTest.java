@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.gamemode.selfselect;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Mate;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
@@ -14,6 +15,7 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
@@ -49,12 +51,17 @@ import org.jetbrains.annotations.Nullable;
 import org.ladysnake.cca.internal.base.ComponentUpdatePayload;
 
 import java.lang.reflect.Field;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 import static dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest.attempt;
@@ -187,9 +194,9 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             require(undercoverView.seat() == Seat.VIEWER
                             && undercoverView.killerOptions().equals(opening.groups.get(Seat.KILLER).offeredIds()),
                     "the Undercover is shown what the killers may pick");
-            // A pick is recorded at once and sent with the next held tick: to the picker and, in a faction that talks,
-            // to the faction. Nobody else gets a packet. / 选择立即记录，并随下一个被按住的刻发出：发给选择者本人，可交流
-            // 阵营则发给本阵营。其他人不会收到数据包。
+            // A pick is recorded at once and sent with the next held tick: to the picker's faction seat (the faction
+            // that talks, or the numbered killers). Nobody else gets a packet. / 选择立即记录，并随下一个被按住的刻发出：
+            // 发给选择者所在的阵营分组（可交流阵营，或有编号的杀手）。其他人不会收到数据包。
             require(stage.synced().equals(uuids(players)), "the opening was sent to everyone: "
                     + stage.synced().size() + " players, " + stage.syncCount() + " packets");
             ServerPlayerEntity witchPicker = witchPickers.get(0);
@@ -208,9 +215,10 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             stage.clearSyncs();
             SelfSelectService.choose(killerPicker, 1);
             hold(table, 1);
-            require(stage.synced().equals(Set.of(killerPicker.getUuid())) && stage.syncCount() == 1
+            require(stage.synced().equals(uuids(killerPickers)) && stage.syncCount() == killerPickers.size()
                             && seenBy(table, killerPicker).choice() == 1,
-                    "a killer's pick is sent to that killer alone: " + stage.synced());
+                    "a killer's pick is sent to the killers, whose roster shows it by number, once each: "
+                            + stage.synced());
             stage.clearSyncs();
             for (int repeat = 0; repeat < 20; repeat++) {
                 SelfSelectService.choose(witchPicker, 1);
@@ -242,7 +250,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             }
             hold(table, 1);
             Set<UUID> flipAudience = new LinkedHashSet<>(uuids(witches));
-            flipAudience.add(killerPicker.getUuid());
+            flipAudience.addAll(uuids(killerPickers));
             require(stage.synced().equals(flipAudience) && stage.syncCount() == flipAudience.size(),
                     "a hundred changed picks in one tick are one packet for each of their audience: "
                             + stage.synced().size() + " players, " + stage.syncCount() + " packets");
@@ -679,6 +687,365 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
         test.complete();
     }
 
+    /**
+     * Owner 2026-12-14: "杀手也是可以看到队友的（但只会显示 1、2、3、4 这种数字）". Every killer who sits as a killer has a
+     * number, dealt in a shuffled order by the opening's own random; a killer's view lists the killers by number with
+     * what each wants and, after the draw, what each got. Neither the built view nor the encoded packet a killer is
+     * sent holds a player's UUID or name. A killer's pick goes to every killer and to nobody else. A killer who leaves
+     * is gone from the roster and nobody is renumbered. Being numbered opens no channel but the emotes: the killers
+     * have no faction chat and no voice, and stay silent in public.
+     * 所有者 2026-12-14：“杀手也是可以看到队友的（但只会显示 1、2、3、4 这种数字）”。坐在杀手分组的每名杀手各有一个编号，由开局
+     * 阶段自己的随机源按打乱的顺序发放；杀手的视图按编号列出杀手们：每个编号想选什么，抽签后拿到了什么。无论是构建出的视图还是
+     * 发给杀手的编码后数据包，都不含任何玩家的 UUID 或名字。杀手的选择发给每一名杀手，不发给其他任何人。离开的杀手从名单上消失，
+     * 其他人不重新编号。有编号并不打开表情之外的任何通道：杀手没有阵营聊天、没有语音，在公共频道里保持沉默。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void killersSeeEachOtherOnlyAsNumbers(TestContext test) {
+        try (Table table = new Table(test); Stage stage = new Stage(table)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = stage.seat(16);
+            List<ServerPlayerEntity> killers = List.copyOf(players.subList(0, 4));
+            ServerPlayerEntity conscience = players.get(4);
+            ServerPlayerEntity grandWitch = players.get(5);
+            ServerPlayerEntity bewitched = players.get(6);
+            ServerPlayerEntity undercover = players.get(7);
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            killers.forEach(killer -> dealt.put(killer, WatheRoles.KILLER));
+            dealt.put(conscience, WatheRoles.KILLER);
+            dealt.put(grandWitch, SparkDlcRoles.grandWitch());
+            dealt.put(bewitched, SparkDlcRoles.bewitched());
+            dealt.put(undercover, Noellesroles.UNDERCOVER);
+            players.subList(8, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+            Map<UUID, List<Identifier>> traits = Map.of(conscience.getUuid(), List.of(TraitIds.CONSCIENCE));
+
+            // The numbering is the opening's random and nothing else: the same seed numbers the same way, and over
+            // a few seeds it is not the order of the ready list.
+            // 编号只取决于开局阶段的随机源：相同的种子给出相同的编号，换几个种子，编号就不再是就绪名单的顺序。
+            List<Integer> seatOrder = List.of(1, 2, 3, 4);
+            boolean shuffled = false;
+            for (long seed = 1; seed <= 8; seed++) {
+                List<Integer> first = numbersOf(table.deal(dealt, traits, Set.of(), seed), killers);
+                require(new TreeSet<>(first).equals(new TreeSet<>(seatOrder)), "seed " + seed + " numbers 1 to 4: " + first);
+                require(first.equals(numbersOf(table.deal(dealt, traits, Set.of(), seed), killers)),
+                        "the same seed numbers the killers the same way");
+                shuffled |= !first.equals(seatOrder);
+            }
+            require(shuffled, "the numbers are shuffled, not the order of the ready list");
+
+            SelfSelectOpening opening = table.deal(dealt, traits, Set.of(), 23L);
+            SelfSelectService.open(table.world, opening);
+            Map<UUID, Integer> numbers = new LinkedHashMap<>(opening.killerNumbers);
+            require(numbers.keySet().equals(uuids(killers)) && opening.seats.get(conscience.getUuid()) == Seat.VIEWER,
+                    "exactly the killers who sit as killers are numbered; the Conscience killer is a viewer: " + numbers);
+            require(opening.groups.get(Seat.KILLER).offered().size() >= 2, "the killers have an offer");
+
+            byte[] anyName = "ss-".getBytes(StandardCharsets.UTF_8);
+            byte[] witchWire = boardBytes(table, grandWitch);
+            require(holds(witchWire, bytes(bewitched.getUuid())) && holds(witchWire, anyName),
+                    "a faction that knows its members is sent their ids and names (so the search below can find one)");
+            for (ServerPlayerEntity killer : killers) {
+                View view = seenBy(table, killer);
+                require(view.seat() == Seat.KILLER && view.picks() && view.selfNumber() == numbers.get(killer.getUuid())
+                        && view.equals(opening.views().get(killer.getUuid())), "a killer knows their own number: " + view);
+                requireNumbered(view.mates(), seatOrder);
+                require(view.mates().stream().allMatch(mate -> mate.choice() == -1 && mate.role() == null),
+                        "while picks are open and nobody picked, a number shows nothing: " + view.mates());
+                requireNoPlayerIn(table, killer, players, anyName);
+            }
+            for (ServerPlayerEntity other : List.of(conscience, undercover, players.get(8))) {
+                View view = seenBy(table, other);
+                require(view.seat() == Seat.VIEWER && view.mates().isEmpty() && view.selfNumber() == 0,
+                        "a viewer, a Conscience killer included, has no roster and no number: " + view);
+            }
+            View witchView = seenBy(table, grandWitch);
+            require(witchView.selfNumber() == 0 && witchView.mates().size() == 2
+                            && witchView.mates().stream().noneMatch(Mate::numbered),
+                    "a faction that talks is listed by name, not by number: " + witchView.mates());
+
+            // A killer's pick: to the killers, once each, under the picker's number.
+            // 杀手的选择：发给杀手们，每人一次，显示在选择者的编号下。
+            ServerPlayerEntity picker = killers.get(0);
+            int pickerNumber = numbers.get(picker.getUuid());
+            stage.clearSyncs();
+            SelfSelectService.choose(picker, 1);
+            hold(table, 1);
+            require(stage.synced().equals(uuids(killers)) && stage.syncCount() == killers.size(),
+                    "a killer's pick is sent to every killer and nobody else: " + stage.synced().size() + " players, "
+                            + stage.syncCount() + " packets");
+            for (ServerPlayerEntity killer : killers) {
+                View view = seenBy(table, killer);
+                require(view.choice() == (killer == picker ? 1 : -1), "only the picker's own pick changed");
+                for (Mate mate : view.mates()) {
+                    require(mate.choice() == (mate.number() == pickerNumber ? 1 : -1),
+                            "the roster shows the pick under number " + pickerNumber + " only: " + view.mates());
+                }
+                requireNoPlayerIn(table, killer, players, anyName);
+            }
+
+            // Numbered, and still without a channel. / 有了编号，仍然没有任何频道。
+            for (ServerPlayerEntity killer : killers) {
+                UUID uuid = killer.getUuid();
+                require(SelfSelectFlowAccess.silenced(uuid) && SelfSelectComms.talkGroupOf(uuid) == null
+                                && SelfSelectComms.signalGroupOf(uuid) == Seat.KILLER
+                                && SelfSelectComms.voiceRecipients(uuid).isEmpty() && !mayWrite(killer)
+                                && killers.stream().noneMatch(other -> SelfSelectComms.mayHear(uuid, other.getUuid())),
+                        killer.getName().getString() + " is silent in chat and voice, to the other killers too");
+                SelfSelectComms.onChat(killer, "psst");
+            }
+            require(stage.noLines(), "the killers have no faction chat");
+            require(SelfSelectComms.signalGroupOf(conscience.getUuid()) == null
+                    && SelfSelectComms.signalGroupOf(undercover.getUuid()) == null
+                    && SelfSelectComms.signalGroupOf(grandWitch.getUuid()) == Seat.WITCH,
+                    "a viewer is in no signal group; a witch's is her talk group");
+
+            // One of them leaves: gone from the roster, and a number keeps meaning the same killer.
+            // 其中一人离开：从名单上消失，而每个编号仍指同一名杀手。
+            ServerPlayerEntity gone = killers.get(1);
+            int goneNumber = numbers.get(gone.getUuid());
+            List<ServerPlayerEntity> left = killers.stream().filter(killer -> killer != gone).toList();
+            List<Integer> leftNumbers = seatOrder.stream().filter(number -> number != goneNumber).toList();
+            stage.disconnect(gone);
+            require(!opening.killerNumbers.containsKey(gone.getUuid())
+                            && SelfSelectComms.signalGroupOf(gone.getUuid()) == null,
+                    "the killer who left has no number any more");
+            for (ServerPlayerEntity killer : left) {
+                View view = seenBy(table, killer);
+                require(view.selfNumber() == numbers.get(killer.getUuid())
+                                && opening.killerNumbers.get(killer.getUuid()).equals(numbers.get(killer.getUuid())),
+                        "nobody is renumbered: " + opening.killerNumbers);
+                requireNumbered(view.mates(), leftNumbers);
+                require(view.mates().stream().allMatch(mate -> mate.choice() == (mate.number() == pickerNumber ? 1 : -1)),
+                        "the picks stay under their numbers: " + view.mates());
+            }
+            SelfSelectEmoteS2CPayload thanks = new SelfSelectEmoteS2CPayload(Mate.numberedId(pickerNumber), "",
+                    pickerNumber, SelfSelectEmote.THANKS.id(), Optional.empty());
+            SelfSelectService.emote(picker, SelfSelectEmote.THANKS.id(), -1);
+            require(stage.emotesAre(left, List.of(thanks)), "an emote reaches the killers who are left, under the number");
+            stage.clearEmotes();
+            ServerPlayerEntity back = stage.reconnect(gone);
+            SelfSelectService.emote(back, SelfSelectEmote.THANKS.id(), -1);
+            require(stage.emotesAre(List.of(), List.of()) && stage.emotes(back).isEmpty()
+                            && SelfSelectComms.signalGroupOf(back.getUuid()) == null && !seenBy(table, back).concerns(),
+                    "the killer who comes back is an outsider: no number, no emote");
+            stage.clearSyncs();
+            SelfSelectService.choose(left.get(1), 0);
+            hold(table, 1);
+            require(stage.synced().equals(uuids(left)), "a pick now goes to the killers who are left: " + stage.synced());
+
+            // After the draw every number shows the role it got. / 抽签之后，每个编号显示它拿到的身份。
+            hold(table, SelfSelectComponent.CHOOSE_TICKS - 2);
+            require(table.board.phase() == Phase.READING, "the draw is done");
+            for (ServerPlayerEntity killer : left) {
+                View view = seenBy(table, killer);
+                requireNumbered(view.mates(), leftNumbers);
+                for (ServerPlayerEntity mate : left) {
+                    Identifier role = opening.finalRole(mate.getUuid()).identifier();
+                    require(role.equals(view.mates().get(leftNumbers.indexOf(numbers.get(mate.getUuid()))).role()),
+                            "number " + numbers.get(mate.getUuid()) + " shows the role its killer got: " + view.mates());
+                }
+                require(opening.finalRole(killer.getUuid()).identifier().equals(view.role()), "and the killer reads their own");
+                requireNoPlayerIn(table, killer, players, anyName);
+            }
+        }
+        test.complete();
+    }
+
+    /**
+     * Owner 2026-12-14: "能不能多来一个沟通的方式？（杀手阵营也可以用）就是一个 emoji 选项" and "请让我选（选择一个身份）！".
+     * Through the server's real entry, in a running opening: an emote goes to the sender's seat group (the sender
+     * included) and to nobody else, a killer's under the number and a witch's under her name; the first emote may
+     * name a role of the sender's own offer, relayed as that role; an index outside the offer drops the packet, and
+     * an index on any other emote is ignored. A member who keeps the dealt role has no offer and can only send it
+     * without a role; a viewer (a locked killer and the Undercover included) sends nothing. Emotes are taken while
+     * picks are open and while the final roles are read, two a second per sender, and not after the opening.
+     * 所有者 2026-12-14：“能不能多来一个沟通的方式？（杀手阵营也可以用）就是一个 emoji 选项”与“请让我选（选择一个身份）！”。
+     * 经由服务端的真实入口，在进行中的开局阶段里：表情发给发送者所在的阵营分组（含发送者本人），不发给其他任何人；杀手的以编号
+     * 发出，魔女的以名字发出；第一个表情可以点名发送者自己可选名单中的一个身份，并以该身份转发；下标不在名单内则整个包被丢弃，
+     * 其他表情上的下标被忽略。保留发到身份的成员没有可选名单，只能不点名地发送；观看者（包括被锁定的杀手与卧底）什么也发不出。
+     * 表情在选择开放期间与阅读最终身份期间都可发送，每名发送者每秒两个，开局阶段结束后不再接受。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void emotesStayInsideTheSendersSeatGroup(TestContext test) {
+        try (Table table = new Table(test); Stage stage = new Stage(table)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = stage.seat(16);
+            List<ServerPlayerEntity> killers = List.copyOf(players.subList(0, 3));
+            ServerPlayerEntity lockedKiller = players.get(3);
+            ServerPlayerEntity grandWitch = players.get(4);
+            ServerPlayerEntity bewitched = players.get(5);
+            ServerPlayerEntity lockedWitch = players.get(6);
+            ServerPlayerEntity undercover = players.get(7);
+            ServerPlayerEntity civilian = players.get(8);
+            List<ServerPlayerEntity> witches = List.of(grandWitch, bewitched, lockedWitch);
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            killers.forEach(killer -> dealt.put(killer, WatheRoles.KILLER));
+            dealt.put(lockedKiller, WatheRoles.KILLER);
+            dealt.put(grandWitch, SparkDlcRoles.grandWitch());
+            dealt.put(bewitched, SparkDlcRoles.bewitched());
+            dealt.put(lockedWitch, SparkDlcRoles.bewitched());
+            dealt.put(undercover, Noellesroles.UNDERCOVER);
+            players.subList(8, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+            SelfSelectOpening opening = table.deal(dealt, Map.of(),
+                    Set.of(lockedKiller.getUuid(), lockedWitch.getUuid()), 29L);
+            SelfSelectService.open(table.world, opening);
+            List<Identifier> killerOffer = opening.groups.get(Seat.KILLER).offeredIds();
+            List<Identifier> witchOffer = opening.groups.get(Seat.WITCH).offeredIds();
+            require(killerOffer.size() >= 2 && witchOffer.size() >= 2 && !killerOffer.get(1).equals(witchOffer.get(1)),
+                    "both groups have an offer: " + killerOffer + " / " + witchOffer);
+            require(opening.seats.get(lockedKiller.getUuid()) == Seat.VIEWER
+                            && opening.seats.get(lockedWitch.getUuid()) == Seat.WITCH && !opening.picks(lockedWitch.getUuid()),
+                    "the locked killer is a viewer; the locked witch keeps her seat and has no offer");
+            ServerPlayerEntity first = killers.get(0);
+            ServerPlayerEntity second = killers.get(1);
+            ServerPlayerEntity third = killers.get(2);
+            int firstNumber = opening.killerNumber(first.getUuid());
+            int secondNumber = opening.killerNumber(second.getUuid());
+            int let = SelfSelectEmote.LET_ME_PICK.id();
+
+            // Dropped whole, before the rate limit counts anything. / 整个被丢弃，且不计入限流。
+            SelfSelectService.emote(first, SelfSelectEmote.values().length, -1);
+            SelfSelectService.emote(first, -1, -1);
+            SelfSelectService.emote(first, let, killerOffer.size());
+            SelfSelectService.emote(first, let, -2);
+            SelfSelectService.emote(lockedWitch, let, 0);
+            for (ServerPlayerEntity viewer : List.of(lockedKiller, undercover, civilian)) {
+                SelfSelectService.emote(viewer, SelfSelectEmote.THANKS.id(), -1);
+                SelfSelectService.emote(viewer, let, 0);
+            }
+            require(stage.emotesAre(List.of(), List.of()),
+                    "an emote outside the vocabulary, a role outside the sender's offer and a viewer's emote reach nobody");
+
+            // A killer's emote: to the killers who sit as killers, under the number. / 杀手的表情：发给坐在杀手分组的杀手，带编号。
+            SelfSelectService.emote(first, SelfSelectEmote.THANKS.id(), -1);
+            require(stage.emotesAre(killers, List.of(new SelfSelectEmoteS2CPayload(Mate.numberedId(firstNumber), "",
+                            firstNumber, SelfSelectEmote.THANKS.id(), Optional.empty()))),
+                    "a killer's emote reaches every numbered killer, the sender included, and names nobody: "
+                            + stage.emotes(first));
+            stage.clearEmotes();
+            SelfSelectService.emote(first, let, 1);
+            require(stage.emotesAre(killers, List.of(new SelfSelectEmoteS2CPayload(Mate.numberedId(firstNumber), "",
+                            firstNumber, let, Optional.of(killerOffer.get(1))))),
+                    "\"let me pick\" is relayed with the role at that index of the sender's offer: " + stage.emotes(second));
+            stage.clearEmotes();
+            SelfSelectService.emote(first, SelfSelectEmote.AGREE.id(), -1);
+            require(stage.emotesAre(List.of(), List.of()), "a third emote within a second is dropped");
+            SelfSelectService.emote(second, SelfSelectEmote.AGREE.id(), 0);
+            SelfSelectService.emote(second, SelfSelectEmote.REFUSE.id(), killerOffer.size() + 5);
+            require(stage.emotesAre(killers, List.of(
+                            new SelfSelectEmoteS2CPayload(Mate.numberedId(secondNumber), "", secondNumber,
+                                    SelfSelectEmote.AGREE.id(), Optional.empty()),
+                            new SelfSelectEmoteS2CPayload(Mate.numberedId(secondNumber), "", secondNumber,
+                                    SelfSelectEmote.REFUSE.id(), Optional.empty()))),
+                    "the limit is per sender, and an index on any other emote is ignored, inside the offer or not: "
+                            + stage.emotes(first));
+            stage.clearEmotes();
+
+            // A witch's emote: to the witches, by name; the role is read against the witches' offer.
+            // 魔女的表情：发给魔女们，带名字；身份对照的是魔女的可选名单。
+            SelfSelectService.emote(bewitched, let, 1);
+            require(stage.emotesAre(witches, List.of(new SelfSelectEmoteS2CPayload(bewitched.getUuid(),
+                            bewitched.getGameProfile().getName(), 0, let, Optional.of(witchOffer.get(1))))),
+                    "a witch's emote reaches the witches, the locked member included, under her name: "
+                            + stage.emotes(grandWitch));
+            stage.clearEmotes();
+            SelfSelectService.emote(lockedWitch, let, -1);
+            require(stage.emotesAre(witches, List.of(new SelfSelectEmoteS2CPayload(lockedWitch.getUuid(),
+                            lockedWitch.getGameProfile().getName(), 0, let, Optional.empty()))),
+                    "a member without an offer sends \"let me pick\" without a role");
+            stage.clearEmotes();
+
+            // The phase is a rule of its own: with the board showing no opening nothing is taken, although the
+            // communication rules are still open (the service closes both in one call, so only a test sees this).
+            // 阶段是一条独立的规则：告示板不在展示开局阶段时什么都不接受，即使交流规则仍然开着（服务在同一次调用里同时关闭两者，
+            // 因此只有测试能看到这种状态）。
+            table.board.publish(Phase.READY, 0, opening.views());
+            require(SelfSelectComms.isOpen() && SelfSelectComms.signalGroupOf(third.getUuid()) == Seat.KILLER,
+                    "the communication rules still know the killer");
+            SelfSelectService.emote(third, SelfSelectEmote.THANKS.id(), -1);
+            require(stage.emotesAre(List.of(), List.of()), "no emote is taken while the board shows no opening");
+            table.board.publish(Phase.CHOOSING, SelfSelectComponent.TOTAL_TICKS, opening.views());
+
+            // While the final roles are read. / 阅读最终身份期间。
+            hold(table, SelfSelectComponent.CHOOSE_TICKS);
+            require(table.board.phase() == Phase.READING, "the draw is done");
+            int thirdNumber = opening.killerNumber(third.getUuid());
+            SelfSelectService.emote(third, SelfSelectEmote.VETERAN.id(), -1);
+            SelfSelectService.emote(third, let, 0);
+            require(stage.emotesAre(killers, List.of(
+                            new SelfSelectEmoteS2CPayload(Mate.numberedId(thirdNumber), "", thirdNumber,
+                                    SelfSelectEmote.VETERAN.id(), Optional.empty()),
+                            new SelfSelectEmoteS2CPayload(Mate.numberedId(thirdNumber), "", thirdNumber, let,
+                                    Optional.of(killerOffer.get(0))))),
+                    "emotes go on while the final roles are read: " + stage.emotes(third));
+            stage.clearEmotes();
+
+            hold(table, SelfSelectComponent.READ_TICKS - 1);
+            require(!attempt(table) && table.board.phase() == Phase.READY, "the opening is over");
+            SelfSelectService.emote(grandWitch, SelfSelectEmote.THANKS.id(), -1);
+            require(stage.emotesAre(List.of(), List.of()), "the emotes ended with the opening");
+        }
+        test.complete();
+    }
+
+    /** The numbers of {@code killers}, in the order given. / {@code killers} 的编号，按给定顺序。 */
+    private static List<Integer> numbersOf(SelfSelectOpening opening, List<ServerPlayerEntity> killers) {
+        return killers.stream().map(killer -> opening.killerNumber(killer.getUuid())).toList();
+    }
+
+    /** A roster of exactly these numbers, in order, each entry nameless and under the number's own id. / 恰好由这些编号按顺序组成的名单，每条记录都没有名字，id 为编号自己的 id。 */
+    private static void requireNumbered(List<Mate> mates, List<Integer> numbers) {
+        require(mates.stream().map(Mate::number).toList().equals(numbers), "the roster lists " + numbers + ": " + mates);
+        for (Mate mate : mates) {
+            require(mate.numbered() && mate.name().isEmpty() && mate.id().equals(Mate.numberedId(mate.number()))
+                    && mate.id().version() == 0, "a numbered mate has no name and no player's id: " + mate);
+        }
+    }
+
+    /**
+     * The encoded board packet {@code recipient} is sent holds the UUID of no player of the table and no name.
+     * 发给 {@code recipient} 的编码后告示板数据包中，不含本桌任何玩家的 UUID，也不含任何名字。
+     */
+    private static void requireNoPlayerIn(Table table, ServerPlayerEntity recipient, List<ServerPlayerEntity> players,
+                                          byte[] anyName) {
+        byte[] wire = boardBytes(table, recipient);
+        for (ServerPlayerEntity player : players) {
+            require(!holds(wire, bytes(player.getUuid())), "the packet of " + recipient.getGameProfile().getName()
+                    + " holds the UUID of " + player.getGameProfile().getName());
+        }
+        require(!holds(wire, anyName), "the packet of " + recipient.getGameProfile().getName() + " holds a name");
+    }
+
+    /** The board's sync packet for {@code recipient}, as encoded. / 发给 {@code recipient} 的告示板同步包（编码后的字节）。 */
+    private static byte[] boardBytes(Table table, ServerPlayerEntity recipient) {
+        RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), table.world.getRegistryManager());
+        try {
+            table.board.writeSyncPacket(buf, recipient);
+            byte[] wire = new byte[buf.readableBytes()];
+            buf.readBytes(wire);
+            return wire;
+        } finally {
+            buf.release();
+        }
+    }
+
+    /** A UUID as the packet codec writes it. / 数据包编码写出的 UUID 字节。 */
+    private static byte[] bytes(UUID id) {
+        return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
+    }
+
+    private static boolean holds(byte[] wire, byte[] part) {
+        for (int at = 0; at + part.length <= wire.length; at++) {
+            int same = 0;
+            while (same < part.length && wire[at + same] == part[same]) {
+                same++;
+            }
+            if (same == part.length) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Whether vanilla chat lets this player's line through (the gate every public line passes). / 原版聊天是否放行该玩家的发言（所有公共发言都经过的关卡）。 */
     private static boolean mayWrite(ServerPlayerEntity sender) {
         return ServerMessageEvents.ALLOW_CHAT_MESSAGE.invoker().allowChatMessage(
@@ -821,6 +1188,24 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             return wires.get(player).heard;
         }
 
+        List<SelfSelectEmoteS2CPayload> emotes(ServerPlayerEntity player) {
+            return wires.get(player).emotes;
+        }
+
+        /** Whether exactly {@code recipients} were each sent exactly {@code expected}, and nobody else an emote. / 是否恰好 {@code recipients} 各收到恰好 {@code expected}，其他人没有收到任何表情。 */
+        boolean emotesAre(Collection<ServerPlayerEntity> recipients, List<SelfSelectEmoteS2CPayload> expected) {
+            for (Map.Entry<ServerPlayerEntity, Wire> entry : wires.entrySet()) {
+                if (!entry.getValue().emotes.equals(recipients.contains(entry.getKey()) ? expected : List.of())) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        void clearEmotes() {
+            wires.values().forEach(wire -> wire.emotes.clear());
+        }
+
         /** Who was sent the board since the last {@link #clearSyncs}. / 自上次 {@link #clearSyncs} 以来收到过告示板的玩家。 */
         Set<UUID> synced() {
             Set<UUID> synced = new LinkedHashSet<>();
@@ -879,7 +1264,8 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
      * 替身客户端声明自己能接收的内容，与真实的模组客户端在进入游戏协议之前通过 {@code minecraft:register} 所做的相同：阵营聊天行，
      * 以及 Cardinal Components 的每一种组件同步（告示板是计分板组件）。没有组件频道的客户端会在第一次同步时被踢出。
      */
-    private static final List<Identifier> CLIENT_CHANNELS = List.of(SelfSelectChatS2CPayload.ID.id(), SCOREBOARD_SYNC,
+    private static final List<Identifier> CLIENT_CHANNELS = List.of(SelfSelectChatS2CPayload.ID.id(),
+            SelfSelectEmoteS2CPayload.ID.id(), SCOREBOARD_SYNC,
             Identifier.of("cardinal-components", "team_sync"), Identifier.of("cardinal-components", "entity_sync"),
             Identifier.of("cardinal-components", "world_sync"));
 
@@ -902,6 +1288,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
      */
     private static final class Wire extends ClientConnection {
         final List<SelfSelectChatS2CPayload> lines = new ArrayList<>();
+        final List<SelfSelectEmoteS2CPayload> emotes = new ArrayList<>();
         final List<String> heard = new ArrayList<>();
         int boardSyncs;
         private final EmbeddedChannel socket;
@@ -929,6 +1316,9 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             if (packet instanceof CustomPayloadS2CPacket custom) {
                 if (custom.payload() instanceof SelfSelectChatS2CPayload line) {
                     lines.add(line);
+                }
+                if (custom.payload() instanceof SelfSelectEmoteS2CPayload emote) {
+                    emotes.add(emote);
                 }
                 if (custom.payload() instanceof ComponentUpdatePayload<?> update
                         && SelfSelectComponent.KEY.getId().equals(update.componentKeyId())) {

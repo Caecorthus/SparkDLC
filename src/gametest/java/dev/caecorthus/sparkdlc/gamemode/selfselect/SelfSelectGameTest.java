@@ -394,8 +394,24 @@ public final class SelfSelectGameTest implements FabricGameTest {
             require(killerView.seat() == Seat.KILLER && killerView.options().equals(killers.offeredIds())
                             && killerView.choice() == -1 && killerView.role() == null && killerView.traits().isEmpty(),
                     "a killer sees the killers' options and no role yet: " + killerView);
-            require(killerView.mates().isEmpty() && killerView.killerOptions().isEmpty(),
-                    "a killer learns neither who the other killers are nor what they pick");
+            // Owner 2026-12-14: "杀手也是可以看到队友的（但只会显示 1、2、3、4 这种数字）". The roster lists the two killers
+            // who sit as killers, by number and nothing else; the Conscience killer, the locked killer and the tied
+            // ones are viewers and are not on it.
+            // 所有者 2026-12-14：“杀手也是可以看到队友的（但只会显示 1、2、3、4 这种数字）”。名单只按编号列出坐在杀手分组的两名
+            // 杀手；带【善良】的杀手、被锁定的杀手与绑定身份的杀手是观看者，不在名单上。
+            require(opening.killerNumbers.keySet().equals(Set.of(killer.getUuid(), plainKiller.getUuid()))
+                            && Set.copyOf(opening.killerNumbers.values()).equals(Set.of(1, 2)),
+                    "exactly the two killers who sit as killers are numbered 1 and 2: " + opening.killerNumbers);
+            require(killerView.mates().stream().map(Mate::number).toList().equals(List.of(1, 2))
+                            && killerView.mates().stream().allMatch(mate -> mate.name().isEmpty() && mate.choice() == -1
+                            && mate.role() == null && mate.id().equals(Mate.numberedId(mate.number())))
+                            && killerView.selfNumber() == opening.killerNumbers.get(killer.getUuid())
+                            && killerView.killerOptions().isEmpty(),
+                    "a killer sees the killers as numbers, without a name or a player's id: " + killerView);
+            require(seenBy(table, plainKiller).mates().equals(killerView.mates())
+                            && seenBy(table, plainKiller).selfNumber() == opening.killerNumbers.get(plainKiller.getUuid())
+                            && seenBy(table, plainKiller).selfNumber() != killerView.selfNumber(),
+                    "the other killer sees the same roster and has the other number");
             View conscienceView = seenBy(table, conscience);
             require(conscienceView.seat() == Seat.VIEWER && y.identifier().equals(conscienceView.role())
                             && conscienceView.options().isEmpty() && conscienceView.mates().isEmpty()
@@ -406,7 +422,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
                 View view = seenBy(table, viewer);
                 require(view.seat() == Seat.VIEWER && dealt.get(viewer).identifier().equals(view.role())
                                 && view.startsAs() == null && view.options().isEmpty() && view.choice() == -1
-                                && view.mates().isEmpty(),
+                                && view.mates().isEmpty() && view.selfNumber() == 0,
                         "a viewer reads the dealt role from the first tick and nothing else: " + view);
             }
             View witchView = seenBy(table, grandWitch);
@@ -465,15 +481,22 @@ public final class SelfSelectGameTest implements FabricGameTest {
             }
             require(!seenBy(table, table.fake("ss-outsider")).concerns(), "a player outside the opening is sent nothing");
 
-            // A pick is seen by the faction with the next held tick, and by no killer.
-            // 选择随下一个被按住的刻被本阵营看到，杀手之间则看不到。
+            // A pick is seen by the faction with the next held tick; a killer's by the killers, under the number.
+            // 选择随下一个被按住的刻被本阵营看到；杀手的选择则以编号的形式被杀手们看到。
             SelfSelectService.choose(bewitched, 1);
             SelfSelectService.choose(killer, 0);
             hold(table, 1);
             require(seenBy(table, bewitched).choice() == 1, "the picker sees their own pick");
             require(seenBy(table, grandWitch).mates().get(1).choice() == 1, "the faction sees the pick");
+            int killerNumber = opening.killerNumbers.get(killer.getUuid());
             require(seenBy(table, killer).choice() == 0 && seenBy(table, plainKiller).choice() == -1
-                    && seenBy(table, plainKiller).mates().isEmpty(), "a killer's pick is shown to nobody else");
+                            && seenBy(table, plainKiller).mates().get(killerNumber - 1).choice() == 0
+                            && seenBy(table, plainKiller).mates().get(2 - killerNumber).choice() == -1,
+                    "the other killer sees the pick under the picker's number: " + seenBy(table, plainKiller).mates());
+            for (ServerPlayerEntity other : List.of(conscience, lockedKiller, dio, undercover, grandWitch, corruptCop)) {
+                require(seenBy(table, other).mates().stream().noneMatch(Mate::numbered),
+                        "nobody outside the killers' seat is shown a numbered roster: " + id(dealt.get(other)));
+            }
             require(seenBy(table, lockedWitch).mates().get(1).choice() == 1,
                     "the locked member's roster follows the picks too");
 
@@ -681,9 +704,15 @@ public final class SelfSelectGameTest implements FabricGameTest {
             for (ServerPlayerEntity killer : killers) {
                 View view = seenBy(table, killer);
                 Role drawn = opening.drawn.get(killer.getUuid());
-                require(drawn.identifier().equals(view.role()) && view.startsAs() == null && view.mates().isEmpty()
+                require(drawn.identifier().equals(view.role()) && view.startsAs() == null
                                 && view.traits().equals(opening.traits.shownTraitsOf(killer.getUuid())),
                         "once drawn, a killer reads the final role and traits: " + view);
+                // The numbered roster: every number shows the role its killer drew, the reader's own included.
+                // 编号名单：每个编号显示其杀手抽到的身份，阅读者自己的也在其中。
+                require(view.mates().size() == killers.size()
+                                && drawn.identifier().equals(view.mates().get(view.selfNumber() - 1).role())
+                                && view.mates().stream().allMatch(mate -> mate.numbered() && mate.role() != null),
+                        "once drawn, a killer's roster shows each number's role: " + view.mates());
             }
 
             // Picks are closed now. / 此刻选择已截止。

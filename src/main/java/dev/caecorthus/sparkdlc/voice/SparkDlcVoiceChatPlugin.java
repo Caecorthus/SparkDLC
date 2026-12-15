@@ -160,6 +160,9 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         registration.registerEvent(EntitySoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
         registration.registerEvent(LocationalSoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
         registration.registerEvent(StaticSoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
+        // Client half, appended last: lowest-priority observers that never cancel (who of the faction is talking).
+        // 客户端部分，追加在最后：最低优先级且从不取消的观察者（本阵营谁在说话）。
+        ClientVoiceReceivers.registerSelfSelectTalkersOnClient(registration);
     }
 
     // Package-private for the game test of the relay; nothing else calls it. / 包内可见，供转发的游戏测试调用；别处不调用。
@@ -185,7 +188,10 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
             if (relayed == null) {
                 // Built from the microphone packet, so it keeps the speaker as its sender: the listener's client
                 // plays it at the volume it set for that player, and the per-listener rule below recognises it.
+                // Its channel id is the speaker too (never set one here): the listener's client reads who is
+                // talking from it (client SelfSelectTalkReceiver).
                 // 由麦克风包构造，因此保留说话者作为发送者：听者的客户端按其为该玩家设定的音量播放，下方的逐听者规则也能认出它。
+                // 它的频道 id 同样是说话者（这里绝不另行设置）：听者的客户端据此得知谁在说话（客户端 SelfSelectTalkReceiver）。
                 relayed = event.getPacket().staticSoundPacketBuilder().build();
             }
             api.sendStaticSoundPacketTo(connection, relayed);

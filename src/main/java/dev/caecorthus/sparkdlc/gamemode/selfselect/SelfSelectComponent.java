@@ -65,7 +65,14 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
          * 其他玩家的身份一同发放的身份）。
          */
         VIEWER,
-        /** Picks a killer role; knows no teammate and may not communicate. / 选择杀手身份；不知道队友，也不能交流。 */
+        /**
+         * Picks a killer role. Sees the other killers of the seat only as numbers (owner 2026-12-14: "杀手也是可以看到
+         * 队友的（但只会显示 1、2、3、4 这种数字）"): what each number wants and, after the draw, what it got, never who it
+         * is. No text chat and no voice; the only thing a killer can say is an emote ({@link SelfSelectEmote}).
+         * 选择杀手身份。只能以编号看到本分组的其他杀手（所有者 2026-12-14：“杀手也是可以看到队友的（但只会显示 1、2、3、4 这种
+         * 数字）”）：每个编号想选什么、抽签后拿到什么，但绝不知道是谁。没有文字聊天，也没有语音；杀手唯一能说的是表情
+         * （{@link SelfSelectEmote}）。
+         */
         KILLER,
         /**
          * The Witch faction: sees the faction and may talk to it; picks a Witch-faction role, unless an admin decided
@@ -91,9 +98,22 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
             return this != VIEWER;
         }
 
-        /** Whether this seat sees its faction and may talk to it during the opening. / 该分组在开局阶段是否能看到本阵营并与之交流。 */
+        /**
+         * Whether this seat sees its faction by name and may talk to it (text chat and voice) during the opening.
+         * 该分组在开局阶段是否能看到本阵营成员的名字并与之交流（文字聊天与语音）。
+         */
         public boolean talks() {
             return this == WITCH || this == JIAHAO;
+        }
+
+        /**
+         * Whether this seat's members may send each other emotes ({@link SelfSelectEmote}) and see a roster of the
+         * seat: the three faction seats. The killers' roster is numbered and nameless ({@link Mate#number()}).
+         * 该分组的成员是否可以互发表情（{@link SelfSelectEmote}）并看到本分组的名单：即三个阵营分组。杀手的名单只有编号、没有名字
+         * （{@link Mate#number()}）。
+         */
+        public boolean signals() {
+            return this != VIEWER;
         }
     }
 
@@ -102,8 +122,36 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
      * into the shared options, -1 for none) while picks are open and their final role once the draw is done.
      * 接收者所在阵营的一名玩家（接收者视角）：选择开放期间为其当前选择（{@code choice}，共享选项的下标，-1 表示未选），抽签完成后为
      * 其最终身份。
+     * <p>
+     * {@code number} is 0 for a named mate (the Witch faction, Team Jiahao). A killer's mate is numbered instead
+     * (1..n, owner 2026-12-14): its {@code id} is the synthetic {@link #numberedId} and its {@code name} is empty, so
+     * the real UUID and name of a killer never reach another killer's client.
+     * 有名字的队友（魔女阵营、嘉豪阵营）的 {@code number} 为 0。杀手的队友改用编号（1..n，所有者 2026-12-14）：其 {@code id} 为
+     * 合成的 {@link #numberedId}，{@code name} 为空，因此杀手的真实 UUID 与名字绝不会到达另一名杀手的客户端。
      */
-    public record Mate(UUID id, String name, int choice, @Nullable Identifier role) {
+    public record Mate(UUID id, String name, int choice, @Nullable Identifier role, int number) {
+        /** A named mate (number 0). / 有名字的队友（编号为 0）。 */
+        public Mate(UUID id, String name, int choice, @Nullable Identifier role) {
+            this(id, name, choice, role, 0);
+        }
+
+        /** A numbered, nameless mate: a killer as the other killers see them. / 只有编号、没有名字的队友：其他杀手眼中的一名杀手。 */
+        public static Mate numbered(int number, int choice, @Nullable Identifier role) {
+            return new Mate(numberedId(number), "", choice, role, number);
+        }
+
+        /**
+         * The id that stands for number {@code number} on a numbered roster and in an emote line; it is no player's
+         * UUID (version 0). / 在编号名单与表情行中代表编号 {@code number} 的 id；它不是任何玩家的 UUID（版本号为 0）。
+         */
+        public static UUID numberedId(int number) {
+            return new UUID(0L, number);
+        }
+
+        /** Whether this mate is shown as a number, not by name. / 该队友是否以编号而非名字显示。 */
+        public boolean numbered() {
+            return number > 0;
+        }
     }
 
     /**
@@ -119,15 +167,18 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
      * <li>{@code traits}: the player's traits, with {@code role}: from the first tick for a player who does not pick,
      * in READING for a picker.</li>
      * <li>{@code mates}: the players of the recipient's faction, the recipient included, for a seat that
-     * {@link Seat#talks()}; empty otherwise.</li>
+     * {@link Seat#signals()}: by name for a seat that {@link Seat#talks()}, by number for the killers (in the order
+     * of the numbers); empty for a viewer.</li>
      * <li>{@code killerOptions}: for the Undercover only, the roles the killers may pick from; empty otherwise.</li>
+     * <li>{@code selfNumber}: the recipient's own number on a numbered roster (a killer), 0 otherwise.</li>
      * </ul>
      * 一名玩家在开局阶段被告知的全部内容。{@code options}：其分组可选的身份（该组每名自选者同一份名单；不自选的玩家——观看者，
      * 或保留发到身份的阵营成员——为空）；{@code choice}：本人的
      * 选择（{@code options} 的下标，-1 表示未选）；{@code role}：其阅读指南的身份（不自选的玩家从第一刻起就有，自选者在抽签完成即
      * {@link Phase#READING} 时得到，之前为 null）；{@code startsAs}：开局身份与 {@code role} 不同时的开局身份（选了需晋升身份的魔女
      * 以魔化使开局），否则为 null；{@code traits}：本人的词条，与 {@code role} 同时给出；{@code mates}：可交流分组的本阵营玩家
-     * （含本人），否则为空；{@code killerOptions}：仅卧底可见的杀手可选身份，否则为空。
+     * （含本人），否则为空；{@code killerOptions}：仅卧底可见的杀手可选身份，否则为空。{@code mates} 对三个阵营分组都有：可交流分组
+     * 按名字，杀手按编号（按编号顺序排列）；{@code selfNumber}：接收者本人在编号名单上的编号（杀手），否则为 0。
      */
     public record View(
             Seat seat,
@@ -137,10 +188,18 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
             @Nullable Identifier startsAs,
             List<Identifier> traits,
             List<Mate> mates,
-            List<Identifier> killerOptions
+            List<Identifier> killerOptions,
+            int selfNumber
     ) {
         /** A player the opening does not concern. / 与开局阶段无关的玩家。 */
         public static final View NONE = new View(Seat.VIEWER, List.of(), -1, null, null, List.of(), List.of(), List.of());
+
+        /** A view without a numbered roster ({@code selfNumber} 0). / 没有编号名单的视图（{@code selfNumber} 为 0）。 */
+        public View(Seat seat, List<Identifier> options, int choice, @Nullable Identifier role,
+                    @Nullable Identifier startsAs, List<Identifier> traits, List<Mate> mates,
+                    List<Identifier> killerOptions) {
+            this(seat, options, choice, role, startsAs, traits, mates, killerOptions, 0);
+        }
 
         public View {
             options = List.copyOf(options);
@@ -228,11 +287,12 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
 
     /**
      * Server: replaces the views and syncs the board to {@code recipients} only; the service calls it at most once a
-     * tick, for all the picks of that tick. A pick changes nothing for anybody outside its audience (the picker, and
-     * the faction of a seat that talks), so nobody else is sent a packet: a packet off the countdown's cadence would
+     * tick, for all the picks of that tick. A pick changes nothing for anybody outside its audience (the picker and
+     * the picker's faction seat: the Witch faction, Team Jiahao, or the killers' numbered roster), so nobody else is
+     * sent a packet: a packet off the countdown's cadence would
      * tell a modified client when somebody picked, and one pick would cost a packet per online player.
      * 服务端：替换各视图，但只把告示板同步给 {@code recipients}；服务每刻至多调用一次，一并带上该刻内的全部选择。一次选择不会改变
-     * 其受众（选择者本人，以及可交流分组的整个阵营）之外任何人看到的内容，因此不向其他人发包：偏离倒计时节奏的数据包会让改过的
+     * 其受众（选择者本人及其阵营分组：魔女阵营、嘉豪阵营，或杀手的编号名单）之外任何人看到的内容，因此不向其他人发包：偏离倒计时节奏的数据包会让改过的
      * 客户端得知有人在何时做了选择，而且每次选择都要给每名在线玩家发一个包。
      */
     void publishTo(Map<UUID, View> newViews, Set<UUID> recipients) {
@@ -277,12 +337,19 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
         writeIds(buf, view.traits());
         buf.writeVarInt(view.mates().size());
         for (Mate mate : view.mates()) {
-            buf.writeUuid(mate.id());
-            buf.writeString(mate.name(), 64);
+            // A numbered mate travels as its number alone: no UUID and no name is written for it, so nothing of a
+            // killer's identity can be on another killer's wire whatever the view held.
+            // 编号队友只以编号传输：不为其写入 UUID 与名字，因此无论视图里放了什么，杀手的身份信息都不可能出现在另一名杀手的线路上。
+            buf.writeVarInt(mate.number());
+            if (!mate.numbered()) {
+                buf.writeUuid(mate.id());
+                buf.writeString(mate.name(), 64);
+            }
             buf.writeVarInt(mate.choice());
             buf.writeNullable(mate.role(), (out, id) -> out.writeIdentifier(id));
         }
         writeIds(buf, view.killerOptions());
+        buf.writeVarInt(view.selfNumber());
     }
 
     @Override
@@ -302,12 +369,14 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
         int mateCount = buf.readVarInt();
         List<Mate> mates = new ArrayList<>(mateCount);
         for (int i = 0; i < mateCount; i++) {
-            UUID id = buf.readUuid();
-            String name = buf.readString(64);
+            int number = buf.readVarInt();
+            UUID id = number > 0 ? Mate.numberedId(number) : buf.readUuid();
+            String name = number > 0 ? "" : buf.readString(64);
             int mateChoice = buf.readVarInt();
-            mates.add(new Mate(id, name, mateChoice, buf.readNullable(in -> in.readIdentifier())));
+            mates.add(new Mate(id, name, mateChoice, buf.readNullable(in -> in.readIdentifier()), Math.max(0, number)));
         }
-        localView = new View(seat, options, choice, role, startsAs, traits, mates, readIds(buf));
+        List<Identifier> killerOptions = readIds(buf);
+        localView = new View(seat, options, choice, role, startsAs, traits, mates, killerOptions, buf.readVarInt());
     }
 
     private static void writeIds(RegistryByteBuf buf, List<Identifier> ids) {

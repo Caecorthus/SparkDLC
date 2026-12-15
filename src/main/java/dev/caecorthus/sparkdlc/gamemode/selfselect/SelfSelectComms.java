@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.StringHelper;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,6 +17,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -35,6 +37,12 @@ import java.util.UUID;
  * Simple Voice Chat is optional, so this class names none of its types: the voice plugin only asks these three rules
  * and does the relaying itself, and without the mod the text half works alone.
  * <p>
+ * Emotes (owner 2026-12-14, "能不能多来一个沟通的方式？（杀手阵营也可以用）") are the third channel and the only one the
+ * killers have: a fixed vocabulary ({@link SelfSelectEmote}), relayed inside the sender's signal group. The signal
+ * groups are the two talk groups plus the killers; being a signal group gives the killers no text line and no voice,
+ * and they stay as silent in public as everyone else. A killer's emote is relayed under the killer's number, never
+ * under the name or UUID.
+ * <p>
  * 自选局开局阶段谁能与谁交流（所有者 2026-12-14）：杀手不能交流，且没有人能得知谁在自选，因此所有参与者在公共聊天与语音中都保持
  * 沉默；魔女阵营与嘉豪阵营各有一个私密文字聊天（开局界面自带的聊天）和一条私密语音线路：服务端把成员的麦克风转发给同组的其他
  * 成员，不发给其他任何人。{@link SelfSelectService} 在开局阶段开始时打开它，在阶段结束或被放弃时关闭它。
@@ -43,6 +51,9 @@ import java.util.UUID;
  * 全部状态是 volatile 字段后的一份不可变 {@link State}：服务端线程整体替换它，Simple Voice Chat 线程通过 {@link #isParticipant}、
  * {@link #voiceRecipients} 与 {@link #mayHear} 读取。Simple Voice Chat 是可选模组，因此本类不引用它的任何类型：语音插件只询问这
  * 三条规则并自行转发；没有该模组时文字部分独立工作。
+ * 表情（所有者 2026-12-14：“能不能多来一个沟通的方式？（杀手阵营也可以用）”）是第三条通道，也是杀手唯一的通道：固定的词汇表
+ * （{@link SelfSelectEmote}），在发送者的信号分组内转发。信号分组即两个可交流分组加上杀手；成为信号分组并不给杀手文字频道或语音，
+ * 他们在公共频道里仍与其他人一样沉默。杀手的表情以其编号转发，绝不带名字或 UUID。
  */
 public final class SelfSelectComms {
     /** Action-bar line for a participant whose public chat line was refused. / 参与者的公共聊天被拒绝时的动作栏提示。 */
@@ -52,19 +63,37 @@ public final class SelfSelectComms {
     static final int CHAT_LINES_PER_WINDOW = 3;
     /** The length of the rate-limit window, in server ticks (one second). / 限流窗口的长度（服务端刻，一秒）。 */
     static final int CHAT_WINDOW_TICKS = 20;
+    /** Emotes one sender may post within {@link #CHAT_WINDOW_TICKS}; counted apart from the chat lines. / 单个发送者在 {@link #CHAT_WINDOW_TICKS} 内可发送的表情数；与聊天行分开计数。 */
+    public static final int EMOTES_PER_WINDOW = 2;
 
     /**
      * One opening's communication rules. Immutable, so the voice thread may read it without a lock.
      * 一次开局阶段的交流规则。不可变，因此语音线程无需加锁即可读取。
      */
     private record State(Set<UUID> participants, Map<UUID, SelfSelectComponent.Seat> seatOf,
-                         Map<SelfSelectComponent.Seat, Set<UUID>> groups) {
+                         Map<SelfSelectComponent.Seat, Set<UUID>> groups, Map<UUID, Integer> killerNumbers) {
+        /**
+         * The signal group of a player: the talk group, or {@link SelfSelectComponent.Seat#KILLER} for a numbered
+         * killer; null for everybody else. The talk rules above never ask this: a killer is in no talk group.
+         * 某名玩家的信号分组：其可交流分组；有编号的杀手为 {@link SelfSelectComponent.Seat#KILLER}；其他人为 null。上面的交流
+         * 规则从不询问本方法：杀手不在任何可交流分组中。
+         */
+        @Nullable SelfSelectComponent.Seat signalGroupOf(UUID player) {
+            SelfSelectComponent.Seat talk = seatOf.get(player);
+            return talk != null ? talk : killerNumbers.containsKey(player) ? SelfSelectComponent.Seat.KILLER : null;
+        }
+
+        Set<UUID> signalMembers(SelfSelectComponent.Seat group) {
+            return group == SelfSelectComponent.Seat.KILLER ? killerNumbers.keySet() : groups.getOrDefault(group, Set.of());
+        }
     }
 
     /** Null while nothing is open. / 未打开时为 null。 */
     private static volatile @Nullable State state;
     /** Server thread only: the server ticks of each sender's recent faction chat lines. / 仅服务端线程：每名发送者最近几行阵营聊天所在的服务端刻。 */
     private static final Map<UUID, Deque<Integer>> RECENT_LINES = new HashMap<>();
+    /** Server thread only: the server ticks of each sender's recent emotes. / 仅服务端线程：每名发送者最近几个表情所在的服务端刻。 */
+    private static final Map<UUID, Deque<Integer>> RECENT_EMOTES = new HashMap<>();
 
     private SelfSelectComms() {
     }
@@ -91,6 +120,20 @@ public final class SelfSelectComms {
      */
     static void open(MinecraftServer server, Collection<UUID> participants,
                      Map<SelfSelectComponent.Seat, Set<UUID>> talkGroups) {
+        open(server, participants, talkGroups, Map.of());
+    }
+
+    /**
+     * As {@link #open(MinecraftServer, Collection, Map)}, with the killers' numbers ({@link
+     * SelfSelectOpening#killerNumbers}): the numbered killers are the third signal group, which may only send emotes.
+     * A numbered killer is a participant; one who is also listed in a talk group stays in the talk group and is no
+     * numbered killer, and a number below 1 is ignored.
+     * 同 {@link #open(MinecraftServer, Collection, Map)}，并带上杀手的编号（{@link SelfSelectOpening#killerNumbers}）：有编号的
+     * 杀手是第三个信号分组，只能发送表情。有编号的杀手必然是参与者；同时出现在可交流分组里的玩家留在可交流分组、不算有编号的杀手；
+     * 小于 1 的编号被忽略。
+     */
+    static void open(MinecraftServer server, Collection<UUID> participants,
+                     Map<SelfSelectComponent.Seat, Set<UUID>> talkGroups, Map<UUID, Integer> killerNumbers) {
         close(server);
         Set<UUID> everyone = new HashSet<>(participants);
         Map<UUID, SelfSelectComponent.Seat> seatOf = new HashMap<>();
@@ -111,7 +154,14 @@ public final class SelfSelectComms {
                 groups.put(seat, Set.copyOf(kept));
             }
         }
-        state = new State(Set.copyOf(everyone), Map.copyOf(seatOf), Map.copyOf(groups));
+        Map<UUID, Integer> numbers = new HashMap<>();
+        killerNumbers.forEach((killer, number) -> {
+            if (number != null && number > 0 && !seatOf.containsKey(killer)) {
+                numbers.put(killer, number);
+                everyone.add(killer);
+            }
+        });
+        state = new State(Set.copyOf(everyone), Map.copyOf(seatOf), Map.copyOf(groups), Map.copyOf(numbers));
     }
 
     /**
@@ -122,6 +172,7 @@ public final class SelfSelectComms {
     static void close(MinecraftServer server) {
         state = null;
         RECENT_LINES.clear();
+        RECENT_EMOTES.clear();
     }
 
     /**
@@ -138,6 +189,7 @@ public final class SelfSelectComms {
      */
     static void forget(UUID player) {
         RECENT_LINES.remove(player);
+        RECENT_EMOTES.remove(player);
         State current = state;
         if (current == null || !current.participants().contains(player)) {
             return;
@@ -157,7 +209,10 @@ public final class SelfSelectComms {
                 groups.put(seat, Set.copyOf(members));
             }
         }
-        state = new State(Set.copyOf(participants), Map.copyOf(seatOf), Map.copyOf(groups));
+        // A killer's number goes with them; the others keep theirs. / 杀手的编号随其离开；其他人的编号不变。
+        Map<UUID, Integer> numbers = new HashMap<>(current.killerNumbers());
+        numbers.remove(player);
+        state = new State(Set.copyOf(participants), Map.copyOf(seatOf), Map.copyOf(groups), Map.copyOf(numbers));
     }
 
     /** Any thread: whether an opening's rules are in force. / 任意线程：开局阶段的交流规则是否生效。 */
@@ -182,6 +237,17 @@ public final class SelfSelectComms {
     public static @Nullable SelfSelectComponent.Seat talkGroupOf(@Nullable UUID player) {
         State current = state;
         return current == null || player == null ? null : current.seatOf().get(player);
+    }
+
+    /**
+     * Any thread: the group this player's emotes stay in: the talk group, {@link SelfSelectComponent.Seat#KILLER}
+     * for a numbered killer, null for everybody else and while nothing is open.
+     * 任意线程：该玩家的表情所在的分组：其可交流分组；有编号的杀手为 {@link SelfSelectComponent.Seat#KILLER}；其他人以及未打开时
+     * 为 null。
+     */
+    public static @Nullable SelfSelectComponent.Seat signalGroupOf(@Nullable UUID player) {
+        State current = state;
+        return current == null || player == null ? null : current.signalGroupOf(player);
     }
 
     /**
@@ -283,6 +349,53 @@ public final class SelfSelectComms {
     }
 
     /**
+     * One emote from a client; relayed to the sender's signal group, the sender included, or dropped. Dropped: nothing
+     * is open, the sender is in no signal group (a viewer, a player the opening does not concern, one who left), the
+     * emote is null (an id outside the vocabulary), or the sender already posted {@link #EMOTES_PER_WINDOW} emotes
+     * within {@link #CHAT_WINDOW_TICKS}. {@code role} is the role the emote names ("请让我选<身份>！"), resolved by
+     * {@link SelfSelectService#emote} from the sender's own offer; it is kept only on an emote that
+     * {@link SelfSelectEmote#namesRole()}. A talk-group member's emote carries the sender's UUID and name like a chat
+     * line; a killer's carries the number alone ({@link SelfSelectComponent.Mate#numberedId}, an empty name). Like a
+     * chat line it is written to the server log.
+     * 来自客户端的一个表情；转发给发送者的信号分组（含发送者本人）或丢弃。丢弃的情形：未打开、发送者不在任何信号分组（观看者、与
+     * 开局阶段无关的玩家、已离开的玩家）、表情为 null（词汇表之外的 id），或发送者在 {@link #CHAT_WINDOW_TICKS} 内已发送
+     * {@link #EMOTES_PER_WINDOW} 个表情。{@code role} 是表情点名的身份（“请让我选<身份>！”），由 {@link SelfSelectService#emote}
+     * 从发送者自己的可选名单中解析；只有 {@link SelfSelectEmote#namesRole()} 的表情才保留它。可交流分组成员的表情与聊天行一样带
+     * 发送者的 UUID 与名字；杀手的表情只带编号（{@link SelfSelectComponent.Mate#numberedId}，名字为空）。与聊天行一样写入服务端
+     * 日志。
+     */
+    static void onEmote(ServerPlayerEntity sender, @Nullable SelfSelectEmote emote, Optional<Identifier> role) {
+        State current = state;
+        MinecraftServer server = sender.getServer();
+        if (current == null || server == null || emote == null) {
+            return;
+        }
+        UUID uuid = sender.getUuid();
+        SelfSelectComponent.Seat group = current.signalGroupOf(uuid);
+        if (group == null
+                || !allows(RECENT_EMOTES.computeIfAbsent(uuid, id -> new ArrayDeque<>()), server.getTicks(),
+                EMOTES_PER_WINDOW)) {
+            return;
+        }
+        Optional<Identifier> named = emote.namesRole() ? role : Optional.empty();
+        int number = current.killerNumbers().getOrDefault(uuid, 0);
+        String name = sender.getGameProfile().getName();
+        SparkDLC.LOGGER.info("[Self-select emote] <{}> ({}) {}{}", name, group, emote,
+                named.map(id -> " " + id).orElse(""));
+        // The numbered form names nobody: the killers' clients must not learn who a number is.
+        // 带编号的形式不点名任何人：杀手的客户端不能得知某个编号是谁。
+        SelfSelectEmoteS2CPayload payload = number > 0
+                ? new SelfSelectEmoteS2CPayload(SelfSelectComponent.Mate.numberedId(number), "", number, emote.id(), named)
+                : new SelfSelectEmoteS2CPayload(uuid, name, 0, emote.id(), named);
+        for (UUID member : current.signalMembers(group)) {
+            ServerPlayerEntity recipient = server.getPlayerManager().getPlayer(member);
+            if (recipient != null && ServerPlayNetworking.canSend(recipient, SelfSelectEmoteS2CPayload.ID)) {
+                ServerPlayNetworking.send(recipient, payload);
+            }
+        }
+    }
+
+    /**
      * Plain text of at most {@link SelfSelectChatC2SPayload#MAX_CHARS} characters: line breaks and tabs become
      * spaces, every other character vanilla chat refuses (control characters, the section sign) is dropped, and the
      * ends are trimmed. Empty when nothing is left.
@@ -322,10 +435,20 @@ public final class SelfSelectComms {
      * 小于 {@link #CHAT_WINDOW_TICKS}，{@code now} 时刻的这一行就被接受并记录。
      */
     static boolean allowsLine(Deque<Integer> recent, int now) {
+        return allows(recent, now, CHAT_LINES_PER_WINDOW);
+    }
+
+    /**
+     * The same rule for any limit: at most {@code limit} accepted entries younger than {@link #CHAT_WINDOW_TICKS}.
+     * The emotes use it with {@link #EMOTES_PER_WINDOW} and a record of their own.
+     * 同一条规则，适用于任意上限：年龄小于 {@link #CHAT_WINDOW_TICKS} 的已接受条目至多 {@code limit} 条。表情以
+     * {@link #EMOTES_PER_WINDOW} 和自己的一份记录使用它。
+     */
+    static boolean allows(Deque<Integer> recent, int now, int limit) {
         while (!recent.isEmpty() && (now - recent.peekFirst() >= CHAT_WINDOW_TICKS || now < recent.peekFirst())) {
             recent.removeFirst();
         }
-        if (recent.size() >= CHAT_LINES_PER_WINDOW) {
+        if (recent.size() >= limit) {
             return false;
         }
         recent.addLast(now);

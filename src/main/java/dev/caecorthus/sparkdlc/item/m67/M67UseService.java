@@ -139,7 +139,7 @@ public final class M67UseService {
         ItemStack projectileStack = stack.copyWithCount(1);
         projectileStack.set(DataComponentTypes.CUSTOM_MODEL_DATA, new CustomModelDataComponent(1));
         grenade.setItem(projectileStack);
-        if (!world.spawnEntity(grenade)) {
+        if (!grenade.hasClearLaunch() || !world.spawnEntity(grenade)) {
             grenade.discard();
             clearM67Use(player);
             preserveCooldown(player, M67Rules.CANCEL_COOLDOWN_TICKS);

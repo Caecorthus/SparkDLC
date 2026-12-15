@@ -120,6 +120,7 @@
       "dev.caecorthus.sparkdlc.gametest.RivalBladesGameTest",
       "dev.caecorthus.sparkdlc.gametest.RivalBladesCombatGameTest",
       "dev.caecorthus.sparkdlc.gametest.AreaGrenadeGameTest",
+      "dev.caecorthus.sparkdlc.gametest.M67DoorGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerCombatGameTest",
       "dev.caecorthus.sparkdlc.gametest.CatNecromancerGameTest",
       "dev.caecorthus.sparkdlc.gametest.SackGhostArtsGameTest",

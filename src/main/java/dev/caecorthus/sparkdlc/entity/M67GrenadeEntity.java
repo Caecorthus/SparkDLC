@@ -15,7 +15,6 @@ import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheParticles;
-import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.data.DataTracker;
 import net.minecraft.entity.data.TrackedData;
@@ -28,10 +27,14 @@ import net.minecraft.particle.ParticleTypes;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.world.World;
+import net.minecraft.world.border.WorldBorder;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,12 +60,7 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
     // 仅存服务器，投掷时确定：非参赛者的手雷照常完整爆炸表现，但不影响任何人。
     private boolean presentation;
     private boolean hasLanded;
-    private int interpolationTicks;
-    private double trackedX;
-    private double trackedY;
-    private double trackedZ;
-    private float trackedYaw;
-    private float trackedPitch;
+    private @Nullable Vec3d trackedPosition;
 
     public M67GrenadeEntity(EntityType<? extends M67GrenadeEntity> type, World world) {
         super(type, world);
@@ -138,6 +136,11 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
         return dataTracker.get(DETONATE_AT);
     }
 
+    /** A player inside a closed door cannot start a throw inside its leaf. / 玩家身在关闭的门内时不能从门板中发射。 */
+    public boolean hasClearLaunch() {
+        return !getWorld().getBlockCollisions(this, terrainBox()).iterator().hasNext();
+    }
+
     @Override
     public void tick() {
         // Bypass ThrownEntity.tick: it integrates movement itself. / 绕过父投掷物 tick，避免重复位移。
@@ -146,9 +149,11 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
             return;
         }
         if (getWorld().isClient()) {
-            if (interpolationTicks > 0) {
-                lerpPosAndRotation(interpolationTicks, trackedX, trackedY, trackedZ, trackedYaw, trackedPitch);
-                interpolationTicks--;
+            // Tracked every tick. Render between consecutive samples without smoothing away a bounce at a frame.
+            // 每刻同步。只在相邻采样之间做渲染插值，避免把门框处的反弹抹平。
+            if (trackedPosition != null) {
+                setPosition(trackedPosition);
+                trackedPosition = null;
             }
             return;
         }
@@ -169,19 +174,36 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
 
     @Override
     public void updateTrackedPositionAndAngles(double x, double y, double z, float yaw, float pitch, int steps) {
-        trackedX = x;
-        trackedY = y;
-        trackedZ = z;
-        trackedYaw = yaw;
-        trackedPitch = pitch;
-        interpolationTicks = Math.max(1, steps);
+        trackedPosition = new Vec3d(x, y, z);
+        setRotation(yaw, pitch);
+    }
+
+    @Override
+    public double getLerpTargetX() {
+        return trackedPosition == null ? getX() : trackedPosition.x;
+    }
+
+    @Override
+    public double getLerpTargetY() {
+        return trackedPosition == null ? getY() : trackedPosition.y;
+    }
+
+    @Override
+    public double getLerpTargetZ() {
+        return trackedPosition == null ? getZ() : trackedPosition.z;
     }
 
     private void tickServerMotion(ServerWorld world) {
         M67Physics.Vector requested = M67Physics.requestedMovement(vector(getVelocity()));
         Vec3d movement = new Vec3d(requested.x(), requested.y(), requested.z());
         // Swept block shapes, no player-body collisions or material-dependent friction. / 扫掠方块形状，不碰撞玩家身体或采用材质摩擦。
-        Vec3d actual = Entity.adjustMovementForCollisions(this, movement, getBoundingBox(), world, List.of());
+        Box box = terrainBox();
+        Vec3d actual = M67BlockSweep.clip(box, movement, obstacles(world, box.stretch(movement)));
+        if (actual == null) {
+            // Trapped until the block clears. The fuse keeps running. / 被夹住时等方块移开，引信照常计时。
+            setVelocity(Vec3d.ZERO);
+            return;
+        }
         setPosition(getPos().add(actual));
         M67Physics.Motion motion = M67Physics.afterCollision(requested,
                 M67Physics.collision(requested, vector(actual)), hasLanded);
@@ -193,6 +215,26 @@ public final class M67GrenadeEntity extends ThrownItemEntity {
             world.playSound(null, getX(), getY(), getZ(), SparkDlcSounds.M67_LAND,
                     SoundCategory.PLAYERS, 1.0F, 1.0F);
         }
+    }
+
+    // Keep the registered box for blast and outline centres, rift gates and drone clearance.
+    // 爆点、描边中心、裂隙门与无人机投放间距仍以注册的碰撞箱为准。
+    private Box terrainBox() {
+        double radius = M67Physics.CONTACT_WIDTH / 2.0D;
+        return new Box(getX() - radius, getY(), getZ() - radius,
+                getX() + radius, getY() + M67Physics.CONTACT_HEIGHT, getZ() + radius);
+    }
+
+    private List<Box> obstacles(ServerWorld world, Box swept) {
+        List<Box> boxes = new ArrayList<>();
+        WorldBorder border = world.getWorldBorder();
+        if (border.canCollide(this, swept)) {
+            boxes.addAll(border.asVoxelShape().getBoundingBoxes());
+        }
+        for (VoxelShape shape : world.getBlockCollisions(this, swept)) {
+            boxes.addAll(shape.getBoundingBoxes());
+        }
+        return boxes;
     }
 
     private static M67Physics.Vector vector(Vec3d value) {

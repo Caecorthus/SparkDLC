@@ -2984,7 +2984,9 @@ Current build baseline:
     balance, label)` is "a dead player stands up at their own corpse as another role", the sequence this revival had
     inline, moved unchanged, exactly as a T-Virus revive: off Wathe's dead list, own camera, adventure, effects
     cleared, full health and air, teleport to the body, inventory cleared, poison reset, hidden-body and Morphling
-    disguise rows forgotten; `game.addRole` under the replay cause, then `RoleAssigned` (a listener failure is logged
+    disguise rows forgotten, and the former life's trait snapshots (`SparkTraitsApi.forgetFormerLifeTraits`), so the
+    round end settles the risen by the new role and not by a Conscience or Impostor they held before dying;
+    `game.addRole` under the replay cause, then `RoleAssigned` (a listener failure is logged
     with `label`, the committed role is never undone); the balance set (`setBalance`: a grant, never purse income) and
     the shop rebuilt; the body discarded, the voice group reset and the welcome announcement sent. `isNewestBody` /
     `newestBodyOf` are the newest-corpse lookup. Each caller keeps its own gates, spending, messages and follow-up. It

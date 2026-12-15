@@ -38,6 +38,7 @@ import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
+import dev.caecorthus.sparkdlc.trait.effective.EffectiveWinService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -613,6 +614,40 @@ public final class RemiliaGameTest implements FabricGameTest {
             stage.restore();
         }
         context.complete();
+    }
+
+    /**
+     * The round end settles a servant by the new life: one whom a plain Remilia made of a Conscience killer wins with
+     * the killers and not with the passengers, alive and after the servant's own death.
+     * 回合结算按新的一条命判定仆从：普通蕾米莉亚用带善良的杀手变成的仆从，无论活着还是再次死亡后，都随杀手而不是随好人获胜。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aServantIsSettledByTheNewLife(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity remilia = stage.join("rs_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            ServerPlayerEntity victim = stage.join("rs_victim", WatheRoles.KILLER, 1.0, 0.0, null);
+            SparkTraitsApi.grantActiveTraitForRuntime(victim, TraitIds.CONSCIENCE);
+            GameFunctions.killPlayer(victim, true, remilia, GameConstants.DeathReasons.KNIFE, true);
+            check(SparkTraitsApi.getRoundEndTraitIds(stage.world, victim.getUuid()).contains(TraitIds.CONSCIENCE),
+                    "until the rise the dead is settled by the life that ended");
+            check(answered(victim, true) && stage.game.getRole(victim) == SparkDlcRoles.remiliaServant(), "it rises");
+            checkSettledWithTheKillers(stage, victim, "alive");
+            GameFunctions.killPlayer(victim, true, null, GameConstants.DeathReasons.KNIFE, true);
+            check(stage.game.isPlayerDead(victim.getUuid()), "the servant dies");
+            checkSettledWithTheKillers(stage, victim, "dead again");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    private static void checkSettledWithTheKillers(Stage stage, ServerPlayerEntity servant, String when) {
+        Role role = stage.game.getRole(servant);
+        List<Identifier> traits = SparkTraitsApi.getRoundEndTraitIds(stage.world, servant.getUuid());
+        check(EffectiveWinService.didEffectiveTeamWin(GameFunctions.WinStatus.KILLERS, role, traits)
+                        && !EffectiveWinService.didEffectiveTeamWin(GameFunctions.WinStatus.PASSENGERS, role, traits),
+                when + ": the servant wins with the killers only: " + traits);
     }
 
     /**

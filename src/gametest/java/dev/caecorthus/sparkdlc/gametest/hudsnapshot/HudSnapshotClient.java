@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
 import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectScreen;
 import dev.caecorthus.sparkdlc.client.hotbar.HotbarWheel;
 import dev.caecorthus.sparkdlc.client.hotbar.HotbarWheelEditScreen;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
@@ -10,6 +11,7 @@ import dev.caecorthus.sparkdlc.client.role.civilian.medium.MediumHauntDrawer;
 import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlayerComponent;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
@@ -126,6 +128,16 @@ import org.slf4j.LoggerFactory;
  * {@code wheel_editor_bound} presses keys in it first and fails unless the settings then hold what they should. The
  * default positions are put back when the editor closes and when the run ends.</p>
  *
+ * <p>{@code -PhudSnapshotMode=selfselect} shoots the opening screen of a self-select round
+ * ({@link SelfSelectSnapshotScene}, staged by {@link SelfSelectSnapshotStage}): for every shot the integrated server
+ * runs a real opening over the local player and stand-in players, and this client does nothing to bring the screen
+ * up. It waits until the mod's own watcher ({@code SelfSelectClient}) has opened it from the synced board and the
+ * board here equals what the server says it sent, presses the scene's keys through the screen's own key handling
+ * (arrow-down to read a row, Enter for a killer's pick, which leaves as the client's own packet), lets the server
+ * do the rest of the scene (chat lines, the lottery) and shoots once all of it has arrived and been drawn for two
+ * seconds. The fake murder round stays underneath, covered by the black screen; the opening's clock is held by the
+ * stage, since Wathe attempts no start here.</p>
+ *
  * {@code ./gradlew runHudSnapshot} 的客户端部分：仅供开发使用，用来在真实游戏里查看对局左上角的 HUD（身体健康示意图、Wathe 的心情
  * 旗帜与任务清单）。该 HUD 只在 SparkDLC 服务器的谋杀对局中、对参与且存活的玩家绘制，而开发环境没有带 Wathe 地图的存档，因此这个
  * 入口在无人操作的情况下走完全程：等待标题界面，创建一次性虚空世界，由 {@link HudSnapshotRound} 在内置服务器上伪造对局，然后对每个
@@ -152,11 +164,18 @@ import org.slf4j.LoggerFactory;
  * 自行满足的轮盘条件。每个场景先设置自己的轮盘位置（{@link WheelSnapshotScene#bindings}；{@code wheel_custom_*} 只留四个），
  * 编辑界面场景（{@code wheel_editor*}）不按轮盘键，而是在世界中打开轮盘编辑界面；{@code wheel_editor_bound} 先在其中按键，
  * 之后设置不符合预期时判为失败。编辑界面关闭时与运行结束时都会恢复默认位置。</p>
+ *
+ * <p>{@code -PhudSnapshotMode=selfselect} 拍摄自选局的开局界面（{@link SelfSelectSnapshotScene}，由
+ * {@link SelfSelectSnapshotStage} 布置）：每张图片都由内置服务器在本地玩家与替身玩家之上运行一次真实的开局阶段，本客户端不做任何
+ * 事情去打开界面。它等到模组自己的监视逻辑（{@code SelfSelectClient}）根据同步来的告示板打开界面、且这里的告示板与服务端所说
+ * 发出的内容一致，再经由界面自己的按键处理按下场景的按键（方向键下阅读某一行；杀手用回车选择，选择以客户端自己的数据包发出），
+ * 然后让服务端完成场景的其余部分（聊天、抽签），待全部到达并绘制两秒后拍摄。伪造的谋杀对局留在下面，被全黑界面盖住；这里没有
+ * Wathe 的开局尝试，因此开局阶段的计时由布置方维持。</p>
  */
 public final class HudSnapshotClient implements ClientModInitializer {
     /** {@code -PhudSnapshotCases=a,b}: a subset of {@link HudSnapshotCase#ALL}. / {@link HudSnapshotCase#ALL} 的子集。 */
     static final String CASES_PROPERTY = "sparkdlc.hudSnapshot.cases";
-    /** {@code -PhudSnapshotMode=hud|noose|wheel}, {@code hud} by default. / 默认为 {@code hud}。 */
+    /** {@code -PhudSnapshotMode=hud|noose|wheel|selfselect}, {@code hud} by default. / 默认为 {@code hud}。 */
     static final String MODE_PROPERTY = "sparkdlc.hudSnapshot.mode";
 
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
@@ -255,6 +274,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
     /** After the pick: the hotbar's selection and the hand's equip swing. / 选中之后：快捷栏选择与手部换物动作。 */
     private static final long PICK_SETTLE_MS = 1_000;
     /**
+     * A self-select scene presses its keys once the open screen has been drawn this long, and goes on once the keys
+     * have been drawn this long: the screen sends a pick only for the row whose button its last frame drew enabled.
+     * 自选场景在打开的界面绘制了这么久之后按键，按键之后再绘制这么久才继续：界面只为上一帧把按钮绘制为可用的那一行发送选择。
+     */
+    private static final long SELF_SELECT_KEY_MS = 400;
+    private static final int SELF_SELECT_KEY_FRAMES = 20;
+    /**
      * A hung client is killed; it must never stay on the owner's screen. Every case at once (HUD and both inventory
      * scales) takes about two minutes.
      * 卡死的客户端会被杀掉；它绝不能留在屏幕上。一次跑完全部用例（HUD 与两种缩放的背包用例）约需两分钟。
@@ -294,6 +320,15 @@ public final class HudSnapshotClient implements ClientModInitializer {
      */
     private enum WheelStep { STAGING, OPENING, HELD, PICKED, EDITOR, EDITED }
 
+    /**
+     * The steps of one self-select shot: the opening of the shot before is gone and the fake round is as the case
+     * says; the server has opened this shot's opening and the mod has put up its screen; the row is read; the keys
+     * and the server's part of the scene are done and everything of it is on screen (then it is shot).
+     * 一张自选图片的步骤：上一张图片的开局阶段已消失，伪造对局符合用例；服务端已打开本图片的开局阶段，模组已显示其界面；已阅读
+     * 指定的行；按键与服务端负责的部分都已完成，且其全部内容都已显示在屏幕上（随后拍摄）。
+     */
+    private enum SelfSelectStep { CLEARING, STAGING, READING, SETTLING }
+
     private volatile Phase phase = Phase.TITLE;
     private long phaseStartedAt = System.nanoTime();
     private List<HudSnapshotCase> cases = List.of();
@@ -307,6 +342,17 @@ public final class HudSnapshotClient implements ClientModInitializer {
     private long wheelStepFrame;
     /** The editor the running editor scene opened, or null. / 当前编辑界面场景打开的编辑界面；没有则为 null。 */
     private HotbarWheelEditScreen wheelEditor;
+    /** The self-select shots, one per entry of {@link #cases}; null in the other modes. / 自选图片，与 {@link #cases} 一一对应；其他模式下为 null。 */
+    private List<SelfSelectSnapshotScene.Shot> selfSelectShots;
+    private SelfSelectStep selfSelectStep = SelfSelectStep.CLEARING;
+    /** When, and at which {@link #frames}, the running self-select shot entered its step. / 当前自选图片进入当前步骤的时刻与帧数。 */
+    private long selfSelectStepAt;
+    private long selfSelectStepFrame;
+    /**
+     * Set on the server thread when a step of one self-select shot threw: that shot fails, the run goes on.
+     * 某张自选图片的服务端步骤抛出异常时由服务器线程写入：该图片失败，运行继续。
+     */
+    private volatile String selfSelectFailure;
     private HudSnapshotBackdrop backdrop = HudSnapshotBackdrop.MID;
     /** The noose scenes' camera; the HUD cases keep their fixed one. / 套绳场景的镜头；HUD 用例保持其固定镜头。 */
     private float cameraYaw = CAMERA_YAW, cameraPitch = CAMERA_PITCH;
@@ -382,11 +428,18 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 wheelScenes = WheelSnapshotScene.select(System.getProperty(CASES_PROPERTY));
                 cases = wheelScenes.stream().map(WheelSnapshotScene::hudCase).toList();
                 backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
+            } else if (mode.equals("selfselect")) {
+                selfSelectShots = SelfSelectSnapshotScene.select(System.getProperty(CASES_PROPERTY));
+                cases = selfSelectShots.stream().map(SelfSelectSnapshotScene.Shot::hudCase).toList();
+                backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
+                // After the mod's own end-of-tick listener, which drops an opening nobody attempts to start.
+                // 排在模组自己的刻末监听器（丢弃无人尝试开局的开局阶段）之后。
+                ServerTickEvents.END_SERVER_TICK.register(SelfSelectSnapshotStage::tick);
             } else if (mode.isEmpty() || mode.equals("hud")) {
                 cases = HudSnapshotCase.select(System.getProperty(CASES_PROPERTY));
                 backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
             } else {
-                throw new IllegalArgumentException("unknown mode '" + mode + "'; known modes: hud, noose, wheel");
+                throw new IllegalArgumentException("unknown mode '" + mode + "'; known modes: hud, noose, wheel, selfselect");
             }
         } catch (IllegalArgumentException exception) {
             failures.add(exception.getMessage());
@@ -504,6 +557,8 @@ public final class HudSnapshotClient implements ClientModInitializer {
                     sceneTick(client);
                 } else if (wheelScenes != null) {
                     wheelTick(client);
+                } else if (selfSelectShots != null) {
+                    selfSelectTick(client);
                 } else {
                     caseTick(client);
                 }
@@ -639,6 +694,15 @@ public final class HudSnapshotClient implements ClientModInitializer {
             onServer(client, player -> HudSnapshotRound.apply(player, snapshotCase));
             return;
         }
+        if (selfSelectShots != null) {
+            enterSelfSelectStep(SelfSelectStep.CLEARING);
+            selfSelectFailure = null;
+            onServer(client, player -> {
+                SelfSelectSnapshotStage.clear(player);
+                HudSnapshotRound.apply(player, snapshotCase);
+            });
+            return;
+        }
         if (nooseScenes == null) {
             onServer(client, player -> HudSnapshotRound.apply(player, snapshotCase));
             return;
@@ -695,6 +759,184 @@ public final class HudSnapshotClient implements ClientModInitializer {
             failures.add("scene '" + scene.fileName() + "': the client never showed the state (" + missing + ")");
             nextCase(client);
         }
+    }
+
+    /**
+     * One client tick of a self-select shot. The harness never opens, closes or feeds the opening screen: the mod's
+     * watcher does, from the board the server syncs. What is done here is what a player does (keys through the
+     * screen's own key handling) and the waiting: every step goes on only when this client's own board equals what
+     * the server would send ({@link SelfSelectSnapshotStage#shown}), and the picture is taken only after the sealed
+     * clock has arrived, which the server sends after everything else of the scene.
+     * 自选图片的一个客户端 tick。本工具从不打开、关闭界面，也不向它塞数据：这些由模组的监视逻辑根据服务端同步的告示板完成。这里
+     * 只做玩家会做的事（经由界面自己的按键处理按键）以及等待：每一步都要等本客户端自己的告示板与服务端会发出的内容
+     * （{@link SelfSelectSnapshotStage#shown}）一致才继续，并且只有在“封口”的计时到达之后才拍摄——服务端在场景的其他一切之后才发送它。
+     */
+    private void selfSelectTick(MinecraftClient client) throws Exception {
+        SelfSelectSnapshotScene.Shot shot = selfSelectShots.get(caseIndex);
+        SelfSelectSnapshotScene scene = shot.scene();
+        HudSnapshotCase snapshotCase = cases.get(caseIndex);
+        holdCamera(client, CAMERA_YAW, CAMERA_PITCH);
+        String trouble = HudSnapshotRound.trouble();
+        if (serverFailure != null || trouble != null) {
+            failures.add("scene '" + shot.fileName() + "' and every later one: "
+                    + (trouble != null ? trouble : serverFailure));
+            finish(client);
+            return;
+        }
+        String failure = selfSelectFailure != null ? selfSelectFailure : SelfSelectSnapshotStage.takeFailure();
+        if (failure != null) {
+            selfSelectFailure = null;
+            failures.add("scene '" + shot.fileName() + "': " + failure);
+            nextCase(client);
+            return;
+        }
+        long drawn = frames - selfSelectStepFrame;
+        boolean timedOut = millisSince(selfSelectStepAt) > CASE_TIMEOUT_MS;
+        switch (selfSelectStep) {
+            case CLEARING -> {
+                String missing = notInState(client, snapshotCase, 0, false, staleStandIns);
+                if (missing == null && client.world != null
+                        && SelfSelectComponent.KEY.get(client.world.getScoreboard()).isOpen()) {
+                    missing = "the opening of the scene before is still open";
+                }
+                if (missing == null) {
+                    enterSelfSelectStep(SelfSelectStep.STAGING);
+                    onServerForShot(client, player -> LOGGER.info(TAG + "{}", SelfSelectSnapshotStage.stage(player, shot)));
+                } else if (timedOut) {
+                    failures.add("scene '" + shot.fileName() + "': the client never showed the state before the "
+                            + "opening (" + missing + ")");
+                    nextCase(client);
+                }
+            }
+            case STAGING -> {
+                String missing = selfSelectMissing(client, shot, false);
+                if (missing != null) {
+                    readySince = -1;
+                    if (timedOut) {
+                        failures.add("scene '" + shot.fileName() + "': the opening screen never showed the staged "
+                                + "opening (" + missing + ")");
+                        nextCase(client);
+                    }
+                    return;
+                }
+                if (readySince < 0) {
+                    readySince = System.nanoTime();
+                    readySinceFrame = frames;
+                }
+                if (millisSince(readySince) < SELF_SELECT_KEY_MS || frames - readySinceFrame < SELF_SELECT_KEY_FRAMES) {
+                    return;
+                }
+                scene.read(client.currentScreen);
+                LOGGER.info(TAG + "scene '{}': opening screen up ({}x{} scaled), arrow-down pressed {} time(s)",
+                        shot.fileName(), client.currentScreen.width, client.currentScreen.height, scene.reads());
+                enterSelfSelectStep(SelfSelectStep.READING);
+            }
+            case READING -> {
+                String missing = selfSelectMissing(client, shot, false);
+                if (missing != null) {
+                    failures.add("scene '" + shot.fileName() + "': the opening changed while it was read (" + missing
+                            + ")");
+                    nextCase(client);
+                    return;
+                }
+                if (millisSince(selfSelectStepAt) < SELF_SELECT_KEY_MS || drawn < SELF_SELECT_KEY_FRAMES) {
+                    return;
+                }
+                if (scene.pick() == SelfSelectSnapshotScene.Pick.ENTER) {
+                    SelfSelectSnapshotScene.press(client.currentScreen, GLFW.GLFW_KEY_ENTER);
+                    LOGGER.info(TAG + "scene '{}': Enter pressed on the row being read", shot.fileName());
+                }
+                readySince = -1;
+                enterSelfSelectStep(SelfSelectStep.SETTLING);
+                onServerForShot(client, player -> LOGGER.info(TAG + "{}", SelfSelectSnapshotStage.act(player, shot)));
+            }
+            case SETTLING -> {
+                String missing = selfSelectMissing(client, shot, true);
+                if (missing != null) {
+                    readySince = -1;
+                    if (timedOut) {
+                        failures.add("scene '" + shot.fileName() + "': the client never showed the whole scene ("
+                                + missing + ")");
+                        nextCase(client);
+                    }
+                    return;
+                }
+                if (readySince < 0) {
+                    readySince = System.nanoTime();
+                    readySinceFrame = frames;
+                }
+                long settled = frames - readySinceFrame;
+                if (millisSince(readySince) < SCENE_SETTLE_MS || settled < SCENE_SETTLE_FRAMES) {
+                    return;
+                }
+                SelfSelectComponent board = SelfSelectComponent.KEY.get(client.world.getScoreboard());
+                Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
+                HudSnapshotImages.saveWindow(client, directory, shot.fileName());
+                saved.add(shot.fileName());
+                LOGGER.info(TAG + "saved {} ({} frames in {} ms after the scene arrived; {} with {} ticks left, view {})",
+                        directory.resolve(shot.fileName() + ".png").toAbsolutePath(), settled, millisSince(readySince),
+                        board.phase(), board.ticksLeft(), board.localView());
+                nextCase(client);
+            }
+        }
+    }
+
+    private void enterSelfSelectStep(SelfSelectStep next) {
+        selfSelectStep = next;
+        selfSelectStepAt = System.nanoTime();
+        selfSelectStepFrame = frames;
+        readySince = -1;
+    }
+
+    /**
+     * What stands between this client and the staged opening as the server holds it, or null: the server's note is of
+     * this shot (sealed or not, as asked), the mod has its opening screen up, and the board synced here has the same
+     * phase, clock and view. Only the synced board is read, never the screen's own state.
+     * 本客户端与服务端所维持的已布置开局阶段之间还差什么；不差则为 null：服务端的记录属于本图片（是否已封口与要求一致），模组已
+     * 显示其开局界面，并且同步到这里的告示板有相同的阶段、计时与视图。只读取同步来的告示板，从不读取界面自身的状态。
+     */
+    private static String selfSelectMissing(MinecraftClient client, SelfSelectSnapshotScene.Shot shot, boolean sealed) {
+        if (client.player == null || client.world == null) {
+            return "no player";
+        }
+        SelfSelectSnapshotStage.Shown shown = SelfSelectSnapshotStage.shown();
+        if (shown == null || !shown.shot().equals(shot.fileName())) {
+            return "the server has not staged the scene";
+        }
+        if (shown.sealed() != sealed) {
+            return sealed ? "the server has not finished the scene (a pick by Enter has not reached it, or its step "
+                    + "has not run)" : "the scene is sealed already";
+        }
+        if (!(client.currentScreen instanceof SelfSelectScreen) || client.getOverlay() != null) {
+            return "screen " + screenName(client) + " is up, not the opening screen";
+        }
+        SelfSelectComponent board = SelfSelectComponent.KEY.get(client.world.getScoreboard());
+        List<String> missing = new ArrayList<>();
+        if (board.phase() != shown.phase()) {
+            missing.add("phase is " + board.phase() + ", not " + shown.phase());
+        }
+        if (board.ticksLeft() != shown.ticksLeft()) {
+            missing.add("clock is " + board.ticksLeft() + ", not " + shown.ticksLeft());
+        }
+        if (!board.localView().equals(shown.view())) {
+            missing.add("view is " + board.localView() + ", not " + shown.view());
+        }
+        return missing.isEmpty() ? null : String.join("; ", missing);
+    }
+
+    /**
+     * Runs a step of the running self-select shot on the server thread; a failure there fails that shot only.
+     * 在服务器线程上执行当前自选图片的一步；其失败只判该图片失败。
+     */
+    private void onServerForShot(MinecraftClient client, Consumer<ServerPlayerEntity> step) {
+        onServer(client, player -> {
+            try {
+                step.accept(player);
+            } catch (RuntimeException exception) {
+                LOGGER.error(TAG + "server-side step of a self-select scene failed", exception);
+                selfSelectFailure = "server-side step failed: " + exception;
+            }
+        });
     }
 
     /**
@@ -1676,6 +1918,10 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 // The run is ending either way; the reason is in the failures already. / 运行无论如何都要结束；原因已在失败记录中。
                 LOGGER.warn(TAG + "could not close the wheel: {}", exception.toString());
             }
+        }
+        if (selfSelectShots != null) {
+            // The last opening and its stand-ins go before the world is left. / 离开世界之前撤掉最后一个开局阶段及其替身。
+            onServer(client, SelfSelectSnapshotStage::clear);
         }
         Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY).toAbsolutePath();
         if (failures.isEmpty() && !cases.isEmpty() && saved.size() == cases.size()) {

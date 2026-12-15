@@ -104,6 +104,11 @@ would open another screen over the opening) and there is no "查看源码" butto
 model, `SelfSelectLayout` (down to 320x240, the smallest window the game scales to; a name is promised no width,
 only cut to its room); the rows and what may be picked are `SelfSelectTabs`; `SelfSelectClientGameTest` checks
 them, the input guard, the menu path, the roster and the chat log without a client.
+To look at the screen in the real game: `./gradlew runHudSnapshot -PhudSnapshotMode=selfselect` (dev-only, gametest
+`hudsnapshot.SelfSelectSnapshotScene`; opens a client window) runs a real opening per scene on the integrated server
+over the local player and stand-in players, lets `SelfSelectClient` put the screen up, and saves every scene at GUI
+scale 3 and 2 to `build/run/hudSnapshot/snapshots/ss_*.png`. The opening's clock is held by the harness there, since
+no Wathe start attempt runs in its fake round.
 _Avoid_: role picker (viewers pick nothing), lobby screen, chat screen
 
 **Round-start map briefing**:

@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
 import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
+import dev.caecorthus.sparkdlc.client.guidebook.GuidebookInventoryPanels;
+import dev.caecorthus.sparkdlc.client.guidebook.GuidebookScreen;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectClient;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectEmoteArt;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectEmoteLog;
@@ -153,6 +155,9 @@ import org.slf4j.LoggerFactory;
  * The fake murder round stays underneath, covered by the black screen; the opening's clock is held by the
  * stage, since Wathe attempts no start here.</p>
  *
+ * <p>{@code -PhudSnapshotMode=guidebook} opens a fresh guide per scene ({@link GuidebookSnapshotScene}), or
+ * the real inventory for the personal drawer. Both use the inventory cases' two scaled sizes.</p>
+ *
  * {@code ./gradlew runHudSnapshot} 的客户端部分：仅供开发使用，用来在真实游戏里查看对局左上角的 HUD（身体健康示意图、Wathe 的心情
  * 旗帜与任务清单）。该 HUD 只在 SparkDLC 服务器的谋杀对局中、对参与且存活的玩家绘制，而开发环境没有带 Wathe 地图的存档，因此这个
  * 入口在无人操作的情况下走完全程：等待标题界面，创建一次性虚空世界，由 {@link HudSnapshotRound} 在内置服务器上伪造对局，然后对每个
@@ -192,11 +197,14 @@ import org.slf4j.LoggerFactory;
  * 然后让服务端完成场景的其余部分（聊天、表情、抽签），待全部到达并绘制两秒后拍摄（表情弹出时提前拍摄）。只有麦克风的帧由本客户端
  * 模拟。伪造的谋杀对局留在下面，被全黑界面盖住；这里没有
  * Wathe 的开局尝试，因此开局阶段的计时由布置方维持。</p>
+ *
+ * <p>{@code -PhudSnapshotMode=guidebook} 每个场景都新开指南（{@link GuidebookSnapshotScene}），本人抽屉则打开真实背包。
+ * 两者均使用背包用例的两种缩放后尺寸。</p>
  */
 public final class HudSnapshotClient implements ClientModInitializer {
     /** {@code -PhudSnapshotCases=a,b}: a subset of {@link HudSnapshotCase#ALL}. / {@link HudSnapshotCase#ALL} 的子集。 */
     static final String CASES_PROPERTY = "sparkdlc.hudSnapshot.cases";
-    /** {@code -PhudSnapshotMode=hud|noose|wheel|teamfight|ward|selfselect}, {@code hud} by default. / 默认为 {@code hud}。 */
+    /** {@code -PhudSnapshotMode=hud|noose|wheel|teamfight|ward|selfselect|guidebook}, {@code hud} by default. / 默认为 {@code hud}。 */
     static final String MODE_PROPERTY = "sparkdlc.hudSnapshot.mode";
 
     private static final Logger LOGGER = LoggerFactory.getLogger("sparkdlc_gametest");
@@ -383,6 +391,9 @@ public final class HudSnapshotClient implements ClientModInitializer {
     private List<WardSnapshotScene> wardScenes;
     /** Zero, settled ward, then the optional hit/gain/break. / 先归零、再设定稳定值，最后可选地受击、增加或破碎。 */
     private int wardStep;
+    /** The guide scenes in case order, null in other modes. / 按用例顺序排列的指南场景，其他模式为 null。 */
+    private List<GuidebookSnapshotScene> guideScenes;
+    private GuidebookScreen guide;
     /** The self-select shots, one per entry of {@link #cases}; null in the other modes. / 自选图片，与 {@link #cases} 一一对应；其他模式下为 null。 */
     private List<SelfSelectSnapshotScene.Shot> selfSelectShots;
     private SelfSelectStep selfSelectStep = SelfSelectStep.CLEARING;
@@ -483,12 +494,16 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 // After the mod's own end-of-tick listener, which drops an opening nobody attempts to start.
                 // 排在模组自己的刻末监听器（丢弃无人尝试开局的开局阶段）之后。
                 ServerTickEvents.END_SERVER_TICK.register(SelfSelectSnapshotStage::tick);
+            } else if (mode.equals("guidebook")) {
+                guideScenes = GuidebookSnapshotScene.select(System.getProperty(CASES_PROPERTY));
+                cases = guideScenes.stream().map(GuidebookSnapshotScene::hudCase).toList();
+                backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
             } else if (mode.isEmpty() || mode.equals("hud")) {
                 cases = HudSnapshotCase.select(System.getProperty(CASES_PROPERTY));
                 backdrop = HudSnapshotBackdrop.select(System.getProperty(HudSnapshotBackdrop.PROPERTY));
             } else {
                 throw new IllegalArgumentException("unknown mode '" + mode
-                        + "'; known modes: hud, noose, wheel, teamfight, ward, selfselect");
+                        + "'; known modes: hud, noose, wheel, teamfight, ward, selfselect, guidebook");
             }
         } catch (IllegalArgumentException exception) {
             failures.add(exception.getMessage());
@@ -1457,14 +1472,17 @@ public final class HudSnapshotClient implements ClientModInitializer {
         } else {
             holdCamera(client, CAMERA_YAW, CAMERA_PITCH);
         }
+        if (guide != null) {
+            guideTick(client, snapshotCase);
+            return;
+        }
         if (inventoryOpenedAt >= 0) {
             inventoryTick(client, snapshotCase);
             return;
         }
         if (client.currentScreen != null) {
-            // Only an inventory case opens one, and only below; whatever else did (a key press on the window, another
-            // mod) is closed again.
-            // 只有背包用例会打开界面，且只在下方打开；其他任何东西打开的（对窗口的按键、其他模组），都把它关掉。
+            // Inventory and guide cases open screens only below. Close anything unexpected (key press, another mod).
+            // 背包与指南用例只在下方打开界面。关掉意外打开的界面（窗口按键、其他模组）。
             if (!closedAScreen) {
                 LOGGER.warn(TAG + "closing unexpected screen {}", screenName(client));
                 closedAScreen = true;
@@ -1516,6 +1534,18 @@ public final class HudSnapshotClient implements ClientModInitializer {
                     LOGGER.warn(TAG + "case '{}': Wathe's eased mood value is still {}; shooting anyway",
                             snapshotCase.name(), MoodRenderer.moodRender);
                 }
+                if (guideScenes != null) {
+                    GuidebookSnapshotScene scene = guideScenes.get(caseIndex);
+                    scene.prepare(client);
+                    if (!scene.drawer()) {
+                        guide = scene.open(client);
+                        heldCursor = new double[] {guide.width / 2.0, 1.0};
+                        applyHeldCursor(client, true);
+                        readySince = System.nanoTime();
+                        readySinceFrame = frames;
+                        return;
+                    }
+                }
                 if (snapshotCase.opensInventory()) {
                     openInventory(client, snapshotCase);
                     return;
@@ -1547,6 +1577,31 @@ public final class HudSnapshotClient implements ClientModInitializer {
         readySince = -1;
         caseStartedAt = System.nanoTime();
         onServer(client, player -> Wards.set(player, next));
+    }
+
+    /** Wait for frames drawn after the page selection, search or source click. / 等待选页、搜索或点击源码后的新画面。 */
+    private void guideTick(MinecraftClient client, HudSnapshotCase snapshotCase) throws Exception {
+        String missing = serverFailure != null ? serverFailure : notInState(client, snapshotCase, 0, true, staleStandIns);
+        if (client.currentScreen != guide || !guide.isArticleOpen()) {
+            failures.add("case '" + snapshotCase.name() + "': the guide page did not stay open (" + screenName(client) + ")");
+        } else if (missing != null || millisSince(readySince) < SETTLE_MS || frames - readySinceFrame < 10) {
+            if (millisSince(readySince) < CASE_TIMEOUT_MS) {
+                return;
+            }
+            failures.add("case '" + snapshotCase.name() + "': " + (missing == null ? "too few guide frames" : missing));
+        } else {
+            Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
+            HudSnapshotImages.saveWindow(client, directory, snapshotCase.name());
+            saved.add(snapshotCase.name());
+            LOGGER.info(TAG + "saved {} (guide {}x{} scaled)", directory.resolve(snapshotCase.name() + ".png")
+                    .toAbsolutePath(), guide.width, guide.height);
+        }
+        heldCursor = null;
+        if (client.currentScreen == guide) {
+            guide.close();
+        }
+        guide = null;
+        nextCase(client);
     }
 
     /**
@@ -1640,6 +1695,9 @@ public final class HudSnapshotClient implements ClientModInitializer {
             return;
         }
         if (millisSince(inventoryOpenedAt) >= INVENTORY_SETTLE_MS && drawn >= INVENTORY_SETTLE_FRAMES) {
+            if (guideScenes != null && !GuidebookInventoryPanels.enabled(screen)) {
+                failures.add("case '" + snapshotCase.name() + "': the personal guide drawer is disabled");
+            }
             Path directory = client.runDirectory.toPath().resolve(HudSnapshotRunDirectory.SNAPSHOT_DIRECTORY);
             HudSnapshotImages.save(client, directory, snapshotCase.name(), false);
             saved.add(snapshotCase.name());

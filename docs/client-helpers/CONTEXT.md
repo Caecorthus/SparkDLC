@@ -364,24 +364,27 @@ SparkTraits sounds without owning those mods' role or talent logic.
 _Avoid_: required sibling mod, shared role system
 
 **Personal inventory guide**:
-A non-modal floating role reader at the left edge of Wathe's live inventory, following role changes. It keeps a
-translucent mahogany surface, subtle grain, faction watermark, role gem and the complete original chapter artwork
-fitted proportionally as a long banner. Existing green/red/blue/purple/gold text categories retain their semantic
-hierarchy with dark-surface luminance; the authored descriptions are unchanged. The role title is
-rendered at twice the body font size and wraps long names. Chapter headings fold independently (the first starts
-open), with pixel-drawn plus/minus controls separated from the rule. Top-right Role / Traits tabs switch the left
-drawer between the current role and observed round-trait descriptions; the first trait defaults open and the rest
-closed, with independent remembered fold choices (in memory only, reset when the game restarts). The tabs hide when
-the drawer closes. A small attached control with a continuous outline sits at the moving edge's vertical centre; its
-tooltip names the **Full guide key**, the only way to the whole guide from this inventory. Opening and closing slide
-horizontally over 200 ms. Once closed, only that control remains visible and clickable. Dragging the right edge reflows text and remembers the chosen width across inventory reopens. The page
-starts at the top margin (the HUD corner reserves nothing, since 2026-12-07 the body figure is drawn beside the
-equipment slots); the body figure and all inventory/shop controls remain clear. GUI scale 3 uses a 1.5x reading canvas so its text, images and spacing match GUI scale 2 in physical pixels.
-The original right-hand owner trait/skill card keeps its native sizing and presentation.
-_Avoid_: embedded full guide, modal shade
+A non-modal reader at the left edge of Wathe's live inventory follows role changes. Its dark blue-green enamel
+surface has fine grain, a faint mint faction watermark and a bright resize grip. The long banner shows the complete
+**Chapter plate** illustration in its original proportions. A caption joins its bottom edge, with a role gem, a
+double-size name that wraps, and nothing else (owner 2026-12-14: the redesign adds no text). Green, red, blue, purple and gold
+keep their meanings with lighter inks on the dark background.
+
+The Role and Traits tabs switch between the current role and observed round traits. On narrow drawers, the
+heading ends in an ellipsis, then tab labels shorten to initials. A **Full guide key** hint too long for the drawer
+ends in an ellipsis. Chapter headings have separate plus/minus controls. The first section and
+first trait start open. Fold choices for the others are remembered independently until the game restarts.
+
+Opening and closing slide horizontally over 200 ms. Only the toggle at the middle of the moving edge remains
+visible and clickable when closed. Its tooltip names the **Full guide key**, the only way to the whole guide
+from this inventory. Dragging the right edge reflows the text and remembers the width across inventory reopens.
+The page starts at the top margin. The body figure beside the equipment slots and all shop and inventory controls
+stay clear. At GUI scale 3 a 1.5× reading canvas matches the physical pixel size of text, images and spacing at
+scale 2. The right-hand owner trait/skill card keeps its native sizing and presentation.
+_Avoid_: embedded full guide, modal shade, cropped long banner
 
 **Full guide key**:
-X (rebindable in controls) opens the existing centered guide in play and from inventories. Its first opening in a
+X (rebindable in controls) opens the centered guide in play and from inventories. Its first opening in a
 round selects the current role; later openings restore the browsed entry and scroll, including after a role change.
 Opening an inventory does not consume that first-opening selection. Escape, the inventory key (E), the guide key
 (X) and both close buttons exit the complete guide directly, preserving the browsed page. A focused search field
@@ -394,54 +397,66 @@ Wathe's map vote screen (`MapVotingScreen`, opened by Wathe over everything when
 and the inventory's book button in its top-right corner (`GuidebookInventoryButton.addToMapVote`), with the vote
 screen as the guide's parent; both are off during the roulette (`GuidebookEntryPoint.onMapVote`), when Wathe puts its
 screen back every tick.
-_Avoid_: per-inventory auto-jump, changing the centered guide
+_Avoid_: per-inventory auto-jump, inventory-only shortcut
 
 **Guidebook decoration**:
-Faction-keyed ornaments drawn on and around the guide's panels and the owner info card: chapter plate,
-watermark sigil, ribbon bookmark, closing seal, steam curls, rim foliage and frame plates. Nothing is drawn
-behind directory rows or card rows. Generated as pixels from the **Round seed**, cached as dynamic textures, and
-never changing any hit area; the only geometry they add is the plate block above a page's header and the seal
-block under its body. Controlled by the `guidebookDecor` (off / light / medium / full) and `guidebookFoliage`
-settings.
-_Avoid_: theme, skin, texture pack, resource pack
+The full guide opens as a railway timetable. A dark enamel directory sits beside an ivory reader, joined by
+two clips. The columns measure 158 and 400 GUI pixels at 640×360 and 115 and 292 at 427×240.
+Mint highlights the selection and gold identifies roots and earned marks. Row tips show shortened names in full.
+The search well, tree, scroll tracks, close controls and reader use the same geometry for drawing and input.
+Guide-only inks and strokes live in `GuidePalette`, `GuidePrint` and `DrawerPaint`. Other Express screens retain
+their shared palette and artwork.
+
+The faction ornaments include a **Chapter plate**, watermark sigil, ribbon bookmark, **Closing seal**, steam
+and rim foliage. The owner info card retains its own ornaments. The **Round seed** fixes variations, and dynamic
+textures cache the detailed pixels. No ornament covers a directory or card row. `guidebookDecor` selects off,
+light, medium or full. Off keeps a plain title and removes the seal. `guidebookFoliage` controls plants separately.
+_Avoid_: theme, skin, texture pack, resource pack, changing shared Express inks
 
 **Guide text size**:
 The `guidebookTextSize` setting (small / standard / large / larger) for the guide screen's article body: each step
 adds one screen pixel per font pixel at the current GUI scale (scale = (guiScale + step) / guiScale, at least one
 screen pixel), so the pixel font stays sharp. The body is laid `measure / scale` wide and drawn magnified; the page
-header, directory and the inventory side panels keep their size.
+header, directory and the inventory side panels keep their size. Article line spacing is 13 GUI pixels before
+scaling. Callouts use a tinted inset and section markers share the heading’s colour.
 _Avoid_: zoom, font scale
 
 **Decoration set**:
 The page (whose **Chapter plate** and **Emblem** are shown) and its theme colour, plus the faction's fallback
 scene, sigil, foliage, accent colour, seal mark and charm. The faction part comes from the entry's tab and
 faction group (the directory's own grouping); the entry's optional JSON `decor` object overrides single members.
-The accent (ribbon and closing seal) is the directory group's faction colour, so killer traits are red like
+The accent (ticket edge, ribbon and closing seal) is the directory group's faction colour, so killer traits are red like
 killers, and grey for pages of no faction (global traits, the basics, credits, no role). A player's set is the set
 of their role's page.
 _Avoid_: theme, style preset
 
 **Chapter plate**:
-The 56 px picture at the top of a page, above its header, that scrolls with the page. Most guide pages have their
-own hand-made plate (`guidebook_plates/<namespace>/<path>.png` + `.json`), painted in paper, three inks and four
-theme tones and cropped to the text column around its focus; pages without one (the role and trait pages added on
-2026-11-28 have none yet) fall back to their faction's procedural scene.
-_Avoid_: banner, header image, cover
+The scrolling ticket at the head of an article. A perforated seam divides a dark title stub from the illustration.
+The role or entry name uses double-size type when it fits and up to two native-size lines otherwise. The earned
+mark has its own line. The fixed band shows the faction or group, then the running title and section as the page
+scrolls. The picture is 56 GUI pixels tall. Its stepped frame adds three pixels per edge, and the entire heading
+uses 75 pixels including spacing. With decoration off or a text column narrower than 160 pixels the title uses 35.
+
+Hand-made plates (`guidebook_plates/<namespace>/<path>.png` and `.json`) use paper, three inks and four
+theme tones. A wide page shows all 256 columns at native size. A narrow page crops around the recorded focus.
+Missing art gets a seeded scene from the **Decoration set**, composed for the available width. The frontispiece
+and the **Personal inventory guide** use the illustration without the title stub.
+_Avoid_: banner for the full guide, separate header image, stretched artwork, cover
 
 **Emblem**:
-A page's own 17×17 woodcut-style picture (one per role, skill, trait, faction page and the basics), printed in
-the page's theme colour on a light carrier inside its chapter plate (a moon, a clock face, a sign...). Keyed by
-entry id.
-_Avoid_: icon, avatar, portrait
+An entry’s optional woodcut of up to 17×17 pixels, keyed by entry id. It prints in the page’s theme colour on
+a light carrier inside the **Chapter plate**. If the crop would clip it, a winged medallion on the title stub
+holds it instead. A procedural scene can supply its own focal detail when the entry has no emblem.
+_Avoid_: icon, avatar, portrait, faction seal
 
 **Closing seal**:
-The faction wax seal between two hairlines under a page's last paragraph; it scrolls with the page, so it only
-shows at the end of the article.
+A faction wax seal between two hairlines follows the article and its optional source button. It scrolls with the
+page and only appears at the end.
 _Avoid_: stamp, footer
 
 **No-go zone**:
 A rectangle decorations may never paint over: band text, buttons, the text column, the scrollbar gutter,
-directory rows, the HUD band, panel interiors and the small ornaments themselves. Enforced per pixel.
+directory rows, the HUD band, panel interiors and the binding clips on both facing rims. Enforced per pixel.
 _Avoid_: hit box, obstacle (the directory's placement term)
 
 **Round seed**:
@@ -470,7 +485,8 @@ one), then `./gradlew build verifyGuidebookSource`.
 The button is appended by `GuidebookScreen` (the typesetter's `sourceLabel`; ornament kind `SOURCE`, the demo button's
 strip with a `</>` plate), after the last block and above the tailpiece; never on the credits page, and not in the
 inventory drawer. Clicking it turns the reader pane into the **source view**: same frame and band (band text
-"title › File.java"), a dark editor panel where the paper is, no watermark, plate, seal or ribbon. State and input are
+"title › File.java"), a dark editor panel with a mint active tab and a separate status strip. The
+watermark, plate, seal and ribbon stay hidden in this view. State and input are
 `client.guidebook.source.SourceView`, drawing is `client.guidebook.ui.SourcePainter`, geometry and the character grid
 are the pure `guidebook.source.SourceViewLayout` / `SourceGrid`. The view is never persisted: a reopened guide shows
 the article, and leaving the view restores the article's scroll.
@@ -478,7 +494,7 @@ the article, and leaving the view restores the article's scroll.
   previous / next. An upstream file shows its origin's name beside the file name and in the list, and its tab
   underline takes the origin colour; on a narrow strip the back label, then the count, then the name's tail are given
   up, in that order.
-- Code: line numbers, no wrapping, colours per `SourceTokenKind` (Darcula-like). The font is the built-in
+- Code: line numbers, no wrapping, light syntax colours per `SourceTokenKind` on dark enamel. The font is the built-in
   `minecraft:uniform` (GNU Unifont, covers CJK), each character drawn alone and centred on a 4 x 9 px cell, two cells
   for a wide glyph: the game's fonts are proportional, so a line drawn as one string would not keep its columns.
   A file is highlighted and laid on its grid when first shown and kept for the life of the screen; only visible lines
@@ -558,8 +574,8 @@ a loaded world, so the guide hides demo buttons on the title screen and whenever
 _Avoid_: video, tutorial clip, cutscene
 
 **Demo button**:
-A full-width brass row on a guide page (`{"type": "demo", "scene": ..., "text": ...}`) that opens a **Demo**; it takes
-no space when the demo cannot play.
+A full-width mint ticket with a separate play symbol opens a **Demo**. Its page block
+(`{"type": "demo", "scene": ..., "text": ...}`) takes no space when the demo cannot play.
 _Avoid_: link, play icon
 
 **Actor**:

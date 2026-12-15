@@ -5,16 +5,19 @@ import dev.caecorthus.sparkdlc.client.guidebook.render.GuidebookContentRenderer;
 import dev.caecorthus.sparkdlc.client.guidebook.render.GuidebookContentRenderer.Layout;
 import dev.caecorthus.sparkdlc.client.guidebook.render.GuidebookContentRenderer.Ornament;
 import dev.caecorthus.sparkdlc.client.guidebook.render.GuidebookContentRenderer.RenderedLine;
-import dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette;
+import dev.caecorthus.sparkdlc.client.guidebook.ui.ReaderPainter;
 import dev.caecorthus.sparkdlc.client.ponder.PonderSupport;
+import dev.caecorthus.sparkdlc.guidebook.GuidebookLayout.Region;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookPanelState;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookBlock;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookBlockType;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookPage;
+import dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
 
 /** Authored guide text on the dark sidebar, with its semantic colour families and chapter folds intact.
  * 暗底侧栏沿用指南原文、语义色彩与章节结构；居中指南仍使用原排版结果。
@@ -49,38 +52,49 @@ final class GuidebookSidebarContent {
             if (ornament.kind() != Ornament.Kind.SECTION_MARK) continue;
             int index = sections.size();
             int y = ornament.y() - GuidebookContentRenderer.SECTION_MARK_OFFSET;
-            int height = Math.max(15, font.wrapLines(ornament.label(), Math.max(1, width - 9)).size()
-                    * GuidebookContentRenderer.LINE_HEIGHT + 3);
-            sections.add(new Section(roleId + "/" + index, index, y, height, folded.get(index)));
+            // Use the actual CJK-wrapped row for clicks, including a second or third line of the heading.
+            // 标题热区直接采用中日韩断行后的整行高度，包含标题折出的第二、第三行。
+            sections.add(new Section(roleId + "/" + index, index, y, ornament.height(), folded.get(index)));
         }
         List<RenderedLine> lines = original.lines().stream().map(line -> {
             List<CjkLineBreaker.Cell> cells = new ArrayList<>();
             line.text().accept((index, style, point) -> {
-                int colour = style.getColor() == null ? ExpressPalette.INK : 0xFF000000 | style.getColor().getRgb();
+                int colour = style.getColor() == null ? GuidePalette.INK : 0xFF000000 | style.getColor().getRgb();
                 cells.add(new CjkLineBreaker.Cell(point, style.withColor(darkColour(colour) & 0xFFFFFF)));
                 return true;
             });
             return new RenderedLine(CjkLineBreaker.toOrderedText(cells), line.indent(), line.y());
         }).toList();
-        List<Ornament> ornaments = original.ornaments().stream().map(o -> new Ornament(o.kind(), o.x(), o.y(),
-                o.kind() == Ornament.Kind.SECTION_RULE ? Math.max(0, Math.min(o.width(), width - 14 - o.x())) : o.width(),
-                o.height(), o.kind() == Ornament.Kind.CALLOUT ? 0x18C5A244 : darkColour(o.color()), o.label()))
-                .filter(o -> o.width() > 0).toList();
+        // A folding row puts its +/- in the mark's slot. Long headings keep the whole text measure.
+        // 折叠行用分节符号的位置显示加减号，长标题仍可使用整栏文字宽度。
+        List<Ornament> ornaments = original.ornaments().stream()
+                .filter(o -> !foldSections || o.kind() != Ornament.Kind.SECTION_MARK)
+                .map(o -> new Ornament(o.kind(), o.x(), o.y(), o.width(), o.height(),
+                        o.kind() == Ornament.Kind.CALLOUT ? 0x2085E3CB : darkColour(o.color()), o.label())).toList();
         return new Content(new Layout(lines, ornaments, original.height(), original.demos()), List.copyOf(sections));
     }
 
-    /** Keep authored hues and the guide's green/red/blue/purple/gold hierarchy readable on mahogany.
+    static void scrollbar(DrawContext context, ReaderPainter.Sheet sheet, Region view, int height, int scroll) {
+        if (height <= view.height() || view.height() <= 0) return;
+        int thumb = Math.min(view.height(), Math.max(12, view.height() * view.height() / height));
+        int top = view.y() + (view.height() - thumb) * scroll / (height - view.height());
+        int x = sheet.measure() <= 40 ? sheet.textRight() + 1 : view.right() - 2;
+        context.fill(x, top, x + 1, top + thumb, GuidePalette.MINT);
+    }
+
+    /** Keep authored hues and the guide's green/red/blue/purple/gold hierarchy readable on the night-blue backing.
      * 保留作者自定色及绿、红、蓝、紫、金的语义层次，仅适配暗底亮度。
      */
     static int darkColour(int colour) {
-        if (colour == ExpressPalette.INK) return ExpressPalette.TEXT;
-        if (colour == ExpressPalette.INK_MUTED) return ExpressPalette.MUTED;
-        if (colour == ExpressPalette.P_GOOD) return ExpressPalette.READY_TEXT;
-        if (colour == ExpressPalette.P_DANGER) return ExpressPalette.ALERT_TEXT;
-        if (colour == ExpressPalette.P_INFO) return 0xFF9ABCEE;
-        if (colour == ExpressPalette.P_ITEM) return ExpressPalette.MANA;
-        if (colour == ExpressPalette.P_MONEY) return ExpressPalette.COIN;
-        if (colour == ExpressPalette.INK_RULE || colour == ExpressPalette.INK_RULE_SOFT) return 0x50C5A244;
+        if (colour == GuidePalette.INK) return GuidePalette.TEXT;
+        if (colour == GuidePalette.INK_MUTED) return GuidePalette.MUTED;
+        if (colour == GuidePalette.TEAL) return GuidePalette.MINT;
+        if (colour == GuidePalette.P_GOOD) return 0xFFABED9B;
+        if (colour == GuidePalette.P_DANGER) return 0xFFFF9A9A;
+        if (colour == GuidePalette.P_INFO) return 0xFF9FCEFF;
+        if (colour == GuidePalette.P_ITEM) return 0xFFDCB7FF;
+        if (colour == GuidePalette.P_MONEY) return GuidePalette.GOLD;
+        if (colour == GuidePalette.INK_RULE || colour == GuidePalette.INK_RULE_SOFT) return 0x6085E3CB;
         int r = (colour >> 16) & 255, g = (colour >> 8) & 255, b = colour & 255;
         if (r * 0.2126 + g * 0.7152 + b * 0.0722 < 145) {
             r = (r + 255) / 2;

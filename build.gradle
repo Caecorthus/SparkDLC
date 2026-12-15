@@ -151,6 +151,11 @@ loom {
         // pick was won and after it was lost, a faction member an admin decided for), each at GUI scale 3 and again
         // at 2 (`<scene>@2`): the integrated server runs a real opening over the local player and stand-in players
         // (offers, lottery and chat packets are the mod's own) and the mod's own watcher puts the screen up.
+        // `-PhudSnapshotMode=guidebook` shoots the guide and the personal inventory drawer at GUI scales 3 and 2
+        // (`GuidebookSnapshotScene`, 18 full-window PNGs). The scenes are `guidebook_killer`, `guidebook_civilian`,
+        // `guidebook_witch`, `guidebook_trait`, `guidebook_basics`, `guidebook_fallback` (procedural chapter plate),
+        // `guidebook_search`, `guidebook_source` and `guidebook_drawer` (a civilian's). Add `@2` to each name for
+        // scale 2 (e.g. `-PhudSnapshotCases=guidebook_source,guidebook_source@2`).
         // `-PhudSnapshotMode=teamfight` shoots the two team fight screens (`TeamFightSnapshotScene`, the `tf_` scenes:
         // the loadout screen and the armor-set editor, opened with made-up server data and driven through their own
         // input) at GUI scale 2, where their 420x250 sheet is drawn 1:1, plus `tf_loadout_primary@3` and
@@ -175,6 +180,10 @@ loom {
         // 与选好之后、滚动到末尾的长名单、带同伴与聊天的魔女阵营、嘉豪阵营、阅读身份与词条的乘客、卧底、抽中与没抽中之后的
         // 阅读阶段、被管理员决定的阵营成员），每个场景在 GUI 缩放 3 下拍一次、缩放 2 下再拍一次（`<场景>@2`）：内置服务器在本地
         // 玩家与替身玩家之上运行一次真实的开局阶段（可选名单、抽签与聊天数据包都出自模组本身），界面由模组自己的监视逻辑打开。
+        // `-PhudSnapshotMode=guidebook` 在 GUI 缩放 3 和 2 下拍摄完整指南和背包左侧的本人抽屉（`GuidebookSnapshotScene`，
+        // 共 18 张整窗 PNG）。场景名为 `guidebook_killer`、`guidebook_civilian`、`guidebook_witch`、`guidebook_trait`、
+        // `guidebook_basics`、`guidebook_fallback`（程序化扉画）、`guidebook_search`、`guidebook_source` 和 `guidebook_drawer`
+        // （平民的抽屉）。缩放 2 的场景名加 `@2` 后缀（例如 `-PhudSnapshotCases=guidebook_source,guidebook_source@2`）。
         // `-PhudSnapshotMode=teamfight` 改为拍摄两个团队战界面（`TeamFightSnapshotScene`，即 `tf_` 场景：配装界面与
         // 护甲套编辑界面，用编造的服务端数据打开，并通过界面自身的输入驱动），使用 GUI 缩放 2（其 420x250 的图纸按 1:1 绘制），
         // 另有 GUI 缩放 3 下的 `tf_loadout_primary@3` 与 `tf_armor_sets@3`（图纸必须缩小）。这几种模式下 `-PhudSnapshotCases`

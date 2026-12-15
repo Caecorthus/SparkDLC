@@ -1,33 +1,16 @@
 package dev.caecorthus.sparkdlc.client.guidebook.ui;
 
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.BRASS;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.BODY;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.BRASS_HI;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.BRASS_LO;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.BUTTON_HOVER;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.COIN;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.DEMO_WASH;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.EDGE;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.FAINT;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.GILT_LEAF;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.HEADING;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.ICON_HOVER;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.INK;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.INK_FAINT;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.INK_MUTED;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.INK_RULE;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.INK_RULE_SOFT;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.MUTED;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.PAPER;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.*;
 
-import dev.caecorthus.sparkdlc.client.guidebook.render.GuidebookContentRenderer;
-import dev.caecorthus.sparkdlc.client.guidebook.ui.decor.DrawContextSink;
-import dev.caecorthus.sparkdlc.guidebook.decor.Ornaments;
-import dev.caecorthus.sparkdlc.guidebook.decor.Plates;
-import dev.caecorthus.sparkdlc.guidebook.decor.PixelSink;
 import dev.caecorthus.sparkdlc.client.guidebook.render.GuidebookContentRenderer.Ornament;
 import dev.caecorthus.sparkdlc.client.guidebook.render.GuidebookContentRenderer.RenderedLine;
+import dev.caecorthus.sparkdlc.client.guidebook.render.GuidebookContentRenderer;
+import dev.caecorthus.sparkdlc.client.guidebook.ui.decor.DrawContextSink;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookLayout.Region;
+import dev.caecorthus.sparkdlc.guidebook.decor.GuidePrint;
+import dev.caecorthus.sparkdlc.guidebook.decor.PixelSink;
+import dev.caecorthus.sparkdlc.guidebook.decor.Plates;
+import java.util.List;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.OrderedText;
@@ -36,22 +19,17 @@ import net.minecraft.text.Text;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Stateless reader drawing on the parchment sheet (spec-final §5.3–5.5, §5.7), ported from the mockup's
- * {@code Scenes.reader/header/m6} and {@code Parts.drawLaid}. The band content (crumb, running head, source, close)
- * stays with the screen. Content coordinates: y 0 is the sheet interior top (P.y + 2) at scroll 0; the page header
- * occupies content y 0..{@link #HEADER_HEIGHT} and the laid body starts at {@link #HEADER_HEIGHT}; both scroll.
- * 羊皮纸正文的无状态绘制（spec-final §5.3–5.5、§5.7），移植自样稿。标题带内容（路径、页眉、来源、关闭）仍由界面负责。
- * 内容坐标：滚动为 0 时 y 0 位于纸张内侧顶边（P.y + 2）；页眉占据 0..HEADER_HEIGHT，正文从 HEADER_HEIGHT 开始，二者一起滚动。
+ * Stateless reader. The screen owns the fixed band. Inside the viewport, the title shares the chapter plate's
+ * space and scrolls with the article. The same header height drives layout, hit testing and scroll bounds.
+ * 无状态阅读器。固定标题带由界面管理，视口内标题与扉画共享空间，随文章一起滚动。排版、命中与滚动边界共用页眉高度。
  */
 public final class ReaderPainter {
-    /** Body start in content coordinates (gem, 2x title, chip and double rule above it). 正文在内容坐标中的起点。 */
-    public static final int HEADER_HEIGHT = 37;
-    /** Past this scroll the header rule has left the view and the band shows the running head. 超过后标题带显示页眉。 */
-    public static final int RUNNING_HEAD_SCROLL = 29;
-    /** Height the chapter plate adds above the header: the picture at content y 3 plus a gap. 扉画为页眉增加的高度。 */
-    public static final int PLATE_BLOCK = Plates.HEIGHT + 8;
-    /** Content y of the chapter plate's top edge. 扉画顶边的内容坐标。 */
-    public static final int PLATE_TOP = 3;
+    /** Plain title and rule when decorations are off. 关闭点缀时的标题与分隔线。 */
+    public static final int HEADER_HEIGHT = 35;
+    /** Past the title baseline the band becomes the running head. 标题滚出后标题带显示页眉。 */
+    public static final int RUNNING_HEAD_SCROLL = 26;
+    public static final int PLATE_TOP = 8;
+    public static final int PLATE_BLOCK = PLATE_TOP + Plates.HEIGHT + Plates.MARGIN + 8;
     /** Height the closing wax seal adds under the body when the page is decorated. 落款火漆在正文后增加的高度。 */
     public static final int SEAL_BLOCK = 30;
     private static final int TITLE_X = 14;
@@ -87,7 +65,7 @@ public final class ReaderPainter {
             return right() - 11;
         }
 
-        /** Measure W = tx1 - tx0 (252 for a 284 px reader); pass it to GuidebookContentRenderer.layout. 版心宽度。 */
+        /** Measure W = tx1 - tx0 (368 for a 400 px reader); pass it to GuidebookContentRenderer.layout. 版心宽度。 */
         public int measure() {
             return textRight() - textLeft();
         }
@@ -109,33 +87,49 @@ public final class ReaderPainter {
     }
 
     /**
-     * Header fit decided once per layout (not per frame): 2x title + full chip, then 2x title + star-only chip, then
-     * the 1x title; the title never shrinks below 1x.
-     * 页眉排布在排版时一次决定：先 2 倍标题 + 完整徽记，其次 2 倍标题 + 仅星标徽记，最后 1 倍标题；标题不会小于 1 倍。
+     * Fit once per layout. Separate the caption from the title on the stub, so the mark never shrinks a name.
+     * A long name uses up to two 1x lines. A plain page keeps the mark on its title line.
+     * 每次排版只测量一次。票根上的获得标记另起一行，长标题可占两行原字号。无扉画时标记与标题同行。
      */
-    public record PageHeader(OrderedText title, boolean doubleTitle, int gemRgb, boolean marked,
-                             @Nullable OrderedText chipLabel) {
-        /**
-         * @param gemRgb     identity colour 0xRRGGBB (credits: POLISHED) / 身份色
-         * @param chipLabel  "本局已获得", used only when {@code marked} / 仅在已获得时使用
-         * @param measure    text column width ({@link Sheet#measure()}) / 版心宽度
-         */
+    public record PageHeader(OrderedText title, int titleWidth, @Nullable OrderedText second, int secondWidth,
+                             boolean doubleTitle, int gemRgb, boolean marked, @Nullable OrderedText chipLabel,
+                             int chipWidth) {
         public static PageHeader fit(TextRenderer f, String title, int gemRgb, boolean marked, String chipLabel,
-                                     int measure) {
+                                     int measure, boolean plate) {
+            int room = plate ? Plates.stub(measure) - 10 : measure - TITLE_X;
             int titleWidth = f.getWidth(title);
             int chipWidth = marked ? f.getWidth(chipLabel) + 15 : 0;
-            boolean chipFull = marked;
-            int available = measure - TITLE_X;
-            if (marked && 2 * titleWidth > available - chipWidth - 6) {
-                chipFull = false;
+            boolean full = marked && chipWidth <= room - (plate ? 0 : 2 * titleWidth + 6);
+            if (marked && !full) {
                 chipWidth = 11;
             }
-            int titleRoom = available - (marked ? chipWidth + 6 : 0);
-            boolean doubleTitle = 2 * titleWidth <= titleRoom;
-            String shown = doubleTitle ? title : ExpressPaint.ellipsize(f, title, titleRoom);
-            return new PageHeader(OrderedText.styledForwardsVisitedString(shown, Style.EMPTY), doubleTitle,
-                    gemRgb & 0xFFFFFF, marked,
-                    chipFull ? OrderedText.styledForwardsVisitedString(chipLabel, Style.EMPTY) : null);
+            if (!plate && marked) {
+                room -= chipWidth + 6;
+            }
+            boolean big = 2 * titleWidth <= room;
+            OrderedText first;
+            OrderedText second = null;
+            if (plate && titleWidth > room) {
+                List<OrderedText> lines = f.wrapLines(Text.literal(title), room);
+                first = lines.getFirst();
+                if (lines.size() == 2) {
+                    second = lines.get(1);
+                } else if (lines.size() > 2) {
+                    // Use the full line before breaking a long translation mid-word. 长译名先用满一行再拆词。
+                    int split = title.offsetByCodePoints(0, 1);
+                    while (split < title.length()) {
+                        int next = title.offsetByCodePoints(split, 1);
+                        if (f.getWidth(title.substring(0, next)) > room) break;
+                        split = next;
+                    }
+                    first = plain(title.substring(0, split).stripTrailing());
+                    second = plain(ExpressPaint.ellipsize(f, title.substring(split).stripLeading(), room));
+                }
+            } else {
+                first = plain(ExpressPaint.ellipsize(f, title, room));
+            }
+            return new PageHeader(first, f.getWidth(first), second, second == null ? 0 : f.getWidth(second),
+                    big, gemRgb & 0xFFFFFF, marked, full ? plain(chipLabel) : null, chipWidth);
         }
     }
 
@@ -156,7 +150,7 @@ public final class ReaderPainter {
         public static Band fit(TextRenderer f, Region reader, String crumb, @Nullable String source, String title,
                                int gemRgb) {
             int box = reader.right() - 18;
-            String shownSource = source == null ? "" : source;
+            String shownSource = source == null ? "" : ExpressPaint.ellipsize(f, source, reader.width() / 2);
             int sourceWidth = f.getWidth(shownSource);
             int crumbMax = (shownSource.isEmpty() ? box - 4 : box - 4 - sourceWidth - 8) - (reader.x() + 7);
             String head = ExpressPaint.ellipsize(f, title, crumbMax - 8);
@@ -197,49 +191,29 @@ public final class ReaderPainter {
         return label.strip().equals(title.strip()) ? null : label;
     }
 
-    /**
-     * Reader band content: close × (ICON_HOVER wash + COIN when hovered), source in FAINT, then either the crumb in
-     * HEADING or, once the header rule has scrolled away, the running head "◆ title › section".
-     * 阅读器标题带内容：关闭按钮（悬停时底色与金币色）、FAINT 来源，以及 HEADING 路径；页眉线滚出后改为页眉 “◆ 标题 › 分节”。
-     *
-     * @param trim also draw the recessed nameplate under the crumb or running head / 是否在文字下画凹铭牌
-     */
+    /** Faction and category give way to the current title and section while reading.
+     * 阵营与类别在滚动后换成当前标题与分节。 */
     public static void band(DrawContext c, TextRenderer f, Region reader, Band band, boolean running,
-                            @Nullable OrderedText section, boolean closeHover, boolean trim) {
+                            @Nullable OrderedText section, boolean closeHover) {
         int x = reader.x();
         int y = reader.y();
         Region close = closeBox(reader);
-        if (closeHover) {
-            ExpressPaint.iconWash(c, close.x(), close.y(), ICON_HOVER);
-        }
-        ExpressPaint.close7(c, reader.right() - 14, y + 8, closeHover ? COIN : BRASS_HI);
+        PixelSink sink = new DrawContextSink(c);
+        GuidePrint.control(sink, close, closeHover, true);
+        ExpressPaint.close7(c, close.x() + 4, close.y() + 4, TEXT);
         if (band.source() != null) {
-            c.drawText(f, band.source(), reader.right() - 22 - band.sourceWidth(), y + 7, FAINT, true);
-        }
-        if (trim) {
-            int textEnd;
-            if (running) {
-                textEnd = x + 15 + band.headTitleWidth()
-                        + (section == null ? 0 : f.getWidth(HEAD_SEPARATOR) + f.getWidth(section));
-            } else if (band.crumb() != null) {
-                textEnd = x + 7 + f.getWidth(band.crumb());
-            } else {
-                textEnd = -1;
-            }
-            if (textEnd > 0) {
-                Ornaments.nameplate(new DrawContextSink(c), x + 4, y + 5, textEnd + 4 - (x + 4));
-            }
+            c.drawText(f, band.source(), reader.right() - 22 - band.sourceWidth(), y + 7, MUTED, false);
         }
         if (running) {
-            ExpressPaint.gem(c, x + 7, y + 9, band.gemRgb(), false);
-            c.drawText(f, band.headTitle(), x + 15, y + 7, HEADING, false);
+            GuidePrint.jewel(sink, x + 7, y + 9, band.gemRgb());
+            c.drawText(f, band.headTitle(), x + 15, y + 7, MINT, false);
             if (section != null) {
                 int end = x + 15 + band.headTitleWidth();
-                c.drawText(f, HEAD_SEPARATOR, end, y + 7, FAINT, true);
-                c.drawText(f, section, end + f.getWidth(HEAD_SEPARATOR), y + 7, MUTED, true);
+                c.drawText(f, HEAD_SEPARATOR, end, y + 7, FAINT, false);
+                c.drawText(f, section, end + f.getWidth(HEAD_SEPARATOR), y + 7, MUTED, false);
             }
         } else if (band.crumb() != null) {
-            c.drawText(f, band.crumb(), x + 7, y + 7, HEADING, false);
+            c.drawText(f, band.crumb(), x + 7, y + 7, MINT, false);
         }
     }
 
@@ -247,21 +221,21 @@ public final class ReaderPainter {
         return OrderedText.styledForwardsVisitedString(text, Style.EMPTY);
     }
 
-    /** Header height with or without the chapter plate above it. 有无扉画时的页眉高度。 */
+    /** Height of a ticket or a plain title. 有无扉画时的页眉高度。 */
     public static int headerHeight(boolean plate) {
-        return (plate ? PLATE_BLOCK : 0) + HEADER_HEIGHT;
+        return plate ? PLATE_BLOCK : HEADER_HEIGHT;
     }
 
     /** Scroll past which the band shows the running head. 超过后标题带显示页眉的滚动量。 */
     public static int runningHeadScroll(boolean plate) {
-        return (plate ? PLATE_BLOCK : 0) + RUNNING_HEAD_SCROLL;
+        return plate ? PLATE_TOP + 35 : RUNNING_HEAD_SCROLL;
     }
 
     /**
-     * Total scroll content height: header + laid body. 滚动内容总高度。
+     * Total scroll height includes the optional seal. 滚动内容总高度包含可选的落款火漆。
      *
-     * @param plate the page is decorated: a chapter plate above the header and a closing seal under the body
-     *              / 页面带点缀：页眉上方有扉画，正文下方有落款火漆
+     * @param plate the page is decorated: a chapter plate with the title and a closing seal under the body
+     *              / 页面带点缀：标题在扉画内，正文下方有落款火漆
      */
     public static int contentHeight(GuidebookContentRenderer.Layout body, boolean plate) {
         return headerHeight(plate) + body.displayHeight() + (plate ? SEAL_BLOCK : 0);
@@ -282,32 +256,13 @@ public final class ReaderPainter {
         return scroll > runningHeadScroll(plate) ? body.sectionAt(scroll + 6 - headerHeight(plate)) : null;
     }
 
-    /** 1 px EDGE recess ring outside P, then the paper. 纸张外圈 1 像素凹槽，然后绘制纸张。 */
-    public static void sheet(DrawContext c, Sheet s) {
-        c.fill(s.x() - 1, s.y() - 1, s.right() + 1, s.y(), EDGE);
-        c.fill(s.x() - 1, s.bottom(), s.right() + 1, s.bottom() + 1, EDGE);
-        c.fill(s.x() - 1, s.y(), s.x(), s.bottom(), EDGE);
-        c.fill(s.right(), s.y(), s.right() + 1, s.bottom(), EDGE);
-        ExpressPaint.paper(c, s.x(), s.y(), s.width(), s.height());
-    }
-
-    /**
-     * Reader frame: panel + title band + recessed sheet; the band text is drawn by the caller.
-     * 阅读器外框：面板、标题带与嵌入的纸张；标题带文字由调用方绘制。
-     *
-     * @param trim add the double-ruled frame, corner plates and two book clasps on the left rim
-     *             / 是否加双线框、角板与左沿的两枚书口扣
-     */
-    public static void frame(DrawContext c, Region reader, boolean trim) {
-        ExpressPaint.panel(c, reader.x(), reader.y(), reader.width(), reader.height());
-        ExpressPaint.titleBand(c, reader.x(), reader.y(), reader.width());
-        sheet(c, Sheet.of(reader));
-        if (trim) {
-            PixelSink sink = new DrawContextSink(c);
-            Ornaments.innerLine(sink, reader.x(), reader.y(), reader.width(), reader.height());
-            Ornaments.cornerPlates(sink, reader.x(), reader.y(), reader.width(), reader.height());
-            Ornaments.clasp(sink, reader.x(), reader.y() + Math.round(reader.height() / 3f));
-            Ornaments.clasp(sink, reader.x(), reader.y() + Math.round(reader.height() * 2 / 3f));
+    /** Frame and sheet under the band, with a pair of binding clips. 标题带下的外框与纸张，左侧两枚装订扣。 */
+    public static void frame(DrawContext c, Region reader, boolean trim, boolean bound) {
+        PixelSink sink = new DrawContextSink(c);
+        GuidePrint.frame(sink, reader, true, trim);
+        if (trim && bound) {
+            GuidePrint.binding(sink, reader.x(), reader.y() + reader.height() / 3);
+            GuidePrint.binding(sink, reader.x(), reader.bottom() - reader.height() / 3);
         }
     }
 
@@ -317,8 +272,8 @@ public final class ReaderPainter {
      * 滚动内容：在视口裁剪内绘制页眉与正文；内容溢出时再绘制 8 像素纸色渐隐（z+1）与纸面滚动条（z+2，因为渐隐会写入深度）。
      *
      * @param plate       a chapter plate occupies the first {@link #PLATE_BLOCK} content pixels (drawn by the caller
-     *                    before this), so the header and body start lower
-     *                    / 扉画占据内容最上方 PLATE_BLOCK 像素，页眉与正文下移
+     *                    before this), sharing its space with the title
+     *                    / 扉画占据内容最上方 PLATE_BLOCK 像素，与标题共享高度
      * @param hoveredDemo the demo button under the pointer, drawn lit / 指针下的演示按钮，以点亮状态绘制
      * @param sourceLit   the pointer is on the closing "查看源码" button / 指针位于末尾的“查看源码”按钮上
      */
@@ -328,7 +283,9 @@ public final class ReaderPainter {
         Region view = s.viewport();
         int originY = view.y() - scroll;
         c.enableScissor(view.x(), view.y(), view.right(), view.bottom());
-        pageHeader(c, f, header, s.textLeft(), s.textRight(), originY + (plate ? PLATE_BLOCK : 0));
+        if (scroll < headerHeight(plate)) {
+            pageHeader(c, f, header, s.textLeft(), s.textRight(), originY, plate);
+        }
         body(c, f, body, s.textLeft(), originY + headerHeight(plate), view.y(), view.bottom(), hoveredDemo,
                 sourceLit);
         c.disableScissor();
@@ -347,28 +304,48 @@ public final class ReaderPainter {
         int thumbY = ExpressPaint.thumbOffset(view.y() + 2, track, thumb, scroll, view.height(), total);
         c.getMatrices().push();
         c.getMatrices().translate(0, 0, 2);
-        ExpressPaint.scrollbarPaper(c, s.gutterX(), view.y() + 2, track, thumbY, thumb, thumbHot);
+        GuidePrint.scroll(new DrawContextSink(c), s.gutterX(), view.y() + 2, track, thumbY, thumb, thumbHot, true);
         c.getMatrices().pop();
     }
 
-    /** Page header at content origin y {@code originY}: 2x gem, title (2x or 1x), chip, double rule.
-     * 在内容原点 originY 处绘制页眉：2 倍宝石、标题（2 倍或 1 倍）、徽记与双线。 */
-    public static void pageHeader(DrawContext c, TextRenderer f, PageHeader header, int tx0, int tx1, int originY) {
-        ExpressPaint.gem2x(c, tx0, originY + 11, header.gemRgb());
-        if (header.doubleTitle()) {
+    /** Title, then a small punched mark for entries observed this round. 标题与本局获得标记。 */
+    private static void pageHeader(DrawContext c, TextRenderer f, PageHeader h, int left, int right, int y,
+                                   boolean plate) {
+        PixelSink sink = new DrawContextSink(c);
+        int cx = left + Plates.stub(right - left) / 2;
+        int x = plate ? cx - h.titleWidth() * (h.doubleTitle() ? 2 : 1) / 2 : left + TITLE_X;
+        int top = y + (plate ? PLATE_TOP + 20 : 8);
+        int ink = plate ? TEXT : INK;
+        if (!plate) {
+            GuidePrint.jewel(sink, left + 2, y + 14, h.gemRgb());
+            c.fill(left, y + 28, right, y + 29, INK_RULE);
+        }
+        if (h.doubleTitle()) {
             c.getMatrices().push();
-            c.getMatrices().translate(tx0 + TITLE_X, originY + 8, 0);
-            c.getMatrices().scale(2, 2, 1); // exact 2x only / 仅允许精确 2 倍
-            c.drawText(f, header.title(), 0, 0, INK, false);
+            c.getMatrices().translate(x, top, 0);
+            c.getMatrices().scale(2, 2, 1);
+            c.drawText(f, h.title(), 0, 0, ink, false);
             c.getMatrices().pop();
         } else {
-            c.drawText(f, header.title(), tx0 + TITLE_X, originY + 12, INK, false);
+            c.drawText(f, h.title(), x, top + (h.second() == null ? 4 : 0), ink, false);
+            if (h.second() != null) {
+                c.drawText(f, h.second(), cx - h.secondWidth() / 2, top + 10, ink, false);
+            }
         }
-        if (header.marked()) {
-            ExpressPaint.chip(c, f, header.chipLabel(), tx1, originY + 11);
+        if (h.marked()) {
+            int chipX = plate ? cx - h.chipWidth() / 2 : right - h.chipWidth();
+            int chipY = y + (plate ? PLATE_TOP + 41 : 10);
+            GuidePrint.cut(sink, chipX, chipY, h.chipWidth(), 12, GOLD);
+            ExpressPaint.star(c, chipX + 2, chipY + 2, NIGHT);
+            if (h.chipLabel() != null) {
+                c.drawText(f, h.chipLabel(), chipX + 12, chipY + 2, NIGHT, false);
+            }
+        } else if (plate) {
+            int line = y + PLATE_TOP + 46;
+            c.fill(cx - 20, line, cx - 5, line + 1, MUTED);
+            GuidePrint.jewel(sink, cx - 2, line - 2, h.gemRgb());
+            c.fill(cx + 6, line, cx + 21, line + 1, MUTED);
         }
-        c.fill(tx0, originY + 29, tx1, originY + 30, INK_RULE);
-        c.fill(tx0, originY + 31, tx1, originY + 32, INK_RULE_SOFT);
     }
 
     /**
@@ -403,6 +380,7 @@ public final class ReaderPainter {
     private static void bodyAt(DrawContext c, TextRenderer f, GuidebookContentRenderer.Layout body, int tx0,
                                int bodyTop, int clipTop, int clipBottom,
                                @Nullable GuidebookContentRenderer.Demo hoveredDemo, boolean sourceLit) {
+        PixelSink sink = new DrawContextSink(c);
         for (Ornament ornament : body.ornaments()) {
             int top = bodyTop + ornament.y() - 2;
             if (top + ornament.height() + 4 <= clipTop || top >= clipBottom) {
@@ -410,7 +388,7 @@ public final class ReaderPainter {
             }
             boolean lit = ornament.kind() == Ornament.Kind.SOURCE ? sourceLit
                     : hoveredDemo != null && ornament.kind() == Ornament.Kind.DEMO && ornament.y() == hoveredDemo.y();
-            ornament(c, ornament, tx0, bodyTop, lit);
+            ornament(c, sink, ornament, tx0, bodyTop, lit);
         }
         for (RenderedLine line : body.lines()) {
             int y = bodyTop + line.y();
@@ -421,14 +399,14 @@ public final class ReaderPainter {
         }
     }
 
-    private static void ornament(DrawContext c, Ornament o, int tx0, int bodyTop, boolean lit) {
+    private static void ornament(DrawContext c, PixelSink sink, Ornament o, int tx0, int bodyTop, boolean lit) {
         int x = tx0 + o.x();
         int y = bodyTop + o.y();
         int cx = x + o.width() / 2;
         switch (o.kind()) {
-            case SECTION_MARK -> ExpressPaint.diamond(c, x, y, o.color());
+            case SECTION_MARK -> GuidePrint.station(sink, x + 1, y, o.color());
             case SECTION_RULE -> c.fill(x, y, x + o.width(), y + o.height(), o.color());
-            case BULLET -> ExpressPaint.bullet(c, x, y, o.color());
+            case BULLET -> c.fill(x - 1, y + 1, x + 3, y + 2, o.color());
             case QUOTE_RULE -> {
                 c.fill(cx - 14, y, cx - 3, y + 1, o.color());
                 ExpressPaint.diamond(c, cx - 2, y - 2, INK_FAINT);
@@ -436,50 +414,32 @@ public final class ReaderPainter {
             }
             case CALLOUT -> {
                 c.fill(x, y, x + o.width(), y + o.height(), o.color());
-                c.fill(x, y, x + 2, y + o.height(), BRASS);
+                c.fill(x, y, x + 2, y + o.height(), o.color() == CALLOUT ? TEAL : MINT);
             }
             case DIVIDER -> {
-                c.fill(cx - 48, y + 2, cx - 6, y + 3, o.color());
-                c.fill(cx + 7, y + 2, cx + 49, y + 3, o.color());
-                ExpressPaint.diamondOutline(c, cx - 2, y, BRASS);
-                c.fill(cx - 10, y + 2, cx - 8, y + 3, BRASS);
-                c.fill(cx + 9, y + 2, cx + 11, y + 3, BRASS);
+                c.fill(cx - Math.min(48, o.width() / 2), y + 2, cx - 6, y + 3, o.color());
+                c.fill(cx + 7, y + 2, cx + Math.min(49, o.width() / 2), y + 3, o.color());
+                ExpressPaint.diamondOutline(c, cx - 2, y, TEAL);
+                c.fill(cx - 10, y + 2, cx - 8, y + 3, TEAL);
+                c.fill(cx + 9, y + 2, cx + 11, y + 3, TEAL);
             }
             case TAILPIECE -> {
                 ExpressPaint.diamond(c, cx - 2, y, o.color());
                 c.fill(cx - 8, y + 2, cx - 6, y + 3, o.color());
                 c.fill(cx + 7, y + 2, cx + 9, y + 3, o.color());
             }
-            case DEMO -> demoButton(c, x, y, o.width(), o.height(), lit);
-            case SOURCE -> sourceButton(c, x, y, o.width(), o.height(), lit);
+            case DEMO, SOURCE -> {
+                // The whole strip is clickable. The typesetter supplies the label, the drawer reverses its ink.
+                // 整条均可点击。文字由排版器提供，抽屉使用亮色字。
+                boolean source = o.kind() == Ornament.Kind.SOURCE;
+                GuidePrint.action(sink, x, y, o.width(), o.height(), source, lit, o.color() != TEAL);
+                if (source) {
+                    ExpressPaint.codeMark(c, x + 4, y + 7, MINT);
+                } else {
+                    ExpressPaint.play(c, x + 9, y + 7, GOLD);
+                }
+            }
         }
-    }
-
-    /**
-     * Demo button on the paper: a brass-edged strip with a mahogany play disc at its left (the label is a laid line);
-     * lit = gilt leaf under the pointer. The whole strip is the hit area.
-     * 纸面上的演示按钮：黄铜描边的长条，左侧是桃花心木播放圆标（文字是排版行）；指针悬停时铺金箔。整条都是热区。
-     */
-    private static void demoButton(DrawContext c, int x, int y, int w, int h, boolean lit) {
-        ExpressPaint.roundedFill(c, x, y, w, h, lit ? GILT_LEAF : DEMO_WASH);
-        ExpressPaint.roundedOutline(c, x, y, w, h, lit ? BRASS : BRASS_LO);
-        int disc = h - 6;
-        ExpressPaint.roundedFill(c, x + 4, y + 3, disc, disc, lit ? BUTTON_HOVER : BODY);
-        ExpressPaint.roundedOutline(c, x + 4, y + 3, disc, disc, lit ? COIN : BRASS);
-        ExpressPaint.play(c, x + 4 + (disc - 3) / 2 + 1, y + 3 + (disc - 5) / 2, lit ? COIN : BRASS_HI);
-    }
-
-    /**
-     * The "查看源码" button that closes an article: the demo button's strip with a {@code </>} plate instead of the
-     * play disc. “查看源码”按钮（位于正文末尾）：与演示按钮同款的长条，播放圆标换成 {@code </>} 底板。
-     */
-    private static void sourceButton(DrawContext c, int x, int y, int w, int h, boolean lit) {
-        ExpressPaint.roundedFill(c, x, y, w, h, lit ? GILT_LEAF : DEMO_WASH);
-        ExpressPaint.roundedOutline(c, x, y, w, h, lit ? BRASS : BRASS_LO);
-        int plate = 15;
-        ExpressPaint.roundedFill(c, x + 4, y + 3, plate, h - 6, lit ? BUTTON_HOVER : BODY);
-        ExpressPaint.roundedOutline(c, x + 4, y + 3, plate, h - 6, lit ? COIN : BRASS);
-        ExpressPaint.codeMark(c, x + 6, y + 3 + (h - 6 - 5) / 2, lit ? COIN : BRASS_HI);
     }
 
     /** Height of the frontispiece block, book top to diamond bottom. 扉页内容块高度（书本顶边到菱形底边）。 */
@@ -505,6 +465,14 @@ public final class ReaderPainter {
         int limit = s.bottom() - 2;
         Region view = s.viewport();
         c.enableScissor(view.x(), view.y(), view.right(), view.bottom());
+        c.draw(() -> {
+            for (int i = 0; i < 3; i++) {
+                int reach = 61 - i * 11;
+                int y = top + 12 + i * 4;
+                c.fill(cx - reach, y, cx - 22, y + 2, TEAL);
+                c.fill(cx + 22, y, cx + reach, y + 2, TEAL);
+            }
+        });
         ExpressPaint.bookIcon2x(c, cx - 16, top);
         int titleWidth = f.getWidth(title);
         if (2 * titleWidth <= s.width() - 32) {
@@ -523,7 +491,7 @@ public final class ReaderPainter {
             c.drawText(f, keysHint, cx - f.getWidth(keysHint) / 2, top + 88, INK_MUTED, false);
         }
         if (top + FRONTISPIECE_HEIGHT <= limit) {
-            ExpressPaint.diamondOutline(c, cx - 2, top + 104, BRASS);
+            ExpressPaint.diamondOutline(c, cx - 2, top + 104, TEAL);
         }
         c.disableScissor();
     }

@@ -49,7 +49,9 @@ public final class LobbyMapResetState {
         // A client may track fewer players in a long ready area than the server sees, so it holds on the synced
         // progress alone; the server's own countdown resets still reach it as syncs.
         // 客户端在较长的准备区中追踪到的玩家可能少于服务端，因此只按同步进度等待；服务端自身的倒计时重置仍会同步过来。
-        int readyPlayers = world.isClient() ? gameMode.minPlayerCount : GameFunctions.getReadyPlayerCount(world);
-        return LobbyMapResetRules.holdsAutoStart(true, startTime, time, readyPlayers, gameMode.minPlayerCount);
+        int threshold = dev.caecorthus.sparkdlc.component.LobbyMapResetComponent.KEY.get(world.getScoreboard())
+                .autoStartThreshold(gameMode.minPlayerCount);
+        int readyPlayers = world.isClient() ? threshold : GameFunctions.getReadyPlayerCount(world);
+        return LobbyMapResetRules.holdsAutoStart(true, startTime, time, readyPlayers, threshold);
     }
 }

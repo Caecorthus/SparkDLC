@@ -2336,6 +2336,59 @@ public final class SlimeMapImports {
      * broken and the map stays closed — a closed map never enters a vote, so the empty fallback
      * can never silently enable wrong behavior.
      */
+    private static boolean hasRuleBounds(NbtCompound metadata) {
+        return dev.caecorthus.sparkdlc.mapedit.MapRules.get(metadata, dev.caecorthus.sparkdlc.mapedit.MapRules.Field.MIN_PLAYERS).isPresent()
+                || dev.caecorthus.sparkdlc.mapedit.MapRules.get(metadata, dev.caecorthus.sparkdlc.mapedit.MapRules.Field.MAX_PLAYERS).isPresent()
+                || dev.caecorthus.sparkdlc.mapedit.MapRules.capacity(metadata) > 0;
+    }
+
+    /**
+     * Re-registers a published map with the vote name, description and player bounds of its new metadata, keeping the
+     * environment the registry entry already holds. / 用新元数据中的投票名称、简介与人数范围重新登记已发布地图，保留注册条目已有的环境。
+     */
+    public static synchronized void refreshRegistration(MinecraftServer server, Identifier map, NbtCompound metadata) {
+        // The durable probe follows the published rules and rooms, so a restart registers the same bounds and name.
+        // 持久探针跟随已发布的规则与房间，重启后登记同样的人数范围与名称。
+        CatalogEntry entry = CATALOG.get(map);
+        if (entry != null) {
+            NbtCompound probe = entry.probeMetadata == null ? new NbtCompound() : entry.probeMetadata.copy();
+            NbtCompound probeConfiguration = dev.caecorthus.sparkdlc.mapedit.MapEditConfig.configuration(probe);
+            probeConfiguration.remove(dev.caecorthus.sparkdlc.mapedit.MapRules.KEY);
+            NbtCompound rules = metadata.getCompound("MapConfiguration").getCompound(dev.caecorthus.sparkdlc.mapedit.MapRules.KEY);
+            if (!rules.isEmpty()) probeConfiguration.put(dev.caecorthus.sparkdlc.mapedit.MapRules.KEY, rules.copy());
+            // The rooms are the fallback of the maximum (MapRules.capacity); a removed list is removed here too.
+            // 房间是最多人数的回落来源（MapRules.capacity）；被删除的房间列表在这里同样删除。
+            NbtElement rooms = metadata.getCompound("MapConfiguration").get(dev.caecorthus.sparkdlc.mapedit.MapEditConfig.KEY_ROOMS);
+            if (rooms != null) probeConfiguration.put(dev.caecorthus.sparkdlc.mapedit.MapEditConfig.KEY_ROOMS, rooms.copy());
+            else probeConfiguration.remove(dev.caecorthus.sparkdlc.mapedit.MapEditConfig.KEY_ROOMS);
+            if (metadata.contains("MapVariables", NbtElement.COMPOUND_TYPE)) probe.put("MapVariables", metadata.getCompound("MapVariables").copy());
+            if (!probe.equals(entry.probeMetadata)) {
+                putCatalog(server, new CatalogEntry(map, entry.state, entry.templateInstalled,
+                        entry.encodedOptions, probe, entry.probeLevelData, entry.missing, entry.failure));
+            }
+        }
+        reregister(server, map, metadata);
+    }
+
+    /**
+     * Re-registers every cataloged map from its probe: the lobby's minimum players changed, and maps that inherit it
+     * must offer the new bounds in the next vote. / 从探针重新登记每张目录地图：大厅最少人数变了，继承它的地图下次投票需要新范围。
+     */
+    public static synchronized void refreshAllRegistrations(MinecraftServer server) {
+        for (CatalogEntry entry : List.copyOf(CATALOG.values())) {
+            if (entry.probeMetadata != null) reregister(server, entry.map, entry.probeMetadata);
+        }
+    }
+
+    private static void reregister(MinecraftServer server, Identifier map, NbtCompound metadata) {
+        var existing = MapRegistry.getInstance().getMap(map);
+        if (existing == null) return;
+        RegistrationProfile profile = registrationProfile(server, metadata);
+        MapRegistry.getInstance().register(map, new MapRegistryEntry(map,
+                profile.displayName() == null ? existing.displayName() : profile.displayName(),
+                profile.description(), existing.enhancements(), profile.minPlayers(), profile.maxPlayers()));
+    }
+
     static RegistrationProfile registrationProfile(MinecraftServer server, @Nullable NbtCompound probeMetadata) {
         String displayName = null;
         Optional<String> description = Optional.empty();
@@ -2354,6 +2407,17 @@ public final class SlimeMapImports {
                     description = Optional.of(definition.getString("Description"));
                 }
                 bounds = definitionBounds(definition);
+            }
+            // The map's own rules (edited in the map editor) come first: its vote name, description and player
+            // bounds, the bounds falling back to the definition, then to the lobby minimum and the room capacity.
+            // 地图自身规则（在编辑器中编辑）优先：投票名称、简介与人数范围；人数依次回落到定义、大厅最少人数与房间容量。
+            String ruleName = dev.caecorthus.sparkdlc.mapedit.MapRules.text(probeMetadata, dev.caecorthus.sparkdlc.mapedit.MapRules.DISPLAY_NAME);
+            if (ruleName != null) displayName = ruleName;
+            String ruleDescription = dev.caecorthus.sparkdlc.mapedit.MapRules.text(probeMetadata, dev.caecorthus.sparkdlc.mapedit.MapRules.DESCRIPTION);
+            if (ruleDescription != null) description = ruleDescription.isEmpty() ? Optional.empty() : Optional.of(ruleDescription);
+            if (bounds != null || hasRuleBounds(probeMetadata)) {
+                bounds = dev.caecorthus.sparkdlc.mapedit.MapRules.voteBounds(probeMetadata,
+                        dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.root(), server.getMaxPlayerCount());
             }
             if (probeMetadata.contains("MapConfiguration", NbtElement.COMPOUND_TYPE)) {
                 try {

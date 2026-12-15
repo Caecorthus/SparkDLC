@@ -67,6 +67,7 @@
     "round.mapreset.SlimeWorldContextMixin",
     "round.mapreset.ServerPlayerInteractionManagerMapEditLedgerMixin",
     "round.mapreset.WorldMapEditLedgerMixin",
+    "round.mapreset.TrainWorldComponentRoundClockMixin",
     "round.mapreset.ScreenHandlerMapEditMixin",
     "round.mapreset.CommandManagerMapEditLedgerMixin",
     "round.mapreset.ServerPlayNetworkHandlerMapEditMixin",

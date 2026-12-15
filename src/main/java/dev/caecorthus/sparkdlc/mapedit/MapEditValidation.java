@@ -104,6 +104,7 @@ public final class MapEditValidation {
         }
         if (!MapTaskConfiguration.validate(config).isEmpty()) problems.add(Problem.of("invalid_tasks"));
         if (!MapPlayerSettings.validate(config).isEmpty()) problems.add(Problem.of("invalid_player_settings"));
+        if (!MapRules.validate(config).isEmpty()) problems.add(Problem.of("invalid_rules"));
         return problems;
     }
 

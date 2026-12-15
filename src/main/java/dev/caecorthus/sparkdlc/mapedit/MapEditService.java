@@ -27,6 +27,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -323,8 +324,33 @@ public final class MapEditService {
     private static NbtCompound lobbySnapshot(ServerWorld lobby) {
         NbtCompound snapshot = MapSelectionSettings.lobbyDefaults(lobby, new NbtCompound());
         MapVariablesWorldComponent.KEY.get(lobby).writeToNbt(snapshot, lobby.getRegistryManager());
+        // The round rules and the test-bot availability ride along: the lobby rules page reads both. / 对局规则与测试假人
+        // 可用性随快照下发：大厅规则页读取二者。
+        NbtCompound rules = dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.root()
+                .getCompound(MapEditConfig.KEY_MAP_CONFIGURATION).getCompound(MapRules.KEY);
+        if (!rules.isEmpty()) MapEditConfig.configuration(snapshot).put(MapRules.KEY, rules.copy());
+        var auto = dev.doctor4t.wathe.cca.AutoStartComponent.KEY.get(lobby);
+        snapshot.putInt(LOBBY_AUTO_START_TICKS, auto.startTime);
+        var mode = dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(lobby).getGameMode();
+        snapshot.putInt(LOBBY_MODE_PLAYERS, mode == null ? MapRules.DEFAULT_MIN_PLAYERS : mode.minPlayerCount);
+        snapshot.putBoolean(LOBBY_CARPET, dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.available());
+        snapshot.putBoolean(LOBBY_IGNORES_PLAYER_LIMITS, dev.doctor4t.wathe.WatheConfig.ignoreMapPlayerLimit);
+        snapshot.putInt(LOBBY_BOTS, dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.online(lobby.getServer()).size());
         return snapshot;
     }
+
+    /** Lobby snapshot keys beside the variables: Wathe's current countdown, the mode threshold, Carpet and its bots. */
+    public static final String LOBBY_AUTO_START_TICKS = "SparkAutoStartTicks", LOBBY_MODE_PLAYERS = "SparkModePlayers",
+            LOBBY_CARPET = "SparkCarpet", LOBBY_BOTS = "SparkBots";
+    /**
+     * Lobby snapshot key: Wathe's {@code ignoreMapPlayerLimit} switch (on by default). While it is on Wathe lists every
+     * map for any player count and skips the vote's minimum, so the player bounds of the rules do nothing; the rules
+     * pages say so. / 大厅快照键：Wathe 的 {@code ignoreMapPlayerLimit} 开关（默认开启）。开启时 Wathe 对任何人数都列出全部地图
+     * 并跳过投票的最少人数，规则里的人数范围因此不起作用；规则页会说明这一点。
+     */
+    public static final String LOBBY_IGNORES_PLAYER_LIMITS = "SparkIgnoresPlayerLimits";
+    /** Lobby apply keys of a test-bot request: "spawn" with a count, or "clear". / 测试假人请求的键。 */
+    public static final String LOBBY_BOT_ACTION = "SparkBotAction", LOBBY_BOT_COUNT = "SparkBotCount";
 
     /** Every online administrator hears a lobby change: the ready area is public configuration. / 每名在线管理员都会收到大厅变更：准备区是公共配置。 */
     private static void broadcastLobbyState(MinecraftServer server) {
@@ -805,6 +831,17 @@ public final class MapEditService {
         }
         MinecraftServer server = player.getServer();
         if (server == null) {
+            return;
+        }
+        if (lobbyVariables.contains(LOBBY_BOT_ACTION, NbtElement.STRING_TYPE)) {
+            // A test-bot request is an action, never configuration: it runs and the lobby state is re-sent. / 测试假人
+            // 请求是动作而非配置：执行后重新下发大厅状态。
+            String action = lobbyVariables.getString(LOBBY_BOT_ACTION);
+            int done = action.equals("clear") ? dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.clear(server)
+                    : dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.spawn(server, lobbyVariables.getInt(LOBBY_BOT_COUNT));
+            player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + (action.equals("clear") ? "bots.cleared" : "bots.spawned"),
+                    action.equals("clear") ? "Removed %s test bots" : "Spawned %s test bots", done).formatted(Formatting.YELLOW), true);
+            server.execute(() -> broadcastLobbyState(server));
             return;
         }
         if (!MapSelectionSettings.valid(lobbyVariables)) {

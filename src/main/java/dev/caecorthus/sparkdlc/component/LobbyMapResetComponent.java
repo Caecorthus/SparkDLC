@@ -29,6 +29,7 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
     private int progress = LobbyMapResetRules.INACTIVE;
     private long loadDurationMillis = -1;
     private boolean autoStartHeld;
+    private int autoStartPlayers;
 
     public LobbyMapResetComponent(Scoreboard scoreboard) {
         this.scoreboard = scoreboard;
@@ -69,6 +70,33 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
         }
     }
 
+    /**
+     * The players the lobby's automatic start waits for, set by the lobby rules; 0 keeps the game mode's own
+     * threshold. Synced so the countdown and its "starts at N players" line agree on both sides.
+     * 大厅自动开始等待的人数，由大厅规则设置；0 表示沿用游戏模式自身门槛。同步给客户端，使倒计时与“达到 N 人开始”提示两端一致。
+     */
+    public int getAutoStartPlayers() {
+        return autoStartPlayers;
+    }
+
+    /**
+     * The players the countdown and its HUD line wait for. Never below {@code modeMinimum}, the game mode's own
+     * count: a start with fewer is refused ({@code SlimeMaps.interceptStart}), so a lower threshold would count down
+     * to a refusal again and again. / 倒计时及其 HUD 提示等待的人数。绝不低于游戏模式自身的人数 {@code modeMinimum}：
+     * 人数更少的开局会被拒绝（{@code SlimeMaps.interceptStart}），更低的门槛只会让倒计时一次次数到被拒绝。
+     */
+    public int autoStartThreshold(int modeMinimum) {
+        return Math.max(autoStartPlayers, modeMinimum);
+    }
+
+    public void setAutoStartPlayers(int players) {
+        int value = Math.max(0, players);
+        if (value != autoStartPlayers) {
+            autoStartPlayers = value;
+            KEY.sync(scoreboard);
+        }
+    }
+
     public void setProgress(int progress) {
         setProgress(progress, -1);
     }
@@ -97,6 +125,7 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
         buf.writeVarInt(progress + 1);
         buf.writeVarLong(loadDurationMillis + 1);
         buf.writeBoolean(autoStartHeld);
+        buf.writeVarInt(autoStartPlayers);
     }
 
     @Override
@@ -108,6 +137,7 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
         loadDurationMillis = buf.isReadable() ? Math.max(-1, buf.readVarLong() - 1) : -1;
         // Appended field: a packet from a server without it simply ends here. / 追加字段：没有它的服务端发来的包到此为止。
         autoStartHeld = buf.isReadable() && buf.readBoolean();
+        autoStartPlayers = buf.isReadable() ? Math.max(0, buf.readVarInt()) : 0;
     }
 
     @Override

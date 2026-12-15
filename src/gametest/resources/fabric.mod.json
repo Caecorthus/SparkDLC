@@ -8,6 +8,7 @@
   "entrypoints": {
     "fabric-gametest": [
       "dev.caecorthus.sparkdlc.gametest.SparkDlcBootTest",
+      "dev.caecorthus.sparkdlc.round.mapreset.MapRulesGameTest",
       "dev.caecorthus.sparkdlc.input.InstinctToggleStateGameTest",
       "dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedSettlementGameTest",
       "dev.caecorthus.sparkdlc.gametest.LegacyRegistryAliasesGameTest",

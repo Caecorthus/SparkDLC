@@ -11,11 +11,13 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Round rules a map or the shared lobby sets: the time of day and whether it moves, the round length, the game mode,
- * the player bounds of the vote, and (lobby only) the automatic start and the vote itself. Both levels use the same
- * subtree {@code MapConfiguration.sparkdlc_rules}: a map's in its configuration document, the lobby's in
- * {@code sparkdlc/lobby.nbt}. An absent leaf inherits: a map leaf falls back to the lobby's, a lobby leaf to what the
- * server did before these rules existed. Reads are lenient (a corrupt leaf reads as absent), writes are strict.
- * 地图或共享大厅设定的对局规则：游戏时间及其是否流逝、对局时长、游戏模式、投票人数范围，以及（仅大厅）自动开始与投票本身。
+ * the player bounds of the vote, (map only) the role dividends, and (lobby only) the automatic start and the vote
+ * itself. Both levels use the same subtree {@code MapConfiguration.sparkdlc_rules}: a map's in its configuration
+ * document, the lobby's in {@code sparkdlc/lobby.nbt}. An absent leaf inherits: a map leaf falls back to the lobby's, a
+ * lobby leaf to what the server did before these rules existed. Reads are lenient (a corrupt leaf reads as absent),
+ * writes are strict.
+ * 地图或共享大厅设定的对局规则：游戏时间及其是否流逝、对局时长、游戏模式、投票人数范围、（仅地图）阵营除数，以及（仅大厅）自动开始
+ * 与投票本身。
  * 两级使用同一子树 {@code MapConfiguration.sparkdlc_rules}：地图的在其配置文档中，大厅的在 {@code sparkdlc/lobby.nbt} 中。
  * 缺失的叶子即继承：地图叶子回落到大厅的，大厅叶子回落到这些规则出现之前服务器的行为。读侧宽松（损坏叶子读作缺失），写侧严格。
  */
@@ -46,6 +48,14 @@ public final class MapRules {
         ROUND_MINUTES("round_minutes", MODE_LENGTH, 60, Scope.BOTH),
         MIN_PLAYERS("min_players", 1, 100, Scope.BOTH),
         MAX_PLAYERS("max_players", 1, 100, Scope.MAP),
+        // One member per this many players; an absent one keeps the server's `/wathe gameSettings set roleDividend`.
+        // The lower bounds, and the killers' upper one, are that command's.
+        // 每这么多名玩家出一名成员；缺失时沿用服务器的 `/wathe gameSettings set roleDividend`。各项下限以及杀手的上限与该指令一致。
+        KILLER_DIVIDEND("killer_dividend", 3, 6, Scope.MAP),
+        VIGILANTE_DIVIDEND("vigilante_dividend", 3, 100, Scope.MAP),
+        NEUTRAL_DIVIDEND("neutral_dividend", 3, 100, Scope.MAP),
+        THIRD_FACTION_DIVIDEND("third_faction_dividend", 3, 100, Scope.MAP),
+        GHOST_DIVIDEND("ghost_dividend", 1, 100, Scope.MAP),
         AUTO_START("auto_start", 0, 1, Scope.LOBBY),
         AUTO_START_SECONDS("auto_start_seconds", 1, 600, Scope.LOBBY),
         AUTO_START_PLAYERS("auto_start_players", 1, 100, Scope.LOBBY),

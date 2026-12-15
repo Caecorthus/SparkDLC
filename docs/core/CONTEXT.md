@@ -373,7 +373,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   (scoreboard, server-only: not synced). Persisted keys `Dividend` (default 10,
   at least 3) and `MinPlayers` (default 18, at least 0 = no minimum); a missing
   key reads as its default and a stored value below the floor is raised to it.
-  Read once per round. Written by `SparkFactionApi.setThirdFactionDividend` /
+  Read once per round; a match copy whose map sets `third_faction_dividend`
+  (`MapRules`, map editor) uses that instead (`RunningMapDividends`, which does the
+  same for the ghosts; `SlimeMaps.applyRoleDividends` writes the map's killer,
+  vigilante and neutral ones into the copy). Written by `SparkFactionApi.setThirdFactionDividend` /
   `setThirdFactionMinPlayers` (`IllegalArgumentException` below 3 / below 0) and
   by `/wathe gameSettings set roleDividend third_faction <dividend>`
   (`IntegerArgumentType.integer(3)`, like Wathe's vigilante/neutral options),

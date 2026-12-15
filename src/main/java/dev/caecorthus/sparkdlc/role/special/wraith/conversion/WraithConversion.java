@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.special.wraith.conversion;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerLootWorldComponent;
+import dev.caecorthus.sparkdlc.round.mapreset.api.RunningMapDividends;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
@@ -11,6 +12,7 @@ import dev.caecorthus.sparkdlc.role.killer.magician.MagicianDecoyBodies;
 import dev.caecorthus.sparkdlc.role.FeigningVictims;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFakeBodies;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithRules;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithSettings;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithState;
 import dev.caecorthus.sparkdlc.role.special.wraith.progression.WraithProgression;
 import dev.caecorthus.sparkdlc.role.special.wraith.runtime.WraithLifecycle;
@@ -116,8 +118,9 @@ public final class WraithConversion {
     }
 
     public static void beginRound(ServerWorld world, int startingPlayerCount) {
-        WraithRoundComponent.KEY.get(world).beginRound(
-                startingPlayerCount, WitchWorldComponent.wraithSettingsStore(world.getServer()).getWraithSettings());
+        WraithSettings server = WitchWorldComponent.wraithSettingsStore(world.getServer()).getWraithSettings();
+        WraithRoundComponent.KEY.get(world).beginRound(startingPlayerCount, new WraithSettings(
+                server.chance(), server.minimum(), RunningMapDividends.ghost(world, server.dividend())));
     }
 
     public static void clearPlayer(ServerPlayerEntity player) {

@@ -1105,8 +1105,8 @@ public final class MapEditScreen extends Screen {
 
     private static final int[] TIME_PRESETS = {MapRules.DAY, MapRules.SUNDOWN, MapRules.NIGHT};
 
-    /** The map's round rules on its properties page: time, flow, length and mode, then players and the vote text. /
-     * 地图属性页上的本图对局规则：时间、流逝、时长与模式，然后是人数与投票展示文字。 */
+    /** The map's round rules on its properties page: time, flow, length and mode, players and the vote text, then the
+     * role dividends. / 地图属性页上的本图对局规则：时间、流逝、时长与模式，人数与投票展示文字，然后是阵营除数。 */
     private int buildMapRules(NbtCompound config, int y) {
         NbtCompound lobby = MapEditClientState.lobby();
         int start = y;
@@ -1122,6 +1122,13 @@ public final class MapEditScreen extends Screen {
         y = ruleTextRow(config, MapRules.DESCRIPTION, "", y);
         y = panelCaptionBlock(y + 2, tr("rules.players_hint").getString(), MUTED);
         y = playerLimitsIgnoredCaption(lobby, y);
+        y = sectionEnd(start, y, MODULE_POSE);
+        start = y;
+        y = sectionStart(y, tr("rules.dividends"));
+        y = ruleNumberPair(config, lobby, false, MapRules.Field.KILLER_DIVIDEND, MapRules.Field.VIGILANTE_DIVIDEND, y);
+        y = ruleNumberPair(config, lobby, false, MapRules.Field.NEUTRAL_DIVIDEND, MapRules.Field.THIRD_FACTION_DIVIDEND, y);
+        y = ruleNumberRow(config, lobby, false, MapRules.Field.GHOST_DIVIDEND, y);
+        y = panelCaptionBlock(y + 2, tr("rules.dividends_hint").getString(), MUTED);
         return sectionEnd(start, y, MODULE_POSE);
     }
 
@@ -1252,6 +1259,9 @@ public final class MapEditScreen extends Screen {
             case VOTE_SECONDS -> Integer.toString(MapRules.DEFAULT_VOTE_SECONDS);
             case VOTE_CANDIDATES -> tr("rules.vote_candidates.all").getString();
             case VOTE_AVOID_RECENT -> "0";
+            case KILLER_DIVIDEND, VIGILANTE_DIVIDEND, NEUTRAL_DIVIDEND, THIRD_FACTION_DIVIDEND, GHOST_DIVIDEND ->
+                    lobby == null ? "" : tr("rules.inherit", lobby.getCompound(
+                            dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_DIVIDENDS).getInt(field.key)).getString();
             default -> "";
         };
     }

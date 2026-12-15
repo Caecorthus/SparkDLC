@@ -7,6 +7,7 @@ import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.caecorthus.sparkdlc.command.settings.ThirdFactionDividendCommand;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.doctor4t.wathe.Wathe;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.text.Text;
@@ -60,6 +61,11 @@ public final class WatheGhostDividendCommand {
                                 context.getSource(),
                                 IntegerArgumentType.getInteger(context, "dividend"))))
                 .build();
+    }
+
+    /** The server's ghost dividend, which a map may override. / 服务器的幽灵除数，地图可以覆盖它。 */
+    public static int dividend(MinecraftServer server) {
+        return WitchWorldComponent.wraithSettingsStore(server).getWraithSettings().dividend();
     }
 
     private static int setDividend(ServerCommandSource source, int dividend) {

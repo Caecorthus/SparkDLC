@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.round.mapreset;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
+import dev.caecorthus.sparkdlc.faction.thirdfaction.ThirdFactionDraw;
 import dev.caecorthus.sparkdlc.gamemode.dualselect.DualRoleSelectionComponent;
 import dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectService;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComms;
@@ -10,6 +11,7 @@ import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectFlowAccess;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectService;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
 import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
+import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
@@ -778,6 +780,11 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
                     "the source dimension bans did not survive capture");
             MapSelectionSettings.set(config, MapSelectionSettings.Kind.ROLE, otherRole.identifier(), MapSelectionSettings.Choice.ENABLED);
             MapSelectionSettings.set(config, MapSelectionSettings.Kind.TRAIT, otherTrait, MapSelectionSettings.Choice.ENABLED);
+            // The lobby's vigilante dividend stays inherited. / 义警除数沿用大厅的。
+            lobbyGame.setKillerDividend(6);
+            lobbyGame.setVigilanteDividend(7);
+            MapRules.set(config, MapRules.Field.KILLER_DIVIDEND, 4);
+            MapRules.set(config, MapRules.Field.THIRD_FACTION_DIVIDEND, 13);
             instance.updateConfiguration(config, instance.configuration());
             lobbyGame.setRoleEnabled(role, true);
             lobbyGame.setRoleEnabled(otherRole, false);
@@ -801,6 +808,10 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
                     && !arenaTraits.isTraitEnabled(trait) && arenaTraits.isTraitEnabled(otherTrait), "map choices did not override lobby settings");
             expect(lobbyGame.isRoleEnabled(role) && !lobbyGame.isRoleEnabled(otherRole)
                     && lobbyTraits.isTraitEnabled(trait) && !lobbyTraits.isTraitEnabled(otherTrait), "map choices leaked to the lobby");
+            expect(arenaGame.getKillerDividend() == 4 && arenaGame.getVigilanteDividend() == 7
+                    && ThirdFactionDraw.settings(copy.get()).dividend() == 13, "the round does not use the map's dividends");
+            expect(lobbyGame.getKillerDividend() == 6 && ThirdFactionDraw.settings(lobby).dividend() != 13,
+                    "the map's dividends leaked to the lobby");
             expect(mode.initializedPlayers.equals(List.of(entrant.get().getUuid())), "wrong roster: " + mode.initializedPlayers);
             expect(entrant.get().getServerWorld() == copy.get() && entrant.get().getPos().distanceTo(DERIVED_SPAWN) < 2,
                     "the entrant is not at the derived spawn: " + entrant.get().getServerWorld().getRegistryKey().getValue()

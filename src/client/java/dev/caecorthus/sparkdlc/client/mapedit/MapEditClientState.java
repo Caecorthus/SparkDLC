@@ -1922,6 +1922,9 @@ public final class MapEditClientState {
             dev.caecorthus.sparkdlc.mapedit.MapRules.addLobbyPatch(patch, lobbyBase, lobbyDraft);
             NbtCompound geometry = lobbyBase.copy();
             geometry.remove(MapEditConfig.KEY_MAP_CONFIGURATION);
+            // Shown only, never saved: a change made by command is no edit of ours. / 仅供显示、从不保存：指令改动不是我们的编辑。
+            geometry.remove(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_DIVIDENDS);
+            payload.remove(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_DIVIDENDS);
             if (!patch.isEmpty() && geometry.equals(payload)) return patch;
             for (String key : patch.getKeys()) payload.put(key, patch.get(key).copy());
         } else if (lobbyDraft.contains(MapEditConfig.KEY_MAP_CONFIGURATION, NbtElement.COMPOUND_TYPE)) {

@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.round.mapreset.slime;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
 import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
+import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
 import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
@@ -521,6 +522,7 @@ public final class SlimeMaps {
             NbtCompound mapConfig = slot.runtime.configDocument();
             MapSelectionSettings.applyToComponent(mapConfig, MapSelectionSettings.Kind.ROLE, settings);
             arenaGame.readFromNbt(settings, arena.getRegistryManager());
+            applyRoleDividends(arenaGame, mapConfig);
             MapSelectionSettings.initializeTraits(lobby, arena, mapConfig);
             // The round rules: the map's game mode and round length over the lobby's, over what the lobby started
             // with. / 对局规则：地图的游戏模式与对局时长优先于大厅的，再优先于大厅开局时传入的。
@@ -574,6 +576,17 @@ public final class SlimeMaps {
             return started;
         }
         return chosen;
+    }
+
+    /**
+     * Writes the map's killer, vigilante and neutral dividends over the lobby's in the match copy. The two that
+     * SparkDLC draws itself are read at the draw ({@code RunningMapDividends}). / 把地图的杀手、义警与中立除数写入比赛副本，覆盖大厅的。
+     * SparkDLC 自行抽取的两项在抽取时读取（{@code RunningMapDividends}）。
+     */
+    public static void applyRoleDividends(GameWorldComponent arenaGame, NbtCompound mapConfig) {
+        MapRules.get(mapConfig, MapRules.Field.KILLER_DIVIDEND).ifPresent(arenaGame::setKillerDividend);
+        MapRules.get(mapConfig, MapRules.Field.VIGILANTE_DIVIDEND).ifPresent(arenaGame::setVigilanteDividend);
+        MapRules.get(mapConfig, MapRules.Field.NEUTRAL_DIVIDEND).ifPresent(arenaGame::setNeutralDividend);
     }
 
     /**

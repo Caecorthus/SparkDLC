@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.mapedit;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
+import dev.caecorthus.sparkdlc.command.WatheGhostDividendCommand;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditApplyC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditLobbyS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket;
@@ -336,12 +338,28 @@ public final class MapEditService {
         snapshot.putBoolean(LOBBY_CARPET, dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.available());
         snapshot.putBoolean(LOBBY_IGNORES_PLAYER_LIMITS, dev.doctor4t.wathe.WatheConfig.ignoreMapPlayerLimit);
         snapshot.putInt(LOBBY_BOTS, dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.online(lobby.getServer()).size());
+        snapshot.put(LOBBY_DIVIDENDS, serverDividends(lobby));
         return snapshot;
+    }
+
+    /** The server's role dividends by rule key: what a map that sets none plays with. / 服务器的阵营除数（按规则键）：未设置的地图沿用它们。 */
+    private static NbtCompound serverDividends(ServerWorld lobby) {
+        NbtCompound dividends = new NbtCompound();
+        GameWorldComponent game = GameWorldComponent.KEY.get(lobby);
+        dividends.putInt(MapRules.Field.KILLER_DIVIDEND.key, game.getKillerDividend());
+        dividends.putInt(MapRules.Field.VIGILANTE_DIVIDEND.key, game.getVigilanteDividend());
+        dividends.putInt(MapRules.Field.NEUTRAL_DIVIDEND.key, game.getNeutralDividend());
+        dividends.putInt(MapRules.Field.THIRD_FACTION_DIVIDEND.key,
+                SparkFactionApi.thirdFactionDividend(lobby.getServer()));
+        dividends.putInt(MapRules.Field.GHOST_DIVIDEND.key, WatheGhostDividendCommand.dividend(lobby.getServer()));
+        return dividends;
     }
 
     /** Lobby snapshot keys beside the variables: Wathe's current countdown, the mode threshold, Carpet and its bots. */
     public static final String LOBBY_AUTO_START_TICKS = "SparkAutoStartTicks", LOBBY_MODE_PLAYERS = "SparkModePlayers",
             LOBBY_CARPET = "SparkCarpet", LOBBY_BOTS = "SparkBots";
+    /** Lobby snapshot key: the server's role dividends ({@link #serverDividends}). / 大厅快照键：服务器的阵营除数。 */
+    public static final String LOBBY_DIVIDENDS = "SparkRoleDividends";
     /**
      * Lobby snapshot key: Wathe's {@code ignoreMapPlayerLimit} switch (on by default). While it is on Wathe lists every
      * map for any player count and skips the vote's minimum, so the player bounds of the rules do nothing; the rules

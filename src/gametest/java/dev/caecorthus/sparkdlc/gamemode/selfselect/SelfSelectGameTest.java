@@ -827,10 +827,13 @@ public final class SelfSelectGameTest implements FabricGameTest {
             for (ServerPlayerEntity player : players) {
                 View view = seenBy(table, player);
                 UUID uuid = player.getUuid();
-                if (opening.seats.get(uuid) == Seat.VIEWER) {
+                // A member who keeps the dealt role (a viewer, or a locked or tied faction member) reads from the
+                // first tick; only a picker waits for the draw.
+                // 保留所发身份的成员（旁观者，或被锁定、被绑定的阵营成员）从第一刻起就能阅读；只有自选者要等抽签。
+                if (!opening.picks(uuid)) {
                     require(opening.dealt.get(uuid).identifier().equals(view.role())
                                     && view.traits().equals(opening.traits.shownTraitsOf(uuid)),
-                            "a viewer reads role and traits from the first tick: " + view);
+                            "a member who does not pick reads role and traits from the first tick: " + view);
                 } else {
                     require(view.role() == null && view.traits().isEmpty(), "a picker reads neither yet: " + view);
                     SelfSelectService.choose(player, 0);

@@ -18,6 +18,8 @@ import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.gun.SphinxHaoHandGunItem;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenReviveService;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenRules;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenStrainComponent;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -121,10 +123,11 @@ public final class AnyHolderFiveItemsGameTest implements FabricGameTest {
      * A Civilian holding a T-Virus: refused while dead (the vial is kept); alive, the role-free gate lets the use through
      * to the dead player's consent (PR #32: {@code RevivalOffers}), which a fake player cannot receive, so the offer is
      * "unavailable" and the vial is still kept; the accepted revival, driven as the consent callback drives it, raises
-     * the corpse: the dead player is a living converted Pathogen again and the vial is spent.
+     * the corpse: the dead player is a living converted Pathogen again and the vial is spent, and the round end no longer
+     * settles them by the Impostor they held before dying.
      * 持有 T病毒的平民：死亡时被拒绝（药剂保留）；存活时不读身份的门槛放行，进入死者确认（PR #32：{@code RevivalOffers}），假玩家
      * 收不到确认框，因此邀请“无法发出”，药剂仍保留；按确认回调的方式执行“已接受”的复活后尸体站起：死者重新成为存活的转化病原体，
-     * 药剂被消耗。
+     * 药剂被消耗，回合结算也不再按其生前的内鬼词条判定。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aCivilianRaisesACorpseWithTheTVirus(TestContext context) {
@@ -133,6 +136,7 @@ public final class AnyHolderFiveItemsGameTest implements FabricGameTest {
             List<String> heard = new ArrayList<>();
             ServerPlayerEntity user = stage.join("tv_user", WatheRoles.CIVILIAN, -1.0, 0.0, heard);
             ServerPlayerEntity dead = stage.join("tv_dead", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            SparkTraitsApi.grantActiveTraitForRuntime(dead, TraitIds.IMPOSTOR);
             GameFunctions.killPlayer(dead, true, null, GameConstants.DeathReasons.GUN);
             PlayerBodyEntity body = stage.bodyOf(dead);
             check(stage.game.isPlayerDead(dead.getUuid()) && dead.isSpectator(), "the victim is dead and spectating");
@@ -158,6 +162,8 @@ public final class AnyHolderFiveItemsGameTest implements FabricGameTest {
                             && stage.game.getRole(dead) == Noellesroles.PATHOGEN
                             && PathogenStrainComponent.KEY.get(dead).isConverted(),
                     "and is a converted Pathogen: " + stage.game.getRole(dead));
+            List<Identifier> settledBy = SparkTraitsApi.getRoundEndTraitIds(stage.world, dead.getUuid());
+            check(settledBy.isEmpty(), "settled without the traits of the life that ended: " + settledBy);
             check(body.isRemoved() && heard.contains(REVIVE_DONE), "the corpse is gone and the user is told: " + heard);
             check(stage.game.getRole(user) == WatheRoles.CIVILIAN, "the user's role is untouched");
         } finally {

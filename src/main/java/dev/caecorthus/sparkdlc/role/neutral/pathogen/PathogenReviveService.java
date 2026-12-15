@@ -157,6 +157,7 @@ public final class PathogenReviveService {
         InfectedPlayerComponent.KEY.get(owner).reset();
         VirusService.clearPlayer(owner);
         forgetDeathTraces(world, ownerId);
+        SparkTraitsApi.forgetFormerLifeTraits(owner);
 
         // A converted Pathogen: its shop never sells the T-Virus. / 转化病原体：商店不出售 T病毒。
         PathogenStrainComponent strain = PathogenStrainComponent.KEY.get(owner);

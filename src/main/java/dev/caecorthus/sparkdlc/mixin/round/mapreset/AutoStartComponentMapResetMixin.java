@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.round.mapreset;
 
+import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetState;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.cca.AutoStartComponent;
@@ -25,7 +26,7 @@ public abstract class AutoStartComponentMapResetMixin {
     private void sparkdlc$waitForMapReset(CallbackInfo ci) {
         AutoStartComponent autoStart = (AutoStartComponent) (Object) this;
         if (autoStart.world instanceof ServerWorld world) {
-            if (SlimeMaps.blocksAutoStart(world)) {
+            if (!LegacyMapMode.enabled(world) && SlimeMaps.blocksAutoStart(world)) {
                 if (autoStart.time != Math.max(0, autoStart.startTime)) autoStart.setTime(Math.max(0, autoStart.startTime));
                 ci.cancel();
                 return;

@@ -170,7 +170,20 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   and the previous observation position kept for returning.
 - **Editing tools**: the authorized map workbench, compact HUD, picking and previews. Folding with F7
   preserves this mode; explicit tool shutdown completes after the draft save and session exit are acknowledged.
-- **Preserved legacy reset implementation**: the diff-copy code below remains for its existing callers and tests;
+- **Old rounds** (`round.mapcontrol.LegacyMapMode`, `/sparkdlc slimeMap legacy on|off`, saved in
+  `MapControlComponent`): with the switch on, the shared lobby, the Slime arenas and the map editor are off and a
+  round starts in the map's own dimension through the legacy reset below; Wathe's vote, start and teleport run
+  untouched. Every `SlimeMaps` seam returns early under the flag. The switch is refused in both directions while a
+  round is not INACTIVE, a map vote is open or the legacy reset runs, and towards the old rounds also while
+  `SlimeMaps.busy` (an editing membership, a publication or reset of an editing copy, a capture being written, an
+  import). Switched on at run time, `SlimeMaps.tick` takes the pipeline down at the end of that tick
+  (`SlimeMaps.retire`: the SERVER_STOPPING and SERVER_STOPPED steps, then `SharedLobbyConfig.restoreOverworldLobby`
+  puts the ready area back onto the overworld); switched off, `SlimeMaps.resume` starts it from nothing and selects
+  the map of the last vote, as at SERVER_STARTED. The dimension of a map that has a published template is not
+  loaded, so the old rounds' vote lists it as unavailable (`MapControl.OLD_ROUNDS_REASON`), and
+  `/sparkdlc mapControl <map> on` skips the template validation there.
+- **Preserved legacy reset implementation**: the diff-copy code below runs only under the old rounds
+  (`LobbyMapReset.interceptStart`, `tick`, and the narrowed Wathe copy in `GameFunctionsMapResetMixin`);
   the Slime bootstrap does not wire it into managed-arena starts. Its gradual reset restores a map's play area from its Wathe
   reset template (`resetTemplateArea` moved by `resetPasteOffset`) while
   players wait in the lobby. It starts when a game start that Wathe would

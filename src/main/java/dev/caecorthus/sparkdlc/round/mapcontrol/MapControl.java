@@ -68,11 +68,20 @@ public final class MapControl {
     public static final String PREPARING_REASON = "sparkdlc.map_preparing";
 
     /**
+     * The unavailable reason, under the old rounds ({@link LegacyMapMode}), for a map whose own dimension is not
+     * loaded: it lives in its published template only, which the old rounds do not use. Same no-colon contract.
+     * 旧版开局（{@link LegacyMapMode}）下，自身维度未加载的地图的不可用原因：它只存在于已发布的模板里，而旧版开局不使用模板。
+     * 同样不含冒号。
+     */
+    public static final String OLD_ROUNDS_REASON = "sparkdlc.map_old_rounds";
+
+    /**
      * Whether a map that is NOT closed can host a round right now, installed by the Slime map lifecycle (which
      * owns templates and failures). Returns the unavailable reason, or null when the map may be voted for — also
-     * for a map that lifecycle does not know.
+     * for a map that lifecycle does not know. Not asked under the old rounds, which answer for themselves
+     * ({@link LegacyMapMode#voteBlock}).
      * 一张未被关闭的地图此刻能否开局，由 Slime 地图生命周期安装（它拥有模板与失败状态）。返回不可用原因；地图可以被投票时
-     * 返回 null——该生命周期不认识的地图也是。
+     * 返回 null——该生命周期不认识的地图也是。旧版开局下不询问它，由旧版开局自己回答（{@link LegacyMapMode#voteBlock}）。
      */
     private static volatile @Nullable BiFunction<MinecraftServer, Identifier, @Nullable String> playabilityGate;
 
@@ -196,17 +205,20 @@ public final class MapControl {
 
     /**
      * Moves every closed map of a freshly built vote list to the unavailable list, and every map that cannot host
-     * a round right now ({@link #playabilityGate}: failed, or without a template yet) with it. Called by Wathe's
+     * a round right now ({@link #playabilityGate}: failed, or without a template yet; under the old rounds
+     * {@link LegacyMapMode#voteBlock}: its dimension is not loaded) with it. Called by Wathe's
      * {@code startVoting} after it sorted the registered maps by player count, before it sizes the vote counts.
-     * 把刚建好的投票列表中每张被关闭的地图移到不可用列表，此刻无法开局的地图（{@link #playabilityGate}：加载失败或尚无模板）
-     * 也一并移走。由 Wathe 的 {@code startVoting} 在按人数分好已注册地图之后、确定票数数组大小之前调用。
+     * 把刚建好的投票列表中每张被关闭的地图移到不可用列表，此刻无法开局的地图（{@link #playabilityGate}：加载失败或尚无模板；
+     * 旧版开局下为 {@link LegacyMapMode#voteBlock}：维度未加载）也一并移走。由 Wathe 的 {@code startVoting} 在按人数分好
+     * 已注册地图之后、确定票数数组大小之前调用。
      */
     public static void removeClosedMaps(
             MinecraftServer server,
             List<MapVotingComponent.VotingMapEntry> available,
             List<MapVotingComponent.UnavailableMapEntry> unavailable
     ) {
-        BiFunction<MinecraftServer, Identifier, @Nullable String> gate = playabilityGate;
+        BiFunction<MinecraftServer, Identifier, @Nullable String> gate =
+                LegacyMapMode.enabled(server) ? LegacyMapMode::voteBlock : playabilityGate;
         if (gate == null && state(server).disabledMaps().isEmpty()) {
             return;
         }

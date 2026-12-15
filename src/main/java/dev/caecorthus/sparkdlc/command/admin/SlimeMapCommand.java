@@ -6,6 +6,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
+import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
@@ -117,7 +118,42 @@ public final class SlimeMapCommand {
                                         resolveKey(context.getSource(),
                                                 IdentifierArgumentType.getIdentifier(context, "map"))))))
                 .then(CommandManager.literal("scan")
-                        .executes(context -> scan(context.getSource()))).build());
+                        .executes(context -> scan(context.getSource())))
+                .then(CommandManager.literal("legacy")
+                        .executes(context -> reportLegacy(context.getSource()))
+                        .then(CommandManager.literal("on")
+                                .executes(context -> setLegacy(context.getSource(), true)))
+                        .then(CommandManager.literal("off")
+                                .executes(context -> setLegacy(context.getSource(), false)))).build());
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // legacy (old rounds) switch
+    // ---------------------------------------------------------------------------------------------
+
+    private static int reportLegacy(ServerCommandSource source) {
+        boolean legacy = LegacyMapMode.enabled(source.getServer());
+        source.sendFeedback(() -> Text.translatableWithFallback(
+                KEY_PREFIX + "legacy.status",
+                "Old rounds (shared lobby and Slime arenas bypassed) are %s. Use /sparkdlc slimeMap legacy on|off",
+                legacy ? "ON" : "OFF"), false);
+        return legacy ? 1 : 0;
+    }
+
+    private static int setLegacy(ServerCommandSource source, boolean legacy) {
+        if (!LegacyMapMode.set(source.getServer(), legacy)) {
+            source.sendError(Text.translatableWithFallback(
+                    KEY_PREFIX + "legacy.busy",
+                    "A round, map vote, map reset, map-editing session or map import is in progress;"
+                            + " finish it before switching the old rounds"));
+            return 0;
+        }
+        source.sendFeedback(() -> Text.translatableWithFallback(
+                KEY_PREFIX + (legacy ? "legacy.on" : "legacy.off"),
+                legacy ? "Old rounds are ON: the shared lobby and Slime arenas are bypassed and rounds start in this world"
+                        + " again; Wathe's own map vote still runs"
+                        : "Old rounds are OFF: the shared lobby and Slime map flow are active again"), true);
+        return Command.SINGLE_SUCCESS;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -174,6 +210,10 @@ public final class SlimeMapCommand {
     // ---------------------------------------------------------------------------------------------
 
     private static int showStatus(ServerCommandSource source) {
+        if (LegacyMapMode.enabled(source.getServer())) {
+            source.sendFeedback(() -> Text.translatableWithFallback(
+                    KEY_PREFIX + "status.legacy", "Old rounds are ON: the Slime map flow is switched off"), false);
+        }
         var statuses = SlimeMaps.status(source.getServer());
         if (statuses.isEmpty()) {
             source.sendFeedback(() -> Text.translatableWithFallback(

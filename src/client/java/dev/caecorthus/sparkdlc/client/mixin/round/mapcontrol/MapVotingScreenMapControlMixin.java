@@ -30,6 +30,9 @@ public abstract class MapVotingScreenMapControlMixin {
         } else if (MapControl.PREPARING_REASON.equals(reason)) {
             cir.setReturnValue(Text.translatableWithFallback(
                     "gui.sparkdlc.map_voting.unavailable.preparing", "Not ready yet"));
+        } else if (MapControl.OLD_ROUNDS_REASON.equals(reason)) {
+            cir.setReturnValue(Text.translatableWithFallback(
+                    "gui.sparkdlc.map_voting.unavailable.old_rounds", "Not available in old rounds"));
         }
     }
 }

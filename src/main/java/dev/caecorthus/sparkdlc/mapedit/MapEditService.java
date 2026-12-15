@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditRoomDoorC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditStateS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket;
+import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
@@ -59,6 +60,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class MapEditService {
     private static final String KEY_PREFIX = "commands.sparkdlc.mapedit.";
+    private static final String OLD_ROUNDS_NOTICE =
+            "The map editor is unavailable while the old rounds are on; turn them off first: /sparkdlc slimeMap legacy off";
     /** CAS retries before a save is reported as failed; same-thread writes make even one retry rare. / CAS 重试上限；同线程写入使一次重试都很少见。 */
     private static final int MAX_CAS_RETRIES = 8;
 
@@ -267,7 +270,21 @@ public final class MapEditService {
 
     public static void setEditorTools(ServerPlayerEntity player, int action) {
         if (!mayEdit(player)) return;
+        if (action != OpenMapEditorS2CPacket.OFF && refusedUnderOldRounds(player)) return;
         ServerPlayNetworking.send(player, new OpenMapEditorS2CPacket(action));
+    }
+
+    /**
+     * Under the old rounds ({@link LegacyMapMode}) nothing drives the editing copies, so a session opened there
+     * would load for ever: entering the editor is refused with one line that says how to get it back.
+     * 旧版开局（{@link LegacyMapMode}）下没有任何东西推进编辑副本，在那里打开的会话会一直加载下去：因此拒绝进入编辑器，
+     * 并用一句话说明如何恢复。
+     */
+    private static boolean refusedUnderOldRounds(ServerPlayerEntity player) {
+        if (!LegacyMapMode.enabled(player.getServer())) return false;
+        player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "old_rounds", OLD_ROUNDS_NOTICE)
+                .formatted(Formatting.RED));
+        return true;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -327,6 +344,10 @@ public final class MapEditService {
         }
         MinecraftServer server = player.getServer();
         if (server == null) {
+            return;
+        }
+        if (refusedUnderOldRounds(player)) {
+            ServerPlayNetworking.send(player, MapEditStateS2CPacket.failed(mapId, OLD_ROUNDS_NOTICE));
             return;
         }
         if (!isKnownMap(server, mapId)) {

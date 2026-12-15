@@ -1,7 +1,12 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import dev.caecorthus.sparkdlc.component.MapControlComponent;
+import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
+import dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.MapVotingComponent;
 import dev.doctor4t.wathe.config.datapack.MapEnhancementsConfiguration;
 import dev.doctor4t.wathe.config.datapack.MapRegistry;
@@ -17,9 +22,16 @@ import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.WorldSavePath;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec2f;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.World;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -37,11 +49,19 @@ import java.util.TreeSet;
  * source without a player (console, RCON, command block) through the same server path as the map editor, prints why
  * a map cannot be turned on, and asks the administrator permission. The mixin that calls the filter is applied by
  * the boot audit.
+ *
+ * <p>The old-rounds switch ({@code /sparkdlc slimeMap legacy}) keeps its flag in the same component and is tested
+ * here too: it is refused in both directions during a round, switching it off selects the map of the last vote
+ * again, its lobby repair also covers a lobby file without a ready area, and its vote leaves out a map whose
+ * dimension is not loaded.
  * 管理员地图控制：被关闭的地图离开 Wathe {@code startVoting} 建好的投票列表，并以关闭原因列为不可用；开启的地图与已因人数
  * 不可用的地图不受影响；关闭集合在保存与读取后保持不变。Wathe 以逻辑 ID 注册地图而维度 ID 可以不同，因此关闭时规范化到
  * 维度 ID，而每个入口两种 ID 都接受；规范化之前以逻辑 ID 写入的状态仍能过滤，显式的 {@code on} 会清除它；开启未注册地图的
  * 残留键只是清除遗留状态。{@code /sparkdlc mapControl} 可由没有玩家的命令源（控制台、RCON、命令方块）列出并开关地图，
  * 走的是与地图编辑器相同的服务端路径，会输出地图无法开启的原因，并要求管理员权限。调用过滤的 mixin 由启动审计确认已应用。
+ *
+ * <p>旧版开局开关（{@code /sparkdlc slimeMap legacy}）的标记存在同一个组件里，也在这里测试：对局期间两个方向的切换都被拒绝；
+ * 关闭它会重新选中上一次投票的地图；它的大厅修复也覆盖不带准备区的大厅文件；它的投票不列出维度未加载的地图。
  */
 public final class MapControlGameTest implements FabricGameTest {
     private static final Identifier CLOSED = Identifier.of("sparkdlc_gametest", "closed_map");
@@ -315,6 +335,152 @@ public final class MapControlGameTest implements FabricGameTest {
         } finally {
             registry.clear();
             previous.forEach(registry::register);
+            restoreState(state, before);
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theOldRoundsSwitchIsRefusedInBothDirectionsDuringARound(TestContext context) {
+        ServerWorld world = context.getWorld();
+        MinecraftServer server = world.getServer();
+        MapControlComponent state = MapControl.state(server);
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        boolean legacyBefore = state.legacyMaps();
+        GameWorldComponent.GameStatus statusBefore = game.getGameStatus();
+        try {
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            state.setLegacyMaps(false);
+            expect(!LegacyMapMode.set(server, true) && !state.legacyMaps(),
+                    "the old rounds must not be switched on while a round runs");
+            state.setLegacyMaps(true);
+            expect(!LegacyMapMode.set(server, false) && state.legacyMaps(),
+                    "the old rounds must not be switched off while a round runs");
+        } finally {
+            state.setLegacyMaps(legacyBefore);
+            game.setGameStatus(statusBefore);
+        }
+        context.complete();
+    }
+
+    /**
+     * Switching the old rounds on takes the Slime pipeline down at the end of the tick; switching them off starts it
+     * from nothing and must select the map of the last vote again, or the lobby would wait for a new vote. The
+     * pipeline then knows the fixture map, so one more switch, back and forth, makes it forget it again. Alone in
+     * its batch: the server runs without the pipeline for two ticks.
+     * 开启旧版开局会在 tick 末尾拆掉 Slime 流程；关闭它则从零启动流程，并且必须重新选中上一次投票的地图，否则大厅要等新一轮投票。
+     * 此后流程认识了这张测试地图，所以再来回切换一次让它重新忘掉。独占一个批次：服务器有两个 tick 没有这套流程。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontrol_old_rounds_switch")
+    public void switchingTheOldRoundsOffSelectsTheLastVotedMapAgain(TestContext context) {
+        MinecraftServer server = context.getWorld().getServer();
+        MapRegistry registry = MapRegistry.getInstance();
+        HashMap<Identifier, MapRegistryEntry> previous = new HashMap<>(registry.getMaps());
+        MapVotingComponent voting = MapVotingComponent.KEY.get(server.getScoreboard());
+        Identifier votedBefore = voting.getLastSelectedDimension();
+        MapVariablesWorldComponent lobby = MapVariablesWorldComponent.KEY.get(server.getOverworld());
+        Box readyAreaBefore = lobby.getReadyArea();
+        MapVariablesWorldComponent.PosWithOrientation spawnBefore = lobby.getSpawnPos();
+        Runnable restoreMaps = () -> {
+            registry.clear();
+            previous.forEach(registry::register);
+            voting.setLastSelectedDimensionDirect(votedBefore);
+        };
+        Identifier map = Identifier.of("sparkdlc_gametest", "old_rounds_voted");
+        registry.clear();
+        registry.register(map, new MapRegistryEntry(map, "Voted", Optional.empty(), enhancements(), 1, 16));
+        voting.setLastSelectedDimensionDirect(map);
+        if (LegacyMapMode.enabled(server) || !LegacyMapMode.set(server, true)) {
+            restoreMaps.run();
+            throw new GameTestException("the idle test server must accept switching the old rounds on");
+        }
+        context.waitAndRun(1, () -> {
+            RuntimeException failure = null;
+            try {
+                expect(SlimeMaps.status(server).isEmpty(), "the Slime pipeline must be taken down under the old rounds");
+                expect(LegacyMapMode.set(server, false), "the idle test server must accept switching the old rounds off");
+                expect(SlimeMaps.isPreparing(), "the map of the last vote must be selected again");
+            } catch (RuntimeException caught) {
+                failure = caught;
+            }
+            restoreMaps.run();
+            LegacyMapMode.set(server, true);
+            RuntimeException thrown = failure;
+            context.waitAndRun(1, () -> {
+                // The pipeline starts from the lobby as it stood before the test, and leaves it so.
+                // 流程从测试前的大厅状态启动，结束后也保持该状态。
+                lobby.setReadyArea(readyAreaBefore);
+                lobby.setSpawnPos(spawnBefore);
+                LegacyMapMode.set(server, false);
+                lobby.setReadyArea(readyAreaBefore);
+                lobby.setSpawnPos(spawnBefore);
+                if (thrown != null) {
+                    throw thrown;
+                }
+                context.complete();
+            });
+        });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aLobbyFileWithoutAReadyAreaStillGetsTheStockRepair(TestContext context) {
+        MinecraftServer server = context.getWorld().getServer();
+        ServerWorld overworld = server.getOverworld();
+        MapVariablesWorldComponent lobby = MapVariablesWorldComponent.KEY.get(overworld);
+        MapVariablesWorldComponent stock = new MapVariablesWorldComponent(overworld);
+        Path file = server.getSavePath(WorldSavePath.ROOT).resolve(SharedLobbyConfig.FILE);
+        Box playAreaBefore = lobby.getPlayArea();
+        Box readyAreaBefore = lobby.getReadyArea();
+        MapVariablesWorldComponent.PosWithOrientation spawnBefore = lobby.getSpawnPos();
+        try {
+            byte[] fileBefore = Files.isRegularFile(file) ? Files.readAllBytes(file) : null;
+            try {
+                // What saving the lobby's role settings alone leaves behind: a lobby file without a ready area.
+                // 只保存大厅职业设置时留下的东西：一个不带准备区的大厅文件。
+                lobby.setPlayArea(stock.getPlayArea());
+                lobby.setReadyArea(new Box(0, 0, 0, 0, 0, 0));
+                SharedLobbyConfig.save(server, null, null, new NbtCompound());
+                SharedLobbyConfig.restoreOverworldLobby(server);
+                expect(stock.getReadyArea().equals(lobby.getReadyArea()),
+                        "a stock-layout overworld gets Wathe's ready area back, found " + lobby.getReadyArea());
+            } finally {
+                if (fileBefore == null) {
+                    Files.deleteIfExists(file);
+                } else {
+                    Files.write(file, fileBefore);
+                }
+                lobby.setPlayArea(playAreaBefore);
+                lobby.setReadyArea(readyAreaBefore);
+                lobby.setSpawnPos(spawnBefore);
+            }
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void underTheOldRoundsAMapWhoseDimensionIsNotLoadedLeavesTheVote(TestContext context) {
+        MinecraftServer server = context.getWorld().getServer();
+        MapControlComponent state = MapControl.state(server);
+        Set<Identifier> before = new TreeSet<>(state.disabledMaps());
+        boolean legacyBefore = state.legacyMaps();
+        try {
+            restoreState(state, Set.of());
+            state.setLegacyMaps(true);
+            Identifier loaded = World.OVERWORLD.getValue();
+            List<MapVotingComponent.VotingMapEntry> available = new ArrayList<>(List.of(
+                    new MapVotingComponent.VotingMapEntry(OPEN, "Template only", "", 1, 16),
+                    new MapVotingComponent.VotingMapEntry(loaded, "Loaded", "", 1, 16)));
+            List<MapVotingComponent.UnavailableMapEntry> unavailable = new ArrayList<>();
+            MapControl.removeClosedMaps(server, available, unavailable);
+            expect(available.size() == 1 && available.get(0).dimensionId().equals(loaded),
+                    "only the map whose dimension is loaded stays in the vote, found " + available);
+            expect(unavailable.size() == 1 && unavailable.get(0).dimensionId().equals(OPEN)
+                            && unavailable.get(0).reason().equals(MapControl.OLD_ROUNDS_REASON),
+                    "the other map is listed with the old-rounds reason, found " + unavailable);
+        } finally {
+            state.setLegacyMaps(legacyBefore);
             restoreState(state, before);
         }
         context.complete();

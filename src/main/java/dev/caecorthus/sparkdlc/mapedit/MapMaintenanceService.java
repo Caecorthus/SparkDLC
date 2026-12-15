@@ -90,8 +90,11 @@ public final class MapMaintenanceService {
         boolean registered = dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.entryOf(mapId) != null;
         boolean closed = dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.isClosed(server, mapId);
         List<String> problems = new java.util.ArrayList<>();
+        // Not validated under the old rounds: they play a map in its own dimension, so its published template has no
+        // say there, and the editing service that reads it is stopped.
+        // 旧版开局下不做校验：对局在地图自己的维度里进行，已发布的模板在那里不起作用，读取它的编辑服务也已停止。
         if (!registered && (!enabled || !closed)) problems.add("UNKNOWN_MAP");
-        else if (enabled && registered) {
+        else if (enabled && registered && !dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode.enabled(server)) {
             for (var problem : SlimeMapImports.validateOpen(server, mapId)) problems.add(problem.name());
         }
         if (problems.isEmpty()) {

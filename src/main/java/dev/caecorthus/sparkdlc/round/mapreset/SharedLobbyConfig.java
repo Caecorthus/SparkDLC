@@ -14,6 +14,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtSizeTracker;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
@@ -116,6 +117,68 @@ public final class SharedLobbyConfig {
             if (net.minecraft.world.World.OVERWORLD.getValue().equals(entry.dimensionId())) return true;
         }
         return false;
+    }
+
+    /**
+     * Puts a saved shared lobby ({@code sparkdlc/lobby.nbt}) back onto the overworld's map variables: the ready area
+     * and the spawn. The new lobby pipeline clears the overworld component (its geometry lives in the file instead),
+     * so a world that was opened under it and is then switched to the old rounds needs this to make boarding work
+     * again. Without a lobby file, a world whose component was cleared before it was ever a registered map keeps no
+     * copy of what it had; when its play area is Wathe's stock train layout, Wathe's default ready area and spawn are
+     * put back instead — the geometry such a world necessarily stood at. The same repair follows a lobby file that
+     * carries no ready area. Does nothing when a configured ready area is still in place.
+     * 把保存的共享大厅（{@code sparkdlc/lobby.nbt}）写回主世界的地图变量：准备区与出生点。新版大厅流程会清空主世界组件
+     * （其几何改存于文件），因此曾在它下面打开过、随后切回旧版开局的世界需要这一步才能恢复上车判定。没有大厅文件时，
+     * 若组件在它还不是已注册地图时就被清空，世界里也没有留下副本；只要它的游玩区是 Wathe 原版列车布局，就写回 Wathe 默认的
+     * 准备区与出生点——这类世界本来就站在这套几何上。大厅文件不带准备区时同样做这项修复。准备区仍然有效时什么也不做。
+     */
+    public static boolean restoreOverworldLobby(MinecraftServer server) {
+        var world = server.getOverworld();
+        var component = MapVariablesWorldComponent.KEY.get(world);
+        Path path = server.getSavePath(WorldSavePath.ROOT).resolve(FILE);
+        if (Files.isRegularFile(path)) {
+            try {
+                NbtCompound root = NbtIo.readCompressed(path, NbtSizeTracker.of(READ_LIMIT));
+                if (root != null && root.getInt("Version") == 1) {
+                    NbtCompound variables = root.getCompound("MapVariables");
+                    Box area = MapEditConfig.readLobbyReadyArea(variables);
+                    if (variables.contains("readyAreaMinX") && MapEditValidation.isValidLobbyReadyArea(area)) {
+                        component.setReadyArea(area);
+                    }
+                    NbtCompound config = new NbtCompound();
+                    config.put("MapVariables", variables);
+                    var point = MapEditConfig.spawnPos(config);
+                    if (point != null && Double.isFinite(point.x()) && Double.isFinite(point.y()) && Double.isFinite(point.z())
+                            && Float.isFinite(point.yaw()) && Float.isFinite(point.pitch())) {
+                        component.setSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(point.pos(), point.yaw(), point.pitch()));
+                    }
+                    // A file saved for the lobby's role settings alone carries no ready area: boarding is then
+                    // still broken, and the stock repair below gets its turn.
+                    // 只为大厅职业设置而保存的文件不带准备区：这时上车判定仍然失效，交给下方的原版几何修复。
+                    if (MapEditValidation.isValidLobbyReadyArea(component.getReadyArea())) return true;
+                }
+            } catch (IOException | RuntimeException error) {
+                SparkDLC.LOGGER.error("Could not read shared lobby configuration {}", path, error);
+            }
+        }
+        return restoreStockGeometry(world, component);
+    }
+
+    /**
+     * Repairs the overworld map variables of a stock train world whose ready area the shared lobby cleared: only
+     * when the ready area is no longer valid and the play area still equals Wathe's default, so a custom map is never
+     * given coordinates that are not its own.
+     * 修复被共享大厅清掉准备区的原版列车主世界：仅当准备区已无效且游玩区仍是 Wathe 默认值时，绝不给自定义地图写入不属于它的坐标。
+     */
+    private static boolean restoreStockGeometry(ServerWorld world, MapVariablesWorldComponent component) {
+        if (MapEditValidation.isValidLobbyReadyArea(component.getReadyArea())) return false;
+        MapVariablesWorldComponent defaults = new MapVariablesWorldComponent(world);
+        if (component.getPlayArea() == null || !defaults.getPlayArea().equals(component.getPlayArea())) return false;
+        component.setReadyArea(defaults.getReadyArea());
+        if (defaults.getSpawnPos() != null) component.setSpawnPos(defaults.getSpawnPos());
+        SparkDLC.LOGGER.info("Restored the stock ready area and spawn the shared lobby had cleared in {}",
+                world.getRegistryKey().getValue());
+        return true;
     }
 
     /** Publish the explicit configuration first; callers apply and sync the world component after success. */

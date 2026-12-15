@@ -127,7 +127,7 @@ HAH..##rr##..HAH
 ##############A.
 #nnWn####nnWn#..
 #nTnn#AA#nTnn#..
-#A###AAAA###O#..
+#####AAAA#####..
 .#RAA##III#AO#..
 .#OAAA####AO#...
 ..##OOOOOO##....

@@ -152,7 +152,6 @@ import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import org.jetbrains.annotations.NotNull;
-import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.entity.EntityComponentFactoryRegistry;
 import org.ladysnake.cca.api.v3.entity.EntityComponentInitializer;
 import org.ladysnake.cca.api.v3.entity.RespawnCopyStrategy;
@@ -714,6 +713,13 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.health.ward.WardComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(dev.caecorthus.sparkdlc.health.ward.WardComponent::new);
+        // Vitality (owner 2026-12-15): a life that is one HP number behind a recovering shield, for the souls of the
+        // Rain-Prayer Village; saved, synced to the owner and spectators; appended last.
+        // 单条生命（所有者 2026-12-15）：挡在可恢复护盾之后的单一血量，供祈雨村的怨魂使用；随存档保存，同步给拥有者与旁观者；
+        // 追加在最后。
+        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.health.vitality.VitalityComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(dev.caecorthus.sparkdlc.health.vitality.VitalityComponent::new);
     }
 
     @Override

@@ -44,6 +44,7 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
             SparkDLC.id("rain_village_round"), RainVillageRoundComponent.class);
 
     private static final String DECIDED_KEY = "Decided";
+    private static final String PHASE_KEY = "Phase";
     private static final String MEMBERS_KEY = "Members";
     private static final String MEMBER_ID_KEY = "Id";
     private static final String MEMBER_SIDE_KEY = "Side";
@@ -51,6 +52,8 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
     private final World world;
     // Immutable; replaced as a whole (see the class note). / 不可变；只会整体替换（见类说明）。
     private volatile Map<UUID, RainVillageSide> sides = Map.of();
+    // Read off the server and render threads like the sides. / 与阵营表一样会在服务端线程与渲染线程之外被读取。
+    private volatile RainVillagePhase phase = RainVillagePhase.SURFACE;
     // Server only. / 仅服务端。
     private boolean decided;
 
@@ -61,6 +64,22 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
     /** Whether a Rain-Prayer Village round runs in this world. / 该世界是否正在进行祈雨村对局。 */
     public boolean active() {
         return !sides.isEmpty();
+    }
+
+    /** Both sides: whether a round is in the surface world, where nobody can hurt anybody. / 两端通用：是否有对局处于表世界（谁也伤不了谁）。 */
+    public boolean onSurface() {
+        return active() && phase == RainVillagePhase.SURFACE;
+    }
+
+    /** Both sides: whether a round is in the underworld. / 两端通用：是否有对局处于里世界。 */
+    public boolean inUnderworld() {
+        return active() && phase == RainVillagePhase.UNDERWORLD;
+    }
+
+    /** Server only: the round leaves the surface world. / 仅服务端：对局离开表世界。 */
+    void enterUnderworld() {
+        phase = RainVillagePhase.UNDERWORLD;
+        KEY.sync(world);
     }
 
     /** The side of a player, null for a player who is in no side. / 玩家所在的阵营；不属于任何阵营时为 null。 */
@@ -96,6 +115,7 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
     /** Server only: begins a round with these sides. / 仅服务端：以这些阵营开始一局。 */
     public void begin(Map<UUID, RainVillageSide> assigned) {
         sides = Collections.unmodifiableMap(new LinkedHashMap<>(assigned));
+        phase = RainVillagePhase.SURFACE;
         decided = false;
         KEY.sync(world);
     }
@@ -111,6 +131,7 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
             return;
         }
         sides = Map.of();
+        phase = RainVillagePhase.SURFACE;
         decided = false;
         KEY.sync(world);
     }
@@ -118,6 +139,7 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
     @Override
     public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
         Map<UUID, RainVillageSide> current = sides;
+        buf.writeVarInt(phase.ordinal());
         buf.writeVarInt(current.size());
         current.forEach((player, side) -> {
             buf.writeUuid(player);
@@ -127,6 +149,7 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
 
     @Override
     public void applySyncPacket(RegistryByteBuf buf) {
+        phase = RainVillagePhase.byOrdinal(buf.readVarInt());
         Map<UUID, RainVillageSide> received = new LinkedHashMap<>();
         int size = buf.readVarInt();
         for (int i = 0; i < size; i++) {
@@ -151,6 +174,7 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
             }
         }
         sides = Collections.unmodifiableMap(saved);
+        phase = RainVillagePhase.byOrdinal(tag.getInt(PHASE_KEY));
         decided = !saved.isEmpty() && tag.getBoolean(DECIDED_KEY);
     }
 
@@ -162,6 +186,7 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
             return;
         }
         tag.putBoolean(DECIDED_KEY, decided);
+        tag.putInt(PHASE_KEY, phase.ordinal());
         NbtList members = new NbtList();
         current.forEach((id, side) -> {
             NbtCompound member = new NbtCompound();

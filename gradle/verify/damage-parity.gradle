@@ -166,6 +166,7 @@ def killHooks = [
         "gamemode/teamfight/TeamFightService"                                  : ["bookkeeping", "team fight: 100 coins and a team kill for a killer of another team"],
         "health/BodyHealthService"                                             : ["bookkeeping", "restores the dead's body-health pool"],
         "health/condition/BodyConditionService"                                : ["bookkeeping", "clears the dead's body conditions"],
+        "health/vitality/VitalityService"                                      : ["bookkeeping", "ends the dead's one-number life"],
         "health/ward/Wards"                                                    : ["bookkeeping", "clears the dead's ward"],
         "item/ceremonialsword/CeremonialSwordCombatService"                    : ["bookkeeping", "the Ceremonial Sword's cooldown after its kill or its wound's bleed-out"],
         "item/m16a4/M16A4Service"                                              : ["bookkeeping", "clears the M16A4's pending reload of the dead"],

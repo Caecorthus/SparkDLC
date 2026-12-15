@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.health;
 
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
+import dev.caecorthus.sparkdlc.health.vitality.VitalityComponent;
 import dev.caecorthus.sparkdlc.health.ward.WardComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -130,6 +131,8 @@ public final class BodyHealthSpectators {
                     BodyConditionComponent.KEY.syncWith(viewer, (ComponentProvider) living);
                     // And the ward in front of the pool, sent to the same recipients. / 以及挡在血量池之前的灵障，收件人相同。
                     WardComponent.KEY.syncWith(viewer, (ComponentProvider) living);
+                    // And the life that stands in for the pool. / 以及代替血量池的单条生命。
+                    VitalityComponent.KEY.syncWith(viewer, (ComponentProvider) living);
                 }
             }
         }

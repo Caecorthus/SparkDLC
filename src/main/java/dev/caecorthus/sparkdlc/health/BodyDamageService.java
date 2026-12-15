@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionDecision;
 import dev.caecorthus.sparkdlc.attack.api.Protections;
 import dev.caecorthus.sparkdlc.health.hitbox.BodyHitboxes;
+import dev.caecorthus.sparkdlc.health.vitality.VitalityService;
 import dev.caecorthus.sparkdlc.health.ward.WardRules;
 import dev.caecorthus.sparkdlc.health.ward.Wards;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -356,6 +357,9 @@ public final class BodyDamageService {
      *     more than it would without the ward. A hit it took whole has landed on the ward: the hurt shows, {@code onLanding} runs and
      *     the outcome is {@link AttackOutcome#WOUNDED} with the parts untouched (a weapon pays what a wound costs,
      *     not what a shield's absorb costs).</li>
+     *     <li value="4">(4b) A vitality ({@code health.vitality}, owner 2026-12-15): the life of a victim who has one is
+     *     a single HP number behind a shield, which takes the hit's points in place of armour and the parts; used up
+     *     is lethal, and steps 5 to 8 go on as for the pool.</li>
      *     <li>The pool is remembered, the vanilla hurt shows (unless {@link BodyHit.Builder#withoutHurtShown}) and
      *     {@code onLanding} runs, the hit is written through the armour and the pieces wear. A pool that is not
      *     lethal afterwards: {@link AttackOutcome#WOUNDED}.</li>
@@ -399,6 +403,8 @@ public final class BodyDamageService {
      *     （各部位留下多少由 {@code WardRules#remaining} 决定），任何部位都不会比没有灵障时承受得更多。被它整个承受的
      *     受击算作落在灵障上：表现受击、执行 {@code onLanding}，结局为 {@link AttackOutcome#WOUNDED}，各部位不变（武器付出的是
      *     造成伤势的代价，而非被护盾吸收的代价）。</li>
+     *     <li value="4">（4b）单条生命（{@code health.vitality}，所有者 2026-12-15）：拥有它的受害者的生命是挡在护盾之后的单一血量，
+     *     由它代替护甲与各部位承受这一击的点数；耗尽即致死，第 5 至 8 步与血量池相同。</li>
      *     <li>记下血量池，表现原版受击（除非 {@link BodyHit.Builder#withoutHurtShown}）并执行 {@code onLanding}，这一击经
      *     护甲写入，穿戴物损耗。之后血量池未致死：{@link AttackOutcome#WOUNDED}。</li>
      *     <li>血量池致死：在 {@link AttackScope#runAnswered} 之内执行 {@code kill}：免疫已就这一击作答，护盾被询问过时也已作答，
@@ -499,10 +505,19 @@ public final class BodyDamageService {
             }
         }
         int[] before = pool.snapshot();
+        int hpBefore = VitalityService.hpOf(victim);
         hit.runOnLanding();
-        boolean lethal = shared
-                ? strikeShared(hit, pool, sharedPoints, sharedAmount)
-                : strikeEachPart(hit, pool, amounts);
+        boolean lethal;
+        if (hpBefore != VitalityService.NONE) {
+            // Step 4b: a life that is one number takes the points as they are and the parts stay whole.
+            // 第 4b 步：单一数值的生命按原点数承受，各部位保持完好。
+            lethal = VitalityService.strike(victim, shared ? sharedPoints
+                    : BodyHealthRules.total(pointsOf(amounts, pool.totalMaxHealth())));
+        } else {
+            lethal = shared
+                    ? strikeShared(hit, pool, sharedPoints, sharedAmount)
+                    : strikeEachPart(hit, pool, amounts);
+        }
         if (!lethal) {
             settled(hit, pool, before);
             return Landed.now(AttackOutcome.WOUNDED);
@@ -512,7 +527,7 @@ public final class BodyDamageService {
             if (frame != null) {
                 // The landing frame stays open until the loop is done (one ask per attack). / 落点帧保持打开直到循环结束
                 // （每次攻击只问一次）。
-                frame.add(new DeferredKill(hit, pool, before, AttackScope.openAnswered(hit, decision.shieldsAsked())));
+                frame.add(new DeferredKill(hit, pool, before, hpBefore, AttackScope.openAnswered(hit, decision.shieldsAsked())));
                 return new Landed(AttackOutcome.LETHAL, true);
             }
         }
@@ -523,7 +538,8 @@ public final class BodyDamageService {
         // The lethal overflow of this hit is for its kill only (a death-saver's KillPlayer.BEFORE listener).
         // 这一击的致死溢出只供它的击杀读取（救死机制的 KillPlayer.BEFORE 监听器）。
         pool.forgetLethalOverflow();
-        AttackOutcome outcome = takeBack(victim, pool, before) ? AttackOutcome.KILL_TAKEN_BACK : AttackOutcome.LETHAL;
+        AttackOutcome outcome = takeBack(victim, pool, before, hpBefore)
+                ? AttackOutcome.KILL_TAKEN_BACK : AttackOutcome.LETHAL;
         settled(hit, pool, before);
         return Landed.now(outcome);
     }
@@ -548,7 +564,7 @@ public final class BodyDamageService {
         // 照旧作答。
         AttackScope.runWithoutShields(hit, kill);
         pool.forgetLethalOverflow();
-        return takeBack(victim, pool, before) ? AttackOutcome.KILL_TAKEN_BACK : AttackOutcome.LETHAL;
+        return takeBack(victim, pool, before, VitalityService.NONE) ? AttackOutcome.KILL_TAKEN_BACK : AttackOutcome.LETHAL;
     }
 
     /**
@@ -595,6 +611,9 @@ public final class BodyDamageService {
                 sharedAmount = afterWard(sharedAmount, damage, damage - soaked);
                 damage -= soaked;
             }
+            if (VitalityService.active(victim)) {
+                return VitalityService.wouldKill(victim, damage);
+            }
             if (enchantments < 1.0F) {
                 damage = BodyDamageRules.fromVanilla(sharedAmount * enchantments, wholePool);
             }
@@ -613,6 +632,9 @@ public final class BodyDamageService {
                 return false;
             }
             amounts = afterWard(amounts, partPoints, soaked);
+        }
+        if (VitalityService.active(victim)) {
+            return VitalityService.wouldKill(victim, BodyHealthRules.total(pointsOf(amounts, wholePool)));
         }
         int[] damage = new int[PART_COUNT];
         float amount = 0.0F;
@@ -787,7 +809,8 @@ public final class BodyDamageService {
             for (DeferredKill deferred : frame) {
                 AttackScope.close(deferred.scope());
                 deferred.pool().forgetLethalOverflow();
-                boolean takenBack = takeBack(deferred.hit().victim(), deferred.pool(), deferred.before());
+                boolean takenBack = takeBack(deferred.hit().victim(), deferred.pool(), deferred.before(),
+                        deferred.hpBefore());
                 settled(deferred.hit(), deferred.pool(), deferred.before());
                 deferred.hit().settledOnPool(takenBack ? AttackOutcome.KILL_TAKEN_BACK : AttackOutcome.LETHAL);
             }
@@ -882,7 +905,8 @@ public final class BodyDamageService {
     }
 
     /** A lethal hit whose kill somebody else makes later. / 击杀由他人稍后发起的一次致死受击。 */
-    private record DeferredKill(BodyHit hit, BodyHealthComponent pool, int[] before, AttackScope.Handle scope) {
+    private record DeferredKill(BodyHit hit, BodyHealthComponent pool, int[] before, int hpBefore,
+                                AttackScope.Handle scope) {
     }
 
     /**
@@ -899,8 +923,15 @@ public final class BodyDamageService {
      * The rollback of a hit whose kill was taken back ({@link #land(BodyHit, Runnable)}, step 7); returns whether it
      * acted. / 击杀被取消的受击的回滚（{@link #land(BodyHit, Runnable)} 第 7 步）；返回是否执行了回滚。
      */
-    private static boolean takeBack(ServerPlayerEntity victim, BodyHealthComponent pool, int[] before) {
-        if (!GameFunctions.isPlayerPlayingAndAlive(victim) || !pool.isLethal()) {
+    private static boolean takeBack(ServerPlayerEntity victim, BodyHealthComponent pool, int[] before, int hpBefore) {
+        if (!GameFunctions.isPlayerPlayingAndAlive(victim)) {
+            return false;
+        }
+        if (hpBefore != VitalityService.NONE && VitalityService.hpOf(victim) == 0) {
+            VitalityService.takeBack(victim, hpBefore);
+            return true;
+        }
+        if (!pool.isLethal()) {
             return false;
         }
         pool.restore(BodyDamageRules.rolledBack(before, pool.maxSnapshot()));

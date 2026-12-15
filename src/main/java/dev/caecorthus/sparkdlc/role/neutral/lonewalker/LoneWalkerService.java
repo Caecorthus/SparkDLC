@@ -14,6 +14,8 @@ import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendWinService;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoWinService;
 import dev.caecorthus.sparkdlc.round.settlement.SettlementExclusions;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.BlackoutEffect;
 import dev.doctor4t.wathe.api.event.CheckWinCondition;
@@ -40,6 +42,9 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * The Lone Walker itself (StarRailExpress's Loose End): how a player becomes one ({@link #promote}), the kit and shield
  * layers that come with it, its permanent buffs, its instinct, its blackout immunity, its kill effects and its neutral
@@ -63,6 +68,8 @@ public final class LoneWalkerService {
     public static final Identifier WIN_PHASE = SparkDLC.id("lone_walker_win");
     /** The same priority as the other role-wide instincts. / 与其他整局本能相同的优先级。 */
     private static final int INSTINCT_PRIORITY = 90;
+    /** The traits that put their holder on another side. / 会让持有者改换阵营的词条。 */
+    private static final List<Identifier> FACTION_TRAITS = List.of(TraitIds.CONSCIENCE, TraitIds.IMPOSTOR);
 
     private static boolean registered;
 
@@ -96,6 +103,7 @@ public final class LoneWalkerService {
         // 发放装备的唯一位置：promote() 会触发 RoleAssigned，任何其他进入该身份的方式也一样。
         RoleAssigned.EVENT.register((player, role) -> {
             if (player instanceof ServerPlayerEntity serverPlayer && LoneWalkerRules.isLoneWalker(role)) {
+                leaveFormerFaction(serverPlayer);
                 equip(serverPlayer);
             }
         });
@@ -112,6 +120,22 @@ public final class LoneWalkerService {
         gameComponent.addRole(player, role);
         gameComponent.sync();
         RoleAssigned.EVENT.invoker().assignRole(player, role);
+    }
+
+    /**
+     * Owner 2026-12-15: "变成孤行者会强制刷掉善良（孤行者是独立阵营嘛）". Conscience, and Impostor for the same reason, end
+     * with the old role, held still or only remembered from the life that ended; the other traits stay.
+     * 所有者 2026-12-15：“变成孤行者会强制刷掉善良（孤行者是独立阵营嘛）”。善良以及同理的内鬼随旧身份一起结束，无论仍然持有还是只
+     * 留在已结束的那条命的记录里；其他词条保留。
+     */
+    private static void leaveFormerFaction(ServerPlayerEntity player) {
+        List<Identifier> active = new ArrayList<>(SparkTraitsApi.getActiveTraitIds(player));
+        if (active.removeAll(FACTION_TRAITS)) {
+            List<Identifier> revealed = new ArrayList<>(SparkTraitsApi.getRevealedTraitIds(player));
+            revealed.removeAll(FACTION_TRAITS);
+            SparkTraitsApi.restoreActiveTraitsForRuntime(player, active, revealed);
+        }
+        SparkTraitsApi.forgetFormerLifeTraits(player);
     }
 
     /**

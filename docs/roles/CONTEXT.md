@@ -2878,7 +2878,9 @@ Current build baseline:
     Outlaw Gun and the Destruction Crowbar, whose 10 s cooldown is the owner's 2026-12-12 "孤行者撬棍改为10s cd" (it was
     Wathe's crowbar); buffs, round-long NoellesRoles whiskey layers as its shield, so no protection of its own); a
     keyed instinct policy shows everyone in the role colour; its win rule makes a lone living Lone Walker the winner
-    and blocks every other win but TIME while one lives. Its `KillPlayer.AFTER` kill effect is a bookkeeping hook in
+    and blocks every other win but TIME while one lives. Becoming one drops Conscience (owner 2026-12-15:
+    "变成孤行者会强制刷掉善良（孤行者是独立阵营嘛）") and Impostor, and forgets the former life's trait snapshots
+    (`leaveFormerFaction`, on `RoleAssigned`), so a dead Lone Walker is not settled on the old side. Its `KillPlayer.AFTER` kill effect is a bookkeeping hook in
     `damage-parity.gradle`.
   - Immune to blackouts, every one of them (owner 2026-12-11): `LoneWalkerService.beforeBlackoutEffect`
     (`BlackoutEffect.BEFORE`, the Devil's Sister's pattern) takes the Blindness away and gives Night Vision for the

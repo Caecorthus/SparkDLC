@@ -855,15 +855,15 @@ public final class SparkTraitsApi {
     }
 
     /**
-     * Server only, for a revival that turns the dead into another role: the trait snapshots of the life that ended no
-     * longer stand for this player. Without it {@link #getRoundEndTraitIds} falls back to them for a risen player who
+     * Server only, for a player who begins a new life as another role: the trait snapshots of the life that ended no
+     * longer stand for this player, only what they hold now. Without it {@link #getRoundEndTraitIds} falls back to them for a risen player who
      * holds no trait, and a former Conscience or Impostor holder is settled on the old life's side.
-     * 仅服务端，供把死者变成另一身份的复活使用：已结束的那条命的词条快照不再代表该玩家。否则对没有词条的复活者，
+     * 仅服务端，供以另一身份开始新生命的玩家使用：已结束的那条命的词条快照不再代表该玩家，只算其现在持有的词条。否则对没有词条的复活者，
      * {@link #getRoundEndTraitIds} 会回退到这些快照，生前带善良或内鬼的人就会按上一条命的阵营结算。
      */
     public static void forgetFormerLifeTraits(ServerPlayerEntity player) {
         TraitWorldComponent traitWorld = TraitWorldComponent.KEY.get(player.getWorld());
-        traitWorld.snapshotRoundTraits(player.getUuid(), List.of());
+        traitWorld.snapshotRoundTraits(player.getUuid(), TraitPlayerComponent.KEY.get(player).getActiveTraitIds());
         traitWorld.snapshotDeathTraits(player.getUuid(), List.of());
     }
 

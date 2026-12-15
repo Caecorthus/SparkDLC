@@ -257,6 +257,15 @@ public final class SpecterRules {
         return level >= FEAR_MAX_LEVEL ? 5 * 20 : 10 * 20;
     }
 
+    /**
+     * Ticks until all fear is gone, {@code sinceDecayReset} ticks after the decay timer last restarted at this level; at
+     * least 1 while the server has not yet taken the level off.
+     * 掉级计时在该层数上次重置 {@code sinceDecayReset} 刻之后，全部恐惧消失所剩的刻数；服务端尚未掉级前至少为 1。
+     */
+    public static int fearTicksLeft(int level, long sinceDecayReset) {
+        return (level - 1) * FEAR_DECAY_TICKS + Math.clamp(FEAR_DECAY_TICKS - sinceDecayReset, 1, FEAR_DECAY_TICKS);
+    }
+
     /** Sanity lost (or given back) per interval at the given fear level. / 指定恐惧层数每次扣除（或恢复）的 san。 */
     public static float fearDrainSanity(int level) {
         return switch (level) {

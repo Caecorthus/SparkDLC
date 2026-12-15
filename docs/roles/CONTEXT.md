@@ -1514,7 +1514,10 @@ Current build baseline:
     `sparkdlc:hanna_player`, PR #212, and `sparkdlc:sherry`, PR #206, follow):
     `SpecterPlayerComponent`
     (`sparkdlc:specter`, owner-synced: mark target and ticks, skill-one cooldown, the server-resolved sanity-band
-    outline map), `SpecterFearComponent` (`sparkdlc:specter_fear`), `SpecterSecondSkillComponent`
+    outline map), `SpecterFearComponent` (`sparkdlc:specter_fear`, level owner-synced
+    and shown to its owner as the 惊悚 moodle, owner 2026-12-15: `SpecterFearMoodle` builds a display-only
+    `SpecterEffects.fear()` from it, level = fear level, never `sparkdlc:fear`; soothing
+    levels sync as 0), `SpecterSecondSkillComponent`
     (`sparkdlc:specter_second_skill`, owner-synced: unlock, window, cooldown, Specter-owned shield layers),
     `SpecterCowardiceComponent` (`sparkdlc:specter_cowardice`, synced only to its owner and to raw-role Specters) and
     the world `SpecterOtherworldComponent` (`sparkdlc:specter_otherworld`: window ticks and the BGM variant, synced to

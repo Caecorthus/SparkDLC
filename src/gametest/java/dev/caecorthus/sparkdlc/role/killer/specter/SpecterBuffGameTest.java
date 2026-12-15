@@ -88,6 +88,15 @@ public final class SpecterBuffGameTest implements FabricGameTest {
         test.complete();
     }
 
+    /** The moodle's time runs to the end of the last level and holds at a moment left until the server decays it. */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void fearMoodleTimeCoversEveryLevel(TestContext test) {
+        test.assertEquals(3 * 60 * 20, SpecterRules.fearTicksLeft(3, 0), "three fresh levels last three minutes");
+        test.assertEquals(70 * 20, SpecterRules.fearTicksLeft(2, 50 * 20), "level two with ten seconds left of it");
+        test.assertEquals(1, SpecterRules.fearTicksLeft(1, 61 * 20), "a late decay keeps the badge");
+        test.complete();
+    }
+
     private static ServerPlayerEntity add(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players,
                                           Role role, BlockPos position) {
         var player = FakePlayer.get(world, new GameProfile(UUID.randomUUID(), "specter-test-" + players.size()));

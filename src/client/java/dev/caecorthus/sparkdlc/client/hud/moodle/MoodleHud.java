@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.hud.moodle;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.instinct.InstinctMoodles;
+import dev.caecorthus.sparkdlc.client.role.killer.specter.SpecterFearMoodle;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import net.minecraft.client.MinecraftClient;
@@ -24,7 +25,6 @@ import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -184,20 +184,17 @@ public final class MoodleHud {
     }
 
     /**
-     * The player's own effects and the instinct moodle the client decided ({@link InstinctMoodles}). The two instinct
-     * effects are display-only: a real instance (an {@code /effect give}, an effect generator block) is left out, so
-     * only the client's decision shows. / 玩家自身的效果，加上客户端判定的本能 moodle（{@link InstinctMoodles}）。两个本能效果
+     * The player's own effects and the moodles the client decided: the instinct one ({@link InstinctMoodles}) and the
+     * Specter's fear ({@link SpecterFearMoodle}). Their effects are display-only: a real instance (an
+     * {@code /effect give}, an effect generator block) is left out, so only the client's decision shows.
+     * 玩家自身的效果，加上客户端判定的 moodle：本能（{@link InstinctMoodles}）与幽魂的恐惧（{@link SpecterFearMoodle}）。它们的效果
      * 仅用于显示：真实的实例（{@code /effect give}、效果发生器方块）被排除，只显示客户端的判定。
      */
-    private static Collection<StatusEffectInstance> shownEffects(ClientPlayerEntity player) {
-        List<StatusEffectInstance> instinct = InstinctMoodles.shown();
-        Collection<StatusEffectInstance> own = player.getStatusEffects();
-        if (instinct.isEmpty() && own.stream().noneMatch(MoodleHud::pinned)) {
-            return own;
-        }
-        List<StatusEffectInstance> all = new ArrayList<>(instinct);
-        for (StatusEffectInstance instance : own) {
-            if (!pinned(instance)) {
+    private static List<StatusEffectInstance> shownEffects(ClientPlayerEntity player) {
+        List<StatusEffectInstance> all = new ArrayList<>(InstinctMoodles.shown());
+        all.addAll(SpecterFearMoodle.shown(player));
+        for (StatusEffectInstance instance : player.getStatusEffects()) {
+            if (!pinned(instance) && !SpecterFearMoodle.is(instance.getEffectType())) {
                 all.add(instance);
             }
         }

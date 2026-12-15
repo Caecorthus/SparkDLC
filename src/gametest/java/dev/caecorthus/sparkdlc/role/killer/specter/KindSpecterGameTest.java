@@ -14,6 +14,7 @@ import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.util.ShopEntry;
 import dev.doctor4t.wathe.util.ShopUtils;
+import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -49,14 +51,22 @@ public final class KindSpecterGameTest implements FabricGameTest {
             // A plain Specter's fear is replaced, not added to. / 普通幽魂的恐惧被取代，而不是叠加。
             SpecterFearComponent fear = SpecterFearComponent.KEY.get(marked);
             fear.addLevel(1, false);
+            test.assertEquals(1, syncedLevel(fear, marked), "fear reaches the client");
             SpecterPlayerComponent.KEY.get(specter).mark(marked.getUuid());
             SpecterSkillService.use(specter);
+            test.assertEquals(0, syncedLevel(fear, marked), "soothing shows no fear moodle");
             for (int tick = 0; tick < SpecterRules.fearDrainIntervalTicks(2); tick++) {
                 fear.serverTick();
             }
             assertSanity(test, marked, 60, "two soothing levels give 10 sanity back after 10 s");
         }
         test.complete();
+    }
+
+    private static int syncedLevel(SpecterFearComponent fear, ServerPlayerEntity owner) {
+        RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), owner.getRegistryManager());
+        fear.writeSyncPacket(buf, owner);
+        return buf.readVarInt();
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)

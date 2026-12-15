@@ -2346,6 +2346,11 @@ public final class SlimeMapImports {
             probeConfiguration.remove(dev.caecorthus.sparkdlc.mapedit.MapRules.KEY);
             NbtCompound rules = metadata.getCompound("MapConfiguration").getCompound(dev.caecorthus.sparkdlc.mapedit.MapRules.KEY);
             if (!rules.isEmpty()) probeConfiguration.put(dev.caecorthus.sparkdlc.mapedit.MapRules.KEY, rules.copy());
+            // The rooms are the fallback of the maximum (MapRules.capacity); a removed list is removed here too.
+            // 房间是最多人数的回落来源（MapRules.capacity）；被删除的房间列表在这里同样删除。
+            NbtElement rooms = metadata.getCompound("MapConfiguration").get(dev.caecorthus.sparkdlc.mapedit.MapEditConfig.KEY_ROOMS);
+            if (rooms != null) probeConfiguration.put(dev.caecorthus.sparkdlc.mapedit.MapEditConfig.KEY_ROOMS, rooms.copy());
+            else probeConfiguration.remove(dev.caecorthus.sparkdlc.mapedit.MapEditConfig.KEY_ROOMS);
             if (metadata.contains("MapVariables", NbtElement.COMPOUND_TYPE)) probe.put("MapVariables", metadata.getCompound("MapVariables").copy());
             if (!probe.equals(entry.probeMetadata)) {
                 putCatalog(server, new CatalogEntry(map, entry.state, entry.templateInstalled,

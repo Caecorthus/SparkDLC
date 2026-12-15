@@ -153,6 +153,34 @@ public final class NativeSlimeWorld implements AutoCloseable {
     public int roundTimeOfDay() { return roundTimeOfDay; }
     public int roundTimeFlow() { return roundTimeFlow; }
 
+    /**
+     * The clock of an editing copy from before its time-rule preview; null while it shows its own time.
+     * 编辑副本在预览时间规则之前的时钟；显示自身时间时为 null。
+     */
+    private @org.jetbrains.annotations.Nullable Long authoredDayTime;
+
+    /**
+     * Editing copy, server thread: shows {@code timeOfDay}, the map's own time rule, as a preview, or puts the clock
+     * back for {@code MapRules.MAP_TIME}. The clock from before the first preview stays the map's authored time
+     * ({@link #authoredDayTime}), so a draft or a template never stores a preview as the map's own time.
+     * 编辑副本，服务端线程：把地图自身的时间规则 {@code timeOfDay} 作为预览显示；{@code MapRules.MAP_TIME} 时把时钟拨回。首次预览
+     * 之前的时钟仍是地图作者设定的时间（{@link #authoredDayTime}），草稿与模板因此不会把预览存成地图自己的时间。
+     */
+    public void previewTimeOfDay(int timeOfDay) {
+        if (timeOfDay == dev.caecorthus.sparkdlc.mapedit.MapRules.MAP_TIME) {
+            if (authoredDayTime != null) world.setTimeOfDay(authoredDayTime);
+            authoredDayTime = null;
+            return;
+        }
+        if (authoredDayTime == null) authoredDayTime = world.getTimeOfDay();
+        world.setTimeOfDay(timeOfDay);
+    }
+
+    /** The day time the map's author set: the clock, or the one a preview replaced. / 地图作者设定的时间：时钟本身，或被预览顶替的那个。 */
+    public long authoredDayTime() {
+        return authoredDayTime != null ? authoredDayTime : world.getTimeOfDay();
+    }
+
     /** Per-player tick checks must not copy the full environment, room list and map variables. */
     public boolean taskEnabled(MapTaskConfiguration.TaskType type) {
         return MapTaskConfiguration.taskEnabled(configDocument, type);

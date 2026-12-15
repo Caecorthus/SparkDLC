@@ -1121,6 +1121,7 @@ public final class MapEditScreen extends Screen {
         y = ruleTextRow(config, MapRules.DISPLAY_NAME, MapEditClientState.sessionDisplayName(), y);
         y = ruleTextRow(config, MapRules.DESCRIPTION, "", y);
         y = panelCaptionBlock(y + 2, tr("rules.players_hint").getString(), MUTED);
+        y = playerLimitsIgnoredCaption(lobby, y);
         return sectionEnd(start, y, MODULE_POSE);
     }
 
@@ -1132,6 +1133,7 @@ public final class MapEditScreen extends Screen {
         y = ruleClockRows(lobby, null, true, y);
         y = ruleNumberPair(lobby, null, true, MapRules.Field.ROUND_MINUTES, MapRules.Field.MIN_PLAYERS, y);
         y = panelCaptionBlock(y + 2, tr("rules.lobby_hint").getString(), MUTED);
+        y = playerLimitsIgnoredCaption(lobby, y);
         y = sectionEnd(start, y, MODULE_POSE);
 
         start = y;
@@ -1171,6 +1173,15 @@ public final class MapEditScreen extends Screen {
         y += ROW_H + 4;
         y = panelCaptionBlock(y, tr("rules.bots_hint").getString(), MUTED);
         return sectionEnd(start, y, MODULE_ACTIONS);
+    }
+
+    /**
+     * While Wathe is set to ignore map player limits (its default), the fewest / most players above change nothing:
+     * one line says so. / Wathe 设为忽略地图人数限制（其默认值）时，上面的最少 / 最多人数不起任何作用：用一行说明。
+     */
+    private int playerLimitsIgnoredCaption(@Nullable NbtCompound lobby, int y) {
+        if (lobby == null || !lobby.getBoolean(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_IGNORES_PLAYER_LIMITS)) return y;
+        return panelCaptionBlock(y, tr("rules.player_limits_ignored").getString(), MUTED);
     }
 
     /** The time-of-day, time-flow and game-mode cycle rows, plus the custom time input. / 时刻、流逝与模式三行及自定义时刻输入。 */
@@ -1276,8 +1287,8 @@ public final class MapEditScreen extends Screen {
         Text label = tr("rules.field." + key);
         caption(form.rowTop(y, 0), label, DIM, panelLeft(), panelWidth());
         String value = MapRules.text(root, key);
-        Input input = input(panelLeft(), form.inputTop(y, 0), panelWidth(), value == null ? "" : value, label);
-        input.setMaxLength(key.equals(MapRules.DISPLAY_NAME) ? MapRules.MAX_NAME : MapRules.MAX_DESCRIPTION);
+        Input input = input(panelLeft(), form.inputTop(y, 0), panelWidth(), value == null ? "" : value, label,
+                key.equals(MapRules.DISPLAY_NAME) ? MapRules.MAX_NAME : MapRules.MAX_DESCRIPTION);
         if (!placeholder.isEmpty()) input.setPlaceholder(Text.literal(placeholder).styled(style -> style.withColor(DIM)));
         ruleTexts.put(key, input);
         return form.rowsBottom(y, 1);
@@ -1311,8 +1322,16 @@ public final class MapEditScreen extends Screen {
             MapRules.set(candidate, field, value);
         }
         for (var entry : ruleTexts.entrySet()) {
-            String text = entry.getValue().getText().trim();
-            MapRules.setText(candidate, entry.getKey(), text.isEmpty() ? null : text);
+            // strip, not trim: a name of full-width spaces only is blank as well, and inherits. / 用 strip 而非 trim：
+            // 只有全角空格的名称同样是空白，按继承处理。
+            String text = entry.getValue().getText().strip();
+            try {
+                MapRules.setText(candidate, entry.getKey(), text.isEmpty() ? null : text);
+            } catch (IllegalArgumentException invalid) {
+                inputError = tr("problem.describe", tr("rules.field." + entry.getKey()).getString(),
+                        tr("problem.invalid_rules").getString()).getString();
+                return false;
+            }
         }
         if (botCountInput != null) {
             try {
@@ -2712,8 +2731,16 @@ public final class MapEditScreen extends Screen {
     }
 
     private Input input(int x, int y, int w, String value, Text label) {
+        return input(x, y, w, value, label, 96);
+    }
+
+    /**
+     * {@code maxLength} is in force before the text goes in: the widget cuts a longer value at once.
+     * {@code maxLength} 先于文字生效：控件会立刻截断更长的值。
+     */
+    private Input input(int x, int y, int w, String value, Text label, int maxLength) {
         Input input = new Input(x, y, w, label);
-        input.setMaxLength(96);
+        input.setMaxLength(maxLength);
         input.setText(value);
         input.appliedValue = value;
         input.setChangedListener(ignored -> formEdited = true);

@@ -48,6 +48,7 @@ public final class LobbyMapResetBootstrap {
         dev.caecorthus.sparkdlc.mapedit.MapEnvironmentService.register();
         // World keys are shared by every singleplayer save. / 所有单人存档共用同一组世界键。
         ServerLifecycleEvents.SERVER_STOPPED.register(SlimeMaps::clear);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> LobbyRules.clear());
         ServerLifecycleEvents.SERVER_STOPPED.register(
                 dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeStorageLifecycle::stopped);
     }

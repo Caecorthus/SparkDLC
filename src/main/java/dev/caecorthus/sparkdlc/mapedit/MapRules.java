@@ -181,14 +181,28 @@ public final class MapRules {
         return result;
     }
 
-    /** Copies every rules leaf of {@code patch} over {@code target}; a patch leaf set to an empty compound clears. */
+    /**
+     * Copies the rules leaves of {@code patch} over {@code target}; a patch leaf set to an empty compound clears. The
+     * patch comes from a client: a key that is no rule, or a value of another type than its rule has, is left out, so
+     * the lobby file only ever holds rules. / 把 {@code patch} 中的规则叶子覆盖到 {@code target}；设为空 compound 的叶子表示
+     * 清除。补丁来自客户端：不是规则的键、或类型与该规则不符的值一律略过，大厅文件里因此只会有规则。
+     */
     public static void apply(NbtCompound target, NbtCompound patch) {
         NbtCompound values = rules(patch);
         for (String key : values.getKeys()) {
             NbtElement value = values.get(key);
             if (value instanceof NbtCompound clear && clear.isEmpty()) removeLeaf(target, key);
-            else editable(target).put(key, value.copy());
+            else if (value.getType() == leafType(key)) editable(target).put(key, value.copy());
         }
+    }
+
+    /** The NBT type of the rules leaf {@code key}, or -1 when no rule has that key. / 规则叶子的 NBT 类型；不是规则的键为 -1。 */
+    private static int leafType(String key) {
+        if (key.equals(GAME_MODE) || key.equals(DISPLAY_NAME) || key.equals(DESCRIPTION)) return NbtElement.STRING_TYPE;
+        for (Field field : Field.values()) {
+            if (field.key.equals(key)) return NbtElement.INT_TYPE;
+        }
+        return -1;
     }
 
     /**

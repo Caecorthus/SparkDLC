@@ -118,6 +118,22 @@ public final class MapRulesGameTest implements FabricGameTest {
         context.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_vote")
+    public void theLastRoundsCountARepeatedMapEachTime(TestContext context) {
+        Identifier a = Identifier.of("sparkdlc_test", "recent_a"), b = Identifier.of("sparkdlc_test", "recent_b");
+        LobbyRules.recordRound(b);
+        LobbyRules.recordRound(a);
+        LobbyRules.recordRound(a);
+        List<Identifier> recent = LobbyRules.recent(2);
+        context.assertTrue(recent.equals(List.of(a, a)), "the last two rounds: " + recent);
+        List<MapVotingComponent.VotingMapEntry> available = new ArrayList<>(List.of(
+                new MapVotingComponent.VotingMapEntry(a, "a", "", 1, 16), new MapVotingComponent.VotingMapEntry(b, "b", "", 1, 16)));
+        MapControl.applyVoteRules(available, new ArrayList<>(), recent, 0, new Random(1));
+        context.assertTrue(available.size() == 1 && available.getFirst().dimensionId().equals(b),
+                "a map played three rounds ago sat out the vote: " + available);
+        context.complete();
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_autostart")
     public void theAutomaticStartFollowsTheLobbyRules(TestContext context) {
         MinecraftServer server = context.getWorld().getServer();
@@ -133,8 +149,10 @@ public final class MapRulesGameTest implements FabricGameTest {
             LobbyRules.adopt(server, rules);
             var lobbyComponent = LobbyMapResetComponent.KEY.get(server.getScoreboard());
             context.assertTrue(autoStart.startTime == 140, "countdown ticks: " + autoStart.startTime);
-            context.assertTrue(lobbyComponent.autoStartThreshold(6) == 3 && LobbyRules.autoStartPlayers(6) == 3,
-                    "the auto-start threshold did not follow the rules");
+            context.assertTrue(lobbyComponent.autoStartThreshold(2) == 3, "the auto-start threshold did not follow the rules");
+            // A start below the game mode's own minimum is refused, so the countdown never waits for fewer. / 低于游戏模式
+            // 自身最少人数的开局会被拒绝，倒计时因此不会等待更少的人数。
+            context.assertTrue(lobbyComponent.autoStartThreshold(6) == 6, "the auto-start threshold went below the mode's minimum");
             context.assertTrue(LobbyRules.voteTicks() == 240, "vote ticks: " + LobbyRules.voteTicks());
             MapRules.set(rules, MapRules.Field.AUTO_START, 0);
             LobbyRules.adopt(server, rules);
@@ -149,6 +167,28 @@ public final class MapRulesGameTest implements FabricGameTest {
         context.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_autostart")
+    public void countdownSecondsAloneRetimeARunningCountdownAndNeverStartOne(TestContext context) {
+        MinecraftServer server = context.getWorld().getServer();
+        AutoStartComponent autoStart = AutoStartComponent.KEY.get(server.getOverworld());
+        int original = autoStart.startTime;
+        NbtCompound before = LobbyRules.root();
+        try {
+            NbtCompound rules = root();
+            MapRules.set(rules, MapRules.Field.AUTO_START_SECONDS, 9);
+            autoStart.setStartTime(30 * 20);
+            LobbyRules.adopt(server, rules);
+            context.assertTrue(autoStart.startTime == 9 * 20, "a running countdown kept its length: " + autoStart.startTime);
+            autoStart.setStartTime(0);
+            LobbyRules.adopt(server, rules);
+            context.assertTrue(autoStart.startTime == 0, "seconds alone started a stopped countdown: " + autoStart.startTime);
+        } finally {
+            LobbyRules.adopt(server, before);
+            autoStart.setStartTime(original);
+        }
+        context.complete();
+    }
+
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_start")
     public void aRoundStartsWithTheRulesModeAndLength(TestContext context) {
         NbtCompound map = root();
@@ -156,7 +196,7 @@ public final class MapRulesGameTest implements FabricGameTest {
         NbtCompound lobby = root();
         Identifier id = Identifier.of("test", "rules_start");
         var murder = WatheGameModes.MURDER;
-        context.assertTrue(SlimeMaps.roundMode(murder, map, lobby, id) == WatheGameModes.DISCOVERY, "the map's mode was not used");
+        context.assertTrue(SlimeMaps.roundMode(murder, map, lobby, id, 6) == WatheGameModes.DISCOVERY, "the map's mode was not used");
         context.assertTrue(SlimeMaps.roundTicks(4800, murder, WatheGameModes.DISCOVERY, map, lobby)
                         == WatheGameModes.DISCOVERY.defaultStartTime * 1200,
                 "a changed mode did not bring its own length");
@@ -165,7 +205,23 @@ public final class MapRulesGameTest implements FabricGameTest {
                 "the lobby's round length was not used");
         context.assertTrue(SlimeMaps.roundTicks(4800, murder, murder, root(), root()) == 4800, "no rules changed the length");
         MapRules.setGameMode(map, "test:no_such_mode");
-        context.assertTrue(SlimeMaps.roundMode(murder, map, lobby, id) == murder, "an unknown mode replaced the lobby's");
+        context.assertTrue(SlimeMaps.roundMode(murder, map, lobby, id, 6) == murder, "an unknown mode replaced the lobby's");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "map_rules_start")
+    public void aRulesModeTheRosterIsTooSmallForFallsBackToTheLobbysMode(TestContext context) {
+        NbtCompound map = root();
+        MapRules.setGameMode(map, WatheGameModes.MURDER_ID.toString());
+        Identifier id = Identifier.of("test", "rules_start_roster");
+        var murder = WatheGameModes.MURDER;
+        var discovery = WatheGameModes.DISCOVERY;
+        var chosen = SlimeMaps.roundMode(discovery, map, root(), id, murder.minPlayerCount - 1);
+        context.assertTrue(chosen == discovery, "a mode started below its own player count: " + chosen.identifier);
+        context.assertTrue(SlimeMaps.roundTicks(4800, discovery, chosen, map, root()) == 4800,
+                "the fallback mode did not keep the length the lobby started with");
+        context.assertTrue(SlimeMaps.roundMode(discovery, map, root(), id, murder.minPlayerCount) == murder,
+                "a full roster did not get the rule's mode");
         context.complete();
     }
 
@@ -199,8 +255,15 @@ public final class MapRulesGameTest implements FabricGameTest {
             NbtCompound patch = root();
             MapRules.set(patch, MapRules.Field.VOTE_CANDIDATES, 3);
             MapRules.set(patch, MapRules.Field.TIME_OF_DAY, MapRules.SUNDOWN);
+            // A leaf that is no rule, and a rule of the wrong type, never reach the file. / 不是规则的叶子与类型不符的规则都不会进文件。
+            NbtCompound patchRules = patch.getCompound(MapEditConfig.KEY_MAP_CONFIGURATION).getCompound(MapRules.KEY);
+            patchRules.putString("no_such_rule", "x".repeat(1024));
+            patchRules.putString(MapRules.Field.VOTE_SECONDS.key, "45");
             SharedLobbyConfig.save(server, null, null, patch);
             NbtCompound saved = NbtIo.readCompressed(file, NbtSizeTracker.ofUnlimitedBytes());
+            NbtCompound savedRules = saved.getCompound(MapEditConfig.KEY_MAP_CONFIGURATION).getCompound(MapRules.KEY);
+            context.assertTrue(!savedRules.contains("no_such_rule") && !savedRules.contains(MapRules.Field.VOTE_SECONDS.key),
+                    "the lobby file holds leaves that are no rules: " + savedRules);
             context.assertTrue(MapRules.get(saved, MapRules.Field.VOTE_CANDIDATES).orElse(-1) == 3
                             && MapRules.get(saved, MapRules.Field.TIME_OF_DAY).orElse(-2) == MapRules.SUNDOWN,
                     "the lobby file lacks the rules: " + saved);

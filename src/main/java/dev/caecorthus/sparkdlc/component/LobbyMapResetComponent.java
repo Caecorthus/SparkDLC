@@ -79,8 +79,14 @@ public final class LobbyMapResetComponent implements AutoSyncedComponent {
         return autoStartPlayers;
     }
 
-    public int autoStartThreshold(int fallback) {
-        return autoStartPlayers > 0 ? autoStartPlayers : fallback;
+    /**
+     * The players the countdown and its HUD line wait for. Never below {@code modeMinimum}, the game mode's own
+     * count: a start with fewer is refused ({@code SlimeMaps.interceptStart}), so a lower threshold would count down
+     * to a refusal again and again. / 倒计时及其 HUD 提示等待的人数。绝不低于游戏模式自身的人数 {@code modeMinimum}：
+     * 人数更少的开局会被拒绝（{@code SlimeMaps.interceptStart}），更低的门槛只会让倒计时一次次数到被拒绝。
+     */
+    public int autoStartThreshold(int modeMinimum) {
+        return Math.max(autoStartPlayers, modeMinimum);
     }
 
     public void setAutoStartPlayers(int players) {

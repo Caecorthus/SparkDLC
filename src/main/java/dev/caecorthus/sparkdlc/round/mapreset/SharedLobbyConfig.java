@@ -192,12 +192,16 @@ public final class SharedLobbyConfig {
     private static NbtCompound rulesAfterCommands(MinecraftServer server) {
         NbtCompound rules = LobbyRules.root();
         var auto = dev.doctor4t.wathe.cca.AutoStartComponent.KEY.get(server.getOverworld());
-        if (dev.caecorthus.sparkdlc.mapedit.MapRules.get(rules, dev.caecorthus.sparkdlc.mapedit.MapRules.Field.AUTO_START).isPresent()) {
-            dev.caecorthus.sparkdlc.mapedit.MapRules.set(rules, dev.caecorthus.sparkdlc.mapedit.MapRules.Field.AUTO_START, auto.startTime > 0 ? 1 : 0);
-            int seconds = auto.startTime / 20;
-            if (auto.startTime > 0 && dev.caecorthus.sparkdlc.mapedit.MapRules.Field.AUTO_START_SECONDS.accepts(seconds)) {
-                dev.caecorthus.sparkdlc.mapedit.MapRules.set(rules, dev.caecorthus.sparkdlc.mapedit.MapRules.Field.AUTO_START_SECONDS, seconds);
-            }
+        var switchField = dev.caecorthus.sparkdlc.mapedit.MapRules.Field.AUTO_START;
+        var secondsField = dev.caecorthus.sparkdlc.mapedit.MapRules.Field.AUTO_START_SECONDS;
+        boolean switchSet = dev.caecorthus.sparkdlc.mapedit.MapRules.get(rules, switchField).isPresent();
+        if (switchSet) dev.caecorthus.sparkdlc.mapedit.MapRules.set(rules, switchField, auto.startTime > 0 ? 1 : 0);
+        // Seconds set without the switch retime a running countdown (LobbyRules.apply), so they follow a command too.
+        // 未设开关而只设的秒数会改动运行中的倒计时（LobbyRules.apply），因此同样跟随指令。
+        int seconds = auto.startTime / 20;
+        if ((switchSet || dev.caecorthus.sparkdlc.mapedit.MapRules.get(rules, secondsField).isPresent())
+                && auto.startTime > 0 && secondsField.accepts(seconds)) {
+            dev.caecorthus.sparkdlc.mapedit.MapRules.set(rules, secondsField, seconds);
         }
         return rules;
     }

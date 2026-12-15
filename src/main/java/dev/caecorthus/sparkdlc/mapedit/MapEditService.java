@@ -317,6 +317,7 @@ public final class MapEditService {
         var mode = dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(lobby).getGameMode();
         snapshot.putInt(LOBBY_MODE_PLAYERS, mode == null ? MapRules.DEFAULT_MIN_PLAYERS : mode.minPlayerCount);
         snapshot.putBoolean(LOBBY_CARPET, dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.available());
+        snapshot.putBoolean(LOBBY_IGNORES_PLAYER_LIMITS, dev.doctor4t.wathe.WatheConfig.ignoreMapPlayerLimit);
         snapshot.putInt(LOBBY_BOTS, dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.online(lobby.getServer()).size());
         return snapshot;
     }
@@ -324,6 +325,13 @@ public final class MapEditService {
     /** Lobby snapshot keys beside the variables: Wathe's current countdown, the mode threshold, Carpet and its bots. */
     public static final String LOBBY_AUTO_START_TICKS = "SparkAutoStartTicks", LOBBY_MODE_PLAYERS = "SparkModePlayers",
             LOBBY_CARPET = "SparkCarpet", LOBBY_BOTS = "SparkBots";
+    /**
+     * Lobby snapshot key: Wathe's {@code ignoreMapPlayerLimit} switch (on by default). While it is on Wathe lists every
+     * map for any player count and skips the vote's minimum, so the player bounds of the rules do nothing; the rules
+     * pages say so. / 大厅快照键：Wathe 的 {@code ignoreMapPlayerLimit} 开关（默认开启）。开启时 Wathe 对任何人数都列出全部地图
+     * 并跳过投票的最少人数，规则里的人数范围因此不起作用；规则页会说明这一点。
+     */
+    public static final String LOBBY_IGNORES_PLAYER_LIMITS = "SparkIgnoresPlayerLimits";
     /** Lobby apply keys of a test-bot request: "spawn" with a count, or "clear". / 测试假人请求的键。 */
     public static final String LOBBY_BOT_ACTION = "SparkBotAction", LOBBY_BOT_COUNT = "SparkBotCount";
 

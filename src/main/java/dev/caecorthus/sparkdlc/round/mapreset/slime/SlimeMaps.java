@@ -502,7 +502,7 @@ public final class SlimeMaps {
             // The round rules: the map's game mode and round length over the lobby's, over what the lobby started
             // with. / 对局规则：地图的游戏模式与对局时长优先于大厅的，再优先于大厅开局时传入的。
             NbtCompound lobbyRules = dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.root();
-            GameMode mode = roundMode(start.mode(), mapConfig, lobbyRules, slot.key.getValue());
+            GameMode mode = roundMode(start.mode(), mapConfig, lobbyRules, slot.key.getValue(), roster.size());
             arenaGame.setGameMode(mode);
             arenaGame.setMapEffect(start.effect());
             GameTimeComponent.KEY.get(arena).setResetTime(roundTicks(start.time(), start.mode(), mode, mapConfig, lobbyRules));
@@ -530,26 +530,24 @@ public final class SlimeMaps {
     }
 
     /**
-     * One start attempt in a match copy whose roster is locked: the only way into Wathe's {@code initializeGame}.
-     * The first is made by {@link #dispatch}. If it leaves the copy STARTING, a game mode is holding the start
-     * (the dual-select pick): the roster stays locked and Wathe's next attempts, one per tick of the copy, come
-     * back here through {@link #interceptInitialize}. The roster is released as soon as the copy is ACTIVE or the
-     * start is dropped, so a round that runs can never be initialised again.
-     * 在名单已锁定的比赛副本里做一次开局尝试：这是进入 Wathe {@code initializeGame} 的唯一入口。第一次由 {@link #dispatch}
-     * 发起。若尝试之后副本仍是 STARTING，说明模式按住了开局（双选抉择）：名单保持锁定，Wathe 随后的尝试（副本每刻一次）经
-     * {@link #interceptInitialize} 回到这里。副本一旦变为 ACTIVE 或开局被放弃，名单立即释放，因此进行中的对局不可能被再次初始化。
+     * The game mode a round starts with: the map's or the lobby's rule when it names a registered mode that
+     * {@code players} are enough for, otherwise the mode the lobby started with — the start was admitted against that
+     * mode's player count, not the rule's. / 一局开局用的游戏模式：地图或大厅规则指定了已注册、且 {@code players} 人足够的模式时
+     * 用它，否则用大厅开局时的模式——开局是按后者的人数门槛放行的，而不是规则指定模式的。
      */
-    /**
-     * The game mode a round starts with: the map's or the lobby's rule when it names a registered mode, otherwise the
-     * mode the lobby started with. / 一局开局用的游戏模式：地图或大厅规则指定了已注册模式时用它，否则用大厅开局时的模式。
-     */
-    public static GameMode roundMode(GameMode started, NbtCompound mapConfig, NbtCompound lobbyRules, net.minecraft.util.Identifier map) {
+    public static GameMode roundMode(GameMode started, NbtCompound mapConfig, NbtCompound lobbyRules,
+                                     net.minecraft.util.Identifier map, int players) {
         String id = dev.caecorthus.sparkdlc.mapedit.MapRules.gameMode(mapConfig, lobbyRules);
         if (id.isEmpty()) return started;
         var parsed = net.minecraft.util.Identifier.tryParse(id);
         GameMode chosen = parsed == null ? null : dev.doctor4t.wathe.api.WatheGameModes.GAME_MODES.get(parsed);
         if (chosen == null) {
             SparkDLC.LOGGER.warn("Map {} asks for game mode {}, which is not registered; starting {}", map, id, started.identifier);
+            return started;
+        }
+        if (players < chosen.minPlayerCount) {
+            SparkDLC.LOGGER.warn("Map {} asks for game mode {}, which needs {} players and has {}; starting {}",
+                    map, id, chosen.minPlayerCount, players, started.identifier);
             return started;
         }
         return chosen;
@@ -566,6 +564,16 @@ public final class SlimeMaps {
         return mode == startedMode ? started : mode.defaultStartTime * 60 * 20;
     }
 
+    /**
+     * One start attempt in a match copy whose roster is locked: the only way into Wathe's {@code initializeGame}.
+     * The first is made by {@link #dispatch}. If it leaves the copy STARTING, a game mode is holding the start
+     * (the dual-select pick): the roster stays locked and Wathe's next attempts, one per tick of the copy, come
+     * back here through {@link #interceptInitialize}. The roster is released as soon as the copy is ACTIVE or the
+     * start is dropped, so a round that runs can never be initialised again.
+     * 在名单已锁定的比赛副本里做一次开局尝试：这是进入 Wathe {@code initializeGame} 的唯一入口。第一次由 {@link #dispatch}
+     * 发起。若尝试之后副本仍是 STARTING，说明模式按住了开局（双选抉择）：名单保持锁定，Wathe 随后的尝试（副本每刻一次）经
+     * {@link #interceptInitialize} 回到这里。副本一旦变为 ACTIVE 或开局被放弃，名单立即释放，因此进行中的对局不可能被再次初始化。
+     */
     private static void initializeArena(Slot slot, ServerWorld arena) {
         GameWorldComponent arenaGame = GameWorldComponent.KEY.get(arena);
         boolean held = false;

@@ -65,20 +65,18 @@ public final class LobbyRules {
         if (server.getOverworld() == null) return;
         NbtCompound rules = current;
         OptionalInt enabled = MapRules.get(rules, MapRules.Field.AUTO_START);
-        if (enabled.isPresent()) {
+        OptionalInt length = MapRules.get(rules, MapRules.Field.AUTO_START_SECONDS);
+        if (enabled.isPresent() || length.isPresent()) {
             AutoStartComponent autoStart = AutoStartComponent.KEY.get(server.getOverworld());
-            int seconds = MapRules.get(rules, MapRules.Field.AUTO_START_SECONDS)
-                    .orElse(Math.max(1, autoStart.startTime > 0 ? autoStart.startTime / 20 : 30));
-            int start = enabled.getAsInt() == 1 ? seconds * 20 : 0;
+            // A switch the lobby never set is Wathe's own: seconds alone retime a running countdown and never
+            // start a stopped one. / 大厅未设置的开关即 Wathe 自身的状态：只填秒数会改动运行中的倒计时，不会启动已停止的。
+            boolean on = enabled.isPresent() ? enabled.getAsInt() == 1 : autoStart.startTime > 0;
+            int seconds = length.orElse(Math.max(1, autoStart.startTime > 0 ? autoStart.startTime / 20 : 30));
+            int start = on ? seconds * 20 : 0;
             if (autoStart.startTime != start) autoStart.setStartTime(start);
         }
         LobbyMapResetComponent.KEY.get(server.getScoreboard())
                 .setAutoStartPlayers(MapRules.get(rules, MapRules.Field.AUTO_START_PLAYERS).orElse(0));
-    }
-
-    /** The players an automatic start waits for, or {@code fallback} (the game mode's). / 自动开始所需人数。 */
-    public static int autoStartPlayers(int fallback) {
-        return MapRules.get(current, MapRules.Field.AUTO_START_PLAYERS).orElse(fallback);
     }
 
     /** The fewest players a vote needs. / 投票所需最少人数。 */
@@ -98,9 +96,11 @@ public final class LobbyRules {
         return MapRules.get(current, MapRules.Field.VOTE_AVOID_RECENT).orElse(0);
     }
 
-    /** A round started on {@code map}. / 一局在 {@code map} 上开始。 */
+    /**
+     * A round started on {@code map}. One entry per round, a map played twice is in twice: {@link #recent} counts
+     * rounds, not maps. / 一局在 {@code map} 上开始。每局一条，连打两局的地图记两次：{@link #recent} 数的是局数而非地图数。
+     */
     public static synchronized void recordRound(Identifier map) {
-        RECENT.remove(map);
         RECENT.addFirst(map);
         while (RECENT.size() > RECENT_LIMIT) RECENT.removeLast();
     }
@@ -115,8 +115,12 @@ public final class LobbyRules {
         return result;
     }
 
-    /** Test seam: forget every rule and recent round. / 测试接缝：清除全部规则与最近对局。 */
-    public static synchronized void reset() {
+    /**
+     * The server stopped: the rules and the recent rounds belong to its world, and the next world of this JVM (another
+     * singleplayer save) starts without them. / 服务器已停止：规则与最近对局属于它的世界，本 JVM 的下一个世界（另一个单人存档）
+     * 不继承它们。
+     */
+    public static synchronized void clear() {
         current = new NbtCompound();
         RECENT.clear();
     }

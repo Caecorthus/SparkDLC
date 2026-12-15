@@ -42,9 +42,9 @@ public abstract class AutoStartComponentMapResetMixin {
     }
 
     /**
-     * The players the countdown waits for: the lobby rules' threshold when one is set (synced to both sides through the
-     * lobby component), else the game mode's own. / 倒计时等待的人数：大厅规则设置了门槛时用它（经大厅组件同步到两端），
-     * 否则沿用游戏模式自身的门槛。
+     * The players the countdown waits for: the lobby rules' threshold when one is set above the game mode's own
+     * (synced to both sides through the lobby component), else the game mode's own. / 倒计时等待的人数：大厅规则设置的门槛
+     * 高于游戏模式自身的门槛时用它（经大厅组件同步到两端），否则沿用游戏模式自身的门槛。
      */
     @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "tick()V", at = @At(value = "FIELD",
             target = "Ldev/doctor4t/wathe/api/GameMode;minPlayerCount:I"))

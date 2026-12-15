@@ -1,5 +1,5 @@
 /*
- * Registration hub of the 26 missing historical map blocks, in the spirit of
+ * Registration hub of historical map blocks, in the spirit of
  * dev.caecorthus.sparkdlc.compat.SreMapBlocks: every block, item and block entity is registered
  * once under its exact historical id, and an id the original mod itself provides (when installed)
  * is left untouched. No canonical sparkdlc layer exists — registry resolution is the bridge.
@@ -26,16 +26,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * The 26 missing blocks of the attached maps: eighteen NoellesRoles scene blocks, five
- * WathExtras decorations (independent implementations — the project is all-rights-reserved, so
- * nothing of it is copied) and the three old-TMM fixtures camera/light_toilet/security_monitor.
- * Each registers under its exact historical id; SRE-sourced behavior ports keep the GPL-3.0
- * provenance headers of their originals, and the WathExtras five are written from the observed
- * map data alone.
- * <p>
- * 附件地图缺失的 26 个方块：十八个 NoellesRoles 场景方块、五个 WathExtras 装饰（独立实现——该项目保留所有
- * 权利，未拷贝其任何内容）与三个旧 TMM 设施 camera/light_toilet/security_monitor。全部按精确历史 ID 注册；
- * SRE 来源的行为移植保留原作 GPL-3.0 出处头，WathExtras 五项仅依据观察到的地图数据撰写。
+ * Keep linked fixtures under the ids stored in the original map palette.
  */
 public final class MapContentBlocks {
     private MapContentBlocks() {
@@ -53,12 +44,15 @@ public final class MapContentBlocks {
     public static final Identifier DEATH_FELL = Identifier.of("sparkdlc", "fell_out_of_train");
 
     // -----------------------------------------------------------------------------------------------------------
-    // The twenty-six blocks, grouped like the plan. / 26 个方块，按计划分组。
+    // Historical block ids. / 原始方块 ID。
     // -----------------------------------------------------------------------------------------------------------
 
     private static final List<String> PLUSH_IDS = List.of(
             "backvoice_plush", "canyuesama_plush", "haiman233_plush", "kaoruko_plush",
-            "lengxiaocn_plush", "none_plush", "tomato_plush", "custom_player_plush");
+            "lengxiaocn_plush", "none_plush", "tomato_plush", "custom_player_plush",
+            "baka_plush", "bamboo_plush", "biantwin_plush", "dio_plush", "furandoru_plush",
+            "fushimi_koniro_plush", "licraftlq_plush", "luoyeruoshui_plush", "mifan520_plush",
+            "milk_dragon_plush", "otith_plush", "reimu_plush", "xiao_hei_hand_plush", "xiaozhanqwq_plush");
 
     public static final String FLAMETHROWER = "flamethrower";
     public static final String INCINERATOR = "incinerator";
@@ -73,10 +67,11 @@ public final class MapContentBlocks {
 
     private static final List<String> WATHEXTRAS_IDS = List.of(
             "black_striped_carpet", "light_gray_striped_carpet", "service_bell",
-            "white_riveted_hull_small_panel", "yellow_moquette");
+            "white_riveted_hull_small_panel", "yellow_moquette", "black_moquette", "maroon_riveted_hull_small_wall");
 
     private static boolean registered;
     private static final List<Block> CUTOUT = new ArrayList<>();
+    private static final List<Block> TRANSLUCENT = new ArrayList<>();
 
     // Block entity types, created lazily inside register(). / 方块实体类型，在 register() 内惰性创建。
     private static BlockEntityType<MapPlushBlockEntity> plushType;
@@ -104,6 +99,20 @@ public final class MapContentBlocks {
         registerWathExtras();
         registerTmm();
         registerNoellesRoles();
+        OriginalSceneBlocks.register();
+        SceneTaskBlocks.register();
+        MapZiplineBlock.register();
+        for (String wood : List.of("dark_oak", "spruce")) {
+            register("watheextended", wood + "_cabinet", new dev.doctor4t.wathe.block.CabinetBlock(
+                    AbstractBlock.Settings.copy(Blocks.BARREL).nonOpaque()));
+        }
+        register("watheextended", "music_disc_box", new LinkedAudioBlock(AbstractBlock.Settings.copy(Blocks.OAK_PLANKS).nonOpaque()));
+        register("watheextraitems", "radio", new LinkedAudioBlock.Radio(AbstractBlock.Settings.copy(Blocks.OAK_PLANKS).nonOpaque()));
+        var skin = Identifier.of("starrailexpress", "skin");
+        if (!Registries.DATA_COMPONENT_TYPE.containsId(skin)) {
+            Registry.register(Registries.DATA_COMPONENT_TYPE, skin, net.minecraft.component.ComponentType.<String>builder()
+                    .codec(com.mojang.serialization.Codec.STRING).packetCodec(net.minecraft.network.codec.PacketCodecs.STRING).build());
+        }
         // Entity types must exist before the registries freeze: chunk loading resolves them by
         // id, never through these accessors. 实体类型必须在注册表冻结前存在：区块加载按 ID 解析它们，
         // 从不经过这些访问器。
@@ -119,6 +128,9 @@ public final class MapContentBlocks {
     // -----------------------------------------------------------------------------------------------------------
 
     private static void registerWathExtras() {
+        register("wathextras", "black_moquette", new WathExtrasBlocks.DecorCube(AbstractBlock.Settings.copy(Blocks.BLACK_WOOL)));
+        register("wathextras", "maroon_riveted_hull_small_wall", new net.minecraft.block.WallBlock(
+                AbstractBlock.Settings.copy(Blocks.IRON_BLOCK).nonOpaque()));
         register("wathextras", "black_striped_carpet", new WathExtrasBlocks.DecorCube(
                 AbstractBlock.Settings.copy(Blocks.BLACK_WOOL)));
         register("wathextras", "light_gray_striped_carpet", new WathExtrasBlocks.DecorCube(
@@ -139,6 +151,7 @@ public final class MapContentBlocks {
     // -----------------------------------------------------------------------------------------------------------
 
     private static void registerTmm() {
+        register("trainmurdermystery", "toilet_chair", new MapToiletBlock(MapToiletBlock.toiletSettings()));
         register("trainmurdermystery", "camera", new MapCameraBlock(
                 AbstractBlock.Settings.copy(Blocks.IRON_BLOCK).nonOpaque().strength(1.5F, 6.0F)));
         register("trainmurdermystery", "light_toilet", new MapToiletBlock(
@@ -164,9 +177,19 @@ public final class MapContentBlocks {
                 AbstractBlock.Settings.copy(Blocks.BARREL)));
         register("noellesroles", WATER_PUMP, new MapWaterPumpBlock(
                 AbstractBlock.Settings.copy(Blocks.IRON_BLOCK).nonOpaque().strength(1.5F, 6.0F)));
-        register("noellesroles", VENDING_MACHINES, new MapVendingMachinesBlock(
-                AbstractBlock.Settings.copy(Blocks.IRON_BLOCK).strength(1.5F, 6.0F)));
+        {
+            // The restored original model is a hollow frame with a semi-transparent glass pane
+            // (alpha 148–155 in vending_machines_tex.png): nonOpaque so the interior is visible,
+            // and the original registers the translucent render layer for it.
+            // 恢复的原模型是带半透玻璃窗的空心框体（vending_machines_tex.png 中 alpha 148–155）：
+            // nonOpaque 让内部可见，原作并为其注册半透明渲染层。
+            MapVendingMachinesBlock vendingMachines = new MapVendingMachinesBlock(
+                    AbstractBlock.Settings.copy(Blocks.IRON_BLOCK).nonOpaque().strength(1.5F, 6.0F));
+            translucentIfOwned(register("noellesroles", VENDING_MACHINES, vendingMachines), vendingMachines);
+        }
         register("noellesroles", FAKE_BLOCK, new MapFakeBlock(
+                AbstractBlock.Settings.copy(Blocks.OAK_PLANKS).nonOpaque()));
+        register("noellesroles", "breaking_bridge", new MapFakeBlock.Bridge(
                 AbstractBlock.Settings.copy(Blocks.OAK_PLANKS).nonOpaque()));
         {
             MapKillBlockPanel killPanel = new MapKillBlockPanel(
@@ -216,6 +239,13 @@ public final class MapContentBlocks {
     private static void cutoutIfOwned(Block registered, Block created) {
         if (registered == created && OWNED.contains(created)) {
             CUTOUT.add(created);
+        }
+    }
+
+    /** Adds the block to the translucent set only when this module owns it. / 仅当本模块拥有该方块时才加入半透明集合。 */
+    private static void translucentIfOwned(Block registered, Block created) {
+        if (registered == created && OWNED.contains(created)) {
+            TRANSLUCENT.add(created);
         }
     }
 
@@ -273,7 +303,8 @@ public final class MapContentBlocks {
         }
         Block toilet = blockOrNull("trainmurdermystery", "light_toilet");
         if (toilet != null) {
-            toiletType = registerType("trainmurdermystery", "toilet", MapToiletBlockEntity::new, toilet);
+            toiletType = registerType("trainmurdermystery", "toilet", MapToiletBlockEntity::new, toilet,
+                    blockOrNull("trainmurdermystery", "toilet_chair"));
         }
         Block laser = blockOrNull("noellesroles", LASER_STRIKE_CENTER);
         if (laser != null) {
@@ -293,7 +324,8 @@ public final class MapContentBlocks {
         if (fake != null) {
             // The fake block stores its payload under the breaking-bridge entity id, exactly as
             // the attachments do. 假方块的数据存于 breaking-bridge 实体 ID 下，与附件完全一致。
-            fakeBlockType = registerType("noellesroles", "breaking_bridge", MapFakeBlockEntity::new, fake);
+            fakeBlockType = registerType("noellesroles", "breaking_bridge", MapFakeBlockEntity::new, fake,
+                    blockOrNull("noellesroles", "breaking_bridge"));
         }
         for (String path : List.of(FLAMETHROWER, INCINERATOR, MANHOLE)) {
             Block block = blockOrNull("noellesroles", path);
@@ -386,9 +418,15 @@ public final class MapContentBlocks {
         for (String path : WATHEXTRAS_IDS) {
             ids.add(Identifier.of("wathextras", path));
         }
-        for (String path : List.of("camera", "light_toilet", "security_monitor")) {
+        for (String path : List.of("camera", "light_toilet", "security_monitor", "toilet_chair", "zipline")) {
             ids.add(Identifier.of("trainmurdermystery", path));
         }
+        ids.add(Identifier.of("noellesroles:breaking_bridge"));
+        ids.add(Identifier.of("watheextraitems:radio"));
+        for (String path : List.of("dark_oak_cabinet", "spruce_cabinet", "music_disc_box")) {
+            ids.add(Identifier.of("watheextended", path));
+        }
+        ids.addAll(SceneTaskBlocks.supportedBlockIds());
         return ids;
     }
 
@@ -402,6 +440,8 @@ public final class MapContentBlocks {
         for (String path : List.of("camera", "security_monitor", "toilet")) {
             ids.add(Identifier.of("trainmurdermystery", path));
         }
+        ids.add(Identifier.of(SceneTaskBlocks.NR, "scene_crop"));
+        ids.add(Identifier.of(SceneTaskBlocks.SRE, "jiangnan_folk_task"));
         return ids;
     }
 
@@ -416,6 +456,11 @@ public final class MapContentBlocks {
     /** Blocks needing the cutout render layer. / 需要镂空渲染层的方块。 */
     public static Block[] cutoutBlocks() {
         return CUTOUT.toArray(Block[]::new);
+    }
+
+    /** Blocks needing the translucent render layer. / 需要半透明渲染层的方块。 */
+    public static Block[] translucentBlocks() {
+        return TRANSLUCENT.toArray(Block[]::new);
     }
 
     /**

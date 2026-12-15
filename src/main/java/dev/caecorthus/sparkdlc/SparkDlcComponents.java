@@ -134,6 +134,7 @@ import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRound;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDazeComponent;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.SkateboardRideComponent;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.VultureEatComponent;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.VultureSuperCursePlayerComponent;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.zone.AbyssZoneExposureComponent;
 import dev.caecorthus.sparkdlc.role.witch.accomplice.variant.AccompliceVariantRoundComponent;
@@ -249,6 +250,9 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, VultureSuperCursePlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(VultureSuperCursePlayerComponent::new);
+        registry.beginRegistration(PlayerEntity.class, VultureEatComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(VultureEatComponent::new);
         registry.beginRegistration(PlayerEntity.class, PartyAnimalSkillComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(PartyAnimalSkillComponent::new);
@@ -776,6 +780,11 @@ public final class SparkDlcComponents
         // 恶魔之妹的组件之后。
         registry.register(dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlComponent.KEY,
                 dev.caecorthus.sparkdlc.role.civilian.conductor.ConductorDoorControlComponent::new);
+        // The Pathogen Moment (owner 2026-12-13): started or not and its progress, synced to Pathogens only; appended
+        // last, after the Conductor's door control.
+        // 病原时刻（所有者 2026-12-13）：是否已开始及其进度，只同步给病原体；追加在最后，位于列车长车门控制之后。
+        registry.register(dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenMomentWorldComponent.KEY,
+                dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenMomentWorldComponent::new);
         // Team fight (owner 2026-12-05), appended last: the running round of a map (teams, truce, clock and kills; synced,
         // saved like Wathe's game) and the map's set-up (team spawn points, team limit, zone centre; saved, never synced).
         // 团队战（所有者 2026-12-05），追加在最后：地图上进行中的对局（队伍、非交战状态、时钟与击杀数；同步，与 Wathe 的游戏一样存档）以及地图的设置
@@ -821,6 +830,11 @@ public final class SparkDlcComponents
         registry.registerScoreboardComponent(
                 dev.caecorthus.sparkdlc.gamemode.dualselect.DualRoleSelectionComponent.KEY,
                 dev.caecorthus.sparkdlc.gamemode.dualselect.DualRoleSelectionComponent::new);
+        // The self-select mode's opening board (phase, countdown, each player's own view); not saved.
+        // 自选模式的开局告示板（阶段、倒计时、每名玩家自己的视图）；不写入存档。
+        registry.registerScoreboardComponent(
+                dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.KEY,
+                dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent::new);
         registry.registerScoreboardComponent(
                 ThirdFactionComponent.KEY,
                 ThirdFactionComponent::new

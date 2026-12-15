@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.compat.mapcontent;
 
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSeatEntity;
+import dev.caecorthus.sparkdlc.compat.mapcontent.OriginalSceneBlocks;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.minecraft.client.render.RenderLayer;
@@ -40,7 +41,27 @@ public final class MapContentClient {
         dev.caecorthus.sparkdlc.client.navigation.TaskNavigationOutlines.registerExtraTargets(
                 "map_task_point_preview", dev.caecorthus.sparkdlc.client.mapedit.MapTaskPointClient::previewTargets,
                 0x66D9E8);
+        dev.caecorthus.sparkdlc.client.navigation.TaskNavigationOutlines.registerExtraTargets(
+                dev.caecorthus.sparkdlc.client.mapedit.MapEditKeyedDoorGlow.PROVIDER_ID,
+                dev.caecorthus.sparkdlc.client.mapedit.MapEditKeyedDoorGlow::targets,
+                dev.caecorthus.sparkdlc.client.mapedit.MapEditKeyedDoorGlow.KEY_VIOLET);
         BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutout(), MapContentBlocks.cutoutBlocks());
+        // The vending machine's restored original model carries a semi-transparent glass pane
+        // (alpha 148–155), exactly why the original registered it translucent.
+        // 售货机恢复的原模型带半透玻璃窗（alpha 148–155），原作正是因此把它注册为半透明层。
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getTranslucent(), MapContentBlocks.translucentBlocks());
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutout(), OriginalSceneBlocks.cutoutBlocks());
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getTranslucent(), OriginalSceneBlocks.translucentBlocks());
+        // The scene bush is a leaf block; the folk fixtures draw only through their own renderer, and only while
+        // this module owns them. / 场景灌木是树叶方块；民俗任务台只经自己的渲染器绘制，且仅在本模块拥有它们时。
+        BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutoutMipped(),
+                dev.caecorthus.sparkdlc.compat.mapcontent.SceneTaskBlocks.cutoutMippedBlocks());
+        if (dev.caecorthus.sparkdlc.compat.mapcontent.SceneTaskBlocks.folkEntityType() != null) {
+            net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(
+                    dev.caecorthus.sparkdlc.compat.mapcontent.SceneTaskBlocks.folkEntityType(), SceneFolkTaskRenderer::new);
+        }
+        MapZiplineRenderer.register();
+        dev.caecorthus.sparkdlc.client.compat.mapcontent.scene.SceneAmbienceClient.register();
         EntityRendererRegistry.register(MapSeatEntity.TYPE, EmptyEntityRenderer::new);
         EntityRendererRegistry.register(dev.caecorthus.sparkdlc.compat.mapcontent.MapCameraViewEntity.TYPE,
                 EmptyEntityRenderer::new);
@@ -59,6 +80,7 @@ public final class MapContentClient {
             }
         }
         if (ownsPlush && MapContentBlocks.plushEntityType() != null) {
+            MapPlushRenderer.registerPlayerPlushItem();
             net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(
                     MapContentBlocks.plushEntityType(), MapPlushRenderer::new);
         }

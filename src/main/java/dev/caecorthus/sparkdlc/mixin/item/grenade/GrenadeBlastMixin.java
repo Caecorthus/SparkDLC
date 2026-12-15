@@ -26,9 +26,9 @@ import java.util.List;
 @Mixin(GrenadeEntity.class)
 public abstract class GrenadeBlastMixin {
     // Wathe picks its blast candidates as the players whose feet are in the grenade box grown by 3; grow it by our
-    // blast radius instead (owner 2026-12-05: 5 blocks), so the sphere filter below sees every player it can reach.
+    // blast radius instead (owner 2026-12-14: 3.5 blocks), so the sphere filter below sees every player it can reach.
     // The only Box.expand in Wathe's getPlayers predicate (javac lambda $0 of onCollision, pinned jar).
-    // Wathe 以手雷箱体外扩 3 格、脚部位于其中的玩家作为爆炸候选；改为外扩我们的爆炸半径（所有者 2026-12-05：5 格），
+    // Wathe 以手雷箱体外扩 3 格、脚部位于其中的玩家作为爆炸候选；改为外扩我们的爆炸半径（所有者 2026-12-14：3.5 格），
     // 使下方的球形筛选能看到其可及的每名玩家。即 Wathe getPlayers 谓词（固定 jar 中 onCollision 的 javac lambda $0）中唯一
     // 的 Box.expand。
     @ModifyArg(

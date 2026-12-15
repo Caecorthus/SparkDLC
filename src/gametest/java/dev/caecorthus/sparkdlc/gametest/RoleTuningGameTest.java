@@ -4,7 +4,12 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskRewards;
+import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskKind;
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStatusComponent;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
@@ -14,7 +19,15 @@ import dev.caecorthus.sparkdlc.role.civilian.piggod.PigChaseMusicS2CPacket;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodChaseRuntime;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodRules;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodSkillService;
+import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerComponent;
+import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerRecommendService;
+import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerRules;
+import dev.caecorthus.sparkdlc.role.killer.bellringer.BellEchoPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerBuffs;
+import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerEchoRuntime;
+import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerEchoService;
+import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerEchoTargeting;
+import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerRules;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.PlacedBell;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenMatch;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.disguise.BlackRavenDisguiseComponent;
@@ -36,6 +49,7 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
+import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
@@ -82,6 +96,7 @@ import net.minecraft.world.level.ServerWorldProperties;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -94,6 +109,8 @@ public final class RoleTuningGameTest implements FabricGameTest {
     private static final Map<UUID, Identifier> DEATH_REASONS = new ConcurrentHashMap<>();
     /** Last killer Wathe reported per victim, kept like {@link #DEATH_REASONS}. / 与上表相同方式记录的最近一次击杀者。 */
     private static final Map<UUID, UUID> KILLERS = new ConcurrentHashMap<>();
+    /** Batch of the tests that give the test world map task settings. / 给测试世界写入地图任务设置的测试所在批次。 */
+    private static final String NATIVE_TASK_SWITCHES = "role_native_task_switches";
 
     static {
         KillPlayer.AFTER.register((victim, killer, reason) -> {
@@ -639,6 +656,121 @@ public final class RoleTuningGameTest implements FabricGameTest {
         var handle = type.getDeclaredMethod(method, parameters);
         handle.setAccessible(true);
         handle.invoke(receiver, args);
+    }
+
+    /**
+     * A map may switch a built-in mood task off in its editor (maps converted from StarRailExpress never hand out the
+     * outside task), and Wathe's mood tick removes such a task at once. The Planner never recommends one: with no other
+     * free type the request is refused before the charge and the cooldown. A world with no map settings still
+     * recommends it. Own batch: the map settings belong to the whole test world.
+     * 地图可以在编辑器里关闭某种内置理智任务（由残月转换的地图从不发放“去室外”），Wathe 的情绪刻会立刻移除这种任务。规划大师
+     * 从不推荐它：没有其他空闲类型时，请求在扣费与冷却之前被拒绝。没有地图设置的世界仍会推荐它。
+     * 单独的批次：地图设置属于整个测试世界。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = NATIVE_TASK_SWITCHES)
+    public void plannerNeverRecommendsATaskTheMapSwitchedOff(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            var planner = round.add(SparkDlcRoles.plannerMaster(), 0);
+            var state = PlannerComponent.KEY.get(planner);
+            var shop = PlayerShopComponent.KEY.get(planner);
+            var mood = PlayerMoodComponent.KEY.get(planner);
+            NbtCompound settings = new NbtCompound();
+            MapTaskConfiguration.setTaskEnabled(settings, MapTaskConfiguration.TaskType.OUTSIDE, false);
+            try {
+                MapTaskService.configureWorld(round.world, settings);
+                state.setSkillReadyTick(0L); // the opening cooldown is not under test / 开局冷却不在本测试范围内
+                shop.setBalance(4 * PlannerRules.SKILL_COST);
+                mood.tasks.clear();
+                mood.tasks.put(PlayerMoodComponent.Task.SLEEP, new PlayerMoodComponent.SleepTask(GameConstants.SLEEP_TASK_DURATION));
+                mood.tasks.put(PlayerMoodComponent.Task.EAT, new PlayerMoodComponent.EatTask());
+                mood.tasks.put(PlayerMoodComponent.Task.DRINK, new PlayerMoodComponent.DrinkTask());
+
+                PlannerRecommendService.tryRecommend(planner, planner.getUuid());
+                test.assertTrue(!state.hasRecommendation() && !mood.tasks.containsKey(PlayerMoodComponent.Task.OUTSIDE),
+                        "a task the map switched off was recommended");
+                test.assertTrue(shop.getBalance() == 4 * PlannerRules.SKILL_COST, "the refused recommendation was charged");
+                test.assertTrue(state.skillCooldownRemaining(round.world.getTime()) == 0,
+                        "the refused recommendation started the cooldown");
+
+                mood.tasks.remove(PlayerMoodComponent.Task.SLEEP);
+                PlannerRecommendService.tryRecommend(planner, planner.getUuid());
+                test.assertTrue(state.recommendedType() == PlayerMoodComponent.Task.SLEEP
+                        && mood.tasks.containsKey(PlayerMoodComponent.Task.SLEEP), "the one free type the map allows was not recommended");
+                test.assertTrue(shop.getBalance() == 3 * PlannerRules.SKILL_COST, "a recommendation costs its 25 coins");
+
+                // No map settings: the recommended task of before is held as a plain one, so OUTSIDE is the free type.
+                // 没有地图设置：刚才推荐的任务作为普通任务保留，因此空闲类型是“去室外”。
+                MapTaskService.forgetWorld(round.world);
+                state.clearRecommendation();
+                state.setSkillReadyTick(0L);
+                PlannerRecommendService.tryRecommend(planner, planner.getUuid());
+                test.assertTrue(state.recommendedType() == PlayerMoodComponent.Task.OUTSIDE
+                        && mood.tasks.containsKey(PlayerMoodComponent.Task.OUTSIDE), "no map settings: OUTSIDE is no longer recommended");
+                test.assertTrue(shop.getBalance() == 2 * PlannerRules.SKILL_COST, "no map settings: the recommendation was not charged");
+            } finally {
+                MapTaskService.forgetWorld(round.world);
+                mood.tasks.clear();
+            }
+        }
+        test.complete();
+    }
+
+    /**
+     * The Bell Ringer's Echo never forces a task the map switched off (it would be removed on the next mood tick and end
+     * the Echo with no penalty): with one built-in left every cast gives that one; with none left the cast still goes
+     * through but the player keeps their tasks and holds no Echo.
+     * 敲钟人的回响从不强制地图已关闭的任务（它会在下一次情绪刻被移除，回响无惩罚结束）：只剩一种内置任务时，每次施放都发那一种；
+     * 一种都不剩时施放照常进行，但该玩家保留原有任务且不持有回响。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = NATIVE_TASK_SWITCHES)
+    public void bellEchoNeverForcesATaskTheMapSwitchedOff(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            var ringer = round.add(SparkDlcRoles.bellRinger(), 0);
+            var victim = round.add(WatheRoles.CIVILIAN, 1);
+            var echo = BellEchoPlayerComponent.KEY.get(victim);
+            var mood = PlayerMoodComponent.KEY.get(victim);
+            var time = GameTimeComponent.KEY.get(round.world);
+            int savedTime = time.getTime();
+            int enough = BellRingerRules.ECHO_MIN_REMAINING_TICKS + BellRingerRules.ECHO_TIME_COST_TICKS + 20;
+            NbtCompound settings = new NbtCompound();
+            for (PlayerMoodComponent.Task type : ExtraMoodTasks.builtIns()) {
+                MapTaskConfiguration.setTaskEnabled(settings, MapTaskRewards.nativeType(type),
+                        type == PlayerMoodComponent.Task.DRINK);
+            }
+            var use = new WitchSkillUseContext(round.world, round.game, ringer, SparkDlcRoles.bellRinger(),
+                    WitchSkillRegistry.get(BellRingerRules.ECHO_SKILL_ID), null);
+            try {
+                MapTaskService.configureWorld(round.world, settings);
+                test.assertTrue(BellRingerEchoTargeting.audience(ringer, victim, round.game) == BellRingerRules.Audience.AFFECTED,
+                        "fixture: the civilian is not in the Echo's audience");
+                // Twelve casts: an unfiltered roll would pick another type on three casts out of four.
+                // 施放十二次：不过滤的话每四次有三次会抽到别的类型。
+                for (int cast = 0; cast < 12; cast++) {
+                    time.setTime(enough);
+                    test.assertTrue(BellRingerEchoService.use(use).accepted(), "the Echo was refused");
+                    test.assertTrue(echo.echoTask() == PlayerMoodComponent.Task.DRINK
+                                    && mood.tasks.keySet().equals(Set.of(PlayerMoodComponent.Task.DRINK)),
+                            "the Echo forced a task the map switched off");
+                    BellRingerEchoRuntime.clearPlayer(victim);
+                }
+
+                MapTaskConfiguration.setTaskEnabled(settings, MapTaskConfiguration.TaskType.DRINK, false);
+                MapTaskService.configureWorld(round.world, settings);
+                PlayerMoodComponent.Task kept = ExtraMoodTasks.task(ExtraMoodTaskKind.READ_BOOK);
+                mood.tasks.clear();
+                mood.tasks.put(kept, ExtraMoodTasks.create(kept));
+                time.setTime(enough);
+                test.assertTrue(BellRingerEchoService.use(use).accepted(), "the Echo was refused on a map with none of the four");
+                test.assertTrue(!echo.hasEchoTask() && mood.tasks.keySet().equals(Set.of(kept)),
+                        "a map with none of the four still lost its tasks to the Echo");
+            } finally {
+                BellRingerEchoRuntime.clearPlayer(victim);
+                mood.tasks.clear();
+                time.setTime(savedTime);
+                MapTaskService.forgetWorld(round.world);
+            }
+        }
+        test.complete();
     }
 
     private static final class Round implements AutoCloseable {

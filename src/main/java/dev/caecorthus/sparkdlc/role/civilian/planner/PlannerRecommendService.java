@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.planner;
 
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 
+import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskRewards;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
@@ -62,7 +63,15 @@ public final class PlannerRecommendService {
         }
         PlannerComponent targetState = target == null ? null : PlannerComponent.KEY.get(target);
         PlayerMoodComponent mood = target == null ? null : PlayerMoodComponent.KEY.get(target);
-        List<PlayerMoodComponent.Task> free = mood == null ? List.of() : PlannerRules.absentTypes(mood.tasks.keySet());
+        // A map may switch a built-in task off in its editor (maps converted from StarRailExpress never hand out
+        // OUTSIDE), and Wathe's mood tick removes such a task as soon as it is held. Those types are not free: with
+        // none left the request is refused as TARGET_FULL, before the charge and the cooldown. With no map settings
+        // every built-in is allowed, so the list is unchanged.
+        // 地图可以在编辑器里关闭某种内置任务（由残月转换的地图从不发放“去室外”），这种任务一被持有就会被 Wathe 的情绪刻移除。
+        // 这些类型不算空闲：一个都不剩时按 TARGET_FULL 拒绝，发生在扣费与冷却之前。没有地图设置时四种都允许，列表不变。
+        List<PlayerMoodComponent.Task> free = mood == null ? List.of()
+                : PlannerRules.absentTypes(mood.tasks.keySet()).stream()
+                        .filter(type -> MapTaskRewards.nativeEnabled(target, type)).toList();
         PlayerShopComponent shop = PlayerShopComponent.KEY.get(planner);
         PlannerRules.RecommendVerdict verdict = PlannerRules.recommendVerdict(
                 PlannerRules.isPlanner(game.getRole(planner)),

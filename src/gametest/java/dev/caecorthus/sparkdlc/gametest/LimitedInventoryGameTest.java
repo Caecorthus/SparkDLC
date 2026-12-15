@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
@@ -14,7 +15,9 @@ import dev.doctor4t.wathe.cca.TrainWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
@@ -26,6 +29,7 @@ import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.text.Text;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
@@ -229,6 +233,92 @@ public final class LimitedInventoryGameTest implements FabricGameTest {
                             && inventory.getStack(LimitedInventoryRows.SECOND_ROW_START + 1).isEmpty()
                             && !inventory.contains(stack -> stack.isOf(Items.APPLE)),
                     "outside the limited inventory a full hotbar refuses the delivery");
+        } finally {
+            inventory.clear();
+            if (train.hasHud() != hudBefore) {
+                train.setHud(hudBefore);
+            }
+            if (game.getGameStatus() != statusBefore) {
+                game.setGameStatus(statusBefore);
+            }
+            game.getRoles().remove(buyer.getUuid());
+            game.getGameProfiles().remove(buyer.getUuid());
+            ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(buyer.getUuid());
+        }
+        context.complete();
+    }
+
+    /**
+     * Owner 2026-12-14: a stackable item a player gets joins the pile they already have. Wathe's default
+     * {@code onBuy} tops up the fish-bait stack in the hotbar instead of taking an empty slot; Wathe's static tops up a
+     * second-row stack too; a full stack, a stack with other components or a stack too big for the room left does not
+     * join, and the last changes nothing. The stack handed over is left as it was.
+     * 所有者 2026-12-14：玩家新获得的可堆叠物品先并入已有的那一堆。Wathe 默认的 {@code onBuy} 补充快捷栏里的鱼饵堆，
+     * 而不是占用空栏位；Wathe 的静态方法也会补充第二行的堆叠；已满的堆、组件不同的堆、剩余空间放不下整份的物品堆都不会合并，
+     * 最后一种不作任何改动。交出的物品堆本身保持原样。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aStackableDeliveryJoinsTheShownStack(TestContext context) {
+        ServerWorld world = context.getWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        TrainWorldComponent train = TrainWorldComponent.KEY.get(world);
+        GameWorldComponent.GameStatus statusBefore = game.getGameStatus();
+        boolean hudBefore = train.hasHud();
+        ServerPlayerEntity buyer = newPlayer(context, "stacking");
+        PlayerInventory inventory = buyer.getInventory();
+        Item bait = SparkDlcItems.fishBait();
+        try {
+            // See aPurchaseWithAStackOnTheCursorIsRefused. / 见 aPurchaseWithAStackOnTheCursorIsRefused。
+            if (statusBefore == GameWorldComponent.GameStatus.STOPPING && game.getRoles().isEmpty()) {
+                game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+            }
+            check(!game.isRunning(), "no round runs when a test starts: " + statusBefore);
+            game.addRole(buyer, WatheRoles.CIVILIAN);
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            train.setHud(true);
+            check(LimitedInventoryScope.appliesTo(buyer), "the buyer uses the limited inventory");
+
+            inventory.setStack(0, new ItemStack(Items.STICK));
+            inventory.setStack(4, new ItemStack(bait, 3));
+            ShopEntry entry = new ShopEntry(new ItemStack(bait), 10, ShopEntry.Type.TOOL);
+            check(entry.onBuy(buyer) && inventory.getStack(4).isOf(bait) && inventory.getStack(4).getCount() == 4
+                            && inventory.getStack(1).isEmpty(),
+                    "a bought bait joins the bait stack in slot 4, slot 1 stays empty");
+
+            ItemStack named = new ItemStack(bait);
+            named.set(DataComponentTypes.CUSTOM_NAME, Text.literal("other"));
+            check(ShopEntry.insertStackInFreeSlot(buyer, named) && inventory.getStack(1) == named
+                            && inventory.getStack(4).getCount() == 4,
+                    "a stack with other components takes an empty slot of its own");
+
+            inventory.clear();
+            for (int slot = 0; slot < PlayerInventory.getHotbarSize(); slot++) {
+                inventory.setStack(slot, new ItemStack(Items.STICK));
+            }
+            inventory.setStack(30, new ItemStack(bait, 1));
+            ItemStack handed = new ItemStack(bait);
+            check(ShopEntry.insertStackInFreeSlot(buyer, handed) && inventory.getStack(30).getCount() == 2
+                            && handed.getCount() == 1 && inventory.getStack(27).isEmpty(),
+                    "Wathe's static tops up the second-row stack and leaves the handed stack as it was");
+
+            inventory.getStack(30).setCount(bait.getMaxCount());
+            check(!ShopEntry.insertStackInFreeSlot(buyer, new ItemStack(bait))
+                            && LimitedInventoryDelivery.insertInShownSlot(buyer, new ItemStack(bait))
+                            && inventory.getStack(27).isOf(bait) && inventory.getStack(27).getCount() == 1,
+                    "a full stack is not joined: the hotbar is full, the delivery takes slot 27");
+
+            for (int slot = 28; slot < LimitedInventoryRows.SECOND_ROW_END; slot++) {
+                if (inventory.getStack(slot).isEmpty()) {
+                    inventory.setStack(slot, new ItemStack(Items.STICK));
+                }
+            }
+            inventory.getStack(27).setCount(bait.getMaxCount() - 2);
+            check(!LimitedInventoryDelivery.hasRoomFor(buyer, new ItemStack(bait, 3))
+                            && LimitedInventoryDelivery.hasRoomFor(buyer, new ItemStack(bait, 2)),
+                    "room is the space left in the stacks a delivery joins");
+            check(!LimitedInventoryDelivery.insertInShownSlot(buyer, new ItemStack(bait, 3))
+                            && inventory.getStack(27).getCount() == bait.getMaxCount() - 2,
+                    "a stack too big for the room left changes nothing");
         } finally {
             inventory.clear();
             if (train.hasHud() != hudBefore) {

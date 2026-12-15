@@ -1,35 +1,110 @@
 package dev.caecorthus.sparkdlc.compat.mapcontent.task;
 
 import java.util.*;
+import dev.caecorthus.sparkdlc.mapedit.MapEditConfig;
+import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import net.minecraft.block.BlockState;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.state.property.Properties;
 
 /** Loaded-terrain discovery, one matching section per call; never requests a new chunk or ticket. */
 public final class MapTaskPoints {
     private static final Map<ServerWorld, Index> INDEX = new IdentityHashMap<>();
+    private static final int MAX_POINTS = 512;
     private static final class Index {
         final Map<Long,Integer> cursors=new LinkedHashMap<>();
         final Map<BlockPos,String> points = new LinkedHashMap<>();
+        final Set<BlockPos> imported = new LinkedHashSet<>();
+
+        Index(ServerWorld world) {
+            var runtime = NativeSlimeWorld.find(world);
+            if (runtime == null) return;
+            var metadata = runtime.metadata();
+            var area = MapEditConfig.playArea(metadata);
+            if (area == null) return;
+            var config = metadata.getCompound("MapConfiguration");
+            var entries = config.getList("sparkdlc_task_points", NbtElement.COMPOUND_TYPE);
+            if (!config.contains("sparkdlc_task_points", NbtElement.LIST_TYPE)) {
+                entries = metadata.getCompound("SparkDLCImport").getCompound("sourceData")
+                        .getList("taskPoints", NbtElement.COMPOUND_TYPE);
+            }
+            for (int i = 0; i < entries.size() && imported.size() < MAX_POINTS; i++) {
+                var point = entries.getCompound(i);
+                if (!MapTaskConfiguration.MINIGAMES.contains(point.getString("minigameId"))
+                        || !point.contains("x", NbtElement.INT_TYPE) || !point.contains("y", NbtElement.INT_TYPE)
+                        || !point.contains("z", NbtElement.INT_TYPE)) continue;
+                var pos = new BlockPos(point.getInt("x"), point.getInt("y"), point.getInt("z"));
+                if (world.isInBuildLimit(pos) && area.contains(pos.toCenterPos())) imported.add(pos);
+            }
+        }
+
+        Set<BlockPos> positions() {
+            if (imported.isEmpty()) return points.keySet();
+            var combined = new LinkedHashSet<>(imported);
+            combined.addAll(points.keySet());
+            return combined;
+        }
     }
     private MapTaskPoints() { }
+    /**
+     * The scene tasks one point serves on its own, each with the block id of that point; the point kind is the
+     * scene id itself. / 单个点位即可承担的场景任务及其点位方块 id；点位类型即场景 id 本身。
+     */
+    public static final Map<String,String> SINGLE_POINT_SCENES;
+    private static final Map<String,String> SCENE_OF_BLOCK = new HashMap<>();
+    static {
+        var scenes = new LinkedHashMap<String,String>();
+        for (var feature : MapTaskConfiguration.Feature.SCENE) {
+            if (feature != MapTaskConfiguration.Feature.TRANSPORT) scenes.put(feature.key, feature.pointBlock);
+        }
+        SINGLE_POINT_SCENES = Collections.unmodifiableMap(scenes);
+        scenes.forEach((scene, block) -> SCENE_OF_BLOCK.put(block, scene));
+    }
     private static String kind(BlockState state) {
         String id=Registries.BLOCK.getId(state.getBlock()).toString();
+        String scene = SCENE_OF_BLOCK.get(id);
+        if (scene != null) return servesHere(scene, state) ? scene : "";
         return switch (id) {
-            case "noellesroles:scene_statue" -> "pray";
             case "noellesroles:transport_point" -> state.get(dev.caecorthus.sparkdlc.compat.mapcontent.MapTransportPointBlock.END)?"transport_end":"transport_start";
-            case "starrailexpress:minigame_quest_block" -> "minigame";
+            case "starrailexpress:minigame_quest_block", "starrailexpress:minigame_quest_panel" -> "minigame";
             default -> "";
         };
     }
+    /**
+     * Whether this block can serve its scene task here: the statue and the hay mat need no handler of their own, but
+     * a stove, bush or folk fixture reports its use only when this module owns the block — a same-id block of the
+     * original mod reports to the original's task system instead, so its task could never finish here. / 该方块能否
+     * 在此承担其场景任务：雕像与草垫无需自身处理器，而炉灶、灌木与民俗任务台只有在本模块拥有该方块时才上报使用——
+     * 原模组的同 id 方块会上报给原作的任务系统，任务在此永远无法完成。
+     */
+    private static boolean servesHere(String scene, BlockState state) {
+        return scene.equals("pray") || scene.equals("harvest_crop")
+                || dev.caecorthus.sparkdlc.compat.mapcontent.SceneTaskBlocks.owns(state.getBlock());
+    }
+    /**
+     * Whether the map's own rules let players do what the scene task asks: the hay mat needs jumping, and a
+     * right-click fixture must not be on the map's interaction blacklist, which rejects the click before the block
+     * sees it. / 地图自身规则是否允许玩家完成该场景任务：草垫需要能跳，右键类任务点不能在地图交互黑名单上——黑名单会在
+     * 方块收到点击前将其拒绝。
+     */
+    private static boolean allowedByMap(ServerWorld world, String scene) {
+        var rules = dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent.KEY.get(world);
+        if (scene.equals("pray")) return true;
+        if (scene.equals("harvest_crop")) return rules.getJumpConfig().allowed();
+        var block = Registries.BLOCK.getOrEmpty(net.minecraft.util.Identifier.of(SINGLE_POINT_SCENES.get(scene))).orElse(null);
+        return block != null && !rules.getInteractionBlacklistConfig().isBlacklisted(block);
+    }
+    /** The point kind a block state stands for, or an empty string. / 方块状态所代表的点位类型，否则为空字符串。 */
+    static String pointKind(BlockState state) { return kind(state); }
     public record Point(String kind, BlockPos pos) {
         public Point { pos = pos.toImmutable(); }
     }
     public static int scanLoaded(ServerWorld world, BlockPos center, int budget) {
-        Index index=INDEX.computeIfAbsent(world,ignored->new Index());
+        Index index=INDEX.computeIfAbsent(world, Index::new);
         int sections=world.countVerticalSections(), advanced=0;
         long centerKey=net.minecraft.util.math.ChunkPos.toLong(center.getX()>>4,center.getZ()>>4);
         if(!index.cursors.containsKey(centerKey) && index.cursors.size()>=64)index.cursors.remove(index.cursors.keySet().iterator().next());
@@ -45,7 +120,7 @@ public final class MapTaskPoints {
             if(part==null || !part.hasAny(state->!kind(state).isEmpty()))continue;
             for(int y=0;y<16;y++)for(int z=0;z<16;z++)for(int x=0;x<16;x++) {
                 String type=kind(part.getBlockState(x,y,z));
-                if(!type.isEmpty() && index.points.size()<512)index.points.put(new BlockPos(cx*16+x,world.sectionIndexToCoord(section)*16+y,cz*16+z),type);
+                if(!type.isEmpty() && index.points.size()<MAX_POINTS)index.points.put(new BlockPos(cx*16+x,world.sectionIndexToCoord(section)*16+y,cz*16+z),type);
             }
         }
         index.cursors.put(centerKey,Math.floorMod(cursor,25*sections));
@@ -53,17 +128,11 @@ public final class MapTaskPoints {
         return advanced;
     }
     public static List<Point> snapshot(ServerWorld world) {
-        Index index=INDEX.get(world); if(index==null)return List.of();
+        Index index=INDEX.computeIfAbsent(world, Index::new);
         var result=new ArrayList<Point>();
-        for(var entry:index.points.entrySet()) {
-            if(!world.isChunkLoaded(entry.getKey()) || !kind(world.getBlockState(entry.getKey())).equals(entry.getValue()))continue;
-            String type=entry.getValue();
-            if(type.equals("minigame")) {
-                if(!(world.getBlockEntity(entry.getKey()) instanceof MapQuestBlock.QuestEntity quest) || quest.sabotage())continue;
-                type="minigame:"+quest.minigame();
-                if(type.length()>64)type="minigame:unsupported";
-            }
-            result.add(new Point(type,entry.getKey()));
+        for (BlockPos pos : index.positions()) {
+            String type = currentKind(world, pos);
+            if (!type.isEmpty()) result.add(new Point(type, pos));
         }
         result.sort(Comparator.comparingLong(point->point.pos().asLong()));
         return List.copyOf(result);
@@ -73,18 +142,25 @@ public final class MapTaskPoints {
         scanLoaded(world,player.getBlockPos(),1);
         Index index=INDEX.get(world);
         var present=new LinkedHashSet<String>();
-        for (var entry:index.points.entrySet()) {
-            if (player.squaredDistanceTo(entry.getKey().toCenterPos())>128*128) continue;
-            if (entry.getValue().equals("minigame")) {
-                if (world.getBlockEntity(entry.getKey()) instanceof MapQuestBlock.QuestEntity quest && !quest.sabotage()
-                        && dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.MINIGAMES.contains(quest.minigame())) present.add("minigame:"+quest.minigame());
-            } else present.add(entry.getValue());
+        for (BlockPos pos : index.positions()) {
+            if (player.squaredDistanceTo(pos.toCenterPos()) > 128*128) continue;
+            String type = currentKind(world, pos);
+            if (!type.isEmpty() && !type.equals("minigame:unsupported")) present.add(type);
         }
         var result=new ArrayList<String>();
-        if (present.contains("pray")) result.add("pray");
+        for (String scene : SINGLE_POINT_SCENES.keySet()) if (present.contains(scene) && allowedByMap(world, scene)) result.add(scene);
         if (present.contains("transport_start") && present.contains("transport_end")) result.add("transport");
         present.stream().filter(type->type.startsWith("minigame:")).forEach(result::add);
         return result;
+    }
+
+    private static String currentKind(ServerWorld world, BlockPos pos) {
+        var chunk = world.getChunkManager().getWorldChunk(pos.getX() >> 4, pos.getZ() >> 4);
+        if (chunk == null) return "";
+        String type = kind(chunk.getBlockState(pos));
+        if (!type.equals("minigame")) return type;
+        if (!(chunk.getBlockEntity(pos) instanceof MapQuestBlock.QuestEntity quest) || quest.sabotage()) return "";
+        return MapTaskConfiguration.MINIGAMES.contains(quest.minigame()) ? "minigame:"+quest.minigame() : "minigame:unsupported";
     }
     public static void forget(ServerWorld world) { INDEX.remove(world); }
 }

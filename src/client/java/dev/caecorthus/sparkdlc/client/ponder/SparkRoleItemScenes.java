@@ -28,7 +28,6 @@ import net.minecraft.nbt.NbtString;
 import net.minecraft.particle.DustParticleEffect;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
@@ -76,9 +75,9 @@ final class SparkRoleItemScenes {
     private static final int DK_COLOR = 0x4B3B8F;
     private static final int AC_COLOR = 0x2FB8C9;
     private static final int MR_COLOR = 0xE0B23A;
-    private static final int DK_SIZE = 5;
-    private static final int AC_SIZE = 7;
-    private static final int MR_SIZE = 3;
+    private static final int DK_SIZE = 7;
+    private static final int AC_SIZE = 9;
+    private static final int MR_SIZE = 9;
 
     private SparkRoleItemScenes() {
     }
@@ -236,16 +235,18 @@ final class SparkRoleItemScenes {
 
     /**
      * Gift Watch (TimeGiftWatchItem, TimeGiftWatchService, TimeGiftWatchLoadout, TimeGiftRuntime, TimeStealerRules,
-     * TimeStealerTargeting; the NoellesHiddenEquipmentRegistry list): only a Time Stealer whose effective faction is
-     * not the killers' (the Conscience trait) holds it, next to the curse watch; it is hidden in hand and its use
+     * TimeStealerTargeting; the NoellesHiddenEquipmentRegistry list): every Time Stealer holds it (since 2026-12-14),
+     * next to the curse watch; it is hidden in hand and its use
      * never swings. Aimed at a player within 7 blocks and in sight (any faction, never oneself, not one currently being
      * gifted) it starts a gift: nothing for 15 s, then Speed I-IV with a chime only the target hears at 15, 20, 25 and
      * 30 s, and at 35 s Speed V for 5 s and full sanity. No particles. 45 s cooldown after a gift and at round start; a
-     * miss is free. The Timekeeper never lifts a gift. The notes over the head stand in for the private chimes.
-     * 赠时怀表：只有有效阵营不是杀手的窃时者（善良词条）才有，和诅咒用的时间怀表放在一起；手持隐藏，使用不挥手。
+     * miss is free. The Timekeeper never lifts a gift. Aimed at a player whose time is being stolen it cancels that
+     * theft instead (owner 2026-12-14). The notes over the head stand in for the private chimes.
+     * 赠时怀表：每名窃时者都有（2026-12-14 起），和诅咒用的时间怀表放在一起；手持隐藏，使用不挥手。
      * 对准 7 格内看得见的玩家（不分阵营，不能对自己，正在受赠的不行）即开始赠时：前 15 秒毫无动静，之后在 15、20、25、
      * 30 秒依次获得速度 I～IV 并听到只有自己听得见的钟声，35 秒时速度 V 持续 5 秒并恢复全部理智。没有粒子。赠时成功后冷
-     * 却 45 秒，开局亦然；没对准不进冷却。计时员解除不了赠时。头顶的音符代表私有钟声。
+     * 却 45 秒，开局亦然；没对准不进冷却。计时员解除不了赠时。对准时间正被窃取的人时改为取消这次窃时（所有者 2026-12-14）。
+     * 头顶的音符代表私有钟声。
      */
     private static void giftWatch(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("sparkdlc_time_stealer_gift_watch", "赠时怀表：把时间送给别人");
@@ -256,11 +257,11 @@ final class SparkRoleItemScenes {
         scene.idle(5);
         Vec3d feet = new Vec3d(5.8, 1, 1.2);
         ElementLink<ActorElement> stealer = Actors.enter(scene, RoleColors.of("sparkdlc:time_stealer", 0x2E8B7A),
-                Text.literal("窃时者").append(Text.literal("（善良）").formatted(Formatting.GRAY)), feet,
+                Text.literal("窃时者"), feet,
                 SCREEN_RIGHT, Direction.DOWN);
         Actors.hold(scene, stealer, watch);
         scene.idle(20);
-        SceneCaptions.keyframeCaption(scene, 90, "只有带【善良】词条的窃时者，才会在时间怀表之外多一块赠时怀表");
+        SceneCaptions.keyframeCaption(scene, 90, "窃时者在时间怀表之外，还多带一块赠时怀表");
         scene.idle(100);
         scene.overlay().showControls(feet.add(0, 2.6, 0), Pointing.DOWN, 30).rightClick().withItem(watch);
         SceneCaptions.keyframeCaption(scene, 90, "其他活人看不见它；对准 7 格内看得见的人右键，把时间送给他，没有挥手动作");
@@ -297,6 +298,8 @@ final class SparkRoleItemScenes {
                 .attachKeyFrame();
         scene.idle(100);
         SceneCaptions.caption(scene, 80, "计时员解除不了赠时；正在受赠的人不能再被赠，35 秒结束后才行");
+        scene.idle(90);
+        SceneCaptions.keyframeCaption(scene, 80, "对时间被偷走的人用：改为夺回他的时间，他不会死");
         scene.idle(90);
         scene.markAsFinished();
     }
@@ -459,7 +462,7 @@ final class SparkRoleItemScenes {
         SceneCaptions.keyframeCaption(scene, 90, "拿鱼竿右键饮料托盘，每钓一次用掉 1 个鱼饵（放在背包哪里都行），快捷栏一般要留个空位");
         scene.idle(100);
         Actors.hold(scene, fisher, cod);
-        SceneCaptions.keyframeCaption(scene, 80, "钓到什么全凭运气，这次是鳕鱼：右键立刻吃掉，不挥手，理智回复 20%%");
+        SceneCaptions.keyframeCaption(scene, 80, "钓到什么看运气，这次是鳕鱼：右键立刻吃掉，不挥手，理智回复 20%%");
         scene.idle(40);
         scene.overlay().showControls(overHead, Pointing.DOWN, 30).rightClick().withItem(cod);
         scene.idle(10);
@@ -715,20 +718,20 @@ final class SparkRoleItemScenes {
      * players whose body overlaps the N x N x N cube and whom the blast reaches along the grenades' hardness rays
      * (PotionBlastCover, to the feet, body centre or eyes: furniture and other soft blocks only shorten the reach;
      * walls, train doors and windows stop it) are caught; witch allies and the gunner never. Rings by the horizontal
-     * Chebyshev distance of the feet scale the effect. DK (5): Blindness and Slowness II without particles, 7 s at the
-     * centre ring, then about 4.7 s and 2.3 s (at least 1 s). AC (7): each skill and item cooldown gains 20% of its
-     * normal length at the centre, then 15, 10 and 5%; a ready one starts a cooldown of that penalty. MR (3): 150 coins
-     * at the centre, 75 outside, never below zero, destroyed; the loss is shown to the target alone. The gunner earns
-     * 15 per caught enemy. Every shot vents the backblast behind, an ordinary kill of the nearest player within 4
+     * Chebyshev distance of the feet scale the effect. DK (7): Blindness and Slowness II without particles, 7 s at the
+     * centre ring, then about 5.3, 3.5 and 1.8 s (at least 1 s). AC (9): each skill and item cooldown gains 20% of its
+     * normal length at the centre, then 16, 12, 8 and 4%; a ready one starts a cooldown of that penalty. MR (9): 300 coins
+     * at the centre, then 240, 180, 120 and 60, never below zero, stolen for the gunner. The gunner also earns 15 per
+     * caught enemy. Every shot vents the backblast behind, an ordinary kill of the nearest player within 4
      * blocks, any faction. The cubes' footprints are drawn on the floor in the shell's colour (clipped to the plate);
      * the boxes on players are illustrations.
      * GW-DK、GW-AC、GW-MR 弹：分别 50、100、125 金币，在背包里一次装一发；左键发射，不挥手，炮弹以每 tick 2.5 格笔直飞
      * 行，拖着本色粉尘，碰到第一个玩家或方块就爆炸，闪光、烟与碎片和 TR 弹相同。只有身体与 N × N × N 立方体重叠、且爆炸
      * 沿手雷的硬度射线能到达其脚部、身体中心或眼睛（PotionBlastCover：家具等软方块只缩短射程，墙、列车门和车窗照样挡住）
-     * 的魔女阵营以外玩家被波及，魔女队友和药炮手本人永不。按脚下的水平切比雪夫距离分环衰减。DK（5）：失明与缓慢 II，
-     * 无粒子，爆心 7 秒，往外约 4.7、2.3 秒（至少 1 秒）。AC（7）：每项技能和道具冷却追加其正常时长的 20%（爆心），往外
-     * 15%、10%、5%；已就绪的进入这段惩罚时长的冷却。MR（3）：爆心扣 150 金币，外圈 75，不会扣成负数，扣掉的直接消失，
-     * 只有本人看得到。每波及一名敌人，药炮手得 15 金币。每次开火都会向后喷出尾焰，对身后 4 格内最近的一人进行普通击杀，
+     * 的魔女阵营以外玩家被波及，魔女队友和药炮手本人永不。按脚下的水平切比雪夫距离分环衰减。DK（7）：失明与缓慢 II，
+     * 无粒子，爆心 7 秒，往外约 5.3、3.5、1.8 秒（至少 1 秒）。AC（9）：每项技能和道具冷却追加其正常时长的 20%（爆心），往外
+     * 16%、12%、8%、4%；已就绪的进入这段惩罚时长的冷却。MR（9）：爆心偷 300 金币，往外 240、180、120、60，不会扣成负数，
+     * 偷到的归药炮手。每波及一名敌人，药炮手另得 15 金币。每次开火都会向后喷出尾焰，对身后 4 格内最近的一人进行普通击杀，
      * 不分阵营。立方体的地面范围用炮弹本色画在地上（只画底板以内）；玩家身上的方框是示意。
      */
     private static void potionShells(SceneBuilder scene, SceneBuildingUtil util) {
@@ -741,10 +744,10 @@ final class SparkRoleItemScenes {
                 new Vec3d(1.5, 1, 5.4), EAST, Direction.DOWN);
         ElementLink<ActorElement> ally = Actors.enter(scene, RoleColors.of("sparkdlc:accomplice", 0x6B338A),
                 Text.literal("共犯"), new Vec3d(4.0, 1, 4.8), WEST, Direction.DOWN);
-        // His box starts at x = 5.5, 2.6 blocks from the first burst: clear of the DK cube (half 2.5), which any part of
-        // a body overlapping would catch, and inside the AC one (half 3.5).
-        // 他的碰撞箱从 x = 5.5 起，离第一处爆心 2.6 格：在 DK 立方体（半边长 2.5，身体任一部分重叠即被波及）之外，在 AC
-        // 立方体（半边长 3.5）之内。
+        // His box starts at x = 5.5, 2.6 blocks from the first burst: inside both the DK cube (half 3.5) and the AC one
+        // (half 4.5), since any part of a body overlapping is caught.
+        // 他的碰撞箱从 x = 5.5 起，离第一处爆心 2.6 格：在 DK 立方体（半边长 3.5）与 AC 立方体（半边长 4.5）之内，因为身体任一
+        // 部分重叠即被波及。
         ElementLink<ActorElement> far = Actors.enter(scene, RoleColors.CIVILIAN, civilian,
                 new Vec3d(5.8, 1, 5.8), NORTH, Direction.DOWN);
         scene.idle(10);
@@ -769,8 +772,9 @@ final class SparkRoleItemScenes {
         footprint(scene, crowd, DK_SIZE, DK_COLOR, 200);
         Actors.highlight(scene, struck, DK_COLOR, 200);
         Actors.highlight(scene, beside, DK_COLOR, 200);
+        Actors.highlight(scene, far, DK_COLOR, 200);
         scene.idle(20);
-        SceneCaptions.keyframeCaption(scene, 90, "5×5 范围内的敌人失明并获得缓慢 II：爆心 7 秒，往外约 4.7 秒、2.3 秒，没有粒子（框为示意）");
+        SceneCaptions.keyframeCaption(scene, 90, "7×7 范围内的敌人失明并获得缓慢 II：爆心 7 秒，往外约 5.3 秒、3.5 秒、1.8 秒，没有粒子（框为示意）");
         scene.idle(100);
         Actors.highlight(scene, ally, UNAFFECTED_GREEN, 80);
         scene.overlay().showText(80)
@@ -780,7 +784,7 @@ final class SparkRoleItemScenes {
         scene.idle(90);
         ItemStack ac = stack("sparkdlc:gw_ac_shell");
         scene.overlay().showControls(overHead, Pointing.DOWN, 40).withItem(ac);
-        SceneCaptions.keyframeCaption(scene, 50, "GW-AC 弹 100 金币，范围 7×7");
+        SceneCaptions.keyframeCaption(scene, 50, "GW-AC 弹 100 金币，范围 9×9");
         scene.idle(60);
         fireShell(scene, gunner, "ac", ac, AC_COLOR, muzzle, crowd, SCREEN_RIGHT);
         footprint(scene, crowd, AC_SIZE, AC_COLOR, 200);
@@ -788,25 +792,29 @@ final class SparkRoleItemScenes {
         Actors.highlight(scene, beside, AC_COLOR, 200);
         Actors.highlight(scene, far, AC_COLOR, 200);
         scene.idle(20);
-        SceneCaptions.keyframeCaption(scene, 100, "范围内敌人的技能和道具冷却被拉长：爆心加正常冷却时长的 20%%，往外依次 15%%、10%%、5%%；没在冷却的也会进入这段冷却");
+        SceneCaptions.keyframeCaption(scene, 100, "范围内敌人的技能和道具冷却被拉长：爆心加正常冷却时长的 20%%，往外依次 16%%、12%%、8%%、4%%；没在冷却的也会进入这段冷却");
         scene.idle(110);
         SceneCaptions.caption(scene, 70, "冷却只在他们自己的界面上看得出来");
         scene.idle(80);
         ItemStack mr = stack("sparkdlc:gw_mr_shell");
         Actors.turn(scene, gunner, SOUTH);
         scene.overlay().showControls(overHead, Pointing.DOWN, 40).withItem(mr);
-        SceneCaptions.keyframeCaption(scene, 50, "GW-MR 弹 125 金币，范围只有 3×3");
+        SceneCaptions.keyframeCaption(scene, 50, "GW-MR 弹 125 金币，范围 9×9");
         scene.idle(60);
         // Straight south, the shell enters the far passenger's box at z = 5.5.
         // 向正南发射，炮弹在 z = 5.5 处进入远处乘客的碰撞箱。
         Vec3d target = new Vec3d(5.6, muzzle.y, 5.5);
         fireShell(scene, gunner, "mr", mr, MR_COLOR, muzzle, target, SOUTH);
         footprint(scene, target, MR_SIZE, MR_COLOR, 160);
+        // The 9×9 cube around the far passenger (half 4.5) also reaches the killer and the near passenger.
+        // 远处乘客周围的 9×9 立方体（半边长 4.5）同样波及杀手与近处乘客。
         Actors.highlight(scene, far, MR_COLOR, 160);
+        Actors.highlight(scene, struck, MR_COLOR, 160);
+        Actors.highlight(scene, beside, MR_COLOR, 160);
         scene.idle(20);
-        SceneCaptions.keyframeCaption(scene, 100, "范围内的敌人被扣金币：爆心最多 150，外圈 75，不会扣成负数；钱直接消失，只有他们自己看得到");
+        SceneCaptions.keyframeCaption(scene, 100, "范围内的敌人被偷金币：爆心最多 300，往外依次 240、180、120、60，不会扣成负数；偷到的钱归你");
         scene.idle(110);
-        SceneCaptions.caption(scene, 90, "每波及一名敌人，你得 15 金币；但开火时身后 4 格内最近的人一般会被尾焰烧死，队友也一样");
+        SceneCaptions.caption(scene, 90, "每波及一名敌人，你另得 15 金币；但开火时身后 4 格内最近的人一般会被尾焰烧死，队友也一样");
         scene.idle(100);
         scene.markAsFinished();
     }

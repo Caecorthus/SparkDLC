@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
 import dev.caecorthus.sparkdlc.health.BodyArmorSlot;
 import dev.caecorthus.sparkdlc.health.BodyDamageRules;
@@ -30,12 +31,15 @@ import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastContext;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastHit;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastResolver;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastService;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionShellEntity;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.effect.TrShellEffect;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.GrenadeEntity;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -68,7 +72,6 @@ import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
-import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -535,9 +538,11 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
             check(BodyDamageService.applies(victim), "the pool covers the victim");
 
-            // One block inside the blast's edge, in front of the victim. / 受害者正前方、爆炸边缘以内一格。
+            // A quarter block inside the blast's edge, in front of the victim: at 3.5 blocks of reach the rays that
+            // get there only wound within the last 0.4 block or so, and kill from half a block inside.
+            // 受害者正前方、爆炸边缘以内四分之一格：射程 3.5 格时，只有最外约 0.4 格内到达的射线仅致伤，再往里半格起即致死。
             GrenadeEntity far = grenade(round.world, thrower, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT,
-                    GrenadeBlastRules.WATHE_BLAST_RADIUS - 1.0));
+                    GrenadeBlastRules.WATHE_BLAST_RADIUS - 0.25));
             int[] expected = expectedPool(far, victim, GrenadeBlastRules.WATHE_BLAST_RADIUS,
                     BlastRayGeometry.Metric.SPHERE, GrenadeBlastRules.WATHE_RAY_DAMAGE);
             check(total(expected) < BodyHealthRules.TOTAL_MAX && !BodyDamageRules.isLethal(expected),
@@ -564,11 +569,12 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
     }
 
     /**
-     * Where the pool does not apply a blast is what it was: with health mode off the grenade that only wounded at
-     * 2.8 blocks kills outright by the 27-sample rule and no body damage is dealt, and with health mode on a player
-     * outside the round is still judged by that rule, casts no shadow on the rays and is handed to the kill call.
-     * 血量池不适用之处，爆炸与以往相同：血量模式关闭时，在 2.8 格处只会致伤的手雷按 27 采样点规则直接击杀，不造成任何部位伤害；
-     * 血量模式开启时，对局之外的玩家仍按该规则判定，不为射线投下遮挡，并被交给击杀调用。
+     * Where the pool does not apply a blast is what it was: with health mode off the grenade that only wounded a
+     * quarter block inside its edge kills outright by the 27-sample rule and no body damage is dealt, and with health
+     * mode on a player outside the round is still judged by that rule, casts no shadow on the rays and is handed to
+     * the kill call.
+     * 血量池不适用之处，爆炸与以往相同：血量模式关闭时，在边缘以内四分之一格处只会致伤的手雷按 27 采样点规则直接击杀，
+     * 不造成任何部位伤害；血量模式开启时，对局之外的玩家仍按该规则判定，不为射线投下遮挡，并被交给击杀调用。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void whereThePoolDoesNotApplyABlastKillsBySamplesAsBefore(TestContext context) {
@@ -583,7 +589,8 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
 
             // Health mode off: the list is the 27-sample filter of the candidates, by the same call, and no ray is cast.
             // 血量模式关闭：列表就是对候选者的 27 采样点筛选，走同一个调用，且不投出任何射线。
-            GrenadeEntity far = grenade(round.world, thrower, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 2.8));
+            GrenadeEntity far = grenade(round.world, thrower, victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT,
+                    GrenadeBlastRules.WATHE_BLAST_RADIUS - 0.25));
             List<ServerPlayerEntity> candidates = List.of(victim);
             BlastVictims victims = GrenadeBlastService.victims(round.world, far, candidates,
                     GrenadeBlastRules.WATHE_BLAST_RADIUS);
@@ -636,10 +643,10 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
     /**
      * The M67 and the bomb drone, through the entry both call with their own numbers: 2 points a ray within 5 and 4
      * blocks. A survivor takes the rays as one hit and the blast's kill call is not run; a lethal hit runs it once,
-     * and the death carries the killer and the very reason object the blast passed (NoellesRoles compares its bomb
-     * reason by reference).
+     * and the death carries the killer and the very reason object the blast passed (the drone's own
+     * {@code sparkdlc:drone_explosion} since 2026-12-14).
      * M67 与炸弹无人机，通过二者共同调用的入口并使用各自的数值：每条射线 2 点，射程分别为 5 格与 4 格。幸存者把射线作为一击承受，
-     * 爆炸的击杀调用不会执行；致死的一击只执行它一次，且死亡带有爆炸传入的凶手与死因对象本身（NoellesRoles 按引用比较其炸弹死因）。
+     * 爆炸的击杀调用不会执行；致死的一击只执行它一次，且死亡带有爆炸传入的凶手与死因对象本身（自 2026-12-14 起无人机使用自有的 {@code sparkdlc:drone_explosion}）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theM67AndTheBombDroneSettleTheirRaysAsOneHit(TestContext context) {
@@ -662,7 +669,7 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
                     new Blast("M67", M67Rules.BLAST_RADIUS, M67Rules.BLAST_RAY_DAMAGE,
                             GameConstants.DeathReasons.GRENADE, 4.0),
                     new Blast("bomb drone", DroneRules.BOMB_BLAST_RADIUS, DroneRules.BOMB_BLAST_RAY_DAMAGE,
-                            Noellesroles.DEATH_REASON_BOMB, 3.5))) {
+                            SparkDlcDeathReasons.DRONE_EXPLOSION, 3.5))) {
                 round.revive(victim);
                 int[] kills = new int[1];
                 Runnable kill = () -> {
@@ -837,6 +844,62 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
         context.complete();
     }
 
+    /**
+     * A TR shell pays its gunner no hit reward, through the real blast: not for a target it only wounds (owner
+     * 2026-12-14) and not for one it kills (owner 2026-12-12), and its kill pays no kill reward either (owner
+     * 2026-12-14), while another kill of the same gunner pays the witch faction's. The same gunner is paid
+     * {@link PotionGunnerRules#HIT_REWARD} for the same target by a GW-DK shell, so it is the shell that decides.
+     * TR 弹经由真实的爆炸流程不给药炮手任何命中奖励：只炸伤的目标不给（所有者 2026-12-14），炸死的目标也不给（所有者
+     * 2026-12-12），它的击杀也不发击杀奖励（所有者 2026-12-14），而同一名药炮手的其他击杀照常发魔女阵营的击杀奖励。同一名药炮手用 GW-DK 弹炸到同一目标照常得到 {@link PotionGunnerRules#HIT_REWARD}，可见决定这一点的是炮弹。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aTrShellPaysItsGunnerNothing(TestContext context) {
+        Round round = new Round(context, "tr_reward");
+        try {
+            ServerPlayerEntity gunner = round.enlist("gunner", SparkDlcRoles.potionGunner(), ALOFT);
+            ServerPlayerEntity victim = round.enlist("victim", WatheRoles.CIVILIAN, new BlockPos(1, 2, 1));
+            round.begin(true);
+            BodyHealthComponent body = BodyHealthComponent.KEY.get(victim);
+            PlayerShopComponent purse = PlayerShopComponent.KEY.get(gunner);
+            purse.setBalance(100);
+
+            // The wounding shell of aTrShellCastsItsRaysThroughItsCube. / 即 aTrShellCastsItsRaysThroughItsCube 中只致伤的那一发。
+            PotionBlastService.detonate(shell(round, gunner, PotionShellType.TR),
+                    victim.getPos().add(4.2, FLOOR_BLAST_HEIGHT, 1.0));
+            check(GameFunctions.isPlayerPlayingAndAlive(victim) && round.kills().isEmpty()
+                    && body.totalHealth() < BodyHealthRules.TOTAL_MAX, "the test needs a wounded survivor: "
+                    + body.totalHealth() + ", " + round.kills());
+            check(purse.getBalance() == 100, "a TR shell paid for a survivor: " + purse.getBalance());
+
+            // The same gunner and target with a GW-DK shell: paid. / 同一名药炮手与目标，换成 GW-DK 弹：照常付钱。
+            PotionBlastService.detonate(shell(round, gunner, PotionShellType.DK),
+                    victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 1.0));
+            check(purse.getBalance() == 100 + PotionGunnerRules.HIT_REWARD, "a GW-DK shell pays its hit reward: "
+                    + purse.getBalance());
+
+            // A TR shell that kills pays nothing either: no hit reward and no kill reward (owner 2026-12-14).
+            // 炸死人的 TR 弹同样一分不给：没有命中奖励，也没有击杀奖励（所有者 2026-12-14）。
+            body.restoreAll();
+            int beforeKill = purse.getBalance();
+            PotionBlastService.detonate(shell(round, gunner, PotionShellType.TR),
+                    victim.getPos().add(0.0, FLOOR_BLAST_HEIGHT, 1.0));
+            round.checkKilled(victim, gunner, SparkDlcDeathReasons.POTION_SHELL);
+            check(purse.getBalance() == beforeKill, "a TR kill paid the gunner: " + beforeKill + " -> "
+                    + purse.getBalance());
+
+            // Any other kill of the same gunner still pays the witch faction's kill reward.
+            // 同一名药炮手的其他击杀照常发魔女阵营的击杀奖励。
+            round.revive(victim);
+            GameFunctions.killPlayer(victim, true, gunner, GameConstants.DeathReasons.KNIFE);
+            round.checkKilled(victim, gunner, GameConstants.DeathReasons.KNIFE);
+            check(purse.getBalance() == beforeKill + GameConstants.MONEY_PER_KILL, "a knife kill pays the faction's "
+                    + "kill reward: " + beforeKill + " -> " + purse.getBalance());
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
     // ---- Helpers ----
 
     /**
@@ -939,6 +1002,13 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
                 gunner.getUuid(), gunner);
         check(hits.size() == 1 && hits.get(0).target() == victim, "the TR shell resolves " + hits);
         return hits.get(0);
+    }
+
+    /** A match shell of {@code type} as the launcher makes it, not spawned. / 与炮筒所造一致的一颗 {@code type} 对局炮弹，未加入世界。 */
+    private static PotionShellEntity shell(Round round, ServerPlayerEntity gunner, PotionShellType type) {
+        PotionShellEntity shell = new PotionShellEntity(round.world, gunner);
+        shell.setItem(new ItemStack(SparkDlcItems.potionShell(type)));
+        return shell;
     }
 
     private static PotionBlastContext context(Round round, Vec3d centre, ServerPlayerEntity gunner,

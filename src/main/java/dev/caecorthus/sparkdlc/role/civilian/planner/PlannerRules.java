@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.planner;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.Faction;
@@ -89,7 +90,7 @@ public final class PlannerRules {
     /** Stable shop entry id (the item id). / 稳定的商店条目 id（即物品 id）。 */
     public static final String TASK_SLIP_ENTRY = TASK_SLIP_ID.toString();
 
-    private static final PlayerMoodComponent.Task[] TASK_TYPES = PlayerMoodComponent.Task.values();
+    private static final PlayerMoodComponent.Task[] TASK_TYPES = ExtraMoodTasks.builtIns(); // recommends Wathe's own four only / 只推荐 Wathe 自己的四种
 
     private PlannerRules() {
     }
@@ -287,12 +288,14 @@ public final class PlannerRules {
     public static final float MAX_NEXT_TASK_RATE = 4.0F;
 
     /**
-     * Wathe deals a new task only when a type is free and no Bell Ringer Echo holds generation; otherwise the HUD shows
-     * "unknown" instead of counting down to a deal that never comes.
-     * Wathe 只在仍有空闲类型且敲钟人回响未暂停生成时才会发新任务；否则 HUD 显示“未知”，而不是倒数到一个不会来的任务。
+     * Wathe deals a new task only when a type the map hands out is free ({@code freeTypes} counts them, the appended
+     * StarRailExpress tasks included) and no Bell Ringer Echo holds generation; otherwise the HUD shows "unknown"
+     * instead of counting down to a deal that never comes.
+     * Wathe 只在地图会发放的类型中仍有空闲（{@code freeTypes} 计数，包括追加的残月任务）且敲钟人回响未暂停生成时才会发新任务；
+     * 否则 HUD 显示“未知”，而不是倒数到一个不会来的任务。
      */
-    public static boolean canDealNextTask(int heldTypes, boolean locked) {
-        return !locked && heldTypes < TASK_TYPES.length;
+    public static boolean canDealNextTask(int freeTypes, boolean locked) {
+        return !locked && freeTypes > 0;
     }
 
     /**

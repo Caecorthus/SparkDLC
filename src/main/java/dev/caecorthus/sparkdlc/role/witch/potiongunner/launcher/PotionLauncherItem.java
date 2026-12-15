@@ -1,12 +1,15 @@
 package dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.mixin.cooldown.ItemCooldownEntryAccessor;
+import dev.caecorthus.sparkdlc.mixin.cooldown.ItemCooldownManagerAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerLoadoutService;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerRules;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionShellItem;
+import dev.caecorthus.sparkdlc.util.TickTime;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -46,6 +49,7 @@ public class PotionLauncherItem extends Item {
     static final String LOADED_TOOLTIP_KEY = "item.sparkdlc.anti_tank_launcher.tooltip.loaded";
     static final String EMPTY_TOOLTIP_KEY = "item.sparkdlc.anti_tank_launcher.tooltip.empty";
     static final String ALREADY_LOADED_KEY = "message.sparkdlc.potion_gunner.already_loaded";
+    static final String RELOADING_KEY = "message.sparkdlc.potion_gunner.reloading";
     private static final int TOOLTIP_LINES = 2;
 
     public PotionLauncherItem(Settings settings) {
@@ -122,7 +126,8 @@ public class PotionLauncherItem extends Item {
                 cursor.isEmpty(),
                 loaded,
                 player.isCreative() || PotionGunnerLoadoutService.mayLoad(player),
-                ControlExpertStun.isStunned(player) || SeekerRemoteSessionService.isLocked(player));
+                ControlExpertStun.isStunned(player) || SeekerRemoteSessionService.isLocked(player),
+                player.getItemCooldownManager().isCoolingDown(launcher.getItem()));
         if (player instanceof ServerPlayerEntity serverPlayer) {
             applyOnServer(serverPlayer, action, launcher, cursor, cursorShell, loaded, cursorStackReference);
         }
@@ -155,9 +160,24 @@ public class PotionLauncherItem extends Item {
             }
             case REFUSE_LOADED -> player.sendMessage(
                     Text.translatable(ALREADY_LOADED_KEY).withColor(PotionGunnerRules.COLOR), true);
+            case REFUSE_RELOADING -> player.sendMessage(Text.translatable(RELOADING_KEY,
+                    TickTime.ceilSeconds(remainingCooldown(player, launcher.getItem())))
+                    .withColor(PotionGunnerRules.COLOR), true);
             default -> {
             }
         }
+    }
+
+    /**
+     * Ticks left on the launcher's item cooldown (the reload lock, as a Control Expert may have lengthened it).
+     * 炮筒物品冷却的剩余刻数（即装填封锁，可能已被控场专家延长）。
+     */
+    private static int remainingCooldown(ServerPlayerEntity player, Item item) {
+        if (!(player.getItemCooldownManager() instanceof ItemCooldownManagerAccessor accessor)
+                || !(accessor.sparkdlc$getEntries().get(item) instanceof ItemCooldownEntryAccessor entry)) {
+            return 0;
+        }
+        return Math.max(0, entry.sparkdlc$getEndTick() - accessor.sparkdlc$getTick());
     }
 
     @Override

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.bellringer;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import java.util.Objects;
@@ -35,7 +36,7 @@ public final class BellEchoPlayerComponent
             BellEchoPlayerComponent.class
     );
     private static final int NO_TASK = -1;
-    private static final PlayerMoodComponent.Task[] TASKS = PlayerMoodComponent.Task.values();
+    private static final PlayerMoodComponent.Task[] TASKS = ExtraMoodTasks.builtIns(); // Wathe's own four: an Echo task is one of them / 回响任务只会是 Wathe 自己的四种之一
 
     private final PlayerEntity player;
     private @Nullable UUID matchId;

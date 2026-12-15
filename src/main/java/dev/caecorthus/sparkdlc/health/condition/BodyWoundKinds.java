@@ -79,6 +79,8 @@ public final class BodyWoundKinds {
             // Blasts. / 爆炸。
             Map.entry(GameConstants.DeathReasons.GRENADE, BodyWoundKind.BLAST),
             Map.entry(Noellesroles.DEATH_REASON_BOMB, BodyWoundKind.BLAST),
+            // The bomb drone's blast (its own reason since 2026-12-14). / 炸弹无人机的爆炸（自 2026-12-14 起的自有死因）。
+            Map.entry(SparkDlcDeathReasons.DRONE_EXPLOSION, BodyWoundKind.BLAST),
             Map.entry(SparkDlcDeathReasons.POTION_SHELL, BodyWoundKind.BLAST),
             Map.entry(SparkDlcDeathReasons.POTION_BACKBLAST, BodyWoundKind.BLAST),
             Map.entry(SparkDlcDeathReasons.DEMOLITION_BOMB, BodyWoundKind.BLAST),

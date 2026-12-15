@@ -13,7 +13,6 @@ import dev.caecorthus.sparkdlc.client.role.killer.morphling.MorphlingAppearanceC
 import dev.caecorthus.sparkdlc.client.role.witch.curser.CurserClientHooks;
 import dev.caecorthus.sparkdlc.client.tablet.screen.TabletClientState;
 import dev.caecorthus.sparkdlc.client.voice.SpeakerAudibility;
-import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenVisibility;
 import dev.caecorthus.sparkdlc.client.hooks.WitchCohortClientHooks;
 import dev.caecorthus.sparkdlc.client.role.jiahao.insider.InsiderCohortClientHooks;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
@@ -159,7 +158,6 @@ public final class SpeakerHudClient {
         // 不被 BEAR 烟雾遮挡而看得见的说话者，或已知的平板联系人。
         if (entry.kind() != SpeakerActivityPayload.GROUP && !(actor != null && recognisableBySight(client, actor))
                 && !KNOWN_CONTACTS.contains(entry.appearance())) return null;
-        if (actor == null && PathogenVisibility.isLivingConvertedPathogen(client.player)) return null;
         if (actor != null) {
             if (!entry.appearance().equals(dev.caecorthus.sparkdlc.voice.hud.SpeakerAppearance.identityOf(actor))) return null;
             var morph = MorphlingPlayerComponent.KEY.get(actor);

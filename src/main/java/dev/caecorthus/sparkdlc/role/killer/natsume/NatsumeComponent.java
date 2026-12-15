@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.natsume;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.player.PlayerEntity;
@@ -18,6 +19,10 @@ import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -32,7 +37,9 @@ import java.util.UUID;
  * predicts them. {@link #isHypnotised()} and {@link #isLocked()} read the shown hypnosis second on both sides, so the
  * item and skill locks and the HUD agree with the server. Role assignment, Wathe's {@code ResetPlayer}, death (unless
  * Last Stand intercepts it) and round end clear everything. The forced-cooldown stores {@code sparkdlc:natsume_hypnosis}
- * and {@code sparkdlc:natsume_book_fangs} only ever raise their ready tick.
+ * and {@code sparkdlc:natsume_book_fangs} only ever raise their ready tick. Also on her: the task marks of her skill-1
+ * casts ({@link NatsumeTaskMarks}; marked player and deadline tick, server only, never saved), of which the owner
+ * receives only the marked players, appended last to the sync packet, for her pink instinct outline.
  * 稳定 CCA 契约 {@code sparkdlc:natsume_anan_player}（NEVER_COPY，追加在最后），每名玩家都有。服务端权威，所有期限都是绝对
  * 世界刻。任何被催眠者身上（任何职业）：催眠结束刻、施放者与所在世界、窗口是否在整个时长内保持失明（技能一）或否（书页尖牙），
  * 以及窗口结束时是否接着获得她的紫色任务；任何玩家身上：紫色任务掩码（Wathe {@code PlayerMoodComponent.Task} 的
@@ -41,7 +48,8 @@ import java.util.UUID;
  * 显示秒数、紫色掩码、催眠次数、特殊任务掩码、击打次数以及疯魔标志；客户端从不预测。{@link #isHypnotised()} 与
  * {@link #isLocked()} 在两端都读取显示的催眠秒数，因此道具与技能锁、HUD 与服务端一致。身份分配、Wathe 的 {@code ResetPlayer}、
  * 死亡（背水一战拦截时除外）与回合结束都会清空全部状态。强制冷却存储 {@code sparkdlc:natsume_hypnosis} 与
- * {@code sparkdlc:natsume_book_fangs} 只会把各自的就绪刻推后。
+ * {@code sparkdlc:natsume_book_fangs} 只会把各自的就绪刻推后。她身上还有技能一施放的任务标记（{@link NatsumeTaskMarks}；被标记者
+ * 与期限刻，仅服务端，不存档），本人只收到被标记者名单（追加在同步包末尾），用于她的粉色本能描边。
  */
 public final class NatsumeComponent implements AutoSyncedComponent {
     public static final ComponentKey<NatsumeComponent> KEY = ComponentRegistry.getOrCreate(
@@ -62,7 +70,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
      * 不再写入。
      */
     static final String LEGACY_PURPLE_TASK = "PurpleTask";
-    private static final int ALL_PURPLE = (1 << PlayerMoodComponent.Task.values().length) - 1;
+    private static final int ALL_PURPLE = (1 << ExtraMoodTasks.builtIns().length) - 1; // purple tasks are Wathe's own four / 紫色任务只有 Wathe 的四种
 
     private final PlayerEntity player;
     /** Server only: hypnosis window. / 仅服务端：催眠窗口。 */
@@ -89,6 +97,15 @@ public final class NatsumeComponent implements AutoSyncedComponent {
     private int hypnosisSeconds;
     private int cooldownSeconds;
     private int fangsCooldownSeconds;
+    /** Server only: her task marks, marked player → deadline tick. / 仅服务端：她的任务标记，被标记者 → 期限刻。 */
+    private final Map<UUID, Long> taskMarks = new LinkedHashMap<>();
+    /**
+     * Client copy of the marked players, replaced whole on each sync: the instinct listener may read it off the client
+     * thread (Entity Culling), so it is an immutable set behind a volatile field.
+     * 被标记者的客户端副本，每次同步整体替换：本能监听器可能在客户端线程之外（Entity Culling）读取它，因此是 volatile 字段后的
+     * 不可变集合。
+     */
+    private volatile Set<UUID> shownTaskMarks = Set.of();
     /**
      * World tick of the last "blocked" action-bar notice on this side; transient (never synced or saved).
      * 本端上一次"被封锁"动作栏提示的世界刻；仅为临时值（不同步、不存档）。
@@ -279,6 +296,50 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         return unfinished;
     }
 
+    // ---- Task marks / 任务标记 ----
+
+    /**
+     * Stable: whether {@code target} carries her task mark. Server: the truth; client: the owner's synced copy (empty
+     * on every other client). Safe to call off the client thread.
+     * 稳定接口：{@code target} 是否带有她的任务标记。服务端：真值；客户端：本人收到的副本（其他客户端上为空）。可在客户端线程
+     * 之外调用。
+     */
+    public boolean hasTaskMark(UUID target) {
+        return player.getWorld().isClient ? shownTaskMarks.contains(target) : taskMarks.containsKey(target);
+    }
+
+    /** Server only, read-only: marked player → deadline tick. / 仅服务端，只读：被标记者 → 期限刻。 */
+    Map<UUID, Long> taskMarks() {
+        return Collections.unmodifiableMap(taskMarks);
+    }
+
+    /**
+     * Server only: marks {@code target} until {@code deadline} (a mark already there starts again), syncing a new
+     * mark. / 仅服务端：标记 {@code target} 直到 {@code deadline}（已有的标记重新计时），新增标记时同步。
+     */
+    void putTaskMark(UUID target, long deadline) {
+        if (taskMarks.put(target, deadline) == null) {
+            sync();
+        }
+    }
+
+    /** Server only: drops the mark on {@code target}; true (and synced) when there was one. / 仅服务端：移除标记，存在时返回 true 并同步。 */
+    boolean removeTaskMark(UUID target) {
+        if (taskMarks.remove(target) == null) {
+            return false;
+        }
+        sync();
+        return true;
+    }
+
+    /** Server only: drops every mark, silently. / 仅服务端：静默移除全部标记。 */
+    void clearTaskMarks() {
+        if (!taskMarks.isEmpty()) {
+            taskMarks.clear();
+            sync();
+        }
+    }
+
     // ---- Cooldowns / 冷却 ----
 
     /** Stable: whole hypnosis cooldown seconds left for 夏目安安's HUD, 0 when ready. / 稳定接口：催眠剩余冷却整秒，就绪为 0。 */
@@ -371,6 +432,7 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         corpseTicks = 0;
         aloneTicks = 0;
         watchedCorpse = null;
+        taskMarks.clear();
         sync();
     }
 
@@ -398,6 +460,10 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         buf.writeVarInt(activeTaskMask);
         buf.writeVarInt(knifeHits);
         buf.writeBoolean(manic);
+        buf.writeVarInt(taskMarks.size());
+        for (UUID target : taskMarks.keySet()) {
+            buf.writeUuid(target);
+        }
     }
 
     @Override
@@ -411,6 +477,18 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         activeTaskMask = buf.readVarInt() & 15;
         knifeHits = buf.readVarInt();
         manic = buf.readBoolean();
+        // Appended last (2026-12-14): a server of an older build sends nothing here, which reads as no mark.
+        // 追加在末尾（2026-12-14）：旧版本服务端在此不发送任何内容，读作没有标记。
+        if (!buf.isReadable()) {
+            shownTaskMarks = Set.of();
+            return;
+        }
+        int marks = buf.readVarInt();
+        UUID[] marked = new UUID[Math.max(0, marks)];
+        for (int index = 0; index < marked.length; index++) {
+            marked[index] = buf.readUuid();
+        }
+        shownTaskMarks = Set.of(marked);
     }
 
     @Override
@@ -441,6 +519,9 @@ public final class NatsumeComponent implements AutoSyncedComponent {
         cooldownSeconds = 0;
         fangsCooldownReadyTick = Math.max(0L, tag.getLong(FANGS_COOLDOWN_READY_TICK));
         fangsCooldownSeconds = 0;
+        // Task marks are never saved: like the hypnosis window, they do not outlive the session.
+        // 任务标记从不存档：与催眠窗口一样，不会延续到会话之外。
+        taskMarks.clear();
     }
 
     /**
@@ -459,10 +540,10 @@ public final class NatsumeComponent implements AutoSyncedComponent {
                     mask |= 1 << task.ordinal();
                 }
             }
-            return mask;
+            return mask & ALL_PURPLE;
         }
         PlayerMoodComponent.Task legacy = readLegacyPurpleTask(tag);
-        return legacy == null ? 0 : 1 << legacy.ordinal();
+        return legacy == null ? 0 : 1 << legacy.ordinal() & ALL_PURPLE;
     }
 
     /**

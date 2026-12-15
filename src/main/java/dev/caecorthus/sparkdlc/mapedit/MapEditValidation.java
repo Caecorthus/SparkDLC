@@ -103,6 +103,7 @@ public final class MapEditValidation {
                     MapEditEnvironment.problemField(environment)));
         }
         if (!MapTaskConfiguration.validate(config).isEmpty()) problems.add(Problem.of("invalid_tasks"));
+        if (!MapPlayerSettings.validate(config).isEmpty()) problems.add(Problem.of("invalid_player_settings"));
         return problems;
     }
 

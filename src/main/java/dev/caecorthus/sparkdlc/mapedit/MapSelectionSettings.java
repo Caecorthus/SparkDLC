@@ -53,6 +53,11 @@ public final class MapSelectionSettings {
     }
 
     public static List<TraitOption> traits() { return traits.options().get(); }
+
+    /** Wraith is enabled for conversion, never for the initial draw. */
+    public static boolean configurable(dev.doctor4t.wathe.api.Role role) {
+        return !WatheRoles.SPECIAL_ROLES.contains(role) || role.identifier().equals(Identifier.of("sparkdlc", "wraith"));
+    }
     public static NbtCompound traitSnapshot(ServerWorld world) { return traits.snapshot().apply(world); }
 
     public static void initializeTraits(ServerWorld lobby, ServerWorld arena, NbtCompound mapConfig) {
@@ -66,7 +71,7 @@ public final class MapSelectionSettings {
         NbtCompound result = new NbtCompound();
         var game = GameWorldComponent.KEY.get(world);
         for (var role : WatheRoles.ROLES) {
-            if (WatheRoles.SPECIAL_ROLES.contains(role)) continue;
+            if (!configurable(role)) continue;
             Choice choice = choice(patch, Kind.ROLE, role.identifier());
             if (choice == Choice.INHERIT) choice = game.isRoleEnabled(role) ? Choice.ENABLED : Choice.DISABLED;
             set(result, Kind.ROLE, role.identifier(), choice);
@@ -87,7 +92,7 @@ public final class MapSelectionSettings {
         if (!patch.contains(MapEditConfig.KEY_MAP_CONFIGURATION)) return;
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         for (var role : WatheRoles.ROLES) {
-            if (WatheRoles.SPECIAL_ROLES.contains(role)) continue;
+            if (!configurable(role)) continue;
             Choice choice = choice(patch, Kind.ROLE, role.identifier());
             if (choice == Choice.INHERIT) continue;
             boolean enabled = choice == Choice.ENABLED;

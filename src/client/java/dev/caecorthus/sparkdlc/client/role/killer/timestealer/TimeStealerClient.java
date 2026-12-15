@@ -16,9 +16,10 @@ import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.text.Text;
 
 /**
- * Registers only Time-Stealer-owned client presentation (the owner's stamp HUD). Never touches the Witch skill
+ * Registers only Time-Stealer-owned client presentation (the owner's stamp HUD and the curse's highlight for its
+ * caster, {@link TimeTheftClientHighlight}). Never touches the Witch skill
  * inventory panel, which belongs only to the three witch roles (AGENTS.md).
- * 只注册窃时者自有的客户端展示（拥有者的邮票 HUD）；从不触及仅属于三个魔女职业的魔女技能背包面板（AGENTS.md）。
+ * 只注册窃时者自有的客户端展示（拥有者的邮票 HUD 与给施咒者的诅咒高亮 {@link TimeTheftClientHighlight}）；从不触及仅属于三个魔女职业的魔女技能背包面板（AGENTS.md）。
  */
 public final class TimeStealerClient {
     private static boolean initialized;
@@ -31,6 +32,7 @@ public final class TimeStealerClient {
             return;
         }
         initialized = true;
+        TimeTheftClientHighlight.register();
         HudRenderCallback.EVENT.register((context, tickCounter) -> {
             if (SparkDlcServerConnection.isConfirmedServer()) {
                 renderHud(context, tickCounter);

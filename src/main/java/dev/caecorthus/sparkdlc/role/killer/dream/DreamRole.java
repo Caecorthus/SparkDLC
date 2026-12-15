@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.attack.api.Protections;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
+import dev.caecorthus.sparkdlc.item.lethalmark.LethalMarks;
 import dev.caecorthus.sparkdlc.item.roundbow.RoundBowItem;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
 import dev.caecorthus.sparkdlc.health.BodyHit;
@@ -48,6 +49,7 @@ import net.minecraft.util.Identifier;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -105,6 +107,8 @@ public final class DreamRole {
     private static final int MASKED_BOW_KILL_COOLDOWN_TICKS = 2 * 20;
     private static final String MASK_MARKER = "sparkdlc:dream_mask";
     private static final int OPENING_WEAPON_COOLDOWN_TICKS = 45 * 20;
+    /** The axe's pair window: a second hit within it kills. / 斧的成对窗口：窗口内的第二击致命。 */
+    private static final int AXE_PAIR_WINDOW_TICKS = 30 * 20;
     private static final Map<UUID, State> STATES = new HashMap<>();
     private static final Set<ServerWorld> PLAYING_MASK_MUSIC = new HashSet<>();
 
@@ -121,6 +125,9 @@ public final class DreamRole {
     private DreamRole() {}
 
     public static void register() {
+        // Next-hit sight: the axe's open pair windows outline their marked victims for whoever struck the first hit.
+        // 下一击透视：斧的成对窗口未结束时，打出第一击的人会看到被标记者的描边。
+        LethalMarks.registerSource(DreamRole::pendingAxeVictims);
         AttackEntityCallback.EVENT.register((player, world, hand, target, hit) -> {
             if (hand == net.minecraft.util.Hand.MAIN_HAND && player.getMainHandStack().isOf(SparkDlcItems.dreamAxe())
                     && target instanceof PlayerEntity victim) {
@@ -407,7 +414,7 @@ public final class DreamRole {
         NonlethalMeleeHit.apply(shooter, victim);
         long now = shooter.getWorld().getTime();
         Long first = state.axeHits.remove(victim.getUuid());
-        if (!masked(shooter) && (first == null || now - first > 600)) {
+        if (!masked(shooter) && (first == null || now - first > AXE_PAIR_WINDOW_TICKS)) {
             state.axeHits.put(victim.getUuid(), now);
         } else {
             ServerWorld world = victim.getServerWorld();
@@ -418,6 +425,19 @@ public final class DreamRole {
                     .build(), () -> GameFunctions.killPlayer(victim, true, shooter, AXE_DEATH));
         }
         return true;
+    }
+
+    /**
+     * The players {@code shooter} marked with a first axe hit whose 30 s window is open at {@code now}: the axe's own
+     * state, whoever holds it ({@link LethalMarks}). A masked holder marks nobody (every hit kills; the mask's start
+     * clears the marks). / {@code shooter} 用斧的第一击标记、且 30 秒窗口在 {@code now} 仍未结束的玩家：斧自身的状态，不论持有者
+     * 是谁（{@link LethalMarks}）。戴面具的持有者不标记任何人（每一击都致命；面具生效时清空标记）。
+     */
+    static List<UUID> pendingAxeVictims(ServerPlayerEntity shooter, long now) {
+        State state = STATES.get(shooter.getUuid());
+        if (state == null || state.axeHits.isEmpty()) return List.of();
+        return state.axeHits.entrySet().stream().filter(hit -> now - hit.getValue() <= AXE_PAIR_WINDOW_TICKS)
+                .map(Map.Entry::getKey).toList();
     }
 
     private static boolean canDamage(ServerPlayerEntity shooter, ServerPlayerEntity victim, Identifier action) {

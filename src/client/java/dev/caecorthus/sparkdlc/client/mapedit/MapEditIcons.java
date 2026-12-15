@@ -29,7 +29,8 @@ import org.joml.Matrix4f;
 public final class MapEditIcons {
     /** The glyph inventory. Grid coordinates are 0..10 inside the drawn square. / 图标清单。 */
     public enum Icon {
-        SAVE, PUBLISH, MORE, CLOSE, EYE, EYE_OFF, PLAY, EXIT, FOLDER, CLOCK, MAP, ROOM, PIN, AREA, CUBE, STATS, CHECK
+        SAVE, PUBLISH, MORE, CLOSE, EYE, EYE_OFF, PLAY, EXIT, FOLDER, CLOCK, MAP, ROOM, PIN, AREA, CUBE, STATS, CHECK,
+        TASKS, ROLES, WEATHER, LOOP
     }
 
     private record Line(float x1, float y1, float x2, float y2) { }
@@ -107,6 +108,30 @@ public final class MapEditIcons {
                 .done();
         // Check: availability toggles. / 对勾：可用性开关。
         glyph(Icon.CHECK).line(1.8f, 5.2f, 4.1f, 7.4f).line(4.1f, 7.4f, 8.3f, 2.6f).done();
+        // Checklist: the map's tasks and interactions. / 清单：本图的任务与互动。
+        Builder tasks = glyph(Icon.TASKS);
+        for (float y : new float[]{2.2f, 5f, 7.8f}) {
+            tasks.line(1.2f, y, 2f, y + 0.8f).line(2f, y + 0.8f, 3.4f, y - 0.8f).line(4.8f, y, 8.8f, y);
+        }
+        tasks.done();
+        // Person: roles and traits. / 人像：身份与词条。
+        glyph(Icon.ROLES)
+                .line(5, 1.4f, 6.4f, 2f).line(6.4f, 2f, 6.8f, 3.2f).line(6.8f, 3.2f, 6.4f, 4.4f).line(6.4f, 4.4f, 5, 5)
+                .line(5, 5, 3.6f, 4.4f).line(3.6f, 4.4f, 3.2f, 3.2f).line(3.2f, 3.2f, 3.6f, 2f).line(3.6f, 2f, 5, 1.4f)
+                .line(1.6f, 8.8f, 2.2f, 6.9f).line(2.2f, 6.9f, 3.6f, 6.1f).line(3.6f, 6.1f, 6.4f, 6.1f)
+                .line(6.4f, 6.1f, 7.8f, 6.9f).line(7.8f, 6.9f, 8.4f, 8.8f)
+                .done();
+        // Cloud: weather and atmosphere. / 云：天气与氛围。
+        glyph(Icon.WEATHER)
+                .line(2.2f, 7.6f, 7.8f, 7.6f).line(7.8f, 7.6f, 8.9f, 6.6f).line(8.9f, 6.6f, 8.7f, 5.2f).line(8.7f, 5.2f, 7.4f, 4.6f)
+                .line(7.4f, 4.6f, 6.6f, 3f).line(6.6f, 3f, 5, 2.4f).line(5, 2.4f, 3.6f, 3f).line(3.6f, 3f, 3f, 4.3f)
+                .line(3f, 4.3f, 1.6f, 4.9f).line(1.6f, 4.9f, 1.1f, 6.3f).line(1.1f, 6.3f, 2.2f, 7.6f)
+                .done();
+        // Repeat arrows: the looping scenery. / 循环箭头：循环外景。
+        glyph(Icon.LOOP)
+                .line(1.6f, 5.6f, 1.6f, 3.2f).line(1.6f, 3.2f, 8.2f, 3.2f).line(6.8f, 1.8f, 8.2f, 3.2f).line(6.8f, 4.6f, 8.2f, 3.2f)
+                .line(8.4f, 4.4f, 8.4f, 6.8f).line(8.4f, 6.8f, 1.8f, 6.8f).line(3.2f, 5.4f, 1.8f, 6.8f).line(3.2f, 8.2f, 1.8f, 6.8f)
+                .done();
     }
 
     private MapEditIcons() { }

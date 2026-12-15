@@ -63,6 +63,10 @@ def mapWorkflowTests = [
         mapcontentInteractions: "dev.caecorthus.sparkdlc.compat.MapContentInteractionGameTest",
         mapcontentHazards: "dev.caecorthus.sparkdlc.compat.MapContentHazardsGameTest",
         sceneTasks: "dev.caecorthus.sparkdlc.compat.MapSceneTaskGameTest",
+        sceneFixtures: "dev.caecorthus.sparkdlc.compat.MapSceneFixtureTaskGameTest",
+        sceneSignals: "dev.caecorthus.sparkdlc.compat.mapcontent.SceneSignalGameTest",
+        sceneClimate: "dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneClimateGameTest",
+        sceneCommerce: "dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneCommerceGameTest",
         compatibility: "dev.caecorthus.sparkdlc.round.mapreset.SlimeLegacyCompatibilityGameTest",
         repair: "dev.caecorthus.sparkdlc.round.mapreset.SlimeMapRepairGameTest",
         repairservice: "dev.caecorthus.sparkdlc.round.mapreset.MapRepairServiceGameTest",
@@ -140,7 +144,13 @@ loom {
         // and the aimed wheel again at GUI scale 2; then `wheel_custom_aim` / `wheel_custom_pick`, the same on a wheel
         // bound to four slots only, `wheel_single_aim` on a wheel bound to one slot (one closed ring), and
         // `wheel_editor` / `wheel_editor_bound`, the wheel editor as it opens and after a
-        // hotbar key and Delete, which fails the run unless the saved positions are as expected).
+        // hotbar key and Delete, which fails the run unless the saved positions are as expected);
+        // `-PhudSnapshotMode=selfselect` shoots the opening screen of a self-select round (`SelfSelectSnapshotScene`,
+        // `ss_...`: a killer choosing and after picking, a long offer scrolled to its end, the Witch faction with
+        // mates and chat, Team Jiahao, a passenger reading role and trait, the Undercover, the reading phase after a
+        // pick was won and after it was lost, a faction member an admin decided for), each at GUI scale 3 and again
+        // at 2 (`<scene>@2`): the integrated server runs a real opening over the local player and stand-in players
+        // (offers, lottery and chat packets are the mod's own) and the mod's own watcher puts the screen up.
         // `-PhudSnapshotMode=teamfight` shoots the two team fight screens (`TeamFightSnapshotScene`, the `tf_` scenes:
         // the loadout screen and the armor-set editor, opened with made-up server data and driven through their own
         // input) at GUI scale 2, where their 420x250 sheet is drawn 1:1, plus `tf_loadout_primary@3` and
@@ -161,7 +171,11 @@ loom {
         // `wheel_custom_aim` / `wheel_custom_pick`，即只绑定四个槽位的轮盘上的同样操作，`wheel_single_aim`，即只绑定一个槽位的
         // 轮盘（一整圈闭合圆环），以及 `wheel_editor` /
         // `wheel_editor_bound`，即刚打开的轮盘编辑界面与按下一个快捷栏数字键和 Delete 之后的编辑界面——位置设定不符合预期时
-        // 运行失败）。`-PhudSnapshotMode=teamfight` 改为拍摄两个团队战界面（`TeamFightSnapshotScene`，即 `tf_` 场景：配装界面与
+        // 运行失败）；`-PhudSnapshotMode=selfselect` 改为拍摄自选局的开局界面（`SelfSelectSnapshotScene`，`ss_...`：杀手选择中
+        // 与选好之后、滚动到末尾的长名单、带同伴与聊天的魔女阵营、嘉豪阵营、阅读身份与词条的乘客、卧底、抽中与没抽中之后的
+        // 阅读阶段、被管理员决定的阵营成员），每个场景在 GUI 缩放 3 下拍一次、缩放 2 下再拍一次（`<场景>@2`）：内置服务器在本地
+        // 玩家与替身玩家之上运行一次真实的开局阶段（可选名单、抽签与聊天数据包都出自模组本身），界面由模组自己的监视逻辑打开。
+        // `-PhudSnapshotMode=teamfight` 改为拍摄两个团队战界面（`TeamFightSnapshotScene`，即 `tf_` 场景：配装界面与
         // 护甲套编辑界面，用编造的服务端数据打开，并通过界面自身的输入驱动），使用 GUI 缩放 2（其 420x250 的图纸按 1:1 绘制），
         // 另有 GUI 缩放 3 下的 `tf_loadout_primary@3` 与 `tf_armor_sets@3`（图纸必须缩小）。这几种模式下 `-PhudSnapshotCases`
         // 都指定场景名，团队战模式下以 `*` 结尾的场景名同样按前缀匹配（`'-PhudSnapshotCases=tf_armor*'`）。它不是校验：这里没有

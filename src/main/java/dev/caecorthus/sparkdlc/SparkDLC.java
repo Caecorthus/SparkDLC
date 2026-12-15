@@ -195,6 +195,10 @@ public final class SparkDLC implements ModInitializer {
         // 粘液弹与燃烧弹（不属于任何职业的物品，2026-12-08）：sparkdlc:slimed 效果、区域的世界刻末步骤及其收尾与停服清理，追加在
         // 最后，所有更早的监听器位置不变；该效果是最后注册的状态效果，因此更早的原始 id 都不移动。
         dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeService.register();
+        // The two instinct moodles (2026-12-13): display-only effects, registered after sparkdlc:slimed, the last effect
+        // before them, so no earlier raw id moves. / 两个本能 moodle（2026-12-13）：仅用于显示的效果，在它们之前最后注册的
+        // sparkdlc:slimed 之后注册，因此更早的原始 id 都不移动。
+        dev.caecorthus.sparkdlc.instinct.InstinctMoodleEffects.register();
         // The Rival Longblade (an item of no role, 2026-12-08): its two blade-clash sounds, registered last so no earlier
         // raw id moves, then its attack routing, death and round-end deletion, appended last so every earlier listener
         // keeps its place. / 对立长刀（不属于任何职业的物品，2026-12-08）：两条拼刀声音，最后注册，更早的原始 id 都不移动；然后是其
@@ -242,7 +246,25 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.compat.tacz.TaczCrawlModes.register();
         dev.caecorthus.sparkdlc.compat.SreMapBlocks.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.SceneItems.register();
         dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.player.MapPlayerBaselineService.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbienceParticles.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneAmbience.register();
+        dev.caecorthus.sparkdlc.compat.mapcontent.LinkedMapScenes.register();
+        // Teleport pads (owner 2026-12-14): one end-of-server-tick check that moves players standing on a linked pad,
+        // appended last so every earlier listener keeps its place.
+        // 传送点（所有者 2026-12-14）：一个服务器刻末检查，移动站在已绑定传送点上的玩家，追加在最后，所有更早的监听器位置不变。
+        dev.caecorthus.sparkdlc.block.teleport.TeleportPadService.register();
+        // The round's map interaction lock (2026-12-14): one entity-use and one entity-attack callback that keep a playing
+        // player away from the map's storage and loot props, appended last so every earlier listener keeps its place;
+        // the block half is a mixin (MapInteractionLockMixin) and registers nothing. / 对局地图交互锁（2026-12-14）：
+        // 一个实体使用与一个实体攻击回调，让参与对局的玩家无法使用地图里的储物与可取物道具，追加在最后，所有更早的监听器
+        // 位置不变；方块部分是混入（MapInteractionLockMixin），不注册任何东西。
+        dev.caecorthus.sparkdlc.round.interaction.MapInteractionLock.register();
+        // Map editing (2026-12-14): an editor's entity uses and attacks count as unsaved work, since they write no block.
+        // / 地图编辑（2026-12-14）：编辑者对实体的使用与攻击不写方块，计为未保存工作。
+        dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.registerActivityHooks();
     }
 
     /**
@@ -456,6 +478,10 @@ public final class SparkDLC implements ModInitializer {
         // after PR #21, so every earlier listener keeps its place. / 双选模式（PR #7）：模式本身、选择数据包与被放弃抉择的
         // 清理。追加在 PR #21 之后，所有更早的监听器位置不变。
         dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectService.register();
+        // The self-select game mode (owner 2026-12-14): the mode and its payloads. Registered beside the dual-select
+        // mode; it adds no listener to an ordered event here. / 自选模式（所有者 2026-12-14）：模式本身及其数据包。与双选
+        // 模式相邻注册；这里不向任何有序事件添加监听器。
+        dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectService.register();
         // The Apprentice Wand (an item of no role, 2026-12-08): its replay line, its fields' world tick and round
         // cleanup, and the revolver it leaves on its holder's death or live-round disconnect. Appended after the
         // dual-select mode, so every earlier listener keeps its place. / 见习法杖（不属于任何职业的物品，2026-12-08）：
@@ -469,6 +495,11 @@ public final class SparkDLC implements ModInitializer {
         dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerService.register();
         dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent.register();
         dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentManager.register();
+        // Next-hit sight (2026-12-14): the Blade of Justice's and the Dream axe's pending pair marks, synced at the end of
+        // each server tick to the player who struck them. Appended after the Lone Walker, so every earlier listener
+        // keeps its place; it only sends packets. / 下一击透视（2026-12-14）：义之剑与巨幕铁斧的待定成对标记，在每个服务端刻
+        // 结束时同步给打出标记的玩家。追加在孤行者之后，所有更早的监听器位置不变；它只发送数据包。
+        dev.caecorthus.sparkdlc.item.lethalmark.LethalMarks.register();
         ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(
                 (message, sender, params) -> mayUseTextChat(sender)
         );
@@ -477,6 +508,10 @@ public final class SparkDLC implements ModInitializer {
             return sender == null || mayUseTextChat(sender);
         });
         ServerLifecycleEvents.SERVER_STARTED.register(server -> SparkDlcRoles.refreshAssassinGuessRoleOrder());
+        // The communication rules of a self-select opening: their clean-up on server stop and on a disconnect. Appended
+        // at the end of this step, so every earlier listener keeps its place; the chat gate above already asks them.
+        // 自选局开局阶段的交流规则：服务器停止与玩家断线时的清理。追加在本步骤末尾，所有更早的监听器位置不变；上面的聊天门槛已会询问它们。
+        dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComms.register();
     }
 
     /**
@@ -856,6 +891,14 @@ public final class SparkDLC implements ModInitializer {
         // 禁止发言 (Decree Mage): a player bound by it sends no chat and no /me or /say, and is told so.
         // “禁止发言”（律令法师）：被其约束的玩家无法发送聊天以及 /me、/say，并收到提示。
         if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeHands.refusesText(sender)) {
+            return false;
+        }
+        // The opening of a self-select round (owner 2026-12-14): no participant writes in public while it is on, so
+        // that the killers' silence gives nobody away; the sender is told so. /msg and /teammsg are refused where
+        // 禁止发言 refuses them (MessageCommandDecreeSpeechMixin, TeamMsgCommandDecreeSpeechMixin).
+        // 自选局的开局阶段（所有者 2026-12-14）：进行期间任何参与者都不能公开发言，这样杀手的沉默不会暴露任何人；发送者会收到提示。
+        // /msg 与 /teammsg 在“禁止发言”拒绝它们的同一处被拒绝（MessageCommandDecreeSpeechMixin、TeamMsgCommandDecreeSpeechMixin）。
+        if (dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComms.refusesPublicText(sender)) {
             return false;
         }
         if (!WraithStateService.isActive(sender)) {

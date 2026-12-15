@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.bellringer;
 
+import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskRewards;
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumePurpleTasks;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillUseContext;
@@ -10,6 +12,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.network.packet.s2c.play.PlaySoundS2CPacket;
@@ -29,7 +32,7 @@ import org.jetbrains.annotations.Nullable;
 public final class BellRingerEchoService {
     private static final float TOLL_VOLUME = 5.0F;
     private static final float TOLL_PITCH = 0.6F;
-    private static final PlayerMoodComponent.Task[] TASKS = PlayerMoodComponent.Task.values();
+    private static final PlayerMoodComponent.Task[] TASKS = ExtraMoodTasks.builtIns(); // Wathe's own four only / 仅 Wathe 自己的四种
 
     private BellRingerEchoService() {
     }
@@ -69,10 +72,16 @@ public final class BellRingerEchoService {
                 // the hypnosis ends", are dropped silently before the Echo replaces the task map.
                 // 已受影响的玩家直接跳过：不叠加、不刷新期限（所有者决定 12）。回响优先于夏目安安的紫色任务（所有者
                 // 2026-12-04）：在回响替换任务表之前，静默清除紫色任务以及待生效的“催眠结束时发放紫色任务”。
+                // A map with none of Wathe's four tasks has no Echo task to give: the player keeps their tasks (and
+                // any purple tasks) and is not affected.
+                // 四种 Wathe 任务都被地图关闭时没有回响任务可发：该玩家保留原有任务（以及紫色任务），不受影响。
                 case AFFECTED -> {
                     if (!component.hasEchoTask()) {
-                        NatsumePurpleTasks.dropForEcho(player);
-                        assignEchoTask(player, component, now, match);
+                        List<PlayerMoodComponent.Task> types = echoTypes(player);
+                        if (!types.isEmpty()) {
+                            NatsumePurpleTasks.dropForEcho(player);
+                            assignEchoTask(player, component, types, now, match);
+                        }
                     }
                 }
                 case HEARER -> component.startHeard(now + BellRingerRules.ECHO_HINT_TICKS, match);
@@ -107,19 +116,39 @@ public final class BellRingerEchoService {
     }
 
     /**
-     * Replaces every Wathe task with one uniformly random Echo task. {@code timesGotten} is left untouched
-     * so later normal task odds do not change; the marker is synced before the mood so the owner's HUD
-     * never shows the Echo task as a normal line.
-     * 以一个均匀随机的回响任务替换全部 Wathe 任务。不改动 {@code timesGotten}，以免影响之后常规任务的概率；
-     * 标记先于情绪组件同步，使拥有者 HUD 不会把回响任务显示为普通任务。
+     * The task types an Echo may give {@code player}: Wathe's four, minus those the player's map switched off in its
+     * editor (maps converted from StarRailExpress never hand out OUTSIDE). Wathe's mood tick removes a switched-off
+     * task as soon as it is held, which would end the Echo with no penalty. With no map settings all four are allowed,
+     * in the same order, so the roll below is unchanged.
+     * 回响可以发给 {@code player} 的任务类型：Wathe 的四种，去掉该玩家所在地图在编辑器里关闭的（由残月转换的地图从不发放
+     * “去室外”）。被关闭的任务一被持有就会被 Wathe 的情绪刻移除，回响会因此无惩罚地结束。没有地图设置时四种都允许且顺序不变，
+     * 因此下面的随机结果不变。
+     */
+    private static List<PlayerMoodComponent.Task> echoTypes(ServerPlayerEntity player) {
+        List<PlayerMoodComponent.Task> types = new ArrayList<>(TASKS.length);
+        for (PlayerMoodComponent.Task type : TASKS) {
+            if (MapTaskRewards.nativeEnabled(player, type)) {
+                types.add(type);
+            }
+        }
+        return types;
+    }
+
+    /**
+     * Replaces every Wathe task with one uniformly random Echo task out of {@code types} (never empty).
+     * {@code timesGotten} is left untouched so later normal task odds do not change; the marker is synced before the
+     * mood so the owner's HUD never shows the Echo task as a normal line.
+     * 以 {@code types}（不为空）中一个均匀随机的回响任务替换全部 Wathe 任务。不改动 {@code timesGotten}，以免影响之后常规任务的
+     * 概率；标记先于情绪组件同步，使拥有者 HUD 不会把回响任务显示为普通任务。
      */
     private static void assignEchoTask(
             ServerPlayerEntity player,
             BellEchoPlayerComponent component,
+            List<PlayerMoodComponent.Task> types,
             long now,
             @Nullable UUID match
     ) {
-        PlayerMoodComponent.Task type = TASKS[player.getRandom().nextInt(TASKS.length)];
+        PlayerMoodComponent.Task type = types.get(player.getRandom().nextInt(types.size()));
         component.startEcho(type, now + BellRingerRules.ECHO_DEADLINE_TICKS, match);
         PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(player);
         mood.tasks.clear();

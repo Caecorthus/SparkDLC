@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.trait.assignment;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.DioJotaroPairingService;
+import dev.caecorthus.sparkdlc.role.HunterOrthopedistPairingService;
+import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
@@ -23,8 +25,13 @@ import net.minecraft.util.Identifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -76,9 +83,167 @@ public final class TraitAssignmentService {
             int publicKillerCount,
             Set<UUID> lockedRolePlayers
     ) {
-        Set<UUID> protectedLockedRolePlayers = lockedRolePlayers == null ? Set.of() : lockedRolePlayers;
+        TraitWorldComponent.KEY.get(world).clearRoundState();
+        return plan(world, gameComponent, players, publicKillerCount, lockedRolePlayers, true);
+    }
+
+    /**
+     * The same plan made ahead of the round, for a mode that shows it before the roles are dealt (the self-select
+     * opening). It runs inside that mode's preview draw, so the role map holds the previewed roles; the Conscience
+     * compensation role it writes there is taken back with the rest of the preview. Unlike the round start it leaves
+     * the trait world's round state alone (the last round's snapshots stay until a round really starts; unique traits
+     * are planned as if none were used) and it takes nothing from the players: a pending trait lock is read for the
+     * plan and stays on its player until the real start commits the plan ({@link #planFromPinned}), so a round that
+     * never starts, a player who leaves and a server that stops lose no lock.
+     * 在对局开始之前制定同样的方案，供在发放身份前就展示它的模式使用（自选开局）。它在该模式的预览抽取内部运行，因此身份表中是预览
+     * 身份；善良补偿写入其中的身份会随预览的其余部分一并收回。与真正开局不同，它不触碰词条世界组件的本局状态（上一局的快照保留到真正
+     * 开局；规划时视作没有任何唯一词条被使用），也不从玩家身上取走任何东西：待生效词条锁定只被读取用于规划，并留在玩家身上，直到
+     * 真正开局提交方案（{@link #planFromPinned}）。因此没能开始的对局、中途离开的玩家与停止的服务器都不会丢失锁定。
+     */
+    public static PlannedRoundTraits planAhead(
+            ServerWorld world,
+            GameWorldComponent gameComponent,
+            List<ServerPlayerEntity> players,
+            int publicKillerCount,
+            Set<UUID> lockedRolePlayers
+    ) {
+        Map<UUID, List<PlannedRoundTraits.PendingLock>> locksBefore = new HashMap<>();
+        for (ServerPlayerEntity player : players) {
+            TraitPlayerComponent playerTraits = TraitPlayerComponent.KEY.get(player);
+            List<PlannedRoundTraits.PendingLock> read = new ArrayList<>();
+            for (Identifier traitId : playerTraits.getPendingTraitIds()) {
+                read.add(new PlannedRoundTraits.PendingLock(traitId, playerTraits.pendingTraitStamp(traitId)));
+            }
+            locksBefore.put(player.getUuid(), read);
+        }
+        RoundPlan roundPlan = TraitWorldComponent.KEY.get(world).planningAhead(
+                () -> plan(world, gameComponent, players, publicKillerCount, lockedRolePlayers, false));
+        Map<UUID, PlannedRoundTraits.Entry> entries = new LinkedHashMap<>();
+        for (PlayerPlan playerPlan : roundPlan.plans()) {
+            UUID uuid = playerPlan.player().getUuid();
+            entries.put(uuid, new PlannedRoundTraits.Entry(playerPlan.lockedTraits(), playerPlan.randomTraits(),
+                    locksBefore.getOrDefault(uuid, List.of()), roleId(gameComponent.getRole(playerPlan.player()))));
+        }
+        return new PlannedRoundTraits(entries);
+    }
+
+    /**
+     * The round start of a round whose plan was made ahead ({@link #planAhead}): rebuilds the plan for the player
+     * entities of the real start instead of planning again. A player whose role is no longer the one their traits were
+     * checked against (an admin forced another role meanwhile) is fitted to it first; a player the plan does not know
+     * (they joined after it was made) is planned alone, by their pending locks or a fresh roll that leaves out
+     * Conscience and Impostor, whose killer compensation was settled with the plan. Clears the trait world's round
+     * state like any round start, and only now takes the pending trait locks the plan was made from: exactly the
+     * locks the plan read, told by their stamp ({@code TraitPlayerComponent.pendingTraitStamp}). A lock an admin set
+     * meanwhile (another trait, or the same trait removed and set again) stays for the next round, and a lock the
+     * admin removed is simply gone.
+     * 方案已提前制定（{@link #planAhead}）的对局的真正开局：为真正开局时的玩家实体重建方案，而不是重新规划。身份已不是其词条校验时
+     * 所对应身份的玩家（期间被管理员强制了其他身份）会先按新身份校验；方案不认识的玩家（在方案制定之后加入）单独规划：按其待生效锁定，
+     * 或重新抽取（不含善良与内鬼，它们的杀手补偿已随方案确定）。与任何开局一样清空词条世界组件的本局状态，并且直到此刻才取走方案
+     * 所依据的待生效词条锁定：只取走方案读取过的那些锁定，凭戳记辨认（{@code TraitPlayerComponent.pendingTraitStamp}）。管理员
+     * 在此期间设置的锁定（其他词条，或同一词条被移除后重新设置）留给下一局，被管理员移除的锁定则不再存在。
+     */
+    public static RoundPlan planFromPinned(
+            ServerWorld world,
+            GameWorldComponent gameComponent,
+            List<ServerPlayerEntity> players,
+            int publicKillerCount,
+            PlannedRoundTraits pinned
+    ) {
         TraitWorldComponent traitWorld = TraitWorldComponent.KEY.get(world);
         traitWorld.clearRoundState();
+        List<PlayerPlan> plans = new ArrayList<>();
+        List<ServerPlayerEntity> unplanned = new ArrayList<>();
+        for (ServerPlayerEntity player : players) {
+            PlannedRoundTraits.Entry entry = pinned.entry(player.getUuid());
+            if (entry == null) {
+                unplanned.add(player);
+                continue;
+            }
+            if (!Objects.equals(entry.role(), roleId(gameComponent.getRole(player)))) {
+                fitPinnedToCurrentRole(pinned, world, gameComponent, player);
+                entry = pinned.entry(player.getUuid());
+            }
+            plans.add(new PlayerPlan(player, entry.locked(), entry.random()));
+            // Exactly the locks the plan read: a lock set since (another trait, or the same trait removed and set
+            // again) was not part of the plan and waits for the next round.
+            // 只取走方案读取过的那些锁定：此后才设置的锁定（其他词条，或同一词条被移除后重新设置）不在方案之内，留给下一局。
+            TraitPlayerComponent playerTraits = TraitPlayerComponent.KEY.get(player);
+            for (PlannedRoundTraits.PendingLock read : entry.readLocks()) {
+                if (playerTraits.pendingTraitStamp(read.trait()) == read.stamp()) {
+                    playerTraits.removePendingTrait(read.trait());
+                }
+            }
+        }
+        if (!unplanned.isEmpty()) {
+            Random random = new Random(world.getRandom().nextLong());
+            int lastEscapeCap = LastEscapeService.holderCap(publicKillerCount);
+            LinkedHashSet<Identifier> reservations = new LinkedHashSet<>();
+            for (ServerPlayerEntity player : unplanned) {
+                TraitPlayerComponent playerTraits = TraitPlayerComponent.KEY.get(player);
+                List<Identifier> pendingTraits = new ArrayList<>(playerTraits.getPendingTraitIds());
+                if (!pendingTraits.isEmpty()) {
+                    plans.add(new PlayerPlan(player,
+                            applyPendingLocks(world, gameComponent, player, pendingTraits), List.of()));
+                    playerTraits.clearPendingTraits();
+                    continue;
+                }
+                rebuildUniqueTraitReservations(reservations, plans);
+                plans.add(new PlayerPlan(player, List.of(), TraitSelector.selectRandomTraits(
+                        world, gameComponent, traitWorld, player, random, players.size(), reservations,
+                        excludeLastEscapeAtCap(CONSCIENCE_COMPENSATION_REROLL_EXCLUSIONS, plans, lastEscapeCap))));
+            }
+        }
+        return new RoundPlan(plans);
+    }
+
+    /**
+     * {@link PlannedRoundTraits#fitToCurrentRole}: the locked traits pass the pending-lock rule for the role the role
+     * map now holds, the others the role-change rule on top of them (nothing is rolled in place of a dropped trait),
+     * then the Pig God's Pig and the role-required traits land as at the round start.
+     * {@link PlannedRoundTraits#fitToCurrentRole}：锁定词条按身份表中此刻的身份过一遍待生效锁定规则，其余词条在其基础上过一遍
+     * 换身份规则（被移除的词条不补抽），随后猪神的猪与职业必备词条像开局时一样落地。
+     */
+    public static void fitPinnedToCurrentRole(
+            PlannedRoundTraits pinned,
+            ServerWorld world,
+            GameWorldComponent gameComponent,
+            ServerPlayerEntity player
+    ) {
+        PlannedRoundTraits.Entry entry = pinned.entry(player.getUuid());
+        if (entry == null) {
+            return;
+        }
+        Role role = gameComponent.getRole(player);
+        TraitWorldComponent traitWorld = TraitWorldComponent.KEY.get(world);
+        List<Identifier> locked = applyPendingLocks(world, gameComponent, player, role, entry.locked());
+        List<Identifier> candidates = new ArrayList<>(locked);
+        candidates.addAll(entry.random());
+        List<Identifier> kept = retainTraitsEligibleForRole(world, gameComponent, player, role, candidates, UNCAPPED);
+        PlayerPlan plan = new PlayerPlan(player, locked,
+                kept.stream().filter(traitId -> !locked.contains(traitId)).toList());
+        if (shouldForcePigOntoPigGod(role)) {
+            forcePigOntoPigGod(gameComponent, traitWorld, List.of(plan));
+        }
+        forceRoleRequiredTraits(gameComponent, traitWorld, List.of(plan));
+        pinned.replace(player.getUuid(), new PlannedRoundTraits.Entry(
+                plan.lockedTraits(), plan.randomTraits(), entry.readLocks(), roleId(role)));
+    }
+
+    private static Identifier roleId(Role role) {
+        return role == null ? null : role.identifier();
+    }
+
+    private static RoundPlan plan(
+            ServerWorld world,
+            GameWorldComponent gameComponent,
+            List<ServerPlayerEntity> players,
+            int publicKillerCount,
+            Set<UUID> lockedRolePlayers,
+            boolean takePendingLocks
+    ) {
+        Set<UUID> protectedLockedRolePlayers = lockedRolePlayers == null ? Set.of() : lockedRolePlayers;
+        TraitWorldComponent traitWorld = TraitWorldComponent.KEY.get(world);
         Random random = new Random(world.getRandom().nextLong());
         List<PlayerPlan> plans = new ArrayList<>();
         List<ServerPlayerEntity> randomPlayers = new ArrayList<>();
@@ -90,7 +255,11 @@ public final class TraitAssignmentService {
             List<Identifier> pendingTraits = new ArrayList<>(playerTraits.getPendingTraitIds());
             if (!pendingTraits.isEmpty()) {
                 plans.add(new PlayerPlan(player, applyPendingLocks(world, gameComponent, player, pendingTraits), List.of()));
-                playerTraits.clearPendingTraits();
+                // A plan made ahead only reads the locks: its round may never start (planFromPinned takes them).
+                // 提前制定的方案只读取锁定：它的对局可能不会开始（由 planFromPinned 取走）。
+                if (takePendingLocks) {
+                    playerTraits.clearPendingTraits();
+                }
                 continue;
             }
             randomPlayers.add(player);
@@ -273,6 +442,9 @@ public final class TraitAssignmentService {
         int extraKillers = EffectiveTraitEligibility.requiredExtraKillersForConscience(publicKillerCount, originalKillerCount, conscienceCount);
         RoleSelectionContext selectionContext = createRoleSelectionContext(world, gameComponent, players);
         RoleHistoryComponent roleHistory = RoleHistoryComponent.KEY.get(world.getScoreboard());
+        // Fixed for the whole loop: a compensation killer is never given Conscience (reroll exclusions below).
+        // 整个循环内不变：补偿杀手不会抽到善良（见下方重抽排除项）。
+        Set<UUID> conscienceHolders = conscienceHolders(plans);
 
         for (int i = 0; i < extraKillers; i++) {
             PlayerPlan extraKiller = chooseExtraKiller(gameComponent, roleHistory, plans, lockedRolePlayers, random);
@@ -280,7 +452,8 @@ public final class TraitAssignmentService {
                 SparkDLC.LOGGER.warn("Could not add an extra killer for Conscience compensation.");
                 return;
             }
-            Role compensationRole = chooseConscienceCompensationKillerRole(gameComponent, selectionContext, random);
+            Role compensationRole = chooseConscienceCompensationKillerRole(
+                    gameComponent, selectionContext, conscienceHolders, random);
             if (compensationRole == null) {
                 SparkDLC.LOGGER.warn("Could not add an extra killer for Conscience compensation because no enabled killer role is available.");
                 return;
@@ -317,8 +490,15 @@ public final class TraitAssignmentService {
             Set<UUID> lockedRolePlayers,
             Random random
     ) {
+        // The last Orthopedist of a Hunter stays: the compensation runs after the pairing, so nothing would deal the
+        // Hunter another partner (HunterOrthopedistPairingService.isLastOrthopedistOfAHunter).
+        // 猎人的最后一名骨科大夫不动：补偿在配对之后执行，没有任何步骤会再给猎人发一名搭档
+        //（HunterOrthopedistPairingService.isLastOrthopedistOfAHunter）。
+        List<ServerPlayerEntity> dealtPlayers = plans.stream().map(PlayerPlan::player).toList();
         List<PlayerPlan> eligiblePlans = plans.stream()
                 .filter(plan -> canBecomeExtraKiller(gameComponent, plan, lockedRolePlayers))
+                .filter(plan -> !HunterOrthopedistPairingService.isLastOrthopedistOfAHunter(
+                        gameComponent, dealtPlayers, plan.player()))
                 .toList();
         return pickWeightedConscienceCompensationCandidate(
                 eligiblePlans,
@@ -411,14 +591,31 @@ public final class TraitAssignmentService {
                 && !traits.contains(ConscienceTrait.ID);
     }
 
+    /** The players whose plan holds Conscience. / 方案中带有善良的玩家。 */
+    private static Set<UUID> conscienceHolders(List<PlayerPlan> plans) {
+        Set<UUID> holders = new HashSet<>();
+        for (PlayerPlan plan : plans) {
+            if (plan.traits().contains(ConscienceTrait.ID)) {
+                holders.add(plan.player().getUuid());
+            }
+        }
+        return holders;
+    }
+
     /**
      * The killer role a compensation civilian becomes: a random special killer the round start could still deal
-     * (enabled, appearance condition met, unheld), the plain killer when none is left. Dio is left out, see below.
-     * 补偿平民变成的杀手职业：开局仍可发放的随机特殊杀手（已启用、满足出现条件、无人担任），一个都不剩时为普通杀手。迪奥被排除，见下。
+     * (enabled, appearance condition met, held by no real killer), the plain killer when none is left. A role held only
+     * by {@code conscienceHolders} is still free (owner 2026-12-14: "善良可以变成任何支持善良的杀手而不受本局已出现杀手的限制"):
+     * the Conscience killer plays for the innocents, so the killer that makes up for them may repeat their role, while
+     * the real killers keep roles that differ from each other. Dio is left out, see below.
+     * 补偿平民变成的杀手职业：开局仍可发放的随机特殊杀手（已启用、满足出现条件、没有真杀手担任），一个都不剩时为普通杀手。只被
+     * {@code conscienceHolders} 担任的职业仍算空缺（所有者 2026-12-14）：善良杀手为好人而战，补上的杀手可以与其职业相同，而真杀手
+     * 之间的职业仍互不相同。迪奥被排除，见下。
      */
     static Role chooseConscienceCompensationKillerRole(
             GameWorldComponent gameComponent,
             RoleSelectionContext selectionContext,
+            Set<UUID> conscienceHolders,
             Random random
     ) {
         Role basicKillerFallback = null;
@@ -432,7 +629,7 @@ public final class TraitAssignmentService {
             if (!canUseAsConscienceCompensationKiller(
                     role,
                     gameComponent.isRoleEnabled(role),
-                    !gameComponent.getAllWithRole(role).isEmpty(),
+                    isHeldOutside(gameComponent.getAllWithRole(role), conscienceHolders),
                     role.shouldAppear(selectionContext)
             )) {
                 continue;
@@ -444,6 +641,16 @@ public final class TraitAssignmentService {
             specialKillerCandidates.add(role);
         }
         return pickShuffledConscienceCompensationKillerRole(specialKillerCandidates, basicKillerFallback, random);
+    }
+
+    /** True when someone outside {@code exempt} is among {@code holders}. / {@code holders} 中有不在 {@code exempt} 内的人时为 true。 */
+    static boolean isHeldOutside(Collection<UUID> holders, Set<UUID> exempt) {
+        for (UUID holder : holders) {
+            if (!exempt.contains(holder)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static Role pickShuffledConscienceCompensationKillerRole(
@@ -458,6 +665,7 @@ public final class TraitAssignmentService {
         return basicKillerFallback;
     }
 
+    /** {@code alreadyAssigned}: held by somebody who is no Conscience holder. / {@code alreadyAssigned}：被不是善良持有者的人担任。 */
     static boolean canUseAsConscienceCompensationKiller(
             Role role,
             boolean roleEnabled,

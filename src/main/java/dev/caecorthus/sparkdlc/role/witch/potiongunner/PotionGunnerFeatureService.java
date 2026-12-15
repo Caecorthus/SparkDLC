@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.role.witch.potiongunner;
 
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.witch.accomplice.variant.AccompliceVariantHooks;
 import dev.caecorthus.sparkdlc.role.witch.accomplice.variant.AccompliceVariants;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.effect.PotionShellBurn;
@@ -28,6 +30,9 @@ public final class PotionGunnerFeatureService {
         PotionGunnerShopService.register();
         PotionGunnerLifecycle.register();
         PotionShellBurn.register();
+        // A TR kill pays no direct kill reward, whoever fired the shell. / TR 击杀不给直接击杀奖励，无论是谁开的炮。
+        SparkFactionApi.registerKillRewardExemption((victim, deathReason) ->
+                PotionGunnerRules.killPaysNoReward(DeathCause.of(victim, deathReason).weapon()));
         AccompliceVariants.register(SparkDlcRoles.potionGunner(), new AccompliceVariantHooks() {
             @Override
             public void afterPromotionCommitted(ServerPlayerEntity player) {

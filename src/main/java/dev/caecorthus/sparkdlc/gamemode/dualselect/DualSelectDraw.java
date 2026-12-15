@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gamemode.dualselect;
 
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import dev.caecorthus.sparkdlc.mixin.wathe.MurderGameModeAccessor;
 import com.mojang.authlib.GameProfile;
 import dev.doctor4t.wathe.api.Role;
@@ -30,18 +31,16 @@ import java.util.UUID;
  * 因此没有客户端会收到预览结果。
  */
 public final class DualSelectDraw {
-    private static boolean previewing;
-
     private DualSelectDraw() {
     }
 
     /**
-     * Whether the role draw now running is the dual-select preview, whose hand-out steps must not run. Read by the
-     * draw's seams in Wathe and by the trait plan.
-     * 当前运行的身份抽取是否为双选预览（其发放步骤不得运行）。由 Wathe 抽取中的接缝与词条规划读取。
+     * Whether the role draw now running is a preview, whose hand-out steps must not run: the one flag of
+     * {@link DrawPreview}, which the self-select preview raises too.
+     * 当前运行的身份抽取是否为预览（其发放步骤不得运行）：即 {@link DrawPreview} 的唯一标记，自选预览同样会开启它。
      */
     public static boolean isPreviewing() {
-        return previewing;
+        return DrawPreview.isPreviewing();
     }
 
     /** What the preview dealt and to whom picks are offered. / 预览发了什么，以及向谁提供选择。 */
@@ -59,23 +58,23 @@ public final class DualSelectDraw {
         Map<UUID, GameProfile> profilesBefore = new HashMap<>(game.getGameProfiles());
         Set<UUID> locked = lockedPlayers(players, forcedBefore);
 
-        previewing = true;
         try {
-            MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(world, players, game);
-            Map<UUID, Role> dealt = new LinkedHashMap<>();
-            for (ServerPlayerEntity player : players) {
-                Role role = game.getRole(player);
-                if (role != null && role != WatheRoles.NO_ROLE) {
-                    dealt.put(player.getUuid(), role);
+            return DrawPreview.run(false, () -> {
+                MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(world, players, game);
+                Map<UUID, Role> dealt = new LinkedHashMap<>();
+                for (ServerPlayerEntity player : players) {
+                    Role role = game.getRole(player);
+                    if (role != null && role != WatheRoles.NO_ROLE) {
+                        dealt.put(player.getUuid(), role);
+                    }
                 }
-            }
-            // The offers are drawn while the preview roles are still in place: appearance rules may read them.
-            // 选项在预览身份仍在时抽取：出现条件可能会读取它们。
-            Map<UUID, DualRoleSelectionComponent.Offer> offers = DualSelectOffers.offers(
-                    world, game, players, dealt, locked, new Random(world.getRandom().nextLong()));
-            return new Deal(dealt, offers);
+                // The offers are drawn while the preview roles are still in place: appearance rules may read them.
+                // 选项在预览身份仍在时抽取：出现条件可能会读取它们。
+                Map<UUID, DualRoleSelectionComponent.Offer> offers = DualSelectOffers.offers(
+                        world, game, players, dealt, locked, new Random(world.getRandom().nextLong()));
+                return new Deal(dealt, offers);
+            });
         } finally {
-            previewing = false;
             game.getRoles().clear();
             game.getRoles().putAll(rolesBefore);
             game.getGameProfiles().clear();
@@ -92,7 +91,7 @@ public final class DualSelectDraw {
      * 管理员已经替其决定的玩家：用 {@code /wathe forceRole} 强制了身份（Wathe 会在发牌中清空该名单，故先读取），或用
      * {@code /sparkdlc forceAbility} 强制了技能（只会落在其发到的技能身份上）。他们保留发到的身份，永远不会收到选项。
      */
-    private static Set<UUID> lockedPlayers(List<ServerPlayerEntity> players, Map<Role, List<UUID>> forced) {
+    public static Set<UUID> lockedPlayers(List<ServerPlayerEntity> players, Map<Role, List<UUID>> forced) {
         Set<UUID> locked = new LinkedHashSet<>();
         forced.values().forEach(locked::addAll);
         for (ServerPlayerEntity player : players) {

@@ -1,10 +1,5 @@
 /*
- * Original work of SparkDLC: client renderer of the fake block's disguise. Draws the baked
- * model of the stored display state with the vanilla block renderer — no asset of any source
- * mod is used; the disguised look comes entirely from the client-side baked models of blocks
- * the player assigned. Hidden exactly when the historical state family says so (unlit or
- * broken), and self-reference, air and unsalvageable states fall back to the fake block's own
- * model so the renderer can never recurse.
+ * Disguised bridge rendering adapted from StarRailExpress, Catmoon Train Team, GPL-3.0-only.
  */
 
 package dev.caecorthus.sparkdlc.client.compat.mapcontent;
@@ -12,7 +7,8 @@ package dev.caecorthus.sparkdlc.client.compat.mapcontent;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapFakeBlock;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapFakeBlockEntity;
 import net.minecraft.block.BlockState;
-import net.minecraft.client.render.RenderLayer;
+import net.minecraft.client.render.OverlayVertexConsumer;
+import net.minecraft.client.render.model.ModelLoader;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.block.BlockRenderManager;
 import net.minecraft.client.render.block.entity.BlockEntityRenderer;
@@ -44,7 +40,8 @@ public final class MapFakeBlockRenderer implements BlockEntityRenderer<MapFakeBl
             return;
         }
         BlockState shown = fake.displayState();
-        if (shown == null || shown.isAir() || shown.getBlock() instanceof MapFakeBlock
+        if (shown != null && shown.isAir()) return;
+        if (shown == null || shown.getBlock() instanceof MapFakeBlock
                 || blocks.getModel(shown) == null) {
             shown = state;
         }
@@ -56,6 +53,14 @@ public final class MapFakeBlockRenderer implements BlockEntityRenderer<MapFakeBl
             blocks.getModelRenderer().render(matrices.peek(),
                     consumers.getBuffer(net.minecraft.client.render.RenderLayers.getBlockLayer(shown)),
                     shown, blocks.getModel(shown), 1, 1, 1, light, overlay);
+            if (fake.nowTime >= 0 && fake.breakingTime > 0 && fake.getWorld() != null) {
+                int stage = (int) Math.clamp((fake.nowTime + tickDelta) * 10 / fake.breakingTime, 0F, 9F);
+                if (stage > 0) {
+                    var layer = ModelLoader.BLOCK_DESTRUCTION_RENDER_LAYERS.get(stage);
+                    var cracks = new OverlayVertexConsumer(consumers.getBuffer(layer), matrices.peek(), 1F);
+                    blocks.renderDamage(shown, fake.getPos(), fake.getWorld(), matrices, cracks);
+                }
+            }
         } finally {
             matrices.pop();
         }

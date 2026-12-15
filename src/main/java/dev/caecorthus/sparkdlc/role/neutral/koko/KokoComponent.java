@@ -22,8 +22,9 @@ import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
  * Stable CCA contract {@code sparkdlc:koko_player} (NEVER_COPY). Server state: her traffic; whether a live session
  * runs and its id ({@link KokoLiveService} owns the session itself); three absolute world ticks (when the stream
  * cooldown is over, when the corpse-stream cooldown is over, when the "see everyone" window of a successful stream
- * ends); the lightstick's cheered mark; the Speed III unlock and its on/off switch; the split-screen holders the server
- * last counted for her; and the corpses she already streamed (the dead players' UUIDs, see
+ * ends); the lightstick's cheered mark; the Speed III unlock and its on/off switch; whether her win threshold was
+ * reached this round (latched, owner 2026-12-13: she then wins with the winning side); the split-screen holders the
+ * server last counted for her; and the corpses she already streamed (the dead players' UUIDs, see
  * {@code KokoStreamService.corpseKey}).
  * <p>Sync: to the owner only, everything but the streamed corpses; her HUD, tablet LIVE page and instinct outline read
  * the getters and count the ticks down against the client world clock (the Noa precedent). Nobody else receives
@@ -33,7 +34,8 @@ import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
  * it. The forced-cooldown store {@code sparkdlc:koko_stream} only ever moves the stream ready tick.
  * 稳定 CCA 契约 {@code sparkdlc:koko_player}（NEVER_COPY）。服务端状态：流量；是否有直播会话及其 id（会话本身归
  * {@link KokoLiveService}）；三个绝对世界刻（直播冷却何时结束、尸体直播冷却何时结束、直播成功后“看到所有人”的窗口何时结束）；
- * 应援棒的应援标记；速度 III 的解锁与开关；服务端最近为她统计的小分屏持有者；以及她已直播过的尸体（死者的 UUID，见
+ * 应援棒的应援标记；速度 III 的解锁与开关；本局是否达到过获胜阈值（锁存，所有者 2026-12-13：之后她跟随获胜方一同获胜）；
+ * 服务端最近为她统计的小分屏持有者；以及她已直播过的尸体（死者的 UUID，见
  * {@code KokoStreamService.corpseKey}）。
  * <p>同步：只发给本人，除已直播尸体外的全部内容；她的 HUD、平板 LIVE 页与本能描边读取这些 getter，并依据客户端世界时钟倒数
  * （沿用诺亚的先例）。其他人收不到任何数据：观众通过 {@code koko_live_frame} 数据包观看直播，从不经过本组件。NBT 保存局中
@@ -50,6 +52,7 @@ public final class KokoComponent implements AutoSyncedComponent {
     static final String CHEERED = "Cheered";
     static final String SPEED_UNLOCKED = "SpeedUnlocked";
     static final String SPEED_ON = "SpeedOn";
+    static final String WIN_REACHED = "WinReached";
     static final String STREAMED_BODIES = "StreamedBodies";
     /** Upper bound of the synced holder list, far above any lobby. / 同步持有者列表的上限，远超任何房间人数。 */
     private static final int MAX_SYNCED_HOLDERS = 256;
@@ -64,6 +67,7 @@ public final class KokoComponent implements AutoSyncedComponent {
     private boolean cheered;
     private boolean speedUnlocked;
     private boolean speedOn;
+    private boolean winReached;
     private Set<UUID> splitScreenHolders = Set.of();
     /** Server only. / 仅服务端。 */
     private final Set<UUID> streamedBodies = new HashSet<>();
@@ -128,6 +132,17 @@ public final class KokoComponent implements AutoSyncedComponent {
 
     public boolean speedOn() {
         return speedOn;
+    }
+
+    /**
+     * Whether her traffic reached the round's win threshold at least once this round (latched: spending traffic
+     * afterwards does not undo it). She then wins with the civilians, the killers, the witch faction or Team Jiahao,
+     * whichever wins, if she is alive at the round's end.
+     * 本局她的流量是否至少一次达到获胜阈值（锁存：之后花掉流量也不会撤销）。达到后，只要对局结束时她仍存活，就跟随好人、杀手、
+     * 魔女阵营或嘉豪阵营中获胜的一方一同获胜。
+     */
+    public boolean winReached() {
+        return winReached;
     }
 
     /**
@@ -223,6 +238,14 @@ public final class KokoComponent implements AutoSyncedComponent {
         }
     }
 
+    /** Server only: her win threshold is reached for the rest of the round. / 仅服务端：本局余下时间内获胜阈值视为已达到。 */
+    public void reachWin() {
+        if (!winReached) {
+            winReached = true;
+            sync();
+        }
+    }
+
     /** Server only: her Role Skill 2 switch. / 仅服务端：她的职业技能 2 开关。 */
     public void setSpeedOn(boolean on) {
         if (speedOn != on) {
@@ -254,7 +277,8 @@ public final class KokoComponent implements AutoSyncedComponent {
     /** Server only: nothing of hers is set. / 仅服务端：没有任何状态。 */
     public boolean idle() {
         return traffic == 0 && !live && readyTick <= 0L && corpseReadyTick <= 0L && instinctAllEndTick <= 0L
-                && !cheered && !speedUnlocked && !speedOn && splitScreenHolders.isEmpty() && streamedBodies.isEmpty();
+                && !cheered && !speedUnlocked && !speedOn && !winReached && splitScreenHolders.isEmpty()
+                && streamedBodies.isEmpty();
     }
 
     /**
@@ -273,6 +297,7 @@ public final class KokoComponent implements AutoSyncedComponent {
         cheered = false;
         speedUnlocked = false;
         speedOn = false;
+        winReached = false;
         splitScreenHolders = Set.of();
         streamedBodies.clear();
         if (hadState) {
@@ -303,6 +328,7 @@ public final class KokoComponent implements AutoSyncedComponent {
         buf.writeBoolean(cheered);
         buf.writeBoolean(speedUnlocked);
         buf.writeBoolean(speedOn);
+        buf.writeBoolean(winReached);
         int count = Math.min(splitScreenHolders.size(), MAX_SYNCED_HOLDERS);
         buf.writeVarInt(count);
         int written = 0;
@@ -325,6 +351,7 @@ public final class KokoComponent implements AutoSyncedComponent {
         cheered = buf.readBoolean();
         speedUnlocked = buf.readBoolean();
         speedOn = buf.readBoolean();
+        winReached = buf.readBoolean();
         int count = buf.readVarInt();
         if (count < 0 || count > MAX_SYNCED_HOLDERS) {
             throw new IllegalArgumentException("Bad Koko split-screen holder count: " + count);
@@ -347,6 +374,7 @@ public final class KokoComponent implements AutoSyncedComponent {
         cheered = tag.getBoolean(CHEERED);
         speedUnlocked = tag.getBoolean(SPEED_UNLOCKED);
         speedOn = tag.getBoolean(SPEED_ON);
+        winReached = tag.getBoolean(WIN_REACHED);
         splitScreenHolders = Set.of();
         streamedBodies.clear();
         for (NbtElement element : tag.getList(STREAMED_BODIES, NbtElement.INT_ARRAY_TYPE)) {
@@ -376,6 +404,9 @@ public final class KokoComponent implements AutoSyncedComponent {
         }
         if (speedOn) {
             tag.putBoolean(SPEED_ON, true);
+        }
+        if (winReached) {
+            tag.putBoolean(WIN_REACHED, true);
         }
         if (!streamedBodies.isEmpty()) {
             NbtList bodies = new NbtList();

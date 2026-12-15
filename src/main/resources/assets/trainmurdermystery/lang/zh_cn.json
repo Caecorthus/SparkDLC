@@ -1,4 +1,6 @@
 {
+  "block.trainmurdermystery.toilet_chair": "小黑手模式专用：马桶？椅子？",
+  "block.trainmurdermystery.zipline": "滑索",
   "block.trainmurdermystery.camera": "监控摄像头",
   "block.trainmurdermystery.camera.click_tip": "摄像头 %s · 剩余失灵 %s 秒",
   "block.trainmurdermystery.light_toilet": "亮马桶",

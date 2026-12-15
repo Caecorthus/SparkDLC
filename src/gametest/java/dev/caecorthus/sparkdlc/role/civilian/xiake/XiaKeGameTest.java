@@ -89,7 +89,10 @@ public final class XiaKeGameTest implements FabricGameTest {
             first.getInventory().setStack(0, WatheItems.KNIFE.getDefaultStack());
             XiaKe.grantLoadout(actor);
             test.assertEquals(1200, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.gunOfBenevolence()), "60 s opening gun cooldown");
-            test.assertEquals(0, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.bladeOfJustice()), "no opening sword cooldown");
+            test.assertEquals(900, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.bladeOfJustice()), "45 s opening sword cooldown");
+            attack(actor, first);
+            test.assertFalse(first.hasStatusEffect(StatusEffects.SLOWNESS), "the blade does not strike during its opening cooldown");
+            actor.getItemCooldownManager().remove(SparkDlcItems.bladeOfJustice());
             actor.setStackInHand(Hand.MAIN_HAND, SparkDlcItems.bladeOfJustice().getDefaultStack());
             actor.resetLastAttackedTicks();
             AttackEntityCallback.EVENT.invoker().interact(actor, actor.getWorld(), Hand.MAIN_HAND, first, null);
@@ -114,6 +117,25 @@ public final class XiaKeGameTest implements FabricGameTest {
             attack(actor, first);
             test.assertTrue(game.state.isPlayerDead(first.getUuid()), "matching second hit kills");
             test.assertEquals(600, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.bladeOfJustice()), "kill starts 30 s cooldown");
+        }
+        test.complete();
+    }
+
+    /**
+     * The blade's 45 s opening cooldown takes the cooldown traits (owner 2026-12-14, "能吃词条 buff"): Fast Hands cuts
+     * it to 90 %, while the gun's 60 s opening lock stays exact.
+     * 剑的 45 秒开局冷却吃冷却类词条（所有者 2026-12-14：「能吃词条 buff」）：快手把它缩到 90%，枪的 60 秒开局锁仍是精确值。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void fastHandsShortensTheBladeOpeningCooldown(TestContext test) {
+        try (var game = new Round(test)) {
+            FakePlayer actor = game.add(role(), 0, 0);
+            SparkTraitsApi.grantActiveTraitForRuntime(actor, dev.caecorthus.sparkdlc.trait.global.FastHandsTrait.ID);
+            XiaKe.grantLoadout(actor);
+            test.assertEquals(810, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.bladeOfJustice()),
+                    "Fast Hands shortens the 45 s opening sword cooldown to 40.5 s");
+            test.assertEquals(1200, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.gunOfBenevolence()),
+                    "the gun's opening cooldown stays exact");
         }
         test.complete();
     }

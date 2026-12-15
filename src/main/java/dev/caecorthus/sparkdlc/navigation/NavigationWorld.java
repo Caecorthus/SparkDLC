@@ -1,11 +1,16 @@
 package dev.caecorthus.sparkdlc.navigation;
 
 import dev.caecorthus.sparkdlc.block.SparkBedBlock;
+import dev.caecorthus.sparkdlc.compat.mapcontent.MapMountableBlock;
+import dev.caecorthus.sparkdlc.compat.mapcontent.MapToiletBlock;
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTaskKind;
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.item.BlueBelladonnaItem;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.nav.TrainNavGrid;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.nav.WorldNavBlocks;
 import dev.doctor4t.wathe.block.DoorPartBlock;
 import dev.doctor4t.wathe.block.FoodPlatterBlock;
+import dev.doctor4t.wathe.block.MountableBlock;
 import dev.doctor4t.wathe.block_entity.BeveragePlateBlockEntity;
 import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -17,6 +22,8 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import net.minecraft.block.BedBlock;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.LecternBlock;
+import net.minecraft.block.NoteBlock;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.block.enums.BedPart;
 import net.minecraft.block.enums.DoubleBlockHalf;
@@ -95,9 +102,21 @@ public final class NavigationWorld {
     public record Goal(PlayerMoodComponent.Task task, BlockPos point, Vec3d standing) {
     }
 
+    /**
+     * What an indexed point is. Beds, platters and the fixtures of the StarRailExpress mood tasks: a lectern holding a
+     * book (reading), a note block (playing), a toilet (the toilet task, and a seat for the chair task) and every other
+     * seat (the chair task). Every fixture is a single block the player uses by right-clicking it from interaction
+     * reach, exactly like a platter. / 索引点的种类：床、餐盘，以及残月理智任务的设施——放着书的讲台（读书）、音符盒
+     * （弹奏）、马桶（上厕所，也是坐下休息的座位）与其他所有座位（坐下休息）。每种设施都是玩家在交互距离内右键使用的
+     * 单个方块，与餐盘完全一样。
+     */
     private enum PointKind {
         BED,
-        PLATTER
+        PLATTER,
+        LECTERN,
+        NOTE_BLOCK,
+        TOILET,
+        SEAT
     }
 
     /**
@@ -435,7 +454,27 @@ public final class NavigationWorld {
     }
 
     private static boolean isTaskPointBlock(BlockState state) {
-        return state.isIn(BlockTags.BEDS) || state.getBlock() instanceof FoodPlatterBlock;
+        return state.isIn(BlockTags.BEDS) || singleBlockKind(state) != null;
+    }
+
+    /** The kind of a one-block task point, or null for a bed or a block that is no task point. / 单方块任务点的种类；床或非任务点为 null。 */
+    private static @Nullable PointKind singleBlockKind(BlockState state) {
+        if (state.getBlock() instanceof FoodPlatterBlock) {
+            return PointKind.PLATTER;
+        }
+        if (state.getBlock() instanceof LecternBlock) {
+            return PointKind.LECTERN;
+        }
+        if (state.getBlock() instanceof NoteBlock) {
+            return PointKind.NOTE_BLOCK;
+        }
+        if (state.getBlock() instanceof MapToiletBlock) {
+            return PointKind.TOILET;
+        }
+        if (state.getBlock() instanceof MountableBlock || state.getBlock() instanceof MapMountableBlock) {
+            return PointKind.SEAT;
+        }
+        return null;
     }
 
     /** Indexes the block if it is a task point, normalizing beds to their head half. / 是任务点就索引该方块，床一律归一到床头半。 */
@@ -452,11 +491,12 @@ public final class NavigationWorld {
             }
             return;
         }
-        if (state.getBlock() instanceof FoodPlatterBlock) {
+        PointKind kind = singleBlockKind(state);
+        if (kind != null) {
             long key = pos.asLong();
             if (!points.containsKey(key)) {
-                addPoint(new TaskPoint(PointKind.PLATTER, pos.toImmutable(), List.of(pos.toImmutable()),
-                        contentSignature(PointKind.PLATTER, pos), stockOf(PointKind.PLATTER, pos)));
+                addPoint(new TaskPoint(kind, pos.toImmutable(), List.of(pos.toImmutable()),
+                        contentSignature(kind, pos), stockOf(kind, pos)));
             }
         }
     }
@@ -546,9 +586,12 @@ public final class NavigationWorld {
                                     ? immutable.offset(facing.getOpposite()) : immutable;
                             found.put(key, new TaskPoint(PointKind.BED, head, List.of(head, foot), 0L, 0));
                         }
-                    } else if (state.getBlock() instanceof FoodPlatterBlock) {
-                        found.putIfAbsent(immutable.asLong(),
-                                new TaskPoint(PointKind.PLATTER, immutable, List.of(immutable), 0L, 0));
+                    } else {
+                        PointKind kind = singleBlockKind(state);
+                        if (kind != null) {
+                            found.putIfAbsent(immutable.asLong(),
+                                    new TaskPoint(kind, immutable, List.of(immutable), 0L, 0));
+                        }
                     }
                 }
             }
@@ -592,6 +635,9 @@ public final class NavigationWorld {
                     || state.contains(BedBlock.OCCUPIED) && state.get(BedBlock.OCCUPIED);
             return excluded ? 0L : 1L;
         }
+        if (kind != PointKind.PLATTER) {
+            return fixtureServes(kind, pos) ? 1L : 0L;
+        }
         long signature = 0L;
         if (world.getBlockEntity(pos) instanceof BeveragePlateBlockEntity plate) {
             boolean eatable = false;
@@ -623,6 +669,13 @@ public final class NavigationWorld {
         if (kind == PointKind.BED) {
             return bedServesSleep(world.getBlockState(pos)) ? taskBit(PlayerMoodComponent.Task.SLEEP) : 0;
         }
+        if (kind != PointKind.PLATTER) {
+            // Only fixed map facts: the map's interaction blacklist and a note block's free top (map geometry, which
+            // routes treat as fixed too). A lectern's book is live state: a player who never saw the lectern assumes
+            // it has one. / 只用固定地图事实：地图交互黑名单与音符盒上方是否空出（地图几何，路线同样视为固定）。讲台上的书是
+            // 实时状态：没见过该讲台的玩家假定它有书。
+            return fixtureFixed(kind, pos) ? fixtureTasks(kind) : 0;
+        }
         long key = pos.asLong();
         if (plateStock.containsKey(key)) {
             return plateStock.get(key);
@@ -649,6 +702,88 @@ public final class NavigationWorld {
 
     private static int taskBit(PlayerMoodComponent.Task task) {
         return 1 << task.ordinal();
+    }
+
+    /**
+     * The StarRailExpress mood tasks a fixture serves: a lectern reading, a note block playing, a toilet the toilet
+     * and the chair task (it is a seat), any other seat the chair task. / 设施服务的残月理智任务：讲台读书、音符盒弹奏、
+     * 马桶上厕所与坐下休息（它也是座位）、其他座位坐下休息。
+     */
+    private static int fixtureTasks(PointKind kind) {
+        return switch (kind) {
+            case LECTERN -> taskBit(ExtraMoodTasks.task(ExtraMoodTaskKind.READ_BOOK));
+            case NOTE_BLOCK -> taskBit(ExtraMoodTasks.task(ExtraMoodTaskKind.NOTE_BLOCK));
+            case TOILET -> taskBit(ExtraMoodTasks.task(ExtraMoodTaskKind.TOILET))
+                    | taskBit(ExtraMoodTasks.task(ExtraMoodTaskKind.CHAIR));
+            case SEAT -> taskBit(ExtraMoodTasks.task(ExtraMoodTaskKind.CHAIR));
+            case BED, PLATTER -> 0;
+        };
+    }
+
+    /**
+     * The fixed part of a fixture's usability: the map's interaction blacklist does not refuse it (Wathe answers FAIL
+     * to a right-click on a blacklisted block), and a note block has air above it unless its instrument needs no
+     * base (vanilla's rule for sounding). / 设施可用性中固定的部分：地图交互黑名单不拒绝它（Wathe 对黑名单方块的右键回答
+     * FAIL），且音符盒上方是空气，除非其乐器不依赖底座（原版的发声规则）。
+     */
+    private boolean fixtureFixed(PointKind kind, BlockPos pos) {
+        BlockState state = world.getBlockState(pos);
+        MapEnhancementsWorldComponent enhancements = MapEnhancementsWorldComponent.KEY.get(world);
+        if (enhancements != null && enhancements.getInteractionBlacklistConfig() != null
+                && enhancements.getInteractionBlacklistConfig().isBlacklisted(state.getBlock())) {
+            return false;
+        }
+        return kind != PointKind.NOTE_BLOCK || state.getBlock() instanceof NoteBlock
+                && (state.get(NoteBlock.INSTRUMENT).isNotBaseBlock() || world.getBlockState(pos.up()).isAir());
+    }
+
+    /**
+     * Whether a fixture can be used right now, by its public block state: its fixed part, and a lectern holding a book
+     * (it does not open without one). Seat occupancy is deliberately not read: sitting down and standing up change no
+     * block and would wake no search, so a taken seat stays a target the player can see is taken.
+     * 设施此刻按公开方块状态是否可用：固定部分，加上讲台放着书（没有书就打不开）。刻意不读座位是否有人：坐下与起身不改变
+     * 任何方块，也不会唤醒搜索，因此有人的座位仍是目标，玩家能亲眼看到它被占着。
+     */
+    private boolean fixtureServes(PointKind kind, BlockPos pos) {
+        if (!fixtureFixed(kind, pos)) {
+            return false;
+        }
+        BlockState state = world.getBlockState(pos);
+        return kind != PointKind.LECTERN || state.getBlock() instanceof LecternBlock && state.get(LecternBlock.HAS_BOOK);
+    }
+
+    /**
+     * Whether feet at {@code feet} are close enough to mount a seat point the way its block checks it: Wathe's seats
+     * within 1.5 blocks of the block centre, the map-content seats (toilets included) within 1.4 from the feet or one
+     * block above them. Every other point needs only the interaction ray. / 位于 {@code feet} 的脚是否足够近，能按方块
+     * 自身的判定坐上座位点：Wathe 座位距方块中心 1.5 格以内，地图内容座位（含马桶）从脚或脚上方一格起 1.4 格以内。其他
+     * 点只需要交互射线。
+     */
+    private boolean mountReach(TaskPoint point, Vec3d feet) {
+        if (point.kind() != PointKind.SEAT && point.kind() != PointKind.TOILET) {
+            return true;
+        }
+        Vec3d centre = Vec3d.ofCenter(point.pos());
+        BlockState state = world.getBlockState(point.pos());
+        if (state.getBlock() instanceof MapMountableBlock) {
+            return feet.distanceTo(centre) <= 1.4F || feet.add(0.0, 1.0, 0.0).distanceTo(centre) <= 1.4F;
+        }
+        return feet.distanceTo(centre) <= 1.5;
+    }
+
+    /**
+     * Whether a task can be navigated to: every task with an indexed point, so sleep, food, drink and the fixture
+     * tasks. Outside breathing is paused, and the other StarRailExpress tasks (exercise, meditate, bathe, be alone)
+     * have no point to lead to. / 任务能否导航：有索引点的任务，即睡觉、进食、饮用与设施任务。室外呼吸已暂停；其余
+     * 残月任务（锻炼、冥想、洗澡、独处）没有可指引的点。
+     */
+    public static boolean navigable(PlayerMoodComponent.Task task) {
+        if (task == PlayerMoodComponent.Task.OUTSIDE) {
+            return false;
+        }
+        ExtraMoodTaskKind kind = ExtraMoodTasks.kind(task);
+        return kind == null || kind == ExtraMoodTaskKind.READ_BOOK || kind == ExtraMoodTaskKind.NOTE_BLOCK
+                || kind == ExtraMoodTaskKind.TOILET || kind == ExtraMoodTaskKind.CHAIR;
     }
 
     /**
@@ -684,9 +819,10 @@ public final class NavigationWorld {
             return result;
         }
         for (Map.Entry<PlayerMoodComponent.Task, PlayerMoodComponent.TrainTask> entry : mood.tasks.entrySet()) {
-            // Breathing navigation is paused; Wathe still owns and completes the actual task.
-            // 暂停室外呼吸导航，原生任务的计时与完成仍由 Wathe 处理。
-            if (entry.getKey() == PlayerMoodComponent.Task.OUTSIDE) continue;
+            // Breathing navigation is paused; Wathe still owns and completes the actual task. Tasks without a point
+            // (exercise, meditate, bathe, be alone) are left out the same way.
+            // 暂停室外呼吸导航，原生任务的计时与完成仍由 Wathe 处理。没有任务点的任务（锻炼、冥想、洗澡、独处）同样排除。
+            if (!navigable(entry.getKey())) continue;
             PlayerMoodComponent.TrainTask task = entry.getValue();
             if (task != null && !task.isFulfilled(player)) {
                 result.add(entry.getKey());
@@ -805,7 +941,7 @@ public final class NavigationWorld {
         if (point == null || !usableFor(point, goal.task(), player)) {
             return false;
         }
-        if (!standableNear(grid, goal.standing())) {
+        if (!standableNear(grid, goal.standing()) || !mountReach(point, goal.standing())) {
             return false;
         }
         Vec3d eye = new Vec3d(goal.standing().x, goal.standing().y + profile.eyeHeight(), goal.standing().z);
@@ -828,7 +964,7 @@ public final class NavigationWorld {
         }
         Long key = footprintIndex.get(goal.point().asLong());
         TaskPoint point = key == null ? null : points.get(key);
-        if (point == null || !usableFor(point, goal.task(), player)) {
+        if (point == null || !usableFor(point, goal.task(), player) || !mountReach(point, player.getPos())) {
             return false;
         }
         return interactionClear(player, player.getEyePos(), point);
@@ -1102,6 +1238,9 @@ public final class NavigationWorld {
     private boolean usableNow(TaskPoint point, PlayerMoodComponent.Task task) {
         if (point.kind() == PointKind.BED) {
             return task == PlayerMoodComponent.Task.SLEEP && contentSignature(point.kind(), point.pos()) != 0L;
+        }
+        if (point.kind() != PointKind.PLATTER) {
+            return (fixtureTasks(point.kind()) & taskBit(task)) != 0 && fixtureServes(point.kind(), point.pos());
         }
         if (world.getBlockEntity(point.pos()) instanceof BeveragePlateBlockEntity plate) {
             for (ItemStack stored : plate.getStoredItems()) {
@@ -1382,6 +1521,15 @@ public final class NavigationWorld {
             if (kind == PointKind.BED) {
                 return wanted.contains(PlayerMoodComponent.Task.SLEEP) ? PlayerMoodComponent.Task.SLEEP : null;
             }
+            if (kind != PointKind.PLATTER) {
+                int served = fixtureTasks(kind);
+                for (PlayerMoodComponent.Task task : wanted) {
+                    if ((served & taskBit(task)) != 0) {
+                        return task;
+                    }
+                }
+                return null;
+            }
             return wanted.contains(PlayerMoodComponent.Task.EAT) || wanted.contains(PlayerMoodComponent.Task.DRINK)
                     ? PlayerMoodComponent.Task.EAT : null;
         }
@@ -1406,7 +1554,7 @@ public final class NavigationWorld {
         private @Nullable Goal resolvePointGoal(TaskPoint point, long cell) {
             Vec3d standing = positionOfCell(cell);
             Vec3d eye = new Vec3d(standing.x, standing.y + profile.eyeHeight(), standing.z);
-            if (eye.squaredDistanceTo(Vec3d.ofCenter(point.pos())) > REACH * REACH) {
+            if (eye.squaredDistanceTo(Vec3d.ofCenter(point.pos())) > REACH * REACH || !mountReach(point, standing)) {
                 return null;
             }
             PlayerMoodComponent.Task task;
@@ -1414,8 +1562,10 @@ public final class NavigationWorld {
                 task = preferredTask;
             } else if (point.kind() == PointKind.BED) {
                 task = wanted.contains(PlayerMoodComponent.Task.SLEEP) ? PlayerMoodComponent.Task.SLEEP : null;
-            } else {
+            } else if (point.kind() == PointKind.PLATTER) {
                 task = resolvePlatterTask(point);
+            } else {
+                task = resolveFixtureTask(point);
             }
             if (task == null || !usableFor(point, task, player)) {
                 return null;
@@ -1424,6 +1574,21 @@ public final class NavigationWorld {
                 return null;
             }
             return new Goal(task, point.pos(), standing);
+        }
+
+        /**
+         * The first wanted task a fixture honestly offers this player, in Wathe's enum order (a toilet answers the
+         * toilet task before the chair task). / 设施向这名玩家诚实提供的第一个被需要任务，按 Wathe 枚举顺序（马桶先答
+         * 上厕所，再答坐下休息）。
+         */
+        private @Nullable PlayerMoodComponent.Task resolveFixtureTask(TaskPoint point) {
+            int served = fixtureTasks(point.kind());
+            for (PlayerMoodComponent.Task task : wanted) {
+                if ((served & taskBit(task)) != 0 && usableFor(point, task, player)) {
+                    return task;
+                }
+            }
+            return null;
         }
 
         /** The first wanted task a platter honestly offers this player: EAT wins ties because hunger drains first. / 餐盘向这名玩家诚实提供的第一个被需要任务：平局时进食优先，因为饥饿先消耗。 */

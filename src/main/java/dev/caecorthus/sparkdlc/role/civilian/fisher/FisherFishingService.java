@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.fisher;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.doctor4t.wathe.block_entity.BeveragePlateBlockEntity;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.event.Event;
@@ -84,26 +85,50 @@ public final class FisherFishingService {
             fisher.sendMessage(Text.translatable("message.sparkdlc.fisher.inventory_full"), true);
             return;
         }
-        FisherCatch caught = FisherCatchTable.roll(fisher.getServerWorld().random);
+        // Owner 2026-12-14: ten bait casts in a row without a Swordfish or Glimmerfish make the next one of them. Counted
+        // per caster, only for casts that spend bait (a full-inventory refusal above spends none and counts nothing).
+        // 所有者 2026-12-14：连续十次用鱼饵没钓到剑鱼或灵光鱼，下一竿必出其一。按抛竿者计，只算花掉鱼饵的抛竿
+        // （上面背包满的拒绝不花鱼饵，也不计数）。
+        int dryCasts = FisherCatchPity.dryCasts(fisher.getUuid());
+        boolean guaranteed = dryCasts >= FisherRules.RARE_PITY_DRY_CASTS;
+        FisherCatch caught = FisherCatchTable.roll(fisher.getServerWorld().random, dryCasts);
+        FisherCatchPity.record(fisher.getUuid(), caught);
         bait.decrement(1);
         if (caught.givesItem()) {
-            FisherInventory.deliver(fisher.getInventory().main, slot, catchStack(caught));
+            // Owner 2026-12-14: a catch joins the same fish already in a shown slot first; the reserved slot is only the
+            // fallback, so the room asked before the roll stays the same for every catch.
+            // 所有者 2026-12-14：渔获先并入显示栏位中已有的同种鱼；预留栏位只作后备，因此抽奖前要求的空位对任何渔获都不变。
+            ItemStack fish = catchStack(caught);
+            if (!LimitedInventoryDelivery.topUpShownStacks(fisher, fish)) {
+                FisherInventory.deliver(fisher.getInventory().main, slot, fish);
+            }
         } else if (caught == FisherCatch.PUFFERFISH) {
             FisherPufferfishService.spawnAt(fisher.getServerWorld(), hit.getBlockPos(), fisher);
         }
         fisher.getItemCooldownManager().set(SparkDlcItems.fishingRod(), FisherRules.ROD_COOLDOWN_TICKS);
         FisherInventory.sync(fisher);
-        Text feedback = switch (caught) {
-            case SKUNK -> Text.translatable("message.sparkdlc.fisher.skunk");
-            case PUFFERFISH -> Text.translatable("message.sparkdlc.fisher.pufferfish");
-            default -> Text.translatable("message.sparkdlc.fisher.caught", Text.translatable(caught.translationKey()));
-        };
-        fisher.sendMessage(feedback, true);
+        fisher.sendMessage(feedback(caught, guaranteed), true);
         fisher.playSoundToPlayer(SoundEvents.ENTITY_FISHING_BOBBER_SPLASH, SoundCategory.PLAYERS, 1f, 1f);
         fisher.playSoundToPlayer(SoundEvents.ENTITY_FISHING_BOBBER_RETRIEVE, SoundCategory.PLAYERS, 1f, 1f);
         NbtCompound extra = new NbtCompound();
         extra.putString("catch", caught.name());
         GameRecordManager.recordItemUse(fisher, FisherRules.FISHING_ROD_ID, null, extra);
+    }
+
+    /**
+     * The caster's private action-bar line. Owner 2026-12-14: a guaranteed cast says so.
+     * 抛竿者私有的动作栏提示。所有者 2026-12-14：保底的那一竿会说明是保底。
+     */
+    private static Text feedback(FisherCatch caught, boolean guaranteed) {
+        Text name = Text.translatable(caught.translationKey());
+        if (guaranteed) {
+            return Text.translatable("message.sparkdlc.fisher.caught_guaranteed", name);
+        }
+        return switch (caught) {
+            case SKUNK -> Text.translatable("message.sparkdlc.fisher.skunk");
+            case PUFFERFISH -> Text.translatable("message.sparkdlc.fisher.pufferfish");
+            default -> Text.translatable("message.sparkdlc.fisher.caught", name);
+        };
     }
 
     static ItemStack catchStack(FisherCatch caught) {

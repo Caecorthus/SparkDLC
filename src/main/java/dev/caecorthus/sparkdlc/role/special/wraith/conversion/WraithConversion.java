@@ -117,7 +117,7 @@ public final class WraithConversion {
 
     public static void beginRound(ServerWorld world, int startingPlayerCount) {
         WraithRoundComponent.KEY.get(world).beginRound(
-                startingPlayerCount, WitchWorldComponent.KEY.get(world).getWraithSettings());
+                startingPlayerCount, WitchWorldComponent.wraithSettingsStore(world.getServer()).getWraithSettings());
     }
 
     public static void clearPlayer(ServerPlayerEntity player) {

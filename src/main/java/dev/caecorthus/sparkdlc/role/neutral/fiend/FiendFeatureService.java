@@ -20,5 +20,6 @@ public final class FiendFeatureService {
         FiendMomentService.register();
         FiendNetworking.register();
         FiendFeignService.register();
+        FiendPushRescueService.register();
     }
 }

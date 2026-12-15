@@ -27,3 +27,6 @@ local.properties
 # Agent instructions stay local-only. / 智能体说明只留在本地。
 /AGENTS.md
 /CLAUDE.md
+
+# Python bytecode caches
+__pycache__/

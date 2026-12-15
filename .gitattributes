@@ -2,3 +2,6 @@
 *.jar binary
 *.png binary
 *.ogg binary
+
+# Preserve the authorized upstream blockstate byte-for-byte, including its trailing blank line.
+src/main/resources/assets/watheextended/blockstates/music_disc_box.json whitespace=-blank-at-eof

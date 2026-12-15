@@ -1314,6 +1314,32 @@ def watheClientMixinContracts = [
                 providerDescriptor: "()Z"
         ],
         [
+                // The instinct moodles' rights probe (2026-12-13): while it asks, both keyed instinct entries answer as if
+                // the key were held and nothing blocked it. Priority 5000 keeps it the outermost wrapper.
+                // 本能 moodle 的权限探测（2026-12-13）：询问期间两个按键本能入口按“按住本能键且无任何屏蔽”作答。优先级 5000
+                // 使它位于最外层。
+                configName: "wathe.InstinctMoodleProbeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/wathe/InstinctMoodleProbeMixin.class",
+                priority: 5000,
+                handler: "sparkdlc\$probeInstinctRights",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabled()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabled",
+                providerDescriptor: "()Z"
+        ],
+        [
+                configName: "wathe.InstinctMoodleProbeMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/wathe/InstinctMoodleProbeMixin.class",
+                priority: 5000,
+                handler: "sparkdlc\$probeKillerInstinctRights",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "isInstinctEnabledAndIsKiller()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "isInstinctEnabledAndIsKiller",
+                providerDescriptor: "()Z"
+        ],
+        [
                 // The Barbarian's smoke ball (2026-12-09): nobody inside it can use instinct, so both keyed Wathe instinct
                 // gates are wrapped, like the reality anchor's gate. / 野人的烟雾球（2026-12-09）：身处其中的任何人都无法使用
                 // 本能，因此与现实稳定锚的拦截一样包装 Wathe 的两个按键本能入口。
@@ -1981,6 +2007,49 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
         ],
         [
+                // Pathogen Moment (2026-12-13, 2026-12-14): the key's moment use (give the Virus, else 引爆病毒) runs right
+                // before the receiver's Pathogen branch.
+                // 病原时刻（2026-12-13、2026-12-14）：技能键在时刻中的作用（给予病毒，否则引爆病毒）在接收器的病原体分支之前执行。
+                configName: "role.neutral.pathogen.NoellesPathogenAbilityMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/neutral/pathogen/NoellesPathogenAbilityMixin.class",
+                handler: "sparkdlc\$momentAbility",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "lambda\$registerPackets\$5(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Lorg/agmas/noellesroles/Noellesroles;PATHOGEN:Ldev/doctor4t/wathe/api/Role;",
+                provider: "noellesroles",
+                providerEntry: "org/agmas/noellesroles/Noellesroles.class",
+                providerMethod: "lambda\$registerPackets\$5",
+                providerDescriptor: "(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // Pathogen (2026-12-13): the ability's infection is silent (no delayed sneeze or line for that call).
+                // 病原体（2026-12-13）：技能感染无声（这一次调用没有延迟喷嚏与提示）。
+                configName: "role.neutral.pathogen.NoellesPathogenAbilityMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/neutral/pathogen/NoellesPathogenAbilityMixin.class",
+                handler: "sparkdlc\$infectSilently",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
+                selector: "lambda\$registerPackets\$5(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Lorg/agmas/noellesroles/pathogen/InfectedPlayerComponent;setInfected(ZLjava/util/UUID;)V",
+                provider: "noellesroles",
+                providerEntry: "org/agmas/noellesroles/Noellesroles.class",
+                providerMethod: "lambda\$registerPackets\$5",
+                providerDescriptor: "(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
+                // Pathogen Moment (2026-12-13): the infect cooldown is a fixed 6 s during the moment.
+                // 病原时刻（2026-12-13）：时刻中感染冷却固定为 6 秒。
+                configName: "role.neutral.pathogen.NoellesPathogenAbilityMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/role/neutral/pathogen/NoellesPathogenAbilityMixin.class",
+                handler: "sparkdlc\$fixedMomentCooldown",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;",
+                selector: "lambda\$registerPackets\$5(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V",
+                atTarget: "Lorg/agmas/noellesroles/pathogen/PathogenPlayerComponent;getBaseCooldownTicks()I",
+                provider: "noellesroles",
+                providerEntry: "org/agmas/noellesroles/Noellesroles.class",
+                providerMethod: "lambda\$registerPackets\$5",
+                providerDescriptor: "(Lorg/agmas/noellesroles/packet/AbilityC2SPacket;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V"
+        ],
+        [
                 // Decree Mage 禁止变身: a bound Morphling's morph request is dropped before the morph and its cooldown.
                 // 律令法师“禁止变身”：受约束的变形者的变形请求在变形与冷却之前被丢弃。
                 configName: "role.civilian.decreemage.NoellesRolesDecreeGateMixin",
@@ -2514,6 +2583,21 @@ def watheCommonMixinContracts = [
                 providerDescriptor: "()V"
         ],
         [
+                // Replay map vote: startVoting's only Map.clear (Wathe drops the old ballots) marks a call that passed
+                // its guards; with one map and no vote running at its return, that call was the single-map shortcut.
+                // 回放地图投票：startVoting 唯一的 Map.clear（Wathe 丢弃旧选票处）标记一次通过前置检查的调用；返回时
+                // 只有一张地图且没有进行中的投票，即为单图捷径。
+                configName: "replay.MapVotingComponentReplayMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/mixin/replay/MapVotingComponentReplayMixin.class",
+                handler: "sparkdlc\$noteVoteRebuild",
+                annotationDesc: "Lorg/spongepowered/asm/mixin/injection/Inject;",
+                selector: "startVoting()V",
+                atTarget: "Ljava/util/Map;clear()V",
+                providerEntry: "dev/doctor4t/wathe/cca/MapVotingComponent.class",
+                providerMethod: "startVoting",
+                providerDescriptor: "()V"
+        ],
+        [
                 // Sack Ghost substitute death: killPlayer's single ServerPlayerEntity#changeGameMode (vanilla, remapped), order 1300.
                 // 布袋鬼替死：killPlayer 中唯一的 ServerPlayerEntity#changeGameMode（原版，已重映射），order 1300。
                 configName: "role.killer.sackghost.GameFunctionsSackGhostEscapeMixin",
@@ -2836,17 +2920,19 @@ tasks.register("verifyNoellesRolesLambdaSelectors") {
                     "sparkdlc\$stage2UndercoverCannotBeSwapped",
                     noellesRolesLambdas.swapperHandler, "SwapperC2SPacket")
 
-            // The Assassin buff (silent, forgiven first miss; 3 s cooldown after a correct guess) binds the same guess
-            // lambda with require = 0, through @WrapOperation and @Inject: every selector must still name the pinned
-            // handler.
-            // 刺客加强（首次猜错无声免死、猜对后 3 秒冷却）同样以 require = 0 绑定这个猜测 lambda（@WrapOperation 与 @Inject）：
-            // 每个选择器都必须仍指向锁定的处理函数。
+            // The Assassin's rules (an Assassin may be guessed; silent, forgiven first miss; 3 s cooldown after a correct
+            // guess) bind the same guess lambda with require = 0, through @WrapOperation and @Inject: every selector
+            // must still name the pinned handler.
+            // 刺客的规则（刺客可以被猜；首次猜错无声免死、猜对后 3 秒冷却）同样以 require = 0 绑定这个猜测 lambda
+            //（@WrapOperation 与 @Inject）：每个选择器都必须仍指向锁定的处理函数。
             def assassinGuessSelector = ("${noellesRolesLambdas.assassinHandler}" +
                     "(Lorg/agmas/noellesroles/packet/AssassinGuessRoleC2SPacket;" +
                     "Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking\$Context;)V").toString()
             def assassinGuessMixin = readClassNode(
                     zipFile, "dev/caecorthus/sparkdlc/mixin/role/killer/assassin/AssassinGuessOutcomeMixin.class")
             [
+                    "sparkdlc\$anAssassinCanBeGuessed"    :
+                            "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
                     "sparkdlc\$forgivenMissIsSilent"      :
                             "Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
                     "sparkdlc\$firstMissIsForgiven"        :
@@ -2867,6 +2953,39 @@ tasks.register("verifyNoellesRolesLambdaSelectors") {
                     throw new GradleException("Assassin guess selector drift on ${handlerMethod}: expected " +
                             "${assassinGuessSelector}, found ${selectors}")
                 }
+            }
+
+            // sparkdlc$anAssassinCanBeGuessed wraps Object.equals in that lambda: the pinned handler must hold exactly
+            // one such call, and it must be the comparison with Noellesroles.ASSASSIN (the field read right before it).
+            // sparkdlc$anAssassinCanBeGuessed 包裹该 lambda 中的 Object.equals：锁定的处理函数里必须恰好有一处这样的调用，
+            // 而且必须是与 Noellesroles.ASSASSIN 的比较（紧邻其前读取的字段）。
+            def guessProvider = new java.util.zip.ZipFile(verifySupport.noellesRolesJar)
+            try {
+                def noellesRoles = readClassNode(guessProvider, "org/agmas/noellesroles/Noellesroles.class")
+                def guessHandler = noellesRoles.methods.find { it.name + it.desc == assassinGuessSelector }
+                if (guessHandler == null) {
+                    throw new GradleException("${guessProvider.name} has no ${assassinGuessSelector}")
+                }
+                def objectEquals = guessHandler.instructions.toArray().findAll {
+                    it instanceof org.objectweb.asm.tree.MethodInsnNode && it.owner == "java/lang/Object" &&
+                            it.name == "equals" && it.desc == "(Ljava/lang/Object;)Z"
+                }
+                if (objectEquals.size() != 1) {
+                    throw new GradleException("The Assassin guess handler must call Object.equals exactly once " +
+                            "(the target-is-an-Assassin test); found ${objectEquals.size()}")
+                }
+                def compared = objectEquals[0].previous
+                while (compared != null && compared.opcode < 0) {
+                    compared = compared.previous
+                }
+                if (!(compared instanceof org.objectweb.asm.tree.FieldInsnNode) ||
+                        compared.opcode != org.objectweb.asm.Opcodes.GETSTATIC ||
+                        compared.owner != "org/agmas/noellesroles/Noellesroles" || compared.name != "ASSASSIN") {
+                    throw new GradleException("The Assassin guess handler's Object.equals call no longer compares " +
+                            "with Noellesroles.ASSASSIN")
+                }
+            } finally {
+                guessProvider.close()
             }
         } finally {
             zipFile.close()

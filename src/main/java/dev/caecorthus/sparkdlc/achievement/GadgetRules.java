@@ -103,10 +103,12 @@ final class GadgetRules {
     /**
      * 晚安: as the Bomber, hide a timed bomb in a bed, and the player who lies down on it and picks it up dies by that
      * bomb: after a bed trigger naming me as the bomber (and after my own bed planting as the Bomber), that player's
-     * next death is my {@code noellesroles:bomb} kill, they never passed the bomb on in between, and no bomb drone went
-     * off in that tick.
+     * next death is my {@code noellesroles:bomb} kill and they never passed the bomb on in between. A bomb drone's kill
+     * has its own reason since 2026-12-14, so it is never taken for the bomb's (until then a drone going off in that
+     * tick was ruled out instead); achievements are judged on the round that just ended, never on older records.
      * 以炸弹客身份把定时炸弹藏进床里，并让躺上去带走炸弹的玩家被这颗炸弹炸死：在一次炸弹客为我的床铺触发之后（且在我以炸弹客身份
-     * 埋床之后），此人的下一次死亡是我的 {@code noellesroles:bomb} 击杀，期间他没有把炸弹传出去，且该 tick 没有炸弹无人机爆炸。
+     * 埋床之后），此人的下一次死亡是我的 {@code noellesroles:bomb} 击杀，且期间他没有把炸弹传出去。炸弹无人机的击杀自 2026-12-14
+     * 起有自有死因，因此不会被当成炸弹的击杀（此前改为排除该 tick 有无人机爆炸的情形）；成就只判定刚结束的这一局，从不读取更早的记录。
      */
     static boolean bedBombKill(AchievementContext context) {
         UUID self = context.self();
@@ -138,9 +140,7 @@ final class GadgetRules {
         for (int i = from + 1; i < events.size(); i++) {
             MatchEvent event = events.get(i);
             if (event.is(MatchEvent.DEATH) && carrier.equals(event.target())) {
-                return self.equals(event.actor()) && Rules.reason(event, KillRules.BOMB)
-                        && events.stream().noneMatch(other -> other.tick() == event.tick()
-                                && other.isGlobal(KillRules.BOMB_DRONE_DETONATED));
+                return self.equals(event.actor()) && Rules.reason(event, KillRules.BOMB);
             }
             if (passedOn(event, carrier) || pickedUpAnother(event, carrier)) {
                 return false;

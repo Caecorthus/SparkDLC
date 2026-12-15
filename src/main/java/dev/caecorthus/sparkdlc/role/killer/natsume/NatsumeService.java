@@ -22,6 +22,7 @@ import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
+import dev.doctor4t.wathe.api.event.TaskComplete;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
@@ -108,7 +109,12 @@ public final class NatsumeService {
                 SparkTraitsApi.registerTerminalDeathReason(NatsumeTasks.MANIA_DEATH));
         // A disconnect ends the victim's hypnosis before Wathe saves the player (NBT never stores it anyway).
         // 断线在 Wathe 保存玩家之前结束受害者的催眠（NBT 本来也不保存它）。
-        ServerDisconnectCleanup.register((player, server) -> endHypnosis(player, false));
+        ServerDisconnectCleanup.register((player, server) -> {
+            endHypnosis(player, false);
+            NatsumeComponent.KEY.get(player).clearTaskMarks();
+        });
+        // A completed task ends every task mark on that player, unpaid. / 完成任务会结束该玩家身上的所有任务标记，不奖励。
+        TaskComplete.EVENT.register((player, task) -> NatsumeTaskMarks.onTaskCompleted(player));
         ServerTickEvents.END_SERVER_TICK.register(NatsumeService::tick);
         // Her knife special task counts hits on living players; observe only. / 她的持刀特殊任务计数对存活玩家的击打；只观察。
         AttackEntityCallback.EVENT.register((player, world, hand, target, hit) -> {
@@ -191,6 +197,11 @@ public final class NatsumeService {
         casterState.setCooldownReadyTick(caster.getWorld().getTime() + NatsumeRules.COOLDOWN_TICKS);
         casterState.spendCharge();
         hypnotise(caster, target, NatsumeRules.durationTicksFor(target, game), true, false);
+        // Only this skill-key cast marks for the task reward, never a Book Fangs bite (owner 2026-12-14).
+        // 只有技能键施放会为任务奖励做标记，书页尖牙的撕咬不会（所有者 2026-12-14）。
+        if (NatsumeComponent.KEY.get(target).hasHypnosis()) {
+            NatsumeTaskMarks.onCast(caster, target, game);
+        }
 
         NbtCompound replay = new NbtCompound();
         replay.putString("action", "hypnosis");
@@ -334,6 +345,11 @@ public final class NatsumeService {
                 }
                 if (active(player) && isNatsume(player)) {
                     NatsumeTasks.tick(player, state, now);
+                    NatsumeTaskMarks.tick(player, state, now);
+                } else {
+                    // Dead, out of the round or no longer 夏目安安: her task marks end silently.
+                    // 死亡、离开对局或不再是夏目安安：她的任务标记静默结束。
+                    state.clearTaskMarks();
                 }
             }
             // Killed after the loop: a death changes game mode and fires listeners.

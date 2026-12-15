@@ -18,8 +18,10 @@ import org.agmas.noellesroles.taotie.TaotiePlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Draws the Taotie head line right-aligned, directly above NoellesRoles' Taotie HUD stack.
- * 在 NoellesRoles 饕餮 HUD 栈正上方右对齐绘制头颅技能行。
+ * Draws the Taotie head line right-aligned, directly above NoellesRoles' Taotie HUD stack, and above it, while the
+ * 本能透视 window bought in the shop is open (owner 2026-12-13), the seconds it has left.
+ * 在 NoellesRoles 饕餮 HUD 栈正上方右对齐绘制头颅技能行；商店购买的「本能透视」时段开启期间（所有者 2026-12-13），
+ * 再在其上方显示剩余秒数。
  *
  * <p>NoellesRoles' {@code TaotieHudMixin} has no public layout API, so its stack height is replicated here from the
  * same synced client state and in the same order: moment, swallowed count, swallow cooldown, swallow hint. Each
@@ -44,19 +46,34 @@ public final class TaotieHeadHudRenderer {
         }
 
         TaotiePlayerComponent taotie = TaotiePlayerComponent.KEY.get(player);
-        Text line = stateText(TaotieHeadPlayerComponent.KEY.get(player).getCooldownTicks(), taotie.getSwallowedCount());
-        if (line == null) {
+        TaotieHeadPlayerComponent state = TaotieHeadPlayerComponent.KEY.get(player);
+        Text line = stateText(state.getCooldownTicks(), taotie.getSwallowedCount());
+        long now = player.getWorld().getTime();
+        Text instinctLine = state.isInstinctOpen(now)
+                ? Text.translatable("hud.sparkdlc.taotie_instinct.remaining", state.instinctRemainingSeconds(now))
+                : null;
+        if (line == null && instinctLine == null) {
             return;
         }
 
         TextRenderer renderer = MinecraftClient.getInstance().textRenderer;
-        int y = context.getScaledWindowHeight()
-                - noellesTaotieStackHeight(renderer, taotie)
-                - renderer.getWrappedLinesHeight(line, WRAP_WIDTH);
+        int bottom = context.getScaledWindowHeight() - noellesTaotieStackHeight(renderer, taotie);
+        if (line != null) {
+            bottom = drawLine(context, renderer, line, bottom);
+        }
+        if (instinctLine != null) {
+            bottom = drawLine(context, renderer, instinctLine, bottom - (line != null ? LINE_GAP : 0));
+        }
+        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
+        CornerHudStack.reportSkill(context, bottom);
+    }
+
+    /** Draws one right-aligned line ending at {@code bottom}; returns its top. / 绘制一行底边在 {@code bottom} 的右对齐文字，返回其顶部。 */
+    private static int drawLine(DrawContext context, TextRenderer renderer, Text line, int bottom) {
+        int y = bottom - renderer.getWrappedLinesHeight(line, WRAP_WIDTH);
         int x = context.getScaledWindowWidth() - renderer.getWidth(line);
         context.drawTextWithShadow(renderer, line, x, y, Noellesroles.TAOTIE.color());
-        // Skill zone of the bottom-right HUD stack. / 右下角 HUD 堆叠的技能区。
-        CornerHudStack.reportSkill(context, y);
+        return y;
     }
 
     private static @Nullable Text stateText(int cooldownTicks, int swallowedCount) {

@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerBuffs;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerRules;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
+import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneKillRewards;
 import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -90,7 +91,9 @@ public abstract class GameFunctionsConfirmedRoleKillMixin {
             DetectiveCombat.recordKill(actor, victim);
             // By the weapon of the death cause (still inside the kill): an axe wound that bleeds out is an axe kill.
             // 按死因的武器（仍在击杀之内）：斧伤流血致死算作斧头击杀。
-            DreamRole.confirmedKill(actor, DeathCause.of(victim, reason).weapon());
+            Identifier weapon = DeathCause.of(victim, reason).weapon();
+            DreamRole.confirmedKill(actor, weapon);
+            DroneKillRewards.confirmedKill(actor, weapon);
         }
         if (commanderDeathCaptured.get()) {
             CommanderRole.confirmedDeath(victim, actor, reason, traitor.get(), needle.get());

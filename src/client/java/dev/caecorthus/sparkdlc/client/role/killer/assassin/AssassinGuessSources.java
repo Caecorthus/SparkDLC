@@ -109,10 +109,10 @@ public final class AssassinGuessSources {
 
     /**
      * The roles that can be guessed, in registration order: NoellesRoles' own list, plus the killer roles (the trait
-     * role-guess phase lists them too). The Assassin itself is left out: the server ignores any guess at another
-     * Assassin.
-     * 可猜的身份，按注册顺序：NoellesRoles 自己的列表，再加上杀手身份（特质的猜身份阶段同样列出）。不含刺客本身：
-     * 服务端会忽略对其他刺客的任何猜测。
+     * role-guess phase lists them too). The Assassin is one of them (owner 2026-12-14: an Assassin may assassinate
+     * another Assassin; the server half is {@code AssassinGuessOutcomeMixin}).
+     * 可猜的身份，按注册顺序：NoellesRoles 自己的列表，再加上杀手身份（特质的猜身份阶段同样列出）。刺客也在其中
+     * （所有者 2026-12-14：刺客可以刺杀其他刺客；服务端部分见 {@code AssassinGuessOutcomeMixin}）。
      */
     public static List<Role> roles(ClientPlayerEntity player) {
         List<Role> offered = ((AssassinScreenInvoker) new AssassinScreen(player)).sparkdlc$guessableRoles();
@@ -124,7 +124,7 @@ public final class AssassinGuessSources {
         List<Role> roles = new ArrayList<>();
         Set<Identifier> seen = new HashSet<>();
         for (Role role : WatheRoles.ROLES) {
-            if (role == null || role.equals(Noellesroles.ASSASSIN) || !seen.add(role.identifier())) {
+            if (role == null || !seen.add(role.identifier())) {
                 continue;
             }
             boolean killerExtra = role.canUseKiller()

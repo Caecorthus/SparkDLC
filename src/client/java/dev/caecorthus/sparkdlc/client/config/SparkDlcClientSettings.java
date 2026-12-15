@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.config.BloodAppearance;
 import dev.caecorthus.sparkdlc.config.ChargeIndicatorStyle;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GuidebookDecor;
+import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GuidebookTextSize;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.GunFireButton;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.InstinctKeyMode;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig.SmokeRendering;
@@ -161,6 +162,14 @@ public final class SparkDlcClientSettings {
 
     public static void setGuidebookFoliage(boolean foliage) {
         config().setGuidebookFoliage(foliage);
+    }
+
+    public static GuidebookTextSize guidebookTextSize() {
+        return config().guidebookTextSize();
+    }
+
+    public static void setGuidebookTextSize(GuidebookTextSize size) {
+        config().setGuidebookTextSize(size);
     }
 
     private static SparkDlcClientConfig config() {

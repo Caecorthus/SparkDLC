@@ -100,10 +100,10 @@ public final class SphinxHaoShopService {
     }
 
     /**
-     * Server purchase on the server thread: role and liveness, a free shown slot
-     * ({@link LimitedInventoryDelivery#hasFreeShownSlot}), then the hao; the hao is refunded if the insert fails after
+     * Server purchase on the server thread: role and liveness, room in a shown slot (an ammo stack it joins or an empty
+     * slot; {@link LimitedInventoryDelivery#hasRoomFor}), then the hao; the hao is refunded if the insert fails after
      * all.
-     * 服务端线程上的购买：职业与存活、空的显示栏位（{@link LimitedInventoryDelivery#hasFreeShownSlot}）、然后扣豪度值；放入
+     * 服务端线程上的购买：职业与存活、显示栏位有空间（可并入的弹药堆或空栏位；{@link LimitedInventoryDelivery#hasRoomFor}）、然后扣豪度值；放入
      * 最终失败时退还豪度值。
      */
     static boolean buyFistAmmo(ServerPlayerEntity buyer) {
@@ -131,6 +131,6 @@ public final class SphinxHaoShopService {
     }
 
     private static boolean hasRoom(PlayerEntity player) {
-        return LimitedInventoryDelivery.hasFreeShownSlot(player);
+        return LimitedInventoryDelivery.hasRoomFor(player, new ItemStack(SparkDlcItems.sphinxHaoFistAmmo()));
     }
 }

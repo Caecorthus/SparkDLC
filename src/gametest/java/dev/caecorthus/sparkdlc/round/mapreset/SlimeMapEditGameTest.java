@@ -223,7 +223,10 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             return true;
         }, 2000));
         steps.add(new Step("stats-failure-has-terminal-facts", ctx -> {
+            // An editor's edit (only those count; the world moving by itself does not).
+            // 编辑者的编辑（只有这些计入；世界自己的变化不计）。
             session.get().world().setBlockState(pos.up(), Blocks.DIAMOND_BLOCK.getDefaultState());
+            SlimeMapEdits.markWorldChanged(session.get().world());
             var mutations = statisticsMutations(session.get());
             mutations.put("region/2147483646.2147483646.nbt", java.util.Optional.of(new byte[]{1, 2, 3}));
             observed.set(null); failure.set(null);
@@ -245,6 +248,7 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             statisticsMutations(session.get()).remove("region/2147483646.2147483646.nbt");
             retry.set(SlimeMapEdits.statistics(map));
             session.get().world().setBlockState(pos.up(2), Blocks.EMERALD_BLOCK.getDefaultState());
+            SlimeMapEdits.markWorldChanged(session.get().world());
             return true;
         }, 2000));
         steps.add(new Step("stats-stale-snapshot-remains-visible", ctx -> {

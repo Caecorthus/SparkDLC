@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.natsume;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.role.killer.bellringer.BellRingerEchoRuntime;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -26,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
  * 持有紫色任务的玩家的任务表（它们询问 {@link #hasPurple}）。
  */
 public final class NatsumePurpleTasks {
-    private static final PlayerMoodComponent.Task[] TASKS = PlayerMoodComponent.Task.values();
+    private static final PlayerMoodComponent.Task[] TASKS = ExtraMoodTasks.builtIns(); // Wathe's own four only / 仅 Wathe 自己的四种
 
     private NatsumePurpleTasks() {
     }

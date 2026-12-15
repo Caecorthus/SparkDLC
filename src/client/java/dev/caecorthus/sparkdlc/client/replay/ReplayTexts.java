@@ -26,6 +26,12 @@ final class ReplayTexts {
     static final String EMPTY = PREFIX + "empty";
     static final String COUNT = PREFIX + "count";
     static final String CLOSE = PREFIX + "close";
+    /** Label in front of the names of who voted for the drawn map. 投票给抽中地图的玩家名单前的标签。 */
+    static final String MAP_VOTE = PREFIX + "map_vote";
+    /** Goes between two names; each language has its own. 两个名字之间的分隔符，各语言自定。 */
+    static final String MAP_VOTE_SEPARATOR = PREFIX + "map_vote.separator";
+    /** Stands in for the names when the roulette drew a map nobody had voted for. 轮盘抽中了没人投的地图时代替名单。 */
+    static final String MAP_VOTE_NONE = PREFIX + "map_vote.none";
     static final String FILTER_ALL = PREFIX + "filter.all";
     /** Our own map-effect names; Wathe ships none. 地图效果名称由本模组提供，Wathe 未提供。 */
     static final String MAP_EFFECT_PREFIX = PREFIX + "map_effect.";

@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.trait.assignment.TraitRoleChangeRevalidation;
 import dev.caecorthus.sparkdlc.trait.presentation.OwnerInventoryPresentation;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveInstinctService;
+import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.RoundEndTraitResolver;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
@@ -278,6 +279,44 @@ public final class SparkTraitsApi {
         dev.caecorthus.sparkdlc.trait.selection.RoleExcludedTraits.register(role, traitIds);
     }
 
+    /**
+     * Whether an operator lock of {@code trait} on {@code role} can stand: the check {@code /sparkdlc addTrait} and
+     * {@code /wathe:forceRole} apply (audience, permanent role exclusions, Conscience, Last Stand, Refugee, Impostor),
+     * plus the police traits' role gates that round start applies to a lock (gun police traits, Niko, the Veteran's
+     * two). Gates that depend on the round (player counts, money, selected traits) are not asked. Client-safe: reads
+     * only process-wide registrations. Used by the role codex so it never offers a lock the server rejects or drops.
+     * 管理员把 {@code trait} 锁给 {@code role} 能否成立：即 {@code /sparkdlc addTrait} 与 {@code /wathe:forceRole} 所做的检查（受众、
+     * 永久职业排除、善良、背水一战、难民、内鬼），再加上开局对锁定施加的警类职业门槛（枪械警类、Niko、老兵的两条）。依赖对局的
+     * 条件（人数、金币、已选天赋）不询问。客户端可用：只读取进程级登记。供身份图鉴使用，使其不会提供服务端会拒绝或丢弃的锁定。
+     */
+    public static boolean canLockTraitForRole(Trait trait, Role role) {
+        if (trait == null || role == null) {
+            return false;
+        }
+        if (dev.caecorthus.sparkdlc.command.trait.TraitLockValidationService.findAudienceConflict(trait, role) != null) {
+            return false;
+        }
+        Identifier id = trait.id();
+        if (id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.NIKO)) {
+            return dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService.canSelectNikoTrait(role);
+        }
+        if (id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.MARKSMAN)
+                || id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.FAST_RELOAD)
+                || id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.HEAVY_ARTILLERY)) {
+            return dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService.canSelectVigilanteTrait(role);
+        }
+        if (id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.WELL_TRAINED)
+                || id.equals(dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits.GOING_DARK)) {
+            return dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService.canSelectVeteranTrait(role);
+        }
+        return true;
+    }
+
+    /** How many slot-occupying traits a player may hold or lock. / 玩家可持有或锁定的占槽天赋数上限。 */
+    public static int maxTraitSlots() {
+        return TraitPlayerComponent.MAX_TRAITS;
+    }
+
     /** Whether a death reason is registered terminal (an unprotectable penalty); a null reason answers false.
      * 该死亡原因是否已登记为终结原因（不可保护的惩罚）；原因为空时返回 false。 */
     public static boolean isTerminalDeathReason(Identifier reason) {
@@ -362,6 +401,16 @@ public final class SparkTraitsApi {
         return player != null
                 && traitId != null
                 && TraitPlayerComponent.KEY.get(player).hasActiveTrait(traitId);
+    }
+
+    /**
+     * The player's effective mood type: the one Wathe's mood component runs on after the traits' rules (Conscience
+     * gives REAL, NONE while a Wraith is active; Impostor gives FAKE; otherwise the role's own; no role reads NONE).
+     * Both sides. / 玩家的有效理智类型：按词条规则得出、Wathe 理智组件实际使用的类型（善良为 REAL，冤魂激活时为 NONE；
+     * 内鬼为 FAKE；否则为职业自身的类型；没有职业时为 NONE）。双端可用。
+     */
+    public static Role.MoodType effectiveMoodType(PlayerEntity player, @Nullable Role role) {
+        return EffectiveTraitService.effectiveMoodType(player, role);
     }
 
     /**
@@ -781,6 +830,14 @@ public final class SparkTraitsApi {
      * 有意绕过身份资格与槽位上限：交出该词条的规则由调用方负责（猫娘召唤师把自己的善良传给她复活的猫娘杀手）。玩家为空、id 未注册或
      * 已持有该词条时不做任何事。
      */
+    /**
+     * Whether the world's trait settings have {@code traitId} switched on (the switch round-start role-required traits
+     * obey). / 世界词条设置中 {@code traitId} 是否开启（开局职业必带词条遵循的开关）。
+     */
+    public static boolean isTraitEnabled(World world, Identifier traitId) {
+        return TraitWorldComponent.KEY.get(world).isTraitEnabled(traitId);
+    }
+
     public static void grantActiveTraitForRuntime(ServerPlayerEntity player, Identifier traitId) {
         if (player == null || traitId == null || TraitRegistry.get(traitId) == null) {
             return;

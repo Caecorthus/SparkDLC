@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.planner;
 
+import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskRewards;
 import dev.caecorthus.sparkdlc.mixin.wathe.PlayerMoodComponentAccessor;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -72,7 +73,18 @@ final class PlannerLifecycleService {
         int timer = ((PlayerMoodComponentAccessor) mood).sparkdlc$getNextTaskTimer();
         float rate = state.observeNextTaskTimer(timer);
         state.setNextTaskSeconds(PlannerRules.nextTaskSeconds(timer, rate,
-                PlannerRules.canDealNextTask(mood.tasks.size(), PlannerTasks.isLocked(player))));
+                PlannerRules.canDealNextTask(freeTypes(player, mood), PlannerTasks.isLocked(player))));
+    }
+
+    /** Task types the map hands out that the player does not hold. / 地图会发放而玩家尚未持有的任务类型数。 */
+    private static int freeTypes(ServerPlayerEntity player, PlayerMoodComponent mood) {
+        int free = 0;
+        for (PlayerMoodComponent.Task type : PlayerMoodComponent.Task.values()) {
+            if (!mood.tasks.containsKey(type) && MapTaskRewards.nativeEnabled(player, type)) {
+                free++;
+            }
+        }
+        return free;
     }
 
     /** ACTIVE round, playing and alive (an alive spectator in a Rift Gate stays a participant). / ACTIVE 回合中参与且存活。 */

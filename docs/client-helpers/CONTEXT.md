@@ -54,6 +54,162 @@ rolls over at `render` HEAD), and reserves the rows NoellesRoles draws itself by
 height from other features' lines.
 _Avoid_: shared corner line, corner slot reservation (the per-role guesses the portal replaces)
 
+**Self-select opening screen**:
+The full-screen, pure black screen of a self-select round's opening (`client.gamemode.selfselect`, 20 s to choose and
+10 s to read; owner 2026-12-14). `SelfSelectClient` puts `SelfSelectScreen` up while the synced board
+(`gamemode.selfselect.SelfSelectComponent`) is open and has a view for the local player, and takes it down when the
+opening ends. Everyone stays inside it for the whole opening, so unlike dual select it comes back over whatever
+replaces it (a container the server opens is closed through the player). Two kinds of screen are left alone:
+the vanilla ones that must not be fought (`DeathScreen`, `DownloadingTerrainScreen`, `ConfirmScreen` — the server's
+resource pack prompt, a link —, `DisconnectedScreen` and `MessageScreen`), and the game menu with the screens the
+player went to from it. Esc first dismisses the emote picker or leaves the chat field. From browsing it opens
+the game menu. The opening returns the moment the player leaves the menu. `SelfSelectMenuPath` keeps that exemption to the menu: the path starts
+with the menu Esc opened, and a screen joins it only when it is on screen right after a screen of the path handled
+a click or a key (Fabric's per-screen after-input events), so the options, what is under them and another mod's
+settings are reached whatever their classes are. A screen that comes over the menu any other way (a sign editor or
+a book the server opens) is covered, a container always is, and the path is forgotten when the player is out of it
+(no screen, the opening itself, a screen that was covered); a protected screen over the menu keeps the path, since
+a prompt returns to the menu it came over. Everything shown is the local `View` and the phase, read each frame, so
+a pick, the faction's picks, the draw and a re-deal are followed without reopening. `SelfSelectInputGuard` keeps an
+input on the frame the player saw: one that arrives after a sync changed the deal (rows, the row read, picks open or
+closed, the group, the boxes) but before the next frame is swallowed, and a pick (the button, Enter) is sent only for
+the row the last frame drew the button enabled for, so a button drawn "已选" does not fire because the server's
+record moved a moment before the click. Syncs that change neither (a faction member's picks) swallow nothing.
+
+The design is a night train ticket on black. The fixed departure clock has two digits and a lamp per second in
+groups of five; the lamps fill from the left as the phase runs out, one per second passed, and a full bar is
+time up (owner, 2026-12-14). The lights are amber while choosing, mint while reading and coral in the last five seconds of
+each phase. The clock stays centred and uses only the synced `chooseTicksLeft()` or `ticksLeft()`. The ticket at
+the left names the seat in its faction colour or the viewer's own role. The train badge, mode and phase read
+left to right above the role list on the right. In tight spaces the mode drops out first. A faction member
+without an offer keeps the faction ticket and sees a lock beside “你的身份已定” during choosing. The button still
+depends on `View.picks()`.
+
+- The offer caption stays above the list. Scrolling, dragging and hit testing round to the same whole row.
+  The stops run along the list's left side, facing the matching colour bar on the guide's right edge. The
+  tinted row with a white name is the open guide. Its stop is filled, the others hollow. Clicking a row,
+  Up/Down and Tab/Shift-Tab browse the list, skipping headings. The button points left toward the open guide,
+  names the role when it fits and sends `SelfSelectChoiceC2SPayload`. A short button shows its full action on
+  hover. The hint and the final result have a coloured edge and extra space between the two statements.
+  Enter picks only outside a talking faction. The hint and button follow the last visible row, with extra space on short
+  lists. The tallest hint sets the space for all pick states so an acknowledgement or teammate's pick cannot
+  move the button.
+- The mint check and the name above the button follow the server's `View.choice` even when browsing another row.
+  A gold person counts other members who want that role. A visible teammate asking for the same special role
+  changes the hint to explain the draw. The last role (`SelfSelectRules.offer`) has a dashed separator, an
+  infinity mark and, where it fits, “不限”. Everyone who asks for that role gets it.
+- Viewers read their own role, then one row per trait. The Undercover also sees the killers' offer
+  (`View.killerOptions`) as a muted reference list with disconnected dashes. When space permits, the banner
+  repeats “只看” beside a killer guide's title, even after its list heading scrolls away. Section
+  captions in a multi-section list scroll with their own entries. After the draw, pickers read their final role
+  first, then the starting role if different, then the traits. The fixed result above the list compares the
+  original pick (`options[choice]`) with `role`, showing both names on a miss. No pick means a random draw only
+  for a picker.
+- The illustrated ticket head and the promotion notice stay in place while the article scrolls. Below 300 px of
+  window height the head uses 24 instead of 32 px. The smaller sky and shorter train leave room for the title.
+  While choosing, the Witch preview follows the option being read. Every offer except the Grand Witch starts as
+  the Bewitched (including the plain Accomplice), following `SelfSelectOpening.startsAsBewitched`. After the draw
+  the notice uses the actual `startsAs` and `role`. The article uses `GuidebookResources.catalog` (authored or
+  generated by `GuidebookRuntimeCatalog`), `GuidebookArticles.blocks` and `GuidebookContentRenderer.layout` at the
+  guide's text size, in Chinese. `ReaderPainter.body` paints the blocks on ivory. The four-pixel scroll fades
+  belong to this screen. The full guide keeps its original frame. Demo and source buttons are absent so they
+  cannot open another screen over the opening.
+- The three `Seat.signals()` groups keep a left column through both phases, including members who keep the deal.
+  Only viewers use two columns. Each roster row shows a member and their request or final role. The local row is
+  mint on teal, while a hovered teammate gets a dark blue background. On scrolling rosters the heading shows
+  the visible range and team size. Killers share the person icon used for the pick counts, with numbers aligned
+  before “你” where it fits. Their faction ticket keeps their own number visible when the roster scrolls.
+  Their read-only emote log has a single full-width button with a B key, smile and opening or closing arrow.
+  Enter still picks while browsing an offer.
+  A locked member has no offer with which to resolve `Mate.choice` and sees only whether a mate has picked until
+  `Mate.role` arrives. An emote can still name a role because the packet supplies its id.
+- Witch faction and Team Jiahao (`Seat.talks()`) also have text and voice. The list retains initial keyboard
+  control. Enter or a click in the bottom-left field focuses chat. While typing, Enter sends
+  `SelfSelectChatC2SPayload`, Left/Right move the caret, B types a letter and Esc returns to browsing.
+  `SelfSelectChatLog` strips control characters and formatting codes from `SelfSelectChatS2CPayload` on arrival.
+  Each plain-text message starts beside the sender. The first line reserves the name's width, continuations get
+  the full width. Chat, hints, results and promotion notices share the same plain-text wrapper. It keeps closing
+  punctuation with the preceding glyph and opening punctuation with the next where they fit. The chat heading
+  and messages grow upwards from the bottom of the log. Spare space goes to message breaks and then line spacing.
+  `SelfSelectHeads` draws a 16 px strip directly above the input while anyone speaks. Your own microphone comes
+  first, then the others in roster order. Heads use the tab skin or the default skin, with mint bars, names when
+  they fit and a count for overflow. Mint on teal identifies the local speaker. Five speakers fit in 87 px
+  without names, each with an 8 px face and bars beside it. Tighter groups put the bars below each face.
+  The log gives up 18 px only between the first voice and the last going quiet.
+  The 300 ms hold bridges short gaps. A change in the speaker count within that interval moves no controls.
+  The opaque screen covers the ordinary voice HUD (see `docs/core/CONTEXT.md`).
+- Click the 16 px smile or press B to open `SelfSelectEmotePicker` above the footer in place of the conversation.
+  Arrows move across or down the 4×3 grid, Tab and Shift-Tab step through it, and B or Esc closes it. Each 16 px
+  sprite has a one-line label at every GUI size. The measured `short.*` label gives way to `compact.*` on
+  narrow keys. The focused face has a mint outline and its complete caption below the divider. The tray can use
+  the conversation heading's space and always clears the roster. Opening a microphone only shortens the caption
+  area. Long captions reflow and scale to fit. Click or Enter sends. Holding Enter cannot also pick a role.
+  `SelfSelectTabs.emoteOption` names the open option for “请让我选” even when another role is picked. It returns
+  -1 for every other emote, a stale index or a guide outside the offer. The launcher and tray dim at the limit.
+- Only the server echo puts an emote on screen. `SelfSelectChatLog.merge` orders the wrapped messages by chat
+  number, emote sequence and part. A scrolled log anchors on all three values. The first part reserves ten pixels
+  for the sprite and two for spacing. Emote continuations hang under the caption, reserving at least half the
+  column for text. They can start up to one icon earlier to keep a complete role together.
+  Both the preview and the echoed caption use yellow (#FFF34F). The role argument in “请让我选%s！” uses the
+  same colour as the identity list. `SelfSelectChatLog.Caption` records the translated argument's UTF-16 range
+  and colour before wrapping. Each part keeps its own intersection with that range, excluding the sender and
+  adjacent punctuation. Ordinary messages stay ivory even when their words match an emote.
+  The one-second `SelfSelectEmoteArt.drawPop` animation appears between the roster and the conversation or tray,
+  with a sender tag where space allows. When the gap is too small, it temporarily occupies the rule and range
+  beside the roster heading. Bursts share that space and never take clicks. The log, draft and focus belong to the
+  seat and its members and clear on group change or close. A changed deal closes the picker.
+
+`SelfSelectLayout` owns the drawing and hit boxes. The roster scroll indicator is on the far left and the list's
+drag track on the far right. The article's drag track is inside the left edge of the paper, away from the stops.
+Tooltips grow inward from the outer edge of the hovered column and clear the clock, banner, promotion, pick
+button and input. The list sits at the right edge of the centred layout for every seat. Its position matches
+across seats except where minimum widths or the overall width caps apply. All dimensions below are GUI pixels.
+These measurements assume three members. The first log capacity also applies to killers. The second applies
+while someone is speaking in a named team.
+
+| Window | Viewer reader / list | Team / reader / list | Log lines, quiet / speaking | Cell, killer / named team |
+| --- | --- | --- | --- | --- |
+| 320×240 | 228 / 80 | 88 / 148 / 68 | 11 / 9 | 21×29 / 21×27 |
+| 427×240 | 318 / 91 | 116 / 196 / 91 | 11 / 9 | 28×29 / 28×27 |
+| 640×360 | 471 / 135 | 172 / 289 / 135 | 19 / 17 | 41×32 / 41×32 |
+
+At 320×240 the three-column reader still has a 130 px text measure. At 427×240 the article viewport is 163 px
+high, or 147 px with a one-line promotion notice. The centred layout caps the line length on larger screens.
+`SelfSelectTabs` owns the rows, eligibility and result. `SelfSelectClientGameTest` checks both models, input guards,
+menu path, numbered requests, wrapped role colours, chat ordering, picker targets and bilingual labels,
+pop placement and speaker packing without a running client.
+
+To look at the screen in the real game: `./gradlew runHudSnapshot -PhudSnapshotMode=selfselect` (dev-only, gametest
+`hudsnapshot.SelfSelectSnapshotScene`; opens a client window) runs a real opening per scene on the integrated server
+over the local player and stand-in players, lets `SelfSelectClient` put the screen up, and saves every scene at GUI
+scale 3 and 2 to `build/run/hudSnapshot/snapshots/ss_*.png`. The opening's clock is held by the harness there, since
+no Wathe start attempt runs in its fake round. `ss_witch_shared_pick` shows both row marks while browsing another
+role. `ss_undercover_guide` opens a killer's entry from the Undercover's reference list. `ss_reading_won`,
+`ss_reading_lost` and `ss_reading_random` cover the three draw results. `ss_killer_emotes` stages a shared pick and
+three emotes through the server handler. `ss_locked_killer` shows a request to a killer with no offer.
+`ss_emote_picker` opens the tray with B. `ss_emote_pop` adds Enter, checks the actual role echo and captures
+the bounce about 300 ms after arrival. `ss_witch_talkers` interleaves text and emotes, feeding the local
+microphone and Lumi's received frames directly to `SelfSelectTalkers` during settling.
+
+Signal data for the screen (owner 2026-12-14). The killers' roster is numbered. `View.mates()` holds
+`Mate.numbered()` entries in number order (id `Mate.numberedId(number)`, empty name) and `View.selfNumber()` is the
+local killer's own number; named mates have number 0. A killer who keeps the dealt role (locked by an admin, or tied
+to a partner) also sits in the KILLER seat: `View.picks()` is false, the option list is empty, the role is known from
+the first tick, and that killer's roster entry carries the role from the first tick, as a locked witch's does.
+`SelfSelectClient.emotes()` is the `SelfSelectEmoteLog` of the
+local seat group (killers, Witch faction, Team Jiahao): `SelfSelectEmoteS2CPayload` lines arrive on the client thread
+and are kept as `Line(sender, name, number, emote, role, self, arrivedMillis, sequence, afterChat)` (last 50;
+`afterChat` = the chat message number the emote follows, `arrivedMillis` on `SelfSelectEmoteLog.now()` for fading);
+`send(emote, option)` sends `SelfSelectEmoteC2SPayload` and mirrors the server's limit of two a second (`maySend`).
+`SelfSelectClient.talkers()` is `SelfSelectTalkers`: `talking(nowMillis)` gives the roster members of a talking
+faction whose microphone is open, in roster order, the local player included, each for 300 ms after the last audio
+frame. It is written from Simple Voice Chat's threads by `SelfSelectTalkReceiver` (through the
+`sparkdlc_client_voice` entrypoint; without that mod it stays empty) and read on the client thread; only ids on the
+roster the client tick last entered are recorded. Both are emptied exactly when the faction chat is
+(`SelfSelectClient.forget`, and a change of the group: `SelfSelectEmoteLog.group` equals `SelfSelectChatLog.group`
+for a seat that talks). `SelfSelectSignalsClientGameTest` covers both classes without a client.
+_Avoid_: role picker (viewers pick nothing), lobby screen, chat screen
+
 **Round-start map briefing**:
 `mapintro` captures the server map's configured name and description, starting participant count and effective jump
 rule once on `ON_FINISH_INITIALIZE`, then sends one public `map_intro` snapshot. `client.hud.mapintro` waits for the
@@ -248,6 +404,13 @@ never changing any hit area; the only geometry they add is the plate block above
 block under its body. Controlled by the `guidebookDecor` (off / light / medium / full) and `guidebookFoliage`
 settings.
 _Avoid_: theme, skin, texture pack, resource pack
+
+**Guide text size**:
+The `guidebookTextSize` setting (small / standard / large / larger) for the guide screen's article body: each step
+adds one screen pixel per font pixel at the current GUI scale (scale = (guiScale + step) / guiScale, at least one
+screen pixel), so the pixel font stays sharp. The body is laid `measure / scale` wide and drawn magnified; the page
+header, directory and the inventory side panels keep their size.
+_Avoid_: zoom, font scale
 
 **Decoration set**:
 The page (whose **Chapter plate** and **Emblem** are shown) and its theme colour, plus the faction's fallback

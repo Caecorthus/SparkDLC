@@ -1,8 +1,10 @@
 package dev.caecorthus.sparkdlc.role.neutral.koko;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.SparkDlcFactions;
 import dev.caecorthus.sparkdlc.role.neutral.koko.live.KokoLiveOutcome;
 import dev.doctor4t.wathe.api.Role;
+import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -17,10 +19,14 @@ import org.jetbrains.annotations.Nullable;
  *   stream cooldown; 60 s at the deal.</li>
  *   <li>Corpse stream (right-click a corpse): the clicked body glows for everyone for 50 s, +20 mana (never past her
  *   natural cap) and +100 traffic, once per dead player, its own 30 s cooldown, refused while live.</li>
- *   <li>Win threshold: round players / 4 * 100 + 500 traffic; holding it alive she wins alone at once. Half of it
- *   unlocks a Speed III she toggles with her Role Skill 2 key, kept for the round.</li>
+ *   <li>Win threshold: round players / 4 * 100 + 500 traffic. Since the owner spec of 2026-12-13 she no longer wins
+ *   alone: once she has reached it this round (latched, spending traffic afterwards does not undo it) she wins with
+ *   whichever of the civilians, the killers, the witch faction or Team Jiahao wins the round, if she is alive at its
+ *   end. Half of it unlocks a Speed III she toggles with her Role Skill 2 key, kept for the round.</li>
  *   <li>Shop: the Split Screen for 25 coins and the lightstick for 200 traffic (single use: the next stream is hard).
- *   +50 coins and +20 mana per task; she sees her coins. She starts with one neutral master key.</li>
+ *   +50 coins and +20 mana per task; she sees her coins. She starts with one neutral master key. Every living Split
+ *   Screen holder earns 25 coins when one of her streams succeeds, and a holder's Split Screen passes to the player
+ *   who kills them, like the Grand Witch's witch factor (2026-12-13).</li>
  *   <li>Mana follows the Murderous Witch's natural regeneration ({@code WitchManaRules}): 1 per 2 s up to 150,
  *   nothing at the deal.</li>
  * </ul>
@@ -33,9 +39,12 @@ import org.jetbrains.annotations.Nullable;
  *   看到所有存活玩家；失败时每名持有者 +50；主动关闭或被中断没有流量。每次结束都开始 30 秒直播冷却；发牌后为 60 秒。</li>
  *   <li>尸体直播（右键尸体）：被点中的尸体对所有人发光 50 秒，+20 魔力（不超过自然上限）与 +100 流量，每名死者一次，独立的
  *   30 秒冷却，直播中不可用。</li>
- *   <li>获胜阈值：本局人数 / 4 × 100 + 500 流量；存活时达到即独自获胜。达到一半时解锁速度 III，用职业技能 2 键开关，本局保留。</li>
+ *   <li>获胜阈值：本局人数 / 4 × 100 + 500 流量。按所有者 2026-12-13 的规格，她不再独自获胜：本局流量一旦达到过该值（锁存，
+ *   之后花掉流量也不会撤销），只要对局结束时她仍存活，就跟随好人、杀手、魔女阵营或嘉豪阵营中获胜的一方一同获胜。达到一半时
+ *   解锁速度 III，用职业技能 2 键开关，本局保留。</li>
  *   <li>商店：小分屏 25 金币，应援棒 200 流量（一次性：下一场直播为困难）。每个任务 +50 金币、+20 魔力；她能看到金币。开局
- *   持有一把中立万能钥匙。</li>
+ *   持有一把中立万能钥匙。她的直播每成功一次，每名存活的小分屏持有者获得 25 金币；持有者被击杀时，小分屏像大魔女的魔女因子
+ *   一样转给击杀者（2026-12-13）。</li>
  *   <li>魔力恢复与杀意魔女相同（见 {@code WitchManaRules}）：每 2 秒 1 点、上限 150，开局为 0。</li>
  * </ul>
  * 她是魔力职业，但从来不是魔女技能职业：她的任何内容都不会出现在 {@code gui.sparkdlc.skills} 面板里。
@@ -100,13 +109,14 @@ public final class KokoRules {
 
     /**
      * Her two thresholds are derived from the round's player count, Wathe's synced round roster
-     * ({@code GameWorldComponent.getAllPlayers}, so server and her HUD agree; PR #9, 2026-11-23): win at
+     * ({@code GameWorldComponent.getAllPlayers}, so server and her HUD agree; PR #9, 2026-11-23): the win threshold is
      * {@code roundPlayers / WIN_TRAFFIC_PER_PLAYER * WIN_TRAFFIC_PER_GROUP + WIN_TRAFFIC_BASE} traffic (integer
-     * division: 600 with 4 players, 700 with 8, 1000 with 20), the Speed III unlock at half of that.
+     * division: 600 with 4 players, 700 with 8, 1000 with 20; reaching it lets her join the winning side since
+     * 2026-12-13, {@link #joinsWinningSide}), the Speed III unlock at half of that.
      * 她的两个阈值由本局人数决定，取 Wathe 已同步的本局名单（{@code GameWorldComponent.getAllPlayers}，服务端与她的 HUD
-     * 因此一致；PR #9，2026-11-23）：流量达到「本局人数 / {@link #WIN_TRAFFIC_PER_PLAYER} ×
-     * {@link #WIN_TRAFFIC_PER_GROUP} + {@link #WIN_TRAFFIC_BASE}」（整数除法：4 人 600，8 人 700，20 人 1000）即可获胜，
-     * 达到该值的一半解锁速度 III。
+     * 因此一致；PR #9，2026-11-23）：获胜阈值为「本局人数 / {@link #WIN_TRAFFIC_PER_PLAYER} ×
+     * {@link #WIN_TRAFFIC_PER_GROUP} + {@link #WIN_TRAFFIC_BASE}」流量（整数除法：4 人 600，8 人 700，20 人 1000；自
+     * 2026-12-13 起达到它后可跟随获胜方一同获胜，{@link #joinsWinningSide}），达到该值的一半解锁速度 III。
      */
     public static final int WIN_TRAFFIC_BASE = 500;
     /** Players per group: every full group of this many raises the win threshold. / 每组人数：每满这么多人，获胜阈值升一档。 */
@@ -126,6 +136,12 @@ public final class KokoRules {
     public static final int LIGHTSTICK_PRICE = 200;
     /** How often the server recomputes her split-screen holders. / 服务端重新统计小分屏持有者的间隔。 */
     public static final int SPLIT_SCREEN_REFRESH_TICKS = 10;
+    /**
+     * Coins each living Split Screen holder earns when one of her streams succeeds (owner 2026-12-13); a failure pays
+     * nothing.
+     * 她的直播每成功一次，每名存活的小分屏持有者获得的金币（所有者 2026-12-13）；失败没有。
+     */
+    public static final int HOLDER_SUCCESS_COINS = 25;
 
     private KokoRules() {
     }
@@ -277,13 +293,111 @@ public final class KokoRules {
     }
 
     /**
-     * Her only win: alive, not swallowed by a Taotie (nor inside a Rift Gate) and holding {@link #winTraffic} traffic.
-     * She no longer has to be live (owner 2026-12-04).
-     * 她唯一的胜利条件：存活、未被饕餮吞下（也不在裂隙门内）且流量达到 {@link #winTraffic}。不再要求正在直播（所有者 2026-12-04）。
+     * Whether her win threshold latches now: not yet reached this round and holding {@link #winTraffic}. Like the
+     * Speed III unlock it stays for the round, whatever she spends afterwards (owner 2026-12-13).
+     * 她的获胜阈值是否在此刻锁存：本局尚未达到过，且流量达到 {@link #winTraffic}。与速度 III 解锁一样本局保留，之后花掉多少
+     * 流量都不会撤销（所有者 2026-12-13）。
      */
-    public static boolean wins(boolean koko, boolean playingAndAlive, boolean swallowed, int traffic,
-                               int roundPlayers) {
-        return koko && playingAndAlive && !swallowed && traffic >= winTraffic(roundPlayers);
+    public static boolean reachesWinTraffic(boolean reached, int traffic, int roundPlayers) {
+        return !reached && traffic >= winTraffic(roundPlayers);
+    }
+
+    /**
+     * The side that won the round, as far as she is concerned (owner 2026-12-13): the four sides she can win with, and
+     * {@link #OTHER} for every other win (a neutral's solo win, the Loose End, the Murderous Witch's faction …).
+     * 就她而言本局获胜的一方（所有者 2026-12-13）：她可以跟随获胜的四方，以及其他所有胜利（中立的独自胜利、孤注一掷者、
+     * 杀意魔女阵营……）的 {@link #OTHER}。
+     */
+    public enum WinningSide {
+        /** 好人: Wathe's PASSENGERS, or TIME (the train arrived). / 好人：Wathe 的 PASSENGERS，或 TIME（列车到站）。 */
+        CIVILIANS,
+        /** 杀手: Wathe's KILLERS. / 杀手：Wathe 的 KILLERS。 */
+        KILLERS,
+        /** 魔女: the {@code sparkdlc:witch} custom faction win. / 魔女：{@code sparkdlc:witch} 自定义阵营胜利。 */
+        WITCHES,
+        /** 嘉豪: Team Jiahao's neutral win. / 嘉豪：嘉豪阵营的中立胜利。 */
+        TEAM_JIAHAO,
+        /** Any other win. / 其他任何胜利。 */
+        OTHER
+    }
+
+    /**
+     * The side of a round-end status: PASSENGERS and TIME are the civilians', KILLERS the killers'; a NEUTRAL win is
+     * Team Jiahao's when a Team Jiahao row won it ({@code teamJiahaoWon}); every other status is {@link WinningSide#OTHER}.
+     * A custom faction win is also written as NEUTRAL, so the witch faction is answered by {@link #factionSide} instead.
+     * 回合结束状态对应的一方：PASSENGERS 与 TIME 属于好人，KILLERS 属于杀手；NEUTRAL 胜利在嘉豪阵营的行获胜时
+     * （{@code teamJiahaoWon}）属于嘉豪阵营；其他状态均为 {@link WinningSide#OTHER}。自定义阵营胜利也写作 NEUTRAL，因此魔女
+     * 阵营由 {@link #factionSide} 判断。
+     */
+    public static WinningSide statusSide(@Nullable GameFunctions.WinStatus status, boolean teamJiahaoWon) {
+        if (status == null) {
+            return WinningSide.OTHER;
+        }
+        return switch (status) {
+            case PASSENGERS, TIME -> WinningSide.CIVILIANS;
+            case KILLERS -> WinningSide.KILLERS;
+            case NEUTRAL -> teamJiahaoWon ? WinningSide.TEAM_JIAHAO : WinningSide.OTHER;
+            default -> WinningSide.OTHER;
+        };
+    }
+
+    /**
+     * The side of a custom faction win: the witch faction ({@code sparkdlc:witch}) is {@link WinningSide#WITCHES};
+     * every other faction (the Murderous Witch's included) is {@link WinningSide#OTHER}.
+     * 自定义阵营胜利对应的一方：魔女阵营（{@code sparkdlc:witch}）为 {@link WinningSide#WITCHES}；其他阵营（包括杀意魔女的）
+     * 均为 {@link WinningSide#OTHER}。
+     */
+    public static WinningSide factionSide(@Nullable Identifier faction) {
+        return SparkDlcFactions.WITCH.equals(faction) ? WinningSide.WITCHES : WinningSide.OTHER;
+    }
+
+    /**
+     * Her only win since 2026-12-13: alive at the round's end, her threshold reached this round, and the round won by
+     * one of the four sides she follows. She never wins alone and never blocks anybody.
+     * 自 2026-12-13 起她唯一的胜利：对局结束时存活、本局达到过阈值，且本局由她跟随的四方之一获胜。她从不独自获胜，也不阻止任何人。
+     */
+    public static boolean joinsWinningSide(WinningSide side, boolean aliveAtEnd, boolean reachedWinTraffic) {
+        return side != WinningSide.OTHER && aliveAtEnd && reachedWinTraffic;
+    }
+
+    /**
+     * Coins each living Split Screen holder earns from a settled stream: {@link #HOLDER_SUCCESS_COINS} on SUCCESS,
+     * nothing otherwise (hard does not change it).
+     * 一场已结算的直播给每名存活的小分屏持有者的金币：SUCCESS 为 {@link #HOLDER_SUCCESS_COINS}，其他为 0（困难不影响）。
+     */
+    public static int holderCoinsFor(KokoLiveOutcome outcome) {
+        return outcome == KokoLiveOutcome.SUCCESS ? HOLDER_SUCCESS_COINS : 0;
+    }
+
+    /** What happens to a dead player's Split Screens. / 死者的小分屏如何处理。 */
+    public enum KillTransfer {
+        /** Nothing: not a real death, or no Split Screen. / 什么也不做：不是真正的死亡，或没有小分屏。 */
+        KEEP,
+        /** Taken from the victim; one copy goes to the killer. / 从死者身上取走；一份交给击杀者。 */
+        TRANSFER,
+        /** Taken from the victim and lost: the killer may not receive it. / 从死者身上取走并作废：击杀者不能接收。 */
+        LOSE
+    }
+
+    /**
+     * Split Screen on a kill, mirroring the witch factor (owner 2026-12-13, "小分屏现在会跟魔女因子一样击杀传递"): a confirmed
+     * death (not one the Last Stand trait intercepted) of a player who holds any copy takes every copy from them. The
+     * killer receives one when it is another living, unswallowed participant of an ACTIVE round ({@code killerEligible},
+     * which a missing, self, dead, offline or other-world killer fails), is not a Koko (she cannot hold one as a viewer,
+     * as for a hand-over), holds none yet (one per holder, as one factor per carrier) and has a free hotbar slot; else
+     * the copies are lost, as a factor with no eligible killer is.
+     * 击杀时的小分屏，对齐魔女因子（所有者 2026-12-13，“小分屏现在会跟魔女因子一样击杀传递”）：持有任意一份小分屏的玩家确认死亡
+     * （不是被背水一战词条拦截的死亡）时，其所有小分屏都被取走。击杀者是 ACTIVE 回合中另一名存活、未被吞下的参与者
+     * （{@code killerEligible}；没有击杀者、自杀、击杀者已死亡、离线或在其他世界都不满足）、不是可可（她不能作为观众持有，与转交
+     * 相同）、尚未持有（每人一份，如同每名携带者一个因子）且快捷栏有空位时，获得一份；否则这些小分屏作废，正如没有合格击杀者时的因子。
+     */
+    public static KillTransfer killTransfer(boolean confirmedDeath, boolean victimHolds, boolean killerEligible,
+                                            boolean killerKoko, boolean killerHolds, boolean killerHasRoom) {
+        if (!confirmedDeath || !victimHolds) {
+            return KillTransfer.KEEP;
+        }
+        return killerEligible && !killerKoko && !killerHolds && killerHasRoom
+                ? KillTransfer.TRANSFER : KillTransfer.LOSE;
     }
 
     /** One key per living final Koko. / 每名存活的最终可可只发一把钥匙。 */

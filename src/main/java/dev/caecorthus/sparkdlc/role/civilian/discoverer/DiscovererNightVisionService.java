@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.util.TickTime;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -81,12 +82,16 @@ public final class DiscovererNightVisionService {
                 DiscovererRules.isDarkEnoughForNightVision(lightLevel(player)),
                 DiscovererRules.nightVisionAlreadyCovers(current != null, current != null && current.isInfinite(),
                         current == null ? 0 : current.getDuration()),
-                GrandWitchFearService.isPlayerFeared(player));
+                GrandWitchFearService.isPlayerFeared(player),
+                PlayerShopComponent.KEY.get(player).getBalance() >= DiscovererRules.NIGHT_VISION_PRICE);
         switch (verdict) {
             case USE -> grant(player, state, now);
             case COOLING_DOWN -> tell(player, Text.translatable(
                     "message.sparkdlc.discoverer.night_vision.cooldown", TickTime.ceilSeconds(cooldown)));
             case TOO_BRIGHT -> tell(player, Text.translatable("message.sparkdlc.discoverer.night_vision.too_bright"));
+            case INSUFFICIENT_FUNDS -> tell(player,
+                    Text.translatable("message.sparkdlc.discoverer.night_vision.no_money",
+                            DiscovererRules.NIGHT_VISION_PRICE));
             case ALREADY_ACTIVE -> tell(player,
                     Text.translatable("message.sparkdlc.discoverer.night_vision.already_active"));
             case FEARED -> GrandWitchFearService.sendSkillBlocked(player);
@@ -96,14 +101,17 @@ public final class DiscovererNightVisionService {
     }
 
     private static void grant(ServerPlayerEntity player, DiscovererComponent state, long now) {
+        PlayerShopComponent.KEY.get(player).addToBalance(-DiscovererRules.NIGHT_VISION_PRICE);
         state.setNightVisionReadyTick(now + DiscovererRules.nightVisionCooldownTicks(state.nightVisionUsed()));
         state.markNightVisionUsed();
+        state.setFreeStaminaUntilTick(now + DiscovererRules.NIGHT_VISION_TICKS);
         // The flags of every other Night Vision in the mod (not ambient, no particles, icon shown). Vanilla merges
         // it into a weaker or shorter one already running and never shortens that.
         // 与本模组其他夜视相同的标志（非环境效果、无粒子、显示图标）。原版会把它并入已有的较弱或较短的夜视，绝不缩短后者。
         player.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION,
                 DiscovererRules.NIGHT_VISION_TICKS, 0, false, false, true));
-        tell(player, Text.translatable("message.sparkdlc.discoverer.night_vision.granted"));
+        tell(player, Text.translatable("message.sparkdlc.discoverer.night_vision.granted",
+                TickTime.ceilSeconds(DiscovererRules.NIGHT_VISION_TICKS)));
     }
 
     /**

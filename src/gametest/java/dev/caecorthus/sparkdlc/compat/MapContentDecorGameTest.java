@@ -71,7 +71,10 @@ public final class MapContentDecorGameTest implements FabricGameTest {
 
     private static final List<String> PLUSH_IDS = List.of(
             "backvoice_plush", "canyuesama_plush", "haiman233_plush", "kaoruko_plush",
-            "lengxiaocn_plush", "none_plush", "tomato_plush", "custom_player_plush");
+            "lengxiaocn_plush", "none_plush", "tomato_plush", "custom_player_plush",
+            "baka_plush", "bamboo_plush", "biantwin_plush", "dio_plush", "furandoru_plush",
+            "fushimi_koniro_plush", "licraftlq_plush", "luoyeruoshui_plush", "mifan520_plush",
+            "milk_dragon_plush", "otith_plush", "reimu_plush", "xiao_hei_hand_plush", "xiaozhanqwq_plush");
 
     private static final List<String> NOELLES_BLOCKS = List.of(
             "backvoice_plush", "canyuesama_plush", "custom_player_plush", "fake_block", "flamethrower",
@@ -87,6 +90,32 @@ public final class MapContentDecorGameTest implements FabricGameTest {
 
     private static Identifier id(String namespace, String path) {
         return Identifier.of(namespace, path);
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH + "linked_visual_states")
+    public void linkedBlocksRetainTheirOriginalStateAndInteractionShapes(TestContext context) {
+        var world = context.getWorld();
+        var pos = context.getAbsolutePos(new BlockPos(2, 2, 2));
+        var bridge = requireBlock("noellesroles", "breaking_bridge").getDefaultState();
+        context.assertTrue(!bridge.contains(Properties.LIT), "a bridge must not need a redstone signal");
+        world.setBlockState(pos, bridge);
+        context.assertTrue(!bridge.getCollisionShape(world, pos).isEmpty(), "an intact bridge must support players");
+        context.assertTrue(requireEntity(world, pos, "bridge") instanceof
+                dev.caecorthus.sparkdlc.compat.mapcontent.MapFakeBlockEntity, "missing bridge disguise");
+        var panel = requireBlock("starrailexpress", "minigame_quest_panel");
+        for (var direction : Direction.values()) {
+            var state = panel.getDefaultState().with(Properties.FACING, direction);
+            world.setBlockState(pos, state);
+            var shape = state.getOutlineShape(world, pos);
+            var axis = direction.getAxis();
+            boolean positive = direction.getDirection() == Direction.AxisDirection.POSITIVE;
+            context.assertTrue(state.getRenderType() == net.minecraft.block.BlockRenderType.INVISIBLE
+                    && state.getCollisionShape(world, pos).isEmpty() && !shape.isEmpty(), "quest marker geometry " + direction);
+            context.assertTrue(positive ? shape.getMax(axis) < 0.01 : shape.getMin(axis) > 0.99, "wrong panel face " + direction);
+            context.assertTrue(requireEntity(world, pos, "panel") instanceof
+                    dev.caecorthus.sparkdlc.compat.mapcontent.task.MapQuestBlock.QuestEntity, "panel lost task entity");
+        }
+        context.complete();
     }
 
     private static Block requireBlock(String namespace, String path) {
@@ -188,6 +217,7 @@ public final class MapContentDecorGameTest implements FabricGameTest {
     public void plushStateFamiliesMatchTheStoredStates(TestContext context) {
         for (String path : PLUSH_IDS) {
             Block block = requireBlock("noellesroles", path);
+            context.assertTrue(Registries.BLOCK.getId(block).equals(id("noellesroles", path)), "plush alias: " + path);
             BlockState state = block.getDefaultState();
             if (!state.contains(Properties.HORIZONTAL_FACING)) {
                 throw new GameTestException(path + " lacks horizontal facing");

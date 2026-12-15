@@ -33,7 +33,7 @@ public final class GhostSettingsCommand {
 
     private static int setChance(ServerCommandSource source, int chance) {
         return Wathe.executeSupporterCommand(source, () -> {
-            WitchWorldComponent.KEY.get(source.getWorld()).setWraithChance(chance);
+            WitchWorldComponent.wraithSettingsStore(source.getServer()).setWraithChance(chance);
             source.sendFeedback(() -> Text.translatable(
                     "command.sparkdlc.ghost_chance.success", chance), true);
         });
@@ -41,7 +41,7 @@ public final class GhostSettingsCommand {
 
     private static int setMinimum(ServerCommandSource source, int minimum) {
         return Wathe.executeSupporterCommand(source, () -> {
-            WitchWorldComponent.KEY.get(source.getWorld()).setWraithMinimum(minimum);
+            WitchWorldComponent.wraithSettingsStore(source.getServer()).setWraithMinimum(minimum);
             source.sendFeedback(() -> Text.translatable(
                     "command.sparkdlc.ghost_min_requirement.success", minimum), true);
         });

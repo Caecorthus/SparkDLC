@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapCameraViewEntity;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorBlockEntity;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorViewing;
+import dev.caecorthus.sparkdlc.round.interaction.MapInteractionLock;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -45,7 +46,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import org.jetbrains.annotations.Nullable;
 
-/** Public use interactions, atomic inventory/payment effects and camera-session lifecycle. */
+/** Public use interactions, the round's map interaction lock, atomic inventory/payment effects and camera-session lifecycle. */
 public final class MapContentInteractionGameTest implements FabricGameTest {
     private static Block block(String id) {
         Identifier key = Identifier.of(id);
@@ -79,6 +80,125 @@ public final class MapContentInteractionGameTest implements FabricGameTest {
             context.assertTrue(saved.getInt("CooldownTicks") > 0, "pump cooldown did not persist");
         } finally { player.cleanup(); }
         context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "mapcontent_round_interaction_lock")
+    public void aRoundLocksTheMapsStorageAndLootProps(TestContext context) {
+        ServerWorld world = context.getWorld();
+        TestPlayer player = new TestPlayer(world, "round-lock");
+        BlockPos chest = context.getAbsolutePos(new BlockPos(1, 1, 1));
+        BlockPos pot = context.getAbsolutePos(new BlockPos(3, 1, 1));
+        BlockPos berries = context.getAbsolutePos(new BlockPos(5, 1, 1));
+        world.setBlockState(chest, Blocks.CHEST.getDefaultState());
+        ((net.minecraft.block.entity.ChestBlockEntity) world.getBlockEntity(chest)).setStack(0, new ItemStack(Items.DIAMOND));
+        world.setBlockState(pot, Blocks.POTTED_POPPY.getDefaultState());
+        world.setBlockState(berries.down(), Blocks.GRASS_BLOCK.getDefaultState());
+        world.setBlockState(berries, Blocks.SWEET_BERRY_BUSH.getDefaultState().with(Properties.AGE_3, 3));
+        var frame = new net.minecraft.entity.decoration.ItemFrameEntity(net.minecraft.entity.EntityType.ITEM_FRAME, world);
+        frame.setHeldItemStack(new ItemStack(Items.BREAD), false);
+        var painting = new net.minecraft.entity.decoration.painting.PaintingEntity(net.minecraft.entity.EntityType.PAINTING, world);
+        var stand = new ArmorStandEntity(net.minecraft.entity.EntityType.ARMOR_STAND, world);
+        var villager = new net.minecraft.entity.passive.VillagerEntity(net.minecraft.entity.EntityType.VILLAGER, world);
+        var pig = new net.minecraft.entity.passive.PigEntity(net.minecraft.entity.EntityType.PIG, world);
+        var horse = new net.minecraft.entity.passive.HorseEntity(net.minecraft.entity.EntityType.HORSE, world);
+        horse.setTame(true);
+        try {
+            player.changeGameMode(GameMode.ADVENTURE);
+            inRound(player, () -> {
+                player.use(chest);
+                context.assertTrue(player.currentScreenHandler == player.playerScreenHandler, "a chest opened during the round");
+                player.use(pot);
+                context.assertTrue(world.getBlockState(pot).isOf(Blocks.POTTED_POPPY) && !player.getInventory().contains(new ItemStack(Items.POPPY)),
+                        "the flower came out of its pot");
+                player.use(berries);
+                context.assertTrue(world.getBlockState(berries).get(Properties.AGE_3) == 3, "the berries were picked");
+                for (var block : List.of(Blocks.BARREL, Blocks.FURNACE, Blocks.HOPPER, Blocks.CRAFTING_TABLE, Blocks.ANVIL, Blocks.ENDER_CHEST,
+                        Blocks.CHISELED_BOOKSHELF, Blocks.JUKEBOX, Blocks.DECORATED_POT, Blocks.COMPOSTER, Blocks.FLOWER_POT)) {
+                    BlockPos pos = context.getAbsolutePos(new BlockPos(1, 1, 3));
+                    world.setBlockState(pos, block.getDefaultState());
+                    context.assertTrue(locked(player, world, pos), Registries.BLOCK.getId(block) + " stayed usable");
+                }
+                for (String id : List.of("noellesroles:vending_machines", "sparkdlc:teleport_pad", "minecraft:lectern")) {
+                    BlockPos pos = context.getAbsolutePos(new BlockPos(3, 1, 3));
+                    world.setBlockState(pos, Registries.BLOCK.get(Identifier.of(id)).getDefaultState());
+                    context.assertTrue(!locked(player, world, pos), id + " became locked");
+                }
+                // A locked block only loses its own use: the click passes on, so the held item still runs, and nothing
+                // of the block's use happens on the way. / 被锁的方块只失去自身的使用：点击继续传递，手持物品照常使用，
+                // 途中方块自身的使用完全不发生。
+                BlockPos jukebox = context.getAbsolutePos(new BlockPos(1, 1, 3));
+                world.setBlockState(jukebox, Blocks.JUKEBOX.getDefaultState());
+                ItemStack disc = new ItemStack(Items.MUSIC_DISC_13);
+                player.setStackInHand(Hand.MAIN_HAND, disc);
+                var passed = player.interactionManager.interactBlock(player, world, disc, Hand.MAIN_HAND,
+                        new BlockHitResult(Vec3d.ofCenter(jukebox), Direction.UP, jukebox, false));
+                context.assertTrue(passed == net.minecraft.util.ActionResult.PASS, "a locked block ended the whole right-click: " + passed);
+                context.assertTrue(player.getMainHandStack().isOf(Items.MUSIC_DISC_13)
+                        && !world.getBlockState(jukebox).get(Properties.HAS_RECORD), "the jukebox took the held disc");
+                player.setStackInHand(Hand.MAIN_HAND, ItemStack.EMPTY);
+                // A Wathe ornament forwards its use to the block it hangs on; the lock follows it there.
+                // Wathe 装饰物把使用转发给它所挂的方块；锁会追到那里。
+                BlockPos barrel = context.getAbsolutePos(new BlockPos(5, 1, 3));
+                BlockPos ornament = barrel.east();
+                world.setBlockState(barrel, Blocks.BARREL.getDefaultState());
+                world.setBlockState(ornament, block("wathe:gold_ornament").getDefaultState().with(Properties.FACING, Direction.EAST));
+                context.assertTrue(locked(player, world, ornament), "an ornament on a barrel stayed usable");
+                player.use(ornament);
+                context.assertTrue(player.currentScreenHandler == player.playerScreenHandler, "a barrel opened through its ornament");
+                world.setBlockState(barrel, Blocks.STONE.getDefaultState());
+                context.assertTrue(!locked(player, world, ornament), "an ornament on a plain block became locked");
+                for (var entity : List.of(frame, stand, villager)) {
+                    context.assertTrue(useEntity(player, world, entity) == net.minecraft.util.ActionResult.FAIL, entity.getType() + " stayed usable");
+                }
+                for (var entity : List.of(frame, painting, stand)) {
+                    context.assertTrue(attackEntity(player, world, entity) == net.minecraft.util.ActionResult.FAIL, entity.getType() + " could be struck");
+                }
+            context.assertTrue(!MapInteractionLock.isLockedUse(pig) && !MapInteractionLock.isLockedAttack(pig), "an ordinary mob got locked");
+            horse.openInventory(player);
+            context.assertTrue(player.currentScreenHandler == player.playerScreenHandler, "a horse inventory opened during the round");
+            // A camel opens through its own override, never through AbstractHorseEntity's. / 骆驼经由自己的重写打开，不经过 AbstractHorseEntity 的实现。
+            var camel = new net.minecraft.entity.passive.CamelEntity(net.minecraft.entity.EntityType.CAMEL, world);
+            camel.setTame(true);
+            camel.openInventory(player);
+            context.assertTrue(player.currentScreenHandler == player.playerScreenHandler, "a camel inventory opened during the round");
+
+            player.changeGameMode(GameMode.CREATIVE);
+            player.use(chest);
+            context.assertTrue(player.currentScreenHandler != player.playerScreenHandler, "a creative editor could not open the chest");
+            player.closeHandledScreen();
+            context.assertTrue(!MapInteractionLock.applies(player), "creative editors are locked");
+        });
+
+        player.changeGameMode(GameMode.ADVENTURE);
+        // A fresh test server may still be STOPPING the round Wathe ends at start-up; that still counts as the round.
+        // 刚启动的测试服务器可能仍处于 Wathe 启动时结束对局的 STOPPING 阶段，这仍算对局之中。
+        var game = GameWorldComponent.KEY.get(world);
+        var status = game.getGameStatus();
+        game.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+        try {
+            player.use(chest);
+            context.assertTrue(player.currentScreenHandler != player.playerScreenHandler, "the lock outlived the round");
+            player.closeHandledScreen();
+            context.assertTrue(!MapInteractionLock.applies(player), "item frames stayed locked after the round");
+        } finally {
+            game.setGameStatus(status);
+        }
+        } finally {
+            player.cleanup();
+        }
+        context.complete();
+    }
+
+    private static boolean locked(TestPlayer player, ServerWorld world, BlockPos pos) {
+        return MapInteractionLock.locksBlock(player, world, pos);
+    }
+
+    private static net.minecraft.util.ActionResult useEntity(TestPlayer player, ServerWorld world, net.minecraft.entity.Entity entity) {
+        return net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.invoker().interact(player, world, Hand.MAIN_HAND, entity, null);
+    }
+
+    private static net.minecraft.util.ActionResult attackEntity(TestPlayer player, ServerWorld world, net.minecraft.entity.Entity entity) {
+        return net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.invoker().interact(player, world, Hand.MAIN_HAND, entity, null);
     }
 
     private static void offer(ServerWorld world, BlockPos pos, ItemStack stack) {

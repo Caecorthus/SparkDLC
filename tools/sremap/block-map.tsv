@@ -1,0 +1,75 @@
+source_id	target_id	property_rule	note
+# Blocks not listed here: minecraft:* pass through, trainmurdermystery:<x> becomes wathe:<x> with its properties
+# (Minecraft ignores properties a block lacks and fills missing ones with defaults), anything else becomes air.
+# 未列出的方块：minecraft:* 原样保留，trainmurdermystery:<x> 改为 wathe:<x> 并保留属性，其余变为空气。
+# property_rule: keep | drop | comma list of kept props, old>new renames and name=value fixed values.
+trainmurdermystery:camera	minecraft:tripwire_hook	facing,attached=false	Wathe has no security camera; a small wall fixture in its place
+trainmurdermystery:light_toilet	minecraft:quartz_stairs	facing,half=bottom	Wathe has no toilet; a white seat-like stair
+trainmurdermystery:security_monitor	minecraft:black_stained_glass	drop	Wathe has no security monitor; a dark screen-like block
+starrailexpress:train_sea_lantern	minecraft:sea_lantern	drop	same model; SRE's blackout switch (active) is lost, the light stays on in a Wathe blackout
+starrailexpress:train_lantern	minecraft:lantern	hanging,waterlogged	same model; stays lit in a Wathe blackout
+starrailexpress:train_torch	minecraft:torch	drop	vanilla torch look; stays lit in a Wathe blackout
+starrailexpress:wall_train_torch	minecraft:wall_torch	facing	vanilla wall torch look; stays lit in a Wathe blackout
+starrailexpress:train_light	minecraft:light	level,waterlogged	invisible light source of the same level
+starrailexpress:up_glass_door	wathe:small_glass_door	facing,half,open	SRE draws it with Wathe's small glass door model
+starrailexpress:up_wood_door	wathe:small_wood_door	facing,half,open	SRE draws it with Wathe's small wood door model
+starrailexpress:plane_wood_door	wathe:small_wood_door	facing,half,open	SRE draws it with Wathe's small wood door model
+starrailexpress:scp_reinforced_glass	minecraft:tinted_glass	drop	reinforced window
+starrailexpress:minigame_quest_block	minecraft:air	drop	SRE minigame task marker (cooking / color_sort / math); no Wathe equivalent
+starrailexpress:block_display_block	minecraft:air	drop	technical block that spawns a display entity
+noellesroles:fake_block	minecraft:air	drop	replaced per position by the block state stored in its block entity (see sremap2wathe.py)
+noellesroles:scene_statue	minecraft:chiseled_quartz_block	drop	SRE quest statue, built from chiseled quartz
+noellesroles:custom_player_plush	minecraft:player_head	drop	player plush; a player head as the closest vanilla figure
+noellesroles:haiman233_plush	minecraft:player_head	drop	player plush
+noellesroles:none_plush	minecraft:player_head	drop	player plush
+noellesroles:incinerator	minecraft:blast_furnace	facing,lit=false	SRE incinerator machine
+noellesroles:vending_machines	minecraft:air	drop	two-block vending machine; no vanilla look-alike, left empty (listed in the report)
+noellesroles:manhole	minecraft:iron_trapdoor	facing=north,half=bottom,open=false	manhole cover
+noellesroles:laser_strike_center	minecraft:air	drop	SRE laser trap centre (gameplay only)
+noellesroles:water_pump	minecraft:air	drop	SRE water pump machine (gameplay only)
+noellesroles:flamethrower	minecraft:air	drop	SRE flamethrower trap (gameplay only)
+noellesroles:transport_point	minecraft:air	drop	SRE teleport point (gameplay only)
+noellesroles:kill_block_panel	minecraft:air	drop	SRE kill-zone panel (gameplay only)
+wathextras:light_gray_striped_carpet	minecraft:light_gray_carpet	drop	striped carpet
+wathextras:black_striped_carpet	minecraft:black_carpet	drop	striped carpet
+wathextras:yellow_moquette	minecraft:yellow_wool	drop	moquette upholstery
+wathextras:white_riveted_hull_small_panel	wathe:barrier_panel	north,east,south,west,up,down	thin hull panel
+amendments:ceiling_banner_white	minecraft:white_wall_banner	facing	hanging banner
+amendments:liquid_cauldron	minecraft:water_cauldron	level	filled cauldron
+amendments:skull_pile	minecraft:skeleton_skull	rotation	pile of skulls
+amendments:starrailexpress/wall_train_lantern	minecraft:lantern	hanging=false,waterlogged	wall lantern
+amendments:wall_lantern	minecraft:lantern	hanging=false,waterlogged	wall lantern
+supplementaries:awning_light_blue	minecraft:light_blue_carpet	drop	awning
+supplementaries:bamboo_spikes	minecraft:bamboo_fence	drop	bamboo spikes
+supplementaries:blackboard	minecraft:black_wall_banner	facing	wall blackboard
+supplementaries:book_pile_horizontal	minecraft:chiseled_bookshelf	facing	pile of books
+supplementaries:cage	minecraft:iron_bars	drop	cage
+supplementaries:candle_holder_blue	minecraft:blue_candle	candles,lit	candle holder
+supplementaries:candle_holder_magenta	minecraft:magenta_candle	candles,lit	candle holder
+supplementaries:candle_holder_purple	minecraft:purple_candle	candles,lit	candle holder
+supplementaries:cannon	minecraft:dispenser	facing	cannon
+supplementaries:clock_block	minecraft:observer	facing	clock
+supplementaries:crystal_display	minecraft:air	drop	redstone display
+supplementaries:deepslate_lamp	minecraft:glowstone	drop	lamp (an unpowered redstone lamp would switch off)
+supplementaries:faucet	minecraft:tripwire_hook	facing,attached=false	wall faucet
+supplementaries:flag_white	minecraft:white_banner	drop	flag
+supplementaries:flower_box	minecraft:flower_pot	drop	flower box
+supplementaries:globe	minecraft:air	drop	desk globe
+supplementaries:globe_sepia	minecraft:air	drop	desk globe
+supplementaries:goblet	minecraft:air	drop	goblet
+supplementaries:gold_trapdoor	minecraft:iron_trapdoor	facing,half,open,waterlogged	gold trapdoor
+supplementaries:hourglass	minecraft:air	drop	hourglass
+supplementaries:jar	minecraft:air	drop	jar
+supplementaries:lumisene	minecraft:air	drop	liquid
+supplementaries:lunch_basket	minecraft:air	drop	basket
+supplementaries:notice_board	minecraft:oak_wall_sign	facing	notice board
+supplementaries:pancake	minecraft:air	drop	pancake
+supplementaries:pedestal	minecraft:andesite_wall	drop	pedestal
+supplementaries:planter	minecraft:dirt	drop	planter box with soil
+supplementaries:redstone_illuminator	minecraft:glowstone	drop	lamp (an unpowered redstone lamp would switch off)
+supplementaries:relayer	minecraft:observer	facing	relayer
+supplementaries:safe	minecraft:iron_block	drop	safe
+supplementaries:speaker_block	minecraft:note_block	drop	speaker
+supplementaries:spring_launcher	minecraft:piston	facing	spring launcher
+supplementaries:trapped_present_lime	minecraft:lime_wool	drop	present
+supplementaries:turn_table	minecraft:smooth_stone	drop	turn table

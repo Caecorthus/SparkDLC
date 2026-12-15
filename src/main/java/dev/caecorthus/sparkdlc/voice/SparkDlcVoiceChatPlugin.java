@@ -16,6 +16,7 @@ import de.maxhenkel.voicechat.api.packets.Packet;
 import de.maxhenkel.voicechat.api.packets.SoundPacket;
 import de.maxhenkel.voicechat.api.packets.StaticSoundPacket;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComms;
 import dev.caecorthus.sparkdlc.item.noose.NooseService;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelRules;
 import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationComponent;
@@ -32,7 +33,6 @@ import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanMomentService;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.jester.JesterMomentService;
-import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenVisibility;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithCommunicationPolicy;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
@@ -47,6 +47,7 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.Nullable;
@@ -58,20 +59,22 @@ import org.jetbrains.annotations.Nullable;
  * in registration order, which used to be plugin order (role kits, traits, the mod's own roles) and is now the order
  * of the calls below. The plugin id is only printed in Simple Voice Chat's log; nothing is saved under it.
  *
- * <p>Role kits: the Morphling serum voice disguise, the Reporter's relays, and the mutes of the Jester's moment and
- * of a T-Virus-revived Pathogen. Traits: the two-way mute of a Depression psycho. The mod's own roles: the Wraith
- * life-cycle voice rules, the mutes of players who play dead or are hidden, the Saboteur's faction voice, the Blind's
- * lowest-priority voice perception, and on a physical client the Holy Flash and BEAR hearing filters
- * ({@link ClientVoiceReceivers}).</p>
+ * <p>Role kits: the Morphling serum voice disguise, the Reporter's relays, and the mute of the Jester's moment
+ * (a T-Virus-revived Pathogen has spoken again since 2026-12-13). Traits: the two-way mute of a Depression psycho.
+ * The mod's own roles: the Wraith life-cycle voice rules, the mutes of players who play dead or are hidden, the
+ * Saboteur's faction voice, the Blind's lowest-priority voice perception, and on a physical client the Holy Flash and
+ * BEAR hearing filters ({@link ClientVoiceReceivers}). Appended since: the time stop's mute, and the silence and
+ * private relay of a self-select opening ({@link #registerSelfSelectVoiceRules}).</p>
  *
  * 本模组唯一的 Simple Voice Chat 插件（{@code fabric.mod.json} 的 {@code voicechat}）。它取代了三个插件，
  * {@link #registerEvents} 按它们原有的顺序与优先级注册各处理器：Simple Voice Chat 用稳定排序按优先级排列同一事件的处理器，
  * 因此同优先级的处理器按注册顺序执行；该顺序原先是插件顺序（职业套件、词条、本模组自有职业），现在就是下面调用的顺序。
  * 插件 id 只出现在 Simple Voice Chat 的日志里，没有任何数据以它为名保存。
  *
- * <p>职业套件：变形试剂的语音伪装、记者的转发，以及小丑时刻与被 T病毒复活的病原体的静音。词条：抑郁疯魔期间的双向静音。
+ * <p>职业套件：变形试剂的语音伪装、记者的转发，以及小丑时刻的静音（被 T病毒复活的病原体自 2026-12-13 起可以说话）。词条：抑郁疯魔期间的双向静音。
  * 本模组自有职业：冤魂生命周期各阶段的语音规则、装死或隐藏玩家的静音、破坏者的阵营语音、盲人最低优先级的语音感知，
- * 以及物理客户端上的圣光弹与 BEAR 听力滤波（{@link ClientVoiceReceivers}）。</p>
+ * 以及物理客户端上的圣光弹与 BEAR 听力滤波（{@link ClientVoiceReceivers}）。此后追加：时停的静音，以及自选局开局阶段的沉默与
+ * 私密转发（{@link #registerSelfSelectVoiceRules}）。</p>
  *
  * <p>变形试剂的语音伪装规则分两段：
  * 1. 正在试剂变形成别人的玩家，自己的麦克风包直接取消，避免“外观像 B、声音却从 A 本体发出”。
@@ -79,8 +82,6 @@ import org.jetbrains.annotations.Nullable;
  * 这样 B 的原始语音仍然保留，同时 A 附近的玩家也会听见“从 A 身上传来的 B 声音”。</p>
  *
  * <p>小丑时刻：被触发时刻的小丑从中枪起到时刻结束既不能说话也听不到（见 {@link JesterMomentService#isVoiceBlocked}）。</p>
- *
- * <p>病原体：被 T病毒复活的存活病原体不能说话，但仍能听见（见 {@link PathogenVisibility#isMuted}）。</p>
  */
 public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
     /** Server API, kept so gameplay code can drop a revived player out of its group. / 服务端 API，供玩法代码把复活的玩家移出语音分组。 */
@@ -126,7 +127,107 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         dev.caecorthus.sparkdlc.voice.hud.SpeakerVoiceObserver.register(registration);
         ClientVoiceReceivers.registerSpeakerHudOnClient(registration);
         registerTimeStopVoiceRules(registration);
+        registerSelfSelectVoiceRules(registration);
         VoicechatPlugin.super.registerEvents(registration);
+    }
+
+    /**
+     * The opening of a self-select round (owner 2026-12-14; rules in {@link SelfSelectComms}). No Simple Voice Chat
+     * group is involved: Wathe clears the group of every player inside the play area once a second while STARTING,
+     * and the mod tells every client who shares a group, which would give the Witch faction and Team Jiahao away.
+     * <p>
+     * (1) A participant's microphone never takes its ordinary route: the event is cancelled, and Simple Voice Chat
+     * stops dispatching a cancelled event, so no proximity or group packet is made and no handler of a lower priority
+     * runs (the Morphling and Reporter relays below, NoellesRoles' handlers, Wathe's walkie-talkie, the Blind's
+     * perception; all of them are registered at a priority below this one). The handlers of the same
+     * priority registered before it (Jester moment, Depression, the play-dead mutes, time stop) only cancel, and a
+     * voice they cancelled is not relayed either. (2) A talk-group member's packet is relayed, on the voice thread it
+     * arrived on, as a static (non-positional) packet to each other member of the same group whose voice chat is
+     * connected and not switched off ({@link #canReceiveVoice}): never back to the speaker, never to anybody else.
+     * (3) Every voice packet on its way to one listener, the relay included and whoever built it, passes
+     * {@link SelfSelectComms#mayHear}: a participant hears only their own talk group, and nobody else hears a
+     * participant. A player the opening does not concern is touched by none of the three among their own kind.
+     * 自选局的开局阶段（所有者 2026-12-14；规则见 {@link SelfSelectComms}）。不涉及任何 Simple Voice Chat 群组：STARTING 期间
+     * Wathe 每秒清除游玩区域内每名玩家的群组，而该模组会把“谁与谁同组”告诉所有客户端，这会暴露魔女阵营与嘉豪阵营。
+     * （1）参与者的麦克风从不走常规路由：事件被取消，而 Simple Voice Chat 不再分发已取消的事件，因此不会产生近距离或群组语音包，
+     * 更低优先级的处理器也都不会运行（下方的变形与记者转发、NoellesRoles 的处理器、Wathe 对讲机、盲人感知；它们的
+     * 优先级都低于此处）。同优先级且更早注册的处理器（小丑时刻、抑郁、装死静音、时停）都只做取消，被它们取消的声音同样不会被转发。
+     * （2）可交流分组成员的语音包在其到达的语音线程上，以静态（无位置）语音包转发给同组中每一名语音已连接且未关闭的其他成员
+     * （{@link #canReceiveVoice}）：绝不回发给说话者，也绝不发给其他任何人。（3）每个发往某名听者的语音包（包括上述转发，无论由谁构造）都经过
+     * {@link SelfSelectComms#mayHear}：参与者只能听到自己的可交流分组，其他任何人都听不到参与者。与开局阶段无关的玩家彼此之间
+     * 不受这三条中任何一条影响。
+     */
+    private void registerSelfSelectVoiceRules(EventRegistration registration) {
+        registration.registerEvent(MicrophonePacketEvent.class, this::relaySelfSelectSpeaker, Integer.MAX_VALUE);
+        registration.registerEvent(EntitySoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
+        registration.registerEvent(LocationalSoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
+        registration.registerEvent(StaticSoundPacketEvent.class, this::blockSelfSelectListener, Integer.MAX_VALUE);
+        // Client half, appended last: lowest-priority observers that never cancel (who of the faction is talking).
+        // 客户端部分，追加在最后：最低优先级且从不取消的观察者（本阵营谁在说话）。
+        ClientVoiceReceivers.registerSelfSelectTalkersOnClient(registration);
+    }
+
+    // Package-private for the game test of the relay; nothing else calls it. / 包内可见，供转发的游戏测试调用；别处不调用。
+    void relaySelfSelectSpeaker(MicrophonePacketEvent event) {
+        UUID speaker = playerUuid(event.getSenderConnection());
+        if (!SelfSelectComms.isParticipant(speaker)) {
+            return;
+        }
+        event.cancel();
+        Set<UUID> recipients = SelfSelectComms.voiceRecipients(speaker);
+        if (recipients.isEmpty()) {
+            return;
+        }
+        VoicechatServerApi api = event.getVoicechat();
+        StaticSoundPacket relayed = null;
+        for (UUID recipient : recipients) {
+            // Looked up once per packet: a connection object is a snapshot of the player's voice state.
+            // 每个包只查询一次：连接对象是该玩家语音状态的一份快照。
+            VoicechatConnection connection = api.getConnectionOf(recipient);
+            if (!canReceiveVoice(connection)) {
+                continue;
+            }
+            if (relayed == null) {
+                // Built from the microphone packet, so it keeps the speaker as its sender: the listener's client
+                // plays it at the volume it set for that player, and the per-listener rule below recognises it.
+                // Its channel id is the speaker too (never set one here): the listener's client reads who is
+                // talking from it (client SelfSelectTalkReceiver).
+                // 由麦克风包构造，因此保留说话者作为发送者：听者的客户端按其为该玩家设定的音量播放，下方的逐听者规则也能认出它。
+                // 它的频道 id 同样是说话者（这里绝不另行设置）：听者的客户端据此得知谁在说话（客户端 SelfSelectTalkReceiver）。
+                relayed = event.getPacket().staticSoundPacketBuilder().build();
+            }
+            api.sendStaticSoundPacketTo(connection, relayed);
+        }
+    }
+
+    /**
+     * Whether a voice packet can be delivered over this connection. Simple Voice Chat hands out a connection object
+     * for every online player it keeps a state for, also one whose voice chat never connected or who switched it
+     * off; a packet submitted for those still runs every plugin's sound-packet listeners before it is thrown away.
+     * 语音包能否通过这条连接送达。Simple Voice Chat 会为它保有状态的每名在线玩家给出连接对象，包括语音从未连上或已关闭语音的
+     * 玩家；为这些玩家提交的语音包在被丢弃之前，仍会先跑一遍所有插件的语音包监听器。
+     */
+    private static boolean canReceiveVoice(@Nullable VoicechatConnection connection) {
+        return connection != null && connection.isConnected() && !connection.isDisabled();
+    }
+
+    private <T extends Packet> void blockSelfSelectListener(SoundPacketEvent<T> event) {
+        if (!SelfSelectComms.isOpen()) {
+            return;
+        }
+        // A packet sent through the API (this plugin's relay, or another plugin's) has no sender connection; it still
+        // names the speaker. / 通过 API 发送的语音包（本插件的转发或其他插件的）没有发送者连接；其数据包仍带有说话者。
+        UUID speaker = playerUuid(event.getSenderConnection());
+        if (speaker == null) {
+            speaker = soundPacket(event).getSender();
+        }
+        if (!SelfSelectComms.mayHear(speaker, playerUuid(event.getReceiverConnection()))) {
+            event.cancel();
+        }
+    }
+
+    private static @Nullable UUID playerUuid(@Nullable VoicechatConnection connection) {
+        return connection == null || connection.getPlayer() == null ? null : connection.getPlayer().getUuid();
     }
 
     /**
@@ -155,14 +256,12 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         }
     }
 
-    /** Jester moment, muted Pathogen, Morphling disguise and Reporter relays. / 小丑时刻、病原体静音、变形伪装与记者转发。 */
+    /** Jester moment, Morphling disguise and Reporter relays. / 小丑时刻、变形伪装与记者转发。 */
     private void registerRoleKitVoiceRules(EventRegistration registration) {
         // Highest priority: Simple Voice Chat stops dispatching once an event is cancelled, so a muted Jester's voice
         // never reaches Wathe's walkie-talkie relay, the Noisemaker broadcast or the morph relay below.
         // 最高优先级：事件被取消后 Simple Voice Chat 不再分发，因此静音小丑的声音不会进入 Wathe 对讲机、喧哗者广播或下方的伪装转发。
         registration.registerEvent(MicrophonePacketEvent.class, this::blockJesterMomentSpeaker, Integer.MAX_VALUE);
-        // A living Pathogen revived by a T-Virus never speaks; it still hears. / T病毒复活的存活病原体不能说话，但仍能听见。
-        registration.registerEvent(MicrophonePacketEvent.class, this::blockMutedPathogenSpeaker, Integer.MAX_VALUE);
         // Every server-to-client voice packet, including relays other plugins build, passes these per-listener events.
         // 每个服务端发往客户端的语音包（包括其他插件构造的转发）都会经过这些逐接收者事件。
         registration.registerEvent(EntitySoundPacketEvent.class, this::blockJesterMomentListener, Integer.MAX_VALUE);
@@ -219,12 +318,6 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
 
     private void blockJesterMomentSpeaker(MicrophonePacketEvent event) {
         if (JesterMomentService.isVoiceBlocked(resolveServerPlayer(event.getSenderConnection()))) {
-            event.cancel();
-        }
-    }
-
-    private void blockMutedPathogenSpeaker(MicrophonePacketEvent event) {
-        if (PathogenVisibility.isMuted(resolveServerPlayer(event.getSenderConnection()))) {
             event.cancel();
         }
     }
@@ -609,8 +702,8 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
             return;
         }
         if (dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerSpeech.isMuted(speaker)) {
-            // A living Cat Killer cannot speak (owner 2026-12-12): muted but still hears, like a T-Virus Pathogen.
-            // 存活的猫娘杀手不能说话（所有者 2026-12-12）：被静音但仍能听见，与 T病毒病原体相同。
+            // A living Cat Killer cannot speak (owner 2026-12-12): muted but still hears.
+            // 存活的猫娘杀手不能说话（所有者 2026-12-12）：被静音但仍能听见。
             event.cancel();
             return;
         }

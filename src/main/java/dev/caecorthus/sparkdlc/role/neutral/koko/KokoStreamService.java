@@ -42,7 +42,8 @@ import org.jetbrains.annotations.Nullable;
  *   then its own 30 s cooldown; refused while she is live. Her own client answers SUCCESS for any body so the held
  *   item is never used by the same click; the server alone decides.</li>
  *   <li>About twice a second, for every living Koko: recount the split-screen holders and sync them to her when they
- *   changed, unlock Speed III at the threshold and keep it applied while it is on, and drop a live flag no session
+ *   changed, unlock Speed III at the threshold and keep it applied while it is on, latch her win threshold, and drop a
+ *   live flag no session
  *   backs any more.</li>
  * </ul>
  * The live stream itself is {@link KokoLiveService}; the speed switch is {@link KokoSpeedService}.
@@ -51,7 +52,7 @@ import org.jetbrains.annotations.Nullable;
  * 可可尸体直播与每局世界刻的服务端部分：尸体直播是对 Wathe 尸体的一次原版右键（{@code UseEntityCallback}，主手）：被点中的
  * 尸体对所有人发光 50 秒，+20 魔力（不超过自然上限）与 +100 流量，每名死者一次，之后进入它自己的 30 秒冷却；直播中拒绝。
  * 她自己的客户端对任何尸体都回答 SUCCESS，使同一次点击不会再使用手中物品；是否生效只由服务端决定。约每秒两次，对每名存活的
- * 可可：重新统计小分屏持有者并在变化时同步给她，达到阈值时解锁速度 III 并在开启期间保持效果，以及清掉已没有会话支撑的直播
+ * 可可：重新统计小分屏持有者并在变化时同步给她，达到阈值时解锁速度 III 并在开启期间保持效果，锁存获胜阈值，以及清掉已没有会话支撑的直播
  * 标记。直播本身见 {@link KokoLiveService}，速度开关见 {@link KokoSpeedService}。客户端/服务端权威：客户端只发送原版交互；
  * 职业、回合、受控状态、冷却与恐惧全部在这里校验。
  */

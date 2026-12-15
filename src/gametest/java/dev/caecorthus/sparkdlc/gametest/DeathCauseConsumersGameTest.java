@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
+import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
@@ -14,6 +15,8 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.recruit.RecruitRules;
+import dev.caecorthus.sparkdlc.role.killer.bomber.BomberRules;
+import dev.caecorthus.sparkdlc.role.killer.bomber.BomberTrapService;
 import dev.caecorthus.sparkdlc.role.killer.ninja.NinjaRules;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DancerFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.dualfaced.DualFacedRoles;
@@ -25,6 +28,7 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.cca.WorldBlackoutComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -227,6 +231,99 @@ public final class DeathCauseConsumersGameTest implements FabricGameTest {
             round.restore();
         }
         context.complete();
+    }
+
+    /**
+     * The kill-reward exemption of the TR shell (owner 2026-12-14) judges by weapon: a victim who bleeds out of a TR
+     * wound pays whoever fired it no direct kill reward, on the custom-faction payment (a witch-faction gunner) and on
+     * Wathe's own kill money (a killer) alike, while the same two are paid for a knife wound that bleeds out.
+     * TR 弹的击杀奖励豁免（所有者 2026-12-14）按武器评判：因 TR 伤口流血而死的受害者不给开炮者任何直接击杀奖励，自定义阵营的发放
+     * （魔女阵营的药炮手）与 Wathe 自身的击杀奖金（杀手）皆然；而同样两人造成的刀伤流血致死照常发钱。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aTrWoundThatBleedsOutPaysNoKillReward(TestContext context) {
+        Round round = new Round(context, "tr_reward");
+        try {
+            ServerPlayerEntity gunner = round.player("gunner", SparkDlcRoles.potionGunner(), 0);
+            ServerPlayerEntity killer = round.player("killer", WatheRoles.KILLER, 2);
+            List<ServerPlayerEntity> victims = new ArrayList<>();
+            for (int index = 0; index < 4; index++) {
+                victims.add(round.player("victim" + index, WatheRoles.CIVILIAN, 4 + 2 * index));
+            }
+            round.player("spare", WatheRoles.CIVILIAN, 12);
+            round.begin();
+            int next = 0;
+            for (ServerPlayerEntity shooter : List.of(gunner, killer)) {
+                int byShell = bleedOutGain(round, shooter, victims.get(next++), SparkDlcDeathReasons.POTION_SHELL);
+                int byKnife = bleedOutGain(round, shooter, victims.get(next++), GameConstants.DeathReasons.KNIFE);
+                check(byKnife - byShell == GameConstants.MONEY_PER_KILL, "a TR bleed-out pays " + shooter.getName()
+                        .getString() + " the kill reward a knife bleed-out pays: " + byShell + " against " + byKnife);
+            }
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The Bomber's drone-kill bonus (owner 2026-12-14) judges by weapon: a victim who bleeds out of a bomb drone's
+     * wound pays the real Bomber {@link BomberRules#DRONE_KILL_BONUS} more than a knife bleed-out does, and pays a
+     * Wathe killer, who is no Bomber, nothing more.
+     * 炸弹客的无人机击杀奖励（所有者 2026-12-14）按武器评判：因炸弹无人机的伤口流血而死，真正的炸弹客比刀伤流血致死多得
+     * {@link BomberRules#DRONE_KILL_BONUS}；不是炸弹客的 Wathe 杀手则不多得。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aDroneWoundThatBleedsOutPaysTheBomberItsBonus(TestContext context) {
+        Round round = new Round(context, "drone_reward");
+        try {
+            ServerPlayerEntity bomber = round.player("bomber", Noellesroles.BOMBER, 0);
+            ServerPlayerEntity killer = round.player("killer", WatheRoles.KILLER, 2);
+            List<ServerPlayerEntity> victims = new ArrayList<>();
+            for (int index = 0; index < 4; index++) {
+                victims.add(round.player("victim" + index, WatheRoles.CIVILIAN, 4 + 2 * index));
+            }
+            ServerPlayerEntity carrier = round.player("carrier", WatheRoles.CIVILIAN, 12);
+            round.player("spare", WatheRoles.CIVILIAN, 14);
+            round.begin();
+            int next = 0;
+            int bomberByDrone = 0;
+            for (ServerPlayerEntity pilot : List.of(bomber, killer)) {
+                int byDrone = bleedOutGain(round, pilot, victims.get(next++), SparkDlcDeathReasons.DRONE_EXPLOSION);
+                int byKnife = bleedOutGain(round, pilot, victims.get(next++), GameConstants.DeathReasons.KNIFE);
+                int bonus = pilot == bomber ? BomberRules.DRONE_KILL_BONUS : 0;
+                check(byDrone - byKnife == bonus, "a drone bleed-out pays " + pilot.getName().getString() + " "
+                        + bonus + " more than a knife bleed-out: " + byDrone + " against " + byKnife);
+                if (pilot == bomber) {
+                    bomberByDrone = byDrone;
+                }
+            }
+            // A carrier of the Bomber's own bomb who bleeds out of his drone wound pays no NoellesRoles carrier
+            // bounty on top, as when the drone used the bomb reason.
+            // 带着炸弹客自己炸弹的人因其无人机伤口流血而死，不额外付 NoellesRoles 的携弹者赏金，与无人机使用炸弹死因时相同。
+            check(BomberTrapService.tryAttachTimedBomb(carrier, bomber.getUuid()), "the carrier gets the Bomber's bomb");
+            int byDroneCarrier = bleedOutGain(round, bomber, carrier, SparkDlcDeathReasons.DRONE_EXPLOSION);
+            check(byDroneCarrier == bomberByDrone, "a bleeding carrier pays the Bomber no carrier bounty: "
+                    + byDroneCarrier + " against " + bomberByDrone);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * What {@code shooter}'s purse gains when {@code victim} bleeds out of the shooter's wound of {@code reason}.
+     * {@code victim} 因 {@code shooter} 以 {@code reason} 造成的伤口流血而死时，{@code shooter} 的余额增加多少。
+     */
+    private static int bleedOutGain(Round round, ServerPlayerEntity shooter, ServerPlayerEntity victim,
+                                    Identifier reason) {
+        PlayerShopComponent purse = PlayerShopComponent.KEY.get(shooter);
+        round.wound(shooter, victim, reason);
+        int before = purse.getBalance();
+        round.bleedOut(victim);
+        DeathCause cause = DeathCause.last(victim);
+        check(cause != null && cause.kind() == DeathCause.Kind.BLED_OUT && reason.equals(cause.weapon())
+                && cause.attacker() == shooter, "the victim bled out of the shooter's wound: " + cause);
+        return purse.getBalance() - before;
     }
 
     /**

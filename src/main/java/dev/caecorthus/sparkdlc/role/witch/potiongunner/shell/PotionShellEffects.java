@@ -13,12 +13,16 @@ public final class PotionShellEffects {
     private PotionShellEffects() {
     }
 
-    public static void apply(PotionBlastContext context) {
+    /** Runs the effect; returns the coins a GW-MR shell stole for the gunner, 0 otherwise. / 执行效果；返回 GW-MR 为药炮手偷到的金币，其余为 0。 */
+    public static int apply(PotionBlastContext context) {
         switch (context.type()) {
             case DK -> DkShellEffect.apply(context);
             case AC -> AcShellEffect.apply(context);
-            case MR -> MrShellEffect.apply(context);
+            case MR -> {
+                return MrShellEffect.apply(context);
+            }
             case TR -> TrShellEffect.apply(context);
         }
+        return 0;
     }
 }

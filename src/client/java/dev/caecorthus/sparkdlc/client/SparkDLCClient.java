@@ -120,6 +120,7 @@ import dev.caecorthus.sparkdlc.client.role.killer.magician.MagicianPuppetStandIn
 import dev.caecorthus.sparkdlc.client.role.killer.morphling.MorphlingClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.ninja.NinjaGrappleClientPull;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartyBalloonClientHooks;
+import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartyAnimalSelfBuzzClient;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.partyanimal.PartygoerInstinctClientHooks;
 import dev.caecorthus.sparkdlc.client.role.killer.saboteur.SaboteurClientAbilityRules;
@@ -312,11 +313,17 @@ public final class SparkDLCClient implements ClientModInitializer {
         // The dual-select pick sheet (PR #7), appended last so every earlier client listener keeps its place.
         // 双选模式的抉择页（PR #7），追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.gamemode.dualselect.DualSelectClient.register();
+        // The self-select opening screen (owner 2026-12-14), beside the dual-select sheet.
+        // 自选模式的开局界面（所有者 2026-12-14），与双选抉择页相邻。
+        dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectClient.register();
         registerPistolLeftClick();
         // Task navigation (the owner-only route guide): key, snapshot receiver, tick, particles and HUD, appended
         // last so every earlier client listener keeps its place. / 任务导航（仅本人的路线引导）：按键、快照接收器、tick、
         // 粒子与 HUD，追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.navigation.TaskNavigationClient.register();
+        // Role Codex: the identity catalogue's own key, next to the guidebook's.
+        // 身份图鉴：它自己的按键，紧挨指南的按键。
+        dev.caecorthus.sparkdlc.client.codex.CodexClient.register();
         // Power ascender (the owner's own climbing on a static rope): clip receiver, connection edges, steering tick and
         // the jump-key exemption, appended last so every earlier client listener keeps its place. / 动力爬绳器（本人沿
         // 静力绳攀爬）：扣绳接收器、连接节点、驱动 tick 与跳跃键豁免，追加在最后，所有更早的客户端监听器位置不变。
@@ -367,6 +374,11 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 地图环境边界：快照缓存、编辑预览时钟与雪源。追加在编辑器之后，使编辑器自己的换图清理在共享
         // tick 上先执行。
         dev.caecorthus.sparkdlc.client.mapedit.MapEnvironmentClient.register();
+        // The instinct moodles (2026-12-13): the end-of-tick choice of 本能 / 本能屏蔽 for the status-effect row and the
+        // disconnect reset, appended after every earlier tick listener so the instinct state they read is final.
+        // 本能 moodle（2026-12-13）：刻末为状态效果行选择“本能”或“本能屏蔽”，以及断线重置；追加在所有更早的 tick 监听器之后，
+        // 使其读取的本能状态已是本刻最终值。
+        dev.caecorthus.sparkdlc.client.instinct.InstinctMoodles.register();
         net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlocks(
                 net.minecraft.client.render.RenderLayer.getCutout(), dev.caecorthus.sparkdlc.compat.SreMapBlocks.cutoutBlocks());
         dev.caecorthus.sparkdlc.client.compat.mapcontent.MapContentClient.register();
@@ -534,6 +546,8 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 直接调用按键注册表挂接到“职业技能 2”按键。
         VultureSuperCurseClientHooks.register();
         PartygoerClientHooks.register();
+        // Party Animal's self voice change confirm screen (owner 2026-12-14). / 派对狂对自己变声的确认界面（所有者 2026-12-14）。
+        PartyAnimalSelfBuzzClient.register();
         PartygoerInstinctClientHooks.register();
         WaiterTaskRevealClientHooks.register();
     }
@@ -878,6 +892,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         // every earlier client listener keeps its place. / 恶魔之妹的拨快时针音乐（所有者 2026-12-12），一条背景环境音，在本步骤中
         // 追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.role.neutral.furandoru.FurandoruClockMusic.register();
+        // Next-hit sight (2026-12-14): the receiver of the server's lethal-mark list and its outline, appended last in
+        // this step, so every earlier client listener keeps its place. / 下一击透视（2026-12-14）：服务端致命标记名单的
+        // 接收器及其描边，在本步骤中追加在最后，所有更早的客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.item.lethalmark.LethalMarkClient.register();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

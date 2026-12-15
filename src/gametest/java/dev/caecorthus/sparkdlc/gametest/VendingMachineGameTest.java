@@ -951,11 +951,18 @@ public final class VendingMachineGameTest implements FabricGameTest {
 
     /**
      * Fills the hotbar from {@code from} and the limited inventory's second row (27-35) with stone: a purchase lands in
-     * either shown row (owner 2026-12-05), so "no room" needs both full.
+     * either shown row (owner 2026-12-05), so "no room" needs both full. The stacks already in the hotbar before
+     * {@code from} are filled to their max count, because goods join a stack of their own kind first (owner 2026-12-14).
      * 用石头填满从 {@code from} 起的快捷栏与受限物品栏的第二行（27-35）：购买会落在任一显示行（所有者 2026-12-05），因此“没有空位”
-     * 需要两行都满。
+     * 需要两行都满。{@code from} 之前快捷栏里已有的堆叠补到最大数量，因为商品会先并入同类的堆叠（所有者 2026-12-14）。
      */
     private static void fillShownSlots(ServerPlayerEntity player, int from) {
+        for (int slot = 0; slot < from; slot++) {
+            ItemStack held = player.getInventory().getStack(slot);
+            if (!held.isEmpty()) {
+                held.setCount(held.getMaxCount());
+            }
+        }
         for (int slot = from; slot < LimitedInventoryRows.ROW_SIZE; slot++) {
             player.getInventory().setStack(slot, new ItemStack(Items.STONE));
         }

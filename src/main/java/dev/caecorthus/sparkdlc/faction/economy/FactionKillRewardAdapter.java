@@ -6,6 +6,7 @@ import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -16,9 +17,14 @@ public final class FactionKillRewardAdapter {
     private FactionKillRewardAdapter() {
     }
 
-    public static void applyCustomKillReward(ServerPlayerEntity victim, @Nullable ServerPlayerEntity directKiller) {
+    /**
+     * Called inside the kill, once the death is committed. A death a {@code KillRewardExemption} names pays nothing.
+     * 在击杀之内、死亡落定之后调用。{@code KillRewardExemption} 指明的死亡不发钱。
+     */
+    public static void applyCustomKillReward(ServerPlayerEntity victim, @Nullable ServerPlayerEntity directKiller,
+                                             Identifier deathReason) {
         ServerPlayerEntity moneyRecipient = rewardRecipient(victim, directKiller);
-        if (moneyRecipient == null) {
+        if (moneyRecipient == null || FactionEconomyRules.paysNoKillReward(victim, deathReason)) {
             return;
         }
 

@@ -145,6 +145,25 @@ public final class SlimeMapEdits {
         return false;
     }
 
+    /**
+     * Whether the editing copy runs its environment; only then do block writes nobody made (random ticks, growth,
+     * fire, fluids) count as edits. / 编辑副本是否开启环境运行；只有此时，无人做出的方块写入（随机刻、生长、火、流体）才计为编辑。
+     */
+    public static boolean simulating(@Nullable World world) {
+        for (LiveCopy copy : liveCopies) {
+            if (copy.world == world) return copy.state.simulating;
+        }
+        return false;
+    }
+
+    /**
+     * An editor changed the copy in a way no block write shows (an entity, a container, an item used): the workspace
+     * has unsaved work. / 编辑者以方块写入看不出的方式改动了副本（实体、容器、使用物品）：工作区有未保存的工作。
+     */
+    public static void markPlayerEdit(ServerPlayerEntity editor) {
+        if (isEditingCopy(editor.getWorld())) markWorldChanged(editor.getServerWorld());
+    }
+
     public static void markWorldChanged(ServerWorld world) {
         MapState state = null;
         for (LiveCopy copy : liveCopies) {
@@ -884,6 +903,7 @@ public final class SlimeMapEdits {
         long oldRevision = state.configRevision;
         var players = new ArrayList<>(previous.world().getPlayers());
         state.mutations = deepCopyMutations(recovery.mutations());
+        // Already bridged against the pinned baseline when loadDraftState read the document. / loadDraftState 读入文档时已按固定基线桥接。
         state.config = recovery.config().copy(); state.propertiesOverride = recovery.properties();
         state.configRevision = Math.max(state.configRevision, recovery.configRevision()) + 1;
         try { createEditingWorld(state, owner); }
@@ -945,6 +965,7 @@ public final class SlimeMapEdits {
         // 无法消化的写入会在副本下次重建时损坏它；两道门都在合并后的完整候选上运行，而非部分输入。
         java.util.List<String> environmentProblems = new java.util.ArrayList<>(MapEditEnvironment.validate(next));
         environmentProblems.addAll(dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.validate(next));
+        environmentProblems.addAll(dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.validate(next));
         if (!MapSelectionSettings.valid(next)) throw new IllegalArgumentException("Invalid role or trait overrides");
         if (!environmentProblems.isEmpty()) {
             throw new IllegalStateException("Invalid environment configuration for " + mapId + ": "
@@ -2216,6 +2237,12 @@ public final class SlimeMapEdits {
             }
             NbtCompound baseMetadata = SlimeNbt.decode(baseline.read(METADATA_ENTRY));
             NbtCompound publishedConfig = configOf(baseMetadata);
+            // A stored draft bypasses configOf: one saved before a task leaf existed must gain what the published
+            // configuration of its pinned baseline gains, or the workspace reports draft changes nobody made. In
+            // memory only; the file keeps its bytes until the next save.
+            // 已存储的草稿不经过 configOf：早于某个任务叶子保存的草稿必须获得其固定基线的已发布配置所得到的补齐，
+            // 否则工作区会报告无人做过的草稿改动。仅在内存中进行；文件在下次保存前保持原样。
+            if (config != null) config = dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.bridgeDocument(config, baseMetadata);
             if (config == null) config = publishedConfig.copy();
             // Only the saved metadata is needed at runtime; never inflate the 100+ MiB draft a second time.
             NbtCompound savedDocument = new NbtCompound();
@@ -2230,6 +2257,11 @@ public final class SlimeMapEdits {
                     if (revision.equals(disk.getString("BaseRevision"))
                             && disk.getLong("BaseSavedAt") == savedDocument.getLong("SavedAt")) {
                         parseDraft(disk, mapId); recovery = disk;
+                        // Same bridge for the configuration a recovery would restore (resolveRecovery copies it
+                        // into the live draft). In memory only. / 对恢复时将还原的配置做同样的桥接
+                        // （resolveRecovery 会把它复制进活动草稿）。仅在内存中进行。
+                        if (disk.contains("Config", NbtElement.COMPOUND_TYPE)) disk.put("Config",
+                                dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.bridgeDocument(disk.getCompound("Config"), baseMetadata));
                     }
                 }
             }
@@ -2464,6 +2496,7 @@ public final class SlimeMapEdits {
 
     /** Effective configuration document of one metadata compound: the two editable subtrees plus definition. */
     static NbtCompound configOf(NbtCompound metadata) {
+        metadata = SlimeMapConfiguration.withLegacyJump(metadata);
         metadata = dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.fromMetadata(metadata);
         NbtCompound config = new NbtCompound();
         NbtCompound variables = metadata.getCompound("MapVariables").copy();

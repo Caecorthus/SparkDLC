@@ -14,12 +14,15 @@ import java.util.function.Predicate;
 
 /**
  * What an invisible Phantom gets (owner, 2026-12-04): no highlight of any kind outside the Final Moment, and Speed III.
+ * Owner, 2026-12-14: psycho mode voids that Speed for as long as it lasts ({@link #psychoVoidsSpeed}); the invisibility
+ * and the highlight rule are untouched.
  * "Invisible" is the vanilla invisibility flag, whatever gave it (the Phantom's own ability key or another Phantom's
  * backpack); the flag is synced with the entity, so both sides ask the same question. Owner decision 2026-12-11: the
  * instinct and outline mixins also let a living killer teammate with the instinct on (hold or toggle) through, so it
  * still sees Wathe's red teammate outline; this rule itself stays viewer-free for the other vision modes (Blind,
  * Undercover thermal) and for registered reveals.
  * 隐身幽灵的加强（所有者，2026-12-04）：终局时刻以外不会被任何形式高亮，并获得速度 III。
+ * 所有者 2026-12-14：疯魔期间这份速度失效（{@link #psychoVoidsSpeed}）；隐身本身与高亮规则不变。
  * “隐身”指原版隐身标记，无论来源（幽灵自身按键或另一名幽灵的背包）；该标记随实体同步，因此两端判定一致。
  * 所有者 2026-12-11 决定：本能与描边 mixin 还会对本能键开启（按住或切换）的存活杀手队友放行，使其仍能看到 Wathe 的红色队友描边；
  * 本规则本身不读取观察者，继续供其他视野模式（盲人、卧底热成像）与已注册的揭示条件使用。
@@ -31,6 +34,9 @@ public final class PhantomInvisibilityRules {
     public static final int SPEED_DURATION_TICKS = 40;
     /** A grant is renewed once this much of it is left. / 单次速度剩余这么多时续期。 */
     public static final int SPEED_REFRESH_AT_OR_BELOW_TICKS = 20;
+
+    /** How far a grant's remaining time may differ from what its age predicts. / 速度剩余时间与按发放时刻推算值的容许偏差。 */
+    public static final int OWN_GRANT_TOLERANCE_TICKS = 1;
 
     /** See {@link #registerReveal}. / 见 {@link #registerReveal}。 */
     private static final List<Predicate<Entity>> REVEALS = new CopyOnWriteArrayList<>();
@@ -116,5 +122,31 @@ public final class PhantomInvisibilityRules {
         return wantedDuration < SPEED_DURATION_TICKS
                 ? duration < wantedDuration
                 : duration <= SPEED_REFRESH_AT_OR_BELOW_TICKS;
+    }
+
+    /**
+     * Owner, 2026-12-14: while the Phantom is in psycho mode (Wathe's psycho ticks running, whatever started it), the
+     * invisibility gives no Speed. Nothing new is granted and the grant still running is taken back at once; the
+     * grants resume if the invisibility outlasts the psycho mode.
+     * 所有者 2026-12-14：幽灵处于疯魔（Wathe 的疯魔计时在走，无论由什么开启）期间，隐身不给速度。不再发放，尚未到期的那一次
+     * 立刻收回；若隐身比疯魔更久，疯魔结束后恢复发放。
+     */
+    public static boolean psychoVoidsSpeed(int psychoTicks) {
+        return psychoTicks > 0;
+    }
+
+    /**
+     * Whether the Speed a Phantom has now is the grant this feature made {@code elapsedTicks} ago for
+     * {@code grantedTicks}: same level, finite, and exactly as old as that grant. Anything else (another source's
+     * stronger, longer or endless Speed that replaced ours) is not ours to take back.
+     * 幽灵当前的速度是否就是本功能在 {@code elapsedTicks} 刻前发放的那一次（时长 {@code grantedTicks}）：等级相同、有限时长，
+     * 且剩余时间与发放时刻吻合。其余情况（其他来源更强、更久或无限的速度顶替了我们的）都不归我们收回。
+     */
+    public static boolean isOwnGrant(int amplifier, boolean infinite, int duration, int grantedTicks,
+                                     long elapsedTicks) {
+        if (amplifier != SPEED_AMPLIFIER || infinite || elapsedTicks < 0 || elapsedTicks >= grantedTicks) {
+            return false;
+        }
+        return Math.abs(duration - (grantedTicks - elapsedTicks)) <= OWN_GRANT_TOLERANCE_TICKS;
     }
 }

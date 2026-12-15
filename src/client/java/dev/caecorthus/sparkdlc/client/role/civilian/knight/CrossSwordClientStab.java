@@ -85,6 +85,21 @@ public final class CrossSwordClientStab {
     }
 
     /**
+     * The crosshair hint only: {@link #aimedDuelOpponent} narrowed to the server's own measure. The ray hits the
+     * opponent's box on its near face while the server accepts by feet-to-feet distance
+     * ({@link CrossSwordStabService#STAB_TOLERANCE}), so without this the hint lit up about 0.3 blocks beyond the stab
+     * that lands. The stab itself is still sent from the unfiltered selector and the server decides, so a client
+     * whose view of the opponent lags a little behind never withholds a stab the server would accept.
+     * 仅用于准星提示：按服务端自己的尺度收窄的 {@link #aimedDuelOpponent}。射线命中对手碰撞箱的入射面，而服务端按脚到脚的
+     * 中心距接受（{@link CrossSwordStabService#STAB_TOLERANCE}），没有这一步时提示会在能刺中的距离之外约 0.3 格亮起。
+     * 刺击本身仍按未收窄的选靶发送、由服务端判定，因此客户端对对手位置的视角稍有滞后时，也不会扣下服务端本会接受的刺击。
+     */
+    public static @Nullable PlayerEntity hintedDuelOpponent(PlayerEntity holder) {
+        PlayerEntity target = aimedDuelOpponent(holder);
+        return target != null && target.distanceTo(holder) <= CrossSwordStabService.STAB_TOLERANCE ? target : null;
+    }
+
+    /**
      * Installed as {@link CrossSwordItem.ClientRelease}: runs inside the client's {@code onStoppedUsing}, after vanilla
      * has already sent the release action, and sends {@code sparkdlc:cross_sword_stab} for the aimed target.
      * 作为 {@link CrossSwordItem.ClientRelease} 安装：在客户端 {@code onStoppedUsing} 中运行，此时原版已发送松手动作，

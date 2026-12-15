@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.special.wraith.progression;
 
+import dev.caecorthus.sparkdlc.moodtask.ExtraMoodTasks;
 import dev.caecorthus.sparkdlc.mixin.wathe.PlayerMoodComponentAccessor;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.player.PlayerEntity;
@@ -51,6 +52,11 @@ public final class WraithTaskSnapshot {
                 continue;
             }
             PlayerMoodComponent.Task type = PlayerMoodComponent.Task.values()[ordinal];
+            // A restricted Wraith cannot use lecterns, seats or note blocks: such a task is not carried over.
+            // 受限冤魂无法使用讲台、座位与音符盒：这类任务不带过去。
+            if (!ExtraMoodTasks.performable(player, type)) {
+                continue;
+            }
             component.tasks.put(type, type.setFunction.apply(taskNbt.copy()));
         }
         component.timesGotten.clear();

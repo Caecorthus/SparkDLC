@@ -1,0 +1,11 @@
+source_id	target_id
+# Block entity ids that change name; drop removes the block entity. Unlisted trainmurdermystery:<x> becomes
+# wathe:<x> when the block became a wathe block, unlisted minecraft:<x> is kept when the block stayed the same block.
+# 改名的方块实体 id；drop 表示删除。未列出的 trainmurdermystery:<x> 在方块变为 wathe 方块时改为 wathe:<x>。
+trainmurdermystery:up_glass_door	wathe:small_glass_door
+trainmurdermystery:up_wood_door	wathe:small_wood_door
+trainmurdermystery:plane_wood_door	wathe:small_wood_door
+trainmurdermystery:camera	drop
+trainmurdermystery:toilet	drop
+trainmurdermystery:security_monitor	drop
+trainmurdermystery:minigame_quest	drop

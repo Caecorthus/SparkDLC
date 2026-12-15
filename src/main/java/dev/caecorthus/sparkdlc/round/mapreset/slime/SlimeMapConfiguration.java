@@ -13,6 +13,20 @@ import net.minecraft.world.dimension.DimensionOptions;
 public final class SlimeMapConfiguration {
     private SlimeMapConfiguration() { }
 
+    /** Older SRE imports kept canJump only as source provenance. A native override wins. */
+    static NbtCompound withLegacyJump(NbtCompound metadata) {
+        NbtCompound config = metadata.getCompound("MapConfiguration");
+        var settings = metadata.getCompound("SparkDLCImport").getCompound("sourceData").getCompound("settings");
+        if (config.contains("jump") || !settings.contains("canJump", net.minecraft.nbt.NbtElement.NUMBER_TYPE)) return metadata;
+        var result = metadata.copy();
+        config = config.copy();
+        var jump = new NbtCompound();
+        jump.putBoolean("allowed", settings.getBoolean("canJump"));
+        config.put("jump", jump);
+        result.put("MapConfiguration", config);
+        return result;
+    }
+
     public static NbtCompound capture(ServerWorld source) {
         var manager = MapEnhancementsConfigurationManager.getInstance();
         MapEnhancementsConfiguration config = manager.getConfiguration(source.getRegistryKey().getValue());

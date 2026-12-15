@@ -48,9 +48,11 @@ public final class WitchManaRules {
     // Witch Maiden: mana from round start, 1 per second, natural cap 250, for the crimson skull (owner 2026-10-20 Q8).
     // 巫女：开局即有魔力，每秒 1 点，自然上限 250，用于赤色凋灵之首（所有者 2026-10-20 Q8）。
     // 二阶堂希罗 (owner 2026-11-11) shares these exact numbers: from round start, 1 per second, natural cap 250, no
-    // kill or task rewards; her mana pays for 死亡回归 (and the Fire Poker's debuff branch, like any mana holder).
-    // 二阶堂希罗（所有者 2026-11-11）沿用完全相同的数值：开局即有、每秒 1 点、自然上限 250、无击杀或任务奖励；魔力用于死亡回归
-    // （以及与任何魔力持有者相同的烧火棍减益分支）。
+    // task reward; her mana pays for 死亡回归 (and the Fire Poker's debuff branch, like any mana holder). Her kill mana
+    // (owner 2026-12-14) is paid by her own feature, HiroKillMana, not by killReward below.
+    // 二阶堂希罗（所有者 2026-11-11）沿用完全相同的数值：开局即有、每秒 1 点、自然上限 250、无任务奖励；魔力用于死亡回归
+    // （以及与任何魔力持有者相同的烧火棍减益分支）。她的击杀魔力（所有者 2026-12-14）由她自己的功能 HiroKillMana 结算，
+    // 不经下面的 killReward。
     // 夏目安安 (owner 2026-12-04) shares them too: 0 at role assignment, 1 per second, natural cap 250, no kill or task
     // rewards; her mana pays for Book Fangs.
     // 夏目安安（所有者 2026-12-04）同样沿用：分配职业时为 0、每秒 1 点、自然上限 250、无击杀或任务奖励；魔力用于书页尖牙。

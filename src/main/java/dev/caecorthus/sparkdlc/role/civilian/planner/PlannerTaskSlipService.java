@@ -49,12 +49,14 @@ final class PlannerTaskSlipService {
                 GameFunctions.isPlayerPlayingAndAlive(user) && !user.isSpectator(),
                 NoellesTaotieSeekerBridge.isSwallowed(user) || ControlExpertStun.isStunned(user),
                 self,
-                mood.tasks.size(),
+                PlannerTasks.builtInCount(mood),
                 PlannerTasks.isLocked(target));
         switch (verdict) {
             case USE, HAND_OVER -> {
                 if (verdict == PlannerRules.SlipVerdict.USE) {
-                    PlannerTasks.replaceAll(target, PlannerRules.rerollTypes(mood.tasks.size(),
+                    // Only Wathe's own tasks are rerolled; appended StarRailExpress tasks stay as they are.
+                    // 只重排 Wathe 自己的任务；追加的残月任务保持不变。
+                    PlannerTasks.replaceAll(target, PlannerRules.rerollTypes(PlannerTasks.builtInCount(mood),
                             bound -> user.getRandom().nextInt(bound)));
                 }
                 // HAND_OVER (another player with no task to reroll, or an Echo holding the list) reads exactly like a

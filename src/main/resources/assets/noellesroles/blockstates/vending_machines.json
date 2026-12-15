@@ -1,1 +1,23 @@
-{"variants": {"facing=north,half=lower": {"model": "noellesroles:block/vending_machines_lower"}, "facing=north,half=upper": {"model": "noellesroles:block/vending_machines_upper"}, "facing=east,half=lower": {"model": "noellesroles:block/vending_machines_lower", "y": 90}, "facing=east,half=upper": {"model": "noellesroles:block/vending_machines_upper", "y": 90}, "facing=south,half=lower": {"model": "noellesroles:block/vending_machines_lower", "y": 180}, "facing=south,half=upper": {"model": "noellesroles:block/vending_machines_upper", "y": 180}, "facing=west,half=lower": {"model": "noellesroles:block/vending_machines_lower", "y": 270}, "facing=west,half=upper": {"model": "noellesroles:block/vending_machines_upper", "y": 270}}}
+{
+  "variants": {
+    "half=lower,facing=north": {
+      "model": "noellesroles:block/vending_machines",
+      "y": 180
+    },
+    "half=lower,facing=east": {
+      "model": "noellesroles:block/vending_machines",
+      "y": 270
+    },
+    "half=lower,facing=south": {
+      "model": "noellesroles:block/vending_machines",
+      "y": 0
+    },
+    "half=lower,facing=west": {
+      "model": "noellesroles:block/vending_machines",
+      "y": 90
+    },
+    "half=upper":{
+      "model": "noellesroles:block/vending_machines_top"
+    }
+  }
+}

@@ -264,12 +264,12 @@ public final class ReaderPainter {
      *              / 页面带点缀：页眉上方有扉画，正文下方有落款火漆
      */
     public static int contentHeight(GuidebookContentRenderer.Layout body, boolean plate) {
-        return headerHeight(plate) + body.height() + (plate ? SEAL_BLOCK : 0);
+        return headerHeight(plate) + body.displayHeight() + (plate ? SEAL_BLOCK : 0);
     }
 
     /** Content y where the body ends and the closing seal's block begins. 正文结束、落款火漆区开始的内容坐标。 */
     public static int bodyEnd(GuidebookContentRenderer.Layout body, boolean plate) {
-        return headerHeight(plate) + body.height();
+        return headerHeight(plate) + body.displayHeight();
     }
 
     public static int maxScroll(Sheet sheet, GuidebookContentRenderer.Layout body, boolean plate) {
@@ -385,6 +385,24 @@ public final class ReaderPainter {
     public static void body(DrawContext c, TextRenderer f, GuidebookContentRenderer.Layout body, int tx0, int bodyTop,
                             int clipTop, int clipBottom, @Nullable GuidebookContentRenderer.Demo hoveredDemo,
                             boolean sourceLit) {
+        float scale = body.scale();
+        if (scale != 1.0F) {
+            // Laid in units of 1/scale GUI pixels: draw them magnified about the body origin, clipping in units.
+            // 按 1/scale GUI 像素的单位排版：以正文原点为基准放大绘制，裁剪范围也换算成单位。
+            c.getMatrices().push();
+            c.getMatrices().translate(tx0, bodyTop, 0);
+            c.getMatrices().scale(scale, scale, 1);
+            bodyAt(c, f, body, 0, 0, (int) Math.floor((clipTop - bodyTop) / scale),
+                    (int) Math.ceil((clipBottom - bodyTop) / scale), hoveredDemo, sourceLit);
+            c.getMatrices().pop();
+            return;
+        }
+        bodyAt(c, f, body, tx0, bodyTop, clipTop, clipBottom, hoveredDemo, sourceLit);
+    }
+
+    private static void bodyAt(DrawContext c, TextRenderer f, GuidebookContentRenderer.Layout body, int tx0,
+                               int bodyTop, int clipTop, int clipBottom,
+                               @Nullable GuidebookContentRenderer.Demo hoveredDemo, boolean sourceLit) {
         for (Ornament ornament : body.ornaments()) {
             int top = bodyTop + ornament.y() - 2;
             if (top + ornament.height() + 4 <= clipTop || top >= clipBottom) {

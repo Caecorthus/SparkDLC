@@ -12,21 +12,21 @@ import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A living Cat Killer cannot speak (owner 2026-12-12: "猫娘杀手不再能说话"), by the T-Virus Pathogen's mute: no chat
- * line, no /me or /say ({@link #register}, before every default-phase chat listener so no relay forwards it), no
- * /msg, /tell, /w, /teammsg or /tm (vanilla delivers those directly; the mixins there ask {@link #mayUseText}),
- * no microphone ({@code SparkDlcVoiceChatPlugin}, still hears) and no public tablet chat ({@code TabletStateService});
- * the killers' tablet channel is text the Pathogen keeps too, so it stays. A dead Cat Killer is a spectator like any
- * other.
- * 存活的猫娘杀手不能说话（所有者 2026-12-12：「猫娘杀手不再能说话」），沿用 T病毒病原体的禁言：不能发送聊天，不能使用 /me、/say
- * （{@link #register}，先于所有默认阶段的聊天监听器，因此不会被任何转发送出），不能使用 /msg、/tell、/w、/teammsg、/tm（原版直接
- * 投递，那里的 mixin 询问 {@link #mayUseText}），不能使用麦克风（{@code SparkDlcVoiceChatPlugin}，
- * 仍能听见），也不能在平板公共频道发言（{@code TabletStateService}）；杀手平板频道是病原体同样保留的文字频道，因此不受影响。死亡的
- * 猫娘杀手与其他旁观者相同。
+ * A living Cat Killer cannot speak (owner 2026-12-12: "猫娘杀手不再能说话"), by the former T-Virus Pathogen mute (the
+ * Pathogen's was removed on 2026-12-13): no chat line, no /me or /say ({@link #register}, before every default-phase
+ * chat listener so no relay forwards it), no /msg, /tell, /w, /teammsg or /tm (vanilla delivers those directly; the
+ * mixins there ask {@link #mayUseText}), no microphone ({@code SparkDlcVoiceChatPlugin}, still hears) and no public
+ * tablet chat ({@code TabletStateService}); the killers' tablet channel stays. A dead Cat Killer is a spectator like
+ * any other.
+ * 存活的猫娘杀手不能说话（所有者 2026-12-12：「猫娘杀手不再能说话」），沿用原 T病毒病原体的禁言（病原体的禁言已于 2026-12-13
+ * 移除）：不能发送聊天，不能使用 /me、/say（{@link #register}，先于所有默认阶段的聊天监听器，因此不会被任何转发送出），不能使用
+ * /msg、/tell、/w、/teammsg、/tm（原版直接投递，那里的 mixin 询问 {@link #mayUseText}），不能使用麦克风
+ * （{@code SparkDlcVoiceChatPlugin}，仍能听见），也不能在平板公共频道发言（{@code TabletStateService}）；杀手平板频道不受影响。
+ * 死亡的猫娘杀手与其他旁观者相同。
  */
 public final class CatKillerSpeech {
     public static final String MUTED_KEY = "message.sparkdlc.cat_killer.muted";
-    /** Ordered before {@link Event#DEFAULT_PHASE}, like the Pathogen's. / 排在默认阶段之前，与病原体相同。 */
+    /** Ordered before {@link Event#DEFAULT_PHASE}. / 排在默认阶段之前。 */
     static final Identifier MUTE_PHASE = SparkDLC.id("cat_killer_mute");
 
     private CatKillerSpeech() {

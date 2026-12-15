@@ -198,8 +198,12 @@ public final class MapSceneTaskGameTest implements FabricGameTest {
             context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.open(player,pos),"assigned fixture could not open a puzzle");
             var view=dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.snapshot(player);
             context.assertTrue(!dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.act(player,new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameActionC2SPacket(view.session(),pos,view.sequence(),"configure",2,1)),"a participant changed the quest configuration");
+            // The refused move above used up its sequence number, so the next input carries the current one; a stale
+            // number is dropped before the distance check ever runs. / 上面被拒绝的操作已消耗其序号，因此下一次输入带当前序号；
+            // 过期序号在距离检查之前就被丢弃。
+            int remoteSequence=dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.snapshot(player).sequence();
             player.refreshPositionAndAngles(pos.getX()+20,pos.getY(),pos.getZ(),0,0);
-            context.assertTrue(!dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.act(player,new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameActionC2SPacket(view.session(),pos,view.sequence(),"choose",0,0)),"remote puzzle input was accepted");
+            context.assertTrue(!dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.act(player,new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameActionC2SPacket(view.session(),pos,remoteSequence,"choose",0,0)),"remote puzzle input was accepted");
             context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.snapshot(player)==null,"remote departure retained an actionable puzzle");
             player.refreshPositionAndAngles(pos.getX()+0.5,pos.getY(),pos.getZ()+2.5,180,0);
             context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameService.open(player,pos),"zero-cooldown retry failed");
@@ -605,6 +609,112 @@ public final class MapSceneTaskGameTest implements FabricGameTest {
             world.setBlockState(pos,Blocks.STONE.getDefaultState());
             context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPoints.snapshot(world).stream().noneMatch(p->p.pos().equals(pos)),"replaced block retained a stale point");
         } finally {player.cleanup();MapTaskService.forgetWorld(world);}
+        context.complete();
+    }
+
+    @GameTest(templateName=EMPTY_STRUCTURE,batchId="minigame_catalogue_assignment")
+    public void everyCataloguedMinigameAssignsFinishesAndPaysTokensOnce(TestContext context) {
+        var world=context.getWorld();var game=GameWorldComponent.KEY.get(world);var status=game.getGameStatus();
+        var player=new TestPlayer(world);
+        NbtCompound config=new NbtCompound();
+        MapTaskConfiguration.setEnabled(config,MapTaskConfiguration.Feature.MINIGAMES,true);
+        MapTaskService.configureWorld(world,config);
+        try {
+            game.addRole(player.getUuid(),WatheRoles.CIVILIAN); game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            int tokens=0;
+            for(String type:MapTaskConfiguration.MINIGAMES) {
+                context.assertTrue(MapTaskConfiguration.taskEnabled(config,MapTaskConfiguration.TaskType.fromId("minigame:"+type)),"catalogue entry "+type+" is not enabled by default");
+                context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigameGames.create(type,42L,0L)!=null,"catalogue entry "+type+" has no round logic");
+                context.assertTrue(MapTaskService.assign(player,"minigame:"+type),"assigning "+type+" failed");
+                context.assertTrue(MapTaskService.finishMinigame(player,type),"finishing "+type+" failed");
+                tokens+=2;
+                context.assertTrue(MapTaskPlayerComponent.KEY.get(player).tokens()==tokens,"finishing "+type+" did not pay the base token reward exactly once");
+                context.assertTrue(!MapTaskService.finishMinigame(player,type),"replaying "+type+" paid again");
+            }
+        } finally {MapTaskService.clear(player);game.getRoles().remove(player.getUuid());game.setGameStatus(status);player.cleanup();MapTaskService.forgetWorld(world);}
+        context.complete();
+    }
+
+    @GameTest(templateName=EMPTY_STRUCTURE,batchId="minigame_round_logic_validation")
+    public void serverRoundsCompleteOnLegalInputsAndRejectIllegalOnes(TestContext context) {
+        var world=context.getWorld();
+        try {
+            for(String type:MapTaskConfiguration.MINIGAMES) {
+                var game=new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigame(type,7L,0L);
+                context.assertTrue(!game.complete()&&!game.failed(),"a fresh "+type+" round started decided");
+                context.assertTrue(!game.act("configure",0,0,1L),type+" accepted an alien action");
+                context.assertTrue(!game.act("cancel",0,0,1L),type+" accepted the session-level cancel verb");
+            }
+            for (int seed = 0; seed < 32; seed++) {
+                for (int phase = 1; phase <= 2; phase++) {
+                    var game = new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigame("lockpick", seed, 0L);
+                    int clicks = 0;
+                    for (long time = phase; time < 2400 && !game.complete() && !game.failed(); time += 2) {
+                        game.advance(time);
+                        var state = game.snapshot();
+                        if (Math.abs(state.getInt("pos") - state.getInt("target")) <= state.getInt("width") / 2) {
+                            context.assertTrue(game.act("click", 0, 0, time), "valid click rejected");
+                            clicks++;
+                        }
+                    }
+                    context.assertTrue(game.complete() && clicks == 5, "unreachable target: " + seed + "/" + phase);
+                    var result = game.snapshot();
+                    context.assertTrue(result.getBoolean("complete") && result.getInt("pin") == 5, "bad final snapshot");
+                }
+            }
+            var lights=new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigame("lights_out",7L,0L);
+            context.assertTrue(lights.snapshot().getIntArray("lit").length==25,"lights_out does not drive a 5x5 panel");
+            boolean anyLit=false;
+            for(int cell:lights.snapshot().getIntArray("lit"))if(cell==1)anyLit=true;
+            context.assertTrue(anyLit,"lights_out generated an already-solved panel");
+            var maze=new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigame("maze",7L,0L);
+            context.assertTrue(!maze.act("move",4,0,1L),"maze accepted an out-of-range direction");
+            var memory=new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapMinigame("memory_match",7L,0L);
+            context.assertTrue(!memory.act("flip",16,0,1L),"memory_match accepted a card outside the grid");
+            memory.advance(2);
+            context.assertTrue(memory.act("flip",0,0,2L),"memory_match rejected the first legal flip");
+            var hidden=memory.snapshot().getIntArray("cards");
+            int hiddenCount=0;
+            for(int face:hidden)if(face<0)hiddenCount++;
+            context.assertTrue(hiddenCount==15,"memory_match leaked face values of unflipped cards");
+        } finally {MapTaskService.forgetWorld(world);}
+        context.complete();
+    }
+
+    @GameTest(templateName=EMPTY_STRUCTURE,batchId="cleanup_reward_guard")
+    public void cleanupRewardPaysTaskRewardOncePerCooldownAndNeverForIneligiblePlayers(TestContext context) {
+        var world=context.getWorld();var game=GameWorldComponent.KEY.get(world);var status=game.getGameStatus();long time=world.getTime();
+        var player=new TestPlayer(world);
+        NbtCompound config=new NbtCompound();
+        MapTaskConfiguration.setEnabled(config,MapTaskConfiguration.Feature.MINIGAMES,true);
+        MapTaskConfiguration.setNumber(config,MapTaskConfiguration.NumberField.REFRESH_SECONDS,20);
+        MapTaskService.configureWorld(world,config);
+        try {
+            MapTaskService.rewardCleanup(player);
+            context.assertTrue(MapTaskPlayerComponent.KEY.get(player).tokens()==0,"an inactive round paid cleanup rewards");
+            game.addRole(player.getUuid(),WatheRoles.CIVILIAN); game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            MapTaskService.rewardCleanup(player);
+            context.assertTrue(MapTaskPlayerComponent.KEY.get(player).tokens()==2,"cleanup did not pay the base minigame tokens");
+            MapTaskService.rewardCleanup(player);
+            context.assertTrue(MapTaskPlayerComponent.KEY.get(player).tokens()==2,"cleanup rewarded again inside the same cooldown");
+            ((net.minecraft.world.level.ServerWorldProperties)world.getLevelProperties()).setTime(time+20*20L+1);
+            MapTaskService.rewardCleanup(player);
+            context.assertTrue(MapTaskPlayerComponent.KEY.get(player).tokens()==4,"cleanup reward never refreshed after the cooldown");
+            NbtCompound custom=new NbtCompound();
+            MapTaskConfiguration.setEnabled(custom,MapTaskConfiguration.Feature.MINIGAMES,true);
+            MapTaskConfiguration.setReward(custom,MapTaskConfiguration.TaskType.CLEAN_DEBRIS,new MapTaskConfiguration.Reward(MapTaskConfiguration.RewardMode.CUSTOM,9,4,0));
+            MapTaskService.configureWorld(world,custom);
+            int coins=dev.doctor4t.wathe.cca.PlayerShopComponent.KEY.get(player).getBalance();
+            ((net.minecraft.world.level.ServerWorldProperties)world.getLevelProperties()).setTime(time+40*20L+2);
+            MapTaskService.rewardCleanup(player);
+            context.assertTrue(MapTaskPlayerComponent.KEY.get(player).tokens()==8,"cleanup ignored the configured custom token reward");
+            context.assertTrue(dev.doctor4t.wathe.cca.PlayerShopComponent.KEY.get(player).getBalance()==coins+9,"cleanup ignored the configured custom coin reward");
+            game.getRoles().remove(player.getUuid());
+            int tokens=MapTaskPlayerComponent.KEY.get(player).tokens();
+            ((net.minecraft.world.level.ServerWorldProperties)world.getLevelProperties()).setTime(time+60*20L+3);
+            MapTaskService.rewardCleanup(player);
+            context.assertTrue(MapTaskPlayerComponent.KEY.get(player).tokens()==tokens,"a roleless player received cleanup rewards");
+        } finally {game.addRole(player.getUuid(),WatheRoles.CIVILIAN);game.getRoles().remove(player.getUuid());game.setGameStatus(status);((net.minecraft.world.level.ServerWorldProperties)world.getLevelProperties()).setTime(time);MapTaskService.clear(player);player.cleanup();MapTaskService.forgetWorld(world);}
         context.complete();
     }
 

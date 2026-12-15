@@ -30,9 +30,12 @@ public final class FerrymanRules {
 
     /**
      * The Ferryman is never drawn below this population; it carries its own win condition, so small rounds keep it out.
-     * 低于该人数时不抽取摆渡人：它自带胜利条件，小对局不放入。
+     * Owner rule 2026-12-13: sixteen players from now on (it was eight), because below that the ferry economy and the
+     * one-soul-per-six-players quota leave the role too thin to play.
+     * 低于该人数时不抽取摆渡人：它自带胜利条件，小对局不放入。所有者规则 2026-12-13：即日起为 16 人（原为 8），
+     * 因为再少的话摆渡经济与「每 6 名玩家一具」的名额都让这个身份薄到无法成局。
      */
-    public static final int MIN_PLAYERS = 8;
+    public static final int MIN_PLAYERS = 16;
 
     /** The ability key is armed 60 s after the round starts and 5 s after a successful block. / 技能键开局 60 秒冷却，成功格挡后 5 秒。 */
     public static final int INITIAL_COOLDOWN_TICKS = 60 * 20;

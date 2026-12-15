@@ -67,6 +67,6 @@ public abstract class FactionLetterAndKillRewardMixin {
             boolean force,
             CallbackInfo ci
     ) {
-        FactionKillRewardAdapter.applyCustomKillReward(victim, killer);
+        FactionKillRewardAdapter.applyCustomKillReward(victim, killer, deathReason);
     }
 }

@@ -62,10 +62,10 @@ final class WatheShopScenes {
 
     /**
      * Grenade (GrenadeItem, GrenadeEntity; Spark: SparkDLC GrenadeBlastMixin): one right-click throws it,
-     * it blows up on the first thing it touches and kills everyone within 5 blocks in a straight line, the thrower
+     * it blows up on the first thing it touches and kills everyone within 3.5 blocks in a straight line, the thrower
      * included. On Spark the train's walls, windows and closed doors shield (furniture, glass panels and other soft
      * blocks barely shorten the reach); plain Wathe uses a cube with no cover. 3 min cooldown, single use.
-     * 手雷：右键一下扔出，撞到任何东西即爆炸，按直线炸死 5 格内所有人（包括扔的人）。Spark 上车墙、车窗和关着的门能挡住爆炸
+     * 手雷：右键一下扔出，撞到任何东西即爆炸，按直线炸死 3.5 格内所有人（包括扔的人）。Spark 上车墙、车窗和关着的门能挡住爆炸
      * （家具、玻璃板等软方块只稍微缩短射程）；原版 Wathe 是没有掩体的立方体范围。冷却 3 分钟，用一次就没。
      */
     private static void grenade(SceneBuilder scene, SceneBuildingUtil util) {
@@ -90,7 +90,7 @@ final class WatheShopScenes {
         scene.idle(10);
         Actors.swing(scene, killer);
         Actors.hold(scene, killer, ItemStack.EMPTY);
-        // 5.4 blocks short of the thrower, so the 5-block ring leaves them outside. / 离扔的人 5.4 格，5 格圆圈不含扔的人。
+        // 5.4 blocks short of the thrower, so the 3.5-block ring leaves them outside. / 离扔的人 5.4 格，3.5 格圆圈不含扔的人。
         Vec3d impact = new Vec3d(1.0, 1.05, 1.5);
         Actors.toss(scene, stack("wathe:thrown_grenade"), new Vec3d(6.4, 2.52, 1.5), impact, 11, 0.4, false,
                 ThrownElement.Flight.UPRIGHT);
@@ -105,7 +105,7 @@ final class WatheShopScenes {
         scene.idle(5);
         scene.overlay().showText(90)
                 .colored(PonderPalette.RED)
-                .text("5 格内的人一般当场被炸死；扔的人自己站得太近也一样")
+                .text("3.5 格内的人一般当场被炸死；扔的人自己站得太近也一样")
                 .independent()
                 .attachKeyFrame();
         scene.idle(100);

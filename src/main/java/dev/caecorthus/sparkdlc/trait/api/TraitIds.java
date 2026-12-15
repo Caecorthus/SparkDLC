@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits;
 import dev.caecorthus.sparkdlc.trait.global.ChildishTrait;
 import dev.caecorthus.sparkdlc.trait.global.RefugeeTrait;
+import dev.caecorthus.sparkdlc.trait.global.StandsFirmTrait;
 import dev.caecorthus.sparkdlc.trait.global.pig.PigTrait;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceTrait;
@@ -59,6 +60,9 @@ public final class TraitIds {
     /** Refugee (难民), hidden and unique across all factions. The Lone Walker queue checks it at death and spends
      *  it at revival. / 难民，全局唯一的隐藏词条。孤行者复活队列在死亡时查询它，并在复活时消耗它。 */
     public static final Identifier REFUGEE = RefugeeTrait.ID;
+
+    /** Stands Firm (立场坚定), fixed on the Charon and every Lost Soul. / 立场坚定，卡戎与每一个迷失的灵魂固定自带。 */
+    public static final Identifier STANDS_FIRM = StandsFirmTrait.ID;
 
     /** God's Mission (神的使命), hidden, the Time Keeper's only: the Priest conversion asks for it every second and
      *  spends it when the Time Keeper becomes the Priest. / 神的使命，隐藏词条，仅计时员：神父转变每秒查询它，并在计时员变成

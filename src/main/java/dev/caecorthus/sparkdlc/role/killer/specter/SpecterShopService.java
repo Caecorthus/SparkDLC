@@ -9,14 +9,15 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 
 /**
- * The Specter's role shop: one ghost-trigger entry, 50 coins, poison-style frame, inserted between the shared shop's
- * weapon/poison group and its tool group. Registered in the DEFAULT phase like every other killer shop (Hunter, Ninja,
- * Bell Ringer, Time Stealer, Witch Maiden): Wathe seeds the base entries into the context before the event runs, so
- * the insertion point exists, and the traits' {@code sparkdlc:charisma_discount} phase (ordered after DEFAULT)
- * still discounts this entry for a Charisma Specter.
- * 幽魂职业商店：一个鬼魂触发器条目，50 金币，毒药类边框，插在通用商店的武器/毒药组与工具组之间。与其他杀手商店（猎人、忍者、
- * 敲钟人、窃时者、巫女）一样注册在默认阶段：Wathe 在事件运行前已把基础条目放入上下文，因此插入点已存在；词条排在默认
- * 阶段之后的 {@code sparkdlc:charisma_discount} 阶段仍会为拥有魅力的幽魂打折本条目。
+ * The Specter's role shop: one ghost-trigger entry, 75 coins (50 until owner 2026-12-14), poison-style frame,
+ * inserted between the shared shop's weapon/poison group and its tool group. Registered in the DEFAULT phase like
+ * every other killer shop (Hunter, Ninja, Bell Ringer, Time Stealer, Witch Maiden): Wathe seeds the base entries into
+ * the context before the event runs, so the insertion point exists, and the traits' {@code sparkdlc:charisma_discount}
+ * phase (ordered after DEFAULT) still discounts this entry for a Charisma Specter.
+ * 幽魂职业商店：一个鬼魂触发器条目，75 金币（所有者 2026-12-14 前为 50），毒药类边框，插在通用商店的武器/毒药组与
+ * 工具组之间。与其他杀手商店（猎人、忍者、敲钟人、窃时者、巫女）一样注册在默认阶段：Wathe 在事件运行前已把基础条目
+ * 放入上下文，因此插入点已存在；词条排在默认阶段之后的 {@code sparkdlc:charisma_discount} 阶段仍会为拥有魅力的幽魂
+ * 打折本条目。
  *
  * <p>The same listener drops Wathe's native Psycho Mode, Poison Vial and Scorpion from the Specter's shop (owner
  * decision 2026-11-10: the Specter sells none of the three). The removal is role-scoped on purpose: other roles sell,
@@ -33,7 +34,7 @@ public final class SpecterShopService {
     public static final String ENTRY_ID = "ghost_trigger";
     /** Ids emitted by Wathe's {@code KillerShopBuilder}. / Wathe {@code KillerShopBuilder} 产出的条目 id。 */
     static final Set<String> REMOVED_NATIVE_ENTRY_IDS = Set.of("psycho_mode", "poison_vial", "scorpion");
-    private static final int PRICE = 50;
+    static final int PRICE = 75;
     private static boolean registered;
 
     private SpecterShopService() {

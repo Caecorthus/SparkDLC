@@ -257,6 +257,24 @@ public final class SparkDlcDeathReasons {
      * 不是攻击：强制、没有击杀者，并登记为词条终结死因。由 {@code role/killer/dio} 发出。
      */
     public static final Identifier DIO_FINAL_CARNIVAL_END = SparkDLC.id("dio_final_carnival_end");
+    /**
+     * The Pathogen Moment's 引爆病毒 (owner 2026-12-13): a Pathogen detonated the shop Virus in a carrier within 3 blocks.
+     * An ordinary, non-forced attack of the Pathogen, so protections and shields answer it. Issued by
+     * {@code role/neutral/pathogen}.
+     * 病原时刻的引爆病毒（所有者 2026-12-13）：病原体引爆了 3 格内带毒者身上的商店病毒。病原体的一次普通、非强制攻击，因此各项
+     * 保护与护盾照常作答。由 {@code role/neutral/pathogen} 发出。
+     */
+    public static final Identifier PATHOGEN_DETONATION = SparkDLC.id("pathogen_detonation");
+    /**
+     * A bomb drone's blast (owner 2026-12-14, 「自爆无人机不再被认定为定时炸弹击杀，而是无人机爆炸」). Ordinary, non-forced
+     * attacks credited to the drone's owner. Until 2026-12-14 the drone passed NoellesRoles' {@code noellesroles:bomb},
+     * which stays the timed bomb's own reason (and is still how older replays and records name those drone kills).
+     * Issued by {@code role/killer/bomber/drone/DroneCombatService}.
+     * 炸弹无人机的爆炸（所有者 2026-12-14，「自爆无人机不再被认定为定时炸弹击杀，而是无人机爆炸」）。普通、非强制的攻击，记在
+     * 无人机主人名下。2026-12-14 之前无人机沿用 NoellesRoles 的 {@code noellesroles:bomb}；该死因仍只属于定时炸弹（较早的回放与
+     * 记录里那些无人机击杀仍以它命名）。由 {@code role/killer/bomber/drone/DroneCombatService} 发出。
+     */
+    public static final Identifier DRONE_EXPLOSION = SparkDLC.id("drone_explosion");
 
     /**
      * Caught in the blast of the demolition mode's bomb ({@code gamemode/demolition/DemolitionService}). One

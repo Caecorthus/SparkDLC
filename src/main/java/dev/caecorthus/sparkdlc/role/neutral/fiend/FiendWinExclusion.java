@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.neutral.fiend;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenSettlement;
 import dev.caecorthus.sparkdlc.role.neutral.cat.SchrodingersCatSettlement;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanSettlement;
+import dev.caecorthus.sparkdlc.role.neutral.koko.KokoWinService;
 import dev.caecorthus.sparkdlc.role.neutral.stowaway.StowawaySettlement;
 import net.minecraft.entity.player.PlayerEntity;
 import org.jetbrains.annotations.Nullable;
@@ -32,13 +33,15 @@ public final class FiendWinExclusion {
 
     /**
      * Keeps the host's alive answer, except that a dormant Fiend, the Black Raven, the Stowaway, an untransformed
-     * Schrödinger's Cat and a Charon with no Lost Souls never count. Dead players skip every lookup.
-     * 保留宿主的存活判断结果，唯独休眠魔人、黑羽鸦、偷渡客、未转化的薛定谔之猫以及没有迷失灵魂的卡戎永不计入。已死亡玩家不会
+     * Schrödinger's Cat, a Charon with no Lost Souls and a Koko (owner 2026-12-13, {@link KokoWinService}) never
+     * count. Dead players skip every lookup.
+     * 保留宿主的存活判断结果，唯独休眠魔人、黑羽鸦、偷渡客、未转化的薛定谔之猫、没有迷失灵魂的卡戎以及可可（所有者 2026-12-13，
+     * {@link KokoWinService}）永不计入。已死亡玩家不会
      * 进行这些判断。
      */
     public static boolean countsAsAlive(boolean hostAlive, @Nullable PlayerEntity player) {
         return hostAlive && !FiendParticipation.isDormantFiend(player) && !BlackRavenSettlement.isExcluded(player)
                 && !StowawaySettlement.isExcluded(player) && !SchrodingersCatSettlement.isExcluded(player)
-                && !FerrymanSettlement.isExcluded(player);
+                && !FerrymanSettlement.isExcluded(player) && !KokoWinService.isExcluded(player);
     }
 }

@@ -30,12 +30,13 @@ import java.util.UUID;
 
 /**
  * Server side of the Virus (病毒). Using it on a player makes that player a carrier: NoellesRoles counts the player as
- * infected, and the target sneezes at once if they were not infected yet (owner 2026-12-12). Put on a platter instead
+ * infected, and the target sneezes at once if they were not infected yet (owner 2026-12-12) and is told at once that
+ * they feel unwell (owner 2026-12-13). Put on a platter instead
  * ({@code VirusPlatterService}), it does the same to whoever eats or drinks the next item taken from it. Every 30 s a carrier infects the nearest uninfected non-Pathogen within 3
  * blocks in line of sight and sneezes again. Those new cases are plain infections and never carriers themselves (Q1).
  * The Toxicologist's antidote cures a carrier of both the virus and the infection (Q3).
  * 病毒的服务端逻辑。对玩家使用后该玩家成为带毒者：NoellesRoles 将其视为已感染，目标此前未感染时立刻打喷嚏（所有者
- * 2026-12-12）。放进餐盘时（{@code VirusPlatterService}），对吃喝从中拿走的下一件物品的人产生同样效果。带毒者每 30 秒感染 3 格内
+ * 2026-12-12），并立刻得知自己身体不适（所有者 2026-12-13）。放进餐盘时（{@code VirusPlatterService}），对吃喝从中拿走的下一件物品的人产生同样效果。带毒者每 30 秒感染 3 格内
  * 视线中最近的一名未感染非病原体并再次打喷嚏；被传染者只是普通感染，不会继续带毒（Q1）。毒理学家的解毒剂会同时清除
  * 带毒者的病毒与感染（Q3）。
  */
@@ -45,6 +46,8 @@ public final class VirusService {
     public static final Identifier VIRUS_USED_EVENT = SparkDLC.id("pathogen_virus_used");
     public static final Identifier VIRUS_SPREAD_EVENT = SparkDLC.id("pathogen_virus_spread");
     public static final Identifier VIRUS_CURED_EVENT = SparkDLC.id("pathogen_virus_cured");
+    /** The shop Virus's "you have been infected" line. / 商店病毒的“你被传染了”提示。 */
+    static final String INFECTED_NOTICE_KEY = "message.sparkdlc.pathogen.infected_notice";
 
     private VirusService() {
     }
@@ -108,7 +111,7 @@ public final class VirusService {
             }
         }
 
-        infect(target, user.getUuid());
+        infect(target, user.getUuid(), true);
         recordPair(user, VIRUS_USED_EVENT, target);
         user.sendMessage(Text.translatable("message.sparkdlc.pathogen.virus_applied", target.getDisplayName()),
                 true);
@@ -117,21 +120,54 @@ public final class VirusService {
 
     /**
      * Makes {@code target} a carrier for {@code source}, the Virus's effect wherever it came from (used on the player,
-     * or eaten from a laced platter). An infected non-carrier is upgraded (Q9) silently; a fresh one also gets
-     * NoellesRoles' own delayed notice and sneezes at once ({@link PathogenRules#sneezesOnInfection}).
+     * or eaten from a laced platter). An infected non-carrier is upgraded (Q9) silently. A fresh one sneezes at once
+     * ({@link PathogenRules#sneezesOnInfection}); with {@code tellNow} (the Virus used on a player, owner 2026-12-13:
+     * 「不仅会立即播放咳嗽声，还会告诉该名玩家你被传染了」) it also reads "你被传染了" on the action bar at
+     * once and NoellesRoles' delayed sneeze and line are cancelled, so nothing repeats later; without it (a laced
+     * platter) NoellesRoles' delayed notice stays as it was.
      * 让 {@code target} 成为由 {@code source} 带来的带毒者，即病毒的效果，不论来自对玩家使用还是吃下放了病毒的餐盘食物。已感染但
-     * 未带毒者被无声升级（Q9）；新感染者同时获得 NoellesRoles 自带的延迟提示，并立刻打喷嚏（{@link PathogenRules#sneezesOnInfection}）。
+     * 未带毒者被无声升级（Q9）。新感染者立刻打喷嚏（{@link PathogenRules#sneezesOnInfection}）；{@code tellNow} 为真时（对玩家使用
+     * 病毒，所有者 2026-12-13）还会立刻在动作栏收到“你被传染了”，并取消 NoellesRoles 的延迟喷嚏与提示，
+     * 之后不再重复；为假时（放了病毒的餐盘）保留 NoellesRoles 原有的延迟提示。
      */
-    static void infect(ServerPlayerEntity target, @Nullable UUID source) {
+    static void infect(ServerPlayerEntity target, @Nullable UUID source, boolean tellNow) {
         InfectedPlayerComponent infected = InfectedPlayerComponent.KEY.get(target);
         boolean wasInfected = infected.isInfected();
         if (!wasInfected) {
-            infected.setInfected(true, source);
+            if (tellNow) {
+                PathogenMomentService.infectWithoutDelayedNotice(target, source);
+            } else {
+                infected.setInfected(true, source);
+            }
         }
         VirusCarrierComponent.KEY.get(target).startCarrying(source);
-        if (PathogenRules.sneezesOnInfection(wasInfected)) {
+        // The Virus used on a player always tells its target, even one the silent active skill infected earlier
+        // (owner: 「立即播放咳嗽声，还会告诉该名玩家你被传染了」); a platter keeps the old fresh-infection-only sneeze.
+        // 对玩家使用病毒时总是告知目标，即使对方此前已被无声的主动技能感染（主人：「立即播放咳嗽声，还会告诉该名玩家你被传染了」）；
+        // 餐盘仍只在新感染时打喷嚏。
+        if (tellNow || PathogenRules.sneezesOnInfection(wasInfected)) {
             sneeze(target);
+            if (tellNow) {
+                target.sendMessage(Text.translatable(INFECTED_NOTICE_KEY), true);
+            }
         }
+    }
+
+    /**
+     * The Pathogen's ability key in the Pathogen Moment gives the Virus (owner 2026-12-14): {@code target} becomes a
+     * carrier for {@code pathogen} with the item's effect, but silently, as everything the ability does: no sneeze, no
+     * line now or later. Recorded as a Virus use. The caller has already chosen the target by the ability's own
+     * gates (the same as its infection and its detonation), not the item's range and faction gate.
+     * 病原时刻中病原体的技能键给予病毒（所有者 2026-12-14）：{@code target} 成为由 {@code pathogen} 带来的带毒者，效果与物品
+     * 相同，但和技能的其他效果一样无声：不打喷嚏，当下与之后都没有提示。记为一次病毒使用。目标已由调用方按技能自身的门槛
+     * （与技能的感染和引爆相同）选定，不经过物品的距离与阵营判定。
+     */
+    static void giveSilently(ServerPlayerEntity pathogen, ServerPlayerEntity target) {
+        if (!InfectedPlayerComponent.KEY.get(target).isInfected()) {
+            PathogenMomentService.infectWithoutDelayedNotice(target, pathogen.getUuid());
+        }
+        VirusCarrierComponent.KEY.get(target).startCarrying(pathogen.getUuid());
+        recordPair(pathogen, VIRUS_USED_EVENT, target);
     }
 
     /**
@@ -150,7 +186,7 @@ public final class VirusService {
                 VirusCarrierComponent.isCarrier(eater))) {
             return false;
         }
-        infect(eater, source);
+        infect(eater, source, false);
         ServerPlayerEntity lacer = source == null || eater.getServer() == null
                 ? null
                 : eater.getServer().getPlayerManager().getPlayer(source);

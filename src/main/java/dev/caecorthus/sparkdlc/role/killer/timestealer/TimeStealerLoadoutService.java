@@ -66,11 +66,11 @@ public final class TimeStealerLoadoutService {
 
     /**
      * Called every server tick for every player from {@link TimeStealerPlayerComponent}. A living Time Stealer gets
-     * the role's reconcile (one Clock in the hotbar, the lazily granted Gift Watch, the stamp upkeep). Any other
+     * the role's reconcile (one Clock in the hotbar, the Gift Watch granted from the tick, the stamp upkeep). Any other
      * living participant is never stripped: only his own cooldown displays and a pending stamp re-delivery are kept
      * honest ({@link #tickOtherHolder}). The staggered sweep takes the items only of a match participant who is not
      * playing and alive ({@link #stripsStray}).
-     * 由组件对每名玩家每 tick 调用。存活窃时者得到职业的校正（快捷栏一个时钟、延迟发放的赠时怀表、邮票维护）。其他存活
+     * 由组件对每名玩家每 tick 调用。存活窃时者得到职业的校正（快捷栏一个时钟、由 tick 发放的赠时怀表、邮票维护）。其他存活
      * 参与者从不被收走：只维护其自身的冷却显示与待补发的邮票（{@link #tickOtherHolder}）。错峰清扫只收走不在局或已死亡的
      * 对局参与者的物品（{@link #stripsStray}）。
      */
@@ -78,7 +78,7 @@ public final class TimeStealerLoadoutService {
         if (TimeStealerStampService.mayHold(player)) {
             ensureClockInHotbar(player);
             TimeStealerClockService.keepDisplayedCooldown(player);
-            // Granted lazily: the Conscience trait settles after RoleAssigned. / 延迟发放：善良词条在 RoleAssigned 之后才确定。
+            // Every Time Stealer's second watch, granted from this tick. / 每名窃时者的第二块怀表，由此 tick 发放。
             TimeGiftWatchLoadout.tickHolder(player);
             TimeStealerStampService.tickOwner(player);
             return;

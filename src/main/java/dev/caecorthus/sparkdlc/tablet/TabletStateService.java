@@ -14,7 +14,6 @@ import dev.caecorthus.sparkdlc.sabotage.PowerMonitorTabletSnapshots;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerSharedCameras;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneTabletSnapshots;
 import dev.caecorthus.sparkdlc.role.neutral.jester.JesterMomentService;
-import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenVisibility;
 import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
 import dev.caecorthus.sparkdlc.sabotage.SabotageTabletSnapshots;
 import com.mojang.authlib.GameProfile;
@@ -316,17 +315,17 @@ public final class TabletStateService {
     }
 
     /**
-     * Public proximity chat: speaking out loud, so voice mutes apply (a T-Virus Pathogen, a Jester in its moment, a
+     * Public proximity chat: speaking out loud, so voice mutes apply (a living Cat Killer, a Jester in its moment, a
      * player hanged by the Noose). Each holder in range of the sender ({@link TabletPublicRules}) gets its own copy in
      * its own inbox, with the sender and the static decided by its distance right now; holders out of range never get
      * it, not even later.
-     * 公共近距离聊天：等同于开口说话，因此语音禁言同样适用（T病毒病原体、小丑时刻中的小丑、被套绳吊住的玩家）。发送者范围内的每名持有者
+     * 公共近距离聊天：等同于开口说话，因此语音禁言同样适用（存活的猫娘杀手、小丑时刻中的小丑、被套绳吊住的玩家）。发送者范围内的每名持有者
      * 各自收到一份副本存入自己的收件箱，发送者是否可见与噪声都由此刻的距离决定；范围外的持有者永远收不到。
      */
     private static void sendPublicChat(ServerPlayerEntity sender, ServerWorld world, String message) {
         // A player hanged by the Noose cannot speak either (owner 2026-12-04). / 被套绳吊住的玩家同样无法说话（所有者 2026-12-04）。
         // A living Cat Killer cannot speak either (owner 2026-12-12). / 存活的猫娘杀手同样不能说话（所有者 2026-12-12）。
-        if (PathogenVisibility.isMuted(sender) || JesterMomentService.isVoiceBlocked(sender)
+        if (JesterMomentService.isVoiceBlocked(sender)
                 || NooseService.isHanged(sender)
                 || dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerSpeech.isMuted(sender)) {
             sender.sendMessage(Text.translatable("message.sparkdlc.tablet.public_muted"), true);

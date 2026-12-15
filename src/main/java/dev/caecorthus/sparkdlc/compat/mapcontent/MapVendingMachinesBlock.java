@@ -127,9 +127,38 @@ public class MapVendingMachinesBlock extends Block implements BlockEntityProvide
         int index = machine.nextOfferIndex(offers.size());
         MapVendingMachinesBlockEntity.Offer offer = offers.get(index);
         serverPlayer.sendMessage(Text.translatable("block.noellesroles.vending_machines.offer",
-                index + 1, offers.size(), offer.stack().getCount() + "×" + offer.stack().getName().getString(),
-                offer.price(), offer.currency()).formatted(Formatting.AQUA), true);
+                index + 1, offers.size(), goodsText(offer), offer.price(), currencyText(offer.currency()))
+                .formatted(Formatting.AQUA), true);
         return ActionResult.CONSUME;
+    }
+
+    /**
+     * The goods line as a nested text: count × the item's own name, kept as translatable content so
+     * the client renders it in its own language instead of the server's flattened string.
+     * 商品行的嵌套文本：数量 × 物品自身的名字，保留可翻译内容，由客户端按自己的语言渲染，
+     * 不用服务端展平后的字符串。
+     */
+    private static Text goodsText(MapVendingMachinesBlockEntity.Offer offer) {
+        return Text.literal(offer.stack().getCount() + "×").append(offer.stack().getName());
+    }
+
+    /**
+     * The price's currency as a nested text: known historical names resolve through the exact same
+     * lang keys the DLC vending machine uses ({@link VendingCurrency#nameKey()}), the map minigame
+     * token through its own noellesroles key, and anything the stock never heard of honestly shows
+     * its raw NBT name. 价格货币的嵌套文本：已知历史货币名经 DLC 售货机完全相同的语言键解析
+     * （{@link VendingCurrency#nameKey()}），地图小游戏代币走自己的 noellesroles 键，库存中闻所未闻的
+     * 货币如实地展示其原始 NBT 名。
+     */
+    private static Text currencyText(String currency) {
+        VendingCurrency mapped = mapCurrency(currency);
+        if (mapped != null) {
+            return Text.translatable(mapped.nameKey());
+        }
+        if ("minigame_token".equals(currency)) {
+            return Text.translatable("block.noellesroles.vending_machines.currency.minigame_token");
+        }
+        return Text.literal(currency);
     }
 
     private static void buy(ServerPlayerEntity player, MapVendingMachinesBlockEntity machine) {
@@ -149,6 +178,10 @@ public class MapVendingMachinesBlock extends Block implements BlockEntityProvide
             return;
         }
         ItemStack goods = offer.stack().copy();
+        if (!player.isCreative() && !SceneItems.canBuy(player, goods)) {
+            player.sendMessage(Text.translatable("block.noellesroles.vending_machines.cannot_buy").formatted(Formatting.RED), true);
+            return;
+        }
         goods.setCount(net.minecraft.util.math.MathHelper.clamp(goods.getCount(), 1, goods.getMaxCount()));
         int price = net.minecraft.util.math.MathHelper.clamp(offer.price(), 0, VendingOffer.MAX_PRICE);
         boolean free = player.isCreative()
@@ -164,7 +197,7 @@ public class MapVendingMachinesBlock extends Block implements BlockEntityProvide
         if (delivered) {
             player.playSoundToPlayer(SoundEvents.BLOCK_DISPENSER_DISPENSE, SoundCategory.BLOCKS, 0.8F, 1.2F);
             player.sendMessage(Text.translatable("block.noellesroles.vending_machines.bought",
-                    offer.stack().getName().getString()).formatted(Formatting.GREEN), true);
+                    offer.stack().getName()).formatted(Formatting.GREEN), true);
         } else {
             player.sendMessage(Text.translatable("block.noellesroles.vending_machines.cannot_buy")
                     .formatted(Formatting.RED), true);

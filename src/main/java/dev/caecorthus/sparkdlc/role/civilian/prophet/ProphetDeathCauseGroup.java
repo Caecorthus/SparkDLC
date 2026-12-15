@@ -68,6 +68,9 @@ public enum ProphetDeathCauseGroup {
             entry("sparkdlc:strangled", BLUNT),
             entry("wathe:grenade", EXPLOSION),
             entry("noellesroles:bomb", EXPLOSION),
+            // The bomb drone's blast (2026-12-14), its own reason since it stopped passing the timed bomb's.
+            // 炸弹无人机的爆炸（2026-12-14），不再沿用定时炸弹的死因后的自有死因。
+            entry("sparkdlc:drone_explosion", EXPLOSION),
             // Potion Gunner TR shell and launcher backblast; the gunner is the responsible player (owner 2026-10-03).
             // 药炮手 TR 炮弹与炮筒尾焰；药炮手为责任人（所有者 2026-10-03）。
             entry("sparkdlc:potion_shell", EXPLOSION),
@@ -140,6 +143,9 @@ public enum ProphetDeathCauseGroup {
             // 迪奥（2026-12-09）：在日光下燃烧是死于他自身的本质；最后的狂欢到时是职业自身的时限，与野人的同组。
             entry("sparkdlc:dio_sunlight", SUPERNATURAL),
             entry("sparkdlc:dio_final_carnival_end", PENALTY),
+            // The Pathogen Moment's virus detonation (2026-12-13): a death by the disease, grouped as supernatural.
+            // 病原时刻的引爆病毒（2026-12-13）：死于病毒，归为超自然。
+            entry("sparkdlc:pathogen_detonation", SUPERNATURAL),
             // Knight rule deaths (self-execution, lost duel, pushing a good player off) are penalties like Wathe's
             // shot_innocent.
             // 骑士规则死亡（自裁、决斗失败、推好人下车）与 Wathe 的 shot_innocent 一样属于惩罚。

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.compat.tacz;
 
 import dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectService;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectService;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -16,16 +17,16 @@ import java.util.Set;
 
 /**
  * The game modes whose rounds forbid TACZ Refabricated's prone position, its crawl (owner 2026-12-07: no prone in
- * murder mode, nor in the demolition mode once its id is known). The dual-select mode is murder with a role pick, so
- * it is listed too. A round counts from the moment it starts until it is reset, whatever its phase; the lobby between
- * rounds is free. Nothing is said to the player: the key is simply dead, as on a static rope.
+ * murder mode, nor in the demolition mode once its id is known). The dual-select and self-select modes are murder
+ * with a role pick, so they are listed too. A round counts from the moment it starts until it is reset, whatever its
+ * phase; the lobby between rounds is free. Nothing is said to the player: the key is simply dead, as on a static rope.
  *
  * <p>Both sides read the same rule ({@link #forbidsCrawl}): the owner's client refuses the key and stands a prone
  * player up ({@code client.compat.tacz.TaczLocalCrawl}, {@code TaczLocalPlayerCrawlMixin}); the server, the authority,
  * ends every player's crawl at the start of each tick of such a round ({@link #register}).</p>
  *
  * 对局中禁止使用 TACZ Refabricated 趴下（它的 crawl）的游戏模式（所有者 2026-12-07：谋杀模式不能趴下，爆破模式在知道它的 id
- * 后同样加入）。双选模式就是带选职业的谋杀模式，因此一并列入。对局从开始到重置为止都算，不论处于哪个阶段；两局之间的大厅不受
+ * 后同样加入）。双选模式与自选模式就是带选职业的谋杀模式，因此一并列入。对局从开始到重置为止都算，不论处于哪个阶段；两局之间的大厅不受
  * 限制。不给玩家任何提示：按键直接无效，与静力绳上相同。
  *
  * <p>双端读取同一条规则（{@link #forbidsCrawl}）：玩家本人的客户端拒绝按键并让已趴下的玩家起身（{@code client.compat.tacz.
@@ -34,7 +35,8 @@ import java.util.Set;
  */
 public final class TaczCrawlModes {
     // Add the demolition mode's id here when it exists. / 爆破模式存在后把它的 id 加到这里。
-    private static final Set<Identifier> NO_CRAWL = Set.of(WatheGameModes.MURDER_ID, DualSelectService.MODE_ID);
+    private static final Set<Identifier> NO_CRAWL = Set.of(WatheGameModes.MURDER_ID, DualSelectService.MODE_ID,
+            SelfSelectService.MODE_ID);
 
     private TaczCrawlModes() {
     }

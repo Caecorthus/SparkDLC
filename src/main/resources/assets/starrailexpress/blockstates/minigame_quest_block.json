@@ -1,9 +1,7 @@
 {
-  "multipart": [
-    {
-      "apply": {
-        "model": "starrailexpress:block/minigame_quest_block"
-      }
+  "variants": {
+    "": {
+      "model": "starrailexpress:block/minigame_quest_block"
     }
-  ]
+  }
 }

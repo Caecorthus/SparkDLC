@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.client.role.killer.remiliaservant.RemiliaServantInstinctRules;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorBlockEntity;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorViewing;
@@ -1211,6 +1212,63 @@ public final class RemiliaGameTest implements FabricGameTest {
             shop.tryBuy(1);
             check(shop.getBalance() == 5 && count(servant, WatheItems.KNIFE) == 1 && count(servant, WatheItems.REVOLVER) == 1,
                     "a knife and a revolver for their prices: " + shop.getBalance());
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The killers' instinct draws a living servant in the servant's role colour (owner 2026-12-14), and leaves every
+     * other player to the usual killer colours: a plain Wathe killer and Remilia stay Wathe's killer red (no answer
+     * here), a civilian stays the passenger green; a dead servant, a servant in creative and the viewer itself get
+     * nothing either.
+     * 杀手本能把存活的仆从画成仆从的职业色（所有者 2026-12-14），其他玩家仍按通常的杀手颜色：普通的 Wathe 杀手与蕾米莉亚仍是 Wathe 的
+     * 杀手红（这里不作答），平民仍是乘客绿；死亡的仆从、创造模式的仆从与观察者自己同样不作答。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theKillersInstinctShowsAServantInItsRoleColour(TestContext context) {
+        check(RemiliaServantInstinctRules.SERVANT_COLOR == RemiliaServantRules.ROLE_COLOR
+                && RemiliaServantInstinctRules.SERVANT_COLOR == 0x716279, "the servant's role colour");
+        check(Integer.valueOf(RemiliaServantInstinctRules.SERVANT_COLOR)
+                        .equals(RemiliaServantInstinctRules.killerInstinctColor(true, true, false, false))
+                        && RemiliaServantInstinctRules.killerInstinctColor(false, true, false, false) == null
+                        && RemiliaServantInstinctRules.killerInstinctColor(true, false, false, false) == null
+                        && RemiliaServantInstinctRules.killerInstinctColor(true, true, true, false) == null
+                        && RemiliaServantInstinctRules.killerInstinctColor(true, true, false, true) == null,
+                "only a living servant other than the viewer, not spectating or in creative");
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity killer = stage.join("ri_killer", WatheRoles.KILLER, 0.0, 2.0, null);
+            ServerPlayerEntity other = stage.join("ri_other", WatheRoles.KILLER, 2.0, 2.0, null);
+            ServerPlayerEntity remilia = stage.join("ri_remilia", SparkDlcRoles.remilia(), -2.0, 0.0, null);
+            ServerPlayerEntity servant = stage.join("ri_servant", SparkDlcRoles.remiliaServant(), 2.0, 0.0, null);
+            ServerPlayerEntity civilian = stage.join("ri_civ", WatheRoles.CIVILIAN, -2.0, 2.0, null);
+            GameWorldComponent game = stage.game;
+            check(Integer.valueOf(RemiliaServantRules.ROLE_COLOR)
+                            .equals(RemiliaServantInstinctRules.killerInstinctColor(killer, servant, game))
+                            && Integer.valueOf(RemiliaServantRules.ROLE_COLOR)
+                            .equals(RemiliaServantInstinctRules.killerInstinctColor(remilia, servant, game)),
+                    "a killer and Remilia see the servant in its role colour");
+            check(RemiliaServantInstinctRules.killerInstinctColor(killer, other, game) == null
+                            && RemiliaServantInstinctRules.killerInstinctColor(servant, killer, game) == null
+                            && RemiliaServantInstinctRules.killerInstinctColor(killer, remilia, game) == null
+                            && RemiliaServantInstinctRules.killerInstinctColor(killer, civilian, game) == null,
+                    "a plain killer, Remilia and a civilian keep the usual killer-instinct colours");
+            check(RemiliaServantInstinctRules.killerInstinctColor(servant, servant, game) == null,
+                    "the servant itself gets no answer");
+            servant.changeGameMode(GameMode.CREATIVE);
+            check(GameFunctions.isPlayerSpectatingOrCreative(servant)
+                            && RemiliaServantInstinctRules.killerInstinctColor(killer, servant, game) == null,
+                    "a servant in creative gets no answer (Wathe's own exclusion)");
+            servant.changeGameMode(GameMode.ADVENTURE);
+            check(Integer.valueOf(RemiliaServantRules.ROLE_COLOR)
+                            .equals(RemiliaServantInstinctRules.killerInstinctColor(killer, servant, game)),
+                    "and back in adventure it is coloured again");
+            ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().add(servant.getUuid());
+            check(!GameFunctions.isPlayerPlayingAndAlive(servant)
+                            && RemiliaServantInstinctRules.killerInstinctColor(killer, servant, game) == null,
+                    "a dead servant gets no answer");
         } finally {
             stage.restore();
         }

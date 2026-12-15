@@ -10,12 +10,22 @@ import java.util.Optional;
  * 药炮手的四种炮弹。序列化 key 存在已装填的炮筒上，必须保持稳定。
  */
 public enum PotionShellType {
-    /** Blindness + Slowness II, non-allies only. / 失明 + 缓慢 II，仅非己方。 */
-    DK("dk", "gw_dk_shell", 50, 5, false, 0x4B3B8F),
-    /** Extra skill and item cooldown, non-allies only. / 额外技能与物品冷却，仅非己方。 */
-    AC("ac", "gw_ac_shell", 100, 7, false, 0x2FB8C9),
-    /** Gold deduction, non-allies only. / 扣除金币，仅非己方。 */
-    MR("mr", "gw_mr_shell", 125, 3, false, 0xE0B23A),
+    /**
+     * Blindness + Slowness II, non-allies only. 7×7 since owner 2026-12-12 ("其他弹药的范围也扩大点"), 5 until then.
+     * 失明 + 缓慢 II，仅非己方。自所有者 2026-12-12（“其他弹药的范围也扩大点”）起为 7×7，此前为 5。
+     */
+    DK("dk", "gw_dk_shell", 50, 7, false, 0x4B3B8F),
+    /**
+     * Extra skill and item cooldown, non-allies only. 9×9 since owner 2026-12-12, 7 until then.
+     * 额外技能与物品冷却，仅非己方。自所有者 2026-12-12 起为 9×9，此前为 7。
+     */
+    AC("ac", "gw_ac_shell", 100, 9, false, 0x2FB8C9),
+    /**
+     * Steals gold for the gunner, non-allies only. 9×9 since owner 2026-12-12 ("给经济的那个炮弹的范围 + 偷经济的能力
+     * 大幅加强"), 3 until then.
+     * 为药炮手偷取金币，仅非己方。自所有者 2026-12-12（“给经济的那个炮弹的范围 + 偷经济的能力大幅加强”）起为 9×9，此前为 3。
+     */
+    MR("mr", "gw_mr_shell", 125, 9, false, 0xE0B23A),
     /**
      * Kills everyone, the gunner and witch teammates included. A 10-block cube, half edge 5, since owner 2026-12-05
      * ("爆炸范围扩大到半径为 5"); 9 from owner 2026-11-30 ("炸的范围…奇小无比"), 5 until then. The cube is centred on

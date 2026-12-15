@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherCatchPity;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
@@ -49,13 +50,15 @@ import java.util.Set;
  * @param activeTraits active trait ids / 生效词条 id
  * @param revealedTraits trait ids revealed to the owner / 已向本人揭示的词条 id
  * @param components   the NBT of every rewound player component, by key / 每个回溯的玩家组件的 NBT，按键存放
+ * @param fisherDryCasts the Angler bait pity count, kept outside components: a rewind that gives back the bait gives
+ *                     back the count / 钓鱼保底计数，不在组件中：回溯退回鱼饵时也退回计数
  */
 public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<ItemStack> inventory, int money,
                                        float mood, float health, int foodLevel, List<StatusEffectInstance> effects,
                                        @Nullable Role role, List<Identifier> activeTraits,
                                        List<Identifier> revealedTraits,
                                        SparkTraitsApi.LastStandSnapshot lastStand,
-                                       Map<ComponentKey<?>, NbtCompound> components) {
+                                       Map<ComponentKey<?>, NbtCompound> components, int fisherDryCasts) {
 
     /**
      * Whether a player component is rewound by replaying its NBT. Two are left out on purpose:
@@ -82,7 +85,7 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
      */
     public PlayerStatsBeforeRefugee standingAt(Vec3d pos, float yaw, float pitch) {
         return new PlayerStatsBeforeRefugee(pos, yaw, pitch, inventory, money, mood, health, foodLevel, effects, role,
-                activeTraits, revealedTraits, lastStand, components);
+                activeTraits, revealedTraits, lastStand, components, fisherDryCasts);
     }
 
     /** Capture one living player. / 拍下一名存活玩家的状态。 */
@@ -128,7 +131,8 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
                 List.copyOf(SparkTraitsApi.getActiveTraitIds(player)),
                 List.copyOf(SparkTraitsApi.getRevealedTraitIds(player)),
                 SparkTraitsApi.captureLastStand(player),
-                components);
+                components,
+                FisherCatchPity.dryCasts(player.getUuid()));
     }
 
     /**
@@ -189,6 +193,7 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
         }
         player.setHealth(Math.max(1.0F, Math.min(player.getMaxHealth(), health)));
         player.getHungerManager().setFoodLevel(foodLevel);
+        FisherCatchPity.restore(player.getUuid(), fisherDryCasts);
         player.setAir(player.getMaxAir());
 
         for (ComponentKey<?> key : restored) {

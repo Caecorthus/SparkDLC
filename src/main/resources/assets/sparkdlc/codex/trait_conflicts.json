@@ -1,0 +1,33 @@
+{
+  "_comment": "从 sparkdlc / sparktraits 的 Trait#incompatibleTraits() 字节码提取，双向对称。",
+
+  "sparkdlc:anxiety": ["sparkdlc:impostor", "sparkdlc:dopamine"],
+  "sparkdlc:dopamine": ["sparkdlc:impostor", "sparkdlc:anxiety"],
+  "sparkdlc:childish": ["sparkdlc:pig"],
+  "sparkdlc:pig": ["sparkdlc:childish"],
+  "sparkdlc:depression": ["sparkdlc:impostor", "sparkdlc:last_stand"],
+  "sparkdlc:last_stand": ["sparkdlc:impostor", "sparkdlc:depression", "sparkdlc:jester"],
+  "sparkdlc:impostor": [
+    "sparkdlc:last_stand",
+    "sparkdlc:anxiety",
+    "sparkdlc:self_esteem",
+    "sparkdlc:dopamine",
+    "sparkdlc:minimalism",
+    "sparkdlc:depression",
+    "sparkdlc:jester",
+    "sparkdlc:steady"
+  ],
+  "sparkdlc:jester": ["sparkdlc:last_stand", "sparkdlc:impostor"],
+  "sparkdlc:minimalism": ["sparkdlc:impostor"],
+  "sparkdlc:self_esteem": ["sparkdlc:impostor"],
+  "sparkdlc:steady": ["sparkdlc:impostor"],
+
+  "sparktraits:anxiety": ["sparktraits:impostor", "sparktraits:dopamine"],
+  "sparktraits:dopamine": ["sparktraits:impostor", "sparktraits:anxiety"],
+  "sparktraits:childish": ["sparktraits:pig"],
+  "sparktraits:pig": ["sparktraits:childish"],
+  "sparktraits:depression": ["sparktraits:impostor", "sparktraits:last_stand"],
+  "sparktraits:last_stand": ["sparktraits:impostor", "sparktraits:depression"],
+  "sparktraits:impostor": ["sparktraits:last_stand", "sparktraits:steady", "sparktraits:depression"],
+  "sparktraits:steady": ["sparktraits:impostor"]
+}

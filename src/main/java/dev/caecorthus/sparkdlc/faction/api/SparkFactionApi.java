@@ -323,6 +323,17 @@ public final class SparkFactionApi {
         FactionEconomyRules.register(policy);
     }
 
+    /**
+     * Register, during mod initialization, a rule naming deaths that pay their killer no direct kill reward (see
+     * {@link KillRewardExemption}).
+     * 应在模组初始化期间注册一条规则，指明哪些死亡不给击杀者直接击杀奖励（见 {@link KillRewardExemption}）。
+     *
+     * @param exemption non-null rule
+     */
+    public static void registerKillRewardExemption(KillRewardExemption exemption) {
+        FactionEconomyRules.register(exemption);
+    }
+
     public static void registerGunPunishmentPolicy(FactionGunPunishmentPolicy policy) {
         FactionGunPunishmentRules.register(policy);
     }

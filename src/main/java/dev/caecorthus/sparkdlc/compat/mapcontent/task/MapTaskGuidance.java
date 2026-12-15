@@ -146,6 +146,13 @@ public final class MapTaskGuidance {
                 String wantedKind = targetKind(state.scene(), state.progress());
                 BlockPos found = wantedKind.isEmpty() ? null
                         : selectTarget(snapshot(world, server), player.getBlockPos(), wantedKind);
+                // A warm-up counts only at the stove the player lit, so that stove stays the target while it stands.
+                // 取暖只在玩家点燃的那座炉灶计数，因此只要它还在，目标就保持为它。
+                BlockPos anchor = state.stove;
+                if ("light_stove".equals(wantedKind) && anchor != null && world.isChunkLoaded(anchor)
+                        && "light_stove".equals(MapTaskPoints.pointKind(world.getBlockState(anchor)))) {
+                    found = anchor;
+                }
                 if (found != null) {
                     kind = wantedKind;
                     pos = found;
@@ -195,8 +202,8 @@ public final class MapTaskGuidance {
         if ("transport".equals(scene)) {
             return progress <= 0 ? "transport_start" : "transport_end";
         }
-        if ("pray".equals(scene)) {
-            return "pray";
+        if (scene != null && MapTaskPoints.SINGLE_POINT_SCENES.containsKey(scene)) {
+            return scene;
         }
         if (scene != null && scene.startsWith("minigame:")) {
             return scene;

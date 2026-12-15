@@ -224,12 +224,17 @@ public final class MoodleRules {
     }
 
     /**
-     * Badge order: harmful first, then neutral, then beneficial; inside a family the worse tier first; ties by the
-     * registry order of the effect, so the row does not reshuffle when a duration is refreshed.
-     * 徽章顺序：有害在前，其次中性，最后有益；同一色系内档位高的在前；同档按效果的注册顺序，因此持续时间刷新时效果行不会重排。
+     * Badge order: a pinned badge (the instinct moodles) before everything (owner 2026-12-13: "这两个占据绝对优先（一定是
+     * 第一个显示）"); then harmful, neutral, beneficial; inside a family the worse tier first; ties by the registry order
+     * of the effect, so the row does not reshuffle when a duration is refreshed.
+     * 徽章顺序：置顶的徽章（本能 moodle）排在一切之前（所有者 2026-12-13：“这两个占据绝对优先（一定是第一个显示）”）；其后有害在前，
+     * 其次中性，最后有益；同一色系内档位高的在前；同档按效果的注册顺序，因此持续时间刷新时效果行不会重排。
      */
-    public static int compare(Family leftFamily, int leftTier, int leftRawId, Family rightFamily, int rightTier,
-            int rightRawId) {
+    public static int compare(boolean leftPinned, Family leftFamily, int leftTier, int leftRawId, boolean rightPinned,
+            Family rightFamily, int rightTier, int rightRawId) {
+        if (leftPinned != rightPinned) {
+            return leftPinned ? -1 : 1;
+        }
         int byFamily = Integer.compare(leftFamily.rank(), rightFamily.rank());
         if (byFamily != 0) {
             return byFamily;

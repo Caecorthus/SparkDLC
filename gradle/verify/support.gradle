@@ -36,12 +36,38 @@ buildscript {
 def rootPackage = "dev.caecorthus.sparkdlc"
 def rootPath = "dev/caecorthus/sparkdlc/"
 
-// The only tests tracked by git (two Ponder tests): a fresh clone has these and nothing else under src/test.
-// git 跟踪的仅有的测试（两个 Ponder 测试）：全新克隆的 src/test 下只有它们。
-def trackedTests = [
-        "src/test/java/dev/caecorthus/sparkdlc/ponder/ActorMovementTest.java",
-        "src/test/java/dev/caecorthus/sparkdlc/ponder/PonderCaptionBoundsTest.java"
-]
+// Every test tracked by git, asked from git itself (`git ls-files src/test`): a fresh clone has these and nothing else
+// under src/test, which is how verifyContractFiles tells a clone from a checkout that carries the local-only contract
+// tests. It used to be a hand-written list, and a tracked test missing from it made a clone look like a local checkout:
+// the contract check then demanded the fifty-odd local tests a clone cannot have (owner report 2026-12-13: main's CI and
+// every PR were red for exactly that reason, MapPlayerSettingsTest having been committed without the list). The index
+// is read, so a test staged with `git add -f` already counts. Without git's answer nothing can be told apart, so that
+// is a failure with its reason, never a silent skip.
+// git 跟踪的全部测试，直接向 git 询问（`git ls-files src/test`）：全新克隆的 src/test 下只有它们，verifyContractFiles
+// 据此区分“克隆”与“带本地契约测试的检出”。这里原本是手写清单，少列一个已跟踪的测试，克隆就会被当成本地检出，进而被索要
+// 五十多个它不可能有的本地测试（所有者 2026-12-13 报告：main 的 CI 与所有 PR 正是这样变红的——MapPlayerSettingsTest
+// 入库时没加进清单）。读取的是索引，因此用 `git add -f` 暂存的测试已经算数。拿不到 git 的回答就无从区分，此时明确失败并
+// 给出原因，绝不悄悄跳过。
+def trackedTests = {
+    def command = ["git", "ls-files", "-z", "--", "src/test"]
+    def output = new StringBuilder()
+    def errors = new StringBuilder()
+    def exitCode
+    try {
+        def process = new ProcessBuilder(command).directory(projectDir).start()
+        process.outputStream.close()
+        process.waitForProcessOutput(output, errors)
+        exitCode = process.exitValue()
+    } catch (IOException e) {
+        throw new GradleException("Cannot list the tests git tracks: `${command.join(' ')}` did not start in " +
+                "${projectDir} (${e.message}). verifyContractFiles needs git and a git checkout.", e)
+    }
+    if (exitCode != 0) {
+        throw new GradleException("Cannot list the tests git tracks: `${command.join(' ')}` exited with ${exitCode} in " +
+                "${projectDir}: ${errors.toString().trim()}. verifyContractFiles needs git and a git checkout.")
+    }
+    output.toString().split("\\x00").findAll { !it.isEmpty() } as Set
+}
 
 def readClassNode = { java.util.zip.ZipFile archive, String entryName ->
     def entry = archive.getEntry(entryName)
@@ -236,13 +262,14 @@ project.ext.verifySupport = [
             named
         },
         // Whether this checkout has the local-only tests: src/test is gitignored, and a fresh clone holds only the
-        // tracked tests above. Any other Java source under src/test means the local tree is here, and then every
-        // contract test a verify task names is required.
-        // 当前检出是否带有仅存于本地的测试：src/test 已被 gitignore，全新克隆只有上面已跟踪的测试。src/test 下出现其他任何
-        // Java 源码即表示本地测试树存在，此时校验任务点名的每个契约测试都是必需的。
+        // tests git tracks (trackedTests above). Any other Java source under src/test means the local tree is here, and
+        // then every contract test a verify task names is required.
+        // 当前检出是否带有仅存于本地的测试：src/test 已被 gitignore，全新克隆只有 git 跟踪的测试（上面的 trackedTests）。
+        // src/test 下出现其他任何 Java 源码即表示本地测试树存在，此时校验任务点名的每个契约测试都是必需的。
         localTestsPresent   : {
+            def tracked = trackedTests()
             fileTree("src/test") { include "**/*.java" }.files.any {
-                !trackedTests.contains(project.relativePath(it).replace(File.separatorChar, '/' as char))
+                !tracked.contains(project.relativePath(it).replace(File.separatorChar, '/' as char))
             }
         },
         // Production sources of both source sets, as [file, repository-relative path] pairs; never empty.

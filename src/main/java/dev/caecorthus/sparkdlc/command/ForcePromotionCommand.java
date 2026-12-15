@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.legacy.LegacyCommandIds;
 import dev.caecorthus.sparkdlc.legacy.LegacyPermissions;
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectService;
 import dev.caecorthus.sparkdlc.util.RoleDisplayTextRules;
 import dev.doctor4t.wathe.Wathe;
 import dev.doctor4t.wathe.api.Role;
@@ -37,6 +38,9 @@ public final class ForcePromotionCommand {
     );
     private static final SimpleCommandExceptionType ROUND_RUNNING = new SimpleCommandExceptionType(
             Text.translatable("command.sparkdlc.force_promotion.round_running")
+    );
+    private static final SimpleCommandExceptionType SELF_SELECT_ROUND = new SimpleCommandExceptionType(
+            Text.translatable("command.sparkdlc.force_promotion.self_select_round")
     );
     private static final List<PromotionRole> PROMOTION_ROLES = List.of(
             new PromotionRole(SparkDlcRoles.WIND_SPIRIT_ID, SparkDlcRoles::windSpirit),
@@ -72,6 +76,12 @@ public final class ForcePromotionCommand {
             Collection<ServerPlayerEntity> players
     ) throws CommandSyntaxException {
         var overworld = source.getServer().getOverworld();
+        // In a self-select round the players' own picks decide; an admin promotion lock does nothing there, so it is
+        // refused instead of silently kept. / 自选局由玩家自己的选择决定；管理员的晋升锁定在那里不起作用，因此直接拒绝而不是
+        // 悄悄保留。
+        if (SelfSelectService.isRoundInProgress(source.getServer())) {
+            throw SELF_SELECT_ROUND.create();
+        }
         if (GameWorldComponent.KEY.get(overworld).isRunning()) {
             throw ROUND_RUNNING.create();
         }

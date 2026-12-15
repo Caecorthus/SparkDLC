@@ -277,6 +277,41 @@ public final class MapEditServiceGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = "lobby_selection")
+    public void wraithAvailabilityFollowsLobbyAndPortableMapOverrides(TestContext context) {
+        var world = context.getWorld();
+        var game = dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(world);
+        var wraith = dev.caecorthus.sparkdlc.role.special.wraith.WraithRole.ROLE;
+        var kind = MapSelectionSettings.Kind.ROLE;
+        boolean enabled = game.isRoleEnabled(wraith);
+        try {
+            var lobby = new NbtCompound();
+            MapSelectionSettings.set(lobby, kind, wraith.identifier(), MapSelectionSettings.Choice.DISABLED);
+            MapSelectionSettings.applyLobby(world, lobby);
+            check(!game.isRoleEnabled(wraith), "lobby did not disable Wraith");
+            var defaults = MapSelectionSettings.lobbyDefaults(world, new NbtCompound());
+            check(MapSelectionSettings.choice(defaults, kind, wraith.identifier()) == MapSelectionSettings.Choice.DISABLED,
+                    "lobby snapshot lost Wraith");
+            for (var role : dev.doctor4t.wathe.api.WatheRoles.ROLES) {
+                boolean listed = MapSelectionSettings.choice(defaults, kind, role.identifier()) != MapSelectionSettings.Choice.INHERIT;
+                check(listed == MapSelectionSettings.configurable(role), "role catalog mismatch " + role.identifier());
+            }
+            var map = new NbtCompound();
+            var settings = new NbtCompound();
+            MapSelectionSettings.applyToComponent(lobby, kind, settings);
+            MapSelectionSettings.set(map, kind, wraith.identifier(), MapSelectionSettings.Choice.ENABLED);
+            MapSelectionSettings.applyToComponent(map, kind, settings);
+            check(settings.getList("DisabledRoles", 8).isEmpty() && !game.isRoleEnabled(wraith), "map changed lobby state");
+            MapSelectionSettings.set(map, kind, wraith.identifier(), MapSelectionSettings.Choice.DISABLED);
+            MapSelectionSettings.exportOverrides(map);
+            check(map.getCompound("GameSettings").getList("DisabledRoles", 8).getString(0).equals("sparkdlc:wraith"),
+                    "Wraith override missing from template");
+        } finally {
+            game.setRoleEnabled(wraith, enabled);
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "lobby_selection")
     public void lobbyDefaultsAndGeometrySurviveIndependentEdits(TestContext context) throws Exception {
         registerProvider();
         var server = context.getWorld().getServer();

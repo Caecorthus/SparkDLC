@@ -37,6 +37,18 @@ public interface ClientVoiceReceivers {
      */
     void registerSpeakerHud(EventRegistration registration);
 
+    /**
+     * Passive observation for the self-select opening's "who has the microphone open" (owner 2026-12-14): the
+     * speakers of the relayed faction voice and the local microphone; never changes the audio.
+     * 为自选开局阶段的“谁开着麦克风”（所有者 2026-12-14）做被动观察：被转发的阵营语音的说话者，以及本地麦克风；从不改变音频。
+     */
+    void registerSelfSelectTalkers(EventRegistration registration);
+
+    /** Physical client only; a no-op on dedicated servers. / 仅物理客户端；专用服务器上不做任何事。 */
+    static void registerSelfSelectTalkersOnClient(EventRegistration registration) {
+        onClient("Self-select talking heads", receivers -> receivers.registerSelfSelectTalkers(registration));
+    }
+
     /** Physical client only; a no-op on dedicated servers. / 仅物理客户端；专用服务器上不做任何事。 */
     static void registerHolyFlashOnClient(EventRegistration registration) {
         onClient("Holy Flash voice muffle", receivers -> receivers.registerHolyFlash(registration));

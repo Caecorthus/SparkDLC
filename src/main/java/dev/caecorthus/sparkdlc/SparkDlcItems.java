@@ -166,6 +166,8 @@ import dev.caecorthus.sparkdlc.role.neutral.koko.KokoLightstickItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoSplitScreenItem;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
+import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.gun.ShriekGunItem;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.zone.DeepDarkSporeFlaskItem;
@@ -177,6 +179,7 @@ import dev.caecorthus.sparkdlc.role.witch.riftwalker.RiftwalkerRules;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateItem;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGateRemoverItem;
 import dev.doctor4t.wathe.game.GameConstants;
+import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.item.CocktailItem;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
@@ -1082,6 +1085,12 @@ public final class SparkDlcItems {
      * 解剖袋（所有者 2026-12-09）：对尸体右键打开其背包并拿走一组物品；在拾荒者商店出售，不属于任何职业的物品。
      */
     public static final Identifier DISSECTION_BAG_ID = SparkDLC.id("dissection_bag");
+    /**
+     * The Standard Revolver (owner 2026-12-13): Wathe's revolver whose shots need loaded rounds; the Vulture's starter
+     * gun, loaded from the Vulture's shop, an item of no role.
+     * 制式左轮（所有者 2026-12-13）：射击需要装弹的 Wathe 左轮；秃鹫的开局枪械，在秃鹫商店装弹，不属于任何职业的物品。
+     */
+    public static final Identifier STANDARD_REVOLVER_ID = SparkDLC.id("standard_revolver");
     /** The demolition mode's bomb (owner 2026-12-06), appended last. / 爆破模式的炸弹（所有者 2026-12-06），追加在最后。 */
     public static final Identifier DEMOLITION_BOMB_ID = SparkDLC.id("demolition_bomb");
     private static Item ceremonialSword;
@@ -1212,6 +1221,7 @@ public final class SparkDlcItems {
     private static Item oraFist;
     private static Item ripple;
     private static Item dissectionBag;
+    private static Item standardRevolver;
     private static Item demolitionBomb;
 
     private static boolean roleItemsRegistered;
@@ -1924,6 +1934,22 @@ public final class SparkDlcItems {
                 DISSECTION_BAG_ID,
                 new DissectionBagItem(new Item.Settings().maxCount(1))
         );
+        // The Standard Revolver (owner 2026-12-13), appended after the Dissection Bag so earlier raw ids keep their
+        // order. Wathe's gun receiver reads its cooldown from Wathe's own table: the revolver's row is copied for it.
+        // 制式左轮（所有者 2026-12-13），追加在解剖袋之后，保持既有 id 顺序不变。Wathe 的枪械接收器从 Wathe 自己的表读取冷却：
+        // 为它复制左轮那一行。
+        standardRevolver = Registry.register(
+                Registries.ITEM,
+                STANDARD_REVOLVER_ID,
+                new StandardRevolverItem(StandardRevolverItem.createSettings())
+        );
+        GameConstants.ITEM_COOLDOWNS.put(standardRevolver, GameConstants.ITEM_COOLDOWNS.getOrDefault(
+                WatheItems.REVOLVER, StandardRevolverRules.FALLBACK_COOLDOWN_TICKS));
+        // The teleport pad, landing and linker (owner 2026-12-14, map-maker blocks with the pad's block entity type and
+        // the tool that links them), appended after the Standard Revolver so earlier raw ids keep their order.
+        // 传送点、落点与传送绑定器（所有者 2026-12-14，供地图作者使用的方块及传送点的方块实体类型，以及绑定它们的工具），
+        // 追加在制式左轮之后，保持既有 id 顺序不变。
+        SparkDlcBlocks.registerTeleportBlocks();
         // The demolition mode's bomb (owner 2026-12-06), appended after every existing item and block so earlier raw
         // ids keep their order. Handed to one attacker of a demolition round; planted on a bomb site block.
         // 爆破模式的炸弹（所有者 2026-12-06），追加在所有既有物品与方块之后，保持既有 id 顺序不变。交给爆破对局中的一名进攻方；
@@ -2006,6 +2032,13 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return dissectionBag;
+    }
+
+    public static Item standardRevolver() {
+        if (standardRevolver == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return standardRevolver;
     }
 
     public static Item tomato() {

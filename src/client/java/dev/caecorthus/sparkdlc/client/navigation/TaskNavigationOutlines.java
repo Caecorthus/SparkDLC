@@ -308,7 +308,7 @@ public final class TaskNavigationOutlines {
                 && NavigationSession.snapshotWorld.equals(world.getRegistryKey().getValue());
     }
 
-    /** Sleep, eat and drink goals live in blocks; the outside goal is a patch of sky and gets the ground marker. / 方块目标判定。 */
+    /** Sleep, eat, drink and fixture goals live in blocks; the outside goal is a patch of sky and gets the ground marker. / 方块目标判定。 */
     private static boolean isBlockGoal(int taskOrdinal) {
         PlayerMoodComponent.Task[] types = PlayerMoodComponent.Task.values();
         if (taskOrdinal < 0 || taskOrdinal >= types.length) {
@@ -355,6 +355,10 @@ public final class TaskNavigationOutlines {
                     outlines.setColor(color >> 16 & 0xFF, color >> 8 & 0xFF, color & 0xFF, 255);
                     if (task == PlayerMoodComponent.Task.SLEEP) {
                         rendered |= renderBed(world, client, target.goal(), matrices, OUTLINE_ONLY);
+                    } else if (task != PlayerMoodComponent.Task.EAT && task != PlayerMoodComponent.Task.DRINK) {
+                        // A StarRailExpress fixture (lectern, note block, toilet, seat): its own baked model.
+                        // 残月任务设施（讲台、音符盒、马桶、座位）：画它自己的烘焙模型。
+                        rendered |= renderExtraBlock(world, client, target.goal(), matrices, OUTLINE_ONLY, outlines);
                     } else {
                         rendered |= renderPlatter(world, client, target.goal(), matrices, OUTLINE_ONLY, outlines);
                     }
@@ -464,29 +468,67 @@ public final class TaskNavigationOutlines {
     }
 
     /**
-     * One extra-provider position: the real baked model of the block actually occupying it, drawn exactly like the
-     * world pass draws it — no entity is spawned, no stand-in model is substituted, and the state is read from the
-     * already-loaded chunk only (the caller filters unloaded positions). The axis-aligned fill pass rides along, so
-     * texture padding holes of the same kind the drink tray has cannot speckle the silhouette. A block with no
-     * model render type (a pure block-entity render) draws nothing rather than guessing at a shape.
-     * 一个额外 provider 位置：该处实际存在方块的真实烘焙模型，与世界渲染批次完全相同的方式绘制——不生成实体、
-     * 不替换替身模型，状态只从已加载的区块读取（调用方已过滤未加载位置）。轴对齐填充通道一并执行，因此与饮品
-     * 托盘同类的纹理填充空洞不会在剪影上形成斑点。没有模型渲染类型的方块（纯方块实体渲染）宁可不画也不猜测形状。
+     * One extra-provider position, drawn from the block actually there in the loaded chunk: its baked model (with the
+     * axis-aligned fill pass), its block entity renderer for a block drawn only that way, and for a Wathe room door
+     * both, since the moving leaf is a block entity render. No entity is spawned and no stand-in model is used; a block
+     * with neither draws nothing.
+     * 一个额外 provider 位置，按已加载区块中实际存在的方块绘制：烘焙模型（连同轴对齐填充通道）、只由方块实体渲染的方块用其
+     * 渲染器，Wathe 房门两者都画，因为活动门板由方块实体渲染。不生成实体、不替换替身模型；两者皆无的方块不绘制。
      */
     private static boolean renderExtraBlock(ClientWorld world, MinecraftClient client, BlockPos pos,
                                             MatrixStack matrices, VertexConsumerProvider provider,
                                             OutlineVertexConsumerProvider outlines) {
         BlockState state = world.getBlockState(pos);
+        // The original quest markers are invisible outside the owner-only outline pass.
+        if (state.getBlock() instanceof dev.caecorthus.sparkdlc.compat.mapcontent.task.MapQuestBlock) {
+            var box = state.getOutlineShape(world, pos).getBoundingBox();
+            matrices.push();
+            try {
+                matrices.translate(pos.getX() - cameraX + box.minX, pos.getY() - cameraY + box.minY,
+                        pos.getZ() - cameraZ + box.minZ);
+                matrices.scale((float) box.getLengthX(), (float) box.getLengthY(), (float) box.getLengthZ());
+                renderAxisAlignedFill(client, state, matrices, outlines);
+            } finally {
+                matrices.pop();
+            }
+            return true;
+        }
+        if (state.getRenderType() == net.minecraft.block.BlockRenderType.ENTITYBLOCK_ANIMATED) {
+            // A fixture drawn only by its block entity (the Jiangnan folk fixtures): that renderer, through the
+            // outline-only provider. / 只由方块实体绘制的任务点（江南民俗任务台）：经仅描边 provider 调用其渲染器。
+            var entity = world.getBlockEntity(pos);
+            var renderer = entity == null ? null : client.getBlockEntityRenderDispatcher().get(entity);
+            if (renderer == null) {
+                return false;
+            }
+            matrices.push();
+            try {
+                matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
+                renderer.render(entity, client.getRenderTickCounter().getTickDelta(false), matrices, provider,
+                        net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
+                        net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
+            } finally {
+                matrices.pop();
+            }
+            return true;
+        }
         if (state.getRenderType() != net.minecraft.block.BlockRenderType.MODEL) {
             return false;
         }
         matrices.push();
-        matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
-        client.getBlockRenderManager().renderBlockAsEntity(state, matrices, provider,
-                net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
-                net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
-        renderAxisAlignedFill(client, state, matrices, outlines);
-        matrices.pop();
+        try {
+            matrices.translate(pos.getX() - cameraX, pos.getY() - cameraY, pos.getZ() - cameraZ);
+            client.getBlockRenderManager().renderBlockAsEntity(state, matrices, provider,
+                    net.minecraft.client.render.LightmapTextureManager.MAX_LIGHT_COORDINATE,
+                    net.minecraft.client.render.OverlayTexture.DEFAULT_UV);
+            renderAxisAlignedFill(client, state, matrices, outlines);
+            // Wathe room doors also draw their moving two-block leaf through a block entity renderer.
+            if (world.getBlockEntity(pos) instanceof dev.doctor4t.wathe.block_entity.SmallDoorBlockEntity door) {
+                client.getBlockEntityRenderDispatcher().render(door, client.getRenderTickCounter().getTickDelta(false), matrices, provider);
+            }
+        } finally {
+            matrices.pop();
+        }
         return true;
     }
 

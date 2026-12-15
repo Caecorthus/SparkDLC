@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectEmote;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectEmoteC2SPayload;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import java.util.ArrayList;
@@ -23,7 +25,8 @@ import org.lwjgl.glfw.GLFW;
  * the role the scene deals them ({@link #dealt}); {@code ss_killer_long_list} deals eight killers instead. The integrated server runs a real opening over that table ({@link SelfSelectSnapshotStage}), so
  * the offers, the faction roster, the lottery and the Undercover's list are what the mod computes; the scene only
  * says who picks what, which row the local player reads ({@link #reads}, arrow-down presses on the screen), what is
- * said in the faction chat and whether the picks are closed. Each scene is shot at GUI scale 3 (427x240) and again at
+ * said in the faction chat, which emotes are sent, who is talking and whether the picks are closed.
+ * Each scene is shot at GUI scale 3 (427x240) and again at
  * 2 ({@code <name>@2}, 640x360): {@link Shot}. {@code -PhudSnapshotCases=a,b} picks shots by file name.
  * <p>
  * {@code ./gradlew runHudSnapshot -PhudSnapshotMode=selfselect} 的一个场景：真实客户端为某个分组、某个阶段显示的自选局开局界面
@@ -31,7 +34,7 @@ import org.lwjgl.glfw.GLFW;
  * 两名嘉豪阵营、卧底与三名乘客），本地玩家顶替其中一名替身，拿到场景发给他的身份（{@link #dealt}）；
  * {@code ss_killer_long_list} 则改为发出八名杀手。内置服务器在这一桌上运行一次真实的开局阶段（{@link SelfSelectSnapshotStage}），
  * 因此可选名单、阵营名单、抽签与卧底看到的名单都是模组算出来的；场景只规定谁选什么、本地玩家阅读哪一行（{@link #reads}，
- * 即在界面上按几次方向键下）、阵营聊天里说了什么，以及选择是否截止。每个场景在 GUI 缩放 3（427x240）下拍一次，缩放 2
+ * 即在界面上按几次方向键下）、阵营聊天里说了什么、发了哪些表情、谁开着麦，以及选择是否截止。每个场景在 GUI 缩放 3（427x240）下拍一次，缩放 2
  * （{@code <名字>@2}，640x360）下再拍一次：{@link Shot}。{@code -PhudSnapshotCases=a,b} 按文件名选取。
  */
 enum SelfSelectSnapshotScene {
@@ -47,6 +50,24 @@ enum SelfSelectSnapshotScene {
      */
     KILLER_PICKED(scene("ss_killer_picked", Seat.KILLER, true, () -> WatheRoles.KILLER, "Rook77").reads(1)
             .picksByEnter()),
+    /** Two numbers want the same special. Only their emotes appear in the log.
+     * 两个编号想选同一个特殊身份，聊天框里只有表情。 */
+    KILLER_EMOTES(scene("ss_killer_emotes", Seat.KILLER, true, () -> WatheRoles.KILLER, "Rook77")
+            .reads(1).picksByEnter().otherPicks("Vex_", 1).otherPicks("Kestrel", 0)
+            .asksFor("Vex_", 1)
+            .emotes("Kestrel", SelfSelectEmote.AGREE)
+            .emotes("Vex_", SelfSelectEmote.THANKS)),
+    /** B while reading the second option. / 阅读第二个选项时按 B。 */
+    EMOTE_PICKER(scene("ss_emote_picker", Seat.KILLER, true, () -> WatheRoles.KILLER, "Rook77").reads(1)),
+    /** Enter in the picker sends “Let me pick” for that row. Shoot the server echo in flight.
+     * 表情面板里按回车为当前行发出“请让我选”，拍下服务端回传的表情弹出时的画面。 */
+    EMOTE_POP(scene("ss_emote_pop", Seat.KILLER, true, () -> WatheRoles.KILLER, "Rook77").reads(1)),
+    /** The locked Ninja can read a request by role even without an offer.
+     * 锁定的忍者没有可选名单，仍能看到表情点名的身份。 */
+    LOCKED_KILLER(scene("ss_locked_killer", Seat.KILLER, false, SparkDlcRoles::ninja, "Rook77")
+            .locked().otherPicks("Vex_", 0)
+            .asksFor("Vex_", 0)
+            .emotes("Kestrel", SelfSelectEmote.SUPPORT)),
     /**
      * Eight killers, so twelve roles are offered: the list scrolls at 427x240, read down to the blank role at its
      * end. / 八名杀手，因此有十二个可选身份：列表在 427x240 下需要滚动，一直读到末尾的白板身份。
@@ -72,6 +93,14 @@ enum SelfSelectSnapshotScene {
             .reads(2).picksOnServer(1).otherPicks("Mochi", 1).otherPicks("Lumi", 0)
             .says("Mochi", "你也选了第二个？")
             .says(null, "嗯，我再看看第三个")),
+    /** Lumi and the local player are talking. Text and emotes share one timeline.
+     * Lumi 和本地玩家在开麦。文字与表情按到达顺序混排。 */
+    WITCH_TALKERS(scene("ss_witch_talkers", Seat.WITCH, true, SparkDlcRoles::bewitched, "Nocturne")
+            .reads(1).otherPicks("Lumi", 0)
+            .says("Lumi", "我选大魔女")
+            .emotes("Mochi", SelfSelectEmote.AGREE)
+            .says(null, "那我选第二个")
+            .emotes("Lumi", SelfSelectEmote.THANKS)),
     /** Team Jiahao while picks are open: one mate, nobody has picked, the chat empty. / 选择开放期间的嘉豪阵营：一名同伴，无人选择，聊天为空。 */
     JIAHAO_CHOOSE(scene("ss_jiahao_choose", Seat.JIAHAO, true, SparkDlcRoles::insider, "Tofu233")),
     /** A passenger who only reads: the Medium's guide, and two trait rows under it. / 只阅读的乘客：通灵师的指南，其下有两个词条行。 */
@@ -124,8 +153,15 @@ enum SelfSelectSnapshotScene {
     record Other(String name, Supplier<Role> dealt, int pick) {
     }
 
-    /** One faction chat line; {@code speaker} names a stand-in, null is the local player. / 一行阵营聊天；{@code speaker} 为替身的名字，null 表示本地玩家。 */
-    record Line(String speaker, String text) {
+    /** One faction line in send order. A null speaker is the local player. / 按发送顺序排列的一行阵营消息，发言者为 null 表示本地玩家。 */
+    sealed interface Line {
+        String speaker();
+    }
+
+    record Words(String speaker, String text) implements Line {
+    }
+
+    record Signal(String speaker, SelfSelectEmoteC2SPayload packet) implements Line {
     }
 
     /**
@@ -278,10 +314,23 @@ enum SelfSelectSnapshotScene {
         }
 
         Setup says(String speaker, String text) {
+            return line(new Words(speaker, text));
+        }
+
+        Setup asksFor(String speaker, int option) {
+            return line(new Signal(speaker, new SelfSelectEmoteC2SPayload(SelfSelectEmote.LET_ME_PICK.id(), option)));
+        }
+
+        Setup emotes(String speaker, SelfSelectEmote emote) {
+            return line(new Signal(speaker, new SelfSelectEmoteC2SPayload(emote.id(), SelfSelectEmoteC2SPayload.NO_OPTION)));
+        }
+
+        private Setup line(Line line) {
+            String speaker = line.speaker();
             if (speaker != null && others.stream().noneMatch(other -> other.name().equals(speaker))) {
                 throw new IllegalArgumentException(fileName + ": no stand-in '" + speaker + "' at the table");
             }
-            chat.add(new Line(speaker, text));
+            chat.add(line);
             return this;
         }
 
@@ -355,7 +404,7 @@ enum SelfSelectSnapshotScene {
         return traits;
     }
 
-    /** The faction chat, said once the screen is open. / 阵营聊天，在界面打开之后说出。 */
+    /** The text and emote packets sent once the screen is open. / 界面打开之后发送的文字与表情包。 */
     List<Line> chat() {
         return chat;
     }
@@ -404,12 +453,15 @@ enum SelfSelectSnapshotScene {
     }
 
     /**
-     * {@link #reads} arrow-down presses through the screen's own key handling, as the keyboard would send them.
-     * 经由界面自己的按键处理按 {@link #reads} 次方向键下，与键盘发送的方式相同。
+     * {@link #reads} arrow-down presses, then B for the picker shots, through the screen's own key handling.
+     * 经由界面自己的按键处理按 {@link #reads} 次方向键下，表情面板的场景随后再按 B。
      */
     void read(Screen screen) {
         for (int i = 0; i < reads; i++) {
             press(screen, GLFW.GLFW_KEY_DOWN);
+        }
+        if (this == EMOTE_PICKER || this == EMOTE_POP) {
+            press(screen, GLFW.GLFW_KEY_B);
         }
     }
 

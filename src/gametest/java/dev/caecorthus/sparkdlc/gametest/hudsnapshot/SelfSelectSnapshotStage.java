@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Mate;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
@@ -36,8 +37,8 @@ import org.jetbrains.annotations.Nullable;
  * opening over them and the local player, and its steps. Every method runs on the server thread.
  *
  * <p>The opening is the mod's own ({@link SelfSelectSnapshotAccess}): dealt by hand like a game test's, opened by the
- * service, picked in through the server's pick handler, talked in through its chat handler (so every line reaches the
- * client as a {@code SelfSelectChatS2CPayload}), and closed by the real lottery. It runs on top of the harness's fake
+ * service, picked in through the server's pick handler, talked in through its chat and emote handlers (so every line
+ * reaches the client as a real packet), and closed by the real lottery. It runs on top of the harness's fake
  * murder round, which the black opening screen covers and which stays as it is; Wathe attempts no start here, so
  * {@link #tick} does a held attempt's part every tick and the clock stands still where the scene put it (13 s left to
  * choose, 7 s left to read).</p>
@@ -47,21 +48,21 @@ import org.jetbrains.annotations.Nullable;
  * picks. {@link #act} follows when the screen is open and the client has pressed its keys: the local player's pick
  * when the server makes it, the chat lines, the lottery. Then {@link #tick} seals the scene: once everything asked
  * for has happened (a pick by Enter has arrived from the client), it moves the clock by one tick. That sync travels
- * after every packet of the scene, so a client that reads the sealed clock has received all of it, chat included.
+ * after the staged lines. The client also waits for the echo of a signal it sent from the keyboard.
  * {@link #shown} is what the board would send the local player now, for the client to compare its own copy with.</p>
  *
  * 自选场景（{@link SelfSelectSnapshotScene}）的服务端部分：桌上的替身玩家、在他们与本地玩家之上运行的一次真实开局阶段，以及它的
  * 各个步骤。所有方法都在服务器线程上运行。
  *
  * <p>开局阶段是模组自己的（{@link SelfSelectSnapshotAccess}）：像游戏测试那样手工发牌，由服务打开，选择经由服务端的选择处理进入，
- * 聊天经由其聊天处理进入（因此每一行都以 {@code SelfSelectChatS2CPayload} 到达客户端），并由真正的抽签截止。它运行在本工具伪造的
+ * 文字和表情经由对应的处理入口进入（因此每行都以真实数据包到达客户端），并由真正的抽签截止。它运行在本工具伪造的
  * 谋杀对局之上——后者被全黑的开局界面盖住，保持原样；这里没有 Wathe 的开局尝试，因此由 {@link #tick} 每刻代行被按住的尝试所做的
  * 事，计时停在场景设定的位置（选择还剩 13 秒，阅读还剩 7 秒）。</p>
  *
  * <p>一个场景分两步，每一步都在客户端看到上一步之后才由它请求。{@link #stage} 生成替身（带玩家列表条目的 Fabric 假玩家，与旁观者
  * 用例相同）、发牌、打开开局阶段并完成替身的选择。界面打开、客户端按完按键之后是 {@link #act}：由服务端完成的本地玩家选择、
  * 聊天、抽签。随后 {@link #tick} 为场景“封口”：所要求的一切都已发生（回车做出的选择已从客户端到达）之后，把计时拨动一刻。这次
- * 同步排在该场景所有数据包之后，因此读到封口计时的客户端已经收到了全部内容，包括聊天。{@link #shown} 是告示板此刻会发给本地
+ * 同步排在布置的消息之后。客户端还会单独等待从键盘发出的表情回传。{@link #shown} 是告示板此刻会发给本地
  * 玩家的内容，供客户端与自己的副本比对。</p>
  */
 final class SelfSelectSnapshotStage {
@@ -184,11 +185,15 @@ final class SelfSelectSnapshotStage {
         return "scene '" + shot.fileName() + "' staged with seed " + seed + ": " + view.seat()
                 + (view.picks() ? ", offered " + view.options() : ", reads " + view.role() + " " + view.traits())
                 + (view.mates().isEmpty() ? "" : ", faction " + view.mates().stream()
-                        .map(SelfSelectComponent.Mate::name).toList())
+                        .map(SelfSelectSnapshotStage::label).toList())
                 + (view.killerOptions().isEmpty() ? "" : ", killers' offer " + view.killerOptions())
                 + "; killers " + SelfSelectSnapshotAccess.offered(server, Seat.KILLER)
                 + ", witches " + SelfSelectSnapshotAccess.offered(server, Seat.WITCH)
                 + ", jiahao " + SelfSelectSnapshotAccess.offered(server, Seat.JIAHAO);
+    }
+
+    private static String label(Mate mate) {
+        return mate.numbered() ? "#" + mate.number() : mate.name();
     }
 
     /**
@@ -233,7 +238,11 @@ final class SelfSelectSnapshotStage {
                     + "option " + pick + " of " + options);
         }
         for (SelfSelectSnapshotScene.Line line : scene.chat()) {
-            SelfSelectSnapshotAccess.say(line.speaker() == null ? player : STAND_INS.get(line.speaker()), line.text());
+            ServerPlayerEntity sender = line.speaker() == null ? player : STAND_INS.get(line.speaker());
+            switch (line) {
+                case SelfSelectSnapshotScene.Words words -> SelfSelectSnapshotAccess.say(sender, words.text());
+                case SelfSelectSnapshotScene.Signal signal -> SelfSelectSnapshotAccess.emote(sender, signal.packet());
+            }
         }
         String result = "";
         if (scene.draws()) {
@@ -259,7 +268,7 @@ final class SelfSelectSnapshotStage {
             result = ": picked " + picked + ", drawn " + view.role()
                     + (view.startsAs() == null ? "" : ", starts as " + view.startsAs()) + ", traits " + view.traits()
                     + (view.mates().isEmpty() ? "" : ", faction " + view.mates().stream()
-                            .map(mate -> mate.name() + "=" + mate.role()).toList());
+                            .map(mate -> label(mate) + "=" + mate.role()).toList());
         }
         acted = true;
         return "scene '" + shot.fileName() + "' acted" + result;

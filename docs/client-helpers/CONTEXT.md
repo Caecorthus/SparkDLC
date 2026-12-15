@@ -62,8 +62,8 @@ opening ends. Everyone stays inside it for the whole opening, so unlike dual sel
 replaces it (a container the server opens is closed through the player). Two kinds of screen are left alone:
 the vanilla ones that must not be fought (`DeathScreen`, `DownloadingTerrainScreen`, `ConfirmScreen` — the server's
 resource pack prompt, a link —, `DisconnectedScreen` and `MessageScreen`), and the game menu with the screens the
-player went to from it. Esc never closes the opening: it opens the game menu (the way out of the server), and the
-opening is back the moment the menu is left. `SelfSelectMenuPath` keeps that exemption to the menu: the path starts
+player went to from it. Esc first dismisses the emote picker or leaves the chat field. From browsing it opens
+the game menu. The opening returns the moment the player leaves the menu. `SelfSelectMenuPath` keeps that exemption to the menu: the path starts
 with the menu Esc opened, and a screen joins it only when it is on screen right after a screen of the path handled
 a click or a key (Fabric's per-screen after-input events), so the options, what is under them and another mod's
 settings are reached whatever their classes are. A screen that comes over the menu any other way (a sign editor or
@@ -80,11 +80,11 @@ The design is a night train ticket on black. The fixed departure clock has two d
 groups of five. The lights are amber while choosing, mint while reading and coral in the last five seconds of
 each phase. The clock stays centred and uses only the synced `chooseTicksLeft()` or `ticksLeft()`. The ticket at
 the left names the seat in its faction colour or the viewer's own role. The train badge, mode and phase read
-left to right above the role list on the right. In tight spaces the mode drops out first. A talking member
+left to right above the role list on the right. In tight spaces the mode drops out first. A faction member
 without an offer keeps the faction ticket and sees a lock beside “你的身份已定” during choosing. The button still
 depends on `View.picks()`.
 
-- The picker’s caption stays above the list. Scrolling, dragging and hit testing round to the same whole row.
+- The offer caption stays above the list. Scrolling, dragging and hit testing round to the same whole row.
   The stops run along the list's left side, facing the matching colour bar on the guide's right edge. The
   tinted row with a white name is the open guide. Its stop is filled, the others hollow. Clicking a row,
   Up/Down and Tab/Shift-Tab browse the list, skipping headings. The button points left toward the open guide,
@@ -111,37 +111,57 @@ depends on `View.picks()`.
   guide's text size, in Chinese. `ReaderPainter.body` paints the blocks on ivory. The four-pixel scroll fades
   belong to this screen. The full guide keeps its original frame. Demo and source buttons are absent so they
   cannot open another screen over the opening.
-- Witch faction and Team Jiahao have a left column. Each roster row fits the member and their request or final
-  role on one line. The local member is marked. A locked member has no offer with which to resolve `Mate.choice`
-  and sees only whether a mate has picked until `Mate.role` arrives. The list retains initial keyboard control
-  even with chat on the left. Enter or a click in the bottom-left field focuses chat. While typing, Enter sends
-  `SelfSelectChatC2SPayload`, Left/Right move the caret and Esc returns to browsing.
+- The three `Seat.signals()` groups keep a left column through both phases, including members who keep the deal.
+  Only viewers use two columns. Each roster row shows a member and their request or final role. The local row is
+  mint. The killers use numbers throughout, including their own number on the faction ticket so it stays visible
+  when the roster scrolls. They have an emote log and a launcher. Enter still picks while browsing an offer.
+  A locked member has no offer with which to resolve `Mate.choice` and sees only whether a mate has picked until
+  `Mate.role` arrives. An emote can still name a role because the packet supplies its id.
+- Witch faction and Team Jiahao (`Seat.talks()`) also have text and voice. The list retains initial keyboard
+  control. Enter or a click in the bottom-left field focuses chat. While typing, Enter sends
+  `SelfSelectChatC2SPayload`, Left/Right move the caret, B types a letter and Esc returns to browsing.
   `SelfSelectChatLog` strips control characters and formatting codes from `SelfSelectChatS2CPayload` on arrival.
   Each plain-text message starts beside the sender. The first line reserves the name's width, continuations get
   the full width. Chat, hints, results and promotion notices share the same plain-text wrapper. It keeps closing
   punctuation with the preceding glyph and opening punctuation with the next where they fit. The chat heading
   and messages grow upwards from the bottom of the log. Spare space goes to message breaks and then line spacing.
-  The roster, log, individual line and input have separate drawing methods. The footer sets the log's lower
-  boundary, so the log and its scroll anchor are independent of the input widget.
-  The log, draft and focus belong to the seat and its members and are cleared on group change or close.
+  `SelfSelectHeads` draws a 16 px strip directly above the input while anyone speaks. Your own microphone comes
+  first, then the others in roster order. Heads use the tab skin or the default skin, with mint bars, names when
+  they fit and a count for overflow. The log gives up 18 px only between the first voice and the last going quiet.
+  The 300 ms hold bridges short gaps. A change in the speaker count within that interval moves no controls.
+  The opaque screen covers the ordinary voice HUD (see `docs/core/CONTEXT.md`).
+- Click the 16 px smile or press B to open `SelfSelectEmotePicker` above the footer in place of the conversation.
+  Arrows move across or down the 4×3 grid, Tab and Shift-Tab step through it, and B or Esc closes it. The focused
+  or hovered face has its caption below the grid, with an extra short label per face on larger windows. The
+  targets stay fixed when a microphone opens. Click or Enter sends. Holding Enter cannot also pick a role.
+  `SelfSelectTabs.emoteOption` names the open option for “请让我选” even when another role is picked. It returns
+  -1 for every other emote, a stale index or a guide outside the offer. The launcher and tray dim at the limit.
+- Only the server echo puts an emote on screen. `SelfSelectChatLog.merge` orders the wrapped messages by chat
+  number, emote sequence and part. The first part reserves ten pixels for the sprite and two for spacing.
+  A scrolled log anchors on all three values. The one-second `SelfSelectEmoteArt.drawPop` animation appears
+  above the conversation or tray, with a sender tag where space allows. Bursts share this space. They can
+  briefly overlay the roster when the log is full and never take clicks. The log, draft and focus belong to the
+  seat and its members and clear on group change or close. A changed deal closes the picker.
 
 `SelfSelectLayout` owns the drawing and hit boxes. The roster scroll indicator is on the far left and the list's
 drag track on the far right. The article's drag track is inside the left edge of the paper, away from the stops.
 Tooltips grow inward from the outer edge of the hovered column and clear the clock, banner, promotion, pick
 button and input. The list sits at the right edge of the centred layout for every seat. Its position matches
 across seats except where minimum widths or the overall width caps apply. All dimensions below are GUI pixels.
-Chat capacity assumes three members.
+These measurements assume three members. The first log capacity also applies to killers. The second applies
+while someone is speaking in a named team.
 
-| Window | Reader / list | Team / reader / list | Chat lines |
-| --- | --- | --- | --- |
-| 320×240 | 228 / 80 | 88 / 148 / 68 | 11 |
-| 427×240 | 318 / 91 | 116 / 196 / 91 | 11 |
-| 640×360 | 471 / 135 | 172 / 289 / 135 | 19 |
+| Window | Viewer reader / list | Team / reader / list | Log lines, quiet / speaking | Cell, killer / named team |
+| --- | --- | --- | --- | --- |
+| 320×240 | 228 / 80 | 88 / 148 / 68 | 11 / 9 | 20×20 / 20×20 |
+| 427×240 | 318 / 91 | 116 / 196 / 91 | 11 / 9 | 27×27 / 27×22 |
+| 640×360 | 471 / 135 | 172 / 289 / 135 | 19 / 17 | 41×32 / 41×32 |
 
 At 320×240 the three-column reader still has a 130 px text measure. At 427×240 the article viewport is 163 px
 high, or 147 px with a one-line promotion notice. The centred layout caps the line length on larger screens.
 `SelfSelectTabs` owns the rows, eligibility and result. `SelfSelectClientGameTest` checks both models, input guards,
-menu path, roster, chat wrapping and translations without a client.
+menu path, numbered requests, chat wrapping and ordering, picker targets, pop placement, speaker packing and
+translations without a running client.
 
 To look at the screen in the real game: `./gradlew runHudSnapshot -PhudSnapshotMode=selfselect` (dev-only, gametest
 `hudsnapshot.SelfSelectSnapshotScene`; opens a client window) runs a real opening per scene on the integrated server
@@ -149,9 +169,13 @@ over the local player and stand-in players, lets `SelfSelectClient` put the scre
 scale 3 and 2 to `build/run/hudSnapshot/snapshots/ss_*.png`. The opening's clock is held by the harness there, since
 no Wathe start attempt runs in its fake round. `ss_witch_shared_pick` shows both row marks while browsing another
 role. `ss_undercover_guide` opens a killer's entry from the Undercover's reference list. `ss_reading_won`,
-`ss_reading_lost` and `ss_reading_random` cover the three draw results.
+`ss_reading_lost` and `ss_reading_random` cover the three draw results. `ss_killer_emotes` stages a shared pick and
+three emotes through the server handler. `ss_locked_killer` shows a request to a killer with no offer.
+`ss_emote_picker` opens the tray with B. `ss_emote_pop` adds Enter, checks the actual role echo and captures
+the bounce about 300 ms after arrival. `ss_witch_talkers` interleaves text and emotes, feeding the local
+microphone and Lumi's received frames directly to `SelfSelectTalkers` during settling.
 
-Signal data for the screen (no drawing; owner 2026-12-14). The killers' roster is numbered: `View.mates()` holds
+Signal data for the screen (owner 2026-12-14). The killers' roster is numbered. `View.mates()` holds
 `Mate.numbered()` entries in number order (id `Mate.numberedId(number)`, empty name) and `View.selfNumber()` is the
 local killer's own number; named mates have number 0. A killer who keeps the dealt role (locked by an admin, or tied
 to a partner) also sits in the KILLER seat: `View.picks()` is false, the option list is empty, the role is known from

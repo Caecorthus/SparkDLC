@@ -4,6 +4,8 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectEmote;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectEmoteC2SPayload;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -107,7 +109,7 @@ public final class SelfSelectTabs {
         if (picking(view, phase)) {
             return "phase.choosing";
         }
-        return view.seat().talks() ? "phase.choosing_locked" : "phase.choosing_viewer";
+        return view.seat().signals() ? "phase.choosing_locked" : "phase.choosing_viewer";
     }
 
     public static List<Row> rows(View view, Phase phase) {
@@ -205,6 +207,17 @@ public final class SelfSelectTabs {
     public static boolean canPick(View view, Phase phase, @Nullable Row row) {
         return row != null && picking(view, phase) && row.kind() == Kind.OPTION
                 && row.option() >= 0 && row.option() < view.options().size() && row.option() != view.choice();
+    }
+
+    /** A request names the open guide, even when the server holds a different pick. Never reuse a stale index.
+     * 请求点名的是正在阅读的可选身份，即使本人已选别的身份。重新发牌后不能沿用旧下标。 */
+    public static int emoteOption(View view, @Nullable Row row, SelfSelectEmote emote) {
+        if (emote.namesRole() && view.picks() && row != null && row.kind() == Kind.OPTION
+                && row.option() >= 0 && row.option() < view.options().size()
+                && view.options().get(row.option()).equals(row.id())) {
+            return row.option();
+        }
+        return SelfSelectEmoteC2SPayload.NO_OPTION;
     }
 
     /** Whether {@code row} is the pick the server holds. / {@code row} 是否为服务端记录的选择。 */

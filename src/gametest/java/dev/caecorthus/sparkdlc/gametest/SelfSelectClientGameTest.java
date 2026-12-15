@@ -7,10 +7,13 @@ import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Grou
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Line;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Member;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Status;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectEmoteLog;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectHeads.Pack;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectInputGuard;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectInputGuard.Deal;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout.Frame;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout.Picker;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout.Rect;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout.Spec;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectMenuPath;
@@ -26,6 +29,7 @@ import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Mate;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectEmote;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.test.GameTest;
@@ -39,6 +43,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -288,7 +293,7 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                 "a role no longer offered falls back to the first option");
 
         // The list follows the row to its new place, and only then. / 列表跟着该行到新位置，且只在这种时候才动。
-        Frame small = SelfSelectLayout.frame(new Spec(427, 240, true, false, 2, 0, 13));
+        Frame small = SelfSelectLayout.frame(new Spec(427, 240, true, Seat.KILLER, 2, 3, 13));
         int maxScroll = SelfSelectLayout.maxListScroll(small);
         check(maxScroll > 0 && !SelfSelectLayout.row(small, 11, 0).intersects(small.listView()),
                 "twelve options do not fit the smallest window: row 11 starts out of view");
@@ -299,7 +304,7 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                 "a sync that moves nothing leaves the player's own scrolling alone");
         check(SelfSelectLayout.row(small, 1, SelfSelectLayout.settle(small, small, 1, 1, true, maxScroll))
                 .inside(small.listView()), "another row at the same place is shown");
-        Frame shorter = SelfSelectLayout.frame(new Spec(427, 240, true, false, 6, 0, 13));
+        Frame shorter = SelfSelectLayout.frame(new Spec(427, 240, true, Seat.KILLER, 6, 3, 13));
         check(shorter.listView().height() < small.listView().height()
                 && !SelfSelectLayout.row(shorter, 11, settled).inside(shorter.listView())
                 && SelfSelectLayout.row(shorter, 11, SelfSelectLayout.settle(small, shorter, 11, 11, false,
@@ -378,7 +383,7 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
     /** The deal of {@code view} with row {@code selected} read, as the screen builds it. / 按界面的方式构建：{@code view} 在阅读第 {@code selected} 行时的发牌内容。 */
     private static Deal deal(View view, Phase phase, int selected, Frame frame) {
         return new Deal(SelfSelectTabs.rows(view, phase), selected, SelfSelectTabs.picking(view, phase),
-                SelfSelectChatLog.group(view), frame);
+                SelfSelectEmoteLog.group(view), frame);
     }
 
     /** One frame: the pick button is drawn enabled exactly when the row being read can be picked. / 绘制一帧：“选这个”按钮恰在所读的行可选时绘制为可用。 */
@@ -408,7 +413,7 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         UUID self = UUID.randomUUID();
         UUID mate = UUID.randomUUID();
         List<Mate> mates = List.of(new Mate(self, "Steve", 0, null), new Mate(mate, "Alex", -1, null));
-        Frame frame = SelfSelectLayout.frame(new Spec(854, 480, true, true, 2, mates.size(), offer.size() + 1));
+        Frame frame = SelfSelectLayout.frame(new Spec(854, 480, true, Seat.WITCH, 2, mates.size(), offer.size() + 1));
         View heldA = picker(Seat.WITCH, offer, 0, mates);
         List<Row> rows = SelfSelectTabs.rows(heldA, phase);
         Row a = rows.get(1);
@@ -480,7 +485,7 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
             b = reading;
         }
         // Another window size is another deal too (the boxes moved). / 窗口尺寸变了也算发牌内容变了（区域移位）。
-        Frame resized = SelfSelectLayout.frame(new Spec(640, 360, true, true, 2, mates.size(), shown.options().size() + 1));
+        Frame resized = SelfSelectLayout.frame(new Spec(640, 360, true, Seat.WITCH, 2, mates.size(), shown.options().size() + 1));
         check(guard.synced(deal(shown, phase, shownSelected, frame), deal(shown, phase, shownSelected, resized))
                 && guard.stale(), "boxes elsewhere make an input stale");
 
@@ -587,10 +592,13 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         for (int[] window : windows) {
             for (int options : offers) {
                 for (boolean picking : new boolean[]{false, true}) {
-                    for (boolean faction : new boolean[]{false, true}) {
+                    for (Seat seat : Seat.values()) {
+                        if (picking && !seat.signals()) {
+                            continue;
+                        }
                         for (int noteLines : new int[]{0, 2, 5}) {
-                            int members = faction ? (options == 12 ? 8 : 3) : 0;
-                            Spec spec = new Spec(window[0], window[1], picking, faction, noteLines, members, options + 1);
+                            int members = seat.signals() ? (options == 12 ? 8 : 3) : 0;
+                            Spec spec = new Spec(window[0], window[1], picking, seat, noteLines, members, options + 1);
                             checkFrame(spec);
                         }
                     }
@@ -598,15 +606,15 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
             }
         }
         // The block is capped on a huge window, so a line of the guide stays readable. / 大窗口下整体有上限，指南的一行保持可读。
-        Frame huge = SelfSelectLayout.frame(new Spec(3840, 2160, true, false, 2, 0, 6));
+        Frame huge = SelfSelectLayout.frame(new Spec(3840, 2160, false, Seat.VIEWER, 0, 0, 6));
         check(huge.measure() <= 520 && huge.bounds().height() <= 720, "capped on a huge window: " + huge.bounds());
         Rect bounds = huge.bounds();
         check(Math.abs(bounds.x() - (3840 - bounds.right())) <= 1 && Math.abs(bounds.y() - (2160 - bounds.bottom())) <= 1,
                 "and centred");
         // The note never changes the columns, so picking (which swaps the note) moves nothing sideways.
         // 说明不影响各栏宽度，因此选择（会更换说明）不会让任何东西左右移动。
-        Frame plain = SelfSelectLayout.frame(new Spec(854, 480, true, true, 0, 3, 6));
-        Frame noted = SelfSelectLayout.frame(new Spec(854, 480, true, true, 3, 3, 6));
+        Frame plain = SelfSelectLayout.frame(new Spec(854, 480, true, Seat.WITCH, 0, 3, 6));
+        Frame noted = SelfSelectLayout.frame(new Spec(854, 480, true, Seat.WITCH, 3, 3, 6));
         check(plain.column().equals(noted.column()) && plain.reader().equals(noted.reader())
                 && plain.listView().width() == noted.listView().width() && plain.pickButton().width()
                 == noted.pickButton().width(), "the note changes no width");
@@ -614,32 +622,39 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         // the game scales to; only a hopeless window gives fewer, keeping two rows of the list.
         // 说明得到它实际换行所需的行数（英文窄栏需要很多行），直到游戏缩放所能得到的最小窗口；只有无可救药的窗口才少给，并保留列表两行。
         for (int[] window : new int[][]{{320, 240}, {427, 240}}) {
-            Frame frame = SelfSelectLayout.frame(new Spec(window[0], window[1], true, false, 8, 0, 13));
+            Frame frame = SelfSelectLayout.frame(new Spec(window[0], window[1], true, Seat.KILLER, 8, 3, 13));
             check(frame.noteLines() == 8 && frame.note().height() == 8 * SelfSelectLayout.LINE + 2 * SelfSelectLayout.NOTE_PAD
                     && frame.listView().height() >= 4 * SelfSelectLayout.ROW,
                     "eight note lines fit " + window[0] + "x" + window[1] + " beside four rows");
         }
-        Frame cramped = SelfSelectLayout.frame(new Spec(200, 120, true, false, 8, 0, 13));
+        Frame cramped = SelfSelectLayout.frame(new Spec(200, 120, true, Seat.KILLER, 8, 3, 13));
         check(cramped.noteLines() == 1 && cramped.listLabel().height() == SelfSelectLayout.LABEL
                 && cramped.listView().height() >= SelfSelectLayout.ROW,
                 "a hopeless window trims the note before the list: " + cramped.noteLines());
         // The two list minima differ at 320 px. The right edge still lines up.
         // 320 像素下两种列表的最小宽度不同，右缘仍对齐。
         record Size(int width, int height, int soloReader, int soloList, int faction, int teamReader, int teamList,
-                    int chatLines, int visibleOptions) {}
-        for (Size size : List.of(new Size(320, 240, 228, 80, 88, 148, 68, 11, 8),
-                new Size(427, 240, 318, 91, 116, 196, 91, 11, 7), new Size(640, 360, 471, 135, 172, 289, 135, 19, 12))) {
-            Frame solo = SelfSelectLayout.frame(new Spec(size.width(), size.height(), true, false, 2, 0, 13));
-            Frame team = SelfSelectLayout.frame(new Spec(size.width(), size.height(), true, true, 2, 3, 6));
+                    int chatLines, int talkingLines, int visibleOptions) {}
+        for (Size size : List.of(new Size(320, 240, 228, 80, 88, 148, 68, 11, 9, 8),
+                new Size(427, 240, 318, 91, 116, 196, 91, 11, 9, 7), new Size(640, 360, 471, 135, 172, 289, 135, 19, 17, 12))) {
+            Frame solo = SelfSelectLayout.frame(new Spec(size.width(), size.height(), false, Seat.VIEWER, 0, 0, 13));
+            Frame killer = SelfSelectLayout.frame(new Spec(size.width(), size.height(), true, Seat.KILLER, 2, 3, 13));
+            Frame team = SelfSelectLayout.frame(new Spec(size.width(), size.height(), true, Seat.WITCH, 2, 3, 6));
             check(solo.reader().width() == size.soloReader() && solo.column().width() == size.soloList()
                     && team.faction().width() == size.faction() && team.reader().width() == size.teamReader()
-                    && team.column().width() == size.teamList() && SelfSelectLayout.chatLines(team) == size.chatLines(),
+                    && team.column().width() == size.teamList() && SelfSelectLayout.chatLines(team.log(false)) == size.chatLines()
+                    && SelfSelectLayout.chatLines(team.log(true)) == size.talkingLines()
+                    && SelfSelectLayout.chatLines(killer.log(true)) == size.chatLines() && killer.chatInput() == null
+                    && killer.faction().equals(team.faction()) && killer.reader().equals(team.reader()),
                     "column widths and full chat lines at " + size);
+            check(team.picker(false).hasLabels() == (size.width() == 640)
+                    && team.picker(true).hasLabels() == killer.picker(false).hasLabels(),
+                    "compact labels fit below all icons at scale 2");
             check(solo.column().right() == team.column().right() && (size.soloList() != size.teamList()
                     || solo.column().equals(team.column()) && solo.reader().right() == team.reader().right()),
                     "changing seats keeps the list on the right");
-            check((SelfSelectLayout.maxListScroll(solo) > 0) == (size.height() == 240), "scroll the compact offer only");
-            check(solo.listView().height() / solo.rowHeight() == size.visibleOptions(),
+            check((SelfSelectLayout.maxListScroll(killer) > 0) == (size.height() == 240), "scroll the compact offer only");
+            check(killer.listView().height() / killer.rowHeight() == size.visibleOptions(),
                     "whole options below the pinned heading with a two-line hint");
             check(team.note().y() - team.listView().bottom() <= 20 && team.pickButton().y() - team.note().bottom() == 2,
                     "the controls stay beside the short offer");
@@ -651,7 +666,7 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         // A window too small to use still yields boxes with a size (nothing is drawn with a negative width).
         // 小到无法使用的窗口仍给出有大小的区域（不会以负宽度绘制）。
         for (int[] tiny : new int[][]{{200, 120}, {120, 60}, {40, 30}, {1, 1}}) {
-            Frame frame = SelfSelectLayout.frame(new Spec(tiny[0], tiny[1], true, true, 3, 4, 6));
+            Frame frame = SelfSelectLayout.frame(new Spec(tiny[0], tiny[1], true, Seat.WITCH, 3, 4, 6));
             for (Rect rect : new Rect[]{frame.column(), frame.listView(), frame.reader(), frame.sheet(),
                     frame.faction(), frame.chatLog(), frame.chatInput()}) {
                 check(rect.width() >= 1 && rect.height() >= 1, "a tiny window " + tiny[0] + "x" + tiny[1] + ": " + rect);
@@ -675,15 +690,17 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                 "the role list anchors the right edge beside the reader" + at);
         if (spec.faction()) {
             check(frame.faction() != null && frame.roster() != null && frame.rosterLabel() != null
-                    && frame.chatLabel() != null && frame.chatLog() != null && frame.chatInput() != null,
-                    "a seat that talks has the faction column" + at);
+                    && frame.chatLabel() != null && frame.chatLog() != null && frame.launcher() != null
+                    && (frame.chatInput() != null) == spec.seat().talks(),
+                    "all three factions have the column, only named teams can type" + at);
             check(frame.faction().x() == frame.bounds().x() && frame.faction().right() + gap == frame.reader().x()
                     && frame.faction().y() == frame.reader().y() && frame.faction().bottom() == frame.reader().bottom(),
                     "the team is on the left with equal gaps around the reader" + at);
             columns.add(frame.faction());
         } else {
             check(frame.faction() == null && frame.roster() == null && frame.chatLog() == null
-                    && frame.chatInput() == null && frame.reader().x() == frame.bounds().x(),
+                    && frame.chatInput() == null && frame.launcher() == null && frame.picker(false) == null
+                    && frame.heads(true) == null && frame.reader().x() == frame.bounds().x(),
                     "the reader takes the left edge without a team" + at);
         }
         disjointInside(columns, frame.bounds(), "the header and the columns", at);
@@ -838,24 +855,8 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
             return;
         }
         // The faction column. / 阵营栏。
-        disjointInside(List.of(frame.rosterLabel(), frame.roster(), frame.chatLabel(), frame.chatLog(),
-                frame.chatInput()), frame.faction(), "the parts of the faction column", at);
-        check(frame.chatInput().height() == SelfSelectLayout.INPUT && frame.chatInput().width() >= 80
-                && frame.chatInput().x() == frame.bounds().x() && frame.chatInput().bottom() == frame.bounds().bottom()
-                && frame.chatLog().bottom() + 3 == frame.chatInput().y()
-                && SelfSelectLayout.rowAt(frame, 0, frame.chatInput().x(), frame.chatInput().y()) == -1,
-                "the input sits under the log in the lower left" + at);
-        check(SelfSelectLayout.chatLines(frame) >= 11 && SelfSelectLayout.chatLines(frame) * SelfSelectLayout.LINE
-                <= frame.chatLog().height(), "the log shows at least eleven whole lines" + at);
-        for (int count : new int[]{1, 3, SelfSelectLayout.chatLines(frame)}) {
-            for (int breaks : new int[]{0, count - 1}) {
-                var chat = SelfSelectLayout.conversation(frame, count, breaks);
-                check(chat.heading().y() >= frame.chatLabel().y() && chat.heading().bottom() == chat.top()
-                        && chat.top() >= frame.chatLog().y() && chat.lineHeight() >= SelfSelectLayout.LINE
-                        && chat.messageGap() >= 0 && chat.top() + chat.lineHeight() * count + breaks * chat.messageGap()
-                        == frame.chatLog().bottom(), "the chat grows upwards and never covers the roster or input" + at);
-            }
-        }
+        checkFaction(frame, false, at);
+        checkFaction(frame, true, at);
         check(frame.memberHeight() >= SelfSelectLayout.MEMBER_ROW && frame.roster().height() % frame.memberHeight() == 0
                 && frame.roster().height() >= Math.min(members, 2) * frame.memberHeight(),
                 "the roster shows at least two members" + at);
@@ -875,8 +876,89 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                     && cells.name().x() == (gutter == null ? last.x() : gutter.right()) + 2
                     && cells.status().right() == last.right() - 2, "the roster text clears the left gutter" + at);
         }
-        check(SelfSelectLayout.maxChatScroll(frame, 0) == 0 && SelfSelectLayout.maxChatScroll(frame,
-                SelfSelectLayout.chatLines(frame) + 4) == 4, "the chat scrolls back by the lines that do not fit" + at);
+    }
+
+    private static void checkFaction(Frame frame, boolean speaking, String at) {
+        Rect log = frame.log(speaking);
+        Rect head = frame.heads(speaking);
+        Rect face = frame.launcher();
+        Rect key = frame.launcherKey();
+        var parts = new ArrayList<>(List.of(frame.rosterLabel(), frame.roster(), frame.chatLabel(), log, face, key));
+        check(face.width() == 16 && face.height() == 16 && face.right() == frame.faction().right()
+                && face.bottom() == frame.bounds().bottom() && frame.overLauncher(key.x(), key.y())
+                && frame.overLauncher(face.right() - 1, face.bottom() - 1) && !frame.overLauncher(face.right(), face.y()),
+                "both key cap and launcher are clickable" + at);
+        if (frame.chatInput() != null) {
+            Rect input = frame.chatInput();
+            parts.add(input);
+            check(input.height() == SelfSelectLayout.INPUT && input.width() >= 56 && input.x() == frame.bounds().x()
+                    && input.bottom() == frame.bounds().bottom() && input.right() < key.x()
+                    && !frame.overLauncher(input.right() - 1, input.y()), "the field clears both controls" + at);
+        }
+        check((head != null) == (speaking && frame.chatInput() != null), "only named microphones" + at);
+        if (head != null) {
+            parts.add(head);
+            check(head.height() == 16 && head.width() == log.width() && head.bottom() + 3 == face.y()
+                    && log.bottom() + 2 == head.y(), "speakers fit just above the input" + at);
+        } else {
+            check(log.equals(frame.chatLog()) && log.bottom() + 3 == face.y(), "silence loses no space" + at);
+        }
+        disjointInside(parts, frame.faction(), "the parts of the faction column", at);
+        int capacity = SelfSelectLayout.chatLines(log);
+        check(capacity >= (head == null ? 11 : 9) && capacity * SelfSelectLayout.LINE <= log.height()
+                && SelfSelectLayout.maxChatScroll(log, 0) == 0 && SelfSelectLayout.maxChatScroll(log, capacity + 4) == 4,
+                "whole chat lines and the scroll extent" + at);
+        for (int count : new int[]{1, 3, capacity}) {
+            for (int breaks : new int[]{0, count - 1}) {
+                var chat = SelfSelectLayout.conversation(log, count, breaks);
+                check(chat.heading().y() >= frame.chatLabel().y() && chat.heading().bottom() == chat.top()
+                        && chat.top() >= log.y() && chat.lineHeight() >= SelfSelectLayout.LINE
+                        && chat.messageGap() >= 0 && chat.top() + chat.lineHeight() * count + breaks * chat.messageGap()
+                        == log.bottom(), "the conversation clears roster and footer" + at);
+            }
+        }
+        Picker tray = frame.picker(speaking);
+        check(tray.panel().inside(frame.faction()) && tray.panel().bottom() == log.bottom()
+                && tray.panel().y() >= frame.chatLabel().y() && tray.grid().equals(frame.picker(false).grid())
+                && tray.caption().height() >= 30 && tray.at(tray.caption().x(), tray.caption().y()) < 0
+                && tray.at(tray.grid().right(), tray.grid().y()) < 0, "fixed targets and a separate caption" + at);
+        disjointInside(List.of(tray.grid(), tray.caption()), tray.panel(), "grid and caption", at);
+        for (SelfSelectEmote emote : SelfSelectEmote.values()) {
+            int id = emote.id();
+            Rect cell = tray.cell(id);
+            check(cell.inside(tray.grid()) && cell.width() >= 20 && cell.height() >= 20
+                    && tray.at(cell.x(), cell.y()) == id && tray.at(cell.right() - 0.1, cell.bottom() - 0.1) == id,
+                    "the whole cell sends " + emote + at);
+        }
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void popsAndSpeakingHeadsStayOnTheLeft(TestContext context) {
+        check(Picker.move(0, -1, 0) == 3 && Picker.move(0, 0, -1) == 8 && Picker.move(11, 1, 0) == 8
+                && Picker.move(11, 0, 1) == 3, "arrows wrap within a row or column");
+        check(Pack.fit(88, 0, 0).shown() == 0 && Pack.fit(88, 2, 70).equals(new Pack(16, false, 2))
+                && Pack.fit(116, 2, 70).equals(new Pack(8, true, 2))
+                && Pack.fit(172, 2, 70).equals(new Pack(16, true, 2))
+                && Pack.fit(88, 8, 400).shown() == 8 && Pack.fit(88, 9, 450).shown() == 6,
+                "names, small heads and overflow follow the available strip");
+        for (int width : new int[]{320, 427, 640, 1920}) {
+            for (int members : new int[]{1, 3, 8}) {
+                Frame frame = SelfSelectLayout.frame(new Spec(width, 240, false, Seat.WITCH, 0, members, 2));
+                for (int above : new int[]{frame.chatLabel().y(), frame.picker(true).panel().y(),
+                        SelfSelectLayout.conversation(frame.log(true), 1, 0).heading().y()}) {
+                    Rect space = new Rect(frame.faction().x(), frame.faction().y(), frame.faction().width(),
+                            above - frame.faction().y());
+                    for (int count : new int[]{1, 2, 6, 16, SelfSelectEmoteLog.MAX_LINES}) {
+                        var slots = new ArrayList<Rect>();
+                        for (int i = 0; i < count; i++) {
+                            slots.add(SelfSelectLayout.pop(frame, above, i, count));
+                        }
+                        disjointInside(slots, space, "simultaneous pops", " at " + width);
+                    }
+                }
+            }
+        }
+        context.complete();
     }
 
     /** Probe both ends of the actual hover region, including a list with a high button.
@@ -945,8 +1027,93 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         check(reading.get(0).status() == Status.FINAL && ABYSS.equals(reading.get(0).role()),
                 "after the draw a mate shows the final role");
         check(reading.get(1).status() == Status.UNKNOWN, "a mate without a role after the draw shows nothing made up");
-        check(SelfSelectChatLog.roster(picker(Seat.KILLER, List.of(NINJA, KILLER), 0, List.of()), Phase.CHOOSING,
-                self).isEmpty(), "a killer has no roster");
+
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void killersShareRequestsByNumberEvenWhenLocked(TestContext context) {
+        List<Mate> mates = List.of(Mate.numbered(1, 0, null), Mate.numbered(2, 0, null),
+                Mate.numbered(4, -1, BOMBER));
+        View view = new View(Seat.KILLER, List.of(NINJA, KILLER), 0, null, null, List.of(), mates, List.of(), 2);
+        // Even a matching synthetic UUID is irrelevant. / 即使本地 UUID 恰好与合成编号相同，也只看本人的编号。
+        List<Member> team = SelfSelectChatLog.roster(view, Phase.CHOOSING, Mate.numberedId(1));
+        check(team.stream().map(Member::self).toList().equals(List.of(false, true, false))
+                && team.stream().map(Member::number).toList().equals(List.of(1, 2, 4))
+                && team.stream().allMatch(member -> member.name().isEmpty()), "only our number marks us");
+        check(SelfSelectChatLog.sender("ignored", 2, n -> n + " 号").equals("2 号")
+                && SelfSelectChatLog.sender("ignored", 4, n -> "#" + n).equals("#4")
+                && SelfSelectChatLog.sender("Lumi", 0, n -> "#" + n).equals("Lumi"), "sender labels");
+        List<Row> rows = SelfSelectTabs.rows(view, Phase.CHOOSING);
+        check(SelfSelectTabs.contested(view, rows, team) && SelfSelectTabs.wantedByOthers(rows.get(1), team) == 1
+                && team.get(2).status() == Status.FINAL && BOMBER.equals(team.get(2).role()),
+                "one competing number, a locked role from the start");
+        View locked = new View(Seat.KILLER, List.of(), -1, BOMBER, null, List.of(TRAIT_A), mates, List.of(), 4);
+        List<Member> seen = SelfSelectChatLog.roster(locked, Phase.CHOOSING, null);
+        check(!locked.picks() && !locked.seat().talks() && locked.seat().signals()
+                && SelfSelectTabs.phaseKey(locked, Phase.CHOOSING).equals("phase.choosing_locked")
+                && SelfSelectTabs.phaseKey(locked, Phase.READING).equals("phase.reading")
+                && SelfSelectTabs.result(locked, Phase.READING) == Result.NONE && seen.getLast().self()
+                && seen.getFirst().status() == Status.UNNAMED_PICK, "a locked killer sees picks without guessing names");
+        View dealt = new View(Seat.KILLER, view.options(), 0, KILLER, null, List.of(),
+                List.of(Mate.numbered(1, 0, NINJA), Mate.numbered(2, 0, KILLER)), List.of(), 2);
+        List<Member> finalTeam = SelfSelectChatLog.roster(dealt, Phase.READING, null);
+        check(finalTeam.getLast().self() && KILLER.equals(finalTeam.getLast().role())
+                && finalTeam.stream().allMatch(member -> member.status() == Status.FINAL), "the draw, by number");
+
+        SelfSelectEmote ask = SelfSelectEmote.LET_ME_PICK;
+        Row reading = rows.get(2);
+        check(SelfSelectTabs.emoteOption(view, reading, ask) == 1 && SelfSelectTabs.emoteOption(view, rows.get(1), ask) == 0
+                && SelfSelectTabs.emoteOption(view, reading, SelfSelectEmote.THANKS) == -1
+                && SelfSelectTabs.emoteOption(view, null, ask) == -1
+                && SelfSelectTabs.emoteOption(view, rows.getFirst(), ask) == -1
+                && SelfSelectTabs.emoteOption(locked, reading, ask) == -1
+                && SelfSelectTabs.emoteOption(dealt, SelfSelectTabs.rows(dealt, Phase.READING).get(1), ask) == -1,
+                "only an offered row names a role, independently of the held pick");
+        View shuffled = picker(Seat.KILLER, List.of(KILLER, NINJA), -1, mates);
+        check(SelfSelectTabs.emoteOption(shuffled, reading, ask) == -1, "the same index now means another role");
+        Frame frame = SelfSelectLayout.frame(new Spec(427, 240, true, Seat.KILLER, 2, 3, 3));
+        View otherGroup = picker(Seat.KILLER, view.options(), 0, List.of(mates.getFirst(), mates.get(1), Mate.numbered(5, -1, null)));
+        SelfSelectInputGuard guard = new SelfSelectInputGuard();
+        guard.drawn(reading);
+        check(guard.synced(deal(view, Phase.CHOOSING, 2, frame), deal(otherGroup, Phase.CHOOSING, 2, frame))
+                && guard.stale(), "a numbered group change makes inputs stale even with identical boxes");
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void emotesAndChatKeepOneReadingOrder(TestContext context) {
+        SelfSelectChatLog chat = new SelfSelectChatLog();
+        SelfSelectEmoteLog emotes = new SelfSelectEmoteLog();
+        UUID self = UUID.randomUUID();
+        UUID lumi = UUID.randomUUID();
+        emotes.add(lumi, "Lumi", 0, 2, Optional.empty(), false, 100, -1);
+        chat.add(self, "Me", "first message with several wrapped lines", self);
+        emotes.add(self, "Me", 0, 0, Optional.of(GRAND_WITCH), true, 100, 0);
+        emotes.add(lumi, "Lumi", 0, 3, Optional.empty(), false, 100, 0);
+        chat.add(lumi, "Lumi", "last", self);
+        List<Line> lines = SelfSelectChatLog.merge(chat.lines(84, FONT), emotes.lines().reversed(), 84, FONT,
+                n -> "#" + n, line -> line.role() == null ? line.emote().key() : "请让我选大魔女！");
+        List<Line> starts = lines.stream().filter(line -> line.part() == 0).toList();
+        check(starts.stream().map(Line::sequence).toList().equals(List.of(0L, -1L, 1L, 2L, -1L))
+                && starts.stream().map(Line::message).toList().equals(List.of(-1L, 0L, 0L, 0L, 1L)),
+                "before the first message and twice after the same wrapped message: " + starts);
+        check(starts.get(2).self() && starts.get(2).icon() == SelfSelectEmote.LET_ME_PICK
+                && starts.get(2).text().startsWith("Me: 请") && lines.stream().filter(line -> line.icon() != null).count() == 3
+                && lines.stream().allMatch(line -> FONT.applyAsInt(line.text())
+                + (line.icon() == null ? 0 : SelfSelectChatLog.ICON_WIDTH) <= 84), "icons fit once beside the sender");
+        Line anchor = lines.stream().filter(line -> line.sequence() == 1 && line.part() == 1).findFirst().orElseThrow();
+        chat.add(lumi, "Lumi", "newer", self);
+        List<Line> wide = SelfSelectChatLog.merge(chat.lines(400, FONT), emotes.lines(), 400, FONT,
+                n -> "#" + n, line -> "ok");
+        check(SelfSelectChatLog.scrollTo(lines, anchor) == lines.size() - 1 - lines.indexOf(anchor)
+                && SelfSelectChatLog.scrollTo(wide, anchor) == 3, "the same emote stays anchored through a rewrap");
+        emotes.clear();
+        emotes.add(Mate.numberedId(3), "ignored", 3, 0, Optional.of(NINJA), false, 200, -1);
+        List<Line> only = SelfSelectChatLog.merge(List.of(), emotes.lines(), 160, FONT, n -> n + " 号",
+                line -> "请让我选忍者！");
+        check(only.size() == 1 && only.getFirst().text().equals("3 号: 请让我选忍者！")
+                && only.getFirst().icon() == SelfSelectEmote.LET_ME_PICK, "no chat or local offer needed");
         context.complete();
     }
 
@@ -1020,14 +1187,14 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         check(inline.lines(60, FONT).stream().map(Line::text).toList()
                 .equals(List.of("Steve: 你好", "世界你好", "Long…: 你好", "世界你好")),
                 "the first line keeps the name and a full continuation still fits: " + inline.lines(60, FONT));
-        Frame small = SelfSelectLayout.frame(new Spec(427, 240, true, true, 2, 3, 6));
+        Frame small = SelfSelectLayout.frame(new Spec(427, 240, true, Seat.WITCH, 2, 3, 6));
         SelfSelectChatLog conversation = new SelfSelectChatLog();
         conversation.add(null, "Lumi", "我选大魔女，你们别抢", self);
         conversation.add(self, "Player112", "行，我看看第二个怎么玩", self);
         conversation.add(null, "Mochi", "我还在看指南，等我一下", self);
         conversation.add(null, "Lumi", "快点选，只有二十秒，没选的话会随机分到一个身份", self);
         List<Line> conversationLines = conversation.lines(small.chatLog().width() - 4, FONT);
-        check(SelfSelectLayout.maxChatScroll(small, conversationLines.size()) == 0,
+        check(SelfSelectLayout.maxChatScroll(small.chatLog(), conversationLines.size()) == 0,
                 "the four-message conversation fits at scale 3: " + conversationLines);
         check(conversationLines.stream().noneMatch(line -> line.text().startsWith("，")),
                 "the comma stays with the preceding word in the faction chat: " + conversationLines);
@@ -1210,10 +1377,10 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
     public void longNamesAreCutWithAnEllipsis(TestContext context) {
         for (int width : new int[]{320, 427}) {
             String at = " at " + width + "x240";
-            Frame narrow = SelfSelectLayout.frame(new Spec(width, 240, true, true, 2, 3, 13));
+            Frame narrow = SelfSelectLayout.frame(new Spec(width, 240, true, Seat.WITCH, 2, 3, 13));
             // Test both marks at once, in the same order and with the same gaps as the screen.
             // 两个标记同时出现，按与界面相同的顺序和间隔检查。
-            Frame shortList = SelfSelectLayout.frame(new Spec(width, 240, true, true, 2, 3, 3));
+            Frame shortList = SelfSelectLayout.frame(new Spec(width, 240, true, Seat.WITCH, 2, 3, 3));
             int plainRoom = SelfSelectLayout.nameRoom(shortList, 0);
             int scrollingRoom = SelfSelectLayout.nameRoom(narrow, 0);
             int pickedRoom = SelfSelectLayout.nameRoom(narrow, SelfSelectLayout.PICK_MARK);
@@ -1248,7 +1415,7 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
             namesFit(cells.name().width());
             namesFit(cells.status().width());
         }
-        check(SelfSelectLayout.nameRoom(SelfSelectLayout.frame(new Spec(40, 30, true, true, 0, 0, 13)), 60) == 0,
+        check(SelfSelectLayout.nameRoom(SelfSelectLayout.frame(new Spec(40, 30, true, Seat.WITCH, 0, 0, 13)), 60) == 0,
                 "never negative");
         check(SelfSelectChatLog.ellipsize("Team Jiahao", 0, FONT).equals("\u2026"), "no room leaves the ellipsis alone");
         context.complete();
@@ -1318,6 +1485,18 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
             expect(lang, language, KEY + "starts_as_note", 2);
             expect(lang, language, KEY + "roster", 0);
             expect(lang, language, KEY + "you", 0);
+            expect(lang, language, KEY + "mate.number", 1);
+            expect(lang, language, KEY + "team_emotes", 0);
+            expect(lang, language, KEY + "team_emotes.empty", 0);
+            expect(lang, language, KEY + "emotes", 0);
+            expect(lang, language, KEY + "chat.enter", 0);
+            for (SelfSelectEmote emote : SelfSelectEmote.values()) {
+                expect(lang, language, emote.translationKey(), 0);
+                String shortKey = KEY + "short." + emote.key();
+                expect(lang, language, shortKey, 0);
+                check(FONT.applyAsInt(lang.get(shortKey).getAsString()) <= 36, "compact label fits " + shortKey);
+            }
+            expect(lang, language, SelfSelectEmote.LET_ME_PICK.roleTranslationKey(), 1);
             expect(lang, language, KEY + "mate.not_picked", 0);
             expect(lang, language, KEY + "mate.picking", 1);
             expect(lang, language, KEY + "chat", 0);

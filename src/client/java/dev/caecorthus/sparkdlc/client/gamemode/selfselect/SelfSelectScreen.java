@@ -23,6 +23,7 @@ import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectEmote;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookCatalog;
 import dev.caecorthus.sparkdlc.guidebook.GuidebookEntry;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookBlock;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -60,8 +62,8 @@ import org.lwjgl.glfw.GLFW;
 /**
  * The opening screen of a self-select round: a pure black screen, one layout for every seat, styled as a
  * night train ticket. The phase sits above the list on the right (the player's role and traits, or the group's
- * offer). To its left the guidebook's own renderer lays out and paints the open article. A talking seat (Witch
- * faction, Team Jiahao) gets the left column under its ticket, with the members, their picks and faction chat.
+ * offer). To its left the guidebook's own renderer lays out and paints the open article. All three faction
+ * seats see the team, picks and emotes on the left. Only the two named teams get text and voice.
  * The clock stays centred for every seat.
  * <p>
  * Reading and picking are two actions on purpose: clicking a row only opens its guide, and the "pick this" button
@@ -72,8 +74,8 @@ import org.lwjgl.glfw.GLFW;
  * server), from which the player comes straight back: {@link SelfSelectClient} takes the screen down.
  * <p>
  * 自选局的开局界面：纯黑背景，所有分组共用一套布局，以夜车票为主题。阶段标题在右侧列表（自己的身份与词条，或本分组的
- * 可选身份）上方。列表左边显示当前所读那一行的指南正文，由指南自己的排版与绘制代码完成。可交流的分组（魔女阵营、嘉豪阵营）
- * 在最左侧的票签下方有阵营栏：阵营成员、各自的选择，以及阵营聊天。所有分组的倒计时均居中。
+ * 可选身份）上方。列表左边显示当前所读那一行的指南正文，由指南自己的排版与绘制代码完成。三个阵营都在最左侧显示成员、选择和表情。
+ * 仅显示人名的阵营有文字和语音。所有分组的倒计时均居中。
  * 阅读与选择特意分成两个动作：点击某行只打开其指南，列表下方的“选这个”按钮才发送选择，因此翻看指南不会误改选择。已选标记取自
  * 服务端记录的选择（{@code View.choice}），绝不使用本地推测。显示的一切都逐帧读取同步的 {@link SelfSelectComponent}；几何与
  * 点击判定来自 {@link SelfSelectLayout}，各行来自 {@link SelfSelectTabs}。本界面从不自行关闭，Esc 只通向游戏菜单
@@ -121,8 +123,13 @@ public final class SelfSelectScreen extends Screen {
     // The wrapped chat lines last drawn, and the line kept at the bottom of the log while the reader is scrolled back.
     // 上次绘制的换行后聊天行，以及玩家往回翻看时保持在记录底部的那一行。
     private List<SelfSelectChatLog.Line> chatLines = List.of();
-    private long anchorMessage;
-    private int anchorPart;
+    private @Nullable SelfSelectChatLog.Line anchor;
+    private List<SelfSelectChatLog.Line> wrappedChat = List.of();
+    private int emoteRevision = -1;
+    private boolean speaking;
+    private final SelfSelectEmotePicker picker = new SelfSelectEmotePicker();
+    private boolean pickerKeyHeld;
+    private boolean pickerEnterHeld;
     private boolean draggingArticle;
     private boolean draggingList;
     // Who the chat reaches now; a change forgets the typed line (it was written to other people).
@@ -177,6 +184,9 @@ public final class SelfSelectScreen extends Screen {
         articles.clear();
         labels.clear();
         chat.invalidateWrap();
+        emoteRevision = -1;
+        pickerKeyHeld = false;
+        pickerEnterHeld = false;
         follow();
     }
 
@@ -222,8 +232,11 @@ public final class SelfSelectScreen extends Screen {
         Row previous = selectedRow();
         view = nextView;
         phase = nextPhase;
-        SelfSelectChatLog.Group nextGroup = SelfSelectChatLog.group(view);
-        chat.enter(nextGroup);
+        // Follow both logs before rendering or accepting input, even between the sync and the next client tick.
+        // 同步到下一客户端刻之间也要先更新两份记录，避免画出上一组的表情或发错分组。
+        SelfSelectChatLog.Group nextGroup = SelfSelectEmoteLog.group(view);
+        SelfSelectClient.emotes().enter(nextGroup);
+        chat.enter(view.seat().talks() ? nextGroup : null);
         if (!Objects.equals(nextGroup, group)) {
             // Another faction, or other members: the typed line was meant for the people before.
             // 换了阵营或成员变了：已输入的文字是写给之前那批人的。
@@ -234,6 +247,12 @@ public final class SelfSelectScreen extends Screen {
             }
             blurChat();
             chatScroll = 0;
+            rosterScroll = 0;
+            anchor = null;
+            chatLines = List.of();
+            wrappedChat = List.of();
+            emoteRevision = -1;
+            speaking = false;
         }
         rows = SelfSelectTabs.rows(view, phase);
         selected = SelfSelectTabs.select(rows, previous, view, phase);
@@ -249,6 +268,7 @@ public final class SelfSelectScreen extends Screen {
         listScroll = SelfSelectLayout.settle(frameBefore, frame, selectedBefore, selected, moved, listScroll);
         if (guard.synced(dealBefore, deal())) {
             draggingList = false;
+            picker.close();
         }
     }
 
@@ -280,13 +300,13 @@ public final class SelfSelectScreen extends Screen {
 
     private void layout() {
         boolean picking = SelfSelectTabs.picking(view, phase);
-        boolean faction = view.concerns() && view.seat().talks();
+        Seat seat = view.seat();
         // The list column's width does not depend on the note, so a first pass gives the width to wrap it to.
         // 列表栏的宽度与说明无关，先排一遍即可得到说明的换行宽度。
-        int noteWidth = SelfSelectLayout.frame(new SelfSelectLayout.Spec(width, height, picking, faction, 0,
+        int noteWidth = SelfSelectLayout.frame(new SelfSelectLayout.Spec(width, height, picking, seat, 0,
                 members.size(), rows.size())).column().width() - 2 * SelfSelectLayout.NOTE_PAD;
         int noteLines = prepareNote(noteWidth);
-        frame = SelfSelectLayout.frame(new SelfSelectLayout.Spec(width, height, picking, faction, noteLines,
+        frame = SelfSelectLayout.frame(new SelfSelectLayout.Spec(width, height, picking, seat, noteLines,
                 members.size(), rows.size()));
         preparePromotion();
         listScroll = MathHelper.clamp(listScroll, 0, SelfSelectLayout.maxListScroll(frame));
@@ -309,7 +329,7 @@ public final class SelfSelectScreen extends Screen {
         if (SelfSelectTabs.picking(view, phase)) {
             List<OrderedText> pending = wrapNote(Text.translatable(KEY + "hint_unpicked"), room);
             List<OrderedText> picked = wrapNote(Text.translatable(KEY + "hint_picked"), room);
-            List<OrderedText> shared = view.seat().talks()
+            List<OrderedText> shared = view.seat().signals()
                     ? wrapNote(Text.translatable(KEY + "hint_shared"), room) : List.of();
             String title = chosen == null ? tr("pending") : tr("picked_chip") + " " + roleLabel(chosen).name();
             headline = List.of(plain(fit(title, room)));
@@ -535,7 +555,7 @@ public final class SelfSelectScreen extends Screen {
         }
         drawReader(context, mouseX, mouseY);
         drawColumn(context, mouseX, mouseY);
-        if (tooltip != null) {
+        if (tooltip != null && !picker.open()) {
             drawTooltip(context, mouseX, mouseY, tooltip);
         }
         guard.drawn(pickDrawn);
@@ -585,7 +605,7 @@ public final class SelfSelectScreen extends Screen {
         // Build the right heading back from the phase. Drop the mode first, keeping the lock and clock clear.
         // 从最右侧的阶段名向左排，空间不足时先省略模式名，保留锁与倒计时。
         String mode = title.getString();
-        boolean locked = phase == Phase.CHOOSING && view.seat().talks() && !view.picks();
+        boolean locked = phase == Phase.CHOOSING && view.seat().signals() && !view.picks();
         int textStart = clock.right() + 4 + 22;
         int lockWidth = locked ? 11 : 0;
         String phaseName = fit(tr(SelfSelectTabs.phaseKey(view, phase)), box.right() - textStart - lockWidth);
@@ -628,8 +648,13 @@ public final class SelfSelectScreen extends Screen {
         // A locked member keeps the team ticket. A viewer has only their own role, never a guessed faction.
         // 已定身份的成员保留阵营票签。观看者只标本人的身份，不推测阵营。
         Label seat = null;
-        if (view.concerns() && view.seat().picks()) {
-            seat = new Label(tr("seat." + view.seat().name().toLowerCase(Locale.ROOT)), seatColour(view.seat()));
+        if (view.concerns() && view.seat().signals()) {
+            String team = tr("seat." + view.seat().name().toLowerCase(Locale.ROOT));
+            if (view.selfNumber() > 0) {
+                // The ticket stays visible even when the local row scrolls away. / 本人那行滚出名单后，票签上仍有自己的编号。
+                team += " · " + SelfSelectEmotePicker.numberLabel(view.selfNumber());
+            }
+            seat = new Label(team, seatColour(view.seat()));
         } else if (view.role() != null) {
             seat = roleLabel(view.role());
         }
@@ -1081,7 +1106,26 @@ public final class SelfSelectScreen extends Screen {
     /** The faction column: who is in the faction and what each picks, then the faction chat. / 阵营栏：阵营成员及各自的选择，其下为阵营聊天。 */
     private void drawFaction(DrawContext context, int mouseX, int mouseY, float delta) {
         drawRoster(context, mouseX, mouseY);
-        drawConversation(context);
+        long now = SelfSelectEmoteLog.now();
+        boolean enabled = SelfSelectClient.emotes().maySend(now);
+        Set<UUID> voices = view.seat().talks() ? SelfSelectClient.talkers().talking(SelfSelectTalkers.now()) : Set.of();
+        speaking = !voices.isEmpty();
+        int above;
+        if (picker.open()) {
+            var tray = frame.picker(speaking);
+            int option = SelfSelectTabs.emoteOption(view, selectedRow(), picker.focused());
+            String role = option < 0 ? "" : roleLabel(view.options().get(option)).name();
+            picker.drawTray(context, textRenderer, tray, enabled, role);
+            above = tray.panel().y();
+        } else {
+            above = drawConversation(context, frame.log(speaking));
+        }
+        SelfSelectEmotePicker.drawPops(context, textRenderer, frame, above, now);
+        Rect strip = frame.heads(speaking);
+        if (strip != null) {
+            SelfSelectHeads.draw(context, textRenderer, strip, view, voices);
+        }
+        picker.drawLauncher(context, textRenderer, frame, enabled, frame.overLauncher(mouseX, mouseY));
         Rect input = frame.chatInput();
         if (input != null) {
             drawChatInput(context, input, mouseX, mouseY, delta);
@@ -1117,19 +1161,26 @@ public final class SelfSelectScreen extends Screen {
         }
     }
 
-    private void drawConversation(DrawContext context) {
-        Rect log = frame.chatLog();
-        List<SelfSelectChatLog.Line> lines = chat.lines(Math.max(1, log.width() - 4), textRenderer::getWidth);
-        if (chatScroll > 0 && lines != chatLines) {
-            // The log changed under a reader who scrolled back (a new line, the oldest dropped at the cap, another
-            // width): they stay on the line they were reading.
-            // 玩家往回翻看时记录发生了变化（来了新行、达到上限后最早的行被丢弃、宽度变了）：仍停在原来阅读的那一行。
-            chatScroll = SelfSelectChatLog.scrollTo(lines, anchorMessage, anchorPart);
+    private int drawConversation(DrawContext context, Rect log) {
+        int width = Math.max(1, log.width() - 4);
+        var emotes = SelfSelectClient.emotes();
+        var wrapped = chat.lines(width, textRenderer::getWidth);
+        if (wrapped != wrappedChat || emoteRevision != emotes.revision()) {
+            wrappedChat = wrapped;
+            emoteRevision = emotes.revision();
+            chatLines = SelfSelectChatLog.merge(wrapped, emotes.lines(), width, textRenderer::getWidth,
+                    SelfSelectEmotePicker::numberLabel, line -> SelfSelectEmotePicker.caption(line.emote(),
+                            line.role() == null ? "" : roleLabel(line.role()).name()));
+            // A rewrap or a new message in either log keeps the bottom item of a scrolled-back conversation.
+            // 两份记录中任一份换行或收到新消息，都保留回滚时底部的那一行。
+            if (chatScroll > 0 && anchor != null) {
+                chatScroll = SelfSelectChatLog.scrollTo(chatLines, anchor);
+            }
         }
-        chatLines = lines;
-        chatScroll = MathHelper.clamp(chatScroll, 0, SelfSelectLayout.maxChatScroll(frame, lines.size()));
+        var lines = chatLines;
+        chatScroll = MathHelper.clamp(chatScroll, 0, SelfSelectLayout.maxChatScroll(log, lines.size()));
         anchorChat();
-        int visible = SelfSelectLayout.chatLines(frame);
+        int visible = SelfSelectLayout.chatLines(log);
         int end = lines.size() - chatScroll;
         int first = Math.max(0, end - visible);
         int breaks = 0;
@@ -1138,12 +1189,13 @@ public final class SelfSelectScreen extends Screen {
                 breaks++;
             }
         }
+        String empty = view.seat().talks() ? "chat.empty" : "team_emotes.empty";
         List<OrderedText> hint = lines.isEmpty()
-                ? wrapNote(Text.translatable(KEY + "chat.empty"), log.width() - 4) : List.of();
-        SelfSelectLayout.Conversation conversation = SelfSelectLayout.conversation(frame,
+                ? wrapNote(Text.translatable(KEY + empty), log.width() - 4) : List.of();
+        SelfSelectLayout.Conversation conversation = SelfSelectLayout.conversation(log,
                 lines.isEmpty() ? hint.size() : end - first, breaks);
         // Newer lines below are announced in the caption, where no chat text is drawn. / “下方还有更新的行”标在标题栏里，那里不画聊天文字。
-        caption(context, conversation.heading(), KEY + "chat", chatScroll > 0);
+        caption(context, conversation.heading(), KEY + (view.seat().talks() ? "chat" : "team_emotes"), chatScroll > 0);
         context.enableScissor(log.x(), log.y(), log.right(), log.bottom());
         try {
             int y = conversation.top() + (conversation.lineHeight() - 8) / 2;
@@ -1162,6 +1214,7 @@ public final class SelfSelectScreen extends Screen {
         } finally {
             context.disableScissor();
         }
+        return conversation.heading().y();
     }
 
     /** Line content is independent of wrapping, scroll anchoring and the input field.
@@ -1170,7 +1223,12 @@ public final class SelfSelectScreen extends Screen {
         OrderedText name = plain(line.text().substring(0, line.nameChars()));
         OrderedText rest = plain(line.text().substring(line.nameChars()));
         context.drawText(textRenderer, name, x, y, line.self() ? MINT : AMBER, false);
-        context.drawText(textRenderer, rest, x + textRenderer.getWidth(name), y, TEXT, false);
+        int start = x + textRenderer.getWidth(name);
+        if (line.icon() != null) {
+            SelfSelectEmoteArt.draw(context, line.icon().id(), start, y - 1, SelfSelectChatLog.ICON_WIDTH - 2);
+            start += SelfSelectChatLog.ICON_WIDTH;
+        }
+        context.drawText(textRenderer, rest, start, y, TEXT, false);
     }
 
     private void drawChatInput(DrawContext context, Rect input, int mouseX, int mouseY, float delta) {
@@ -1181,8 +1239,11 @@ public final class SelfSelectScreen extends Screen {
             if (!typing() && chatInput.getText().isEmpty()) {
                 // Drawn here, cut to the box: the widget's own placeholder is never cut and would run out of a narrow
                 // column. / 在此绘制并按输入框截断：输入框自带的占位文字不会截断，栏窄时会画到框外。
-                context.drawText(textRenderer, fit(Text.translatable(KEY + "chat.hint").getString(),
-                        input.width() - 8), input.x() + 4, input.y() + 4, MUTED, false);
+                String hint = tr("chat.hint");
+                if (textRenderer.getWidth(hint) > input.width() - 8) {
+                    hint = tr("chat.enter");
+                }
+                context.drawText(textRenderer, fit(hint, input.width() - 8), input.x() + 4, input.y() + 4, MUTED, false);
             }
             // Nothing of the widget (its caret, a glyph's shadow) is drawn outside the well.
             // 输入框的任何部分（光标、字形阴影）都不会画到输入槽之外。
@@ -1199,8 +1260,7 @@ public final class SelfSelectScreen extends Screen {
     private void anchorChat() {
         int bottom = chatLines.size() - 1 - chatScroll;
         if (chatScroll > 0 && bottom >= 0) {
-            anchorMessage = chatLines.get(bottom).message();
-            anchorPart = chatLines.get(bottom).part();
+            anchor = chatLines.get(bottom);
         }
     }
 
@@ -1240,9 +1300,16 @@ public final class SelfSelectScreen extends Screen {
             status = member.status() == SelfSelectChatLog.Status.NOT_PICKED ? tr("mate.not_picked") : "…";
         }
         SelfSelectLayout.Cells cells = SelfSelectLayout.cells(frame, members.size(), row, textRenderer.getWidth(status));
-        String name = member.self() ? tr("you") + " " + member.name() : member.name();
+        String who = SelfSelectChatLog.sender(member.name(), member.number(), SelfSelectEmotePicker::numberLabel);
+        String name = member.self() ? tr("you") + " " + who : who;
+        // The number is the entire identity. Give up the word "you" first, retaining the mint marker.
+        // 编号就是身份标识。窄栏优先保留完整编号，用薄荷色标记自己。
+        if (member.number() > 0 && textRenderer.getWidth(name) > cells.name().width()) {
+            name = who;
+        }
         if (member.self()) {
             c.fill(cells.name().x() - 2, row.y(), row.right(), row.bottom(), NIGHT);
+            c.fill(cells.name().x() - 2, row.y() + 1, cells.name().x() - 1, row.bottom() - 1, MINT);
         }
         String shown = fit(name, cells.name().width());
         String value = fit(status, cells.status().width());
@@ -1250,11 +1317,36 @@ public final class SelfSelectScreen extends Screen {
         c.drawText(textRenderer, plain(shown), cells.name().x(), y, member.self() ? MINT : TEXT, false);
         c.drawText(textRenderer, value, cells.status().right() - textRenderer.getWidth(value), y, color, false);
         if (hovered && (!shown.equals(name) || !value.equals(status))) {
-            tooltip = List.of(Text.literal(member.name()), Text.literal(status));
+            tooltip = List.of(Text.literal(who), Text.literal(status));
         }
     }
 
     // ================================================================ input / 输入
+
+    private void togglePicker() {
+        blurChat();
+        draggingArticle = false;
+        draggingList = false;
+        picker.toggle();
+        click();
+    }
+
+    private void sendEmote() {
+        SelfSelectEmote emote = picker.focused();
+        int option = SelfSelectTabs.emoteOption(view, selectedRow(), emote);
+        if (SelfSelectClient.emotes().send(emote, option)) {
+            picker.close();
+            chatScroll = 0;
+            click();
+        }
+    }
+
+    @Override
+    public void mouseMoved(double mouseX, double mouseY) {
+        if (picker.open() && frame != null && !stale()) {
+            picker.hover(frame.picker(speaking).at(mouseX, mouseY));
+        }
+    }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
@@ -1264,6 +1356,22 @@ public final class SelfSelectScreen extends Screen {
         }
         if (stale()) {
             return true;
+        }
+        if (frame.overLauncher(mouseX, mouseY)) {
+            togglePicker();
+            return true;
+        }
+        if (picker.open()) {
+            var tray = frame.picker(speaking);
+            if (tray.panel().contains(mouseX, mouseY)) {
+                int cell = tray.at(mouseX, mouseY);
+                if (cell >= 0) {
+                    picker.hover(cell);
+                    sendEmote();
+                }
+                return true;
+            }
+            picker.close();
         }
         Rect input = frame.chatInput();
         if (input != null && chatInput != null && input.contains(mouseX, mouseY)) {
@@ -1384,10 +1492,10 @@ public final class SelfSelectScreen extends Screen {
                 int step = (int) Math.round(verticalAmount * frame.memberHeight());
                 rosterScroll = MathHelper.clamp(rosterScroll - step, 0,
                         SelfSelectLayout.maxRosterScroll(frame, members.size()));
-            } else {
+            } else if (!picker.open()) {
                 // Wheel up reads older lines. / 滚轮向上查看更早的行。
                 chatScroll = MathHelper.clamp(chatScroll + (int) Math.signum(verticalAmount) * 2, 0,
-                        SelfSelectLayout.maxChatScroll(frame, chatLines.size()));
+                        SelfSelectLayout.maxChatScroll(frame.log(speaking), chatLines.size()));
                 anchorChat();
             }
         }
@@ -1402,10 +1510,11 @@ public final class SelfSelectScreen extends Screen {
         }
         boolean enter = keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER;
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            // Esc never closes the opening. It leaves the input line; from there it opens the game menu, the one way
-            // out of the server, and the opening is back as soon as the menu is left.
-            // Esc 不会关闭开局界面：先退出输入行；不在输入时打开游戏菜单（离开服务器的唯一途径），离开菜单后开局界面立即回来。
-            if (typing()) {
+            // Esc leaves the picker or chat first. Otherwise it opens the menu, the one way out of the server.
+            // Esc 先收起表情盘或退出输入行。其他时候打开游戏菜单（离开服务器的唯一途径）。
+            if (picker.open()) {
+                picker.close();
+            } else if (typing()) {
                 blurChat();
             } else {
                 SelfSelectClient.openGameMenu(client);
@@ -1413,6 +1522,11 @@ public final class SelfSelectScreen extends Screen {
             return true;
         }
         if (stale()) {
+            return true;
+        }
+        // A held Enter that sent an emote must not go on to pick a role or focus chat on key repeat.
+        // 按住回车发送表情后，重复按键不能顺带选身份或进入聊天。
+        if (enter && pickerEnterHeld) {
             return true;
         }
         if (typing()) {
@@ -1423,6 +1537,16 @@ public final class SelfSelectScreen extends Screen {
             } else {
                 chatInput.keyPressed(keyCode, scanCode, modifiers);
             }
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_B && frame.launcher() != null) {
+            if (!pickerKeyHeld) {
+                pickerKeyHeld = true;
+                togglePicker();
+            }
+            return true;
+        }
+        if (picker.open() && pickerKey(keyCode)) {
             return true;
         }
         switch (keyCode) {
@@ -1448,6 +1572,35 @@ public final class SelfSelectScreen extends Screen {
             }
         }
         return true;
+    }
+
+    private boolean pickerKey(int keyCode) {
+        switch (keyCode) {
+            case GLFW.GLFW_KEY_LEFT -> picker.move(-1, 0);
+            case GLFW.GLFW_KEY_RIGHT -> picker.move(1, 0);
+            case GLFW.GLFW_KEY_UP -> picker.move(0, -1);
+            case GLFW.GLFW_KEY_DOWN -> picker.move(0, 1);
+            case GLFW.GLFW_KEY_TAB -> picker.step(hasShiftDown() ? -1 : 1);
+            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
+                pickerEnterHeld = true;
+                sendEmote();
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_B) {
+            pickerKeyHeld = false;
+        }
+        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            pickerEnterHeld = false;
+        }
+        return super.keyReleased(keyCode, scanCode, modifiers);
     }
 
     @Override

@@ -4,12 +4,16 @@ import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectChatC2SPayload;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectEmote;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.function.ToIntFunction;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -31,6 +35,8 @@ public final class SelfSelectChatLog {
     public static final int MAX_MESSAGES = 100;
     /** Longest name shown, in code points (the wire allows 64). / 显示的名字最长码点数（传输上限为 64）。 */
     public static final int MAX_NAME = 24;
+    /** Ten pixels for the inline icon, two for the gap. / 行内图标十像素，另留两像素间距。 */
+    public static final int ICON_WIDTH = 12;
     private static final String SEPARATOR = ": ";
     private static final String OPENING = "「『（《【〈〔“‘([{";
     private static final String CLOSING = "，。！？、；：」』）》】〉〕…％”’,.!?;:%)]}";
@@ -48,7 +54,12 @@ public final class SelfSelectChatLog {
      * continuation line), and which line of which message it is ({@code part} counts from 0).
      * 屏幕上换行后的一行：文字、开头属于 {@code 名字: } 前缀的字符数（续行为 0），以及它是哪条消息的第几行（{@code part} 从 0 起）。
      */
-    public record Line(String text, int nameChars, boolean self, long message, int part) {
+    public record Line(String text, int nameChars, boolean self, long message, int part,
+                       long sequence, @Nullable SelfSelectEmote icon) {
+        // Plain chat comes first (-1), then all emotes that followed it, each with its own wrapped parts.
+        // 普通聊天排在最前（-1），后面按序排跟随它的表情。每条消息独立编号续行。
+        private static final Comparator<Line> ORDER = Comparator.comparingLong(Line::message)
+                .thenComparingLong(Line::sequence).thenComparingInt(Line::part);
     }
 
     /**
@@ -143,43 +154,68 @@ public final class SelfSelectChatLog {
             return wrapped;
         }
         List<Line> lines = new ArrayList<>();
-        int separatorWidth = measure.applyAsInt(SEPARATOR);
-        int shortestPrefix = measure.applyAsInt("…" + SEPARATOR);
         for (Message message : messages) {
-            // Wrap only the body. The space in ": " must never strand the sender on a line by itself.
-            // 只对正文换行，避免在名字后的冒号和空格处断行，让发送者独占一行。
-            String body = message.text();
-            // Make room beside the name for a whole opening group such as 「好！」.
-            // 名字旁要留出完整的首组文字（如「好！」），不能只容下左引号。
-            int firstEnd = body.offsetByCodePoints(0, 1);
-            while (firstEnd < body.length() && !canBreak(body, firstEnd)) {
-                firstEnd = body.offsetByCodePoints(firstEnd, 1);
-            }
-            int firstWidth = measure.applyAsInt(body.substring(0, firstEnd));
-            if (firstWidth + shortestPrefix > width) {
-                // Even a run of punctuation wider than the available text must not hide the sender.
-                // 即使一串标点长到放不下，也不能挤掉发送者。
-                firstWidth = measure.applyAsInt(body.substring(0, body.offsetByCodePoints(0, 1)));
-            }
-            int nameRoom = Math.min(width / 2, width - separatorWidth - firstWidth);
-            String prefix = ellipsize(message.name(), nameRoom, measure) + SEPARATOR;
-            int prefixWidth = measure.applyAsInt(prefix);
-            if (prefixWidth + firstWidth > width) {
-                // Even "…: " will not fit. / 连“…”和分隔符也放不下。
-                prefix = "";
-                prefixWidth = 0;
-            }
-            int part = 0;
-            for (String partText : wrap(body, width, measure, prefixWidth)) {
-                String start = part == 0 ? prefix : "";
-                lines.add(new Line(start + partText, start.length(),
-                        message.self(), message.number(), part++));
-            }
+            append(lines, message, -1, null, width, measure);
         }
         wrapped = List.copyOf(lines);
         wrappedRevision = revision;
         wrappedWidth = width;
         return wrapped;
+    }
+
+    /** Sort by the two server-echo positions, never by wall time. Either log may have dropped older messages.
+     * 按回传时的聊天位置和表情序号合并，不看时钟。任一记录都可能已丢弃早期消息。 */
+    public static List<Line> merge(List<Line> chat, List<SelfSelectEmoteLog.Line> emotes, int width,
+                                   ToIntFunction<String> measure, IntFunction<String> numberLabel,
+                                   Function<SelfSelectEmoteLog.Line, String> caption) {
+        if (emotes.isEmpty()) {
+            return chat;
+        }
+        List<Line> lines = new ArrayList<>(chat);
+        for (var emote : emotes) {
+            String who = sender(emote.name(), emote.number(), numberLabel);
+            Message message = new Message(who, caption.apply(emote), emote.self(), emote.afterChat());
+            append(lines, message, emote.sequence(), emote.emote(), width, measure);
+        }
+        lines.sort(Line.ORDER);
+        return List.copyOf(lines);
+    }
+
+    private static void append(List<Line> lines, Message message, long sequence, @Nullable SelfSelectEmote icon,
+                               int width, ToIntFunction<String> measure) {
+        // Wrap only the body. The space in ": " must never strand the sender on a line by itself.
+        // 只对正文换行，避免在名字后的冒号和空格处断行，让发送者独占一行。
+        String body = message.text();
+        int inset = icon == null ? 0 : ICON_WIDTH;
+        int separatorWidth = measure.applyAsInt(SEPARATOR);
+        int shortestPrefix = measure.applyAsInt("…" + SEPARATOR) + inset;
+        // Make room beside the name for a whole opening group such as 「好！」.
+        // 名字旁要留出完整的首组文字（如「好！」），不能只容下左引号。
+        int firstEnd = body.isEmpty() ? 0 : body.offsetByCodePoints(0, 1);
+        while (firstEnd < body.length() && !canBreak(body, firstEnd)) {
+            firstEnd = body.offsetByCodePoints(firstEnd, 1);
+        }
+        int firstWidth = measure.applyAsInt(body.substring(0, firstEnd));
+        if (!body.isEmpty() && firstWidth + shortestPrefix > width) {
+            // Even a run of punctuation wider than the available text must not hide the sender.
+            // 即使一串标点长到放不下，也不能挤掉发送者。
+            firstWidth = measure.applyAsInt(body.substring(0, body.offsetByCodePoints(0, 1)));
+        }
+        int nameRoom = Math.min(width / 2, width - inset - separatorWidth - firstWidth);
+        String prefix = ellipsize(message.name(), nameRoom, measure) + SEPARATOR;
+        int prefixWidth = measure.applyAsInt(prefix) + inset;
+        if (prefixWidth + firstWidth > width) {
+            // Even "…: " will not fit. / 连“…”和分隔符也放不下。
+            prefix = "";
+            prefixWidth = inset;
+        }
+        int part = 0;
+        for (String partText : wrap(body, width, measure, prefixWidth)) {
+            String start = part == 0 ? prefix : "";
+            lines.add(new Line(start + partText, start.length(),
+                    message.self(), message.number(), part, sequence, part == 0 ? icon : null));
+            part++;
+        }
     }
 
     /**
@@ -192,16 +228,23 @@ public final class SelfSelectChatLog {
      * 若该消息本身已被丢弃，则停在剩下的最早一行。
      */
     public static int scrollTo(List<Line> lines, long message, int part) {
+        return scrollTo(lines, new Line("", 0, false, message, part, -1, null));
+    }
+
+    /** The emote sequence distinguishes requests after the very same chat line, even before the first message.
+     * 同一条聊天后面（甚至第一条聊天之前）的多条表情，靠序号区分滚动锚点。 */
+    public static int scrollTo(List<Line> lines, Line anchor) {
         int found = -1;
         for (int i = 0; i < lines.size(); i++) {
             Line line = lines.get(i);
-            if (line.message() == message && line.part() <= part) {
-                found = i;
-            } else if (line.message() > message) {
+            if (Line.ORDER.compare(line, anchor) > 0) {
                 if (found < 0) {
                     found = i;
                 }
                 break;
+            }
+            if (line.message() == anchor.message() && line.sequence() == anchor.sequence()) {
+                found = i;
             }
         }
         return found < 0 ? 0 : lines.size() - 1 - found;
@@ -353,7 +396,13 @@ public final class SelfSelectChatLog {
     }
 
     /** One row of the faction roster. / 阵营名单的一行。 */
-    public record Member(String name, boolean self, Status status, @Nullable Identifier role) {
+    public record Member(String name, boolean self, Status status, @Nullable Identifier role, int number) {
+    }
+
+    /** Roster, log and pop use the same anonymous label. A numbered entry never borrows a name.
+     * 名单、记录与弹出表情共用同一匿名标签。有编号时永远不用人名。 */
+    public static String sender(String name, int number, IntFunction<String> numberLabel) {
+        return number > 0 ? numberLabel.apply(number) : name;
     }
 
     /**
@@ -383,7 +432,9 @@ public final class SelfSelectChatLog {
             } else {
                 status = Status.NOT_PICKED;
             }
-            members.add(new Member(name.isEmpty() ? "?" : name, mate.id().equals(self), status, role));
+            boolean own = mate.numbered() ? mate.number() == view.selfNumber() : mate.id().equals(self);
+            members.add(new Member(mate.numbered() ? "" : name.isEmpty() ? "?" : name, own, status, role,
+                    mate.number()));
         }
         return List.copyOf(members);
     }

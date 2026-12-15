@@ -28,7 +28,7 @@ import java.util.UUID;
  * <p>
  * It runs a real opening without Wathe's start attempts, as {@code SelfSelectGameTest} does: the table is dealt by
  * hand ({@link SelfSelectDraw#seated}, the roles in the role map only while the seats and offers are settled), then
- * {@link SelfSelectService#open}, {@link SelfSelectService#choose}, {@link SelfSelectComms#onChat} and
+ * {@link SelfSelectService#open}, {@link SelfSelectService#choose}, {@link SelfSelectComms#onChat}, {@link SelfSelectService#emote} and
  * {@link SelfSelectDraw#settle} do what they do in a round. What a start attempt would do each tick is done by
  * {@link #hold}: it marks the attempt (an opening not attempted for two ticks is dropped as abandoned) and sends the
  * picks made since the last tick to their audience. The clock does not run: {@link #setClock} and {@link #draw} put
@@ -38,7 +38,7 @@ import java.util.UUID;
  * 源码集中、与该功能同名的包里，运行时由同一个类加载器提供；正式代码从不接触它。仅限服务器线程。
  * 它与 {@code SelfSelectGameTest} 一样，不依赖 Wathe 的开局尝试而运行一次真实的开局阶段：手工发牌（{@link SelfSelectDraw#seated}，
  * 身份只在确定分组与选项期间位于身份表中），随后 {@link SelfSelectService#open}、{@link SelfSelectService#choose}、
- * {@link SelfSelectComms#onChat} 与 {@link SelfSelectDraw#settle} 的行为与对局中完全相同。开局尝试每刻所做的事由 {@link #hold}
+ * {@link SelfSelectComms#onChat}、{@link SelfSelectService#emote} 与 {@link SelfSelectDraw#settle} 的行为与对局中完全相同。开局尝试每刻所做的事由 {@link #hold}
  * 代劳：记下这次尝试（两刻没有尝试的开局阶段会被当作已放弃而丢弃），并把上一刻以来的选择发给其受众。计时不走：由
  * {@link #setClock} 与 {@link #draw} 把它放到图片需要的位置。
  */
@@ -114,6 +114,12 @@ public final class SelfSelectSnapshotAccess {
      */
     public static void say(ServerPlayerEntity sender, String text) {
         SelfSelectComms.onChat(sender, text);
+    }
+
+    /** The stand-in's packet takes the same handler as a picker's, including offer lookup and numbering.
+     * 替身的表情包走真实玩家的处理入口，包括查询可选身份与匿名编号。 */
+    public static void emote(ServerPlayerEntity sender, SelfSelectEmoteC2SPayload packet) {
+        SelfSelectService.emote(sender, packet.emote(), packet.option());
     }
 
     /** Sets the clock and syncs the whole board to everyone. / 设置计时并把整块告示板同步给所有人。 */

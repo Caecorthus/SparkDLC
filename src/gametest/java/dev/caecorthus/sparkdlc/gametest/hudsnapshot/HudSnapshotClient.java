@@ -1,8 +1,12 @@
 package dev.caecorthus.sparkdlc.gametest.hudsnapshot;
 
 import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
-import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectClient;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectEmoteArt;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectEmoteLog;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectScreen;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectTalkers;
+import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.hotbar.HotbarWheel;
 import dev.caecorthus.sparkdlc.client.hotbar.HotbarWheelEditScreen;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
@@ -12,6 +16,7 @@ import dev.caecorthus.sparkdlc.role.civilian.medium.MediumRules;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.config.SparkDlcClientConfig;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent;
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectEmote;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlayerComponent;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.caecorthus.sparkdlc.headset.HeadsetSlots;
@@ -133,9 +138,10 @@ import org.slf4j.LoggerFactory;
  * runs a real opening over the local player and stand-in players, and this client does nothing to bring the screen
  * up. It waits until the mod's own watcher ({@code SelfSelectClient}) has opened it from the synced board and the
  * board here equals what the server says it sent, presses the scene's keys through the screen's own key handling
- * (arrow-down to read a row, Enter for a killer's pick, which leaves as the client's own packet), lets the server
- * do the rest of the scene (chat lines, the lottery) and shoots once all of it has arrived and been drawn for two
- * seconds. The fake murder round stays underneath, covered by the black screen; the opening's clock is held by the
+ * (arrow-down to read a row, B for the picker, Enter to pick a role or send an emote), lets the server
+ * do the rest of the scene (chat lines, emotes, the lottery) and shoots once all of it has arrived and been drawn
+ * for two seconds, earlier for the pop. Only microphone frames are simulated on this client.
+ * The fake murder round stays underneath, covered by the black screen; the opening's clock is held by the
  * stage, since Wathe attempts no start here.</p>
  *
  * {@code ./gradlew runHudSnapshot} 的客户端部分：仅供开发使用，用来在真实游戏里查看对局左上角的 HUD（身体健康示意图、Wathe 的心情
@@ -168,8 +174,9 @@ import org.slf4j.LoggerFactory;
  * <p>{@code -PhudSnapshotMode=selfselect} 拍摄自选局的开局界面（{@link SelfSelectSnapshotScene}，由
  * {@link SelfSelectSnapshotStage} 布置）：每张图片都由内置服务器在本地玩家与替身玩家之上运行一次真实的开局阶段，本客户端不做任何
  * 事情去打开界面。它等到模组自己的监视逻辑（{@code SelfSelectClient}）根据同步来的告示板打开界面、且这里的告示板与服务端所说
- * 发出的内容一致，再经由界面自己的按键处理按下场景的按键（方向键下阅读某一行；杀手用回车选择，选择以客户端自己的数据包发出），
- * 然后让服务端完成场景的其余部分（聊天、抽签），待全部到达并绘制两秒后拍摄。伪造的谋杀对局留在下面，被全黑界面盖住；这里没有
+ * 发出的内容一致，再经由界面自己的按键处理按下场景的按键（方向键下阅读某一行，B 打开表情面板，回车选择身份或发送表情），
+ * 然后让服务端完成场景的其余部分（聊天、表情、抽签），待全部到达并绘制两秒后拍摄（表情弹出时提前拍摄）。只有麦克风的帧由本客户端
+ * 模拟。伪造的谋杀对局留在下面，被全黑界面盖住；这里没有
  * Wathe 的开局尝试，因此开局阶段的计时由布置方维持。</p>
  */
 public final class HudSnapshotClient implements ClientModInitializer {
@@ -763,13 +770,13 @@ public final class HudSnapshotClient implements ClientModInitializer {
 
     /**
      * One client tick of a self-select shot. The harness never opens, closes or feeds the opening screen: the mod's
-     * watcher does, from the board the server syncs. What is done here is what a player does (keys through the
-     * screen's own key handling) and the waiting: every step goes on only when this client's own board equals what
+     * watcher does, from the board the server syncs. Here we press keys, stand in for the voice threads and wait.
+     * Every step goes on only when this client's own board equals what
      * the server would send ({@link SelfSelectSnapshotStage#shown}), and the picture is taken only after the sealed
-     * clock has arrived, which the server sends after everything else of the scene.
+     * clock and any expected emotes have arrived.
      * 自选图片的一个客户端 tick。本工具从不打开、关闭界面，也不向它塞数据：这些由模组的监视逻辑根据服务端同步的告示板完成。这里
-     * 只做玩家会做的事（经由界面自己的按键处理按键）以及等待：每一步都要等本客户端自己的告示板与服务端会发出的内容
-     * （{@link SelfSelectSnapshotStage#shown}）一致才继续，并且只有在“封口”的计时到达之后才拍摄——服务端在场景的其他一切之后才发送它。
+     * 经由界面自己的按键处理按键、模拟语音线程并等待：每一步都要等本客户端自己的告示板与服务端会发出的内容
+     * （{@link SelfSelectSnapshotStage#shown}）一致才继续，且只在“封口”的计时与预期的表情都到达后拍摄。
      */
     private void selfSelectTick(MinecraftClient client) throws Exception {
         SelfSelectSnapshotScene.Shot shot = selfSelectShots.get(caseIndex);
@@ -842,9 +849,10 @@ public final class HudSnapshotClient implements ClientModInitializer {
                 if (millisSince(selfSelectStepAt) < SELF_SELECT_KEY_MS || drawn < SELF_SELECT_KEY_FRAMES) {
                     return;
                 }
-                if (scene.pick() == SelfSelectSnapshotScene.Pick.ENTER) {
+                if (scene.pick() == SelfSelectSnapshotScene.Pick.ENTER || scene == SelfSelectSnapshotScene.EMOTE_POP) {
                     SelfSelectSnapshotScene.press(client.currentScreen, GLFW.GLFW_KEY_ENTER);
-                    LOGGER.info(TAG + "scene '{}': Enter pressed on the row being read", shot.fileName());
+                    LOGGER.info(TAG + "scene '{}': Enter pressed for {}", shot.fileName(),
+                            scene == SelfSelectSnapshotScene.EMOTE_POP ? "the first emote" : "the row being read");
                 }
                 readySince = -1;
                 enterSelfSelectStep(SelfSelectStep.SETTLING);
@@ -866,7 +874,19 @@ public final class HudSnapshotClient implements ClientModInitializer {
                     readySinceFrame = frames;
                 }
                 long settled = frames - readySinceFrame;
-                if (millisSince(readySince) < SCENE_SETTLE_MS || settled < SCENE_SETTLE_FRAMES) {
+                if (scene == SelfSelectSnapshotScene.EMOTE_POP) {
+                    // The last rendered frame should catch the bounce, before the one-second pop fades.
+                    // 取上一帧，赶在一秒钟的弹出动画淡去之前拍下回弹。
+                    long age = SelfSelectEmoteLog.now() - SelfSelectClient.emotes().lines().getLast().arrivedMillis();
+                    if (age >= 50L * SelfSelectEmoteArt.POP_TICKS) {
+                        failures.add("scene '" + shot.fileName() + "': missed the emote pop at " + age + " ms");
+                        nextCase(client);
+                        return;
+                    }
+                    if (age < 300 || settled < 2) {
+                        return;
+                    }
+                } else if (millisSince(readySince) < SCENE_SETTLE_MS || settled < SCENE_SETTLE_FRAMES) {
                     return;
                 }
                 SelfSelectComponent board = SelfSelectComponent.KEY.get(client.world.getScoreboard());
@@ -881,6 +901,60 @@ public final class HudSnapshotClient implements ClientModInitializer {
         }
     }
 
+    /**
+     * Wait for real echoes, including the client's own request which may trail the board. Without a voice server,
+     * supply only the two microphone events on each settling tick. The roster still comes from the opening.
+     * 等待真实回传，包括可能晚于告示板到达的本地请求。没有语音服务器，每个等待刻只模拟两路麦克风事件；名单仍来自开局阶段。
+     */
+    private static String missingSignals(SelfSelectSnapshotScene scene, SelfSelectComponent.View view) {
+        List<SelfSelectEmoteLog.Line> lines = SelfSelectClient.emotes().lines();
+        if (scene == SelfSelectSnapshotScene.EMOTE_POP) {
+            if (lines.size() != 1 || !lines.getFirst().self() || lines.getFirst().number() != view.selfNumber()
+                    || lines.getFirst().emote() != SelfSelectEmote.LET_ME_PICK
+                    || view.choice() >= 0 || view.options().size() <= scene.reads()
+                    || !view.options().get(scene.reads()).equals(lines.getFirst().role())) {
+                return "expected an echo for the row being read, with no pick, got " + lines;
+            }
+            return null;
+        }
+        int seen = 0;
+        for (SelfSelectSnapshotScene.Line line : scene.chat()) {
+            if (line instanceof SelfSelectSnapshotScene.Signal signal) {
+                if (seen >= lines.size() || lines.get(seen).emote().id() != signal.packet().emote()
+                        || lines.get(seen).numbered() != (scene.seat() == SelfSelectComponent.Seat.KILLER)
+                        || (lines.get(seen).role() != null) != (signal.packet().option() >= 0)) {
+                    return "expected " + signal.packet() + " at position " + seen + ", got " + lines;
+                }
+                seen++;
+            }
+        }
+        if (lines.size() != seen) {
+            return "expected " + seen + " emotes, got " + lines;
+        }
+        if (scene == SelfSelectSnapshotScene.KILLER_EMOTES && (view.choice() < 0
+                || view.choice() == view.options().size() - 1
+                || view.mates().stream().filter(mate -> mate.choice() == view.choice()).count() != 2)) {
+            return "expected two requests for the same special, got " + view;
+        }
+        if (scene == SelfSelectSnapshotScene.WITCH_TALKERS) {
+            if (lines.getFirst().afterChat() < 0 || lines.getLast().afterChat() <= lines.getFirst().afterChat()) {
+                return "expected each emote to follow a different text line, got " + lines;
+            }
+            SelfSelectTalkers talkers = SelfSelectClient.talkers();
+            long now = SelfSelectTalkers.now();
+            talkers.speaking(now);
+            for (SelfSelectComponent.Mate mate : view.mates()) {
+                if (mate.name().equals("Lumi")) {
+                    talkers.heard(mate.id(), now);
+                }
+            }
+            if (talkers.talking(now).size() != 2) {
+                return "expected the local microphone and Lumi, got " + talkers.talking(now);
+            }
+        }
+        return null;
+    }
+
     private void enterSelfSelectStep(SelfSelectStep next) {
         selfSelectStep = next;
         selfSelectStepAt = System.nanoTime();
@@ -891,9 +965,9 @@ public final class HudSnapshotClient implements ClientModInitializer {
     /**
      * What stands between this client and the staged opening as the server holds it, or null: the server's note is of
      * this shot (sealed or not, as asked), the mod has its opening screen up, and the board synced here has the same
-     * phase, clock and view. Only the synced board is read, never the screen's own state.
+     * phase, clock and view. Once sealed, check the relayed signals too. Never reads the screen's own state.
      * 本客户端与服务端所维持的已布置开局阶段之间还差什么；不差则为 null：服务端的记录属于本图片（是否已封口与要求一致），模组已
-     * 显示其开局界面，并且同步到这里的告示板有相同的阶段、计时与视图。只读取同步来的告示板，从不读取界面自身的状态。
+     * 显示其开局界面，并且同步到这里的告示板有相同的阶段、计时与视图。封口后还检查转发的信号，从不读取界面自身的状态。
      */
     private static String selfSelectMissing(MinecraftClient client, SelfSelectSnapshotScene.Shot shot, boolean sealed) {
         if (client.player == null || client.world == null) {
@@ -921,7 +995,10 @@ public final class HudSnapshotClient implements ClientModInitializer {
         if (!board.localView().equals(shown.view())) {
             missing.add("view is " + board.localView() + ", not " + shown.view());
         }
-        return missing.isEmpty() ? null : String.join("; ", missing);
+        if (!missing.isEmpty()) {
+            return String.join("; ", missing);
+        }
+        return sealed ? missingSignals(shot.scene(), board.localView()) : null;
     }
 
     /**

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.gamemode.selfselect;
 
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -22,6 +23,10 @@ public final class SelfSelectLayout {
     /** Two ticket notches, padding and the arrow. / 票口、留白和箭头。 */
     public static final int BUTTON_MARGINS = 18;
     public static final int INPUT = 16;
+    public static final int HEAD_HEIGHT = 16;
+    private static final int HEAD_SPACE = HEAD_HEIGHT + 2;
+    private static final int LAUNCHER = 16;
+    private static final int KEY_WIDTH = 12;
     public static final int LABEL = 14;
     public static final int BANNER = 32;
     public static final int SHORT_BANNER = 24;
@@ -82,7 +87,10 @@ public final class SelfSelectLayout {
      * how many lines the pick or result needs, how many members the roster lists, and all rows including headings.
      * 决定几何的输入：窗口尺寸、是否有“选这个”按钮、是否有阵营栏、选择或抽签结果所需的行数，名单列出的阵营成员数，以及含标题的总行数。
      */
-    public record Spec(int width, int height, boolean picking, boolean faction, int noteLines, int members, int rows) {
+    public record Spec(int width, int height, boolean picking, Seat seat, int noteLines, int members, int rows) {
+        public boolean faction() {
+            return seat.signals();
+        }
     }
 
     /** The page's fixed notice, scrolling text and separate drag target. / 固定提示、滚动正文与单独的拖动热区。 */
@@ -102,14 +110,57 @@ public final class SelfSelectLayout {
     }
 
     /**
-     * The button exists only while picking. The optional note gets up to noteLines lines. Only a talking seat
-     * has the six faction boxes. / 仅自选时有按钮。可选说明最多显示 noteLines 行。只有能交流的分组有阵营栏的六个区域。
+     * The button exists only while picking. The optional note gets up to noteLines lines. All three factions
+     * have a launcher. Only named teams have text input. / 仅自选时有按钮。可选说明最多显示 noteLines 行。三个阵营都有表情入口，
+     * 只有显示人名的阵营能打字。
      */
     public record Frame(Rect bounds, Rect header, Rect column, @Nullable Rect listLabel, Rect listView,
                         int rows, int rowHeight, @Nullable Rect pickButton,
                         @Nullable Rect note, int noteLines, Rect reader, Rect banner, Rect sheet, @Nullable Rect faction,
                         @Nullable Rect rosterLabel, @Nullable Rect roster, int memberHeight, @Nullable Rect chatLabel,
-                        @Nullable Rect chatLog, @Nullable Rect chatInput) {
+                        @Nullable Rect chatLog, @Nullable Rect chatInput, @Nullable Rect launcher) {
+        /** The key cap and face form one button. / 键帽和表情图标可一起点击。 */
+        public @Nullable Rect launcherKey() {
+            return launcher == null ? null : new Rect(launcher.x() - KEY_WIDTH - 1, launcher.y(), KEY_WIDTH, INPUT);
+        }
+
+        public boolean overLauncher(double x, double y) {
+            return launcher != null && x >= (chatInput == null ? faction.x() : launcherKey().x())
+                    && x < launcher.right() && y >= launcher.y() && y < launcher.bottom();
+        }
+
+        /** Voice doesn't change the deal or the footer. Take one strip from the log only while anyone speaks.
+         * 语音不改变发牌或底栏位置。有人开麦时才从聊天记录底部借一行。 */
+        public @Nullable Rect heads(boolean speaking) {
+            return speaking && chatInput != null
+                    ? new Rect(chatLog.x(), chatLog.bottom() - HEAD_HEIGHT, chatLog.width(), HEAD_HEIGHT) : null;
+        }
+
+        public @Nullable Rect log(boolean speaking) {
+            return speaking && chatInput != null
+                    ? new Rect(chatLog.x(), chatLog.y(), chatLog.width(), Math.max(1, chatLog.height() - HEAD_SPACE))
+                    : chatLog;
+        }
+
+        /** Keep all twelve targets fixed when a mic opens. The caption below the keys takes the extra room in silence.
+         * 麦克风开关不挪动十二个点击目标。安静时把多出的空间留给下方说明。 */
+        public @Nullable Picker picker(boolean speaking) {
+            if (launcher == null) {
+                return null;
+            }
+            Rect log = log(speaking);
+            int w = (log.width() - 8) / Picker.COLUMNS;
+            int bottom = log(true).bottom();
+            int captionHeight = 3 * LINE + 6;
+            int available = bottom - chatLabel.y() - captionHeight - 4;
+            int h = clamp(available / Picker.ROWS, 20, Math.min(w, 32));
+            int top = bottom - captionHeight - h * Picker.ROWS;
+            Rect grid = new Rect(log.x() + (log.width() - w * Picker.COLUMNS) / 2, top, w * Picker.COLUMNS, h * Picker.ROWS);
+            Rect panel = new Rect(log.x(), top - 4, log.width(), log.bottom() - top + 4);
+            Rect caption = new Rect(grid.x(), grid.bottom() + 3, grid.width(), panel.bottom() - grid.bottom() - 6);
+            return new Picker(panel, grid, caption);
+        }
+
         /** Only the single-section offer pins its heading. The other lists have several inline headings.
          * 自选名单只有一组，固定标题；其他列表的多组标题留在各自的行内。 */
         public int firstRow() {
@@ -213,13 +264,15 @@ public final class SelfSelectLayout {
 
         if (!spec.faction()) {
             return new Frame(bounds, header, column, listLabel, listView, spec.rows(), rowHeight, pickButton,
-                    note, lines, reader, banner, sheet, null, null, null, 0, null, null, null);
+                    note, lines, reader, banner, sheet, null, null, null, 0, null, null, null, null);
         }
         Rect faction = new Rect(x, bodyY, factionWidth, bodyHeight);
         // Lay out the footer first. Only its top constrains the log, irrespective of the controls it holds.
         // 先从底部排控件。聊天区只依赖底栏上沿，与具体控件无关。
         int footerTop = faction.bottom() - INPUT;
-        Rect chatInput = new Rect(x, footerTop, factionWidth, INPUT);
+        Rect launcher = new Rect(faction.right() - LAUNCHER, footerTop, LAUNCHER, INPUT);
+        Rect chatInput = spec.seat().talks()
+                ? new Rect(x, footerTop, launcher.x() - KEY_WIDTH - 4 - x, INPUT) : null;
         int logBottom = footerTop - 3;
         // Bound the roster in whole rows: at 427x240 three people and eleven lines of chat fit together.
         // 名单按整行限高：427x240 下三名成员与十一行聊天可以同时显示。
@@ -233,7 +286,7 @@ public final class SelfSelectLayout {
         Rect chatLabel = new Rect(x, roster.bottom() + 3, factionWidth, LABEL);
         Rect chatLog = new Rect(x, chatLabel.bottom(), factionWidth, Math.max(1, logBottom - chatLabel.bottom()));
         return new Frame(bounds, header, column, listLabel, listView, spec.rows(), rowHeight, pickButton,
-                note, lines, reader, banner, sheet, faction, rosterLabel, roster, memberHeight, chatLabel, chatLog, chatInput);
+                note, lines, reader, banner, sheet, faction, rosterLabel, roster, memberHeight, chatLabel, chatLog, chatInput, launcher);
     }
 
     // ================================================================ list rows / 列表行
@@ -363,18 +416,63 @@ public final class SelfSelectLayout {
                 new Rect(end - width, row.y(), width, row.height()));
     }
 
+    /** The atlas reads across four columns. Hit testing excludes the border and the caption.
+     * 图集按四列逐行排列。外框和说明不接受点击。 */
+    public record Picker(Rect panel, Rect grid, Rect caption) {
+        public static final int COLUMNS = 4;
+        public static final int ROWS = 3;
+
+        /** At least six Latin glyphs or three ideographs below the sprite. / 图标下方至少能放六个拉丁字母或三个汉字。 */
+        public boolean hasLabels() {
+            return grid.width() / COLUMNS >= 40 && grid.height() / ROWS >= 30;
+        }
+
+        public Rect cell(int id) {
+            int w = grid.width() / COLUMNS;
+            int h = grid.height() / ROWS;
+            return new Rect(grid.x() + id % COLUMNS * w, grid.y() + id / COLUMNS * h, w, h);
+        }
+
+        public int at(double x, double y) {
+            if (!grid.contains(x, y)) {
+                return -1;
+            }
+            return ((int) y - grid.y()) / (grid.height() / ROWS) * COLUMNS
+                    + ((int) x - grid.x()) / (grid.width() / COLUMNS);
+        }
+
+        public static int move(int id, int dx, int dy) {
+            return Math.floorMod(id / COLUMNS + dy, ROWS) * COLUMNS + Math.floorMod(id % COLUMNS + dx, COLUMNS);
+        }
+    }
+
+    /** A burst shares the space just above the log or open picker. Scale to the roster when the log is full.
+     * 同时收到的表情并排放在聊天或选择器上方。消息占满时缩小到名单内。 */
+    public static Rect pop(Frame frame, int ceilingOfLog, int index, int count) {
+        Rect side = frame.faction();
+        int height = Math.max(1, ceilingOfLog - side.y() - 2);
+        int columns = Math.min(count, (int) Math.ceil(Math.sqrt((double) count * side.width() / height)));
+        int rows = (count + columns - 1) / columns;
+        int w = Math.max(1, Math.min(76, side.width() / columns));
+        int h = Math.max(1, Math.min(68, height / rows));
+        int row = index / columns;
+        int across = Math.min(columns, count - row * columns);
+        int x = side.x() + (side.width() - w * across) / 2 + index % columns * w;
+        int y = ceilingOfLog - 2 - (rows - row) * h;
+        return new Rect(x, y, w, h);
+    }
+
     /** Whole chat lines the log shows at once. / 聊天记录一次能完整显示的行数。 */
-    public static int chatLines(Frame frame) {
-        return frame.chatLog() == null ? 0 : Math.max(1, frame.chatLog().height() / LINE);
+    public static int chatLines(@Nullable Rect log) {
+        return log == null ? 0 : Math.max(1, log.height() / LINE);
     }
 
     /**
      * Grow upwards from the bottom of the log. Spend spare pixels on separation between messages, then on leading.
      * 从消息区底部向上排聊天，余量先给消息间隔，再给行距。
      */
-    public static Conversation conversation(Frame frame, int lines, int breaks) {
-        int count = clamp(lines, 1, chatLines(frame));
-        Rect log = frame.chatLog();
+    public static Conversation conversation(Rect log, int lines, int breaks) {
+        int count = clamp(lines, 1, chatLines(log));
         int spare = log.height() - count * LINE;
         int gap = breaks == 0 ? 0 : clamp(spare / breaks, 0, 3);
         int step = LINE + clamp((spare - breaks * gap) / count, 0, 2);
@@ -383,8 +481,8 @@ public final class SelfSelectLayout {
     }
 
     /** How many lines the chat log can be scrolled back from its newest line. / 聊天记录从最新一行最多可回滚的行数。 */
-    public static int maxChatScroll(Frame frame, int lines) {
-        return Math.max(0, lines - chatLines(frame));
+    public static int maxChatScroll(Rect log, int lines) {
+        return Math.max(0, lines - chatLines(log));
     }
 
     static int clamp(int value, int min, int max) {

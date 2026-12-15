@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.engineer;
 
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
-import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import dev.caecorthus.sparkdlc.entity.CaptureDeviceEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;

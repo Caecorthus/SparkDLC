@@ -5,7 +5,6 @@ import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.block.CircuitBreakerBlock;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
-import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoles;
 import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
 import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;

@@ -2,8 +2,6 @@ package dev.caecorthus.sparkdlc.role.civilian.professor;
 
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 
-import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumTargetComponent;
-import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumUserComponent;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
@@ -13,7 +11,6 @@ import dev.doctor4t.wathe.index.WatheSounds;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.Registries;

@@ -217,7 +217,6 @@ import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRul
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithParticipationRules;
-import dev.caecorthus.sparkdlc.role.witch.curser.UseCurserAbilityC2SPacket;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionGunnerEntities;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;

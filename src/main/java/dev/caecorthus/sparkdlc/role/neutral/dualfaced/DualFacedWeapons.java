@@ -5,7 +5,6 @@ import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.cooldown.api.AdminCooldownClear;
 import dev.caecorthus.sparkdlc.faction.api.FactionGunPunishmentPolicy;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
-import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.condition.WoundFacts;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.ShouldPunishGunShooter;

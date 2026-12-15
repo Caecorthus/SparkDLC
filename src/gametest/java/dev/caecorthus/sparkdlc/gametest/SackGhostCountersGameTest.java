@@ -18,7 +18,6 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.item.tofana.TofanaProtectionService;
 import dev.caecorthus.sparkdlc.item.tofana.TofanaRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
-import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.ApprenticePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.mightyforce.MightyForceAbility;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.mightyforce.MightyForceCombatService;

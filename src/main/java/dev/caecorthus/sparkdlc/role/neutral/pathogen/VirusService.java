@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.role.neutral.pathogen;
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.role.neutral.pathogen.VirusCarrierComponent;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
 import dev.caecorthus.sparkdlc.util.SparkPlayers;

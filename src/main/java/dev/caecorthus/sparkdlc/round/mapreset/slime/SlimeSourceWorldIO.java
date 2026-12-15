@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.round.mapreset.slime;
 
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.Dynamic;
 import dev.caecorthus.sparkdlc.mixin.round.mapreset.SlimeRegionStorageInvoker;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import java.io.IOException;

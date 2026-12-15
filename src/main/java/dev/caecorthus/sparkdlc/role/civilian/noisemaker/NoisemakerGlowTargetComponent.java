@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.noisemaker;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowConstants;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;

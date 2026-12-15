@@ -5,7 +5,6 @@ import net.minecraft.util.Identifier;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
-import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import net.minecraft.entity.LivingEntity;

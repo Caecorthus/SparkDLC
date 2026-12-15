@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.registry;
 
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
-import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceTrait;
 import dev.caecorthus.sparkdlc.trait.global.CautiousTrait;
 import dev.caecorthus.sparkdlc.trait.global.ChildishTrait;

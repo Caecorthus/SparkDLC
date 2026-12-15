@@ -1,8 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.reporter;
 
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
-import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationComponent;
-import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationC2SPacket;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import com.mojang.authlib.GameProfile;
 import dev.doctor4t.wathe.cca.GameWorldComponent;

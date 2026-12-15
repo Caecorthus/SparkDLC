@@ -5,7 +5,6 @@ import dev.caecorthus.sparkdlc.client.hud.TarotDivinationHudRenderer;
 import dev.caecorthus.sparkdlc.client.hud.TarotReadingSlipRenderer;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerEntries.Entry;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerEntries.Section;
-import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotReadingLog;
 import dev.caecorthus.sparkdlc.net.OpenTarotDivinationSelectorS2CPacket;
 import java.util.ArrayList;
 import java.util.List;

@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.role.neutral.taotie;
 
 import dev.caecorthus.sparkdlc.health.medical.MedicalSessions;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
-import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDazeComponent;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 

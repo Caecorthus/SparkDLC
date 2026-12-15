@@ -25,7 +25,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.List;
 import java.util.UUID;
-import dev.caecorthus.sparkdlc.SparkDLC;
 
 /**
  * Applies the traits' effective-team winners to Wathe's round-end data.

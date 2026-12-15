@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.compat.mapcontent.task;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.packet.CustomPayload;

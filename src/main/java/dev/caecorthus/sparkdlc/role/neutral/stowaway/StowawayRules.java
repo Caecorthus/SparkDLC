@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.role.neutral.stowaway;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.doctor4t.wathe.api.Role;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 

@@ -1,7 +1,5 @@
 package dev.caecorthus.sparkdlc.role.killer.partyanimal;
 
-import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyAnimalSkillComponent;
-import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerMenuS2CPacket;
 import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
 import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyService;

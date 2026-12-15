@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.civilian.spiritualist;
 
-import dev.caecorthus.sparkdlc.role.civilian.spiritualist.SpiritPossessionService;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 

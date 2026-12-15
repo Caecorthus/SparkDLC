@@ -9,8 +9,6 @@
 
 package dev.caecorthus.sparkdlc.compat.mapcontent.scene;
 
-import dev.doctor4t.wathe.game.GameFunctions;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;

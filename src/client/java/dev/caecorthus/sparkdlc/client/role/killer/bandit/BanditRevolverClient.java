@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.client.role.killer.bandit;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.client.item.pistol.PistolLeftClick;
-import dev.caecorthus.sparkdlc.client.role.killer.bandit.BanditWorkbenchScreen;
 import dev.caecorthus.sparkdlc.item.BanditRevolverItem;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverActionC2SPayload;
 import dev.caecorthus.sparkdlc.role.killer.bandit.BanditRevolverShootC2SPayload;

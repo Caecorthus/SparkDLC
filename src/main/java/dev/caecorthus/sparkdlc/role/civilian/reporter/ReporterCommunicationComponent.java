@@ -2,8 +2,6 @@ package dev.caecorthus.sparkdlc.role.civilian.reporter;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
-import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationConstants;
-import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;

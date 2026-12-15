@@ -4,7 +4,6 @@ import dev.caecorthus.sparkdlc.faction.api.FactionAssignmentPhase;
 import dev.caecorthus.sparkdlc.faction.assignment.FactionAssignmentService;
 import dev.caecorthus.sparkdlc.faction.thirdfaction.ThirdFactionDraw;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
-import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
 import dev.doctor4t.wathe.game.gamemode.MurderGameMode;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;

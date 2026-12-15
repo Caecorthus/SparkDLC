@@ -4,7 +4,6 @@ import dev.caecorthus.sparkdlc.role.neutral.koko.live.KokoLiveFrame;
 import dev.caecorthus.sparkdlc.role.neutral.koko.live.KokoLiveGameKind;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.UUID;
 
 /**
  * Client-thread state of the live streams this client sees, fed only by the server's {@code koko_live_*} packets (see

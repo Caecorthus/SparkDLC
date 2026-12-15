@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.spiritualist;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.role.civilian.spiritualist.SpiritPossessionRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;

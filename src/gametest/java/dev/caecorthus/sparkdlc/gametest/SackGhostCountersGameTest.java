@@ -33,6 +33,7 @@ import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRealmService;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostService;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostVictimComponent;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldComponent;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentDriver;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent;
@@ -248,6 +249,37 @@ public final class SackGhostCountersGameTest implements FabricGameTest {
                         "the Final Moment Loose End kills the realm ghost for good" + mode + ": " + onRealm + " "
                                 + realmCause);
             } finally {
+                stage.restore();
+            }
+        }
+        context.complete();
+    }
+
+    /**
+     * Owner 2026-12-15: in her own kind Otherworld a Specter kills everyone, "包括开启里世界的布袋鬼": the realm ghost, its
+     * substitute death not answering; never the shade.
+     * 所有者 2026-12-15：在自己的善良里世界中，幽魂能杀死所有人，包括开启里世界的布袋鬼，替死不作答；但碰不到鬼影。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theKindSpecterKillsTheRealmGhost(TestContext context) {
+        for (boolean pool : MODES) {
+            Stage stage = new Stage(context, pool);
+            SpecterOtherworldComponent otherworld = SpecterOtherworldComponent.KEY.get(stage.world);
+            String mode = pool ? " (health mode)" : " (classic mode)";
+            try {
+                ServerPlayerEntity realmGhost = stage.ghost("ks_realm" + tag(pool), 3, 0.0, 0.0);
+                ServerPlayerEntity other = stage.ghost("ks_other" + tag(pool), 3, 2.0, 2.0);
+                ServerPlayerEntity specter = stage.join("ks_spec" + tag(pool), SparkDlcRoles.specter(), -2.0, -2.0);
+                SackGhostRealmService.tryOpen(realmGhost);
+                check(strike(realmGhost, specter, KNIFE, 0) == AttackOutcome.VOIDED, "no window, no reach" + mode);
+                otherworld.start(200, specter.getUuid());
+                strike(other, specter, KNIFE, 0);
+                check(SackGhostEscape.inShade(other) && strike(other, specter, KNIFE, 0) == AttackOutcome.VOIDED,
+                        "the substitute death answers outside the realm, and its shade is safe" + mode);
+                check(strike(realmGhost, specter, KNIFE, 0).killRan() && stage.game.isPlayerDead(realmGhost.getUuid())
+                        && !SackGhostEscape.inShade(realmGhost), "the realm ghost dies for good" + mode);
+            } finally {
+                otherworld.clear();
                 stage.restore();
             }
         }

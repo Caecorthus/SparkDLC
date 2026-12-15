@@ -594,7 +594,7 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
             peachwoodSweep(attacker);
             check(peachwoodSwords(attacker) == 0, "with the window closed the sweep takes the sword");
 
-            window.start(200);
+            window.start(200, null);
             round.hold(new ItemStack(SparkDlcItems.peachwoodSword()));
             peachwoodSweep(attacker);
             check(peachwoodSwords(attacker) == 1,

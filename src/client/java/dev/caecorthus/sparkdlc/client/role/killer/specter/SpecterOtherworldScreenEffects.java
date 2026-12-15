@@ -36,7 +36,8 @@ import org.jetbrains.annotations.Nullable;
  * Otherworld screen filter, the "Yin realm" look (owner pick 2026-11-11, replacing the saturation/contrast ramp with a
  * red vignette): for every living non-spectator player the world turns ghost-fire teal with only vivid reds kept,
  * distance sinks into teal-black fog, and the screen edge ghosts and breathes (scaled by vanilla's Distortion Effects
- * option). The switch is a wave that sweeps outward through depth in the first ~1.3 s of the window, so the filter
+ * option). A kind Specter instead casts indigo shadows and gold light with no double vision.
+ * The switch is a wave that sweeps outward through depth in the first ~1.3 s of the window, so the filter
  * needs the world depth: vanilla clears the main depth before drawing the hand (and Fabulous! overwrites it even
  * earlier), so {@link #captureDepth} copies it during the world pass into the chain's {@code otherworld_depth} target;
  * a frame without that copy draws the look with no wave and no fog. When the window closes the filter fades back to normal over five seconds
@@ -47,7 +48,8 @@ import org.jetbrains.annotations.Nullable;
  * pipeline lives only while the filter is on screen: it is released when the fade ends or the filter drops, and on
  * disconnect, login, client stop and resource reload (which also clears a load failure).
  * 里世界画面滤镜「阴间」（所有者 2026-11-11 选定，取代原先的饱和度/对比度渐变与红色暗角）：所有存活的非旁观玩家看到世界
- * 转为鬼火青绿、只保留鲜红，远处沉入青黑雾气，屏幕边缘重影并缓慢呼吸（按原版“扭曲效果”选项缩放）。切换由窗口最初约
+ * 转为鬼火青绿、只保留鲜红，远处沉入青黑雾气，屏幕边缘重影并缓慢呼吸（按原版“扭曲效果”选项缩放）。善良幽魂的
+ * 里世界则是靛蓝暗部与金色光芒，没有重影。切换由窗口最初约
  * 1.3 秒内沿纵深向外扫过的波纹完成，因此滤镜需要世界深度：原版在画手部前会清空主深度（Fabulous! 画质下更早就被覆盖），
  * 所以 {@link #captureDepth} 在世界 pass 期间把它拷贝到管线的 {@code otherworld_depth} 目标；没有该拷贝的帧只画色调，
  * 没有波纹和雾。
@@ -214,7 +216,7 @@ public final class SpecterOtherworldScreenEffects {
                 return;
             }
             hadEffect = true;
-            renderFilter(client, 1.0F, openSeconds, hasDepth, frameDurationTicks);
+            renderFilter(client, 1.0F, openSeconds, otherworld.isKind(), hasDepth, frameDurationTicks);
             return;
         }
 
@@ -238,15 +240,17 @@ public final class SpecterOtherworldScreenEffects {
         if (anotherShaderActive(client, player)) {
             return;
         }
-        renderFilter(client, fadeRemainingTicks / FADE_TICKS, SETTLED_OPEN_SECONDS, hasDepth, frameDurationTicks);
+        renderFilter(client, fadeRemainingTicks / FADE_TICKS, SETTLED_OPEN_SECONDS, otherworld.isKind(),
+                hasDepth, frameDurationTicks);
     }
 
-    private static void renderFilter(MinecraftClient client, float intensity, float openSeconds, boolean hasDepth,
-                                     float frameDurationTicks) {
+    private static void renderFilter(MinecraftClient client, float intensity, float openSeconds, boolean kind,
+                                     boolean hasDepth, float frameDurationTicks) {
         PostEffectProcessor active = ensureProcessor(client);
         if (active == null) {
             return;
         }
+        active.setUniforms("Kind", kind ? 1.0F : 0.0F);
         active.setUniforms("Intensity", intensity);
         active.setUniforms("OpenSeconds", openSeconds);
         active.setUniforms("LookTime", (Util.getMeasuringTimeMs() % LOOK_TIME_WRAP_MS) / 1000.0F);

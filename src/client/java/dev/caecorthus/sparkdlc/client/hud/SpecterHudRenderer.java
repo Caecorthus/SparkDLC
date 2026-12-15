@@ -85,7 +85,7 @@ public final class SpecterHudRenderer {
         }
         if (component.hasActiveMark()) {
             return Text.translatable(
-                    "hud.sparkdlc.specter.shriek",
+                    SpecterRules.isKind(player) ? "hud.sparkdlc.specter.soothe" : "hud.sparkdlc.specter.shriek",
                     SparkDLCClient.abilityKeyText(),
                     markedName(player, component.getMarkedTarget()),
                     TickTime.ceilSeconds(component.getMarkRemainingTicks())

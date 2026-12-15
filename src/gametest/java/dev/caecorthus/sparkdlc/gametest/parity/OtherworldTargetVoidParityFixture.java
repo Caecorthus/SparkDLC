@@ -44,7 +44,7 @@ public final class OtherworldTargetVoidParityFixture implements ProtectionParity
             wasOpen = otherworld.isActive();
         }
         world = armedIn;
-        otherworld.start(200);
+        otherworld.start(200, null);
     }
 
     @Override

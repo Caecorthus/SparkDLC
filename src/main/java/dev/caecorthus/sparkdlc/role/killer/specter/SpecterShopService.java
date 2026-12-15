@@ -19,6 +19,9 @@ import net.minecraft.item.ItemStack;
  * 放入上下文，因此插入点已存在；词条排在默认阶段之后的 {@code sparkdlc:charisma_discount} 阶段仍会为拥有魅力的幽魂
  * 打折本条目。
  *
+ * <p>A Specter holding Conscience gets the kind Ghost Trigger in this entry, at the same price (owner 2026-12-15).
+ * <p>持有善良的幽魂在本条目中买到的是善良鬼魂触发器，价格相同（所有者 2026-12-15）。
+ *
  * <p>The same listener drops Wathe's native Psycho Mode, Poison Vial and Scorpion from the Specter's shop (owner
  * decision 2026-11-10: the Specter sells none of the three). The removal is role-scoped on purpose: other roles sell,
  * re-price or re-skin entries under these ids (Grand Witch, Witch Maiden, 夏目安安, Bell Ringer, Hunter, the Time
@@ -56,7 +59,9 @@ public final class SpecterShopService {
         context.getEntries().removeIf(nativeEntry -> isRemovedNativeEntry(nativeEntry.id()));
         ShopEntry entry = new ShopEntry.Builder(
                 ENTRY_ID,
-                new ItemStack(SparkDlcItems.ghostTrigger()),
+                new ItemStack(SpecterRules.isKind(player)
+                        ? SparkDlcItems.kindGhostTrigger()
+                        : SparkDlcItems.ghostTrigger()),
                 PRICE,
                 ShopEntry.Type.POISON
         ).build();

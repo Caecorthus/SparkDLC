@@ -18,6 +18,7 @@ import net.minecraft.entity.Entity;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -29,8 +30,10 @@ import org.jetbrains.annotations.Nullable;
  * The effect is refreshed every half second with the remaining window length plus a small margin, so it expires on its
  * own just after the window closes; a longer enemy-applied Slowness instance is never overwritten or removed.
  * The window is world-level, so it keeps running after the Specter dies.
+ * In the kind window (owner 2026-12-15) the Brave are not slowed: they get Speed II for it, and 20 sanity every 5 s.
  * 里世界减益：世界里世界窗口开启期间，所有存活的非杀手阵营玩家获得缓慢 I。每半秒按剩余窗口时长加少量余量刷新，
  * 窗口结束后自然过期；其他来源更长/更强的缓慢不会被覆盖或移除。窗口是世界级的，幽魂死亡后仍继续。
+ * 善良窗口中（所有者 2026-12-15）勇敢者不会被减速：他们在窗口期间获得速度 II，并每 5 秒恢复 20 理智。
  */
 public final class SpecterOtherworldService {
     /**
@@ -42,7 +45,9 @@ public final class SpecterOtherworldService {
     /** Slowness refresh interval; half a second. / 缓慢刷新间隔：半秒。 */
     private static final int REFRESH_INTERVAL_TICKS = 10;
     /** Extra ticks so the effect survives between sweeps and expires just after the window. / 余量：撑过两次刷新并略晚于窗口结束。 */
-    private static final int SLOWNESS_MARGIN_TICKS = 5;
+    private static final int EFFECT_MARGIN_TICKS = 5;
+    /** The window's slowness and the window count down together, at most a tick or two apart. / 窗口的缓慢与窗口同步倒数，最多相差一两刻。 */
+    private static final int SLOWNESS_MATCH_SLACK_TICKS = 2;
     /** Wathe's server cap for a gun target ({@code GunShootPayload$Receiver}). / Wathe 服务端枪械目标距离上限。 */
     private static final double GUN_TARGET_RANGE = 65.0;
     /**
@@ -82,7 +87,7 @@ public final class SpecterOtherworldService {
 
     /** Immediate pass when the window opens; the periodic sweep handles the rest. / 窗口开启时立即刷一次，其余靠周期检查。 */
     public static void refresh(ServerWorld world) {
-        applySlowness(world, SpecterOtherworldComponent.KEY.get(world).getActiveTicks());
+        applyPace(world, SpecterOtherworldComponent.KEY.get(world));
     }
 
     private static void tick(MinecraftServer server) {
@@ -90,8 +95,29 @@ public final class SpecterOtherworldService {
             return;
         }
         for (ServerWorld world : server.getWorlds()) {
-            applySlowness(world, SpecterOtherworldComponent.KEY.get(world).getActiveTicks());
+            applyPace(world, SpecterOtherworldComponent.KEY.get(world));
         }
+    }
+
+    /** One step of the kind window's sanity for the living Brave. / 善良窗口给存活勇敢者回理智的一步。 */
+    static void restoreBraves(ServerWorld world) {
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            if (GameFunctions.isPlayerPlayingAndAlive(player) && SpecterEffects.isBrave(player)) {
+                SpecterRules.restoreSanity(player, SpecterRules.KIND_RESTORE_SANITY);
+            }
+        }
+    }
+
+    /**
+     * Whether {@code attacker} is the Specter who opened the running kind Otherworld (owner 2026-12-15): it may kill everyone there,
+     * the Sack Ghost in its own realm included ({@code SackGhostTrueDamage}).
+     * {@code attacker} 是否是当前善良里世界的开启者（所有者 2026-12-15）：在那里它可以杀死所有人，包括身处自己里世界的布袋鬼
+     * （{@code SackGhostTrueDamage}）。
+     */
+    public static boolean mayKillAnyone(@Nullable PlayerEntity attacker) {
+        return attacker != null
+                && SpecterOtherworldComponent.KEY.get(attacker.getWorld()).isKindCaster(attacker)
+                && SpecterRules.isSpecter(GameWorldComponent.KEY.get(attacker.getWorld()).getRole(attacker));
     }
 
     /**
@@ -101,7 +127,7 @@ public final class SpecterOtherworldService {
      * ({@link SpecterRules#isEffectiveKiller}) and is either cowardly or at effective real sanity 35 or below
      * ({@link SpecterRules#isLowSanity}), the same players the Specter sees framed. Any other victim takes no damage
      * and spends no shield or protection, whatever weapon delivered the blow (knife, gun, bat, grenade, poison, a
-     * thrown item from another mod). The rule is judged when the kill resolves, so a grenade or poison follows the
+     * thrown item from another mod). The kind window has no such rule ({@link #mayKillAnyone}). The rule is judged when the kill resolves, so a grenade or poison follows the
      * window state at that moment, not at the throw. Not part of the rule: a forced kill; a self-kill; the
      * {@link #NON_ATTACK_REASONS}; a shot the Dominator forces out of a Specter (the Dominator's attack, not the
      * Specter's); the replay of a kill a Charon's pardon held (it already passed this rule once); and spectating,
@@ -109,7 +135,8 @@ public final class SpecterOtherworldService {
      * 里世界索敌规则（由 {@code GameFunctionsSpecterOtherworldTargetMixin}、下方两个接收器接缝与化鸦击杀链接读取）：
      * 世界里世界窗口开启时，记在幽魂名下的非强制击杀只能落在不属于有效杀手阵营（{@link SpecterRules#isEffectiveKiller}），
      * 且处于怯懦或有效真实理智不高于 35（{@link SpecterRules#isLowSanity}）的玩家身上，也就是幽魂看到有边框的那批玩家。
-     * 其他受害者不受伤，也不消耗任何护盾或保护，无论致命一击来自小刀、枪、球棒、手雷、毒，还是其他模组投出的武器。规则在
+     * 其他受害者不受伤，也不消耗任何护盾或保护，无论致命一击来自小刀、枪、球棒、手雷、毒，还是其他模组投出的武器。善良窗口没有
+     * 这条规则（{@link #mayKillAnyone}）。规则在
      * 击杀结算时判定，因此手雷与毒以结算那一刻的窗口状态为准，而不是投出时。不参与该规则的有：强制击杀；自杀；
      * {@link #NON_ATTACK_REASONS}；支配者强迫幽魂开出的那一枪（那是支配者的攻击，不是幽魂的）；摆渡人宽恕扣住的击杀的
      * 重放（它已经通过过一次本规则）；以及旁观、创造与没有职业的受害者。
@@ -126,7 +153,7 @@ public final class SpecterOtherworldService {
             return false;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(killer.getServerWorld());
-        if (!SpecterRules.isSpecter(game.getRole(killer))) {
+        if (!SpecterRules.isSpecter(game.getRole(killer)) || mayKillAnyone(killer)) {
             return false;
         }
         // Spectators/creative players and role-less test targets are not part of the targeting rule.
@@ -239,23 +266,34 @@ public final class SpecterOtherworldService {
         return SpecterCowardiceComponent.KEY.get(victim).isCoward() || SpecterRules.isLowSanity(victim);
     }
 
-    private static void applySlowness(ServerWorld world, int remainingTicks) {
-        if (remainingTicks <= 0) {
+    /** Slowness I for non-killers; Speed II instead for the Brave of a kind window. / 非杀手缓慢 I；善良窗口的勇敢者改为速度 II。 */
+    private static void applyPace(ServerWorld world, SpecterOtherworldComponent otherworld) {
+        if (!otherworld.isActive()) {
             return;
         }
+        int ticks = otherworld.getActiveTicks() + EFFECT_MARGIN_TICKS;
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         for (ServerPlayerEntity player : world.getPlayers()) {
-            if (!isNonKillerParticipant(player, game)) {
-                continue;
+            if (otherworld.isKind() && SpecterEffects.isBrave(player) && GameFunctions.isPlayerPlayingAndAlive(player)) {
+                dropWindowSlowness(player, ticks);
+                player.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, ticks, 1, true, false, true));
+            } else if (isNonKillerParticipant(player, game)) {
+                player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, ticks, 0, true, false, true));
             }
-            player.addStatusEffect(new StatusEffectInstance(
-                    StatusEffects.SLOWNESS,
-                    remainingTicks + SLOWNESS_MARGIN_TICKS,
-                    0,
-                    true,
-                    false,
-                    true
-            ));
+        }
+    }
+
+    /**
+     * Takes back this window's own slowness from a player who turned Brave inside it, told by its length: a merge with
+     * another Slowness I keeps the longer duration but not the ambient flag.
+     * 收回窗口内变勇敢者身上由本窗口施加的缓慢，按时长辨认：与其他缓慢 I 合并后会保留较长的时长，但不保留环境标记。
+     */
+    private static void dropWindowSlowness(ServerPlayerEntity player, int windowTicks) {
+        StatusEffectInstance slowness = player.getStatusEffect(StatusEffects.SLOWNESS);
+        if (slowness != null
+                && slowness.getAmplifier() == 0
+                && Math.abs(slowness.getDuration() - windowTicks) <= SLOWNESS_MATCH_SLACK_TICKS) {
+            player.removeStatusEffect(StatusEffects.SLOWNESS);
         }
     }
 

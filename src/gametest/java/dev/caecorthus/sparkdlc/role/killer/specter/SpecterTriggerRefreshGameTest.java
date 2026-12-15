@@ -59,7 +59,7 @@ public final class SpecterTriggerRefreshGameTest implements FabricGameTest {
             otherworld.setForcedCooldownRemainingTicks(SpecterRules.SECOND_SKILL_COOLDOWN_TICKS);
             int otherworldBefore = otherworld.forcedCooldownRemainingTicks();
 
-            SpecterTriggerService.applyTrigger(victim, specter.getUuid());
+            SpecterTriggerService.applyTrigger(victim, specter.getUuid(), false);
             test.assertEquals(0, skill.getCooldownTicks(), "a fired trigger sets the placer's shriek ready");
             test.assertEquals(otherworldBefore, otherworld.forcedCooldownRemainingTicks(),
                     "the Otherworld keeps its cooldown");
@@ -68,7 +68,7 @@ public final class SpecterTriggerRefreshGameTest implements FabricGameTest {
             // Stepping on one's own trigger refreshes too, but never marks oneself. / 踩中自己的触发器同样刷新，但不标记自己。
             skill.clearMark();
             skill.setCooldownTicks(SpecterRules.SHRIEK_COOLDOWN_TICKS);
-            SpecterTriggerService.applyTrigger(specter, specter.getUuid());
+            SpecterTriggerService.applyTrigger(specter, specter.getUuid(), false);
             test.assertEquals(0, skill.getCooldownTicks(), "the Specter's own step refreshes the shriek");
             test.assertFalse(skill.hasActiveMark(), "the Specter's own step marks nobody");
 
@@ -76,7 +76,7 @@ public final class SpecterTriggerRefreshGameTest implements FabricGameTest {
             // 进行中的标记保持不变：没有可刷新的冷却，踩中者也不会覆盖它。
             skill.setCooldownTicks(0);
             skill.mark(other.getUuid());
-            SpecterTriggerService.applyTrigger(victim, specter.getUuid());
+            SpecterTriggerService.applyTrigger(victim, specter.getUuid(), false);
             test.assertTrue(skill.isMarked(other.getUuid()), "a running mark stays on its target");
             test.assertEquals(0, skill.getCooldownTicks(), "a running mark has no cooldown");
         } finally {

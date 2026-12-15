@@ -256,6 +256,7 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.timeStamp(),
                 // Specter (killer) / 幽魂（杀手）
                 SparkDlcItems.ghostTrigger(),
+                SparkDlcItems.kindGhostTrigger(),
                 SparkDlcItems.peachwoodSword(),
                 // 二阶堂希罗 (killer) / 二阶堂希罗（杀手）
                 SparkDlcItems.rope(),

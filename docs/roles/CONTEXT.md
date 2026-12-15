@@ -1605,6 +1605,29 @@ Current build baseline:
     ticks reset on every swing; SparkTraits `blocksWeaponAction` / `shouldCancelMeleeAttack`) settles 4 sequential
     `wathe:knife` kills, each spending a shield layer. Item frames, armor stands, allays (`UseEntityCallback` FAIL) and
     decorated pots (`DecoratedPotBlockPeachwoodSwordMixin`) refuse it.
+  - **The kind Specter** (a Specter holding Conscience, owner 2026-12-15; until then the role was barred from the trait
+    in `EffectiveTraitEligibility`). `SpecterRules.isKind` is asked when she casts or opens her shop; everything the
+    window does afterwards reads `SpecterOtherworldComponent` (`isKind` / `isKindOpen`, and `isKindCaster` for what
+    belongs to her alone; her UUID is saved and synced with the window), because Conscience is synced only to its owner
+    and her compensation killer may be a second, plain Specter (owner 2026-12-14). One window at a time: the other
+    Specter's cast is refused unspent while it runs.
+    - Shriek: the same levels, range and timers give sanity back (`SpecterFearComponent`'s `soothing` flag, no
+      floor rule; the later shriek replaces levels of the other sort). Own HUD line and target message.
+    - Kind Ghost Trigger (`sparkdlc:kind_ghost_trigger`, the same `GhostTriggerItem` and entity with a `kind` flag taken
+      from the item; any holder places it): takes the Ghost Trigger's shop entry (`ghost_trigger`, 75 coins). +30 real
+      sanity, Night Vision and Speed I for 10 s, and Brave; the placer's refresh and mark stay; no drain, cowardice or
+      visage. A Specter who steps on one never becomes Brave.
+    - Brave (`SpecterEffects`, status effect `sparkdlc:brave`, infinite): the effect is the state. Taken wherever
+      cowardice is cleared in `RoleEvents`, and on joining without a life in a running round.
+    - Otherworld: 2 shield layers per alive Brave player at the opening (instead of 3 per low-sanity player); +20 real
+      sanity to each alive Brave player every 5 s (six times); Speed II instead of Slowness I for them; a Peachwood Sword
+      for every alive player but the caster, killers included; no targeting rule for her, and her attacks end the Sack
+      Ghost's realm form too (`SpecterOtherworldService.mayKillAnyone`, read by `SackGhostTrueDamage`; never the shade).
+      A Brave viewer sees her outline map-wide, anyone else alive within 10 blocks whatever their sanity
+      (`SpecterFeatureService.seesKindSpecter`, asked by `client/mixin/trait/WatheClientMixin` ahead of the veto that hides
+      an invisible Conscience killer from effective killers).
+    - Look: the same post chain with the `Kind` uniform (indigo mist and gold light, no red), its own sky colour and
+      particles. With `Kind` 0 nothing changes.
   - Deny lists: both payloads are on the Control Expert stun (so also the Raven Form body), Seeker remote, Rift
     occupant and Grand Witch Fear lists; only `use_specter_skill` is on the Knight duel lock (skill-key-2 rule).
     Companion lists: SparkFactionAPI `AntiFastRoundRules` and SparkStrength `TaotieHeadRules`. Forced-cooldown stores
@@ -3656,6 +3679,8 @@ Current build baseline:
       "因为能穿盾 + 真伤"), and so does the Mighty Force of Sherry and the Apprentice Witch
       (`SparkDlcDeathReasons.MIGHTY_FORCE`, `sparkdlc:mighty_force`; owner 2026-12-09, "巨力（橘雪莉 + 预备魔女）也可以击杀布袋鬼"). The
       weapon is the attack's own reason, a bleed-out read as the weapon that wounded.
+    - Any attack of a Specter in her own kind Otherworld (owner 2026-12-15, "包括开启里世界的布袋鬼";
+      `SpecterOtherworldService.mayKillAnyone`): the realm ghost form, not the shade.
     - The Tofana elixir's retaliation (`isRetaliation`; owner 2026-12-09, "巫女的涎液可以反噬") is no attack but the punishment
       of the ghost's own kill: it is one of the protection's non-attack reasons, so it reaches both forms.
     - Any weapon of a Loose End of the Final Moment, the outlaw the trait Last Stand turns its holder into when it
@@ -8261,7 +8286,7 @@ the Party Balloon (`PartyBalloonService` with `PartyBalloonRules.verdict`: a liv
 `PartyBalloonMarkComponent` shows the mark to Party Animals and to its giver through `PartyBalloonRules.markShownTo`,
 still one boolean per recipient, and because the client outline in `PartyBalloonClientHooks` and the balloon half of
 `PartyAnimalInstinctClientHooks.ownKeylessHighlight` ask no role, the component's server tick sends every other
-player's state again to a viewer who stops being a Party Animal); the Ghost Trigger
+player's state again to a viewer who stops being a Party Animal); the Ghost Trigger and the Kind Ghost Trigger
 (`SpecterRules.mayPlaceGhostTrigger`); the Virus (`VirusService.useVirus` with `PathogenRules.virusVerdict`; the two refusals that name what the target
 is, a Pathogen or already a carrier, keep their wording only for a user who may know it, `PathogenVisibility.isPathogen`
 / `seesCarriers`, and read "unavailable" for everyone else, so a looted Virus is no role test; since 2026-12-12 its

@@ -23,6 +23,8 @@ import dev.caecorthus.sparkdlc.trait.effective.EffectiveInstinctService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandService;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.GetInstinctHighlight;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -154,6 +156,13 @@ public abstract class WatheClientMixin {
         // MorphlingCorpseInstinctClient handles the corpse cloak and its killer-teammate exception.
         // 变形者的尸体隐蔽及其杀手队友例外由 MorphlingCorpseInstinctClient 处理。
         MorphlingPlayerComponent morphling = MorphlingPlayerComponent.KEY.get(playerTarget);
+
+        // The caster of a kind Otherworld is outlined for every alignment, ahead of the invisibility veto below.
+        // 善良里世界的开启者对所有阵营都有描边，先于下方的隐身否决。
+        if (SpecterFeatureService.seesKindSpecter(viewer, playerTarget)) {
+            cir.setReturnValue(SpecterRules.COLOR);
+            return;
+        }
 
         // Phantom invisibility must beat the traits' effective-alignment instinct overlays.
         // Only effective-killer viewers receive the Conscience flag; others treat the target like any Phantom.

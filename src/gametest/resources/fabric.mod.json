@@ -38,6 +38,7 @@
       "dev.caecorthus.sparkdlc.item.lethalmark.LethalMarksGameTest",
       "dev.caecorthus.sparkdlc.role.civilian.judge.JudgeSentenceGameTest",
       "dev.caecorthus.sparkdlc.role.killer.specter.SpecterBuffGameTest",
+      "dev.caecorthus.sparkdlc.role.killer.specter.KindSpecterGameTest",
       "dev.caecorthus.sparkdlc.role.killer.specter.SpecterTriggerRefreshGameTest",
       "dev.caecorthus.sparkdlc.role.killer.hiro.HiroKillManaGameTest",
       "dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyAnimalSelfBuzzGameTest",

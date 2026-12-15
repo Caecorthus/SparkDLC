@@ -199,6 +199,9 @@ public final class SparkDLC implements ModInitializer {
         // before them, so no earlier raw id moves. / 两个本能 moodle（2026-12-13）：仅用于显示的效果，在它们之前最后注册的
         // sparkdlc:slimed 之后注册，因此更早的原始 id 都不移动。
         dev.caecorthus.sparkdlc.instinct.InstinctMoodleEffects.register();
+        // Brave (sparkdlc:brave, 2026-12-15), the last status effect registered, so no earlier raw id moves.
+        // 勇敢（sparkdlc:brave，2026-12-15），最后注册的状态效果，因此更早的原始 id 都不移动。
+        dev.caecorthus.sparkdlc.role.killer.specter.SpecterEffects.register();
         // The Rival Longblade (an item of no role, 2026-12-08): its two blade-clash sounds, registered last so no earlier
         // raw id moves, then its attack routing, death and round-end deletion, appended last so every earlier listener
         // keeps its place. / 对立长刀（不属于任何职业的物品，2026-12-08）：两条拼刀声音，最后注册，更早的原始 id 都不移动；然后是其

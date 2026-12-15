@@ -972,6 +972,7 @@ public final class SparkDlcItems {
             dev.caecorthus.sparkdlc.role.civilian.sherry.SherryRules.NOTE_ITEM_ID;
     public static final Identifier PEACHWOOD_SWORD_ID = SparkDLC.id("peachwood_sword");
     public static final Identifier GHOST_TRIGGER_ID = SparkDLC.id("ghost_trigger");
+    public static final Identifier KIND_GHOST_TRIGGER_ID = GhostTriggerItem.KIND_ID;
     public static final Identifier SAVIOR_PISTOL_ID = SaviorRules.PISTOL_ID;
     public static final Identifier SAVIOR_LIGHTSABER_ID = SaviorRules.LIGHTSABER_ID;
     public static final Identifier HANNA_UMBRELLA_ID = HannaRules.UMBRELLA_ID;
@@ -1215,6 +1216,7 @@ public final class SparkDlcItems {
     private static Item ripple;
     private static Item dissectionBag;
     private static Item standardRevolver;
+    private static Item kindGhostTrigger;
 
     private static boolean roleItemsRegistered;
 
@@ -1584,7 +1586,7 @@ public final class SparkDlcItems {
         ghostTrigger = Registry.register(
                 Registries.ITEM,
                 GHOST_TRIGGER_ID,
-                new GhostTriggerItem(GhostTriggerItem.createSettings())
+                new GhostTriggerItem(GhostTriggerItem.createSettings(), false)
         );
         // Savior (police): a self-contained revolver copy and a bat-stat lightsaber.
         // 救世主（警类）：自包含的左轮复制品与球棒属性的光剑。
@@ -1942,6 +1944,15 @@ public final class SparkDlcItems {
         // 传送点、落点与传送绑定器（所有者 2026-12-14，供地图作者使用的方块及传送点的方块实体类型，以及绑定它们的工具），
         // 追加在制式左轮之后，保持既有 id 顺序不变。
         SparkDlcBlocks.registerTeleportBlocks();
+        // The kind Ghost Trigger (owner 2026-12-15), appended after the teleport blocks so earlier raw ids keep their
+        // order. Sold to a Specter holding Conscience; an item of no role: any holder places it.
+        // 善良鬼魂触发器（所有者 2026-12-15），追加在传送方块之后，保持既有 id 顺序不变。出售给持有善良的幽魂；不属于任何职业的
+        // 物品：任何持有者都能放置。
+        kindGhostTrigger = Registry.register(
+                Registries.ITEM,
+                KIND_GHOST_TRIGGER_ID,
+                new GhostTriggerItem(GhostTriggerItem.createSettings(), true)
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -2114,6 +2125,13 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return ghostTrigger;
+    }
+
+    public static Item kindGhostTrigger() {
+        if (kindGhostTrigger == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return kindGhostTrigger;
     }
 
     public static Item saviorPistol() {

@@ -144,12 +144,14 @@ public final class SlimeMapCommand {
         if (!LegacyMapMode.set(source.getServer(), legacy)) {
             source.sendError(Text.translatableWithFallback(
                     KEY_PREFIX + "legacy.busy",
-                    "A round or map reset is in progress; finish it before switching the old rounds"));
+                    "A round, map vote, map reset, map-editing session or map import is in progress;"
+                            + " finish it before switching the old rounds"));
             return 0;
         }
         source.sendFeedback(() -> Text.translatableWithFallback(
                 KEY_PREFIX + (legacy ? "legacy.on" : "legacy.off"),
-                legacy ? "Old rounds are ON: the shared lobby, map vote and Slime arenas are bypassed and rounds start in this world again"
+                legacy ? "Old rounds are ON: the shared lobby and Slime arenas are bypassed and rounds start in this world"
+                        + " again; Wathe's own map vote still runs"
                         : "Old rounds are OFF: the shared lobby and Slime map flow are active again"), true);
         return Command.SINGLE_SUCCESS;
     }

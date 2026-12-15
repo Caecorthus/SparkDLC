@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.round.mapreset;
 
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.api.event.GameEvents;
-import dev.doctor4t.wathe.cca.MapVotingComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -39,9 +38,7 @@ public final class LobbyMapResetBootstrap {
                 SharedLobbyConfig.restoreOverworldLobby(server);
                 return;
             }
-            SlimeMaps.start(server);
-            var selected = MapVotingComponent.KEY.get(server.getScoreboard()).getLastSelectedDimension();
-            if (selected != null) SlimeMaps.selected(server, selected);
+            SlimeMaps.resume(server);
         });
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
             if (success) dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.requestRecheck();

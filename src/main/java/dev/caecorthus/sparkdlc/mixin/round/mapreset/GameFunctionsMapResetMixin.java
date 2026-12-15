@@ -14,6 +14,7 @@ import java.util.List;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3i;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -118,8 +119,9 @@ public abstract class GameFunctionsMapResetMixin {
     @WrapMethod(method = "tryResetTrain")
     private static boolean sparkdlc$useCleanSlimeArena(ServerWorld world, Operation<Boolean> original) {
         if (LegacyMapMode.enabled(world)) {
-            // Old rounds: Wathe's own copy runs as it always did; the legacy reset's prepared state is consumed after it.
-            // 旧版开局：Wathe 自己的复制原样运行，结束后照旧消耗旧重置的“已准备”状态。
+            // Old rounds: Wathe's own copy runs (narrowed below on a prepared world); the legacy reset's prepared
+            // state is consumed after it.
+            // 旧版开局：Wathe 自己的复制照常运行（已准备的世界上由下方缩小），结束后照旧消耗旧重置的“已准备”状态。
             boolean retry = original.call(world);
             LobbyMapReset.onWatheCopyFinished(world, retry);
             return retry;
@@ -131,6 +133,21 @@ public abstract class GameFunctionsMapResetMixin {
         // The complete snapshot already contains the play area, scenery and entities. Never paste the old box.
         // 完整快照已经包含游玩区、外景和实体，避免旧复制路径覆盖已恢复的地图。
         return false;
+    }
+
+    /**
+     * Old rounds only: on a world the lobby map reset has just prepared, Wathe's start-of-round copy is narrowed to
+     * one probe block instead of copying the whole template a second time. Every template read of the copy is
+     * narrowed alike, so its corners, offset and size stay consistent.
+     * 仅旧版开局：在大厅地图重置刚准备好的世界上，Wathe 开局时的复制被缩小为一个探针方块，而不是把整个模板再复制一遍。
+     * 复制中每次读取模板都同样缩小，角点、偏移与尺寸保持一致。
+     */
+    @WrapOperation(method = "tryResetTrain", at = @At(value = "INVOKE",
+            target = "Ldev/doctor4t/wathe/cca/MapVariablesWorldComponent;getResetTemplateArea()Lnet/minecraft/util/math/Box;", remap = true))
+    private static Box sparkdlc$narrowPreparedCopy(MapVariablesWorldComponent areas, Operation<Box> original,
+                                                   ServerWorld world) {
+        Box template = original.call(areas);
+        return LegacyMapMode.enabled(world) ? LobbyMapReset.templateForWatheCopy(world, areas, template) : template;
     }
 
     @Inject(method = "teleportPlayer", at = @At("HEAD"), cancellable = true)

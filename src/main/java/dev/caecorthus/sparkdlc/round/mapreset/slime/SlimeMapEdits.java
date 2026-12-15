@@ -613,6 +613,13 @@ public final class SlimeMapEdits {
         return state != null && state.publishing != null;
     }
 
+    /** Whether a publication or a published reset is in flight for any map. / 是否有任何地图的发布或按已发布版本重置正在进行。 */
+    static boolean operationInFlight() {
+        for (MapState state : MAPS.values()) {
+            if (state.publishing != null || state.resetting != null) return true;
+        }
+        return false;
+    }
 
     private static MapState requireReadyOrLoading(Identifier mapId) {
         MapState state = MAPS.get(mapId.toString());

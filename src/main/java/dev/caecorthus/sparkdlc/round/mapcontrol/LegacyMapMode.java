@@ -4,8 +4,13 @@ import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapReset;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.MapVotingComponent;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.Identifier;
 import net.minecraft.world.World;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The "old rounds" switch. With it on, the shared-lobby / Slime-arena pipeline is switched off and a round starts
@@ -42,35 +47,55 @@ public final class LegacyMapMode {
     }
 
     /**
-     * Switches the mode; returns false when a round is in progress and the switch refused to interrupt it.
-     * 切换模式；有对局正在进行、开关拒绝打断时返回 false。
+     * Why a map cannot be voted for under the old rounds, as the reason Wathe syncs for an unavailable map; null
+     * when it can. A round is played in the map's own dimension, and the dimension of a map that already has a
+     * published template is not loaded (it is not created at start-up and is unloaded after its first capture):
+     * Wathe's vote would otherwise end on it and move nobody.
+     * 旧版开局下地图不能被投票的原因，即 Wathe 为不可用地图同步的原因；可以投票时为 null。对局在地图自己的维度里进行，
+     * 而已有发布模板的地图其维度并未加载（启动时不创建，首次捕获后被卸载）：否则 Wathe 的投票会选中它却谁也传送不了。
+     */
+    static @Nullable String voteBlock(MinecraftServer server, Identifier dimension) {
+        return server.getWorld(RegistryKey.of(RegistryKeys.WORLD, dimension)) == null
+                ? MapControl.OLD_ROUNDS_REASON : null;
+    }
+
+    /**
+     * Switches the mode; returns false when the switch is refused: in either direction while a round is starting or
+     * running, a map vote is open or the old reset runs, and towards the old rounds also while the Slime pipeline
+     * has work somebody would lose ({@link SlimeMaps#busy}).
+     * 切换模式；被拒绝时返回 false：任一方向上，有对局正在开始或进行、地图投票未结束或旧版重置在运行时都拒绝；
+     * 切到旧版开局时，Slime 流程里还有会丢失的工作（{@link SlimeMaps#busy}）也拒绝。
      */
     public static boolean set(MinecraftServer server, boolean legacy) {
         var state = MapControl.state(server);
         if (state.legacyMaps() == legacy) {
             return true;
         }
-        if (legacy && anyRoundInProgress(server)) {
+        // The other flow would finish what this one began: the round would be cancelled or never cleaned up, the
+        // ballot would be finalized under the other routing.
+        // 否则另一套流程会接手这一套开了头的事：对局被取消或无人收尾，投票按另一套路由定图。
+        if (anyRoundInProgress(server) || MapVotingComponent.KEY.get(server.getScoreboard()).isVotingActive()) {
             return false;
         }
-        if (!legacy && LobbyMapReset.isResetting()) {
+        if (LobbyMapReset.isResetting()) {
             // The old reset job owns chunk tickets and a half-written play area; let it finish first.
-            // 旧版重置任务持有区块票据和写到一半的游玩区；等它跑完再切回新版。
+            // 旧版重置任务持有区块票据和写到一半的游玩区；等它跑完再切换。
+            return false;
+        }
+        if (legacy && SlimeMaps.busy(server)) {
             return false;
         }
         state.setLegacyMaps(legacy);
-        LobbyMapResetComponent progress = LobbyMapResetComponent.KEY.get(server.getScoreboard());
+        LobbyMapReset.clearForSwitch();
         if (legacy) {
+            // SlimeMaps.tick takes the pipeline down at the end of this tick, the only place a world may be removed,
+            // and then puts the saved lobby back onto the overworld so boarding works.
+            // SlimeMaps.tick 在本 tick 末尾拆掉 Slime 流程（世界只能在那里移除），随后把保存的大厅写回主世界，上车判定才能恢复。
+            LobbyMapResetComponent progress = LobbyMapResetComponent.KEY.get(server.getScoreboard());
             progress.setAutoStartHeld(false);
             progress.setProgress(-1);
-            SlimeMaps.clear(server);
-            LobbyMapReset.clear();
-            // The new lobby clears the overworld's ready area and spawn; put the saved lobby back so boarding works.
-            // 新版大厅会清空主世界的准备区与出生点；把保存的大厅配置写回去，上车判定才能恢复。
-            dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig.restoreOverworldLobby(server);
         } else {
-            LobbyMapReset.clear();
-            SlimeMaps.start(server);
+            SlimeMaps.resume(server);
         }
         return true;
     }

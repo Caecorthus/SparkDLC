@@ -114,6 +114,17 @@ public final class SlimeMaps {
         SlimeMapEdits.start(server, targetStore);
     }
 
+    /**
+     * Starts the pipeline and takes up the map the last vote chose, so the lobby does not wait for a new vote: at
+     * SERVER_STARTED, and when the old rounds are switched off on a running server.
+     * 启动流程并接续上一次投票选中的地图，使大厅不必等新一轮投票：用于 SERVER_STARTED，以及在运行中的服务器上关闭旧版开局时。
+     */
+    public static void resume(MinecraftServer server) {
+        start(server);
+        Identifier chosen = MapVotingComponent.KEY.get(server.getScoreboard()).getLastSelectedDimension();
+        if (chosen != null) selected(server, chosen);
+    }
+
     private static void discover(MinecraftServer server) {
         for (var map : MapRegistry.getInstance().getAllMaps()) {
             registerMapKey(server, RegistryKey.of(RegistryKeys.WORLD, map.dimensionId()));
@@ -677,7 +688,10 @@ public final class SlimeMaps {
 
     /** END_SERVER_TICK only: this is the sole place that creates/disposes native runtime worlds. */
     public static void tick(MinecraftServer server) {
-        if (LegacyMapMode.enabled(server)) return;
+        if (LegacyMapMode.enabled(server)) {
+            if (owner == server) retire(server);
+            return;
+        }
         if (owner != server || stopping) return;
         SlimeMapImports.tick(server);
         if (waitingStart != null) {
@@ -1316,6 +1330,41 @@ public final class SlimeMaps {
         }
         if (io != null) io.shutdownNow();
         waitingStart = null;
+    }
+
+    /**
+     * Whether taking the pipeline down right now ({@link #retire}) would cost somebody work: a player in tool mode
+     * (an editing membership, or between two maps), a publication or reset of an editing copy, a template capture
+     * being written, or an import in flight. {@code LegacyMapMode} refuses to switch the old rounds on while this
+     * holds. A memberless editing copy is no reason: the teardown folds and persists it.
+     * 此刻拆掉流程（{@link #retire}）是否会让人丢失工作：处于工具模式的玩家（持有编辑成员资格，或正在两张地图之间切换）、
+     * 编辑副本的发布或重置、正在写入的模板捕获，或进行中的导入。成立期间 {@code LegacyMapMode} 拒绝开启旧版开局。
+     * 没有成员的编辑副本不算：拆除时会折叠并持久化它。
+     */
+    public static boolean busy(MinecraftServer server) {
+        if (owner != server) return false;
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            if (VoteParticipation.isToolUser(player)) return true;
+        }
+        return saving != null || SlimeMapEdits.operationInFlight() || SlimeMapImports.busy();
+    }
+
+    /**
+     * The old rounds were switched on while this pipeline ran: what SERVER_STOPPING and SERVER_STOPPED do, on a
+     * server that keeps running. Prepared match copies and idle editing copies are disposed, the executors shut
+     * down and the state forgotten, so a later {@link #resume} starts from nothing; the overworld then gets back
+     * the ready area this pipeline keeps in its lobby file. Called from {@link #tick} only, because a world may be
+     * removed at the end of a tick and nowhere else. Nothing is in flight here ({@link #busy} refused the switch
+     * otherwise), so the editing service's IO drain returns at once.
+     * 旧版开局在本流程运行期间被打开：在继续运行的服务器上做 SERVER_STOPPING 与 SERVER_STOPPED 所做的事。已准备的比赛副本与
+     * 空闲的编辑副本被释放，执行器关闭，状态清空，之后的 {@link #resume} 从零开始；随后把本流程存在大厅文件里的准备区还给主世界。
+     * 只由 {@link #tick} 调用，因为世界只能在 tick 末尾移除。此时没有进行中的工作（否则 {@link #busy} 已拒绝切换），
+     * 因此编辑服务的 IO 排空会立即返回。
+     */
+    private static void retire(MinecraftServer server) {
+        stop(server);
+        clear(server);
+        dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig.restoreOverworldLobby(server);
     }
 
     /** True from SERVER_STOPPING on: nothing new starts. / 从 SERVER_STOPPING 起为 true：不再开始任何新流程。 */

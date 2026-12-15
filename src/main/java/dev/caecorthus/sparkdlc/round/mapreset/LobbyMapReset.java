@@ -375,8 +375,19 @@ public final class LobbyMapReset {
         }
     }
 
-    /** Server stopped, or the old-rounds switch was toggled: a reset never survives either. / 服务器停止或切换旧版开局开关：重置不会跨越它们。 */
-    public static void clear() {
+    /**
+     * The old-rounds switch was toggled on a running server: a reset does not survive it either. Unlike
+     * {@link #clear}, the worlds are still open, so the chunk tickets a finished reset holds are given back first.
+     * 在运行中的服务器上切换旧版开局开关：重置同样不会跨越它。与 {@link #clear} 不同，此时世界仍然开着，
+     * 因此先归还已完成的重置仍持有的区块票据。
+     */
+    public static void clearForSwitch() {
+        releaseHeldTickets();
+        clear();
+    }
+
+    /** Server stopped: a reset never survives a restart. / 服务器停止：重置不会跨越重启。 */
+    static void clear() {
         job = null;
         pendingStart = null;
         replayingStart = false;

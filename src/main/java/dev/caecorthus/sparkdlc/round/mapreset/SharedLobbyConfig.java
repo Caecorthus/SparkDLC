@@ -125,12 +125,12 @@ public final class SharedLobbyConfig {
      * so a world that was opened under it and is then switched to the old rounds needs this to make boarding work
      * again. Without a lobby file, a world whose component was cleared before it was ever a registered map keeps no
      * copy of what it had; when its play area is Wathe's stock train layout, Wathe's default ready area and spawn are
-     * put back instead — the geometry such a world necessarily stood at. Does nothing when a configured ready area
-     * is still in place.
+     * put back instead — the geometry such a world necessarily stood at. The same repair follows a lobby file that
+     * carries no ready area. Does nothing when a configured ready area is still in place.
      * 把保存的共享大厅（{@code sparkdlc/lobby.nbt}）写回主世界的地图变量：准备区与出生点。新版大厅流程会清空主世界组件
      * （其几何改存于文件），因此曾在它下面打开过、随后切回旧版开局的世界需要这一步才能恢复上车判定。没有大厅文件时，
      * 若组件在它还不是已注册地图时就被清空，世界里也没有留下副本；只要它的游玩区是 Wathe 原版列车布局，就写回 Wathe 默认的
-     * 准备区与出生点——这类世界本来就站在这套几何上。准备区仍然有效时什么也不做。
+     * 准备区与出生点——这类世界本来就站在这套几何上。大厅文件不带准备区时同样做这项修复。准备区仍然有效时什么也不做。
      */
     public static boolean restoreOverworldLobby(MinecraftServer server) {
         var world = server.getOverworld();
@@ -152,7 +152,10 @@ public final class SharedLobbyConfig {
                             && Float.isFinite(point.yaw()) && Float.isFinite(point.pitch())) {
                         component.setSpawnPos(new MapVariablesWorldComponent.PosWithOrientation(point.pos(), point.yaw(), point.pitch()));
                     }
-                    return true;
+                    // A file saved for the lobby's role settings alone carries no ready area: boarding is then
+                    // still broken, and the stock repair below gets its turn.
+                    // 只为大厅职业设置而保存的文件不带准备区：这时上车判定仍然失效，交给下方的原版几何修复。
+                    if (MapEditValidation.isValidLobbyReadyArea(component.getReadyArea())) return true;
                 }
             } catch (IOException | RuntimeException error) {
                 SparkDLC.LOGGER.error("Could not read shared lobby configuration {}", path, error);

@@ -596,6 +596,16 @@ public final class SlimeMapImports {
         return inPipeline(map);
     }
 
+    /**
+     * Whether an import, check, adaptation or repair copy is queued, running or still owes its requester an answer.
+     * The periodic inbox scan alone is no work in flight.
+     * 是否有导入、检查、适配或修复副本在排队、执行中，或还欠请求者一个答复。仅有周期性的收件箱扫描不算进行中的工作。
+     */
+    static synchronized boolean busy() {
+        return running != null || !PENDING_EXECUTIONS.isEmpty() || !INBOX_REQUESTS.isEmpty()
+                || !SOURCE_IMPORTS.isEmpty() || !ADAPTATIONS.isEmpty() || !REPAIR_COPIES.isEmpty();
+    }
+
     // =============================================================================================
     // mapControl validation (server thread, shared with MapControl)
     // =============================================================================================

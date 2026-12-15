@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.net;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.block.vending.VendingCurrency;
 import dev.caecorthus.sparkdlc.block.vending.VendingOffer;
+import dev.caecorthus.sparkdlc.block.vending.VendingView;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.codec.PacketCodecs;
@@ -27,7 +28,7 @@ import java.util.Optional;
  * 货币的余额，不持有的货币为 -1；{@code notice} 是上一次购买的结果。客户端只负责展示：每次购买都由服务端重新校验并扣费。
  */
 public record VendingMachineViewS2CPacket(BlockPos pos, Mode mode, List<VendingOffer> offers, List<Integer> balances,
-                                          Optional<Text> notice) implements CustomPayload {
+                                          Optional<Text> notice) implements CustomPayload, VendingView {
     public static final Identifier PAYLOAD_ID = SparkDLC.id("vending_machine_view");
     public static final Id<VendingMachineViewS2CPacket> ID = new Id<>(PAYLOAD_ID);
     public static final PacketCodec<RegistryByteBuf, VendingMachineViewS2CPacket> CODEC = PacketCodec.tuple(
@@ -42,12 +43,6 @@ public record VendingMachineViewS2CPacket(BlockPos pos, Mode mode, List<VendingO
     );
 
     public enum Mode { OPEN_SHOP, REFRESH_SHOP, OPEN_EDITOR }
-
-    /** Balance in {@code currency}, -1 when not held. / 该货币的余额，不持有时为 -1。 */
-    public int balance(VendingCurrency currency) {
-        int index = currency.ordinal();
-        return index < balances.size() ? balances.get(index) : -1;
-    }
 
     @Override
     public Id<? extends CustomPayload> getId() {

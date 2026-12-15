@@ -217,7 +217,6 @@ import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRul
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithParticipationRules;
-import dev.caecorthus.sparkdlc.role.witch.curser.UseCurserAbilityC2SPacket;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionGunnerEntities;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
@@ -312,6 +311,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // The dual-select pick sheet (PR #7), appended last so every earlier client listener keeps its place.
         // 双选模式的抉择页（PR #7），追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.gamemode.dualselect.DualSelectClient.register();
+        // The self-select opening screen (owner 2026-12-14), beside the dual-select sheet.
+        // 自选模式的开局界面（所有者 2026-12-14），与双选抉择页相邻。
+        dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectClient.register();
         registerPistolLeftClick();
         // Task navigation (the owner-only route guide): key, snapshot receiver, tick, particles and HUD, appended
         // last so every earlier client listener keeps its place. / 任务导航（仅本人的路线引导）：按键、快照接收器、tick、

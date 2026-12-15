@@ -56,8 +56,8 @@ public final class DecorZones {
         zones.add(new Region(textRight, sheetTop, sheetRight - textRight, sheetBottom - sheetTop));
         zones.add(sealBox(reader));
         int h = reader.height();
-        zones.add(claspBox(reader, y + Math.round(h / 3f)));
-        zones.add(claspBox(reader, y + Math.round(h * 2 / 3f)));
+        zones.add(claspBox(reader, y + h / 3));
+        zones.add(claspBox(reader, reader.bottom() - h / 3));
         return zones;
     }
 
@@ -67,7 +67,7 @@ public final class DecorZones {
     }
 
     public static Region claspBox(Region reader, int cy) {
-        return new Region(reader.x() - 3, cy - 5, 10, 11);
+        return new Region(reader.x() - 8, cy - 3, 12, 7);
     }
 
     /**

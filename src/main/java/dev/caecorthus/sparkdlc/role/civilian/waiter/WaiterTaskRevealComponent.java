@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.waiter;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.role.civilian.waiter.WaiterTaskRevealService;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;

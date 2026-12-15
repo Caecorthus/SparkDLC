@@ -69,10 +69,10 @@ neutral passes, before the civilians and before anything is announced, equipped 
 Jotaro turns one not-yet-seated player, a would-be civilian, into Jotaro, so the killer, police and neutral counts
 are untouched; with no free seat or with Jotaro switched off every Dio falls back to `wathe:killer`. A Jotaro an
 admin forced without a Dio is left as forced (the mixin's second injector remembers the forced Jotaros right before
-Wathe's forced-role pass empties its list); any other Jotaro without a Dio, which only the dual-select plan of a pair
-whose Dio left or was forced into another role before the real deal can produce, goes back to "no role yet" at the
+Wathe's forced-role pass empties its list); any other Jotaro without a Dio, which only the dual-select or self-select
+plan of a pair whose Dio left or was forced into another role before the real deal can produce, goes back to "no role yet" at the
 seam and is seated by the civilian pass (`DioJotaroPairingRules.loneJotaroReturns`). Lists that know the pair: `DualSelectOffers.tiedRoles` (neither side
-of a switch), `SchrodingersCatKillerPool.completesMidRound` and the Conscience compensation killer pick in
+of a switch), `SelfSelectDraw.isOpenKillerSeat` (a Dio keeps his deal and is never offered), `SchrodingersCatKillerPool.completesMidRound` and the Conscience compensation killer pick in
 `TraitAssignmentService` (no Dio from a mid-round or post-pairing conversion, both through
 `DioJotaroPairingService.bringsPartnerAtDeal`); the Black Raven needs no row (Jotaro is refused as police and never
 listed). Jotaro moves in every time stop (mover rule in `JotaroFeatureService`); Dio does not, except as the owner
@@ -85,6 +85,22 @@ of his own. The Time Keeper moves in Dio's stops only (owner 2026-12-12, `DioRul
 `item.ripple`. listRoles lists both in 【联动-残月】. Tests: `gametest.DioJotaroPairingGameTest`,
 `trait.assignment.ConscienceCompensationKillerGameTest`,
 `gamemode.dualselect.DualSelectGameTest.aPlannedJotaroWithoutHisDioIsDealtAgain`.
+The Conscience compensation killer pick (`TraitAssignmentService.chooseConscienceCompensationKillerRole`, run from
+`addExtraKillersForConscience` for each civilian turned into a killer to make up for a Conscience killer): a random
+special killer role that is enabled, meets its appearance condition, is not Dio and is held by no real killer, else
+`wathe:killer`. Since 2026-12-14 (owner: "善良可以变成任何支持善良的杀手而不受本局已出现杀手的限制") a role held only by
+players whose plan carries Conscience counts as free, so the compensation killer may repeat the Conscience killer's
+role (a Conscience Ninja and a real Ninja in one round); the real killers still differ from each other, and a second
+compensation killer cannot repeat the first one's role. The civilian who is drafted (`chooseExtraKiller`) is never
+the only Orthopedist of a round with a Hunter (`HunterOrthopedistPairingService.isLastOrthopedistOfAHunter`,
+2026-12-14): the compensation runs after the Hunter + Orthopedist pairing, so the Hunter would be left without a
+partner, and a self-select round, which deals the previewed roles again at its real start, would demote it to
+`wathe:killer` after its player read "Hunter" (`ConscienceCompensationKillerGameTest.theCompensationLeavesAHuntersLastOrthopedist`,
+`SelfSelectGameTest.aConscienceHunterStartsAsTheHunterItRead`); when that Orthopedist is the only civilian who could
+be drafted, nobody is. Jotaro needs no such rule (police are never drafted). The other "held by nobody" pools (Schrödinger's Cat, police
+slots, XiaKe, Grand Witch, Bewitched promotion, Black Raven disguises) are separate rules and still count every holder.
+Roles that read "the" holder of a killer role must cope with this pair: NoellesRoles' Bodyguard copies the target of
+the first living Serial Killer it finds, whichever of the two that is (not changed).
 The Priest (`sparkdlc:priest`, 神父, 2026-12-09) is the eleventh StarRailExpress crossover (the Dio and
 Jotaro pair above, merged first, is the tenth): a civilian that is never dealt.
 A living Time Keeper who holds the hidden trait 神的使命 (`sparkdlc:gods_mission`, rolled at 30 % per round from 12
@@ -695,6 +711,19 @@ Current build baseline:
     reader of the instinct colour at -1. The two renderers that draw player silhouettes themselves skip it too: the
     Undercover thermal view (`UndercoverThermalRenderer`) and the Blind echo (`BlindEchoView.drawsBody`, as
     unperceivable like an active Wraith). Server-side Glowing is still applied; it simply never shows.
+- `role/killer/assassin/`: the NoellesRoles Assassin (`noellesroles:assassin`, 刺客). Its guess is NoellesRoles'
+  own packet receiver (`Noellesroles.lambda$registerPackets$6`), which `mixin/role/killer/assassin/AssassinGuessOutcomeMixin`
+  changes in place: the first wrong guess of a round is forgiven and silent, a correct guess cools down for 3 s
+  (owner 2026-11-12; `AssassinGuessRules`, `AssassinGuessService`, CCA `AssassinMisfireComponent`), and an Assassin may
+  assassinate another Assassin (owner 2026-12-14, "刺客现在可以刺杀刺客"): the receiver's one `Object.equals` call, its
+  "the target is an Assassin, drop the guess" test, answers false, so naming "Assassin" kills and any other role is a
+  miss like any other. Still refused, each by its own hook or NoellesRoles' own test: oneself, the Vigilante, Wathe's
+  special roles, a guess that names the Savior on a real Savior, a stage-2 Undercover, a Last Stand holder, and whatever
+  the faction veto refuses. `verifyNoellesRolesLambdaSelectors` pins the four selectors and that one `equals` call
+  against the pinned jar. Client: the mod's menu (`client/role/killer/assassin/AssassinGuessScreen`, shown in place of
+  NoellesRoles' `AssassinScreen`) takes its targets from the native screen (every other living player, Assassins
+  included) and its roles from `AssassinGuessSources.roles`, which lists the Assassin with the other killer roles.
+  `gametest.AssassinGuessGameTest` drives the receiver in both damage modes.
 - `role/killer/kidnapper/`: corpse targeting, dragging, positioning, and cleanup. `KidnapperFalseBodyPolicy` refuses
   SparkTraits fake bodies, camera-bound bodies, Magician decoys and Fiend feign-death corpses; a deliberate drag on a
   decoy tells the Kidnapper.
@@ -5749,6 +5778,16 @@ Current build baseline:
       `SparkDlcVoiceChatPlugin.blockWraithSpeaker` cancels the bound speaker's `MicrophonePacketEvent` at the highest
       priority, before Wathe's walkie-talkie relay. The player still hears and reads everything.
     - Refusals on the server call `Decrees.notifyBlocked` (not the voice one: it runs on the voice thread).
+    - The same seams carry two silences that are no decree, each asked after 禁止发言 so its behaviour is unchanged
+      and only the first refusal tells the sender: the living Cat Killer's (`CatKillerSpeech`, its own earlier phase
+      on the two Fabric events, `mayUseText` in the two command mixins) and the opening of a self-select round
+      (`gamemode.selfselect.SelfSelectComms.refusesPublicText`, 2026-12-14: asked in `SparkDLC.mayUseTextChat` and
+      last in `MessageCommandDecreeSpeechMixin` / `TeamMsgCommandDecreeSpeechMixin`; every participant, by UUID,
+      never by role; action-bar line `message.sparkdlc.self_select.silent`; voice in
+      `SparkDlcVoiceChatPlugin.registerSelfSelectVoiceRules`; the opening's emotes, the killers' only channel, are
+      a fixed vocabulary and pass none of these seams). The tablet's chat is not asked: it needs a player
+      Wathe counts as playing and alive, and nobody is during STARTING. Notes: "Self-select opening: who may talk" in
+      `docs/core/CONTEXT.md`.
     - Tests: `DecreeHandsGameTest`.
   - `TELEPORT`, `MORPH` and `REVIVAL` have no hub: each feature asks `DecreeEntryGates` at its own entry point, on the
     server, before it spends coins, mana, a charge, an item or its cooldown (`blocks…` answers, `refuse…` also calls
@@ -10225,7 +10264,7 @@ SparkTraits `isBlockingTeamWinNeutral`.
 
 Variants never appear naturally; the Bewitched promotion rolls the special-accomplice pool.
 `BewitchedPromotionService.promote` picks the role once, before any mutation (`BewitchedPromotionRules.choose`):
-1. **Lock.** The player's `/sparkdlc forceAccompliceRole` lock wins: the plain Accomplice always; a special
+1. **Lock.** The player's lock (`/sparkdlc forceAccompliceRole`, or the player's own pick in a self-select round) wins: the plain Accomplice always; a special
    accomplice not used this round even when it is disabled; a used one (or an id no longer registered) is ignored and
    the roll runs.
 2. **Roll.** The pure `AccompliceVariantRoll.pick` makes a uniform choice among the registered variants
@@ -10328,6 +10367,29 @@ tasks it is promoted to an accomplice role through the pool above.
   overworld store, by `BewitchedFeatureService` at `ON_FINISH_FINALIZE`, and cleared for the player when its
   promotion commits. Next-round locks survive round end and the stop Wathe runs on every world at server start
   (Wathe's forced roles are not saved, so re-run `/wathe forceRole` after a restart). The command still runs through `Wathe.executeSupporterCommand`, so the console stores nothing (use `execute as`).
+- **Self-select rounds (owner 2026-12-14).** In a round of the self-select mode (`gamemode.selfselect`, see the "Game
+  modes" row of the root `CONTEXT.md`) every witch who picks chooses her own role in the opening and the pick is the
+  lock: at the real start `SelfSelectService.dealFinalRoles` drops every next-round lock
+  (`WitchWorldComponent.clearPendingForcedAccompliceRoles`) and writes one per picking witch who starts as the
+  Bewitched, for the role she picked or drew, before `ON_FINISH_INITIALIZE` arms them (a Bewitched an admin decided
+  for does not pick, keeps the deal, gets no lock and promotes through the ordinary roll); the lottery gives each
+  special accomplice to one witch, so the "one holder per special accomplice" rule holds, and any number may hold the
+  Accomplice lock. A
+  round can start without a Grand Witch (nobody is forced to take her). The admin locks do nothing there:
+  `/sparkdlc forceAccompliceRole` and `/sparkdlc forcePromotion` are refused with `…self_select_round` while a
+  self-select round is starting or running in any world (`SelfSelectService.isRoundInProgress`; the old spellings share
+  the node), and the Wraith promotion queue does not read a forced promotion in such a round
+  (`WraithPromotionQueue.forcedPromotion`; the lock stays for a later round of another mode). A member of the Witch
+  faction an admin decided for (`/wathe forceRole`, `/sparkdlc forceAbility`) does not pick but stays in the faction
+  for the opening: she is on its roster, in its chat and voice, and reads her dealt role from the first tick
+  (`SelfSelectComponent.View.picks()`); if an admin forces the Grand Witch (or any special role a witch won or
+  kept) onto somebody else during the opening, that witch draws again at the start (`SelfSelectDraw.reconcile`: a
+  special role of the faction nobody holds, else the Accomplice) and starts as the Bewitched locked to it, also when
+  she had not picked. The Undercover of
+  a self-select round is shown the roles the killers may pick from in the opening, and every Undercover of the round
+  that starts (one forced during the opening included) gets them as one chat line once all roles are final
+  (`SelfSelectService.tellUndercovers`, `message.sparkdlc.self_select.undercover_killer_options`). Outside this mode
+  nothing changes.
 - **Client.** `client/role/witch/bewitched/BewitchedClientPresentation` draws `hud.sparkdlc.bewitched.progress` (`n/2`)
   bottom-right for a living Bewitched on a confirmed SparkWitch server through `HudRenderCallback` (hidden under F1 or
   without Wathe's train HUD).

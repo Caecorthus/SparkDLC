@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.tablet;
 
 import dev.caecorthus.sparkdlc.item.noose.NooseService;
-import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.net.OpenTabletScreenS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.net.SyncTabletSnapshotS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.net.TabletChatNotifyS2CPacket;

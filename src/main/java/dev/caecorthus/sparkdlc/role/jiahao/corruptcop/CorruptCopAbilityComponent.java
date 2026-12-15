@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.role.jiahao.corruptcop;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
-import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopTaskGateRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;

@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.client.mapedit;
 
 import java.util.HashMap;
 import java.util.Map;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * The small animation state of the workbench, kept out of the screen class: three channels follow

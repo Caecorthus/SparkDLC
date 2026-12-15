@@ -144,8 +144,19 @@ loom {
         // and the aimed wheel again at GUI scale 2; then `wheel_custom_aim` / `wheel_custom_pick`, the same on a wheel
         // bound to four slots only, `wheel_single_aim` on a wheel bound to one slot (one closed ring), and
         // `wheel_editor` / `wheel_editor_bound`, the wheel editor as it opens and after a
-        // hotbar key and Delete, which fails the run unless the saved positions are as expected). In either mode
-        // `-PhudSnapshotCases` names scenes. Not a check: nothing here is named `verify*`.
+        // hotbar key and Delete, which fails the run unless the saved positions are as expected);
+        // `-PhudSnapshotMode=selfselect` shoots the opening screen of a self-select round (`SelfSelectSnapshotScene`,
+        // `ss_...`: a killer choosing and after picking, a long offer scrolled to its end, the Witch faction with
+        // mates and chat, Team Jiahao, a passenger reading role and trait, the Undercover, the reading phase after a
+        // pick was won and after it was lost, a faction member an admin decided for), each at GUI scale 3 and again
+        // at 2 (`<scene>@2`): the integrated server runs a real opening over the local player and stand-in players
+        // (offers, lottery and chat packets are the mod's own) and the mod's own watcher puts the screen up.
+        // `-PhudSnapshotMode=guidebook` shoots the guide and the personal inventory drawer at GUI scales 3 and 2
+        // (`GuidebookSnapshotScene`, 18 full-window PNGs). The scenes are `guidebook_killer`, `guidebook_civilian`,
+        // `guidebook_witch`, `guidebook_trait`, `guidebook_basics`, `guidebook_fallback` (procedural chapter plate),
+        // `guidebook_search`, `guidebook_source` and `guidebook_drawer` (a civilian's). Add `@2` to each name for
+        // scale 2. In these modes `-PhudSnapshotCases` names scenes, e.g.
+        // `-PhudSnapshotCases=guidebook_source,guidebook_source@2`. Not a check: nothing here is named `verify*`.
         // 仅供开发使用的对局左上角 HUD 截图（gametest 的 `hudsnapshot` 包）：`./gradlew runHudSnapshot` 在独立运行目录中
         // 启动真实的 1280x720 客户端，创建一次性虚空世界，在内置服务器上伪造一局进行中的谋杀对局，为每个用例保存一张 PNG
         // （外加左上角的 2 倍裁剪图）到 build/run/hudSnapshot/snapshots，然后自行关闭；有用例未保存时退出码非零。
@@ -160,7 +171,15 @@ loom {
         // `wheel_custom_aim` / `wheel_custom_pick`，即只绑定四个槽位的轮盘上的同样操作，`wheel_single_aim`，即只绑定一个槽位的
         // 轮盘（一整圈闭合圆环），以及 `wheel_editor` /
         // `wheel_editor_bound`，即刚打开的轮盘编辑界面与按下一个快捷栏数字键和 Delete 之后的编辑界面——位置设定不符合预期时
-        // 运行失败）。两种模式下 `-PhudSnapshotCases` 都指定场景名。它不是校验：这里没有任何以 `verify` 命名的东西。
+        // 运行失败）；`-PhudSnapshotMode=selfselect` 改为拍摄自选局的开局界面（`SelfSelectSnapshotScene`，`ss_...`：杀手选择中
+        // 与选好之后、滚动到末尾的长名单、带同伴与聊天的魔女阵营、嘉豪阵营、阅读身份与词条的乘客、卧底、抽中与没抽中之后的
+        // 阅读阶段、被管理员决定的阵营成员），每个场景在 GUI 缩放 3 下拍一次、缩放 2 下再拍一次（`<场景>@2`）：内置服务器在本地
+        // 玩家与替身玩家之上运行一次真实的开局阶段（可选名单、抽签与聊天数据包都出自模组本身），界面由模组自己的监视逻辑打开。
+        // `-PhudSnapshotMode=guidebook` 在 GUI 缩放 3 和 2 下拍摄完整指南和背包左侧的本人抽屉（`GuidebookSnapshotScene`，
+        // 共 18 张整窗 PNG）。场景名为 `guidebook_killer`、`guidebook_civilian`、`guidebook_witch`、`guidebook_trait`、
+        // `guidebook_basics`、`guidebook_fallback`（程序化扉画）、`guidebook_search`、`guidebook_source` 和 `guidebook_drawer`
+        // （平民的抽屉）。缩放 2 的场景名加 `@2` 后缀。这几种模式下 `-PhudSnapshotCases` 都指定场景名，例如
+        // `-PhudSnapshotCases=guidebook_source,guidebook_source@2`。它不是校验：这里没有任何以 `verify` 命名的东西。
         // Dev-only interactive sandbox (gametest `sandbox` package): `./gradlew runSandbox` opens a client that builds a
         // fresh superflat world with a shooting range and joins it, as USEC with the rifle in a faked murder round with
         // health mode on, and with Fear (so Tremor). `/sandbox round [role]` fakes the round again for the caller,

@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.detective;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseRules;
 import io.netty.handler.codec.DecoderException;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;

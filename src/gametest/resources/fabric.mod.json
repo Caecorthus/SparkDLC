@@ -93,6 +93,9 @@
       "dev.caecorthus.sparkdlc.gametest.DeathCauseConsumersGameTest",
       "dev.caecorthus.sparkdlc.achievement.DeathCauseAchievementGameTest",
       "dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectGameTest",
+      "dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectCommsGameTest",
+      "dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest",
+      "dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectOpeningFlowGameTest",
       "dev.caecorthus.sparkdlc.gametest.PistolsGameTest",
       "dev.caecorthus.sparkdlc.navigation.TaskNavigationGameTest",
       "dev.caecorthus.sparkdlc.trait.global.StandsFirmSelectionGameTest",
@@ -151,6 +154,8 @@
       "dev.caecorthus.sparkdlc.gametest.DissectionBagGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeMageGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeMageClientGameTest",
+      "dev.caecorthus.sparkdlc.gametest.SelfSelectClientGameTest",
+      "dev.caecorthus.sparkdlc.gametest.SelfSelectSignalsClientGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeCombatGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeGatesGameTest",
       "dev.caecorthus.sparkdlc.gametest.DecreeHandsGameTest",
@@ -159,7 +164,8 @@
       "dev.caecorthus.sparkdlc.compat.MapContentInteractionGameTest",
       "dev.caecorthus.sparkdlc.compat.MapContentHazardsGameTest",
       "dev.caecorthus.sparkdlc.compat.MapSceneFixtureTaskGameTest",
-      "dev.caecorthus.sparkdlc.replay.ReplayMapVoteGameTest"
+      "dev.caecorthus.sparkdlc.replay.ReplayMapVoteGameTest",
+      "dev.caecorthus.sparkdlc.gametest.AssassinGuessGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

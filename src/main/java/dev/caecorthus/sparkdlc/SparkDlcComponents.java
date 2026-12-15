@@ -152,7 +152,6 @@ import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import org.jetbrains.annotations.NotNull;
-import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.entity.EntityComponentFactoryRegistry;
 import org.ladysnake.cca.api.v3.entity.EntityComponentInitializer;
 import org.ladysnake.cca.api.v3.entity.RespawnCopyStrategy;
@@ -789,6 +788,11 @@ public final class SparkDlcComponents
         registry.registerScoreboardComponent(
                 dev.caecorthus.sparkdlc.gamemode.dualselect.DualRoleSelectionComponent.KEY,
                 dev.caecorthus.sparkdlc.gamemode.dualselect.DualRoleSelectionComponent::new);
+        // The self-select mode's opening board (phase, countdown, each player's own view); not saved.
+        // 自选模式的开局告示板（阶段、倒计时、每名玩家自己的视图）；不写入存档。
+        registry.registerScoreboardComponent(
+                dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.KEY,
+                dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent::new);
         registry.registerScoreboardComponent(
                 ThirdFactionComponent.KEY,
                 ThirdFactionComponent::new

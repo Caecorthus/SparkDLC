@@ -2,8 +2,6 @@ package dev.caecorthus.sparkdlc.role.neutral.taotie;
 
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
 import dev.caecorthus.sparkdlc.cooldown.api.FunctionRoleSkillCooldownStore;
-import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDazeComponent;
-import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadPlayerComponent;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;

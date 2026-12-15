@@ -16,7 +16,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
-import java.util.UUID;
 
 /**
  * 给 Spark 版 NoellesRoles 原有喂食流程补充“帮助别人完成任务”的 50 金币。

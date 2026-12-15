@@ -2,11 +2,6 @@ package dev.caecorthus.sparkdlc.tablet;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.DoorLog;
-import dev.caecorthus.sparkdlc.tablet.TabletChannel;
-import dev.caecorthus.sparkdlc.tablet.TabletChannelRules;
-import dev.caecorthus.sparkdlc.tablet.TabletLinkRules;
-import dev.caecorthus.sparkdlc.tablet.TabletPublicRules;
-import dev.caecorthus.sparkdlc.tablet.TabletRules;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;

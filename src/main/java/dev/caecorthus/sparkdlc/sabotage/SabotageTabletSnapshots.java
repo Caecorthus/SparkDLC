@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.sabotage;
 
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.block.JunctionBoxBlock;
-import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.TabletAnonymousAliases;
 import dev.caecorthus.sparkdlc.tablet.TabletChannel;
 import dev.caecorthus.sparkdlc.tablet.net.TabletSnapshot;

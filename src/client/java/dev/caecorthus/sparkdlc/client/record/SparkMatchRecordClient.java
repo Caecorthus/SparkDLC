@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.client.record;
 
-import dev.caecorthus.sparkdlc.client.record.MatchRecordClient;
 import dev.caecorthus.sparkdlc.record.net.MatchRecordSnapshot;
 import org.jetbrains.annotations.Nullable;
 

@@ -1,18 +1,18 @@
 package dev.caecorthus.sparkdlc.client.guidebook.render;
 
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.BRASS_LO;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.CALLOUT;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.INK;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.INK_FAINT;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.INK_MUTED;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.INK_RULE;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.INK_RULE_SOFT;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.P_DANGER;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.P_GOOD;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.P_INFO;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.P_ITEM;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.P_MONEY;
-import static dev.caecorthus.sparkdlc.client.guidebook.ui.ExpressPalette.P_MUTED;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.TEAL;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.CALLOUT;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.INK;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.INK_FAINT;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.INK_MUTED;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.INK_RULE;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.INK_RULE_SOFT;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.P_DANGER;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.P_GOOD;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.P_INFO;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.P_ITEM;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.P_MONEY;
+import static dev.caecorthus.sparkdlc.guidebook.decor.GuidePalette.P_MUTED;
 
 import dev.caecorthus.sparkdlc.client.guidebook.render.CjkLineBreaker.Cell;
 import dev.caecorthus.sparkdlc.guidebook.content.GuidebookBlock;
@@ -36,39 +36,39 @@ import net.minecraft.text.Text;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Typesets structured GuideBook blocks on the reader's paper (spec-final §5.5): 12 px lines with glyphs at +2,
+ * Typesets structured GuideBook blocks on the reader's paper (spec-final §5.5): 13 px lines with glyphs at +2,
  * CJK-aware wrapping, tone colours, render-time emphasis and ornaments. JSON {@code bold}/{@code italic} are ignored
  * (no bold or italic CJK). All coordinates are relative to the body origin (column x 0, body y 0); the page header
  * above the body belongs to {@code ReaderPainter}.
- * 在正文纸面上排版结构化指南内容（spec-final §5.5）：行高 12、文字下移 2、中日韩感知换行、色调、渲染期强调与装饰。
+ * 在正文纸面上排版结构化指南内容（spec-final §5.5）：行高 13、文字下移 2、中日韩感知换行、色调、渲染期强调与装饰。
  * 忽略 JSON 的粗体与斜体（不绘制粗体或斜体汉字）。所有坐标相对正文原点（栏内 x 0、正文 y 0），正文上方的页眉由 ReaderPainter 负责。
  */
 public final class GuidebookContentRenderer {
-    public static final int LINE_HEIGHT = 12;
-    /** Glyph top inside a 12 px line. 文字在 12 像素行内的下移量。 */
+    public static final int LINE_HEIGHT = 13;
+    /** Glyph top inside a 13 px line. 文字在 13 像素行内的下移量。 */
     public static final int TEXT_OFFSET = 2;
-    /** SECTION_MARK sits 4 px below its row top. 分节菱形位于行顶下方 4 像素。 */
+    /** SECTION_MARK sits 4 px below its row top. 分节站点标记位于行顶下方 4 像素。 */
     public static final int SECTION_MARK_OFFSET = 4;
-    private static final int SECTION_GAP = 10;
+    private static final int SECTION_GAP = 9;
     private static final int SECTION_AFTER = 3;
     private static final int SECTION_LABEL_X = 9;
     private static final int SECTION_RULE_GAP = 5;
     private static final int SECTION_RULE_MIN = 16;
     private static final int QUOTE_GAP = 4;
-    private static final int QUOTE_INSET = 36;
+    private static final int QUOTE_INSET = 24;
     private static final int QUOTE_AFTER = 3;
-    private static final int BULLET_GAP = 4;
+    private static final int BULLET_GAP = 3;
     private static final int BULLET_INDENT = 10;
     private static final int PARAGRAPH_GAP = 6;
-    private static final int CALLOUT_TEXT_X = 8;
-    private static final int CALLOUT_WRAP_INSET = 12;
-    private static final int DIVIDER_GAP = 10;
+    private static final int CALLOUT_TEXT_X = 9;
+    private static final int CALLOUT_WRAP_INSET = 16;
+    private static final int DIVIDER_GAP = 7;
     private static final int ORNAMENT_HEIGHT = 5;
-    private static final int TAIL_GAP = 14;
+    private static final int TAIL_GAP = 9;
     private static final int TAIL_AFTER = 6;
     /** Height of a demo button row. 演示按钮行高。 */
     public static final int DEMO_HEIGHT = 20;
-    /** Label start inside a demo button, right of the play disc. 演示按钮内文字起点（播放圆标右侧）。 */
+    /** Label start inside a demo button, right of the play sign. 演示按钮内文字起点（播放标志右侧）。 */
     public static final int DEMO_LABEL_X = 24;
     /** Label start inside the "查看源码" button, right of its wider mark plate. “查看源码”按钮内文字起点（较宽的标记底板右侧）。 */
     public static final int SOURCE_LABEL_X = 25;
@@ -274,7 +274,7 @@ public final class GuidebookContentRenderer {
             List<Cell> cells = CjkLineBreaker.normalise(plainCells(block, INK), true);
             List<List<Cell>> wrapped = CjkLineBreaker.wrap(cells, width - DEMO_LABEL_X - 6, advance);
             List<Cell> label = wrapped.isEmpty() ? List.of() : wrapped.get(0);
-            ornaments.add(new Ornament(Ornament.Kind.DEMO, 0, y, width, DEMO_HEIGHT, BRASS_LO,
+            ornaments.add(new Ornament(Ornament.Kind.DEMO, 0, y, width, DEMO_HEIGHT, TEAL,
                     Text.literal(CjkLineBreaker.string(cells))));
             lines.add(new RenderedLine(CjkLineBreaker.toOrderedText(label), DEMO_LABEL_X, y + (DEMO_HEIGHT - 8) / 2));
             demos.add(new Demo(block.target(), y, DEMO_HEIGHT));
@@ -288,7 +288,7 @@ public final class GuidebookContentRenderer {
             }
             List<Cell> cells = CjkLineBreaker.normalise(CjkLineBreaker.cells(label, ink(INK)), true);
             List<List<Cell>> wrapped = CjkLineBreaker.wrap(cells, width - SOURCE_LABEL_X - 6, advance);
-            ornaments.add(new Ornament(Ornament.Kind.SOURCE, 0, y, width, DEMO_HEIGHT, BRASS_LO, Text.literal(label)));
+            ornaments.add(new Ornament(Ornament.Kind.SOURCE, 0, y, width, DEMO_HEIGHT, TEAL, Text.literal(label)));
             lines.add(new RenderedLine(CjkLineBreaker.toOrderedText(wrapped.isEmpty() ? List.of() : wrapped.get(0)),
                     SOURCE_LABEL_X, y + (DEMO_HEIGHT - 8) / 2));
             sourceButtonY = y;
@@ -302,7 +302,8 @@ public final class GuidebookContentRenderer {
             int tone = runColor(block.runs().get(0), INK);
             List<Cell> cells = CjkLineBreaker.normalise(plainCells(block, INK), true);
             List<List<Cell>> wrapped = CjkLineBreaker.wrap(cells, width - SECTION_LABEL_X, advance);
-            ornaments.add(new Ornament(Ornament.Kind.SECTION_MARK, 0, y + SECTION_MARK_OFFSET, 5, 5, tone,
+            ornaments.add(new Ornament(Ornament.Kind.SECTION_MARK, 0, y + SECTION_MARK_OFFSET, 5,
+                    wrapped.size() * LINE_HEIGHT + SECTION_AFTER, tone,
                     Text.literal(CjkLineBreaker.string(cells))));
             for (int i = 0; i < wrapped.size(); i++) {
                 lines.add(new RenderedLine(CjkLineBreaker.toOrderedText(wrapped.get(i)), SECTION_LABEL_X,
@@ -339,14 +340,14 @@ public final class GuidebookContentRenderer {
             }
             y += QUOTE_AFTER;
             ornaments.add(new Ornament(Ornament.Kind.QUOTE_RULE, 0, y, width, 1, INK_RULE_SOFT, null));
-            y += 1 + 10;
+            y += 1 + 7;
         }
 
         private void bullet(GuidebookBlock block) {
             if (!first) {
                 y += BULLET_GAP;
             }
-            ornaments.add(new Ornament(Ornament.Kind.BULLET, 3, y + 5, 3, 3, BRASS_LO, null));
+            ornaments.add(new Ornament(Ornament.Kind.BULLET, 3, y + 5, 3, 3, TEAL, null));
             List<Cell> cells = CjkLineBreaker.normalise(emphasised(block), true);
             for (List<Cell> line : CjkLineBreaker.wrap(cells, width - BULLET_INDENT, advance, true)) {
                 lines.add(new RenderedLine(CjkLineBreaker.toOrderedText(line), BULLET_INDENT, y + TEXT_OFFSET));
@@ -363,9 +364,9 @@ public final class GuidebookContentRenderer {
                 // 注释框：MUTED 段落是备注，框内不做渲染期强调。
                 List<Cell> cells = CjkLineBreaker.normalise(plainCells(block, INK_MUTED), true);
                 List<List<Cell>> wrapped = CjkLineBreaker.wrap(cells, width - CALLOUT_WRAP_INSET, advance, true);
-                int height = wrapped.size() * LINE_HEIGHT + 4;
+                int height = wrapped.size() * LINE_HEIGHT + 8;
                 ornaments.add(new Ornament(Ornament.Kind.CALLOUT, 0, y, width, height, CALLOUT, null));
-                int rowY = y + 2;
+                int rowY = y + 4;
                 for (List<Cell> line : wrapped) {
                     lines.add(new RenderedLine(CjkLineBreaker.toOrderedText(line), CALLOUT_TEXT_X, rowY + TEXT_OFFSET));
                     rowY += LINE_HEIGHT;
@@ -468,10 +469,10 @@ public final class GuidebookContentRenderer {
 
     /**
      * A drawn decoration in body coordinates; {@code color} is ARGB. Per kind:
-     * SECTION_MARK = the 5x5 diamond box (label = section title, for the running head);
-     * SECTION_RULE = the 1 px rule rect; BULLET = the 3x3 cross box;
+     * SECTION_MARK = station position and full wrapped heading height (label = section title, for the running head);
+     * SECTION_RULE = the 1 px rule rect; BULLET = the short dash;
      * QUOTE_RULE / DIVIDER / TAILPIECE = full-column box, centred on x + width / 2 (y is the rule row or ornament top);
-     * CALLOUT = the tinted box, 2 px BRASS bar at its left; DEMO = the button box (label = full button text);
+     * CALLOUT = the tinted box, 2 px accent bar at its left; DEMO = the button box (label = full button text);
      * SOURCE = the "查看源码" button box (appended by the full guide, never authored).
      * 正文坐标中的装饰；各类型的几何含义见上。
      */

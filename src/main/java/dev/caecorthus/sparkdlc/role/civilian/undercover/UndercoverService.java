@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.role.civilian.undercover;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
-import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialPistolInventoryRules;
 import dev.caecorthus.sparkdlc.sabotage.SabotageRules;
 import dev.caecorthus.sparkdlc.sabotage.SabotageType;

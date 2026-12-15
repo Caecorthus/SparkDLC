@@ -8,7 +8,6 @@ import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
 
 import java.util.UUID;
-import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;

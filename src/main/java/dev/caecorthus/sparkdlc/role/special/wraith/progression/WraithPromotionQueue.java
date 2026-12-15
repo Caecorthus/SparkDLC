@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.special.wraith.progression;
 
+import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectService;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaLifecycleService;
 
 import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
@@ -91,6 +92,21 @@ final class WraithPromotionQueue {
         }
     }
 
+    /**
+     * The promotion an admin locked for this Wraith ({@code /sparkdlc forcePromotion}), or null. In a self-select
+     * round the lock does nothing and the Wraith promotes by the usual roll; the lock itself is left in place for a
+     * later round of another mode.
+     * 管理员为该冤魂锁定的晋升（{@code /sparkdlc forcePromotion}），没有则为 null。自选局中该锁定不起作用，冤魂按通常的抽取
+     * 晋升；锁定本身原样保留，留给之后其他模式的对局。
+     */
+    static net.minecraft.util.Identifier forcedPromotion(ServerPlayerEntity player, WitchWorldComponent world) {
+        if (SelfSelectService.isSelfSelectRound(
+                dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(player.getWorld()))) {
+            return null;
+        }
+        return world.getForcedWraithPromotion(player.getUuid());
+    }
+
     private static void promoteIfReady(ServerPlayerEntity player) {
         WraithPlayerComponent wraith = WraithPlayerComponent.KEY.get(player);
         WraithState.Alignment alignment = wraith.getAlignment();
@@ -102,7 +118,7 @@ final class WraithPromotionQueue {
             return;
         }
         WitchWorldComponent world = WitchWorldComponent.KEY.get(player.getServer().getOverworld());
-        net.minecraft.util.Identifier forcedRoleId = world.getForcedWraithPromotion(player.getUuid());
+        net.minecraft.util.Identifier forcedRoleId = forcedPromotion(player, world);
         dev.doctor4t.wathe.api.Role forcedRole = WraithPromotionRoles.find(forcedRoleId);
         if (forcedRoleId != null && forcedRole == null) {
             world.clearForcedWraithPromotion(player.getUuid());

@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.client.role.civilian.sherry;
 
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
 import dev.caecorthus.sparkdlc.client.role.civilian.sherry.SherryDeductionLayout.Footer;
-import dev.caecorthus.sparkdlc.client.role.civilian.sherry.SherryDeductionLayout.Grid;
 import dev.caecorthus.sparkdlc.client.role.civilian.sherry.SherryDeductionLayout.Hit;
 import dev.caecorthus.sparkdlc.client.role.civilian.sherry.SherryDeductionLayout.HitKind;
 import dev.caecorthus.sparkdlc.client.role.civilian.sherry.SherryDeductionLayout.Pager;

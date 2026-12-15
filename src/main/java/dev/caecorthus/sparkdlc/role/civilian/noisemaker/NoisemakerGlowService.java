@@ -2,8 +2,6 @@ package dev.caecorthus.sparkdlc.role.civilian.noisemaker;
 
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 
-import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowTargetComponent;
-import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowUserComponent;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;

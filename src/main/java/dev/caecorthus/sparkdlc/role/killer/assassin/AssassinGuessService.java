@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.killer.assassin;
 
-import dev.caecorthus.sparkdlc.role.killer.assassin.AssassinMisfireComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;

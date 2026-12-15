@@ -680,6 +680,8 @@
     "wathe.MurderGameModeAccessor",
     "gamemode.dualselect.GameFunctionsDualSelectHoldMixin",
     "gamemode.dualselect.MurderGameModeDualSelectMixin",
+    "gamemode.selfselect.GameFunctionsSelfSelectHoldMixin",
+    "gamemode.selfselect.MurderGameModeSelfSelectMixin",
     "role.neutral.stowaway.GameFunctionsStowawayRewardMixin",
     "navigation.TaskNavigationBlockUpdatesMixin",
     "navigation.TaskNavigationPoiUpdatesMixin",

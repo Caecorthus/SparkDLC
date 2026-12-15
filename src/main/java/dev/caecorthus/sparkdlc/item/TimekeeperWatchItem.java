@@ -1,10 +1,8 @@
 package dev.caecorthus.sparkdlc.item;
 
 import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
-import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchMode;
 import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchService;
-import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;

@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.sabotage;
 
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
-import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.sabotage.net.CloseBreakerRepairS2CPacket;
 import dev.caecorthus.sparkdlc.sabotage.net.OpenBreakerRepairS2CPacket;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;

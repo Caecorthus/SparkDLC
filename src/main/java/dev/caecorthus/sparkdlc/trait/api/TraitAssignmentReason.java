@@ -6,4 +6,3 @@ public enum TraitAssignmentReason {
     COMMAND,
     INTERNAL
 }
-

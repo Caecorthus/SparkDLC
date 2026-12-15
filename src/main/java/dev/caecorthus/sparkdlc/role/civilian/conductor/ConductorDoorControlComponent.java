@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.civilian.conductor;
 
-import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;

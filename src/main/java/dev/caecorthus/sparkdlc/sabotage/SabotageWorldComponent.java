@@ -1,11 +1,6 @@
 package dev.caecorthus.sparkdlc.sabotage;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.sabotage.EnginePhase;
-import dev.caecorthus.sparkdlc.sabotage.EngineRules;
-import dev.caecorthus.sparkdlc.sabotage.OutageMode;
-import dev.caecorthus.sparkdlc.sabotage.SabotageRules;
-import dev.caecorthus.sparkdlc.sabotage.SabotageType;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.util.math.BlockPos;

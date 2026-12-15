@@ -6,7 +6,6 @@ import dev.caecorthus.sparkdlc.block.CircuitBreakerBlock;
 import dev.caecorthus.sparkdlc.block.JunctionBoxBlock;
 import dev.caecorthus.sparkdlc.economy.KillerActionRewardService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
-import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.sabotage.net.SabotageStatusS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.TabletAccess;

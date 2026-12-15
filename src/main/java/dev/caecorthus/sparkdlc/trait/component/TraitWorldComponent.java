@@ -154,6 +154,24 @@ public class TraitWorldComponent implements AutoSyncedComponent {
         sync();
     }
 
+    /**
+     * Runs a trait plan that is made ahead of its round (the self-select opening) as if no unique trait had been
+     * handed out yet, then puts the last round's record back. Nothing else of the round state is touched and nothing
+     * is synced, so a plan whose round never starts leaves this component as it found it.
+     * 在本局开始之前制定词条方案（自选开局）时，视作尚未发出任何唯一词条，随后把上一局的记录放回原处。本局状态的其余部分不受影响，
+     * 也不发生同步，因此对局最终没有开始的方案不会在本组件上留下任何痕迹。
+     */
+    public <T> T planningAhead(java.util.function.Supplier<T> plan) {
+        List<Identifier> usedBefore = new ArrayList<>(usedUniqueTraits);
+        usedUniqueTraits.clear();
+        try {
+            return plan.get();
+        } finally {
+            usedUniqueTraits.clear();
+            usedUniqueTraits.addAll(usedBefore);
+        }
+    }
+
     public void markLastStandTriggered(UUID playerUuid) {
         if (playerUuid != null) {
             lastStandTriggeredPlayers.add(playerUuid);

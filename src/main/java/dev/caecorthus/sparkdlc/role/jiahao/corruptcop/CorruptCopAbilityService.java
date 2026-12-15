@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.jiahao.corruptcop;
 
-import dev.caecorthus.sparkdlc.role.jiahao.corruptcop.CorruptCopAbilityComponent;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.TaskComplete;
 import dev.doctor4t.wathe.cca.GameWorldComponent;

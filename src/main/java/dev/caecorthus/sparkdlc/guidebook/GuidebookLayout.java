@@ -16,7 +16,11 @@ public record GuidebookLayout(Region directory, Region article, boolean compact)
     public static final int MIN_DIRECTORY_HEIGHT = 81;
     /** The collapsed/folded directory button and the pause-menu button are 22 px squares. 收起后的书本按钮边长。 */
     public static final int BUTTON_SIZE = 22;
+    // Embedded frames leave the owner's HUD column alone. The standalone spread can use the whole window.
+    // 嵌入模式避开右侧信息栏，独立模式可以用整扇窗口。
     private static final int READER_WIDTH = 284;
+    private static final int FULL_READER_WIDTH = 400;
+    private static final int BINDING = 4;
     private static final int SPREAD_GAP = 8;
     private static final int HUD_BAND_HEIGHT = 16;
     // Wathe 1.5.6 LimitedHandledScreen draws its 176x32 hotbar strip centred on the screen.
@@ -173,13 +177,15 @@ public record GuidebookLayout(Region directory, Region article, boolean compact)
             Region directory = full.directory();
             Region article = full.article();
             if (!full.compact()) {
-                // Standalone has no inventory to dock against, so the spread is centred (equal margins left and right;
-                // 640 px: directory at 98, reader 258..542) instead of hugging the left edge. It never moves between
-                // states. 独立界面没有需要停靠的背包，因此整组书页水平居中（左右边距相等；640 像素时目录位于 98、阅读器位于
-                // 258..542），而非贴靠左缘；各状态下位置不变。
-                int shift = Math.max(0, (width - article.right() - directory.x()) / 2);
-                directory = new Region(directory.x() + shift, directory.y(), directory.width(), directory.height());
-                article = new Region(article.x() + shift, article.y(), article.width(), article.height());
+                // A centred binding, fixed across navigation. At 640x360 the complete painted scene fits at 1:1.
+                // 居中书脊，切页不移动。640×360 时能以原始像素完整展示手绘景。
+                int margin = width < 400 ? 5 : 8;
+                int column = Math.min(158, width * 27 / 100);
+                int page = Math.min(FULL_READER_WIDTH, width - margin * 2 - column - BINDING);
+                int left = (width - column - BINDING - page) / 2;
+                int top = Math.min(height / 4, Math.clamp(height / 24, 5, 20));
+                directory = new Region(left, top, column, height - top * 2);
+                article = new Region(directory.right() + BINDING, top, page, directory.height());
             }
             return new Frames(directory, directoryVisible, none, false, false, article, readerVisible,
                     directoryVisible && !readerVisible, false, full.compact());

@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.detective;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseRules;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;

@@ -35,4 +35,3 @@ public enum TraitAudience {
         return role == null ? Faction.NONE : role.getFaction();
     }
 }
-

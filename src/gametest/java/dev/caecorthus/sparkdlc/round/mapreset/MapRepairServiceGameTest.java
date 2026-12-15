@@ -40,7 +40,6 @@ import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.WorldSavePath;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
 import net.minecraft.world.ChunkSerializer;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.biome.BiomeKeys;

@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.civilian.reporter;
 
-import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationComponent;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.network.message.MessageType;
 import net.minecraft.network.message.SignedMessage;

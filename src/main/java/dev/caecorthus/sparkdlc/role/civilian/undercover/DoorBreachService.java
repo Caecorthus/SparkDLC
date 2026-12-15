@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.undercover;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.role.civilian.undercover.RemovedDoorsWorldComponent;
 import dev.caecorthus.sparkdlc.sabotage.net.ChannelProgressS2CPacket;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.DoorLogService;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerService;

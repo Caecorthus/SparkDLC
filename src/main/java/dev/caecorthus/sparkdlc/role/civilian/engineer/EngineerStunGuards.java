@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.role.civilian.engineer;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.event.InteractionLockGuards;
-import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import net.fabricmc.fabric.api.event.Event;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;

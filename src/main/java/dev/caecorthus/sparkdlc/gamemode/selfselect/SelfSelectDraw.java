@@ -264,9 +264,34 @@ final class SelfSelectDraw {
                 continue;
             }
             Role blank = blank(seat);
-            opening.groups.put(seat, new Group(pickers,
-                    SelfSelectRules.offer(pickers.size(), specials, leader(seat), blank, random), specials, blank));
+            // Always drawn, so a given seed makes the same offers for the other groups whoever is alone.
+            // 始终抽取：这样无论谁是独自一人，同一个随机种子为其他分组生成的选项都不变。
+            List<Role> offered = SelfSelectRules.offer(pickers.size(), specials, leader(seat), blank, random);
+            Role only = loneRole(opening, seat, specials);
+            opening.groups.put(seat, new Group(pickers, only == null ? offered : List.of(only), specials, blank));
+            if (only != null) {
+                // Nothing is left to choose, so the screen opens with it taken. / 已经没有可选的余地，界面一打开就是已选。
+                opening.pick(pickers.getFirst(), 0);
+            }
         }
+    }
+
+    /**
+     * Owner, 2026-12-14: "自选模式下如果魔女、嘉豪阵营只有一个人则必选大魔女/黑警". A Witch faction or a Team Jiahao of
+     * one member is offered its leading role and nothing else, not even the blank role: an Accomplice without a
+     * Grand Witch, or an Insider without a Corrupt Cop, has nobody to play for. Null for every other group, and when
+     * the leading role cannot be in this round (disabled, or shut out by a role that stays in play): then the usual
+     * offer stands. A member an admin decided for keeps that role and is not asked here (no pickers, no group).
+     * The size is the faction's at the preview; a faction that shrinks to one later keeps the offer it has.
+     * 所有者 2026-12-14：“自选模式下如果魔女、嘉豪阵营只有一个人则必选大魔女/黑警”。只有一名成员的魔女阵营或嘉豪阵营只会看到本阵营
+     * 的核心身份，连白板身份也没有：没有大魔女的共犯、没有黑警的内应都无人可辅佐。其他分组返回 null；核心身份本局无法出现时（被禁用，
+     * 或被会留下的身份排除）也返回 null，此时沿用通常的选项。管理员已替其决定的成员保留该身份，不经过这里（没有自选者，也就没有分组）。
+     * 人数按预览时的阵营计算；之后才减到一人的阵营保留已有的选项。
+     */
+    private static @Nullable Role loneRole(SelfSelectOpening opening, Seat seat, List<Role> specials) {
+        Role leader = leader(seat);
+        return leader != null && specials.contains(leader) && opening.factions.getOrDefault(seat, List.of()).size() == 1
+                ? leader : null;
     }
 
     /**

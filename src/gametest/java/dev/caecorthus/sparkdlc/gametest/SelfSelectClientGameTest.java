@@ -349,6 +349,14 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                     "special and plain accomplices both start as Bewitched");
             check(SelfSelectTabs.unlimited(choosing, row) == (i == 3), "only the last option is unlimited");
         }
+        // A faction of one is offered its leading role alone (owner 2026-12-14): the only row, taken, not unlimited.
+        // 只有一名成员的阵营只会看到核心身份（所有者 2026-12-14）：唯一的一行，已选，并非不限人数。
+        View alone = picker(Seat.WITCH, List.of(GRAND_WITCH), 0, List.of(new Mate(self, "Steve", 0, null)));
+        List<Row> only = SelfSelectTabs.rows(alone, Phase.CHOOSING);
+        Row leader = only.getLast();
+        check(GRAND_WITCH.equals(leader.id()) && leader.option() == 0 && !SelfSelectTabs.unlimited(alone, leader)
+                        && SelfSelectTabs.promotion(alone, Phase.CHOOSING, leader) == null,
+                "the lone witch's Grand Witch row is no unlimited role and starts as itself");
         List<Member> roster = SelfSelectChatLog.roster(choosing, Phase.CHOOSING, self);
         check(SelfSelectTabs.wantedByOthers(rows.get(2), roster) == 1
                 && SelfSelectTabs.picked(choosing, Phase.CHOOSING, rows.get(2))

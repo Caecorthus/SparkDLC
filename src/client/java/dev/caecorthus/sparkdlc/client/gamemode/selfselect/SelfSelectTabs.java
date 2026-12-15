@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectEmote;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectEmoteC2SPayload;
+import dev.doctor4t.wathe.api.WatheRoles;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -254,14 +255,24 @@ public final class SelfSelectTabs {
                 ? new Promotion(view.startsAs(), view.role()) : null;
     }
 
-    /** SelfSelectRules.offer always puts the unlimited role last, including the Undercover's copy.
-     * SelfSelectRules.offer 把不限人数的身份放在最后，卧底看到的副本也一样。 */
+    /** SelfSelectRules.offer always puts the unlimited role last, including the Undercover's copy. A faction of one
+     * member is offered its leading role alone (the Grand Witch, the Corrupt Cop), which is no unlimited role, so
+     * the last row must also be one of the blank roles.
+     * SelfSelectRules.offer 把不限人数的身份放在最后，卧底看到的副本也一样。只有一名成员的阵营只会看到核心身份（大魔女、黑警），
+     * 它并非不限人数，因此末行还必须是白板身份之一。 */
     public static boolean unlimited(View view, Row row) {
         return switch (row.kind()) {
-            case OPTION -> row.option() >= 0 && row.option() == view.options().size() - 1;
+            case OPTION -> row.option() >= 0 && row.option() == view.options().size() - 1 && isBlank(row.id());
             case KILLER_OPTION -> !view.killerOptions().isEmpty() && view.killerOptions().getLast().equals(row.id());
             default -> false;
         };
+    }
+
+    /** The three roles any number of players may take: the plain Killer, the Accomplice and the Insider.
+     * 不限人数的三个身份：普通杀手、共犯与内应。 */
+    private static boolean isBlank(@Nullable Identifier role) {
+        return WatheRoles.KILLER.identifier().equals(role) || SparkDlcRoles.ACCOMPLICE_ID.equals(role)
+                || SparkDlcRoles.INSIDER_ID.equals(role);
     }
 
     /** A shared special goes to a draw. The last role is for everyone. Only visible requests count.

@@ -227,7 +227,8 @@ public final class SelfSelectGameTest implements FabricGameTest {
                         continue;
                     }
                     require(group != null && group.pickers().equals(pickers), at + seat + " has its pickers");
-                    requireOffer(table, at + seat + ": ", seat, group, players, staying);
+                    requireOffer(table, at + seat + ": ", seat, group, players, staying,
+                            opening.factions.getOrDefault(seat, List.of()).size());
                 }
                 require(table.game.getRoles().keySet().stream().noneMatch(uuids(players)::contains),
                         at + "the preview leaves no role behind");
@@ -249,13 +250,22 @@ public final class SelfSelectGameTest implements FabricGameTest {
      * 出现、未被其中任何人持有、且不与其中任何身份互斥的全部特殊身份。
      */
     private static void requireOffer(Table table, String at, Seat seat, Group group, List<ServerPlayerEntity> players,
-                                     Map<UUID, Role> stayingRoles) {
+                                     Map<UUID, Role> stayingRoles, int factionSize) {
         Set<Role> staying = new HashSet<>(stayingRoles.values());
         Set<Role> pool = table.pool(seat, players, stayingRoles);
         require(new HashSet<>(group.specials()).equals(pool) && group.specials().size() == pool.size(),
                 at + "the pool is " + ids(group.specials()) + " instead of " + ids(List.copyOf(pool)));
         List<Role> offered = group.offered();
         int pickers = group.pickers().size();
+        Role only = seat == Seat.WITCH ? SparkDlcRoles.grandWitch()
+                : seat == Seat.JIAHAO ? Noellesroles.CORRUPT_COP : null;
+        if (only != null && factionSize == 1 && pool.contains(only)) {
+            // Owner 2026-12-14: a faction of one member is its leading role, with no other choice.
+            // 所有者 2026-12-14：只有一名成员的阵营必为核心身份，没有别的选择。
+            require(offered.equals(List.of(only)) && group.blank() == SelfSelectDraw.blank(seat),
+                    at + "a faction of one is offered " + ids(offered) + " instead of " + id(only) + " alone");
+            return;
+        }
         int expectedSize = Math.min(pool.size() + 1, (int) Math.ceil(1.5 * pickers));
         require(offered.size() == expectedSize, at + pickers + " pickers and " + pool.size()
                 + " special roles are offered " + offered.size() + " roles instead of " + expectedSize);
@@ -979,6 +989,105 @@ public final class SelfSelectGameTest implements FabricGameTest {
                     "the Bewitched who picked the Riftwalker promotes into it: " + id(table.game.getRole(dealtGrandWitch)));
             require(table.game.getRole(third) == SparkDlcRoles.accomplice(),
                     "the Bewitched who picked the Accomplice promotes into it: " + id(table.game.getRole(third)));
+        }
+        test.complete();
+    }
+
+    /**
+     * Owner, 2026-12-14: "自选模式下如果魔女、嘉豪阵营只有一个人则必选大魔女/黑警". A lone member of the Witch faction or of
+     * Team Jiahao is offered the leading role alone, has it taken from the first tick, cannot pick anything else, and
+     * starts the round as it (a Grand Witch, never a Bewitched). A faction of two keeps the usual offer with the blank
+     * role, a lone member an admin decided for keeps the admin's role, and when the leading role is disabled the
+     * usual offer stands.
+     * 所有者 2026-12-14：“自选模式下如果魔女、嘉豪阵营只有一个人则必选大魔女/黑警”。魔女阵营或嘉豪阵营的唯一成员只会看到核心身份，
+     * 从第一刻起就已选定，无法改选别的，并以该身份开局（大魔女，而不是魔化使）。两人的阵营保留带白板身份的通常选项；管理员已替其
+     * 决定的唯一成员保留管理员给的身份；核心身份被禁用时沿用通常的选项。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aFactionOfOneIsItsLeadingRole(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(10);
+            ServerPlayerEntity witch = players.get(0);
+            ServerPlayerEntity hao = players.get(1);
+            Role grandWitch = SparkDlcRoles.grandWitch();
+            Role corruptCop = Noellesroles.CORRUPT_COP;
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            dealt.put(witch, SparkDlcRoles.bewitched());
+            dealt.put(hao, SparkDlcRoles.insider());
+            players.subList(2, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+
+            SelfSelectOpening opening = table.deal(dealt, Map.of(), Set.of(), 5L);
+            Group witches = opening.groups.get(Seat.WITCH);
+            Group haos = opening.groups.get(Seat.JIAHAO);
+            require(witches != null && witches.offered().equals(List.of(grandWitch)),
+                    "a lone witch is offered the Grand Witch alone: " + (witches == null ? null : ids(witches.offered())));
+            require(haos != null && haos.offered().equals(List.of(corruptCop)),
+                    "a lone member of Team Jiahao is offered the Corrupt Cop alone: "
+                            + (haos == null ? null : ids(haos.offered())));
+
+            SelfSelectService.open(table.world, opening);
+            View witchView = seenBy(table, witch);
+            View haoView = seenBy(table, hao);
+            require(witchView.options().equals(List.of(grandWitch.identifier())) && witchView.choice() == 0,
+                    "the lone witch's screen opens with the Grand Witch taken: " + witchView);
+            require(haoView.options().equals(List.of(corruptCop.identifier())) && haoView.choice() == 0,
+                    "the lone Jiahao member's screen opens with the Corrupt Cop taken: " + haoView);
+            // No other index exists, so no pick can change it. / 没有别的下标，因此任何选择都改不了它。
+            SelfSelectService.choose(witch, 1);
+            SelfSelectService.choose(hao, 1);
+            hold(table, SelfSelectComponent.CHOOSE_TICKS);
+            witchView = seenBy(table, witch);
+            haoView = seenBy(table, hao);
+            require(grandWitch.identifier().equals(witchView.role()) && witchView.startsAs() == null,
+                    "the lone witch reads the Grand Witch and does not start as the Bewitched: " + witchView);
+            require(corruptCop.identifier().equals(haoView.role()), "the lone Jiahao member reads the Corrupt Cop: " + haoView);
+
+            hold(table, SelfSelectComponent.READ_TICKS - 1);
+            require(!attempt(table), "the start is let through");
+            MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game);
+            require(table.game.getRole(witch) == grandWitch && table.game.getRole(hao) == corruptCop,
+                    "the round starts with the Grand Witch and the Corrupt Cop: " + id(table.game.getRole(witch))
+                            + ", " + id(table.game.getRole(hao)));
+        }
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(10);
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            dealt.put(players.get(0), SparkDlcRoles.grandWitch());
+            dealt.put(players.get(1), SparkDlcRoles.bewitched());
+            dealt.put(players.get(2), SparkDlcRoles.insider());
+            players.subList(3, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+
+            // Two witches: the usual offer. The lone Jiahao member is locked by an admin: no offer, the role stays.
+            // 两名魔女：通常的选项。嘉豪阵营的唯一成员被管理员锁定：没有选项，身份保留。
+            SelfSelectOpening opening = table.deal(dealt, Map.of(), Set.of(players.get(2).getUuid()), 5L);
+            Group witches = opening.groups.get(Seat.WITCH);
+            require(witches != null && witches.offered().size() == 3
+                            && witches.offered().getFirst() == SparkDlcRoles.grandWitch()
+                            && witches.offered().getLast() == SparkDlcRoles.accomplice(),
+                    "two witches keep the usual offer: " + (witches == null ? null : ids(witches.offered())));
+            require(opening.picks.isEmpty(), "nobody of a faction of two has a pick made for them: " + opening.picks);
+            require(opening.groups.get(Seat.JIAHAO) == null && !opening.picks(players.get(2).getUuid())
+                            && opening.finalRole(players.get(2).getUuid()) == SparkDlcRoles.insider(),
+                    "a lone member an admin decided for keeps the admin's role");
+        }
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0f);
+            List<ServerPlayerEntity> players = table.add(10);
+            List<Role> witchPool = new ArrayList<>(AccompliceVariants.variants());
+            witchPool.add(SparkDlcRoles.grandWitch());
+            table.enableOnly(witchPool, AccompliceVariants.variants());
+            Map<ServerPlayerEntity, Role> dealt = new LinkedHashMap<>();
+            dealt.put(players.get(0), SparkDlcRoles.bewitched());
+            players.subList(1, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
+            SelfSelectOpening opening = table.deal(dealt, Map.of(), Set.of(), 5L);
+            Group witches = opening.groups.get(Seat.WITCH);
+            require(witches != null && witches.offered().size() == 2
+                            && !witches.offered().contains(SparkDlcRoles.grandWitch())
+                            && witches.offered().getLast() == SparkDlcRoles.accomplice() && opening.picks.isEmpty(),
+                    "with the Grand Witch disabled a lone witch keeps the usual offer: "
+                            + (witches == null ? null : ids(witches.offered())));
         }
         test.complete();
     }

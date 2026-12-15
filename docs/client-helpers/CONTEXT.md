@@ -77,7 +77,8 @@ the row the last frame drew the button enabled for, so a button drawn "已选" d
 record moved a moment before the click. Syncs that change neither (a faction member's picks) swallow nothing.
 
 The design is a night train ticket on black. The fixed departure clock has two digits and a lamp per second in
-groups of five. The lights are amber while choosing, mint while reading and coral in the last five seconds of
+groups of five; the lamps fill from the left as the phase runs out, one per second passed, and a full bar is
+time up (owner, 2026-12-14). The lights are amber while choosing, mint while reading and coral in the last five seconds of
 each phase. The clock stays centred and uses only the synced `chooseTicksLeft()` or `ticksLeft()`. The ticket at
 the left names the seat in its faction colour or the viewer's own role. The train badge, mode and phase read
 left to right above the role list on the right. In tight spaces the mode drops out first. A faction member
@@ -88,8 +89,9 @@ depends on `View.picks()`.
   The stops run along the list's left side, facing the matching colour bar on the guide's right edge. The
   tinted row with a white name is the open guide. Its stop is filled, the others hollow. Clicking a row,
   Up/Down and Tab/Shift-Tab browse the list, skipping headings. The button points left toward the open guide,
-  names the role when it fits and sends `SelfSelectChoiceC2SPayload`. Enter does the same only outside a
-  talking faction. The hint and button follow the last visible row, with extra space between stops on short
+  names the role when it fits and sends `SelfSelectChoiceC2SPayload`. A short button shows its full action on
+  hover. The hint and the final result have a coloured edge and extra space between the two statements.
+  Enter picks only outside a talking faction. The hint and button follow the last visible row, with extra space on short
   lists. The tallest hint sets the space for all pick states so an acknowledgement or teammate's pick cannot
   move the button.
 - The mint check and the name above the button follow the server's `View.choice` even when browsing another row.
@@ -97,7 +99,8 @@ depends on `View.picks()`.
   changes the hint to explain the draw. The last role (`SelfSelectRules.offer`) has a dashed separator, an
   infinity mark and, where it fits, “不限”. Everyone who asks for that role gets it.
 - Viewers read their own role, then one row per trait. The Undercover also sees the killers' offer
-  (`View.killerOptions`) as a muted reference list with disconnected dashes. These guides still open. Section
+  (`View.killerOptions`) as a muted reference list with disconnected dashes. When space permits, the banner
+  repeats “只看” beside a killer guide's title, even after its list heading scrolls away. Section
   captions in a multi-section list scroll with their own entries. After the draw, pickers read their final role
   first, then the starting role if different, then the traits. The fixed result above the list compares the
   original pick (`options[choice]`) with `role`, showing both names on a miss. No pick means a random draw only
@@ -113,8 +116,11 @@ depends on `View.picks()`.
   cannot open another screen over the opening.
 - The three `Seat.signals()` groups keep a left column through both phases, including members who keep the deal.
   Only viewers use two columns. Each roster row shows a member and their request or final role. The local row is
-  mint. The killers use numbers throughout, including their own number on the faction ticket so it stays visible
-  when the roster scrolls. They have an emote log and a launcher. Enter still picks while browsing an offer.
+  mint on teal, while a hovered teammate gets a dark blue background. On scrolling rosters the heading shows
+  the visible range and team size. Killers share the person icon used for the pick counts, with numbers aligned
+  before “你” where it fits. Their faction ticket keeps their own number visible when the roster scrolls.
+  Their read-only emote log has a single full-width button with a B key, smile and opening or closing arrow.
+  Enter still picks while browsing an offer.
   A locked member has no offer with which to resolve `Mate.choice` and sees only whether a mate has picked until
   `Mate.role` arrives. An emote can still name a role because the packet supplies its id.
 - Witch faction and Team Jiahao (`Seat.talks()`) also have text and voice. The list retains initial keyboard
@@ -127,20 +133,30 @@ depends on `View.picks()`.
   and messages grow upwards from the bottom of the log. Spare space goes to message breaks and then line spacing.
   `SelfSelectHeads` draws a 16 px strip directly above the input while anyone speaks. Your own microphone comes
   first, then the others in roster order. Heads use the tab skin or the default skin, with mint bars, names when
-  they fit and a count for overflow. The log gives up 18 px only between the first voice and the last going quiet.
+  they fit and a count for overflow. Mint on teal identifies the local speaker. Five speakers fit in 87 px
+  without names, each with an 8 px face and bars beside it. Tighter groups put the bars below each face.
+  The log gives up 18 px only between the first voice and the last going quiet.
   The 300 ms hold bridges short gaps. A change in the speaker count within that interval moves no controls.
   The opaque screen covers the ordinary voice HUD (see `docs/core/CONTEXT.md`).
 - Click the 16 px smile or press B to open `SelfSelectEmotePicker` above the footer in place of the conversation.
-  Arrows move across or down the 4×3 grid, Tab and Shift-Tab step through it, and B or Esc closes it. The focused
-  or hovered face has its caption below the grid, with an extra short label per face on larger windows. The
-  targets stay fixed when a microphone opens. Click or Enter sends. Holding Enter cannot also pick a role.
+  Arrows move across or down the 4×3 grid, Tab and Shift-Tab step through it, and B or Esc closes it. Each 16 px
+  sprite has a one-line label at every GUI size. The measured `short.*` label gives way to `compact.*` on
+  narrow keys. The focused face has a mint outline and its complete caption below the divider. The tray can use
+  the conversation heading's space and always clears the roster. Opening a microphone only shortens the caption
+  area. Long captions reflow and scale to fit. Click or Enter sends. Holding Enter cannot also pick a role.
   `SelfSelectTabs.emoteOption` names the open option for “请让我选” even when another role is picked. It returns
   -1 for every other emote, a stale index or a guide outside the offer. The launcher and tray dim at the limit.
 - Only the server echo puts an emote on screen. `SelfSelectChatLog.merge` orders the wrapped messages by chat
-  number, emote sequence and part. The first part reserves ten pixels for the sprite and two for spacing.
-  A scrolled log anchors on all three values. The one-second `SelfSelectEmoteArt.drawPop` animation appears
-  above the conversation or tray, with a sender tag where space allows. Bursts share this space. They can
-  briefly overlay the roster when the log is full and never take clicks. The log, draft and focus belong to the
+  number, emote sequence and part. A scrolled log anchors on all three values. The first part reserves ten pixels
+  for the sprite and two for spacing. Emote continuations hang under the caption, reserving at least half the
+  column for text. They can start up to one icon earlier to keep a complete role together.
+  Both the preview and the echoed caption use yellow (#FFF34F). The role argument in “请让我选%s！” uses the
+  same colour as the identity list. `SelfSelectChatLog.Caption` records the translated argument's UTF-16 range
+  and colour before wrapping. Each part keeps its own intersection with that range, excluding the sender and
+  adjacent punctuation. Ordinary messages stay ivory even when their words match an emote.
+  The one-second `SelfSelectEmoteArt.drawPop` animation appears between the roster and the conversation or tray,
+  with a sender tag where space allows. When the gap is too small, it temporarily occupies the rule and range
+  beside the roster heading. Bursts share that space and never take clicks. The log, draft and focus belong to the
   seat and its members and clear on group change or close. A changed deal closes the picker.
 
 `SelfSelectLayout` owns the drawing and hit boxes. The roster scroll indicator is on the far left and the list's
@@ -153,15 +169,15 @@ while someone is speaking in a named team.
 
 | Window | Viewer reader / list | Team / reader / list | Log lines, quiet / speaking | Cell, killer / named team |
 | --- | --- | --- | --- | --- |
-| 320×240 | 228 / 80 | 88 / 148 / 68 | 11 / 9 | 20×20 / 20×20 |
-| 427×240 | 318 / 91 | 116 / 196 / 91 | 11 / 9 | 27×27 / 27×22 |
+| 320×240 | 228 / 80 | 88 / 148 / 68 | 11 / 9 | 21×29 / 21×27 |
+| 427×240 | 318 / 91 | 116 / 196 / 91 | 11 / 9 | 28×29 / 28×27 |
 | 640×360 | 471 / 135 | 172 / 289 / 135 | 19 / 17 | 41×32 / 41×32 |
 
 At 320×240 the three-column reader still has a 130 px text measure. At 427×240 the article viewport is 163 px
 high, or 147 px with a one-line promotion notice. The centred layout caps the line length on larger screens.
 `SelfSelectTabs` owns the rows, eligibility and result. `SelfSelectClientGameTest` checks both models, input guards,
-menu path, numbered requests, chat wrapping and ordering, picker targets, pop placement, speaker packing and
-translations without a running client.
+menu path, numbered requests, wrapped role colours, chat ordering, picker targets and bilingual labels,
+pop placement and speaker packing without a running client.
 
 To look at the screen in the real game: `./gradlew runHudSnapshot -PhudSnapshotMode=selfselect` (dev-only, gametest
 `hudsnapshot.SelfSelectSnapshotScene`; opens a client window) runs a real opening per scene on the integrated server

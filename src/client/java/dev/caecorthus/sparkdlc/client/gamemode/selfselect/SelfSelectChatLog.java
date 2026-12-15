@@ -9,12 +9,15 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.ToIntFunction;
+import net.minecraft.text.Style;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -49,17 +52,69 @@ public final class SelfSelectChatLog {
     public record Message(String name, String text, boolean self, long number) {
     }
 
+    /** Half-open UTF-16 range within the body, excluding the sender. / 正文内的 UTF-16 左闭右开区间，不含发送者。 */
+    public record RoleSpan(int start, int end, int rgb) {
+    }
+
+    /** Only the local translation's role argument supplies colour. Chat from the wire stays plain.
+     * 仅本地翻译中的身份参数带颜色，网络传来的聊天始终是纯文本。 */
+    public record Caption(String text, @Nullable RoleSpan role) {
+        public Caption(String text) {
+            this(text, null);
+        }
+
+        public static Caption translated(Text caption) {
+            // Mark the translated argument itself, even if the sender or another word has the very same spelling.
+            // 按翻译参数自身的位置标记，即使发送者或句中其他字词也叫这个名字。
+            StringBuilder prefix = new StringBuilder();
+            Optional<RoleSpan> span = caption.visit((style, run) -> {
+                if (style.getColor() != null) {
+                    return Optional.of(new RoleSpan(prefix.length(), prefix.length() + run.length(),
+                            style.getColor().getRgb()));
+                }
+                prefix.append(run);
+                return Optional.empty();
+            }, Style.EMPTY);
+            return new Caption(caption.getString(), span.orElse(null));
+        }
+
+        private Caption slice(int start, int end) {
+            String part = text.substring(start, end).stripTrailing();
+            int limit = start + part.length();
+            if (role == null || start >= role.end() || limit <= role.start()) {
+                return new Caption(part);
+            }
+            return new Caption(part, new RoleSpan(Math.max(start, role.start()) - start,
+                    Math.min(limit, role.end()) - start, role.rgb()));
+        }
+
+        public List<Caption> wrap(int width, ToIntFunction<String> measure) {
+            return SelfSelectChatLog.wrap(this, width, measure, 0, 0);
+        }
+    }
+
     /**
-     * One wrapped line on screen: its text, how many of its leading chars belong to the {@code name: } prefix (0 on a
-     * continuation line), and which line of which message it is ({@code part} counts from 0).
-     * 屏幕上换行后的一行：文字、开头属于 {@code 名字: } 前缀的字符数（续行为 0），以及它是哪条消息的第几行（{@code part} 从 0 起）。
+     * A wrapped line, with the sender prefix and icon only on part zero. The body starts at bodyX on every part.
+     * 换行后的每行正文都从 bodyX 开始，只有首行（第 0 行）带发送者前缀与图标。
      */
-    public record Line(String text, int nameChars, boolean self, long message, int part,
+    public record Line(String prefix, Caption body, int bodyX, boolean self, long message, int part,
                        long sequence, @Nullable SelfSelectEmote icon) {
         // Plain chat comes first (-1), then all emotes that followed it, each with its own wrapped parts.
         // 普通聊天排在最前（-1），后面按序排跟随它的表情。每条消息独立编号续行。
         private static final Comparator<Line> ORDER = Comparator.comparingLong(Line::message)
                 .thenComparingLong(Line::sequence).thenComparingInt(Line::part);
+
+        public String text() {
+            return prefix + body.text();
+        }
+
+        public int nameChars() {
+            return prefix.length();
+        }
+
+        public boolean emote() {
+            return sequence >= 0;
+        }
     }
 
     /**
@@ -155,7 +210,8 @@ public final class SelfSelectChatLog {
         }
         List<Line> lines = new ArrayList<>();
         for (Message message : messages) {
-            append(lines, message, -1, null, width, measure);
+            append(lines, message.name(), new Caption(message.text()), message.self(), message.number(),
+                    -1, null, width, measure);
         }
         wrapped = List.copyOf(lines);
         wrappedRevision = revision;
@@ -167,25 +223,25 @@ public final class SelfSelectChatLog {
      * 按回传时的聊天位置和表情序号合并，不看时钟。任一记录都可能已丢弃早期消息。 */
     public static List<Line> merge(List<Line> chat, List<SelfSelectEmoteLog.Line> emotes, int width,
                                    ToIntFunction<String> measure, IntFunction<String> numberLabel,
-                                   Function<SelfSelectEmoteLog.Line, String> caption) {
+                                   Function<SelfSelectEmoteLog.Line, Caption> caption) {
         if (emotes.isEmpty()) {
             return chat;
         }
         List<Line> lines = new ArrayList<>(chat);
         for (var emote : emotes) {
             String who = sender(emote.name(), emote.number(), numberLabel);
-            Message message = new Message(who, caption.apply(emote), emote.self(), emote.afterChat());
-            append(lines, message, emote.sequence(), emote.emote(), width, measure);
+            append(lines, who, caption.apply(emote), emote.self(), emote.afterChat(),
+                    emote.sequence(), emote.emote(), width, measure);
         }
         lines.sort(Line.ORDER);
         return List.copyOf(lines);
     }
 
-    private static void append(List<Line> lines, Message message, long sequence, @Nullable SelfSelectEmote icon,
-                               int width, ToIntFunction<String> measure) {
+    private static void append(List<Line> lines, String name, Caption caption, boolean self, long number,
+                               long sequence, @Nullable SelfSelectEmote icon, int width, ToIntFunction<String> measure) {
         // Wrap only the body. The space in ": " must never strand the sender on a line by itself.
         // 只对正文换行，避免在名字后的冒号和空格处断行，让发送者独占一行。
-        String body = message.text();
+        String body = caption.text();
         int inset = icon == null ? 0 : ICON_WIDTH;
         int separatorWidth = measure.applyAsInt(SEPARATOR);
         int shortestPrefix = measure.applyAsInt("…" + SEPARATOR) + inset;
@@ -202,18 +258,28 @@ public final class SelfSelectChatLog {
             firstWidth = measure.applyAsInt(body.substring(0, body.offsetByCodePoints(0, 1)));
         }
         int nameRoom = Math.min(width / 2, width - inset - separatorWidth - firstWidth);
-        String prefix = ellipsize(message.name(), nameRoom, measure) + SEPARATOR;
+        String prefix = ellipsize(name, nameRoom, measure) + SEPARATOR;
         int prefixWidth = measure.applyAsInt(prefix) + inset;
         if (prefixWidth + firstWidth > width) {
             // Even "…: " will not fit. / 连“…”和分隔符也放不下。
             prefix = "";
             prefixWidth = inset;
         }
+        // Hang under the caption, but leave at least half the column to a long role beside a long player name.
+        // 表情续行与说明对齐。人名过长时仍至少留半栏给长身份名。
+        int indent = icon == null ? 0 : Math.min(prefixWidth, width / 2);
+        if (caption.role() != null) {
+            // A short step back towards the icon can save the whole name on a narrow screen.
+            // 窄栏上允许续行向图标退让，能放下时保留完整身份名。
+            int spare = width - measure.applyAsInt(body.substring(caption.role().start()));
+            if (spare >= prefixWidth - ICON_WIDTH) {
+                indent = Math.min(indent, spare);
+            }
+        }
         int part = 0;
-        for (String partText : wrap(body, width, measure, prefixWidth)) {
-            String start = part == 0 ? prefix : "";
-            lines.add(new Line(start + partText, start.length(),
-                    message.self(), message.number(), part, sequence, part == 0 ? icon : null));
+        for (Caption line : wrap(caption, width, measure, prefixWidth, indent)) {
+            lines.add(new Line(part == 0 ? prefix : "", line, part == 0 ? prefixWidth : indent,
+                    self, number, part, sequence, part == 0 ? icon : null));
             part++;
         }
     }
@@ -228,7 +294,7 @@ public final class SelfSelectChatLog {
      * 若该消息本身已被丢弃，则停在剩下的最早一行。
      */
     public static int scrollTo(List<Line> lines, long message, int part) {
-        return scrollTo(lines, new Line("", 0, false, message, part, -1, null));
+        return scrollTo(lines, new Line("", new Caption(""), 0, false, message, part, -1, null));
     }
 
     /** The emote sequence distinguishes requests after the very same chat line, even before the first message.
@@ -300,15 +366,17 @@ public final class SelfSelectChatLog {
      * 聊天、说明、提示和抽签结果共用的纯文本换行。前引号等跟随后一字，后引号等紧贴前一字。优先在空格或汉字间断行，再拆单词。
      */
     public static List<String> wrap(String text, int width, ToIntFunction<String> measure) {
-        return wrap(text, width, measure, 0);
+        return new Caption(text).wrap(width, measure).stream().map(Caption::text).toList();
     }
 
-    // Only the first line reserves room for the sender. / 只有首行为发送者预留宽度。
-    private static List<String> wrap(String text, int width, ToIntFunction<String> measure, int prefixWidth) {
-        List<String> lines = new ArrayList<>();
+    private static List<Caption> wrap(Caption caption, int width, ToIntFunction<String> measure, int prefixWidth,
+                                      int indent) {
+        List<Caption> lines = new ArrayList<>();
+        String text = caption.text();
+        RoleSpan role = caption.role();
         int start = skipSpaces(text, 0);
         do {
-            int room = lines.isEmpty() ? width - prefixWidth : width;
+            int room = width - (lines.isEmpty() ? prefixWidth : indent);
             int wordEnd = start;
             int allowedEnd = start;
             int end = start;
@@ -335,7 +403,16 @@ public final class SelfSelectChatLog {
                     }
                 }
             }
-            lines.add(text.substring(start, end).stripTrailing());
+            // Prefer the entire role and its punctuation on the next line if possible. Otherwise split as usual.
+            // 下一行能装下完整身份名和标点时一起移下去，否则按原规则拆行。
+            if (role != null && start < role.start() && end > role.start() && end < role.end()
+                    && measure.applyAsInt(text.substring(role.start())) <= width - indent) {
+                int split = text.substring(0, role.start()).stripTrailing().length();
+                if (split > start && canBreak(text, split)) {
+                    end = split;
+                }
+            }
+            lines.add(caption.slice(start, end));
             start = skipSpaces(text, end);
         } while (start < text.length());
         return lines;

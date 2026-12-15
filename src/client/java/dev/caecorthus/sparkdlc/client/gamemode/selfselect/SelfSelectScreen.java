@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.gamemode.selfselect;
 
 import dev.caecorthus.sparkdlc.SparkDlcFactions;
 import dev.caecorthus.sparkdlc.client.config.SparkDlcClientSettings;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Caption;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Member;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectInputGuard.Deal;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectLayout.Frame;
@@ -466,6 +467,17 @@ public final class SelfSelectScreen extends Screen {
         });
     }
 
+    // Both the preview and the echo use the same identity ink as the role list, even without a local offer.
+    // 预览和回传都用身份列表的颜色，即使本地没有可选名单也一样。
+    private Caption emoteCaption(SelfSelectEmote emote, @Nullable Identifier role) {
+        if (role == null || !emote.namesRole()) {
+            return new Caption(Text.translatable(emote.translationKey()).getString());
+        }
+        Label label = roleLabel(role);
+        Text name = Text.literal(label.name()).withColor(legible(label.rgb()) & 0xFFFFFF);
+        return Caption.translated(Text.translatable(emote.roleTranslationKey(), name));
+    }
+
     private Label traitLabel(Identifier id) {
         return labels.computeIfAbsent("t:" + id, key -> {
             Trait trait = TraitRegistry.get(id);
@@ -591,8 +603,10 @@ public final class SelfSelectScreen extends Screen {
         return (Math.max(0, phase == Phase.CHOOSING ? chooseTicksLeft : ticksLeft) + 19) / 20;
     }
 
-    /** A fixed pair of departure-board digits. Each lit segment is one server second of this phase.
-     * 发车牌固定两位数，每一段亮灯代表本阶段剩余的一秒，只认服务端的时间。 */
+    /** A fixed pair of departure-board digits. The lamps fill from the left: each lit segment is one server
+     * second of this phase that has passed, so a full bar means time is up (owner, 2026-12-14).
+     * 发车牌固定两位数。灯条从左往右亮：每亮一段代表本阶段已经过去的一秒，亮满即时间到（所有者 2026-12-14），
+     * 只认服务端的时间。 */
     private void drawHeader(DrawContext c) {
         Rect box = frame.header();
         Rect clock = frame.clock();
@@ -620,7 +634,7 @@ public final class SelfSelectScreen extends Screen {
             for (int i = 0; i < total; i++) {
                 int base = x + i + 3 * (i / 5);
                 c.fill(base + lamps * i / total, box.bottom() - 2, base + lamps * (i + 1) / total, box.bottom(),
-                        i < seconds ? lit : SLATE);
+                        i < total - seconds ? lit : SLATE);
             }
         });
         int cx = clock.x() + clock.width() / 2;
@@ -684,12 +698,13 @@ public final class SelfSelectScreen extends Screen {
     }
 
     private static void trainBadge(DrawContext c, int x, int y) {
-        c.fill(x + 4, y, x + 11, y + 1, AMBER);
+        c.fill(x + 3, y, x + 12, y + 1, AMBER);
         c.fill(x + 2, y + 1, x + 13, y + 11, AMBER);
-        c.fill(x + 3, y + 3, x + 12, y + 7, NIGHT);
-        c.fill(x + 7, y + 3, x + 8, y + 7, AMBER);
-        c.fill(x + 4, y + 8, x + 6, y + 10, NIGHT);
-        c.fill(x + 9, y + 8, x + 11, y + 10, NIGHT);
+        c.fill(x + 1, y + 1, x + 14, y + 2, AMBER);
+        c.fill(x + 3, y + 3, x + 12, y + 7, SLATE);
+        c.fill(x + 2, y + 8, x + 13, y + 11, 0xFFBA7632);
+        c.fill(x + 3, y + 8, x + 5, y + 10, TEXT);
+        c.fill(x + 10, y + 8, x + 12, y + 10, TEXT);
         for (int i = 0; i < 4; i++) {
             c.fill(x + 4 - i, y + 11 + i, x + 6 - i, y + 12 + i, AMBER);
             c.fill(x + 9 + i, y + 11 + i, x + 11 + i, y + 12 + i, AMBER);
@@ -779,6 +794,8 @@ public final class SelfSelectScreen extends Screen {
                 String named = tr(key + "_role", label(current).name());
                 if (textRenderer.getWidth(named) <= room) {
                     label = named;
+                } else if (hot) {
+                    tooltip = List.of(Text.literal(named));
                 }
             }
             label = fit(label, room);
@@ -795,13 +812,12 @@ public final class SelfSelectScreen extends Screen {
         Rect note = frame.note();
         if (note != null) {
             int x = note.x() + SelfSelectLayout.NOTE_PAD;
-            int y = note.y() + SelfSelectLayout.NOTE_PAD
+            int y = note.y() + SelfSelectLayout.NOTE_PAD - 1
                     + Math.max(0, frame.noteLines() - headline.size() - detail.size()) * SelfSelectLayout.LINE / 2;
             context.fill(note.x(), note.y(), note.right(), note.bottom(),
                     DecorPalette.mix(noteColor, NIGHT, button == null ? 0.88 : 0.96));
-            if (button == null) {
-                context.fill(note.x(), note.y(), note.x() + 2, note.bottom(), noteColor);
-            } else {
+            context.fill(note.x(), note.y(), note.x() + 2, note.bottom(), noteColor);
+            if (button != null) {
                 Identifier chosen = SelfSelectTabs.choice(view);
                 if (chosen != null && note.contains(mouseX, mouseY)) {
                     tooltip = List.of(Text.literal(roleLabel(chosen).name()));
@@ -813,6 +829,7 @@ public final class SelfSelectScreen extends Screen {
                     context.drawText(textRenderer, line, x, y, noteColor, false);
                     y += SelfSelectLayout.LINE;
                 }
+                y += 2;
                 for (OrderedText line : detail) {
                     context.drawText(textRenderer, line, x, y, button == null ? TEXT : MUTED, false);
                     y += SelfSelectLayout.LINE;
@@ -857,7 +874,7 @@ public final class SelfSelectScreen extends Screen {
         // The Undercover's reference list has no selectable route. / 卧底看的杀手名单是资料，不连接成自选线路。
         int node = x + 7;
         if (unlimited) {
-            infinity(c, node, y + 8, color);
+            infinity(c, node - 1, y + 8, color);
         } else if (reference) {
             c.fill(node - 2, y + 8, node + 3, y + 9, color);
         } else {
@@ -888,8 +905,7 @@ public final class SelfSelectScreen extends Screen {
                 cursor -= SelfSelectLayout.MARK_GAP;
             }
             cursor -= SelfSelectLayout.MATE_MARK;
-            c.fill(cursor + 2, y + 5, cursor + 5, y + 8, AMBER);
-            c.fill(cursor + 1, y + 9, cursor + 6, y + 12, AMBER);
+            person(c, cursor + 1, y + 5, AMBER);
             String count = others < 10 ? Integer.toString(others) : "+";
             c.drawText(textRenderer, count, cursor + 7, y + 5, AMBER, false);
         }
@@ -916,6 +932,11 @@ public final class SelfSelectScreen extends Screen {
         }
         int ink = current ? TEXT : reference ? MUTED : color;
         c.drawText(textRenderer, shown, x + SelfSelectLayout.NAME_INSET, y + 5, ink, false);
+    }
+
+    private static void person(DrawContext c, int x, int y, int color) {
+        c.fill(x + 1, y, x + 4, y + 3, color);
+        c.fill(x, y + 4, x + 5, y + 7, color);
     }
 
     private static void infinity(DrawContext c, int x, int y, int color) {
@@ -952,7 +973,7 @@ public final class SelfSelectScreen extends Screen {
         c.draw(() -> {
             c.fill(sheet.x(), sheet.y(), sheet.right(), sheet.bottom(), PAPER);
             if (row != null && article != null) {
-                drawBanner(c, frame.banner(), article.title(), legible(label(row).rgb()));
+                drawBanner(c, frame.banner(), article.title(), legible(label(row).rgb()), row.kind() == Kind.KILLER_OPTION);
             }
             if (notice != null) {
                 c.fill(notice.x(), notice.y(), notice.right(), notice.bottom(), 0xFFE4DDF1);
@@ -1003,7 +1024,7 @@ public final class SelfSelectScreen extends Screen {
 
     /** The title owns the space first. Fit the landscape to the remaining pixels, dropping carriages on short tickets.
      * 先给标题留足宽度，再按余量绘制夜景，窄车票少画几节车厢。 */
-    private void drawBanner(DrawContext c, Rect box, String title, int color) {
+    private void drawBanner(DrawContext c, Rect box, String title, int color, boolean reference) {
         int x = box.x();
         int y = box.y();
         int end = box.right();
@@ -1011,12 +1032,25 @@ public final class SelfSelectScreen extends Screen {
         boolean large = textRenderer.getWidth(title) * 2 <= room;
         String shown = fit(title, room);
         int art = room - textRenderer.getWidth(shown) * (large ? 2 : 1) - BANNER_ACCENT_ROOM;
+        // An Undercover can scroll the reference heading out of sight. Keep the open guide distinct from their role.
+        // 卧底翻看资料时，右侧的只看标题可能滚出视野。票头另标明当前页不是本人的身份。
+        String tag = reference ? tr("reference") : "";
+        int tagWidth = textRenderer.getWidth(tag) + 8;
+        boolean showTag = reference && art >= tagWidth + 8;
+        if (showTag) {
+            art -= tagWidth + 8;
+        }
         c.fillGradient(x, y, end, box.bottom(), 0xFF112237, 0xFF315467);
         if (art >= 48) {
             nightTrain(c, box, art);
         }
         c.fill(x, box.bottom() - 3, end, box.bottom(), 0xFF0C1825);
         int mid = y + box.height() / 2 - 1;
+        if (showTag) {
+            int left = x + 15 + textRenderer.getWidth(shown) * (large ? 2 : 1);
+            ExpressPaint.roundedFill(c, left, mid - 7, tagWidth, 13, NIGHT);
+            c.drawText(textRenderer, tag, left + 4, mid - 4, MUTED, false);
+        }
         // Pair the ticket's colour with the open stop across the gap, clear of the locomotive.
         // 票头色条与对面正在阅读的站点同色，和车头留出间距。
         c.fill(end - 3, mid - 9, end, mid + 9, color);
@@ -1114,8 +1148,8 @@ public final class SelfSelectScreen extends Screen {
         if (picker.open()) {
             var tray = frame.picker(speaking);
             int option = SelfSelectTabs.emoteOption(view, selectedRow(), picker.focused());
-            String role = option < 0 ? "" : roleLabel(view.options().get(option)).name();
-            picker.drawTray(context, textRenderer, tray, enabled, role);
+            Identifier role = option < 0 ? null : view.options().get(option);
+            picker.drawTray(context, textRenderer, tray, enabled, emoteCaption(picker.focused(), role));
             above = tray.panel().y();
         } else {
             above = drawConversation(context, frame.log(speaking));
@@ -1133,10 +1167,23 @@ public final class SelfSelectScreen extends Screen {
     }
 
     private void drawRoster(DrawContext context, int mouseX, int mouseY) {
-        caption(context, frame.rosterLabel(), KEY + "roster", false);
         Rect roster = frame.roster();
         int maxRoster = SelfSelectLayout.maxRosterScroll(frame, members.size());
         rosterScroll = MathHelper.clamp(rosterScroll, 0, maxRoster);
+        Rect heading = frame.rosterLabel();
+        if (maxRoster > 0) {
+            // Your number may be off screen. Show which part of the team is visible beside the scroll thumb.
+            // 自己的编号可能不在视野内，配合滑块标明当前显示了全队的哪几行。
+            int first = rosterScroll / frame.memberHeight() + 1;
+            int last = Math.ceilDiv(rosterScroll + roster.height(), frame.memberHeight());
+            String range = first + "–" + last + "/" + members.size();
+            int x = heading.right() - 2 - textRenderer.getWidth(range);
+            if (x >= heading.x() + SelfSelectLayout.ROSTER_TITLE) {
+                context.drawText(textRenderer, range, x, heading.y() + 3, MUTED, false);
+                heading = new Rect(heading.x(), heading.y(), x - heading.x() - 2, heading.height());
+            }
+        }
+        caption(context, heading, KEY + "roster", false);
         if (roster.height() > 0) {
             Rect gutter = SelfSelectLayout.rosterScrollbar(frame, members.size());
             boolean overRows = roster.contains(mouseX, mouseY) && (gutter == null || !gutter.contains(mouseX, mouseY));
@@ -1169,8 +1216,7 @@ public final class SelfSelectScreen extends Screen {
             wrappedChat = wrapped;
             emoteRevision = emotes.revision();
             chatLines = SelfSelectChatLog.merge(wrapped, emotes.lines(), width, textRenderer::getWidth,
-                    SelfSelectEmotePicker::numberLabel, line -> SelfSelectEmotePicker.caption(line.emote(),
-                            line.role() == null ? "" : roleLabel(line.role()).name()));
+                    SelfSelectEmotePicker::numberLabel, line -> emoteCaption(line.emote(), line.role()));
             // A rewrap or a new message in either log keeps the bottom item of a scrolled-back conversation.
             // 两份记录中任一份换行或收到新消息，都保留回滚时底部的那一行。
             if (chatScroll > 0 && anchor != null) {
@@ -1220,15 +1266,19 @@ public final class SelfSelectScreen extends Screen {
     /** Line content is independent of wrapping, scroll anchoring and the input field.
      * 行内绘制与换行、滚动定位和输入框彼此独立。 */
     private void drawChatLine(DrawContext context, SelfSelectChatLog.Line line, int x, int y) {
-        OrderedText name = plain(line.text().substring(0, line.nameChars()));
-        OrderedText rest = plain(line.text().substring(line.nameChars()));
-        context.drawText(textRenderer, name, x, y, line.self() ? MINT : AMBER, false);
-        int start = x + textRenderer.getWidth(name);
-        if (line.icon() != null) {
-            SelfSelectEmoteArt.draw(context, line.icon().id(), start, y - 1, SelfSelectChatLog.ICON_WIDTH - 2);
-            start += SelfSelectChatLog.ICON_WIDTH;
+        if (!line.prefix().isEmpty()) {
+            context.drawText(textRenderer, plain(line.prefix()), x, y, line.self() ? MINT : AMBER, false);
         }
-        context.drawText(textRenderer, rest, start, y, TEXT, false);
+        int start = x + line.bodyX();
+        if (line.icon() != null) {
+            SelfSelectEmoteArt.draw(context, line.icon().id(), start - SelfSelectChatLog.ICON_WIDTH, y - 1,
+                    SelfSelectChatLog.ICON_WIDTH - 2);
+        }
+        if (line.emote()) {
+            SelfSelectEmotePicker.drawCaption(context, textRenderer, line.body(), start, y);
+        } else {
+            context.drawText(textRenderer, plain(line.body().text()), start, y, TEXT, false);
+        }
     }
 
     private void drawChatInput(DrawContext context, Rect input, int mouseX, int mouseY, float delta) {
@@ -1301,20 +1351,32 @@ public final class SelfSelectScreen extends Screen {
         }
         SelfSelectLayout.Cells cells = SelfSelectLayout.cells(frame, members.size(), row, textRenderer.getWidth(status));
         String who = SelfSelectChatLog.sender(member.name(), member.number(), SelfSelectEmotePicker::numberLabel);
-        String name = member.self() ? tr("you") + " " + who : who;
-        // The number is the entire identity. Give up the word "you" first, retaining the mint marker.
-        // 编号就是身份标识。窄栏优先保留完整编号，用薄荷色标记自己。
-        if (member.number() > 0 && textRenderer.getWidth(name) > cells.name().width()) {
-            name = who;
-        }
-        if (member.self()) {
-            c.fill(cells.name().x() - 2, row.y(), row.right(), row.bottom(), NIGHT);
-            c.fill(cells.name().x() - 2, row.y() + 1, cells.name().x() - 1, row.bottom() - 1, MINT);
-        }
-        String shown = fit(name, cells.name().width());
-        String value = fit(status, cells.status().width());
+        boolean numbered = member.number() > 0;
         int y = row.y() + (row.height() - 8) / 2;
-        c.drawText(textRenderer, plain(shown), cells.name().x(), y, member.self() ? MINT : TEXT, false);
+        int x = cells.name().x();
+        if (member.self()) {
+            c.fill(x - 2, row.y(), row.right(), row.bottom(), 0xFF153833);
+            c.fill(x - 2, row.y() + 1, x - 1, row.bottom() - 1, MINT);
+        } else if (hovered) {
+            c.fill(x - 2, row.y(), row.right(), row.bottom(), NIGHT);
+        }
+        // Match the people counted on the right. Align numbers before "you", keeping the number in a tight cell.
+        // 与右栏人数共用人形标记。编号靠前对齐，窄栏优先保留完整编号。
+        if (numbered && textRenderer.getWidth(who) + 8 <= cells.name().width()) {
+            person(c, x + 1, y, member.self() ? MINT : MUTED);
+            x += 8;
+        }
+        int room = cells.name().right() - x;
+        String name = who;
+        if (member.self()) {
+            String own = numbered ? who + " " + tr("you") : tr("you") + " " + who;
+            if (!numbered || textRenderer.getWidth(own) <= room) {
+                name = own;
+            }
+        }
+        String shown = fit(name, room);
+        String value = fit(status, cells.status().width());
+        c.drawText(textRenderer, plain(shown), x, y, member.self() ? MINT : TEXT, false);
         c.drawText(textRenderer, value, cells.status().right() - textRenderer.getWidth(value), y, color, false);
         if (hovered && (!shown.equals(name) || !value.equals(status))) {
             tooltip = List.of(Text.literal(who), Text.literal(status));

@@ -3,9 +3,11 @@ package dev.caecorthus.sparkdlc.gametest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Caption;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Group;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Line;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Member;
+import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.RoleSpan;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectChatLog.Status;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectEmoteLog;
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectHeads.Pack;
@@ -35,6 +37,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 import java.io.IOException;
@@ -647,9 +650,13 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                     && SelfSelectLayout.chatLines(killer.log(true)) == size.chatLines() && killer.chatInput() == null
                     && killer.faction().equals(team.faction()) && killer.reader().equals(team.reader()),
                     "column widths and full chat lines at " + size);
-            check(team.picker(false).hasLabels() == (size.width() == 640)
-                    && team.picker(true).hasLabels() == killer.picker(false).hasLabels(),
-                    "compact labels fit below all icons at scale 2");
+            int labelWidth = switch (size.width()) {
+                case 320 -> 19;
+                case 427 -> 26;
+                default -> 39;
+            };
+            check(team.picker(false).labelWidth() == labelWidth && team.picker(true).labelWidth() == labelWidth
+                    && killer.picker(false).labelWidth() == labelWidth, "word under every face at " + size);
             check(solo.column().right() == team.column().right() && (size.soloList() != size.teamList()
                     || solo.column().equals(team.column()) && solo.reader().right() == team.reader().right()),
                     "changing seats keeps the list on the right");
@@ -662,6 +669,12 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                     "the captions share a baseline");
             check(team.chatLog().width() == team.faction().width()
                     && team.roster().height() >= 3 * SelfSelectLayout.MEMBER_ROW, "three members and the full conversation fit");
+            if (size.width() == 427) {
+                // Actual default font widths in ss_witch_shared_pick. / 实机同选截图中的默认字体宽度。
+                var cells = SelfSelectLayout.cells(team, 3, SelfSelectLayout.member(team, 0, 0), 45);
+                check(cells.name().width() >= 64 && cells.status().width() >= 45,
+                        "你 Player937 and 想选隙行者 both stay whole");
+            }
         }
         // A window too small to use still yields boxes with a size (nothing is drawn with a negative width).
         // 小到无法使用的窗口仍给出有大小的区域（不会以负宽度绘制）。
@@ -919,14 +932,21 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         }
         Picker tray = frame.picker(speaking);
         check(tray.panel().inside(frame.faction()) && tray.panel().bottom() == log.bottom()
-                && tray.panel().y() >= frame.chatLabel().y() && tray.grid().equals(frame.picker(false).grid())
-                && tray.caption().height() >= 30 && tray.at(tray.caption().x(), tray.caption().y()) < 0
+                && tray.panel().y() >= frame.roster().bottom() && tray.grid().equals(frame.picker(false).grid())
+                && tray.caption().height() >= 2 * SelfSelectLayout.LINE && tray.at(tray.caption().x(), tray.caption().y()) < 0
+                && tray.caption().y() >= tray.grid().bottom() + 2
                 && tray.at(tray.grid().right(), tray.grid().y()) < 0, "fixed targets and a separate caption" + at);
         disjointInside(List.of(tray.grid(), tray.caption()), tray.panel(), "grid and caption", at);
         for (SelfSelectEmote emote : SelfSelectEmote.values()) {
             int id = emote.id();
             Rect cell = tray.cell(id);
-            check(cell.inside(tray.grid()) && cell.width() >= 20 && cell.height() >= 20
+            Rect label = tray.label(id);
+            Rect sprite = new Rect(cell.x() + (cell.width() - 16) / 2, label.y() - 17, 16, 16);
+            Rect inside = new Rect(cell.x() + 1, cell.y() + 1, cell.width() - 2, cell.height() - 2);
+            check(label.width() >= 19 && label.height() >= 8 && label.inside(inside) && sprite.inside(inside)
+                    && label.y() > sprite.bottom() && tray.at(label.x(), label.y()) == id,
+                    "word and sprite fit inside the focus ring for " + emote + at);
+            check(cell.inside(tray.grid()) && cell.width() >= 21 && cell.height() >= 27
                     && tray.at(cell.x(), cell.y()) == id && tray.at(cell.right() - 0.1, cell.bottom() - 0.1) == id,
                     "the whole cell sends " + emote + at);
         }
@@ -941,17 +961,27 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
                 && Pack.fit(172, 2, 70).equals(new Pack(16, true, 2))
                 && Pack.fit(88, 8, 400).shown() == 8 && Pack.fit(88, 9, 450).shown() == 6,
                 "names, small heads and overflow follow the available strip");
+        check(Pack.fit(116, 2, 70).iconWidth(116, 70) == 15 && Pack.fit(172, 2, 70).iconWidth(172, 70) == 23
+                && Pack.fit(88, 8, 400).iconWidth(88, 400) == 8, "inline meters except on crowded strips");
+        for (int width : new int[]{88, 116}) {
+            Pack five = Pack.fit(width, 5, 250);
+            check(five.equals(new Pack(8, false, 5)) && five.iconWidth(width, 250) == 15
+                    && five.shown() * 15 + 4 * 3 <= width, "five equalised heads at " + width);
+        }
         for (int width : new int[]{320, 427, 640, 1920}) {
             for (int members : new int[]{1, 3, 8}) {
                 Frame frame = SelfSelectLayout.frame(new Spec(width, 240, false, Seat.WITCH, 0, members, 2));
                 for (int above : new int[]{frame.chatLabel().y(), frame.picker(true).panel().y(),
                         SelfSelectLayout.conversation(frame.log(true), 1, 0).heading().y()}) {
-                    Rect space = new Rect(frame.faction().x(), frame.faction().y(), frame.faction().width(),
-                            above - frame.faction().y());
+                    Rect space = SelfSelectLayout.popSpace(frame, above);
+                    check(space.inside(frame.faction()) && space.bottom() <= above && !space.intersects(frame.roster())
+                            && (space.y() >= frame.roster().bottom() || space.inside(frame.rosterLabel())
+                            && space.x() >= frame.rosterLabel().x() + SelfSelectLayout.ROSTER_TITLE),
+                            "pops clear the roster and heading text");
                     for (int count : new int[]{1, 2, 6, 16, SelfSelectEmoteLog.MAX_LINES}) {
                         var slots = new ArrayList<Rect>();
                         for (int i = 0; i < count; i++) {
-                            slots.add(SelfSelectLayout.pop(frame, above, i, count));
+                            slots.add(SelfSelectLayout.pop(space, i, count));
                         }
                         disjointInside(slots, space, "simultaneous pops", " at " + width);
                     }
@@ -1093,27 +1123,90 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
         emotes.add(lumi, "Lumi", 0, 3, Optional.empty(), false, 100, 0);
         chat.add(lumi, "Lumi", "last", self);
         List<Line> lines = SelfSelectChatLog.merge(chat.lines(84, FONT), emotes.lines().reversed(), 84, FONT,
-                n -> "#" + n, line -> line.role() == null ? line.emote().key() : "请让我选大魔女！");
+                n -> "#" + n, line -> new Caption(line.role() == null ? line.emote().key() : "请让我选大魔女！"));
         List<Line> starts = lines.stream().filter(line -> line.part() == 0).toList();
         check(starts.stream().map(Line::sequence).toList().equals(List.of(0L, -1L, 1L, 2L, -1L))
                 && starts.stream().map(Line::message).toList().equals(List.of(-1L, 0L, 0L, 0L, 1L)),
                 "before the first message and twice after the same wrapped message: " + starts);
         check(starts.get(2).self() && starts.get(2).icon() == SelfSelectEmote.LET_ME_PICK
                 && starts.get(2).text().startsWith("Me: 请") && lines.stream().filter(line -> line.icon() != null).count() == 3
-                && lines.stream().allMatch(line -> FONT.applyAsInt(line.text())
-                + (line.icon() == null ? 0 : SelfSelectChatLog.ICON_WIDTH) <= 84), "icons fit once beside the sender");
+                && lines.stream().allMatch(line -> line.bodyX() + FONT.applyAsInt(line.body().text()) <= 84)
+                && lines.stream().filter(line -> line.part() == 0).allMatch(line -> line.bodyX()
+                == FONT.applyAsInt(line.prefix()) + (line.icon() == null ? 0 : SelfSelectChatLog.ICON_WIDTH)),
+                "icons fit once beside the sender");
         Line anchor = lines.stream().filter(line -> line.sequence() == 1 && line.part() == 1).findFirst().orElseThrow();
         chat.add(lumi, "Lumi", "newer", self);
         List<Line> wide = SelfSelectChatLog.merge(chat.lines(400, FONT), emotes.lines(), 400, FONT,
-                n -> "#" + n, line -> "ok");
+                n -> "#" + n, line -> new Caption("ok"));
         check(SelfSelectChatLog.scrollTo(lines, anchor) == lines.size() - 1 - lines.indexOf(anchor)
                 && SelfSelectChatLog.scrollTo(wide, anchor) == 3, "the same emote stays anchored through a rewrap");
         emotes.clear();
         emotes.add(Mate.numberedId(3), "ignored", 3, 0, Optional.of(NINJA), false, 200, -1);
         List<Line> only = SelfSelectChatLog.merge(List.of(), emotes.lines(), 160, FONT, n -> n + " 号",
-                line -> "请让我选忍者！");
+                line -> new Caption("请让我选忍者！"));
         check(only.size() == 1 && only.getFirst().text().equals("3 号: 请让我选忍者！")
                 && only.getFirst().icon() == SelfSelectEmote.LET_ME_PICK, "no chat or local offer needed");
+        context.complete();
+    }
+
+    /** Keep the identity span through the same breaks used for the picker and the echoed request.
+     * 预览与回传的请求使用同一换行规则，每一行都应保留正确的身份颜色范围。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void emoteRoleColourFollowsTheArgumentAcrossLines(TestContext context) {
+        int pink = 0xFFAACC;
+        String role = "猫娘召唤师";
+        Caption request = Caption.translated(Text.literal("请让我选").append(Text.literal(role).withColor(pink)).append("！"));
+        SelfSelectEmoteLog emotes = new SelfSelectEmoteLog();
+        emotes.add(Mate.numberedId(3), "", 3, 0, Optional.of(NINJA), false, 10, -1);
+        // Same sentence as the locked killer capture. Leave the entire role with the final mark when it fits.
+        // 已锁定杀手截图中的请求。装得下时，完整身份名和末尾标点一起换到下一行。
+        List<Line> whole = SelfSelectChatLog.merge(List.of(), emotes.lines(), 112, FONT, n -> n + " 号", line -> request);
+        check(whole.size() == 2 && whole.getFirst().body().role() == null && whole.getLast().text().equals(role + "！")
+                && whole.getLast().body().role().equals(new RoleSpan(0, role.length(), pink))
+                && whole.getFirst().bodyX() == whole.getLast().bodyX() && whole.getLast().prefix().isEmpty(),
+                "continuation starts under the request and excludes punctuation: " + whole);
+        for (int width : new int[]{84, 96, 112, 168}) {
+            List<Line> lines = SelfSelectChatLog.merge(List.of(), emotes.lines(), width, FONT,
+                    n -> n + " 号", line -> request);
+            StringBuilder painted = new StringBuilder();
+            StringBuilder yellow = new StringBuilder();
+            int pieces = 0;
+            for (Line line : lines) {
+                Caption body = line.body();
+                check(line.emote() && (line.icon() != null) == (line.part() == 0)
+                        && line.bodyX() + FONT.applyAsInt(body.text()) <= width, "one icon, every part yellow: " + line);
+                RoleSpan span = body.role();
+                if (span == null) {
+                    yellow.append(body.text());
+                } else {
+                    check(span.rgb() == pink && span.start() < span.end(), "nonempty identity ink on " + line);
+                    painted.append(body.text(), span.start(), span.end());
+                    yellow.append(body.text(), 0, span.start()).append(body.text(), span.end(), body.text().length());
+                    pieces++;
+                }
+            }
+            check(painted.toString().equals(role) && yellow.toString().equals("请让我选！")
+                    && (width == 84 ? pieces >= 2 : pieces == 1), "role ink across wraps at " + width + ": " + lines);
+            if (width == 96) {
+                int shift = lines.getFirst().bodyX() - lines.getLast().bodyX();
+                check(shift > 0 && shift <= SelfSelectChatLog.ICON_WIDTH, "one icon of slack saves the name");
+            }
+        }
+        Caption repeat = Caption.translated(Text.literal("Let me pick ")
+                .append(Text.literal("pick").withColor(pink)).append("!"));
+        check(repeat.role().equals(new RoleSpan(12, 16, pink)) && repeat.wrap(66, FONT).equals(List.of(
+                new Caption("Let me pick"), new Caption("pick!", new RoleSpan(0, 4, pink)))),
+                "only the second pick is a role, including after dropping the space");
+        Caption spaced = Caption.translated(Text.literal("Pick ").append(Text.literal("Red Fox").withColor(pink)).append("!"));
+        check(spaced.wrap(48, FONT).equals(List.of(new Caption("Pick"), new Caption("Red Fox!", new RoleSpan(0, 7, pink)))),
+                "keep multi-word roles together when they fit");
+        Caption pair = Caption.translated(Text.literal("选").append(Text.literal("猫\uD83D\uDC37师").withColor(pink)).append("！"));
+        check(pair.wrap(18, FONT).get(1).equals(new Caption("\uD83D\uDC37", new RoleSpan(0, 2, pink))),
+                "a role span can cross a surrogate pair without splitting the glyph");
+        SelfSelectChatLog chat = new SelfSelectChatLog();
+        chat.add(null, "pick", repeat.text(), null);
+        check(chat.lines(66, FONT).stream().noneMatch(line -> line.emote() || line.body().role() != null),
+                "typing identical words never styles ordinary chat");
         context.complete();
     }
 
@@ -1484,17 +1577,32 @@ public final class SelfSelectClientGameTest implements FabricGameTest {
             expect(lang, language, KEY + "hint_shared", 0);
             expect(lang, language, KEY + "starts_as_note", 2);
             expect(lang, language, KEY + "roster", 0);
+            check(FONT.applyAsInt(lang.get(KEY + "roster").getAsString()) + 6 <= SelfSelectLayout.ROSTER_TITLE,
+                    language + " roster title stays clear of compact pops");
             expect(lang, language, KEY + "you", 0);
             expect(lang, language, KEY + "mate.number", 1);
             expect(lang, language, KEY + "team_emotes", 0);
             expect(lang, language, KEY + "team_emotes.empty", 0);
             expect(lang, language, KEY + "emotes", 0);
+            expect(lang, language, KEY + "emotes.close", 0);
+            expect(lang, language, KEY + "reference", 0);
             expect(lang, language, KEY + "chat.enter", 0);
             for (SelfSelectEmote emote : SelfSelectEmote.values()) {
                 expect(lang, language, emote.translationKey(), 0);
                 String shortKey = KEY + "short." + emote.key();
                 expect(lang, language, shortKey, 0);
-                check(FONT.applyAsInt(lang.get(shortKey).getAsString()) <= 36, "compact label fits " + shortKey);
+                String compactKey = KEY + "compact." + emote.key();
+                expect(lang, language, compactKey, 0);
+                for (int width : new int[]{320, 427, 640}) {
+                    Picker tray = SelfSelectLayout.frame(new Spec(width, width == 640 ? 360 : 240,
+                            true, Seat.WITCH, 2, 3, 6)).picker(true);
+                    String word = lang.get(shortKey).getAsString();
+                    if (FONT.applyAsInt(word) >= tray.labelWidth()) {
+                        word = lang.get(compactKey).getAsString();
+                    }
+                    check(!word.contains("…") && FONT.applyAsInt(word) <= tray.label(emote.id()).width(),
+                            language + " complete label for " + emote + " at " + width);
+                }
             }
             expect(lang, language, SelfSelectEmote.LET_ME_PICK.roleTranslationKey(), 1);
             expect(lang, language, KEY + "mate.not_picked", 0);

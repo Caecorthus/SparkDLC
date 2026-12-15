@@ -28,6 +28,8 @@ public final class SelfSelectLayout {
     private static final int LAUNCHER = 16;
     private static final int KEY_WIDTH = 12;
     public static final int LABEL = 14;
+    /** Minimum space for the roster title before a range or a pop. / 名单标题和行号范围或表情之间的保留宽度。 */
+    public static final int ROSTER_TITLE = 32;
     public static final int BANNER = 32;
     public static final int SHORT_BANNER = 24;
     public static final int SCROLLBAR = 5;
@@ -149,15 +151,17 @@ public final class SelfSelectLayout {
                 return null;
             }
             Rect log = log(speaking);
-            int w = (log.width() - 8) / Picker.COLUMNS;
+            int w = (log.width() - (log.width() < 128 ? 4 : 8)) / Picker.COLUMNS;
             int bottom = log(true).bottom();
-            int captionHeight = 3 * LINE + 6;
-            int available = bottom - chatLabel.y() - captionHeight - 4;
-            int h = clamp(available / Picker.ROWS, 20, Math.min(w, 32));
-            int top = bottom - captionHeight - h * Picker.ROWS;
+            // Use the former chat heading too. At minimum height 109 px remain even above open microphones.
+            // 表情盘也使用原聊天标题的位置。最小高度下，即使有人开麦，上方仍保有 109 像素。
+            int available = Math.min(136, bottom - roster.bottom());
+            int pad = available < 120 ? 2 : 3;
+            int h = clamp((available - 3 * pad - 3 * LINE) / Picker.ROWS, 27, 32);
+            int top = bottom - available + pad;
             Rect grid = new Rect(log.x() + (log.width() - w * Picker.COLUMNS) / 2, top, w * Picker.COLUMNS, h * Picker.ROWS);
-            Rect panel = new Rect(log.x(), top - 4, log.width(), log.bottom() - top + 4);
-            Rect caption = new Rect(grid.x(), grid.bottom() + 3, grid.width(), panel.bottom() - grid.bottom() - 6);
+            Rect panel = new Rect(log.x(), top - pad, log.width(), log.bottom() - top + pad);
+            Rect caption = new Rect(grid.x(), grid.bottom() + pad, grid.width(), panel.bottom() - grid.bottom() - 2 * pad);
             return new Picker(panel, grid, caption);
         }
 
@@ -422,9 +426,15 @@ public final class SelfSelectLayout {
         public static final int COLUMNS = 4;
         public static final int ROWS = 3;
 
-        /** At least six Latin glyphs or three ideographs below the sprite. / 图标下方至少能放六个拉丁字母或三个汉字。 */
-        public boolean hasLabels() {
-            return grid.width() / COLUMNS >= 40 && grid.height() / ROWS >= 30;
+        /** Keep both sides clear for the focus ring, even at 320 px. / 320 像素宽的窗口也给焦点框留出两侧。 */
+        public int labelWidth() {
+            return grid.width() / COLUMNS - 2;
+        }
+
+        public Rect label(int id) {
+            Rect cell = cell(id);
+            int y = cell.y() + (cell.height() - 25) / 2 + 17;
+            return new Rect(cell.x() + 1, y, labelWidth(), 8);
         }
 
         public Rect cell(int id) {
@@ -446,19 +456,28 @@ public final class SelfSelectLayout {
         }
     }
 
-    /** A burst shares the space just above the log or open picker. Scale to the roster when the log is full.
-     * 同时收到的表情并排放在聊天或选择器上方。消息占满时缩小到名单内。 */
-    public static Rect pop(Frame frame, int ceilingOfLog, int index, int count) {
+    /** When the log or tray reaches the roster, borrow only the rule next to its heading.
+     * 记录或表情盘顶到名单时，只借用标题旁的横线位置。 */
+    public static Rect popSpace(Frame frame, int ceilingOfLog) {
         Rect side = frame.faction();
-        int height = Math.max(1, ceilingOfLog - side.y() - 2);
-        int columns = Math.min(count, (int) Math.ceil(Math.sqrt((double) count * side.width() / height)));
+        int top = frame.roster().bottom() + 2;
+        int height = ceilingOfLog - top - 2;
+        if (height < 28) {
+            return new Rect(side.x() + ROSTER_TITLE, side.y(), side.width() - ROSTER_TITLE, LABEL);
+        }
+        return new Rect(side.x(), top, side.width(), height);
+    }
+
+    /** A burst shares the free space without touching a row. / 连发表情均分空位，避开名单各行。 */
+    public static Rect pop(Rect space, int index, int count) {
+        int columns = Math.min(count, (int) Math.ceil(Math.sqrt((double) count * space.width() / space.height())));
         int rows = (count + columns - 1) / columns;
-        int w = Math.max(1, Math.min(76, side.width() / columns));
-        int h = Math.max(1, Math.min(68, height / rows));
+        int w = Math.max(1, Math.min(80, space.width() / columns));
+        int h = Math.max(1, Math.min(68, space.height() / rows));
         int row = index / columns;
         int across = Math.min(columns, count - row * columns);
-        int x = side.x() + (side.width() - w * across) / 2 + index % columns * w;
-        int y = ceilingOfLog - 2 - (rows - row) * h;
+        int x = space.x() + (space.width() - w * across) / 2 + index % columns * w;
+        int y = space.bottom() - (rows - row) * h;
         return new Rect(x, y, w, h);
     }
 

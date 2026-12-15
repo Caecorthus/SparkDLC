@@ -23,6 +23,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
 import org.agmas.noellesroles.scavenger.HiddenBodiesWorldComponent;
 import org.jetbrains.annotations.Nullable;
@@ -59,42 +60,10 @@ public final class BodyRevival {
                                  Identifier replayCause, int balance, String label) {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         UUID ownerId = owner.getUuid();
-        double x = body.getX();
-        double y = body.getY();
-        double z = body.getZ();
-        float yaw = body.getYaw();
 
-        // Alive again, exactly like the T-Virus (and Last Stand). / 与 T病毒（及背水一战）一样恢复存活。
-        ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(ownerId);
-        game.sync();
-        owner.setCameraEntity(owner);
-        owner.changeGameMode(GameMode.ADVENTURE);
-        owner.clearStatusEffects();
-        owner.setHealth(owner.getMaxHealth());
-        owner.setAir(owner.getMaxAir());
-        owner.fallDistance = 0.0F;
-        owner.teleport(world, x, y, z, Set.of(), yaw, owner.getPitch());
+        backToLife(world, owner, body.getPos(), body.getYaw(), owner.getPitch());
         owner.getInventory().clear();
-        PlayerPoisonComponent.KEY.get(owner).reset();
-        forgetDeathTraces(world, ownerId);
-
-        SparkReplayApi.withRoleChangeCause(replayCause, (UUID) null, () -> game.addRole(owner, role));
-        PlayerShopComponent shop = PlayerShopComponent.KEY.get(owner);
-        try {
-            // The other listeners reset their role state. / 其他监听器重置各自的身份状态。
-            RoleAssigned.EVENT.invoker().assignRole(owner, role);
-        } catch (RuntimeException exception) {
-            // The role is committed: log the listener failure, never undo. / 身份已提交：记录监听器故障，绝不撤销。
-            SparkDLC.LOGGER.error("{} committed but a role-assignment listener failed for {}", label, ownerId,
-                    exception);
-        } finally {
-            // A grant, not income: setBalance never reaches the killer team purse (KillerTeamShopMixin wraps only
-            // addToBalance). / 这是发放而不是收入：setBalance 不会进入杀手团队资金（KillerTeamShopMixin 只包装 addToBalance）。
-            shop.setBalance(balance);
-            shop.initializeShop(ShopUtils.getShopEntriesForPlayer(owner));
-            shop.sync();
-            game.sync();
-        }
+        takeRole(world, owner, role, replayCause, balance, label);
 
         body.discard();
         WatheVoiceGroups.resetPlayer(ownerId, "Unable to reset the voice chat group after a " + label);
@@ -105,6 +74,57 @@ public final class BodyRevival {
                 killers,
                 Math.max(0, game.getAllPlayers().size() - killers)
         ));
+    }
+
+    /**
+     * The life half of a revival, without any role, item or coin: off Wathe's dead list, own camera, adventure, effects
+     * cleared, full health and air, to {@code pos} in {@code world}, poison reset, the per-owner death traces
+     * forgotten. The voice group is the caller's last step, after whatever else it does. Server only.
+     * 复活中“恢复生命”的那一半，不涉及身份、物品与金币：移出 Wathe 死亡名单、取回自己的镜头、冒险模式、清除效果、回满生命与氧气、
+     * 来到 {@code world} 中的 {@code pos}、重置中毒、遗忘按尸体主人记录的死亡痕迹。语音分组由调用方在做完其余事情之后重置。仅服务端。
+     */
+    public static void backToLife(ServerWorld world, ServerPlayerEntity player, Vec3d pos, float yaw, float pitch) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        // Alive again, exactly like the T-Virus (and Last Stand). / 与 T病毒（及背水一战）一样恢复存活。
+        ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().remove(player.getUuid());
+        game.sync();
+        player.setCameraEntity(player);
+        player.changeGameMode(GameMode.ADVENTURE);
+        player.clearStatusEffects();
+        player.setHealth(player.getMaxHealth());
+        player.setAir(player.getMaxAir());
+        player.fallDistance = 0.0F;
+        player.teleport(world, pos.x, pos.y, pos.z, Set.of(), yaw, pitch);
+        PlayerPoisonComponent.KEY.get(player).reset();
+        forgetDeathTraces(world, player.getUuid());
+    }
+
+    /**
+     * The role half of a revival: {@code role} (recorded in the replay under {@code replayCause}) announced through
+     * {@code RoleAssigned}, {@code balance} set and the shop rebuilt for the role. Server only.
+     * 复活中“获得身份”的那一半：{@code role}（在回放中以 {@code replayCause} 为原因记录）经 {@code RoleAssigned} 通知，设置
+     * {@code balance} 并按职业重建商店。仅服务端。
+     */
+    public static void takeRole(ServerWorld world, ServerPlayerEntity owner, Role role, Identifier replayCause,
+                                int balance, String label) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        SparkReplayApi.withRoleChangeCause(replayCause, (UUID) null, () -> game.addRole(owner, role));
+        PlayerShopComponent shop = PlayerShopComponent.KEY.get(owner);
+        try {
+            // The other listeners reset their role state. / 其他监听器重置各自的身份状态。
+            RoleAssigned.EVENT.invoker().assignRole(owner, role);
+        } catch (RuntimeException exception) {
+            // The role is committed: log the listener failure, never undo. / 身份已提交：记录监听器故障，绝不撤销。
+            SparkDLC.LOGGER.error("{} committed but a role-assignment listener failed for {}", label, owner.getUuid(),
+                    exception);
+        } finally {
+            // A grant, not income: setBalance never reaches the killer team purse (KillerTeamShopMixin wraps only
+            // addToBalance). / 这是发放而不是收入：setBalance 不会进入杀手团队资金（KillerTeamShopMixin 只包装 addToBalance）。
+            shop.setBalance(balance);
+            shop.initializeShop(ShopUtils.getShopEntriesForPlayer(owner));
+            shop.sync();
+            game.sync();
+        }
     }
 
     /**

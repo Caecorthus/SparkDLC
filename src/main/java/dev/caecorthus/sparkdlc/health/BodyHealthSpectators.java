@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.health;
 
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
 import dev.caecorthus.sparkdlc.health.vitality.VitalityComponent;
 import dev.caecorthus.sparkdlc.health.ward.WardComponent;
@@ -26,7 +27,8 @@ import java.util.UUID;
  * alive by Wathe ({@code GameFunctions.isPlayerPlayingAndAlive}): one eliminated this round, or one who has no role in
  * it. An active Wraith still plays (adventure mode) and is no spectator, so it never learns anyone's health; nor does a
  * player whose Last Stand is pending (spectator mode for its few seconds, then back in the round,
- * {@code SparkTraitsApi.isLastStandPending}), nor anyone outside a round. What reaches a spectator is the owner's own
+ * {@code SparkTraitsApi.isLastStandPending}), nor a member of a Rain-Prayer Village round, whose dead all come back
+ * ({@code RainVillageRevivalService}), nor anyone outside a round. What reaches a spectator is the owner's own
  * sync packet, unchanged; the spectator HUD ({@code client.health.spectator}) draws it. The same rule gives a spectator
  * the fractures of {@link BodyConditionComponent} (everyone gets the bleeding tiers).
  * <p>The server sends only to a player who watched at the end of the last server tick and still watches
@@ -38,7 +40,8 @@ import java.util.UUID;
  * 除拥有者外还有谁会收到某玩家的 {@link BodyHealthComponent}：进行中对局的旁观者（所有者 2026-12-03，“已出局的旁观者允许查看存活
  * 玩家的 HP”），即处于原版旁观模式、且按 Wathe 判定并非参与且存活（{@code GameFunctions.isPlayerPlayingAndAlive}）的玩家：本局已
  * 出局者，或本局没有职业者。活动中的冤魂仍在游戏中（冒险模式），不是旁观者，因此不会得知任何人的血量；背水一战待决的玩家
- * （在其几秒内处于旁观模式，之后回到对局，{@code SparkTraitsApi.isLastStandPending}）与对局之外的任何人也不会。旁观者收到的就是
+ * （在其几秒内处于旁观模式，之后回到对局，{@code SparkTraitsApi.isLastStandPending}）、死后都会归来的祈雨村对局成员
+ * （{@code RainVillageRevivalService}）与对局之外的任何人也不会。旁观者收到的就是
  * 拥有者自己的同步包，格式不变；由旁观者 HUD（{@code client.health.spectator}）绘制。同一规则也让旁观者收到
  * {@link BodyConditionComponent} 的骨折（出血等级所有人都会收到）。
  * <p>服务端只发给上一个服务端刻结束时已在观看、且此刻仍在观看的玩家（{@link #receives}）：同一刻内被转为冤魂（或被带回）的死者
@@ -69,9 +72,9 @@ public final class BodyHealthSpectators {
 
     /**
      * Whether {@code viewer} may see other players' body health now, on either side: a spectator of a running round
-     * whose Last Stand is not pending ({@link #watches(boolean, boolean, boolean, boolean)}).
-     * {@code viewer} 此刻能否查看其他玩家的部位血量（两端皆可调用）：进行中对局的旁观者，且其背水一战不处于待决状态
-     * （{@link #watches(boolean, boolean, boolean, boolean)}）。
+     * who is not about to come back (a pending Last Stand, a member of a Rain-Prayer Village round; {@link #watches(boolean, boolean, boolean, boolean)}).
+     * {@code viewer} 此刻能否查看其他玩家的部位血量（两端皆可调用）：进行中对局的旁观者，且不会即将归来
+     * （背水一战待决、祈雨村对局的成员；{@link #watches(boolean, boolean, boolean, boolean)}）。
      */
     public static boolean watches(PlayerEntity viewer) {
         if (viewer == null || !viewer.isSpectator()) {
@@ -79,18 +82,19 @@ public final class BodyHealthSpectators {
         }
         boolean running = GameWorldComponent.KEY.get(viewer.getWorld()).isRunning();
         return watches(running, true, running && GameFunctions.isPlayerPlayingAndAlive(viewer),
-                running && SparkTraitsApi.isLastStandPending(viewer));
+                running && (SparkTraitsApi.isLastStandPending(viewer)
+                        || RainVillageRoundComponent.KEY.get(viewer.getWorld()).isMember(viewer)));
     }
 
     /**
      * Pure form of {@link #watches(PlayerEntity)}: a round is running, the viewer is in spectator mode, is not playing
-     * and alive in it, and is not about to come back through Last Stand.
-     * {@link #watches(PlayerEntity)} 的纯函数形式：对局进行中，观看者处于旁观模式，并非该局中参与且存活的玩家，且不会经由背水一战
+     * and alive in it, and is not about to come back.
+     * {@link #watches(PlayerEntity)} 的纯函数形式：对局进行中，观看者处于旁观模式，并非该局中参与且存活的玩家，且不会即将
      * 回到对局。
      */
     public static boolean watches(boolean roundRunning, boolean spectatorMode, boolean playingAndAlive,
-                                  boolean lastStandPending) {
-        return roundRunning && spectatorMode && !playingAndAlive && !lastStandPending;
+                                  boolean comingBack) {
+        return roundRunning && spectatorMode && !playingAndAlive && !comingBack;
     }
 
     /**

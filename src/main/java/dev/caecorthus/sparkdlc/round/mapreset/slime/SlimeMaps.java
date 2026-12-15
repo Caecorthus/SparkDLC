@@ -619,7 +619,12 @@ public final class SlimeMaps {
         tellLobby(server, "message.sparkdlc.slime_map.start_failed", "The round could not start. Everyone is back in the lobby.");
     }
 
-    private static EntryPoint arenaStartAnchor(ServerWorld arena) {
+    /**
+     * Where a match copy puts its players first: the first room's spawn, else the map's spawn inside the play area.
+     * A round cannot have started in a copy without one.
+     * 对局副本最先放置玩家的位置：第一个房间的出生点，否则是游玩区域内的地图出生点。没有它的副本不可能开局。
+     */
+    public static EntryPoint arenaStartAnchor(ServerWorld arena) {
         var enhancements = dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent.KEY.get(arena);
         for (int room = 1; room <= enhancements.getRoomCount(); room++) {
             var point = enhancements.getSpawnPointForPlayer(room, 0).orElse(null);
@@ -633,7 +638,7 @@ public final class SlimeMaps {
         return new EntryPoint(spawn.pos.x, spawn.pos.y, spawn.pos.z, spawn.yaw, spawn.pitch);
     }
 
-    private record EntryPoint(double x, double y, double z, float yaw, float pitch) { }
+    public record EntryPoint(double x, double y, double z, float yaw, float pitch) { }
 
     public static ServerWorld roundCommandWorld(ServerWorld world) {
         if (world == world.getServer().getOverworld()) {

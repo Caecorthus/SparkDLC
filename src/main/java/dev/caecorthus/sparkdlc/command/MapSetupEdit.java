@@ -10,7 +10,7 @@ import net.minecraft.text.Text;
 /**
  * A command branch that changes the set-up a map keeps in a world component of the world it is run in (the team
  * fight's spawn points, team limit and zone centre, the demolition mode's spawn points and attacking team, the
- * Rain-Prayer Village mode's soul count: {@link TeamFightCommand}, {@link DemolitionCommand},
+ * Rain-Prayer Village mode's soul count and spawn points: {@link TeamFightCommand}, {@link DemolitionCommand},
  * {@link RainVillageCommand}). A Wathe map is a dimension, and the map editor's mounted
  * editing copy of a map is a world of its own whose components are saved with the copy's draft, so there such a
  * branch is an edit of the map exactly as a block write is:
@@ -26,7 +26,7 @@ import net.minecraft.text.Text;
  * marked. Read-only branches (the bare command, {@code list}) are not wrapped.
  * <p>
  * 会改动地图保存在所在世界的世界组件中的设置的命令分支（团队战的出生点、队伍上限与缩圈圆心，爆破模式的出生点与进攻队伍、祈雨村模式的
- * 怨魂数：{@link TeamFightCommand}、{@link DemolitionCommand}、{@link RainVillageCommand}）。Wathe 的一张地图就是一个维度，而地图编辑器挂载的编辑副本是一个独立的
+ * 怨魂数与出生点：{@link TeamFightCommand}、{@link DemolitionCommand}、{@link RainVillageCommand}）。Wathe 的一张地图就是一个维度，而地图编辑器挂载的编辑副本是一个独立的
  * 世界，它的组件随副本的草稿一起保存，因此在副本里这样的分支与方块写入一样是对地图的一次编辑：
  * <ul>
  *     <li>执行之后副本记为已改动（{@link SlimeMapEdits#markWorldChanged}）。编辑器只通过这个计数得知有未保存的内容：缺了它，

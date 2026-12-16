@@ -238,11 +238,12 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
         return accepted[0];
     }
 
-    /** What a 15-block dancer ray from {@code actor} meets, and the target's state. / 独舞者 15 格射线碰到了什么，以及目标的状态。 */
+    /** What a Dancer gun's ray from {@code actor} meets, and the target's state. / 独舞手枪的射线碰到了什么，以及目标的状态。 */
     private static String describeLine(FakePlayer actor, FakePlayer target) {
         var ray = net.minecraft.entity.projectile.ProjectileUtil.getCollision(actor,
                 entity -> entity instanceof net.minecraft.entity.player.PlayerEntity player
-                        && dev.doctor4t.wathe.game.GameFunctions.isPlayerAliveAndSurvival(player), 15);
+                        && dev.doctor4t.wathe.game.GameFunctions.isPlayerAliveAndSurvival(player),
+                DualFacedWeapons.gunRange(DualFacedWeapons.dancerGun(), 0));
         String hit = ray instanceof net.minecraft.util.hit.EntityHitResult entityHit
                 ? "entity " + entityHit.getEntity().getName().getString() + " at " + entityHit.getEntity().getPos()
                 : ray.getType() + " at " + ray.getPos() + (ray instanceof net.minecraft.util.hit.BlockHitResult blockHit

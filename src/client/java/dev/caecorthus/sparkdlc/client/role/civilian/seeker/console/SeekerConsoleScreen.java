@@ -1,10 +1,9 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.seeker.console;
 
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.SeekerClientState;
-import dev.caecorthus.sparkdlc.tablet.TabletItemLookup;
+import dev.caecorthus.sparkdlc.client.role.civilian.seeker.console.SeekerConsolePaint.Key;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerCarState;
-import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerSessionMode;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.console.SeekerConsoleDevices;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCarEntity;
@@ -12,6 +11,7 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCooldowns;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.net.SeekerCarRecallC2SPacket;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.net.SeekerRemoteOpenC2SPacket;
+import dev.caecorthus.sparkdlc.tablet.TabletItemLookup;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -21,10 +21,9 @@ import net.minecraft.text.MutableText;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Hand;
-import net.minecraft.util.Language;
+import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -50,35 +49,19 @@ import java.util.List;
  * 设备状态的人打开（{@code SeekerConsoleOpener.isLiveOperator}），而不是对某个职业打开。
  */
 public class SeekerConsoleScreen extends Screen {
-    private static final int MAX_PANEL_WIDTH = 260;
-    private static final int PADDING = 8;
-    private static final int ROW_HEIGHT = 12;
-    private static final int BUTTON_HEIGHT = 20;
-    private static final int BUTTON_GAP = 4;
-    private static final int BORDER_COLOR = 0xFF000000 | SeekerRules.COLOR;
-    private static final int PANEL_COLOR = 0xF0181818;
-    private static final int TEXT_COLOR = 0xDDDDDD;
-    private static final int HINT_COLOR = 0xAAAAAA;
-    private static final int WARNING_COLOR = 0xFFB02E;
-    private static final int CRITICAL_COLOR = 0xFF4D4D;
-
     private final Hand hand;
     private boolean confirmingRecall;
     private boolean sent;
-    private int panelX;
-    private int panelY;
-    private int panelWidth;
-    private int panelHeight;
-    private int hintY;
+    private SeekerConsoleLayout layout;
     /** Layout-affecting state captured at the last init. / 上次 init 时记录的影响布局的状态。 */
     private int layoutKey;
-    private List<OrderedText> confirmLines = List.of();
+    private List<OrderedText> notice = List.of();
     @Nullable
-    private ButtonWidget driveButton;
+    private ConsoleButton driveButton;
     @Nullable
-    private ButtonWidget cameraButton;
+    private ConsoleButton cameraButton;
     @Nullable
-    private ButtonWidget recallButton;
+    private ConsoleButton recallButton;
     @Nullable
     private ButtonWidget networkButton;
     @Nullable
@@ -106,63 +89,39 @@ public class SeekerConsoleScreen extends Screen {
         networkButton = null;
         confirmButton = null;
         layoutKey = currentLayoutKey();
-        panelWidth = Math.max(1, Math.min(MAX_PANEL_WIDTH, width - 16));
-        int innerWidth = Math.max(1, panelWidth - PADDING * 2);
-        int statusRows = statusRowCount();
-        int statusHeight = statusRows * ROW_HEIGHT;
-        int contentHeight;
+        layout = SeekerConsoleLayout.centered(width, height, 0);
         if (confirmingRecall) {
-            confirmLines = textRenderer.wrapLines(
-                    Text.translatable("screen.sparkdlc.seeker_console.recall_confirm"), innerWidth);
-            contentHeight = confirmLines.size() * (textRenderer.fontHeight + 2) + BUTTON_GAP + BUTTON_HEIGHT;
+            notice = textRenderer.wrapLines(Text.translatable("screen.sparkdlc.seeker_console.recall_confirm"),
+                    layout.innerWidth() - 32);
+            // Keep Confirm away from the Recall click. / 确认键与回收键错位，避免双击误回收。
+            confirmButton = key(Key.CONFIRM, layout.right(), layout.footerY(), layout.bayWidth(),
+                    button -> confirmRecall());
+            key(Key.CANCEL, layout.left(), layout.footerY(), layout.bayWidth(), button -> setConfirming(false));
         } else {
-            int buttons = 4 + (networkVisible() ? 1 : 0);
-            contentHeight = buttons * (BUTTON_HEIGHT + BUTTON_GAP) - BUTTON_GAP
-                    + (hotbarHintVisible() ? ROW_HEIGHT : 0);
-        }
-        panelHeight = PADDING + ROW_HEIGHT + 6 + statusHeight + 6 + contentHeight + PADDING;
-        panelX = (width - panelWidth) / 2;
-        panelY = Math.max(0, (height - panelHeight) / 2);
-        int x = panelX + PADDING;
-        int y = panelY + PADDING + ROW_HEIGHT + 6 + statusHeight + 6;
-        if (confirmingRecall) {
-            int buttonY = y + confirmLines.size() * (textRenderer.fontHeight + 2) + BUTTON_GAP;
-            int half = Math.max(1, (innerWidth - BUTTON_GAP) / 2);
-            confirmButton = addDrawableChild(ButtonWidget.builder(
-                    Text.translatable("screen.sparkdlc.seeker_console.confirm"), button -> confirmRecall())
-                    .dimensions(x, buttonY, half, BUTTON_HEIGHT).build());
-            addDrawableChild(ButtonWidget.builder(
-                    Text.translatable("screen.sparkdlc.seeker_console.cancel"), button -> setConfirming(false))
-                    .dimensions(x + innerWidth - half, buttonY, half, BUTTON_HEIGHT).build());
-        } else {
-            driveButton = addDrawableChild(ButtonWidget.builder(
-                    Text.translatable("screen.sparkdlc.seeker_console.drive_car"),
-                    button -> openRemote(SeekerSessionMode.CAR))
-                    .dimensions(x, y, innerWidth, BUTTON_HEIGHT).build());
-            y += BUTTON_HEIGHT + BUTTON_GAP;
-            cameraButton = addDrawableChild(ButtonWidget.builder(
-                    Text.translatable("screen.sparkdlc.seeker_console.view_camera"),
-                    button -> openRemote(SeekerSessionMode.CAMERA))
-                    .dimensions(x, y, innerWidth, BUTTON_HEIGHT).build());
-            y += BUTTON_HEIGHT + BUTTON_GAP;
-            recallButton = addDrawableChild(ButtonWidget.builder(
-                    Text.translatable("screen.sparkdlc.seeker_console.recall_car"), button -> setConfirming(true))
-                    .dimensions(x, y, innerWidth, BUTTON_HEIGHT).build());
-            y += BUTTON_HEIGHT + BUTTON_GAP;
-            if (networkVisible()) {
-                networkButton = addDrawableChild(ButtonWidget.builder(
-                        Text.translatable("screen.sparkdlc.seeker_console.network"), button -> openPoliceNetwork())
-                        .dimensions(x, y, innerWidth, BUTTON_HEIGHT).build());
-                y += BUTTON_HEIGHT + BUTTON_GAP;
+            notice = hotbarHintVisible()
+                    ? textRenderer.wrapLines(Text.translatable("screen.sparkdlc.seeker_console.hint.hotbar"),
+                            layout.innerWidth())
+                    : List.of();
+            layout = SeekerConsoleLayout.centered(width, height, Math.min(2, notice.size()));
+            driveButton = key(Key.DRIVE, layout.left(), layout.primaryY(), layout.bayWidth(),
+                    button -> openRemote(SeekerSessionMode.CAR));
+            cameraButton = key(Key.VIEW, layout.right(), layout.primaryY(), layout.bayWidth(),
+                    button -> openRemote(SeekerSessionMode.CAMERA));
+            boolean tablet = networkVisible();
+            int keyWidth = layout.footerWidth(tablet);
+            recallButton = key(Key.RECALL, layout.left(), layout.footerY(), keyWidth, button -> setConfirming(true));
+            if (tablet) {
+                networkButton = key(Key.TABLET, layout.tabletX(), layout.footerY(), keyWidth,
+                        button -> openPoliceNetwork());
             }
-            if (hotbarHintVisible()) {
-                hintY = y;
-                y += ROW_HEIGHT;
-            }
-            addDrawableChild(ButtonWidget.builder(Text.translatable("screen.sparkdlc.seeker_console.close"),
-                    button -> close()).dimensions(x, y, innerWidth, BUTTON_HEIGHT).build());
+            int closeX = layout.left() + layout.innerWidth() - keyWidth;
+            key(Key.CLOSE, closeX, layout.footerY(), keyWidth, button -> close());
         }
         refreshButtons();
+    }
+
+    private ConsoleButton key(Key key, int x, int y, int width, ButtonWidget.PressAction action) {
+        return addDrawableChild(new ConsoleButton(key, x, y, width, action));
     }
 
     @Override
@@ -189,34 +148,28 @@ public class SeekerConsoleScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        context.fill(0, 0, width, height, 0x90000000);
-        int right = panelX + panelWidth;
-        context.fill(panelX - 1, panelY - 1, right + 1, panelY + panelHeight + 1, BORDER_COLOR);
-        context.fill(panelX, panelY, right, panelY + panelHeight, PANEL_COLOR);
-        int innerWidth = Math.max(1, panelWidth - PADDING * 2);
-        context.drawCenteredTextWithShadow(textRenderer, fit(title, innerWidth),
-                panelX + panelWidth / 2, panelY + PADDING, SeekerRules.COLOR);
         ClientPlayerEntity player = client == null ? null : client.player;
+        int ticks = SeekerClientState.markRemainingTicks();
+        boolean marked = player != null && SeekerClientState.markTarget() != null && ticks > 0;
+        Text mark = marked ? Text.translatable("screen.sparkdlc.seeker_console.mark",
+                SeekerConsoleRules.secondsCeil(ticks)) : Text.translatable("screen.sparkdlc.seeker_console.mark.none");
+        SeekerConsolePaint.panel(context, textRenderer, layout, title, mark, marked);
         if (player == null) {
             return;
         }
-        int y = panelY + PADDING + ROW_HEIGHT + 6;
-        for (StatusRow row : statusRows(player)) {
-            context.drawTextWithShadow(textRenderer, fit(row.text(), innerWidth),
-                    panelX + PADDING, y, row.color());
-            y += ROW_HEIGHT;
-        }
-        y += 6;
-        if (confirmingRecall) {
-            for (OrderedText line : confirmLines) {
-                context.drawTextWithShadow(textRenderer, line, panelX + PADDING, y, WARNING_COLOR);
-                y += textRenderer.fontHeight + 2;
-            }
-        } else if (hotbarHintVisible()) {
-            context.drawTextWithShadow(textRenderer,
-                    fit(Text.translatable("screen.sparkdlc.seeker_console.hint.hotbar"), innerWidth),
-                    panelX + PADDING, hintY + 1, HINT_COLOR);
-        }
+        SeekerCarState car = SeekerClientState.carState();
+        int cooldown = SeekerCooldowns.remainingTicks(player);
+        SeekerConsoleRules.CarStatus status = SeekerConsoleRules.carStatus(car, cooldown);
+        SeekerConsolePaint.car(context, textRenderer, layout, status, carValue(player, status, cooldown),
+                SeekerConsoleRules.batteryVisible(car) ? SeekerClientState.carBattery() : -1);
+        SeekerDeviceAvailability.CameraSummary cameras = SeekerDeviceAvailability.cameraSummary(client);
+        Text value = cameras.count() > 0
+                ? withDistance("screen.sparkdlc.seeker_console.camera.placed",
+                        "screen.sparkdlc.seeker_console.camera.placed.unknown_distance",
+                        cameras.nearestHorizontalDistanceSquared(), cameras.count())
+                : Text.translatable("screen.sparkdlc.seeker_console.camera.none");
+        SeekerConsolePaint.camera(context, textRenderer, layout, value, cameras.count() > 0);
+        SeekerConsolePaint.notice(context, textRenderer, layout, notice, confirmingRecall);
     }
 
     // ---- Actions / 动作 ----
@@ -267,13 +220,13 @@ public class SeekerConsoleScreen extends Screen {
 
     private void refreshButtons() {
         if (driveButton != null) {
-            applyAvailability(driveButton, "screen.sparkdlc.seeker_console.drive_car", carAvailability());
+            applyAvailability(driveButton, carAvailability());
         }
         if (cameraButton != null) {
-            applyAvailability(cameraButton, "screen.sparkdlc.seeker_console.view_camera", cameraAvailability());
+            applyAvailability(cameraButton, cameraAvailability());
         }
         if (recallButton != null) {
-            applyAvailability(recallButton, "screen.sparkdlc.seeker_console.recall_car", recallAvailability());
+            applyAvailability(recallButton, recallAvailability());
         }
         if (confirmButton != null) {
             confirmButton.active = !sent && recallAvailability() == SeekerConsoleRules.Availability.AVAILABLE;
@@ -283,9 +236,9 @@ public class SeekerConsoleScreen extends Screen {
         }
     }
 
-    private void applyAvailability(ButtonWidget button, String key, SeekerConsoleRules.Availability availability) {
+    private void applyAvailability(ConsoleButton button, SeekerConsoleRules.Availability availability) {
         button.active = !sent && availability == SeekerConsoleRules.Availability.AVAILABLE;
-        MutableText label = Text.translatable(key);
+        MutableText label = button.key.label();
         if (availability == SeekerConsoleRules.Availability.UNAVAILABLE) {
             label.append(" (").append(Text.translatable("screen.sparkdlc.seeker_console.unavailable")).append(")");
         }
@@ -316,22 +269,15 @@ public class SeekerConsoleScreen extends Screen {
                 TabletItemLookup.isTablet(player.getStackInHand(hand)), hand == Hand.OFF_HAND);
     }
 
-    private int statusRowCount() {
-        return 3 + (SeekerConsoleRules.batteryVisible(SeekerClientState.carState()) ? 1 : 0);
-    }
-
     private int currentLayoutKey() {
         return (confirmingRecall ? 1 : 0) | (networkVisible() ? 2 : 0) | (hotbarHintVisible() ? 4 : 0)
-                | (statusRowCount() << 3);
+                | (SeekerConsoleRules.batteryVisible(SeekerClientState.carState()) ? 8 : 0);
     }
 
-    private List<StatusRow> statusRows(ClientPlayerEntity player) {
-        List<StatusRow> rows = new ArrayList<>(4);
-        SeekerCarState carState = SeekerClientState.carState();
-        int cooldown = SeekerCooldowns.remainingTicks(player);
+    private Text carValue(ClientPlayerEntity player, SeekerConsoleRules.CarStatus status, int cooldown) {
         SeekerDeviceEntity car = SeekerDeviceAvailability.resolve(client, SeekerClientState.carEntityId(),
                 SeekerCarEntity.class);
-        Text carValue = switch (SeekerConsoleRules.carStatus(carState, cooldown)) {
+        return switch (status) {
             case NONE -> Text.translatable("screen.sparkdlc.seeker_console.car.none");
             case READY -> Text.translatable("screen.sparkdlc.seeker_console.car.ready");
             case COOLDOWN -> Text.translatable("screen.sparkdlc.seeker_console.car.cooldown",
@@ -342,34 +288,6 @@ public class SeekerConsoleScreen extends Screen {
                     SeekerDeviceAvailability.horizontalDistanceSquared(player, car));
             case SWALLOWED -> Text.translatable("screen.sparkdlc.seeker_console.car.swallowed");
         };
-        rows.add(new StatusRow(labelled("screen.sparkdlc.seeker_console.car", carValue), TEXT_COLOR));
-        if (SeekerConsoleRules.batteryVisible(carState)) {
-            int battery = SeekerClientState.carBattery();
-            int color = SeekerRules.isBatteryCritical(battery) ? CRITICAL_COLOR
-                    : SeekerRules.isBatteryWarning(battery) ? WARNING_COLOR : TEXT_COLOR;
-            rows.add(new StatusRow(Text.translatable("screen.sparkdlc.seeker_console.battery", battery), color));
-        }
-        SeekerDeviceAvailability.CameraSummary cameras = SeekerDeviceAvailability.cameraSummary(client);
-        Text cameraValue = cameras.count() > 0
-                ? withDistance("screen.sparkdlc.seeker_console.camera.placed",
-                        "screen.sparkdlc.seeker_console.camera.placed.unknown_distance",
-                        cameras.nearestHorizontalDistanceSquared(), cameras.count())
-                : Text.translatable("screen.sparkdlc.seeker_console.camera.none");
-        rows.add(new StatusRow(labelled("screen.sparkdlc.seeker_console.camera", cameraValue), TEXT_COLOR));
-        int markTicks = SeekerClientState.markRemainingTicks();
-        rows.add(SeekerClientState.markTarget() != null && markTicks > 0
-                ? new StatusRow(Text.translatable("screen.sparkdlc.seeker_console.mark",
-                        SeekerConsoleRules.secondsCeil(markTicks)), CRITICAL_COLOR)
-                : new StatusRow(Text.translatable("screen.sparkdlc.seeker_console.mark.none"), HINT_COLOR));
-        return rows;
-    }
-
-    private OrderedText fit(Text text, int maxWidth) {
-        return Language.getInstance().reorder(textRenderer.trimToWidth(text, maxWidth));
-    }
-
-    private static Text labelled(String labelKey, Text value) {
-        return Text.translatable(labelKey).append(": ").append(value);
     }
 
     /**
@@ -389,6 +307,25 @@ public class SeekerConsoleScreen extends Screen {
         return Text.translatable(key, arguments);
     }
 
-    private record StatusRow(Text text, int color) {
+    /** Vanilla owns focus, narration and activation. / 焦点、旁白和激活仍交给原版。 */
+    private final class ConsoleButton extends ButtonWidget {
+        private final Key key;
+        private long pressedUntil;
+
+        ConsoleButton(Key key, int x, int y, int width, PressAction action) {
+            super(x, y, width, SeekerConsoleLayout.KEY_HEIGHT, key.label(), action, DEFAULT_NARRATION_SUPPLIER);
+            this.key = key;
+        }
+
+        @Override
+        public void onPress() {
+            pressedUntil = Util.getMeasuringTimeMs() + 100L;
+            super.onPress();
+        }
+
+        @Override
+        protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+            SeekerConsolePaint.button(context, textRenderer, this, key, Util.getMeasuringTimeMs() < pressedUntil);
+        }
     }
 }

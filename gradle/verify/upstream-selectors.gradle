@@ -1451,6 +1451,19 @@ def watheClientMixinContracts = [
                 providerDescriptor: "()Z"
         ],
         [
+                // The same player has no chat either (owner 2026-12-16): Wathe's one question for drawing the chat and
+                // for the keys that open it. / 同一名玩家也没有聊天（所有者 2026-12-16）：Wathe 绘制聊天与打开聊天的按键
+                // 共用的那一个询问。
+                configName: "role.killer.remiliaservant.RemiliaHeldChatMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/killer/remiliaservant/RemiliaHeldChatMixin.class",
+                handler: "sparkdlc\$hideRemiliaHeldChat",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;",
+                selector: "shouldDisableChat()Z",
+                providerEntry: "dev/doctor4t/wathe/client/WatheClient.class",
+                providerMethod: "shouldDisableChat",
+                providerDescriptor: "()Z"
+        ],
+        [
                 // The Tomato Head's tomato form (2026-12-09): a living killer-faction viewer's instinct never outlines
                 // a tomato; a veto-only wrap at Hanna's priority. / 特码头的西红柿形态（2026-12-09）：杀手阵营存活观察者的
                 // 本能永不勾勒西红柿；与汉娜同优先级的纯否决包装。

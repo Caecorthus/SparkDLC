@@ -26,6 +26,8 @@ import dev.caecorthus.sparkdlc.role.FeigningVictims;
 import dev.caecorthus.sparkdlc.role.killer.kidnapper.KidnapperControlComponent;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphMarkPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphlingService;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaConversionService;
+import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaRules;
 import dev.caecorthus.sparkdlc.role.killer.saboteur.SaboteurRules;
 import dev.caecorthus.sparkdlc.role.neutral.cat.SchrodingersCatService;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanFeignService;
@@ -62,8 +64,9 @@ import org.jetbrains.annotations.Nullable;
  * (a T-Virus-revived Pathogen has spoken again since 2026-12-13). Traits: the two-way mute of a Depression psycho.
  * The mod's own roles: the Wraith life-cycle voice rules, the mutes of players who play dead or are hidden, the
  * Saboteur's faction voice, the Blind's lowest-priority voice perception, and on a physical client the Holy Flash and
- * BEAR hearing filters ({@link ClientVoiceReceivers}). Appended since: the time stop's mute, and the silence and
- * private relay of a self-select opening ({@link #registerSelfSelectVoiceRules}).</p>
+ * BEAR hearing filters ({@link ClientVoiceReceivers}). Appended since: the time stop's mute, the silence and
+ * private relay of a self-select opening ({@link #registerSelfSelectVoiceRules}), and the dead channel a player
+ * Remilia marked does not hear ({@link #registerRemiliaHoldVoiceRules}).</p>
  *
  * 本模组唯一的 Simple Voice Chat 插件（{@code fabric.mod.json} 的 {@code voicechat}）。它取代了三个插件，
  * {@link #registerEvents} 按它们原有的顺序与优先级注册各处理器：Simple Voice Chat 用稳定排序按优先级排列同一事件的处理器，
@@ -72,8 +75,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>职业套件：变形试剂的语音伪装、记者的转发，以及小丑时刻的静音（被 T病毒复活的病原体自 2026-12-13 起可以说话）。词条：抑郁疯魔期间的双向静音。
  * 本模组自有职业：冤魂生命周期各阶段的语音规则、装死或隐藏玩家的静音、破坏者的阵营语音、盲人最低优先级的语音感知，
- * 以及物理客户端上的圣光弹与 BEAR 听力滤波（{@link ClientVoiceReceivers}）。此后追加：时停的静音，以及自选局开局阶段的沉默与
- * 私密转发（{@link #registerSelfSelectVoiceRules}）。</p>
+ * 以及物理客户端上的圣光弹与 BEAR 听力滤波（{@link ClientVoiceReceivers}）。此后追加：时停的静音，自选局开局阶段的沉默与
+ * 私密转发（{@link #registerSelfSelectVoiceRules}），以及被蕾米莉亚标记的玩家听不到的死亡频道
+ * （{@link #registerRemiliaHoldVoiceRules}）。</p>
  *
  * <p>变形试剂的语音伪装规则分两段：
  * 1. 正在试剂变形成别人的玩家，自己的麦克风包直接取消，避免“外观像 B、声音却从 A 本体发出”。
@@ -125,7 +129,40 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         ClientVoiceReceivers.registerSpeakerHudOnClient(registration);
         registerTimeStopVoiceRules(registration);
         registerSelfSelectVoiceRules(registration);
+        registerRemiliaHoldVoiceRules(registration);
         VoicechatPlugin.super.registerEvents(registration);
+    }
+
+    /**
+     * Remilia's mark (owner 2026-12-16: "无法听到死亡频道的语音，只有拒绝复活后才能…听死亡频道"): until the hold lets go, the
+     * marked player hears no dead player, who would tell them who is who before they come back as a servant
+     * ({@link RemiliaRules#heldCannotHear}). They stay in Wathe's spectator group, so nothing has to be put back
+     * afterwards; they are not muted, and the living near the corpse are still heard. Highest priority and appended
+     * after every earlier handler, which all keep their place (equal-priority handlers only cancel). Voice thread: the
+     * component flag is all that is read of the hold ({@link RemiliaConversionService#isCutOff}).
+     * 蕾米莉亚的标记（所有者 2026-12-16：“无法听到死亡频道的语音，只有拒绝复活后才能…听死亡频道”）：固定解除之前，被标记的玩家听不到
+     * 任何死者说话，否则死者会在他作为仆从回来之前告诉他谁是什么身份（{@link RemiliaRules#heldCannotHear}）。他仍留在 Wathe 的旁观者
+     * 群组里，因此事后无需恢复任何东西；他不会被静音，尸体附近存活玩家的声音也照常听得到。最高优先级，追加在所有更早的处理器之后，
+     * 它们的位置都不变（同优先级的处理器都只做取消）。语音线程：关于固定只读取组件标记（{@link RemiliaConversionService#isCutOff}）。
+     */
+    private void registerRemiliaHoldVoiceRules(EventRegistration registration) {
+        registration.registerEvent(EntitySoundPacketEvent.class, this::blockRemiliaHeldListener, Integer.MAX_VALUE);
+        registration.registerEvent(LocationalSoundPacketEvent.class, this::blockRemiliaHeldListener, Integer.MAX_VALUE);
+        registration.registerEvent(StaticSoundPacketEvent.class, this::blockRemiliaHeldListener, Integer.MAX_VALUE);
+    }
+
+    private <T extends Packet> void blockRemiliaHeldListener(SoundPacketEvent<T> event) {
+        ServerPlayerEntity listener = resolveServerPlayer(event.getReceiverConnection());
+        if (listener == null || !RemiliaConversionService.isCutOff(listener)) {
+            return;
+        }
+        // A packet that names no online player (another plugin's audio) is nobody dead speaking.
+        // 没有指明任何在线玩家的语音包（其他插件的音频）不是死者在说话。
+        ServerPlayerEntity speaker = soundPacketSpeaker(event, listener);
+        if (RemiliaRules.heldCannotHear(true, SoundPacketEvent.SOURCE_GROUP.equals(event.getSource()),
+                speaker == null || GameFunctions.isPlayerPlayingAndAlive(speaker))) {
+            event.cancel();
+        }
     }
 
     /**

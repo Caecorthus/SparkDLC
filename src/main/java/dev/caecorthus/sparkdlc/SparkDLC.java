@@ -269,6 +269,9 @@ public final class SparkDLC implements ModInitializer {
         // their purchases; appended last. / 商人（所有者 2026-12-15）：一个排在所有锁定之后的实体使用回调，以及其购买的回放
         // 文本；追加在最后。
         dev.caecorthus.sparkdlc.merchant.MerchantService.register();
+        // With Easy NPC installed only: one entity-load callback in a phase before the default one. / 仅在装有 Easy NPC 时：
+        // 一个排在默认阶段之前的实体加载回调。
+        dev.caecorthus.sparkdlc.compat.easynpc.EasyNpcMapCopies.register();
     }
 
     /**

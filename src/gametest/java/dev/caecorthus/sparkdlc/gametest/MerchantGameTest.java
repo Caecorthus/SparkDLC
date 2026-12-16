@@ -35,6 +35,7 @@ import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
 import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
+import net.minecraft.screen.NamedScreenHandlerFactory;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ConnectedClientData;
@@ -55,7 +56,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.concurrent.locks.LockSupport;
 
 /**
  * Merchants on a real server: the click, the purchase, the copy of a map and the command. What editing and buying do
@@ -64,15 +67,15 @@ import java.util.UUID;
  * （{@link VendingMachineGameTest}）。
  */
 public final class MerchantGameTest implements FabricGameTest {
-    private static final Vec3d STALL = new Vec3d(2.5, 1.0, 2.5);
+    static final Vec3d STALL = new Vec3d(2.5, 1.0, 2.5);
     /** In front of the stall, within every player's reach. / 摊位前方，在任何玩家的交互距离之内。 */
-    private static final Vec3d NEAR = new Vec3d(2.5, 1.0, 4.5);
+    static final Vec3d NEAR = new Vec3d(2.5, 1.0, 4.5);
     /** Far outside the structure, out of reach. / 远在结构之外，超出交互距离。 */
     private static final Vec3d FAR = new Vec3d(2.5, 1.0, 40.5);
 
-    private static final VendingOffer COINS =
+    static final VendingOffer COINS =
             new VendingOffer(new ItemStack(Items.BREAD, 3), VendingCurrency.COIN, 5);
-    private static final VendingOffer MANA =
+    static final VendingOffer MANA =
             new VendingOffer(new ItemStack(Items.APPLE, 2), VendingCurrency.MANA, 3);
 
     /**
@@ -255,7 +258,7 @@ public final class MerchantGameTest implements FabricGameTest {
         check(other.spawnEntity(twin), "the twin did not spawn");
         context.createTimedTaskRunner()
                 // The twin can be looked up some ticks after its chunk was asked for. / 请求区块数刻之后才能查找到它。
-                .createAndAdd(() -> check(other.getEntity(first.getUuid()) == twin, "the other world has no twin"))
+                .createAndAdd(() -> await(other.getEntity(first.getUuid()) == twin, "the other world has no twin"))
                 .createAndAddReported(() -> {
                     ServerCommandSource source = other.getServer().getCommandSource().withWorld(other).withSilent();
                     boolean bound = run(source, "sparkdlc merchant bind " + first.getUuidAsString());
@@ -270,8 +273,10 @@ public final class MerchantGameTest implements FabricGameTest {
     // -----------------------------------------------------------------------------------------------------------------
 
     /** Keeps the merchant views the server sends its player, and sends nothing. / 记下服务端发给该玩家的商人视图，不发送任何数据。 */
-    private static final class ViewHandler extends ServerPlayNetworkHandler {
-        private final List<VendingMachineViewS2CPacket.Mode> opened = new ArrayList<>();
+    static final class ViewHandler extends ServerPlayNetworkHandler {
+        final List<VendingMachineViewS2CPacket.Mode> opened = new ArrayList<>();
+        /** Every other packet by its name, so a test sees a screen of another mod. / 其余每个数据包的名字，让测试看到其他模组的界面。 */
+        final List<String> others = new ArrayList<>();
         private @Nullable Text notice;
 
         ViewHandler(ServerPlayerEntity player) {
@@ -284,6 +289,9 @@ public final class MerchantGameTest implements FabricGameTest {
             if (packet instanceof CustomPayloadS2CPacket custom && custom.payload() instanceof MerchantViewS2CPacket view) {
                 opened.add(view.mode());
                 notice = view.notice().orElse(null);
+            } else {
+                others.add(packet instanceof CustomPayloadS2CPacket custom
+                        ? custom.payload().getId().id().toString() : packet.getClass().getSimpleName());
             }
         }
 
@@ -300,8 +308,10 @@ public final class MerchantGameTest implements FabricGameTest {
     }
 
     /** A fake player with a chosen permission level, as in {@link VendingMachineGameTest}. / 具有指定权限等级的假玩家，与 {@link VendingMachineGameTest} 相同。 */
-    private static final class TestPlayer extends FakePlayer {
+    static final class TestPlayer extends FakePlayer {
         private final int permissionLevel;
+        /** How many container screens were opened for it. / 为它打开过多少个容器界面。 */
+        int screens;
 
         private TestPlayer(ServerWorld world, GameProfile profile, int permissionLevel) {
             super(world, profile);
@@ -312,16 +322,22 @@ public final class MerchantGameTest implements FabricGameTest {
         protected int getPermissionLevel() {
             return permissionLevel;
         }
+
+        @Override
+        public OptionalInt openHandledScreen(@Nullable NamedScreenHandlerFactory factory) {
+            screens++;
+            return OptionalInt.empty();
+        }
     }
 
-    private static TestPlayer player(TestContext context, String name, int permissionLevel, GameMode mode) {
+    static TestPlayer player(TestContext context, String name, int permissionLevel, GameMode mode) {
         TestPlayer player = new TestPlayer(context.getWorld(), new GameProfile(UUID.randomUUID(), name), permissionLevel);
         player.changeGameMode(mode);
         stand(context, player, NEAR);
         return player;
     }
 
-    private static void stand(TestContext context, ServerPlayerEntity player, Vec3d relative) {
+    static void stand(TestContext context, ServerPlayerEntity player, Vec3d relative) {
         Vec3d pos = context.getAbsolute(relative);
         player.refreshPositionAndAngles(pos.x, pos.y, pos.z, 180.0F, 0.0F);
     }
@@ -338,7 +354,7 @@ public final class MerchantGameTest implements FabricGameTest {
     }
 
     /** Stocks the merchant through the editor's own path. / 经由编辑界面自身的路径进货。 */
-    private static void stock(TestContext context, MobEntity merchant, VendingOffer... offers) {
+    static void stock(TestContext context, MobEntity merchant, VendingOffer... offers) {
         TestPlayer operator = player(context, "merchant-stock", 2, GameMode.CREATIVE);
         MerchantService.save(operator, new SaveMerchantC2SPacket(merchant.getId(), 0, offers.length, List.of(offers)));
         check(MerchantComponent.KEY.get(merchant).offers().size() == offers.length, "the merchant was not stocked");
@@ -350,11 +366,11 @@ public final class MerchantGameTest implements FabricGameTest {
         return copy;
     }
 
-    private static boolean run(ServerPlayerEntity player, String command) {
+    static boolean run(ServerPlayerEntity player, String command) {
         return run(player.getCommandSource(), command);
     }
 
-    private static boolean run(ServerCommandSource source, String command) {
+    static boolean run(ServerCommandSource source, String command) {
         try {
             return source.getServer().getCommandManager().getDispatcher().execute(command, source) > 0;
         } catch (CommandSyntaxException refused) {
@@ -367,7 +383,7 @@ public final class MerchantGameTest implements FabricGameTest {
     }
 
     /** One server task, so no tick and no other test sees the round ({@link VendingMachineGameTest}). / 全部在同一个服务器任务内，因此没有任何 tick 或其他测试会看到这局对局（{@link VendingMachineGameTest}）。 */
-    private static void inRound(ServerPlayerEntity player, Role role, Runnable body) {
+    static void inRound(ServerPlayerEntity player, Role role, Runnable body) {
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getServerWorld());
         GameWorldComponent.GameStatus before = game.getGameStatus();
         game.addRole(player.getUuid(), role);
@@ -380,7 +396,19 @@ public final class MerchantGameTest implements FabricGameTest {
         }
     }
 
-    private static void check(boolean condition, String rule) {
+    /**
+     * A check the task runner repeats every tick. The test server ticks without a pause while chunks load in real time,
+     * so each failed try gives the loading a moment.
+     * 由任务执行器每 tick 重试的检查。测试服务器不间断地 tick，而区块加载需要真实时间，因此每次未通过都给加载留出片刻。
+     */
+    static void await(boolean condition, String rule) {
+        if (!condition) {
+            LockSupport.parkNanos(2_000_000L);
+        }
+        check(condition, rule);
+    }
+
+    static void check(boolean condition, String rule) {
         if (!condition) {
             throw new GameTestException(rule);
         }

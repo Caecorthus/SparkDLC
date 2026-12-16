@@ -5,25 +5,29 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent.SpawnPoi
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
+import org.jetbrains.annotations.Nullable;
 import org.ladysnake.cca.api.v3.component.Component;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 
 /**
  * What an administrator set up for the Rain-Prayer Village mode on one map (CCA {@code sparkdlc:rain_village_map}; a
  * Wathe map is a dimension, so a world component is per map): how many Vengeful Souls a round here has
- * ({@code /sparkdlc rainVillage souls}), and where each side appears in each of the two worlds
- * ({@code /sparkdlc rainVillage spawnPoint}). Saved with the world, server only, never synced.
+ * ({@code /sparkdlc rainVillage souls}), the places of each side ({@code /sparkdlc rainVillage spawnPoint}): where
+ * the Operators begin, and the lair of the souls, and the places of the Operators' objectives
+ * ({@code /sparkdlc rainVillage altar | relic}). Saved with the world, server only, never synced.
  * 管理员为某张地图设置的祈雨村模式数据（CCA {@code sparkdlc:rain_village_map}；Wathe 的一张地图就是一个维度，因此世界组件即按地图
- * 保存）：此地图一局有多少名怨魂（{@code /sparkdlc rainVillage souls}），以及每个阵营在两个世界中各自出现的位置
- * （{@code /sparkdlc rainVillage spawnPoint}）。随存档保存，仅服务端，从不同步。
+ * 保存）：此地图一局有多少名怨魂（{@code /sparkdlc rainVillage souls}），每个阵营的位置
+ * （{@code /sparkdlc rainVillage spawnPoint}）：干员的初始点与怨魂的巢穴，以及干员目标的位置
+ * （{@code /sparkdlc rainVillage altar | relic}）。随存档保存，仅服务端，从不同步。
  */
 public final class RainVillageMapComponent implements Component {
     public static final ComponentKey<RainVillageMapComponent> KEY = ComponentRegistry.getOrCreate(
@@ -31,10 +35,16 @@ public final class RainVillageMapComponent implements Component {
 
     private static final String SOULS_KEY = "Souls";
     private static final String SPAWNS_KEY = "SpawnPoints";
+    private static final String ALTAR_KEY = "Altar";
+    private static final String RELICS_KEY = "Relics";
 
     private int souls = RainVillageRules.AUTO_SOULS;
-    // By the list's saved name; a list without a point is absent. / 以列表的存盘名为键；没有出生点的列表不存在。
-    private final Map<String, List<SpawnPoint>> spawnPoints = new TreeMap<>();
+    // Saved under the side's id; a side without a point may be absent. / 以阵营 id 为名存盘；没有出生点的阵营可以不存在。
+    private final Map<RainVillageSide, List<SpawnPoint>> spawnPoints = new EnumMap<>(RainVillageSide.class);
+
+    private @Nullable Vec3d altar;
+    // Saved under the keepsake's id. / 以信物 id 为名存盘。
+    private final Map<RainVillageRelic, Vec3d> relicPlaces = new EnumMap<>(RainVillageRelic.class);
 
     public RainVillageMapComponent(World world) {
     }
@@ -54,16 +64,16 @@ public final class RainVillageMapComponent implements Component {
     }
 
     /**
-     * Where {@code side} appears in {@code phase}, in the order they were added; empty when never set.
-     * {@code side} 在 {@code phase} 中出现的位置，按添加顺序；从未设定时为空。
+     * The places of {@code side}, in the order they were added; empty when never set.
+     * {@code side} 的位置，按添加顺序；从未设定时为空。
      */
-    public List<SpawnPoint> spawnPoints(RainVillagePhase phase, RainVillageSide side) {
-        return Collections.unmodifiableList(spawnPoints.getOrDefault(listName(phase, side), List.of()));
+    public List<SpawnPoint> spawnPoints(RainVillageSide side) {
+        return Collections.unmodifiableList(spawnPoints.getOrDefault(side, List.of()));
     }
 
     /** Adds a point; returns its number from 1, 0 when the list is full. / 添加一个点；返回从 1 起的编号，列表已满时返回 0。 */
-    public int addSpawnPoint(RainVillagePhase phase, RainVillageSide side, SpawnPoint point) {
-        List<SpawnPoint> points = spawnPoints.computeIfAbsent(listName(phase, side), name -> new ArrayList<>());
+    public int addSpawnPoint(RainVillageSide side, SpawnPoint point) {
+        List<SpawnPoint> points = spawnPoints.computeIfAbsent(side, key -> new ArrayList<>());
         if (points.size() >= RainVillageRules.MAX_SPAWN_POINTS) {
             return 0;
         }
@@ -72,20 +82,40 @@ public final class RainVillageMapComponent implements Component {
     }
 
     /** Removes point {@code number}; the ones after it move up. / 移除第 {@code number} 个点；其后的点依次前移。 */
-    public boolean removeSpawnPoint(RainVillagePhase phase, RainVillageSide side, int number) {
-        if (number < 1 || number > spawnPoints(phase, side).size()) {
+    public boolean removeSpawnPoint(RainVillageSide side, int number) {
+        if (number < 1 || number > spawnPoints(side).size()) {
             return false;
         }
-        spawnPoints.get(listName(phase, side)).remove(number - 1);
+        spawnPoints.get(side).remove(number - 1);
         return true;
     }
 
-    public void clearSpawnPoints(RainVillagePhase phase, RainVillageSide side) {
-        spawnPoints.remove(listName(phase, side));
+    public void clearSpawnPoints(RainVillageSide side) {
+        spawnPoints.remove(side);
     }
 
-    private static String listName(RainVillagePhase phase, RainVillageSide side) {
-        return phase.id() + "." + side.id();
+    /** Where the keepsakes are offered; null when never set. / 供奉信物的地方；从未设定时为 null。 */
+    public @Nullable Vec3d altar() {
+        return altar;
+    }
+
+    /** Null takes the altar away. / 传入 null 即移除祭坛。 */
+    public void setAltar(@Nullable Vec3d altar) {
+        this.altar = altar;
+    }
+
+    /** Where {@code relic} is bound; null when never set. / {@code relic} 的所在地；从未设定时为 null。 */
+    public @Nullable Vec3d relicPlace(RainVillageRelic relic) {
+        return relicPlaces.get(relic);
+    }
+
+    /** Null takes the place away. / 传入 null 即移除该位置。 */
+    public void setRelicPlace(RainVillageRelic relic, @Nullable Vec3d place) {
+        if (place == null) {
+            relicPlaces.remove(relic);
+        } else {
+            relicPlaces.put(relic, place);
+        }
     }
 
     @Override
@@ -93,9 +123,44 @@ public final class RainVillageMapComponent implements Component {
         souls = Math.max(RainVillageRules.AUTO_SOULS, tag.getInt(SOULS_KEY));
         spawnPoints.clear();
         NbtCompound lists = tag.getCompound(SPAWNS_KEY);
-        for (String name : lists.getKeys()) {
-            spawnPoints.put(name, SpawnPoint.readList(lists.getList(name, NbtElement.COMPOUND_TYPE),
-                    RainVillageRules.MAX_SPAWN_POINTS));
+        // Until 2026-12-15 a side had one list for each of the two worlds. An old map keeps the one that means the same
+        // now: where the Operators began, and where the souls appeared in the hunt.
+        // 2026-12-15 之前，每个阵营在两个世界中各有一份列表。旧地图保留如今含义相同的那一份：干员的开局位置，以及怨魂在猎杀中
+        // 出现的位置。
+        readSpawnPoints(lists, RainVillageSide.OPERATORS, "operators", "surface.operators", "underworld.operators");
+        readSpawnPoints(lists, RainVillageSide.VENGEFUL_SOULS,
+                "vengeful_souls", "underworld.vengeful_souls", "surface.vengeful_souls");
+        altar = tag.contains(ALTAR_KEY) ? readPosition(tag.getCompound(ALTAR_KEY)) : null;
+        relicPlaces.clear();
+        NbtCompound relics = tag.getCompound(RELICS_KEY);
+        for (RainVillageRelic relic : RainVillageRelic.values()) {
+            if (relics.contains(relic.id())) {
+                relicPlaces.put(relic, readPosition(relics.getCompound(relic.id())));
+            }
+        }
+    }
+
+    static Vec3d readPosition(NbtCompound tag) {
+        return new Vec3d(tag.getDouble("X"), tag.getDouble("Y"), tag.getDouble("Z"));
+    }
+
+    static NbtCompound writePosition(Vec3d position) {
+        NbtCompound tag = new NbtCompound();
+        tag.putDouble("X", position.x);
+        tag.putDouble("Y", position.y);
+        tag.putDouble("Z", position.z);
+        return tag;
+    }
+
+    /** The first of {@code names} that holds a point is the side's list. / {@code names} 中第一个含有出生点的即为该阵营的列表。 */
+    private void readSpawnPoints(NbtCompound lists, RainVillageSide side, String... names) {
+        for (String name : names) {
+            List<SpawnPoint> points = SpawnPoint.readList(lists.getList(name, NbtElement.COMPOUND_TYPE),
+                    RainVillageRules.MAX_SPAWN_POINTS);
+            if (!points.isEmpty()) {
+                spawnPoints.put(side, points);
+                return;
+            }
         }
     }
 
@@ -106,13 +171,21 @@ public final class RainVillageMapComponent implements Component {
             tag.putInt(SOULS_KEY, souls);
         }
         NbtCompound lists = new NbtCompound();
-        spawnPoints.forEach((name, points) -> {
+        spawnPoints.forEach((side, points) -> {
             if (!points.isEmpty()) {
-                lists.put(name, SpawnPoint.writeList(points));
+                lists.put(side.id(), SpawnPoint.writeList(points));
             }
         });
         if (!lists.isEmpty()) {
             tag.put(SPAWNS_KEY, lists);
+        }
+        if (altar != null) {
+            tag.put(ALTAR_KEY, writePosition(altar));
+        }
+        if (!relicPlaces.isEmpty()) {
+            NbtCompound relics = new NbtCompound();
+            relicPlaces.forEach((relic, place) -> relics.put(relic.id(), writePosition(place)));
+            tag.put(RELICS_KEY, relics);
         }
     }
 }

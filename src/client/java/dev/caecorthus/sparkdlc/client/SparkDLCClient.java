@@ -218,7 +218,6 @@ import dev.caecorthus.sparkdlc.role.neutral.criminalreasoner.CriminalReasonerRul
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoRules;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithParticipationRules;
-import dev.caecorthus.sparkdlc.role.witch.curser.UseCurserAbilityC2SPacket;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionGunnerEntities;
 import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandFinalMomentService;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
@@ -369,8 +368,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // listener keeps its place. / 爆破模式（所有者 2026-12-06）：对手持炸弹的丢弃键，追加在最后，所有更早的客户端监听器
         // 位置不变。
         dev.caecorthus.sparkdlc.client.gamemode.demolition.DemolitionClient.register();
-        // Rain-Prayer Village mode (owner 2026-12-15): the key that votes to leave the surface world.
-        // 祈雨村模式（所有者 2026-12-15）：投票离开表世界的按键。
+        // Rain-Prayer Village mode (owner 2026-12-15): the key that votes to leave the surface world, the keepsake row
+        // and the objectives' markers.
+        // 祈雨村模式（所有者 2026-12-15）：投票离开表世界的按键、信物行与目标标记。
         dev.caecorthus.sparkdlc.client.gamemode.rainvillage.RainVillageClient.register();
         // The map environment boundary: snapshot cache, editor preview clock and snow source. Appended
         // after the editor so the editor's own world-switch cleanup lands first on the shared tick.

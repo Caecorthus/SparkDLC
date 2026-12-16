@@ -8,12 +8,16 @@ import dev.caecorthus.sparkdlc.net.MerchantViewS2CPacket;
 import dev.caecorthus.sparkdlc.net.SaveMerchantC2SPacket;
 import dev.caecorthus.sparkdlc.net.VendingMachineViewS2CPacket;
 import dev.caecorthus.sparkdlc.round.interaction.MapInteractionLock;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.registry.tag.DamageTypeTags;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
@@ -45,6 +49,7 @@ public final class MerchantService {
     public static void register() {
         UseEntityCallback.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, SHOP_PHASE);
         UseEntityCallback.EVENT.register(SHOP_PHASE, MerchantService::onUseEntity);
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register(MerchantService::allowDamage);
         MapInteractionLock.registerGameplayEntity(MerchantComponent::isMerchant);
         MerchantReplay.register();
     }
@@ -73,6 +78,18 @@ public final class MerchantService {
                     ? VendingMachineViewS2CPacket.Mode.OPEN_EDITOR : VendingMachineViewS2CPacket.Mode.OPEN_SHOP, null);
         }
         return ActionResult.SUCCESS;
+    }
+
+    /**
+     * Nothing in a round hurts a merchant. An NPC mod may decide about damage by its own settings instead of the
+     * vanilla invulnerable flag a binding sets, so the rule of that flag is asked again here, with its exceptions: a
+     * creative player, the void and {@code /kill}.
+     * 对局中的任何东西都伤不了商人。NPC 模组可能按自己的设置、而不是绑定时设置的原版无敌标记来决定是否受伤，因此这里再次按该标记的规则
+     * 判断，例外也与之相同：创造模式玩家、虚空与 {@code /kill}。
+     */
+    private static boolean allowDamage(LivingEntity entity, DamageSource source, float amount) {
+        return !MerchantComponent.isMerchant(entity) || source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)
+                || source.isSourceCreativePlayer();
     }
 
     /** Opens the editor of {@code mob}; false when {@code player} may not edit it or does not reach it. / 打开 {@code mob} 的编辑界面；{@code player} 无权编辑或够不到它时返回 false。 */

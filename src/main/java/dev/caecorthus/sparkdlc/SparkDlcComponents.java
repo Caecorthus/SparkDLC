@@ -818,13 +818,17 @@ public final class SparkDlcComponents
                 dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionMapComponent::new);
         // Rain-Prayer Village mode (owner 2026-12-13), appended after it: the running round of a map (who is on which side;
         // synced to everyone because the body-pool coverage, friendly fire and instinct rules read it on both sides,
-        // saved like the team fight round) and the map's set-up (the soul count; saved, never synced).
+        // saved like the team fight round), the map's set-up (the soul count and the places; saved, never synced) and
+        // the round's objectives (owner 2026-12-15; saved, synced, with the places for the Operators only).
         // 祈雨村模式（所有者 2026-12-13），追加在它之后：地图上进行中的对局（谁在哪个阵营；同步给所有人，因为血量池覆盖、友伤与本能
-        // 规则在两端都要读取它；与团队战对局一样存档）以及地图的设置（怨魂数；存档、不同步）。
+        // 规则在两端都要读取它；与团队战对局一样存档）、地图的设置（怨魂数与各处位置；存档、不同步），以及
+        // 对局的目标（所有者 2026-12-15；存档并同步，位置只发给干员）。
         registry.register(dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent.KEY,
                 dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent::new);
         registry.register(dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageMapComponent.KEY,
                 dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageMapComponent::new);
+        registry.register(dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRiteComponent.KEY,
+                dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRiteComponent::new);
     }
 
     @Override

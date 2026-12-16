@@ -1764,14 +1764,16 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             // 进攻队伍的旧写法是同一条命令，因此也是同样的一次编辑。
             edit(ctx, editing, admin, "sparkdlc teamFight attackers 1", 1);
             edit(ctx, editing, admin, "sparkdlc demolition attackers 2", 2);
-            // The Rain-Prayer Village mode's soul count and spawn points are such a set-up too; they are put back to
-            // their defaults here. / 祈雨村模式的怨魂数与出生点同样是这样的设置；这里把它们恢复为默认值。
+            // The Rain-Prayer Village mode's soul count, spawn points and places are such a set-up too; they are put
+            // back to their defaults here. / 祈雨村模式的怨魂数、出生点与各处位置同样是这样的设置；这里把它们恢复为默认值。
             edit(ctx, editing, admin, "sparkdlc rainVillage souls 3", 3);
             edit(ctx, editing, admin, "sparkdlc rainVillage souls auto", 1);
-            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint underworld souls", 1);
-            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint underworld souls remove 1", 1);
-            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint underworld souls", 1);
-            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint underworld souls clear", 1);
+            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint souls", 1);
+            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint souls remove 1", 1);
+            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint souls", 1);
+            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint souls clear", 1);
+            edit(ctx, editing, admin, "sparkdlc rainVillage altar", 1);
+            edit(ctx, editing, admin, "sparkdlc rainVillage altar clear", 1);
             DemolitionMapComponent demolition = DemolitionMapComponent.KEY.get(world);
             TeamFightMapComponent teamFight = TeamFightMapComponent.KEY.get(world);
             ctx.assertTrue(demolition.attackers() == 2 && demolition.spawnPoints().size() == 2
@@ -1859,8 +1861,9 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
                     "sparkdlc teamFight spawnPoint clear", "sparkdlc teamFight teams 2", "sparkdlc teamFight zoneCenter",
                     "sparkdlc teamFight zoneCenter clear", "sparkdlc teamFight attackers 2",
                     "sparkdlc rainVillage souls 3", "sparkdlc rainVillage souls auto",
-                    "sparkdlc rainVillage spawnPoint surface operators",
-                    "sparkdlc rainVillage spawnPoint surface operators clear", "sparkdlc merchant edit @s")) {
+                    "sparkdlc rainVillage spawnPoint operators",
+                    "sparkdlc rainVillage spawnPoint operators clear", "sparkdlc rainVillage relic ledger",
+                    "sparkdlc merchant edit @s")) {
                 ctx.assertTrue(refusedAsFrozen(admin, changing),
                         "'" + changing + "' was not refused with the reset message in a frozen editing copy");
             }

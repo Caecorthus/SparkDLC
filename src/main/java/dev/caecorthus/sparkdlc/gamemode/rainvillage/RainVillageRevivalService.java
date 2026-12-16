@@ -40,9 +40,9 @@ import java.util.UUID;
  * Nobody stays dead in a Rain-Prayer Village round (owner 2026-12-15): a soul comes back as what it was, a killed
  * Operator and whoever joins in the middle of the round come back as Vengeful Spirits.
  * <ul>
- *     <li>A death, or a join, only queues ({@link RainVillageRoundComponent#waiting}); the player stands up in a later
- *     tick of the mode, never inside the kill, whose outcome still has to find the victim dead. Until then the action
- *     bar counts down.</li>
+ *     <li>A death, or a join, only queues ({@link RainVillageRoundComponent#waiting}); the player stands up in the
+ *     souls' lair in a later tick of the mode, never inside the kill, whose outcome still has to find the victim dead.
+ *     Until then the action bar counts down.</li>
  *     <li>Every death of a member is sealed ({@link FinalDeaths}): no other revival, and no turning into a Wraith,
  *     competes with this one, which ignores the seal.</li>
  *     <li>A soul keeps role, items, coins and mana; only its life is new. The Sack Ghost's component was reset by its
@@ -57,8 +57,8 @@ import java.util.UUID;
  * Server only.
  * 祈雨村的对局里没有人会一直死去（所有者 2026-12-15）：怨魂以原本的身份归来，被杀的干员与对局中途加入的人以怨灵归来。
  * <ul>
- *     <li>死亡或加入只会排队（{@link RainVillageRoundComponent#waiting}）；玩家在模式之后的某个 tick 站起，绝不在击杀过程之中——
- *     击杀的结果仍需看到死者已死。此前动作栏会倒计时。</li>
+ *     <li>死亡或加入只会排队（{@link RainVillageRoundComponent#waiting}）；玩家在模式之后的某个 tick 于怨魂的巢穴站起，绝不在击杀
+ *     过程之中——击杀的结果仍需看到死者已死。此前动作栏会倒计时。</li>
  *     <li>成员的每次死亡都会被封存（{@link FinalDeaths}）：没有别的复活、也没有冤魂转化与它竞争，而它自己无视封存。</li>
  *     <li>怨魂保留身份、物品、金币与魔力，只有生命是新的。布袋鬼的组件已随死亡重置，因此会归还其阶段与开局诡物，而里世界冷却与
  *     已抽到的隐身不会被忘记（{@link RainVillageRoundComponent#ghostMemories}）。</li>
@@ -215,7 +215,7 @@ public final class RainVillageRevivalService {
                 .forEach(Entity::discard);
         player.stopRiding();
         player.extinguish();
-        SpawnPoint spawn = RainVillagePhaseService.randomSpawn(world, round.phase(), RainVillageSide.VENGEFUL_SOULS);
+        SpawnPoint spawn = RainVillagePhaseService.randomLairPoint(world);
         BodyRevival.backToLife(world, player, new Vec3d(spawn.x(), spawn.y(), spawn.z()), spawn.yaw(), spawn.pitch());
         PlayerMoodComponent.KEY.get(player).reset();
         PlayerStaminaComponent.KEY.get(player).reset();

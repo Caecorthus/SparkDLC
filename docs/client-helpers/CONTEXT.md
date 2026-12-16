@@ -631,6 +631,18 @@ ever shortens the fog, so Blindness, water and the realm's nearer fog win; the S
 colours, the Blind's view its own distance. No shader, block change or music.
 _Avoid_: realm (that is the Sack Ghost's), Otherworld (the Specter's)
 
+**Keepsake row and objective markers**:
+How a Rain-Prayer Village round with objectives shows them (owner 2026-12-15), both from `RainVillageRiteComponent`
+alone (`client.gamemode.rainvillage`, every number in `RainVillageRiteLayout`). The row (`RainVillageRiteHud`) is for
+every member of either side, the waiting dead too: the keepsakes as 16 px icons (dim = with its dead one, plain =
+carried, pulsing = on the ground, gold mark = offered) and offered / all, at the top right under money, team wallet and
+mana (`WitchManaHudRenderer.columnBottom`); it moves under the task compass or the Sack Ghost's realm panel where they
+would touch. The markers (`RainVillageRiteMarkers`) are for living Operators alone, in both worlds: an icon through
+walls at every bound place, fallen keepsake and the altar, smaller and fainter from 12 to 80 blocks away; only the one
+nearest to the crosshair, within 10 degrees, has its name and distance. The altar is larger and breathes while the viewer
+carries something or everything is offered. F1 hides both, any open screen the row, Blindness the markers.
+_Avoid_: item, waypoint
+
 **Safety rule for unrelated roles/talents/sounds**:
 The rule that anything outside the named assist case must keep previous behavior.
 _Avoid_: broad audio suppression, role rebalance, talent patch

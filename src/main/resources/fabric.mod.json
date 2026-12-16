@@ -216,6 +216,7 @@
       "sparkdlc:vitality",
       "sparkdlc:rain_village_round",
       "sparkdlc:rain_village_map",
+      "sparkdlc:rain_village_rite",
       "sparkdlc:merchant"
     ],
     "sparkdlc:native_wathe_factions": {
@@ -247,6 +248,8 @@
   "suggests": {
     "wathe_blood": ">=1.1.5",
     "ponder": "*",
-    "lambdynlights": ">=3.0.0"
+    "lambdynlights": ">=3.0.0",
+    "easy_npc": ">=7.22.2",
+    "easy_npc_config_ui": ">=7.22.2"
   }
 }

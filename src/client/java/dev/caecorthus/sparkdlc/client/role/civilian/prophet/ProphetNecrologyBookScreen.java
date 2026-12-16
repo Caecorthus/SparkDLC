@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.prophet;
 
+import dev.caecorthus.sparkdlc.client.role.civilian.prophet.ProphetLayout.Book;
+import dev.caecorthus.sparkdlc.client.role.civilian.prophet.ProphetLayout.Rect;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetDeathCauseGroup;
 import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetPlayerComponent;
@@ -14,7 +16,6 @@ import java.util.UUID;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.BookScreen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.PageTurnWidget;
 import net.minecraft.entity.player.PlayerEntity;
@@ -27,14 +28,10 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Read-only two-tab Necrology book on the vanilla book texture: Names (discovery order, ✦ on a solved Prophecy) and
- * Prophecies (killer, "no killer", or the excluded causes). It reads only the owner-synced
- * {@code sparkdlc:prophet_player} component and rebuilds when that sync changes; it sends nothing to the server.
- * Every line is wrapped to the book text area (x + 36, y 32, 114 × 126) and clipped at 14 lines, so long names never
- * overflow.
- * 原版书本贴图上的只读双页签亡者名录：「名录」（按发现顺序，预言已揭晓者带 ✦）与「预言」（凶手、「无人行凶」或已排除的
- * 死因）。只读取仅同步给所有者的 {@code sparkdlc:prophet_player} 组件，并在同步变化时重建；不向服务端发送任何内容。
- * 每行都按书页文字区（x + 36、y 32、114 × 126）换行，并在 14 行处裁剪，长名字绝不溢出。
+ * Read-only Necrology. Names follow discovery order (✦ for solved prophecies). Prophecies show the killer,
+ * "no killer" or excluded causes. Only the reader's synced component supplies rows. Nothing is sent.
+ * 只读亡者名录。「名录」按发现顺序排列（预言已揭晓者带 ✦），「预言」列出凶手、无人行凶或已排除的死因。
+ * 只读取同步给阅读者的组件，不向服务端发送任何内容。
  */
 public final class ProphetNecrologyBookScreen extends Screen {
     public enum Tab {
@@ -43,22 +40,10 @@ public final class ProphetNecrologyBookScreen extends Screen {
     }
 
     private static final String KEY = "gui.sparkdlc.prophet_necrology.";
-    private static final int BOOK_SIZE = 192;
-    private static final int BOOK_TOP = 2;
-    private static final int TEXT_LEFT = 36;
-    private static final int TEXT_TOP = 32;
-    private static final int TEXT_WIDTH = 114;
-    private static final int LINE_HEIGHT = 9;
-    private static final int PAGE_INDICATOR_Y = 18;
-    private static final int PAGE_TURN_Y = 159;
-    private static final int TAB_Y = 196;
-    private static final int DONE_Y = 220;
-    private static final int BUTTON_HEIGHT = 20;
-    private static final int INK = 0x000000;
-    private static final int MUTED_INK = 0x5F5F5F;
-    /** Darker than {@code Formatting.GOLD} so it stays legible on the book paper. / 比 GOLD 更深，在书页纸色上依然清晰。 */
-    private static final int GOLD_INK = 0xB07A00;
 
+    private ProphetLayout layout;
+    private ProphetNecrologyPaint paint;
+    private ButtonWidget done;
     private Tab tab;
     private int namesPage;
     private int propheciesPage;
@@ -107,24 +92,47 @@ public final class ProphetNecrologyBookScreen extends Screen {
 
     @Override
     protected void init() {
-        int left = bookLeft();
-        namesTabButton = addDrawableChild(ButtonWidget.builder(
-                        Text.translatable(KEY + "tab.names"), button -> selectTab(Tab.NAMES))
-                .dimensions(width / 2 - 100, TAB_Y, 98, BUTTON_HEIGHT)
-                .build());
-        propheciesTabButton = addDrawableChild(ButtonWidget.builder(
-                        Text.translatable(KEY + "tab.prophecies"), button -> selectTab(Tab.PROPHECIES))
-                .dimensions(width / 2 + 2, TAB_Y, 98, BUTTON_HEIGHT)
-                .build());
-        addDrawableChild(ButtonWidget.builder(ScreenTexts.DONE, button -> close())
-                .dimensions(width / 2 - 100, DONE_Y, 200, BUTTON_HEIGHT)
-                .build());
-        nextPage = addDrawableChild(new PageTurnWidget(left + 116, PAGE_TURN_Y, true, button -> turnPage(1), true));
-        previousPage = addDrawableChild(new PageTurnWidget(left + 43, PAGE_TURN_Y, false, button -> turnPage(-1), true));
+        layout = Book.of(width, height);
+        Text names = Text.translatable(KEY + "tab.names");
+        Text prophecies = Text.translatable(KEY + "tab.prophecies");
+        paint = new ProphetNecrologyPaint(layout, textRenderer, title, names, prophecies);
+        // Vanilla owns input, focus, narration and sounds. / 原版负责输入、焦点、旁白与音效。
+        namesTabButton = button(names, Book.NAMES, button -> selectTab(Tab.NAMES));
+        propheciesTabButton = button(prophecies, Book.PROPHECIES, button -> selectTab(Tab.PROPHECIES));
+        done = button(ScreenTexts.DONE, Book.DONE, button -> close());
+        nextPage = arrow(Book.NEXT, true);
+        previousPage = arrow(Book.PREVIOUS, false);
         // Re-wrap after a resize. / 窗口尺寸变化后重新换行。
         builtNecrology = null;
         builtProphecies = null;
         refresh();
+    }
+
+    /** Vanilla updates hover narration in render. The folio paints all faces together.
+     * 原版在 render 中更新悬停旁白，册页统一绘制按钮外观。 */
+    private static final class BookButton extends ButtonWidget {
+        BookButton(Rect r, Text label, PressAction action) {
+            super(r.x(), r.y(), r.w(), r.h(), label, action, DEFAULT_NARRATION_SUPPLIER);
+        }
+
+        @Override
+        protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+        }
+    }
+
+    private ButtonWidget button(Text label, Rect area, ButtonWidget.PressAction action) {
+        return addDrawableChild(new BookButton(layout.screen(area), label, action));
+    }
+
+    private PageTurnWidget arrow(Rect area, boolean next) {
+        Rect r = layout.screen(area);
+        PageTurnWidget arrow = new PageTurnWidget(r.x(), r.y(), next, button -> turnPage(next ? 1 : -1), true) {
+            @Override
+            public void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
+            }
+        };
+        arrow.setDimensions(r.w(), r.h());
+        return addDrawableChild(arrow);
     }
 
     @Override
@@ -133,8 +141,8 @@ public final class ProphetNecrologyBookScreen extends Screen {
         if (client == null) {
             return;
         }
-        // Auto-close once the local player is no longer a living Prophet in a running round.
-        // 本地玩家不再是本局存活的先知时自动关闭。
+        // Auto-close once the local player is no longer an eligible reader in a running round.
+        // 本地玩家不再是本局有效的阅读者时自动关闭。
         if (client.player == null || !isEligible(client.player)) {
             close();
             return;
@@ -165,42 +173,30 @@ public final class ProphetNecrologyBookScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        renderInGameBackground(context);
-        context.drawTexture(BookScreen.BOOK_TEXTURE, bookLeft(), BOOK_TOP, 0, 0, BOOK_SIZE, BOOK_SIZE);
+        ProphetPaint.scrim(context, width, height);
     }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
-        int left = bookLeft();
-        Text indicator = Text.translatable("book.pageIndicator", currentPage() + 1, pageCount());
-        context.drawText(textRenderer, indicator,
-                left - textRenderer.getWidth(indicator) + BOOK_SIZE - 44, PAGE_INDICATOR_Y, INK, false);
         List<List<List<OrderedText>>> pages = tab == Tab.NAMES ? namePages : prophecyPages;
-        List<List<OrderedText>> page = pages.get(Math.clamp(currentPage(), 0, pages.size() - 1));
-        if (page.isEmpty()) {
-            Text empty = Text.translatable(KEY + (tab == Tab.NAMES ? "names.empty" : "prophecies.empty"));
-            drawLines(context, left, List.of(textRenderer.wrapLines(empty, TEXT_WIDTH)), MUTED_INK);
-            return;
-        }
-        drawLines(context, left, page, INK);
+        paint.draw(context, tab, pages.get(currentPage()), layout.localX(mouseX), layout.localY(mouseY), focusArea());
     }
 
-    /** Draws rows top-down with a one-line gap, never past the last book line. / 自上而下绘制各行并空一行，绝不超出书页末行。 */
-    private void drawLines(DrawContext context, int left, List<List<OrderedText>> rows, int color) {
-        int line = 0;
-        for (List<OrderedText> row : rows) {
-            if (line > 0) {
-                line += ProphetNecrologyPages.ROW_GAP_LINES;
-            }
-            for (OrderedText text : row) {
-                if (line >= ProphetNecrologyPages.MAX_PAGE_LINES) {
-                    return;
-                }
-                context.drawText(textRenderer, text, left + TEXT_LEFT, TEXT_TOP + line * LINE_HEIGHT, color, false);
-                line++;
-            }
+    private @Nullable Rect focusArea() {
+        if (namesTabButton != null && namesTabButton.isFocused()) {
+            return Book.NAMES;
         }
+        if (propheciesTabButton != null && propheciesTabButton.isFocused()) {
+            return Book.PROPHECIES;
+        }
+        if (nextPage != null && nextPage.isFocused()) {
+            return Book.NEXT;
+        }
+        if (previousPage != null && previousPage.isFocused()) {
+            return Book.PREVIOUS;
+        }
+        return done.isFocused() ? Book.DONE : null;
     }
 
     private void selectTab(Tab next) {
@@ -238,6 +234,7 @@ public final class ProphetNecrologyBookScreen extends Screen {
         propheciesPage = Math.clamp(propheciesPage, 0, prophecyPages.size() - 1);
         int page = currentPage();
         int count = pageCount();
+        paint.pageNumber(page, count);
         if (nextPage != null) {
             nextPage.visible = page < count - 1;
         }
@@ -261,7 +258,8 @@ public final class ProphetNecrologyBookScreen extends Screen {
         MutableText text = Text.translatable(KEY + "names.entry", row.number(), row.name());
         if (row.solved()) {
             text.append(Text.literal(" "))
-                    .append(Text.translatable(KEY + "names.solved").styled(style -> style.withColor(GOLD_INK)));
+                    .append(Text.translatable(KEY + "names.solved")
+                            .styled(style -> style.withColor(ProphetNecrologyPaint.GOLD_INK)));
         }
         return wrap(text);
     }
@@ -271,13 +269,13 @@ public final class ProphetNecrologyBookScreen extends Screen {
         Text outcome = switch (row.outcome()) {
             case REVEALED_KILLER -> Text.translatable(KEY + "prophecy.killer",
                             row.killerName() == null ? "?" : row.killerName())
-                    .styled(style -> style.withColor(GOLD_INK));
+                    .styled(style -> style.withColor(ProphetNecrologyPaint.GOLD_INK));
             case NO_KILLER -> Text.translatable(KEY + "prophecy.no_killer")
-                    .styled(style -> style.withColor(GOLD_INK));
+                    .styled(style -> style.withColor(ProphetNecrologyPaint.GOLD_INK));
             case PENDING -> row.excluded().isEmpty()
-                    ? Text.translatable(KEY + "prophecy.pending").styled(style -> style.withColor(MUTED_INK))
+                    ? Text.translatable(KEY + "prophecy.pending").styled(style -> style.withColor(ProphetPaint.DIM))
                     : Text.translatable(KEY + "prophecy.excluded", excludedCauses(row.excluded()))
-                            .styled(style -> style.withColor(MUTED_INK));
+                            .styled(style -> style.withColor(ProphetPaint.DIM));
         };
         lines.addAll(wrap(outcome));
         return List.copyOf(lines);
@@ -292,7 +290,7 @@ public final class ProphetNecrologyBookScreen extends Screen {
     }
 
     private List<OrderedText> wrap(Text text) {
-        return List.copyOf(textRenderer.wrapLines(text, TEXT_WIDTH));
+        return List.copyOf(textRenderer.wrapLines(text, Book.TEXT.w()));
     }
 
     private int currentPage() {
@@ -301,9 +299,5 @@ public final class ProphetNecrologyBookScreen extends Screen {
 
     private int pageCount() {
         return Math.max(1, (tab == Tab.NAMES ? namePages : prophecyPages).size());
-    }
-
-    private int bookLeft() {
-        return (width - BOOK_SIZE) / 2;
     }
 }

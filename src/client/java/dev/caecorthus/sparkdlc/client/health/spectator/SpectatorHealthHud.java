@@ -5,6 +5,8 @@ import dev.caecorthus.sparkdlc.client.gui.style.ExpressUi;
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
 import dev.caecorthus.sparkdlc.client.health.BodyPortraitPainter;
 import dev.caecorthus.sparkdlc.client.health.BodyPortraitRules;
+import dev.caecorthus.sparkdlc.client.health.HealthReading;
+import dev.caecorthus.sparkdlc.client.health.vitality.VitalityHudPainter;
 import dev.caecorthus.sparkdlc.client.health.ward.WardHudPainter;
 import dev.caecorthus.sparkdlc.client.health.ward.WardHudRules;
 import dev.caecorthus.sparkdlc.client.voice.VoiceGroupHudArea;
@@ -53,7 +55,9 @@ import java.util.UUID;
  * a bar of the whole pool and its number; the player in focus is highlighted. A participant this client does not
  * track (too far away, so their health is not synced here) is listed with a dash.</li>
  * </ul>
- * Both panels also show the tracked player's ward as a talisman and a separate point count.
+ * Both panels also show the tracked player's ward as a talisman and a separate point count. A player whose life is
+ * one number ({@link HealthReading#vitality}) has no parts: the card ends under its header with a second bar for the
+ * shield, and the roster row has the shield as a thin bar on top of the HP's.
  * Both step around Simple Voice Chat's group heads ({@link VoiceGroupHudArea}): Wathe puts every dead player into the
  * spectators' voice group, whose column of heads sits at the top-left by default. With the server's health mode off
  * the HUD shows only while some living participant this client tracks is on the pool anyway (a coverage rule,
@@ -70,7 +74,8 @@ import java.util.UUID;
  * <li>存活名单（右侧边缘）：按名字列出每名存活参与者，带头像、任一部位出血时的血滴、整个血量池的条及其数值；焦点玩家高亮。本客户端
  * 未追踪的参与者（距离过远，其血量不会同步到这里）以短横线列出。</li>
  * </ul>
- * 两处均以纸符及独立点数显示已追踪玩家的灵障。
+ * 两处均以纸符及独立点数显示已追踪玩家的灵障。生命是单一数值的玩家（{@link HealthReading#vitality}）没有部位：其卡片只有标题，
+ * 并在下方多一根护盾条；名单行则在血量条上方多一根细的护盾条。
  * 两者都会避开 Simple Voice Chat 的群组头像（{@link VoiceGroupHudArea}）：Wathe 把每名死亡玩家放入旁观者语音群组，其头像列默认位于
  * 左上角。服务器的血量模式关闭时，只有本客户端追踪的某名存活参与者仍处于血量池上（覆盖规则，{@code health.BodyPoolCoverage}）时
  * 才显示，并且只列出、只聚焦这些玩家。
@@ -163,6 +168,7 @@ public final class SpectatorHealthHud {
         if (slideIn <= 0.0F) {
             return;
         }
+        HealthReading life = HealthReading.of(player);
         BodyHealthComponent health = BodyHealthComponent.KEY.get(player);
         int labelWidth = 0;
         int valueWidth = 0;
@@ -179,9 +185,10 @@ public final class SpectatorHealthHud {
         int portraitWidth = BodyPortraitRules.WIDTH * SpectatorHealthRules.PORTRAIT_SCALE;
         int portraitHeight = BodyPortraitRules.HEIGHT * SpectatorHealthRules.PORTRAIT_SCALE;
         WardHudRules.Frame ward = WardHudPainter.frame(player);
-        int headerHeight = SpectatorHealthRules.CARD_FACE_WELL + (ward.visible() ? SpectatorHealthRules.ROSTER_ROW : 0);
+        int headerHeight = SpectatorHealthRules.CARD_FACE_WELL + (life.vitality() ? SpectatorHealthRules.ROSTER_ROW : 0)
+                + (ward.visible() ? SpectatorHealthRules.ROSTER_ROW : 0);
         int bodyTop = 6 + headerHeight + 8;
-        int height = bodyTop + portraitHeight + inset;
+        int height = life.vitality() ? 6 + headerHeight + 6 : bodyTop + portraitHeight + inset;
         int screenWidth = context.getScaledWindowWidth();
         SpectatorHealthRules.Obstacle obstacle = voiceGroupHud(context);
 
@@ -214,28 +221,29 @@ public final class SpectatorHealthHud {
         String name = InventoryCardPaint.ellipsize(font, player.getGameProfile().getName(), right - textX);
         context.drawText(font, name, textX, wellY + 1, InventoryCardPaint.TEXT_HI, true);
 
-        int total = health.totalHealth();
-        int totalMax = health.totalMaxHealth();
-        String current = String.valueOf(total);
-        String max = "/" + totalMax;
-        int totalWidth = font.getWidth(current) + font.getWidth(max);
-        int numbersX = right - totalWidth;
-        int numbersY = wellY + 11;
-        context.drawText(font, current, numbersX, numbersY, textColor(total, totalMax), true);
-        context.drawText(font, max, numbersX + font.getWidth(current), numbersY, InventoryCardPaint.MUTED, true);
-        int barRight = numbersX - 4;
-        if (barRight - textX >= 12) {
-            bar(context, textX, numbersY + 2, barRight - textX, 4, total, totalMax, true);
+        int rowY = wellY + 11;
+        amount(context, font, textX, right, rowY, life.hp(), life.maxHp(), textColor(life.hp(), life.maxHp()),
+                healthColor(life.hp(), life.maxHp()));
+        if (life.vitality()) {
+            rowY += SpectatorHealthRules.ROSTER_ROW;
+            context.drawText(font, VitalityHudPainter.SHIELD_NAME, wellX, rowY, InventoryCardPaint.MUTED, false);
+            amount(context, font, Math.max(textX, wellX + font.getWidth(VitalityHudPainter.SHIELD_NAME) + 5), right,
+                    rowY, life.shield(), life.maxShield(),
+                    life.shield() > 0 ? VitalityHudPainter.SHIELD_TEXT : InventoryCardPaint.FAINT,
+                    VitalityHudPainter.SHIELD_FILL);
         }
         if (ward.visible()) {
             int badgeX = right - WardHudPainter.badgeWidth(font, ward);
-            int wardY = numbersY + SpectatorHealthRules.ROSTER_ROW;
+            rowY += SpectatorHealthRules.ROSTER_ROW;
             if (wellX + font.getWidth(WardHudPainter.NAME) + 2 <= badgeX) {
-                context.drawText(font, WardHudPainter.NAME, wellX, wardY, InventoryCardPaint.MUTED, false);
+                context.drawText(font, WardHudPainter.NAME, wellX, rowY, InventoryCardPaint.MUTED, false);
             }
-            WardHudPainter.drawBadge(context, font, ward, badgeX, wardY);
+            WardHudPainter.drawBadge(context, font, ward, badgeX, rowY);
         }
 
+        if (life.vitality()) {
+            return;
+        }
         ExpressUi.rule(context, x + inset, right, y + bodyTop - 5);
 
         // Body: the portrait, then the grid. / 身体：正面像，然后是网格。
@@ -258,7 +266,24 @@ public final class SpectatorHealthHud {
             String value = String.valueOf(partHealth);
             context.drawText(font, value, cellX + cellWidth - font.getWidth(value), cellY,
                     textColor(partHealth, partMax), true);
-            bar(context, cellX, cellY + 9, cellWidth, 2, partHealth, partMax, false);
+            bar(context, cellX, cellY + 9, cellWidth, 2, partHealth, partMax, healthColor(partHealth, partMax), false);
+        }
+    }
+
+    /**
+     * {@code current/max} ending at {@code right}, and a bar from {@code left} to it when there is room for one.
+     * 右端对齐 {@code right} 的 {@code 当前/上限}，以及放得下时从 {@code left} 到数字之间的条。
+     */
+    private static void amount(DrawContext context, TextRenderer font, int left, int right, int y, int current, int max,
+                               int textColor, int barColor) {
+        String currentText = String.valueOf(current);
+        String maxText = "/" + max;
+        int numbersX = right - font.getWidth(currentText) - font.getWidth(maxText);
+        context.drawText(font, currentText, numbersX, y, textColor, true);
+        context.drawText(font, maxText, numbersX + font.getWidth(currentText), y, InventoryCardPaint.MUTED, true);
+        int barRight = numbersX - 4;
+        if (barRight - left >= 12) {
+            bar(context, left, y + 2, barRight - left, 4, current, max, barColor, true);
         }
     }
 
@@ -283,7 +308,7 @@ public final class SpectatorHealthHud {
         int widestWard = 0;
         for (Row row : rows) {
             if (row.player() != null) {
-                widestTotal = Math.max(widestTotal, BodyHealthComponent.KEY.get(row.player()).totalMaxHealth());
+                widestTotal = Math.max(widestTotal, HealthReading.of(row.player()).maxHp());
             }
             widestWard = Math.max(widestWard, row.wardWidth());
         }
@@ -349,20 +374,27 @@ public final class SpectatorHealthHud {
             if (row.player() == null) {
                 context.drawText(font, UNKNOWN, valueRight - font.getWidth(UNKNOWN), rowY, InventoryCardPaint.FAINT,
                         false);
-                bar(context, barX, rowY + 2, SpectatorHealthRules.ROSTER_BAR_WIDTH, 3, 0, 1, false);
+                bar(context, barX, rowY + 2, SpectatorHealthRules.ROSTER_BAR_WIDTH, 3, 0, 1,
+                        InventoryCardPaint.WELL, false);
                 continue;
             }
-            BodyHealthComponent health = BodyHealthComponent.KEY.get(row.player());
-            int total = health.totalHealth();
-            int totalMax = health.totalMaxHealth();
+            HealthReading life = HealthReading.of(row.player());
+            int total = life.hp();
+            int totalMax = life.maxHp();
+            int healthColor = healthColor(total, totalMax);
             if (BodyConditions.bleedingTier(row.player()) > 0) {
                 InventoryCardPaint.bitmap(context, dropX, rowY + 1, DROP, ".#.", ".#.", "###", "###", ".#.");
             }
             if (row.wardWidth() > 0 && row.wardWidth() <= columnWidth) {
                 WardHudPainter.drawBadge(context, font, row.ward(), columnRight - row.wardWidth(), rowY);
-                bar(context, valueRight - valueWidth, rowY + 9, valueWidth, 1, total, totalMax, false);
+                bar(context, valueRight - valueWidth, rowY + 9, valueWidth, 1, total, totalMax, healthColor, false);
             } else {
-                bar(context, barX, rowY + 2, SpectatorHealthRules.ROSTER_BAR_WIDTH, 3, total, totalMax, false);
+                if (life.vitality()) {
+                    bar(context, barX, rowY, SpectatorHealthRules.ROSTER_BAR_WIDTH, 2, life.shield(), life.maxShield(),
+                            VitalityHudPainter.SHIELD_FILL, false);
+                }
+                bar(context, barX, rowY + (life.vitality() ? 3 : 2), SpectatorHealthRules.ROSTER_BAR_WIDTH, 3, total,
+                        totalMax, healthColor, false);
                 if (row.wardWidth() > columnWidth) {
                     WardHudPainter.drawBadge(context, font, row.ward(), nameX, rowY + SpectatorHealthRules.ROSTER_ROW);
                 }
@@ -449,15 +481,19 @@ public final class SpectatorHealthHud {
         return current <= 0 ? InventoryCardPaint.FAINT : BodyHealthHudRules.frameColor(current, max);
     }
 
+    /** The fill of a health bar: the HUD figure's hue. / 血量条的填充色：HUD 示意图的色相。 */
+    private static int healthColor(int current, int max) {
+        return BodyHealthHudRules.frameColor(Math.max(1, current), max);
+    }
+
     /**
-     * A sunken health bar: the well colour, the fill in the health hue, and on a {@code fancy} bar a highlight on top, a
-     * shade at the bottom and a notch every tenth. / 下沉的血量条：凹槽底色、按血量色相的填充；{@code fancy} 条另有顶部高光、底部
+     * A sunken bar: the well colour, the fill in {@code color}, and on a {@code fancy} bar a highlight on top, a
+     * shade at the bottom and a notch every tenth. / 下沉的条：凹槽底色、{@code color} 色的填充；{@code fancy} 条另有顶部高光、底部
      * 阴影与每十分之一一道刻痕。
      */
     private static void bar(DrawContext context, int x, int y, int width, int height, int current, int max,
-                            boolean fancy) {
+                            int color, boolean fancy) {
         int fill = SpectatorHealthRules.barFill(current, max, width);
-        int color = BodyHealthHudRules.frameColor(Math.max(1, current), max);
         InventoryCardPaint.batch(context, () -> {
             context.fill(x - 1, y - 1, x + width + 1, y + height + 1, InventoryCardPaint.EDGE);
             context.fill(x, y, x + width, y + height, InventoryCardPaint.WELL);

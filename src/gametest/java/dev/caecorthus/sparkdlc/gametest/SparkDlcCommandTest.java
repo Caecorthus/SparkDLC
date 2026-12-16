@@ -197,6 +197,9 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc ward set <targets> <points>",
             "sparkdlc ward add <targets> <points>",
             "sparkdlc ward clear <targets>",
+            "sparkdlc vitality get <targets>",
+            "sparkdlc vitality set <targets> <hp> <shield>",
+            "sparkdlc vitality clear <targets>",
             "sparkdlc rainVillage",
             "sparkdlc rainVillage souls <count>",
             "sparkdlc rainVillage souls auto",
@@ -363,6 +366,7 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc demolition spawnPoint clear", "sparkdlc demolition attackers 1",
             "sparkdlc ward get @a", "sparkdlc ward set @a 100", "sparkdlc ward add @a -5",
             "sparkdlc ward clear @a",
+            "sparkdlc vitality get @a", "sparkdlc vitality set @a 300 200", "sparkdlc vitality clear @a",
             "sparkdlc rainVillage", "sparkdlc rainVillage souls 2", "sparkdlc rainVillage souls auto");
 
     /**
@@ -373,7 +377,7 @@ public final class SparkDlcCommandTest implements FabricGameTest {
     private static final Map<String, List<String>> NODE_COMMANDS = Map.of(
             "sparkdlc.command.admin", List.of("clearCooldown", "addTask", "deleteTask",
                     "completeTask", "setSanity", "antifastround",
-                    "mapControl", "slimeMap", "healthMode", "teamFight", "demolition", "ward", "rainVillage"),
+                    "mapControl", "slimeMap", "healthMode", "teamFight", "demolition", "ward", "vitality", "rainVillage"),
             "sparkdlc.command.setmana", List.of("setMana"),
             "sparkdlc.command.forceability", List.of("forceAbility"),
             "sparkdlc.command.forcepromotion", List.of("forcePromotion"),

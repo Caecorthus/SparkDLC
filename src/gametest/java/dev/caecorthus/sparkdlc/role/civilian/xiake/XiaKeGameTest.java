@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.gametest.parity.JudgeSentenceParityFixture;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.health.vitality.VitalityService;
 import dev.caecorthus.sparkdlc.role.civilian.judge.PoliceSlotAssignmentService;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleFireService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -117,6 +118,29 @@ public final class XiaKeGameTest implements FabricGameTest {
             attack(actor, first);
             test.assertTrue(game.state.isPlayerDead(first.getUuid()), "matching second hit kills");
             test.assertEquals(600, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.bladeOfJustice()), "kill starts 30 s cooldown");
+        }
+        test.complete();
+    }
+
+    /**
+     * The first hit kills a victim whose life is one number when it takes the last of it: that life is read, not the
+     * nine parts, which stay whole. / 生命是单一数值的受害者被第一击打掉最后的血量时会死亡：读取的是那条生命，而不是始终完好的九个部位。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theFirstHitKillsALifeOfOneNumberItUsesUp(TestContext test) {
+        HealthModeComponent mode = HealthModeComponent.KEY.get(test.getWorld().getServer().getScoreboard());
+        boolean modeBefore = mode.isEnabled();
+        mode.setEnabled(true);
+        try (var game = new Round(test)) {
+            FakePlayer actor = game.add(role(), 0, 0);
+            FakePlayer target = game.add(WatheRoles.KILLER, 1, 1);
+            actor.setStackInHand(Hand.MAIN_HAND, SparkDlcItems.bladeOfJustice().getDefaultStack());
+            VitalityService.start(target, 1, 0);
+            attack(actor, target);
+            test.assertTrue(game.state.isPlayerDead(target.getUuid()), "the last HP is gone, so the hit kills");
+            test.assertFalse(VitalityService.active(target), "the death ends the life");
+        } finally {
+            mode.setEnabled(modeBefore);
         }
         test.complete();
     }

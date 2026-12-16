@@ -146,6 +146,11 @@ public final class SparkDlcCommands {
         // 部位血量系统的灵障（所有者 2026-12-13）：读取与编辑（节点 sparkdlc.command.admin），追加在上面各模式的设置指令之后。新指令：没有旧写法。
         WardCommand.register(sparkdlc);
 
+        // The one-number life of the body-health system: reading and editing it (node sparkdlc.command.admin). A new
+        // command: it has no old spelling.
+        // 部位血量系统的单条生命：读取与编辑（节点 sparkdlc.command.admin）。新指令：没有旧写法。
+        VitalityCommand.register(sparkdlc);
+
         // Rain-Prayer Village mode (owner 2026-12-13): its set-up on a map (node sparkdlc.command.admin), appended after
         // every other subcommand. A new command, so it has no old spelling.
         // 祈雨村模式（所有者 2026-12-13）：模式在地图上的设置（节点 sparkdlc.command.admin），追加在其他所有子命令之后。

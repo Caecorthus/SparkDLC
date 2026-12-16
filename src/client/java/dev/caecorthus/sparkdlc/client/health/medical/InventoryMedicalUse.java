@@ -1,13 +1,13 @@
 package dev.caecorthus.sparkdlc.client.health.medical;
 
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
+import dev.caecorthus.sparkdlc.client.health.HealthReading;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.medical.MedicalBodyState;
 import dev.caecorthus.sparkdlc.health.medical.MedicalCheck;
 import dev.caecorthus.sparkdlc.health.medical.MedicalKind;
-import dev.caecorthus.sparkdlc.health.medical.MedicalRules;
 import dev.caecorthus.sparkdlc.health.medical.MedicalTreatC2SPayload;
 import dev.caecorthus.sparkdlc.health.medical.MedicalTreatments;
 import dev.caecorthus.sparkdlc.health.medical.MedicalUse;
@@ -31,8 +31,8 @@ import org.jetbrains.annotations.Nullable;
  * <p><b>The progress follows the server's session.</b> No packet answers the click, but the kind of the session the
  * server runs is synced ({@link MedicalUse#sessionKind}, {@code sparkdlc:medical_use}), and that is what ends the
  * progress shown here; the client's own tick count only fills the ring. A click first drops the shown use (the server
- * replaces its session), then shows one only when the server would start a session: the same {@link MedicalRules#check}
- * on {@link MedicalBodyState#of} with the cursor's uses, plus the item cooling down. From then on:
+ * replaces its session), then shows one only when the server would start a session: the same
+ * {@link MedicalTreatments#gate}. From then on:
  * <ul>
  *   <li>the ring of a timed use fills by client ticks counted from the click and then stays full (a medkit pulses)
  *   for as long as the server's session runs, so a server slower than 20 TPS never shows a finished ring over a use
@@ -59,8 +59,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p><b>进度跟随服务端的会话。</b>点击没有回应的数据包，但服务端进行中会话的种类是同步的（{@link MedicalUse#sessionKind}，
  * {@code sparkdlc:medical_use}），这里显示的进度正是由它结束；客户端自己的刻数只用于填充进度环。一次点击先丢弃正在显示的使用
- * （服务端替换其会话），只有在服务端会开始会话时才显示新的：同样的 {@link MedicalRules#check}（基于 {@link MedicalBodyState#of}
- * 与光标物品的剩余次数），另加物品冷却。此后：
+ * （服务端替换其会话），只有在服务端会开始会话时才显示新的：同样的
+ * {@link MedicalTreatments#gate}。此后：
  * <ul>
  *   <li>计时使用的进度环按自点击起的客户端刻数填充，填满后保持（急救包则脉动），直到服务端的会话结束，因此服务端低于 20 TPS 时
  *   不会在尚未完成的使用上显示已完成的环；</li>
@@ -119,13 +119,17 @@ public final class InventoryMedicalUse {
     /**
      * Where {@code screen} draws the body figure and takes medical uses on it, or null: the figure's rectangle beside
      * the equipment slots ({@link LimitedInventoryArmorSlots#panelOf}) of the in-round inventory with its equipment
-     * gate open, while the figure shows ({@link BodyHealthHudRules#visible}, health mode on).
+     * gate open, while the figure shows ({@link BodyHealthHudRules#visible}, health mode on) and has parts to click
+     * ({@link HealthReading#vitality}).
      * {@code screen} 绘制身体示意图并接受其上医疗使用的位置；否则为 null：装备开关打开的局内背包中装备槽位旁的示意图矩形
-     * （{@link LimitedInventoryArmorSlots#panelOf}），且示意图正在显示（{@link BodyHealthHudRules#visible}，血量模式开启）。
+     * （{@link LimitedInventoryArmorSlots#panelOf}），且示意图正在显示（{@link BodyHealthHudRules#visible}，血量模式开启）并有可
+     * 点击的部位（{@link HealthReading#vitality}）。
      */
     public static LimitedInventoryArmorLayout.@Nullable Rect figureOf(Screen screen) {
         LimitedInventoryArmorLayout.Panel panel = LimitedInventoryArmorSlots.panelOf(screen);
-        return panel != null && BodyHealthHudRules.visible(MinecraftClient.getInstance()) ? panel.figure() : null;
+        MinecraftClient client = MinecraftClient.getInstance();
+        return panel != null && BodyHealthHudRules.visible(client) && !HealthReading.of(client.player).vitality()
+                ? panel.figure() : null;
     }
 
     /**
@@ -138,18 +142,12 @@ public final class InventoryMedicalUse {
     }
 
     /**
-     * What a click with the cursor stack on {@code part} would get from the server when it arrives: {@link
-     * MedicalRules#check} on the player's own state, or {@link MedicalCheck#NOT_READY} while the item cools down.
-     * 光标物品点在 {@code part} 上、数据包到达时服务端的答复：基于玩家自身状态的 {@link MedicalRules#check}，物品冷却中时为
-     * {@link MedicalCheck#NOT_READY}。
+     * What a click with the cursor stack on {@code part} would get from the server when it arrives: the server's own
+     * {@link MedicalTreatments#gate} on the player's own state.
+     * 光标物品点在 {@code part} 上、数据包到达时服务端的答复：以玩家自身状态询问与服务端相同的 {@link MedicalTreatments#gate}。
      */
     public static MedicalCheck predict(PlayerEntity player, ItemStack stack, MedicalKind kind, BodyPart part) {
-        MedicalCheck answer = MedicalRules.check(kind, MedicalBodyState.of(player), part,
-                MedicalTreatments.usesLeft(stack, kind));
-        if (answer.ok() && player.getItemCooldownManager().isCoolingDown(stack.getItem())) {
-            return MedicalCheck.NOT_READY;
-        }
-        return answer;
+        return MedicalTreatments.gate(player, stack, kind, part);
     }
 
     /**

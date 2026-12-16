@@ -282,6 +282,18 @@ public final class BodyDamageService {
     }
 
     /**
+     * Whether the last hit that landed on {@code victim} left nothing to live on: the HP of a victim whose life is one
+     * number ({@code health.vitality}) used up, else a vital part of the pool at zero. For the kill of a weapon that
+     * kills only a body its own hit made lethal.
+     * 最近一次落在 {@code victim} 身上的受击是否使其无法存活：生命是单一数值的受害者（{@code health.vitality}）血量耗尽，否则为血量池
+     * 的某个要害部位归零。供“只杀死被自身受击打到致死的身体”的武器在其击杀中询问。
+     */
+    public static boolean isSpent(ServerPlayerEntity victim) {
+        int hp = VitalityService.hpOf(victim);
+        return hp != VitalityService.NONE ? hp == 0 : BodyHealthComponent.KEY.get(victim).isLethal();
+    }
+
+    /**
      * The vanilla damage {@code amount} that reached {@code applyDamage} of {@code victim}, as body damage. Returns
      * whether the pool took it over ({@link #applies}), whatever the amount and whatever became of the hit; false
      * leaves vanilla to itself. A hit a {@link VanillaHitRule} covers is worth at most the rule's amount (what is

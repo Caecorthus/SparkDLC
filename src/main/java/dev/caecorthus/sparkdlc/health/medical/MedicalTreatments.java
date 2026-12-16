@@ -4,12 +4,14 @@ import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
+import dev.caecorthus.sparkdlc.health.vitality.VitalityService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -28,7 +30,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p><b>Gates.</b> Health mode on, the player playing and alive in a running round and not a spectator
  * ({@link MedicalBodyState#of}), uses left, and the item not cooling down (a vanilla cooldown, e.g. the Knight's duel
- * seal, refuses an inventory use as it refuses the item use). A refused use spends nothing and says why
+ * seal, refuses an inventory use as it refuses the item use); never for a player whose life is one number
+ * ({@link #gate}). A refused use spends nothing and says why
  * ({@code message.sparkdlc.medical.refused.<reason>}).</p>
  *
  * <p><b>Uses.</b> A medical stack has {@code maxDamage = kind.uses()} and its damage is the uses spent: the uses left
@@ -49,7 +52,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * 职业：物品对任何持有者都有效。
  *
  * <p><b>门槛。</b>血量模式开启，玩家在进行中的对局里在局且存活、不是旁观者（{@link MedicalBodyState#of}），有剩余次数，且物品不在
- * 冷却中（原版冷却，例如骑士的决斗封印，会像拒绝物品使用一样拒绝背包中的使用）。被拒绝的使用不消耗任何东西，并说明原因
+ * 冷却中（原版冷却，例如骑士的决斗封印，会像拒绝物品使用一样拒绝背包中的使用）；生命是单一数值的玩家一律拒绝（{@link #gate}）。
+ * 被拒绝的使用不消耗任何东西，并说明原因
  * （{@code message.sparkdlc.medical.refused.<reason>}）。</p>
  *
  * <p><b>次数。</b>医疗物品堆的 {@code maxDamage = kind.uses()}，其损耗即已用掉的次数：剩余次数为 {@code maxDamage - damage}
@@ -394,8 +398,18 @@ public final class MedicalTreatments {
         }
     }
 
-    private static MedicalCheck gate(ServerPlayerEntity player, ItemStack stack, MedicalKind kind,
-                                     @Nullable BodyPart part) {
+    /**
+     * The answer to a use of {@code stack} on {@code part}, said to nobody; the owner's client asks the same for its own
+     * player. A player whose life is one number ({@code health.vitality}) is refused every kind, the doses that treat
+     * no wound included: nothing medical is for such a player (owner 2026-12-15).
+     * 对 {@code stack} 用在 {@code part} 上的答复，不告知任何人；拥有者的客户端也以此询问自己的玩家。生命是单一数值的玩家
+     * （{@code health.vitality}）对任何种类都会被拒绝，不治疗伤势的药剂也包括在内：任何医疗手段都不适用于这样的玩家（所有者
+     * 2026-12-15）。
+     */
+    public static MedicalCheck gate(PlayerEntity player, ItemStack stack, MedicalKind kind, @Nullable BodyPart part) {
+        if (VitalityService.active(player)) {
+            return MedicalCheck.VITALITY;
+        }
         MedicalCheck answer = MedicalRules.check(kind, MedicalBodyState.of(player), part, usesLeft(stack, kind));
         if (answer.ok() && player.getItemCooldownManager().isCoolingDown(stack.getItem())) {
             return MedicalCheck.NOT_READY;

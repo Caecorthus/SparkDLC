@@ -9,8 +9,6 @@ import dev.caecorthus.sparkdlc.client.health.ward.WardHudPainter;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorLayout;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorPanel;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
-import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
-import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -167,13 +165,13 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
      * Wathe resets {@code focusedSlot} each frame and sets it only for hotbar slots; a hovered armor or headset slot
      * takes it here, before {@code LimitedInventoryScreen.render} draws the item tooltip and number-key swaps read it.
      * With no slot hovered and the body figure shown beside the slots ({@link BodyHealthHudRules#visible}), the figure
-     * part under the mouse is outlined ({@link BodyHealthHud#paintHovered}) and, with an empty cursor (like vanilla's
-     * hover tooltips), shows its tooltip ({@link BodyHealthHud#partTooltip}) right of the figure, following the mouse up
-     * and down ({@link BodyHealthHudRules#tooltipMouseX}).
+     * part under the mouse is outlined and, with an empty cursor (like vanilla's hover tooltips), shows its tooltip
+     * ({@link BodyHealthHud#hover}) right of the figure, following the mouse up and down
+     * ({@link BodyHealthHudRules#tooltipMouseX}).
      * Wathe 每帧重置 {@code focusedSlot}，且只为快捷栏槽设置；悬停的护甲或耳机槽在此接管，早于物品提示与数字键交换读取。没有悬停
-     * 槽位且槽位旁的身体示意图显示（{@link BodyHealthHudRules#visible}）时，为鼠标下的示意图部位描出轮廓
-     * （{@link BodyHealthHud#paintHovered}）；光标为空时（与原版悬停提示相同）在示意图右侧显示其提示框
-     * （{@link BodyHealthHud#partTooltip}），垂直方向跟随鼠标（{@link BodyHealthHudRules#tooltipMouseX}）。
+     * 槽位且槽位旁的身体示意图显示（{@link BodyHealthHudRules#visible}）时，为鼠标下的示意图部位描出轮廓；
+     * 光标为空时（与原版悬停提示相同）在示意图右侧显示其提示框（{@link BodyHealthHud#hover}），垂直方向跟随鼠标
+     * （{@link BodyHealthHudRules#tooltipMouseX}）。
      */
     @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("TAIL"))
     private void sparkdlc$focusArmorSlot(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
@@ -193,14 +191,9 @@ public abstract class LimitedInventoryArmorSlotsMixin extends Screen implements 
         }
         if (focusedSlot == null && client != null && client.player != null && BodyHealthHudRules.visible(client)) {
             LimitedInventoryArmorLayout.Rect figure = panel.figure();
-            BodyPart part = BodyHealthHudRules.partAt(mouseX, mouseY, figure.x(), figure.y());
-            if (part != null) {
-                BodyHealthHud.paintHovered(context, part, figure.x(), figure.y());
-                if (handler.getCursorStack().isEmpty()) {
-                    List<Text> lines = BodyHealthHud.partTooltip(client.player, BodyHealthComponent.KEY.get(client.player),
-                            part);
-                    context.drawTooltip(textRenderer, lines, BodyHealthHudRules.tooltipMouseX(figure.x()), mouseY);
-                }
+            List<Text> lines = BodyHealthHud.hover(context, client.player, mouseX, mouseY, figure.x(), figure.y());
+            if (lines != null && handler.getCursorStack().isEmpty()) {
+                context.drawTooltip(textRenderer, lines, BodyHealthHudRules.tooltipMouseX(figure.x()), mouseY);
             }
         }
     }

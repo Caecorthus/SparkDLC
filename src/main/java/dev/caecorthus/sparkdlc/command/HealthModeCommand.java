@@ -16,6 +16,8 @@ import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
+import dev.caecorthus.sparkdlc.health.vitality.VitalityComponent;
+import dev.caecorthus.sparkdlc.health.vitality.VitalityService;
 import net.minecraft.command.argument.EntityArgumentType;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
@@ -32,7 +34,9 @@ import java.util.concurrent.CompletableFuture;
  * for a vital part (head, chest): the pool would be lethal with nobody killed, and the next hit of any kind, a bleed
  * tick included, would kill with that hit's reason. {@code reset} is what Wathe's {@code ResetPlayer} does to the
  * body and nothing of the round: every part and maximum back to its base ({@link BodyHealthComponent#restoreAll})
- * and every condition cleared (bleeding, fractures, pain; {@link BodyConditionService#reset}). Administrator tool
+ * and every condition cleared (bleeding, fractures, pain; {@link BodyConditionService#reset}). A player whose life is
+ * one number ({@code health.vitality}) has no parts to edit: {@code set} refuses it and names {@link VitalityCommand},
+ * {@code reset} fills that life up. Administrator tool
  * (node {@code sparkdlc.command.admin}); it sits outside {@code command.admin} because that package is shared core
  * and must not name this feature. Feedback uses translation keys with English fallbacks so dedicated-server consoles
  * stay readable.
@@ -40,7 +44,9 @@ import java.util.concurrent.CompletableFuture;
  * 开关，并编辑玩家已存储的部位血量。{@code set} 与 {@code reset} 不受开关影响，因为无论开关如何数值都会保留。{@code set} 拒绝把
  * 要害部位（头部、胸部）设为 0：那样血量池已处于致死状态却没有人被击杀，下一次任何受击（包括一次出血）都会以那次受击的死因击杀。
  * {@code reset} 做的是 Wathe 的 {@code ResetPlayer} 对身体所做的事，不涉及对局：所有部位与上限恢复为基础值
- * （{@link BodyHealthComponent#restoreAll}），所有伤病状态清空（出血、骨折、疼痛；{@link BodyConditionService#reset}）。属于管理
+ * （{@link BodyHealthComponent#restoreAll}），所有伤病状态清空（出血、骨折、疼痛；{@link BodyConditionService#reset}）。生命是单一
+ * 数值的玩家（{@code health.vitality}）没有可编辑的部位：{@code set} 会拒绝并指向 {@link VitalityCommand}，{@code reset} 则把那条
+ * 生命补满。属于管理
  * 工具（节点 {@code sparkdlc.command.admin}）；它不放在 {@code command.admin} 中，因为该包属于共享核心，不得引用本功能。
  * 反馈使用带英文回退的翻译键，保证专用服务器控制台可读。
  */
@@ -60,6 +66,9 @@ public final class HealthModeCommand {
                     "%s is a vital part: its health must be between 1 and %s (kill the player instead)",
                     part, max
             ));
+    private static final DynamicCommandExceptionType NO_PARTS = new DynamicCommandExceptionType(
+            name -> Text.translatableWithFallback(KEY_PREFIX + "no_parts",
+                    "The life of %s is one number, not body parts: use /sparkdlc vitality", name));
 
     private HealthModeCommand() {
     }
@@ -147,6 +156,9 @@ public final class HealthModeCommand {
         // 最高上限：先校验全部目标再修改，报错时给出最低的那个上限。
         int lowestMax = Integer.MAX_VALUE;
         for (ServerPlayerEntity target : targets) {
+            if (VitalityService.active(target)) {
+                throw NO_PARTS.create(target.getDisplayName());
+            }
             lowestMax = Math.min(lowestMax, BodyHealthComponent.KEY.get(target).maxHealth(part));
         }
         if (!BodyHealthRules.isWithin(lowestMax, value)) {
@@ -177,6 +189,10 @@ public final class HealthModeCommand {
         for (ServerPlayerEntity target : targets) {
             BodyHealthComponent.KEY.get(target).restoreAll();
             BodyConditionService.reset(target);
+            VitalityComponent life = VitalityComponent.KEY.get(target);
+            if (life.active()) {
+                VitalityService.start(target, life.maxHp(), life.maxShield());
+            }
         }
         if (targets.size() == 1) {
             Text name = targets.iterator().next().getDisplayName();

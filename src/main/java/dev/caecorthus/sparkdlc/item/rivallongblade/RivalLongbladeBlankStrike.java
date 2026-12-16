@@ -26,14 +26,15 @@ import net.minecraft.util.math.Vec3d;
  * The blank longblade's strike (白板长刀, spec §2.11), for whoever holds it: a fully charged (0.9) main-hand blow on a
  * playing, living player lands {@value RivalBladesRules#BLANK_DAMAGE} vanilla points on the part the look strikes,
  * through its armour, as one attack of the attack core (classic: the ordinary kill), death reason
- * {@code sparkdlc:rival_longblade}. A strike that costs a kill (it killed, or a shield took it whole) puts the blade on
- * its 30 s item cooldown. Gates, all of the item and the situation, never the holder's role: alive in the round, no
- * sabotage stun, the item cooldown, the charge, an ordinary living target, the faction veto, the trait weapon gate and
- * the Close Quarters parry.
+ * {@code sparkdlc:rival_longblade}. Only a strike the victim dies of puts the blade on its 30 s item cooldown; a blow a
+ * shield or a death-saver took starts none, and a wound pays when its own bleed-out kills. Gates, all of the item and
+ * the situation, never the holder's role: alive in the round, no sabotage stun, the item cooldown, the charge, an
+ * ordinary living target, the faction veto, the trait weapon gate and the Close Quarters parry.
  * 白板长刀的一击（规格 §2.11），谁持有谁能用：主手蓄满（0.9）对在局存活玩家的一击，以攻击核心的一次攻击落在视线所击部位上、
  * 经过其护甲，伤害 {@value RivalBladesRules#BLANK_DAMAGE} 原版点（原模式下即普通击杀），死因 {@code sparkdlc:rival_longblade}。
- * 付出击杀代价的一击（致死，或被护盾整个接下）让这把刀进入 30 秒物品冷却。门槛全部只看物品与情境，从不读持有者职业：在局存活、
- * 未被破坏眩晕、物品冷却、蓄力、普通存活目标、阵营否决、词条武器门槛与近身格斗格挡。
+ * 只有受害者确实死于这一击时，这把刀才进入 30 秒物品冷却；被护盾或免死效果接下的一击不进入冷却，伤口则在它自己流血致死时支付。
+ * 门槛全部只看物品与情境，从不读持有者职业：在局存活、未被破坏眩晕、物品冷却、蓄力、普通存活目标、阵营否决、词条武器门槛与
+ * 近身格斗格挡。
  */
 public final class RivalLongbladeBlankStrike {
     private RivalLongbladeBlankStrike() {
@@ -70,7 +71,11 @@ public final class RivalLongbladeBlankStrike {
                         SparkDlcDeathReasons.RIVAL_LONGBLADE)
                 .onLook(attacker, RivalBladesRules.BLANK_DAMAGE)
                 .onLanding(() -> push(attacker, victim))
-                .whenKillIsPaid(() -> attacker.getItemCooldownManager().set(item,
+                // Owner 2026-12-16 "击杀才进入冷却，破盾不会进入冷却": this blade alone waits for a real death, where
+                // other weapons pay for an absorbed blow too (AttackOutcome.costsAKill, owner 2026-11-30).
+                // 所有者 2026-12-16「击杀才进入冷却，破盾不会进入冷却」：只有这把刀等到真正的死亡才冷却，其他武器被吸收的一击
+                // 同样付出代价（AttackOutcome.costsAKill，所有者 2026-11-30）。
+                .whenVictimDies(() -> attacker.getItemCooldownManager().set(item,
                         RivalBladesRules.BLANK_KILL_COOLDOWN_TICKS))
                 // 小脑 for a good player (a civilian-pick winner included) who kills an innocent, read before the blow.
                 // 好人（含选择平民的胜者）杀死无辜者时的小脑，在出手前读取。

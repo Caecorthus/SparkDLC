@@ -8478,8 +8478,9 @@ The Rival Longblade (`item/rivallongblade/`, 2026-12-08, the Rival Blades' start
 block and blade clash land only between the two duellists of a pair while they are DUELING (`RivalDuelWorldComponent`:
 the duel state of holder and target, never the role; the Cross Sword's precedent), and any other blow with it does
 nothing; the blank form (白板长刀) is a plain melee hit for whoever holds it (`RivalLongbladeBlankStrike`: a 0.9-charge
-main-hand blow of 7 vanilla points on the struck part through `Attacks.strike`, a 30 s item cooldown after a blow
-that costs a kill; gates: alive in the round, sabotage stun, cooldown, charge, an ordinary living target, the faction
+main-hand blow of 7 vanilla points on the struck part through `Attacks.strike`, a 30 s item cooldown only after a
+blow the victim dies of (owner 2026-12-16: a blow a shield or a death-saver took starts none; a wound pays at its own
+bleed-out); gates: alive in the round, sabotage stun, cooldown, charge, an ordinary living target, the faction
 veto, the trait weapon gate and the Close Quarters parry). `RivalLongbladeService` routes the attack
 (`AttackEntityCallback`: the server always answers FAIL for a longblade on a player, so vanilla damage never lands)
 and deletes a dead holder's longblades and every longblade at round end; `PlayerEntityRivalLongbladeDropMixin` keeps

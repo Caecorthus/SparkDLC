@@ -3165,8 +3165,9 @@ Current build baseline:
     死亡频道"): all three read the `held` flag alone (`RemiliaConversionService.isCutOff`; the voice handlers run off
     the server thread and must not ask `isHeld`), so whatever lets go of the hold gives them back. Chat, server:
     `ServerPlayerEntityRemiliaHoldMixin` narrows `acceptsChatMessage()` inside `sendChatMessage`, so no player line
-    (public, `/msg`, `/me`, `/say`, `/teammsg`) is sent to them; system lines still are (the mark line included,
-    which they read once the chat is back). Chat, client: `client/mixin/role/killer/remiliaservant/
+    (public, `/msg`, `/me`, `/say`, `/teammsg`; `SentMessage.Chat`) is sent to them; system lines still are (the mark
+    line included, which they read once the chat is back), and so are those commands run by the console, a command
+    block or a function (`SentMessage.Profileless`). Chat, client: `client/mixin/role/killer/remiliaservant/
     RemiliaHeldChatMixin` wraps Wathe's `WatheClient.shouldDisableChat` (row in `upstream-selectors.gradle`), which
     hides the chat HUD and keeps the chat and command keys from opening it. Voice:
     `SparkDlcVoiceChatPlugin.registerRemiliaHoldVoiceRules` (appended last, highest priority, cancel only) drops a

@@ -89,6 +89,7 @@ import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
 import net.minecraft.network.packet.s2c.play.ChatMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.network.packet.s2c.play.ProfilelessChatMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.SetCameraEntityS2CPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
@@ -891,12 +892,12 @@ public final class RemiliaGameTest implements FabricGameTest {
      * player is held, their camera on their own corpse and kept there whatever asks for another view, and they stay
      * held while Remilia's question is open; a "no" lets go at once (an ordinary spectator, their own view back). One
      * who cannot be asked when the time comes is let go too, and a death that is not hers holds nobody. While held
-     * they are sent no player chat (owner 2026-12-16: "将无法看到聊天框…只有拒绝复活后才能看到聊天框"); after the "no" they
-     * are.
+     * they are sent no player chat (owner 2026-12-16: "将无法看到聊天框…只有拒绝复活后才能看到聊天框"), only a line without
+     * a player sender (the console's {@code /say}); after the "no" they are.
      * 固定（所有者 2026-12-12：“视角应该先固定在原地30s，不能用本能看身份也不能移动（类似假死）”）：从标记起死者被固定，视角锁在自己
      * 的尸体上，无论什么要求换视角都留在那里；蕾米莉亚的邀请未答期间仍被固定；“否”立即解除（成为普通旁观者，拿回自己的视角）。时刻到来
      * 时无法被询问的死者同样被解除，不是她造成的死亡不会固定任何人。被固定期间不会收到玩家聊天（所有者 2026-12-16：“将无法看到聊天框…
-     * 只有拒绝复活后才能看到聊天框”）；答“否”之后照常收到。
+     * 只有拒绝复活后才能看到聊天框”），只收到没有玩家发送者的发言（控制台的 {@code /say}）；答“否”之后照常收到。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theMarkedDeadAreHeldAtTheirCorpseUntilTheyAnswer(TestContext context) {
@@ -922,6 +923,10 @@ public final class RemiliaGameTest implements FabricGameTest {
             check(dead.getCameraEntity() == body, "leaving the corpse (the sneak key) is not possible either");
             say(bystander, dead);
             check(chatLinesTo(dead) == 0, "a held player is sent no player chat: " + chatLinesTo(dead));
+            dead.sendChatMessage(SentMessage.of(SignedMessage.ofUnsigned("restarting")), false,
+                    MessageType.params(MessageType.SAY_COMMAND, stage.world.getServer().getCommandSource()));
+            check(((ListeningNetworkHandler) dead.networkHandler).consoleLines == 1,
+                    "but the console's /say, which has no player sender, still reaches them");
 
             // Remilia's question goes out and is still open: still held. / 蕾米莉亚的邀请已发出且未答：仍被固定。
             announceOfferChannel(dead);
@@ -1763,13 +1768,14 @@ public final class RemiliaGameTest implements FabricGameTest {
 
     /**
      * Sends nothing; keeps the translation key of every system or action-bar line, every revival offer payload and
-     * every camera packet, and counts the player chat lines.
-     * 不发送；记下每条系统或动作栏文本的翻译键、每个复活邀请数据包与每个视角包，并统计玩家聊天的条数。
+     * every camera packet, and counts the player chat lines and the chat lines without a player sender.
+     * 不发送；记下每条系统或动作栏文本的翻译键、每个复活邀请数据包与每个视角包，并统计玩家聊天与没有玩家发送者的聊天的条数。
      */
     private static final class ListeningNetworkHandler extends ServerPlayNetworkHandler {
         final List<RevivalOfferPackets.Offer> offers = new ArrayList<>();
         final List<SetCameraEntityS2CPacket> cameras = new ArrayList<>();
         int chatLines;
+        int consoleLines;
         private final @Nullable List<String> heard;
 
         ListeningNetworkHandler(ServerPlayerEntity player, @Nullable List<String> heard) {
@@ -1789,6 +1795,9 @@ public final class RemiliaGameTest implements FabricGameTest {
             }
             if (packet instanceof ChatMessageS2CPacket) {
                 chatLines++;
+            }
+            if (packet instanceof ProfilelessChatMessageS2CPacket) {
+                consoleLines++;
             }
             if (heard != null && packet instanceof GameMessageS2CPacket message
                     && message.content().getContent() instanceof TranslatableTextContent text) {

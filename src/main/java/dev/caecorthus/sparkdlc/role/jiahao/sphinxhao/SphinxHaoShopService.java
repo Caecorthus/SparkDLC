@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.trait.api.TraitShopEntries;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.api.event.CanSeeMoney;
 import dev.doctor4t.wathe.api.event.ShopPurchase;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.util.ShopEntry;
 import java.util.List;
@@ -26,14 +27,17 @@ import org.jetbrains.annotations.Nullable;
  * deny-only {@code ShopPurchase.BEFORE} that explains a refusal and never allows. The list is rebuilt on both sides
  * from the exact synced role only, keeping trait shop entries. The ammo item is
  * {@code SparkDlcItems.sphinxHaoFistAmmo()}. The client labels the price in hao through {@code ShopCurrencyTexts}.
- * <p>Sphinx Hao earns and holds no coins (owner spec), so {@code CanSeeMoney} answers DENY for it: the coin counter
- * stays hidden and its hao is drawn by its own HUD.
+ * <p>Its coins are the shared good-role money ({@code RoleEconomyRules}, owner 2026-12-16 "狮身豪也给金币"): +50 per
+ * task, counter shown while it lives. {@code CanSeeMoney} answers DENY only for a dead one, the Insider's and the
+ * Sniper's contract: with no answer Wathe falls back to shop access, which this role-built shop keeps after death.
+ * Hao is separate from coins and drawn by its own HUD in the bottom-right corner.
  * 狮身豪的商店与金币计数。Wathe 商店只认金币，因此沿用泽渡可可应援棒（隙行者裂隙门模式）：唯一的 0 金币条目“拳头子弹”，在
  * 服务端的 {@code onBuy} 中扣除 {@link SphinxHaoRules#FIST_AMMO_PRICE} 豪度值，并与放入显示栏位（快捷栏，或受限物品栏的第二行）原子执行（放入失败则退还），
  * 库存不限；{@code ShopPurchase.BEFORE} 只负责说明拒绝原因、从不允许。列表在两端只按已同步的精确职业重建，并保留词条商店
  * 条目。子弹物品即 {@code SparkDlcItems.sphinxHaoFistAmmo()}。客户端通过 {@code ShopCurrencyTexts} 以豪度值显示价格。
- * <p>狮身豪不赚也不持有金币（所有者规格），因此 {@code CanSeeMoney} 对它返回 DENY：金币计数保持隐藏，豪度值由它自己的 HUD
- * 绘制。
+ * <p>它的金币就是通用的好人职业金币（{@code RoleEconomyRules}，所有者 2026-12-16“狮身豪也给金币”）：每个任务 +50，存活时
+ * 显示计数。{@code CanSeeMoney} 只对已死亡的狮身豪返回 DENY，与内应、狙击手的约定相同：不作答时 Wathe 退回商店访问规则，而这个
+ * 按职业构建的商店在死亡后仍然存在。豪度值与金币互不相干，由它自己的 HUD 画在右下角。
  */
 public final class SphinxHaoShopService {
     private static final int DESCRIPTION_COLOR = 0x808080;
@@ -50,6 +54,7 @@ public final class SphinxHaoShopService {
         BuildShopEntries.EVENT.register(SphinxHaoShopService::buildEntries);
         ShopPurchase.BEFORE.register(SphinxHaoShopService::beforePurchase);
         CanSeeMoney.EVENT.register(player -> SphinxHaoParticipation.isSphinxHao(player)
+                && GameWorldComponent.KEY.get(player.getWorld()).isPlayerDead(player.getUuid())
                 ? CanSeeMoney.Result.DENY : null);
     }
 

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,7 +33,10 @@ import org.slf4j.LoggerFactory;
  * team fight branch had from 2026-12-11 (and under the colon root {@code /sparkdlc:teamFight} from 2026-12-06), is
  * {@code /sparkdlc demolition attackers <team>} since the demolition mode got its own command on 2026-12-13. The alias of such a row is the last literal of the old path, added under the
  * old parent ({@link #moved()}); an old root of that parent shares the parent's children, so
- * {@code /sparkdlc:teamFight attackers <team>} is the same command too.
+ * {@code /sparkdlc:teamFight attackers <team>} is the same command too. {@code /sparkdlc rainVillage spawnPoint
+ * surface operators} (and {@code souls}, and both under {@code underworld}) is {@code /sparkdlc rainVillage spawnPoint
+ * operators} since 2026-12-15, when the spawn points stopped depending on the world: there the old parent itself is
+ * gone, so it is put back as a bare word that holds nothing but its aliases.
  *
  * <p>Command blocks, data-pack functions (one unparseable line makes Minecraft drop the whole function), server scripts
  * and admins' habits use these spellings, so none of them may ever stop parsing.</p>
@@ -74,7 +78,9 @@ import org.slf4j.LoggerFactory;
  * 2026-12-11 起提供的 {@code /sparkdlc teamFight attackers <team>}（冒号根节点 {@code /sparkdlc:teamFight} 之下自 2026-12-06 起），
  * 在 2026-12-13 爆破模式有了自己的命令之后是
  * {@code /sparkdlc demolition attackers <team>}。这类行的别名是旧路径的最后一个字面量，挂在旧的父节点下（{@link #moved()}）；
- * 该父节点的旧根节点与它共用子节点，因此 {@code /sparkdlc:teamFight attackers <team>} 同样是这条命令。
+ * 该父节点的旧根节点与它共用子节点，因此 {@code /sparkdlc:teamFight attackers <team>} 同样是这条命令。自 2026-12-15 出生点不再
+ * 区分世界起，{@code /sparkdlc rainVillage spawnPoint surface operators}（以及 {@code souls}，还有 {@code underworld} 之下的
+ * 两者）是 {@code /sparkdlc rainVillage spawnPoint operators}：此时旧父节点本身已不存在，因此把它作为一个只装着别名的空词放回去。
  *
  * <p>命令方块、数据包函数（只要有一行无法解析，Minecraft 就会丢弃整个函数）、服务器脚本和管理员的习惯都在使用这些写法，
  * 因此其中任何一种都不能停止解析。</p>
@@ -206,14 +212,30 @@ public final class LegacyCommandAliases {
      * node, the parent of the current spelling included. Such a literal is in the command tree a client is sent but
      * is not offered by tab completion. A literal is named only when its current path is in that tree as well: on a
      * server from before the move the old path is the only spelling there is (and still a current one), so a newer
-     * client must keep offering it.
+     * client must keep offering it. A word that holds nothing but such literals ({@code surface} under
+     * {@code sparkdlc rainVillage spawnPoint}) is one of them itself.
      * {@code parent} 的子节点中仅为让已移动子命令的旧路径继续可用而存在的字面量名，针对以 {@code root} 为根的命令树：
      * {@link #moved()} 中旧父节点正是该节点（按引用比较）的每一行的最后一个字面量，旧父节点可以按当前路径到达，也可以经由旧根节点
      * 到达（{@code sparkdlc teamFight} 与 {@code sparkdlc:teamFight} 下的 {@code attackers}）。其他任何节点（包括当前写法的
      * 父节点）都返回空集。这样的字面量位于发给客户端的命令树中，但不会出现在 Tab 补全里。只有当前路径同样存在于这棵树中时才返回该字面量：
-     * 在移动之前的服务器上，旧路径是唯一的写法（仍是当前写法），较新的客户端必须继续提示它。
+     * 在移动之前的服务器上，旧路径是唯一的写法（仍是当前写法），较新的客户端必须继续提示它。只装着这类字面量的词
+     * （{@code sparkdlc rainVillage spawnPoint} 之下的 {@code surface}）自身也算在内。
      */
     public static <S> Set<String> movedNamesUnder(CommandNode<S> root, CommandNode<S> parent) {
+        Set<String> names = new LinkedHashSet<>(movedLiteralsUnder(root, parent));
+        for (CommandNode<S> child : parent.getChildren()) {
+            if (child.getCommand() != null || child.getChildren().isEmpty()) {
+                continue;
+            }
+            Set<String> moved = movedLiteralsUnder(root, child);
+            if (child.getChildren().stream().allMatch(literal -> moved.contains(literal.getName()))) {
+                names.add(child.getName());
+            }
+        }
+        return names;
+    }
+
+    private static <S> Set<String> movedLiteralsUnder(CommandNode<S> root, CommandNode<S> parent) {
         Set<String> names = Set.of();
         for (Map.Entry<String, Map<String, String>> under : MOVED_UNDER.entrySet()) {
             if (find(root, under.getKey()) != parent) {
@@ -258,7 +280,6 @@ public final class LegacyCommandAliases {
         int added = 0;
         for (Map.Entry<String, String> path : moved.entrySet()) {
             int cut = path.getKey().lastIndexOf(' ');
-            CommandNode<S> parent = cut < 0 ? null : find(root, path.getKey().substring(0, cut));
             List<CommandNode<S>> current = nodes(root, path.getValue());
             if (current == null) {
                 // A table row without its command: the alias cannot exist, the server must still start.
@@ -267,6 +288,7 @@ public final class LegacyCommandAliases {
                         path.getKey());
                 continue;
             }
+            CommandNode<S> parent = cut < 0 ? null : oldParent(root, path.getKey().substring(0, cut));
             if (parent == null) {
                 // The command the old path began with is gone (or the row names no parent): nowhere to put the alias.
                 // 旧路径开头的那条命令已不存在（或该行没有父路径）：别名无处可挂。
@@ -282,6 +304,28 @@ public final class LegacyCommandAliases {
             added++;
         }
         return added;
+    }
+
+    /**
+     * The node at {@code path}. When only its last literal is gone, because everything under it moved away, that word
+     * is put back; it runs nothing, and each alias under it asks the requirements of its own command.
+     * 位于 {@code path} 的节点。若只缺最后一个字面量（其下的一切都已移走），则把这个词放回去；它自身不执行任何命令，其下每个别名
+     * 各自询问所代表命令的权限要求。
+     */
+    private static <S> @Nullable CommandNode<S> oldParent(CommandNode<S> root, String path) {
+        CommandNode<S> node = find(root, path);
+        int cut = path.lastIndexOf(' ');
+        if (node != null || cut < 0) {
+            return node;
+        }
+        CommandNode<S> above = find(root, path.substring(0, cut));
+        if (above == null) {
+            return null;
+        }
+        LiteralCommandNode<S> word = new LiteralCommandNode<>(path.substring(cut + 1), null, source -> true, null,
+                null, false);
+        above.addChild(word);
+        return word;
     }
 
     static <S> int register(CommandNode<S> root, Map<String, String> names) {

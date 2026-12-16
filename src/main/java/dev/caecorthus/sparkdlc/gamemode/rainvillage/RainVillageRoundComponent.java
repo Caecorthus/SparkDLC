@@ -106,11 +106,6 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
         KEY.sync(world);
     }
 
-    /** Server only: which world the round is in. / 仅服务端：对局处于哪个世界。 */
-    RainVillagePhase phase() {
-        return phase;
-    }
-
     /** Server only: the number of players the round started with, which later joiners do not change. / 仅服务端：开局人数，之后加入的玩家不会改变它。 */
     public int startPlayers() {
         return startPlayers;

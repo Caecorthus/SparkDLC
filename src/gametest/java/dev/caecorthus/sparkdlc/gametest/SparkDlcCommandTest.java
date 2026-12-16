@@ -203,26 +203,16 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc rainVillage",
             "sparkdlc rainVillage souls <count>",
             "sparkdlc rainVillage souls auto",
-            "sparkdlc rainVillage spawnPoint surface operators",
-            "sparkdlc rainVillage spawnPoint surface operators <x> <y> <z>",
-            "sparkdlc rainVillage spawnPoint surface operators list",
-            "sparkdlc rainVillage spawnPoint surface operators remove <number>",
-            "sparkdlc rainVillage spawnPoint surface operators clear",
-            "sparkdlc rainVillage spawnPoint surface souls",
-            "sparkdlc rainVillage spawnPoint surface souls <x> <y> <z>",
-            "sparkdlc rainVillage spawnPoint surface souls list",
-            "sparkdlc rainVillage spawnPoint surface souls remove <number>",
-            "sparkdlc rainVillage spawnPoint surface souls clear",
-            "sparkdlc rainVillage spawnPoint underworld operators",
-            "sparkdlc rainVillage spawnPoint underworld operators <x> <y> <z>",
-            "sparkdlc rainVillage spawnPoint underworld operators list",
-            "sparkdlc rainVillage spawnPoint underworld operators remove <number>",
-            "sparkdlc rainVillage spawnPoint underworld operators clear",
-            "sparkdlc rainVillage spawnPoint underworld souls",
-            "sparkdlc rainVillage spawnPoint underworld souls <x> <y> <z>",
-            "sparkdlc rainVillage spawnPoint underworld souls list",
-            "sparkdlc rainVillage spawnPoint underworld souls remove <number>",
-            "sparkdlc rainVillage spawnPoint underworld souls clear",
+            "sparkdlc rainVillage spawnPoint operators",
+            "sparkdlc rainVillage spawnPoint operators <x> <y> <z>",
+            "sparkdlc rainVillage spawnPoint operators list",
+            "sparkdlc rainVillage spawnPoint operators remove <number>",
+            "sparkdlc rainVillage spawnPoint operators clear",
+            "sparkdlc rainVillage spawnPoint souls",
+            "sparkdlc rainVillage spawnPoint souls <x> <y> <z>",
+            "sparkdlc rainVillage spawnPoint souls list",
+            "sparkdlc rainVillage spawnPoint souls remove <number>",
+            "sparkdlc rainVillage spawnPoint souls clear",
             "sparkdlc rainVillage escape",
             "sparkdlc merchant bind <entity>",
             "sparkdlc merchant unbind <entity>",
@@ -303,11 +293,12 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      * builds of the team fight branch had from 2026-12-11, moved on 2026-12-13 when the demolition mode got its own
      * command. The old path keeps working as the same command (also through the old root of its parent,
      * {@code sparkdlc:teamFight attackers}), but it is no current command: {@link #CURRENT_COMMANDS} does not list
-     * it and tab completion does not offer it.
+     * it and tab completion does not offer it. The spawn points of the Rain-Prayer Village mode took the world before
+     * the side until 2026-12-15.
      * 在命令树里换了位置的子命令的旧路径到它必须对应的当前路径（{@code tools/unify/legacy-ids.tsv} 的 {@code command_path} 行），
      * 保持表内顺序：团队战分支的构建自 2026-12-11 起提供的 {@code sparkdlc teamFight attackers}，在 2026-12-13 爆破模式有了自己的
      * 命令时移动。旧路径作为同一条命令继续可用（经由其父节点的旧根节点 {@code sparkdlc:teamFight attackers} 也一样），但它不是
-     * 当前命令：{@link #CURRENT_COMMANDS} 不列出它，Tab 补全也不提示它。
+     * 当前命令：{@link #CURRENT_COMMANDS} 不列出它，Tab 补全也不提示它。祈雨村模式的出生点在 2026-12-15 之前要在阵营前写明世界。
      */
     private static final Map<String, String> MOVED_PATHS = movedPaths();
 
@@ -371,6 +362,8 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc ward clear @a",
             "sparkdlc vitality get @a", "sparkdlc vitality set @a 300 200", "sparkdlc vitality clear @a",
             "sparkdlc rainVillage", "sparkdlc rainVillage souls 2", "sparkdlc rainVillage souls auto",
+            "sparkdlc rainVillage spawnPoint operators", "sparkdlc rainVillage spawnPoint operators 1.5 64 2.5",
+            "sparkdlc rainVillage spawnPoint souls", "sparkdlc rainVillage spawnPoint souls remove 1",
             "sparkdlc merchant bind @s", "sparkdlc merchant unbind @s", "sparkdlc merchant edit @s");
 
     /**
@@ -1478,12 +1471,12 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      * old literal asks every node of the current path instead. For every spelling of the old path, at every op
      * level and whatever a permission provider answers on the administrator node or its former name: the node is
      * usable exactly when every node of the current path is, and an input parses exactly when its current spelling
-     * does. The one moved subcommand is an administrator tool, so a plain player is refused and an explicit deny
+     * does. Every moved subcommand is an administrator tool, so a plain player is refused and an explicit deny
      * stops an operator.
      * 已移动子命令的旧路径恰好在其当前路径可用的地方可用。它的字面量所在的父节点与当前节点的父节点不同，因此不能只带当前节点的
      * 权限要求对象（当前的 {@code attackers} 字面量自身没有权限要求：管理员要求在 {@code demolition} 上）；旧字面量询问的是当前路径上的
      * 每个节点。对旧路径的每种写法、每个 OP 等级，以及权限提供者对管理员节点或其旧名字的任何回答：该节点恰好在当前路径的每个节点
-     * 都可用时可用，一条输入恰好在其当前写法能解析时能解析。唯一一条已移动的子命令是管理工具，因此普通玩家被拒绝，明确的拒绝也能
+     * 都可用时可用，一条输入恰好在其当前写法能解析时能解析。已移动的子命令都是管理工具，因此普通玩家被拒绝，明确的拒绝也能
      * 拦住管理员。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -1862,6 +1855,12 @@ public final class SparkDlcCommandTest implements FabricGameTest {
     private static Map<String, String> movedPaths() {
         Map<String, String> paths = new LinkedHashMap<>();
         paths.put("sparkdlc teamFight attackers", "sparkdlc demolition attackers");
+        for (String phase : List.of("surface", "underworld")) {
+            for (String side : List.of("operators", "souls")) {
+                paths.put("sparkdlc rainVillage spawnPoint " + phase + " " + side,
+                        "sparkdlc rainVillage spawnPoint " + side);
+            }
+        }
         return paths;
     }
 

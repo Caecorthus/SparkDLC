@@ -19,9 +19,7 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -34,8 +32,10 @@ import java.util.Set;
  *     blocks nothing, and the action bar says once a second how it stands.</li>
  *     <li>The underworld ({@link #enterUnderworld}): the time of the start command, at night and in the rain, behind
  *     Wathe's own fade. While it lasts the Sack Ghost's stage follows the clock ({@link #raiseGhostStage}).</li>
- *     <li>Both begin at the map's spawn points of each side ({@link RainVillageMapComponent#spawnPoints}), dealt out
- *     in turn; a side without a usable point stays where it is.</li>
+ *     <li>Places ({@link RainVillageMapComponent#spawnPoints}): the Operators are dealt out to their initial points at
+ *     the start only, and enter the underworld exactly where they stand. The souls have one fixed place, the lair:
+ *     they begin there, are put back into it when the underworld opens, and come back to life there
+ *     ({@link #randomLairPoint}). A side without a usable point stays where it is.</li>
  * </ul>
  * Server only.
  * 一局祈雨村的两个世界（所有者 2026-12-15）：各自持续多久、是什么样子、玩家站在哪里。
@@ -45,8 +45,9 @@ import java.util.Set;
  *     不会造成阻碍；动作栏每秒显示一次进展。</li>
  *     <li>里世界（{@link #enterUnderworld}）：时长为开局命令的时间，夜晚并下雨，以 Wathe 自身的黑幕过渡。期间布袋鬼的阶段跟随时钟
  *     （{@link #raiseGhostStage}）。</li>
- *     <li>两者开始时，各阵营依次分配到地图为其设定的出生点（{@link RainVillageMapComponent#spawnPoints}）；没有可用出生点的阵营留在
- *     原地。</li>
+ *     <li>位置（{@link RainVillageMapComponent#spawnPoints}）：干员只在开局时依次分配到各自的初始点，进入里世界时就在原本所站之处。
+ *     怨魂有一个固定的地方，即巢穴：在那里开局，里世界开启时被送回那里，死后也在那里归来（{@link #randomLairPoint}）。没有可用
+ *     位置的阵营留在原地。</li>
  * </ul>
  * 仅服务端。
  */
@@ -70,7 +71,9 @@ public final class RainVillagePhaseService {
         // Wathe 已把开局命令的时间放上时钟；切换时会重新采用它。
         GameTimeComponent.KEY.get(world).setTime(RainVillageRules.SURFACE_TICKS);
         look(world, TrainWorldComponent.TimeOfDay.DAY, 6000, false);
-        placeAtSpawns(world, RainVillagePhase.SURFACE, members);
+        for (RainVillageSide side : RainVillageSide.values()) {
+            placeAtSpawns(world, side, members);
+        }
     }
 
     /** A vote to leave the surface world; ignored from anybody who may not vote now. / 离开表世界的一票；此刻无权投票者的票会被忽略。 */
@@ -111,15 +114,16 @@ public final class RainVillagePhaseService {
 
     static void enterUnderworld(ServerWorld world, GameWorldComponent game, RainVillageRoundComponent round) {
         round.enterUnderworld();
-        // Black at once, held for a second and clearing over the next two: it covers the jump and the loading of the
-        // place the players arrive at. / 立即全黑，保持一秒，再用两秒散去：遮住传送与落点的加载。
+        // Black at once, held for a second and clearing over the next two: it covers the change of the sky and, for
+        // the souls, the jump to the lair and its loading.
+        // 立即全黑，保持一秒，再用两秒散去：遮住天空的变化，以及怨魂回到巢穴的传送与加载。
         game.setFade(RainVillageRules.SWITCH_FADE);
         game.sync();
         GameTimeComponent.KEY.get(world).reset();
         M67RoundService.endOpening(world);
         DroneService.endOpening(world);
         look(world, TrainWorldComponent.TimeOfDay.NIGHT, 18000, true);
-        placeAtSpawns(world, RainVillagePhase.UNDERWORLD, world.getPlayers(round::isMember));
+        placeAtSpawns(world, RainVillageSide.VENGEFUL_SOULS, world.getPlayers(round::isMember));
         Text title = Text.translatable("message.sparkdlc.rain_village.underworld").formatted(Formatting.DARK_RED);
         for (ServerPlayerEntity player : world.getPlayers()) {
             RainVillageSide side = round.sideOf(player);
@@ -161,25 +165,24 @@ public final class RainVillagePhaseService {
         world.setWeather(rain ? 0 : weatherTicks, rain ? weatherTicks : 0, rain, false);
     }
 
-    private static void placeAtSpawns(ServerWorld world, RainVillagePhase phase, List<ServerPlayerEntity> members) {
-        RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(world);
-        Map<RainVillageSide, List<SpawnPoint>> points = new EnumMap<>(RainVillageSide.class);
-        for (RainVillageSide side : RainVillageSide.values()) {
-            points.put(side, usablePoints(world, phase, side));
-            for (SpawnPoint point : points.get(side)) {
-                // Loaded once here, before anybody arrives. / 在任何人到达之前于此处一次加载。
-                world.getChunk(BlockPos.ofFloored(point.x(), point.y(), point.z()));
-            }
+    /** Deals the members of {@code side} out to its points, in turn. / 把 {@code side} 的成员依次分配到它的各个点。 */
+    private static void placeAtSpawns(ServerWorld world, RainVillageSide side, List<ServerPlayerEntity> members) {
+        List<SpawnPoint> points = usablePoints(world, side);
+        if (points.isEmpty()) {
+            return;
         }
-        Map<RainVillageSide, Integer> placed = new EnumMap<>(RainVillageSide.class);
+        for (SpawnPoint point : points) {
+            // Loaded once here, before anybody arrives. / 在任何人到达之前于此处一次加载。
+            world.getChunk(BlockPos.ofFloored(point.x(), point.y(), point.z()));
+        }
+        RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(world);
+        int placed = 0;
         for (ServerPlayerEntity player : members) {
-            RainVillageSide side = round.sideOf(player);
-            List<SpawnPoint> own = points.get(side);
-            if (own.isEmpty()) {
+            if (round.sideOf(player) != side) {
                 continue;
             }
-            int index = placed.merge(side, 1, Integer::sum) - 1;
-            SpawnPoint point = own.get(index % own.size());
+            SpawnPoint point = points.get(placed % points.size());
+            placed++;
             player.stopRiding();
             player.stopUsingItem();
             player.fallDistance = 0.0F;
@@ -189,9 +192,9 @@ public final class RainVillagePhaseService {
         }
     }
 
-    /** A random place where {@code side} may appear now; the match copy's own start without one. / {@code side} 此刻可出现的随机位置；没有时取对局副本自身的起点。 */
-    static SpawnPoint randomSpawn(ServerWorld world, RainVillagePhase phase, RainVillageSide side) {
-        List<SpawnPoint> points = usablePoints(world, phase, side);
+    /** A random point of the souls' lair; the match copy's own start without one. / 怨魂巢穴中的随机一点；没有时取对局副本自身的起点。 */
+    static SpawnPoint randomLairPoint(ServerWorld world) {
+        List<SpawnPoint> points = usablePoints(world, RainVillageSide.VENGEFUL_SOULS);
         if (!points.isEmpty()) {
             return points.get(world.getRandom().nextInt(points.size()));
         }
@@ -201,9 +204,9 @@ public final class RainVillagePhaseService {
 
     // The play area may have been changed since a point was set; Wathe kills whoever stands below it.
     // 设定出生点之后游玩区域可能已更改；Wathe 会杀死站在其下方的人。
-    private static List<SpawnPoint> usablePoints(ServerWorld world, RainVillagePhase phase, RainVillageSide side) {
+    private static List<SpawnPoint> usablePoints(ServerWorld world, RainVillageSide side) {
         List<SpawnPoint> usable = new ArrayList<>();
-        for (SpawnPoint point : RainVillageMapComponent.KEY.get(world).spawnPoints(phase, side)) {
+        for (SpawnPoint point : RainVillageMapComponent.KEY.get(world).spawnPoints(side)) {
             if (TeamFightMapPoints.inPlayArea(world, point.x(), point.y(), point.z())) {
                 usable.add(point);
             }

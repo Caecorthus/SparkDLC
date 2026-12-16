@@ -13,11 +13,6 @@ public enum RainVillagePhase {
 
     private static final RainVillagePhase[] VALUES = values();
 
-    /** The name in a map's saved spawn points and in the command; it must not change. / 地图保存的出生点与命令中使用的名字，不得更改。 */
-    public String id() {
-        return this == SURFACE ? "surface" : "underworld";
-    }
-
     /** The phase of an ordinal read from outside; anything unknown is {@link #SURFACE}. / 外部读入的序号对应的阶段；未知值为 {@link #SURFACE}。 */
     static RainVillagePhase byOrdinal(int ordinal) {
         return ordinal >= 0 && ordinal < VALUES.length ? VALUES[ordinal] : SURFACE;

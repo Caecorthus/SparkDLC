@@ -15,7 +15,7 @@ public final class RainVillageRules {
     public static final int DEFAULT_SOULS = 1;
     /** A map's soul count that means "not set": the default applies. / 表示“未设定”的地图怨魂数：采用默认值。 */
     public static final int AUTO_SOULS = 0;
-    /** The spawn points a map keeps for one side in one world. / 一张地图为一个阵营在一个世界里保存的出生点上限。 */
+    /** The spawn points a map keeps for one side. / 一张地图为一个阵营保存的出生点上限。 */
     public static final int MAX_SPAWN_POINTS = 64;
     /**
      * Above the team fight's 100 ({@code TeamFightRules.INSTINCT_PRIORITY}), whose policy answers "skip" for every

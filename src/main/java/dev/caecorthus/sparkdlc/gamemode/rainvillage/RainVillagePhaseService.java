@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent.SpawnPoi
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapPoints;
 import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
+import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -116,6 +117,7 @@ public final class RainVillagePhaseService {
         game.sync();
         GameTimeComponent.KEY.get(world).reset();
         M67RoundService.endOpening(world);
+        DroneService.endOpening(world);
         look(world, TrainWorldComponent.TimeOfDay.NIGHT, 18000, true);
         placeAtSpawns(world, RainVillagePhase.UNDERWORLD, world.getPlayers(round::isMember));
         Text title = Text.translatable("message.sparkdlc.rain_village.underworld").formatted(Formatting.DARK_RED);

@@ -225,6 +225,28 @@ public final class DroneService {
     }
 
     /**
+     * The world lock just ended before its time ({@link M67RoundService#endOpening}): its cooldown comes off the drone
+     * items too, except from a kind an admin released, which may have earned a cooldown of its own since.
+     * 世界开局锁刚刚提前结束（{@link M67RoundService#endOpening}）：无人机物品上的开局冷却一并移除；管理员已解除的型号除外，
+     * 它此后可能已有自己的冷却。
+     */
+    public static void endOpening(ServerWorld world) {
+        Round round = activeRound(world);
+        if (round == null) {
+            return;
+        }
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            Set<DroneKind> released = round.openingReleased.getOrDefault(player.getUuid(), Set.of());
+            if (!released.contains(DroneKind.GRENADE)) {
+                player.getItemCooldownManager().remove(SparkDlcItems.grenadeDrone());
+            }
+            if (!released.contains(DroneKind.BOMB)) {
+                player.getItemCooldownManager().remove(SparkDlcItems.bombDrone());
+            }
+        }
+    }
+
+    /**
      * Admin path only: {@code /sparkdlc clearCooldown} just removed {@code item}'s vanilla
      * cooldown (called through {@code AdminClearedItemLocks}). During the opening that remove alone does not stick
      * (the lock is re-synced every tick and placement/piloting read the round clock), so for the rest of this round the

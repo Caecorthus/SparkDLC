@@ -1067,6 +1067,10 @@ public final class RainVillageGameTest implements FabricGameTest {
                     && !table.world.getLevelProperties().isRaining(), "the round begins in the surface world, on its own clock");
             require(M67RoundService.openingRemaining(table.world) == RainVillageRules.SURFACE_TICKS,
                     "the M67 is locked for the surface");
+            table.time.setTime(RainVillageRules.SURFACE_TICKS + 1200);
+            require(M67RoundService.openingRemaining(table.world) == RainVillageRules.SURFACE_TICKS + 1200,
+                    "for as long as the surface lasts");
+            operator.getItemCooldownManager().set(SparkDlcItems.bombDrone(), RainVillageRules.SURFACE_TICKS);
             require(!SparkFactionApi.allowsPlayerAction(ghost, operator, KNIFE)
                             && !SparkFactionApi.allowsPlayerAction(operator, ghost, KNIFE),
                     "the sides cannot touch each other");
@@ -1088,7 +1092,9 @@ public final class RainVillageGameTest implements FabricGameTest {
                     && table.game.getFade() == RainVillageRules.SWITCH_FADE, "night and rain behind the fade");
             require(SparkFactionApi.allowsPlayerAction(ghost, operator, KNIFE), "the hunt is on");
             require(M67RoundService.openingRemaining(table.world) == 0
-                    && !operator.getItemCooldownManager().isCoolingDown(SparkDlcItems.m67()), "with the M67 too");
+                    && !operator.getItemCooldownManager().isCoolingDown(SparkDlcItems.m67())
+                    && !operator.getItemCooldownManager().isCoolingDown(SparkDlcItems.bombDrone()),
+                    "with the M67 and the drones too");
         }
         try (Round table = new Round(test)) {
             table.add(2);

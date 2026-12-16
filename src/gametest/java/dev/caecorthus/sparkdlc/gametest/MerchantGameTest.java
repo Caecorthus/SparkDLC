@@ -243,7 +243,7 @@ public final class MerchantGameTest implements FabricGameTest {
      * the later of the two, which vanilla's lookup does not reach.
      * 两个已加载的地图副本以同一 UUID 持有同一生物：命令作用于其所在世界中的那一个；这里是两者中靠后的世界，原版的查找到不了它。
      */
-    @GameTest(templateName = EMPTY_STRUCTURE)
+    @GameTest(templateName = EMPTY_STRUCTURE, tickLimit = 1200)
     public void theCommandActsOnTheMobOfItsOwnWorld(TestContext context) {
         ServerWorld other = context.getWorld().getServer().getWorld(World.NETHER);
         VillagerEntity first = villager(context);

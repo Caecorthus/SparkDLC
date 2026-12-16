@@ -1238,6 +1238,11 @@ public final class SlimeMaps {
         player.setSpawnPoint(lobby.getRegistryKey(), net.minecraft.util.math.BlockPos.ofFloored(spawn.pos), spawn.yaw, true, false);
     }
 
+    /** Whether this player is back on the server but not yet sent to the lobby or the arena. / 该玩家是否已回到服务器，但尚未被送往大厅或对局。 */
+    public static boolean joinPending(UUID player) {
+        return JOIN_ROUTES.containsKey(player);
+    }
+
     /** Join/rejoin never puts an unassigned player back into the running roster. */
     public static void routeJoin(ServerPlayerEntity player) {
         ServerWorld destination = joinDestination(player.getServer());

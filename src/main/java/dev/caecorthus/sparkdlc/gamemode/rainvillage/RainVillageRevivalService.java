@@ -120,6 +120,9 @@ public final class RainVillageRevivalService {
             return;
         }
         round.setSide(player.getUuid(), RainVillageSide.VENGEFUL_SOULS);
+        // Wathe writes an end row only for a profile it knows; who leaves again before the role is given has none.
+        // Wathe 只为已知档案的玩家写入结算行；获得身份前又离开的玩家没有档案。
+        GameWorldComponent.KEY.get(world).getGameProfiles().put(player.getUuid(), player.getGameProfile());
         queue(round, player, RainVillageRules.JOIN_RETURN_TICKS);
     }
 
@@ -133,8 +136,9 @@ public final class RainVillageRevivalService {
             UUID id = entry.getKey();
             int left = entry.getValue() - 1;
             ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(id);
-            if (player == null) {
-                // The rest of the wait is kept for when the player joins again. / 剩余的等待会保留到玩家重新加入。
+            if (player == null || SlimeMaps.joinPending(id)) {
+                // The rest of the wait is kept for when the player joins again; a life given before the join is routed
+                // would be taken away by it. / 剩余的等待会保留到玩家重新加入；若在加入分流完成前复活，分流会把这条命收走。
                 continue;
             }
             if (left <= 0) {
@@ -157,7 +161,7 @@ public final class RainVillageRevivalService {
             if (side != RainVillageSide.VENGEFUL_SOULS || here != null && GameFunctions.isPlayerPlayingAndAlive(here)
                     || round.waiting().containsKey(id) && world.getServer().getPlayerManager().getPlayer(id) != null) {
                 round.away().remove(id);
-            } else {
+            } else if (!SlimeMaps.joinPending(id)) {
                 round.away().merge(id, 1, Integer::sum);
             }
         });

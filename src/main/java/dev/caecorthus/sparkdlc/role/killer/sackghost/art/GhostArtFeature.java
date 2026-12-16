@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.sackghost.art;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent;
 import dev.caecorthus.sparkdlc.item.areagrenade.AreaGrenadeItem;
 import dev.caecorthus.sparkdlc.item.pistol.Pistols;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.abilities.murdersense.MurderSenseAbility;
@@ -114,10 +115,12 @@ public final class GhostArtFeature {
                     && !(GameFunctions.isPlayerPlayingAndAlive(victim) && !victim.isSpectator())) {
                 GhostArtUpkeep.clear(victim);
                 GhostArtGuards.strip(victim);
-                // Whoever comes back to life is a new target, not one worn down before the death.
-                // 复活归来的人是新的目标，而不是死前已被削弱的那个。
-                for (ServerPlayerEntity caster : victim.getServer().getPlayerManager().getPlayerList()) {
-                    SackGhostComponent.KEY.get(caster).forgetVirtualHealth(victim.getUuid());
+                if (RainVillageRoundComponent.KEY.get(victim.getWorld()).isMember(victim)) {
+                    // Whoever comes back to life is a new target, not one worn down before the death.
+                    // 复活归来的人是新的目标，而不是死前已被削弱的那个。
+                    for (ServerPlayerEntity caster : victim.getServer().getPlayerManager().getPlayerList()) {
+                        SackGhostComponent.KEY.get(caster).forgetVirtualHealth(victim.getUuid());
+                    }
                 }
             }
         });

@@ -302,6 +302,9 @@ public final class SackGhostRealmService {
         if (body == null) {
             return false;
         }
+        // It answers an arrow that hurt the ghost as a hit, and must not be pushed by it: the ghost returns to where it
+        // lies. / 伤到布袋鬼的箭会被它视为命中，但不能推动它：布袋鬼会回到它躺着的位置。
+        body.getAttributeInstance(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE).setBaseValue(1.0);
         int stage = state.stage();
         Realm realm = new Realm(world, body, ghost.getId(), ghost.getPos(), place.bed());
         OPEN.put(id, realm);

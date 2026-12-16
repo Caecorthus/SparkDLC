@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.block.vending;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.codec.PacketCodecs;
@@ -42,6 +44,8 @@ public record VendingOffer(ItemStack stack, VendingCurrency currency, int price)
 
     public static final VendingOffer EMPTY = new VendingOffer(ItemStack.EMPTY, VendingCurrency.COIN, 0);
 
+    /** The saved list of a whole stock, in a machine's or a merchant's data. / 整份货品的存档列表，位于售货机或商人的数据中。 */
+    static final String OFFERS_KEY = "offers";
     private static final String SLOT_KEY = "slot";
     private static final String ITEM_KEY = "item";
     private static final String CURRENCY_KEY = "currency";
@@ -107,7 +111,36 @@ public record VendingOffer(ItemStack stack, VendingCurrency currency, int price)
         return Math.max(1, (size + PAGE_SIZE - 1) / PAGE_SIZE);
     }
 
-    NbtCompound toNbt(int slot, RegistryWrapper.WrapperLookup registries) {
+    /** The saved stock of {@code nbt}, slot for slot; entries outside the slots are ignored. / {@code nbt} 中保存的货品，逐个货位读取；货位范围之外的条目被忽略。 */
+    public static List<VendingOffer> readList(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
+        List<VendingOffer> read = new ArrayList<>();
+        NbtList list = nbt.getList(OFFERS_KEY, NbtElement.COMPOUND_TYPE);
+        for (int i = 0; i < list.size(); i++) {
+            NbtCompound entry = list.getCompound(i);
+            int slot = entry.getInt(SLOT_KEY);
+            if (slot >= 0 && slot < MAX_OFFERS) {
+                while (read.size() <= slot) {
+                    read.add(EMPTY);
+                }
+                read.set(slot, fromNbt(entry, registries));
+            }
+        }
+        return normalize(read);
+    }
+
+    /** Saves the filled slots of {@code offers} into {@code nbt}. / 把 {@code offers} 中有货的货位存入 {@code nbt}。 */
+    public static void writeList(NbtCompound nbt, List<VendingOffer> offers, RegistryWrapper.WrapperLookup registries) {
+        NbtList list = new NbtList();
+        for (int slot = 0; slot < offers.size(); slot++) {
+            VendingOffer offer = offers.get(slot);
+            if (!offer.isEmpty()) {
+                list.add(offer.toNbt(slot, registries));
+            }
+        }
+        nbt.put(OFFERS_KEY, list);
+    }
+
+    private NbtCompound toNbt(int slot, RegistryWrapper.WrapperLookup registries) {
         NbtCompound nbt = new NbtCompound();
         nbt.putInt(SLOT_KEY, slot);
         nbt.put(ITEM_KEY, stack.encode(registries));
@@ -116,12 +149,8 @@ public record VendingOffer(ItemStack stack, VendingCurrency currency, int price)
         return nbt;
     }
 
-    static int slotOf(NbtCompound nbt) {
-        return nbt.getInt(SLOT_KEY);
-    }
-
     /** An unknown currency reads as coins, so a slot never vanishes. / 未知货币按金币读取，货位不会消失。 */
-    static VendingOffer fromNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
+    private static VendingOffer fromNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
         ItemStack stack = ItemStack.fromNbtOrEmpty(registries, nbt.getCompound(ITEM_KEY));
         VendingCurrency currency = VendingCurrency.byId(nbt.getString(CURRENCY_KEY));
         return new VendingOffer(stack, currency == null ? VendingCurrency.COIN : currency, nbt.getInt(PRICE_KEY))

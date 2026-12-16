@@ -598,7 +598,11 @@
     "role.neutral.lonewalker.LoneWalkerWatcherProfileMixin",
     "item.gun.DestructionDerringerAimMixin",
     "item.gun.DestructionDerringerCrosshairMixin",
-    "role.civilian.piggod.PigChaseSoundSystemMixin"
+    "role.civilian.piggod.PigChaseSoundSystemMixin",
+    "gamemode.rainvillage.RainVillageFogDistanceMixin",
+    "gamemode.rainvillage.RainVillageFogColorMixin",
+    "gamemode.rainvillage.RainVillageSkyColorMixin",
+    "gamemode.rainvillage.RainVillageEndTextMixin"
   ],
   "injectors": {
     "defaultRequire": 1

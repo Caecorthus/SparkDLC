@@ -29,6 +29,8 @@ public final class TimeStealerReplay {
     /** Wathe's own keys for the recording player and the target ({@code GameRecordManager#addEvent}). / Wathe 自身写入的记录玩家与目标键。 */
     static final String WATHE_ACTOR_KEY = "actor";
     static final String WATHE_TARGET_KEY = "target";
+    /** Wathe's own key for a serialized item name ({@code ReplayGenerator#formatItemName}). / Wathe 自身的序列化物品名键。 */
+    static final String WATHE_ITEM_NAME_KEY = "item_name";
     static final String GRENADE_NAME_KEY = "item.wathe.grenade";
     static final String PSYCHO_NAME_KEY = "item.wathe.psycho_mode";
     static final String ADD_TIME_NAME_KEY = "shop.sparkdlc.time_stealer.add_time";
@@ -82,7 +84,11 @@ public final class TimeStealerReplay {
                 ReplayGenerator.formatPlayerName(data.getUuid(WATHE_TARGET_KEY), players));
     }
 
-    /** (actor, item name, cost); the entry id must be a non-empty String and the cost a number. / （使用者、物品名、花费）。 */
+    /**
+     * (actor, item name, cost); the entry id must be a non-empty String and the cost a number. A recorded item name
+     * goes before the entry id's.
+     * （使用者、物品名、花费）；商品 id 必须是非空字符串，花费必须是数字。记录中的物品名优先于商品 id 对应的名称。
+     */
     static @Nullable Text formatPurchase(GameRecordEvent event, GameRecordManager.MatchRecord match,
                                          @Nullable ServerWorld world) {
         NbtCompound data = event.data();
@@ -98,7 +104,12 @@ public final class TimeStealerReplay {
         Text actor = ReplayGenerator.formatPlayerName(data.getUuid(WATHE_ACTOR_KEY),
                 ReplayGenerator.getPlayerInfoCache(match));
         String nameKey = entryNameKey(entryId);
-        Text item = nameKey != null ? Text.translatable(nameKey) : Text.literal(entryId);
+        Text item;
+        if (data.contains(WATHE_ITEM_NAME_KEY, NbtElement.STRING_TYPE)) {
+            item = ReplayGenerator.formatItemName(data, world);
+        } else {
+            item = nameKey != null ? Text.translatable(nameKey) : Text.literal(entryId);
+        }
         return Text.translatable(PURCHASE_KEY, actor, item, data.getInt(TimeStealerRules.REPLAY_COST_KEY));
     }
 

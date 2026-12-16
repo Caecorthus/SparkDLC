@@ -620,6 +620,17 @@ opened it never lands on Reset; coming back, the settings screen focuses the row
 `HotbarWheelRing`.
 _Avoid_: weapon wheel (it holds every hotbar item), radial menu screen (it is no `Screen`)
 
+**Underworld look**:
+What the second phase of a Rain-Prayer Village round looks like (owner 2026-12-15): terrain fog from 8 to 48 blocks
+for a living Operator and to 64 for everyone else, souls and all spectators alike, with a dark green fog colour under a dark violet sky.
+`RainVillageUnderworldLook` fades it in over 3 s and out over 2 s from `RainVillageRoundComponent.inUnderworld()` alone
+and resets it on a world change. Three mixins (`client.mixin.gamemode.rainvillage`): the fog distance at the
+`setupTerrain` call site of `WorldRenderer.render` (the Sack Ghost realm fog's point, so Sodium's culling sees it), the
+fog colour where `BackgroundRenderer.render` samples the biome's, and the return of `ClientWorld.getSkyColor`. It only
+ever shortens the fog, so Blindness, water and the realm's nearer fog win; the Specter's Otherworld keeps its own
+colours, the Blind's view its own distance. No shader, block change or music.
+_Avoid_: realm (that is the Sack Ghost's), Otherworld (the Specter's)
+
 **Safety rule for unrelated roles/talents/sounds**:
 The rule that anything outside the named assist case must keep previous behavior.
 _Avoid_: broad audio suppression, role rebalance, talent patch

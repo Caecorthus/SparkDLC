@@ -2,9 +2,12 @@ package dev.caecorthus.sparkdlc.round.mapreset;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.block.vending.VendingCurrency;
+import dev.caecorthus.sparkdlc.block.vending.VendingMachineService;
+import dev.caecorthus.sparkdlc.block.vending.VendingOffer;
 import dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionMapComponent;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent;
+import dev.caecorthus.sparkdlc.merchant.MerchantComponent;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseRules;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
@@ -29,6 +32,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityType;
 import net.minecraft.entity.mob.ZombieEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -1572,8 +1576,8 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
 
     /**
      * A command that changes the set-up a map keeps in a world component ({@code /sparkdlc teamFight spawnPoint |
-     * teams | zoneCenter}, {@code /sparkdlc demolition spawnPoint | attackers}, {@code /sparkdlc rainVillage souls};
-     * {@code command.MapSetupEdit}) is an
+     * teams | zoneCenter}, {@code /sparkdlc demolition spawnPoint | attackers}, {@code /sparkdlc rainVillage souls |
+     * spawnPoint}; {@code command.MapSetupEdit}) is an
      * edit of the map when it is run in the editing copy, although it writes no block:
      * <ul>
      *     <li>the read-only branches, a branch that fails and the same command in a world that is no editing copy
@@ -1586,7 +1590,7 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
      *     again on the rebuilt copy.</li>
      * </ul>
      * 会改动地图保存在世界组件中的设置的命令（{@code /sparkdlc teamFight spawnPoint | teams | zoneCenter}、
-     * {@code /sparkdlc demolition spawnPoint | attackers}、{@code /sparkdlc rainVillage souls}；{@code command.MapSetupEdit}）在编辑副本里执行时，即使没有写入任何方块，
+     * {@code /sparkdlc demolition spawnPoint | attackers}、{@code /sparkdlc rainVillage souls | spawnPoint}；{@code command.MapSetupEdit}）在编辑副本里执行时，即使没有写入任何方块，
      * 也是对地图的一次编辑：
      * <ul>
      *     <li>只读分支、失败的分支，以及在非编辑副本的世界里执行同一条命令，都不改变副本的状态；每个改动分支记为一次编辑，并使副本
@@ -1760,10 +1764,14 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             // 进攻队伍的旧写法是同一条命令，因此也是同样的一次编辑。
             edit(ctx, editing, admin, "sparkdlc teamFight attackers 1", 1);
             edit(ctx, editing, admin, "sparkdlc demolition attackers 2", 2);
-            // The Rain-Prayer Village mode's soul count is such a set-up too; it is put back to its default here.
-            // 祈雨村模式的怨魂数同样是这样的设置；这里把它恢复为默认值。
+            // The Rain-Prayer Village mode's soul count and spawn points are such a set-up too; they are put back to
+            // their defaults here. / 祈雨村模式的怨魂数与出生点同样是这样的设置；这里把它们恢复为默认值。
             edit(ctx, editing, admin, "sparkdlc rainVillage souls 3", 3);
             edit(ctx, editing, admin, "sparkdlc rainVillage souls auto", 1);
+            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint underworld souls", 1);
+            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint underworld souls remove 1", 1);
+            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint underworld souls", 1);
+            edit(ctx, editing, admin, "sparkdlc rainVillage spawnPoint underworld souls clear", 1);
             DemolitionMapComponent demolition = DemolitionMapComponent.KEY.get(world);
             TeamFightMapComponent teamFight = TeamFightMapComponent.KEY.get(world);
             ctx.assertTrue(demolition.attackers() == 2 && demolition.spawnPoints().size() == 2
@@ -1850,11 +1858,18 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
                     "sparkdlc teamFight spawnPoint", "sparkdlc teamFight spawnPoint remove 1",
                     "sparkdlc teamFight spawnPoint clear", "sparkdlc teamFight teams 2", "sparkdlc teamFight zoneCenter",
                     "sparkdlc teamFight zoneCenter clear", "sparkdlc teamFight attackers 2",
-                    "sparkdlc rainVillage souls 3", "sparkdlc rainVillage souls auto")) {
+                    "sparkdlc rainVillage souls 3", "sparkdlc rainVillage souls auto",
+                    "sparkdlc rainVillage spawnPoint surface operators",
+                    "sparkdlc rainVillage spawnPoint surface operators clear", "sparkdlc merchant edit @s")) {
                 ctx.assertTrue(refusedAsFrozen(admin, changing),
                         "'" + changing + "' was not refused with the reset message in a frozen editing copy");
             }
             ctx.assertTrue(setupOf(world).equals(unsaved.get()), "a refused command changed the frozen copy's set-up");
+            // A merchant's editor opened before the reset saves nothing either. / 重置之前打开的商人编辑界面同样不能保存。
+            MerchantComponent goods = MerchantComponent.KEY.get(EntityType.VILLAGER.create(world));
+            VendingMachineService.savePage(Editor.create(world, "setup-stocker"), goods, 0, 1,
+                    List.of(new VendingOffer(new ItemStack(Items.BREAD), VendingCurrency.COIN, 1)));
+            ctx.assertTrue(goods.offers().isEmpty(), "a merchant was stocked in a frozen editing copy");
             ctx.assertTrue(editGeneration(session.get()) == generation, "a refused command counted as an edit");
             ctx.assertTrue(run(admin, "sparkdlc demolition") == 1 && run(admin, "sparkdlc demolition spawnPoint list") == 2
                             && run(admin, "sparkdlc teamFight") == 1 && run(admin, "sparkdlc teamFight spawnPoint list") == 2,

@@ -7,6 +7,7 @@ package dev.caecorthus.sparkdlc.role.killer.sackghost;
 
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelService;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
@@ -36,7 +37,8 @@ import java.util.Set;
  * or, on the realm ghost form, what {@link SackGhostTrueDamage#countersRealmForm} names (owner 2026-12-09: true damage
  * — the Savior Pistol, the Savior Lightsaber, the Ceremonial Sword, the Mighty Force — the Tofana retaliation, and any
  * attack of a Loose End of the Final Moment kill the realm ghost); outside the realm those are answered like any
- * kill, and the Loose End can then strike the shade. An open
+ * kill, and the Loose End can then strike the shade. A member of a Rain-Prayer Village round has none: that mode
+ * brings its dead ghost back to life. An open
  * realm is ended as interrupted by the same hook, whether it answers or not, so the ghost (or its corpse) is at its
  * body.
  * 替死：一次可恢复的保命。在 Wathe 的死亡落定点、所有否决、护盾与更早的保命效果都已结算之后，充能就绪的布袋鬼的死亡被取消，布袋鬼
@@ -44,7 +46,7 @@ import java.util.Set;
  * 150 秒后恢复充能。它不对刺客猜杀、强制击杀、词条终结死因、位置性死亡（坠车、逃离、溺水：鬼影会立刻再次因此而死）、被吞下的布袋鬼以及里世界
  * 鬼形态下 {@link SackGhostTrueDamage#countersRealmForm} 点名的死亡作答（所有者 2026-12-09：真实伤害——救世主手枪、救世主光剑、
  * 仪式剑、巨力——托法娜反噬，以及终局时刻亡命徒的任何攻击，都能杀死里世界中的布袋鬼）；在里世界之外，它们与其他击杀一样会被
- * 替死接下，而亡命徒随后仍能击中鬼影。无论是否作答，同一个钩子都会先把开启中的里世界按中断结束，因此布袋鬼（或其尸体）位于本体处。
+ * 替死接下，而亡命徒随后仍能击中鬼影。祈雨村对局的成员没有替死：该模式会让死去的布袋鬼复活。无论是否作答，同一个钩子都会先把开启中的里世界按中断结束，因此布袋鬼（或其尸体）位于本体处。
  */
 public final class SackGhostEscape {
     /** Deaths of position: cancelling one changes nothing, the next tick kills again. / 位置性死亡：取消也无济于事，下一刻会再次致死。 */
@@ -83,7 +85,8 @@ public final class SackGhostEscape {
             return false;
         }
         SackGhostComponent state = SackGhostComponent.KEY.get(victim);
-        boolean answers = !SackGhostTrueDamage.isAssassination(reason)
+        boolean answers = !RainVillageRoundComponent.KEY.get(victim.getWorld()).isMember(victim)
+                && !SackGhostTrueDamage.isAssassination(reason)
                 && answers(game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE, force,
                 state.escapeCooldown(), inShade(victim), NoellesTaotieSeekerBridge.isSwallowed(victim),
                 reason != null && SparkTraitsApi.isTerminalDeathReason(reason),

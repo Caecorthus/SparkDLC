@@ -1041,7 +1041,8 @@ Current build baseline:
     `getSleepingDirection` returns it so the vanilla renderer lays the model down without a bed. One tracked flag,
     `HELD_BODY` (registered last, set before the spawn, read by `isHeldBody()`), tells every client which puppet is a
     held body (2026-12-14, for the Sack Ghost body's public outline); a Magician's playback never has it, so it names
-    no Magician. The Savior Pistol reaches a held puppet with its own death reason (`onAddonGunShot` overload with
+    no Magician. Vanilla damage on a held puppet (a TACZ bullet, a plain blow) is told to
+    `HeldPuppetHost.onVanillaDamage`, whose answer (false by default) is what vanilla hears; the puppet still takes none. The Savior Pistol reaches a held puppet with its own death reason (`onAddonGunShot` overload with
     `heldReason`); a Magician's decoy still ends as a gun kill.
   - Presentation (D6): `client/role/killer/magician/MagicianPuppetStandIn` answers every skin, name-label and instinct-glow
     question for a puppet with a stand-in player (the copied player when loaded, else a detached client-only copy
@@ -2960,7 +2961,8 @@ Current build baseline:
     disguise rows forgotten; `game.addRole` under the replay cause, then `RoleAssigned` (a listener failure is logged
     with `label`, the committed role is never undone); the balance set (`setBalance`: a grant, never purse income) and
     the shop rebuilt; the body discarded, the voice group reset and the welcome announcement sent. `isNewestBody` /
-    `newestBodyOf` are the newest-corpse lookup. Each caller keeps its own gates, spending, messages and follow-up. It
+    `newestBodyOf` are the newest-corpse lookup. Its two halves `backToLife` and `takeRole` are public for the
+    Rain-Prayer Village mode (`gamemode.rainvillage.RainVillageRevivalService`). Each caller keeps its own gates, spending, messages and follow-up. It
     lives in the `role` root, not in `round.revive`, because it names Morphling and Scavenger rows and the shared core
     names no role feature.
   - Pool and cooldown: `CatReviveWorldComponent` (`sparkdlc:cat_necromancer_revives`, synced) gains one in a
@@ -3432,8 +3434,8 @@ Current build baseline:
     blocks in that order (the arts block is the one call `GhostArtFeature.register`).
   - State: three player components, all NEVER_COPY. `SackGhostComponent` (`sparkdlc:sack_ghost_player`, synced to its
     owner, saved: stage, fear, population, the draw / realm / substitute-death cooldowns, the Shroud draw) holds every
-    timer as a remaining-tick `Counter` on the role's clock (`SackGhostClock.paused`: no ACTIVE round, safe time, time
-    stop); the server counts them from one ticker and syncs every 20 ticks and on every edge, the client counts down
+    timer as a remaining-tick `Counter` on the role's clock (`SackGhostClock.paused`: no ACTIVE round, the surface of a
+    Rain-Prayer Village round, safe time, time stop); the server counts them from one ticker and syncs every 20 ticks and on every edge, the client counts down
     in between unless `clockPaused`. Marks, the body, virtual health, the echo origin and the arts' books are
     server-only fields of it. `SackGhostFormComponent` (`sparkdlc:sack_ghost_form`, synced to everyone, never saved)
     is the bitmask `REALM = 1`, `SHADE = 2`, `SHROUD = 4` the renderers read (server door: `SackGhostForms`).
@@ -3847,6 +3849,28 @@ Current build baseline:
       to the chunk directly (never into vanilla's prediction table); a native update, a prediction sync, a local
       `setBlockState` or a chunk (re)load always wins and drops the snapshot. Restored 192 per tick after a normal
       end, all at once on death, round end, world change, disconnect and resource reload.
+  - In a Rain-Prayer Village round (owner 2026-12-15; `RainVillageRoundComponent` is asked, so every other mode is
+    unchanged; `RainVillageSackGhostGameTest`):
+    - Surface (`onSurface()`): the clock is paused, so no draw, devour or realm, and `GhostArtCasting.mayCast` refuses
+      every art whoever holds it (round state, not role).
+    - A member has no substitute death (`SackGhostEscape.onDeathCommit`; its HUD line is hidden): the mode brings the
+      ghost back. The realm still ends with the death.
+    - The lying body: while the ghost's `health.vitality` is active, a weapon that arrives by death reason takes
+      `SackGhostRules.BODY_HIT_POINTS` (150) on that life instead of killing outright, and vanilla damage takes what it
+      takes from a player (`SackGhostBodyHits.damage`, reason `VANILLA_DEATH`) and answers true, so an arrow is used up.
+      The body plays the hurt sound.
+    - The other souls (`sameSide`) cannot hit the body, get no opening Darkness and no realm fog; the mode's
+      `PlayerAffectPolicy` already keeps them out of `roleEnemy` and `artTarget`.
+    - A member without real mood (the Operators) feeds the Parasite with the virtual health of the realm melee: 1 of
+      20 per pulse, executed at 0 (`GhostArtUpkeep.feedsVirtually`), with its own message. The pool refills when a
+      realm opens or ends, and for a victim who really dies (in every mode). Every other art works on Operators as it is.
+    - Stage: the mode calls `SackGhostComponent.setStage`, on a started component only (a stage on one that never began
+      passes for a start and skips `begin`); nothing lowers it but `begin` / `clear`, so a respawned ghost needs it set
+      again. The ticker announces a higher one, here with a line of the mode; the HUD shows the stage alone, without
+      the sanity count and the bar.
+    - Return: the mode begins the component again, hands out a missing Veil and Push
+      (`SackGhostLoadoutService.grantArts`, no coins) and puts back the realm cooldown, which ran on while the ghost
+      was dead, and the drawn Shroud (`RainVillageRevivalService.restoreGhost`).
   - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
     the drain, the clock and the forced-cooldown stores); `SackGhostCoreGameTest` (the ticker's begin / count / pause
     / cleanup, the kit at the round start and on a mid-round assignment, erosion and its exemptions, stage
@@ -6106,9 +6130,9 @@ Current build baseline:
   - Payment (`VendingPayment`): coins follow Wathe's shop through `KillerTeamEconomyService` (`availableForPurchase`,
     then `personalBalanceAfterPurchase` after delivery, so a killer spends the team purse after their own coins and
     the wallet rules apply); mana through `WitchPlayerComponent`; Time Stamps through
-    `TimeStealerStampService.purchase` (entry id `sparkdlc:vending_machine`, so the stamp purchase record names it);
-    traffic through the Koko component and hao through the Sphinx Hao component, each only for its own role (anyone
-    else holds none and cannot buy those offers). Every charge is atomic with the delivery,
+    `TimeStealerStampService.purchase` (entry id `sparkdlc:vending_machine`, with the name of the goods, which the
+    stamp purchase record shows); traffic through the Koko component and hao through the Sphinx Hao component, each
+    only for its own role (anyone else holds none and cannot buy those offers). Every charge is atomic with the delivery,
     `LimitedInventoryDelivery.insertInShownSlot` (hotbar, then the second row): no free shown slot, nothing charged (notice `no_room`); a payment that
     refuses before the delivery is tried (stamps bound to another match) says `failed`, not `no_room`.
   - Payloads: `vending_machine_view` (S2C: open shop, refresh the open shop after a purchase with balances and the
@@ -6122,6 +6146,30 @@ Current build baseline:
     opens `VendingShopScreen` / `VendingEditorScreen` (the shop closes itself when the machine is gone or out of
     reach, or the player is dead or a spectator, `isUsable`), registers the translucent render layer (glass) and
     `VendingMachineBlockEntityRenderer`, which stands the goods on the five shelves behind the glass.
+- `merchant/` (owner 2026-12-15): merchants, mobs that keep a vending machine's shop. No entity of the mod's own and no
+  dependency on an NPC mod: `MerchantComponent` sits on every `MobEntity` and is a `VendingStock` like the machine's block
+  entity, so `VendingMachineService` (`mayEdit`, `savePage`, `purchase`) and `VendingPayment` decide everything about
+  editing, buying and paying for both.
+  - Binding (`/sparkdlc merchant bind <entity>`) makes the mob persistent and invulnerable; a vanilla mob also loses its
+    AI, and with it falling and being pushed. `mixin.merchant.MobEntityMerchantPeacefulMixin` keeps a bound hostile mob
+    in Peaceful, where persistence does not count. Unbinding undoes what the binding changed and drops the goods. The
+    component saves nothing while unbound and syncs only the bound flag, which the click needs on the client; the goods
+    travel with `merchant_view`.
+  - The click: `MerchantService.onUseEntity`, a `UseEntityCallback` phase after the default one, so every lock answers
+    first (`MapInteractionLock` lets a bound mob through). It takes every click on a merchant on both sides, so neither
+    vanilla trading nor an NPC mod's dialog opens, and opens a screen only for the `interactAt` packet. A creative
+    operator who sneaks with an empty hand gets the editor; one who sneaks with an item reaches the mob itself.
+  - `merchant_buy` and `merchant_save` name the mob by its network id; the server looks it up in the player's own world
+    and checks that it is alive, bound and in reach. The command likewise acts on the mob of its own world, though copies
+    of a map share its UUID. While an editing copy is frozen for a reset, `merchant edit` and every save
+    (`VendingMachineService.savePage`, the machine's too) are refused with the set-up commands' message. The client
+    screens are the machine's, told apart by `client.block.vending.VendingTarget`.
+  - Only merchants' purchases enter the round's record (`MerchantReplay`): coins as Wathe's `shop_purchase`, recorded
+    without firing `ShopPurchase.AFTER`; mana, traffic and hao as `sparkdlc_merchant_purchase`, which names the currency;
+    Time Stamps where they are spent.
+  - With a gun in the hand TACZ cancels the vanilla use key; its interact key works on the entity types of
+    `data/tacz/tags/entity_type/interact_key/whitelist.json` (villager, wandering trader, Easy NPC's humanoids). A
+    merchant of another type is used with the gun put away.
 - `tablet/TabletMedicalShop*` (owner 2026-12-05, "平板给所有人开一个医疗商城（仅血量模式）"): the tablet's medical shop,
   where every living round player buys any of the fifteen medical items (`health.medical`) for coins while health mode
   is on, whatever their role or faction. `TabletMedicalShopRules` (pure, both sides) holds the catalogue
@@ -10256,7 +10304,8 @@ the only mana role with `canRegenerateNaturally` false, the neutral 泽渡可可
 Witch's natural cap (150) and default 40-tick interval, gains 20 per task (owner 2026-12-04) and has no kill reward,
 and the killers 二阶堂希罗 and 夏目安安 (owner 2026-12-04, for Book Fangs), both on the Witch Maiden's numbers; none
 is in
-`isRegisteredSkillRole` for it, and the other mana roles' numbers are unchanged.
+`isRegisteredSkillRole` for it, and the other mana roles' numbers are unchanged. The members of a running
+Rain-Prayer Village round have mana whatever their role: `WitchManaService` neither wipes nor regenerates it.
 
 Witch task money (owner request 2026-10-04, lowered from 50 to 25 on 2026-10-07): `WitchEconomyService.onTaskComplete`
 pays `WitchFactionRules.WITCH_TASK_MONEY_REWARD` (+25) per completed task to the Grand Witch and every accomplice (plain or

@@ -265,6 +265,10 @@ public final class SparkDLC implements ModInitializer {
         // Map editing (2026-12-14): an editor's entity uses and attacks count as unsaved work, since they write no block.
         // / 地图编辑（2026-12-14）：编辑者对实体的使用与攻击不写方块，计为未保存工作。
         dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.registerActivityHooks();
+        // Merchants (owner 2026-12-15): one entity-use callback in a phase after every lock, and the replay line of
+        // their purchases; appended last. / 商人（所有者 2026-12-15）：一个排在所有锁定之后的实体使用回调，以及其购买的回放
+        // 文本；追加在最后。
+        dev.caecorthus.sparkdlc.merchant.MerchantService.register();
     }
 
     /**
@@ -558,6 +562,9 @@ public final class SparkDLC implements ModInitializer {
         // above keeps its place.
         // 灵障（所有者 2026-12-13）：由 ResetPlayer 与死亡清空，追加在最后，使上方每个监听器的位置不变。
         dev.caecorthus.sparkdlc.health.ward.Wards.register();
+        // The vitality (owner 2026-12-15): its condition exemption, its ends and its shield's recovery; appended last.
+        // 单条生命（所有者 2026-12-15）：它的伤病豁免、结束时机与护盾恢复；追加在最后。
+        dev.caecorthus.sparkdlc.health.vitality.VitalityService.register();
     }
 
     /**

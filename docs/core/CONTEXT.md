@@ -128,7 +128,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
     two use entry points on both sides (`SKIP_DEFAULT_BLOCK_INTERACTION` / `PASS`), so the held item still runs, as
     the decorated-pot seams of the role items need; never a `UseBlockCallback` FAIL, which ends the whole
     right-click. A click on a Wathe ornament is judged by the block behind it. Entities go through the Fabric use and
-    attack callbacks; `HorseInventoryLockMixin` closes `ServerPlayerEntity.openHorseInventory` (camels included).
+    attack callbacks; `HorseInventoryLockMixin` closes `ServerPlayerEntity.openHorseInventory` (camels included). An
+    entity a feature registers with `MapInteractionLock.registerGameplayEntity` (the merchants; the rule must hold on
+    both sides) passes the entity-use lock.
   - **What counts as an edit of an editing copy** (2026-12-14). `SlimeMapEdits.markWorldChanged` is what makes a
     copy unsaved, and autosave, the recovery copy on leave and disposal all depend on it. A block write counts only
     inside an editor's ledger scope (`MapEditChangeLedger.attributes`) or while the copy runs its environment: the
@@ -137,7 +139,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
     `mapedit.MapNeutralCommands`; marked without a ledger scope, so "Discard my changes" never undoes a `/fill`),
     the vanilla edit packets (`ServerPlayNetworkHandlerMapEditMixin`: signs, command and structure blocks, jigsaws,
     beacons, the crafter, screen buttons) and a feature's own confirm packet (`round.mapreset.api.MapEditScreenEdits`:
-    vending machine, neon pillar, minigame quest). A new editor-facing packet that changes a copy calls it too.
+    vending machine, merchant, neon pillar, minigame quest). A new editor-facing packet that changes a copy calls it too,
+    and first asks `refusedByReset`.
   - **Legacy maps, once, at first capture** (`slime/LegacyMapMigration`): the capture waits for the source to be
     INACTIVE, runs Wathe's own `tryResetTrain` paste on it when a reset template is configured (chunks held by a
     ticket, 60 s wall clock, three attempts, then captured as it stands with a warning), and derives the absolute
@@ -223,7 +226,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   a round finishes initializing, at finalize and at server stop). A feature seals its final kill (`seal`, right
   before the kill; the Sack Ghost's realm execution); every way back for the dead asks `isSealed`: `RevivalOffers`
   offers nothing to a sealed player and treats their acceptance as a refusal, the Refugee queues no return and a
-  sealed death converts into no Wraith. `lift` takes a seal back, only for a rule that rewinds the round itself and
+  sealed death converts into no Wraith. The Rain-Prayer Village mode seals every death of its members, because it
+  brings them back itself. `lift` takes a seal back, only for a rule that rewinds the round itself and
   so undoes the death altogether (the Lone Walker Moment's rewind); no revival may call it. It names no role and is
   part of the core's contract (`layering.gradle`).
 - **Round-end claims**: `round/end/RoundEndClaims`, two rule lists a role sequence registers into (the Priest's).

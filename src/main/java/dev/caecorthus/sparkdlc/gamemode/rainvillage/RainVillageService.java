@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.gamemode.rainvillage;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.faction.api.FactionInstinctPolicy;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightKit;
@@ -13,6 +14,7 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.role.special.operator.OperatorRole;
@@ -22,11 +24,13 @@ import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
+import dev.doctor4t.wathe.api.event.CanSeeMoney;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -54,68 +58,65 @@ import java.util.Random;
 import java.util.UUID;
 
 /**
- * The Rain-Prayer Village mode, {@code sparkdlc:rain_village} (祈雨村, owner 2026-12-13): two sides, the Operators
- * (干员) and the Vengeful Souls (怨魂), with the body-health system on for everyone in the round. For now it is the
- * registration and a round that starts, deals sides and roles, and ends; the owner adds the mode's mechanics later.
- * What a round is:
+ * The Rain-Prayer Village mode, {@code sparkdlc:rain_village} (祈雨村, owner 2026-12-13, its round 2026-12-15): the
+ * Sack Ghost and its Vengeful Souls (怨魂) keep the Operators (干员) from escaping the village. This class is the
+ * round's frame: registration, sides and roles, kits, the rules other features ask, the end. Its two worlds are
+ * {@link RainVillagePhaseService}, coming back to life is {@link RainVillageRevivalService}, every number is in
+ * {@link RainVillageRules}. What a round is:
  * <ul>
  *     <li><b>Start</b> ({@link #begin}, inside Wathe's {@code initializeGame}): players are shuffled;
  *     {@link RainVillageRules#soulCount} of them are Vengeful Souls (the map's count,
- *     {@code /sparkdlc rainVillage souls}, else one in four), everyone else is an Operator. Exactly one soul is the
- *     Sack Ghost ({@code role.killer.sackghost}, with everything that role does in any round), every other soul is a
- *     Vengeful Spirit ({@link VengefulSpiritRole}); an Operator is the team fight's {@link OperatorRole} with the
- *     Operator's part maxima ({@link TeamFightSettingsComponent#partMax}).</li>
+ *     {@code /sparkdlc rainVillage souls}, else one), everyone else is an Operator. Exactly one soul is the Sack Ghost
+ *     ({@code role.killer.sackghost}), every other soul a Vengeful Spirit ({@link VengefulSpiritRole}); an Operator
+ *     is the team fight's {@link OperatorRole} with the Operator's part maxima
+ *     ({@link TeamFightSettingsComponent#partMax}).</li>
+ *     <li><b>Surface world</b>: both sides prepare and buy, and no member can affect another. <b>Underworld</b>: the
+ *     hunt. Friendly fire is off in both (one {@code PlayerAffectPolicy}, which every guarded action and every
+ *     body-health hit obeys).</li>
+ *     <li><b>Life</b>: an Operator has the nine body parts and one life; a soul has one HP number behind a recovering
+ *     shield ({@code health.vitality}), larger the more players the round started with, and comes back when killed. A
+ *     killed Operator and whoever joins later become Vengeful Spirits.</li>
  *     <li><b>Body health</b> (owner: "必须开启血量系统"): the whole system is on for as long as a round runs. The
- *     round requires the server-wide switch ({@link HealthModeComponent#requireForRound}), as the team fight turns it
- *     on, because the part hit boxes, the medical items, the tablet's medical shop and the health-mode halves of a few
- *     traits read that switch; it is required again every tick, so nothing (a command, a team fight ending in another
- *     world) turns it off under a running round. A switch a round had to turn on is owed, and that debt is kept beside
- *     the switch ({@link HealthModeComponent#isForcedByRound}), not in the round's world, which may be a disposable
- *     copy. It is paid ({@link #releaseBodyHealth}) as soon as no Rain-Prayer Village round needs the switch any
- *     more: at the end of a round, and by a check on every server tick for a round that never reached its end (a
- *     crash, a start that was aborted, a world that was thrown away). Paying turns the switch off, unless a team
- *     fight round still runs, which then takes the debt into its own account. An administrator's
- *     {@code /sparkdlc healthMode on} during a round is the server's own setting and stays after it. One
- *     {@code BodyPoolCoverage} rule also keeps every member on the pool whatever the switch says. An Operator's
- *     maxima end with Wathe's {@code ResetPlayer}.</li>
- *     <li><b>Kit</b> ({@code ON_FINISH_INITIALIZE}, after Wathe's shops and letters and after the tablet): an
- *     Operator loses Wathe's letter and room key and gets the saved team fight loadout ({@link TeamFightKit}). A
- *     soul has what its role's own services give. An Operator has no shop here: the team fight's, which answers the
- *     role, is emptied for the members of a round until the owner designs one for the mode.</li>
- *     <li><b>Friendly fire off</b>: two members of the same side cannot affect each other (one
- *     {@code PlayerAffectPolicy}, which every guarded action and every body-health hit obeys). There is no truce and
- *     no zone.</li>
+ *     round requires the server-wide switch ({@link HealthModeComponent#requireForRound}) at the start and on every
+ *     tick, because the part hit boxes, the medical items, the tablet's medical shop and the health-mode halves of a
+ *     few traits read that switch. A switch a round had to turn on is owed beside the switch
+ *     ({@link HealthModeComponent#isForcedByRound}), not in the round's world, which may be a disposable copy, and is
+ *     paid ({@link #releaseBodyHealth}) at the end of the round, or by a check on every server tick for a round that
+ *     never reached its end. An administrator's {@code /sparkdlc healthMode on} during a round is the server's own
+ *     setting and stays. One {@code BodyPoolCoverage} rule also keeps every member on the pool whatever the switch
+ *     says.</li>
+ *     <li><b>Kit</b> ({@link #handOutKits}): an Operator loses Wathe's letter and room key and gets the saved team
+ *     fight loadout ({@link TeamFightKit}); coins and mana for everybody. The team fight's shop, which answers the
+ *     Operator's role, is emptied for members: this mode sells through the village's merchants.</li>
  *     <li><b>Instinct</b>: the key outlines living members of the own side in the side's colour, above the team
  *     fight's policy (which skips everything for an Operator); everything else is left to the other policies.</li>
- *     <li><b>End</b> ({@link RainVillageRules#result}): a side with nobody alive loses and the other wins; nobody
- *     alive, or the time running out, is a draw. Written like the team fight's end, and the winning side is
- *     announced by this class.</li>
+ *     <li><b>End</b> ({@link RainVillageRules#result}): the souls win when no Operator is alive or the underworld's
+ *     time is up; the Operators win when no soul is left at all, or by escaping ({@link #escape}), which an
+ *     administrator's or a command block's {@code /sparkdlc rainVillage escape} declares.</li>
  * </ul>
- * 祈雨村模式 {@code sparkdlc:rain_village}（所有者 2026-12-13）：两个阵营，干员与怨魂，对局中的每个人都启用部位血量系统。目前只有
- * 注册，以及能够开始、分配阵营与身份并结束的一局；模式的机制由所有者日后添加。一局的构成：
+ * 祈雨村模式 {@code sparkdlc:rain_village}（所有者 2026-12-13，对局内容 2026-12-15）：布袋鬼与它的怨魂阻止干员逃离村庄。本类是对局的
+ * 框架：注册、阵营与身份、装备、供其他功能询问的规则、结束。两个世界见 {@link RainVillagePhaseService}，死后归来见
+ * {@link RainVillageRevivalService}，全部数值在 {@link RainVillageRules}。一局的构成：
  * <ul>
  *     <li><b>开局</b>（{@link #begin}，位于 Wathe 的 {@code initializeGame} 内）：玩家洗牌；其中
- *     {@link RainVillageRules#soulCount} 人为怨魂（取地图的设定 {@code /sparkdlc rainVillage souls}，否则每四人一名），其余
- *     都是干员。怨魂中恰好一人是布袋鬼（{@code role.killer.sackghost}，该身份在任何对局中的行为照常），其余怨魂都是怨灵
- *     （{@link VengefulSpiritRole}）；干员即团队战的 {@link OperatorRole}，并采用干员的部位上限
- *     （{@link TeamFightSettingsComponent#partMax}）。</li>
- *     <li><b>部位血量</b>（所有者：“必须开启血量系统”）：对局进行期间整套系统都开启。对局会要求开启全服开关
- *     （{@link HealthModeComponent#requireForRound}），正如团队战会打开它，因为部位判定箱、医疗物品、平板的医疗商店以及若干词条
- *     的血量模式部分读取的都是这个开关；每 tick 都会再要求一次，因此进行中的对局不会被任何东西（命令、另一个世界里结束的团队战）
- *     关掉血量系统。不得不由对局打开的开关是一笔欠账，这笔账记在开关旁边（{@link HealthModeComponent#isForcedByRound}），而不是
- *     记在对局所在的世界里——那个世界可能是用完即弃的副本。一旦没有任何祈雨村对局还需要开关，这笔账就会归还
- *     （{@link #releaseBodyHealth}）：在对局结束时归还；对于没能走到结束的对局（崩溃、被中止的开局、被丢弃的世界），则由每个
- *     服务端 tick 的一次检查归还。归还即关掉开关，除非仍有团队战对局在进行，这时由团队战把这笔账记进它自己的账目。管理员在对局
- *     期间执行的 {@code /sparkdlc healthMode on} 是服务器自己的设定，对局结束后依然保留。另有一条 {@code BodyPoolCoverage}
- *     规则，让每名成员无论开关如何都使用血量池。干员的上限随 Wathe 的 {@code ResetPlayer} 结束。</li>
- *     <li><b>装备</b>（{@code ON_FINISH_INITIALIZE}，在 Wathe 的商店与信件之后，也在平板之后）：干员失去 Wathe 的信件与房间
- *     钥匙，并获得已保存的团队战配装（{@link TeamFightKit}）。怨魂拥有其身份自身服务发放的东西。干员在这里没有商店：团队战的
- *     商店按身份作答，对本模式对局的成员会被清空，直到所有者为本模式设计商店为止。</li>
- *     <li><b>关闭友伤</b>：同一阵营的两名成员无法互相影响（一条 {@code PlayerAffectPolicy}，所有受守卫的动作和每一次部位伤害都
- *     遵守它）。没有非交战时间，也没有缩圈。</li>
+ *     {@link RainVillageRules#soulCount} 人为怨魂（取地图的设定 {@code /sparkdlc rainVillage souls}，否则一名），其余都是干员。
+ *     怨魂中恰好一人是布袋鬼（{@code role.killer.sackghost}），其余怨魂都是怨灵（{@link VengefulSpiritRole}）；干员即团队战的
+ *     {@link OperatorRole}，并采用干员的部位上限（{@link TeamFightSettingsComponent#partMax}）。</li>
+ *     <li><b>表世界</b>：双方准备与购物，成员之间谁也影响不了谁。<b>里世界</b>：猎杀。两个世界都关闭友伤（一条
+ *     {@code PlayerAffectPolicy}，所有受守卫的动作和每一次部位伤害都遵守它）。</li>
+ *     <li><b>生命</b>：干员有九个部位、一条命；怨魂只有一个血量数值，挡在可恢复的护盾之后（{@code health.vitality}），开局人数越多
+ *     越厚，被杀后会归来。被杀的干员与之后加入的人成为怨灵。</li>
+ *     <li><b>部位血量</b>（所有者：“必须开启血量系统”）：对局进行期间整套系统都开启。对局在开局与每个 tick 都要求开启全服开关
+ *     （{@link HealthModeComponent#requireForRound}），因为部位判定箱、医疗物品、平板的医疗商店以及若干词条的血量模式部分读取的都是
+ *     它。不得不由对局打开的开关是记在开关旁边的欠账（{@link HealthModeComponent#isForcedByRound}），而不是记在对局的世界里——那
+ *     可能是用完即弃的副本；它在对局结束时归还（{@link #releaseBodyHealth}），没能走到结束的对局则由每个服务端 tick 的检查归还。
+ *     管理员在对局期间执行的 {@code /sparkdlc healthMode on} 是服务器自己的设定，会保留。另有一条 {@code BodyPoolCoverage} 规则，
+ *     让每名成员无论开关如何都使用血量池。</li>
+ *     <li><b>装备</b>（{@link #handOutKits}）：干员失去 Wathe 的信件与房间钥匙，并获得已保存的团队战配装（{@link TeamFightKit}）；
+ *     所有人获得金币与魔力。按干员身份作答的团队战商店对成员会被清空：本模式通过村中的商人出售物品。</li>
  *     <li><b>本能</b>：按键以阵营颜色勾勒己方存活的成员，优先级高于团队战的策略（后者对干员跳过一切）；其余一概交给其他策略。</li>
- *     <li><b>结束</b>（{@link RainVillageRules#result}）：无人存活的阵营落败、另一方获胜；双方都无人存活或时间耗尽为平局。写法与
- *     团队战的结束相同，获胜阵营由本类公告。</li>
+ *     <li><b>结束</b>（{@link RainVillageRules#result}）：没有存活的干员，或里世界时间耗尽，怨魂获胜；一名怨魂也不剩，或干员逃离
+ *     （{@link #escape}，由管理员或命令方块的 {@code /sparkdlc rainVillage escape} 宣布），干员获胜。</li>
  * </ul>
  */
 public final class RainVillageService {
@@ -166,6 +167,12 @@ public final class RainVillageService {
         // 位于团队战的监听器之后（TeamFightService.register 先运行，二者都在默认阶段，Fabric 按注册顺序执行）：它清空的正是
         // 那个监听器构建的内容。与商店一样在两端运行。
         BuildShopEntries.EVENT.register(RainVillageService::closeOperatorShop);
+        // Wathe shows coins to killers only; here every living member has some to spend.
+        // Wathe 只向杀手显示金币；而这里每名存活成员都有金币可花。
+        CanSeeMoney.EVENT.register(player -> onBodyPool(player) && GameFunctions.isPlayerPlayingAndAlive(player)
+                ? CanSeeMoney.Result.ALLOW : null);
+        RainVillagePhaseService.register();
+        RainVillageRevivalService.register();
         // The round is saved with the world like Wathe's game; one whose game is gone after a restart is dropped,
         // so its sides do not go on deciding who may hurt whom, and who is on the body-health pool, in the lobby.
         // A switch such a round still owes is paid by the check below, on the first tick.
@@ -219,7 +226,9 @@ public final class RainVillageService {
         // role is dealt.
         // 先写入阵营：从这里起每名成员都使用部位血量池，下面的身份分配所触发的监听器也已能看到所处的对局。随后在发放任何身份之前
         // 打开整套部位血量系统。
-        RainVillageRoundComponent.KEY.get(world).begin(assigned);
+        RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(world);
+        int[] operatorMax = TeamFightSettingsComponent.get(world.getServer()).partMax();
+        round.begin(assigned, BodyHealthRules.total(operatorMax));
         requireBodyHealth(world.getServer());
 
         // As Wathe's murder mode does: every role is stored before the first assignment is announced, so a listener
@@ -230,21 +239,19 @@ public final class RainVillageService {
         for (ServerPlayerEntity player : order) {
             game.addRole(player, roles.get(player.getUuid()));
         }
-        int[] operatorMax = TeamFightSettingsComponent.get(world.getServer()).partMax();
         for (ServerPlayerEntity player : order) {
             Role role = roles.get(player.getUuid());
             RoleAssigned.EVENT.invoker().assignRole(player, role);
-            // Souls keep the default maxima. / 怨魂保持默认上限。
             if (assigned.get(player.getUuid()) == RainVillageSide.OPERATORS) {
                 BodyHealthComponent.KEY.get(player).setBaseMaxHealth(operatorMax);
+            } else {
+                RainVillageRevivalService.startSoulLife(world, round, player);
             }
         }
+        RainVillagePhaseService.beginSurface(world, order);
 
         for (ServerPlayerEntity player : order) {
-            Text side = sideName(assigned.get(player.getUuid()));
-            Text role = roleName(roles.get(player.getUuid()));
-            player.sendMessage(Text.translatable("message.sparkdlc.rain_village.start", side, role), false);
-            title(player, side, role);
+            announce(player, assigned.get(player.getUuid()), roles.get(player.getUuid()));
         }
     }
 
@@ -260,15 +267,39 @@ public final class RainVillageService {
         if (!round.active() || round.decided()) {
             return;
         }
-        // Wathe does not end a mode when its clock runs out; the mode asks the clock, as the team fight does.
-        // Wathe 不会在时钟耗尽时替模式结束对局；与团队战一样，由模式自己询问时钟。
-        RainVillageRules.Result result = RainVillageRules.result(
+        RainVillageRevivalService.countAway(world, round);
+        // Wathe does not end a mode when its clock runs out; the mode asks the clock. On the surface its end is the
+        // switch to the underworld, not the end of the round.
+        // Wathe 不会在时钟耗尽时替模式结束对局；由模式自己询问时钟。在表世界，时钟耗尽意味着切换到里世界，而不是对局结束。
+        RainVillageSide winner = RainVillageRules.result(
                 alive(world, round, RainVillageSide.OPERATORS),
-                alive(world, round, RainVillageSide.VENGEFUL_SOULS),
-                !GameTimeComponent.KEY.get(world).hasTime());
-        if (result.decided()) {
-            finish(world, round, result.winner());
+                RainVillageRevivalService.soulsLeft(round),
+                round.inUnderworld() && !GameTimeComponent.KEY.get(world).hasTime()).winner();
+        if (winner != null) {
+            finish(world, round, winner);
+            return;
         }
+        if (round.onSurface()) {
+            RainVillagePhaseService.tickSurface(world, game, round);
+        } else {
+            RainVillagePhaseService.raiseGhostStage(world, round);
+        }
+        RainVillageRevivalService.tick(world, round);
+    }
+
+    /**
+     * The Operators have escaped: ends the running round of {@code world} as their win. False when no round runs
+     * there that is still undecided.
+     * 干员已逃离：以干员获胜结束 {@code world} 中进行的对局。那里没有尚未分出胜负的对局时返回 false。
+     */
+    public static boolean escape(ServerWorld world) {
+        RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(world);
+        if (!round.active() || round.decided() || GameWorldComponent.KEY.get(world).getGameStatus()
+                != GameWorldComponent.GameStatus.ACTIVE) {
+            return false;
+        }
+        finish(world, round, RainVillageSide.OPERATORS);
+        return true;
     }
 
     /**
@@ -286,27 +317,25 @@ public final class RainVillageService {
     }
 
     /**
-     * Ends the round: {@code winner} is the winning side, or null for a draw. The result is announced to everyone
-     * in chat and as a title.
-     * 结束对局：{@code winner} 为获胜阵营，null 为平局。结果会在聊天栏并以标题向所有人公告。
+     * Ends the round with {@code winner} as the winning side, announced to everyone in chat and as a title. Whoever
+     * waits to come back as a Vengeful Spirit becomes one first, so a killed Operator wins or loses with the souls.
+     * 以 {@code winner} 为获胜阵营结束对局，并在聊天栏与标题中向所有人公告。等待以怨灵归来的人会先成为怨灵，因此被杀的干员与怨魂
+     * 同胜同败。
      */
-    static void finish(ServerWorld world, RainVillageRoundComponent round, @Nullable RainVillageSide winner) {
+    private static void finish(ServerWorld world, RainVillageRoundComponent round, RainVillageSide winner) {
         round.markDecided();
+        RainVillageRevivalService.settleWaiting(world, round);
         List<UUID> winners = new ArrayList<>();
-        if (winner != null) {
-            round.sides().forEach((uuid, side) -> {
-                if (side == winner) {
-                    winners.add(uuid);
-                }
-            });
-        }
-        // The collection overload: the WinStatus one is rewritten for the murder mode's factions. With no winner
-        // Wathe's end title stays empty and only the announcement below is shown.
-        // 使用集合重载：WinStatus 重载会被谋杀模式的阵营逻辑改写。没有胜者时 Wathe 的结算标题留空，只显示下面的公告。
+        round.sides().forEach((uuid, side) -> {
+            if (side == winner) {
+                winners.add(uuid);
+            }
+        });
+        // The collection overload: the WinStatus one is rewritten for the murder mode's factions.
+        // 使用集合重载：WinStatus 重载会被谋杀模式的阵营逻辑改写。
         GameRoundEndComponent.KEY.get(world.getScoreboard()).setRoundEndData(world, winners);
-        Text result = winner != null
-                ? Text.translatable("message.sparkdlc.rain_village.win", sideName(winner)).formatted(Formatting.GOLD)
-                : Text.translatable("message.sparkdlc.rain_village.draw").formatted(Formatting.GRAY);
+        Text result = Text.translatable("message.sparkdlc.rain_village.win", sideName(winner))
+                .formatted(Formatting.GOLD);
         for (ServerPlayerEntity player : world.getPlayers()) {
             player.sendMessage(result, false);
             title(player, result, Text.empty());
@@ -315,10 +344,10 @@ public final class RainVillageService {
     }
 
     // Registered after the team fight's listener, so after the tablet grant too: the kit goes on top of what every
-    // real role gets. Nothing else of the team fight's start applies here: no coins, no shop (closeOperatorShop), no
+    // real role gets. Of the team fight's start only the loadout applies here: no shop (closeOperatorShop), no
     // issued-armor record.
-    // 注册在团队战的监听器之后，因而也在发放平板之后：装备是在每个真实身份都会获得的物品之上发放的。团队战开局的其他内容在这里
-    // 都不适用：不发金币、没有商店（closeOperatorShop）、不记录已发放的护甲套。
+    // 注册在团队战的监听器之后，因而也在发放平板之后：装备是在每个真实身份都会获得的物品之上发放的。团队战的开局在这里只有配装
+    // 适用：没有商店（closeOperatorShop）、不记录已发放的护甲套。
     private static void handOutKits(World world, GameWorldComponent game) {
         if (!(world instanceof ServerWorld serverWorld)) {
             return;
@@ -338,9 +367,17 @@ public final class RainVillageService {
         List<ArmorSet> armorSets = TeamFightSettingsComponent.get(serverWorld.getServer()).armorSets();
         GunCatalog catalog = TeamFightLoadouts.catalog();
         for (ServerPlayerEntity player : serverWorld.getPlayers()) {
-            if (round.sideOf(player) != RainVillageSide.OPERATORS) {
+            if (!round.isMember(player)) {
                 continue;
             }
+            WitchPlayerComponent.KEY.get(player).setMana(RainVillageRules.START_MANA);
+            if (round.sideOf(player) != RainVillageSide.OPERATORS) {
+                // The Sack Ghost's own start, a later phase of this event, sets its coins.
+                // 布袋鬼的金币由它自己的开局（本事件更晚的阶段）设定。
+                PlayerShopComponent.KEY.get(player).setBalance(RainVillageRules.SPIRIT_COINS);
+                continue;
+            }
+            PlayerShopComponent.KEY.get(player).setBalance(RainVillageRules.OPERATOR_COINS);
             // Wathe's letter and room key belong to the murder story and would only take an Operator's hotbar slots,
             // as in the team fight. / Wathe 的信件与房间钥匙属于谋杀剧情，与团队战一样，在这里只会占用干员的快捷栏位。
             player.getInventory().remove(stack -> stack.isOf(WatheItems.LETTER) || stack.isOf(WatheItems.KEY), -1,
@@ -444,12 +481,12 @@ public final class RainVillageService {
     }
 
     // The team fight's shop answers the Operator role in any mode, so an Operator of this mode would be offered it,
-    // with an armor refill that can never work here (no armor set is recorded as issued). The mode has no Operator
-    // shop until the owner designs one: for an Operator who is a member of a running round the entries are emptied.
-    // Every other role's shop (the Sack Ghost's) and an Operator outside this mode's rounds are left alone.
+    // with an armor refill that can never work here (no armor set is recorded as issued). The village's merchants
+    // sell instead: for an Operator who is a member of a running round the entries are emptied. Every other role's
+    // shop (the Sack Ghost's) and an Operator outside this mode's rounds are left alone.
     // 团队战的商店在任何模式下都按干员身份作答，因此本模式的干员也会看到它，其中的护甲补充在这里永远无法生效（没有已发放护甲套
-    // 的记录）。在所有者为本模式设计干员商店之前，本模式没有干员商店：对进行中对局里身为干员的成员，条目会被清空。其他身份的
-    // 商店（布袋鬼的）以及本模式对局之外的干员都不受影响。
+    // 的记录）。这里改由村中的商人出售：对进行中对局里身为干员的成员，条目会被清空。其他身份的商店（布袋鬼的）以及本模式对局之外的
+    // 干员都不受影响。
     private static void closeOperatorShop(PlayerEntity player, BuildShopEntries.ShopContext context) {
         World world = player.getWorld();
         if (RainVillageRoundComponent.KEY.get(world).isMember(player)
@@ -458,11 +495,17 @@ public final class RainVillageService {
         }
     }
 
-    // Deny wins among the policies; this one only ever denies two members of the same side.
-    // 各策略中“拒绝”优先；本策略只会拒绝同一阵营的两名成员。
+    // Deny wins among the policies; this one only ever denies between two members: of the same side always, of either
+    // side on the surface.
+    // 各策略中“拒绝”优先；本策略只会在两名成员之间拒绝：同一阵营始终拒绝，表世界里则不分阵营。
     private static boolean canAffect(PlayerEntity actor, PlayerEntity target, Identifier actionId,
                                      GameWorldComponent game) {
-        return actor == target || !RainVillageRoundComponent.KEY.get(target.getWorld()).sameSide(actor, target);
+        if (actor == target) {
+            return true;
+        }
+        RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(target.getWorld());
+        return !round.sameSide(actor, target)
+                && !(round.onSurface() && round.isMember(actor) && round.isMember(target));
     }
 
     // Runs on every client several times per visible entity per frame, and on the entity-culling thread: one map
@@ -492,7 +535,15 @@ public final class RainVillageService {
         return Text.translatable(RoleDisplayTextRules.roleTranslationKey(role)).withColor(role.color());
     }
 
-    private static void title(ServerPlayerEntity player, Text title, Text subtitle) {
+    /** Tells a player the side and the role just dealt. / 告知玩家刚分配到的阵营与身份。 */
+    static void announce(ServerPlayerEntity player, RainVillageSide side, Role role) {
+        Text sideText = sideName(side);
+        Text roleText = roleName(role);
+        player.sendMessage(Text.translatable("message.sparkdlc.rain_village.start", sideText, roleText), false);
+        title(player, sideText, roleText);
+    }
+
+    static void title(ServerPlayerEntity player, Text title, Text subtitle) {
         player.networkHandler.sendPacket(new TitleFadeS2CPacket(10, 60, 20));
         player.networkHandler.sendPacket(new SubtitleS2CPacket(subtitle));
         player.networkHandler.sendPacket(new TitleS2CPacket(title));

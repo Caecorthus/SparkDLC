@@ -153,6 +153,8 @@ public final class SparkDlcPackets {
         // Vending machine (a map-maker block): the shop / editor view, purchases and the editor's save.
         // 售货机（供地图作者使用的方块）：商店 / 编辑视图、购买与编辑保存。
         VendingMachinePackets.register();
+        // Merchants: the same three, for a mob instead of a block. / 商人：同样的三个，对象是生物而不是方块。
+        dev.caecorthus.sparkdlc.merchant.MerchantPackets.register();
         // Task navigation: the owner's B toggle and the private route snapshot sent back only to that player.
         // 任务导航：本人的 B 键开关，以及只发回给该玩家的私有路线快照。
         TaskNavigationPackets.register();

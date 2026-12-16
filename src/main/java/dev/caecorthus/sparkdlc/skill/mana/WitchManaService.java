@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.skill.mana;
 
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent;
 import dev.caecorthus.sparkdlc.role.civilian.apprentice.ApprenticePlayerComponent;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -78,7 +79,11 @@ public final class WitchManaService {
 
         Role role = GameWorldComponent.KEY.get(player.getWorld()).getRole(player);
         if (!WitchManaRules.isManaRole(role)) {
-            component.clearMana();
+            // Every member of a Rain-Prayer Village round holds mana whatever the role; it does not come back.
+            // 祈雨村对局的每名成员无论职业都持有魔力；它不会自行恢复。
+            if (!RainVillageRoundComponent.KEY.get(player.getWorld()).isMember(player)) {
+                component.clearMana();
+            }
             return;
         }
         if (!GameFunctions.isPlayerPlayingAndAlive(player) || !WitchManaRules.canRegenerateNaturally(role)) {

@@ -46,6 +46,8 @@ public final class SackGhostHudRules {
     public static final String REALM_ACTIVE_KEY = "hud.sparkdlc.sack_ghost.realm.active";
     public static final String STAGE_KEY = "hud.sparkdlc.sack_ghost.panel.stage";
     public static final String STAGE_MAX_KEY = "hud.sparkdlc.sack_ghost.panel.stage_max";
+    /** The stage alone, where it follows the clock (Rain-Prayer Village). / 仅显示阶段，用于阶段跟随时钟之处（祈雨村）。 */
+    public static final String STAGE_ONLY_KEY = "hud.sparkdlc.sack_ghost.panel.stage_only";
     public static final String ARTS_KEY = "hud.sparkdlc.sack_ghost.panel.arts";
     public static final String ESCAPE_READY_KEY = "hud.sparkdlc.sack_ghost.panel.escape.ready";
     public static final String ESCAPE_COOLDOWN_KEY = "hud.sparkdlc.sack_ghost.panel.escape.cooldown";
@@ -279,6 +281,11 @@ public final class SackGhostHudRules {
             lines.add(targetLine);
         }
         return lines;
+    }
+
+    /** The stage row without its sanity count. / 不含心情值计数的阶段行。 */
+    public static Line stageOnlyLine(State state) {
+        return Line.of(STAGE_ONLY_KEY, STAGE_COLOR, state.stage());
     }
 
     /**

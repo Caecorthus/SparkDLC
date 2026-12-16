@@ -369,6 +369,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // listener keeps its place. / 爆破模式（所有者 2026-12-06）：对手持炸弹的丢弃键，追加在最后，所有更早的客户端监听器
         // 位置不变。
         dev.caecorthus.sparkdlc.client.gamemode.demolition.DemolitionClient.register();
+        // Rain-Prayer Village mode (owner 2026-12-15): the key that votes to leave the surface world.
+        // 祈雨村模式（所有者 2026-12-15）：投票离开表世界的按键。
+        dev.caecorthus.sparkdlc.client.gamemode.rainvillage.RainVillageClient.register();
         // The map environment boundary: snapshot cache, editor preview clock and snow source. Appended
         // after the editor so the editor's own world-switch cleanup lands first on the shared tick.
         // 地图环境边界：快照缓存、编辑预览时钟与雪源。追加在编辑器之后，使编辑器自己的换图清理在共享
@@ -386,6 +389,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         if (sreGlass != null) net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(
                 sreGlass, net.minecraft.client.render.RenderLayer.getTranslucent());
         ClientTickEvents.END_CLIENT_TICK.register(WardHudPainter::tick);
+        // The underworld of a Rain-Prayer Village round (owner 2026-12-15): the fog's fade, appended last so every
+        // earlier client listener keeps its place. / 祈雨村对局的里世界（所有者 2026-12-15）：雾的渐变，追加在最后，所有更早的
+        // 客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.gamemode.rainvillage.RainVillageUnderworldLook.register();
     }
 
     /**
@@ -749,6 +756,8 @@ public final class SparkDLCClient implements ClientModInitializer {
         // of the goods behind the glass and the receiver of its shop and editor views.
         // 售货机（随职业物品注册的地图作者方块）：玻璃的渲染层、玻璃后货品的渲染器，以及商店与编辑视图的接收器。
         VendingMachineClient.register();
+        // Merchants: the receiver that opens the same screens for a mob. / 商人：为生物打开同样界面的接收器。
+        dev.caecorthus.sparkdlc.client.merchant.MerchantClient.register();
         // Discoverer Night Vision line (PR #12, role-owned HUD), appended last; the request itself rides the shared
         // ability key below. / 探索者夜视行（PR #12，职业自有 HUD），追加在最后；请求本身走下方的共享技能键。
         DiscovererClientModule.init();

@@ -179,7 +179,7 @@ public final class RainVillageSackGhostGameTest implements FabricGameTest {
     public void theParasiteFeedsOnAnOperatorsVirtualHealth(TestContext context) {
         try (Stage stage = new Stage(context)) {
             ServerPlayerEntity ghost = stage.join("feed", SparkDlcRoles.sackGhost(), RainVillageSide.VENGEFUL_SOULS);
-            ServerPlayerEntity operator = stage.join("feed_op", SparkDlcRoles.usec(), RainVillageSide.OPERATORS);
+            ServerPlayerEntity operator = stage.join("feed_op", SparkDlcRoles.operator(), RainVillageSide.OPERATORS);
             stage.begin();
             stage.round.enterUnderworld();
             stage.stage(ghost, 2);

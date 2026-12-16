@@ -9,6 +9,8 @@ import dev.caecorthus.sparkdlc.client.navigation.TaskNavigationHud;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostHudRules;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.SackGhostRealmClientState;
 import dev.caecorthus.sparkdlc.client.timestop.TimeStopClient;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageSide;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostVictimComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -229,9 +231,12 @@ public final class SackGhostRealmFx {
         }
         // "Non-killer" as the client knows it: the effective-killer check the instinct code uses (the Impostor trait
         // counts, Conscience does not). Kept through the fade-out so the fog eases back with the strength.
+        // The other souls of a Rain-Prayer Village are the ghost's side too.
         // 客户端所知的“非杀手”：与本能代码相同的有效杀手判定（内鬼词条算，善良词条不算）。淡出期间保留，使雾随强度渐渐恢复。
+        // 祈雨村中的其他怨魂同样属于布袋鬼一方。
         fogged = (active || strength > 0.0F) && !SparkTraitsApi.isEffectiveKiller(
-                GameWorldComponent.KEY.get(client.world).getRole(player), player);
+                GameWorldComponent.KEY.get(client.world).getRole(player), player)
+                && RainVillageRoundComponent.KEY.get(client.world).sideOf(player) != RainVillageSide.VENGEFUL_SOULS;
     }
 
     private static void tickSounds(MinecraftClient client) {

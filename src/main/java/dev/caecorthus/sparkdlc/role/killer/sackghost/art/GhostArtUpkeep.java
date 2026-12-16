@@ -7,6 +7,7 @@ package dev.caecorthus.sparkdlc.role.killer.sackghost.art;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostClock;
@@ -254,17 +255,41 @@ public final class GhostArtUpkeep {
     static void startParasite(ServerPlayerEntity caster, ServerPlayerEntity target) {
         PARASITES.put(target.getUuid(), new Parasite(caster.getUuid(), SackGhostRules.PARASITE_DURATION_TICKS));
         SackGhostVictimComponent.KEY.get(target).setParasiteTicks(SackGhostRules.PARASITE_DURATION_TICKS);
-        if (shouldExecute(target)) {
+        if (shouldExecute(caster, target)) {
             execute(caster, target);
         }
     }
 
     /**
-     * The execution rule: the victim has real mood and it is 0 or less. A victim without real mood is never executed
-     * (nothing was drained from it). / 处决规则：受害者有真实心情值且不高于 0。没有真实心情值的受害者永不被处决（没有被削减过）。
+     * The execution rule: the victim has real mood and it is 0 or less, or it feeds the Parasite with its virtual
+     * health ({@link #feedsVirtually}) and that is used up. Any other victim without real mood is never executed
+     * (nothing was drained from it).
+     * 处决规则：受害者有真实心情值且不高于 0，或以虚拟血量供寄生吸取（{@link #feedsVirtually}）且已耗尽。其他没有真实心情值的受害者
+     * 永不被处决（没有被削减过）。
      */
-    private static boolean shouldExecute(ServerPlayerEntity victim) {
-        return SackGhostMood.hasRealMood(victim) && SackGhostRules.isEmptyMood(SackGhostMood.mood(victim));
+    private static boolean shouldExecute(ServerPlayerEntity caster, ServerPlayerEntity victim) {
+        return feedsVirtually(victim)
+                ? SackGhostComponent.KEY.get(caster).virtualHealth(victim.getUuid()) <= 0
+                : SackGhostMood.hasRealMood(victim) && SackGhostRules.isEmptyMood(SackGhostMood.mood(victim));
+    }
+
+    /**
+     * Whether a Parasite drains {@code victim}'s virtual health, the pool the realm melee uses, in place of its SAN:
+     * the Operators of a Rain-Prayer Village have no sanity, and the Parasite does nothing else to its victim.
+     * 寄生是否改为吸取 {@code victim} 的虚拟血量（里世界近战所用的那一池）而非 SAN：祈雨村的干员没有心情值，而寄生对受害者别无其他效果。
+     */
+    static boolean feedsVirtually(ServerPlayerEntity victim) {
+        return !SackGhostMood.hasRealMood(victim)
+                && RainVillageRoundComponent.KEY.get(victim.getWorld()).isMember(victim);
+    }
+
+    private static void pulseParasite(ServerPlayerEntity caster, ServerPlayerEntity victim) {
+        if (feedsVirtually(victim)) {
+            SackGhostComponent.KEY.get(caster).damageVirtualHealth(victim.getUuid(),
+                    SackGhostRules.toVirtualDamage(GhostArt.PARASITE.baseSan()));
+        } else {
+            GhostArtCasting.drain(caster, victim, GhostArt.PARASITE.baseSan());
+        }
     }
 
     private static void tickParasites(MinecraftServer server) {
@@ -300,9 +325,9 @@ public final class GhostArtUpkeep {
             }
             int left = parasite.remaining - 1;
             if (left % SackGhostRules.PARASITE_PULSE_INTERVAL_TICKS == 0) {
-                GhostArtCasting.drain(caster, victim, GhostArt.PARASITE.baseSan());
+                pulseParasite(caster, victim);
             }
-            if (shouldExecute(victim)) {
+            if (shouldExecute(caster, victim)) {
                 execute(caster, victim);
             } else if (left <= 0) {
                 endParasite(victim, true);

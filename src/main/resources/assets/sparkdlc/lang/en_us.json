@@ -7164,6 +7164,7 @@
   "message.sparkdlc.ghost_art.no_landing": "No safe place to land; the Ghost Art was not used up.",
   "message.sparkdlc.ghost_art.no_target": "No target",
   "message.sparkdlc.ghost_art.parasite": "You are infested for 15 seconds and lose 6.5 sanity every second.\nAt 0 you die; a shield blocks it once.",
+  "message.sparkdlc.ghost_art.parasite_virtual": "You are infested for 15 seconds and some of your life is drained every second.\nWhen it is all gone you die; a shield blocks it once.",
   "message.sparkdlc.ghost_art.parasite_ended": "The parasite is gone.",
   "message.sparkdlc.ghost_art.shroud_started": "Invisible for %s seconds.",
   "message.sparkdlc.ghost_art.shroud_ended": "Your invisibility ended.",

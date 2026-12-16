@@ -1041,7 +1041,8 @@ Current build baseline:
     `getSleepingDirection` returns it so the vanilla renderer lays the model down without a bed. One tracked flag,
     `HELD_BODY` (registered last, set before the spawn, read by `isHeldBody()`), tells every client which puppet is a
     held body (2026-12-14, for the Sack Ghost body's public outline); a Magician's playback never has it, so it names
-    no Magician. The Savior Pistol reaches a held puppet with its own death reason (`onAddonGunShot` overload with
+    no Magician. Vanilla damage on a held puppet (a TACZ bullet, a plain blow) is told to
+    `HeldPuppetHost.onVanillaDamage`; the puppet still takes none. The Savior Pistol reaches a held puppet with its own death reason (`onAddonGunShot` overload with
     `heldReason`); a Magician's decoy still ends as a gun kill.
   - Presentation (D6): `client/role/killer/magician/MagicianPuppetStandIn` answers every skin, name-label and instinct-glow
     question for a puppet with a stand-in player (the copied player when loaded, else a detached client-only copy
@@ -3433,8 +3434,8 @@ Current build baseline:
     blocks in that order (the arts block is the one call `GhostArtFeature.register`).
   - State: three player components, all NEVER_COPY. `SackGhostComponent` (`sparkdlc:sack_ghost_player`, synced to its
     owner, saved: stage, fear, population, the draw / realm / substitute-death cooldowns, the Shroud draw) holds every
-    timer as a remaining-tick `Counter` on the role's clock (`SackGhostClock.paused`: no ACTIVE round, safe time, time
-    stop); the server counts them from one ticker and syncs every 20 ticks and on every edge, the client counts down
+    timer as a remaining-tick `Counter` on the role's clock (`SackGhostClock.paused`: no ACTIVE round, the surface of a
+    Rain-Prayer Village round, safe time, time stop); the server counts them from one ticker and syncs every 20 ticks and on every edge, the client counts down
     in between unless `clockPaused`. Marks, the body, virtual health, the echo origin and the arts' books are
     server-only fields of it. `SackGhostFormComponent` (`sparkdlc:sack_ghost_form`, synced to everyone, never saved)
     is the bitmask `REALM = 1`, `SHADE = 2`, `SHROUD = 4` the renderers read (server door: `SackGhostForms`).
@@ -3848,6 +3849,23 @@ Current build baseline:
       to the chunk directly (never into vanilla's prediction table); a native update, a prediction sync, a local
       `setBlockState` or a chunk (re)load always wins and drops the snapshot. Restored 192 per tick after a normal
       end, all at once on death, round end, world change, disconnect and resource reload.
+  - In a Rain-Prayer Village round (owner 2026-12-15; `RainVillageRoundComponent` is asked, so every other mode is
+    unchanged; `RainVillageSackGhostGameTest`):
+    - Surface (`onSurface()`): the clock is paused, so no draw, devour or realm, and `GhostArtCasting.mayCast` refuses
+      every art whoever holds it (round state, not role).
+    - A member has no substitute death (`SackGhostEscape.onDeathCommit`; its HUD line is hidden): the mode brings the
+      ghost back. The realm still ends with the death.
+    - The lying body: while the ghost's `health.vitality` is active, a weapon that arrives by death reason takes
+      `SackGhostRules.BODY_HIT_POINTS` (150) on that life instead of killing outright, and vanilla damage takes what it
+      takes from a player (`SackGhostBodyHits.damage`, reason `VANILLA_DEATH`). The body plays the hurt sound.
+    - The other souls (`sameSide`) cannot hit the body, get no opening Darkness and no realm fog; the mode's
+      `PlayerAffectPolicy` already keeps them out of `roleEnemy` and `artTarget`.
+    - A member without real mood (the Operators) feeds the Parasite with the virtual health of the realm melee: 1 of
+      20 per pulse, executed at 0 (`GhostArtUpkeep.feedsVirtually`), with its own message. The pool refills when a
+      realm opens or ends. Every other art works on Operators as it is.
+    - Stage: the mode calls `SackGhostComponent.setStage`, on a started component only (a stage on one that never began
+      passes for a start and skips `begin`); nothing lowers it but `begin` / `clear`, so a respawned ghost needs it set
+      again. The ticker announces a higher one.
   - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
     the drain, the clock and the forced-cooldown stores); `SackGhostCoreGameTest` (the ticker's begin / count / pause
     / cleanup, the kit at the round start and on a mid-round assignment, erosion and its exemptions, stage

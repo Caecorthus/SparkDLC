@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.client.navigation.TaskNavigationHud;
 import dev.caecorthus.sparkdlc.client.role.killer.sackghost.realm.SackGhostRealmFx;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArtItem;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
@@ -226,8 +227,12 @@ public final class SackGhostHud {
         cornerRows = corner;
 
         List<Drawn> panel = new ArrayList<>(6);
+        // A member of a Rain-Prayer Village round has no substitute death. / 祈雨村对局的成员没有替死。
+        boolean hasEscape = !RainVillageRoundComponent.KEY.get(client.world).isMember(player);
         for (SackGhostHudRules.Line line : SackGhostHudRules.panelLines(state, crosshairTarget(client, ghost))) {
-            panel.add(drawn(line, font));
+            if (hasEscape || !line.key().equals(SackGhostHudRules.ESCAPE_READY_KEY)) {
+                panel.add(drawn(line, font));
+            }
         }
         panelLines = panel;
         panelProgress = SackGhostHudRules.stageProgress(state);

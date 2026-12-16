@@ -15,6 +15,7 @@ import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.entity.EntityPose;
+import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -165,6 +166,21 @@ public final class MagicianPlaybackManager {
     public interface HeldPuppetHost {
         boolean onWeaponHit(MagicianPlaybackEntity puppet, @Nullable ServerPlayerEntity attacker,
                             Identifier deathReason, @Nullable String weaponKey);
+
+        /**
+         * Vanilla damage reached the puppet ({@link MagicianPlaybackEntity#damage}): a weapon of another mod, such as
+         * a TACZ bullet, or a plain blow. The puppet itself takes nothing either way.
+         * 原版伤害到达皮套（{@link MagicianPlaybackEntity#damage}）：其他模组的武器（如 TACZ 子弹）或普通打击。无论如何皮套自身都不
+         * 受伤。
+         */
+        default void onVanillaDamage(MagicianPlaybackEntity puppet, DamageSource source, float amount) {
+        }
+    }
+
+    /** Hands vanilla damage on a held puppet to its host; any other puppet ignores it. / 把被持有皮套受到的原版伤害交给持有方；其他皮套无视。 */
+    static void damageHeldPuppet(MagicianPlaybackEntity puppet, DamageSource source, float amount) {
+        Held held = HELD.get(puppet);
+        if (held != null) held.host.onVanillaDamage(puppet, source, amount);
     }
 
     /**

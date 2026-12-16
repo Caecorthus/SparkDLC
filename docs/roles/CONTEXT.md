@@ -473,7 +473,8 @@ Current build baseline:
     (`mixin/role/civilian/saint/GameFunctionsSaintProtectionMixin`, default priority and order, with its pass-through
     cases unchanged). Kills by good players are no longer refused.
   - Passive Hellfire (`SaintFeatureService.afterKill` on `KillPlayer.AFTER`): any other player who kills her, of any
-    faction, burns for `coins / 50 + 5` seconds (`SaintRules.hellfireTicks`); the Grand Witch is immune
+    faction, burns for 5 seconds plus 5 more per full 50 coins she held, `coins / 50 * 5 + 5`, no cap (owner
+    2026-12-16; 1 more per 50 before) (`SaintRules.hellfireTicks`); the Grand Witch is immune
     (`SaintRules.isKarmaImmune`); no killer, nobody burns. The coins are read in a phase ordered before the default
     phase of that event (`sparkdlc:saint_death_balance`), because the Plunderer trait's listener, registered earlier,
     takes coins from the victim. It fires on every `KillPlayer.AFTER` of a Saint, a death Last Stand then intercepts

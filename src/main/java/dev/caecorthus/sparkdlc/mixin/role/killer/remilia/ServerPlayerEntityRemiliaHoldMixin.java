@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.role.killer.remilia;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.caecorthus.sparkdlc.role.killer.remilia.RemiliaConversionService;
 import net.minecraft.entity.Entity;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -15,15 +16,33 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
  * entity, {@code changeGameMode}); all of them end in {@code setCameraEntity}, so the requested entity is replaced
  * here: their corpse while it lies where it fell, otherwise themselves. Everyone else's argument is passed through
  * unchanged ({@link RemiliaConversionService#heldCamera}).
+ * <p>The same player is sent no player chat meanwhile (owner 2026-12-16: "将无法看到聊天框"): every signed or unsigned
+ * player line (public chat, {@code /msg}, {@code /me}, {@code /say}, {@code /teammsg}) reaches a recipient through
+ * {@code sendChatMessage}, where vanilla already leaves out a client whose chat is switched off
+ * ({@code acceptsChatMessage}); that answer is narrowed here, so the line is in no chat history of theirs either.
+ * System lines do not pass here and still arrive; the client half hides the chat itself
+ * ({@code RemiliaHeldChatMixin}).</p>
  * 把被蕾米莉亚的击杀标记的玩家的视角固定住，直到其答复是否成为仆从（所有者 2026-12-12，“类似假死”）：写法同
  * {@code ServerPlayerEntityLoneWalkerWatcherMixin}。原版在多处更换旁观者的镜头（{@code tick} 中的潜行键、目标死亡或被移除、
  * {@code teleport}、对别的实体 {@code attack}、{@code changeGameMode}）；它们最终都走 {@code setCameraEntity}，因此在这里替换
  * 所请求的实体：尸体仍躺在倒下之处时为尸体，否则为其自身。其他所有人的参数原样通过（{@link RemiliaConversionService#heldCamera}）。
+ * <p>同一名玩家在此期间也收不到玩家聊天（所有者 2026-12-16：“将无法看到聊天框”）：每一条已签名或未签名的玩家发言（公共聊天、
+ * {@code /msg}、{@code /me}、{@code /say}、{@code /teammsg}）都经 {@code sendChatMessage} 到达接收者，原版本就在这里跳过关闭了聊天的
+ * 客户端（{@code acceptsChatMessage}）；这里收窄该结果，因此这些发言也不会进入他的聊天记录。系统消息不经过这里，照常送达；聊天框
+ * 本身由客户端部分隐藏（{@code RemiliaHeldChatMixin}）。</p>
  */
 @Mixin(ServerPlayerEntity.class)
 public abstract class ServerPlayerEntityRemiliaHoldMixin {
     @ModifyVariable(method = "setCameraEntity", at = @At("HEAD"), argsOnly = true)
     private @Nullable Entity sparkdlc$holdRemiliaMarkedCamera(@Nullable Entity requested) {
         return RemiliaConversionService.heldCamera((ServerPlayerEntity) (Object) this, requested);
+    }
+
+    @ModifyExpressionValue(
+            method = "sendChatMessage",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/server/network/ServerPlayerEntity;acceptsChatMessage()Z"))
+    private boolean sparkdlc$withholdChatFromRemiliaMarked(boolean accepts) {
+        return accepts && !RemiliaConversionService.isCutOff((ServerPlayerEntity) (Object) this);
     }
 }

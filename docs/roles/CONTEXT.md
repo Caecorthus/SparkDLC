@@ -3161,6 +3161,18 @@ Current build baseline:
     corpse only after it became the camera (a reconnect: vanilla's client ignores a camera packet for an entity it does
     not have yet) is sent the camera again on the next hold tick (Fabric `EntityTrackingEvents.START_TRACKING`, which
     runs before the spawn packet, sets `CAMERA_RESEND`).
+  - Cut off while held (owner 2026-12-16: "将无法看到聊天框且无法听到死亡频道的语音，只有拒绝复活后才能看到聊天框和才能听
+    死亡频道"): all three read the `held` flag alone (`RemiliaConversionService.isCutOff`; the voice handlers run off
+    the server thread and must not ask `isHeld`), so whatever lets go of the hold gives them back. Chat, server:
+    `ServerPlayerEntityRemiliaHoldMixin` narrows `acceptsChatMessage()` inside `sendChatMessage`, so no player line
+    (public, `/msg`, `/me`, `/say`, `/teammsg`) is sent to them; system lines still are (the mark line included,
+    which they read once the chat is back). Chat, client: `client/mixin/role/killer/remiliaservant/
+    RemiliaHeldChatMixin` wraps Wathe's `WatheClient.shouldDisableChat` (row in `upstream-selectors.gradle`), which
+    hides the chat HUD and keeps the chat and command keys from opening it. Voice:
+    `SparkDlcVoiceChatPlugin.registerRemiliaHoldVoiceRules` (appended last, highest priority, cancel only) drops a
+    sound packet to them when `RemiliaRules.heldCannotHear`: its source is the group (Wathe's spectator group) or its
+    speaker is not playing and alive; the living near the corpse are still heard. They are neither muted nor kept from
+    sending text by the server.
   - Cooldown store: `RemiliaComponent` (`sparkdlc:remilia_player`, owner-synced absolute ready tick, kept in NBT
     across a relog) is cleared on `RoleAssigned` and `ResetPlayer`; no opening cooldown. Forced-cooldown store
     `sparkdlc:remilia_convert` (store 43, after the Cat Necromancer's revival) only raises it.
@@ -3307,7 +3319,9 @@ Current build baseline:
     Taotie head daze, so buying, walking and bare-hand doors stay; its shop keeps Wathe's `blackout` row only for the
     filter to remove it; the servant's instinct recolours keyless outlines too while the key is held, and the
     Morphling reveal and blackout team sight still treat it as any killer; StarRailExpress's music for these roles is
-    not ported; a refusal does not bring the Wraith roll back (2026-12-16).
+    not ported; while held (2026-12-16) the marked player is not muted and the server does not refuse their own text,
+    the living near the corpse and audio that names no online player are still heard, the mark line stays a chat line
+    read once the chat is back, and a refusal does not bring the Wraith roll back.
 - `role/neutral/furandoru/`: the Devil's Sister (`sparkdlc:furandoru`, 恶魔之妹, color `0xB19982`), owner 2026-12-09:
   a crossover neutral adapted from StarRailExpress's `th_redhouse:furandoru` (`THIRD_PARTY_NOTICES.md`), the
   StarRailExpress colour (a crossover keeps it). She wins alone. Every number and every pure decision lives in

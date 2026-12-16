@@ -87,6 +87,11 @@ import java.util.UUID;
  *   are an ordinary spectator from then on. The hold also ends when they are no longer a dead spectator of an ACTIVE
  *   round, and yields to a Lone Walker Moment, which holds its watchers' view itself. The mark ends a security-monitor
  *   view, and a client that only begins tracking the corpse later (a reconnect) is told the camera again.</li>
+ *   <li>Cut off (owner 2026-12-16: "被蕾米莉亚击杀转化为仆从的玩家将无法看到聊天框且无法听到死亡频道的语音，只有拒绝复活后才能
+ *   看到聊天框和才能听死亡频道"): while the {@code held} flag is set ({@link #isCutOff}) the player is sent no player
+ *   chat ({@code ServerPlayerEntityRemiliaHoldMixin}), their client draws and opens no chat
+ *   ({@code RemiliaHeldChatMixin}), and they hear no dead player ({@code SparkDlcVoiceChatPlugin},
+ *   {@link RemiliaRules#heldCannotHear}). Whatever lets go of the hold gives all three back.</li>
  *   <li>No Wraith (owner 2026-12-16: "被蕾米莉亚击杀的玩家将无法变成冤魂"): the mark drops the victim's pending Wraith
  *   conversion, and nothing rolls it again after a refusal. A Wraith is no dead spectator, so the hold would let go
  *   of one, and a Wraith who then fell off the train would be a free spectator who reads every role and can still
@@ -110,7 +115,10 @@ import java.util.UUID;
  * （{@code ServerPlayerEntityRemiliaHoldMixin}、{@code ServerPlayNetworkHandlerRemiliaHoldMixin}），也没有本能（只同步给本人的
  * {@code held} 标记，客户端的 {@code RemiliaHoldInstinctMixin}）。拒绝、超时或无法站起时解除固定：此后他就是普通的旁观者。不再是
  * ACTIVE 回合的死亡旁观者时固定同样结束；孤行者时刻会自行固定其观看者的视角，此时让位于它。标记会结束监控画面；之后才开始追踪
- * 尸体的客户端（重连）会再被告知一次视角。不变冤魂（所有者
+ * 尸体的客户端（重连）会再被告知一次视角。隔绝（所有者 2026-12-16：“被蕾米莉亚击杀转化为仆从的玩家将无法看到聊天框且无法听到死亡
+ * 频道的语音，只有拒绝复活后才能看到聊天框和才能听死亡频道”）：{@code held} 标记为 true 期间（{@link #isCutOff}）不向该玩家发送玩家
+ * 聊天（{@code ServerPlayerEntityRemiliaHoldMixin}），其客户端不绘制也打不开聊天（{@code RemiliaHeldChatMixin}），也听不到任何死者
+ * 说话（{@code SparkDlcVoiceChatPlugin}、{@link RemiliaRules#heldCannotHear}）。固定一旦解除，三者同时恢复。不变冤魂（所有者
  * 2026-12-16：“被蕾米莉亚击杀的玩家将无法变成冤魂”）：标记会撤销受害者待处理的冤魂转化，拒绝之后也不再补掷。冤魂不是死亡旁观者，
  * 固定会因此解除；此后跳车的冤魂就成了能看所有身份、却仍能站起的自由旁观者。善良（所有者 2026-12-15）：击杀时持有善良的蕾米莉亚不会标记杀手阵营的玩家
  * （{@link RemiliaRules#sparesKiller}，不花费任何东西），她造出的仆从站起时也持有善良。谁转换了谁只为两条提示与回放而记住（{@code MASTERS}，仅在内存
@@ -330,6 +338,19 @@ public final class RemiliaConversionService {
         return state != null && state.held() && player.getWorld() instanceof ServerWorld world
                 && stillHeld(world, player, state)
                 && !RefugeeComponent.isWatcher(player);
+    }
+
+    /**
+     * Whether the mark cuts this player off from chat and from the dead's voice (owner 2026-12-16, see the class
+     * comment). The component flag alone, the one the owner's client reads: the tick clears it within a tick of the
+     * hold ending, and the voice handlers ask off the server thread, where {@link #isHeld} (it reads the open
+     * revival offers) must not be called.
+     * 该标记是否使这名玩家看不到聊天、听不到死者说话（所有者 2026-12-16，见类注释）。只读组件标记，即本人客户端读取的那一个：
+     * 固定结束后一刻之内世界刻就会清除它；语音处理器在服务端线程之外询问，那里不能调用会读取未答复活邀请的 {@link #isHeld}。
+     */
+    public static boolean isCutOff(@Nullable ServerPlayerEntity player) {
+        RemiliaServantComponent state = player == null ? null : RemiliaServantComponent.KEY.getNullable(player);
+        return state != null && state.held();
     }
 
     /**

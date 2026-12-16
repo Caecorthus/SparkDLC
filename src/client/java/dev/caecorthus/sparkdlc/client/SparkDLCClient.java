@@ -369,6 +369,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         // listener keeps its place. / 爆破模式（所有者 2026-12-06）：对手持炸弹的丢弃键，追加在最后，所有更早的客户端监听器
         // 位置不变。
         dev.caecorthus.sparkdlc.client.gamemode.demolition.DemolitionClient.register();
+        // Rain-Prayer Village mode (owner 2026-12-15): the key that votes to leave the surface world.
+        // 祈雨村模式（所有者 2026-12-15）：投票离开表世界的按键。
+        dev.caecorthus.sparkdlc.client.gamemode.rainvillage.RainVillageClient.register();
         // The map environment boundary: snapshot cache, editor preview clock and snow source. Appended
         // after the editor so the editor's own world-switch cleanup lands first on the shared tick.
         // 地图环境边界：快照缓存、编辑预览时钟与雪源。追加在编辑器之后，使编辑器自己的换图清理在共享

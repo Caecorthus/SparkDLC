@@ -15,13 +15,16 @@ import org.ladysnake.cca.api.v3.component.ComponentRegistry;
 import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * The running Rain-Prayer Village round of one world (CCA {@code sparkdlc:rain_village_round}): who is on which side
- * and, on the server only, whether the result has been written. The sides are synced to every client of the world,
+ * The running Rain-Prayer Village round of one world (CCA {@code sparkdlc:rain_village_round}): who is on which side,
+ * which of the two worlds it is in and, on the server only, how many players it started with, who voted to leave the
+ * surface, who waits to come back to life, and whether the result has been written. The sides are synced to every client of the world,
  * since the same rules answer there: whom the body-health pool covers ({@code BodyPoolCoverage}), who may affect
  * whom, whom instinct outlines. Saved with the world, because Wathe saves its running game too: a server that
  * restarts in the middle of a round comes back with the same sides instead of a game nothing can end. Empty outside
@@ -31,7 +34,7 @@ import java.util.UUID;
  * The sides are read off the server and render threads as well (an instinct policy is asked by the entity-culling
  * thread), so they are one immutable map that is replaced, never changed in place.
  * <p>
- * 某个世界里正在进行的祈雨村对局（CCA {@code sparkdlc:rain_village_round}）：谁在哪个阵营，以及仅在服务端保存的“结果是否已写入”。
+ * 某个世界里正在进行的祈雨村对局（CCA {@code sparkdlc:rain_village_round}）：谁在哪个阵营、处于两个世界中的哪一个，以及仅在服务端保存的开局人数、离开表世界的投票、等待归来的玩家与“结果是否已写入”。
  * 阵营会同步给该世界的所有客户端，因为同样的规则也在客户端作答：部位血量池覆盖谁（{@code BodyPoolCoverage}）、谁能影响谁、本能
  * 勾勒谁。随世界存盘，因为 Wathe 也会保存进行中的对局：对局中途重启的服务器会带着同样的阵营回来，而不是留下一局无人能结束的游戏。
  * 对局之外为空，{@link #active()} 说的就是这一点。这里不保存任何比世界活得更久的东西：对局可能打开的全服部位血量开关记在开关
@@ -45,6 +48,7 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
 
     private static final String DECIDED_KEY = "Decided";
     private static final String PHASE_KEY = "Phase";
+    private static final String START_PLAYERS_KEY = "StartPlayers";
     private static final String MEMBERS_KEY = "Members";
     private static final String MEMBER_ID_KEY = "Id";
     private static final String MEMBER_SIDE_KEY = "Side";
@@ -56,6 +60,11 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
     private volatile RainVillagePhase phase = RainVillagePhase.SURFACE;
     // Server only. / 仅服务端。
     private boolean decided;
+    private int startPlayers;
+    // Server only, not saved: a restart sends everybody through the join hook again, and a vote is quickly cast.
+    // 仅服务端，不存盘：重启会让所有人重新经过加入钩子，投票也可以马上重投。
+    private final Set<UUID> skipVotes = new HashSet<>();
+    private final Map<UUID, Integer> waiting = new LinkedHashMap<>();
 
     public RainVillageRoundComponent(World world) {
         this.world = world;
@@ -79,6 +88,38 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
     /** Server only: the round leaves the surface world. / 仅服务端：对局离开表世界。 */
     void enterUnderworld() {
         phase = RainVillagePhase.UNDERWORLD;
+        skipVotes.clear();
+        KEY.sync(world);
+    }
+
+    /** Server only: which world the round is in. / 仅服务端：对局处于哪个世界。 */
+    RainVillagePhase phase() {
+        return phase;
+    }
+
+    /** Server only: the number of players the round started with, which later joiners do not change. / 仅服务端：开局人数，之后加入的玩家不会改变它。 */
+    public int startPlayers() {
+        return startPlayers;
+    }
+
+    /** Server only: who voted to leave the surface; the phase service's to change. / 仅服务端：投票离开表世界的玩家；由阶段服务修改。 */
+    Set<UUID> skipVotes() {
+        return skipVotes;
+    }
+
+    /** Server only: who waits to come back to life, with the ticks left; the revival service's to change. / 仅服务端：等待归来的玩家及剩余 tick；由复活服务修改。 */
+    Map<UUID, Integer> waiting() {
+        return waiting;
+    }
+
+    /** Server only: puts a player on a side in the middle of the round. / 仅服务端：在对局中途把玩家放进某个阵营。 */
+    void setSide(UUID player, RainVillageSide side) {
+        if (sides.get(player) == side) {
+            return;
+        }
+        Map<UUID, RainVillageSide> changed = new LinkedHashMap<>(sides);
+        changed.put(player, side);
+        sides = Collections.unmodifiableMap(changed);
         KEY.sync(world);
     }
 
@@ -117,6 +158,9 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
         sides = Collections.unmodifiableMap(new LinkedHashMap<>(assigned));
         phase = RainVillagePhase.SURFACE;
         decided = false;
+        startPlayers = assigned.size();
+        skipVotes.clear();
+        waiting.clear();
         KEY.sync(world);
     }
 
@@ -133,6 +177,9 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
         sides = Map.of();
         phase = RainVillagePhase.SURFACE;
         decided = false;
+        startPlayers = 0;
+        skipVotes.clear();
+        waiting.clear();
         KEY.sync(world);
     }
 
@@ -176,6 +223,7 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
         sides = Collections.unmodifiableMap(saved);
         phase = RainVillagePhase.byOrdinal(tag.getInt(PHASE_KEY));
         decided = !saved.isEmpty() && tag.getBoolean(DECIDED_KEY);
+        startPlayers = tag.getInt(START_PLAYERS_KEY);
     }
 
     @Override
@@ -187,6 +235,7 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
         }
         tag.putBoolean(DECIDED_KEY, decided);
         tag.putInt(PHASE_KEY, phase.ordinal());
+        tag.putInt(START_PLAYERS_KEY, startPlayers);
         NbtList members = new NbtList();
         current.forEach((id, side) -> {
             NbtCompound member = new NbtCompound();

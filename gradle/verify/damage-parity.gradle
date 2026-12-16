@@ -164,6 +164,7 @@ def killHooks = [
         "item/apprenticewand/ApprenticeWandFriendlyFire"                       : ["bookkeeping", "the wand's caster dies (小脑) when a good player its poison killed or its gust pushed off the train dies"],
         "event/RoleKitEvents"                                                  : ["bookkeeping", "on a death: Noisemaker glow, Coroner / Morphling records, role gear removed"],
         "gamemode/teamfight/TeamFightService"                                  : ["bookkeeping", "team fight: 100 coins and a team kill for a killer of another team"],
+        "gamemode/rainvillage/RainVillageRevivalService"                       : ["bookkeeping", "Rain-Prayer Village: queues the dead member's return"],
         "health/BodyHealthService"                                             : ["bookkeeping", "restores the dead's body-health pool"],
         "health/condition/BodyConditionService"                                : ["bookkeeping", "clears the dead's body conditions"],
         "health/vitality/VitalityService"                                      : ["bookkeeping", "ends the dead's one-number life"],

@@ -128,7 +128,7 @@ public final class RainVillagePhaseService {
         for (ServerPlayerEntity player : world.getPlayers()) {
             RainVillageSide side = round.sideOf(player);
             RainVillageService.title(player, title, side == null ? Text.empty()
-                    : Text.translatable("message.sparkdlc.rain_village.underworld." + side.id()));
+                    : RainVillageRiteService.task(world, round, side));
         }
     }
 

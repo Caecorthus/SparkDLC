@@ -61,8 +61,8 @@ import java.util.UUID;
  * The Rain-Prayer Village mode, {@code sparkdlc:rain_village} (祈雨村, owner 2026-12-13, its round 2026-12-15): the
  * Sack Ghost and its Vengeful Souls (怨魂) keep the Operators (干员) from escaping the village. This class is the
  * round's frame: registration, sides and roles, kits, the rules other features ask, the end. Its two worlds are
- * {@link RainVillagePhaseService}, coming back to life is {@link RainVillageRevivalService}, every number is in
- * {@link RainVillageRules}. What a round is:
+ * {@link RainVillagePhaseService}, coming back to life is {@link RainVillageRevivalService}, the Operators' objectives
+ * are {@link RainVillageRiteService}, every number is in {@link RainVillageRules}. What a round is:
  * <ul>
  *     <li><b>Start</b> ({@link #begin}, inside Wathe's {@code initializeGame}): players are shuffled;
  *     {@link RainVillageRules#soulCount} of them are Vengeful Souls (the map's count,
@@ -91,12 +91,13 @@ import java.util.UUID;
  *     <li><b>Instinct</b>: the key outlines living members of the own side in the side's colour, above the team
  *     fight's policy (which skips everything for an Operator); everything else is left to the other policies.</li>
  *     <li><b>End</b> ({@link RainVillageRules#result}): the souls win when no Operator is alive or the underworld's
- *     time is up; the Operators win when no soul is left at all, or by escaping ({@link #escape}), which an
- *     administrator's or a command block's {@code /sparkdlc rainVillage escape} declares.</li>
+ *     time is up; the Operators win by finishing the rite at the altar ({@link RainVillageRiteService}), or when no
+ *     soul is left at all. {@code /sparkdlc rainVillage escape}, for an administrator or a command block, ends the
+ *     round the way the rite does ({@link #escape}).</li>
  * </ul>
  * 祈雨村模式 {@code sparkdlc:rain_village}（所有者 2026-12-13，对局内容 2026-12-15）：布袋鬼与它的怨魂阻止干员逃离村庄。本类是对局的
  * 框架：注册、阵营与身份、装备、供其他功能询问的规则、结束。两个世界见 {@link RainVillagePhaseService}，死后归来见
- * {@link RainVillageRevivalService}，全部数值在 {@link RainVillageRules}。一局的构成：
+ * {@link RainVillageRevivalService}，干员的目标见 {@link RainVillageRiteService}，全部数值在 {@link RainVillageRules}。一局的构成：
  * <ul>
  *     <li><b>开局</b>（{@link #begin}，位于 Wathe 的 {@code initializeGame} 内）：玩家洗牌；其中
  *     {@link RainVillageRules#soulCount} 人为怨魂（取地图的设定 {@code /sparkdlc rainVillage souls}，否则一名），其余都是干员。
@@ -115,8 +116,9 @@ import java.util.UUID;
  *     <li><b>装备</b>（{@link #handOutKits}）：干员失去 Wathe 的信件与房间钥匙，并获得已保存的团队战配装（{@link TeamFightKit}）；
  *     所有人获得金币与魔力。按干员身份作答的团队战商店对成员会被清空：本模式通过村中的商人出售物品。</li>
  *     <li><b>本能</b>：按键以阵营颜色勾勒己方存活的成员，优先级高于团队战的策略（后者对干员跳过一切）；其余一概交给其他策略。</li>
- *     <li><b>结束</b>（{@link RainVillageRules#result}）：没有存活的干员，或里世界时间耗尽，怨魂获胜；一名怨魂也不剩，或干员逃离
- *     （{@link #escape}，由管理员或命令方块的 {@code /sparkdlc rainVillage escape} 宣布），干员获胜。</li>
+ *     <li><b>结束</b>（{@link RainVillageRules#result}）：没有存活的干员，或里世界时间耗尽，怨魂获胜；干员在祭坛完成仪式
+ *     （{@link RainVillageRiteService}），或一名怨魂也不剩，干员获胜。供管理员或命令方块使用的
+ *     {@code /sparkdlc rainVillage escape} 以与仪式相同的方式结束对局（{@link #escape}）。</li>
  * </ul>
  */
 public final class RainVillageService {
@@ -173,6 +175,7 @@ public final class RainVillageService {
                 ? CanSeeMoney.Result.ALLOW : null);
         RainVillagePhaseService.register();
         RainVillageRevivalService.register();
+        RainVillageReplay.register();
         // The round is saved with the world like Wathe's game; one whose game is gone after a restart is dropped,
         // so its sides do not go on deciding who may hurt whom, and who is on the body-health pool, in the lobby.
         // A switch such a round still owes is paid by the check below, on the first tick.
@@ -229,6 +232,7 @@ public final class RainVillageService {
         RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(world);
         int[] operatorMax = TeamFightSettingsComponent.get(world.getServer()).partMax();
         round.begin(assigned, BodyHealthRules.total(operatorMax));
+        RainVillageRiteService.begin(world);
         requireBodyHealth(world.getServer());
 
         // As Wathe's murder mode does: every role is stored before the first assignment is announced, so a listener
@@ -251,7 +255,9 @@ public final class RainVillageService {
         RainVillagePhaseService.beginSurface(world, order);
 
         for (ServerPlayerEntity player : order) {
-            announce(player, assigned.get(player.getUuid()), roles.get(player.getUuid()));
+            RainVillageSide side = assigned.get(player.getUuid());
+            announce(player, side, roles.get(player.getUuid()));
+            player.sendMessage(RainVillageRiteService.task(world, round, side), false);
         }
     }
 
@@ -285,12 +291,14 @@ public final class RainVillageService {
             RainVillagePhaseService.raiseGhostStage(world, round);
         }
         RainVillageRevivalService.tick(world, round);
+        // Last, as it may end the round. / 放在最后，因为它可能结束对局。
+        RainVillageRiteService.tick(world, round);
     }
 
     /**
-     * The Operators have escaped: ends the running round of {@code world} as their win. False when no round runs
-     * there that is still undecided.
-     * 干员已逃离：以干员获胜结束 {@code world} 中进行的对局。那里没有尚未分出胜负的对局时返回 false。
+     * Ends the running round of {@code world} as the Operators' win: their rite is finished, or an administrator says
+     * so. False when no round runs there that is still undecided.
+     * 以干员获胜结束 {@code world} 中进行的对局：他们的仪式已完成，或由管理员宣布。那里没有尚未分出胜负的对局时返回 false。
      */
     public static boolean escape(ServerWorld world) {
         RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(world);

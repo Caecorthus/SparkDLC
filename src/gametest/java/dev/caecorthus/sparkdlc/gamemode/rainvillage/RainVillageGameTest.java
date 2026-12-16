@@ -410,8 +410,9 @@ public final class RainVillageGameTest implements FabricGameTest {
             ServerCommandSource admin = source(world, 4, answers);
             ServerCommandSource plain = source(world, 0, new ArrayList<>());
 
-            require(run(dispatcher, admin, "sparkdlc rainVillage") == 1 && answers.size() == 3,
-                    "the command names the soul count and the two lists of spawn points: " + answers);
+            require(run(dispatcher, admin, "sparkdlc rainVillage") == 1 && answers.size() == 12,
+                    "the command names the soul count, the spawn points, the altar, the seven keepsakes and that "
+                            + "there are no objectives: " + answers);
             require(run(dispatcher, admin, "sparkdlc rainVillage souls 3") == 3 && map.souls() == 3,
                     "souls <count> sets the map's soul count");
             answers.clear();
@@ -437,6 +438,17 @@ public final class RainVillageGameTest implements FabricGameTest {
                     "the point after a removed one moves up");
             require(run(dispatcher, admin, list + " clear") == 1 && run(dispatcher, admin, list + " list") == 0,
                     "clear empties the list");
+            require(run(dispatcher, admin, "sparkdlc rainVillage altar 1 2 3") == 1
+                            && run(dispatcher, admin, "sparkdlc rainVillage relic ledger 4 5 6") == 1
+                            && new Vec3d(1, 2, 3).equals(map.altar())
+                            && new Vec3d(4, 5, 6).equals(map.relicPlace(RainVillageRelic.LEDGER))
+                            && RainVillageRiteService.mapHasObjectives(world),
+                    "an altar and one keepsake's place give the map objectives");
+            require(refused(dispatcher, admin, "sparkdlc rainVillage altar 500 2 3")
+                            && run(dispatcher, admin, "sparkdlc rainVillage relic ledger clear") == 1
+                            && map.relicPlace(RainVillageRelic.LEDGER) == null
+                            && !RainVillageRiteService.mapHasObjectives(world),
+                    "a place outside the play area is refused, and clear takes one away");
             require(refused(dispatcher, admin, "sparkdlc rainVillage escape"), "nobody escapes without a round");
 
             map.setSouls(2);
@@ -1452,6 +1464,233 @@ public final class RainVillageGameTest implements FabricGameTest {
 
     // ---- helpers / 辅助 ----
 
+    // ---- the rite / 仪式 ----
+
+    /**
+     * An Operator who kneels at a dead one's place for ten seconds in all releases them and carries the keepsake. It
+     * does not run on the surface, keeps its progress while nobody kneels and is no faster with two.
+     * 干员在亡魂所在地累计蹲下十秒即可超度并携带其信物。表世界里不推进，无人蹲下时进度保留，两个人也不会更快。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void kneelingReleasesADeadOneAndKeepsItsProgress(TestContext test) {
+        try (Round table = new Round(test)) {
+            Vec3d place = table.setUpRite(RainVillageRelic.SHUTTLE);
+            table.add(4);
+            table.begin();
+            table.finishInitialize();
+            List<ServerPlayerEntity> operators = table.side(RainVillageSide.OPERATORS);
+            ServerPlayerEntity first = operators.get(0);
+            ServerPlayerEntity second = operators.get(1);
+            require(table.rite.hasObjectives() && table.rite.relics().size() == 1, "the map's one keepsake is in play");
+            stand(first, place.add(2.5, 0, 0), true);
+            table.tick(50);
+            require(table.rite.releaseTicks(RainVillageRelic.SHUTTLE) == 0, "nobody is released on the surface");
+
+            RainVillagePhaseService.enterUnderworld(table.world, table.game, table.round);
+            stand(second, place, true);
+            table.tick(RainVillageRules.RELEASE_TICKS - 1);
+            first.setSneaking(false);
+            stand(second, place.add(RainVillageRules.RITE_RADIUS + 0.5, 0, 0), true);
+            table.tick(50);
+            require(table.relic(RainVillageRelic.SHUTTLE).state() == RainVillageRiteComponent.State.BOUND
+                            && table.rite.releaseTicks(RainVillageRelic.SHUTTLE) == RainVillageRules.RELEASE_TICKS - 1,
+                    "one tick short, and it stays so while nobody kneels in reach: "
+                            + table.rite.releaseTicks(RainVillageRelic.SHUTTLE));
+            first.setSneaking(true);
+            table.tick(1);
+            require(first.getUuid().equals(table.relic(RainVillageRelic.SHUTTLE).carrier()),
+                    "the last tick releases the dead one: " + table.relic(RainVillageRelic.SHUTTLE));
+        }
+        test.complete();
+    }
+
+    /** A soul neither releases a dead one nor picks a keepsake up. / 怨魂既不能超度亡魂，也不能捡起信物。 */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void aSoulCannotTouchTheRite(TestContext test) {
+        try (Round table = new Round(test)) {
+            Vec3d place = table.setUpRite(RainVillageRelic.SHUTTLE);
+            table.add(4);
+            table.begin();
+            table.finishInitialize();
+            RainVillagePhaseService.enterUnderworld(table.world, table.game, table.round);
+            stand(table.side(RainVillageSide.VENGEFUL_SOULS).getFirst(), place, true);
+            table.tick(RainVillageRules.RELEASE_TICKS);
+            require(table.rite.releaseTicks(RainVillageRelic.SHUTTLE) == 0, "a soul releases nobody");
+            table.rite.carry(table.relic(RainVillageRelic.SHUTTLE), UUID.randomUUID());
+            table.tick(2);
+            require(table.relic(RainVillageRelic.SHUTTLE).state() == RainVillageRiteComponent.State.FALLEN,
+                    "and leaves a fallen keepsake where it lies: " + table.relic(RainVillageRelic.SHUTTLE));
+        }
+        test.complete();
+    }
+
+    /**
+     * A killed carrier's keepsake falls where they last stood on the ground inside the play area, and the next
+     * Operator who comes close has it.
+     * 被杀的携带者，其信物掉落在其最后站立的、位于游玩区域内的地面上；下一个走近的干员会得到它。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void aKilledCarriersKeepsakeFallsAndIsPickedUp(TestContext test) {
+        try (Round table = new Round(test)) {
+            Vec3d place = table.setUpRite(RainVillageRelic.SHUTTLE);
+            table.add(4);
+            table.begin();
+            table.finishInitialize();
+            RainVillagePhaseService.enterUnderworld(table.world, table.game, table.round);
+            ServerPlayerEntity carrier = table.side(RainVillageSide.OPERATORS).get(0);
+            ServerPlayerEntity other = table.side(RainVillageSide.OPERATORS).get(1);
+            table.rite.carry(table.relic(RainVillageRelic.SHUTTLE), carrier.getUuid());
+            Vec3d stood = place.add(4, 0, 4);
+            stand(carrier, stood, false);
+            table.tick(1);
+            stand(carrier, stood.add(100, 0, 0), false);
+            table.tick(1);
+            stand(carrier, stood.add(0, 5, 2), false);
+            carrier.setOnGround(false);
+            table.tick(1);
+            GameFunctions.killPlayer(carrier, true, table.withRole(SparkDlcRoles.sackGhost()).getFirst(), KNIFE);
+            table.tick(1);
+            RainVillageRiteComponent.RelicView fallen = table.relic(RainVillageRelic.SHUTTLE);
+            require(fallen.state() == RainVillageRiteComponent.State.FALLEN && stood.equals(fallen.position())
+                    && fallen.carrier() == null, "it lies where the carrier last stood in the village: " + fallen);
+            stand(other, stood.add(1, 0, 0), false);
+            table.tick(1);
+            require(other.getUuid().equals(table.relic(RainVillageRelic.SHUTTLE).carrier()),
+                    "the next Operator picks it up: " + table.relic(RainVillageRelic.SHUTTLE));
+        }
+        test.complete();
+    }
+
+    /**
+     * Offering takes three seconds at the altar without a break. Once everything is offered, twenty seconds there in
+     * all end the round as the Operators' win.
+     * 供奉需要在祭坛不间断地停留三秒。全部供上之后，在那里累计停留二十秒，对局即以干员获胜结束。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void theOfferingAndTheFinaleAtTheAltar(TestContext test) {
+        try (Round table = new Round(test)) {
+            Vec3d place = table.setUpRite(RainVillageRelic.SHUTTLE, RainVillageRelic.LEDGER);
+            table.add(4);
+            table.begin();
+            table.finishInitialize();
+            RainVillagePhaseService.enterUnderworld(table.world, table.game, table.round);
+            Set<UUID> operators = uuids(table.side(RainVillageSide.OPERATORS));
+            ServerPlayerEntity carrier = table.side(RainVillageSide.OPERATORS).get(0);
+            ServerPlayerEntity other = table.side(RainVillageSide.OPERATORS).get(1);
+            table.rite.carry(table.relic(RainVillageRelic.SHUTTLE), carrier.getUuid());
+            table.rite.carry(table.relic(RainVillageRelic.LEDGER), carrier.getUuid());
+            stand(carrier, table.rite.altar(), true);
+            table.tick(RainVillageRules.OFFER_TICKS - 1);
+            carrier.setSneaking(false);
+            table.tick(1);
+            carrier.setSneaking(true);
+            table.tick(RainVillageRules.OFFER_TICKS - 1);
+            require(table.rite.count(RainVillageRiteComponent.State.OFFERED) == 0, "a break starts the offering anew");
+            table.tick(1);
+            require(table.rite.allOffered(), "three seconds offer everything carried: " + table.rite.relics());
+
+            table.tick(RainVillageRules.FINALE_TICKS - 1);
+            stand(carrier, place, false);
+            table.tick(50);
+            require(!table.round.decided(), "a tick is missing");
+            stand(other, table.rite.altar(), true);
+            table.tick(1);
+            require(table.round.decided() && winners(table.results).equals(operators)
+                            && table.game.getGameStatus() == GameWorldComponent.GameStatus.STOPPING,
+                    "the finale is won by the Operators, its progress kept: " + winners(table.results));
+            requireEndText(table, "announcement.win.rain_village.operators", "rain_village.operators");
+            table.finishFinalize();
+            require(!table.rite.hasObjectives() && table.rite.altar() == null, "the objectives end with the round");
+        }
+        test.complete();
+    }
+
+    /** Without a usable altar, or without a usable place, a round has no objectives and runs on. / 没有可用的祭坛或没有可用的位置时，对局没有目标，照常进行。 */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void aMapWithoutPlacesPlaysWithoutObjectives(TestContext test) {
+        for (boolean altar : new boolean[]{false, true}) {
+            try (Round table = new Round(test)) {
+                table.setUpRite(RainVillageRelic.SHUTTLE);
+                Vec3d outside = table.map.altar().add(500, 0, 0);
+                if (altar) {
+                    table.map.setRelicPlace(RainVillageRelic.SHUTTLE, outside);
+                } else {
+                    table.map.setAltar(outside);
+                }
+                table.add(4);
+                table.begin();
+                table.finishInitialize();
+                RainVillagePhaseService.enterUnderworld(table.world, table.game, table.round);
+                table.side(RainVillageSide.OPERATORS).getFirst().setSneaking(true);
+                table.tick(5);
+                require(!table.rite.hasObjectives() && !table.rite.allOffered() && !table.round.decided(),
+                        "no objectives, and the round goes on");
+            }
+        }
+        test.complete();
+    }
+
+    /** The map's places and a running rite, progress included, survive a save and load. / 地图的位置与进行中的仪式（包括进度）经得起存档与读档。 */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void theRiteSurvivesASaveAndLoad(TestContext test) {
+        try (Round table = new Round(test)) {
+            Vec3d place = table.setUpRite(RainVillageRelic.values());
+            RainVillageMapComponent map = reload(table.map, new RainVillageMapComponent(table.world), table.lookup);
+            require(table.map.altar().equals(map.altar()) && place.equals(map.relicPlace(RainVillageRelic.MEDICINE_BOWL)),
+                    "the map keeps its altar and its places");
+            table.add(4);
+            table.begin();
+            UUID carrier = table.side(RainVillageSide.OPERATORS).getFirst().getUuid();
+            table.rite.carry(table.relic(RainVillageRelic.SHUTTLE), carrier);
+            table.rite.offerAll(carrier);
+            table.rite.carry(table.relic(RainVillageRelic.TALISMAN), carrier);
+            table.rite.fall(RainVillageRelic.TALISMAN);
+            table.rite.carry(table.relic(RainVillageRelic.LEDGER), carrier);
+            table.rite.setFallPosition(RainVillageRelic.LEDGER, place.add(1, 0, 0));
+            table.rite.addRelease(RainVillageRelic.PAPER_BRIDE);
+            table.rite.addFinale();
+            RainVillageRiteComponent loaded = reload(table.rite, new RainVillageRiteComponent(table.world),
+                    table.lookup);
+            require(loaded.relics().equals(table.rite.relics()) && loaded.altar().equals(table.rite.altar()),
+                    "every keepsake is where it was: " + loaded.relics());
+            require(loaded.releaseTicks(RainVillageRelic.PAPER_BRIDE) == 1 && loaded.addFinale() == 2,
+                    "with the progress made");
+            loaded.fall(RainVillageRelic.LEDGER);
+            require(loaded.relics().stream().anyMatch(view -> view.relic() == RainVillageRelic.LEDGER
+                    && place.add(1, 0, 0).equals(view.position())), "and a carried one falls where it would have");
+        }
+        test.complete();
+    }
+
+    /** Only an Operator's client is sent the altar, the positions and the carriers. / 只有干员的客户端会收到祭坛、位置与携带者。 */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void aSoulIsSentNoPositions(TestContext test) {
+        try (Round table = new Round(test)) {
+            table.setUpRite(RainVillageRelic.SHUTTLE, RainVillageRelic.LEDGER);
+            table.add(4);
+            table.begin();
+            ServerPlayerEntity operator = table.side(RainVillageSide.OPERATORS).getFirst();
+            table.rite.carry(table.relic(RainVillageRelic.LEDGER), operator.getUuid());
+            RainVillageRiteComponent told = table.clientOf(operator);
+            require(told.relics().equals(table.rite.relics()) && table.rite.altar().equals(told.altar()),
+                    "an Operator is sent everything: " + told.relics());
+            RainVillageRiteComponent soul = table.clientOf(table.side(RainVillageSide.VENGEFUL_SOULS).getFirst());
+            require(soul.hasObjectives() && soul.altar() == null && soul.relics().equals(List.of(
+                    new RainVillageRiteComponent.RelicView(RainVillageRelic.SHUTTLE,
+                            RainVillageRiteComponent.State.BOUND, null, null),
+                    new RainVillageRiteComponent.RelicView(RainVillageRelic.LEDGER,
+                            RainVillageRiteComponent.State.CARRIED, null, null))),
+                    "a soul is sent the states alone: " + soul.altar() + ", " + soul.relics());
+        }
+        test.complete();
+    }
+
+    private static void stand(ServerPlayerEntity player, Vec3d pos, boolean kneeling) {
+        player.refreshPositionAndAngles(pos.x, pos.y, pos.z, 0, 0);
+        player.setOnGround(true);
+        player.setSneaking(kneeling);
+    }
+
     private static void requireEndText(Round table, String titleKey, String linePath) {
         Text title = RainVillageEndText.title(table.results);
         require(title != null && title.getContent() instanceof TranslatableTextContent text
@@ -1616,6 +1855,7 @@ public final class RainVillageGameTest implements FabricGameTest {
         final GameMode mode;
         final RainVillageRoundComponent round;
         final RainVillageMapComponent map;
+        final RainVillageRiteComponent rite;
         final TeamFightSettingsComponent settings;
         final HealthModeComponent healthMode;
         final GameTimeComponent time;
@@ -1645,6 +1885,7 @@ public final class RainVillageGameTest implements FabricGameTest {
             game = GameWorldComponent.KEY.get(world);
             round = RainVillageRoundComponent.KEY.get(world);
             map = RainVillageMapComponent.KEY.get(world);
+            rite = RainVillageRiteComponent.KEY.get(world);
             settings = TeamFightSettingsComponent.get(server);
             healthMode = HealthModeComponent.KEY.get(server.getScoreboard());
             time = GameTimeComponent.KEY.get(world);
@@ -1701,6 +1942,40 @@ public final class RainVillageGameTest implements FabricGameTest {
                 added.add(player);
             }
             return added;
+        }
+
+        /**
+         * Sets up the altar and the places of {@code relics}, ten blocks apart and away from where players are added;
+         * returns the first place.
+         * 设置祭坛与 {@code relics} 的位置，彼此相隔十格，且远离玩家加入的地方；返回第一个位置。
+         */
+        Vec3d setUpRite(RainVillageRelic... relics) {
+            Vec3d base = Vec3d.ofBottomCenter(anchor);
+            map.setAltar(base.add(-15, 0, -15));
+            for (int i = 0; i < relics.length; i++) {
+                map.setRelicPlace(relics[i], base.add(15, 0, 10 * (i % 3)).add(0, 10 * (i / 3), 0));
+            }
+            return map.relicPlace(relics[0]);
+        }
+
+        RainVillageRiteComponent.RelicView relic(RainVillageRelic relic) {
+            for (RainVillageRiteComponent.RelicView view : rite.relics()) {
+                if (view.relic() == relic) {
+                    return view;
+                }
+            }
+            throw new GameTestException(relic + " is not in play");
+        }
+
+        /** What the client of {@code player} knows of the rite. / {@code player} 的客户端所知道的仪式。 */
+        RainVillageRiteComponent clientOf(ServerPlayerEntity player) {
+            RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), world.getRegistryManager());
+            rite.writeSyncPacket(buf, player);
+            RainVillageRiteComponent client = new RainVillageRiteComponent(world);
+            client.applySyncPacket(buf);
+            require(buf.readableBytes() == 0, "the packet is read to its end");
+            buf.release();
+            return client;
         }
 
         /** The mode's start, through Wathe's entry, for everyone added so far. / 经由 Wathe 的入口为目前已加入的所有人执行模式的开局。 */

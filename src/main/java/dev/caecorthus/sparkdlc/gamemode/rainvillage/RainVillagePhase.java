@@ -8,7 +8,7 @@ package dev.caecorthus.sparkdlc.gamemode.rainvillage;
 public enum RainVillagePhase {
     /** 表世界: both sides prepare and buy; nobody can hurt anybody. / 表世界：双方准备与购物，谁也伤不了谁。 */
     SURFACE,
-    /** 里世界: the Operators work on their escape, the souls hunt them. / 里世界：干员设法逃离，怨魂猎杀他们。 */
+    /** 里世界: the Operators release the village's dead, the souls hunt them. / 里世界：干员超度村中亡魂，怨魂猎杀他们。 */
     UNDERWORLD;
 
     private static final RainVillagePhase[] VALUES = values();

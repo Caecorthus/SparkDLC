@@ -152,6 +152,9 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
         changed.put(player, side);
         sides = Collections.unmodifiableMap(changed);
         KEY.sync(world);
+        // Its packet depends on the side: a killed Operator's client must forget the places.
+        // 它的数据包取决于阵营：被杀的干员，其客户端必须忘掉那些位置。
+        RainVillageRiteComponent.KEY.sync(world);
     }
 
     /** The side of a player, null for a player who is in no side. / 玩家所在的阵营；不属于任何阵营时为 null。 */
@@ -212,6 +215,8 @@ public final class RainVillageRoundComponent implements AutoSyncedComponent {
         operatorTotal = 0;
         forgetTransient();
         KEY.sync(world);
+        // The objectives live exactly as long as the round. / 目标与对局同生同灭。
+        RainVillageRiteComponent.KEY.get(world).clear();
     }
 
     private void forgetTransient() {

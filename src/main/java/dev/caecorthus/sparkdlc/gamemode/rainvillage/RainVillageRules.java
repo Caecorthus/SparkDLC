@@ -49,6 +49,16 @@ public final class RainVillageRules {
     /** How long a soul who left still counts as there, so that a lost connection does not end the round. / 离开的怨魂仍被视为在场的时长，以免一次掉线就结束对局。 */
     public static final int AWAY_GRACE_TICKS = 60 * 20;
 
+    /** How close to a dead one's place or to the altar an Operator kneels, in blocks. / 干员须在亡魂所在地或祭坛多近处蹲下（格）。 */
+    public static final double RITE_RADIUS = 3.0D;
+    /** How close an Operator comes to pick a fallen keepsake up, in blocks. / 干员走到多近会捡起掉落的信物（格）。 */
+    public static final double PICK_UP_RADIUS = 1.5D;
+    public static final int RELEASE_TICKS = 10 * 20;
+    public static final int OFFER_TICKS = 3 * 20;
+    public static final int FINALE_TICKS = 20 * 20;
+    /** How often the action bar of a kneeling Operator is written anew. / 蹲下的干员，其动作栏多久重写一次。 */
+    public static final int RITE_NOTE_TICKS = 10;
+
     /** The Sack Ghost keeps its role's own start balance instead. / 布袋鬼则保留其身份自身的开局余额。 */
     public static final int OPERATOR_COINS = 200;
     public static final int SPIRIT_COINS = 100;
@@ -126,8 +136,9 @@ public final class RainVillageRules {
     /**
      * The result of a round: no Operator alive, or the underworld's time up, and the souls win; no soul left at all,
      * neither alive, nor waiting to come back, nor gone for less than {@link #AWAY_GRACE_TICKS}, and the Operators win.
+     * Their finished rite ends the round on its own ({@link RainVillageService#escape}).
      * 一局的结果：没有存活的干员，或里世界的时间耗尽，怨魂获胜；一名怨魂也不剩（既无存活、也无等待归来者，也没有离开未满
-     * {@link #AWAY_GRACE_TICKS} 者），干员获胜。
+     * {@link #AWAY_GRACE_TICKS} 者），干员获胜。干员完成仪式则会自行结束对局（{@link RainVillageService#escape}）。
      */
     public static Result result(int operatorsAlive, int soulsLeft, boolean timeUp) {
         if (operatorsAlive <= 0) {

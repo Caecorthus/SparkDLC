@@ -46,8 +46,9 @@ from 12 players up, is a neutral who wins alone, as the last player alive or ali
 with the Destruction Crowbar (`sparkdlc:destruction_crowbar`, 破坏撬棍, a crowbar with a 10 s cooldown that works for
 whoever holds it). listRoles lists the three in 【联动-残月】.
 The Barbarian (`sparkdlc:barbarian`, 野人, 2026-12-09) is the eighth StarRailExpress crossover: an ordinary task
-civilian who never picks a gun up from the ground. While it holds 150 coins (not spent), an attack by a killer-team
-player is stopped once and starts the 30 s berserk form (魔了形态): psycho mode without a bat, Speed V and the Barbarian
+civilian who never picks a gun up from the ground. While it holds 150 coins (not spent), an attack by a player of
+another faction (owner 2026-12-16) is stopped once and starts the 30 s berserk form (魔了形态): psycho mode without a
+bat, Speed V and the Barbarian
 Blade (`sparkdlc:barbarian_knife`, 野人利刃, a blade that works for whoever holds it); another attack kills it, and so
 does the end of the form. The shared ability key (G) spends 100 coins on Smoke Breath, a 7 s smoke ball in which
 everyone is blinded and has no instinct. listRoles lists it first in 【联动-残月】.
@@ -5173,10 +5174,13 @@ Current build baseline:
   - Protection, the wild guard (`BarbarianProtection`, immunity 21, `sparkdlc:barbarian_berserk`, after the Sack
     Ghost's rule, before vanilla Resistance): it answers `blocked` and starts the form only when the victim's live
     role is the Barbarian, the round is ACTIVE, the victim is playing and alive, the player who answers for the attack
-    is someone else and on the killer team by effective faction, the attack is not forced, its reason is neither
+    is someone else whose effective faction differs from the victim's (owner 2026-12-16
+    "被非同阵营玩家击杀开启魔怔形态": `SparkFactionApi.resolveEffectiveFaction` on both sides, so a neutral or a
+    third-faction attacker counts as a killer does, and an Impostor Barbarian is guarded against civilians, not
+    killers), the attack is not forced, its reason is neither
     trait-terminal nor `sparkdlc:bleed_out`, the victim is not in the form, and the victim holds 150 coins (not
-    spent). Everything else passes, in both modes: an attack with no killer or by a non-killer, a Barbarian short of
-    coins, and every attack on a Barbarian already in the form, which therefore kills as usual. A failing start is
+    spent). Everything else passes, in both modes: an attack with no killer or by a same-faction player, a Barbarian
+    short of coins, and every attack on a Barbarian already in the form, which therefore kills as usual. A failing start is
     logged and never weakens the block. Classic hook: a `KillPlayer.BEFORE` `ClassicProtection.before` line, the last
     line of the hub; parity fixture `BarbarianProtectionParityFixture`.
   - Berserk form (`BarbarianBerserkService`, server only; only the protection starts it):
@@ -5246,7 +5250,8 @@ Current build baseline:
   - Black Raven: `BlackRavenDisguiseRules` lists `sparkdlc:barbarian` in the denylist (the gun ban, the form and Smoke
     Breath read the real role, so a disguise would have none of them).
   - Tests: `BarbarianBerserkGameTest` (registration, the guard's pure matrix, guns left on the ground, a killer's
-    attack starting the form once in both modes, other attacks killing, other roles unguarded, the displaced stack of
+    attack starting the form once in both modes, a neutral's attack starting it, other attacks (a same-faction
+    Civilian's among them) killing, other roles unguarded, the displaced stack of
     a full hotbar, the expiry killing once, any holder stabbing with the blade, the blade bound and deleted),
     `BarbarianSmokeGameTest` (the verdict matrix, no coins, the price and the cooldown, refused requests, who is
     blinded, the 7 s lifetime and the round end, the forced-cooldown store), `ModeParityGameTest`

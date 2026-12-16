@@ -80,8 +80,9 @@ import java.util.UUID;
 
 /**
  * The Barbarian's berserk stream (owner 2026-12-09): the role's registration facts, the ground gun-pickup ban, the
- * wild guard (a killer's attack on a Barbarian holding 150 coins starts the berserk form instead of landing, in both
- * damage modes; fewer coins, another attacker, a forced kill and a second attack are not stopped), the form itself
+ * wild guard (an attack by a player of another faction, a killer or a neutral, on a Barbarian holding 150 coins starts
+ * the berserk form instead of landing, in both damage modes; fewer coins, a same-faction attacker, a forced kill and a
+ * second attack are not stopped), the form itself
  * (Wathe psycho without armour, the Barbarian Blade in hand, Speed V, a displaced stack kept), its end (a death of its
  * own reason, once), and the Barbarian Blade as an item of no role (a plain Civilian stabs a Killer with it; its
  * cooldown, death cause, deletion and drop refusal).
@@ -90,8 +91,8 @@ import java.util.UUID;
  * test's span, a faked ACTIVE round in either damage mode, and a close that resets every player and puts every
  * global back.</p>
  *
- * 野人的魔了部分（所有者 2026-12-09）：职业的注册事实、禁止从地面捡枪、野性抵挡（杀手攻击持有 150 金币的野人时不落地而是开始魔了
- * 形态，两种伤害模式皆然；金币不足、其他攻击者、强制击杀与第二次攻击都不被挡下）、形态本身（没有护甲的 Wathe 疯魔、手持野人利刃、
+ * 野人的魔了部分（所有者 2026-12-09）：职业的注册事实、禁止从地面捡枪、野性抵挡（其他阵营的玩家，杀手或中立，攻击持有 150 金币的
+ * 野人时不落地而是开始魔了形态，两种伤害模式皆然；金币不足、同阵营的攻击者、强制击杀与第二次攻击都不被挡下）、形态本身（没有护甲的 Wathe 疯魔、手持野人利刃、
  * 速度 V、被挤出的物品保留）、形态的结束（以自己的死因死亡，且只有一次），以及作为不属于任何职业的物品的野人利刃（普通平民用它刺
  * 杀手；其冷却、死因、删除与拒绝丢弃）。
  *
@@ -150,7 +151,7 @@ public final class BarbarianBerserkGameTest implements FabricGameTest {
         check(BarbarianProtection.stops(true, true, true, false, false, false, false, price + 500), "more coins too");
         check(!BarbarianProtection.stops(false, true, true, false, false, false, false, price), "no round");
         check(!BarbarianProtection.stops(true, false, true, false, false, false, false, price), "victim not alive");
-        check(!BarbarianProtection.stops(true, true, false, false, false, false, false, price), "no killer-team attacker");
+        check(!BarbarianProtection.stops(true, true, false, false, false, false, false, price), "no attacker of another faction");
         check(!BarbarianProtection.stops(true, true, true, true, false, false, false, price), "forced");
         check(!BarbarianProtection.stops(true, true, true, false, true, false, false, price), "terminal reason");
         check(!BarbarianProtection.stops(true, true, true, false, false, true, false, price), "bleed-out");
@@ -266,8 +267,32 @@ public final class BarbarianBerserkGameTest implements FabricGameTest {
     }
 
     /**
-     * Not stopped, and no form: 149 coins; a Civilian's attack; a Killer's forced kill; a kill nobody answers for.
-     * 不被挡下，也没有形态：149 金币；平民的攻击；杀手的强制击杀；无人负责的击杀。
+     * Owner 2026-12-16: the attacker need not be a killer, only of another faction. A neutral's (the Lone Walker's)
+     * knife attack on a Barbarian holding 150 coins is stopped and starts the form.
+     * 所有者 2026-12-16：攻击者不必是杀手，只需阵营不同。中立（孤行者）对持有 150 金币的野人的小刀攻击被挡下并开始形态。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void aNeutralsAttackStartsTheForm(TestContext context) {
+        try (Table table = new Table(context, "neutral")) {
+            ServerPlayerEntity barbarian = table.join("barb", SparkDlcRoles.barbarian(), new BlockPos(1, 2, 1), EAST, null);
+            ServerPlayerEntity neutral = table.join("neutral", SparkDlcRoles.loneWalker(), new BlockPos(3, 2, 1), 90.0F, null);
+            table.begin(false);
+            PlayerShopComponent.KEY.get(barbarian).setBalance(BarbarianRules.BERSERK_COINS);
+            check(FactionIds.NEUTRAL.equals(SparkFactionApi.resolveEffectiveFaction(neutral, table.game)),
+                    "the attacker is a neutral");
+
+            AttackOutcome outcome = knifeAttack(table, barbarian, neutral);
+            check(outcome == AttackOutcome.ABSORBED, "the neutral's attack is blocked: " + outcome);
+            check(GameFunctions.isPlayerPlayingAndAlive(barbarian) && BarbarianBerserkService.inForm(barbarian),
+                    "the Barbarian lives and is in the form");
+        }
+        context.complete();
+    }
+
+    /**
+     * Not stopped, and no form: 149 coins; a Civilian's attack (the same faction); a Killer's forced kill; a kill
+     * nobody answers for.
+     * 不被挡下，也没有形态：149 金币；平民的攻击（同阵营）；杀手的强制击杀；无人负责的击杀。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
     public void otherAttacksKillTheBarbarian(TestContext context) {
@@ -286,7 +311,7 @@ public final class BarbarianBerserkGameTest implements FabricGameTest {
                         GameFunctions.killPlayer(barbarian, true, killer, GameConstants.DeathReasons.KNIFE);
                     }
                     case 1 -> {
-                        what = "a Civilian's attack";
+                        what = "a same-faction Civilian's attack";
                         GameFunctions.killPlayer(barbarian, true, civilian, GameConstants.DeathReasons.GUN);
                     }
                     case 2 -> {

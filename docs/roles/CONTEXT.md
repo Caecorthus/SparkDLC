@@ -120,7 +120,7 @@ The 【联动-残月】 killers' shops sell an item the mod (Wathe included) alr
 "原本有的物品"; crossover items are priced one by one). The lockpicks of Dio, the Sack Ghost, the Cat Necromancer and the Cat Killer are
 at Wathe's 50 (StarRailExpress sold them for 95, 75, Wathe's + 20 and Wathe's × 1.25); Remilia and Remilia's Servant
 sell Wathe's rows at Wathe's prices. Dio's Throwing Knife keeps its StarRailExpress price of 120 coins (owner
-2026-12-11).
+2026-12-11) for the first of a round; every later one costs 150 (owner 2026-12-16).
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -3934,7 +3934,9 @@ Current build baseline:
     everything (`clearAll`). Ticks are world time, which stands still in every time stop: the cooldown and the
     Carnival's timer pause there.
   - Shop (`DioShopService`): the killer shop is replaced by `sparkdlc_dio_throwing_knife` at StarRailExpress's 120
-    (the any-holder Throwing Knife, unchanged; owner 2026-12-11; a 45 s Wathe shop opening cooldown
+    with a stock of one per round, `sparkdlc_dio_throwing_knife_later` at 150 without limit (owner 2026-12-16: the
+    first knife stays 120, every later one costs 150; Wathe keeps and resets the stock with the shop)
+    (the any-holder Throwing Knife, unchanged; owner 2026-12-11; a 45 s Wathe shop opening cooldown on both rows,
     `THROWING_KNIFE_OPENING_COOLDOWN_TICKS`, owner 2026-12-12, so no stab and no throw in the first 45 s) and `sparkdlc_dio_lockpick` at Wathe's 50 (owner
     2026-12-11, StarRailExpress 95); trait rows stay (`TraitShopEntries`), the static rope deployer is excluded,
     Charisma discounts apply; the role letter states both prices. No blackout row (owner

@@ -154,7 +154,8 @@ public final class DioGameTest implements FabricGameTest {
                 SparkDlcRoles.jotaro())) {
             check(!DioRules.isDio(other), other.identifier() + " is no Dio");
         }
-        check(DioRules.THROWING_KNIFE_PRICE == 120 && DioRules.LOCKPICK_PRICE == 50, "the shop's prices");
+        check(DioRules.THROWING_KNIFE_PRICE == 120 && DioRules.THROWING_KNIFE_LATER_PRICE == 150
+                && DioRules.LOCKPICK_PRICE == 50, "the shop's prices");
         check(DioRules.FEED_RANGE == 3.0D && DioRules.FEED_TICKS == 60 && DioRules.FEED_COINS == 30
                 && DioRules.FEED_SPEED_TICKS == 100 && DioRules.FEED_SPEED_AMPLIFIER == 1, "the feed's numbers");
         for (int feed = 1; feed <= 16; feed++) {
@@ -238,12 +239,14 @@ public final class DioGameTest implements FabricGameTest {
     /**
      * Dio's shop is the Throwing Knife and the lockpick, in that order and nothing else of the killer shop, at 120 and
      * at Wathe's 50 (owner 2026-12-11); no row sells a blackout, under any id
-     * (owner 2026-12-11: the lights sabotage lives on the killer tablet, which Dio has as a killer); the knife row opens
+     * (owner 2026-12-11: the lights sabotage lives on the killer tablet, which Dio has as a killer); the knife rows open
      * after a 45 s opening cooldown (owner 2026-12-12); buying hands out the real item for its price; no other role has
-     * the rows.
+     * the rows. The first knife of a round costs 120 and every later one 150 (owner 2026-12-16): the 120 row is sold
+     * out after one knife, the 150 row after it goes on selling.
      * 迪奥的商店依次是飞刀、撬锁器，杀手商店的其他条目一概没有；价格为 120 与 Wathe 的 50（所有者 2026-12-11）；没有任何出售停电的
      * 行，无论用什么 id（所有者 2026-12-11：灯光破坏在杀手平板上，迪奥作为杀手拥有它）；飞刀条目有 45 秒开局冷却（所有者
-     * 2026-12-12）；购买按价发放真实物品；其他职业没有这些条目。
+     * 2026-12-12）；购买按价发放真实物品；其他职业没有这些条目。每局第一把飞刀 120，之后每把 150（所有者 2026-12-16）：
+     * 120 的一行卖出一把后售罄，其后 150 的一行继续出售。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
     public void theShopSellsTheKnifeAndTheLockpickAndNoBlackout(TestContext context) {
@@ -254,41 +257,59 @@ public final class DioGameTest implements FabricGameTest {
             table.begin(false);
             List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(dio);
             List<String> ids = entries.stream().map(ShopEntry::id).toList();
-            check(ids.equals(List.of(DioRules.THROWING_KNIFE_ENTRY_ID, DioRules.LOCKPICK_ENTRY_ID)),
-                    "exactly the two rows, in order: " + ids);
-            check(entries.get(0).price() == 120 && entries.get(1).price() == 50,
+            check(ids.equals(List.of(DioRules.THROWING_KNIFE_ENTRY_ID, DioRules.THROWING_KNIFE_LATER_ENTRY_ID,
+                            DioRules.LOCKPICK_ENTRY_ID)),
+                    "exactly the three rows, in order: " + ids);
+            check(entries.get(0).price() == 120 && entries.get(1).price() == 150 && entries.get(2).price() == 50,
                     "the prices: " + entries.stream().map(ShopEntry::price).toList());
+            check(entries.get(0).maxStock() == 1 && !entries.get(1).hasStockLimit(),
+                    "one knife at 120, any number at 150 (owner 2026-12-16)");
             check(entries.get(0).stack().isOf(SparkDlcItems.throwingKnife())
-                    && entries.get(1).stack().isOf(WatheItems.LOCKPICK), "the real items");
+                    && entries.get(1).stack().isOf(SparkDlcItems.throwingKnife())
+                    && entries.get(2).stack().isOf(WatheItems.LOCKPICK), "the real items");
             check(entries.stream().noneMatch(entry -> entry.stack().isOf(WatheItems.BLACKOUT)),
                     "no row of Dio's shop sells a blackout: " + ids);
             check(SabotageAccess.hasSabotageIdentity(dio), "Dio has the sabotage page of the killer tablet");
             for (ServerPlayerEntity other : List.of(killer, civilian)) {
                 List<String> otherIds = ShopUtils.getShopEntriesForPlayer(other).stream().map(ShopEntry::id).toList();
-                check(!otherIds.contains(DioRules.THROWING_KNIFE_ENTRY_ID) && !otherIds.contains(DioRules.LOCKPICK_ENTRY_ID),
+                check(!otherIds.contains(DioRules.THROWING_KNIFE_ENTRY_ID)
+                                && !otherIds.contains(DioRules.THROWING_KNIFE_LATER_ENTRY_ID)
+                                && !otherIds.contains(DioRules.LOCKPICK_ENTRY_ID),
                         other.getNameForScoreboard() + " has none of Dio's rows: " + otherIds);
             }
             check(DioRules.THROWING_KNIFE_OPENING_COOLDOWN_TICKS == 900
                     && entries.get(0).initialCooldownTicks() == DioRules.THROWING_KNIFE_OPENING_COOLDOWN_TICKS
-                    && entries.get(1).initialCooldownTicks() == 0,
-                    "a 45 s opening cooldown on the knife row only (owner 2026-12-12)");
+                    && entries.get(1).initialCooldownTicks() == DioRules.THROWING_KNIFE_OPENING_COOLDOWN_TICKS
+                    && entries.get(2).initialCooldownTicks() == 0,
+                    "a 45 s opening cooldown on the knife rows only (owner 2026-12-12)");
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(dio);
             shop.initializeShop(entries);
-            shop.setBalance(300);
+            shop.setBalance(500);
             check(shop.getRemainingCooldown(DioRules.THROWING_KNIFE_ENTRY_ID) == 900
+                    && shop.getRemainingCooldown(DioRules.THROWING_KNIFE_LATER_ENTRY_ID) == 900
                     && !shop.isOnCooldown(DioRules.LOCKPICK_ENTRY_ID), "the opening cooldown starts with the shop");
             shop.tryBuy(0);
-            check(shop.getBalance() == 300 && count(dio, SparkDlcItems.throwingKnife()) == 0,
-                    "no knife in the first 45 s: " + shop.getBalance());
+            shop.tryBuy(1);
+            check(shop.getBalance() == 500 && count(dio, SparkDlcItems.throwingKnife()) == 0,
+                    "no knife in the first 45 s, from either row: " + shop.getBalance());
             for (int tick = 0; tick < DioRules.THROWING_KNIFE_OPENING_COOLDOWN_TICKS; tick++) {
                 shop.serverTick();
             }
-            check(!shop.isOnCooldown(DioRules.THROWING_KNIFE_ENTRY_ID), "the opening cooldown runs out");
+            check(!shop.isOnCooldown(DioRules.THROWING_KNIFE_ENTRY_ID)
+                    && !shop.isOnCooldown(DioRules.THROWING_KNIFE_LATER_ENTRY_ID), "the opening cooldown runs out");
             shop.tryBuy(0);
-            check(shop.getBalance() == 180 && count(dio, SparkDlcItems.throwingKnife()) == 1,
-                    "the knife costs 120 and is the real item: " + shop.getBalance());
+            check(shop.getBalance() == 380 && count(dio, SparkDlcItems.throwingKnife()) == 1,
+                    "the first knife costs 120 and is the real item: " + shop.getBalance());
+            shop.tryBuy(0);
+            check(shop.getBalance() == 380 && count(dio, SparkDlcItems.throwingKnife()) == 1
+                    && !shop.isInStock(DioRules.THROWING_KNIFE_ENTRY_ID),
+                    "the 120 row is sold out after one knife: " + shop.getBalance());
             shop.tryBuy(1);
-            check(shop.getBalance() == 130 && count(dio, WatheItems.LOCKPICK) == 1,
+            shop.tryBuy(1);
+            check(shop.getBalance() == 80 && count(dio, SparkDlcItems.throwingKnife()) == 3,
+                    "every later knife costs 150: " + shop.getBalance());
+            shop.tryBuy(2);
+            check(shop.getBalance() == 30 && count(dio, WatheItems.LOCKPICK) == 1,
                     "the lockpick costs 50: " + shop.getBalance());
         }
         context.complete();

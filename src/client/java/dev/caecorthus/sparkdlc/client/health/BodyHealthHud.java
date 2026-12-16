@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.health;
 
+import dev.caecorthus.sparkdlc.client.health.vitality.VitalityHudPainter;
 import dev.caecorthus.sparkdlc.client.health.ward.WardHudPainter;
 import dev.caecorthus.sparkdlc.client.inventory.armor.LimitedInventoryArmorSlots;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
@@ -9,6 +10,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.text.Text;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -20,14 +22,15 @@ import java.util.List;
  * {@code RoleHudDispatcher.renderBodyHealth} layer of the main-HUD TAIL seam; every gate of its own is
  * {@link BodyHealthHudRules#visible}. The in-round inventory screen draws the figure beside its equipment slots instead
  * of the corner (owner 2026-12-07), outlines the part under the mouse ({@link #paintHovered}) and shows its
- * {@link #partTooltip}. Display only: it reads the local player's synced {@link BodyHealthComponent} and predicts
- * nothing.
+ * {@link #partTooltip}. A player whose life is one number has no parts: {@link VitalityHudPainter} draws in the same
+ * rectangle instead, with one tooltip for all of it ({@link #hover}). Display only: it reads the local player's synced
+ * {@link BodyHealthComponent} and predicts nothing.
  * 绘制身体健康示意图（{@link BodyHealthHudRules}）：九个（每个 {@link BodyPart} 一个）不使用贴图、不带数字的格子，仿照
  * 《Casualties: Unknown》（所有者 2026-12-05）：每格为切去四角的 1 像素白色轮廓内的黑色方块，内部随部位失去血量变红，归零部位为
  * 灰色。只由主 HUD TAIL 接缝的 {@code RoleHudDispatcher.renderBodyHealth} 层调用；本类自身的全部门槛在
  * {@link BodyHealthHudRules#visible} 中。局内背包界面改为把示意图画在装备槽位旁而非左上角（所有者 2026-12-07），为鼠标下的部位描出
- * 轮廓（{@link #paintHovered}）并显示其 {@link #partTooltip}。仅用于展示：读取本地玩家同步的 {@link BodyHealthComponent}，不做任何
- * 预测。
+ * 轮廓（{@link #paintHovered}）并显示其 {@link #partTooltip}。生命是单一数值的玩家没有部位：改由 {@link VitalityHudPainter} 在同一
+ * 矩形内绘制，整个图形共用一个提示框（{@link #hover}）。仅用于展示：读取本地玩家同步的 {@link BodyHealthComponent}，不做任何预测。
  */
 public final class BodyHealthHud {
     // values() clones its array on every call; the part order is fixed. / values() 每次调用都会复制数组；部位顺序固定。
@@ -77,7 +80,17 @@ public final class BodyHealthHud {
         if (player == null) {
             return;
         }
-        BodyHealthComponent health = BodyHealthComponent.KEY.get(player);
+        HealthReading life = HealthReading.of(player);
+        if (life.vitality()) {
+            VitalityHudPainter.drawFigure(context, client.textRenderer, life, originX, originY);
+        } else {
+            drawParts(context, BodyHealthComponent.KEY.get(player), originX, originY);
+        }
+        WardHudPainter.drawFigure(context, client.textRenderer, WardHudPainter.frame(player), originX, originY,
+                besideEquipment);
+    }
+
+    private static void drawParts(DrawContext context, BodyHealthComponent health, int originX, int originY) {
         for (BodyPart part : PARTS) {
             int current = health.health(part);
             int max = health.maxHealth(part);
@@ -86,8 +99,32 @@ public final class BodyHealthHud {
             context.fill(box.x() + 1, box.y() + 1, box.x() + box.width() - 1, box.y() + box.height() - 1,
                     BodyHealthHudRules.fillColor(current, max));
         }
-        WardHudPainter.drawFigure(context, client.textRenderer, WardHudPainter.frame(player), originX, originY,
-                besideEquipment);
+    }
+
+    /**
+     * Marks what the mouse is over on the figure at ({@code originX}, {@code originY}), the part or the whole life that
+     * is one number, and returns its tooltip; null when the mouse is on neither. The caller checks
+     * {@link BodyHealthHudRules#visible}.
+     * 标出 ({@code originX}, {@code originY}) 处示意图上鼠标所指之物（部位，或整个作为单一数值的生命），并返回其提示框；鼠标不在其上
+     * 时返回 null。由调用方检查 {@link BodyHealthHudRules#visible}。
+     */
+    public static @Nullable List<Text> hover(DrawContext context, PlayerEntity player, double mouseX, double mouseY,
+                                             int originX, int originY) {
+        HealthReading life = HealthReading.of(player);
+        if (life.vitality()) {
+            if (mouseX < originX || mouseX >= originX + BodyHealthHudRules.FIGURE_WIDTH
+                    || mouseY < originY || mouseY >= originY + BodyHealthHudRules.FIGURE_HEIGHT) {
+                return null;
+            }
+            VitalityHudPainter.paintHovered(context, originX, originY);
+            return VitalityHudPainter.tooltip(life);
+        }
+        BodyPart part = BodyHealthHudRules.partAt(mouseX, mouseY, originX, originY);
+        if (part == null) {
+            return null;
+        }
+        paintHovered(context, part, originX, originY);
+        return partTooltip(player, BodyHealthComponent.KEY.get(player), part);
     }
 
     /**
@@ -96,7 +133,7 @@ public final class BodyHealthHud {
      * {@code originY}) 的示意图的 {@code part} 作为鼠标下的部位描出轮廓（{@link BodyHealthHudRules#HOVERED_OUTLINE}），画在
      * {@link #render} 所画内容之上。
      */
-    public static void paintHovered(DrawContext context, BodyPart part, int originX, int originY) {
+    private static void paintHovered(DrawContext context, BodyPart part, int originX, int originY) {
         outline(context, BodyHealthHudRules.box(part, originX, originY), BodyHealthHudRules.HOVERED_OUTLINE);
     }
 
@@ -119,7 +156,7 @@ public final class BodyHealthHud {
      * 示意图部位的提示框：部位名、按部位健康色（{@link BodyHealthHudRules#frameColor}）着色的 {@code HP 当前 / 上限}（归零部位用灰色，
      * 因为该颜色的黑色在提示框上看不见），然后是 {@link BodyPartStatusLines}。
      */
-    public static List<Text> partTooltip(PlayerEntity player, BodyHealthComponent health, BodyPart part) {
+    private static List<Text> partTooltip(PlayerEntity player, BodyHealthComponent health, BodyPart part) {
         int current = health.health(part);
         int max = health.maxHealth(part);
         int rgb = current <= 0 ? DESTROYED_HP_RGB : BodyHealthHudRules.frameColor(current, max) & 0xFFFFFF;

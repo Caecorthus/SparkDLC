@@ -4,7 +4,7 @@ import dev.caecorthus.sparkdlc.role.FeigningVictims;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
-import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.item.lethalmark.LethalMarks;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
@@ -240,7 +240,7 @@ public final class XiaKe {
                     .of(target, world.getDamageSources().playerAttack(attacker), attacker, BLADE)
                     .onLook(attacker, FIRST_HIT_DAMAGE)
                     .build(), () -> {
-                if (BodyHealthComponent.KEY.get(target).isLethal()) {
+                if (BodyDamageService.isSpent(target)) {
                     GameFunctions.killPlayer(target, true, attacker, BLADE);
                 }
             });

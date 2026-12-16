@@ -120,7 +120,7 @@ The 【联动-残月】 killers' shops sell an item the mod (Wathe included) alr
 "原本有的物品"; crossover items are priced one by one). The lockpicks of Dio, the Sack Ghost, the Cat Necromancer and the Cat Killer are
 at Wathe's 50 (StarRailExpress sold them for 95, 75, Wathe's + 20 and Wathe's × 1.25); Remilia and Remilia's Servant
 sell Wathe's rows at Wathe's prices. Dio's Throwing Knife keeps its StarRailExpress price of 120 coins (owner
-2026-12-11).
+2026-12-11) for the first of a round; every later one costs 150 (owner 2026-12-16).
 The Recruit (`sparkdlc:recruit`, 新兵, contributed in PR #176) is an ordinary civilian that takes no police slot,
 gets Wathe's knife after its first task, and may pick up one ground gun per round.
 The Athlete (`sparkdlc:athlete`, 运动员, contributed in PR #191) is an ordinary civilian with unlimited stamina whose
@@ -476,7 +476,8 @@ Current build baseline:
     (`mixin/role/civilian/saint/GameFunctionsSaintProtectionMixin`, default priority and order, with its pass-through
     cases unchanged). Kills by good players are no longer refused.
   - Passive Hellfire (`SaintFeatureService.afterKill` on `KillPlayer.AFTER`): any other player who kills her, of any
-    faction, burns for `coins / 50 + 5` seconds (`SaintRules.hellfireTicks`); the Grand Witch is immune
+    faction, burns for 5 seconds plus 5 more per full 50 coins she held, `coins / 50 * 5 + 5`, no cap (owner
+    2026-12-16; 1 more per 50 before) (`SaintRules.hellfireTicks`); the Grand Witch is immune
     (`SaintRules.isKarmaImmune`); no killer, nobody burns. The coins are read in a phase ordered before the default
     phase of that event (`sparkdlc:saint_death_balance`), because the Plunderer trait's listener, registered earlier,
     takes coins from the victim. It fires on every `KillPlayer.AFTER` of a Saint, a death Last Stand then intercepts
@@ -484,7 +485,9 @@ Current build baseline:
     already running is kept), rings the bell, sends `message.sparkdlc.saint.hellfire.received` and returns false only
     for an immune role; `SaintKarmaState` (world component, by UUID, round-scoped) holds the ticks left and drops the
     entry when they run out; `SaintKarmaRuntime` keeps every carried item on cooldown through
-    `SaintKarmaCooldownService` and mirrors the countdown to the owner (`SaintPlayerState`). Nothing re-triggers it:
+    `SaintKarmaCooldownService` and mirrors the countdown to the owner (`SaintPlayerState`, whose `isBurning` is
+    the one question both sides may ask of it; the Throwing Knife's drop-key throw, which is no use and reads no
+    cooldown by itself, asks it). Nothing re-triggers it:
     the round-long mark and its triggers (later kills, poison-needle hits, bomb passes, the Bomber's longer value) are
     removed. `SaintPlayerState` keeps the layout of the shared player sync packet (the two former Hellfire timers are
     written as 0 and skipped on read); its NBT keys `SaintHellfireCooldownTicks` / `SaintHellfireActiveTicks` were
@@ -3955,7 +3958,9 @@ Current build baseline:
     everything (`clearAll`). Ticks are world time, which stands still in every time stop: the cooldown and the
     Carnival's timer pause there.
   - Shop (`DioShopService`): the killer shop is replaced by `sparkdlc_dio_throwing_knife` at StarRailExpress's 120
-    (the any-holder Throwing Knife, unchanged; owner 2026-12-11; a 45 s Wathe shop opening cooldown
+    with a stock of one per round, `sparkdlc_dio_throwing_knife_later` at 150 without limit (owner 2026-12-16: the
+    first knife stays 120, every later one costs 150; Wathe keeps and resets the stock with the shop)
+    (the any-holder Throwing Knife, unchanged; owner 2026-12-11; a 45 s Wathe shop opening cooldown on both rows,
     `THROWING_KNIFE_OPENING_COOLDOWN_TICKS`, owner 2026-12-12, so no stab and no throw in the first 45 s) and `sparkdlc_dio_lockpick` at Wathe's 50 (owner
     2026-12-11, StarRailExpress 95); trait rows stay (`TraitShopEntries`), the static rope deployer is excluded,
     Charisma discounts apply; the role letter states both prices. No blackout row (owner
@@ -6393,7 +6398,10 @@ Current build baseline:
     `BladeStance.askUseGateWithoutTheStance`, so a knife raised in the stance is thrown too) and refused a player a
     Partygoer carries; a declined throw resyncs the handler.
     Outside an ACTIVE round the key drops the knife as any item. Every throw asks `ThrowingKnifeRules.mayThrow` (a knife,
-    `THROWER` = a living survivor of an ACTIVE round who is no active Wraith, no trait weapon lock): the knife leaves
+    `THROWER` = a living survivor of an ACTIVE round who is no active Wraith, no trait weapon lock, not held by
+    Hellfire: a holder who burns for killing the Saint, `SaintPlayerState.isBurning`, throws no knife that is cooling
+    down, owner 2026-12-16; whoever burns, no role is read, the knife's own stab or stance cooldown alone never stops
+    a throw, and a knife an admin took off cooldown is thrown again): the knife leaves
     from the eyes at 1.3 with divergence 1.0, the hand loses it, vanilla's trident throw sounds. The entity flies
     straight (no gravity, no drag in water), is never picked up (`PickupPermission.DISALLOWED`; a thrown knife is
     spent) and is gone 8 s after the throw or at its hit. A hit is one attack through `Attacks.strike`
@@ -6417,7 +6425,8 @@ Current build baseline:
     (amplifier 9) for 400 ticks (owner "速度10，持续20s").
   - `ThrowingKnifeGameTest`: a Civilian and a Killer drink 十四夜, a charged release throws nothing and the drop key
     throws the knife (both modes, in health mode from the stance that release raised), a Civilian throws it with the
-    drop key, the leg wound and head kill in health mode, nothing thrown outside a round.
+    drop key, the leg wound and head kill in health mode, nothing thrown outside a round, a Killer burning with
+    Hellfire throws nothing until it is over while a knife merely cooling down flies.
     `KnifeBladeGameTest.theThrowingKnifeStabsAsAWatheKnife`: its stance stab and lethal stab are a Wathe knife's.
   - Open: no replay item-use line for a throw (the kill has its death line).
 - `item/areagrenade/`: the Slime Grenade (`sparkdlc:slime_grenade`, 粘液弹) and the Incendiary Grenade
@@ -8491,7 +8500,8 @@ the role: the starter grant, the shop rows that unlock spells on the wand, the c
 The Maid Sakuya's Throwing Knife and 十四夜 (`item/throwingknife/`, `item/shisiye/`, 2026-12-08, her shop items):
 the knife stab (a Wathe knife to the blade mechanic, `WatheKnife.PROFILE`), the throw by the drop key
 (`ThrowingKnifeRules.mayThrow`: the stack, `ThrowingKnifeRules.THROWER` — a living
-survivor of an ACTIVE round who is no active Wraith — and the trait weapon lock; the drop key also asks the
+survivor of an ACTIVE round who is no active Wraith — the trait weapon lock and the Hellfire's hold on a cooling
+knife, a status of the holder whatever his role; the drop key also asks the
 `UseItemCallback` locks and the Partygoer carry), the client's drop-key pass (the same rule) and the hit
 (`entity/ThrowingKnifeEntity`, the thrower credited whatever his role) read no role; 十四夜 is a Wathe cocktail whose
 Speed X goes to whoever drinks it. What stays with the role: the shop rows and their prices. `ThrowingKnifeGameTest`

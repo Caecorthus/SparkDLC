@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.tablet;
 
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
 import dev.caecorthus.sparkdlc.item.noose.NooseService;
 import dev.caecorthus.sparkdlc.tablet.net.OpenTabletScreenS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.net.SyncTabletSnapshotS2CPacket;
@@ -410,7 +411,8 @@ public final class TabletStateService {
 
     public static void callMeeting(ServerPlayerEntity caller) {
         TabletChannelResolver.Access access = meetingFeatureAccess(caller);
-        if (access == null) {
+        // A tablet left open when the cuffs went on calls no meeting. / 戴上手铐时仍开着的平板召集不了会议。
+        if (access == null || HandcuffsService.refusesHands(caller)) {
             return;
         }
         ServerWorld world = caller.getServerWorld();

@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven.crow;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.net.BlackRavenCrowDropFeatherC2SPayload;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.entity.Entity;
@@ -39,7 +40,11 @@ public final class BlackRavenCrowFeatherService {
     private BlackRavenCrowFeatherService() {
     }
 
-    /** Silent on every refusal (no session, a feather already out). / 任何拒绝都静默（无会话、已丢出过）。 */
+    /**
+     * Silent on every refusal (no session, a feather already out) but cuffed hands, which are told so: a cuffed Raven
+     * drops nothing from its Raven Form either.
+     * 除被铐的双手会收到提示外，任何拒绝都静默（无会话、已丢出过）：被铐的黑羽鸦在鸦形态下同样丢不出任何东西。
+     */
     public static void handleDrop(@Nullable ServerPlayerEntity player,
                                   @Nullable BlackRavenCrowDropFeatherC2SPayload payload) {
         if (player == null || payload == null) {
@@ -47,7 +52,8 @@ public final class BlackRavenCrowFeatherService {
         }
         BlackRavenCrowEntity crow = BlackRavenCrowSessions.crowOf(player);
         BlackRavenCrowPlayerComponent component = BlackRavenCrowPlayerComponent.KEY.get(player);
-        if (crow == null || !BlackRavenCrowFeatherRules.canDrop(component.isActive(), component.hasFeather())) {
+        if (crow == null || !BlackRavenCrowFeatherRules.canDrop(component.isActive(), component.hasFeather())
+                || HandcuffsService.refusesHands(player)) {
             return;
         }
         ServerWorld world = player.getServerWorld();

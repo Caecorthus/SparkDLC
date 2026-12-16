@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.client.hud.moodle;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.instinct.InstinctMoodles;
+import dev.caecorthus.sparkdlc.client.item.handcuffs.HandcuffedMoodle;
 import dev.caecorthus.sparkdlc.client.role.killer.specter.SpecterFearMoodle;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
@@ -184,17 +185,21 @@ public final class MoodleHud {
     }
 
     /**
-     * The player's own effects and the moodles the client decided: the instinct one ({@link InstinctMoodles}) and the
-     * Specter's fear ({@link SpecterFearMoodle}). Their effects are display-only: a real instance (an
-     * {@code /effect give}, an effect generator block) is left out, so only the client's decision shows.
-     * 玩家自身的效果，加上客户端判定的 moodle：本能（{@link InstinctMoodles}）与幽魂的恐惧（{@link SpecterFearMoodle}）。它们的效果
-     * 仅用于显示：真实的实例（{@code /effect give}、效果发生器方块）被排除，只显示客户端的判定。
+     * The player's own effects and the moodles the client decided: the instinct one ({@link InstinctMoodles}), the
+     * Specter's fear ({@link SpecterFearMoodle}) and the Handcuffs ({@link HandcuffedMoodle}). Their effects are
+     * display-only: a real instance (an {@code /effect give}, an effect generator block) is left out, so only the
+     * client's decision shows.
+     * 玩家自身的效果，加上客户端判定的 moodle：本能（{@link InstinctMoodles}）、幽魂的恐惧（{@link SpecterFearMoodle}）与手铐
+     * （{@link HandcuffedMoodle}）。它们的效果仅用于显示：真实的实例（{@code /effect give}、效果发生器方块）被排除，只显示客户端的
+     * 判定。
      */
     private static List<StatusEffectInstance> shownEffects(ClientPlayerEntity player) {
         List<StatusEffectInstance> all = new ArrayList<>(InstinctMoodles.shown());
         all.addAll(SpecterFearMoodle.shown(player));
+        all.addAll(HandcuffedMoodle.shown(player));
         for (StatusEffectInstance instance : player.getStatusEffects()) {
-            if (!pinned(instance) && !SpecterFearMoodle.is(instance.getEffectType())) {
+            if (!pinned(instance) && !SpecterFearMoodle.is(instance.getEffectType())
+                    && !HandcuffedMoodle.is(instance.getEffectType())) {
                 all.add(instance);
             }
         }

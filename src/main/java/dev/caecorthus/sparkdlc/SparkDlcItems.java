@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeItem;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoItem;
 import dev.caecorthus.sparkdlc.item.dissectionbag.DissectionBagItem;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsItem;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.item.orafist.OraFistItem;
@@ -1091,6 +1092,12 @@ public final class SparkDlcItems {
      * 制式左轮（所有者 2026-12-13）：射击需要装弹的 Wathe 左轮；秃鹫的开局枪械，在秃鹫商店装弹，不属于任何职业的物品。
      */
     public static final Identifier STANDARD_REVOLVER_ID = SparkDLC.id("standard_revolver");
+    /**
+     * The Handcuffs (手铐, owner 2026-12-16): right-click a player within 3 blocks to lock their hands; sold in the
+     * shops of Team Jiahao and the police roles, an item of no role.
+     * 手铐（所有者 2026-12-16）：右键 3 格内的玩家锁住其双手；在嘉豪阵营与警职的商店出售，不属于任何职业的物品。
+     */
+    public static final Identifier HANDCUFFS_ID = SparkDLC.id("handcuffs");
     private static Item ceremonialSword;
     private static Item crossSword;
     private static Item firePoker;
@@ -1223,6 +1230,7 @@ public final class SparkDlcItems {
     private static Item kindGhostTrigger;
     private static Item reconScanner;
     private static Item detectionDevice;
+    private static Item handcuffs;
 
     private static boolean roleItemsRegistered;
 
@@ -1973,6 +1981,15 @@ public final class SparkDlcItems {
                 DETECTION_DEVICE_ID,
                 new DetectionDeviceItem(DetectionDeviceItem.createSettings())
         );
+        // The Handcuffs (owner 2026-12-16), appended after the detection device so earlier raw ids keep their order.
+        // Sold to Team Jiahao and the police roles; an item of no role: any holder cuffs with it.
+        // 手铐（所有者 2026-12-16），追加在探测装置之后，保持既有 id 顺序不变。出售给嘉豪阵营与警职；不属于任何职业的物品：
+        // 任何持有者都能用它铐人。
+        handcuffs = Registry.register(
+                Registries.ITEM,
+                HANDCUFFS_ID,
+                new HandcuffsItem(new Item.Settings().maxCount(1))
+        );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;
@@ -2152,6 +2169,13 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return kindGhostTrigger;
+    }
+
+    public static Item handcuffs() {
+        if (handcuffs == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return handcuffs;
     }
 
     public static Item saviorPistol() {

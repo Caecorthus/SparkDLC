@@ -95,9 +95,10 @@ public final class MedicalSessions {
         if (kind == null) {
             return;
         }
-        // Treating from the inventory is an item use: the Decree Mage's 禁止使用物品 refuses it and tells the player.
-        // 在背包中治疗也是使用物品：律令法师的“禁止使用物品”会拒绝它并提示玩家。
-        if (dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeItemUse.refuses(player, cursor)) {
+        // Treating from the inventory is an item use: a registered weapon-action block (the Decree Mage's 禁止使用物品,
+        // the Handcuffs) refuses it and tells the player.
+        // 在背包中治疗也是使用物品：已登记的武器动作封锁（律令法师的“禁止使用物品”、手铐）会拒绝它并提示玩家。
+        if (dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi.refusesWeaponActionByRule(player, cursor)) {
             return;
         }
         endHandUse(player);

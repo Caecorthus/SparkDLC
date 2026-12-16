@@ -5851,7 +5851,9 @@ Current build baseline:
       Fist asks it when it binds (and every punch is a vanilla item use, below); it and the Ripple are neither gun
       nor knife, so only `ITEM_USE` stops them; Dio's shop sells the Throwing Knife, a knife already.
     - Item actions with a packet of their own: the Dissection Bag's pick (`DissectionBagService.pick` refuses and
-      tells; `mayUse` answers no on both sides, so the open corpse screen closes).
+      tells; `mayUse` answers no on both sides, so the open corpse screen closes), and since 2026-12-16 (they ask
+      the shared list for the Handcuffs) the Bandit Revolver's bench actions, the Apprentice Wand's spell switch and
+      the passbook's withdraw.
     - Vanilla interactions (`DecreeItemUse.register`, phase `sparkdlc:decree_item_use` before the default phase, both
       sides): `UseItemCallback`, `UseBlockCallback`, `UseEntityCallback` FAIL for a blocked stack in that hand,
       `AttackEntityCallback` for a blocked main-hand stack; the server tells the player. Eating, drinking, throwing,
@@ -8734,8 +8736,9 @@ stack), and `DissectionBagService.pick` checks everything again, takes the corps
 (`JunkerLootWorldComponent.takeLoot(owner, wanted)`: transferred, never copied), marks it as loot (`JunkerLoot.mark`,
 so `JunkerLootSpend` spends it after one real use, for any holder), records the search's `found` replay line, puts it
 into the first empty hotbar slot and spends one bag. What decides its use is `DissectionBagService.mayUse` (an ACTIVE
-round, playing and alive, no spectator, the bag in the main hand, and no decree that forbids using it where the
-holder stands, `DecreeItemUse.blocks`; the screen asks the same gate to stay open) and the
+round, playing and alive, no spectator, the bag in the main hand, and no registered weapon-action block: a decree
+that forbids using it where the holder stands, or Handcuffs, `SparkTraitsApi.blocksWeaponActionByRule`; the screen
+asks the same gate to stay open) and the
 target rules: a real corpse (a fake one is refused silently, `FeigningVictims.isFakeBody`) within 4.5 blocks that
 still holds an equal stack. Never a role, on either side. Nothing is spent by a refusal: an empty corpse answers
 `tip.sparkdlc.ragpicker.empty` without a screen, a full hotbar `tip.sparkdlc.ragpicker.hotbar_full` (unless the bag is
@@ -8756,6 +8759,67 @@ every derringer's. Nothing takes it from a holder. What stays with the role: the
 (`FurandoruShopService`); that her shot at Remilia or the Maid Sakuya is voided, and so not refilled, is
 `FurandoruProtection`, a rule about the attacker and the victim. `GunBodyShotGameTest` has a holder of another role
 fire it.
+The Handcuffs (`item/handcuffs/`, `sparkdlc:handcuffs`, 手铐, owner 2026-12-16, max stack 1, sold for 100 coins to
+Team Jiahao and the police roles): a right-click on a player (`HandcuffsItem.useOnEntity`, nothing predicted) makes
+`HandcuffsService.cuff` collect the facts and `HandcuffsRules.cuffVerdict` decide; one pair is spent only when it went
+on. What decides its use: an ACTIVE round and a living participant as the user, never a role; the target is the Rope's
+victim (`RopeTargeting.staysVictim`: a connected, living role holder who is not hidden, untouchable or held elsewhere,
+a hanged player included) that `SparkFactionApi.canAffectPlayer` (action `sparkdlc:handcuffs`) and
+`DirectSkillTargeting.allows` let the user affect, within `CUFF_RANGE` 3 blocks from the user's eye to the target's
+body (`PlayerHitVolumes.envelope`, the Virus's measure) and in sight, not cuffed yet, not in Wathe's psycho mode and
+no Dream wearing the mask (owner). Whoever cannot be cuffed cannot stay cuffed either (owner 2026-12-16, "手铐崩断"):
+a wearer who goes psycho, or a Dream who puts the mask on, bursts the cuffs on the next server tick
+(`HandcuffsService.snap`, the pair is gone); a role change frees nobody. The psycho, mask, reach and "already cuffed" refusals name
+themselves; every other one reads `message.sparkdlc.handcuffs.unavailable`. State: the synced player component
+`sparkdlc:handcuffed` (`HandcuffedComponent`, one flag, read through `Handcuffs.isCuffed` on both sides).
+**The hands lock** reads that flag and nothing else: (1) the five vanilla interactions fail, bare hands included
+(`InteractionLockGuards`, phase `sparkdlc:handcuffs`, which `HandcuffsService.orderLockBeforeActingPhases` puts before
+every phase that acts ahead of the default one: the ghost arts, the Sack Ghost's realm melee, the drone weapon hits,
+the Noose rescue and the arm strain); (2) every weapon path of the mod (`SparkTraitsApi.registerWeaponActionBlock`,
+which the gun, knife and item-action receivers ask; `MedicalSessions.start` and the Dissection Bag ask that shared
+list instead of the Decree Mage directly), and the three item-action receivers no block covers ask
+`HandcuffsService.refusesHands`: the Bandit Revolver's bench actions, the Apprentice Wand's spell switch and the
+passbook's withdraw; so do the click receivers that bypass the vanilla keys or slot clicks: the Death Ray's fire,
+the AXMC attachment screen, the Professor's backpack serum feed, the Kidnapper's corpse throw, the tablet's sabotage
+trigger and meeting call, and the Black Raven's Homing Feather drop in Raven Form
+(`BlackRavenCrowFeatherService.handleDrop`; `BlackRavenCrowPilotClient` sends no request while cuffed);
+`Handcuffs.isCuffed` closes the Seeker car (`SeekerTargeting.commonDenyReason`: no open, recall or drive), the drone session (`DronePilotService`, `UNAVAILABLE`), the crow's and the car's block use, the
+breaker and engine repair panels (`SabotageAccess.canRepairBreaker`) and the map minigames
+(`MapMinigameService.valid`), and the Saint's gun drop; the Apprentice Wand leaves a cuffed holder's ability key to
+the role; (3) the wearer's
+own packets (`mixin.item.handcuffs.ServerPlayNetworkHandlerHandcuffsMixin`, beside the decree hooks: another hotbar
+slot, pick-item, hand swap, both drops and every slot click; `PlayerInventoryHandcuffsHotbarMixin` for the wheel;
+`ServerPlayerInteractionManagerHandcuffsMixin` refuses a block break finished late; `WalkieTalkieChannelHandcuffsMixin`
+and `NoteEditHandcuffsMixin` drop Wathe's radio channel and note edits). A
+slot the server forces still applies and a request for the slot already selected passes. Putting the cuffs on ends
+the wearer's running use without its release, a blade stance and an inventory treatment, puts out a lit flashlight in
+either hand by the flashlight's own off path (`FlashlightItem.setOn`, `FlashlightBlackoutService.onFlashlightToggled`),
+lets go of a static rope the wearer is clipped onto (`StaticRopeService.release`), closes an open container,
+ends a strangle the wearer was doing (`RopeStrangleService.step`) and blocks a Dominator's forced shot
+(`DominatorReleaseGate`). Moving, chat, looking into the inventory, buying and role skills, key-bound or cast from the
+inventory panel's buttons (owner 2026-12-16), stay free.
+**Off:** the wearer's lock-pick (`HandcuffLockpickService`, payloads `sparkdlc:handcuff_lockpick` /
+`sparkdlc:handcuff_lockpick_state`, numbers in `HandcuffLockRules`): the server draws five pins, keeps the clock and
+judges each click at the claimed tick, at most ten ticks back (one click per tick; a second is answered with the
+state unchanged; the clock is resent every `CLOCK_SYNC_TICKS`, status `CLOCK`, and a close names its session); a set
+pin moves on, three misses in a row or two
+minutes fail the attempt (the cuffs stay, a new attempt may follow), the fifth pin breaks the cuffs and no item comes
+back. An attempt whose player may no longer pick (`mayPick`: cuffed, alive, and held by nothing in the Taser's or the
+Rope's lists, a time stop or a carry) is dropped and answered `CLOSED`; the payload is allowed in every policy column
+for that reason, and so is a running one when a new pair goes on. Or `HandcuffsService.clear`, without a word: a
+death, one Last Stand intercepts included (owner 2026-12-16: the wearer stands up again uncuffed, no item comes back), a
+disconnect,
+`ResetPlayer`, the end of the round, and a server tick that finds a wearer no longer playing and alive. Three replay
+lines (`HandcuffsReplay`: cuffed, taken off, broken). What stays with the roles (`HandcuffsRules.isLawRole`, the one
+predicate: `PoliceRoles.contains` or `InsiderParticipation.isTeamRole`): the shop row (`HandcuffsShop`, last step of
+`FinalShopEntriesMixin`, also for a law role with no shop of its own) and the empty-hand take-off, a
+`UseEntityCallback` in phase `sparkdlc:handcuffs_take_off` after the default one: a living law-role player with free
+hands and an empty main hand, not a Black Raven acting another role (`BlackRavenActingRole.isDisguised`, on both sides;
+its disguised shop has no cuffs row either), takes the cuffs off a cuffed player in sight and gets the pair
+(`LimitedInventoryDelivery.insertInShownSlot`); a wearer who went psycho or put the mask on since the last tick snaps
+them instead. Its client half (`HandcuffsInputClient.guardClick`) sends the selected slot first, and a held use key
+never undoes its own cuffing or take-off. A dead law role is sold no cuffs. `HandcuffsGameTest` has a Civilian cuff
+a player.
 The former bound sets (owner 2026-12-01, "凡是单独作为物品永远不绑定角色"; now in `AGENTS.md`). Each is still bound to its
 holder (never dropped, never moved out of the holder's own slots: the guards read the item), but to the holder's life,
 not the role: no `RoleAssigned` strip, and every sweep strips only a match participant who is not playing and alive

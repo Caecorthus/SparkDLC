@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.compat.mapcontent.task;
 
 import java.util.*;
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneClimate;
 import dev.caecorthus.sparkdlc.compat.mapcontent.scene.SceneSabotage;
@@ -100,8 +101,11 @@ public final class MapMinigameService {
                 && MapTaskConfiguration.enabled(MapTaskService.configuration(world),MapTaskConfiguration.Feature.MINIGAMES)
                 && SceneSabotage.available(world);
     }
+    // Cuffed hands play no minigame: a panel left open when the cuffs go on closes on the next tick.
+    // 被铐的双手玩不了小游戏：戴上手铐时仍开着的面板在下一刻关闭。
     private static boolean valid(ServerPlayerEntity player,Session session) {
-        return player.isAlive() && !player.isSpectator() && player.getServerWorld()==session.world
+        return player.isAlive() && !player.isSpectator() && !Handcuffs.isCuffed(player)
+                && player.getServerWorld()==session.world
                 && session.world.isChunkLoaded(session.pos) && session.world.getBlockEntity(session.pos)==session.entity
                 && player.squaredDistanceTo(session.pos.toCenterPos())<=49
                 && session.world.getTime()-session.start<=2400

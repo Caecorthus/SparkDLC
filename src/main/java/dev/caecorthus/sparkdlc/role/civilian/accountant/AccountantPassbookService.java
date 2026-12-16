@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.civilian.accountant;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.item.BoundItemRules;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
 import dev.doctor4t.wathe.api.event.ShouldDropOnDeath;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
@@ -170,6 +171,10 @@ public final class AccountantPassbookService {
         }
         ItemStack stack = player.getMainHandStack();
         boolean holding = isPassbook(stack);
+        // Withdrawing is a use of the passbook, and cuffed hands use nothing. / 取钱也是使用存折，被铐住的手用不了东西。
+        if (holding && HandcuffsService.refusesHands(player)) {
+            return;
+        }
         int stored = holding ? storedCoins(stack) : 0;
         switch (AccountantRules.withdrawVerdict(canAct(player), holding, stored)) {
             case WITHDRAW -> {

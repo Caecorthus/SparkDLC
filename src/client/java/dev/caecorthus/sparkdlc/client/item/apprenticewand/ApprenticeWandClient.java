@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.client.role.civilian.controlexpert.ControlExpertS
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandState;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandSwitchC2SPayload;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWands;
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -46,11 +47,13 @@ public final class ApprenticeWandClient {
     /**
      * Whether the wand owns {@code key} right now: it is NoellesRoles' shared ability key, and the local player, on a
      * confirmed SparkDLC server, is a living participant holding a wand in the MAIN hand, neither stunned by the
-     * Control Expert nor carried by the Partygoer (both lock that key anyway), and the server takes the switch payload.
+     * Control Expert nor carried by the Partygoer (both lock that key anyway), not cuffed (cuffed hands switch no
+     * spell, and the key stays the role's), and the server takes the switch payload.
      * While it does, {@code ApprenticeWandAbilityKeyMixin} hides the key from every reader (NoellesRoles' own ability
      * tick, the mod's role chain behind {@code AbilityKeyBridge}, the hold-to-use roles), whatever the holder's role.
      * 当前法杖是否占用 {@code key}：它是 NoellesRoles 的共享技能键，且本地玩家在已确认的 SparkDLC 服务端上，是主手持法杖的
-     * 存活参与者，未被控场专家眩晕、未被派对客扛着（两者本就锁住该键），服务端也接收切换数据包。占用期间
+     * 存活参与者，未被控场专家眩晕、未被派对客扛着（两者本就锁住该键），未被铐住（被铐的双手不能切换法术，该键仍归职业），
+     * 服务端也接收切换数据包。占用期间
      * {@code ApprenticeWandAbilityKeyMixin} 对所有读取方（NoellesRoles 自身的技能 tick、{@code AbilityKeyBridge} 之后的本模组
      * 职业分支、按住型职业）隐藏该键，与持有者的职业无关。
      */
@@ -67,6 +70,7 @@ public final class ApprenticeWandClient {
                 && GameFunctions.isPlayerPlayingAndAlive(player)
                 && !ControlExpertStunClient.blocksKey(key)
                 && !PartygoerCarry.isCarried(player)
+                && !Handcuffs.isCuffed(player)
                 && ClientPlayNetworking.canSend(ApprenticeWandSwitchC2SPayload.ID);
         if (!owns) {
             // A hold that ended while the wand did not own the key must not swallow the next press.

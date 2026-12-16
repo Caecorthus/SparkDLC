@@ -199,6 +199,9 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.accountantPassbook(),
                 // The Dissection Bag from the Ragpicker's shop (any holder) / 拾荒者商店的解剖袋（任何持有者）
                 SparkDlcItems.dissectionBag(),
+                // The Handcuffs from the shops of Team Jiahao and the police roles (any holder)
+                // 嘉豪阵营与警职商店的手铐（任何持有者）
+                SparkDlcItems.handcuffs(),
                 // Tono Hanna's parasol and handkerchief (civilian) / 远野汉娜的洋伞与手帕（平民）
                 SparkDlcItems.hannaUmbrella(),
                 SparkDlcItems.hannaHandkerchief(),

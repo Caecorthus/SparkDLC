@@ -702,6 +702,12 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.ALWAYS_COPY)
                 .end(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent::new);
+        // Handcuffs (owner 2026-12-16): whether a player of any role wears them, synced to everyone who tracks the
+        // wearer, never saved. Appended last, after the map tasks'.
+        // 手铐（所有者 2026-12-16）：任意职业的玩家是否戴着手铐，同步给所有追踪佩戴者的玩家，从不存盘。追加在最后，位于地图任务的组件之后。
+        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.item.handcuffs.HandcuffedComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(dev.caecorthus.sparkdlc.item.handcuffs.HandcuffedComponent::new);
     }
 
     @Override

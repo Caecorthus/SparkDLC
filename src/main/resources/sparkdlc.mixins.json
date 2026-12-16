@@ -744,7 +744,12 @@
     "role.killer.remilia.ServerPlayNetworkHandlerRemiliaHoldMixin",
     "role.neutral.rivalblades.RivalDuelGrenadeCooldownMixin",
     "role.killer.partyanimal.PartyAnimalSelfBuzzConfirmMixin",
-    "role.jiahao.sniper.PlayerEntitySniperProneMixin"
+    "role.jiahao.sniper.PlayerEntitySniperProneMixin",
+    "item.handcuffs.ServerPlayNetworkHandlerHandcuffsMixin",
+    "item.handcuffs.PlayerInventoryHandcuffsHotbarMixin",
+    "item.handcuffs.ServerPlayerInteractionManagerHandcuffsMixin",
+    "item.handcuffs.WalkieTalkieChannelHandcuffsMixin",
+    "item.handcuffs.NoteEditHandcuffsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

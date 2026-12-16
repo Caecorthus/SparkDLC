@@ -588,7 +588,12 @@
     "item.gun.DestructionDerringerCrosshairMixin",
     "role.civilian.piggod.PigChaseSoundSystemMixin",
     "role.neutral.lonewalker.OutlawGunEquipMixin",
-    "role.killer.remiliaservant.RemiliaHeldChatMixin"
+    "role.killer.remiliaservant.RemiliaHeldChatMixin",
+    "item.handcuffs.HandcuffsKeyBindingMixin",
+    "item.handcuffs.HandcuffsSlotClickMixin",
+    "item.handcuffs.CuffedArmPoseMixin",
+    "item.handcuffs.CuffedHeldItemMixin",
+    "item.handcuffs.CuffedFirstPersonHandsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

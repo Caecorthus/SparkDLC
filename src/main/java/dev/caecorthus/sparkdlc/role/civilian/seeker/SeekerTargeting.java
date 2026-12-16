@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.seeker;
 
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStunCounter;
 import dev.caecorthus.sparkdlc.role.civilian.spiritualist.SpiritPossessionService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -132,7 +133,8 @@ public final class SeekerTargeting {
 
     /**
      * Shared gate of {@code seeker_remote_open} and {@code seeker_car_recall} (game ACTIVE, participant holding no
-     * other remote body, not feared, not skill-blocked, not stunned, not kidnapped, not impostor; no role is read). Returns null when allowed, otherwise the
+     * other remote body, not feared, not skill-blocked or cuffed, not stunned, not kidnapped, not impostor; no role
+     * is read). Returns null when allowed, otherwise the
      * suffix of {@code message.sparkdlc.seeker.remote.denied.<suffix>}. A swallowed body is reported as
      * {@code swallowed} before the participant check that it would otherwise fail as {@code blocked}. STOPPING (the
      * post-win fade, still "running" for Wathe) is denied so nobody reopens a view or deploys after the round ended.
@@ -159,7 +161,9 @@ public final class SeekerTargeting {
                 // 观看者一样，此时予以拒绝，两个远程视角绝不争夺同一个客户端相机。
                 () -> isActiveParticipant(player) && !holdsAnotherRemoteBody(player),
                 () -> GrandWitchFearService.isPlayerFeared(player),
-                () -> SparkTraitsApi.isRoleSkillBlocked(player),
+                // Cuffed hands drive no car (owner 2026-12-16): no session opens, a running one ends, no recall.
+                // 被铐的双手不能驾驶小车（所有者 2026-12-16）：不能打开会话，进行中的会话结束，也不能召回。
+                () -> SparkTraitsApi.isRoleSkillBlocked(player) || Handcuffs.isCuffed(player),
                 () -> ControlExpertStunCounter.isCounting(player),
                 () -> isKidnapped(player),
                 () -> SeekerRules.devicesDenied(SparkTraitsApi.hasActiveTrait(player, TraitIds.IMPOSTOR)));

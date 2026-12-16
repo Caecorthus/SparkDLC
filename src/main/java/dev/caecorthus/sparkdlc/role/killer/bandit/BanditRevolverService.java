@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.item.BanditAmmoItem;
 import dev.caecorthus.sparkdlc.item.BanditAttachmentItem;
 import dev.caecorthus.sparkdlc.item.BanditRevolverItem;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
@@ -172,6 +173,10 @@ public final class BanditRevolverService {
             return;
         }
         ItemStack gun = inventory.getStack(gunSlot);
+        // Working on the gun is a use of it, and cuffed hands use nothing. / 摆弄这把枪也是使用它，被铐住的手用不了东西。
+        if (HandcuffsService.refusesHands(player)) {
+            return;
+        }
         BanditRevolverState state = BanditRevolverItem.state(gun);
         switch (action) {
             case INSTALL -> install(player, gun, state, BanditAttachment.byCode(arg));

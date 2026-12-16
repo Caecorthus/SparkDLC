@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.blackraven.crow;
 
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.mixin.role.civilian.seeker.SeekerFenceGateBlockAccessor;
 import dev.caecorthus.sparkdlc.mixin.role.civilian.seeker.SeekerTrapdoorBlockAccessor;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.net.BlackRavenCrowUseC2SPayload;
@@ -101,6 +102,7 @@ public final class BlackRavenCrowUseService {
                 && crow.getWorld() == player.getWorld()
                 && player.isAlive()
                 && !player.isSpectator()
+                && !Handcuffs.isCuffed(player)
                 && GameFunctions.isPlayerPlayingAndAlive(player)
                 && GameWorldComponent.KEY.get(player.getServerWorld()).getGameStatus()
                 == GameWorldComponent.GameStatus.ACTIVE;

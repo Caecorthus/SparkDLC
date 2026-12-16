@@ -203,6 +203,11 @@ public final class SparkDLC implements ModInitializer {
         // registered, so no earlier raw id moves. / 勇敢与幽魂恐惧的 moodle（sparkdlc:brave、sparkdlc:specter_fear，
         // 2026-12-15），最后注册的状态效果，因此更早的原始 id 都不移动。
         dev.caecorthus.sparkdlc.role.killer.specter.SpecterEffects.register();
+        // The Handcuffs' moodle (sparkdlc:handcuffed, 2026-12-16): a display-only effect, registered after
+        // sparkdlc:specter_fear, the last effect before it, so no earlier raw id moves. / 手铐的 moodle
+        // （sparkdlc:handcuffed，2026-12-16）：仅用于显示的效果，在它之前最后注册的 sparkdlc:specter_fear 之后注册，因此更早的
+        // 原始 id 都不移动。
+        dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsEffects.register();
         // The Rival Longblade (an item of no role, 2026-12-08): its two blade-clash sounds, registered last so no earlier
         // raw id moves, then its attack routing, death and round-end deletion, appended last so every earlier listener
         // keeps its place. / 对立长刀（不属于任何职业的物品，2026-12-08）：两条拼刀声音，最后注册，更早的原始 id 都不移动；然后是其
@@ -246,6 +251,11 @@ public final class SparkDLC implements ModInitializer {
         // Map editing (2026-12-14): an editor's entity uses and attacks count as unsaved work, since they write no block.
         // / 地图编辑（2026-12-14）：编辑者对实体的使用与攻击不写方块，计为未保存工作。
         dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.registerActivityHooks();
+        // The Handcuffs (owner 2026-12-16): the hands lock of a cuffed player, the empty-hand take-off and the cleanup,
+        // appended last so every earlier listener keeps its place; the lock orders its own phase before the phases
+        // that act ahead of the default one. / 手铐（所有者 2026-12-16）：被铐玩家的双手锁、空手取下与清理，追加在最后，所有
+        // 更早的监听器位置不变；该锁会把自己的阶段排在那些先于默认阶段行动的阶段之前。
+        dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService.register();
     }
 
     /**

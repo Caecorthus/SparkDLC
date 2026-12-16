@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.usec;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAttachmentRules.Gate;
@@ -83,7 +84,7 @@ public final class UsecAttachmentService {
         }
         UsecAttachmentAction action = payload.resolvedAction();
         if (action == null || !UsecAttachmentRules.slotsValid(action, payload.rifleSlot(), payload.itemSlot())
-                || gate(player) != Gate.ALLOWED) {
+                || gate(player) != Gate.ALLOWED || HandcuffsService.refusesHands(player)) {
             return false;
         }
         PlayerInventory inventory = player.getInventory();

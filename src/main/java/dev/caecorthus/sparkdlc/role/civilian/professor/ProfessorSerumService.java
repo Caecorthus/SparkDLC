@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.civilian.professor;
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -119,6 +120,10 @@ public final class ProfessorSerumService {
             return;
         }
         if (!canRemoteFeed(professor)) {
+            return;
+        }
+        // The serum button in the inventory is a click that spends an item. / 背包里的血清按钮是一次消耗物品的点击。
+        if (HandcuffsService.refusesHands(professor)) {
             return;
         }
 

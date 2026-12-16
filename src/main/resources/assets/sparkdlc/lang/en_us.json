@@ -7285,7 +7285,6 @@
   "commands.sparkdlc.rain_village.spawn.missing": "There is no spawn point %s in this list",
   "commands.sparkdlc.rain_village.escape.done": "The Operators have escaped; the round ends as their win",
   "commands.sparkdlc.rain_village.escape.no_round": "No Rain-Prayer Village round is running here",
-  "commands.sparkdlc.rain_village.souls.auto": "A Rain-Prayer Village round on this map has one Vengeful Soul in %s players again, at least one",
   "commands.sparkdlc.merchant.bound": "%s is a merchant now. Sneak and right-click it with an empty hand in creative mode to stock it",
   "commands.sparkdlc.merchant.unbound": "%s is no merchant any more; its goods are gone",
   "commands.sparkdlc.merchant.not_a_mob": "Only a mob in this world can be a merchant",

@@ -7285,7 +7285,6 @@
   "commands.sparkdlc.rain_village.spawn.missing": "这里没有第 %s 个出生点",
   "commands.sparkdlc.rain_village.escape.done": "干员已逃离，本局以干员获胜结束",
   "commands.sparkdlc.rain_village.escape.no_round": "这里没有进行中的祈雨村对局",
-  "commands.sparkdlc.rain_village.souls.auto": "此地图的祈雨村恢复为每 %s 名玩家 1 名怨魂，至少 1 名",
   "commands.sparkdlc.merchant.bound": "%s现在是商人。在创造模式下空手潜行右键它即可上货",
   "commands.sparkdlc.merchant.unbound": "%s不再是商人，货品已清空",
   "commands.sparkdlc.merchant.not_a_mob": "只有这个世界里的生物才能成为商人",

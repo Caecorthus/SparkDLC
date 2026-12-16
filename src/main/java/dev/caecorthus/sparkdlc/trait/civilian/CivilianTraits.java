@@ -59,7 +59,6 @@ public final class CivilianTraits {
                 .build());
         TraitRegistry.register(new DepressionTrait());
         TraitRegistry.register(new AnxietyTrait());
-        TraitRegistry.register(new MinimalismTrait());
         TraitRegistry.register(new DopamineTrait());
         TraitRegistry.register(new SelfEsteemTrait());
     }

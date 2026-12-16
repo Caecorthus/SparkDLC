@@ -965,8 +965,10 @@ replay_skill	sparkwitch:specter_shriek	sparkdlc:specter_shriek
 replay_skill	sparkwitch:sphinx_hao_infect	sparkdlc:sphinx_hao_infect	
 replay_skill	sparkwitch:sphinx_hao_roar	sparkdlc:sphinx_hao_roar	
 replay_skill	sparkwitch:witches_sabbath	sparkdlc:witches_sabbath	
+retired_trait	sparkdlc:minimalism	sparkdlc:minimalism	RetiredTraitIds: dropped from saved trait lists; literal kept in code; retired after the fusion (owner 2026-12-16)
 retired_trait	sparktraits:arrogant_asf	sparktraits:arrogant_asf	RetiredTraitIds: dropped from saved trait lists; literal kept in code
 retired_trait	sparktraits:chameleon	sparktraits:chameleon	RetiredTraitIds: dropped from saved trait lists; literal kept in code
+retired_trait	sparktraits:minimalism	sparktraits:minimalism	RetiredTraitIds: dropped from saved trait lists; literal kept in code; retired after the fusion (owner 2026-12-16)
 retired_trait	sparktraits:wraith	sparktraits:wraith	RetiredTraitIds: dropped from saved trait lists; literal kept in code
 role	sparkwitch:abyss_listener	sparkdlc:abyss_listener	
 role	sparkwitch:accomplice	sparkdlc:accomplice	
@@ -1283,7 +1285,6 @@ trait	sparktraits:last_stand	sparkdlc:last_stand
 trait	sparktraits:manic	sparkdlc:manic	
 trait	sparktraits:marksman	sparkdlc:marksman	
 trait	sparktraits:master_saboteur	sparkdlc:master_saboteur	
-trait	sparktraits:minimalism	sparkdlc:minimalism	
 trait	sparktraits:money_tree	sparkdlc:money_tree	
 trait	sparktraits:niko	sparkdlc:niko	
 trait	sparktraits:oppressive	sparkdlc:oppressive	

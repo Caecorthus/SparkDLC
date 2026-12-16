@@ -1315,9 +1315,9 @@ Current build baseline:
   - Purple tasks (the "安安特殊任务", `NatsumePurpleTasks`): when a Book Fangs window runs out naturally, `assign`
     clears every Wathe task of the victim (paid nothing; `timesGotten` untouched, Bell Ringer Echo precedent) and puts
     in all four Wathe task types at once (sleep, go outside, eat, drink), the mask synced before the mood. They have no
-    time limit. While any is pending, nothing adds a task: Wathe's generation (the Bell Ringer `generateTask` wrap),
-    SparkTraits Minimalism's refresh (`mixin/trait/PlayerMoodComponentMixin`) and the Planner's recommendation and
-    slips (`PlannerTasks.isLocked`) all leave the map alone. Completing one keeps Wathe's arrow and
+    time limit. While any is pending, nothing adds a task: Wathe's generation (the Bell Ringer `generateTask` wrap)
+    and the Planner's recommendation and slips (`PlannerTasks.isLocked`) both leave the map alone. Completing one
+    keeps Wathe's arrow and
     `TaskCompletePayload` but swaps the `TaskComplete` invoker for a no-op (no money, no listener; the Bell Ringer
     wrap asks `NatsumePurpleTasks.consumeCompletion` after the Echo, which clears the bit), and restores only
     `PURPLE_SANITY_REWARD` 0.25 of Wathe's +0.5 (`@ModifyExpressionValue` on `serverTick`'s `0.5F` constant in the same
@@ -7745,8 +7745,7 @@ Current build baseline:
     decreases, readings that jump up when Wathe re-arms the timer ignored, kept transient in the component; SparkTraits
     Anxiety makes it about 1.8) and publishes `ceil(timer / rate / 20)` seconds (`setNextTaskSeconds`, owner sync on
     change). It publishes -1 ("unknown") when no deal can happen (all four types held, or a Bell Ringer Echo or
-    夏目安安's purple tasks holding generation: `canDealNextTask`) and for everyone else. Not detected: SparkTraits
-    Minimalism's task cap.
+    夏目安安's purple tasks holding generation: `canDealNextTask`) and for everyone else.
   - State: `PlannerComponent` (`sparkdlc:planner_master_player`, `NEVER_COPY`, owner-only sync, appended in the
     CCA list after the Criminal Reasoner's; only 狮身豪's `sparkdlc:sphinx_hao_player` follows): the planner's ready tick (saved, so a mid-round relog keeps the cooldown) and next-task
     seconds (never saved), and on any player the recommended type and its end tick (at most one per player, saved). The server also keeps a transient reference to the

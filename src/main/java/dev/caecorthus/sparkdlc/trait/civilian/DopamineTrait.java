@@ -13,18 +13,13 @@ import java.util.Set;
 /**
  * 多巴胺 / dopamine: for ten seconds after completing a task, mood drain slows by 30%-60% and the holder gets
  * Speed I for 2-5 seconds. Both scale with how many tasks the holder has finished this round: the fewer tasks, the
- * weaker the effect. At most one holder per round, incompatible with 极简主义 and 焦虑症.
+ * weaker the effect. At most one holder per round, incompatible with 焦虑症.
  * 多巴胺：完成任务后 10 秒内，理智流失速度降低 30%~60%，并获得 2~5 秒速度 I。
- * 两者都随本局已完成任务数提升：任务越少，数值越低。每局最多一人，与极简主义、焦虑症冲突。
+ * 两者都随本局已完成任务数提升：任务越少，数值越低。每局最多一人，与焦虑症冲突。
  */
 public final class DopamineTrait implements Trait {
     public static final Identifier ID = SparkDLC.id("dopamine");
     public static final int COLOR = 0xFF7ABF;
-    /**
-     * 极简主义 ships in its own PR, so the conflict is declared by id rather than through its class.
-     * 极简主义在另一个 PR 里，这里按 id 声明冲突，避免依赖它的类。
-     */
-    public static final Identifier MINIMALISM_ID = SparkDLC.id("minimalism");
 
     /** Duration of the post-task window. 完成后效果持续时间。 */
     public static final int WINDOW_TICKS = 200;
@@ -62,7 +57,7 @@ public final class DopamineTrait implements Trait {
 
     @Override
     public Set<Identifier> incompatibleTraits() {
-        return Set.of(MINIMALISM_ID, ImpostorTrait.ID, AnxietyTrait.ID);
+        return Set.of(ImpostorTrait.ID, AnxietyTrait.ID);
     }
 
     /**

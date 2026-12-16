@@ -22,8 +22,9 @@ import java.util.UUID;
  * and a role assignment clears the one that no longer applies.
  * <p>A third synced field, {@code held} (owner 2026-12-12), is true from the mark until the dead player has answered
  * the servant question: meanwhile they are held at their corpse like a feigning player, without instinct
- * ({@code RemiliaConversionService#hold}). The server also keeps, unsynced and unsaved, the held player's anchor and
- * the corpse it last watched from; a relog finds both again.</p>
+ * ({@code RemiliaConversionService#hold}), and (owner 2026-12-16) without chat or the voice of the dead
+ * ({@code RemiliaConversionService#isCutOff}). The server also keeps, unsynced and unsaved, the held player's anchor
+ * and the corpse it last watched from; a relog finds both again.</p>
  * <p>{@code conscience} (owner 2026-12-15), server only but saved: the Remilia who killed them held Conscience at that
  * kill, so they rise holding it too. She may be dead and stripped of her traits long before the rise.</p>
  * 稳定 CCA 契约 {@code sparkdlc:remilia_blood_servant_player}（NEVER_COPY），两个只同步给本人的绝对世界刻：{@code riseTick}，被
@@ -31,7 +32,8 @@ import java.util.UUID;
  * 仆从）。本人 HUD 依据客户端世界时钟对两者倒数。NBT 使其在局中重新登录后保留；Wathe 的 {@code ResetPlayer} 会清空它们，身份
  * 分配会清空不再适用的那个。
  * <p>第三个同步字段 {@code held}（所有者 2026-12-12）：从标记起到死者答复是否成为仆从为止为 true，期间他像假死一样被固定在自己的
- * 尸体处，也用不了本能（{@code RemiliaConversionService#hold}）。服务端另外保存（不同步、不存盘）被固定者的锚点与他最近一次观看所用
+ * 尸体处，也用不了本能（{@code RemiliaConversionService#hold}），并且（所有者 2026-12-16）看不到聊天、听不到死者说话
+ * （{@code RemiliaConversionService#isCutOff}）。服务端另外保存（不同步、不存盘）被固定者的锚点与他最近一次观看所用
  * 的尸体；重新登录后两者都会重新找到。</p>
  * <p>{@code conscience}（所有者 2026-12-15）仅服务端但会存盘：杀死他的蕾米莉亚在那次击杀时持有善良，因此他站起时也持有善良。在他
  * 站起之前，她可能早已死亡并失去词条。</p>
@@ -47,7 +49,8 @@ public final class RemiliaServantComponent implements AutoSyncedComponent {
     private final PlayerEntity player;
     private long riseTick;
     private long expireTick;
-    private boolean held;
+    /** Also read on the voice thread (the dead-channel rule), hence volatile. / 语音线程（死亡频道规则）也会读取，故为 volatile。 */
+    private volatile boolean held;
     /** Server only, saved. / 仅服务端，存盘。 */
     private boolean conscience;
     /** Server only, unsaved. / 仅服务端，不存盘。 */

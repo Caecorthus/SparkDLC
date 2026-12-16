@@ -844,14 +844,15 @@ final class SparkCivilianScenes {
      * the thrower too: 10 s at the burst down to 3 s at the edge, x0.75 facing away. Only the flashed players see it;
      * nobody else sees a change. All Holy Flashes share a 15 s cooldown. The gold arc marks the 6-block edge. Anyone can
      * kill him now, good players included (only Voodoo is still refused); whoever does (not the Grand Witch) burns with
-     * Hellfire: every item they carry stays on cooldown for his coins at death / 50 + 5 seconds.
+     * Hellfire: every item they carry stays on cooldown for 5 seconds, plus 5 more for every 50 coins he held at
+     * death.
      * 圣徒（所有者 2026-11-28 重做）：可以捡枪，但记在他子弹名下的击杀永远不会落定：开枪照常发生（枪口火光、冷却），他不受
      * 惩罚也不扣理智；没有被任何保护挡下的目标被禁锢 3 秒并发光 10 秒（白色方框代替发光）。丢弃键把选中的枪丢出，此后 Wathe
      * 不允许他再捡起这把枪。圣光弹（拿在手上别人看得到）像 Wathe 手雷一样挥手扔出，碰到第一个方块或玩家就爆开（大爆炸、40 颗
      * 末地烛光点、24 颗烟花火花），让身体在 6 格内、与爆点之间没有遮挡的可影响玩家黑屏，投掷者本人也算：爆点处 10 秒，边缘
      * 3 秒，背对 ×0.75。只有被闪的人自己看得到，旁人看不出变化。所有圣光弹共用 15 秒冷却。金色弧线示意 6 格边界。现在任何人都
-     * 能杀死他，好人也不例外（只有巫毒仍被拒绝）；杀死他的人（大魔女除外）被业火灼烧：随身携带的每件物品保持冷却，时长为他
-     * 死亡时的金币 ÷ 50 + 5 秒。
+     * 能杀死他，好人也不例外（只有巫毒仍被拒绝）；杀死他的人（大魔女除外）被业火灼烧：随身携带的每件物品保持冷却 5 秒，他
+     * 死亡时每持有 50 金币再加 5 秒。
      */
     private static void saint(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_saint", "圣徒：谁杀了你，谁被业火灼烧");
@@ -936,7 +937,7 @@ final class SparkCivilianScenes {
         Actors.fall(scene, saint);
         SceneCaptions.keyframeCaption(scene, 90, "好人也能杀死你了；但谁杀了你，谁就被业火灼烧");
         scene.idle(100);
-        SceneCaptions.caption(scene, 100, "业火：凶手随身物品全部冷却，时长为你死时的金币 ÷ 50 + 5 秒");
+        SceneCaptions.caption(scene, 100, "业火：凶手随身物品全部冷却 5 秒，你死时每有 50 金币再加 5 秒");
         scene.idle(110);
         scene.markAsFinished();
     }

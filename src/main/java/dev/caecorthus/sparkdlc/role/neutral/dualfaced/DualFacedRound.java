@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtHelper;
@@ -24,8 +25,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** Round state. Clients get the public phase and their own stamina flag; pair and revenge data stay private.
- * 本局状态。客户端仅接收公开的时刻和自己的体力标记，搭档与复仇数据仍保留在服务端。 */
+/** Round state. Clients get the public phase, their own stamina flag and whether a Dancer's feign holds them; pair
+ * and revenge data stay private.
+ * 本局状态。客户端仅接收公开的时刻、自己的体力标记以及自己是否正被独舞者假死，搭档与复仇数据仍保留在服务端。 */
 public final class DualFacedRound implements AutoSyncedComponent {
     public static final ComponentKey<DualFacedRound> KEY =
             ComponentRegistry.getOrCreate(SparkDLC.id("dual_faced_round"), DualFacedRound.class);
@@ -46,6 +48,7 @@ public final class DualFacedRound implements AutoSyncedComponent {
     long entranceTime = -1;
     private @Nullable UUID clientMomentRunner;
     private boolean clientDancerMusic;
+    private boolean clientDancerFeigned;
 
     public DualFacedRound(World world) {}
 
@@ -88,6 +91,15 @@ public final class DualFacedRound implements AutoSyncedComponent {
         return client ? clientDancerMusic : !dancers.isEmpty() && entranceTime < 0;
     }
 
+    /**
+     * Client only: whether a Dancer's feign holds {@code player}. A client is told about its own player alone
+     * ({@code DancerFeignService} syncs when a feign starts and ends).
+     * 仅客户端：{@code player} 是否正被独舞者假死。客户端只知道自己玩家的情况（{@code DancerFeignService} 在假死开始与结束时同步）。
+     */
+    boolean clientDancerFeigned(PlayerEntity player) {
+        return clientDancerFeigned && player.isMainPlayer();
+    }
+
     @Override
     public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
         buf.writeVarInt(phase.ordinal());
@@ -95,6 +107,7 @@ public final class DualFacedRound implements AutoSyncedComponent {
         buf.writeBoolean(unlimited);
         if (unlimited) buf.writeUuid(recipient.getUuid());
         buf.writeBoolean(dancerMusic(false));
+        buf.writeBoolean(DancerFeignService.isFeigned(recipient.getUuid()));
     }
 
     @Override
@@ -104,6 +117,7 @@ public final class DualFacedRound implements AutoSyncedComponent {
         phase = ordinal >= 0 && ordinal < phases.length ? phases[ordinal] : Phase.UNBOUND;
         clientMomentRunner = buf.readBoolean() ? buf.readUuid() : null;
         clientDancerMusic = buf.isReadable() && buf.readBoolean();
+        clientDancerFeigned = buf.isReadable() && buf.readBoolean();
     }
 
     static Phase nextPhase(int entrants, int kills, boolean civiliansAlive, boolean killersAlive) {

@@ -587,7 +587,8 @@
     "item.gun.DestructionDerringerAimMixin",
     "item.gun.DestructionDerringerCrosshairMixin",
     "role.civilian.piggod.PigChaseSoundSystemMixin",
-    "role.neutral.lonewalker.OutlawGunEquipMixin"
+    "role.neutral.lonewalker.OutlawGunEquipMixin",
+    "role.killer.remiliaservant.RemiliaHeldChatMixin"
   ],
   "injectors": {
     "defaultRequire": 1

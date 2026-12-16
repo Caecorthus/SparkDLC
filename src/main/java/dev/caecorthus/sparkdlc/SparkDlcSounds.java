@@ -278,6 +278,13 @@ public final class SparkDlcSounds {
     /** Kill confirmation played at the shooter when the rifle kills. / 击杀时在射手位置播放的确认音。 */
     public static final Identifier M1903A4_KILL_ID = SparkDLC.id("item.m1903a4.kill");
     /**
+     * The Sniper's prone-kill tell (owner 2026-12-16): always NoellesRoles' "颗秒" clip, where the Corrupt Cop's own
+     * execution event picks at random between two clips. The clip stays in the NoellesRoles jar. No subtitle.
+     * 狙击手趴着击杀时的暴露音（所有者 2026-12-16）：固定播放 NoellesRoles 的「颗秒」，而黑警自己的处决事件会在两段音频中随机
+     * 选择。音频文件仍在 NoellesRoles 的 jar 中。无字幕。
+     */
+    public static final Identifier SNIPER_PRONE_KILL_ID = SparkDLC.id("role.sniper.prone_kill");
+    /**
      * M16A4 sounds: shot (16 blocks) and the two reloads, tactical (rounds left) and empty. No subtitles.
      * M16A4 音效：枪声（16 格）与两种换弹——战术换弹（还有子弹）和空仓换弹。无字幕。
      */
@@ -329,6 +336,7 @@ public final class SparkDlcSounds {
     public static SoundEvent M1903A4_OPENBOLT;
     public static SoundEvent M1903A4_LOAD;
     public static SoundEvent M1903A4_KILL;
+    public static SoundEvent SNIPER_PRONE_KILL;
     public static SoundEvent M16A4_SHOOT;
     public static SoundEvent M16A4_RELOAD_TACTICAL;
     public static SoundEvent M16A4_RELOAD_EMPTY;
@@ -467,6 +475,8 @@ public final class SparkDlcSounds {
                 SoundEvent.of(M1903A4_LOAD_ID));
         M1903A4_KILL = Registry.register(Registries.SOUND_EVENT, M1903A4_KILL_ID,
                 SoundEvent.of(M1903A4_KILL_ID));
+        SNIPER_PRONE_KILL = Registry.register(Registries.SOUND_EVENT, SNIPER_PRONE_KILL_ID,
+                SoundEvent.of(SNIPER_PRONE_KILL_ID));
         M16A4_SHOOT = Registry.register(Registries.SOUND_EVENT, M16A4_SHOOT_ID,
                 SoundEvent.of(M16A4_SHOOT_ID));
         M16A4_RELOAD_TACTICAL = Registry.register(Registries.SOUND_EVENT, M16A4_RELOAD_TACTICAL_ID,

@@ -1,22 +1,37 @@
 package dev.caecorthus.sparkdlc.role.civilian.saint;
 
+import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.network.RegistryByteBuf;
 
 /**
  * The client-visible mirror of the Hellfire a player received for killing the Saint. The lock itself is owned by the
- * world component, keyed by UUID, and is still called Karma in code ({@link SaintKarmaState}); this mirror only feeds
- * the owner's HUD. Since the 2026-11-28 rebalance the Saint herself has no state here: her Hellfire is passive, so the
+ * world component, keyed by UUID, and is still called Karma in code ({@link SaintKarmaState}); this mirror feeds the
+ * owner's HUD and the one question both sides may ask, {@link #isBurning}.
+ * Since the 2026-11-28 rebalance the Saint herself has no state here: her Hellfire is passive, so the
  * former ability timers (and their NBT keys {@code SaintHellfireCooldownTicks} / {@code SaintHellfireActiveTicks}, which
  * were round-scoped) are gone.
  * 玩家因击杀圣徒而承受的业火在客户端可见的镜像。锁本身由世界组件按 UUID 持有，代码中仍称为业障（{@link SaintKarmaState}）；
- * 此镜像只供本人的 HUD 使用。自 2026-11-28 重做起圣徒自身在这里没有状态：她的业火是被动，原先的技能计时（及其仅限本局的
+ * 此镜像供本人的 HUD 使用，也回答两端都可以询问的那一个问题 {@link #isBurning}。
+ * 自 2026-11-28 重做起圣徒自身在这里没有状态：她的业火是被动，原先的技能计时（及其仅限本局的
  * NBT 键 {@code SaintHellfireCooldownTicks} / {@code SaintHellfireActiveTicks}）已移除。
  */
 public final class SaintPlayerState {
     private boolean karmaMarked;
     private int karmaCooldownTicks;
+
+    /**
+     * Both sides: {@code player} burns with Hellfire now. A status of the player, as a stun is, whatever their role.
+     * The server writes the mirror every tick from the world's lock ({@code SaintKarmaRuntime}); a client knows only
+     * its own player's.
+     * 两端：{@code player} 此刻正被业火灼烧。这是玩家身上的状态，与眩晕一样，与职业无关。服务端每 tick 依据世界组件中的锁写入
+     * 镜像（{@code SaintKarmaRuntime}）；客户端只知道本人的。
+     */
+    public static boolean isBurning(PlayerEntity player) {
+        return WitchPlayerComponent.KEY.get(player).getSaintState().karmaCooldownTicks() > 0;
+    }
 
     public boolean isKarmaMarked() {
         return karmaMarked;

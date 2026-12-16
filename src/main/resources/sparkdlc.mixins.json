@@ -638,6 +638,8 @@
     "role.neutral.dualfaced.DualFacedGunPickupMixin",
     "role.neutral.dualfaced.GameFunctionsDualFacedGunDropMixin",
     "role.neutral.dualfaced.DualFacedFirstDealMixin",
+    "role.neutral.dualfaced.PlayerMoodComponentDancerFeignMixin",
+    "role.neutral.dualfaced.SilencedPlayerComponentDancerFeignMixin",
     "entity.GunShootPayloadRealityAnchorMixin",
     "entity.DemonHunterShotRealityAnchorMixin",
     "role.neutral.dualfaced.GameFunctionsCurtainShieldMixin",
@@ -741,7 +743,8 @@
     "role.killer.remilia.ServerPlayerEntityRemiliaHoldMixin",
     "role.killer.remilia.ServerPlayNetworkHandlerRemiliaHoldMixin",
     "role.neutral.rivalblades.RivalDuelGrenadeCooldownMixin",
-    "role.killer.partyanimal.PartyAnimalSelfBuzzConfirmMixin"
+    "role.killer.partyanimal.PartyAnimalSelfBuzzConfirmMixin",
+    "role.jiahao.sniper.PlayerEntitySniperProneMixin"
   ],
   "injectors": {
     "defaultRequire": 1

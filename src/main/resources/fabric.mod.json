@@ -203,6 +203,7 @@
       "sparkdlc:conductor_door_control",
       "sparkdlc:decree_mage_player",
       "sparkdlc:decree_bound",
+      "sparkdlc:sniper_player",
       "sparkdlc:map_tasks",
       "sparkdlc:pathogen_moment",
       "sparkdlc:map_vote_names"

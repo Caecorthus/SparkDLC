@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendParticipation;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
@@ -92,6 +93,62 @@ public final class LoneDancerGameTest implements FabricGameTest {
             game.clearRoleMap();
             game.readFromNbt(previousGame, world.getRegistryManager());
             results.readFromNbt(previousResults, world.getRegistryManager());
+            for (ServerPlayerEntity actor : actors) {
+                online.remove(actor.getUuid());
+                manager.getPlayerList().remove(actor);
+                world.removePlayer(actor, Entity.RemovalReason.DISCARDED);
+            }
+        }
+        context.complete();
+    }
+
+    /**
+     * Owner 2026-12-16 ("因独舞者陷入假死的玩家假死期间不会再掉san"): a pending task drains no sanity from the Dancer's
+     * feigned victim, while a passenger beside them drains as always, and the victim drains again once released.
+     * 所有者 2026-12-16（“因独舞者陷入假死的玩家假死期间不会再掉san”）：待办任务不会让被独舞者假死的人掉理智，旁边的乘客照常掉，
+     * 受害者被放出后也恢复消耗。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void feignedVictimLosesNoSanity(TestContext context) throws ReflectiveOperationException {
+        ServerWorld world = context.getWorld();
+        PlayerManager manager = world.getServer().getPlayerManager();
+        var field = PlayerManager.class.getDeclaredField("playerMap");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        Map<UUID, ServerPlayerEntity> online = (Map<UUID, ServerPlayerEntity>) field.get(manager);
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        NbtCompound previousGame = new NbtCompound();
+        game.writeToNbt(previousGame, world.getRegistryManager());
+        List<ServerPlayerEntity> actors = new ArrayList<>();
+        try {
+            game.clearRoleMap();
+            ServerPlayerEntity dancer = participant(context, actors, online);
+            ServerPlayerEntity target = participant(context, actors, online);
+            ServerPlayerEntity passenger = participant(context, actors, online);
+            game.addRole(dancer, DualFacedRoles.resolve(DualFacedRoles.DANCER));
+            game.addRole(target, WatheRoles.CIVILIAN);
+            game.addRole(passenger, WatheRoles.CIVILIAN);
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            PlayerMoodComponent feigned = PlayerMoodComponent.KEY.get(target);
+            PlayerMoodComponent awake = PlayerMoodComponent.KEY.get(passenger);
+            feigned.tasks.put(PlayerMoodComponent.Task.EAT, new PlayerMoodComponent.EatTask());
+            awake.tasks.put(PlayerMoodComponent.Task.EAT, new PlayerMoodComponent.EatTask());
+            check(DancerFeignService.tryFeign(dancer, target, GameConstants.DeathReasons.GUN), "the hit starts a feign");
+            float feignedBefore = feigned.getMood();
+            float awakeBefore = awake.getMood();
+            for (int tick = 0; tick < 40; tick++) {
+                feigned.serverTick();
+                awake.serverTick();
+            }
+            check(feigned.getMood() == feignedBefore, "a feigned victim keeps their sanity");
+            check(awake.getMood() < awakeBefore, "a passenger who is not feigned still drains");
+            GameFunctions.killPlayer(dancer, true, null, GameConstants.DeathReasons.GUN, true);
+            check(!DancerFeignService.isFeigned(target), "the dancer's death ends the feign");
+            feigned.serverTick();
+            check(feigned.getMood() < feignedBefore, "the released victim drains again");
+        } finally {
+            game.clearRoleMap();
+            game.readFromNbt(previousGame, world.getRegistryManager());
             for (ServerPlayerEntity actor : actors) {
                 online.remove(actor.getUuid());
                 manager.getPlayerList().remove(actor);

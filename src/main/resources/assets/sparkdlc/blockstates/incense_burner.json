@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "sparkdlc:block/incense_burner"
+    },
+    "facing=east": {
+      "model": "sparkdlc:block/incense_burner",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "sparkdlc:block/incense_burner",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "sparkdlc:block/incense_burner",
+      "y": 270
+    }
+  }
+}

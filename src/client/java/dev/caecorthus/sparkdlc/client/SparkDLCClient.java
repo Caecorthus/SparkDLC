@@ -384,6 +384,9 @@ public final class SparkDLCClient implements ClientModInitializer {
         dev.caecorthus.sparkdlc.client.instinct.InstinctMoodles.register();
         net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlocks(
                 net.minecraft.client.render.RenderLayer.getCutout(), dev.caecorthus.sparkdlc.compat.SreMapBlocks.cutoutBlocks());
+        // The incense burner's flames are cut out of their quads. / 香炉的火苗是镂空贴图。
+        net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(
+                dev.caecorthus.sparkdlc.SparkDlcBlocks.incenseBurner(), net.minecraft.client.render.RenderLayer.getCutout());
         dev.caecorthus.sparkdlc.client.compat.mapcontent.MapContentClient.register();
         var sreGlass = dev.caecorthus.sparkdlc.compat.SreMapBlocks.glassBlock();
         if (sreGlass != null) net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(

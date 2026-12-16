@@ -144,6 +144,11 @@ many slots as its editor fills, in pages of 15: a creative-mode operator sneak-r
 traffic or hao) and price, and players right-click it to buy during a round; the goods show behind its glass. As in
 vanilla, a creative-mode Ctrl + pick block on either half copies the goods onto the item, and an operator who places
 that item gets a machine with the same goods.
+The Incense Burner (`sparkdlc:incense_burner`, 香炉, owner 2026-12-16) is a map-maker decoration, the bronze censer of
+the Rain-Prayer Village's altar: `block.IncenseBurnerBlock` faces whoever places it, gives light 9 and, like the other
+map fixtures, cannot be broken outside creative. Its handles reach 5/16 of a block into both side neighbours (model
+only; the shape stays inside the block), and its flames need the cutout layer (`SparkDLCClient`). The mode's altar is
+still a position (`/sparkdlc rainVillage altar`); the block does not set it.
 城崎诺亚 Noa Jogasaki (`sparkdlc:noa`, contributed in PR #186 and reworked in review) is a civilian painter whose
 sanity never drains on its own and never returns from tasks, and whose shared ability key (G) paints a random reward
 from one of two tables chosen by her sanity, with a 60 s cooldown.

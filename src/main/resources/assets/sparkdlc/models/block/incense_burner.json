@@ -1,0 +1,3073 @@
+{
+  "parent": "block/block",
+  "ambientocclusion": false,
+  "textures": {
+    "rim": "sparkdlc:block/incense_burner_rim",
+    "bronze": "sparkdlc:block/incense_burner_bronze",
+    "cast": "sparkdlc:block/incense_burner_cast",
+    "ash": "sparkdlc:block/incense_burner_ash",
+    "incense": "sparkdlc:block/incense_burner_incense",
+    "flame": "sparkdlc:block/incense_burner_flame",
+    "particle": "#bronze"
+  },
+  "elements": [
+    {
+      "name": "Tripod toe",
+      "from": [
+        2.5,
+        0,
+        5
+      ],
+      "to": [
+        5.5,
+        1,
+        7
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            14.0,
+            3.0,
+            15.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            14.0,
+            3.0,
+            15.0
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            1.0,
+            14.0,
+            3.0,
+            15.0
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            1.0,
+            14.0,
+            3.0,
+            15.0
+          ]
+        },
+        "up": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            12.0,
+            3.0,
+            14.0
+          ]
+        },
+        "down": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            12.0,
+            3.0,
+            14.0
+          ],
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "Tripod leg",
+      "from": [
+        3,
+        1,
+        5
+      ],
+      "to": [
+        5,
+        2,
+        7
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            15.0,
+            2.0,
+            16.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            15.0,
+            2.0,
+            16.0
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            15.0,
+            2.0,
+            16.0
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            15.0,
+            2.0,
+            16.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Tripod toe",
+      "from": [
+        10.5,
+        0,
+        5
+      ],
+      "to": [
+        13.5,
+        1,
+        7
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            4.0,
+            14.0,
+            7.0,
+            15.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            4.0,
+            14.0,
+            7.0,
+            15.0
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            1.0,
+            14.0,
+            3.0,
+            15.0
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            1.0,
+            14.0,
+            3.0,
+            15.0
+          ]
+        },
+        "up": {
+          "texture": "#cast",
+          "uv": [
+            4.0,
+            12.0,
+            7.0,
+            14.0
+          ]
+        },
+        "down": {
+          "texture": "#cast",
+          "uv": [
+            4.0,
+            12.0,
+            7.0,
+            14.0
+          ],
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "Tripod leg",
+      "from": [
+        11,
+        1,
+        5
+      ],
+      "to": [
+        13,
+        2,
+        7
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            4.0,
+            15.0,
+            6.0,
+            16.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            4.0,
+            15.0,
+            6.0,
+            16.0
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            4.0,
+            15.0,
+            6.0,
+            16.0
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            4.0,
+            15.0,
+            6.0,
+            16.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Tripod toe",
+      "from": [
+        6.5,
+        0,
+        10
+      ],
+      "to": [
+        9.5,
+        1,
+        12
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            8.0,
+            14.0,
+            11.0,
+            15.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            8.0,
+            14.0,
+            11.0,
+            15.0
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            1.0,
+            14.0,
+            3.0,
+            15.0
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            1.0,
+            14.0,
+            3.0,
+            15.0
+          ]
+        },
+        "up": {
+          "texture": "#cast",
+          "uv": [
+            8.0,
+            12.0,
+            11.0,
+            14.0
+          ]
+        },
+        "down": {
+          "texture": "#cast",
+          "uv": [
+            8.0,
+            12.0,
+            11.0,
+            14.0
+          ],
+          "cullface": "down"
+        }
+      }
+    },
+    {
+      "name": "Tripod leg",
+      "from": [
+        7,
+        1,
+        10
+      ],
+      "to": [
+        9,
+        2,
+        12
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            8.0,
+            15.0,
+            10.0,
+            16.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            8.0,
+            15.0,
+            10.0,
+            16.0
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            8.0,
+            15.0,
+            10.0,
+            16.0
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            8.0,
+            15.0,
+            10.0,
+            16.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Turned bowl",
+      "from": [
+        5,
+        2,
+        4
+      ],
+      "to": [
+        11,
+        3,
+        5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bronze",
+          "uv": [
+            2.5,
+            2.0,
+            5.5,
+            2.5
+          ]
+        },
+        "east": {
+          "texture": "#bronze",
+          "uv": [
+            12.5,
+            4.5,
+            13.0,
+            5.0
+          ]
+        },
+        "west": {
+          "texture": "#bronze",
+          "uv": [
+            9.0,
+            2.0,
+            9.5,
+            2.5
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            3.0,
+            11.0,
+            6.0,
+            11.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "Turned bowl",
+      "from": [
+        3,
+        2,
+        5
+      ],
+      "to": [
+        13,
+        3,
+        11
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bronze",
+          "uv": [
+            1.5,
+            2.0,
+            6.5,
+            2.5
+          ]
+        },
+        "south": {
+          "texture": "#bronze",
+          "uv": [
+            1.5,
+            4.5,
+            6.5,
+            5.0
+          ]
+        },
+        "east": {
+          "texture": "#bronze",
+          "uv": [
+            9.5,
+            4.5,
+            12.5,
+            5.0
+          ]
+        },
+        "west": {
+          "texture": "#bronze",
+          "uv": [
+            9.5,
+            2.0,
+            12.5,
+            2.5
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            2.0,
+            8.0,
+            7.0,
+            11.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Turned bowl",
+      "from": [
+        5,
+        2,
+        11
+      ],
+      "to": [
+        11,
+        3,
+        12
+      ],
+      "faces": {
+        "south": {
+          "texture": "#bronze",
+          "uv": [
+            2.5,
+            4.5,
+            5.5,
+            5.0
+          ]
+        },
+        "east": {
+          "texture": "#bronze",
+          "uv": [
+            9.0,
+            4.5,
+            9.5,
+            5.0
+          ]
+        },
+        "west": {
+          "texture": "#bronze",
+          "uv": [
+            12.5,
+            2.0,
+            13.0,
+            2.5
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            3.0,
+            7.5,
+            6.0,
+            8.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Turned bowl",
+      "from": [
+        4,
+        3,
+        3
+      ],
+      "to": [
+        12,
+        4,
+        5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bronze",
+          "uv": [
+            2.0,
+            1.5,
+            6.0,
+            2.0
+          ]
+        },
+        "east": {
+          "texture": "#bronze",
+          "uv": [
+            12.5,
+            4.0,
+            13.5,
+            4.5
+          ]
+        },
+        "west": {
+          "texture": "#bronze",
+          "uv": [
+            8.5,
+            1.5,
+            9.5,
+            2.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            2.5,
+            11.0,
+            6.5,
+            12.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Turned bowl",
+      "from": [
+        1,
+        3,
+        5
+      ],
+      "to": [
+        15,
+        4,
+        11
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bronze",
+          "uv": [
+            0.5,
+            1.5,
+            7.5,
+            2.0
+          ]
+        },
+        "south": {
+          "texture": "#bronze",
+          "uv": [
+            0.5,
+            4.0,
+            7.5,
+            4.5
+          ]
+        },
+        "east": {
+          "texture": "#bronze",
+          "uv": [
+            9.5,
+            4.0,
+            12.5,
+            4.5
+          ]
+        },
+        "west": {
+          "texture": "#bronze",
+          "uv": [
+            9.5,
+            1.5,
+            12.5,
+            2.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            1.0,
+            8.0,
+            8.0,
+            11.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Turned bowl",
+      "from": [
+        4,
+        3,
+        11
+      ],
+      "to": [
+        12,
+        4,
+        13
+      ],
+      "faces": {
+        "south": {
+          "texture": "#bronze",
+          "uv": [
+            2.0,
+            4.0,
+            6.0,
+            4.5
+          ]
+        },
+        "east": {
+          "texture": "#bronze",
+          "uv": [
+            8.5,
+            4.0,
+            9.5,
+            4.5
+          ]
+        },
+        "west": {
+          "texture": "#bronze",
+          "uv": [
+            12.5,
+            1.5,
+            13.5,
+            2.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            2.5,
+            7.0,
+            6.5,
+            8.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ash bed and frieze",
+      "from": [
+        3,
+        4,
+        2
+      ],
+      "to": [
+        13,
+        7,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bronze",
+          "uv": [
+            1.5,
+            0.0,
+            6.5,
+            1.5
+          ]
+        },
+        "east": {
+          "texture": "#bronze",
+          "uv": [
+            13.5,
+            2.5,
+            14.0,
+            4.0
+          ]
+        },
+        "west": {
+          "texture": "#bronze",
+          "uv": [
+            8.0,
+            0.0,
+            8.5,
+            1.5
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            2.0,
+            12.0,
+            7.0,
+            12.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ash bed and frieze",
+      "from": [
+        2,
+        4,
+        3
+      ],
+      "to": [
+        14,
+        7,
+        5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bronze",
+          "uv": [
+            1.0,
+            0.0,
+            7.0,
+            1.5
+          ]
+        },
+        "up": {
+          "texture": "#ash",
+          "uv": [
+            2.0,
+            3.0,
+            14.0,
+            5.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            1.5,
+            11.0,
+            7.5,
+            12.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Casting shoulder",
+      "from": [
+        1,
+        4,
+        3
+      ],
+      "to": [
+        2,
+        7,
+        5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bronze",
+          "uv": [
+            7.0,
+            0.0,
+            7.5,
+            1.5
+          ]
+        },
+        "west": {
+          "texture": "#bronze",
+          "uv": [
+            8.5,
+            0.0,
+            9.5,
+            1.5
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            1.0,
+            11.0,
+            1.5,
+            12.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Casting shoulder",
+      "from": [
+        14,
+        4,
+        3
+      ],
+      "to": [
+        15,
+        7,
+        5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bronze",
+          "uv": [
+            0.5,
+            0.0,
+            1.0,
+            1.5
+          ]
+        },
+        "east": {
+          "texture": "#bronze",
+          "uv": [
+            12.5,
+            2.5,
+            13.5,
+            4.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            7.5,
+            11.0,
+            8.0,
+            12.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ash bed and frieze",
+      "from": [
+        1,
+        4,
+        5
+      ],
+      "to": [
+        15,
+        7,
+        11
+      ],
+      "faces": {
+        "up": {
+          "texture": "#ash",
+          "uv": [
+            1.0,
+            5.0,
+            15.0,
+            11.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Casting shoulder",
+      "from": [
+        0,
+        4,
+        5
+      ],
+      "to": [
+        1,
+        7,
+        11
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bronze",
+          "uv": [
+            7.5,
+            0.0,
+            8.0,
+            1.5
+          ]
+        },
+        "south": {
+          "texture": "#bronze",
+          "uv": [
+            0.0,
+            2.5,
+            0.5,
+            4.0
+          ]
+        },
+        "west": {
+          "texture": "#bronze",
+          "uv": [
+            9.5,
+            0.0,
+            12.5,
+            1.5
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            0.5,
+            8.0,
+            1.0,
+            11.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Casting shoulder",
+      "from": [
+        15,
+        4,
+        5
+      ],
+      "to": [
+        16,
+        7,
+        11
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bronze",
+          "uv": [
+            0.0,
+            0.0,
+            0.5,
+            1.5
+          ]
+        },
+        "south": {
+          "texture": "#bronze",
+          "uv": [
+            7.5,
+            2.5,
+            8.0,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#bronze",
+          "uv": [
+            9.5,
+            2.5,
+            12.5,
+            4.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            8.0,
+            8.0,
+            8.5,
+            11.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ash bed and frieze",
+      "from": [
+        2,
+        4,
+        11
+      ],
+      "to": [
+        14,
+        7,
+        13
+      ],
+      "faces": {
+        "south": {
+          "texture": "#bronze",
+          "uv": [
+            1.0,
+            2.5,
+            7.0,
+            4.0
+          ]
+        },
+        "up": {
+          "texture": "#ash",
+          "uv": [
+            2.0,
+            11.0,
+            14.0,
+            13.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            1.5,
+            7.0,
+            7.5,
+            8.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Casting shoulder",
+      "from": [
+        1,
+        4,
+        11
+      ],
+      "to": [
+        2,
+        7,
+        13
+      ],
+      "faces": {
+        "south": {
+          "texture": "#bronze",
+          "uv": [
+            0.5,
+            2.5,
+            1.0,
+            4.0
+          ]
+        },
+        "west": {
+          "texture": "#bronze",
+          "uv": [
+            12.5,
+            0.0,
+            13.5,
+            1.5
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            1.0,
+            7.0,
+            1.5,
+            8.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Casting shoulder",
+      "from": [
+        14,
+        4,
+        11
+      ],
+      "to": [
+        15,
+        7,
+        13
+      ],
+      "faces": {
+        "south": {
+          "texture": "#bronze",
+          "uv": [
+            7.0,
+            2.5,
+            7.5,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#bronze",
+          "uv": [
+            8.5,
+            2.5,
+            9.5,
+            4.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            7.5,
+            7.0,
+            8.0,
+            8.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Ash bed and frieze",
+      "from": [
+        3,
+        4,
+        13
+      ],
+      "to": [
+        13,
+        7,
+        14
+      ],
+      "faces": {
+        "south": {
+          "texture": "#bronze",
+          "uv": [
+            1.5,
+            2.5,
+            6.5,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#bronze",
+          "uv": [
+            8.0,
+            2.5,
+            8.5,
+            4.0
+          ]
+        },
+        "west": {
+          "texture": "#bronze",
+          "uv": [
+            13.5,
+            0.0,
+            14.0,
+            1.5
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            2.0,
+            6.5,
+            7.0,
+            7.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip",
+      "from": [
+        3,
+        7,
+        1
+      ],
+      "to": [
+        13,
+        8,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            2.0,
+            0.0,
+            7.0,
+            1.0
+          ]
+        },
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            3.0,
+            14.0,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#rim",
+          "uv": [
+            15.0,
+            15.0,
+            16.0,
+            16.0
+          ]
+        },
+        "west": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            0.0,
+            10.0,
+            1.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            2.0,
+            1.0,
+            7.0,
+            3.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            2.0,
+            12.0,
+            7.0,
+            13.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip",
+      "from": [
+        3,
+        7,
+        13
+      ],
+      "to": [
+        13,
+        8,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            3.0,
+            14.0,
+            4.0
+          ]
+        },
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            2.0,
+            15.0,
+            7.0,
+            16.0
+          ]
+        },
+        "east": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            15.0,
+            10.0,
+            16.0
+          ]
+        },
+        "west": {
+          "texture": "#rim",
+          "uv": [
+            15.0,
+            0.0,
+            16.0,
+            1.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            2.0,
+            13.0,
+            7.0,
+            15.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            2.0,
+            6.0,
+            7.0,
+            7.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        1,
+        7,
+        2
+      ],
+      "to": [
+        3,
+        8,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            7.0,
+            0.0,
+            8.0,
+            1.0
+          ]
+        },
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            3.0,
+            10.0,
+            4.0
+          ]
+        },
+        "west": {
+          "texture": "#rim",
+          "uv": [
+            9.5,
+            0.0,
+            10.0,
+            1.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            1.0,
+            2.0,
+            2.0,
+            3.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            1.0,
+            12.0,
+            2.0,
+            12.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        13,
+        7,
+        2
+      ],
+      "to": [
+        15,
+        8,
+        3
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            1.0,
+            0.0,
+            2.0,
+            1.0
+          ]
+        },
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            3.0,
+            10.0,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#rim",
+          "uv": [
+            15.0,
+            15.0,
+            15.5,
+            16.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            7.0,
+            2.0,
+            8.0,
+            3.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            7.0,
+            12.0,
+            8.0,
+            12.5
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        0,
+        7,
+        3
+      ],
+      "to": [
+        1,
+        8,
+        5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            8.0,
+            0.0,
+            8.5,
+            1.0
+          ]
+        },
+        "west": {
+          "texture": "#rim",
+          "uv": [
+            10.0,
+            0.0,
+            11.0,
+            1.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            0.5,
+            3.0,
+            1.0,
+            5.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            0.5,
+            11.0,
+            1.0,
+            12.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        15,
+        7,
+        3
+      ],
+      "to": [
+        16,
+        8,
+        5
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            0.5,
+            0.0,
+            1.0,
+            1.0
+          ]
+        },
+        "east": {
+          "texture": "#rim",
+          "uv": [
+            14.0,
+            15.0,
+            15.0,
+            16.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            8.0,
+            3.0,
+            8.5,
+            5.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            8.0,
+            11.0,
+            8.5,
+            12.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        1,
+        7,
+        3
+      ],
+      "to": [
+        2,
+        8,
+        5
+      ],
+      "faces": {
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            3.0,
+            9.5,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            2.0,
+            10.0,
+            3.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            1.0,
+            3.0,
+            1.5,
+            5.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        14,
+        7,
+        3
+      ],
+      "to": [
+        15,
+        8,
+        5
+      ],
+      "faces": {
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            3.0,
+            9.5,
+            4.0
+          ]
+        },
+        "west": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            2.0,
+            10.0,
+            3.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            7.5,
+            3.0,
+            8.0,
+            5.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        -1,
+        7,
+        5
+      ],
+      "to": [
+        1,
+        8,
+        11
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            8.0,
+            0.0,
+            9.0,
+            1.0
+          ]
+        },
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            0.0,
+            15.0,
+            1.0,
+            16.0
+          ]
+        },
+        "east": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            2.0,
+            12.0,
+            3.0
+          ]
+        },
+        "west": {
+          "texture": "#rim",
+          "uv": [
+            11.0,
+            0.0,
+            14.0,
+            1.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            0.0,
+            5.0,
+            1.0,
+            11.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            0.0,
+            8.0,
+            1.0,
+            11.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        15,
+        7,
+        5
+      ],
+      "to": [
+        17,
+        8,
+        11
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            0.0,
+            0.0,
+            1.0,
+            1.0
+          ]
+        },
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            8.0,
+            15.0,
+            9.0,
+            16.0
+          ]
+        },
+        "east": {
+          "texture": "#rim",
+          "uv": [
+            11.0,
+            15.0,
+            14.0,
+            16.0
+          ]
+        },
+        "west": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            2.0,
+            12.0,
+            3.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            8.0,
+            5.0,
+            9.0,
+            11.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            8.0,
+            8.0,
+            9.0,
+            11.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        0,
+        7,
+        11
+      ],
+      "to": [
+        1,
+        8,
+        13
+      ],
+      "faces": {
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            0.5,
+            15.0,
+            1.0,
+            16.0
+          ]
+        },
+        "west": {
+          "texture": "#rim",
+          "uv": [
+            14.0,
+            0.0,
+            15.0,
+            1.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            0.5,
+            11.0,
+            1.0,
+            13.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            0.5,
+            7.0,
+            1.0,
+            8.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        15,
+        7,
+        11
+      ],
+      "to": [
+        16,
+        8,
+        13
+      ],
+      "faces": {
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            8.0,
+            15.0,
+            8.5,
+            16.0
+          ]
+        },
+        "east": {
+          "texture": "#rim",
+          "uv": [
+            10.0,
+            15.0,
+            11.0,
+            16.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            8.0,
+            11.0,
+            8.5,
+            13.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            8.0,
+            7.0,
+            8.5,
+            8.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        1,
+        7,
+        11
+      ],
+      "to": [
+        2,
+        8,
+        13
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            3.0,
+            9.5,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            2.0,
+            10.0,
+            3.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            1.0,
+            11.0,
+            1.5,
+            13.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        14,
+        7,
+        11
+      ],
+      "to": [
+        15,
+        8,
+        13
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            3.0,
+            9.5,
+            4.0
+          ]
+        },
+        "west": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            2.0,
+            10.0,
+            3.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            7.5,
+            11.0,
+            8.0,
+            13.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        1,
+        7,
+        13
+      ],
+      "to": [
+        3,
+        8,
+        14
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            3.0,
+            10.0,
+            4.0
+          ]
+        },
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            1.0,
+            15.0,
+            2.0,
+            16.0
+          ]
+        },
+        "west": {
+          "texture": "#rim",
+          "uv": [
+            15.0,
+            0.0,
+            15.5,
+            1.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            1.0,
+            13.0,
+            2.0,
+            14.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            1.0,
+            6.5,
+            2.0,
+            7.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Rolled lip return",
+      "from": [
+        13,
+        7,
+        13
+      ],
+      "to": [
+        15,
+        8,
+        14
+      ],
+      "faces": {
+        "north": {
+          "texture": "#rim",
+          "uv": [
+            9.0,
+            3.0,
+            10.0,
+            4.0
+          ]
+        },
+        "south": {
+          "texture": "#rim",
+          "uv": [
+            7.0,
+            15.0,
+            8.0,
+            16.0
+          ]
+        },
+        "east": {
+          "texture": "#rim",
+          "uv": [
+            9.5,
+            15.0,
+            10.0,
+            16.0
+          ]
+        },
+        "up": {
+          "texture": "#rim",
+          "uv": [
+            7.0,
+            13.0,
+            8.0,
+            14.0
+          ]
+        },
+        "down": {
+          "texture": "#bronze",
+          "uv": [
+            7.0,
+            6.5,
+            8.0,
+            7.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Handle seat",
+      "from": [
+        -1,
+        4,
+        6
+      ],
+      "to": [
+        0,
+        7,
+        10
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            9.0,
+            1.0,
+            12.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            9.0,
+            1.0,
+            12.0
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            9.0,
+            14.0,
+            12.0
+          ]
+        },
+        "down": {
+          "texture": "#cast",
+          "uv": [
+            5.0,
+            0.0,
+            6.0,
+            4.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Handle base",
+      "from": [
+        -4,
+        5,
+        7
+      ],
+      "to": [
+        -1,
+        6,
+        9
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            8.0,
+            3.0,
+            9.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            8.0,
+            3.0,
+            9.0
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            8.0,
+            12.0,
+            9.0
+          ]
+        },
+        "up": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            0.0,
+            3.0,
+            2.0
+          ]
+        },
+        "down": {
+          "texture": "#cast",
+          "uv": [
+            5.0,
+            0.0,
+            8.0,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Bent handle",
+      "from": [
+        -3.625,
+        5.5,
+        7.25
+      ],
+      "to": [
+        -2.625,
+        8.75,
+        8.75
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            4.0,
+            1.0,
+            7.25
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            4.0,
+            1.0,
+            7.25
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            4.0,
+            11.5,
+            7.25
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            4.0,
+            11.5,
+            7.25
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "z",
+        "angle": 22.5,
+        "origin": [
+          -3.125,
+          5.5,
+          8
+        ]
+      }
+    },
+    {
+      "name": "Handle grip",
+      "from": [
+        -5,
+        8,
+        7
+      ],
+      "to": [
+        -1,
+        9,
+        9
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            2.0,
+            4.0,
+            3.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            2.0,
+            4.0,
+            3.0
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            2.0,
+            12.0,
+            3.0
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            2.0,
+            12.0,
+            3.0
+          ]
+        },
+        "up": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            2.0
+          ]
+        },
+        "down": {
+          "texture": "#cast",
+          "uv": [
+            5.0,
+            0.0,
+            9.0,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Handle lug",
+      "from": [
+        -2,
+        7,
+        7
+      ],
+      "to": [
+        -1,
+        8,
+        9
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            3.0,
+            1.0,
+            4.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            3.0,
+            1.0,
+            4.0
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            3.0,
+            12.0,
+            4.0
+          ]
+        },
+        "down": {
+          "texture": "#cast",
+          "uv": [
+            5.0,
+            0.0,
+            6.0,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Handle seat",
+      "from": [
+        16,
+        4,
+        6
+      ],
+      "to": [
+        17,
+        7,
+        10
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            1.0,
+            9.0,
+            0.0,
+            12.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            1.0,
+            9.0,
+            0.0,
+            12.0
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            9.0,
+            14.0,
+            12.0
+          ]
+        },
+        "down": {
+          "texture": "#cast",
+          "uv": [
+            5.0,
+            0.0,
+            6.0,
+            4.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Handle base",
+      "from": [
+        17,
+        5,
+        7
+      ],
+      "to": [
+        20,
+        6,
+        9
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            3.0,
+            8.0,
+            0.0,
+            9.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            3.0,
+            8.0,
+            0.0,
+            9.0
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            8.0,
+            12.0,
+            9.0
+          ]
+        },
+        "up": {
+          "texture": "#cast",
+          "uv": [
+            3.0,
+            0.0,
+            0.0,
+            2.0
+          ]
+        },
+        "down": {
+          "texture": "#cast",
+          "uv": [
+            5.0,
+            0.0,
+            8.0,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Bent handle",
+      "from": [
+        18.625,
+        5.5,
+        7.25
+      ],
+      "to": [
+        19.625,
+        8.75,
+        8.75
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            4.0,
+            1.0,
+            7.25
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            0.0,
+            4.0,
+            1.0,
+            7.25
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            4.0,
+            11.5,
+            7.25
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            4.0,
+            11.5,
+            7.25
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "z",
+        "angle": -22.5,
+        "origin": [
+          19.125,
+          5.5,
+          8
+        ]
+      }
+    },
+    {
+      "name": "Handle grip",
+      "from": [
+        17,
+        8,
+        7
+      ],
+      "to": [
+        21,
+        9,
+        9
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            4.0,
+            2.0,
+            0.0,
+            3.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            4.0,
+            2.0,
+            0.0,
+            3.0
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            2.0,
+            12.0,
+            3.0
+          ]
+        },
+        "west": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            2.0,
+            12.0,
+            3.0
+          ]
+        },
+        "up": {
+          "texture": "#cast",
+          "uv": [
+            4.0,
+            0.0,
+            0.0,
+            2.0
+          ]
+        },
+        "down": {
+          "texture": "#cast",
+          "uv": [
+            5.0,
+            0.0,
+            9.0,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Handle lug",
+      "from": [
+        17,
+        7,
+        7
+      ],
+      "to": [
+        18,
+        8,
+        9
+      ],
+      "faces": {
+        "north": {
+          "texture": "#cast",
+          "uv": [
+            1.0,
+            3.0,
+            0.0,
+            4.0
+          ]
+        },
+        "south": {
+          "texture": "#cast",
+          "uv": [
+            1.0,
+            3.0,
+            0.0,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#cast",
+          "uv": [
+            10.0,
+            3.0,
+            12.0,
+            4.0
+          ]
+        },
+        "down": {
+          "texture": "#cast",
+          "uv": [
+            5.0,
+            0.0,
+            6.0,
+            2.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "Incense 1",
+      "from": [
+        4.4375,
+        6.5,
+        3.9375
+      ],
+      "to": [
+        5.5625,
+        12.25,
+        5.0625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#incense",
+          "uv": [
+            0.4375,
+            0.0,
+            1.5625,
+            5.75
+          ]
+        },
+        "south": {
+          "texture": "#incense",
+          "uv": [
+            0.4375,
+            0.0,
+            1.5625,
+            5.75
+          ]
+        },
+        "east": {
+          "texture": "#incense",
+          "uv": [
+            2.4375,
+            0.0,
+            3.5625,
+            5.75
+          ]
+        },
+        "west": {
+          "texture": "#incense",
+          "uv": [
+            2.4375,
+            0.0,
+            3.5625,
+            5.75
+          ]
+        },
+        "up": {
+          "texture": "#incense",
+          "uv": [
+            0.4375,
+            8.0,
+            1.5625,
+            9.125
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "z",
+        "angle": 22.5,
+        "origin": [
+          5,
+          6.5,
+          4.5
+        ]
+      }
+    },
+    {
+      "name": "Flame 1",
+      "from": [
+        1.29957,
+        11.68731,
+        4.484375
+      ],
+      "to": [
+        4.29957,
+        15.68731,
+        4.515625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#flame",
+          "uv": [
+            0.0,
+            0.0,
+            3.0,
+            4.0
+          ]
+        },
+        "south": {
+          "texture": "#flame",
+          "uv": [
+            3.0,
+            0.0,
+            0.0,
+            4.0
+          ]
+        }
+      },
+      "shade": false
+    },
+    {
+      "name": "Flame 1",
+      "from": [
+        2.783945,
+        11.68731,
+        3.0
+      ],
+      "to": [
+        2.815195,
+        15.68731,
+        6.0
+      ],
+      "faces": {
+        "west": {
+          "texture": "#flame",
+          "uv": [
+            4.0,
+            0.0,
+            7.0,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#flame",
+          "uv": [
+            7.0,
+            0.0,
+            4.0,
+            4.0
+          ]
+        }
+      },
+      "shade": false
+    },
+    {
+      "name": "Incense 2",
+      "from": [
+        7.4375,
+        6.5,
+        10.9375
+      ],
+      "to": [
+        8.5625,
+        14.0,
+        12.0625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#incense",
+          "uv": [
+            4.4375,
+            0.0,
+            5.5625,
+            7.5
+          ]
+        },
+        "south": {
+          "texture": "#incense",
+          "uv": [
+            4.4375,
+            0.0,
+            5.5625,
+            7.5
+          ]
+        },
+        "east": {
+          "texture": "#incense",
+          "uv": [
+            6.4375,
+            0.0,
+            7.5625,
+            7.5
+          ]
+        },
+        "west": {
+          "texture": "#incense",
+          "uv": [
+            6.4375,
+            0.0,
+            7.5625,
+            7.5
+          ]
+        },
+        "up": {
+          "texture": "#incense",
+          "uv": [
+            4.4375,
+            8.0,
+            5.5625,
+            9.125
+          ]
+        }
+      }
+    },
+    {
+      "name": "Flame 2",
+      "from": [
+        6.5,
+        13.875,
+        11.484375
+      ],
+      "to": [
+        9.5,
+        17.875,
+        11.515625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#flame",
+          "uv": [
+            8.0,
+            0.0,
+            11.0,
+            4.0
+          ]
+        },
+        "south": {
+          "texture": "#flame",
+          "uv": [
+            11.0,
+            0.0,
+            8.0,
+            4.0
+          ]
+        }
+      },
+      "shade": false
+    },
+    {
+      "name": "Flame 2",
+      "from": [
+        7.984375,
+        13.875,
+        10.0
+      ],
+      "to": [
+        8.015625,
+        17.875,
+        13.0
+      ],
+      "faces": {
+        "west": {
+          "texture": "#flame",
+          "uv": [
+            12.0,
+            0.0,
+            15.0,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#flame",
+          "uv": [
+            15.0,
+            0.0,
+            12.0,
+            4.0
+          ]
+        }
+      },
+      "shade": false
+    },
+    {
+      "name": "Incense 3",
+      "from": [
+        10.4375,
+        6.5,
+        7.4375
+      ],
+      "to": [
+        11.5625,
+        12.25,
+        8.5625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#incense",
+          "uv": [
+            8.4375,
+            0.0,
+            9.5625,
+            5.75
+          ]
+        },
+        "south": {
+          "texture": "#incense",
+          "uv": [
+            8.4375,
+            0.0,
+            9.5625,
+            5.75
+          ]
+        },
+        "east": {
+          "texture": "#incense",
+          "uv": [
+            10.4375,
+            0.0,
+            11.5625,
+            5.75
+          ]
+        },
+        "west": {
+          "texture": "#incense",
+          "uv": [
+            10.4375,
+            0.0,
+            11.5625,
+            5.75
+          ]
+        },
+        "up": {
+          "texture": "#incense",
+          "uv": [
+            8.4375,
+            8.0,
+            9.5625,
+            9.125
+          ]
+        }
+      },
+      "rotation": {
+        "axis": "z",
+        "angle": -22.5,
+        "origin": [
+          11,
+          6.5,
+          8
+        ]
+      }
+    },
+    {
+      "name": "Flame 3",
+      "from": [
+        11.70043,
+        11.68731,
+        7.984375
+      ],
+      "to": [
+        14.70043,
+        15.68731,
+        8.015625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#flame",
+          "uv": [
+            3.0,
+            0.0,
+            0.0,
+            4.0
+          ]
+        },
+        "south": {
+          "texture": "#flame",
+          "uv": [
+            0.0,
+            0.0,
+            3.0,
+            4.0
+          ]
+        }
+      },
+      "shade": false
+    },
+    {
+      "name": "Flame 3",
+      "from": [
+        13.184805,
+        11.68731,
+        6.5
+      ],
+      "to": [
+        13.216055,
+        15.68731,
+        9.5
+      ],
+      "faces": {
+        "west": {
+          "texture": "#flame",
+          "uv": [
+            7.0,
+            0.0,
+            4.0,
+            4.0
+          ]
+        },
+        "east": {
+          "texture": "#flame",
+          "uv": [
+            4.0,
+            0.0,
+            7.0,
+            4.0
+          ]
+        }
+      },
+      "shade": false
+    }
+  ],
+  "display": {
+    "gui": {
+      "rotation": [
+        22,
+        210,
+        0
+      ],
+      "translation": [
+        0,
+        -0.5,
+        0
+      ],
+      "scale": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    }
+  }
+}

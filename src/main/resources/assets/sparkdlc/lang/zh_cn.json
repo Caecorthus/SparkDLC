@@ -4860,6 +4860,7 @@
   "message.sparkdlc.teleport_linker.announce_on": "传送点 %s 已开启传送提示",
   "message.sparkdlc.teleport_linker.announce_off": "传送点 %s 已关闭传送提示",
   "message.sparkdlc.teleport_pad.announce": "有人进行了传送",
+  "block.sparkdlc.incense_burner": "香炉",
   "gui.sparkdlc.vending_machine.currency.coin": "金币",
   "gui.sparkdlc.vending_machine.currency.mana": "魔力",
   "gui.sparkdlc.vending_machine.currency.time_stamp": "时光邮票",

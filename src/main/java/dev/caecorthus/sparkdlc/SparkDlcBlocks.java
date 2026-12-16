@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc;
 
-import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.block.CircuitBreakerBlock;
 import dev.caecorthus.sparkdlc.block.EngineUnitBlock;
+import dev.caecorthus.sparkdlc.block.IncenseBurnerBlock;
 import dev.caecorthus.sparkdlc.block.JunctionBoxBlock;
 import dev.caecorthus.sparkdlc.block.ShiningNeonPillarBlock;
 import dev.caecorthus.sparkdlc.block.ScheduleBlock;
@@ -34,9 +34,10 @@ import java.util.List;
 /**
  * The blocks of the mod and their block items: the sabotage fixtures, the map-maker beds and the map-maker props
  * (yellowed wallpaper, shining neon pillar, damp carpets, station timetable and its pocket watch, vending machine,
- * teleport pads and their linker). Each part registers through its own method, at the moment it always did.
+ * teleport pads and their linker, incense burner). Each part registers through its own method, at the moment it
+ * always did.
  * 本模组的方块及其方块物品：破坏系统的地图设施、供地图作者使用的床，以及地图道具（泛黄墙纸、闪烁霓虹灯柱、潮湿地毯、
- * 车站时刻表及其怀表、售货机、传送方块及其绑定器）。每个部分通过自己的方法、在一贯的时刻注册。
+ * 车站时刻表及其怀表、售货机、传送方块及其绑定器、香炉）。每个部分通过自己的方法、在一贯的时刻注册。
  */
 public final class SparkDlcBlocks {
     private SparkDlcBlocks() {
@@ -458,5 +459,39 @@ public final class SparkDlcBlocks {
             throw new IllegalStateException("SparkDLC teleport blocks are not registered yet");
         }
         return teleportLinker;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Incense burner / 香炉
+    // ---------------------------------------------------------------------------------------------------------------
+    /*
+     * The map-maker incense burner (owner 2026-12-16): the bronze censer of the Rain-Prayer Village's altar as a block
+     * of its own, decoration only. A map fixture like the sabotage blocks: unbreakable outside creative, no drops.
+     * Registered from SparkDlcItems.registerRoleItems(), after every existing item, so earlier raw ids keep their
+     * order.
+     * 供地图作者使用的香炉（所有者 2026-12-16）：祈雨村祭坛上的青铜香炉，单独成为一个方块，只作装饰。与破坏系统的设施一样是
+     * 地图设施：创造模式以外无法破坏，不掉落。由 SparkDlcItems.registerRoleItems() 在所有既有物品之后注册，保持既有注册顺序。
+     */
+
+    public static final Identifier INCENSE_BURNER_ID = SparkDLC.id("incense_burner");
+
+    /** The light of its three burning sticks: that of three vanilla candles. / 三支燃香的亮度：与三支原版蜡烛相同。 */
+    private static final int INCENSE_BURNER_LIGHT = 9;
+
+    private static Block incenseBurner;
+
+    public static synchronized void registerIncenseBurner() {
+        if (incenseBurner != null) {
+            return;
+        }
+        incenseBurner = registerWithItem(INCENSE_BURNER_ID, new IncenseBurnerBlock(
+                fixtureSettings().mapColor(MapColor.ORANGE).luminance(state -> INCENSE_BURNER_LIGHT)));
+    }
+
+    public static Block incenseBurner() {
+        if (incenseBurner == null) {
+            throw new IllegalStateException("SparkDLC incense burner is not registered yet");
+        }
+        return incenseBurner;
     }
 }

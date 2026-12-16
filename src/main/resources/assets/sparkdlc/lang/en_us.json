@@ -4860,6 +4860,7 @@
   "message.sparkdlc.teleport_linker.announce_on": "Pad %s now announces teleports",
   "message.sparkdlc.teleport_linker.announce_off": "Pad %s no longer announces teleports",
   "message.sparkdlc.teleport_pad.announce": "Someone teleported",
+  "block.sparkdlc.incense_burner": "Incense Burner",
   "gui.sparkdlc.vending_machine.currency.coin": "Coins",
   "gui.sparkdlc.vending_machine.currency.mana": "Mana",
   "gui.sparkdlc.vending_machine.currency.time_stamp": "Time Stamps",

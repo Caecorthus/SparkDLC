@@ -1,7 +1,5 @@
 package dev.caecorthus.sparkdlc;
 
-import com.mojang.serialization.Codec;
-import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.health.BodyArmor;
 import dev.caecorthus.sparkdlc.health.medical.InstantMedicalItem;
 import dev.caecorthus.sparkdlc.health.medical.MedicalItem;
@@ -183,7 +181,6 @@ import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.api.event.AllowPlayerPunching;
 import dev.doctor4t.wathe.item.CocktailItem;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
-import net.minecraft.component.ComponentType;
 import net.minecraft.component.type.AttributeModifierSlot;
 import net.minecraft.component.type.AttributeModifiersComponent;
 import net.minecraft.component.type.FoodComponent;
@@ -194,7 +191,6 @@ import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.item.ArmorItem;
 import net.minecraft.item.ArmorMaterial;
 import net.minecraft.item.Item;
-import net.minecraft.network.codec.PacketCodecs;
 import net.minecraft.recipe.Ingredient;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
@@ -1959,6 +1955,10 @@ public final class SparkDlcItems {
                 DEMOLITION_BOMB_ID,
                 new DemolitionBombItem(DemolitionBombItem.createSettings())
         );
+        // The incense burner (owner 2026-12-16, a map-maker block), appended after every existing item and block so
+        // earlier raw ids keep their order.
+        // 香炉（所有者 2026-12-16，供地图作者使用的方块），追加在所有既有物品与方块之后，保持既有 id 顺序不变。
+        SparkDlcBlocks.registerIncenseBurner();
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
         roleItemsRegistered = true;

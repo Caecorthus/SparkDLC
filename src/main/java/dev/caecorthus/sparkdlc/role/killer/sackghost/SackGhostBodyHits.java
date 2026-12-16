@@ -89,21 +89,22 @@ public final class SackGhostBodyHits {
 
     /**
      * Vanilla damage of {@code attacker} on the body of {@code owner}, such as a TACZ bullet: the same points it takes
-     * from a player it hits, and only from a ghost whose life is one number; the body ignores it otherwise.
+     * from a player it hits, and only from a ghost whose life is one number; the body ignores it otherwise. Returns
+     * whether the hit was taken, as {@link #strike} does.
      * {@code attacker} 对 {@code owner} 本体造成的原版伤害，如 TACZ 子弹：扣除的点数与命中玩家时相同，且只作用于生命为单一数值的
-     * 布袋鬼；其他情况下本体无视它。
+     * 布袋鬼；其他情况下本体无视它。与 {@link #strike} 一样返回这次受击是否被承受。
      */
-    static void damage(ServerPlayerEntity owner, ServerPlayerEntity attacker, DamageSource source, float amount) {
+    static boolean damage(ServerPlayerEntity owner, ServerPlayerEntity attacker, DamageSource source, float amount) {
         if (BodyDamageRules.fromVanilla(amount) <= 0 || !VitalityService.active(owner)
                 || !legalAttacker(owner, attacker) || !GameFunctions.isPlayerPlayingAndAlive(owner)) {
-            return;
+            return false;
         }
         // What BodyDamageService makes of a vanilla hit no weapon rule covers. / 与 BodyDamageService 对没有武器规则涉及的原版受击的处理一致。
-        land(owner, BodyHit.of(owner, source, attacker, GameConstants.DeathReasons.VANILLA_DEATH)
+        return land(owner, BodyHit.of(owner, source, attacker, GameConstants.DeathReasons.VANILLA_DEATH)
                 .on(EVERY_PART, amount)
                 .from(source.getPosition())
                 .withoutWeapon()
-                .build());
+                .build()) != AttackOutcome.VOIDED;
     }
 
     /** Lands {@code hit} on {@code owner} as one that came through its body. / 让 {@code hit} 作为经由本体而来的一击落在 {@code owner} 身上。 */

@@ -169,18 +169,20 @@ public final class MagicianPlaybackManager {
 
         /**
          * Vanilla damage reached the puppet ({@link MagicianPlaybackEntity#damage}): a weapon of another mod, such as
-         * a TACZ bullet, or a plain blow. The puppet itself takes nothing either way.
+         * a TACZ bullet, or a plain blow. The puppet itself takes nothing either way; {@code true} = the hit was taken,
+         * so that vanilla uses the arrow up instead of letting it bounce and strike again.
          * 原版伤害到达皮套（{@link MagicianPlaybackEntity#damage}）：其他模组的武器（如 TACZ 子弹）或普通打击。无论如何皮套自身都不
-         * 受伤。
+         * 受伤；返回 {@code true} 表示这次受击已被承受，使原版消耗掉箭，而不是让它弹开后再次命中。
          */
-        default void onVanillaDamage(MagicianPlaybackEntity puppet, DamageSource source, float amount) {
+        default boolean onVanillaDamage(MagicianPlaybackEntity puppet, DamageSource source, float amount) {
+            return false;
         }
     }
 
     /** Hands vanilla damage on a held puppet to its host; any other puppet ignores it. / 把被持有皮套受到的原版伤害交给持有方；其他皮套无视。 */
-    static void damageHeldPuppet(MagicianPlaybackEntity puppet, DamageSource source, float amount) {
+    static boolean damageHeldPuppet(MagicianPlaybackEntity puppet, DamageSource source, float amount) {
         Held held = HELD.get(puppet);
-        if (held != null) held.host.onVanillaDamage(puppet, source, amount);
+        return held != null && held.host.onVanillaDamage(puppet, source, amount);
     }
 
     /**

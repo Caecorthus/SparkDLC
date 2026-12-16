@@ -14,6 +14,7 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.ArmorSet;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.GunCatalog;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.loadout.Loadout;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
+import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.role.special.operator.OperatorRole;
@@ -226,7 +227,8 @@ public final class RainVillageService {
         // 先写入阵营：从这里起每名成员都使用部位血量池，下面的身份分配所触发的监听器也已能看到所处的对局。随后在发放任何身份之前
         // 打开整套部位血量系统。
         RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(world);
-        round.begin(assigned);
+        int[] operatorMax = TeamFightSettingsComponent.get(world.getServer()).partMax();
+        round.begin(assigned, BodyHealthRules.total(operatorMax));
         requireBodyHealth(world.getServer());
 
         // As Wathe's murder mode does: every role is stored before the first assignment is announced, so a listener
@@ -237,7 +239,6 @@ public final class RainVillageService {
         for (ServerPlayerEntity player : order) {
             game.addRole(player, roles.get(player.getUuid()));
         }
-        int[] operatorMax = TeamFightSettingsComponent.get(world.getServer()).partMax();
         for (ServerPlayerEntity player : order) {
             Role role = roles.get(player.getUuid());
             RoleAssigned.EVENT.invoker().assignRole(player, role);
@@ -266,12 +267,13 @@ public final class RainVillageService {
         if (!round.active() || round.decided()) {
             return;
         }
+        RainVillageRevivalService.countAway(world, round);
         // Wathe does not end a mode when its clock runs out; the mode asks the clock. On the surface its end is the
         // switch to the underworld, not the end of the round.
         // Wathe 不会在时钟耗尽时替模式结束对局；由模式自己询问时钟。在表世界，时钟耗尽意味着切换到里世界，而不是对局结束。
         RainVillageSide winner = RainVillageRules.result(
                 alive(world, round, RainVillageSide.OPERATORS),
-                alive(world, round, RainVillageSide.VENGEFUL_SOULS) + round.waiting().size(),
+                RainVillageRevivalService.soulsLeft(round),
                 round.inUnderworld() && !GameTimeComponent.KEY.get(world).hasTime()).winner();
         if (winner != null) {
             finish(world, round, winner);
@@ -316,15 +318,16 @@ public final class RainVillageService {
 
     /**
      * Ends the round with {@code winner} as the winning side, announced to everyone in chat and as a title. Whoever
-     * waits to come back already counts as a soul, as in {@link RainVillageRules#result}.
-     * 以 {@code winner} 为获胜阵营结束对局，并在聊天栏与标题中向所有人公告。等待归来的人已计为怨魂，与
-     * {@link RainVillageRules#result} 一致。
+     * waits to come back as a Vengeful Spirit becomes one first, so a killed Operator wins or loses with the souls.
+     * 以 {@code winner} 为获胜阵营结束对局，并在聊天栏与标题中向所有人公告。等待以怨灵归来的人会先成为怨灵，因此被杀的干员与怨魂
+     * 同胜同败。
      */
     private static void finish(ServerWorld world, RainVillageRoundComponent round, RainVillageSide winner) {
         round.markDecided();
+        RainVillageRevivalService.settleWaiting(world, round);
         List<UUID> winners = new ArrayList<>();
         round.sides().forEach((uuid, side) -> {
-            if ((round.waiting().containsKey(uuid) ? RainVillageSide.VENGEFUL_SOULS : side) == winner) {
+            if (side == winner) {
                 winners.add(uuid);
             }
         });

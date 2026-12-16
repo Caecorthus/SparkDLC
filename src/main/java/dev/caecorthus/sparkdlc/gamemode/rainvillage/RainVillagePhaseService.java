@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.gamemode.rainvillage;
 
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent.SpawnPoint;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapPoints;
+import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
@@ -114,6 +115,7 @@ public final class RainVillagePhaseService {
         game.setFade(RainVillageRules.SWITCH_FADE);
         game.sync();
         GameTimeComponent.KEY.get(world).reset();
+        M67RoundService.endOpening(world);
         look(world, TrainWorldComponent.TimeOfDay.NIGHT, 18000, true);
         placeAtSpawns(world, RainVillagePhase.UNDERWORLD, world.getPlayers(round::isMember));
         Text title = Text.translatable("message.sparkdlc.rain_village.underworld").formatted(Formatting.DARK_RED);

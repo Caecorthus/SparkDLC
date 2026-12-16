@@ -60,6 +60,7 @@ public final class SackGhostHud {
     private static Object memoLanguage;
     private static List<Drawn> cornerRows = List.of();
     private static List<Drawn> panelLines = List.of();
+    /** Below 0: no bar. / 小于 0：没有进度条。 */
     private static float panelProgress;
     private static Drawn threat;
     private static Drawn danger;
@@ -191,11 +192,13 @@ public final class SackGhostHud {
             y += font.fontHeight + SackGhostHudRules.PANEL_LINE_GAP;
             if (i == 0) {
                 // The progress bar to the next stage hangs under the stage row. / 到下一阶段的进度条挂在阶段行下面。
-                int barWidth = inner - padding * 2;
-                context.fill(padding, y, padding + barWidth, y + SackGhostHudRules.BAR_HEIGHT,
-                        SackGhostHudRules.BAR_BACKGROUND);
-                context.fill(padding, y, padding + Math.round(barWidth * panelProgress),
-                        y + SackGhostHudRules.BAR_HEIGHT, SackGhostHudRules.BAR_COLOR);
+                if (panelProgress >= 0.0F) {
+                    int barWidth = inner - padding * 2;
+                    context.fill(padding, y, padding + barWidth, y + SackGhostHudRules.BAR_HEIGHT,
+                            SackGhostHudRules.BAR_BACKGROUND);
+                    context.fill(padding, y, padding + Math.round(barWidth * panelProgress),
+                            y + SackGhostHudRules.BAR_HEIGHT, SackGhostHudRules.BAR_COLOR);
+                }
                 y += SackGhostHudRules.BAR_BLOCK;
             }
         }
@@ -227,15 +230,20 @@ public final class SackGhostHud {
         cornerRows = corner;
 
         List<Drawn> panel = new ArrayList<>(6);
-        // A member of a Rain-Prayer Village round has no substitute death. / 祈雨村对局的成员没有替死。
-        boolean hasEscape = !RainVillageRoundComponent.KEY.get(client.world).isMember(player);
+        // A member of a Rain-Prayer Village round has no substitute death, and its stage follows the clock: no sanity
+        // count, no progress. / 祈雨村对局的成员没有替死，其阶段跟随时钟：没有心情值计数，也没有进度。
+        boolean village = RainVillageRoundComponent.KEY.get(client.world).isMember(player);
         for (SackGhostHudRules.Line line : SackGhostHudRules.panelLines(state, crosshairTarget(client, ghost))) {
-            if (hasEscape || !line.key().equals(SackGhostHudRules.ESCAPE_READY_KEY)) {
+            if (!village) {
+                panel.add(drawn(line, font));
+            } else if (panel.isEmpty()) {
+                panel.add(drawn(SackGhostHudRules.stageOnlyLine(state), font));
+            } else if (!line.key().equals(SackGhostHudRules.ESCAPE_READY_KEY)) {
                 panel.add(drawn(line, font));
             }
         }
         panelLines = panel;
-        panelProgress = SackGhostHudRules.stageProgress(state);
+        panelProgress = village ? -1.0F : SackGhostHudRules.stageProgress(state);
 
         String threatKey = SackGhostHudRules.threatKey(state.threat(), state.bodyThreat());
         if (threatKey == null) {

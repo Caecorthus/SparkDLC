@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
@@ -66,6 +67,8 @@ import java.util.Map;
 public final class SackGhostService {
     /** Lang keys, listed in {@code lang-keys.tsv} for the client stream. / 语言键，列在 {@code lang-keys.tsv} 中供客户端部分使用。 */
     public static final String STAGE_ADVANCED_KEY = "message.sparkdlc.sack_ghost.advanced";
+    /** The same in a Rain-Prayer Village round, where the clock raises the stage. / 祈雨村对局中的相应文案，那里由时钟提升阶段。 */
+    private static final String STAGE_ADVANCED_BY_TIME_KEY = "message.sparkdlc.rain_village.ghost_stage";
     public static final String ART_UNLOCKED_KEY = "message.sparkdlc.sack_ghost.art_unlocked";
     public static final String REALM_UNLOCKED_KEY = "message.sparkdlc.sack_ghost.realm_unlocked";
     public static final String DRAW_COOLDOWN_KEY = "message.sparkdlc.sack_ghost.cooldown";
@@ -265,7 +268,9 @@ public final class SackGhostService {
             return;
         }
         state.setAnnouncedStage(stage);
-        ghost.sendMessage(Text.translatable(STAGE_ADVANCED_KEY, stage).formatted(Formatting.DARK_PURPLE), false);
+        String key = RainVillageRoundComponent.KEY.get(ghost.getWorld()).isMember(ghost)
+                ? STAGE_ADVANCED_BY_TIME_KEY : STAGE_ADVANCED_KEY;
+        ghost.sendMessage(Text.translatable(key, stage).formatted(Formatting.DARK_PURPLE), false);
         for (GhostArt art : GhostArt.unlocked(stage)) {
             if (art.stage() > announced) {
                 ghost.sendMessage(Text.translatable(ART_UNLOCKED_KEY, Text.translatable(art.nameKey()))

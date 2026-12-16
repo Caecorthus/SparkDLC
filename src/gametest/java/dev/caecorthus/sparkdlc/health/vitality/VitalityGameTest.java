@@ -18,6 +18,7 @@ import dev.doctor4t.wathe.game.GameConstants;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
@@ -143,6 +144,17 @@ public final class VitalityGameTest implements FabricGameTest {
         hit(player, 30);
         check(BodyHealthComponent.KEY.get(player).health(BodyPart.CHEST) == BodyPart.CHEST.maxHealth() - 30,
                 "the next hit lands on the parts");
+        context.complete();
+    }
+
+    /** A life never outlives its round in a player's save. / 生命绝不会在玩家存档中活得比对局更久。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aLifeIsNotSaved(TestContext context) {
+        ServerPlayerEntity player = newPlayer(context, "saved");
+        VitalityService.start(player, 300, 200);
+        NbtCompound tag = new NbtCompound();
+        VitalityComponent.KEY.get(player).writeToNbt(tag, context.getWorld().getRegistryManager());
+        check(tag.isEmpty(), "nothing is written: " + tag);
         context.complete();
     }
 

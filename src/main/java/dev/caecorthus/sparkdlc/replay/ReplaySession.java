@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.replay.api.ReplayBadge;
 import dev.caecorthus.sparkdlc.component.FactionRoundEndComponent;
 import dev.caecorthus.sparkdlc.faction.text.FactionRoundEndTextRules;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageEndText;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -398,12 +399,12 @@ public final class ReplaySession {
         }
     }
 
-    /** Same source as the client's FactionWinAnnouncementMixin. 与客户端 FactionWinAnnouncementMixin 取值一致。 */
+    /** Same sources as the client's FactionWinAnnouncementMixin and RainVillageEndTextMixin. 与客户端这两个 mixin 取值一致。 */
     private static @Nullable Text customWinTitle(ServerWorld world) {
         FactionRoundEndComponent customRoundEnd = FactionRoundEndComponent.KEY.get(world.getScoreboard());
         Identifier winningFaction = customRoundEnd.getWinningFaction();
         if (winningFaction == null) {
-            return null;
+            return RainVillageEndText.title(GameRoundEndComponent.KEY.get(world.getScoreboard()));
         }
         return SparkFactionApi.getFaction(winningFaction).map(FactionRoundEndTextRules::winTitle).orElse(null);
     }

@@ -92,9 +92,9 @@ public class MagicianPlaybackEntity extends LivingEntity {
     @Override public ItemStack getActiveItem() { return getWorld().isClient() && isReplayUsingItem() ? getStackInHand(getReplayActiveHand()) : super.getActiveItem(); }
     @Override public int getItemUseTimeLeft() { return getWorld().isClient() && isReplayUsingItem() ? getReplayItemUseTimeLeft() : super.getItemUseTimeLeft(); }
     @Override public int getItemUseTime() { return getWorld().isClient() && isReplayUsingItem() ? Math.max(0, getActiveItem().getMaxUseTime(this) - getReplayItemUseTimeLeft()) : super.getItemUseTime(); }
-    // Vanilla damage never hurts a puppet, so it answers false; the host of a held one hears of it.
-    // 原版伤害从不伤及皮套，因此返回 false；被持有皮套的持有方会得知。
-    @Override public boolean damage(DamageSource source, float amount) { if (source.isOf(DamageTypes.GENERIC_KILL) || source.isOf(DamageTypes.OUT_OF_WORLD)) { discard(); return true; } MagicianPlaybackManager.damageHeldPuppet(this, source, amount); return false; }
+    // Vanilla damage never hurts a puppet, so it answers false unless the host of a held one took the hit.
+    // 原版伤害从不伤及皮套，因此返回 false；除非被持有皮套的持有方承受了这次受击。
+    @Override public boolean damage(DamageSource source, float amount) { if (source.isOf(DamageTypes.GENERIC_KILL) || source.isOf(DamageTypes.OUT_OF_WORLD)) { discard(); return true; } return MagicianPlaybackManager.damageHeldPuppet(this, source, amount); }
     @Override public boolean isInvulnerableTo(DamageSource source) { return !source.isOf(DamageTypes.GENERIC_KILL) && !source.isOf(DamageTypes.OUT_OF_WORLD); }
     @Override public boolean canTakeDamage() { return false; }
     @Override public void kill() { discard(); }

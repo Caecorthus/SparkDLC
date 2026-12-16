@@ -1042,7 +1042,7 @@ Current build baseline:
     `HELD_BODY` (registered last, set before the spawn, read by `isHeldBody()`), tells every client which puppet is a
     held body (2026-12-14, for the Sack Ghost body's public outline); a Magician's playback never has it, so it names
     no Magician. Vanilla damage on a held puppet (a TACZ bullet, a plain blow) is told to
-    `HeldPuppetHost.onVanillaDamage`; the puppet still takes none. The Savior Pistol reaches a held puppet with its own death reason (`onAddonGunShot` overload with
+    `HeldPuppetHost.onVanillaDamage`, whose answer (false by default) is what vanilla hears; the puppet still takes none. The Savior Pistol reaches a held puppet with its own death reason (`onAddonGunShot` overload with
     `heldReason`); a Magician's decoy still ends as a gun kill.
   - Presentation (D6): `client/role/killer/magician/MagicianPuppetStandIn` answers every skin, name-label and instinct-glow
     question for a puppet with a stand-in player (the copied player when loaded, else a detached client-only copy
@@ -3857,15 +3857,20 @@ Current build baseline:
       ghost back. The realm still ends with the death.
     - The lying body: while the ghost's `health.vitality` is active, a weapon that arrives by death reason takes
       `SackGhostRules.BODY_HIT_POINTS` (150) on that life instead of killing outright, and vanilla damage takes what it
-      takes from a player (`SackGhostBodyHits.damage`, reason `VANILLA_DEATH`). The body plays the hurt sound.
+      takes from a player (`SackGhostBodyHits.damage`, reason `VANILLA_DEATH`) and answers true, so an arrow is used up.
+      The body plays the hurt sound.
     - The other souls (`sameSide`) cannot hit the body, get no opening Darkness and no realm fog; the mode's
       `PlayerAffectPolicy` already keeps them out of `roleEnemy` and `artTarget`.
     - A member without real mood (the Operators) feeds the Parasite with the virtual health of the realm melee: 1 of
       20 per pulse, executed at 0 (`GhostArtUpkeep.feedsVirtually`), with its own message. The pool refills when a
-      realm opens or ends. Every other art works on Operators as it is.
+      realm opens or ends, and for a victim who really dies (in every mode). Every other art works on Operators as it is.
     - Stage: the mode calls `SackGhostComponent.setStage`, on a started component only (a stage on one that never began
       passes for a start and skips `begin`); nothing lowers it but `begin` / `clear`, so a respawned ghost needs it set
-      again. The ticker announces a higher one.
+      again. The ticker announces a higher one, here with a line of the mode; the HUD shows the stage alone, without
+      the sanity count and the bar.
+    - Return: the mode begins the component again, hands out a missing Veil and Push
+      (`SackGhostLoadoutService.grantArts`, no coins) and puts back the realm cooldown, which ran on while the ghost
+      was dead, and the drawn Shroud (`RainVillageRevivalService.restoreGhost`).
   - Tests: `SackGhostGameTest` (registration, the rules' numbers, the components, the payloads' wire format, targets,
     the drain, the clock and the forced-cooldown stores); `SackGhostCoreGameTest` (the ticker's begin / count / pause
     / cleanup, the kit at the round start and on a mid-round assignment, erosion and its exemptions, stage

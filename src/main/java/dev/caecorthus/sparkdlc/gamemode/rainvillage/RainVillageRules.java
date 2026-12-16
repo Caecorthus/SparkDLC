@@ -46,6 +46,8 @@ public final class RainVillageRules {
     public static final int SPIRIT_RETURN_TICKS = 15 * 20;
     /** A player who joins, or joins again, in the middle of a round. / 在对局中途加入或重新加入的玩家。 */
     public static final int JOIN_RETURN_TICKS = 5 * 20;
+    /** How long a soul who left still counts as there, so that a lost connection does not end the round. / 离开的怨魂仍被视为在场的时长，以免一次掉线就结束对局。 */
+    public static final int AWAY_GRACE_TICKS = 60 * 20;
 
     /** The Sack Ghost keeps its role's own start balance instead. / 布袋鬼则保留其身份自身的开局余额。 */
     public static final int OPERATOR_COINS = 200;
@@ -123,8 +125,9 @@ public final class RainVillageRules {
 
     /**
      * The result of a round: no Operator alive, or the underworld's time up, and the souls win; no soul left at all,
-     * neither alive nor waiting to come back, and the Operators win.
-     * 一局的结果：没有存活的干员，或里世界的时间耗尽，怨魂获胜；一名怨魂也不剩（既无存活、也无等待归来者），干员获胜。
+     * neither alive, nor waiting to come back, nor gone for less than {@link #AWAY_GRACE_TICKS}, and the Operators win.
+     * 一局的结果：没有存活的干员，或里世界的时间耗尽，怨魂获胜；一名怨魂也不剩（既无存活、也无等待归来者，也没有离开未满
+     * {@link #AWAY_GRACE_TICKS} 者），干员获胜。
      */
     public static Result result(int operatorsAlive, int soulsLeft, boolean timeUp) {
         if (operatorsAlive <= 0) {

@@ -440,11 +440,10 @@ public final class SackGhostRealmService {
         }
 
         @Override
-        public void onVanillaDamage(MagicianPlaybackEntity puppet, DamageSource source, float amount) {
+        public boolean onVanillaDamage(MagicianPlaybackEntity puppet, DamageSource source, float amount) {
             ServerPlayerEntity owner = ownerBehind(puppet);
-            if (owner != null && source.getAttacker() instanceof ServerPlayerEntity attacker) {
-                SackGhostBodyHits.damage(owner, attacker, source, amount);
-            }
+            return owner != null && source.getAttacker() instanceof ServerPlayerEntity attacker
+                    && SackGhostBodyHits.damage(owner, attacker, source, amount);
         }
 
         /** The ghost {@code puppet} is the body of, while it can be struck. / 以 {@code puppet} 为本体、且此刻可被击中的布袋鬼。 */

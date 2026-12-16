@@ -84,8 +84,8 @@ public final class RainVillageUnderworldLook {
         if (Float.isNaN(start) || Float.isNaN(end)) {
             return;
         }
-        float nearEnd = RainVillageRoundComponent.KEY.get(player.getWorld()).sideOf(player) == RainVillageSide.OPERATORS
-                ? OPERATOR_FOG_END : SOUL_FOG_END;
+        float nearEnd = !player.isSpectator() && RainVillageRoundComponent.KEY.get(player.getWorld()).sideOf(player)
+                == RainVillageSide.OPERATORS ? OPERATOR_FOG_END : SOUL_FOG_END;
         RenderSystem.setShaderFogStart(Math.min(start, MathHelper.lerp(shown, start, FOG_START)));
         RenderSystem.setShaderFogEnd(Math.min(end, MathHelper.lerp(shown, end, nearEnd)));
         RenderSystem.setShaderFogShape(FogShape.SPHERE);

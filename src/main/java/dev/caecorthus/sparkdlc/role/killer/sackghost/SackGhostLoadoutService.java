@@ -17,7 +17,8 @@ import net.minecraft.server.network.ServerPlayerEntity;
  * The Sack Ghost's starting kit (StarRailExpress {@code initializeRound}): the balance SET to
  * {@link SackGhostRules#START_BALANCE} coins, whatever the round gave before, and one Veil and one Push. Handed out by
  * {@link SackGhostService#startRound} at the two moments a player starts as a Sack Ghost (the round start on final
- * roles, and a role assignment in a running round), never again. Server only.
+ * roles, and a role assignment in a running round), never again; only the two arts come back with a ghost that stands up
+ * again in a Rain-Prayer Village round ({@link #grantArts}). Server only.
  *
  * <p>The balance is a grant, not income: {@code setBalance} never reaches the killer team purse (only
  * {@code addToBalance} does), so the ghost's 50 coins are its own, as StarRailExpress has them. The coin HUD needs
@@ -30,7 +31,8 @@ import net.minecraft.server.network.ServerPlayerEntity;
  *
  * 布袋鬼的开局物资（StarRailExpress 的 {@code initializeRound}）：把余额<b>设为</b> {@link SackGhostRules#START_BALANCE} 金币（无论对局
  * 此前给了多少），外加一件鬼遮眼与一件推走。由 {@link SackGhostService#startRound} 在玩家以布袋鬼身份开始的两个时刻发放（开局时按
- * 最终身份、对局进行中被分配为该职业），此后不再发放。仅服务端。
+ * 最终身份、对局进行中被分配为该职业），此后不再发放；只有两件诡物会随在祈雨村对局中重新站起的
+ * 布袋鬼再次发放（{@link #grantArts}）。仅服务端。
  *
  * <p>余额是发放而不是收入：{@code setBalance} 不会进入杀手团队资金（只有 {@code addToBalance} 会），因此这 50 金币属于布袋鬼自己，
  * 与 StarRailExpress 一致。金币 HUD 在此无需处理：布袋鬼是带商店的 Wathe 原生杀手，Wathe 正是为这样的玩家显示金币。</p>
@@ -48,6 +50,15 @@ public final class SackGhostLoadoutService {
      */
     static void grant(ServerPlayerEntity ghost) {
         PlayerShopComponent.KEY.get(ghost).setBalance(SackGhostRules.START_BALANCE);
+        grantArts(ghost);
+    }
+
+    /**
+     * The arts of the kit alone, each only if missing: for a ghost that comes back in a Rain-Prayer Village round,
+     * whose death took them while its coins stay.
+     * 仅开局物资中的诡物，各自只在缺少时发放：供祈雨村对局中归来的布袋鬼使用，它的死亡带走了诡物，而金币仍在。
+     */
+    public static void grantArts(ServerPlayerEntity ghost) {
         boolean changed = grantIfMissing(ghost, GhostArt.VEIL);
         changed |= grantIfMissing(ghost, GhostArt.PUSH);
         if (changed) {

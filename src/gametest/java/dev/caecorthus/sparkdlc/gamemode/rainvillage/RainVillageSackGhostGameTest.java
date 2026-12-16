@@ -134,14 +134,15 @@ public final class RainVillageSackGhostGameTest implements FabricGameTest {
             check(body != null, "the body lies there");
 
             knife(body, soul);
-            body.damage(stage.world.getDamageSources().playerAttack(soul), 10.0F);
+            check(!body.damage(stage.world.getDamageSources().playerAttack(soul), 10.0F), "a soul's arrow is not taken");
             check(VitalityService.hpOf(ghost) == HP, "its own side cannot hit it");
 
             knife(body, operator);
             int left = HP - SackGhostRules.BODY_HIT_POINTS;
             check(VitalityService.hpOf(ghost) == left && SackGhostRealmService.isOpen(ghost),
                     "a weapon takes fixed points: " + VitalityService.hpOf(ghost));
-            body.damage(stage.world.getDamageSources().playerAttack(operator), 10.0F);
+            check(body.damage(stage.world.getDamageSources().playerAttack(operator), 10.0F),
+                    "an Operator's arrow is taken, so it is used up");
             left -= BodyDamageRules.fromVanilla(10.0F);
             check(VitalityService.hpOf(ghost) == left && GameFunctions.isPlayerPlayingAndAlive(ghost),
                     "vanilla damage takes its own: " + VitalityService.hpOf(ghost));
@@ -197,6 +198,8 @@ public final class RainVillageSackGhostGameTest implements FabricGameTest {
                     && state.virtualHealth(operator.getUuid()) == pulse, "one pulse is left");
             GhostArtUpkeep.tick(stage.world.getServer());
             check(!GameFunctions.isPlayerPlayingAndAlive(operator), "the last pulse kills");
+            check(state.virtualHealth(operator.getUuid()) == SackGhostRules.VIRTUAL_HEALTH,
+                    "and whoever comes back starts from full");
         }
         context.complete();
     }
@@ -272,7 +275,7 @@ public final class RainVillageSackGhostGameTest implements FabricGameTest {
         }
 
         void begin() {
-            round.begin(sides);
+            round.begin(sides, 0);
         }
 
         void stage(ServerPlayerEntity ghost, int value) {

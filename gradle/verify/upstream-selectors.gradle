@@ -441,6 +441,31 @@ def watheClientMixinContracts = [
                 providerDescriptor: "(Lnet/minecraft/class_327;Lnet/minecraft/class_746;Lnet/minecraft/class_332;)V"
         ],
         [
+                // Rain-Prayer Village end title and the line under it: the same two reads of the neutral win that the
+                // faction core redirects, changed after it. / 祈雨村的结算标题及其下一句：与阵营核心重定向的是中立胜利的同样两处
+                // 读取，在其之后修改。
+                configName: "gamemode.rainvillage.RainVillageEndTextMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/gamemode/rainvillage/RainVillageEndTextMixin.class",
+                handler: "sparkdlc\$sideWinTitle",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;",
+                selector: "renderHud(Lnet/minecraft/class_327;Lnet/minecraft/class_746;Lnet/minecraft/class_332;)V",
+                atTarget: "Ldev/doctor4t/wathe/client/gui/RoleAnnouncementTexts\$RoleAnnouncementText;winText:Lnet/minecraft/class_2561;",
+                providerEntry: "dev/doctor4t/wathe/client/gui/RoundTextRenderer.class",
+                providerMethod: "renderHud",
+                providerDescriptor: "(Lnet/minecraft/class_327;Lnet/minecraft/class_746;Lnet/minecraft/class_332;)V"
+        ],
+        [
+                configName: "gamemode.rainvillage.RainVillageEndTextMixin",
+                mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/gamemode/rainvillage/RainVillageEndTextMixin.class",
+                handler: "sparkdlc\$sideWinLine",
+                annotationDesc: "Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;",
+                selector: "renderHud(Lnet/minecraft/class_327;Lnet/minecraft/class_746;Lnet/minecraft/class_332;)V",
+                atTarget: "Lnet/minecraft/class_2960;method_12832()Ljava/lang/String;",
+                providerEntry: "dev/doctor4t/wathe/client/gui/RoundTextRenderer.class",
+                providerMethod: "renderHud",
+                providerDescriptor: "(Lnet/minecraft/class_327;Lnet/minecraft/class_746;Lnet/minecraft/class_332;)V"
+        ],
+        [
                 configName: "role.jiahao.insider.InsiderCohortRoleNameMixin",
                 mixinEntry: "dev/caecorthus/sparkdlc/client/mixin/role/jiahao/insider/InsiderCohortRoleNameMixin.class",
                 handler: "sparkdlc\$renderJiahaoCohort",

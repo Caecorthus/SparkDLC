@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.item.m67;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRules;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageService;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightService;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
@@ -117,7 +119,7 @@ public final class M67RoundService {
      */
     public static int openingRemaining(ServerWorld world) {
         Round round = ROUNDS.get(world);
-        return round == null || !round.inGame() || !active(world) ? 0 : round.clock.openingRemaining(world.getTime());
+        return round == null || !round.inGame() || !active(world) ? 0 : round.openingRemaining(world.getTime());
     }
 
     /**
@@ -162,12 +164,16 @@ public final class M67RoundService {
 
     /**
      * How long this match keeps the M67 locked: {@link M67Rules#OPENING_TICKS}, except in a team fight round, whose own
-     * opening is its truce, so the grenade an Operator chose for the loadout is usable when the fighting starts.
-     * 本局锁定 M67 的时长：{@link M67Rules#OPENING_TICKS}；团队战对局除外，它自己的开局阶段就是非交战时间，干员配装里选的手雷在
-     * 交战开始时即可使用。
+     * opening is its truce, and in a Rain-Prayer Village round, whose opening is the surface world ({@link #endOpening}
+     * when a vote ends that early), so the grenade an Operator chose for the loadout is usable when the fighting starts.
+     * 本局锁定 M67 的时长：{@link M67Rules#OPENING_TICKS}；团队战对局除外，它自己的开局阶段就是非交战时间；祈雨村对局也除外，它的
+     * 开局阶段就是表世界（投票提前结束时调用 {@link #endOpening}）。因此干员配装里选的手雷在交战开始时即可使用。
      */
     private static int openingTicks(ServerWorld world) {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        if (RainVillageService.isRainVillage(game)) {
+            return RainVillageRules.SURFACE_TICKS;
+        }
         return TeamFightService.isTeamFight(game) ? TeamFightService.truceTicks(game) : M67Rules.OPENING_TICKS;
     }
 
@@ -183,21 +189,35 @@ public final class M67RoundService {
         }
     }
 
+    /** Ends the opening lock of the running match now, for everyone. / 立即为所有人结束进行中对局的开局锁。 */
+    public static void endOpening(ServerWorld world) {
+        Round round = ROUNDS.get(world);
+        if (round != null) {
+            liftOpening(world, round);
+            round.openingEnded = true;
+        }
+    }
+
+    private static void liftOpening(ServerWorld world, Round round) {
+        if (!round.inGame() || round.openingRemaining(world.getTime()) <= 0) {
+            return;
+        }
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            if (round.openingLocked.contains(player.getUuid())) {
+                player.getItemCooldownManager().remove(SparkDlcItems.m67());
+            }
+        }
+    }
+
     private static void endRound(ServerWorld world) {
         Round round = ROUNDS.remove(world);
         M67UseService.clearWorld(world);
         if (round != null) {
             round.grenades.forEach(M67GrenadeEntity::discard);
             round.grenades.clear();
-            if (round.inGame() && round.clock.openingRemaining(world.getTime()) > 0) {
-                // A canceled match's opening lock must not prevent subsequent lobby use; other players' cooldowns stay.
-                // 提前结束对局时清除开局锁定，避免继续阻止大厅使用；其他玩家的冷却保持不变。
-                for (ServerPlayerEntity player : world.getPlayers()) {
-                    if (round.openingLocked.contains(player.getUuid())) {
-                        player.getItemCooldownManager().remove(SparkDlcItems.m67());
-                    }
-                }
-            }
+            // A canceled match's opening lock must not prevent subsequent lobby use; other players' cooldowns stay.
+            // 提前结束对局时清除开局锁定，避免继续阻止大厅使用；其他玩家的冷却保持不变。
+            liftOpening(world, round);
         }
     }
 
@@ -258,10 +278,15 @@ public final class M67RoundService {
         private final Set<UUID> openingLocked = new HashSet<>();
         /** Players an admin cooldown clear released from the opening lock. / 管理员清除冷却后解除开局锁的玩家。 */
         private final Set<UUID> openingReleased = new HashSet<>();
+        private boolean openingEnded;
 
         private Round(M67RoundClock clock, GameWorldComponent.GameStatus phase) {
             this.clock = clock;
             this.phase = phase;
+        }
+
+        private int openingRemaining(long now) {
+            return openingEnded ? 0 : clock.openingRemaining(now);
         }
 
         private boolean inGame() {

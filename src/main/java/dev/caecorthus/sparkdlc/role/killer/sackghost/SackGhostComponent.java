@@ -594,6 +594,11 @@ public final class SackGhostComponent implements AutoSyncedComponent, ClientTick
         return left;
     }
 
+    /** Server only: {@code target} is a full target again, as at the round start. / 仅服务端：{@code target} 重新成为满额目标，与开局时相同。 */
+    public void forgetVirtualHealth(UUID target) {
+        virtualHealth.remove(target);
+    }
+
     public void clearVirtualHealth() {
         virtualHealth.clear();
     }

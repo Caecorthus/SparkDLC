@@ -3,11 +3,11 @@ package dev.caecorthus.sparkdlc.gamemode.rainvillage;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent.SpawnPoint;
-import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightSettingsComponent;
-import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.vitality.VitalityService;
+import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.BodyRevival;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
+import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostLoadoutService;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
 import dev.caecorthus.sparkdlc.role.special.vengefulspirit.VengefulSpiritRole;
 import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
@@ -21,8 +21,10 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerStaminaComponent;
 import dev.doctor4t.wathe.game.GameConstants;
+import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheEntities;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
@@ -44,10 +46,13 @@ import java.util.UUID;
  *     <li>Every death of a member is sealed ({@link FinalDeaths}): no other revival, and no turning into a Wraith,
  *     competes with this one, which ignores the seal.</li>
  *     <li>A soul keeps role, items, coins and mana; only its life is new. The Sack Ghost's component was reset by its
- *     death, so its stage is given back with it.</li>
- *     <li>A joiner belongs to the souls at once but gets the role only when standing up: Wathe takes a role without a
- *     death for a living player. Wathe's own kill of a player who leaves ({@code ESCAPED}) queues nothing; joining
- *     again does.</li>
+ *     death, so its stage and its start arts are given back, and its realm cooldown and the Shroud it has drawn are
+ *     not forgotten ({@link RainVillageRoundComponent#ghostMemories}).</li>
+ *     <li>A killed Operator and a joiner belong to the souls at once but get the role only when standing up: Wathe
+ *     takes a role without a death for a living player. A round that ends before that gives it to them, marked dead
+ *     ({@link #settleWaiting}).</li>
+ *     <li>Wathe's own kill of a player who leaves ({@code ESCAPED}) queues nothing; joining again does. A wait stands
+ *     still while its player is offline. A soul who left still counts for a while ({@link #soulsLeft}).</li>
  * </ul>
  * Server only.
  * 祈雨村的对局里没有人会一直死去（所有者 2026-12-15）：怨魂以原本的身份归来，被杀的干员与对局中途加入的人以怨灵归来。
@@ -55,9 +60,12 @@ import java.util.UUID;
  *     <li>死亡或加入只会排队（{@link RainVillageRoundComponent#waiting}）；玩家在模式之后的某个 tick 站起，绝不在击杀过程之中——
  *     击杀的结果仍需看到死者已死。此前动作栏会倒计时。</li>
  *     <li>成员的每次死亡都会被封存（{@link FinalDeaths}）：没有别的复活、也没有冤魂转化与它竞争，而它自己无视封存。</li>
- *     <li>怨魂保留身份、物品、金币与魔力，只有生命是新的。布袋鬼的组件已随死亡重置，因此其阶段会一并归还。</li>
- *     <li>中途加入者立即属于怨魂，但站起时才获得身份：Wathe 会把有身份而没有死亡的人当作存活。玩家离开时 Wathe 自己的击杀
- *     （{@code ESCAPED}）不排队；重新加入才排队。</li>
+ *     <li>怨魂保留身份、物品、金币与魔力，只有生命是新的。布袋鬼的组件已随死亡重置，因此会归还其阶段与开局诡物，而里世界冷却与
+ *     已抽到的隐身不会被忘记（{@link RainVillageRoundComponent#ghostMemories}）。</li>
+ *     <li>被杀的干员与中途加入者立即属于怨魂，但站起时才获得身份：Wathe 会把有身份而没有死亡的人当作存活。若对局在此之前结束，
+ *     则在标记死亡的情况下授予身份（{@link #settleWaiting}）。</li>
+ *     <li>玩家离开时 Wathe 自己的击杀（{@code ESCAPED}）不排队；重新加入才排队。玩家离线期间等待停住不走。离开的怨魂在一段时间内
+ *     仍算在场（{@link #soulsLeft}）。</li>
  * </ul>
  * 仅服务端。
  */
@@ -84,10 +92,24 @@ public final class RainVillageRevivalService {
             return;
         }
         FinalDeaths.seal(victim);
+        boolean ghost = SackGhostRules.isSackGhost(GameWorldComponent.KEY.get(victim.getWorld()).getRole(victim));
+        if (ghost) {
+            rememberGhost(round, victim);
+        }
         if (!GameConstants.DeathReasons.ESCAPED.equals(deathReason)) {
-            GameWorldComponent game = GameWorldComponent.KEY.get(victim.getWorld());
-            queue(round, victim, SackGhostRules.isSackGhost(game.getRole(victim))
-                    ? RainVillageRules.GHOST_RETURN_TICKS : RainVillageRules.SPIRIT_RETURN_TICKS);
+            round.setSide(victim.getUuid(), RainVillageSide.VENGEFUL_SOULS);
+            queue(round, victim, ghost ? RainVillageRules.GHOST_RETURN_TICKS : RainVillageRules.SPIRIT_RETURN_TICKS);
+        }
+    }
+
+    // Inside the kill, after the realm the ghost may have had open was ended (which starts its cooldown) and before the
+    // role's own next tick wipes the component.
+    // 位于击杀过程之中：布袋鬼可能开启着的里世界已经结束（冷却由此开始），而职业自己的下一个 tick 尚未清空组件。
+    private static void rememberGhost(RainVillageRoundComponent round, ServerPlayerEntity victim) {
+        SackGhostComponent ghost = SackGhostComponent.KEY.get(victim);
+        if (ghost.started()) {
+            round.ghostMemories().put(victim.getUuid(), new RainVillageRoundComponent.GhostMemory(
+                    victim.getWorld().getTime() + ghost.realmCooldown(), ghost.shroudDrawn()));
         }
     }
 
@@ -97,9 +119,7 @@ public final class RainVillageRevivalService {
         if (!round.active() || round.decided()) {
             return;
         }
-        if (!round.isMember(player)) {
-            round.setSide(player.getUuid(), RainVillageSide.VENGEFUL_SOULS);
-        }
+        round.setSide(player.getUuid(), RainVillageSide.VENGEFUL_SOULS);
         queue(round, player, RainVillageRules.JOIN_RETURN_TICKS);
     }
 
@@ -112,11 +132,12 @@ public final class RainVillageRevivalService {
         for (Map.Entry<UUID, Integer> entry : Map.copyOf(round.waiting()).entrySet()) {
             UUID id = entry.getKey();
             int left = entry.getValue() - 1;
-            // Whoever is offline by now is queued again when joining. / 此刻已离线的人会在加入时重新排队。
             ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(id);
             if (player == null) {
-                round.waiting().remove(id);
-            } else if (left <= 0) {
+                // The rest of the wait is kept for when the player joins again. / 剩余的等待会保留到玩家重新加入。
+                continue;
+            }
+            if (left <= 0) {
                 round.waiting().remove(id);
                 standUp(world, round, player);
             } else {
@@ -129,10 +150,62 @@ public final class RainVillageRevivalService {
         }
     }
 
+    /** Once a tick, before the result is asked: for how long each soul has been gone. / 每 tick 一次，先于判定结果：每名怨魂已离开多久。 */
+    static void countAway(ServerWorld world, RainVillageRoundComponent round) {
+        round.sides().forEach((id, side) -> {
+            PlayerEntity here = world.getPlayerByUuid(id);
+            if (side != RainVillageSide.VENGEFUL_SOULS || here != null && GameFunctions.isPlayerPlayingAndAlive(here)
+                    || round.waiting().containsKey(id) && world.getServer().getPlayerManager().getPlayer(id) != null) {
+                round.away().remove(id);
+            } else {
+                round.away().merge(id, 1, Integer::sum);
+            }
+        });
+    }
+
+    /** The souls alive, waiting, or gone for no longer than the grace. / 存活、等待归来，或离开未超过宽限时间的怨魂数。 */
+    static int soulsLeft(RainVillageRoundComponent round) {
+        int souls = 0;
+        for (Map.Entry<UUID, RainVillageSide> member : round.sides().entrySet()) {
+            if (member.getValue() == RainVillageSide.VENGEFUL_SOULS
+                    && round.away().getOrDefault(member.getKey(), 0) <= RainVillageRules.AWAY_GRACE_TICKS) {
+                souls++;
+            }
+        }
+        return souls;
+    }
+
+    /**
+     * Before the settlement is written: every soul still waiting for its role has it now, so that the round's end rows
+     * show what it was when the round ended. Marked dead, because a role without a death counts as alive.
+     * 写入结算之前：每名仍在等待身份的怨魂此刻就获得身份，使结算行显示对局结束时的实际身份。同时标记为死亡，因为有身份而没有死亡
+     * 会被当作存活。
+     */
+    static void settleWaiting(ServerWorld world, RainVillageRoundComponent round) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        round.sides().forEach((id, side) -> {
+            if (side != RainVillageSide.VENGEFUL_SOULS || isSoulRole(game.getRole(id))) {
+                return;
+            }
+            game.markPlayerDead(id);
+            ServerPlayerEntity player = world.getServer().getPlayerManager().getPlayer(id);
+            SparkReplayApi.withRoleChangeCause(SPIRIT_CAUSE, (UUID) null, () -> {
+                if (player != null) {
+                    game.addRole(player, VengefulSpiritRole.ROLE);
+                } else {
+                    game.addRole(id, VengefulSpiritRole.ROLE);
+                }
+            });
+        });
+    }
+
+    private static boolean isSoulRole(@Nullable Role role) {
+        return role == VengefulSpiritRole.ROLE || SackGhostRules.isSackGhost(role);
+    }
+
     private static void standUp(ServerWorld world, RainVillageRoundComponent round, ServerPlayerEntity player) {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         Role role = game.getRole(player);
-        boolean sameSoul = role != null && round.sideOf(player) == RainVillageSide.VENGEFUL_SOULS;
 
         world.getEntitiesByType(WatheEntities.PLAYER_BODY, body -> player.getUuid().equals(body.getPlayerUuid()))
                 .forEach(Entity::discard);
@@ -142,21 +215,28 @@ public final class RainVillageRevivalService {
         BodyRevival.backToLife(world, player, new Vec3d(spawn.x(), spawn.y(), spawn.z()), spawn.yaw(), spawn.pitch());
         PlayerMoodComponent.KEY.get(player).reset();
         PlayerStaminaComponent.KEY.get(player).reset();
-        if (!sameSoul) {
-            becomeSpirit(world, round, player);
-        } else if (SackGhostRules.isSackGhost(role)) {
-            restoreGhost(world, round, player);
+        if (!isSoulRole(role)) {
+            becomeSpirit(world, player);
+        } else {
+            if (SackGhostRules.isSackGhost(role)) {
+                restoreGhost(world, round, player);
+            }
+            WitchPlayerComponent mana = WitchPlayerComponent.KEY.get(player);
+            if (!mana.hasManaSystem()) {
+                // The lobby a player passes through when joining again takes the mana away (WitchManaService).
+                // 重新加入时经过的大厅会收走魔力（WitchManaService）。
+                mana.setMana(RainVillageRules.START_MANA);
+            }
         }
         startSoulLife(world, round, player);
         WatheVoiceGroups.resetPlayer(player.getUuid(), "Unable to reset the voice chat group after a " + LABEL);
     }
 
-    private static void becomeSpirit(ServerWorld world, RainVillageRoundComponent round, ServerPlayerEntity player) {
+    private static void becomeSpirit(ServerWorld world, ServerPlayerEntity player) {
         player.getInventory().clear();
         // What the Operator's life left, its part maxima among it; before the role event, which fills some of it anew.
         // 干员的生命留下的一切，包括其部位上限；须在身份事件之前，后者会重新填入其中一部分。
         ResetPlayer.EVENT.invoker().onReset(player);
-        round.setSide(player.getUuid(), RainVillageSide.VENGEFUL_SOULS);
         BodyRevival.takeRole(world, player, VengefulSpiritRole.ROLE, SPIRIT_CAUSE, RainVillageRules.SPIRIT_COINS,
                 LABEL);
         WitchPlayerComponent.KEY.get(player).setMana(RainVillageRules.START_MANA);
@@ -173,13 +253,18 @@ public final class RainVillageRevivalService {
             ghost.setStage(stage);
             ghost.setAnnouncedStage(stage);
         }
+        RainVillageRoundComponent.GhostMemory memory = round.ghostMemories().remove(player.getUuid());
+        if (memory != null) {
+            ghost.setRealmCooldown((int) Math.max(0L, memory.realmReadyAt() - world.getTime()));
+            ghost.setShroudDrawn(memory.shroudDrawn());
+        }
+        SackGhostLoadoutService.grantArts(player);
     }
 
     /** A full life for a soul, sized by its role and by the round's start. / 给怨魂一条满的生命，大小取决于身份与开局人数。 */
     static void startSoulLife(ServerWorld world, RainVillageRoundComponent round, ServerPlayerEntity player) {
-        int operatorTotal = BodyHealthRules.total(TeamFightSettingsComponent.get(world.getServer()).partMax());
         boolean ghost = SackGhostRules.isSackGhost(GameWorldComponent.KEY.get(world).getRole(player));
-        int hp = RainVillageRules.soulHp(operatorTotal, ghost, round.startPlayers());
+        int hp = RainVillageRules.soulHp(round.operatorTotal(), ghost, round.startPlayers());
         VitalityService.start(player, hp, hp);
     }
 }

@@ -25,6 +25,7 @@ import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.BodyPoolCoverage;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.vitality.VitalityComponent;
+import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.GhostArt;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostComponent;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRules;
@@ -73,6 +74,7 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
 import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
@@ -257,6 +259,7 @@ public final class RainVillageGameTest implements FabricGameTest {
         saved.putBoolean("Decided", true);
         saved.putInt("Phase", RainVillagePhase.UNDERWORLD.ordinal());
         saved.putInt("StartPlayers", 12);
+        saved.putInt("OperatorTotal", 900);
         net.minecraft.nbt.NbtList members = new net.minecraft.nbt.NbtList();
         sides.forEach((id, side) -> {
             NbtCompound member = new NbtCompound();
@@ -285,11 +288,11 @@ public final class RainVillageGameTest implements FabricGameTest {
                 "each member has its side, a stranger none");
         RainVillageRoundComponent again = reload(round, new RainVillageRoundComponent(world), lookup);
         require(again.active() && again.decided() && again.sides().equals(sides) && again.inUnderworld()
-                        && again.startPlayers() == 12,
+                        && again.startPlayers() == 12 && again.operatorTotal() == 900,
                 "and is written as it was read");
         NbtCompound written = new NbtCompound();
         round.writeToNbt(written, lookup);
-        require(written.getKeys().equals(Set.of("Decided", "Phase", "StartPlayers", "Members")),
+        require(written.getKeys().equals(Set.of("Decided", "Phase", "StartPlayers", "OperatorTotal", "Members")),
                 "a round saves its sides and its result, nothing of the server-wide switch: " + written.getKeys());
 
         // The sync packet carries the sides, not the server's own "decided". / 同步数据包携带阵营，不含仅服务端的“已分胜负”。
@@ -712,6 +715,13 @@ public final class RainVillageGameTest implements FabricGameTest {
             // Who waits to come back is a soul already. / 等待归来的人已经是怨魂。
             require(table.results.getPlayers().size() == 8 && winners(table.results).equals(uuids(players)),
                     "the souls win, with everybody who became one: " + winners(table.results));
+            for (GameRoundEndComponent.RoundEndData row : table.results.getPlayers()) {
+                boolean soul = row.player().getId().equals(ghost.getUuid())
+                        || VengefulSpiritRole.ROLE.identifier().equals(row.role());
+                require(soul && row.wasDead() == uuids(operators).contains(row.player().getId()),
+                        "a killed Operator is settled as a dead Vengeful Spirit: " + row);
+            }
+            requireEndText(table, "announcement.win.rain_village.vengeful_souls", "vengeful_spirit");
         }
         test.complete();
     }
@@ -892,7 +902,7 @@ public final class RainVillageGameTest implements FabricGameTest {
             table.begin();
             table.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
             int now = server.getTicks();
-            elsewhere.begin(Map.of(UUID.randomUUID(), RainVillageSide.OPERATORS));
+            elsewhere.begin(Map.of(UUID.randomUUID(), RainVillageSide.OPERATORS), 0);
             try {
                 table.finishFinalize();
                 require(!table.round.active() && table.healthMode.isEnabled() && table.healthMode.isForcedByRound(),
@@ -968,7 +978,7 @@ public final class RainVillageGameTest implements FabricGameTest {
             Map<UUID, RainVillageSide> stale = new LinkedHashMap<>();
             stale.put(first.getUuid(), RainVillageSide.OPERATORS);
             stale.put(second.getUuid(), RainVillageSide.OPERATORS);
-            table.round.begin(stale);
+            table.round.begin(stale, 0);
             require(table.round.active() && !SparkFactionApi.allowsPlayerAction(first, second, KNIFE)
                             && BodyPoolCoverage.extraCovered(first),
                     "left alone the stale sides decide friendly fire and the pool");
@@ -1055,6 +1065,8 @@ public final class RainVillageGameTest implements FabricGameTest {
             ServerPlayerEntity outsider = table.add(1).getFirst();
             require(table.round.onSurface() && table.time.getTime() == RainVillageRules.SURFACE_TICKS
                     && !table.world.getLevelProperties().isRaining(), "the round begins in the surface world, on its own clock");
+            require(M67RoundService.openingRemaining(table.world) == RainVillageRules.SURFACE_TICKS,
+                    "the M67 is locked for the surface");
             require(!SparkFactionApi.allowsPlayerAction(ghost, operator, KNIFE)
                             && !SparkFactionApi.allowsPlayerAction(operator, ghost, KNIFE),
                     "the sides cannot touch each other");
@@ -1075,6 +1087,8 @@ public final class RainVillageGameTest implements FabricGameTest {
             require(table.world.getLevelProperties().isRaining() && table.world.getTimeOfDay() == 18000
                     && table.game.getFade() == RainVillageRules.SWITCH_FADE, "night and rain behind the fade");
             require(SparkFactionApi.allowsPlayerAction(ghost, operator, KNIFE), "the hunt is on");
+            require(M67RoundService.openingRemaining(table.world) == 0
+                    && !operator.getItemCooldownManager().isCoolingDown(SparkDlcItems.m67()), "with the M67 too");
         }
         try (Round table = new Round(test)) {
             table.add(2);
@@ -1140,9 +1154,13 @@ public final class RainVillageGameTest implements FabricGameTest {
             RainVillagePhaseService.enterUnderworld(table.world, table.game, table.round);
             ServerPlayerEntity ghost = table.withRole(SparkDlcRoles.sackGhost()).getFirst();
             ServerPlayerEntity fallen = table.side(RainVillageSide.OPERATORS).getFirst();
+            int spiritHp = table.soulHp(false);
             GameFunctions.killPlayer(fallen, true, ghost, KNIFE);
-            require(table.game.isPlayerDead(fallen.getUuid()) && FinalDeaths.isSealed(fallen.getUuid()),
-                    "the Operator is dead and no other revival may have them");
+            require(table.game.isPlayerDead(fallen.getUuid()) && FinalDeaths.isSealed(fallen.getUuid())
+                            && table.round.sideOf(fallen) == RainVillageSide.VENGEFUL_SOULS,
+                    "the Operator is dead, a soul at once, and no other revival may have them");
+            // For the next round; this one keeps what it began with. / 供下一局使用；本局沿用开局时的数值。
+            table.settings.setPartMax(BodyPart.CHEST, 2 * table.settings.partMax(BodyPart.CHEST));
             require(fallen.isSpectator() && !BodyHealthSpectators.watches(fallen), "a waiting player watches no one's health");
 
             table.tick(RainVillageRules.SPIRIT_RETURN_TICKS - 1);
@@ -1158,7 +1176,7 @@ public final class RainVillageGameTest implements FabricGameTest {
             BodyHealthComponent body = BodyHealthComponent.KEY.get(fallen);
             VitalityComponent life = VitalityComponent.KEY.get(fallen);
             require(body.baseMaxHealth(BodyPart.CHEST) == BodyPart.CHEST.maxHealth() && life.hp() == life.maxHp()
-                            && life.maxHp() == table.soulHp(false), "with a spirit's life: " + life.hp());
+                            && life.maxHp() == spiritHp, "with a spirit's life: " + life.hp());
             require(table.world.getEntitiesByClass(PlayerBodyEntity.class, new Box(table.anchor).expand(16.0),
                     corpse -> fallen.getUuid().equals(corpse.getPlayerUuid())).isEmpty(), "and no corpse left");
             table.tick(1);
@@ -1169,8 +1187,10 @@ public final class RainVillageGameTest implements FabricGameTest {
 
     /**
      * The Sack Ghost's stage follows the underworld's clock. Killed, it comes back after 30 seconds as the Sack Ghost
-     * with its coins, a full life and the stage the clock has reached.
-     * 布袋鬼的阶段跟随里世界的时钟。被杀后 30 秒仍以布袋鬼归来，保留金币，生命全满，并处于时钟对应的阶段。
+     * with its coins, a full life, its start arts and the stage the clock has reached; its realm cooldown and the
+     * Shroud it has drawn are not forgotten, and mana it lost on the way is given again.
+     * 布袋鬼的阶段跟随里世界的时钟。被杀后 30 秒仍以布袋鬼归来，保留金币，生命全满，带着开局诡物，并处于时钟对应的阶段；里世界冷却与
+     * 已抽到的隐身不会被忘记，途中失去的魔力会重新给予。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
     public void theSackGhostComesBackAsItself(TestContext test) {
@@ -1187,9 +1207,12 @@ public final class RainVillageGameTest implements FabricGameTest {
             require(state.stage() == 2, "stage 2 as soon as the underworld opens: " + state.stage());
 
             PlayerShopComponent.KEY.get(ghost).setBalance(77);
+            state.setRealmCooldown(900);
+            state.setShroudDrawn(true);
             GameFunctions.killPlayer(ghost, true, table.side(RainVillageSide.OPERATORS).getFirst(), KNIFE, true);
             // What the role's own ticker does to a dead ghost. / 职业自身的计时器对死去的布袋鬼所做的。
             SackGhostService.reset(ghost);
+            WitchPlayerComponent.KEY.get(ghost).clearMana();
             table.time.setTime(table.time.resetTime / 2);
             table.tick(RainVillageRules.GHOST_RETURN_TICKS - 1);
             require(table.game.isPlayerDead(ghost.getUuid()) && !table.round.decided(),
@@ -1201,6 +1224,14 @@ public final class RainVillageGameTest implements FabricGameTest {
             require(life.hp() == life.maxHp() && life.shield() == life.maxShield()
                     && life.maxHp() == table.soulHp(true), "a full life: " + life.hp());
             require(state.stage() == 3 && state.announcedStage() == 3, "the clock's stage, not told as news: " + state.stage());
+            // The test world's own clock stands still while the round's ticks are driven by hand.
+            // 手动推进对局刻时，测试世界自身的时钟并不走动。
+            require(state.realmCooldown() == 900 && state.shroudDrawn(),
+                    "its death shortens no cooldown: " + state.realmCooldown());
+            require(count(ghost, SparkDlcItems.ghostArt(GhostArt.VEIL)) == 1
+                            && count(ghost, SparkDlcItems.ghostArt(GhostArt.PUSH)) == 1
+                            && WitchPlayerComponent.KEY.get(ghost).getMana() == RainVillageRules.START_MANA,
+                    "with its start arts and mana");
         }
         test.complete();
     }
@@ -1237,7 +1268,35 @@ public final class RainVillageGameTest implements FabricGameTest {
         test.complete();
     }
 
-    /** The underworld's time up is the souls' win; no soul left at all is the Operators'. / 里世界时间耗尽为怨魂获胜；一名怨魂也不剩为干员获胜。 */
+    /** Leaving stops the wait and joining again goes on with it. / 离开会让等待停住，重新加入后继续。 */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
+    public void leavingAndJoiningAgainShortensNoWait(TestContext test) {
+        try (Round table = new Round(test)) {
+            table.add(4);
+            table.begin();
+            table.finishInitialize();
+            RainVillagePhaseService.enterUnderworld(table.world, table.game, table.round);
+            ServerPlayerEntity fallen = table.side(RainVillageSide.OPERATORS).getFirst();
+            GameFunctions.killPlayer(fallen, false, null, KNIFE);
+            table.tick(20);
+            online(table.world.getServer()).remove(fallen.getUuid());
+            table.tick(RainVillageRules.SPIRIT_RETURN_TICKS);
+            online(table.world.getServer()).put(fallen.getUuid(), fallen);
+            RainVillageRevivalService.afterJoin(fallen, table.world);
+
+            table.tick(RainVillageRules.SPIRIT_RETURN_TICKS - 20 - 1);
+            require(table.game.isPlayerDead(fallen.getUuid()), "the rest of the wait was kept");
+            table.tick(1);
+            require(GameFunctions.isPlayerPlayingAndAlive(fallen), "and is all that was left of it");
+        }
+        test.complete();
+    }
+
+    /**
+     * The underworld's time up is the souls' win, with whoever still waits to become one. No soul left at all is the
+     * Operators', but only after the grace: a Sack Ghost back within it plays on.
+     * 里世界时间耗尽为怨魂获胜，仍在等待成为怨魂的人也算在内。一名怨魂也不剩为干员获胜，但要等过宽限时间：在此之内回来的布袋鬼继续游戏。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
     public void theTimeOrTheLastSoulLeavingEndsTheRound(TestContext test) {
         try (Round table = new Round(test)) {
@@ -1250,27 +1309,51 @@ public final class RainVillageGameTest implements FabricGameTest {
             RainVillagePhaseService.enterUnderworld(table.world, table.game, table.round);
             table.tick(3);
             require(!table.round.decided(), "with time left the round goes on");
+            ServerPlayerEntity joiner = table.add(1).getFirst();
+            joiner.changeGameMode(net.minecraft.world.GameMode.SPECTATOR);
+            RainVillageRevivalService.afterJoin(joiner, table.world);
             table.time.setTime(0);
             table.tick(1);
             require(table.round.decided() && table.game.getGameStatus() == GameWorldComponent.GameStatus.STOPPING
                             && winners(table.results).equals(uuids(table.side(RainVillageSide.VENGEFUL_SOULS))),
                     "the time running out is the souls' win: " + winners(table.results));
+            require(table.results.getPlayers().stream().anyMatch(row -> row.player().getId().equals(joiner.getUuid())
+                    && row.wasDead()), "a joiner still waiting has a row, and not a living one");
+            requireEndText(table, "announcement.win.rain_village.vengeful_souls", "rain_village.time_up");
         }
         try (Round table = new Round(test)) {
             table.add(3);
             table.begin();
             table.finishInitialize();
-            GameFunctions.killPlayer(table.withRole(SparkDlcRoles.sackGhost()).getFirst(), false, null,
-                    GameConstants.DeathReasons.ESCAPED, true);
+            ServerPlayerEntity ghost = table.withRole(SparkDlcRoles.sackGhost()).getFirst();
+            GameFunctions.killPlayer(ghost, false, null, GameConstants.DeathReasons.ESCAPED, true);
+            table.tick(RainVillageRules.AWAY_GRACE_TICKS);
+            RainVillageRevivalService.afterJoin(ghost, table.world);
+            table.tick(RainVillageRules.JOIN_RETURN_TICKS + 1);
+            require(!table.round.decided() && GameFunctions.isPlayerPlayingAndAlive(ghost),
+                    "back within the grace the Sack Ghost plays on");
+
+            GameFunctions.killPlayer(ghost, false, null, GameConstants.DeathReasons.ESCAPED, true);
+            table.tick(RainVillageRules.AWAY_GRACE_TICKS);
+            require(!table.round.decided(), "the grace begins anew");
             table.tick(1);
             require(table.round.decided()
                             && winners(table.results).equals(uuids(table.side(RainVillageSide.OPERATORS))),
-                    "the only soul left the server: the Operators win");
+                    "the only soul left the server for good: the Operators win");
+            requireEndText(table, "announcement.win.rain_village.operators", "rain_village.operators");
         }
         test.complete();
     }
 
     // ---- helpers / 辅助 ----
+
+    private static void requireEndText(Round table, String titleKey, String linePath) {
+        Text title = RainVillageEndText.title(table.results);
+        require(title != null && title.getContent() instanceof TranslatableTextContent text
+                        && text.getKey().equals(titleKey) && linePath.equals(RainVillageEndText.linePath(table.results)),
+                "the end screen names the winning side and why: " + title + ", "
+                        + RainVillageEndText.linePath(table.results));
+    }
 
     private static int coins(ServerPlayerEntity player) {
         return PlayerShopComponent.KEY.get(player).getBalance();

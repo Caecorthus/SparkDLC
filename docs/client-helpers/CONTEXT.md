@@ -622,7 +622,7 @@ _Avoid_: weapon wheel (it holds every hotbar item), radial menu screen (it is no
 
 **Underworld look**:
 What the second phase of a Rain-Prayer Village round looks like (owner 2026-12-15): terrain fog from 8 to 48 blocks
-for an Operator and to 64 for everyone else, souls and spectators alike, with a dark green fog colour under a dark violet sky.
+for a living Operator and to 64 for everyone else, souls and all spectators alike, with a dark green fog colour under a dark violet sky.
 `RainVillageUnderworldLook` fades it in over 3 s and out over 2 s from `RainVillageRoundComponent.inUnderworld()` alone
 and resets it on a world change. Three mixins (`client.mixin.gamemode.rainvillage`): the fog distance at the
 `setupTerrain` call site of `WorldRenderer.render` (the Sack Ghost realm fog's point, so Sodium's culling sees it), the

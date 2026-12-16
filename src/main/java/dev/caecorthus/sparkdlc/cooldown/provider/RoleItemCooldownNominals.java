@@ -160,8 +160,8 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             entries.put(SparkDlcItems.SAVIOR_LIGHTSABER_ID, SaviorRules.LIGHTSABER_KILL_COOLDOWN_TICKS);
             // 二阶堂希罗's Rope: the 10 s cooldown after an interrupted strangle. / 二阶堂希罗的绳索：勒杀被打断后的 10 秒冷却。
             entries.put(SparkDlcItems.ROPE_ID, RopeRules.INTERRUPT_COOLDOWN_TICKS);
-            // 狮身豪's "手"枪: 5 s after a shot, 1 s after a load; the longer of the two is the nominal.
-            // 狮身豪的“手”枪：射击后 5 秒、装填后 1 秒；取两者较长者为标准冷却。
+            // 狮身豪's "手"枪: 2 s after a shot, 1 s after a load; the longer of the two is the nominal.
+            // 狮身豪的“手”枪：射击后 2 秒、装填后 1 秒；取两者较长者为标准冷却。
             entries.put(SparkDlcItems.SPHINX_HAO_HAND_GUN_ID,
                     Math.max(SphinxHaoRules.GUN_FIRE_COOLDOWN_TICKS, SphinxHaoRules.GUN_LOAD_COOLDOWN_TICKS));
             // Defense Vial (PR #240): the 30 s after a finished drink. / 防御药剂（PR #240）：喝完之后的 30 秒。

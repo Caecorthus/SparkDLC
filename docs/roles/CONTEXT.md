@@ -4091,8 +4091,8 @@ Current build baseline:
     Seeker remote view, Kidnapper control, active Wraith; PASS, nothing spent); LOAD (empty with a fist in the
     inventory: one consumed, none in creative, 20-tick cooldown, shooter-only crossbow-loading sound); DRY (empty, no
     ammo: shooter-only dispenser click and `message.sparkdlc.sphinx_hao_hand_gun.no_ammo`); FIRE.
-  - Fire path: SparkTraits `blocksWeaponAction` first (a blocked shot costs nothing); then unload and the 100-tick (5 s,
-    owner 2026-11-18) cooldown; the rewound eye ray `ControlExpertTaserTargeting.findTarget` (25 blocks, cut at the first collider block,
+  - Fire path: SparkTraits `blocksWeaponAction` first (a blocked shot costs nothing); then unload and the 40-tick (2 s,
+    owner 2026-12-16) cooldown; the rewound eye ray `ControlExpertTaserTargeting.findTarget` (25 blocks, cut at the first collider block,
     `PlayerHitboxHistory.hitVolumes` grown by `HIT_MARGIN` 0.2) over eligible players only (never the shooter,
     `RoundParticipants.ROLE_HOLDER`, SFA `canAffectPlayer(…, sparkdlc:sphinx_hao_fist)`, not Last Escape, Vendetta
     isolation; ineligible players are transparent). Targets (`resolve`, the Hunter shotgun's centre-ray order, reads
@@ -10660,7 +10660,7 @@ deliberate and kept:
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s
 written when a hook cycle ends), Feather Blade, Knockout Drug, Ceremonial Sword dash, Fire Poker, Shriek Gun,
-USEC rifle (the 2 s bolt), the 狮身豪 hand gun (5 s after a shot, 1 s after a load, the longer of the two), the
+USEC rifle (the 2 s bolt), the 狮身豪 hand gun (2 s after a shot, 1 s after a load, the longer of the two), the
 Barbarian Blade (6 s after a blow), the Tomato (20 s after a throw, a hit received and a trip), the Ora Fist (12 s after the 20th punch), the Ripple
 (60 s after a use), and the 1 s
 anti-repeat writes of the potion launcher and the Rift Gate, which no current

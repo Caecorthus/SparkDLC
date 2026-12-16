@@ -4411,8 +4411,8 @@ Current build baseline:
     non-forced `killPlayer` with Wathe's `GUN` reason) is the M1903A4's code. A condemned-only stack also hands
     `fireRifle` a target rule (the `onlyTargets` overload, `JudgeRuntime.isCondemned` of the candidate): every player
     the rule refuses is filtered before the nearest pick, transparent like an ineligible one, and no crow, puppet,
-    Seeker device, Partygoer or drone seam runs, so the round touches only a condemned player or stops at the ray's
-    end; the reality-anchor break and the BEAR smoke tunnel along the ray, the record and the strike are unchanged.
+    Partygoer or drone seam runs, so the only player the round touches is a condemned one; a nearer Seeker device still
+    breaks (owner 2026-12-16); the reality-anchor break and the BEAR smoke tunnel along the ray, the record and the strike are unchanged.
     The rule reads the stack and the target, never the holder's role (see "Any-holder items"). The replay prints only the rounds that
     hit a player (`M16A4Replay`, `replay.item_use.sparkdlc.m16a4.shot`); a miss is recorded without a line, and the
     record still spends Ragpicker loot, so a looted rifle fires one round. A presentation round only plays the sound,
@@ -4643,7 +4643,7 @@ Current build baseline:
   cleanup. Subpackages: `device/` (car and camera entities, placement, battery, cooldowns, shared
   car physics, sounds), `remote/` (server-authoritative remote-view sessions and the owner-simulated
   car move validator), `hit/` (every device-break source, the single `SeekerDamageRules.mayBreak`
-  gate, nearest-wins raycasts, the breaker mark), `net/` (payloads), `console/` (tablet console
+  gate, nearest-wins raycasts, the breaker mark), `scan/` (recon scanner and detection device), `net/` (payloads), `console/` (tablet console
   service), and `taotie/` (NoellesRoles Taotie swallow seam). Its mixins live in `mixin/role/civilian/seeker/`
   and `client/mixin/role/civilian/seeker/`; client presentation (console screen, remote view and car driver,
   device renderers) in `client/role/civilian/seeker/`. Cross-mod seams go through `SparkTraitsApi` (asked directly),
@@ -4658,8 +4658,19 @@ Current build baseline:
     weighs Seeker devices on its line reach it with the same `SeekerDamageRules.mayBreak` gate (its `ownerUuid()` the
     proxy target) and geometry; `SeekerInstinctClientHooks` never outlines a guest. A guest syncs its placer
     (`guestPlacerUuid()`, null for Seeker devices), which `SeekerDeviceRaycast.isOwnDevice` reads on the client so the
-    placer's own weapons pass through it there as on the server. The only guest is 夏目安安's
-    Mischief pencil (`role/killer/natsume/NatsumeMischiefPencilEntity`).
+    placer's own weapons pass through it there as on the server. The guests are 夏目安安's Mischief pencil
+    (`role/killer/natsume/NatsumeMischiefPencilEntity`) and the scanning gadgets below, which record the break and mark
+    the breaker themselves (`SeekerDeviceService.recordBreak`).
+  - Scanning gadgets (`scan/`, owner 2026-12-16). `SeekerScanner` holds the numbers: recon scanner 8 blocks through
+    walls, a 2 s scan every 3 s for 10 s; detection device 4 blocks stopped by blocks, a 2 s scan every 5 s for 30 s
+    (periods run start to start, the first scan at once). `SeekerScanRun` is one working scanner and is ticked by its
+    carrier: `SeekerScannerEntity` (placed or thrown, on any block face) or the Search Car it is mounted on
+    (`SeekerCarEntity.mountScanner`, sneak + right-click, any car, one at a time, gone with the car; its model stands on
+    the flat top of the `seeker_car_placed` camera housing, `SeekerCarEntityRenderer.SCANNER_MOUNT`). Whoever it finds
+    goes into the `scanned` set of the setter's own `sparkdlc:seeker_status` and is outlined for the setter alone
+    (`SeekerMarkClientHooks`, the mark's hiding rules, so an invisible player stays hidden). The recon scanner is never
+    used up: 60 s cooldown from the loadout, 30 s after each use. Every break marks the breaker as for the car, also for
+    somebody who mounted a device on another player's car (`SeekerScanService.onCarBroken`).
 - `role/civilian/usec/`: USEC (`sparkdlc:usec`), the fifth police variant. Its only weapon is the AXMC bolt-action
   sniper rifle (`sparkdlc:axmc`; the owner named it AXMC on 2026-10-07 and changed the item id from
   `sparkdlc:usec_rifle` on 2026-12-04, the old id being an alias in `tools/unify/legacy-ids.tsv`; the classes, the
@@ -8840,6 +8851,9 @@ keeps the tablet suspect list to devices of owners of the police network by iden
 outside it gives the police no feed, no owner row and no suspect, and such a holder sees nobody else's camera. Stays
 with the Seeker: the loadout and late loadout, the shop with the car service, the economy and the quick-connect key
 (`SeekerQuickConnectHandler`, by role id).
+The recon scanner and the detection device (2026-12-16): `SeekerTargeting.canUseDevice`, the car's gate, and the
+item's own cooldown (`SeekerScanService`); what they find goes to the setter's `sparkdlc:seeker_status`. Stays with the
+Seeker: the starter recon scanner and the shop row.
 The Bomber drones: `DroneService.mayOperateDrones` (alive and playing in survival) for placing, picking up and
 receiving a returned grenade drone, `keepsDrones` (alive and playing) for control of placed drones and queued returns,
 and `DronePilotService.refusal` / `endReason` without the Bomber test for piloting and firing; stun, the two trait
@@ -9573,7 +9587,8 @@ entry, the car service (`seeker_car_service`, 50 coins, no stock limit, the car 
 consumable: its `onBuy` shortens the car cooldown running right now by 60 s (to zero when less is left)
 through `SeekerCooldowns.shortenExact`, the one deliberate shortening write, and returns false, so
 nothing is charged, when the car is not cooling down (a deny-only `ShopPurchase.BEFORE` explains the
-refusal). The HUD and the console read the remaining time from the synced vanilla cooldown, so the
+refusal). The third entry is the
+detection device (50 coins, no stock limit, 2026-12-16). The HUD and the console read the remaining time from the synced vanilla cooldown, so the
 synced state layout is unchanged. Any other round participant may break a
 device: the break gate `SeekerDamageRules.mayBreak` uses the role-agnostic
 `SeekerTargeting.isRoundParticipant` (never the Seeker-only `isActiveParticipant`), with the owner
@@ -9605,7 +9620,14 @@ SparkStrength M67, Potion Gunner shell) break every device in a sphere that the 
 cover under Runtime Invariants) and still kill players as before. An M67 breaks devices only when the round is ACTIVE
 and its thrower holds a match role
 (`item/m67/M67MatchBlastHits`, the `util/OffMatchUse` rule); SparkStrength's presentation-only M67s
-(non-participants, or thrown during STARTING or STOPPING) break nothing. Sources with no hit or damage geometry never
+(non-participants, or thrown during STARTING or STOPPING) break nothing. Since 2026-12-16 (owner: "能以任何方式破坏") the
+weapons that used to pass through a device break it too: the Outlaw Gun and Knife (stab and dash), a Veteran's, a
+Silencer's and a disguised Coroner's knife, the charged Throwing Knife, the Kunai, the Ceremonial Sword dash, the
+Barbarian Blade, the Vendetta knife, the Ora Fist, poison arrows, the Apprentice Wand's ray spells, the Gun of
+Benevolence, Natsume's fangs, the replayed blows of a Magician puppet, the bomb drone and the incendiary grenade
+(`SeekerDeviceHits.breakOnLine`, `breakOnDash`, `onBladeStab`, `breakInBlast`, `breakEach`). A new weapon that aims,
+sweeps or bursts in the world calls one of these entries. The Time Stealer's clock still breaks a device only when it
+shields a player (Q9). Sources with no hit or damage geometry never
 break a device: the firecracker (sound only), the Bomber timed bomb (kills only its holder), and the
 poison gas cloud (status effect). A breaker other than the owner is marked for the owner only (10 s,
 newest replaces oldest) when the owner holds the tablet; recalls, depletion, and Taotie swallows
@@ -9613,7 +9635,7 @@ never mark. The same call (`SeekerMarkService.onDeviceBroken`, attributable sour
 fall) also puts that breaker on the tablet's suspect list through `TabletStateService.markSuspect` (owner
 spec 2026-11-28): it needs only a breaker other than the owner, not the owner's tablet, and a new
 suspect is announced to the police channel by name with the kind of device
-(`message.sparkdlc.seeker.suspect.car` / `.camera`). The Taotie path goes only through `compat/noellesroles/NoellesTaotieSeekerBridge` (pinned
+(`message.sparkdlc.seeker.suspect.car` / `.camera` / `.recon_scanner` / `.detection_device`). The Taotie path goes only through `compat/noellesroles/NoellesTaotieSeekerBridge` (pinned
 NoellesRoles `b58fa5f`) and `role/civilian/seeker/taotie/`: the client predicts the Taotie's
 swallow key on a car in its crosshair (`client/mixin/role/civilian/seeker/SeekerTaotieAbilityKeyMixin`) and sends
 `seeker_car_swallow`, which the server re-validates; a swallow consumes the Taotie's swallow

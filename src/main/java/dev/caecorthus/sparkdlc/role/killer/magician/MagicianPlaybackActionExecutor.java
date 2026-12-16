@@ -11,6 +11,8 @@ import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.record.AchievementRecords;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.caecorthus.sparkdlc.util.hitscan.RangedOriginScope;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -112,6 +114,11 @@ public final class MagicianPlaybackActionExecutor {
             }
             return;
         }
+        if (breaksDevice(owner, proxy, target, MagicianConstants.KNIFE_RANGE, SeekerBreakSource.MELEE)) {
+            proxy.swingHand(Hand.MAIN_HAND);
+            visible.playReplaySwing(Hand.MAIN_HAND);
+            return;
+        }
         if (target == null) return;
         boolean standIn = target != pickPlayer(owner, proxy, MagicianConstants.KNIFE_RANGE);
         // On the body-health pool the replayed blow deals what the bat's own swing deals: the attack damage of the bat
@@ -124,6 +131,16 @@ public final class MagicianPlaybackActionExecutor {
                 WatheSounds.ITEM_BAT_HIT, SoundCategory.PLAYERS, 3.0F, 1.0F);
         proxy.swingHand(Hand.MAIN_HAND);
         visible.playReplaySwing(Hand.MAIN_HAND);
+    }
+    /**
+     * A Seeker device nearer than {@code target} on the puppet's look takes the blow, as the owner's. A crow that
+     * stands in for its owner keeps the blow.
+     * 皮套视线上比 {@code target} 更近的搜寻者设备挨下这一击，记在主人名下。代替主人的乌鸦保留这一击。
+     */
+    private static boolean breaksDevice(ServerPlayerEntity owner, MagicianPlaybackFakePlayer proxy,
+                                        @Nullable ServerPlayerEntity target, double range, SeekerBreakSource source) {
+        return target == pickPlayer(owner, proxy, range)
+                && SeekerDeviceHits.onPuppetBlow(owner, proxy, target, range, source);
     }
     private static void use(MagicianPlaybackFakePlayer proxy, MagicianPlaybackEntity visible, Hand hand, @Nullable BlockHitResult recorded) {
         ItemStack stack = proxy.getStackInHand(hand);
@@ -157,7 +174,8 @@ public final class MagicianPlaybackActionExecutor {
         // A nearer Partygoer takes the bullet; the shot then records as Wathe records a real shot at one (a miss).
         // 更近的派对客挨下这一枪；这一枪随后与 Wathe 记录真实射向派对客的一枪一样记为未命中。
         Entity partygoer = nearerPartygoer(proxy, MagicianConstants.REVOLVER_RANGE, target);
-        if (partygoer != null) target = null;
+        if (partygoer != null || breaksDevice(owner, proxy, target, MagicianConstants.REVOLVER_RANGE,
+                SeekerBreakSource.REVOLVER)) target = null;
         if (target != null) {
             GameRecordManager.recordItemUse(owner, net.minecraft.registry.Registries.ITEM.getId(WatheItems.REVOLVER), target, null);
             ServerPlayerEntity shot = target;
@@ -193,6 +211,10 @@ public final class MagicianPlaybackActionExecutor {
                 partygoer.playSound(WatheSounds.ITEM_KNIFE_STAB, 1f, 1f); proxy.swingHand(Hand.MAIN_HAND); visible.playReplaySwing(Hand.MAIN_HAND);
                 proxy.getItemCooldownManager().set(WatheItems.KNIFE, GameConstants.ITEM_COOLDOWNS.getOrDefault(WatheItems.KNIFE, 0));
             }
+            return;
+        }
+        if (breaksDevice(owner, proxy, target, MagicianConstants.KNIFE_RANGE, SeekerBreakSource.KNIFE_STAB)) {
+            proxy.swingHand(Hand.MAIN_HAND); visible.playReplaySwing(Hand.MAIN_HAND);
             return;
         }
         if (target == null) return;

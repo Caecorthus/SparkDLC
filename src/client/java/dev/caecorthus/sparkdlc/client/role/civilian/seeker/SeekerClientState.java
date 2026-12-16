@@ -202,6 +202,12 @@ public final class SeekerClientState {
         return status == null || status.markRemainingTicks() <= 0 ? null : status.markTarget();
     }
 
+    /** A running scan of the local player shows this player. / 本地玩家进行中的探测照出了该玩家。 */
+    public static boolean isScanned(UUID player) {
+        SeekerStatusComponent status = own();
+        return status != null && status.state().scanned().contains(player);
+    }
+
     public static int markRemainingTicks() {
         SeekerStatusComponent status = own();
         return status == null ? 0 : Math.max(0, status.markRemainingTicks());

@@ -76,7 +76,23 @@ public enum SeekerBreakSource {
      * 投出的飞刀（2026-12-08）：与手里剑一样在 tick 开头扫掠的投射物，经 {@code SeekerDeviceHits.onThrowingKnifeSweep}。
      * 追加在最后，既有回放 id 不变。
      */
-    THROWING_KNIFE(Kind.PROJECTILE);
+    THROWING_KNIFE(Kind.PROJECTILE),
+    /**
+     * Owner 2026-12-16 ("能以任何方式破坏"): the weapons that used to pass through a device. Appended last so every earlier
+     * replay id keeps its value.
+     * 所有者 2026-12-16（“能以任何方式破坏”）：此前会直接穿过设备的武器。追加在最后，既有回放 id 不变。
+     */
+    OUTLAW_GUN(Kind.RAY),
+    BENEVOLENCE_GUN(Kind.RAY),
+    APPRENTICE_WAND(Kind.RAY),
+    ORA_FIST(Kind.RAY),
+    KUNAI(Kind.RAY),
+    BLADE_STAB(Kind.RAY),
+    BLADE_DASH(Kind.MELEE),
+    NATSUME_FANGS(Kind.MELEE),
+    POISON_ARROW(Kind.PROJECTILE),
+    DRONE_BOMB(Kind.BLAST),
+    INCENDIARY_GRENADE(Kind.BLAST);
 
     /** Geometry family; rays and projectiles use nearest-wins blocking, blasts do not. / 几何类别。 */
     public enum Kind {

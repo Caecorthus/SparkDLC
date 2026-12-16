@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.role.civilian.seeker;
 
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCameraItem;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCarItem;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.DetectionDeviceItem;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.ReconScannerItem;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -11,13 +13,13 @@ import net.minecraft.screen.slot.SlotActionType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Transfer rules for the Seeker drop-guard mixins. Seeker device items (Search Car, Security Camera) cannot be
+ * Transfer rules for the Seeker drop-guard mixins. Seeker device items (Search Car, Security Camera, recon scanner, detection device) cannot be
  * dropped, thrown, duplicated or moved into another inventory; they are identified by class, so the rules stay safe
  * before registry lookups. While a remote session is open, every drop and every slot click is denied (the body is
  * frozen). The slot-click matrix is copied from the Control Expert on purpose (duplicated, not shared, so neither
  * role module depends on the other). Creative players are exempt from the item rules only. Server-authoritative:
  * the mixins run these checks on the server and resync the client's prediction.
- * 搜寻者防丢弃 mixin 使用的转移规则。搜寻者设备物品（搜寻小车、摄像头）不能丢弃、投掷、复制，也不能移入他人栏位；
+ * 搜寻者防丢弃 mixin 使用的转移规则。搜寻者设备物品（搜寻小车、摄像头、侦查器、探测装置）不能丢弃、投掷、复制，也不能移入他人栏位；
  * 按物品类识别，因此不依赖注册表。遥控会话打开期间，禁止一切丢弃与槽位点击（本体被冻结）。槽位点击矩阵刻意复制自
  * 控场专家（复制而非共享，两个职业模块互不依赖）。创造模式玩家只豁免物品规则。由服务端裁定：mixin 在服务端执行这些
  * 检查并重新同步客户端的预测。
@@ -31,7 +33,8 @@ public final class SeekerInventoryRules {
     }
 
     static boolean isProtectedItem(@Nullable Item item) {
-        return item instanceof SeekerCarItem || item instanceof SeekerCameraItem;
+        return item instanceof SeekerCarItem || item instanceof SeekerCameraItem
+                || item instanceof ReconScannerItem || item instanceof DetectionDeviceItem;
     }
 
     /**

@@ -1,0 +1,136 @@
+{
+  "texture_size": [32, 32],
+  "textures": {
+    "0": "sparkdlc:item/detection_device_placed",
+    "particle": "sparkdlc:item/detection_device_placed"
+  },
+  "elements": [
+    {
+      "name": "Port spring",
+      "from": [6.25, 0.25, 7],
+      "to": [7.25, 0.75, 9],
+      "faces": {
+        "north": {"uv": [6, 9, 8, 10], "texture": "#0"},
+        "south": {"uv": [6, 9, 8, 10], "texture": "#0"},
+        "west": {"uv": [2, 9, 6, 10], "texture": "#0"},
+        "east": {"uv": [2, 9, 6, 10], "texture": "#0"},
+        "down": {"uv": [0, 9, 2, 13], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Port grip 1",
+      "from": [6.25, 0, 7],
+      "to": [7.25, 0.25, 7.5],
+      "faces": {
+        "north": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "south": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "west": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "east": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "down": {"uv": [8, 9, 10, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Port grip 2",
+      "from": [6.25, 0, 7.75],
+      "to": [7.25, 0.25, 8.25],
+      "faces": {
+        "north": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "south": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "west": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "east": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "down": {"uv": [8, 9, 10, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Port grip 3",
+      "from": [6.25, 0, 8.5],
+      "to": [7.25, 0.25, 9],
+      "faces": {
+        "north": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "south": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "west": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "east": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "down": {"uv": [8, 9, 10, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Starboard spring",
+      "from": [8.75, 0.25, 7],
+      "to": [9.75, 0.75, 9],
+      "faces": {
+        "north": {"uv": [6, 9, 8, 10], "texture": "#0"},
+        "south": {"uv": [6, 9, 8, 10], "texture": "#0"},
+        "west": {"uv": [2, 9, 6, 10], "texture": "#0"},
+        "east": {"uv": [2, 9, 6, 10], "texture": "#0"},
+        "down": {"uv": [0, 9, 2, 13], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Starboard grip 1",
+      "from": [8.75, 0, 7],
+      "to": [9.75, 0.25, 7.5],
+      "faces": {
+        "north": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "south": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "west": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "east": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "down": {"uv": [8, 9, 10, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Starboard grip 2",
+      "from": [8.75, 0, 7.75],
+      "to": [9.75, 0.25, 8.25],
+      "faces": {
+        "north": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "south": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "west": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "east": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "down": {"uv": [8, 9, 10, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Starboard grip 3",
+      "from": [8.75, 0, 8.5],
+      "to": [9.75, 0.25, 9],
+      "faces": {
+        "north": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "south": {"uv": [12, 9, 14, 9.5], "texture": "#0"},
+        "west": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "east": {"uv": [15, 7, 16, 7.5], "texture": "#0"},
+        "down": {"uv": [8, 9, 10, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Lower rail",
+      "from": [6, 0.75, 6.75],
+      "to": [10, 1.25, 9.25],
+      "faces": {
+        "north": {"uv": [0, 5, 8, 6], "texture": "#0"},
+        "south": {"uv": [8, 5, 16, 6], "texture": "#0"},
+        "west": {"uv": [5, 7, 10, 8], "texture": "#0"},
+        "east": {"uv": [5, 7, 10, 8], "texture": "#0"},
+        "down": {"uv": [0, 0, 8, 5], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Enamel cover",
+      "from": [6, 1.25, 6.75],
+      "to": [10, 1.75, 9.25],
+      "faces": {
+        "north": {"uv": [0, 6, 8, 7], "texture": "#0"},
+        "south": {"uv": [8, 6, 16, 7], "texture": "#0"},
+        "west": {"uv": [10, 7, 15, 8], "texture": "#0"},
+        "east": {"uv": [10, 7, 15, 8], "texture": "#0"},
+        "up": {"uv": [8, 0, 16, 5], "texture": "#0"}
+      }
+    }
+  ],
+  "display": {
+    "fixed": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 0, 0],
+      "scale": [1, 1, 1]
+    }
+  }
+}

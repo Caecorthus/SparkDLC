@@ -109,6 +109,17 @@ public final class SeekerInstinctRules {
         if (markTarget == null || markRemainingTicks <= 0 || !markTarget.equals(targetUuid)) {
             return false;
         }
+        return showsFoundPlayer(targetSpectating, targetInvisible, targetSwallowed, targetInstinctHidden,
+                viewerSwallowed);
+    }
+
+    /**
+     * Whether a player the owner's device found (the mark's target, or a scan's) may be outlined, by the hiding rules
+     * of {@link #showsMark}.
+     * 拥有者的设备找到的玩家（标记目标或探测到的玩家）是否可以描边，隐藏规则见 {@link #showsMark}。
+     */
+    public static boolean showsFoundPlayer(boolean targetSpectating, boolean targetInvisible, boolean targetSwallowed,
+                                           boolean targetInstinctHidden, boolean viewerSwallowed) {
         return !targetSpectating && !targetInvisible && !targetSwallowed && !targetInstinctHidden && !viewerSwallowed;
     }
 

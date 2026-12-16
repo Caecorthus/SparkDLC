@@ -2,12 +2,14 @@ package dev.caecorthus.sparkdlc.mixin.item;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
 import net.minecraft.entity.projectile.PersistentProjectileEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.hit.EntityHitResult;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -21,6 +23,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(PersistentProjectileEntity.class)
 public abstract class PersistentProjectilePoisonArrowMixin {
+    @Shadow
+    protected boolean inGround;
+
+    /** Projectiles pass through Seeker devices, so the arrow's path is swept here. / 投射物会穿过搜寻者设备，因此在此扫掠箭的路径。 */
+    @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
+    private void sparkdlc$breakSeekerDevice(CallbackInfo ci) {
+        PersistentProjectileEntity arrow = (PersistentProjectileEntity) (Object) this;
+        if (inGround || arrow.getWorld().isClient || !arrow.getItemStack().isOf(SparkDlcItems.poisonArrow())) return;
+        if (SeekerDeviceHits.onPoisonArrowSweep(arrow, arrow.getOwner(), arrow.getPos(),
+                arrow.getPos().add(arrow.getVelocity()))) {
+            arrow.discard();
+            ci.cancel();
+        }
+    }
+
     @Inject(method = "onEntityHit", at = @At("HEAD"), cancellable = true)
     private void sparkdlc$resolvePoisonArrow(EntityHitResult hit, CallbackInfo ci) {
         PersistentProjectileEntity arrow = (PersistentProjectileEntity) (Object) this;

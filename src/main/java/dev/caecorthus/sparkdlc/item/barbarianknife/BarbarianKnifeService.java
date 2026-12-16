@@ -14,6 +14,7 @@ import dev.caecorthus.sparkdlc.item.blade.BladeProfiles;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowTargets;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -188,6 +189,10 @@ public final class BarbarianKnifeService {
         // 化鸦接缝：距离内的乌鸦以其主人代入；距离与视线已按乌鸦量取。
         Entity entity = BlackRavenCrowHits.stabStandIn(attacker,
                 attacker.getServerWorld().getEntityById(targetEntityId), REACH);
+        if (SeekerDeviceHits.onBladeStab(attacker, entity, REACH)) {
+            attacker.swingHand(hand, true);
+            return;
+        }
         if (!(entity instanceof ServerPlayerEntity target) || target == attacker) {
             return;
         }

@@ -187,7 +187,7 @@ public final class SeekerDeviceRaycast {
      * （{@link PlayerHitVolumes}：原版碰撞箱；健康模式开启时为其身体部位箱体，所有者 2026-12-03），因此设备与射击真正碰到的
      * 部位相比较；其他实体为其自身箱体。
      */
-    static double targetDistanceSquared(Vec3d start, Vec3d end, Entity target) {
+    public static double targetDistanceSquared(Vec3d start, Vec3d end, Entity target) {
         if (!(target instanceof PlayerEntity player)) {
             return targetDistanceSquared(start, end, target.getBoundingBox());
         }

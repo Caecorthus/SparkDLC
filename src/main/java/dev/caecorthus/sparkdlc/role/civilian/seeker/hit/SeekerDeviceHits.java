@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.civilian.seeker.hit;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
+import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
@@ -76,6 +77,10 @@ public final class SeekerDeviceHits {
      * 服务端近战距离：原版实体交互距离 3 加上其自身 1 格的攻击余量。
      */
     static final double MELEE_REACH = 4.0;
+    private static final double MELEE_REACH_TOLERANCE = 1.0;
+
+    /** Vanilla's {@code ProjectileUtil} grows a body by this much for an arrow. / 原版 {@code ProjectileUtil} 为箭把身体扩大的余量。 */
+    private static final double ARROW_BODY_MARGIN = 0.3;
 
     private SeekerDeviceHits() {
     }
@@ -101,9 +106,12 @@ public final class SeekerDeviceHits {
             return ActionResult.FAIL;
         }
         Vec3d eye = attacker.getEyePos();
+        // A longer weapon (the Ceremonial Sword) reaches as far as it does against a player.
+        // 更长的武器（仪礼剑）与攻击玩家时一样远。
+        double meleeReach = Math.max(MELEE_REACH, attacker.getEntityInteractionRange() + MELEE_REACH_TOLERANCE);
         if (device.getWorld() != attacker.getWorld()
                 || SeekerDamageRules.squaredDistanceToBox(eye, SeekerDeviceRaycast.targetBox(device))
-                > MELEE_REACH * MELEE_REACH
+                > meleeReach * meleeReach
                 || !SeekerDamageRules.hasLineOfSight(attacker.getWorld(), eye, device.getBoundingBox(), attacker)) {
             return ActionResult.FAIL;
         }
@@ -413,6 +421,16 @@ public final class SeekerDeviceHits {
     public static void onBlast(ServerWorld world, Vec3d center, double radius, @Nullable ServerPlayerEntity owner,
                                SeekerBreakSource source) {
         DroneWeaponHits.onAreaBlast(world, center, radius, owner);
+        breakInBlast(world, center, radius, owner, source);
+    }
+
+    /**
+     * The device step of {@link #onBlast} alone, for a blast whose own code already deals with the drones (the bomb
+     * drone) or that leaves them alone (the incendiary grenade).
+     * 仅 {@link #onBlast} 中的设备步骤：供自身代码已处理无人机（炸弹无人机）或不影响无人机（燃烧弹）的爆炸使用。
+     */
+    public static void breakInBlast(ServerWorld world, Vec3d center, double radius,
+                                    @Nullable ServerPlayerEntity owner, SeekerBreakSource source) {
         if (world == null || center == null || source == null || !(radius > 0.0)
                 || !GameWorldComponent.KEY.get(world).isRunning()) {
             return;
@@ -723,6 +741,94 @@ public final class SeekerDeviceHits {
 
     // ---- Internal ----
 
+    /**
+     * A shot from {@code start} to {@code end}, already cut where the weapon's own line stops, for a weapon that picks
+     * its player on that line itself: breaks the nearest breakable device strictly nearer than {@code reachSquared}
+     * (the squared distance to that player, infinite without one) and returns where the line met it, else null.
+     * 从 {@code start} 到 {@code end} 的一击（已按武器自身弹道的终点截断），供自己在该线上选取玩家的武器使用：打坏严格近于
+     * {@code reachSquared}（到那名玩家的平方距离，没有玩家时为无穷大）的最近可打坏设备并返回弹道与它相遇的位置，否则返回 null。
+     */
+    @Nullable
+    public static Vec3d breakOnLine(ServerPlayerEntity attacker, Vec3d start, Vec3d end, double reachSquared,
+                                    SeekerBreakSource source) {
+        if (!GameWorldComponent.KEY.get(attacker.getWorld()).isRunning()) {
+            return null;
+        }
+        SeekerDeviceRaycast.DeviceHit hit = SeekerDeviceRaycast.nearestDevice(attacker.getWorld(), start, end,
+                reachSquared, breakableBy(attacker));
+        if (hit == null) {
+            return null;
+        }
+        SeekerDeviceService.breakDevice(hit.device(), source, attacker);
+        return hit.point();
+    }
+
+    /**
+     * A blade's dash: breaks the first device met by a body of the given half extents moving {@code from → to}, in the
+     * attacker's sight and met before {@code victim}, the player the dash would strike. True = broken.
+     * 刀刃的冲刺：打坏给定半尺寸的身体沿 {@code from → to} 移动时最先碰到、在攻击者视线内、且先于冲刺将击中的玩家
+     * {@code victim} 碰到的设备。返回 true 表示已打坏。
+     */
+    public static boolean breakOnDash(ServerPlayerEntity attacker, Vec3d from, Vec3d to, double halfWidth,
+                                      double halfHeight, @Nullable PlayerEntity victim) {
+        double met = victim == null ? -1.0 : SeekerDeviceRaycast.entryDistanceSquared(from, to,
+                victim.getBoundingBox().expand(halfWidth, halfHeight, halfWidth));
+        Box path = new Box(from, to).expand(halfWidth, halfHeight, halfWidth);
+        SeekerDeviceEntity device = SeekerDeviceRaycast.nearest(from, to,
+                attacker.getWorld().getEntitiesByClass(SeekerDeviceEntity.class, path,
+                        candidate -> isLive(candidate) && breakableBy(attacker).test(candidate)
+                                && SeekerDamageRules.hasLineOfSight(attacker.getWorld(), attacker.getEyePos(),
+                                candidate.getBoundingBox(), attacker)),
+                candidate -> candidate.getBoundingBox().expand(halfWidth, halfHeight, halfWidth),
+                met < 0.0 ? Double.POSITIVE_INFINITY : met);
+        if (device == null) {
+            return false;
+        }
+        SeekerDeviceService.breakDevice(device, SeekerBreakSource.BLADE_DASH, attacker);
+        return true;
+    }
+
+    /** {@link #rayBlocks} along the look of a Magician's {@code puppet}, as its {@code owner}. / 沿魔术师 {@code puppet} 的视线、以其 {@code owner} 的名义执行 {@link #rayBlocks}。 */
+    public static boolean onPuppetBlow(ServerPlayerEntity owner, PlayerEntity puppet, @Nullable PlayerEntity target,
+                                       double range, SeekerBreakSource source) {
+        if (!GameWorldComponent.KEY.get(owner.getWorld()).isRunning()) {
+            return false;
+        }
+        Vec3d start = puppet.getEyePos();
+        SeekerDeviceRaycast.DeviceHit hit = SeekerDeviceRaycast.blockingHit(puppet, start,
+                start.add(puppet.getRotationVec(1.0F).multiply(range)), target, breakableBy(owner));
+        if (hit == null) {
+            return false;
+        }
+        SeekerDeviceService.breakDevice(hit.device(), source, owner);
+        return true;
+    }
+
+    /** Breaks every device inside {@code area} that {@code struck} accepts. / 打坏 {@code area} 内 {@code struck} 接受的每个设备。 */
+    public static void breakEach(ServerPlayerEntity attacker, Box area, Predicate<Vec3d> struck,
+                                 SeekerBreakSource source) {
+        for (SeekerDeviceEntity device : attacker.getWorld().getEntitiesByClass(SeekerDeviceEntity.class, area,
+                device -> isLive(device) && struck.test(device.getPos()) && breakableBy(attacker).test(device))) {
+            SeekerDeviceService.breakDevice(device, source, attacker);
+        }
+    }
+
+    /** A poison arrow in flight; the caller discards it on true. / 飞行中的毒箭；返回 true 时由调用方移除。 */
+    public static boolean onPoisonArrowSweep(Entity arrow, @Nullable Entity shooter, Vec3d from, Vec3d to) {
+        return sweepHit(arrow, shooter, from, to, true, SeekerBreakSource.POISON_ARROW, ARROW_BODY_MARGIN) != null;
+    }
+
+    /**
+     * A stab at the entity the client named, by a blade with its own receiver ({@code reach} is its server reach):
+     * false when {@code target} is no device or it did not break. / 拥有自己接收器的刀刃刺向客户端指定的实体（{@code reach} 为其服务端
+     * 距离）：{@code target} 不是设备或未被打坏时返回 false。
+     */
+    public static boolean onBladeStab(ServerPlayerEntity attacker, @Nullable Entity target, double reach) {
+        return target instanceof SeekerDeviceEntity device && device.getWorld() == attacker.getWorld()
+                && breakStabbedDevice(attacker, device, reach + SeekerDamageRules.KNIFE_REACH_TOLERANCE,
+                SeekerBreakSource.BLADE_STAB);
+    }
+
     private static boolean breakStabbedDevice(ServerPlayerEntity attacker, SeekerDeviceEntity device,
                                              double reach, SeekerBreakSource source) {
         if (!isLive(device) || SeekerDeviceRaycast.isOwnDevice(attacker, device)
@@ -766,7 +872,7 @@ public final class SeekerDeviceHits {
      * Server hitscan nearest-wins along the shooter's current aim ({@code getRotationVec(1)}, like the hooked items):
      * breaks the nearest breakable device strictly nearer than {@code target}. / 服务端即时射线的最近者命中。
      */
-    private static boolean rayBlocks(ServerPlayerEntity shooter, @Nullable PlayerEntity target, double range,
+    public static boolean rayBlocks(ServerPlayerEntity shooter, @Nullable PlayerEntity target, double range,
                                      SeekerBreakSource source) {
         SeekerDeviceRaycast.DeviceHit hit = rayBlockingHit(shooter, target, range);
         if (hit == null) {
@@ -805,6 +911,13 @@ public final class SeekerDeviceHits {
     @Nullable
     private static SeekerDeviceRaycast.DeviceHit sweepHit(Entity projectile, @Nullable Entity thrower, Vec3d from,
                                                           Vec3d to, boolean playersBlock, SeekerBreakSource source) {
+        return sweepHit(projectile, thrower, from, to, playersBlock, source, 0.0);
+    }
+
+    @Nullable
+    private static SeekerDeviceRaycast.DeviceHit sweepHit(Entity projectile, @Nullable Entity thrower, Vec3d from,
+                                                          Vec3d to, boolean playersBlock, SeekerBreakSource source,
+                                                          double bodyMargin) {
         if (projectile == null || from == null || to == null || projectile.getWorld().isClient()
                 || !(thrower instanceof ServerPlayerEntity breaker)
                 || !GameWorldComponent.KEY.get(projectile.getWorld()).isRunning()) {
@@ -817,7 +930,7 @@ public final class SeekerDeviceHits {
             return null;
         }
         Vec3d end = SeekerDeviceRaycast.clipToBlocks(projectile.getWorld(), from, to, projectile);
-        double beat = playersBlock ? nearestPlayerDistanceSquared(projectile, breaker, from, end)
+        double beat = playersBlock ? nearestPlayerDistanceSquared(projectile, breaker, from, end, bodyMargin)
                 : Double.POSITIVE_INFINITY;
         SeekerDeviceRaycast.DeviceHit hit = SeekerDeviceRaycast.nearestDevice(projectile.getWorld(), from, end,
                 beat, breakableBy(breaker));
@@ -829,7 +942,7 @@ public final class SeekerDeviceHits {
     }
 
     private static double nearestPlayerDistanceSquared(Entity projectile, ServerPlayerEntity thrower, Vec3d from,
-                                                       Vec3d end) {
+                                                       Vec3d end, double bodyMargin) {
         double nearest = Double.POSITIVE_INFINITY;
         Box search = new Box(from, end).expand(1.0);
         for (PlayerEntity player : projectile.getWorld().getEntitiesByClass(PlayerEntity.class, search,
@@ -839,7 +952,10 @@ public final class SeekerDeviceHits {
             // Where the projectile meets the player: its vanilla box, or with health mode on its body-part boxes
             // (PlayerHitVolumes), grown by its targeting margin as vanilla projectiles grow it.
             // 投射物与玩家相遇处：原版碰撞箱，健康模式开启时为身体部位箱体（PlayerHitVolumes），按其瞄准余量扩大，与原版投射物一致。
-            double distance = PlayerHitVolumes.entrySquared(player, from, end, player.getTargetingMargin());
+            // A vanilla arrow (bodyMargin) never hits a body it starts inside. / 原版箭从不命中起点所在的身体。
+            double distance = bodyMargin > 0.0
+                    ? PlayerHitVolumes.raycast(player, from, end, bodyMargin).map(from::squaredDistanceTo).orElse(-1.0)
+                    : PlayerHitVolumes.entrySquared(player, from, end, player.getTargetingMargin());
             if (distance >= 0.0 && distance < nearest) {
                 nearest = distance;
             }
@@ -866,19 +982,19 @@ public final class SeekerDeviceHits {
     }
 
     /**
-     * The Wathe knife itself, never a {@code KnifeItem} subclass: the Vendetta knife has its own payload and never sends
-     * a stab, so a forged stab while holding it must not break devices (matches the trait knife-packet gate,
-     * {@code CloseQuartersKnifeReceiverMixin}).
-     * 仅限 Wathe 刀本身，不含 {@code KnifeItem} 子类：复仇者之刀走自己的数据包、从不发送刺击，持有它时伪造的刺击不得打坏设备
-     * （与词条刀数据包门槛 {@code CloseQuartersKnifeReceiverMixin} 一致）。
+     * The blades that stab through Wathe's knife packet ({@code WatheKnife.PROFILE}: the Wathe knife, the Outlaw Knife,
+     * the Throwing Knife). The Vendetta knife has its own payload and never sends this one, so a forged stab while
+     * holding it must not break devices (matches the trait knife-packet gate, {@code CloseQuartersKnifeReceiverMixin}).
+     * 经 Wathe 刀数据包刺击的刀刃（{@code WatheKnife.PROFILE}：Wathe 刀、亡命徒之刀、飞刀）。复仇者之刀走自己的数据包、从不发送
+     * 此刺击，持有它时伪造的刺击不得打坏设备（与词条刀数据包门槛 {@code CloseQuartersKnifeReceiverMixin} 一致）。
      */
     private static ItemStack heldKnife(PlayerEntity player) {
         ItemStack main = player.getMainHandStack();
-        if (main.isOf(WatheItems.KNIFE)) {
+        if (WatheKnife.PROFILE.matches(main)) {
             return main;
         }
         ItemStack off = player.getOffHandStack();
-        return off.isOf(WatheItems.KNIFE) ? off : ItemStack.EMPTY;
+        return WatheKnife.PROFILE.matches(off) ? off : ItemStack.EMPTY;
     }
 
     private static int demonHunterBullets(ItemStack pistol) {

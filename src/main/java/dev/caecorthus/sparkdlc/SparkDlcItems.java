@@ -116,6 +116,8 @@ import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCameraItem;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCarItem;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.DetectionDeviceItem;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.ReconScannerItem;
 import dev.caecorthus.sparkdlc.role.civilian.toxicologist.ToxicologistBlueRules;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRules;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAmmoItem;
@@ -941,6 +943,8 @@ public final class SparkDlcItems {
     public static final Identifier HOLY_FLASH_ID = HolyFlashRules.ITEM_ID;
     public static final Identifier SEEKER_CAR_ID = SeekerRules.CAR_ITEM_ID;
     public static final Identifier SEEKER_CAMERA_ID = SeekerRules.CAMERA_ITEM_ID;
+    public static final Identifier RECON_SCANNER_ID = SeekerRules.RECON_SCANNER_ID;
+    public static final Identifier DETECTION_DEVICE_ID = SeekerRules.DETECTION_DEVICE_ID;
     public static final Identifier FISHING_ROD_ID = FisherRules.FISHING_ROD_ID;
     public static final Identifier FISH_BAIT_ID = FisherRules.BAIT_ID;
     public static final Identifier SALMON_ID = FisherRules.SALMON_ID;
@@ -1217,6 +1221,8 @@ public final class SparkDlcItems {
     private static Item dissectionBag;
     private static Item standardRevolver;
     private static Item kindGhostTrigger;
+    private static Item reconScanner;
+    private static Item detectionDevice;
 
     private static boolean roleItemsRegistered;
 
@@ -1952,6 +1958,20 @@ public final class SparkDlcItems {
                 Registries.ITEM,
                 KIND_GHOST_TRIGGER_ID,
                 new GhostTriggerItem(GhostTriggerItem.createSettings(), true)
+        );
+        // The recon scanner and the detection device (owner 2026-12-16), appended after the kind Ghost Trigger so
+        // earlier raw ids keep their order. The Seeker starts with the first and buys the second; items of no role.
+        // 侦查器与探测装置（所有者 2026-12-16），追加在善良鬼魂触发器之后，保持既有 id 顺序不变。搜寻者开局持有前者、在商店购买
+        // 后者；不属于任何职业的物品。
+        reconScanner = Registry.register(
+                Registries.ITEM,
+                RECON_SCANNER_ID,
+                new ReconScannerItem(ReconScannerItem.createSettings())
+        );
+        detectionDevice = Registry.register(
+                Registries.ITEM,
+                DETECTION_DEVICE_ID,
+                new DetectionDeviceItem(DetectionDeviceItem.createSettings())
         );
         registerMeleeSuppression();
         VendettaKnifeLoadoutService.register();
@@ -2906,5 +2926,19 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return noose;
+    }
+
+    public static Item reconScanner() {
+        if (reconScanner == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return reconScanner;
+    }
+
+    public static Item detectionDevice() {
+        if (detectionDevice == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return detectionDevice;
     }
 }

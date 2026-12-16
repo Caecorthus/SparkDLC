@@ -13,6 +13,7 @@ import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.FactionRoleDefinition;
 import dev.caecorthus.sparkdlc.faction.api.PoliceRoles;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleFireService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -325,7 +326,8 @@ public final class XiaKe {
         if (ServerPlayNetworking.canSend(shooter, XiaKePackets.GunFired.ID)) {
             ServerPlayNetworking.send(shooter, new XiaKePackets.GunFired());
         }
-        ServerPlayerEntity target = UsecRifleFireService.findPlayerAlongStraightShot(shooter, 30.0, 3);
+        ServerPlayerEntity target = UsecRifleFireService.fireStraightShot(shooter, 30.0, 3,
+                SeekerBreakSource.BENEVOLENCE_GUN);
         if (target != null && SparkFactionApi.canAffectPlayer(shooter, target, GUN, game)) {
             target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 100, 0));
             target.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 100, 2));

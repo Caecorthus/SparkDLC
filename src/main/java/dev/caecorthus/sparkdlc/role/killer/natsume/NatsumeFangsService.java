@@ -4,6 +4,8 @@ import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
@@ -18,8 +20,10 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.shape.VoxelShape;
 
 import java.util.ArrayList;
@@ -227,19 +231,14 @@ public final class NatsumeFangsService {
     }
 
     private static void bite(ServerWorld world, ServerPlayerEntity caster, Wave wave, int row) {
-        double floor = wave.rowFloor[row];
+        Box reach = new Box(new Vec3d(wave.x, wave.rowFloor[row], wave.z), new Vec3d(wave.x, wave.rowFloor[row], wave.z))
+                .expand(NatsumeRules.FANGS_LENGTH + 2.0D, VERTICAL_REACH, NatsumeRules.FANGS_LENGTH + 2.0D);
+        SeekerDeviceHits.breakEach(caster, reach, pos -> inRow(wave, row, pos), SeekerBreakSource.NATSUME_FANGS);
         for (ServerPlayerEntity victim : List.copyOf(world.getPlayers())) {
             if (victim == caster || wave.hit.contains(victim.getUuid())) {
                 continue;
             }
-            double dx = victim.getX() - wave.x;
-            double dz = victim.getZ() - wave.z;
-            double forward = dx * wave.dirX + dz * wave.dirZ;
-            double lateral = dz * wave.dirX - dx * wave.dirZ;
-            if (forward < row + 0.5D || forward >= row + 1.5D
-                    || Math.abs(lateral) > NatsumeRules.FANGS_HALF_WIDTH
-                    || Math.abs(victim.getY() - floor) > VERTICAL_REACH
-                    || !NatsumeService.isFangsVictim(caster, victim)) {
+            if (!inRow(wave, row, victim.getPos()) || !NatsumeService.isFangsVictim(caster, victim)) {
                 continue;
             }
             wave.hit.add(victim.getUuid());
@@ -249,6 +248,16 @@ public final class NatsumeFangsService {
                 return;
             }
         }
+    }
+
+    private static boolean inRow(Wave wave, int row, Vec3d pos) {
+        double dx = pos.x - wave.x;
+        double dz = pos.z - wave.z;
+        double forward = dx * wave.dirX + dz * wave.dirZ;
+        double lateral = dz * wave.dirX - dx * wave.dirZ;
+        return forward >= row + 0.5D && forward < row + 1.5D
+                && Math.abs(lateral) <= NatsumeRules.FANGS_HALF_WIDTH
+                && Math.abs(pos.y - wave.rowFloor[row]) <= VERTICAL_REACH;
     }
 
     /**

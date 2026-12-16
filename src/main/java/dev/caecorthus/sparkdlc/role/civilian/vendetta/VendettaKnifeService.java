@@ -9,6 +9,8 @@ import dev.caecorthus.sparkdlc.item.blade.BladeProfile;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.blade.BladeStrike;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowTargets;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
@@ -121,6 +123,13 @@ public final class VendettaKnifeService {
         // the crow. / 化鸦接缝：距离内的被绑定杀手的乌鸦以其主人代入；距离与视线已按乌鸦量取。
         Entity entity = BlackRavenCrowHits.stabStandIn(attacker,
                 attacker.getServerWorld().getEntityById(targetEntityId), VendettaKnifeRules.MAX_RANGE);
+        if (entity instanceof SeekerDeviceEntity) {
+            if (heldHand != null && entity.canHit() && (!fromStance || BladeStrike.accepts(attacker, PROFILE))
+                    && SeekerDeviceHits.onBladeStab(attacker, entity, VendettaKnifeRules.MAX_RANGE)) {
+                attacker.swingHand(heldHand, true);
+            }
+            return;
+        }
         if (!(entity instanceof ServerPlayerEntity target)) {
             return;
         }

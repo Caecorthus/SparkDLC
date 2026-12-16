@@ -13,6 +13,8 @@ import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.item.InnocentKillPunishment;
 import dev.caecorthus.sparkdlc.item.firepoker.FirePokerFallAttributionService;
 import dev.caecorthus.sparkdlc.item.m1903a4.M1903A4Rules;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.gun.ShriekGunTargeting;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -195,6 +197,12 @@ public final class ApprenticeWandCasting {
         ShriekGunTargeting.Hit<ServerPlayerEntity> hit = ShriekGunTargeting.firstHit(caster, start, end,
                 world.getPlayers(), candidate -> isTarget(caster, candidate, game, actionId),
                 candidate -> PlayerHitboxHistory.hitVolumes(caster, candidate, ApprenticeWandSpellRules.HIT_MARGIN));
+        // A nearer Seeker device takes the spell. / 更近的搜寻者设备挡下法术。
+        Vec3d device = SeekerDeviceHits.breakOnLine(caster, start, end,
+                hit == null ? Double.POSITIVE_INFINITY : hit.distanceSquared(), SeekerBreakSource.APPRENTICE_WAND);
+        if (device != null) {
+            return new Ray(start, end, null, device);
+        }
         if (hit == null) {
             return new Ray(start, end, null, end);
         }

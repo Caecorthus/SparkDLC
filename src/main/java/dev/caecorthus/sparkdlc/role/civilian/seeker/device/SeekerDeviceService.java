@@ -16,6 +16,7 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.console.SeekerConsoleDevices;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerMarkService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.SeekerScanService;
 import dev.caecorthus.sparkdlc.tablet.TabletStateService;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.record.GameRecordManager;
@@ -400,12 +401,9 @@ public final class SeekerDeviceService {
         status.apply(kind == SeekerDeviceKind.CAR
                 ? status.state().breakCar()
                 : status.state().destroyCamera(device.getId()));
-        ServerPlayerEntity recordedBreaker = source.attributable() ? breaker : null;
-        GameRecordManager.recordGlobalEvent(world, SeekerRules.REPLAY_DEVICE_BROKEN_EVENT, recordedBreaker,
-                brokenReplayData(owner.getUuid(), kind, source,
-                        recordedBreaker == null ? null : recordedBreaker.getUuid()));
-        if (source.attributable()) {
-            SeekerMarkService.onDeviceBroken(owner, recordedBreaker, kind);
+        recordBreak(owner, kind, source, breaker);
+        if (device instanceof SeekerCarEntity car) {
+            SeekerScanService.onCarBroken(car, owner, source, breaker);
         }
         chat(owner, brokenMessageKey(kind));
         if (kind == SeekerDeviceKind.CAMERA) {
@@ -414,6 +412,22 @@ public final class SeekerDeviceService {
             // 立即把该摄像头从义警频道的平板上移除。正在观看它的其他玩家不在这里结束会话：其自身的会话刻会在下一次运行时
             // 发现焦点已消失（FOCUS_LOST，“信号丢失”）。
             TabletStateService.syncPoliceMembers(world);
+        }
+    }
+
+    /**
+     * The replay line of a break and, for an attributable source, the breaker's mark and suspect entry. Shared by the
+     * car, the cameras and the scanning gadgets ({@code SeekerScanService}).
+     * 打坏设备的回放记录，以及来源可归属时对损坏者的标记与嫌疑人登记。由小车、摄像头与探测道具（{@code SeekerScanService}）共用。
+     */
+    public static void recordBreak(ServerPlayerEntity owner, SeekerDeviceKind kind, SeekerBreakSource source,
+                                   @Nullable ServerPlayerEntity breaker) {
+        ServerPlayerEntity recordedBreaker = source.attributable() ? breaker : null;
+        GameRecordManager.recordGlobalEvent(owner.getServerWorld(), SeekerRules.REPLAY_DEVICE_BROKEN_EVENT,
+                recordedBreaker, brokenReplayData(owner.getUuid(), kind, source,
+                        recordedBreaker == null ? null : recordedBreaker.getUuid()));
+        if (source.attributable()) {
+            SeekerMarkService.onDeviceBroken(owner, recordedBreaker, kind);
         }
     }
 
@@ -594,8 +608,9 @@ public final class SeekerDeviceService {
         return switch (device.kind()) {
             case CAR -> status.carState() == SeekerCarState.DEPLOYED && status.carEntityId() == device.getId();
             case CAMERA -> status.hasCamera(device.getId());
-            // A noose is never a Seeker's device. / 套绳从不是搜寻者的设备。
-            case NOOSE -> false;
+            // Never tracked here: the scanning gadgets look after themselves, a noose is no Seeker's device.
+            // 从不在此追踪：探测道具自行管理，套绳不是搜寻者的设备。
+            case RECON_SCANNER, DETECTION_DEVICE, NOOSE -> false;
         };
     }
 
@@ -676,7 +691,7 @@ public final class SeekerDeviceService {
         return switch (kind) {
             case CAR -> mode == SeekerSessionMode.CAR;
             case CAMERA -> mode == SeekerSessionMode.CAMERA && deviceId >= 0 && focusEntityId == deviceId;
-            case NOOSE -> false;
+            case RECON_SCANNER, DETECTION_DEVICE, NOOSE -> false;
         };
     }
 

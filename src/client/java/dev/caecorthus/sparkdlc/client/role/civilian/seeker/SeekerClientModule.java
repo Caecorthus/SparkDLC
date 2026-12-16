@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.seeker;
 
+import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.console.SeekerConsoleOpener;
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.console.SeekerQuickConnectHandler;
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.remote.SeekerCarClientDriver;
@@ -9,6 +10,7 @@ import dev.caecorthus.sparkdlc.client.role.civilian.seeker.remote.SeekerViewFilt
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.render.SeekerCameraEntityRenderer;
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.render.SeekerCarEntityRenderer;
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.render.SeekerModels;
+import dev.caecorthus.sparkdlc.client.role.civilian.seeker.render.SeekerScannerEntityRenderer;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerEntities;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.net.SeekerCarCorrectS2CPacket;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -58,6 +60,8 @@ public final class SeekerClientModule {
         renderersRegistered = true;
         EntityRendererRegistry.register(SeekerEntities.car(), SeekerCarEntityRenderer::new);
         EntityRendererRegistry.register(SeekerEntities.camera(), SeekerCameraEntityRenderer::new);
+        EntityRendererRegistry.register(SparkDlcEntities.reconScanner(), SeekerScannerEntityRenderer::new);
+        EntityRendererRegistry.register(SparkDlcEntities.detectionDevice(), SeekerScannerEntityRenderer::new);
     }
 
     /** Connection lifecycle edges: disconnect, login init, login disconnect. / 连接生命周期节点。 */

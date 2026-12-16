@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.item.ceremonialsword;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPuppetHits;
@@ -24,6 +25,7 @@ public final class CeremonialSwordDashService {
     public static final double DASH_DISTANCE_BLOCKS = 6.0;
     public static final double DASH_BLOCKS_PER_TICK = 1.5;
     public static final double DASH_STEP_BLOCKS = 0.25;
+    private static final double CONTACT_MARGIN = 0.15;
 
     private static final Map<UUID, DashState> DASHES = new HashMap<>();
     private static boolean registered;
@@ -114,7 +116,7 @@ public final class CeremonialSwordDashService {
             Box currentBox = player.getBoundingBox();
             Box nextBox = currentBox.offset(delta);
 
-            Box sweptBox = currentBox.stretch(delta).expand(0.15);
+            Box sweptBox = currentBox.stretch(delta).expand(CONTACT_MARGIN);
             ServerPlayerEntity target = findDashTarget(player, sweptBox);
             if (target != null) {
                 CeremonialSwordCombatService.killWithCeremonialSword(player, target,
@@ -132,6 +134,14 @@ public final class CeremonialSwordDashService {
             if (crowOwner != null) {
                 CeremonialSwordCombatService.killWithCeremonialSword(player, crowOwner,
                         CeremonialSwordCombatService.Blow.STAND_IN);
+                return true;
+            }
+
+            // So is a Seeker device: it breaks and the dash stops. / 搜寻者设备亦然：被打坏，冲刺停止。
+            Vec3d centre = currentBox.getCenter();
+            if (SeekerDeviceHits.breakOnDash(player, centre, centre.add(delta),
+                    currentBox.getLengthX() / 2.0 + CONTACT_MARGIN, currentBox.getLengthY() / 2.0 + CONTACT_MARGIN,
+                    null)) {
                 return true;
             }
 

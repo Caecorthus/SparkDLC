@@ -169,6 +169,8 @@ public final class SparkDlcItemGroups {
                 SparkDlcItems.holyFlash(),
                 SparkDlcItems.seekerCar(),
                 SparkDlcItems.seekerCamera(),
+                SparkDlcItems.reconScanner(),
+                SparkDlcItems.detectionDevice(),
                 SparkDlcItems.fishingRod(),
                 SparkDlcItems.fishBait(),
                 SparkDlcItems.salmon(),

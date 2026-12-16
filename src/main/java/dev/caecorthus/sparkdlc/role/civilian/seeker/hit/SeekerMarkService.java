@@ -53,6 +53,8 @@ public final class SeekerMarkService {
     static final String APPLIED_MESSAGE_KEY = "message.sparkdlc.seeker.mark.applied";
     static final String SUSPECT_CAR_NOTICE_KEY = "message.sparkdlc.seeker.suspect.car";
     static final String SUSPECT_CAMERA_NOTICE_KEY = "message.sparkdlc.seeker.suspect.camera";
+    static final String SUSPECT_RECON_SCANNER_NOTICE_KEY = "message.sparkdlc.seeker.suspect.recon_scanner";
+    static final String SUSPECT_DETECTION_DEVICE_NOTICE_KEY = "message.sparkdlc.seeker.suspect.detection_device";
 
     private SeekerMarkService() {
     }
@@ -108,7 +110,12 @@ public final class SeekerMarkService {
 
     /** Police-channel notice naming the breaker (its one argument) and the kind of device. / 点名损坏者（唯一参数）与设备种类的义警频道通知。 */
     static String suspectNoticeKey(SeekerDeviceKind kind) {
-        return kind == SeekerDeviceKind.CAR ? SUSPECT_CAR_NOTICE_KEY : SUSPECT_CAMERA_NOTICE_KEY;
+        return switch (kind) {
+            case CAR -> SUSPECT_CAR_NOTICE_KEY;
+            case RECON_SCANNER -> SUSPECT_RECON_SCANNER_NOTICE_KEY;
+            case DETECTION_DEVICE -> SUSPECT_DETECTION_DEVICE_NOTICE_KEY;
+            default -> SUSPECT_CAMERA_NOTICE_KEY;
+        };
     }
 
     /** Pure gate in evaluation order. / 按求值顺序排列的纯判定。 */

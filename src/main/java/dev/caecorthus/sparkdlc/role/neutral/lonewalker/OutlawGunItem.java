@@ -3,6 +3,9 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceRaycast;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -195,6 +198,14 @@ public class OutlawGunItem extends DerringerItem {
             impact = blockHit.getPos();
         } else {
             impact = eyes.add(look.multiply(LoneWalkerRules.GUN_HIT_RANGE));
+        }
+        // A nearer Seeker device takes the bullet. / 更近的搜寻者设备吃下子弹。
+        Vec3d lineEnd = target == null ? impact : eyes.add(look.multiply(LoneWalkerRules.GUN_HIT_RANGE));
+        Vec3d device = SeekerDeviceHits.breakOnLine(shooter, eyes, lineEnd, target == null ? Double.POSITIVE_INFINITY
+                : SeekerDeviceRaycast.targetDistanceSquared(eyes, lineEnd, target), SeekerBreakSource.OUTLAW_GUN);
+        if (device != null) {
+            target = null;
+            impact = device;
         }
 
         GameRecordManager.recordItemUse(shooter, Registries.ITEM.getId(gun.getItem()), target, null);

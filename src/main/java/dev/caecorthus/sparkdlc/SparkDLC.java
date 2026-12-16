@@ -383,6 +383,8 @@ public final class SparkDLC implements ModInitializer {
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.tollBell());
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.seekerCar());
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.seekerCamera());
+        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.reconScanner());
+        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.detectionDevice());
         // Angler: the rod, bait and every non-weapon fish; the Key Fish and Swordfish stay visible on purpose.
         // 钓鱼佬：鱼竿、鱼饵与所有非武器类的鱼；钥匙鱼与剑鱼刻意保持可见。
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.fishingRod());

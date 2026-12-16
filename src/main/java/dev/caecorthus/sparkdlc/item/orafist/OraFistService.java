@@ -16,6 +16,8 @@ import dev.caecorthus.sparkdlc.item.InnocentKillPunishment;
 import dev.caecorthus.sparkdlc.item.rope.RopeStrangleHold;
 import dev.caecorthus.sparkdlc.item.rope.RopeTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertTaserTargeting;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.caecorthus.sparkdlc.util.hitscan.PlayerHitboxHistory;
@@ -174,6 +176,9 @@ public final class OraFistService {
                 world.getPlayers(),
                 candidate -> mayBind(holder, candidate, game),
                 candidate -> PlayerHitboxHistory.hitVolumes(holder, candidate, OraFistRules.TARGET_BOX_EXPANSION));
+        if (SeekerDeviceHits.rayBlocks(holder, target, OraFistRules.RANGE, SeekerBreakSource.ORA_FIST)) {
+            return true;
+        }
         if (target == null) {
             return false;
         }

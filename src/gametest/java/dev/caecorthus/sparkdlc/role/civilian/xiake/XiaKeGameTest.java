@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.gametest.parity.JudgeSentenceParityFixture;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.role.civilian.judge.PoliceSlotAssignmentService;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleFireService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
@@ -230,7 +231,8 @@ public final class XiaKeGameTest implements FabricGameTest {
             actor.setYaw(0);
             actor.setPitch(0);
             actor.setHeadYaw(20);
-            test.assertEquals(victim, UsecRifleFireService.findPlayerAlongStraightShot(actor, 30, 3),
+            test.assertEquals(victim, UsecRifleFireService.fireStraightShot(actor, 30, 3,
+                    SeekerBreakSource.BENEVOLENCE_GUN),
                     "the unobstructed ray hits");
             for (int offset = 2; offset <= 4; offset++) {
                 game.world.setBlockState(game.anchor.add(0, 1, offset), Blocks.STONE.getDefaultState());

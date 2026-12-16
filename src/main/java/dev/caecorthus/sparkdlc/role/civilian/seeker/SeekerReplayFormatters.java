@@ -5,6 +5,7 @@ import dev.doctor4t.wathe.record.GameRecordManager;
 import dev.doctor4t.wathe.record.replay.ReplayGenerator;
 import dev.doctor4t.wathe.record.replay.ReplayRegistry;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.world.ServerWorld;
@@ -27,10 +28,14 @@ public final class SeekerReplayFormatters {
     static final String CAR_RECALL_KEY = "replay.item_use.sparkdlc.seeker_car.recall";
     static final String CAR_REMOTE_RECALL_KEY = "replay.item_use.sparkdlc.seeker_car.remote_recall";
     static final String CAMERA_PLACE_KEY = "replay.item_use.sparkdlc.seeker_camera.place";
-    static final String CAR_BROKEN_KEY = "replay.global.sparkdlc.seeker_device_broken.car";
-    static final String CAMERA_BROKEN_KEY = "replay.global.sparkdlc.seeker_device_broken.camera";
-    static final String CAR_BROKEN_UNKNOWN_KEY = "replay.global.sparkdlc.seeker_device_broken.car.unknown";
-    static final String CAMERA_BROKEN_UNKNOWN_KEY = "replay.global.sparkdlc.seeker_device_broken.camera.unknown";
+    static final String RECON_SCANNER_PLACE_KEY = "replay.item_use.sparkdlc.recon_scanner.place";
+    static final String DETECTION_DEVICE_THROW_KEY = "replay.item_use.sparkdlc.detection_device.throw";
+    static final String DETECTION_DEVICE_MOUNT_KEY = "replay.item_use.sparkdlc.detection_device.mount";
+    /** Followed by the device's id, and by the suffix when no breaker was recorded. / 后接设备 id；未记录损坏者时再接后缀。 */
+    static final String DEVICE_BROKEN_KEY_PREFIX = "replay.global.sparkdlc.seeker_device_broken.";
+    static final String UNKNOWN_BREAKER_SUFFIX = ".unknown";
+    private static final Set<String> BROKEN_DEVICES = Set.of(SeekerDeviceKind.CAR.id(), SeekerDeviceKind.CAMERA.id(),
+            SeekerDeviceKind.RECON_SCANNER.id(), SeekerDeviceKind.DETECTION_DEVICE.id());
     static final String CAR_SWALLOWED_KEY = "replay.global.sparkdlc.seeker_car_swallowed";
     static final String CAR_RETURNED_KEY = "replay.global.sparkdlc.seeker_car_returned";
     static final String CAR_DEPLETED_KEY = "replay.global.sparkdlc.seeker_car_depleted";
@@ -56,6 +61,11 @@ public final class SeekerReplayFormatters {
         registered = true;
         ReplayRegistry.registerItemUseFormatter(SeekerRules.CAR_ITEM_ID, SeekerReplayFormatters::formatCar);
         ReplayRegistry.registerItemUseFormatter(SeekerRules.CAMERA_ITEM_ID, SeekerReplayFormatters::formatCamera);
+        ReplayRegistry.registerItemUseFormatter(SeekerRules.RECON_SCANNER_ID, (event, match, world) ->
+                translateOne(RECON_SCANNER_PLACE_KEY, event.data(), WATHE_ACTOR_KEY, match));
+        ReplayRegistry.registerItemUseFormatter(SeekerRules.DETECTION_DEVICE_ID, (event, match, world) ->
+                translateOne(SeekerRules.REPLAY_MOUNT_ACTION.equals(event.data().getString(SeekerRules.REPLAY_ACTION_KEY))
+                        ? DETECTION_DEVICE_MOUNT_KEY : DETECTION_DEVICE_THROW_KEY, event.data(), WATHE_ACTOR_KEY, match));
         ReplayRegistry.registerGlobalEventFormatter(SeekerRules.REPLAY_DEVICE_BROKEN_EVENT,
                 SeekerReplayFormatters::formatDeviceBroken);
         ReplayRegistry.registerGlobalEventFormatter(SeekerRules.REPLAY_CAR_SWALLOWED_EVENT,
@@ -100,17 +110,17 @@ public final class SeekerReplayFormatters {
             return null;
         }
         String device = data.getString(SeekerRules.REPLAY_DEVICE_KEY);
-        boolean car = SeekerDeviceKind.CAR.id().equals(device);
-        if (!car && !SeekerDeviceKind.CAMERA.id().equals(device)) {
+        if (!BROKEN_DEVICES.contains(device)) {
             return null;
         }
+        String key = DEVICE_BROKEN_KEY_PREFIX + device;
         Map<UUID, ReplayGenerator.PlayerInfo> players = ReplayGenerator.getPlayerInfoCache(match);
         Text owner = ReplayGenerator.formatPlayerName(data.getUuid(SeekerRules.REPLAY_OWNER_KEY), players);
         if (data.containsUuid(SeekerRules.REPLAY_BREAKER_KEY)) {
             Text breaker = ReplayGenerator.formatPlayerName(data.getUuid(SeekerRules.REPLAY_BREAKER_KEY), players);
-            return Text.translatable(car ? CAR_BROKEN_KEY : CAMERA_BROKEN_KEY, breaker, owner);
+            return Text.translatable(key, breaker, owner);
         }
-        return Text.translatable(car ? CAR_BROKEN_UNKNOWN_KEY : CAMERA_BROKEN_UNKNOWN_KEY, owner);
+        return Text.translatable(key + UNKNOWN_BREAKER_SUFFIX, owner);
     }
 
     /** (owner, taotie); both are required. / （拥有者、饕餮）；两者都必须存在。 */

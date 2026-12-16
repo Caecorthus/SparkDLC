@@ -6,9 +6,13 @@ import net.minecraft.network.RegistryByteBuf;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -25,7 +29,7 @@ import java.util.UUID;
  * <p>Owner sync (fixed write order, remaining ticks only, pinned by {@code SeekerComponentSchemaSourceTest}): carState
  * byte, carEntityId varint, cameraCount varint + (entityId varint, label varint) per camera in label order,
  * sessionMode byte, sessionId varint, sessionFocusEntityId varint (-1 without a session), cooldownReason byte,
- * markTarget boolean + UUID, markRemainingTicks varint, carBattery byte. The former effectiveRadius byte after the
+ * markTarget boolean + UUID, markRemainingTicks varint, carBattery byte, scanned count varint + UUIDs. The former effectiveRadius byte after the
  * focus id was dropped with the session radius (2026-10-04); it was sync-only (never NBT), and both sides ship in the
  * same jar. NBT keeps only {@code Match}, {@code LostTo} and {@code PendingReturn}; cameras never persist.
  * 拥有者同步（固定写入顺序，仅发送剩余刻数）见上：摄像头按编号顺序写入数量及每个摄像头的实体 id 与编号，
@@ -80,6 +84,11 @@ public final class SeekerState {
     private @Nullable UUID markTarget;
     private int markRemainingTicks;
     private int carBattery;
+    /**
+     * Players a scan of this owner shows right now. Replaced, never mutated: the client's outline listeners also read it
+     * off the main thread. / 此刻被该拥有者的探测照出的玩家。只整体替换、从不修改：客户端的描边监听也会在主线程之外读取它。
+     */
+    private volatile Set<UUID> scanned = Set.of();
 
     // ---- Server-only, persisted ----
     private @Nullable UUID carLostTo;
@@ -87,6 +96,8 @@ public final class SeekerState {
     private @Nullable String matchId;
 
     // ---- Server-only, transient ----
+    /** Remaining ticks of each {@link #scanned} player. / {@link #scanned} 中每名玩家的剩余刻数。 */
+    private final Map<UUID, Integer> scanTicks = new HashMap<>();
     private int nextCameraLabel = FIRST_CAMERA_LABEL;
     private int lastViewedCameraId = NO_ENTITY;
     private int batteryTicks;
@@ -163,6 +174,10 @@ public final class SeekerState {
         return carBattery;
     }
 
+    public Set<UUID> scanned() {
+        return scanned;
+    }
+
     @Nullable
     public UUID carLostTo() {
         return carLostTo;
@@ -197,10 +212,10 @@ public final class SeekerState {
     }
 
     /**
-     * True when this player holds state only a device owner has: a car, cameras, a mark or a car owed by a Taotie. A
+     * True when this player holds state only a device owner has: a car, cameras, a mark, a running scan or a car owed by a Taotie. A
      * session alone is not owner state: every police-channel member may watch the channel's cameras (owner spec
      * 2026-11-28), and such a viewer holds nothing but the session fields.
-     * 该玩家持有只有设备拥有者才会有的状态时为真：小车、摄像头、标记或饕餮欠还的小车。仅有会话不算拥有者状态：
+     * 该玩家持有只有设备拥有者才会有的状态时为真：小车、摄像头、标记、进行中的探测或饕餮欠还的小车。仅有会话不算拥有者状态：
      * 义警频道的每名成员都可以观看该频道的摄像头（所有者规格 2026-11-28），这样的观看者只持有会话字段。
      */
     public boolean holdsOwnerState() {
@@ -208,6 +223,7 @@ public final class SeekerState {
                 || !cameras.isEmpty()
                 || markTarget != null
                 || markRemainingTicks > 0
+                || !scanned.isEmpty()
                 || carLostTo != null
                 || pendingReturn;
     }
@@ -470,6 +486,38 @@ public final class SeekerState {
     }
 
     /**
+     * One look of a scan: every player in {@code targets} is shown for {@link SeekerRules#SCAN_REVEAL_TICKS} from now.
+     * Dirty only when somebody new appears.
+     * 探测中的一次查看：{@code targets} 中的每名玩家从现在起显示 {@link SeekerRules#SCAN_REVEAL_TICKS}。仅在出现新的玩家时为 dirty。
+     */
+    public Delta reveal(Collection<UUID> targets) {
+        for (UUID target : targets) {
+            scanTicks.put(target, SeekerRules.SCAN_REVEAL_TICKS);
+        }
+        return syncScanned();
+    }
+
+    /** Server countdown of {@link #reveal}; dirty only when somebody drops out. / {@link #reveal} 的服务端倒计时；仅在有人消失时为 dirty。 */
+    public Delta tickScanned() {
+        scanTicks.replaceAll((target, ticks) -> ticks - 1);
+        scanTicks.values().removeIf(ticks -> ticks <= 0);
+        return syncScanned();
+    }
+
+    private Delta syncScanned() {
+        if (scanTicks.keySet().equals(scanned)) {
+            return Delta.NONE;
+        }
+        scanned = Set.copyOf(scanTicks.keySet());
+        return new Delta(true, 0, SeekerCooldownReason.NONE, false, null, false);
+    }
+
+    private void resetScanned() {
+        scanTicks.clear();
+        scanned = Set.of();
+    }
+
+    /**
      * Any → NONE: final death, role change, reset, finalize. Keeps the match binding and the monotonic sessionId.
      * 任意 → NONE：最终死亡、职业变更、重置、结算。保留对局绑定与单调递增的 sessionId。
      */
@@ -489,6 +537,7 @@ public final class SeekerState {
         cooldownReason = SeekerCooldownReason.NONE;
         markTarget = null;
         markRemainingTicks = 0;
+        resetScanned();
         carLostTo = null;
         pendingReturn = false;
         return new Delta(true, 0, SeekerCooldownReason.NONE, closed, null, false);
@@ -537,6 +586,7 @@ public final class SeekerState {
         }
         buf.writeVarInt(marked ? markRemainingTicks : 0);
         buf.writeByte(SeekerRules.clampBattery(carBattery));
+        buf.writeCollection(scanned, (target, uuid) -> target.writeUuid(uuid));
     }
 
     public void readSync(RegistryByteBuf buf) {
@@ -557,6 +607,7 @@ public final class SeekerState {
         markTarget = buf.readBoolean() ? buf.readUuid() : null;
         markRemainingTicks = Math.max(0, buf.readVarInt());
         carBattery = SeekerRules.clampBattery(buf.readUnsignedByte());
+        scanned = Set.copyOf(buf.readList(source -> source.readUuid()));
     }
 
     public void writeNbt(NbtCompound nbt) {
@@ -582,6 +633,7 @@ public final class SeekerState {
         cooldownReason = SeekerCooldownReason.NONE;
         markTarget = null;
         markRemainingTicks = 0;
+        resetScanned();
         matchId = nbt.contains(MATCH_NBT_KEY, NbtElement.STRING_TYPE) ? nbt.getString(MATCH_NBT_KEY) : null;
         carLostTo = nbt.containsUuid(LOST_TO_NBT_KEY) ? nbt.getUuid(LOST_TO_NBT_KEY) : null;
         pendingReturn = nbt.getBoolean(PENDING_RETURN_NBT_KEY);

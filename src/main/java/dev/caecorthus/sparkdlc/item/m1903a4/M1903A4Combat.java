@@ -12,6 +12,7 @@ import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertTaserTargeting;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
@@ -187,11 +188,11 @@ public final class M1903A4Combat {
     /**
      * {@link #fireRifle(ServerPlayerEntity, ItemStack, Identifier, double, float, boolean, SoundEvent)} with a target
      * rule of the round: when {@code onlyTargets} is set, every player it refuses is transparent to the round like an
-     * ineligible one, and the round meets nothing but players (no crow, puppet, Seeker device, Partygoer or drone), so
-     * it can only ever touch a player the rule accepts (the Judge's condemned-only M16A4).
+     * ineligible one, and the round meets no crow, puppet, Partygoer or drone, so the only player it can ever touch is
+     * one the rule accepts (the Judge's condemned-only M16A4). A nearer Seeker device still breaks (owner 2026-12-16).
      * 带一条子弹目标规则的 {@link #fireRifle(ServerPlayerEntity, ItemStack, Identifier, double, float, boolean, SoundEvent)}：
-     * 设置 {@code onlyTargets} 时，它拒绝的每名玩家都像不合资格的玩家一样对子弹透明，并且子弹只会碰到玩家（不碰乌鸦、皮套、搜寻者
-     * 设备、派对客或无人机），因此它只可能触及规则接受的玩家（法官那把只打死囚的 M16A4）。
+     * 设置 {@code onlyTargets} 时，它拒绝的每名玩家都像不合资格的玩家一样对子弹透明，并且子弹不碰乌鸦、皮套、派对客或无人机，
+     * 因此它只可能触及规则接受的玩家（法官那把只打死囚的 M16A4）。更近的搜寻者设备仍会被打坏（所有者 2026-12-16）。
      */
     public static void fireRifle(ServerPlayerEntity shooter, ItemStack gun, Identifier recordId, double range,
                                  float damage, boolean whiteTrace, @Nullable SoundEvent killSound,
@@ -208,7 +209,7 @@ public final class M1903A4Combat {
                         && (onlyTargets == null || onlyTargets.test(candidate)),
                 candidate -> PlayerHitboxHistory.hitVolumes(shooter, candidate, M1903A4Rules.HIT_MARGIN));
         Hit hit = onlyTargets == null ? resolve(shooter, gun, picked, start, rayEnd, range)
-                : picked == null ? new Hit(null, rayEnd) : new Hit(picked, impactPoint(shooter, picked, start, rayEnd));
+                : resolveOnlyTargets(shooter, picked, start, rayEnd);
         ServerPlayerEntity victim = hit.victim();
 
         // A shot that reaches a placed reality anchor destroys it (owner 2026-11-27); this is the shared rifle path,
@@ -242,6 +243,14 @@ public final class M1903A4Combat {
         Hit(@Nullable ServerPlayerEntity victim, Vec3d stop) {
             this(victim, stop, false);
         }
+    }
+
+    private static Hit resolveOnlyTargets(ServerPlayerEntity shooter, @Nullable ServerPlayerEntity picked,
+                                          Vec3d start, Vec3d rayEnd) {
+        Vec3d stop = picked == null ? rayEnd : impactPoint(shooter, picked, start, rayEnd);
+        Vec3d device = SeekerDeviceHits.breakOnLine(shooter, start, rayEnd,
+                picked == null ? Double.POSITIVE_INFINITY : start.squaredDistanceTo(stop), SeekerBreakSource.M1903A4);
+        return device != null ? new Hit(null, device) : new Hit(picked, stop);
     }
 
     /**

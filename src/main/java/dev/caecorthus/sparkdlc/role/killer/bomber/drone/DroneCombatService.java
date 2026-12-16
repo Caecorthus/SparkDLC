@@ -13,6 +13,8 @@ import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.item.m67.M67RoundService;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.caecorthus.sparkdlc.role.civilian.bodyguard.AttackOriginScope;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponHits;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheParticles;
@@ -244,6 +246,10 @@ public final class DroneCombatService {
             // The rays of the blast are cast here, once, before anyone is hurt. / 爆炸的射线在此一次性投出，早于任何人受伤。
             BlastVictims victims = GrenadeBlastService.victims(world, drone, candidates,
                     DroneRules.BOMB_BLAST_RADIUS);
+            // Seeker devices in the blast break (owner 2026-12-16), before the pilot may die of it and lose the credit.
+            // 爆炸范围内的搜寻者设备被打坏（所有者 2026-12-16），早于驾驶者可能被自己炸死而失去归属。
+            SeekerDeviceHits.breakInBlast(world, center, DroneRules.BOMB_BLAST_RADIUS, owner,
+                    SeekerBreakSource.DRONE_BOMB);
             for (ServerPlayerEntity victim : victims.all()) {
                 if (!roundId.equals(DroneService.currentRoundId(world))) {
                     break;

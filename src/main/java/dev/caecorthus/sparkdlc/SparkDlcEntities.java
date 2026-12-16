@@ -20,6 +20,9 @@ import dev.caecorthus.sparkdlc.item.noose.NooseEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseProjectileEntity;
 import dev.caecorthus.sparkdlc.item.noose.NooseRules;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianSmokeEntity;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerRules;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.SeekerScanner;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.SeekerScannerEntity;
 import dev.caecorthus.sparkdlc.entity.TomatoProjectileEntity;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.killer.magician.MagicianPlaybackEntity;
@@ -309,6 +312,8 @@ public final class SparkDlcEntities {
     private static EntityType<SackGhostEffigyEntity> sackGhostEffigy;
     private static EntityType<BarbarianSmokeEntity> barbarianSmoke;
     private static EntityType<TomatoProjectileEntity> tomatoProjectile;
+    private static EntityType<SeekerScannerEntity> reconScanner;
+    private static EntityType<SeekerScannerEntity> detectionDevice;
     private static boolean roleEntitiesRegistered;
 
     public static synchronized void registerRoleEntities() {
@@ -559,6 +564,32 @@ public final class SparkDlcEntities {
                         .disableSaving()
                         .build(TOMATO_ID.toString())
         );
+        // The Seeker's scanning gadgets (owner 2026-12-16), appended last: the recon scanner placed like the Seeker
+        // camera, the detection device synced every tick because it flies. They belong to their round.
+        // 搜寻者的探测道具（所有者 2026-12-16），追加在最后：侦查器像搜寻者摄像头一样放置；探测装置会飞行，因此每刻同步。它们只属于
+        // 所在的对局。
+        reconScanner = Registry.register(
+                Registries.ENTITY_TYPE,
+                SeekerRules.RECON_SCANNER_ID,
+                EntityType.Builder.<SeekerScannerEntity>create(SeekerScannerEntity::recon, SpawnGroup.MISC)
+                        .dimensions(SeekerScanner.RECON.size(), SeekerScanner.RECON.size())
+                        .maxTrackingRange(SeekerRules.CAMERA_TRACKING_RANGE)
+                        .trackingTickInterval(2)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(SeekerRules.RECON_SCANNER_ID.toString())
+        );
+        detectionDevice = Registry.register(
+                Registries.ENTITY_TYPE,
+                SeekerRules.DETECTION_DEVICE_ID,
+                EntityType.Builder.<SeekerScannerEntity>create(SeekerScannerEntity::detector, SpawnGroup.MISC)
+                        .dimensions(SeekerScanner.DETECTOR.size(), SeekerScanner.DETECTOR.size())
+                        .maxTrackingRange(SeekerRules.CAMERA_TRACKING_RANGE)
+                        .trackingTickInterval(1)
+                        .disableSaving()
+                        .disableSummon()
+                        .build(SeekerRules.DETECTION_DEVICE_ID.toString())
+        );
         roleEntitiesRegistered = true;
     }
 
@@ -671,5 +702,19 @@ public final class SparkDlcEntities {
             throw new IllegalStateException("SparkDLC role entities are not registered yet");
         }
         return barbarianSmoke;
+    }
+
+    public static EntityType<SeekerScannerEntity> reconScanner() {
+        if (reconScanner == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return reconScanner;
+    }
+
+    public static EntityType<SeekerScannerEntity> detectionDevice() {
+        if (detectionDevice == null) {
+            throw new IllegalStateException("SparkDLC role entities are not registered yet");
+        }
+        return detectionDevice;
     }
 }

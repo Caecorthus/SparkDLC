@@ -8,6 +8,7 @@ package dev.caecorthus.sparkdlc.role.killer.sackghost;
 
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDamageRules;
@@ -46,6 +47,7 @@ import net.minecraft.entity.attribute.EntityAttributeModifier;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
@@ -296,8 +298,7 @@ public final class SackGhostRealmService {
         }
         UUID id = ghost.getUuid();
         MagicianPlaybackEntity body = MagicianPlaybackManager.spawnHeldPuppet(ghost, place.pos(),
-                place.direction().asRotation(), EntityPose.SLEEPING,
-                (puppet, attacker, reason, weaponKey) -> onBodyHit(puppet, id, attacker, reason, weaponKey));
+                place.direction().asRotation(), EntityPose.SLEEPING, new BodyHost(id));
         if (body == null) {
             return false;
         }
@@ -312,7 +313,9 @@ public final class SackGhostRealmService {
         setSpeed(ghost, SackGhostRules.REALM_SPEED_MODIFIER_ID, SackGhostRules.REALM_SPEED_BONUS);
 
         // The opening: darkness and the warning for everyone alive, the two-second freeze for the ghost's enemies.
-        // 开场：所有存活者陷入黑暗并收到警告，布袋鬼的敌人被定住两秒。
+        // The other souls of a Rain-Prayer Village fight on the ghost's side and keep their sight.
+        // 开场：所有存活者陷入黑暗并收到警告，布袋鬼的敌人被定住两秒。祈雨村中的其他怨魂与布袋鬼同一阵营，视野不受影响。
+        RainVillageRoundComponent village = RainVillageRoundComponent.KEY.get(world);
         Text title = Text.translatable(KEY + "realm_warning_title")
                 .formatted(Formatting.DARK_RED, Formatting.BOLD, Formatting.OBFUSCATED);
         Text subtitle = Text.translatable(KEY + "realm_warning_subtitle").formatted(Formatting.RED);
@@ -321,7 +324,9 @@ public final class SackGhostRealmService {
             if (!GameFunctions.isPlayerPlayingAndAlive(player)) {
                 continue;
             }
-            player.addStatusEffect(hidden(StatusEffects.DARKNESS, SackGhostRules.REALM_OPENING_DARKNESS_TICKS, 0));
+            if (player == ghost || !village.sameSide(ghost, player)) {
+                player.addStatusEffect(hidden(StatusEffects.DARKNESS, SackGhostRules.REALM_OPENING_DARKNESS_TICKS, 0));
+            }
             title(player, title, subtitle, 10, 60, 20);
             player.sendMessage(chat, false);
             sound(player, SoundEvents.ENTITY_WARDEN_EMERGE, 0.8F, 0.7F);
@@ -418,25 +423,38 @@ public final class SackGhostRealmService {
     }
 
     /**
-     * The host callback of the held puppet: a validated weapon hit reached the body. Ignored (a miss) while the
-     * ghost's clock stands still, when the ghost is gone, or for the owner and the killers' side; otherwise the
-     * weapon's own attack on the ghost ({@link SackGhostBodyHits#strike}). The realm itself is ended by what the
-     * attack leads to: the substitute death or the death hook ({@link SackGhostEscape}).
-     * 被持有皮套的持有方回调：一次经校验的武器命中到达了本体。布袋鬼的时钟停走、布袋鬼已不在，或攻击者是主人本人或杀手一方时忽略
-     * （按未命中处理）；否则就是该武器对布袋鬼的攻击（{@link SackGhostBodyHits#strike}）。里世界本身由这次攻击的后果结束：替死或
+     * The host of the held puppet: a validated weapon hit, or vanilla damage, reached the body. Ignored (a miss) while
+     * the ghost's clock stands still, when the ghost is gone, or for the owner and its own side; otherwise the
+     * attack on the ghost ({@link SackGhostBodyHits}). The realm itself is ended by what the attack leads to: the
+     * substitute death or the death hook ({@link SackGhostEscape}).
+     * 被持有皮套的持有方：一次经校验的武器命中或一次原版伤害到达了本体。布袋鬼的时钟停走、布袋鬼已不在，或攻击者是主人本人或其
+     * 一方时忽略（按未命中处理）；否则就是对布袋鬼的攻击（{@link SackGhostBodyHits}）。里世界本身由这次攻击的后果结束：替死或
      * 死亡钩子（{@link SackGhostEscape}）。
      */
-    private static boolean onBodyHit(MagicianPlaybackEntity puppet, UUID ownerId,
-                                     @Nullable ServerPlayerEntity attacker, Identifier reason,
-                                     @Nullable String weaponKey) {
-        Realm realm = OPEN.get(ownerId);
-        MinecraftServer server = puppet.getServer();
-        ServerPlayerEntity owner = server == null ? null : server.getPlayerManager().getPlayer(ownerId);
-        if (realm == null || realm.body != puppet || owner == null || owner.getServerWorld() != realm.world
-                || reason == null || SackGhostClock.paused(owner)) {
-            return false;
+    private record BodyHost(UUID ownerId) implements MagicianPlaybackManager.HeldPuppetHost {
+        @Override
+        public boolean onWeaponHit(MagicianPlaybackEntity puppet, @Nullable ServerPlayerEntity attacker,
+                                   Identifier reason, @Nullable String weaponKey) {
+            ServerPlayerEntity owner = ownerBehind(puppet);
+            return owner != null && reason != null && SackGhostBodyHits.strike(owner, attacker, reason);
         }
-        return SackGhostBodyHits.strike(owner, attacker, reason);
+
+        @Override
+        public void onVanillaDamage(MagicianPlaybackEntity puppet, DamageSource source, float amount) {
+            ServerPlayerEntity owner = ownerBehind(puppet);
+            if (owner != null && source.getAttacker() instanceof ServerPlayerEntity attacker) {
+                SackGhostBodyHits.damage(owner, attacker, source, amount);
+            }
+        }
+
+        /** The ghost {@code puppet} is the body of, while it can be struck. / 以 {@code puppet} 为本体、且此刻可被击中的布袋鬼。 */
+        private @Nullable ServerPlayerEntity ownerBehind(MagicianPlaybackEntity puppet) {
+            Realm realm = OPEN.get(ownerId);
+            MinecraftServer server = puppet.getServer();
+            ServerPlayerEntity owner = server == null ? null : server.getPlayerManager().getPlayer(ownerId);
+            return realm == null || realm.body != puppet || owner == null || owner.getServerWorld() != realm.world
+                    || SackGhostClock.paused(owner) ? null : owner;
+        }
     }
 
     // ==================== upkeep / 维护 ====================

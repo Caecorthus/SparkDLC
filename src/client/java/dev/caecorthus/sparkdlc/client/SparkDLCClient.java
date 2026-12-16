@@ -386,6 +386,10 @@ public final class SparkDLCClient implements ClientModInitializer {
         if (sreGlass != null) net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap.INSTANCE.putBlock(
                 sreGlass, net.minecraft.client.render.RenderLayer.getTranslucent());
         ClientTickEvents.END_CLIENT_TICK.register(WardHudPainter::tick);
+        // The underworld of a Rain-Prayer Village round (owner 2026-12-15): the fog's fade, appended last so every
+        // earlier client listener keeps its place. / 祈雨村对局的里世界（所有者 2026-12-15）：雾的渐变，追加在最后，所有更早的
+        // 客户端监听器位置不变。
+        dev.caecorthus.sparkdlc.client.gamemode.rainvillage.RainVillageUnderworldLook.register();
     }
 
     /**

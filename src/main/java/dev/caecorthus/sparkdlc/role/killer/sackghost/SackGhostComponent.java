@@ -193,7 +193,13 @@ public final class SackGhostComponent implements AutoSyncedComponent, ClientTick
         sync();
     }
 
-    /** Server only: sets the stage (0..4) and syncs a change. / 仅服务端：设置阶段（0..4），有变化时同步。 */
+    /**
+     * Server only: sets the stage (0..4) and syncs a change; the ticker announces a higher one. For a
+     * {@link #started()} component: a stage given to one that never began passes for a start, so the ticker would skip
+     * {@link #begin} and its population and draw cooldown.
+     * 仅服务端：设置阶段（0..4），有变化时同步；更高的阶段由计时器播报。用于已 {@link #started()} 的组件：给从未启动的组件设置阶段会被
+     * 当作已启动，计时器便会跳过 {@link #begin}，缺少其中的人数与抽取冷却。
+     */
     public void setStage(int stage) {
         int next = Math.clamp(stage, SackGhostRules.STAGE_NOT_STARTED, SackGhostRules.MAX_STAGE);
         if (next != this.stage) {

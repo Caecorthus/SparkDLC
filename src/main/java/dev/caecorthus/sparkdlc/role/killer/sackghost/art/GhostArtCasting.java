@@ -5,6 +5,7 @@
 package dev.caecorthus.sparkdlc.role.killer.sackghost.art;
 
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.gamemode.rainvillage.RainVillageRoundComponent;
 import dev.caecorthus.sparkdlc.item.firepoker.FirePokerFallAttributionService;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
@@ -48,10 +49,10 @@ import java.util.List;
 /**
  * The one server cast path of the eight ghost arts (spec 3.5 and 4.1–4.8). An art is an item of no role (iron rule):
  * nothing here reads the holder's role, faction or stage. What decides a cast is the round, the holder's own state
- * ({@link #CASTER}, no shade, no daze, no time-stop freeze, not swallowed or carried, the trait weapon lock, the
+ * ({@link #CASTER}, not in a Rain-Prayer Village's surface world, no shade, no daze, no time-stop freeze, not swallowed or carried, the trait weapon lock, the
  * item's vanilla cooldown) and, per target, {@link SackGhostTargets#artTarget}. A cast that fails costs nothing.
  * 八种诡物在服务端的唯一施放路径（规格 3.5 与 4.1–4.8）。诡物不属于任何职业（铁令）：这里不读取持有者的职业、阵营或阶段。决定施放的是
- * 对局、持有者自身的状态（{@link #CASTER}、非鬼影、未眩晕、未被时停冻结、未被吞下或扛起、词条武器锁、物品的原版冷却），以及对每个目标的
+ * 对局、持有者自身的状态（{@link #CASTER}、不在祈雨村的表世界、非鬼影、未眩晕、未被时停冻结、未被吞下或扛起、词条武器锁、物品的原版冷却），以及对每个目标的
  * {@link SackGhostTargets#artTarget}。施放失败不消耗任何东西。
  *
  * <p>Order of a cast: the gates; a Shroud used while shrouded ends it; an Echo used while the holder's echo is
@@ -73,6 +74,7 @@ public final class GhostArtCasting {
     public static final String NO_LANDING_KEY = "message.sparkdlc.ghost_art.no_landing";
     public static final String NO_TARGET_KEY = "message.sparkdlc.ghost_art.no_target";
     public static final String PARASITE_KEY = "message.sparkdlc.ghost_art.parasite";
+    public static final String PARASITE_VIRTUAL_KEY = "message.sparkdlc.ghost_art.parasite_virtual";
     public static final String PARASITE_ENDED_KEY = "message.sparkdlc.ghost_art.parasite_ended";
     public static final String SHROUD_STARTED_KEY = "message.sparkdlc.ghost_art.shroud_started";
     public static final String SHROUD_ENDED_KEY = "message.sparkdlc.ghost_art.shroud_ended";
@@ -87,6 +89,7 @@ public final class GhostArtCasting {
     public static boolean mayCast(ServerPlayerEntity holder, ItemStack stack) {
         return stack != null && stack.getItem() instanceof GhostArtItem && CASTER.test(holder)
                 && !SackGhostEscape.inShade(holder)
+                && !RainVillageRoundComponent.KEY.get(holder.getWorld()).onSurface()
                 && !TaotieHeadDaze.isDazed(holder)
                 && !TimeStops.isFrozen(holder)
                 && !NoellesTaotieSeekerBridge.isSwallowed(holder)
@@ -338,7 +341,8 @@ public final class GhostArtCasting {
         if (target == null || GhostArtUpkeep.isParasitized(target)) {
             return fail(holder, NO_TARGET_KEY);
         }
-        target.sendMessage(Text.translatable(PARASITE_KEY), false);
+        target.sendMessage(Text.translatable(
+                GhostArtUpkeep.feedsVirtually(target) ? PARASITE_VIRTUAL_KEY : PARASITE_KEY), false);
         SackGhostEffects.send(world, SackGhostEffect.PARASITE, target.getPos(), SackGhostRules.PARASITE_DURATION_TICKS,
                 target.getId(), holder.getId());
         // Last: a target whose mood is already empty is executed at once, which ends the effect just sent.

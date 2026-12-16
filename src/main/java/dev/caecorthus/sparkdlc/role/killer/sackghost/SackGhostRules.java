@@ -222,6 +222,13 @@ public final class SackGhostRules {
      * 没有真实心情值的目标改由每次里世界各自的计数承受近战（负责人决定 4）：池子这么大，不回复，里世界结束时重置。
      */
     public static final int VIRTUAL_HEALTH = 20;
+    /**
+     * Body points a weapon that says no damage of its own takes from a ghost whose life is one number
+     * ({@code health.vitality}) through its lying body: between the pistols (85) and the AXMC (200).
+     * 不自带伤害数值的武器经由躺卧的本体，从生命为单一数值（{@code health.vitality}）的布袋鬼身上扣除的部位伤害点：介于手枪（85）与
+     * AXMC（200）之间。
+     */
+    public static final int BODY_HIT_POINTS = 150;
     public static final double REALM_PRESSURE_RANGE = 15.0D;
     public static final int REALM_PRESSURE_INTERVAL_TICKS = 5;
     public static final int REALM_PRESSURE_EFFECT_TICKS = 30;

@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.block.vending.VendingCurrency;
 import dev.caecorthus.sparkdlc.block.vending.VendingOffer;
 import dev.caecorthus.sparkdlc.block.vending.VendingView;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.codec.PacketCodecs;
@@ -33,8 +34,7 @@ public record VendingMachineViewS2CPacket(BlockPos pos, Mode mode, List<VendingO
     public static final Id<VendingMachineViewS2CPacket> ID = new Id<>(PAYLOAD_ID);
     public static final PacketCodec<RegistryByteBuf, VendingMachineViewS2CPacket> CODEC = PacketCodec.tuple(
             BlockPos.PACKET_CODEC, VendingMachineViewS2CPacket::pos,
-            PacketCodecs.indexed(index -> Mode.values()[Math.floorMod(index, Mode.values().length)], Mode::ordinal),
-            VendingMachineViewS2CPacket::mode,
+            Mode.PACKET_CODEC, VendingMachineViewS2CPacket::mode,
             VendingOffer.LIST_PACKET_CODEC, VendingMachineViewS2CPacket::offers,
             PacketCodecs.VAR_INT.collect(PacketCodecs.toList(VendingCurrency.values().length)),
             VendingMachineViewS2CPacket::balances,
@@ -42,7 +42,12 @@ public record VendingMachineViewS2CPacket(BlockPos pos, Mode mode, List<VendingO
             VendingMachineViewS2CPacket::new
     );
 
-    public enum Mode { OPEN_SHOP, REFRESH_SHOP, OPEN_EDITOR }
+    public enum Mode {
+        OPEN_SHOP, REFRESH_SHOP, OPEN_EDITOR;
+
+        static final PacketCodec<ByteBuf, Mode> PACKET_CODEC =
+                PacketCodecs.indexed(index -> values()[Math.floorMod(index, values().length)], Mode::ordinal);
+    }
 
     @Override
     public Id<? extends CustomPayload> getId() {

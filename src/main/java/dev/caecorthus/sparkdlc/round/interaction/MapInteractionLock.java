@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.round.interaction;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.merchant.MerchantComponent;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.block.OrnamentBlock;
@@ -45,7 +46,8 @@ import java.util.Set;
  * </ul>
  * Blocks of the game's own namespaces (this mod, Wathe and its legacy id, NoellesRoles, StarRailExpress, Wathe Extras,
  * Wathe Extended) are gameplay and stay usable: vending machines, beverage plates, task and scene blocks. Lecterns stay
- * readable; vanilla never lets an adventure-mode player take the book. Creative-mode players, spectators, the editing
+ * readable; vanilla never lets an adventure-mode player take the book. A mob bound as a shop
+ * ({@code merchant.MerchantComponent}) is gameplay as well. Creative-mode players, spectators, the editing
  * copy and every world without a running round are left alone.
  * <p>
  * A locked block only loses its own use: {@code MapInteractionLockMixin} answers for the block state on both sides, so
@@ -63,7 +65,7 @@ import java.util.Set;
  *     {@code HorseInventoryLockMixin} 关闭。</li>
  * </ul>
  * 游戏自身命名空间（本模组、Wathe 及其旧 id、NoellesRoles、StarRailExpress、Wathe Extras、Wathe Extended）的方块属于玩法，
- * 保持可用：售货机、饮品餐盘、任务与场景方块。讲台保持可读；原版从不允许冒险模式玩家取走书。创造模式玩家、旁观者、编辑副本
+ * 保持可用：售货机、饮品餐盘、任务与场景方块。讲台保持可读；原版从不允许冒险模式玩家取走书。绑定为商店的生物（{@code merchant.MerchantComponent}）也属于玩法。创造模式玩家、旁观者、编辑副本
  * 以及没有进行中对局的世界不受影响。
  * <p>
  * 被锁的方块只失去它自身的使用：{@code MapInteractionLockMixin} 在两端替方块状态作答，于是这次点击像点在普通墙面上一样继续
@@ -83,7 +85,8 @@ public final class MapInteractionLock {
 
     public static void register() {
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
-                applies(player) && isLockedUse(entity) ? ActionResult.FAIL : ActionResult.PASS);
+                applies(player) && isLockedUse(entity) && !MerchantComponent.isMerchant(entity)
+                        ? ActionResult.FAIL : ActionResult.PASS);
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
                 applies(player) && isLockedAttack(entity) ? ActionResult.FAIL : ActionResult.PASS);
     }

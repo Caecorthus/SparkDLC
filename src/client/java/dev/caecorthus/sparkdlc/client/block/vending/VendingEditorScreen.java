@@ -1,9 +1,7 @@
 package dev.caecorthus.sparkdlc.client.block.vending;
 
 import dev.caecorthus.sparkdlc.block.vending.VendingOffer;
-import dev.caecorthus.sparkdlc.net.SaveVendingMachineC2SPacket;
-import dev.caecorthus.sparkdlc.net.VendingMachineViewS2CPacket;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import dev.caecorthus.sparkdlc.block.vending.VendingView;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.tooltip.Tooltip;
@@ -17,14 +15,13 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 import net.minecraft.util.Language;
-import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The goods editor of one vending machine, for creative-mode operators. Left: one page of fifteen slots in the
+ * The goods editor of one vending machine or merchant ({@link VendingTarget}), for creative-mode operators. Left: one page of fifteen slots in the
  * machine's three-by-five layout (page 1 is the window), one slot selected, and the page arrows (the mouse wheel over
  * the grid turns pages too). There is always one blank page after the last page with goods, so a map maker can keep
  * adding; it disappears again when left empty. Gaps stay gaps. Right: the selected slot's count, currency, price and Clear, and below them the
@@ -33,7 +30,7 @@ import java.util.List;
  * Right-clicking a slot clears it. Done sends the goods page by page (a client payload is limited to 32 KiB); Cancel
  * and Esc drop the changes. The server checks the editor's rights, reach and values again on save.
  * <p>
- * 一台售货机的货品编辑界面，供创造模式管理员使用。左侧：按售货机三列五层排列的一页十五个货位（第 1 页即橱窗），同一时间选中
+ * 一台售货机或一名商人（{@link VendingTarget}）的货品编辑界面，供创造模式管理员使用。左侧：按售货机三列五层排列的一页十五个货位（第 1 页即橱窗），同一时间选中
  * 一个，下方是翻页箭头（在网格上滚动鼠标滚轮也能翻页）。最后一页有货的页之后总有一页空白页，便于地图作者继续添加；留空时它会
  * 再次消失。中间的空位保持为空。右侧：选中货位
  * 的数量、货币、价格与清空按钮，其下是玩家自己的物品栏；点击其中的物品会把它（含数量与组件）复制到选中的货位，玩家的物品保留
@@ -60,7 +57,7 @@ public final class VendingEditorScreen extends Screen {
     /** Digits of the largest price. / 最高价格的位数。 */
     private static final int PRICE_DIGITS = Integer.toString(VendingOffer.MAX_PRICE).length();
 
-    private final BlockPos pos;
+    private final VendingTarget target;
     /** Every slot being edited, absolute index; slots past the end are empty. / 正在编辑的全部货位，按绝对序号；末尾之后的货位为空。 */
     private final List<VendingOffer> offers;
     private int page;
@@ -78,10 +75,10 @@ public final class VendingEditorScreen extends Screen {
     private ButtonWidget nextButton;
     private TextFieldWidget priceField;
 
-    public VendingEditorScreen(VendingMachineViewS2CPacket payload) {
-        super(Text.translatable(KEY + "title"));
-        this.pos = payload.pos();
-        this.offers = new ArrayList<>(payload.offers());
+    VendingEditorScreen(VendingTarget target, VendingView view) {
+        super(target.editorTitle());
+        this.target = target;
+        this.offers = new ArrayList<>(view.offers());
     }
 
     private int left() {
@@ -148,11 +145,11 @@ public final class VendingEditorScreen extends Screen {
 
     @Override
     public void tick() {
-        if (client == null || client.player == null || !VendingMachineClient.machineStands(client, pos)) {
+        if (client == null || client.player == null || !target.stands(client)) {
             close();
             return;
         }
-        doneButton.active = VendingMachineClient.inReach(client, pos);
+        doneButton.active = target.inReach(client);
     }
 
     // ---- Editing / 编辑 ----
@@ -301,7 +298,7 @@ public final class VendingEditorScreen extends Screen {
         int start = 0;
         do {
             List<VendingOffer> pageOffers = List.copyOf(all.subList(start, Math.min(start + VendingOffer.PAGE_SIZE, total)));
-            ClientPlayNetworking.send(new SaveVendingMachineC2SPacket(pos, start, total, pageOffers));
+            target.sendPage(start, total, pageOffers);
             start += VendingOffer.PAGE_SIZE;
         } while (start < total);
         close();
@@ -466,8 +463,8 @@ public final class VendingEditorScreen extends Screen {
             }
         }
 
-        boolean inReach = client != null && VendingMachineClient.inReach(client, pos);
-        Text status = inReach ? Text.translatable(KEY + "hint") : Text.translatable(KEY + "too_far");
+        boolean inReach = client != null && target.inReach(client);
+        Text status = inReach ? Text.translatable(KEY + "hint") : target.tooFar();
         context.drawCenteredTextWithShadow(textRenderer, status, width / 2, y + 208,
                 inReach ? VendingGui.HINT : VendingGui.WARNING);
 

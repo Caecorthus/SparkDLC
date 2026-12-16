@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.replay;
 
+import dev.caecorthus.sparkdlc.merchant.MerchantReplay;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.replay.net.ReplaySnapshot;
 import dev.doctor4t.wathe.record.GameRecordTypes;
@@ -29,7 +30,7 @@ public final class ReplayLineCategories {
                     ReplaySnapshot.Category.DEATH;
             case SparkReplayApi.ROLE_CHANGED_EVENT_TYPE, NOELLES_SHADOW_TRANSFORM -> ReplaySnapshot.Category.CONVERSION;
             case GameRecordTypes.SKILL_USE -> ReplaySnapshot.Category.SKILL;
-            case GameRecordTypes.SHOP_PURCHASE -> ReplaySnapshot.Category.SHOP;
+            case GameRecordTypes.SHOP_PURCHASE, MerchantReplay.PURCHASE_EVENT_TYPE -> ReplaySnapshot.Category.SHOP;
             case GameRecordTypes.ITEM_USE, GameRecordTypes.ITEM_PICKUP, GameRecordTypes.PLATTER_TAKE,
                  GameRecordTypes.PLAYER_POISONED -> ReplaySnapshot.Category.ITEM;
             default -> ReplaySnapshot.Category.OTHER;

@@ -35,6 +35,7 @@ public final class MerchantComponent implements AutoSyncedComponent, VendingStoc
     public static final ComponentKey<MerchantComponent> KEY = ComponentRegistry.getOrCreate(
             SparkDLC.id("merchant"), MerchantComponent.class);
 
+    private static final String BOUND_KEY = "bound";
     private static final String STILLED_KEY = "stilled";
     private static final String SHIELDED_KEY = "shielded";
 
@@ -54,16 +55,17 @@ public final class MerchantComponent implements AutoSyncedComponent, VendingStoc
         return entity instanceof MobEntity mob && KEY.get(mob).bound;
     }
 
+    public boolean isBound() {
+        return bound;
+    }
+
     /**
-     * Server: makes the mob a merchant that stays where it stands: it never despawns and nothing in a round can hurt
+     * Server: makes an unbound mob a merchant that stays where it stands: it never despawns and nothing in a round can hurt
      * it. A vanilla mob also loses its AI, and with it falling and being pushed; another mod's NPC keeps its own.
-     * 服务端：让该生物成为留在原地的商人：不会消失，对局中的任何东西都伤不了它。原版生物还会失去 AI，也就不再下落或被推动；
+     * 服务端：让一个未绑定的生物成为留在原地的商人：不会消失，对局中的任何东西都伤不了它。原版生物还会失去 AI，也就不再下落或被推动；
      * 其他模组的 NPC 保留自己的 AI。
      */
-    void bind() {
-        if (bound) {
-            return;
-        }
+    public void bind() {
         bound = true;
         mob.setPersistent();
         if (mob instanceof WanderingTraderEntity trader) {
@@ -81,7 +83,7 @@ public final class MerchantComponent implements AutoSyncedComponent, VendingStoc
     }
 
     /** Server: an ordinary mob again, its goods gone. / 服务端：恢复为普通生物，货品清空。 */
-    void unbind() {
+    public void unbind() {
         bound = false;
         offers = List.of();
         if (shielded) {
@@ -118,16 +120,16 @@ public final class MerchantComponent implements AutoSyncedComponent, VendingStoc
     @Override
     public void writeToNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
         if (bound) {
+            tag.putBoolean(BOUND_KEY, true);
             VendingOffer.writeList(tag, offers, registryLookup);
             tag.putBoolean(STILLED_KEY, stilled);
             tag.putBoolean(SHIELDED_KEY, shielded);
         }
     }
 
-    /** Cardinal Components only calls this for a mob whose data has the component, so it is a merchant's. / Cardinal Components 只对数据中带有该组件的生物调用这里，因此它是商人的数据。 */
     @Override
     public void readFromNbt(@NotNull NbtCompound tag, RegistryWrapper.WrapperLookup registryLookup) {
-        bound = true;
+        bound = tag.contains(BOUND_KEY);
         offers = VendingOffer.readList(tag, registryLookup);
         stilled = tag.getBoolean(STILLED_KEY);
         shielded = tag.getBoolean(SHIELDED_KEY);

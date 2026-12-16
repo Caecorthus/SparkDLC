@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:villager",
+    "minecraft:wandering_trader",
+    {
+      "id": "easy_npc:humanoid",
+      "required": false
+    },
+    {
+      "id": "easy_npc:humanoid_slim",
+      "required": false
+    }
+  ]
+}

@@ -257,7 +257,6 @@ public final class RainVillageService {
         for (ServerPlayerEntity player : order) {
             RainVillageSide side = assigned.get(player.getUuid());
             announce(player, side, roles.get(player.getUuid()));
-            player.sendMessage(RainVillageRiteService.task(world, round, side), false);
         }
     }
 

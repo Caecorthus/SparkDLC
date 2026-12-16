@@ -67,11 +67,16 @@ public final class RainVillageRiteService {
         return usable(world, RainVillageMapComponent.KEY.get(world).altar()) && !usablePlaces(world).isEmpty();
     }
 
-    /** Right after the round's own begin, which left no objectives. / 紧接对局自身的开始；后者不留下任何目标。 */
+    /**
+     * Right after the round's own begin. A world saved or copied in the middle of a round still holds that round's
+     * objectives, which a map without any must not take over.
+     * 紧接对局自身的开始。在对局中途存盘或复制的世界仍留有那一局的目标，没有目标的地图不得沿用它们。
+     */
     static void begin(ServerWorld world) {
+        RainVillageRiteComponent rite = RainVillageRiteComponent.KEY.get(world);
+        rite.clear();
         if (mapHasObjectives(world)) {
-            RainVillageRiteComponent.KEY.get(world).begin(RainVillageMapComponent.KEY.get(world).altar(),
-                    usablePlaces(world));
+            rite.begin(RainVillageMapComponent.KEY.get(world).altar(), usablePlaces(world));
         }
     }
 
@@ -142,6 +147,7 @@ public final class RainVillageRiteService {
 
     private static void followCarriers(ServerWorld world, RainVillageRiteComponent rite) {
         RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(world);
+        List<RainVillageRelic> fallen = new ArrayList<>();
         for (RelicView view : rite.relics()) {
             if (view.state() != State.CARRIED) {
                 continue;
@@ -149,11 +155,13 @@ public final class RainVillageRiteService {
             PlayerEntity carrier = world.getPlayerByUuid(view.carrier());
             if (carrier == null || !isLivingOperator(round, carrier)) {
                 rite.fall(view.relic());
-                tellOperators(world, Text.translatable(KEY_PREFIX + "fell", name(view.relic()))
-                        .formatted(Formatting.RED));
+                fallen.add(view.relic());
             } else if (carrier.isOnGround() && usable(world, carrier.getPos())) {
                 rite.setFallPosition(view.relic(), carrier.getPos());
             }
+        }
+        if (!fallen.isEmpty()) {
+            tellOperators(world, Text.translatable(KEY_PREFIX + "fell", names(fallen)).formatted(Formatting.RED));
         }
     }
 
@@ -187,12 +195,12 @@ public final class RainVillageRiteService {
         RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(world);
         for (ServerPlayerEntity player : world.getPlayers()) {
             if (round.sideOf(player) == RainVillageSide.OPERATORS) {
-                player.sendMessage(Text.translatable(KEY_PREFIX + "released.operators", operator.getName(), dead,
-                        name(relic), done, total).formatted(Formatting.GREEN), false);
+                tell(player, Text.translatable(KEY_PREFIX + "released.operators", operator.getName(), dead,
+                        name(relic), done, total).formatted(Formatting.GREEN));
                 RainVillageService.title(player, name(relic), Text.translatable(KEY_PREFIX + "released.title", dead));
             } else {
-                player.sendMessage(Text.translatable(KEY_PREFIX + "released", dead, done, total)
-                        .formatted(Formatting.GREEN), false);
+                tell(player, Text.translatable(KEY_PREFIX + "released", dead, done, total)
+                        .formatted(Formatting.GREEN));
             }
         }
     }
@@ -206,20 +214,24 @@ public final class RainVillageRiteService {
         }
         List<RelicView> before = rite.relics();
         rite.offerAll(operator.getUuid());
-        MutableText offered = Text.empty();
+        List<RainVillageRelic> offered = new ArrayList<>();
         for (RelicView view : before) {
             if (operator.getUuid().equals(view.carrier())) {
-                offered.append(offered.getSiblings().isEmpty() ? "" : " ").append(name(view.relic()));
+                offered.add(view.relic());
                 RainVillageReplay.recordOffered(operator, view.relic());
             }
         }
-        Text line = Text.translatable(KEY_PREFIX + "offered", offered, rite.count(State.OFFERED), before.size())
-                .formatted(Formatting.GOLD);
+        Text line = Text.translatable(KEY_PREFIX + "offered", names(offered), rite.count(State.OFFERED),
+                before.size()).formatted(Formatting.GOLD);
+        boolean all = rite.allOffered();
+        RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(world);
         for (ServerPlayerEntity player : world.getPlayers()) {
-            player.sendMessage(line, false);
-        }
-        if (rite.allOffered()) {
-            tellOperators(world, Text.translatable(KEY_PREFIX + "all_offered").formatted(Formatting.GOLD));
+            tell(player, line);
+            if (all && round.sideOf(player) == RainVillageSide.OPERATORS) {
+                RainVillageService.title(player,
+                        Text.translatable(KEY_PREFIX + "all_offered").formatted(Formatting.GOLD),
+                        Text.translatable(KEY_PREFIX + "all_offered.subtitle"));
+            }
         }
     }
 
@@ -235,7 +247,7 @@ public final class RainVillageRiteService {
         RainVillageReplay.recordFinale(world);
         Text line = Text.translatable(KEY_PREFIX + "settled").formatted(Formatting.AQUA);
         for (ServerPlayerEntity player : world.getPlayers()) {
-            player.sendMessage(line, false);
+            tell(player, line);
         }
         RainVillageService.escape(world);
     }
@@ -267,8 +279,23 @@ public final class RainVillageRiteService {
         return Text.translatable(relic.nameKey()).formatted(Formatting.GOLD);
     }
 
-    // The action bar is the mode's own there: its other two lines are for the surface and for the waiting dead.
-    // 此时动作栏归本模式独用：另外两种文字分别用于表世界与等待归来的死者。
+    private static Text names(List<RainVillageRelic> relics) {
+        MutableText names = Text.empty();
+        for (RainVillageRelic relic : relics) {
+            names.append(names.getSiblings().isEmpty() ? "" : " ").append(name(relic));
+        }
+        return names;
+    }
+
+    // Wathe does not draw the chat for whoever is alive in a round (WatheClient.shouldDisableChat): they read the line
+    // in the action bar, the dead and the bystanders in the chat.
+    // Wathe 不为对局中存活的人绘制聊天栏（WatheClient.shouldDisableChat）：他们在动作栏读到这句话，死者与旁观者则在聊天栏读到。
+    private static void tell(ServerPlayerEntity player, Text line) {
+        player.sendMessage(line, GameFunctions.isPlayerPlayingAndAlive(player));
+    }
+
+    // The action bar is the mode's own there: its other lines are for the surface, for the waiting dead and the news
+    // of `tell`. / 此时动作栏归本模式独用：其余文字用于表世界、等待归来的死者以及 `tell` 的消息。
     private static void note(ServerPlayerEntity operator, int ticks, MutableText progress) {
         if (ticks % RainVillageRules.RITE_NOTE_TICKS == 0) {
             operator.sendMessage(progress.formatted(Formatting.YELLOW), true);
@@ -279,7 +306,7 @@ public final class RainVillageRiteService {
         RainVillageRoundComponent round = RainVillageRoundComponent.KEY.get(world);
         for (ServerPlayerEntity player : world.getPlayers()) {
             if (round.sideOf(player) == RainVillageSide.OPERATORS) {
-                player.sendMessage(line, false);
+                tell(player, line);
             }
         }
     }

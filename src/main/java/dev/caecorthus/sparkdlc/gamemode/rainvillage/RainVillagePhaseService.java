@@ -29,7 +29,8 @@ import java.util.Set;
  *     <li>The surface world ({@link #beginSurface}): {@link RainVillageRules#SURFACE_TICKS} on Wathe's clock, clear
  *     day. Every living online member may vote to leave it early ({@link #vote}, the key is the client's
  *     {@code RainVillageClient}); the votes are counted anew against the living on every tick, so somebody who left
- *     blocks nothing, and the action bar says once a second how it stands.</li>
+ *     blocks nothing, and the action bar says once a second how it stands, after telling each side its task for the
+ *     first {@link RainVillageRules#SURFACE_TASK_TICKS} (Wathe does not draw the chat for the living).</li>
  *     <li>The underworld ({@link #enterUnderworld}): the time of the start command, at night and in the rain, behind
  *     Wathe's own fade. While it lasts the Sack Ghost's stage follows the clock ({@link #raiseGhostStage}).</li>
  *     <li>Places ({@link RainVillageMapComponent#spawnPoints}): the Operators are dealt out to their initial points at
@@ -42,7 +43,8 @@ import java.util.Set;
  * <ul>
  *     <li>表世界（{@link #beginSurface}）：Wathe 时钟上的 {@link RainVillageRules#SURFACE_TICKS}，晴朗的白天。每名存活的在线成员
  *     都可投票提前离开（{@link #vote}，按键在客户端的 {@code RainVillageClient}）；每个 tick 都按当前存活者重新计票，因此离开的人
- *     不会造成阻碍；动作栏每秒显示一次进展。</li>
+ *     不会造成阻碍；动作栏先在最初的 {@link RainVillageRules#SURFACE_TASK_TICKS} 内告诉双方各自要做什么
+ *     （Wathe 不为存活者绘制聊天栏），之后每秒显示一次进展。</li>
  *     <li>里世界（{@link #enterUnderworld}）：时长为开局命令的时间，夜晚并下雨，以 Wathe 自身的黑幕过渡。期间布袋鬼的阶段跟随时钟
  *     （{@link #raiseGhostStage}）。</li>
  *     <li>位置（{@link RainVillageMapComponent#spawnPoints}）：干员只在开局时依次分配到各自的初始点，进入里世界时就在原本所站之处。
@@ -102,10 +104,13 @@ public final class RainVillagePhaseService {
             return;
         }
         if (time.getTime() % 20 == 0) {
+            boolean opening = time.getTime() > RainVillageRules.SURFACE_TICKS - RainVillageRules.SURFACE_TASK_TICKS;
             Text state = Text.translatable("message.sparkdlc.rain_village.surface", time.getTime() / 20,
                     Text.keybind(SKIP_KEY), votes, needed).formatted(Formatting.YELLOW);
             for (ServerPlayerEntity voter : voters) {
-                voter.sendMessage(state, true);
+                // Who has voted already sees the vote count at once. / 已投票者会立即看到票数。
+                boolean task = opening && !round.skipVotes().contains(voter.getUuid());
+                voter.sendMessage(task ? RainVillageRiteService.task(world, round, round.sideOf(voter)) : state, true);
             }
         }
     }

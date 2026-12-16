@@ -1605,12 +1605,18 @@ public final class RainVillageGameTest implements FabricGameTest {
         test.complete();
     }
 
-    /** Without a usable altar, or without a usable place, a round has no objectives and runs on. / 没有可用的祭坛或没有可用的位置时，对局没有目标，照常进行。 */
+    /**
+     * Without a usable altar, or without a usable place, a round has no objectives and runs on, even where the world
+     * still holds those of an unfinished round.
+     * 没有可用的祭坛或没有可用的位置时，对局没有目标，照常进行；即使世界里还留着一局未完成对局的目标也是如此。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = ROUND_BATCH)
     public void aMapWithoutPlacesPlaysWithoutObjectives(TestContext test) {
         for (boolean altar : new boolean[]{false, true}) {
             try (Round table = new Round(test)) {
                 table.setUpRite(RainVillageRelic.SHUTTLE);
+                RainVillageRiteService.begin(table.world);
+                require(table.rite.hasObjectives(), "an unfinished round left its objectives");
                 Vec3d outside = table.map.altar().add(500, 0, 0);
                 if (altar) {
                     table.map.setRelicPlace(RainVillageRelic.SHUTTLE, outside);

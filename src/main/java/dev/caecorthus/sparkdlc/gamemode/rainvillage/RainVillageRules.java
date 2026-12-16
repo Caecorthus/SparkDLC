@@ -27,6 +27,8 @@ public final class RainVillageRules {
 
     /** The surface world, unless a vote ends it earlier. / 表世界的时长，投票可提前结束。 */
     public static final int SURFACE_TICKS = 3 * 60 * 20;
+    /** How long the surface's action bar first says what to do. / 表世界的动作栏先用多久说明要做什么。 */
+    public static final int SURFACE_TASK_TICKS = 15 * 20;
     /** Wathe's fade at the switch: black above 40, one less each tick. / 切换时 Wathe 的黑幕：高于 40 为全黑，每 tick 减一。 */
     public static final int SWITCH_FADE = 60;
 

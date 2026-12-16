@@ -1,11 +1,12 @@
 package dev.caecorthus.sparkdlc.command;
 
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import dev.caecorthus.sparkdlc.round.mapreset.api.MapEditScreenEdits;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
 
 /**
  * A command branch that changes the set-up a map keeps in a world component of the world it is run in (the team
@@ -40,10 +41,8 @@ import net.minecraft.text.Text;
  * 绑定与解除绑定商人（{@link MerchantCommand}）写入的是该世界中的生物，同样如此包装。
  */
 final class MapSetupEdit {
-    static final SimpleCommandExceptionType RESET_FROZEN = new SimpleCommandExceptionType(
-            Text.translatableWithFallback("commands.sparkdlc.map_setup.reset_frozen",
-                    "This editing copy is being reset to the published map; its set-up cannot be changed until "
-                            + "the reset has finished"));
+    static final SimpleCommandExceptionType RESET_FROZEN =
+            new SimpleCommandExceptionType(MapEditScreenEdits.RESET_FROZEN);
 
     private MapSetupEdit() {
     }
@@ -52,12 +51,17 @@ final class MapSetupEdit {
     static Command<ServerCommandSource> of(Command<ServerCommandSource> edit) {
         return context -> {
             ServerWorld world = context.getSource().getWorld();
-            if (SlimeMapEdits.resetFrozen(world)) {
-                throw RESET_FROZEN.create();
-            }
+            requireNotFrozen(world);
             int result = edit.run(context);
             SlimeMapEdits.markWorldChanged(world);
             return result;
         };
+    }
+
+    /** Refuses the command while {@code world} is frozen for a reset. / {@code world} 为重置而冻结期间拒绝命令。 */
+    static void requireNotFrozen(ServerWorld world) throws CommandSyntaxException {
+        if (SlimeMapEdits.resetFrozen(world)) {
+            throw RESET_FROZEN.create();
+        }
     }
 }

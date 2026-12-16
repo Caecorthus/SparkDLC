@@ -25,7 +25,7 @@ import net.minecraft.text.Text;
  *     <li>{@code edit <entity>}: opens the editor, as a sneaking click with an empty hand does.</li>
  * </ul>
  * {@code bind} and {@code unbind} are a {@link MapSetupEdit}; {@code edit} changes nothing by itself, the editor's save
- * counts as the edit. A new command: it never had another spelling.
+ * counts as the edit, so it is only refused while the copy is frozen for a reset. A new command: it never had another spelling.
  * <p>
  * {@code /sparkdlc merchant}（管理员；所有者 2026-12-15）：执行命令时所在地图上的商人（{@code merchant}）。
  * <ul>
@@ -33,8 +33,8 @@ import net.minecraft.text.Text;
  *     <li>{@code unbind <entity>}：恢复为普通生物；货品清空。</li>
  *     <li>{@code edit <entity>}：打开编辑界面，与空手潜行右键相同。</li>
  * </ul>
- * {@code bind} 与 {@code unbind} 是 {@link MapSetupEdit}；{@code edit} 本身不改动任何内容，由编辑界面的保存计为编辑。这是一条新命令：
- * 从未有过别的写法。
+ * {@code bind} 与 {@code unbind} 是 {@link MapSetupEdit}；{@code edit} 本身不改动任何内容，由编辑界面的保存计为编辑，
+ * 因此只在副本为重置而冻结期间拒绝。这是一条新命令：从未有过别的写法。
  */
 public final class MerchantCommand {
     private static final String KEY_PREFIX = "commands.sparkdlc.merchant.";
@@ -89,6 +89,7 @@ public final class MerchantCommand {
     }
 
     private static int edit(CommandContext<ServerCommandSource> context) throws CommandSyntaxException {
+        MapSetupEdit.requireNotFrozen(context.getSource().getWorld());
         MobEntity mob = merchant(context);
         if (!MerchantService.openEditor(context.getSource().getPlayerOrThrow(), mob)) {
             throw CANNOT_EDIT.create();
@@ -96,10 +97,15 @@ public final class MerchantCommand {
         return Command.SINGLE_SUCCESS;
     }
 
-    /** A selector can also find a mob of another world, which is no part of this map. / 选择器也能找到其他世界的生物，它不属于这张地图。 */
+    /**
+     * The mob in the command's own world. Copies of a map keep their mobs' UUIDs, and vanilla answers with the first
+     * loaded world that has the mob, so the one standing here is looked up by the UUID of what was found.
+     * 命令所在世界中的那个生物。地图副本会保留生物的 UUID，而原版返回最先找到它的已加载世界中的那一个，因此用找到的实体的 UUID 重新查找
+     * 站在这里的那一个。
+     */
     private static MobEntity mob(CommandContext<ServerCommandSource> context) throws CommandSyntaxException {
-        Entity entity = EntityArgumentType.getEntity(context, "entity");
-        if (!(entity instanceof MobEntity mob) || mob.getWorld() != context.getSource().getWorld()) {
+        Entity found = EntityArgumentType.getEntity(context, "entity");
+        if (!(context.getSource().getWorld().getEntity(found.getUuid()) instanceof MobEntity mob)) {
             throw NOT_A_MOB.create();
         }
         return mob;

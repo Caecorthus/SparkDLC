@@ -35,6 +35,8 @@ import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
 import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -46,7 +48,9 @@ import net.minecraft.text.Text;
 import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.GameMode;
+import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -185,13 +189,13 @@ public final class MerchantGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theMerchantSurvivesACopyOfTheEntity(TestContext context) {
         VillagerEntity merchant = merchant(context, COINS, VendingOffer.EMPTY, MANA);
-        Entity copy = copyOf(context, merchant);
+        Entity copy = copyOf(context.getWorld(), merchant);
         check(MerchantComponent.isMerchant(copy), "the copy is a merchant");
         List<VendingOffer> goods = MerchantComponent.KEY.get(copy).offers();
         check(goods.size() == 3 && goods.get(0).sameAs(COINS) && goods.get(1).isEmpty() && goods.get(2).sameAs(MANA),
                 "the copy sells the same goods in the same slots: " + goods);
         check(copy.isInvulnerable() && ((MobEntity) copy).isAiDisabled(), "the copy stays where it stands");
-        check(!MerchantComponent.isMerchant(copyOf(context, villager(context))), "an ordinary villager is no merchant");
+        check(!MerchantComponent.isMerchant(copyOf(context.getWorld(), villager(context))), "an ordinary villager is no merchant");
         context.complete();
     }
 
@@ -212,6 +216,55 @@ public final class MerchantGameTest implements FabricGameTest {
         TestPlayer guest = player(context, "merchant-guest", 0, GameMode.CREATIVE);
         check(!run(guest, "sparkdlc merchant bind " + id), "a player without the admin node binds nothing");
         context.complete();
+    }
+
+    /** Wathe makes every round's server Peaceful: a bound zombie stays there, an ordinary one goes. / Wathe 会把每局的服务器设为和平难度：绑定的僵尸保留，普通僵尸消失。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aHostileMerchantStaysInPeaceful(TestContext context) {
+        MinecraftServer server = context.getWorld().getServer();
+        MobEntity merchant = context.spawnEntity(EntityType.ZOMBIE, STALL);
+        MobEntity plain = context.spawnEntity(EntityType.ZOMBIE, STALL);
+        MerchantComponent.KEY.get(merchant).bind();
+        Difficulty before = context.getWorld().getDifficulty();
+        server.setDifficulty(Difficulty.PEACEFUL, true);
+        try {
+            merchant.checkDespawn();
+            plain.checkDespawn();
+        } finally {
+            server.setDifficulty(before, true);
+        }
+        check(plain.isRemoved(), "an ordinary zombie stayed in Peaceful");
+        check(!merchant.isRemoved(), "Peaceful removed a merchant");
+        context.complete();
+    }
+
+    /**
+     * Two loaded copies of a map hold the same mob under one UUID: the command acts on the one in its own world, here
+     * the later of the two, which vanilla's lookup does not reach.
+     * 两个已加载的地图副本以同一 UUID 持有同一生物：命令作用于其所在世界中的那一个；这里是两者中靠后的世界，原版的查找到不了它。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void theCommandActsOnTheMobOfItsOwnWorld(TestContext context) {
+        ServerWorld other = context.getWorld().getServer().getWorld(World.NETHER);
+        VillagerEntity first = villager(context);
+        Entity twin = copyOf(other, first);
+        twin.setNoGravity(true);
+        twin.refreshPositionAndAngles(8.5, 100.0, 8.5, 0.0F, 0.0F);
+        other.setChunkForced(0, 0, true);
+        other.getChunk(0, 0);
+        check(other.spawnEntity(twin), "the twin did not spawn");
+        context.createTimedTaskRunner()
+                // The twin can be looked up some ticks after its chunk was asked for. / 请求区块数刻之后才能查找到它。
+                .createAndAdd(() -> check(other.getEntity(first.getUuid()) == twin, "the other world has no twin"))
+                .createAndAddReported(() -> {
+                    ServerCommandSource source = other.getServer().getCommandSource().withWorld(other).withSilent();
+                    boolean bound = run(source, "sparkdlc merchant bind " + first.getUuidAsString());
+                    boolean here = MerchantComponent.isMerchant(twin) && !MerchantComponent.isMerchant(first);
+                    twin.discard();
+                    other.setChunkForced(0, 0, false);
+                    check(bound && here, "the command did not bind the mob of its own world");
+                })
+                .completeIfSuccessful();
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -291,15 +344,19 @@ public final class MerchantGameTest implements FabricGameTest {
         check(MerchantComponent.KEY.get(merchant).offers().size() == offers.length, "the merchant was not stocked");
     }
 
-    private static Entity copyOf(TestContext context, Entity entity) {
-        Entity copy = EntityType.VILLAGER.create(context.getWorld());
+    private static Entity copyOf(ServerWorld world, Entity entity) {
+        Entity copy = EntityType.VILLAGER.create(world);
         copy.readNbt(entity.writeNbt(new NbtCompound()));
         return copy;
     }
 
     private static boolean run(ServerPlayerEntity player, String command) {
+        return run(player.getCommandSource(), command);
+    }
+
+    private static boolean run(ServerCommandSource source, String command) {
         try {
-            return player.getServer().getCommandManager().getDispatcher().execute(command, player.getCommandSource()) > 0;
+            return source.getServer().getCommandManager().getDispatcher().execute(command, source) > 0;
         } catch (CommandSyntaxException refused) {
             return false;
         }

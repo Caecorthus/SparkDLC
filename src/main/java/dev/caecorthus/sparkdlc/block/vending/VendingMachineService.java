@@ -113,6 +113,9 @@ public final class VendingMachineService {
         if (total < 0 || total > VendingOffer.MAX_OFFERS || start < 0 || start > total - page.size()) {
             return;
         }
+        if (MapEditScreenEdits.refusedByReset(player)) {
+            return;
+        }
         List<VendingOffer> next = new ArrayList<>(stock.offers());
         while (next.size() < total) {
             next.add(VendingOffer.EMPTY);
@@ -188,7 +191,7 @@ public final class VendingMachineService {
                 return fail("not_enough", currencyName);
             }
         }
-        boolean paid = free ? delivery.getAsBoolean() : VendingPayment.pay(player, offer.currency(), offer.price(), delivery);
+        boolean paid = free ? delivery.getAsBoolean() : VendingPayment.pay(player, offer, delivery);
         if (!paid) {
             return fail(attempted[0] && !delivered[0] ? "no_room" : "failed");
         }

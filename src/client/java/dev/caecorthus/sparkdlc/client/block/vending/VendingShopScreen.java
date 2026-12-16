@@ -1,12 +1,9 @@
 package dev.caecorthus.sparkdlc.client.block.vending;
 
-import dev.caecorthus.sparkdlc.SparkDlcBlocks;
 import dev.caecorthus.sparkdlc.block.vending.VendingCurrency;
-import dev.caecorthus.sparkdlc.block.vending.VendingMachineBlockEntity;
 import dev.caecorthus.sparkdlc.block.vending.VendingOffer;
-import dev.caecorthus.sparkdlc.net.BuyFromVendingMachineC2SPacket;
-import dev.caecorthus.sparkdlc.net.VendingMachineViewS2CPacket;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import dev.caecorthus.sparkdlc.block.vending.VendingView;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
@@ -14,7 +11,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
-import net.minecraft.util.math.BlockPos;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumSet;
@@ -22,18 +18,18 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * The shop of one vending machine, in pages of fifteen slots laid out three by five as in the machine's window (page 1
+ * The shop of one vending machine or merchant ({@link VendingTarget}), in pages of fifteen slots laid out three by five as in the machine's window (page 1
  * is the window itself; row 0 is the top shelf, column 0 the viewer's left; gaps stay empty wells), each with its
  * price in the currency's colour. Arrows and the mouse wheel turn pages when there is more than one. Offers the player
  * cannot pay for are drawn darker; the server still decides every purchase and answers with a refresh that carries the
  * new balances and a notice, and the refresh keeps the page. While open, the shown goods follow the machine's block
- * entity, so an edit made meanwhile shows up instead of failing as "changed". The screen closes itself when the player
- * walks out of reach or the machine is gone. It does not pause the game.
+ * entity, so an edit made meanwhile shows up instead of failing as "changed" (a merchant's goods only change with the
+ * next refresh). The screen closes itself when the player walks out of reach or the machine or merchant is gone. It does not pause the game.
  * <p>
- * 一台售货机的商店，每页十五个货位，按售货机橱窗的样子排成三列五层（第 1 页就是橱窗本身；第 0 行是最上层，第 0 列是观看者的
+ * 一台售货机或一名商人的商店（{@link VendingTarget}），每页十五个货位，按售货机橱窗的样子排成三列五层（第 1 页就是橱窗本身；第 0 行是最上层，第 0 列是观看者的
  * 左边；中间的空位显示为空格），每个货位以货币颜色显示价格。多于一页时可用箭头与鼠标滚轮翻页。玩家付不起的商品画得更暗；每次
  * 购买仍由服务端决定，并以携带新余额和提示的刷新作答，刷新后停留在当前页。打开期间显示的货品跟随售货机的方块实体，因此期间的
- * 编辑会直接显示出来，而不是以“货品有变动”失败。玩家走出交互距离或售货机消失时界面自动关闭。不暂停游戏。
+ * 编辑会直接显示出来，而不是以“货品有变动”失败（商人的货品要等下一次刷新才会变）。玩家走出交互距离，或售货机、商人消失时界面自动关闭。不暂停游戏。
  */
 public final class VendingShopScreen extends Screen {
     private static final String KEY = VendingGui.KEY;
@@ -59,7 +55,7 @@ public final class VendingShopScreen extends Screen {
     /** Why an offer can or cannot be bought, as far as the client can tell. / 就客户端所知，一件商品能否购买及原因。 */
     private enum Payable { YES, FREE_IN_CREATIVE, NO_CURRENCY, NOT_ENOUGH }
 
-    private final BlockPos pos;
+    private final VendingTarget target;
     private List<VendingOffer> offers = List.of();
     private int page;
     private final int[] balances = new int[VendingCurrency.values().length];
@@ -68,38 +64,37 @@ public final class VendingShopScreen extends Screen {
     private ButtonWidget previousButton;
     private ButtonWidget nextButton;
 
-    public VendingShopScreen(VendingMachineViewS2CPacket payload) {
-        super(SparkDlcBlocks.vendingMachine().getName());
-        this.pos = payload.pos();
-        update(payload);
+    VendingShopScreen(MinecraftClient client, VendingTarget target, VendingView view) {
+        super(target.shopTitle(client));
+        this.target = target;
+        update(view);
     }
 
-    /** Whether this shop shows the machine whose lower half is at {@code pos}. / 此商店是否显示下半部分位于 {@code pos} 的售货机。 */
-    boolean showsMachine(BlockPos pos) {
-        return this.pos.equals(pos);
+    boolean shows(VendingTarget target) {
+        return this.target.equals(target);
     }
 
     /**
      * Takes the goods, balances and notice of a view packet. A packet without a notice keeps the last one.
      * 接收视图数据包中的货品、余额与提示。不带提示的数据包保留上一条提示。
      */
-    void update(VendingMachineViewS2CPacket payload) {
-        setOffers(payload.offers());
+    void update(VendingView view) {
+        setOffers(view.offers());
         for (VendingCurrency currency : VendingCurrency.values()) {
-            balances[currency.ordinal()] = payload.balance(currency);
+            balances[currency.ordinal()] = view.balance(currency);
         }
-        payload.notice().ifPresent(text -> this.notice = text);
+        view.notice().ifPresent(text -> this.notice = text);
     }
 
     @Override
     public void tick() {
-        if (client == null || !VendingMachineClient.isUsable(client, pos)) {
+        if (client == null || !target.isUsable(client)) {
             close();
             return;
         }
-        if (client.world != null && client.world.getBlockEntity(pos) instanceof VendingMachineBlockEntity machine
-                && !sameGoods(machine.offers(), offers)) {
-            setOffers(machine.offers());
+        List<VendingOffer> live = target.liveGoods(client);
+        if (live != null && !sameGoods(live, offers)) {
+            setOffers(live);
         }
     }
 
@@ -343,7 +338,7 @@ public final class VendingShopScreen extends Screen {
         if (button == 0) {
             int slot = slotAt(mouseX, mouseY);
             if (!offer(slot).isEmpty()) {
-                ClientPlayNetworking.send(new BuyFromVendingMachineC2SPacket(pos, slot, offer(slot)));
+                target.sendPurchase(slot, offer(slot));
                 return true;
             }
         }

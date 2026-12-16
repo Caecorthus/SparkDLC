@@ -9,7 +9,6 @@ import net.minecraft.component.type.NbtComponent;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
 import net.minecraft.network.listener.ClientPlayPacketListener;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
@@ -17,7 +16,6 @@ import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.util.math.BlockPos;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -38,26 +36,21 @@ import java.util.List;
  * 的售货机重新读取），放下该物品时新售货机带上同样的货品，但只限创造模式管理员，也就是有权编辑货品的人；其他人放下的是空售货机。
  * 对着上半部分选取同样会复制（见客户端的 {@code VendingMachinePickMixin}）。
  */
-public class VendingMachineBlockEntity extends BlockEntity {
-    private static final String OFFERS_KEY = "offers";
-
+public class VendingMachineBlockEntity extends BlockEntity implements VendingStock {
     private List<VendingOffer> offers = List.of();
 
     public VendingMachineBlockEntity(BlockPos pos, BlockState state) {
         super(SparkDlcBlockEntities.vendingMachine(), pos, state);
     }
 
-    /** Every slot up to the last filled one, gaps included. / 直到最后一个有货货位的全部货位，含中间的空位。 */
+    @Override
     public List<VendingOffer> offers() {
         return offers;
     }
 
-    public VendingOffer offer(int slot) {
-        return slot >= 0 && slot < offers.size() ? offers.get(slot) : VendingOffer.EMPTY;
-    }
-
     /** Server: replaces every slot and sends the new goods to watching clients. / 服务端：替换全部货位并把新货品发给周围客户端。 */
-    void setOffers(List<VendingOffer> offers) {
+    @Override
+    public void setOffers(List<VendingOffer> offers) {
         this.offers = VendingOffer.normalize(offers);
         markDirty();
         if (world != null && !world.isClient) {
@@ -84,41 +77,22 @@ public class VendingMachineBlockEntity extends BlockEntity {
      */
     public static int stockedSlots(ItemStack stack) {
         NbtComponent data = stack.getOrDefault(DataComponentTypes.BLOCK_ENTITY_DATA, NbtComponent.DEFAULT);
-        if (data.isEmpty() || !data.contains(OFFERS_KEY)) {
+        if (data.isEmpty() || !data.contains(VendingOffer.OFFERS_KEY)) {
             return 0;
         }
-        return data.copyNbt().getList(OFFERS_KEY, NbtElement.COMPOUND_TYPE).size();
+        return data.copyNbt().getList(VendingOffer.OFFERS_KEY, NbtElement.COMPOUND_TYPE).size();
     }
 
     @Override
     protected void readNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
         super.readNbt(nbt, registries);
-        List<VendingOffer> read = new ArrayList<>();
-        NbtList list = nbt.getList(OFFERS_KEY, NbtElement.COMPOUND_TYPE);
-        for (int i = 0; i < list.size(); i++) {
-            NbtCompound entry = list.getCompound(i);
-            int slot = VendingOffer.slotOf(entry);
-            if (slot >= 0 && slot < VendingOffer.MAX_OFFERS) {
-                while (read.size() <= slot) {
-                    read.add(VendingOffer.EMPTY);
-                }
-                read.set(slot, VendingOffer.fromNbt(entry, registries));
-            }
-        }
-        offers = VendingOffer.normalize(read);
+        offers = VendingOffer.readList(nbt, registries);
     }
 
     @Override
     protected void writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registries) {
         super.writeNbt(nbt, registries);
-        NbtList list = new NbtList();
-        for (int slot = 0; slot < offers.size(); slot++) {
-            VendingOffer offer = offers.get(slot);
-            if (!offer.isEmpty()) {
-                list.add(offer.toNbt(slot, registries));
-            }
-        }
-        nbt.put(OFFERS_KEY, list);
+        VendingOffer.writeList(nbt, offers, registries);
     }
 
     @Override

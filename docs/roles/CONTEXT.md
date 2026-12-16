@@ -6141,6 +6141,27 @@ Current build baseline:
     opens `VendingShopScreen` / `VendingEditorScreen` (the shop closes itself when the machine is gone or out of
     reach, or the player is dead or a spectator, `isUsable`), registers the translucent render layer (glass) and
     `VendingMachineBlockEntityRenderer`, which stands the goods on the five shelves behind the glass.
+- `merchant/` (owner 2026-12-15): merchants, mobs that keep a vending machine's shop. No entity of the mod's own and no
+  dependency on an NPC mod: `MerchantComponent` sits on every `MobEntity` and is a `VendingStock` like the machine's block
+  entity, so `VendingMachineService` (`mayEdit`, `savePage`, `purchase`) and `VendingPayment` decide everything about
+  editing, buying and paying for both.
+  - Binding (`/sparkdlc merchant bind <entity>`) makes the mob persistent and invulnerable; a vanilla mob also loses its
+    AI, and with it falling and being pushed. Unbinding undoes what the binding changed and drops the goods. The
+    component saves nothing while unbound and syncs only the bound flag, which the click needs on the client; the goods
+    travel with `merchant_view`.
+  - The click: `MerchantService.onUseEntity`, a `UseEntityCallback` phase after the default one, so every lock answers
+    first (`MapInteractionLock` lets a bound mob through). It takes every click on a merchant on both sides, so neither
+    vanilla trading nor an NPC mod's dialog opens, and opens a screen only for the `interactAt` packet. A creative
+    operator who sneaks with an empty hand gets the editor; one who sneaks with an item reaches the mob itself.
+  - `merchant_buy` and `merchant_save` name the mob by its network id; the server looks it up in the player's own world
+    and checks that it is alive, bound and in reach. The client screens are the machine's, told apart by
+    `client.block.vending.VendingTarget`.
+  - Only merchants' purchases enter the round's record (`MerchantReplay`): coins as Wathe's `shop_purchase`, recorded
+    without firing `ShopPurchase.AFTER`; mana, traffic and hao as `sparkdlc_merchant_purchase`, which names the currency;
+    Time Stamps where they are spent.
+  - With a gun in the hand TACZ cancels the vanilla use key; its interact key works on the entity types of
+    `data/tacz/tags/entity_type/interact_key/whitelist.json` (villager, wandering trader, Easy NPC's humanoids). A
+    merchant of another type is used with the gun put away.
 - `tablet/TabletMedicalShop*` (owner 2026-12-05, "平板给所有人开一个医疗商城（仅血量模式）"): the tablet's medical shop,
   where every living round player buys any of the fifteen medical items (`health.medical`) for coins while health mode
   is on, whatever their role or faction. `TabletMedicalShopRules` (pure, both sides) holds the catalogue

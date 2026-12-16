@@ -756,6 +756,8 @@ public final class SparkDLCClient implements ClientModInitializer {
         // of the goods behind the glass and the receiver of its shop and editor views.
         // 售货机（随职业物品注册的地图作者方块）：玻璃的渲染层、玻璃后货品的渲染器，以及商店与编辑视图的接收器。
         VendingMachineClient.register();
+        // Merchants: the receiver that opens the same screens for a mob. / 商人：为生物打开同样界面的接收器。
+        dev.caecorthus.sparkdlc.client.merchant.MerchantClient.register();
         // Discoverer Night Vision line (PR #12, role-owned HUD), appended last; the request itself rides the shared
         // ability key below. / 探索者夜视行（PR #12，职业自有 HUD），追加在最后；请求本身走下方的共享技能键。
         DiscovererClientModule.init();

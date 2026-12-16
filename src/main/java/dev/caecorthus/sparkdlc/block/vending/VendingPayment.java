@@ -11,6 +11,8 @@ import dev.caecorthus.sparkdlc.role.neutral.koko.KokoParticipation;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -47,6 +49,15 @@ public final class VendingPayment {
             case HAO -> SphinxHaoParticipation.isSphinxHao(player)
                     ? SphinxHaoPlayerComponent.KEY.get(player).hao() : NOT_HELD;
         };
+    }
+
+    /** The {@link #balance} of every currency, in enum order, as a shop view carries them. / 每种货币的 {@link #balance}，按枚举顺序，供商店视图携带。 */
+    public static List<Integer> balances(ServerPlayerEntity player) {
+        List<Integer> balances = new ArrayList<>();
+        for (VendingCurrency currency : VendingCurrency.values()) {
+            balances.add(balance(player, currency));
+        }
+        return balances;
     }
 
     /**

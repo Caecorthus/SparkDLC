@@ -28,7 +28,8 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 /**
- * The vending machine on the server: who may edit and buy, the screen round trips and the purchase itself.
+ * The vending machine on the server: who may edit and buy, the screen round trips and the purchase itself. The rules
+ * ({@link #mayEdit}, {@link #savePage}, {@link #purchase}) also serve the merchants ({@code merchant.MerchantService}).
  * <ul>
  *   <li>Editing: only a creative-mode operator (permission level 2, the rule of command blocks and of the shining
  *   neon pillar), by sneak-right-clicking with an empty hand. The editor saves page by page.</li>
@@ -39,7 +40,8 @@ import java.util.function.BooleanSupplier;
  *   limited inventory, into the shown second row ({@link LimitedInventoryDelivery#insertInShownSlot}); without room
  *   nothing is charged. Stock is unlimited.</li>
  * </ul>
- * 服务端的售货机：谁能编辑与购买、界面往返以及购买本身。
+ * 服务端的售货机：谁能编辑与购买、界面往返以及购买本身。其中的规则（{@link #mayEdit}、{@link #savePage}、{@link #purchase}）
+ * 也供商人使用（{@code merchant.MerchantService}）。
  * <ul>
  *   <li>编辑：只有创造模式管理员（权限等级 2，与命令方块及闪烁霓虹灯柱的规则相同）空手潜行右键。编辑界面逐页保存。</li>
  *   <li>购买：正在进行的对局中参与且存活、且不是受限亡魂的玩家。创造模式玩家也可以免费购买，便于地图作者在对局外试用。</li>
@@ -61,7 +63,7 @@ public final class VendingMachineService {
     }
 
     /** Free purchases outside the rules of a round. / 不受对局规则约束的免费购买。 */
-    static boolean buysForFree(PlayerEntity player) {
+    public static boolean buysForFree(PlayerEntity player) {
         return player.isCreative();
     }
 
@@ -96,27 +98,34 @@ public final class VendingMachineService {
             return;
         }
         VendingMachineBlockEntity machine = reachableMachine(player, payload.pos());
-        if (machine == null) {
+        if (machine != null) {
+            savePage(player, machine, payload.start(), payload.total(), payload.page());
+        }
+    }
+
+    /**
+     * One page written into {@code stock} from slot {@code start}, the stock resized to {@code total}. The caller has
+     * checked that the player may edit it and reaches it.
+     * 把一页从 {@code start} 号货位起写入 {@code stock}，并把货品调整为 {@code total} 个货位。调用方已确认玩家有权编辑且够得到。
+     */
+    public static void savePage(ServerPlayerEntity player, VendingStock stock, int start, int total,
+                                List<VendingOffer> page) {
+        if (total < 0 || total > VendingOffer.MAX_OFFERS || start < 0 || start > total - page.size()) {
             return;
         }
-        int total = payload.total();
-        int start = payload.start();
-        if (total < 0 || total > VendingOffer.MAX_OFFERS || start < 0 || start > total - payload.page().size()) {
-            return;
-        }
-        List<VendingOffer> next = new ArrayList<>(machine.offers());
+        List<VendingOffer> next = new ArrayList<>(stock.offers());
         while (next.size() < total) {
             next.add(VendingOffer.EMPTY);
         }
         next.subList(total, next.size()).clear();
-        for (int i = 0; i < payload.page().size(); i++) {
-            next.set(start + i, payload.page().get(i));
+        for (int i = 0; i < page.size(); i++) {
+            next.set(start + i, page.get(i));
         }
-        machine.setOffers(next);
+        stock.setOffers(next);
         // The goods change only now, not when the screen was opened: unsaved work of an editing copy.
         // 货品此刻才改变，而不是在打开界面时：计为编辑副本的未保存工作。
         MapEditScreenEdits.count(player);
-        if (start + payload.page().size() >= total) {
+        if (start + page.size() >= total) {
             player.sendMessage(Text.translatable(NOTICE + "saved"), true);
         }
     }
@@ -131,18 +140,25 @@ public final class VendingMachineService {
             return;
         }
         Result result = purchase(player, machine, payload.slot(), payload.expected());
-        player.playSoundToPlayer(result.success() ? WatheSounds.UI_SHOP_BUY : WatheSounds.UI_SHOP_BUY_FAIL,
-                SoundCategory.PLAYERS, 1.0F, 1.0F);
         send(player, payload.pos(), VendingMachineViewS2CPacket.Mode.REFRESH_SHOP, machine, result.notice());
     }
 
     /** Outcome of one purchase and the line the shop shows for it. / 一次购买的结果及商店为其显示的提示。 */
-    record Result(boolean success, Text notice) {
+    public record Result(boolean success, Text notice) {
     }
 
-    /** The purchase itself. / 购买本身。 */
-    static Result purchase(ServerPlayerEntity player, VendingMachineBlockEntity machine, int slot, VendingOffer expected) {
-        VendingOffer offer = machine.offer(slot);
+    /**
+     * The purchase itself, with the shop's sound for its outcome. The caller has checked that the player reaches
+     * {@code stock}. / 购买本身，并按结果播放商店音效。调用方已确认玩家够得到 {@code stock}。
+     */
+    public static Result purchase(ServerPlayerEntity player, VendingStock stock, int slot, VendingOffer expected) {
+        Result result = charge(player, stock.offer(slot), expected);
+        player.playSoundToPlayer(result.success() ? WatheSounds.UI_SHOP_BUY : WatheSounds.UI_SHOP_BUY_FAIL,
+                SoundCategory.PLAYERS, 1.0F, 1.0F);
+        return result;
+    }
+
+    private static Result charge(ServerPlayerEntity player, VendingOffer offer, VendingOffer expected) {
         if (offer.isEmpty() || !offer.sameAs(expected)) {
             return fail("changed");
         }
@@ -185,12 +201,8 @@ public final class VendingMachineService {
 
     private static void send(ServerPlayerEntity player, BlockPos lower, VendingMachineViewS2CPacket.Mode mode,
                              VendingMachineBlockEntity machine, @Nullable Text notice) {
-        List<Integer> balances = new ArrayList<>();
-        for (VendingCurrency currency : VendingCurrency.values()) {
-            balances.add(VendingPayment.balance(player, currency));
-        }
         ServerPlayNetworking.send(player, new VendingMachineViewS2CPacket(
-                lower.toImmutable(), mode, machine.offers(), balances, Optional.ofNullable(notice)));
+                lower.toImmutable(), mode, machine.offers(), VendingPayment.balances(player), Optional.ofNullable(notice)));
     }
 
     @Nullable

@@ -2,17 +2,13 @@ package dev.caecorthus.sparkdlc.client.block.vending;
 
 import dev.caecorthus.sparkdlc.SparkDlcBlockEntities;
 import dev.caecorthus.sparkdlc.SparkDlcBlocks;
-import dev.caecorthus.sparkdlc.block.vending.VendingMachineBlock;
+import dev.caecorthus.sparkdlc.block.vending.VendingView;
 import dev.caecorthus.sparkdlc.net.VendingMachineViewS2CPacket;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.render.RenderLayer;
 import net.minecraft.client.render.block.entity.BlockEntityRendererFactories;
-import net.minecraft.util.math.BlockPos;
 
 /**
  * Client half of the vending machine: the translucent render layer of its glass, the renderer of the goods behind the
@@ -25,9 +21,6 @@ import net.minecraft.util.math.BlockPos;
  * 启动流程在何处调用它没有需要保持的顺序。
  */
 public final class VendingMachineClient {
-    /** Extra reach past the block interaction range, the server's own slack. / 方块交互距离之外的额外距离，与服务端的余量相同。 */
-    private static final double REACH_SLACK = 1.0;
-
     private VendingMachineClient() {
     }
 
@@ -36,56 +29,29 @@ public final class VendingMachineClient {
         BlockEntityRendererFactories.register(SparkDlcBlockEntities.vendingMachine(),
                 VendingMachineBlockEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(VendingMachineViewS2CPacket.ID,
-                (payload, context) -> context.client().execute(() -> receive(context.client(), payload)));
+                (payload, context) -> context.client().execute(() ->
+                        receive(context.client(), payload, new VendingMachineTarget(payload.pos()))));
     }
 
-    private static void receive(MinecraftClient client, VendingMachineViewS2CPacket payload) {
-        switch (payload.mode()) {
+    /**
+     * Shows {@code view} as the shop or the editor of {@code target}; also called for a merchant's views.
+     * 把 {@code view} 显示为 {@code target} 的商店或编辑界面；商人的视图同样由此显示。
+     */
+    public static void receive(MinecraftClient client, VendingView view, VendingTarget target) {
+        switch (view.mode()) {
             case OPEN_SHOP -> {
-                if (client.currentScreen instanceof VendingShopScreen shop && shop.showsMachine(payload.pos())) {
-                    shop.update(payload);
+                if (client.currentScreen instanceof VendingShopScreen shop && shop.shows(target)) {
+                    shop.update(view);
                 } else {
-                    client.setScreen(new VendingShopScreen(payload));
+                    client.setScreen(new VendingShopScreen(client, target, view));
                 }
             }
             case REFRESH_SHOP -> {
-                if (client.currentScreen instanceof VendingShopScreen shop && shop.showsMachine(payload.pos())) {
-                    shop.update(payload);
+                if (client.currentScreen instanceof VendingShopScreen shop && shop.shows(target)) {
+                    shop.update(view);
                 }
             }
-            case OPEN_EDITOR -> client.setScreen(new VendingEditorScreen(payload));
+            case OPEN_EDITOR -> client.setScreen(new VendingEditorScreen(target, view));
         }
-    }
-
-    /** The lower half of a vending machine still stands at {@code lower}. / {@code lower} 处仍是售货机的下半部分。 */
-    static boolean machineStands(MinecraftClient client, BlockPos lower) {
-        if (client.world == null) {
-            return false;
-        }
-        BlockState state = client.world.getBlockState(lower);
-        return state.isOf(SparkDlcBlocks.vendingMachine())
-                && state.get(VendingMachineBlock.HALF) == DoubleBlockHalf.LOWER;
-    }
-
-    /**
-     * Within the reach the server checks a purchase or a save against: either half of the machine.
-     * 处于服务端校验购买或保存时使用的距离之内：售货机的任意一半均可。
-     */
-    static boolean inReach(MinecraftClient client, BlockPos lower) {
-        ClientPlayerEntity player = client.player;
-        return player != null && (player.canInteractWithBlockAt(lower, REACH_SLACK)
-                || player.canInteractWithBlockAt(lower.up(), REACH_SLACK));
-    }
-
-    /**
-     * The shop stays open only while the machine stands, in reach of a living player who is not a spectator: a Wathe
-     * kill switches the game mode instead of a vanilla death, so {@code isAlive()} alone would leave the shop over the
-     * spectator view. The editor does not ask this (a creative operator; {@code VendingEditorScreen#tick}).
-     * 只有售货机仍在、且存活的非旁观玩家在距离之内时，商店才保持打开：Wathe 的击杀是切换游戏模式而不是原版死亡，只看
-     * {@code isAlive()} 会让商店留在旁观视角之上。编辑界面不询问这里（创造模式管理员；{@code VendingEditorScreen#tick}）。
-     */
-    static boolean isUsable(MinecraftClient client, BlockPos lower) {
-        return client.player != null && client.player.isAlive() && !client.player.isSpectator()
-                && machineStands(client, lower) && inReach(client, lower);
     }
 }

@@ -265,6 +265,10 @@ public final class SparkDLC implements ModInitializer {
         // Map editing (2026-12-14): an editor's entity uses and attacks count as unsaved work, since they write no block.
         // / 地图编辑（2026-12-14）：编辑者对实体的使用与攻击不写方块，计为未保存工作。
         dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.registerActivityHooks();
+        // Merchants (owner 2026-12-15): one entity-use callback in a phase after every lock, and the replay line of
+        // their purchases; appended last. / 商人（所有者 2026-12-15）：一个排在所有锁定之后的实体使用回调，以及其购买的回放
+        // 文本；追加在最后。
+        dev.caecorthus.sparkdlc.merchant.MerchantService.register();
     }
 
     /**

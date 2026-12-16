@@ -720,6 +720,12 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.health.vitality.VitalityComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(dev.caecorthus.sparkdlc.health.vitality.VitalityComponent::new);
+        // Merchants (owner 2026-12-15): whether a mob keeps a shop, and its goods; part of the mob's own NBT, so a map
+        // copy carries them; appended last. / 商人（所有者 2026-12-15）：生物是否经营商店及其货品；属于生物自身的 NBT，因此
+        // 地图副本会带上它们；追加在最后。
+        registry.registerFor(net.minecraft.entity.mob.MobEntity.class,
+                dev.caecorthus.sparkdlc.merchant.MerchantComponent.KEY,
+                dev.caecorthus.sparkdlc.merchant.MerchantComponent::new);
     }
 
     @Override

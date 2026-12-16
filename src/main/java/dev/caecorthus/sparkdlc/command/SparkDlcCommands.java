@@ -157,6 +157,10 @@ public final class SparkDlcCommands {
         // 这是一条新命令，因此没有旧写法。
         RainVillageCommand.register(sparkdlc);
 
+        // Merchants (owner 2026-12-15): binding a mob to a shop (node sparkdlc.command.admin). A new command, so it has
+        // no old spelling. / 商人（所有者 2026-12-15）：把生物绑定为商店（节点 sparkdlc.command.admin）。新命令，没有旧写法。
+        MerchantCommand.register(sparkdlc);
+
         // Old spellings last: an alias shares the finished node it stands for.
         // 旧写法放在最后：别名共用它所代表的、已经注册完成的节点。
         LegacyCommandAliases.register(dispatcher);

@@ -693,6 +693,12 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, DecreeBoundComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(DecreeBoundComponent::new);
+        // Sniper (owner 2026-12-16): whether the Sniper lies prone, synced to the owner only, never saved. Appended
+        // after the Decree Mage's pair. / 狙击手（所有者 2026-12-16）：狙击手是否趴下，只同步给本人，从不存盘。追加在律令
+        // 法师的两个组件之后。
+        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperComponent::new);
         registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.ALWAYS_COPY)
                 .end(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent::new);

@@ -235,6 +235,7 @@ def killHooks = [
         "role/neutral/rivalblades/RivalDuelService"                            : ["bookkeeping", "a duellist's death ends the Rival Blades duel; its rival wins"],
         "role/jiahao/sphinxhao/SphinxHaoFeatureService"                        : ["bookkeeping", "drops the dead from Sphinx Hao's infection map and roar window"],
         "role/jiahao/sphinxhao/gun/SphinxHaoGunFeatureService"                 : ["bookkeeping", "deletes the dead's copies of the Sphinx Hao gun kit"],
+        "role/jiahao/sniper/SniperProneService"                                : ["bookkeeping", "a death stands a prone Sniper up; a kill a prone Sniper answers for (DeathCause attacker) makes the Sniper glow with the kemiao cue"],
         "role/killer/bellringer/BellRingerFeatureService"                      : ["bookkeeping", "clears the dead's Bell Echo state and removes their toll bells"],
         "role/killer/blackraven/BlackRavenFeatureService"                      : ["bookkeeping", "ends the dead's Raven disguise, mark, Feather Blades, ledger and mask"],
         "role/killer/blackraven/crow/BlackRavenCrowFeatureService"             : ["bookkeeping", "ends the dead's Raven Form session"],

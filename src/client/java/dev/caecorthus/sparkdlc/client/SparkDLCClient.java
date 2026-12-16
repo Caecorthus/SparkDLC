@@ -878,6 +878,11 @@ public final class SparkDLCClient implements ClientModInitializer {
         // this step, so every earlier client listener keeps its place. / 下一击透视（2026-12-14）：服务端致命标记名单的
         // 接收器及其描边，在本步骤中追加在最后，所有更早的客户端监听器位置不变。
         dev.caecorthus.sparkdlc.client.item.lethalmark.LethalMarkClient.register();
+        // The Sniper's prone skill (owner 2026-12-16): the role-owned corner line, appended last in this step, so
+        // every earlier client listener keeps its place; the request rides the shared ability key.
+        // 狙击手的趴下技能（所有者 2026-12-16）：职业自有的角落行，在本步骤中追加在最后，所有更早的客户端监听器位置不变；请求走
+        // 共享技能键。
+        dev.caecorthus.sparkdlc.client.role.jiahao.sniper.SniperClientModule.init();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */
@@ -1204,6 +1209,16 @@ public final class SparkDLCClient implements ClientModInitializer {
                     // 颁布律令（2026-12-09，共享技能键），仅真实职业（getRole 始终是真实身份）：打开词库，不发送任何东西；在其中确认词语
                     // 才发送施放请求，由服务端判定。
                     dev.caecorthus.sparkdlc.client.role.civilian.decreemage.DecreeMageClientModule.onAbilityKey(client);
+                } else if (dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperRules.isSniperRole(role)) {
+                    // Lying prone and standing up (owner 2026-12-16, the shared ability key), real role only (getRole
+                    // stays raw): an empty request; the server owns every lock. The toggle has no cooldown, so key-repeat
+                    // presses while the key stays held are dropped by the guard the Magician's stage key uses (one
+                    // toggle per physical press).
+                    // 趴下与站起（所有者 2026-12-16，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；所有锁都在服务端。
+                    // 该切换没有冷却，因此按住不放时的重复按下由魔术师阶段键所用的同一守卫丢弃（每次物理按键只切换一次）。
+                    if (MagicianKeyRepeatGuard.accept()) {
+                        dev.caecorthus.sparkdlc.client.role.jiahao.sniper.SniperClientModule.onAbilityKey(client);
+                    }
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());

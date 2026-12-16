@@ -94,13 +94,13 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      * {@code /sparkdlc} root (the order the five mods registered their own roots in before the fusion, with
      * {@code mapControl} and {@code slimeMap} after the anti-fast-round command, then {@code healthMode}, the map
      * editor, the team fight mode's {@code teamFight} and {@code loadOut}, the demolition mode's {@code demolition},
-     * {@code ward}, and the Rain-Prayer Village mode's {@code rainVillage}), and the {@code /replay} root, which
+     * {@code ward}, the Rain-Prayer Village mode's {@code rainVillage} and {@code merchant}), and the {@code /replay} root, which
      * shares its node with {@code /sparkdlc replay}. The old path of a subcommand that moved is no current command
      * and is not listed here: see {@link #MOVED_PATHS}.
      * 本模组自有命令的全部可执行路径，按注册顺序排列：唯一 {@code /sparkdlc} 根节点的子命令（即融合前五个模组注册各自根节点的顺序，
      * 防速通命令之后是 {@code mapControl} 与 {@code slimeMap}，然后是 {@code healthMode}、地图编辑器、团队战模式的
      * {@code teamFight} 与 {@code loadOut}、爆破模式的 {@code demolition}，再是 {@code ward}，以及祈雨村模式的
-     * {@code rainVillage}），以及与 {@code /sparkdlc replay} 共用节点的 {@code /replay} 根节点。已移动子命令的旧路径不是当前命令，
+     * {@code rainVillage} 与 {@code merchant}），以及与 {@code /sparkdlc replay} 共用节点的 {@code /replay} 根节点。已移动子命令的旧路径不是当前命令，
      * 不在此列：见 {@link #MOVED_PATHS}。
      */
     private static final List<String> CURRENT_COMMANDS = List.of(
@@ -200,6 +200,9 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc rainVillage",
             "sparkdlc rainVillage souls <count>",
             "sparkdlc rainVillage souls auto",
+            "sparkdlc merchant bind <entity>",
+            "sparkdlc merchant unbind <entity>",
+            "sparkdlc merchant edit <entity>",
             "replay",
             "replay chat");
 
@@ -342,7 +345,8 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc demolition spawnPoint clear", "sparkdlc demolition attackers 1",
             "sparkdlc ward get @a", "sparkdlc ward set @a 100", "sparkdlc ward add @a -5",
             "sparkdlc ward clear @a",
-            "sparkdlc rainVillage", "sparkdlc rainVillage souls 2", "sparkdlc rainVillage souls auto");
+            "sparkdlc rainVillage", "sparkdlc rainVillage souls 2", "sparkdlc rainVillage souls auto",
+            "sparkdlc merchant bind @s", "sparkdlc merchant unbind @s", "sparkdlc merchant edit @s");
 
     /**
      * Current permission node to the subcommands it guards. The nodes and their former names come from the legacy
@@ -352,7 +356,7 @@ public final class SparkDlcCommandTest implements FabricGameTest {
     private static final Map<String, List<String>> NODE_COMMANDS = Map.of(
             "sparkdlc.command.admin", List.of("clearCooldown", "addTask", "deleteTask",
                     "completeTask", "setSanity", "antifastround",
-                    "mapControl", "slimeMap", "healthMode", "teamFight", "demolition", "ward", "rainVillage"),
+                    "mapControl", "slimeMap", "healthMode", "teamFight", "demolition", "ward", "rainVillage", "merchant"),
             "sparkdlc.command.setmana", List.of("setMana"),
             "sparkdlc.command.forceability", List.of("forceAbility"),
             "sparkdlc.command.forcepromotion", List.of("forcePromotion"),

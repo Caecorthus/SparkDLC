@@ -51,7 +51,7 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
         test.assertTrue(DualFacedWeapons.isMarked(DualFacedWeapons.revengeKnife().copy()), "copy preserves restriction");
         test.assertFalse(DualFacedWeapons.isMarked(WatheItems.KNIFE.getDefaultStack()), "ordinary knife is unmarked");
         test.assertEquals(20.0, DualFacedWeapons.gunRange(DualFacedWeapons.oathGun(), 30), "oath range");
-        test.assertEquals(15.0, DualFacedWeapons.gunRange(DualFacedWeapons.dancerGun(), 7), "dancer range");
+        test.assertEquals(20.0, DualFacedWeapons.gunRange(DualFacedWeapons.dancerGun(), 7), "dancer range");
         test.assertEquals(7.0, DualFacedWeapons.gunRange(WatheItems.DERRINGER.getDefaultStack(), 7), "ordinary range");
         test.complete();
     }
@@ -114,7 +114,8 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
             game.addRole(actor.getUuid(), DualFacedRoles.resolve(DualFacedRoles.DANCER));
             ItemStack gun = DualFacedWeapons.dancerGun();
             actor.setStackInHand(Hand.MAIN_HAND, gun);
-            target.refreshPositionAndAngles(at.x, at.y, at.z + 12, 0, 0);
+            // Owner 2026-12-16: the Dancer gun reaches 20 blocks (was 15). / 所有者 2026-12-16：独舞手枪射程 20 格（原为 15）。
+            target.refreshPositionAndAngles(at.x, at.y, at.z + 18, 0, 0);
             DualFacedWeapons.receive(actor, target.getId(), false, id -> {
                 // Intermittent in the full suite (2026-12-12): say what the ray met, so the next miss explains itself.
                 // 在完整测试中偶发失败（2026-12-12）：说明射线碰到了什么，下次未命中时即可自证原因。
@@ -123,7 +124,7 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
                 DualFacedWeapons.accepted(actor);
             });
             test.assertFalse(gun.getOrDefault(WatheDataComponentTypes.USED, true), "dancer hit restores the round");
-            target.refreshPositionAndAngles(at.x, at.y, at.z + 17, 0, 0);
+            target.refreshPositionAndAngles(at.x, at.y, at.z + 22, 0, 0);
             DualFacedWeapons.receive(actor, target.getId(), false, id -> {
                 test.assertEquals(-1, id, "target beyond dancer range is a miss");
                 gun.set(WatheDataComponentTypes.USED, true);

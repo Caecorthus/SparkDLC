@@ -2865,6 +2865,20 @@ Current build baseline:
   any revolver (the Oath gun's own scoped cancel stays), and
   `mixin/role/neutral/dualfaced/GameFunctionsDualFacedGunDropMixin` keeps every gun of theirs out of Wathe's death
   drop (`DualFacedWeapons.keepsGunOnDeath`). `DualFacedOwnerRulesGameTest.noDualFacedIdentityDropsTheGun` covers it.
+  - Owner 2026-12-16 buffs. The Dancer gun reaches 20 blocks (was 15; the one number is the `DANCER_GUN` range in
+    `DualFacedWeapons`, read by the server validation, the client pick and the crosshair). The Oath and Dancer blades
+    charge in 25 % of the knife's time, rounded up: the first tick that counts is the 3rd instead of the 11th
+    (`DualFacedWeapons.bladeReleaseThreshold`, stack only, called from the one knife windup rule
+    `CloseQuartersService.knifeReleaseThreshold`, so the classic release, the blade stance on both sides and the
+    charge ring agree); the Undecided and Revenge knives keep 11.
+  - Dancer feign sanity (owner 2026-12-16): `mixin/role/neutral/dualfaced/PlayerMoodComponentDancerFeignMixin` zeroes
+    Wathe's `MOOD_DRAIN` read in `serverTick` and `clientTick` (`require = 2, allow = 2`) and
+    `SilencedPlayerComponentDancerFeignMixin` the Silencer's second drain, for a `DancerFeignService` victim only
+    (`DancerFeignService.moodDrain`; the feigns of Hiro, the Fiend, Charon and the Jester keep their drain). They chain
+    with the Taotie pair and the other handlers on that read like the Taotie's do. The victim's client learns its own
+    feigned bit from one boolean appended to the `DualFacedRound` sync (tolerant read; synced when a feign starts and
+    ends), so its drain prediction agrees. Tasks are still dealt during the feign; direct `setMood` sources are
+    unchanged. `LoneDancerGameTest.feignedVictimLosesNoSanity` covers it.
 - `role/neutral/lonewalker/`: the Lone Walker (`sparkdlc:lone_walker`, 孤行者, colour StarRailExpress's `0x9F0000`) and
   the Refugee's revival, PR #53 by Ranmeng-Someya, reviewed 2026-12-08: adapted from StarRailExpress's `loose_end` and
   its `stupid_express` Refugee modifier (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Lone Walker and Refugee"). The owner's
@@ -8374,6 +8388,8 @@ cooldown per stab) reads no role of its own: it is priced from what a kill with 
 disguise (with creative and Loose Ends) predate the price and are the knife's kill cost, not a use gate; the owner
 ruled that those holders pay no stance cooldown either. The Dancer and Oath blades of the Dual-Faced are priced from
 their stack (`DualFacedWeapons.killSkipsNativeCooldown`): none, as their kills skip the native knife cooldown.
+Their shorter charge (owner 2026-12-16, a quarter of the knife's) is read from the stack too
+(`DualFacedWeapons.bladeReleaseThreshold`), on both sides and in the charge ring.
 Gear that is no longer stripped: the Bandit revolver with its parts and rounds (`BanditRevolverService.reconcile`
 only grants; `handleAction` and `BanditRevolverShotService.authorizedRevolver` ask playing-and-alive, creative
 exempt); the serial pistols (`SerialPistolGuardService.mayHold` = playing and alive, asked by the per-tick sweep

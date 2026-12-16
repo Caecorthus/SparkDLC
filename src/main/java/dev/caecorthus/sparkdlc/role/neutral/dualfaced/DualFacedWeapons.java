@@ -34,13 +34,18 @@ import java.util.function.IntConsumer;
 /** The issued stacks keep Wathe's item, model and input path, under their own names. / 发放的刀枪沿用 Wathe 的物品、外观和操作，只换上自己的名称。 */
 public final class DualFacedWeapons {
     public static final int OATH_COOLDOWN_TICKS = 200;
+    /**
+     * Share of the knife's charge time the Oath and Dancer blades need, in percent (owner 2026-12-16
+     * "影誓之刃减少75%蓄力时间" / "独舞之刃减少75%蓄力时间"). / 影誓之刃与独舞之刃所需蓄力时间占小刀的百分比。
+     */
+    public static final int SWIFT_BLADE_WINDUP_PERCENT = 25;
 
     private enum Weapon {
         UNDECIDED("undecided", WatheItems.KNIFE, 3),
         REVENGE("revenge", WatheItems.KNIFE, 3),
         OATH_GUN("oath_gun", WatheItems.REVOLVER, 20),
         OATH_BLADE("oath_blade", WatheItems.KNIFE, 3),
-        DANCER_GUN("dancer_gun", WatheItems.DERRINGER, 15),
+        DANCER_GUN("dancer_gun", WatheItems.DERRINGER, 20),
         DANCER_BLADE("dancer_blade", WatheItems.KNIFE, 3);
 
         final String id;
@@ -138,6 +143,26 @@ public final class DualFacedWeapons {
      */
     public static boolean killSkipsNativeCooldown(ItemStack stack) {
         return Weapon.DANCER_BLADE.matches(stack) || Weapon.OATH_BLADE.matches(stack) || Weapon.OATH_GUN.matches(stack);
+    }
+
+    /**
+     * The constant Wathe's knife compares elapsed use ticks against ({@code elapsed > threshold} stabs) for
+     * {@code stack}: an Oath or Dancer blade charges in {@link #SWIFT_BLADE_WINDUP_PERCENT} of the knife's time,
+     * rounded up to a whole tick (threshold 10 becomes 2: the first tick that counts is the 3rd instead of the 11th);
+     * every other stack keeps {@code threshold}. Reads the stack only, never the holder, so it is the same on both
+     * sides and for whoever holds the blade. Called from the one knife windup rule
+     * ({@code trait.killer.combat.CloseQuartersService.knifeReleaseThreshold}).
+     * Wathe 小刀针对 {@code stack} 用来比较已用刻数的常量（{@code elapsed > threshold} 时出刀）：影誓之刃与独舞之刃的蓄力
+     * 时间为小刀的 {@link #SWIFT_BLADE_WINDUP_PERCENT}%，向上取整到整刻（阈值 10 变为 2：第一个有效刻由第 11 刻变为第 3 刻）；
+     * 其他物品堆保持 {@code threshold}。只读取物品堆，不读取持有者，因此两端一致，谁拿着都一样。由唯一的小刀前摇规则调用
+     * （{@code trait.killer.combat.CloseQuartersService.knifeReleaseThreshold}）。
+     */
+    public static int bladeReleaseThreshold(ItemStack stack, int threshold) {
+        if (!Weapon.OATH_BLADE.matches(stack) && !Weapon.DANCER_BLADE.matches(stack)) {
+            return threshold;
+        }
+        int windupTicks = ((threshold + 1) * SWIFT_BLADE_WINDUP_PERCENT + 99) / 100;
+        return windupTicks - 1;
     }
 
     public static boolean skipsNativeCooldown(ItemCooldownManager manager, Item item) {

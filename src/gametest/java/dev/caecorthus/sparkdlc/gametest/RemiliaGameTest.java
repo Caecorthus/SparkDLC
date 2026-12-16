@@ -8,6 +8,8 @@ import dev.caecorthus.sparkdlc.client.role.killer.remiliaservant.RemiliaServantI
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorBlockEntity;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorViewing;
+import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
+import dev.caecorthus.sparkdlc.component.WraithRoundComponent;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownSlot;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
@@ -30,6 +32,9 @@ import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules.Fear;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadRules;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithSettings;
+import dev.caecorthus.sparkdlc.role.special.wraith.conversion.WraithConversion;
+import dev.caecorthus.sparkdlc.role.special.wraith.runtime.WraithLifecycle;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOfferPackets;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -69,6 +74,7 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketByteBuf;
@@ -81,6 +87,7 @@ import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.SetCameraEntityS2CPacket;
 import net.minecraft.registry.Registries;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
@@ -122,7 +129,8 @@ import java.util.UUID;
  * 30 s later) with its exclusions, the accepted rise (a servant at the body with no coins, one knife and a tablet, 180 s
  * to live), a refusal and an offer that cannot be made, the rise waiting while another revival's question is open, the
  * hold of the marked dead at their corpse until they answer (a monitor view ends at the mark, a client that tracks the
- * corpse late is told the camera again), the forced-cooldown store, the servant's death when its time is up (once, with its reason, never outside an ACTIVE round
+ * corpse late is told the camera again; no Wraith conversion for them, owner
+ * 2026-12-16), the forced-cooldown store, the servant's death when its time is up (once, with its reason, never outside an ACTIVE round
  * and never for another role; a servant held in spectator mode keeps its timer, a dead one loses it), what water and
  * light do, the "cannot use" status locking whoever holds it and nobody else, and StarRailExpress's knife,
  * revolver and grenade shop.
@@ -134,7 +142,8 @@ import java.util.UUID;
  * 蕾米莉亚与大小姐的仆从（所有者 2026-12-09，StarRailExpress 联动杀手）的服务端部分：注册（蕾米莉亚 12 人起，仆从从不发放）、作为
  * 纯规则的每项判定、对尸体的死因更改（只改尸体显示的死因；记录的死因与 {@code DeathCause.last} 不变）以及其他任何对尸体的点击都不
  * 起作用、她的击杀留下的标记（冷却从击杀开始、30 秒后站起）及其排除项、被接受的站起（在尸体处成为仆从：没有金币、一把刀和一台平板、
- * 存活 180 秒）、拒绝与无法发出的邀请、另一种复活的邀请未答时站起的等待、被标记的死者在答复之前被固定在尸体处（标记会结束监控画面，较晚才追踪到尸体的客户端会再被告知一次视角）、强制冷却存储、仆从时间耗尽时的死亡（只死一次、带其死因，
+ * 存活 180 秒）、拒绝与无法发出的邀请、另一种复活的邀请未答时站起的等待、被标记的死者在答复之前被固定在尸体处（标记会结束监控画面，较晚才追踪到尸体的客户端会再被告知一次视角；
+ * 他不会转化为冤魂，所有者 2026-12-16）、强制冷却存储、仆从时间耗尽时的死亡（只死一次、带其死因，
  * ACTIVE 回合之外与其他职业绝不致死；被留在旁观模式的仆从保留计时，已死亡的仆从失去计时）、
  * 水与光照的效果、“无法使用”状态锁住任何带有它的人而不锁其他人，以及与残月相同、卖刀、左轮与手雷的商店。被接受的站起按确认回调的方式驱动：假死者收不到
  * 确认界面，因此通过反射进入私有的答复方法（生产代码保持其私有，规则又禁止只为测试添加访问器），与 {@code CatNecromancerGameTest}
@@ -491,6 +500,48 @@ public final class RemiliaGameTest implements FabricGameTest {
             check(stage.game.getRole(remilia) == SparkDlcRoles.remilia() && stage.game.getRole(killer) == WatheRoles.KILLER,
                     "nobody's role moved");
         } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Owner 2026-12-16 ("被蕾米莉亚击杀的玩家将无法变成冤魂"): with every death certain to convert, the victim her kill
+     * marked is no Wraith when the conversions of that tick run and spends no Wraith slot, so they stay the held dead
+     * spectator the servant question is asked of; her kill inside the cooldown marks nobody and still converts.
+     * 所有者 2026-12-16（“被蕾米莉亚击杀的玩家将无法变成冤魂”）：在每次死亡必定转化的设置下，被她的击杀标记的受害者在该刻的转化执行
+     * 后不是冤魂，也不占用冤魂名额，因此仍是将被询问是否成为仆从的、被固定的死亡旁观者；她冷却期间的击杀不标记任何人，照常转化。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aMarkedVictimNeverBecomesAWraith(TestContext context) {
+        Stage stage = new Stage(context);
+        WraithRoundComponent quota = WraithRoundComponent.KEY.get(stage.world);
+        NbtCompound quotaBefore = new NbtCompound();
+        quota.writeToNbt(quotaBefore, stage.world.getRegistryManager());
+        List<ServerPlayerEntity> victims = new ArrayList<>();
+        try {
+            ServerPlayerEntity remilia = stage.join("rw_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            ServerPlayerEntity marked = stage.join("rw_marked", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            ServerPlayerEntity unmarked = stage.join("rw_unmarked", WatheRoles.CIVILIAN, 1.0, 2.0, null);
+            victims.add(marked);
+            victims.add(unmarked);
+            quota.beginRound(20, new WraithSettings(100, 1, 2));
+
+            GameFunctions.killPlayer(marked, true, remilia, GameConstants.DeathReasons.KNIFE);
+            wraithConversions(stage.world);
+            check(!WraithPlayerComponent.KEY.get(marked).isActive() && quota.getConsumedCount() == 0,
+                    "the marked victim is no Wraith and spent no slot: " + quota.getConsumedCount());
+            check(marked.isSpectator() && RemiliaServantComponent.KEY.get(marked).awaitingRise()
+                    && RemiliaConversionService.isHeld(marked), "and is still held for the servant question");
+
+            GameFunctions.killPlayer(unmarked, true, remilia, GameConstants.DeathReasons.KNIFE);
+            wraithConversions(stage.world);
+            check(!RemiliaServantComponent.KEY.get(unmarked).awaitingRise()
+                            && WraithPlayerComponent.KEY.get(unmarked).isActive() && quota.getConsumedCount() == 1,
+                    "her kill inside the cooldown is an ordinary one and converts: " + quota.getConsumedCount());
+        } finally {
+            victims.forEach(WraithLifecycle::clearPlayer);
+            quota.readFromNbt(quotaBefore, stage.world.getRegistryManager());
             stage.restore();
         }
         context.complete();
@@ -1389,6 +1440,14 @@ public final class RemiliaGameTest implements FabricGameTest {
 
     private static void conversionTick(ServerWorld world) {
         invoke(RemiliaConversionService.class, "tick", new Class<?>[]{ServerWorld.class}, world);
+    }
+
+    /**
+     * The end-of-tick step that turns the queued deaths of this tick into Wraiths (private in production).
+     * 把本刻排队的死亡转化为冤魂的刻末步骤（生产代码中为私有）。
+     */
+    private static void wraithConversions(ServerWorld world) {
+        invoke(WraithConversion.class, "finishActivations", new Class<?>[]{MinecraftServer.class}, world.getServer());
     }
 
     /** How many camera packets sent to {@code player} named {@code target}. / 发给该玩家、指向 {@code target} 的视角包数量。 */

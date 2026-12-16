@@ -3121,6 +3121,10 @@ Current build baseline:
     (`RemiliaRules.sparesKiller`, nothing spent), and the mark keeps it in `RemiliaServantComponent.conscience` (NBT
     `Conscience`, unsynced), since she may be dead or offline at the rise. A kill inside the cooldown, or
     of an excluded victim, marks nobody and spends nothing. No free-killer-seat check (StarRailExpress has none).
+    No Wraith (owner 2026-12-16: "被蕾米莉亚击杀的玩家将无法变成冤魂"): the mark calls `WraithConversion.clearPlayer`
+    (the Wraith's default-phase listener has queued the death, activation is at the end of the server tick), as the
+    Refugee queue does; nothing rolls it again after a refusal, a timeout or an offer that cannot be made. A kill of
+    hers that marks nobody keeps its Wraith chance.
   - Rise: a due `riseTick` whose player could rise but holds another revival's open question
     (`RevivalOffers.hasOpenOffer`, one offer at a time) is moved `RemiliaRules.SERVANT_RISE_RETRY_TICKS` (1 s) ahead,
     so the spent cooldown is not lost to someone else's offer (accepting that one assigns a role, which clears the
@@ -3303,7 +3307,7 @@ Current build baseline:
     Taotie head daze, so buying, walking and bare-hand doors stay; its shop keeps Wathe's `blackout` row only for the
     filter to remove it; the servant's instinct recolours keyless outlines too while the key is held, and the
     Morphling reveal and blackout team sight still treat it as any killer; StarRailExpress's music for these roles is
-    not ported.
+    not ported; a refusal does not bring the Wraith roll back (2026-12-16).
 - `role/neutral/furandoru/`: the Devil's Sister (`sparkdlc:furandoru`, 恶魔之妹, color `0xB19982`), owner 2026-12-09:
   a crossover neutral adapted from StarRailExpress's `th_redhouse:furandoru` (`THIRD_PARTY_NOTICES.md`), the
   StarRailExpress colour (a crossover keeps it). She wins alone. Every number and every pure decision lives in

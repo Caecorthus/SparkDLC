@@ -46,8 +46,9 @@ from 12 players up, is a neutral who wins alone, as the last player alive or ali
 with the Destruction Crowbar (`sparkdlc:destruction_crowbar`, 破坏撬棍, a crowbar with a 10 s cooldown that works for
 whoever holds it). listRoles lists the three in 【联动-残月】.
 The Barbarian (`sparkdlc:barbarian`, 野人, 2026-12-09) is the eighth StarRailExpress crossover: an ordinary task
-civilian who never picks a gun up from the ground. While it holds 150 coins (not spent), an attack by a killer-team
-player is stopped once and starts the 30 s berserk form (魔了形态): psycho mode without a bat, Speed V and the Barbarian
+civilian who never picks a gun up from the ground. While it holds 150 coins (not spent), an attack by a player of
+another faction (owner 2026-12-16) is stopped once and starts the 30 s berserk form (魔了形态): psycho mode without a
+bat, Speed V and the Barbarian
 Blade (`sparkdlc:barbarian_knife`, 野人利刃, a blade that works for whoever holds it); another attack kills it, and so
 does the end of the form. The shared ability key (G) spends 100 coins on Smoke Breath, a 7 s smoke ball in which
 everyone is blinded and has no instinct. listRoles lists it first in 【联动-残月】.
@@ -2871,6 +2872,20 @@ Current build baseline:
   any revolver (the Oath gun's own scoped cancel stays), and
   `mixin/role/neutral/dualfaced/GameFunctionsDualFacedGunDropMixin` keeps every gun of theirs out of Wathe's death
   drop (`DualFacedWeapons.keepsGunOnDeath`). `DualFacedOwnerRulesGameTest.noDualFacedIdentityDropsTheGun` covers it.
+  - Owner 2026-12-16 buffs. The Dancer gun reaches 20 blocks (was 15; the one number is the `DANCER_GUN` range in
+    `DualFacedWeapons`, read by the server validation, the client pick and the crosshair). The Oath and Dancer blades
+    charge in 25 % of the knife's time, rounded up: the first tick that counts is the 3rd instead of the 11th
+    (`DualFacedWeapons.bladeReleaseThreshold`, stack only, called from the one knife windup rule
+    `CloseQuartersService.knifeReleaseThreshold`, so the classic release, the blade stance on both sides and the
+    charge ring agree); the Undecided and Revenge knives keep 11.
+  - Dancer feign sanity (owner 2026-12-16): `mixin/role/neutral/dualfaced/PlayerMoodComponentDancerFeignMixin` zeroes
+    Wathe's `MOOD_DRAIN` read in `serverTick` and `clientTick` (`require = 2, allow = 2`) and
+    `SilencedPlayerComponentDancerFeignMixin` the Silencer's second drain, for a `DancerFeignService` victim only
+    (`DancerFeignService.moodDrain`; the feigns of Hiro, the Fiend, Charon and the Jester keep their drain). They chain
+    with the Taotie pair and the other handlers on that read like the Taotie's do. The victim's client learns its own
+    feigned bit from one boolean appended to the `DualFacedRound` sync (tolerant read; synced when a feign starts and
+    ends), so its drain prediction agrees. Tasks are still dealt during the feign; direct `setMood` sources are
+    unchanged. `LoneDancerGameTest.feignedVictimLosesNoSanity` covers it.
 - `role/neutral/lonewalker/`: the Lone Walker (`sparkdlc:lone_walker`, 孤行者, colour StarRailExpress's `0x9F0000`) and
   the Refugee's revival, PR #53 by Ranmeng-Someya, reviewed 2026-12-08: adapted from StarRailExpress's `loose_end` and
   its `stupid_express` Refugee modifier (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Lone Walker and Refugee"). The owner's
@@ -4118,8 +4133,8 @@ Current build baseline:
     Seeker remote view, Kidnapper control, active Wraith; PASS, nothing spent); LOAD (empty with a fist in the
     inventory: one consumed, none in creative, 20-tick cooldown, shooter-only crossbow-loading sound); DRY (empty, no
     ammo: shooter-only dispenser click and `message.sparkdlc.sphinx_hao_hand_gun.no_ammo`); FIRE.
-  - Fire path: SparkTraits `blocksWeaponAction` first (a blocked shot costs nothing); then unload and the 100-tick (5 s,
-    owner 2026-11-18) cooldown; the rewound eye ray `ControlExpertTaserTargeting.findTarget` (25 blocks, cut at the first collider block,
+  - Fire path: SparkTraits `blocksWeaponAction` first (a blocked shot costs nothing); then unload and the 40-tick (2 s,
+    owner 2026-12-16) cooldown; the rewound eye ray `ControlExpertTaserTargeting.findTarget` (25 blocks, cut at the first collider block,
     `PlayerHitboxHistory.hitVolumes` grown by `HIT_MARGIN` 0.2) over eligible players only (never the shooter,
     `RoundParticipants.ROLE_HOLDER`, SFA `canAffectPlayer(…, sparkdlc:sphinx_hao_fist)`, not Last Escape, Vendetta
     isolation; ineligible players are transparent). Targets (`resolve`, the Hunter shotgun's centre-ray order, reads
@@ -5201,10 +5216,13 @@ Current build baseline:
   - Protection, the wild guard (`BarbarianProtection`, immunity 21, `sparkdlc:barbarian_berserk`, after the Sack
     Ghost's rule, before vanilla Resistance): it answers `blocked` and starts the form only when the victim's live
     role is the Barbarian, the round is ACTIVE, the victim is playing and alive, the player who answers for the attack
-    is someone else and on the killer team by effective faction, the attack is not forced, its reason is neither
+    is someone else whose effective faction differs from the victim's (owner 2026-12-16
+    "被非同阵营玩家击杀开启魔怔形态": `SparkFactionApi.resolveEffectiveFaction` on both sides, so a neutral or a
+    third-faction attacker counts as a killer does, and an Impostor Barbarian is guarded against civilians, not
+    killers), the attack is not forced, its reason is neither
     trait-terminal nor `sparkdlc:bleed_out`, the victim is not in the form, and the victim holds 150 coins (not
-    spent). Everything else passes, in both modes: an attack with no killer or by a non-killer, a Barbarian short of
-    coins, and every attack on a Barbarian already in the form, which therefore kills as usual. A failing start is
+    spent). Everything else passes, in both modes: an attack with no killer or by a same-faction player, a Barbarian
+    short of coins, and every attack on a Barbarian already in the form, which therefore kills as usual. A failing start is
     logged and never weakens the block. Classic hook: a `KillPlayer.BEFORE` `ClassicProtection.before` line, the last
     line of the hub; parity fixture `BarbarianProtectionParityFixture`.
   - Berserk form (`BarbarianBerserkService`, server only; only the protection starts it):
@@ -5274,7 +5292,8 @@ Current build baseline:
   - Black Raven: `BlackRavenDisguiseRules` lists `sparkdlc:barbarian` in the denylist (the gun ban, the form and Smoke
     Breath read the real role, so a disguise would have none of them).
   - Tests: `BarbarianBerserkGameTest` (registration, the guard's pure matrix, guns left on the ground, a killer's
-    attack starting the form once in both modes, other attacks killing, other roles unguarded, the displaced stack of
+    attack starting the form once in both modes, a neutral's attack starting it, other attacks (a same-faction
+    Civilian's among them) killing, other roles unguarded, the displaced stack of
     a full hotbar, the expiry killing once, any holder stabbing with the blade, the blade bound and deleted),
     `BarbarianSmokeGameTest` (the verdict matrix, no coins, the price and the cooldown, refused requests, who is
     blinded, the 7 s lifetime and the round end, the forced-cooldown store), `ModeParityGameTest`
@@ -8401,6 +8420,8 @@ cooldown per stab) reads no role of its own: it is priced from what a kill with 
 disguise (with creative and Loose Ends) predate the price and are the knife's kill cost, not a use gate; the owner
 ruled that those holders pay no stance cooldown either. The Dancer and Oath blades of the Dual-Faced are priced from
 their stack (`DualFacedWeapons.killSkipsNativeCooldown`): none, as their kills skip the native knife cooldown.
+Their shorter charge (owner 2026-12-16, a quarter of the knife's) is read from the stack too
+(`DualFacedWeapons.bladeReleaseThreshold`), on both sides and in the charge ring.
 Gear that is no longer stripped: the Bandit revolver with its parts and rounds (`BanditRevolverService.reconcile`
 only grants; `handleAction` and `BanditRevolverShotService.authorizedRevolver` ask playing-and-alive, creative
 exempt); the serial pistols (`SerialPistolGuardService.mayHold` = playing and alive, asked by the per-tick sweep
@@ -8511,8 +8532,9 @@ The Rival Longblade (`item/rivallongblade/`, 2026-12-08, the Rival Blades' start
 block and blade clash land only between the two duellists of a pair while they are DUELING (`RivalDuelWorldComponent`:
 the duel state of holder and target, never the role; the Cross Sword's precedent), and any other blow with it does
 nothing; the blank form (白板长刀) is a plain melee hit for whoever holds it (`RivalLongbladeBlankStrike`: a 0.9-charge
-main-hand blow of 7 vanilla points on the struck part through `Attacks.strike`, a 30 s item cooldown after a blow
-that costs a kill; gates: alive in the round, sabotage stun, cooldown, charge, an ordinary living target, the faction
+main-hand blow of 7 vanilla points on the struck part through `Attacks.strike`, a 30 s item cooldown only after a
+blow the victim dies of (owner 2026-12-16: a blow a shield or a death-saver took starts none; a wound pays at its own
+bleed-out); gates: alive in the round, sabotage stun, cooldown, charge, an ordinary living target, the faction
 veto, the trait weapon gate and the Close Quarters parry). `RivalLongbladeService` routes the attack
 (`AttackEntityCallback`: the server always answers FAIL for a longblade on a player, so vanilla damage never lands)
 and deletes a dead holder's longblades and every longblade at round end; `PlayerEntityRivalLongbladeDropMixin` keeps
@@ -10688,7 +10710,7 @@ deliberate and kept:
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s
 written when a hook cycle ends), Feather Blade, Knockout Drug, Ceremonial Sword dash, Fire Poker, Shriek Gun,
-USEC rifle (the 2 s bolt), the 狮身豪 hand gun (5 s after a shot, 1 s after a load, the longer of the two), the
+USEC rifle (the 2 s bolt), the 狮身豪 hand gun (2 s after a shot, 1 s after a load, the longer of the two), the
 Barbarian Blade (6 s after a blow), the Tomato (20 s after a throw, a hit received and a trip), the Ora Fist (12 s after the 20th punch), the Ripple
 (60 s after a use), and the 1 s
 anti-repeat writes of the potion launcher and the Rift Gate, which no current

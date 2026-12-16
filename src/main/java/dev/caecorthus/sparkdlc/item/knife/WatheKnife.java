@@ -46,7 +46,8 @@ import org.jetbrains.annotations.Nullable;
  * {@link BladeRules#KNIFE_STAB_DAMAGE}, both with reason {@code GameConstants.DeathReasons.KNIFE} (the constant
  * itself; NoellesRoles compares it by reference). The knife is sharpened by holding it in use for today's charge
  * time, traits included ({@code SparkTraitsApi.getKnifeWindupTicks}: 11 ticks, 9 with Seasoned, 3 raised with Close
- * Quarters). Three holders sharpen it at once ({@link #sharpensInstantly}): for the Veteran, a Coroner whose disguise
+ * Quarters; 3 for a Dual-Faced Oath or Dancer blade, read from its stack). Three holders sharpen it at once
+ * ({@link #sharpensInstantly}): for the Veteran, a Coroner whose disguise
  * lends the instant knife, and the NoellesRoles Scavenger, the press of the use key raises the stance itself, with no
  * windup, no item use and no sound ({@code mixin.item.knife.KnifeItemInstantSharpenMixin}), from either hand
  * ({@code BladeStance.bladeHand}: the off hand when only it holds a blade). They stab only from the
@@ -73,7 +74,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>配置：普通左键造成 {@link BladeRules#KNIFE_PLAIN_DAMAGE}，刺击造成 {@link BladeRules#KNIFE_STAB_DAMAGE}，死因均为
  * {@code GameConstants.DeathReasons.KNIFE}（常量本身；NoellesRoles 按引用比较）。按住使用达到现有的蓄力时间即磨好，词条照常
- * 计入（{@code SparkTraitsApi.getKnifeWindupTicks}：11 刻，老练 9 刻，狭路相逢举刀 3 刻）。有三类持有者可以立刻磨好
+ * 计入（{@code SparkTraitsApi.getKnifeWindupTicks}：11 刻，老练 9 刻，狭路相逢举刀 3 刻；双面怜人的影誓之刃与独舞之刃按物品堆
+ * 判定为 3 刻）。有三类持有者可以立刻磨好
  * （{@link #sharpensInstantly}）：老兵、伪装借得瞬发刀的验尸官，以及 NoellesRoles 的清道夫——按下使用键本身即举起架势，没有前摇、
  * 不开始物品使用、也没有音效（{@code mixin.item.knife.KnifeItemInstantSharpenMixin}），任一只手皆可
  * （{@code BladeStance.bladeHand}：只有副手持刀时即副手）。他们与其他人一样只能在架势中刺出：架势

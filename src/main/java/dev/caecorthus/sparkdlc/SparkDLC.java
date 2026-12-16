@@ -754,10 +754,10 @@ public final class SparkDLC implements ModInitializer {
                 dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection.PROTECTION,
                 dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection::answer);
         // 21. The Barbarian's wild guard (KillPlayer.BEFORE, the roles' step, registered after the Sack Ghost's;
-        //     owner 2026-12-09): an attack a killer-team player answers for on a Barbarian who holds 150 coins and is
-        //     not in the berserk form is stopped, and starts the form.
-        //     野人的野性抵挡（KillPlayer.BEFORE，职业步骤，注册在布袋鬼之后；所有者 2026-12-09）：由杀手阵营玩家负责、落在
-        //     持有 150 金币且不在魔了形态中的野人身上的攻击被挡下，并开始该形态。
+        //     owner 2026-12-09): an attack a player of another effective faction (owner 2026-12-16) answers for on a
+        //     Barbarian who holds 150 coins and is not in the berserk form is stopped, and starts the form.
+        //     野人的野性抵挡（KillPlayer.BEFORE，职业步骤，注册在布袋鬼之后；所有者 2026-12-09）：由有效阵营不同的玩家
+        //     （所有者 2026-12-16）负责、落在持有 150 金币且不在魔了形态中的野人身上的攻击被挡下，并开始该形态。
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection.PROTECTION,
                 dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection::answer);

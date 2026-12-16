@@ -81,8 +81,11 @@ public final class SphinxHaoRules {
     // Shop and hand gun / 商店与手枪
     public static final int FIST_AMMO_PRICE = 10;
     public static final double GUN_RANGE = 25.0;
-    /** 5 s after a shot (owner 2026-11-18); loading keeps its own 1 s. / 射击后 5 秒（所有者 2026-11-18）；装填仍为 1 秒。 */
-    public static final int GUN_FIRE_COOLDOWN_TICKS = 5 * 20;
+    /**
+     * 2 s after a shot (owner 2026-12-16 "手枪射击后cd改为2s"), for whoever fires; loading keeps its own 1 s.
+     * 射击后 2 秒（所有者 2026-12-16「手枪射击后cd改为2s」），谁开枪都一样；装填仍为 1 秒。
+     */
+    public static final int GUN_FIRE_COOLDOWN_TICKS = 2 * 20;
     public static final int GUN_LOAD_COOLDOWN_TICKS = 20;
     /** A shot that kills nobody: +5 hao and Speed III for 3 s. / 未击杀：+5 豪度值与 3 秒速度 III。 */
     public static final int MISS_HAO = 5;

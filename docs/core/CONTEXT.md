@@ -223,7 +223,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   a round finishes initializing, at finalize and at server stop). A feature seals its final kill (`seal`, right
   before the kill; the Sack Ghost's realm execution); every way back for the dead asks `isSealed`: `RevivalOffers`
   offers nothing to a sealed player and treats their acceptance as a refusal, the Refugee queues no return and a
-  sealed death converts into no Wraith. `lift` takes a seal back, only for a rule that rewinds the round itself and
+  sealed death converts into no Wraith. The Rain-Prayer Village mode seals every death of its members, because it
+  brings them back itself. `lift` takes a seal back, only for a rule that rewinds the round itself and
   so undoes the death altogether (the Lone Walker Moment's rewind); no revival may call it. It names no role and is
   part of the core's contract (`layering.gradle`).
 - **Round-end claims**: `round/end/RoundEndClaims`, two rule lists a role sequence registers into (the Priest's).

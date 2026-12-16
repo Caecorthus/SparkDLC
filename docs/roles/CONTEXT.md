@@ -2960,7 +2960,8 @@ Current build baseline:
     disguise rows forgotten; `game.addRole` under the replay cause, then `RoleAssigned` (a listener failure is logged
     with `label`, the committed role is never undone); the balance set (`setBalance`: a grant, never purse income) and
     the shop rebuilt; the body discarded, the voice group reset and the welcome announcement sent. `isNewestBody` /
-    `newestBodyOf` are the newest-corpse lookup. Each caller keeps its own gates, spending, messages and follow-up. It
+    `newestBodyOf` are the newest-corpse lookup. Its two halves `backToLife` and `takeRole` are public for the
+    Rain-Prayer Village mode (`gamemode.rainvillage.RainVillageRevivalService`). Each caller keeps its own gates, spending, messages and follow-up. It
     lives in the `role` root, not in `round.revive`, because it names Morphling and Scavenger rows and the shared core
     names no role feature.
   - Pool and cooldown: `CatReviveWorldComponent` (`sparkdlc:cat_necromancer_revives`, synced) gains one in a
@@ -10256,7 +10257,8 @@ the only mana role with `canRegenerateNaturally` false, the neutral 泽渡可可
 Witch's natural cap (150) and default 40-tick interval, gains 20 per task (owner 2026-12-04) and has no kill reward,
 and the killers 二阶堂希罗 and 夏目安安 (owner 2026-12-04, for Book Fangs), both on the Witch Maiden's numbers; none
 is in
-`isRegisteredSkillRole` for it, and the other mana roles' numbers are unchanged.
+`isRegisteredSkillRole` for it, and the other mana roles' numbers are unchanged. The members of a running
+Rain-Prayer Village round have mana whatever their role: `WitchManaService` neither wipes nor regenerates it.
 
 Witch task money (owner request 2026-10-04, lowered from 50 to 25 on 2026-10-07): `WitchEconomyService.onTaskComplete`
 pays `WitchFactionRules.WITCH_TASK_MONEY_REWARD` (+25) per completed task to the Grand Witch and every accomplice (plain or

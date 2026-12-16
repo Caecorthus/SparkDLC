@@ -8749,7 +8749,8 @@ cooldown stays on its hotbar slot, and the console's car row still shows the sec
 segment left the line is not drawn. A camera is watched by its
 owner and, only when that owner is on the police channel, by the channel (`SeekerTargeting.mayViewCameraOf`, applied by
 every list and lookup of `SeekerSharedCameras`; `mayViewCameras` is the entitlement of a CAMERA view); the same rule
-keeps the tablet suspect list to devices of owners on the channel (`SeekerMarkService`), so a camera placed by a holder
+keeps the tablet suspect list to devices of owners of the police network by identity, tasks done or not
+(`SeekerMarkService`), so a camera placed by a holder
 outside it gives the police no feed, no owner row and no suspect, and such a holder sees nobody else's camera. Stays
 with the Seeker: the loadout and late loadout, the shop with the car service, the economy and the quick-connect key
 (`SeekerQuickConnectHandler`, by role id).
@@ -9537,10 +9538,11 @@ original slot, else the first empty hotbar slot, else the shown second row (Spar
 
 Shared cameras (owner spec 2026-11-28: every player who can connect to the police channel can use the
 monitors). Viewing a camera, and switching between cameras, is open to every living round participant who
-belongs to the tablet's police network by identity and carries the tablet: `SeekerTargeting.canWatchCameras`
-= `TabletChannelResolver.isPoliceNetworkMember` (police-network roles and Impostors; for a living holder the
-same as `access(player).isMember(POLICE)`, read without that call's bookkeeping). Such a viewer sees every
-camera of every owner who is on the police channel too (`SeekerTargeting.sharesCameras`; every Seeker is). Since
+has joined the tablet's police channel and carries the tablet: `SeekerTargeting.canWatchCameras`
+= `TabletChannelResolver.isPoliceChannelMember` (police-network roles and Impostors who have done the channel's
+2 tasks, owner 2026-12-16; for a living holder the same as `access(player).isMember(POLICE)`, read without that
+call's bookkeeping). Such a viewer sees every camera of every owner who is on the police channel too
+(`SeekerTargeting.sharesCameras`; a Seeker shares once their own 2 tasks are done). Since
 2026-12-01 a camera can be placed by any holder: an owner always watches their own cameras, and a camera of an owner
 outside the channel is watched by nobody else (`mayViewCameraOf`). Everything else stays the owner's: the car (CAR
 opens, moves, use, recall), placing, the breaker mark.
@@ -9572,9 +9574,8 @@ opens, moves, use, recall), placing, the breaker mark.
   still lists, the viewer's own first by label, then the other Seekers' by owner UUID and label; `find`
   validates one id, and an untargeted open walks that order after the last-viewed camera. It reaches clients
   in the per-viewer tablet snapshot (`sync_tablet_snapshot_v14`, `TabletSnapshot.CameraRow`: entity id, label,
-  the owner's number among camera-owning Seekers, and the owner's name only when the police channel's
-  identity rule reveals that member to this viewer; never a UUID) for holders of `TabletFeature.CAMERAS`
-  (wire 4): a living police-network member while at least one camera stands in their world, so a round
+  the owner's number among camera-owning Seekers, and the owner's name; never a UUID) for holders of `TabletFeature.CAMERAS`
+  (wire 4): a living police-channel member while at least one camera stands in their world, so a round
   without cameras shows no extra tab and keeps its tab count. `TabletStateService.syncPoliceMembers` pushes it
   when a camera is placed or broken; the periodic sync covers every other change.
 - Entry point. A device holder keeps the console (it opens for whoever has a car or camera of their own in play,
@@ -9850,8 +9851,8 @@ skip. Its `CanSeeMoney` answers ALLOW for a living Insider and DENY for a dead o
 running-state gate, because SparkTraits rolls traits while STARTING and offers Task Master to this FAKE-mood role only
 through that answer. The shop is rebuilt on both sides, gated on the exact role only: capture `sparkdlc:*`,
 clear, revolver 150 and crowbar 50, each stock 1, then restore. The tablet is not sold: the Insider is in SFA
-`PoliceRoles`, so SparkStrength issues it a free tablet at round start on the police channel. That also makes it a
-SparkStrength police elector for meetings and votes (`TabletChannelResolver.isPoliceElector`).
+`PoliceRoles`, so SparkStrength issues it a free tablet at round start with the police channel, joined after 2 tasks. That also makes
+it a police elector for meetings and votes (`TabletChannelResolver.isPoliceElector`).
 Team Jiahao (every Corrupt Cop, every Insider and, since 2026-11-17, every 狮身豪, and since PR #245 every Sniper, by
 current role) applies only in a round that has a SparkWitch team member other than the Corrupt Cop, an Insider, a 狮身豪
 or a Sniper (`JiahaoTeamWinRules.Kind.partner()`: any role-map entry of such a kind, online or not, dead or alive; the

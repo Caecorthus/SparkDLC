@@ -65,10 +65,10 @@ import java.util.UUID;
 public final class CommanderGameTest implements FabricGameTest {
     private static boolean tabletHasNotice(ServerPlayerEntity player, String suffix) throws ReflectiveOperationException {
         var rowsMethod = TabletStateService.class.getDeclaredMethod("chatRows", ServerPlayerEntity.class,
-                TabletWorldComponent.class, TabletChannel.class, Set.class, int.class);
+                TabletWorldComponent.class, TabletChannel.class, Set.class);
         rowsMethod.setAccessible(true);
         var rows = (List<?>) rowsMethod.invoke(null, player, TabletWorldComponent.KEY.get(player.getWorld()),
-                TabletChannel.KILLER, Set.of(), 0);
+                TabletChannel.KILLER, Set.of());
         return rows.stream().map(TabletSnapshot.ChatRow.class::cast)
                 .anyMatch(row -> row.message().contains("message.sparkdlc.commander." + suffix));
     }

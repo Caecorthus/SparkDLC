@@ -4,6 +4,7 @@ import dev.caecorthus.sparkdlc.client.tablet.screen.TabletTheme.Accent;
 import dev.caecorthus.sparkdlc.tablet.net.SelectTabletChannelC2SPacket;
 import dev.caecorthus.sparkdlc.tablet.net.TabletSnapshot;
 import dev.caecorthus.sparkdlc.tablet.TabletChannel;
+import dev.caecorthus.sparkdlc.tablet.TabletChannelRules;
 import dev.caecorthus.sparkdlc.tablet.TabletLayout.Rect;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
@@ -172,6 +173,10 @@ final class TabletChannelSwitcher {
             return new SwitcherHint(Text.translatable(KEY + "channel.hint.cooldown",
                     snapshot.channelSwitchCooldownSeconds(TabletClientState.worldTime())), false);
         }
+        if (snapshot.policeTasksRemaining() > 0) {
+            return new SwitcherHint(Text.translatable(KEY + "channel.hint.tasks",
+                    TabletChannelRules.POLICE_JOIN_TASKS), false);
+        }
         if (allowed.size() <= 1) {
             return new SwitcherHint(Text.translatable(KEY + "channel.hint.identity"), false);
         }
@@ -290,8 +295,9 @@ final class TabletChannelSwitcher {
     }
 
     /**
-     * One switcher row. Locked rows deliberately show only the channel name: no member counts or other data.
-     * 切换浮层中的一行。锁定行只显示频道名，刻意不显示成员人数等任何信息。
+     * One switcher row. Locked rows deliberately show only the channel name: no member counts or other data. The police
+     * row of a viewer who still has tasks to do shows that viewer's own progress instead of "locked".
+     * 切换浮层中的一行。锁定行只显示频道名，刻意不显示成员人数等任何信息。任务未做完的查看者的义警行显示其自己的进度，而不是“锁定”。
      */
     private void paintSwitcherRow(TabletSnapshot snapshot, TabletChannel channel, Rect row, int mouseX, int mouseY,
                                   float fade, long now) {
@@ -339,7 +345,7 @@ final class TabletChannelSwitcher {
             case MEETING_LOCKED -> screen.chrome().paintPill(chipRight, row.centerY(), maxChip,
                     Text.translatable(KEY + "channel.meeting").getString(),
                     TabletTheme.WARNING, TabletTheme.withAlpha(TabletTheme.WARNING, 0x2E), 0, null, 0);
-            case LOCKED -> screen.chrome().paintPill(chipRight, row.centerY(), maxChip, Text.translatable(KEY + "channel.locked").getString(),
+            case LOCKED -> screen.chrome().paintPill(chipRight, row.centerY(), maxChip, lockedLabel(snapshot, channel).getString(),
                     TabletTheme.TEXT_3, 0x0AFFFFFF, 0, null, 0);
         };
 
@@ -359,6 +365,15 @@ final class TabletChannelSwitcher {
             // Unread messages wait on this network. 该网络有未读消息。
             c.circle(nameX + nameWidth + 5f, row.centerY() - 0.5f, 2.5f, TabletTheme.multiplyAlpha(accent.base(), fade));
         }
+    }
+
+    private static Text lockedLabel(TabletSnapshot snapshot, TabletChannel channel) {
+        int remaining = snapshot.policeTasksRemaining();
+        if (channel == TabletChannel.POLICE && remaining > 0) {
+            return Text.translatable(KEY + "channel.tasks_locked",
+                    TabletChannelRules.POLICE_JOIN_TASKS - remaining, TabletChannelRules.POLICE_JOIN_TASKS);
+        }
+        return Text.translatable(KEY + "channel.locked");
     }
 
     // ============================================================================================ types

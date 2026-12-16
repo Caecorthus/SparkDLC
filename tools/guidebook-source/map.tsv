@@ -1749,7 +1749,6 @@ wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/faction/vision/Facti
 wathe:killer	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/sabotage/BlackoutSightClient.java
 wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletLinkRules.java
 wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletLinkService.java
-wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletIdentityRules.java
 wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletAnonymousAliases.java
 wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannelRules.java
 wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannelResolver.java
@@ -1785,7 +1784,6 @@ wathe:veteran	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/poli
 wathe:veteran	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/role/civilian/veteran/**
 wathe:veteran	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/veteran/**
 wathe:vigilante	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletRules.java
-wathe:vigilante	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletIdentityRules.java
 wathe:vigilante	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannelRules.java
 wathe:vigilante	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannelResolver.java
 wathe:vigilante	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannel.java
@@ -1851,7 +1849,6 @@ sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/fac
 sparkdlc:faction/wathe/killer	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/sabotage/BlackoutSightClient.java
 sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletLinkRules.java
 sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletLinkService.java
-sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletIdentityRules.java
 sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannelRules.java
 sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletShopRules.java
 sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/sabotage/SabotageAccess.java

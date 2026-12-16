@@ -18,13 +18,13 @@ import java.util.UUID;
  * Per-viewer tablet state. The server redacts it to the viewer's selected channel before sending.
  * 按观看者生成的平板状态；服务端发送前已按其所选频道裁剪。
  *
- * <p>The server also redacts identities per viewer ({@code TabletIdentityRules}): in the anonymous killer channel by
- * the viewer's links, in the police channel by the viewer's completed tasks this round. A hidden sender's
+ * <p>In the anonymous killer channel the server also redacts identities by the viewer's links
+ * ({@code TabletLinkRules.revealsIdentity}). A hidden sender's
  * {@link ChatRow} carries no UUID or name, and hidden members are left out of {@code connections}. A hidden member
  * with a registered {@link TabletAnonymousAliases alias} instead reads as that alias: its chat rows carry the alias's
  * translation key as the name (still no UUID), and {@code connections} gets one synthetic {@link PlayerRow} with the
  * nil UUID and the key. The byte layout is unchanged; only these values are new.
- * 服务端还会按查看者裁剪身份：杀手匿名频道按互认状态，义警频道按查看者本局已完成的任务数。被隐藏发送者的聊天行不含 UUID
+ * 在杀手匿名频道中，服务端还会按查看者的互认状态裁剪身份（TabletLinkRules.revealsIdentity）。被隐藏发送者的聊天行不含 UUID
  * 与名字，被隐藏成员不会出现在 connections 中。注册了{@link TabletAnonymousAliases 别名}的被隐藏成员改为显示该别名：其聊天行以
  * 别名翻译键作为名字（仍无 UUID），connections 中加入一行 UUID 为全零、名字为该键的合成 {@link PlayerRow}。字节布局不变，
  * 只是多了这些取值。</p>
@@ -39,7 +39,7 @@ import java.util.UUID;
  *   <li>list connections ({@link PlayerRow}), list chat ({@link ChatRow}), {@link Meeting},
  *   list suspects ({@link SuspectRow})</li>
  *   <li>v4: varint featureMask, list doorLog ({@link DoorLogRow})</li>
- *   <li>v5: varint identityTasksRemaining</li>
+ *   <li>v5: varint policeTasksRemaining</li>
  *   <li>v6: list drones ({@link DroneRow})</li>
  *   <li>v7: list sabotage ({@link SabotageRow}), list sabotageLog ({@link SabotageLogRow})</li>
  *   <li>v8: a door-log row carries its absolute world tick (varlong) instead of an age</li>
@@ -75,11 +75,11 @@ import java.util.UUID;
  * viewers holding {@link TabletFeature#DOOR_LOG}, newest first.
  * featureMask 与频道无关；doorLog 只对拥有房门监控的观看者非空，最新在前。</p>
  *
- * <p>{@code identityTasksRemaining} is how many more tasks the viewer must complete this round before the viewed
- * channel reveals other members (police only); 0 when already unlocked or when the viewed channel is not task-gated.
+ * <p>{@code policeTasksRemaining} is how many more tasks the viewer must complete this round before the police channel
+ * opens to them, whatever channel is viewed; 0 once open or when the viewer does not belong to the police network.
  * It only describes the viewer's own progress and never anyone else's membership.
- * identityTasksRemaining 表示查看者本局还需完成多少任务，当前查看的频道才会显示其他成员（仅义警）；已解锁或该频道不按任务
- * 解锁时为 0。它只描述查看者自己的进度，从不涉及他人的成员身份。</p>
+ * policeTasksRemaining 表示查看者本局还需完成多少任务才能进入义警频道，与当前查看的频道无关；已开放或查看者不属于义警网络
+ * 时为 0。它只描述查看者自己的进度，从不涉及他人的成员身份。</p>
  */
 public record TabletSnapshot(
         boolean localHasTablet,
@@ -97,7 +97,7 @@ public record TabletSnapshot(
         List<SuspectRow> suspects,
         int featureMask,
         List<DoorLogRow> doorLog,
-        int identityTasksRemaining,
+        int policeTasksRemaining,
         List<DroneRow> drones,
         List<SabotageRow> sabotage,
         List<SabotageLogRow> sabotageLog,
@@ -109,7 +109,7 @@ public record TabletSnapshot(
 ) {
     public TabletSnapshot {
         chatIntervalTicks = Math.max(0, chatIntervalTicks);
-        identityTasksRemaining = Math.max(0, identityTasksRemaining);
+        policeTasksRemaining = Math.max(0, policeTasksRemaining);
         drones = drones == null ? List.of() : List.copyOf(drones);
         sabotage = sabotage == null ? List.of() : List.copyOf(sabotage);
         sabotageLog = sabotageLog == null ? List.of() : List.copyOf(sabotageLog);
@@ -134,7 +134,7 @@ public record TabletSnapshot(
             List<SuspectRow> suspects,
             int featureMask,
             List<DoorLogRow> doorLog,
-            int identityTasksRemaining,
+            int policeTasksRemaining,
             List<DroneRow> drones,
             List<SabotageRow> sabotage,
             List<SabotageLogRow> sabotageLog,
@@ -142,7 +142,7 @@ public record TabletSnapshot(
     ) {
         this(localHasTablet, channelWire, allowedChannelMask, canSend, channelSwitchCooldownEndTick, channelLocked,
                 localMeetingParticipant, meetingCooldownEndTick, localMeetingCallsRemaining, connections, chat, meeting, suspects,
-                featureMask, doorLog, identityTasksRemaining, drones, sabotage, sabotageLog, cooldownChannelMask, 0L, 0,
+                featureMask, doorLog, policeTasksRemaining, drones, sabotage, sabotageLog, cooldownChannelMask, 0L, 0,
                 List.of(), List.of());
     }
 
@@ -163,14 +163,14 @@ public record TabletSnapshot(
             List<SuspectRow> suspects,
             int featureMask,
             List<DoorLogRow> doorLog,
-            int identityTasksRemaining,
+            int policeTasksRemaining,
             List<DroneRow> drones,
             List<SabotageRow> sabotage,
             List<SabotageLogRow> sabotageLog
     ) {
         this(localHasTablet, channelWire, allowedChannelMask, canSend, channelSwitchCooldownEndTick, channelLocked,
                 localMeetingParticipant, meetingCooldownEndTick, localMeetingCallsRemaining, connections, chat, meeting, suspects,
-                featureMask, doorLog, identityTasksRemaining, drones, sabotage, sabotageLog, 0, 0L, 0, List.of(), List.of());
+                featureMask, doorLog, policeTasksRemaining, drones, sabotage, sabotageLog, 0, 0L, 0, List.of(), List.of());
     }
 
     public static TabletSnapshot empty() {
@@ -267,7 +267,7 @@ public record TabletSnapshot(
         writeList(buf, suspects, (targetBuf, row) -> row.write(targetBuf));
         buf.writeVarInt(featureMask);
         writeList(buf, doorLog, (targetBuf, row) -> row.write(targetBuf));
-        buf.writeVarInt(identityTasksRemaining);
+        buf.writeVarInt(policeTasksRemaining);
         writeList(buf, drones, (targetBuf, row) -> row.write(targetBuf));
         writeList(buf, sabotage, (targetBuf, row) -> row.write(targetBuf));
         writeList(buf, sabotageLog, (targetBuf, row) -> row.write(targetBuf));
@@ -663,11 +663,9 @@ public record TabletSnapshot(
 
     /**
      * One Seeker wall camera a viewer holding {@link TabletFeature#CAMERAS} may watch (v13), in viewing order: the
-     * viewer's own cameras first, then the other Seekers'. The row never carries the owner's UUID, and the name only
-     * when the police channel's identity rule shows that member to this viewer ({@code TabletIdentityRules}).
+     * viewer's own cameras first, then the other Seekers'. The row never carries the owner's UUID.
      * 拥有 {@link TabletFeature#CAMERAS} 的查看者可以观看的一台搜寻者摄像头（v13），按观看顺序排列：先是查看者自己的，再是
-     * 其他搜寻者的。该行从不携带拥有者的 UUID；只有义警频道的身份规则向该查看者显示这名成员时才携带其名字
-     * （见 TabletIdentityRules）。
+     * 其他搜寻者的。该行从不携带拥有者的 UUID。
      *
      * @param entityId  the placed camera's entity id, the target of the open request / 已放置摄像头的实体 id，即打开请求的目标
      * @param label     the camera's per-match label of its owner ("CAM 01") / 该摄像头在其拥有者处的本局编号

@@ -25,23 +25,24 @@ import java.util.function.Function;
  * Tablet suspect highlights use Wathe's outline event without requiring the instinct key.
  * 平板嫌疑人高亮使用 Wathe 描边事件，但不要求按下本能键。
  *
- * <p>Tablets never outline channel members: police members identify each other only through the task-gated member
- * list ({@link dev.caecorthus.sparkdlc.tablet.TabletIdentityRules}), killer and witch viewers fall back to their own
+ * <p>Tablets never outline channel members: police members identify each other only through the member list of
+ * the task-gated police channel ({@link dev.caecorthus.sparkdlc.tablet.TabletChannelRules#joined}), killer and witch
+ * viewers fall back to their own
  * instinct/cohort. A killer outline cannot beat NoellesRoles' Undercover masquerade (PRIORITY_HIGH) without also
  * beating every {@code skip()} (also PRIORITY_HIGH), so it would mark exactly the linked partners who are real killers.
  * Only police suspects are highlighted: through walls while this viewer's own track of that suspect is in its reveal
  * window (the Track button of the Suspects page; the suspect row carries the window, so one member's track never
  * outlines anything for another, and there is no passive reveal any more), and in sight when the
- * suspect is also a member row the server sent this viewer (so a viewer whose police identities are still locked
- * never gets that in-sight marker). The snapshot is already redacted server-side, so non-police viewers never receive
+ * suspect is also a member row the server sent this viewer (so a viewer who has not joined the police channel never
+ * gets that in-sight marker). The snapshot is already redacted server-side, so non-police viewers never receive
  * suspects (a public-channel viewer gets them only while its faction view underneath is police); the channel check here
  * is a second guard. Dead viewers get nothing so Wathe's spectator role colours stay
  * intact.
- * 平板从不描边频道成员：义警成员只能通过按任务解锁的成员列表互相识别（见 TabletIdentityRules），杀手与魔女观看者回到各自的
+ * 平板从不描边频道成员：义警成员只能通过做完任务才能进入的义警频道的成员列表互相识别（见 TabletChannelRules.joined），杀手与魔女观看者回到各自的
  * 本能与同伙标记。杀手描边若要压过 NoellesRoles 的卧底伪装（PRIORITY_HIGH）就必然同时压过所有 skip()（同为
  * PRIORITY_HIGH），于是会恰好标出已互认同伴中的真杀手。只高亮义警嫌疑人：此观看者自己对该嫌疑人的追查处于显示窗口内时可穿墙
  * （嫌疑分区的“追查”按钮；窗口随嫌疑人行下发，因此某名成员的追查不会为其他人描边，也不再有被动显示）；在视线内时，仅当该嫌疑人
- * 也是服务端下发给此观看者的成员行（因此义警身份尚未解锁的观看者不会得到这种视线内标记）。快照已在服务端裁剪，
+ * 也是服务端下发给此观看者的成员行（因此尚未进入义警频道的观看者不会得到这种视线内标记）。快照已在服务端裁剪，
  * 非义警观看者收不到嫌疑人（公共频道查看者只有在其下保留的阵营视图为义警时才会收到）；这里的频道判断是第二道防线。死亡观看者不返回结果，以保留 Wathe 旁观者身份颜色。</p>
  */
 public final class TabletClientHighlights {

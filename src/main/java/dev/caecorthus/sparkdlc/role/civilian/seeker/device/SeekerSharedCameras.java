@@ -12,8 +12,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.UUID;
-import java.util.function.Predicate;
 
 /**
  * The cameras of the round as one viewer sees them (owner spec 2026-11-28: every player who can connect to the
@@ -148,22 +146,20 @@ public final class SeekerSharedCameras {
     }
 
     /**
-     * The tablet's camera rows for one viewer holding the camera section, in {@link #list} order. A row never carries
-     * the owner's UUID; it carries the owner's name only when {@code revealsOwner} allows it (the police channel's own
-     * identity rule, so a viewer who has not unlocked the police member list learns no name here either).
-     * 持有摄像头分区的某名观看者的平板摄像头行，按 {@link #list} 的顺序。行中从不携带拥有者的 UUID；只有 {@code revealsOwner}
-     * 允许时才携带拥有者的名字（即义警频道自身的身份规则，因此尚未解锁义警成员列表的观看者在这里同样得不到名字）。
+     * The tablet's camera rows for one viewer holding the camera section, in {@link #list} order. A row carries the
+     * owner's name (viewer and owner are on the police channel together), never the owner's UUID.
+     * 持有摄像头分区的某名观看者的平板摄像头行，按 {@link #list} 的顺序。行中携带拥有者的名字（观看者与拥有者同在义警频道），
+     * 从不携带拥有者的 UUID。
      */
-    public static List<TabletSnapshot.CameraRow> tabletRows(ServerPlayerEntity viewer, Predicate<UUID> revealsOwner) {
+    public static List<TabletSnapshot.CameraRow> tabletRows(ServerPlayerEntity viewer) {
         List<Entry> entries = list(viewer);
         if (entries.isEmpty()) {
             return List.of();
         }
         List<TabletSnapshot.CameraRow> rows = new ArrayList<>(entries.size());
         for (Entry entry : entries) {
-            ServerPlayerEntity owner = entry.owner();
             rows.add(new TabletSnapshot.CameraRow(entry.entityId(), entry.label(), entry.ownerNumber(),
-                    revealsOwner.test(owner.getUuid()) ? owner.getName().getString() : ""));
+                    entry.owner().getName().getString()));
         }
         return rows;
     }

@@ -11,16 +11,23 @@ import java.util.Set;
  *
  * <p>Membership is identity-based: every channel in {@link #allowed(Facts)} is a network the holder belongs to
  * (push fan-out, member lists, police electorate). The selected channel only picks the chat/features being
- * viewed, so an Impostor switching views never appears in or disappears from either member list. The member-list
- * payload is additionally filtered per viewer ({@code TabletIdentityRules}): by link state on the killer channel, by
- * the viewer's completed tasks on the police channel.
+ * viewed, so an Impostor switching views never appears in or disappears from either member list. The police network
+ * is the one exception: its holders join it only after {@link #POLICE_JOIN_TASKS} tasks ({@link #joined}). The
+ * member-list payload is additionally filtered per viewer by link state on the killer channel
+ * ({@link TabletLinkRules#revealsIdentity}).
  * 成员资格由身份决定：allowed 中的每个频道都是持有者所属的网络（推送范围、成员列表、义警选民）。
  * 所选频道只决定当前查看的聊天与功能，因此内鬼切换视图不会让自己在任何成员列表中出现或消失。
- * 下发的成员列表还会按查看者过滤（见 TabletIdentityRules）：杀手频道按互认状态，义警频道按查看者已完成的任务数。</p>
+ * 唯一的例外是义警网络：其持有者完成 POLICE_JOIN_TASKS 个任务后才加入（见 joined）。杀手频道下发的成员列表还会按查看者的
+ * 互认状态过滤（见 TabletLinkRules.revealsIdentity）。</p>
  */
 public final class TabletChannelRules {
     public static final int SWITCH_COOLDOWN_TICKS = 100;
     public static final int CHAT_HISTORY_LIMIT = 50;
+    /**
+     * Tasks a police-network holder completes this round before joining the police channel (owner 2026-12-16).
+     * 义警网络持有者本局需完成多少任务才能进入义警频道（所有者 2026-12-16）。
+     */
+    public static final int POLICE_JOIN_TASKS = 2;
 
     private TabletChannelRules() {
     }
@@ -91,6 +98,29 @@ public final class TabletChannelRules {
             return EnumSet.of(TabletChannel.KILLER);
         }
         return EnumSet.noneOf(TabletChannel.class);
+    }
+
+    /**
+     * The networks the holder is in right now: {@code identity} ({@link #allowed}) without the police network while its
+     * tasks are not done. Until then the holder neither sees the channel nor is seen, pushed to or counted there.
+     * 持有者此刻所在的网络：identity（即 allowed 的结果），任务未做完时去掉义警网络。在此之前持有者看不到该频道，也不会在其中被
+     * 看到、收到推送或被计入选民。
+     */
+    public static EnumSet<TabletChannel> joined(Set<TabletChannel> identity, int tasksDone) {
+        EnumSet<TabletChannel> channels = EnumSet.noneOf(TabletChannel.class);
+        channels.addAll(identity);
+        if (policeTasksRemaining(identity, tasksDone) > 0) {
+            channels.remove(TabletChannel.POLICE);
+        }
+        return channels;
+    }
+
+    /**
+     * Tasks still missing before the police channel opens; 0 once open, and for a holder who never belongs to it.
+     * 义警频道开放前还差的任务数；已开放时为 0，从不属于该频道的持有者也为 0。
+     */
+    public static int policeTasksRemaining(Set<TabletChannel> identity, int tasksDone) {
+        return identity.contains(TabletChannel.POLICE) ? Math.max(0, POLICE_JOIN_TASKS - tasksDone) : 0;
     }
 
     /**

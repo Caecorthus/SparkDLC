@@ -73,9 +73,9 @@ public final class TabletAccess {
     }
 
     /**
-     * Police electorate: alive holders on the police network, including an Impostor viewing the killer channel.
+     * Police electorate: alive holders who joined the police channel, including an Impostor viewing the killer channel.
      * Killer/witch-only holders never count, so they cannot raise the 2/3 threshold or stall meeting auto-finish.
-     * 义警选民：义警网络中的存活持有者（包括正在查看杀手频道的内鬼）；仅杀手/魔女持有者不计入，避免抬高 2/3 门槛或拖住会议。
+     * 义警选民：已进入义警频道的存活持有者（包括正在查看杀手频道的内鬼）；仅杀手/魔女持有者不计入，避免抬高 2/3 门槛或拖住会议。
      */
     public static Set<UUID> policeElectorate(Map<UUID, TabletChannelResolver.Access> roster) {
         LinkedHashSet<UUID> electorate = new LinkedHashSet<>();

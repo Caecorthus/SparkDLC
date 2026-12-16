@@ -16,14 +16,14 @@ import org.jetbrains.annotations.Nullable;
  * sanity; each pending one drains {@link NatsumeRules#PURPLE_DRAIN_MULTIPLIER} times Wathe's per-task drain. The mood
  * seams are in {@code PlayerMoodComponentBellEchoMixin}, which only asks this class. The Bell Ringer's Echo wins: an
  * Echo landing on a purple holder drops the purple tasks ({@link #dropForEcho}), and a player holding an Echo gets
- * none ({@link #assign}). Planner recommendations and slips, and the Minimalism refresh, leave a purple holder's task
- * map alone (they ask {@link #hasPurple}).
+ * none ({@link #assign}). Planner recommendations and slips leave a purple holder's task map alone (they ask
+ * {@link #hasPurple}).
  * 夏目安安的紫色任务（“安安特殊任务”）：书页尖牙的催眠窗口自然结束时，受害者的 Wathe 任务被同时替换为全部四种 Wathe 任务
  * （睡觉、去室外、进食、喝饮料），并记录在 {@link NatsumeComponent#purpleMask()} 中。它们没有时限；只要还有未完成的紫色任务，
  * Wathe 就不发放新任务；完成一项不发金币、不触发 {@code TaskComplete}，只回复 {@link NatsumeRules#PURPLE_SANITY_REWARD} 理智；
  * 每项未完成的紫色任务按 Wathe 单任务消耗的 {@link NatsumeRules#PURPLE_DRAIN_MULTIPLIER} 倍消耗理智。情绪接缝在
  * {@code PlayerMoodComponentBellEchoMixin} 中，它只询问本类。敲钟人的回响优先：回响落在持有紫色任务的玩家身上时清除紫色任务
- * （{@link #dropForEcho}），持有回响的玩家不会获得紫色任务（{@link #assign}）。规划大师的推荐与任务单、极简主义的补刷都不改动
+ * （{@link #dropForEcho}），持有回响的玩家不会获得紫色任务（{@link #assign}）。规划大师的推荐与任务单都不改动
  * 持有紫色任务的玩家的任务表（它们询问 {@link #hasPurple}）。
  */
 public final class NatsumePurpleTasks {

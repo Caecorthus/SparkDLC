@@ -58,10 +58,10 @@ public final class LegacySavedData {
      */
     private static final String[] ROLE = {"role", "legacy_role_alias"};
     /**
-     * A trait id. {@code sparktraits:wraith}, {@code arrogant_asf} and {@code chameleon} are retired traits: the
-     * table gives them no new id, so they stay as they are and the trait codec keeps dropping them.
-     * 天赋 id。{@code sparktraits:wraith}、{@code arrogant_asf}、{@code chameleon} 是已退役的天赋：对照表不给它们新 id，
-     * 因此保持原样，天赋编解码器会继续丢弃它们。
+     * A trait id. {@code sparktraits:wraith}, {@code arrogant_asf}, {@code chameleon} and {@code minimalism} are
+     * retired traits: the table gives them no new id, so they stay as they are and the trait codec keeps dropping them.
+     * 天赋 id。{@code sparktraits:wraith}、{@code arrogant_asf}、{@code chameleon}、{@code minimalism} 是已退役的天赋：
+     * 对照表不给它们新 id，因此保持原样，天赋编解码器会继续丢弃它们。
      */
     private static final String[] TRAIT = {"trait"};
     private static final String[] SKILL = {"skill"};

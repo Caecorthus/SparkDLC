@@ -12,13 +12,11 @@
     "sparkdlc:anxiety",
     "sparkdlc:self_esteem",
     "sparkdlc:dopamine",
-    "sparkdlc:minimalism",
     "sparkdlc:depression",
     "sparkdlc:jester",
     "sparkdlc:steady"
   ],
   "sparkdlc:jester": ["sparkdlc:last_stand", "sparkdlc:impostor"],
-  "sparkdlc:minimalism": ["sparkdlc:impostor"],
   "sparkdlc:self_esteem": ["sparkdlc:impostor"],
   "sparkdlc:steady": ["sparkdlc:impostor"],
 

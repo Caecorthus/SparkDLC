@@ -69,7 +69,7 @@ public final class GuidebookNavigation {
                 "childish", "pig", "steady", "excellent_physique", "spirit_sleuth", "snowball", "well_supplied",
                 "economy", "preparefull", "sensitive", "stands_firm", "refugee");
         assign(TRAIT_GROUPS, "traits.civilian", "sparkdlc", "last_stand", "impostor", "extroverted",
-                "introverted", "money_tree", "focus", "depression", "anxiety", "dopamine", "minimalism",
+                "introverted", "money_tree", "focus", "depression", "anxiety", "dopamine",
                 "self_esteem", "jester", "gods_mission");
         assign(TRAIT_GROUPS, "traits.police", "sparkdlc", "marksman", "fast_reload", "heavy_artillery",
                 "niko", "well_trained", "going_dark");

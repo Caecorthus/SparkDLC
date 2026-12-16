@@ -1,16 +1,12 @@
 package dev.caecorthus.sparkdlc.mixin.trait;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import dev.caecorthus.sparkdlc.mixin.wathe.PlayerMoodComponentAccessor;
-import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumePurpleTasks;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionRules;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionTraitService;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
 import dev.caecorthus.sparkdlc.trait.civilian.CivilianTraitService;
 import dev.caecorthus.sparkdlc.trait.civilian.DopamineService;
-import dev.caecorthus.sparkdlc.trait.civilian.MinimalismService;
-import dev.caecorthus.sparkdlc.trait.civilian.MinimalismTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.SelfEsteemTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.TaskPacing;
 import dev.caecorthus.sparkdlc.trait.global.GlobalTraitService;
@@ -35,8 +31,6 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.Map;
-
 @Mixin(value = PlayerMoodComponent.class, remap = false)
 public abstract class PlayerMoodComponentMixin {
     @Shadow
@@ -45,14 +39,6 @@ public abstract class PlayerMoodComponentMixin {
 
     @Shadow
     private float mood;
-
-    @Shadow
-    @Final
-    public Map<PlayerMoodComponent.Task, PlayerMoodComponent.TrainTask> tasks;
-
-    @Shadow
-    @Final
-    public Map<PlayerMoodComponent.Task, Integer> timesGotten;
 
     @Shadow
     public abstract void setMood(float mood);
@@ -124,15 +110,6 @@ public abstract class PlayerMoodComponentMixin {
         return nextTaskTimer - TaskPacing.extraTimerTicks(this.player);
     }
 
-    // Wathe already treats a null task as "nothing to hand out" and simply rolls the next interval.
-    // Wathe 本来就把 null 任务当作“这次不发任务”，随后照常抽取下一次间隔。
-    @Inject(method = "generateTask", at = @At("HEAD"), cancellable = true)
-    private void sparkdlc$capMinimalismTasks(CallbackInfoReturnable<PlayerMoodComponent.TrainTask> cir) {
-        if (TaskPacing.atTaskCap(this.player, this.tasks.size())) {
-            cir.setReturnValue(null);
-        }
-    }
-
     @Redirect(
             method = "serverTick",
             at = @At(value = "INVOKE", target = "Ldev/doctor4t/wathe/game/GameFunctions;killPlayer(Lnet/minecraft/server/network/ServerPlayerEntity;ZLnet/minecraft/server/network/ServerPlayerEntity;Lnet/minecraft/util/Identifier;Z)V")
@@ -198,46 +175,5 @@ public abstract class PlayerMoodComponentMixin {
         if (DepressionTraitService.shouldAllowLowMoodSprint(this.player)) {
             cir.setReturnValue(false);
         }
-    }
-
-    /**
-     * 极简主义: a holder who has not completed anything for 90 seconds gets one task refreshed.
-     * Runs at TAIL so it sees the vanilla tick already applied; the cap still comes from {@link TaskPacing}.
-     * 极简主义：连续 90 秒没有完成任务时补刷 1 个任务。放在 TAIL，原版 tick 已执行完毕；上限仍由 {@link TaskPacing} 把关。
-     */
-    @Inject(method = "serverTick", at = @At("TAIL"))
-    private void sparkdlc$refreshMinimalismTask(CallbackInfo ci) {
-        if (!(this.player instanceof ServerPlayerEntity serverPlayer)) {
-            return;
-        }
-        if (!TraitPlayerComponent.KEY.get(serverPlayer).hasActiveTrait(MinimalismTrait.ID)) {
-            return;
-        }
-        // 夏目安安's purple tasks own the task map, so nothing is refreshed while one is pending (this calls
-        // generateTask itself, past her generation hold). A Bell Ringer Echo holder is refreshed as before.
-        // 夏目安安的紫色任务占用任务表，未完成时不补刷任务（这里直接调用 generateTask，会绕过她的生成暂停）。敲钟人回响持有者照旧补刷。
-        if (NatsumePurpleTasks.hasPurple(serverPlayer)) {
-            return;
-        }
-        long now = serverPlayer.getWorld().getTime();
-        if (!MinimalismService.idleLongEnough(now, MinimalismService.lastCompletion(serverPlayer, now))) {
-            return;
-        }
-        if (!TaskPacing.atTaskCap(serverPlayer, this.tasks.size())) {
-            PlayerMoodComponent.TrainTask generated =
-                    ((PlayerMoodComponentAccessor) (Object) this).sparkdlc$generateTask();
-            if (generated != null) {
-                // Same bookkeeping as Wathe's own countdown hand-out (seed 1, then +1), since generateTask weighs tasks
-                // by timesGotten. 与 Wathe 自身倒计时发放任务时的记账一致（先置 1 再加 1）：generateTask 按 timesGotten 降低重复任务的权重。
-                PlayerMoodComponent.Task type = generated.getType();
-                this.tasks.put(type, generated);
-                this.timesGotten.putIfAbsent(type, 1);
-                this.timesGotten.put(type, this.timesGotten.get(type) + 1);
-                // Wathe only syncs when its own dirty flag is set, and that block runs before TAIL.
-                // 原版只在 dirty 时同步，而那段代码在 TAIL 之前就执行完了，这里必须自己同步一次。
-                ((PlayerMoodComponent) (Object) this).sync();
-            }
-        }
-        MinimalismService.mark(serverPlayer, now);
     }
 }

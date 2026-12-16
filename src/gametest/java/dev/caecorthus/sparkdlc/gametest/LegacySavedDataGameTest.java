@@ -62,10 +62,10 @@ public final class LegacySavedDataGameTest implements FabricGameTest {
     private static final String COMPONENTS = LegacySavedData.COMPONENTS_KEY;
 
     /**
-     * World settings: disabled traits (with a retired one), disabled skills, forced-role locks, Wraith settings and
+     * World settings: disabled traits (with the retired ones), disabled skills, forced-role locks, Wraith settings and
      * round quota (saved under the oldest {@code sparktraits:} key), tablet and detective limits, and Wathe's
      * disabled roles.
-     * 世界设置：禁用的天赋（含一个已退役的）、禁用的技能、强制职业锁定、冤魂设置与本局名额（保存在最早的
+     * 世界设置：禁用的天赋（含已退役的）、禁用的技能、强制职业锁定、冤魂设置与本局名额（保存在最早的
      * {@code sparktraits:} 键下）、平板与侦探上限，以及 Wathe 的禁用职业。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -80,7 +80,8 @@ public final class LegacySavedDataGameTest implements FabricGameTest {
         UUID consumed = UUID.randomUUID();
 
         NbtCompound traitWorld = saved(before, "sparkdlc:trait_world");
-        traitWorld.put("DisabledTraits", strings("sparktraits:anxiety", "sparktraits:wraith", "sparktraits:cautious"));
+        traitWorld.put("DisabledTraits", strings("sparktraits:anxiety", "sparktraits:wraith", "sparktraits:cautious",
+                "sparktraits:minimalism", "sparkdlc:minimalism"));
         traitWorld.putFloat("TraitSlotRollChance", 0.25F);
         NbtCompound witchWorld = saved(before, "sparkdlc:witch_world");
         witchWorld.put("DisabledSkills", strings("sparkwitch:bell_echo", "sparkwitch:clairvoyance"));
@@ -121,6 +122,11 @@ public final class LegacySavedDataGameTest implements FabricGameTest {
             check(traits.isTraitEnabled(id("charisma")), "a trait that was not disabled is disabled");
             // The retired trait must not come back as the live role id. / 退役天赋不得以现行职业 id 的身份回来。
             check(traits.isTraitEnabled(id("wraith")), "sparktraits:wraith was resurrected as a disabled trait");
+            // Minimalism was retired after the fusion, so a save can hold either of its names. / 极简主义在融合之后退役，
+            // 存档里两种名字都可能出现。
+            check(traits.isTraitEnabled(id("minimalism"))
+                            && traits.isTraitEnabled(Identifier.of("sparktraits", "minimalism")),
+                    "the retired Minimalism trait was loaded as a disabled trait");
             check(traits.getTraitSlotRollChance() == 0.25F, "trait slot roll chance: " + traits.getTraitSlotRollChance());
             WitchWorldComponent witch = WitchWorldComponent.KEY.get(world);
             check(!witch.isSkillEnabled(id("bell_echo")) && !witch.isSkillEnabled(id("clairvoyance")),
@@ -254,11 +260,11 @@ public final class LegacySavedDataGameTest implements FabricGameTest {
     }
 
     /**
-     * A player file: every component key the player saves is put back under its old key, with pending traits, a
-     * forced skill, Wraith state under the oldest key, and the Hunter's persistent fracture modifier under its old
-     * id. Read by {@code Entity#readNbt}, as a player file is.
-     * 玩家文件：玩家保存的每个组件键都放回旧键下，并带有待发放天赋、强制技能、最早键下的冤魂状态，以及旧 id 下的猎人持久骨折
-     * 修饰符。与读取玩家文件一样经由 {@code Entity#readNbt} 读取。
+     * A player file: every component key the player saves is put back under its old key, with pending traits, the
+     * retired Minimalism trait in every trait list, a forced skill, Wraith state under the oldest key, and the
+     * Hunter's persistent fracture modifier under its old id. Read by {@code Entity#readNbt}, as a player file is.
+     * 玩家文件：玩家保存的每个组件键都放回旧键下，并带有待发放天赋、每个天赋列表里已退役的极简主义、强制技能、最早键下的
+     * 冤魂状态，以及旧 id 下的猎人持久骨折修饰符。与读取玩家文件一样经由 {@code Entity#readNbt} 读取。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void playerDataSavedUnderOldNamesIsLoadedAndSavedUnderCurrentNames(TestContext context) {
@@ -274,7 +280,10 @@ public final class LegacySavedDataGameTest implements FabricGameTest {
             old.put(oldKeys.getOrDefault(key, key), current.get(key).copy());
         }
         NbtCompound traits = new NbtCompound();
-        traits.put("PendingTraits", strings("sparktraits:bloodthirsty", "sparktraits:wraith"));
+        traits.put("PendingTraits", strings("sparktraits:bloodthirsty", "sparktraits:wraith", "sparktraits:minimalism",
+                "sparkdlc:minimalism"));
+        traits.put("ActiveTraits", strings("sparktraits:minimalism", "sparkdlc:minimalism"));
+        traits.put("RevealedTraits", strings("sparktraits:minimalism", "sparkdlc:minimalism"));
         traits.putString("SerialKillerMurdererRole", "sparktraits:wraith");
         old.put("sparktraits:traits", traits);
         NbtCompound witch = old.getCompound("sparkwitch:player");
@@ -313,6 +322,9 @@ public final class LegacySavedDataGameTest implements FabricGameTest {
         TraitPlayerComponent playerTraits = TraitPlayerComponent.KEY.get(player);
         check(List.of(id("bloodthirsty")).equals(playerTraits.getPendingTraitIds()),
                 "pending traits: " + playerTraits.getPendingTraitIds());
+        check(playerTraits.getActiveTraitIds().isEmpty() && playerTraits.getRevealedTraitIds().isEmpty(),
+                "the retired Minimalism trait was loaded: active " + playerTraits.getActiveTraitIds() + ", revealed "
+                        + playerTraits.getRevealedTraitIds());
         check(id("wraith").equals(playerTraits.getSerialKillerMurdererRole()),
                 "serial killer murderer role: " + playerTraits.getSerialKillerMurdererRole());
         check(id("bell_echo").equals(WitchPlayerComponent.KEY.get(player).getForcedSkillId()),

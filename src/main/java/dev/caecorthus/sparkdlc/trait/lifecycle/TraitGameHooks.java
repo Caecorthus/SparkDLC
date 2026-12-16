@@ -31,7 +31,6 @@ import dev.caecorthus.sparkdlc.trait.civilian.AnxietyService;
 import dev.caecorthus.sparkdlc.trait.civilian.CivilianTraitService;
 import dev.caecorthus.sparkdlc.trait.civilian.DopamineService;
 import dev.caecorthus.sparkdlc.trait.global.EconomyService;
-import dev.caecorthus.sparkdlc.trait.civilian.MinimalismService;
 import dev.caecorthus.sparkdlc.trait.global.PreparefullService;
 import dev.caecorthus.sparkdlc.trait.global.StandsFirmService;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorBodyguardService;
@@ -72,7 +71,6 @@ public final class TraitGameHooks {
         EconomyService.register();
         AnxietyService.register();
         DopamineService.register();
-        MinimalismService.register();
         PreparefullService.register();
         // Ahead of the Last Stand and Depression kill listeners below: a blocked same-faction kill must not spend them.
         // 必须排在下方背水一战与抑郁的击杀监听之前：被拦下的同阵营击杀不应消耗它们。
@@ -166,7 +164,6 @@ public final class TraitGameHooks {
             LastStandService.clearRoundState(serverWorld);
             DepressionTraitService.clearRoundState(serverWorld);
             DopamineService.clearAll();
-            MinimalismService.clearAll();
             // Attributions for victims who never died this round must not reach a death in the next one.
             // 本局未死亡受害者的毒源归因不能带到下一局的死亡判定。
             EffectiveDeathConsequenceRules.clearPoisonSources();

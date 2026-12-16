@@ -940,10 +940,6 @@ sparkdlc:master_saboteur	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/sabotage
 sparkdlc:master_saboteur	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/sabotage/LightsSabotageService.java
 sparkdlc:master_saboteur	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/sabotage/EngineSabotageService.java
 sparkdlc:master_saboteur	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/TraitBlackoutEffectsMixin.java
-sparkdlc:minimalism	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/MinimalismTrait.java
-sparkdlc:minimalism	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/MinimalismService.java
-sparkdlc:minimalism	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/TaskPacing.java
-sparkdlc:minimalism	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/PlayerMoodComponentMixin.java
 sparkdlc:money_tree	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/CivilianTraits.java
 sparkdlc:money_tree	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/CivilianTraitService.java
 sparkdlc:niko	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/police/PoliceTraits.java

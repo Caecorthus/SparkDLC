@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.net.BuyFromMerchantC2SPacket;
 import dev.caecorthus.sparkdlc.net.MerchantViewS2CPacket;
 import dev.caecorthus.sparkdlc.net.SaveMerchantC2SPacket;
 import dev.caecorthus.sparkdlc.net.VendingMachineViewS2CPacket;
+import dev.caecorthus.sparkdlc.round.interaction.MapInteractionLock;
 import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -44,6 +45,7 @@ public final class MerchantService {
     public static void register() {
         UseEntityCallback.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, SHOP_PHASE);
         UseEntityCallback.EVENT.register(SHOP_PHASE, MerchantService::onUseEntity);
+        MapInteractionLock.registerGameplayEntity(MerchantComponent::isMerchant);
         MerchantReplay.register();
     }
 

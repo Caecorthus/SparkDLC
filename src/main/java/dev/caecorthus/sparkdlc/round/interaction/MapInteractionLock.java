@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.round.interaction;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.merchant.MerchantComponent;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.block.OrnamentBlock;
@@ -31,7 +30,10 @@ import net.minecraft.util.ActionResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * During a round, the map's storage and loot props are scenery. Containers would otherwise show their own rows beside
@@ -46,9 +48,9 @@ import java.util.Set;
  * </ul>
  * Blocks of the game's own namespaces (this mod, Wathe and its legacy id, NoellesRoles, StarRailExpress, Wathe Extras,
  * Wathe Extended) are gameplay and stay usable: vending machines, beverage plates, task and scene blocks. Lecterns stay
- * readable; vanilla never lets an adventure-mode player take the book. A mob bound as a shop
- * ({@code merchant.MerchantComponent}) is gameplay as well. Creative-mode players, spectators, the editing
- * copy and every world without a running round are left alone.
+ * readable; vanilla never lets an adventure-mode player take the book. Creative-mode players, spectators, the editing
+ * copy and every world without a running round are left alone. An entity a feature registers as gameplay
+ * ({@link #registerGameplayEntity}) stays usable.
  * <p>
  * A locked block only loses its own use: {@code MapInteractionLockMixin} answers for the block state on both sides, so
  * the click goes on to the held item exactly as it does on a plain wall (a gun still fires, a book still opens) and
@@ -65,8 +67,8 @@ import java.util.Set;
  *     {@code HorseInventoryLockMixin} 关闭。</li>
  * </ul>
  * 游戏自身命名空间（本模组、Wathe 及其旧 id、NoellesRoles、StarRailExpress、Wathe Extras、Wathe Extended）的方块属于玩法，
- * 保持可用：售货机、饮品餐盘、任务与场景方块。讲台保持可读；原版从不允许冒险模式玩家取走书。绑定为商店的生物（{@code merchant.MerchantComponent}）也属于玩法。创造模式玩家、旁观者、编辑副本
- * 以及没有进行中对局的世界不受影响。
+ * 保持可用：售货机、饮品餐盘、任务与场景方块。讲台保持可读；原版从不允许冒险模式玩家取走书。创造模式玩家、旁观者、编辑副本
+ * 以及没有进行中对局的世界不受影响。由功能登记为玩法的实体（{@link #registerGameplayEntity}）保持可用。
  * <p>
  * 被锁的方块只失去它自身的使用：{@code MapInteractionLockMixin} 在两端替方块状态作答，于是这次点击像点在普通墙面上一样继续
  * 交给手持物品（枪照常开火，书照常打开），客户端与服务端结论一致。{@code UseBlockCallback} 的 FAIL 则会终止整次右键。点击
@@ -77,6 +79,7 @@ public final class MapInteractionLock {
     /** Namespaces whose blocks are part of the game. / 方块属于游戏玩法的命名空间。 */
     private static final Set<String> GAMEPLAY_NAMESPACES = Set.of(SparkDLC.MOD_ID, "wathe", "trainmurdermystery",
             "noellesroles", "starrailexpress", "wathextras", "watheextraitems", "watheextended");
+    private static final List<Predicate<Entity>> GAMEPLAY_ENTITIES = new ArrayList<>();
     /** Longest ornament-on-ornament chain followed to the block behind it. / 追到背后方块时跟随的装饰物叠挂层数上限。 */
     private static final int MAX_ORNAMENT_HOPS = 8;
 
@@ -85,10 +88,27 @@ public final class MapInteractionLock {
 
     public static void register() {
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
-                applies(player) && isLockedUse(entity) && !MerchantComponent.isMerchant(entity)
-                        ? ActionResult.FAIL : ActionResult.PASS);
+                applies(player) && isLockedUse(entity) && !isGameplay(entity) ? ActionResult.FAIL
+                        : ActionResult.PASS);
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
                 applies(player) && isLockedAttack(entity) ? ActionResult.FAIL : ActionResult.PASS);
+    }
+
+    /**
+     * Start-up, both sides: entities {@code rule} accepts are part of the game, not of the scenery, and may be used.
+     * 启动时，两端：{@code rule} 接受的实体属于玩法而不是布景，可以使用。
+     */
+    public static void registerGameplayEntity(Predicate<Entity> rule) {
+        GAMEPLAY_ENTITIES.add(rule);
+    }
+
+    private static boolean isGameplay(Entity entity) {
+        for (Predicate<Entity> rule : GAMEPLAY_ENTITIES) {
+            if (rule.test(entity)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether {@code player} plays a round that keeps the map's props locked. / 玩家所在对局是否锁住地图道具。 */

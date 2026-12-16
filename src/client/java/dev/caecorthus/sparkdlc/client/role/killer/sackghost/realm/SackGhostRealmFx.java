@@ -20,6 +20,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.sound.AbstractSoundInstance;
@@ -325,11 +326,7 @@ public final class SackGhostRealmFx {
         int top = panelTop();
         int width = context.getScaledWindowWidth();
         int center = width / 2;
-        int panelWidth = Math.max(130, client.textRenderer.getWidth(timerText) + 16);
-        if (condemned) {
-            panelWidth = Math.max(panelWidth, client.textRenderer.getWidth(CONDEMNED) + 16);
-        }
-        panelWidth = Math.min(panelWidth, width - 12);
+        int panelWidth = panelWidth(client.textRenderer, width);
         int left = center - panelWidth / 2;
         int bottom = top + panelHeight();
         context.fill(left, top, left + panelWidth, bottom, PANEL_BACKGROUND);
@@ -352,6 +349,14 @@ public final class SackGhostRealmFx {
         return condemned ? 28 : 15;
     }
 
+    private static int panelWidth(TextRenderer font, int screenWidth) {
+        int panelWidth = Math.max(130, font.getWidth(timerText) + 16);
+        if (condemned) {
+            panelWidth = Math.max(panelWidth, font.getWidth(CONDEMNED) + 16);
+        }
+        return Math.min(panelWidth, screenWidth - 12);
+    }
+
     /** The panel's top edge: {@link #PANEL_TOP}, or under the task compass. / 面板顶边：{@link #PANEL_TOP}，或任务罗盘下方。 */
     private static int panelTop() {
         return SackGhostHudRules.under(PANEL_TOP, TaskNavigationHud.reachBottom());
@@ -363,6 +368,11 @@ public final class SackGhostRealmFx {
      */
     public static int panelBottom() {
         return panelShown(MinecraftClient.getInstance()) ? panelTop() + panelHeight() : 0;
+    }
+
+    /** The screen x the timer panel reaches while it is shown. / 倒计时面板显示时向右到达的屏幕 x。 */
+    public static int panelRight(int screenWidth) {
+        return (screenWidth + panelWidth(MinecraftClient.getInstance().textRenderer, screenWidth)) / 2;
     }
 
     /** Whether anything of the realm is still on screen (open, or fading out). / 里世界是否仍有画面（开启中或淡出中）。 */

@@ -44,6 +44,17 @@ public final class WitchManaHudRenderer {
     }
 
     /**
+     * The exclusive bottom y of the money, the team wallet row and the mana row as {@code player} has them: a row
+     * below all three starts under it. / {@code player} 的金币、团队余额行与魔力行的底边 y（不含）：排在三者之下的行从其下方开始。
+     */
+    public static int columnBottom(TextRenderer renderer, ClientPlayerEntity player) {
+        int walletRowsBottom = KillerTeamEconomyClientHooks.topRightHudBottom();
+        return WitchPlayerComponent.KEY.get(player).hasManaSystem()
+                ? rowY(renderer.fontHeight, walletRowsBottom) + renderer.fontHeight
+                : Math.max(TOP_PADDING + renderer.fontHeight, walletRowsBottom);
+    }
+
+    /**
      * Mana row y. {@code walletRowsBottom} is the team-wallet band's exclusive bottom (0 when no row shows); that
      * band ends one pixel below its row's text, so the mana keeps the same {@link #ROW_GAP} under the team row as
      * under Wathe's money.

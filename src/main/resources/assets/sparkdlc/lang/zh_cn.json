@@ -7309,6 +7309,7 @@
   "message.sparkdlc.rain_village.relic.handkerchief.place": "老槐树",
   "message.sparkdlc.rain_village.relic.handkerchief.dead": "马晓织",
   "message.sparkdlc.rain_village.altar": "祭坛",
+  "hud.sparkdlc.rain_village.marker": "%s %s 米",
   "message.sparkdlc.rain_village.surface.operators": "先去买东西，做好准备。这张地图没有设置超度目标。",
   "message.sparkdlc.rain_village.surface.operators.rite": "先去买东西，再找到祭坛和 %s 个亡魂的位置。",
   "message.sparkdlc.rain_village.surface.vengeful_souls": "先去买东西，做好准备，等里世界打开。",

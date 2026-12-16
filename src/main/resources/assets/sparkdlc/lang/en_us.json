@@ -7309,6 +7309,7 @@
   "message.sparkdlc.rain_village.relic.handkerchief.place": "Old Locust Tree",
   "message.sparkdlc.rain_village.relic.handkerchief.dead": "Ma Xiaozhi",
   "message.sparkdlc.rain_village.altar": "Altar",
+  "hud.sparkdlc.rain_village.marker": "%s %s m",
   "message.sparkdlc.rain_village.surface.operators": "Buy what you need and get ready. This map has no rite set up.",
   "message.sparkdlc.rain_village.surface.operators.rite": "Buy what you need, then find the altar and the %s dead.",
   "message.sparkdlc.rain_village.surface.vengeful_souls": "Buy what you need and wait for the underworld.",

@@ -130,6 +130,17 @@ public final class TimeStealerStampService {
      * 下的 Wathe {@code ShopEntry.id()} 字符串与 {@link TimeStealerRules#REPLAY_COST_KEY} 下的 int 花费。
      */
     public static boolean purchase(ServerPlayerEntity buyer, String entryId, int cost, Predicate<PlayerEntity> effect) {
+        return purchase(buyer, entryId, null, cost, effect);
+    }
+
+    /**
+     * The same purchase of goods the entry id does not name (a vending machine's or a merchant's): the record carries
+     * {@code goods} under {@link TimeStealerReplay#WATHE_ITEM_NAME_KEY}.
+     * 同样的购买，但货品无法由商品 id 得知（售货机或商人的货品）：记录在 {@link TimeStealerReplay#WATHE_ITEM_NAME_KEY} 下携带
+     * {@code goods}。
+     */
+    public static boolean purchase(ServerPlayerEntity buyer, String entryId, @Nullable Text goods, int cost,
+                                   Predicate<PlayerEntity> effect) {
         if (buyer == null || entryId == null || effect == null || cost <= 0
                 || !mayHold(buyer) || !isActiveCurrentMatch(buyer)) {
             return false;
@@ -154,6 +165,10 @@ public final class TimeStealerStampService {
             NbtCompound extra = new NbtCompound();
             extra.putString(TimeStealerRules.REPLAY_ENTRY_KEY, entryId);
             extra.putInt(TimeStealerRules.REPLAY_COST_KEY, cost);
+            if (goods != null) {
+                extra.putString(TimeStealerReplay.WATHE_ITEM_NAME_KEY,
+                        Text.Serialization.toJsonString(goods, buyer.getRegistryManager()));
+            }
             GameRecordManager.recordItemUse(buyer, TimeStealerRules.STAMP_PURCHASE_RECORD_ID, null, extra);
         }
         return ok;

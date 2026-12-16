@@ -745,7 +745,8 @@
     "role.killer.remilia.ServerPlayNetworkHandlerRemiliaHoldMixin",
     "role.neutral.rivalblades.RivalDuelGrenadeCooldownMixin",
     "role.killer.partyanimal.PartyAnimalSelfBuzzConfirmMixin",
-    "gamemode.rainvillage.RainVillageWeatherMixin"
+    "gamemode.rainvillage.RainVillageWeatherMixin",
+    "merchant.MobEntityMerchantPeacefulMixin"
   ],
   "injectors": {
     "defaultRequire": 1

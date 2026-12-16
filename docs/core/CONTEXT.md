@@ -139,7 +139,8 @@ This glossary describes the runtime contract vocabulary used by code and tests.
     `mapedit.MapNeutralCommands`; marked without a ledger scope, so "Discard my changes" never undoes a `/fill`),
     the vanilla edit packets (`ServerPlayNetworkHandlerMapEditMixin`: signs, command and structure blocks, jigsaws,
     beacons, the crafter, screen buttons) and a feature's own confirm packet (`round.mapreset.api.MapEditScreenEdits`:
-    vending machine, merchant, neon pillar, minigame quest). A new editor-facing packet that changes a copy calls it too.
+    vending machine, merchant, neon pillar, minigame quest). A new editor-facing packet that changes a copy calls it too,
+    and first asks `refusedByReset`.
   - **Legacy maps, once, at first capture** (`slime/LegacyMapMigration`): the capture waits for the source to be
     INACTIVE, runs Wathe's own `tryResetTrain` paste on it when a reset template is configured (chunks held by a
     ticket, 60 s wall clock, three attempts, then captured as it stands with a warning), and derives the absolute

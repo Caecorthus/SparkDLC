@@ -2,8 +2,12 @@ package dev.caecorthus.sparkdlc.round.mapreset;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.caecorthus.sparkdlc.block.vending.VendingCurrency;
+import dev.caecorthus.sparkdlc.block.vending.VendingMachineService;
+import dev.caecorthus.sparkdlc.block.vending.VendingOffer;
 import dev.caecorthus.sparkdlc.gamemode.demolition.DemolitionMapComponent;
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightMapComponent;
+import dev.caecorthus.sparkdlc.merchant.MerchantComponent;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseRules;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
@@ -28,6 +32,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.ChestBlockEntity;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityType;
 import net.minecraft.entity.mob.ZombieEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -1855,11 +1860,16 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
                     "sparkdlc teamFight zoneCenter clear", "sparkdlc teamFight attackers 2",
                     "sparkdlc rainVillage souls 3", "sparkdlc rainVillage souls auto",
                     "sparkdlc rainVillage spawnPoint surface operators",
-                    "sparkdlc rainVillage spawnPoint surface operators clear")) {
+                    "sparkdlc rainVillage spawnPoint surface operators clear", "sparkdlc merchant edit @s")) {
                 ctx.assertTrue(refusedAsFrozen(admin, changing),
                         "'" + changing + "' was not refused with the reset message in a frozen editing copy");
             }
             ctx.assertTrue(setupOf(world).equals(unsaved.get()), "a refused command changed the frozen copy's set-up");
+            // A merchant's editor opened before the reset saves nothing either. / 重置之前打开的商人编辑界面同样不能保存。
+            MerchantComponent goods = MerchantComponent.KEY.get(EntityType.VILLAGER.create(world));
+            VendingMachineService.savePage(Editor.create(world, "setup-stocker"), goods, 0, 1,
+                    List.of(new VendingOffer(new ItemStack(Items.BREAD), VendingCurrency.COIN, 1)));
+            ctx.assertTrue(goods.offers().isEmpty(), "a merchant was stocked in a frozen editing copy");
             ctx.assertTrue(editGeneration(session.get()) == generation, "a refused command counted as an edit");
             ctx.assertTrue(run(admin, "sparkdlc demolition") == 1 && run(admin, "sparkdlc demolition spawnPoint list") == 2
                             && run(admin, "sparkdlc teamFight") == 1 && run(admin, "sparkdlc teamFight spawnPoint list") == 2,

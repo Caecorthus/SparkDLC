@@ -10,6 +10,8 @@ import dev.caecorthus.sparkdlc.role.neutral.koko.KokoComponent;
 import dev.caecorthus.sparkdlc.role.neutral.koko.KokoParticipation;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +67,16 @@ public final class VendingPayment {
      * 扣除 {@code price} 并执行 {@code delivery}；两者都完成时才返回 true。价格为 0 时只发货。
      */
     public static boolean pay(ServerPlayerEntity player, VendingCurrency currency, int price, BooleanSupplier delivery) {
+        return pay(player, currency, price, null, delivery);
+    }
+
+    /** Charges the price of {@code offer} likewise; a record of the payment names its goods. / 同样扣除 {@code offer} 的价格；付款记录会写明其货品。 */
+    static boolean pay(ServerPlayerEntity player, VendingOffer offer, BooleanSupplier delivery) {
+        return pay(player, offer.currency(), offer.price(), offer.stack().getName(), delivery);
+    }
+
+    private static boolean pay(ServerPlayerEntity player, VendingCurrency currency, int price, @Nullable Text goods,
+                               BooleanSupplier delivery) {
         if (price <= 0) {
             return delivery.getAsBoolean();
         }
@@ -94,7 +106,7 @@ public final class VendingPayment {
                 }
                 yield true;
             }
-            case TIME_STAMP -> TimeStealerStampService.purchase(player, STAMP_ENTRY_ID, price,
+            case TIME_STAMP -> TimeStealerStampService.purchase(player, STAMP_ENTRY_ID, goods, price,
                     buyer -> delivery.getAsBoolean());
             case TRAFFIC -> {
                 KokoComponent koko = KokoComponent.KEY.get(player);

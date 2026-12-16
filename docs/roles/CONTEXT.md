@@ -6130,9 +6130,9 @@ Current build baseline:
   - Payment (`VendingPayment`): coins follow Wathe's shop through `KillerTeamEconomyService` (`availableForPurchase`,
     then `personalBalanceAfterPurchase` after delivery, so a killer spends the team purse after their own coins and
     the wallet rules apply); mana through `WitchPlayerComponent`; Time Stamps through
-    `TimeStealerStampService.purchase` (entry id `sparkdlc:vending_machine`, so the stamp purchase record names it);
-    traffic through the Koko component and hao through the Sphinx Hao component, each only for its own role (anyone
-    else holds none and cannot buy those offers). Every charge is atomic with the delivery,
+    `TimeStealerStampService.purchase` (entry id `sparkdlc:vending_machine`, with the name of the goods, which the
+    stamp purchase record shows); traffic through the Koko component and hao through the Sphinx Hao component, each
+    only for its own role (anyone else holds none and cannot buy those offers). Every charge is atomic with the delivery,
     `LimitedInventoryDelivery.insertInShownSlot` (hotbar, then the second row): no free shown slot, nothing charged (notice `no_room`); a payment that
     refuses before the delivery is tried (stamps bound to another match) says `failed`, not `no_room`.
   - Payloads: `vending_machine_view` (S2C: open shop, refresh the open shop after a purchase with balances and the
@@ -6151,7 +6151,8 @@ Current build baseline:
   entity, so `VendingMachineService` (`mayEdit`, `savePage`, `purchase`) and `VendingPayment` decide everything about
   editing, buying and paying for both.
   - Binding (`/sparkdlc merchant bind <entity>`) makes the mob persistent and invulnerable; a vanilla mob also loses its
-    AI, and with it falling and being pushed. Unbinding undoes what the binding changed and drops the goods. The
+    AI, and with it falling and being pushed. `mixin.merchant.MobEntityMerchantPeacefulMixin` keeps a bound hostile mob
+    in Peaceful, where persistence does not count. Unbinding undoes what the binding changed and drops the goods. The
     component saves nothing while unbound and syncs only the bound flag, which the click needs on the client; the goods
     travel with `merchant_view`.
   - The click: `MerchantService.onUseEntity`, a `UseEntityCallback` phase after the default one, so every lock answers
@@ -6159,8 +6160,10 @@ Current build baseline:
     vanilla trading nor an NPC mod's dialog opens, and opens a screen only for the `interactAt` packet. A creative
     operator who sneaks with an empty hand gets the editor; one who sneaks with an item reaches the mob itself.
   - `merchant_buy` and `merchant_save` name the mob by its network id; the server looks it up in the player's own world
-    and checks that it is alive, bound and in reach. The client screens are the machine's, told apart by
-    `client.block.vending.VendingTarget`.
+    and checks that it is alive, bound and in reach. The command likewise acts on the mob of its own world, though copies
+    of a map share its UUID. While an editing copy is frozen for a reset, `merchant edit` and every save
+    (`VendingMachineService.savePage`, the machine's too) are refused with the set-up commands' message. The client
+    screens are the machine's, told apart by `client.block.vending.VendingTarget`.
   - Only merchants' purchases enter the round's record (`MerchantReplay`): coins as Wathe's `shop_purchase`, recorded
     without firing `ShopPurchase.AFTER`; mana, traffic and hao as `sparkdlc_merchant_purchase`, which names the currency;
     Time Stamps where they are spent.

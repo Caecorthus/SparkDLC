@@ -4214,7 +4214,11 @@ Current build baseline:
     role, before the Witch fallback). C2S `sparkdlc:use_sniper_prone` (empty; `actions.tsv` row with the cells of
     `noellesroles:morph_corpse_toggle`) flips `SniperComponent` (`sparkdlc:sniper_player`: one boolean, owner-only
     sync, NEVER_COPY, never saved). Gates (`mayToggleProne`): raw role, ACTIVE round, playing and alive, not
-    swallowed, not stunned, no role-skill block; a refusal is silent. No cooldown, duration, cost or replay line.
+    swallowed, not stunned, not silenced (`NoellesSilenceBridge`: the role-skill block covers only silenced
+    killers), no role-skill block; a refusal is silent. A stand-up press is also refused while the Sniper is held in
+    the crawl where not even a crouch fits (`staysProne`): vanilla keeps the crawl pose there, so the flag stays
+    with the pose and the reveal below cannot be switched off in a one-block gap. No cooldown, duration, cost or
+    replay line.
     Prone is the land-swim crawl: `mixin/role/jiahao/sniper/PlayerEntitySniperProneMixin` is the Sniper's own copy of
     the 狮身豪 crawl's three `PlayerEntity` hooks (`updatePose` forces `SWIMMING`, a running sprint is cleared, no
     jump) on the server and the owner's client; `SphinxHaoCrawlPose` is not involved. It ends on the key, the
@@ -4233,7 +4237,8 @@ Current build baseline:
   - Prone client (`client/role/jiahao/sniper/`): `SniperClientModule` (appended last in `registerOwnRoleClient`)
     sends the request and draws one corner line (`SniperProneHud`, `CornerHudStack.reportSkill`, the Fiend Dash
     line's layout): the key to lie down, or to stand up while prone. No prediction: the client crawls when its
-    component sync arrives.
+    component sync arrives. The dispatcher branch drops key-repeat presses through `MagicianKeyRepeatGuard` (one
+    toggle per physical press; the server toggle itself stays unlimited).
   - Kit, economy, shop: `ON_FINISH_INITIALIZE` gives each living Sniper one M1903A4 (offer or drop) and writes the 60 s
     opening lock on the holder; no master key. `RoleAssigned` sets 0 coins, `TaskComplete` pays 50, `CanSeeMoney`
     ALLOW while alive. The shop (SparkTraits entries preserved) sells `sparkdlc:ammo_3006` (25, weapon frame,

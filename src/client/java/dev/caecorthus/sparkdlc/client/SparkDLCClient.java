@@ -1211,9 +1211,14 @@ public final class SparkDLCClient implements ClientModInitializer {
                     dev.caecorthus.sparkdlc.client.role.civilian.decreemage.DecreeMageClientModule.onAbilityKey(client);
                 } else if (dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperRules.isSniperRole(role)) {
                     // Lying prone and standing up (owner 2026-12-16, the shared ability key), real role only (getRole
-                    // stays raw): an empty request; the server owns every lock.
+                    // stays raw): an empty request; the server owns every lock. The toggle has no cooldown, so key-repeat
+                    // presses while the key stays held are dropped by the guard the Magician's stage key uses (one
+                    // toggle per physical press).
                     // 趴下与站起（所有者 2026-12-16，共享技能键），仅真实职业（getRole 始终是真实身份）：空请求；所有锁都在服务端。
-                    dev.caecorthus.sparkdlc.client.role.jiahao.sniper.SniperClientModule.onAbilityKey(client);
+                    // 该切换没有冷却，因此按住不放时的重复按下由魔术师阶段键所用的同一守卫丢弃（每次物理按键只切换一次）。
+                    if (MagicianKeyRepeatGuard.accept()) {
+                        dev.caecorthus.sparkdlc.client.role.jiahao.sniper.SniperClientModule.onAbilityKey(client);
+                    }
                 } else if (!WitchMaidenRules.isWitchMaiden(role)
                         && WitchPlayerComponent.KEY.get(client.player).hasSkill()) {
                     ClientPlayNetworking.send(new UseWitchSkillC2SPacket());

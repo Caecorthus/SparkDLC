@@ -4,27 +4,31 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStatusComponent;
 import dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperComponent;
 import dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperProneService;
-import dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperRules;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.math.BlockPos;
+import org.agmas.noellesroles.silencer.SilencedPlayerComponent;
 
 import static dev.caecorthus.sparkdlc.gametest.JotaroTestStage.check;
 
 /**
  * The Sniper's prone skill (owner 2026-12-16): the skill key lies a Sniper down and stands them up with no cooldown,
- * nobody else's request does anything, a stun only refuses the key, prone ends with the role and the life, and a kill
- * made prone makes the Sniper glow for 3 s while a kill made standing does not.
- * 狙击手的趴下技能（所有者 2026-12-16）：技能键让狙击手趴下与站起且没有冷却，其他人的请求没有任何效果，眩晕只拒绝按键，趴下随
- * 职业与生命结束，趴着击杀会让狙击手发光 3 秒，站着击杀则不会。
+ * nobody else's request does anything, a stun or a silence only refuses the key, a Sniper with no room to rise stays
+ * prone, prone ends with the role and the life, and a kill made prone makes the Sniper glow for 3 s while a kill made
+ * standing does not.
+ * 狙击手的趴下技能（所有者 2026-12-16）：技能键让狙击手趴下与站起且没有冷却，其他人的请求没有任何效果，眩晕或沉默只拒绝按键，
+ * 没有空间起身的狙击手保持趴下，趴下随职业与生命结束，趴着击杀会让狙击手发光 3 秒，站着击杀则不会。
  */
 public final class SniperProneGameTest implements FabricGameTest {
     @GameTest(templateName = EMPTY_STRUCTURE)
@@ -64,6 +68,31 @@ public final class SniperProneGameTest implements FabricGameTest {
             SniperProneService.tryToggle(sniper);
             check(prone(sniper), "a stun refuses the key and leaves a prone Sniper down");
             ControlExpertStatusComponent.KEY.get(sniper).clear();
+
+            SilencedPlayerComponent.KEY.get(sniper).applySilence(civilian.getUuid());
+            SniperProneService.tryToggle(sniper);
+            check(prone(sniper), "a silence refuses the key too, although the Sniper is no killer");
+            SilencedPlayerComponent.KEY.get(sniper).reset();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aProneSniperWithNoRoomToRiseStaysProne(TestContext context) {
+        try (JotaroTestStage stage = new JotaroTestStage(context, "snl", false)) {
+            ServerPlayerEntity sniper = stage.join("sniper", SparkDlcRoles.sniper(), 1.5, 1.5, 0.0F, null);
+            SniperProneService.tryToggle(sniper);
+            BlockPos overhead = sniper.getBlockPos().up();
+            BlockState before = stage.world.getBlockState(overhead);
+            stage.world.setBlockState(overhead, Blocks.STONE.getDefaultState());
+            try {
+                SniperProneService.tryToggle(sniper);
+                check(prone(sniper), "in a one-block gap the key leaves the Sniper prone, as the crawl pose stays");
+            } finally {
+                stage.world.setBlockState(overhead, before);
+            }
+            SniperProneService.tryToggle(sniper);
+            check(!prone(sniper), "with room to rise again the key stands the Sniper up");
         }
         context.complete();
     }
@@ -102,8 +131,7 @@ public final class SniperProneGameTest implements FabricGameTest {
             SniperProneService.tryToggle(sniper);
             GameFunctions.killPlayer(second, true, sniper, GameConstants.DeathReasons.KNIFE);
             StatusEffectInstance glow = sniper.getStatusEffect(StatusEffects.GLOWING);
-            check(stage.game.isPlayerDead(second.getUuid()) && glow != null
-                            && glow.getDuration() == SniperRules.PRONE_KILL_GLOW_TICKS && glow.getDuration() == 3 * 20,
+            check(stage.game.isPlayerDead(second.getUuid()) && glow != null && glow.getDuration() == 3 * 20,
                     "a kill made prone, with any weapon, makes the Sniper glow for 3 s: " + glow);
             check(prone(sniper), "and the Sniper stays prone");
         }

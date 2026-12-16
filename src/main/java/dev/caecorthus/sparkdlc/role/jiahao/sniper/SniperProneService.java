@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.jiahao.sniper;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
+import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesSilenceBridge;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -25,7 +26,8 @@ import org.jetbrains.annotations.Nullable;
  * its receiver, what ends prone, and what a kill made prone costs.
  * <ul>
  *   <li>Toggle: a request that passes {@link SniperRules#mayToggleProne} flips {@link SniperComponent}; a refusal is
- *   silent. Lying down is the land-swim crawl (陆泳) the Sphinx Hao's roar forces, held by the Sniper's own mixin
+ *   silent, and so is a stand-up press where not even a crouch fits ({@link SniperRules#staysProne}). Lying down is
+ *   the land-swim crawl (陆泳) the Sphinx Hao's roar forces, held by the Sniper's own mixin
  *   ({@code PlayerEntitySniperProneMixin}). No cooldown, no duration, no cost and no replay line: the key is free,
  *   as NoellesRoles' Morphling corpse toggle is. The rifle is not asked: it raises and fires from any pose.</li>
  *   <li>Ends: the key, the Sniper's death, a Wathe reset, any role assignment, a relog (the component is unsaved).
@@ -39,8 +41,9 @@ import org.jetbrains.annotations.Nullable;
  * 狙击手趴下技能（所有者 2026-12-16）的服务端：空的 {@code sparkdlc:use_sniper_prone} 数据包及其接收器、趴下如何结束，以及趴着
  * 击杀的代价。
  * <ul>
- *   <li>切换：通过 {@link SniperRules#mayToggleProne} 的请求翻转 {@link SniperComponent}；被拒绝时没有任何提示。趴下就是
- *   狮身豪豪气冲天所强制的陆泳，由狙击手自己的 mixin（{@code PlayerEntitySniperProneMixin}）保持。没有冷却、时长、消耗，也不写
+ *   <li>切换：通过 {@link SniperRules#mayToggleProne} 的请求翻转 {@link SniperComponent}；被拒绝时没有任何提示，在连潜行都
+ *   容不下的地方按键站起同样如此（{@link SniperRules#staysProne}）。趴下就是狮身豪豪气冲天所强制的陆泳，由狙击手自己的 mixin
+ *   （{@code PlayerEntitySniperProneMixin}）保持。没有冷却、时长、消耗，也不写
  *   回放：这个键是免费的，与 NoellesRoles 变形者的变尸体切换一样。不询问步枪：它在任何姿势下都能举起与开火。</li>
  *   <li>结束：按键、狙击手死亡、Wathe 重置、任何一次身份分配、重新登录（组件不存盘）。趴下不会跟着玩家进入另一个职业、另一局
  *   或另一条命。</li>
@@ -81,17 +84,32 @@ public final class SniperProneService {
                 GameFunctions.isPlayerPlayingAndAlive(player) && !player.isSpectator(),
                 NoellesTaotieSeekerBridge.isSwallowed(player),
                 ControlExpertStun.isStunned(player),
+                NoellesSilenceBridge.isSilenced(player),
                 SparkTraitsApi.isRoleSkillBlocked(player))) {
             return;
         }
         SniperComponent state = SniperComponent.KEY.get(player);
+        if (SniperRules.staysProne(state.isProne(), SniperComponent.forcesCrawl(player), hasRoomToCrouch(player))) {
+            return;
+        }
         state.setProne(!state.isProne());
-        // Down at once instead of on the next pose update; standing up is left to vanilla, which keeps the crawl
-        // while there is no room to stand. / 立即趴下而不是等下一次姿势更新；站起交给原版，没有空间站立时它会保持匍匐。
+        // Down at once instead of on the next pose update; standing up is left to vanilla, which crouches where
+        // there is no room to stand. / 立即趴下而不是等下一次姿势更新；站起交给原版，没有空间站立时它会改为潜行。
         if (SniperComponent.forcesCrawl(player)) {
             player.setSprinting(false);
             player.setPose(EntityPose.SWIMMING);
         }
+    }
+
+    /**
+     * Vanilla's own test of whether a player leaves the crawl ({@code PlayerEntity#canChangeIntoPose}, protected):
+     * where a crouch does not fit, {@code updatePose} keeps {@link EntityPose#SWIMMING}.
+     * 原版判断玩家能否离开匍匐的同一检查（{@code PlayerEntity#canChangeIntoPose}，protected）：容不下潜行的地方，
+     * {@code updatePose} 会保持 {@link EntityPose#SWIMMING}。
+     */
+    private static boolean hasRoomToCrouch(ServerPlayerEntity player) {
+        return player.getWorld().isSpaceEmpty(player,
+                player.getDimensions(EntityPose.CROUCHING).getBoxAt(player.getPos()).contract(1.0E-7D));
     }
 
     private static void afterKill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason) {

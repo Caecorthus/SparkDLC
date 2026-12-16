@@ -11,11 +11,11 @@ import org.jetbrains.annotations.Nullable;
  * pay as a civilian. A drawn or forced Sniper fills the partner seat beside the Corrupt Cop
  * ({@code JiahaoThirdFactionLineup}). Its one skill is lying prone on the skill key (owner 2026-12-16), the land-swim
  * crawl without a cooldown, a duration or a cost, and a kill made prone gives the Sniper away for
- * {@link #PRONE_KILL_GLOW_TICKS}; the rules of both are the three pure predicates below.
+ * {@link #PRONE_KILL_GLOW_TICKS}; the rules of both are the four pure predicates below.
  * 狙击手契约：嘉豪阵营成员，与黑警、内应、狮身豪共同获胜（{@code JiahaoTeamWinRules}），存活时阻止杀手和乘客获胜；开局没有
  * 钱，任务收入与平民相同。自然抽到或强制指定的狙击手都占用阵容中黑警旁的同伴席位（{@code JiahaoThirdFactionLineup}）。
  * 唯一的技能是按技能键趴下（所有者 2026-12-16），即没有冷却、时长与消耗的陆泳；趴着击杀会让狙击手暴露
- * {@link #PRONE_KILL_GLOW_TICKS}。二者的规则是下方三个纯判定。
+ * {@link #PRONE_KILL_GLOW_TICKS}。二者的规则是下方四个纯判定。
  */
 public final class SniperRules {
     public static final Identifier ROLE_ID = SparkDLC.id("sniper");
@@ -57,8 +57,20 @@ public final class SniperRules {
      * 没有冷却、时长与消耗，只有所有职业技能共有的锁。眩晕或沉默只拒绝按键，狙击手保持原来的姿势。
      */
     public static boolean mayToggleProne(boolean sniper, boolean roundActive, boolean aliveParticipant,
-                                         boolean swallowed, boolean stunned, boolean roleSkillBlocked) {
-        return sniper && roundActive && aliveParticipant && !swallowed && !stunned && !roleSkillBlocked;
+                                         boolean swallowed, boolean stunned, boolean silenced,
+                                         boolean roleSkillBlocked) {
+        return sniper && roundActive && aliveParticipant && !swallowed && !stunned && !silenced && !roleSkillBlocked;
+    }
+
+    /**
+     * Whether a press leaves a prone Sniper down: they are held in the crawl where not even a crouch fits (a
+     * one-block gap). Vanilla keeps the crawl pose there whatever the flag says, so standing up would only switch the
+     * prone-kill reveal off for a Sniper who goes on crawling.
+     * 按键是否让趴着的狙击手继续趴着：其正被保持在匍匐姿势，且所在位置连潜行都容不下（一格高的缝隙）。无论标记如何，原版在那里都会
+     * 保持匍匐姿势，此时“站起”只会让仍在匍匐的狙击手不再因趴着击杀而暴露。
+     */
+    public static boolean staysProne(boolean prone, boolean heldInCrawl, boolean roomToCrouch) {
+        return prone && heldInCrawl && !roomToCrouch;
     }
 
     /**

@@ -481,7 +481,9 @@ Current build baseline:
     already running is kept), rings the bell, sends `message.sparkdlc.saint.hellfire.received` and returns false only
     for an immune role; `SaintKarmaState` (world component, by UUID, round-scoped) holds the ticks left and drops the
     entry when they run out; `SaintKarmaRuntime` keeps every carried item on cooldown through
-    `SaintKarmaCooldownService` and mirrors the countdown to the owner (`SaintPlayerState`). Nothing re-triggers it:
+    `SaintKarmaCooldownService` and mirrors the countdown to the owner (`SaintPlayerState`, whose `isBurning` is
+    the one question both sides may ask of it; the Throwing Knife's drop-key throw, which is no use and reads no
+    cooldown by itself, asks it). Nothing re-triggers it:
     the round-long mark and its triggers (later kills, poison-needle hits, bomb passes, the Bomber's longer value) are
     removed. `SaintPlayerState` keeps the layout of the shared player sync packet (the two former Hellfire timers are
     written as 0 and skipped on read); its NBT keys `SaintHellfireCooldownTicks` / `SaintHellfireActiveTicks` were
@@ -6370,7 +6372,10 @@ Current build baseline:
     `BladeStance.askUseGateWithoutTheStance`, so a knife raised in the stance is thrown too) and refused a player a
     Partygoer carries; a declined throw resyncs the handler.
     Outside an ACTIVE round the key drops the knife as any item. Every throw asks `ThrowingKnifeRules.mayThrow` (a knife,
-    `THROWER` = a living survivor of an ACTIVE round who is no active Wraith, no trait weapon lock): the knife leaves
+    `THROWER` = a living survivor of an ACTIVE round who is no active Wraith, no trait weapon lock, not held by
+    Hellfire: a holder who burns for killing the Saint, `SaintPlayerState.isBurning`, throws no knife that is cooling
+    down, owner 2026-12-16; whoever burns, no role is read, the knife's own stab or stance cooldown alone never stops
+    a throw, and a knife an admin took off cooldown is thrown again): the knife leaves
     from the eyes at 1.3 with divergence 1.0, the hand loses it, vanilla's trident throw sounds. The entity flies
     straight (no gravity, no drag in water), is never picked up (`PickupPermission.DISALLOWED`; a thrown knife is
     spent) and is gone 8 s after the throw or at its hit. A hit is one attack through `Attacks.strike`
@@ -6394,7 +6399,8 @@ Current build baseline:
     (amplifier 9) for 400 ticks (owner "速度10，持续20s").
   - `ThrowingKnifeGameTest`: a Civilian and a Killer drink 十四夜, a charged release throws nothing and the drop key
     throws the knife (both modes, in health mode from the stance that release raised), a Civilian throws it with the
-    drop key, the leg wound and head kill in health mode, nothing thrown outside a round.
+    drop key, the leg wound and head kill in health mode, nothing thrown outside a round, a Killer burning with
+    Hellfire throws nothing until it is over while a knife merely cooling down flies.
     `KnifeBladeGameTest.theThrowingKnifeStabsAsAWatheKnife`: its stance stab and lethal stab are a Wathe knife's.
   - Open: no replay item-use line for a throw (the kill has its death line).
 - `item/areagrenade/`: the Slime Grenade (`sparkdlc:slime_grenade`, 粘液弹) and the Incendiary Grenade
@@ -8468,7 +8474,8 @@ the role: the starter grant, the shop rows that unlock spells on the wand, the c
 The Maid Sakuya's Throwing Knife and 十四夜 (`item/throwingknife/`, `item/shisiye/`, 2026-12-08, her shop items):
 the knife stab (a Wathe knife to the blade mechanic, `WatheKnife.PROFILE`), the throw by the drop key
 (`ThrowingKnifeRules.mayThrow`: the stack, `ThrowingKnifeRules.THROWER` — a living
-survivor of an ACTIVE round who is no active Wraith — and the trait weapon lock; the drop key also asks the
+survivor of an ACTIVE round who is no active Wraith — the trait weapon lock and the Hellfire's hold on a cooling
+knife, a status of the holder whatever his role; the drop key also asks the
 `UseItemCallback` locks and the Partygoer carry), the client's drop-key pass (the same rule) and the hit
 (`entity/ThrowingKnifeEntity`, the thrower credited whatever his role) read no role; 十四夜 is a Wathe cocktail whose
 Speed X goes to whoever drinks it. What stays with the role: the shop rows and their prices. `ThrowingKnifeGameTest`

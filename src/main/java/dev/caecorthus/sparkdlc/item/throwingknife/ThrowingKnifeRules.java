@@ -6,6 +6,7 @@
 package dev.caecorthus.sparkdlc.item.throwingknife;
 
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintPlayerState;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.RoundParticipants;
 import net.minecraft.entity.player.PlayerEntity;
@@ -14,11 +15,11 @@ import net.minecraft.item.ItemStack;
 /**
  * The Throwing Knife's throw: its numbers and its one "may throw" rule, both sides (the client asks it before it lets
  * the drop key through, the server before every throw). Only the drop key throws (owner 2026-12-11); the use key is
- * the Wathe knife's ({@code ThrowingKnifeItem}). The rule reads the stack, the round state and the trait weapon lock, never
- * the holder's role (items are never bound to a role, owner 2026-12-01).
+ * the Wathe knife's ({@code ThrowingKnifeItem}). The rule reads the stack, the round state, the trait weapon lock and
+ * the Hellfire's hold on the knife, never the holder's role (items are never bound to a role, owner 2026-12-01).
  * 飞刀投掷的数值与唯一的“能否投掷”规则，两端通用（客户端在放行丢弃键之前询问，服务端在每次投掷之前询问）。只有丢弃键投掷
  * （所有者 2026-12-11）；使用键是 Wathe 小刀的（{@code ThrowingKnifeItem}）。规则只读取物品、
- * 对局状态与词条武器锁，从不读取持有者的职业（物品永远不绑定角色，所有者 2026-12-01）。
+ * 对局状态、词条武器锁与业火对飞刀的锁定，从不读取持有者的职业（物品永远不绑定角色，所有者 2026-12-01）。
  */
 public final class ThrowingKnifeRules {
     /** StarRailExpress {@code shootFromRotation(..., 1.3f, 1.0f)}. / StarRailExpress 的出手速度与散布。 */
@@ -52,10 +53,27 @@ public final class ThrowingKnifeRules {
     }
 
     /**
-     * Both sides: {@code player} may throw {@code stack} now (a knife, the thrower profile, no trait weapon lock).
-     * 两端：{@code player} 此刻能否投出 {@code stack}（是飞刀、满足投掷者档案、无词条武器锁）。
+     * Both sides: {@code player} may throw {@code stack} now (a knife, the thrower profile, no trait weapon lock, not
+     * held by Hellfire).
+     * 两端：{@code player} 此刻能否投出 {@code stack}（是飞刀、满足投掷者档案、无词条武器锁、未被业火锁住）。
      */
     public static boolean mayThrow(PlayerEntity player, ItemStack stack) {
-        return isKnife(stack) && THROWER.test(player) && !SparkTraitsApi.blocksWeaponAction(player, stack);
+        return isKnife(stack) && THROWER.test(player) && !SparkTraitsApi.blocksWeaponAction(player, stack)
+                && !heldByHellfire(player, stack);
+    }
+
+    /**
+     * Hellfire locks what its bearer carries by keeping every item on cooldown, and a throw, being no use, never asks
+     * the cooldown. So the knife stays in the hand while its holder burns and the knife is cooling down (owner
+     * 2026-12-16: "迪奥击杀圣徒后不应该能丢出飞刀"); whoever burns, a status of the holder and no role. The knife's own
+     * stab or stance cooldown alone never stops a throw, and a knife an admin took off cooldown during the Hellfire
+     * ({@code /sparkdlc clearCooldown}, which the Hellfire then leaves alone) is thrown again.
+     * 业火通过让携带的每件物品保持冷却来锁住承受者，而投掷不是“使用”，从不询问冷却。因此持有者正被业火灼烧且飞刀在冷却中时，
+     * 飞刀留在手里（所有者 2026-12-16：“迪奥击杀圣徒后不应该能丢出飞刀”）；谁被灼烧都一样，这是持有者身上的状态，与职业无关。
+     * 仅有飞刀自身的刺击或架势冷却绝不阻止投掷；业火期间被管理员清除冷却的飞刀（{@code /sparkdlc clearCooldown}，此后业火不再
+     * 覆盖它）可以再次投出。
+     */
+    private static boolean heldByHellfire(PlayerEntity player, ItemStack stack) {
+        return SaintPlayerState.isBurning(player) && player.getItemCooldownManager().isCoolingDown(stack.getItem());
     }
 }

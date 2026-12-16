@@ -247,6 +247,8 @@
   "suggests": {
     "wathe_blood": ">=1.1.5",
     "ponder": "*",
-    "lambdynlights": ">=3.0.0"
+    "lambdynlights": ">=3.0.0",
+    "easy_npc": ">=7.22.2",
+    "easy_npc_config_ui": ">=7.22.2"
   }
 }

@@ -6168,8 +6168,37 @@ Current build baseline:
     without firing `ShopPurchase.AFTER`; mana, traffic and hao as `sparkdlc_merchant_purchase`, which names the currency;
     Time Stamps where they are spent.
   - With a gun in the hand TACZ cancels the vanilla use key; its interact key works on the entity types of
-    `data/tacz/tags/entity_type/interact_key/whitelist.json` (villager, wandering trader, Easy NPC's humanoids). A
-    merchant of another type is used with the gun put away.
+    `data/tacz/tags/entity_type/interact_key/whitelist.json` (villager, wandering trader, Easy NPC's humanoids, villager
+    and wandering trader). A merchant of another type is used with the gun put away.
+  - Nothing in a round hurts a merchant: `MerchantService.allowDamage` (`ServerLivingEntityEvents.ALLOW_DAMAGE`) repeats
+    the rule of the vanilla invulnerable flag, exceptions included (creative player, void, `/kill`), because an NPC mod
+    may decide by its own settings instead: Easy NPC lets a player hurt an NPC set to "attackable by players" whatever
+    that flag says.
+  - Placing a merchant with Easy NPC (mod ids `easy_npc` and `easy_npc_config_ui`, tested with 7.22.2; optional, only
+    suggested in `fabric.mod.json`, never bundled: its code is MIT, its assets are all rights reserved). Easy NPC 7.22.2
+    needs Fabric Loader 0.18.3 or later, above what this mod asks for, on the server and on every client. A creative
+    operator runs, in the map's editing copy and standing where the merchant shall stand:
+
+    ```
+    /summon easy_npc:humanoid ~ ~ ~
+    /easy_npc name set @e[type=easy_npc:humanoid,distance=..5,limit=1,sort=nearest] "药铺老板"
+    /easy_npc skin set variant @e[type=easy_npc:humanoid,distance=..5,limit=1,sort=nearest] FARMER_01
+    /easy_npc rotate @e[type=easy_npc:humanoid,distance=..5,limit=1,sort=nearest] 180
+    /sparkdlc merchant bind @e[type=easy_npc:humanoid,distance=..5,limit=1,sort=nearest]
+    ```
+
+    The last one opens the editor for the goods; `/sparkdlc merchant edit` opens it again, `/easy_npc delete` removes the
+    NPC (both with the same selector). Then publish the map.
+    - Always use a selector with `distance`, not the NPC's UUID or a bare `@e`: every loaded copy of the map holds the NPC
+      under one UUID, both of those look through all worlds, and Easy NPC's commands then act on another copy's NPC.
+    - Give it no walking objective: a binding leaves the AI of another mod's NPC on, so one that is set to stroll strolls.
+      An NPC as summoned stands still.
+    - Easy NPC keeps one record per UUID for the whole server. Two loaded copies do not disturb each other, but a deleted
+      UUID is remembered for a year and an NPC that loads with it is removed a tick later, in every copy of the map, even
+      when the edit that deleted it was never published. `compat.easynpc.EasyNpcMapCopies` clears that mark for a bound
+      merchant that loads in a map copy, before Easy NPC reads it. An Easy NPC that is no merchant is not covered.
+    - `./gradlew runGameTest -PeasyNpc` runs `EasyNpcMerchantGameTest` against the real mod, in a run directory of its
+      own; `-PeasyNpc` puts it on `runSandbox` too. The commands above are run there as written.
 - `tablet/TabletMedicalShop*` (owner 2026-12-05, "平板给所有人开一个医疗商城（仅血量模式）"): the tablet's medical shop,
   where every living round player buys any of the fifteen medical items (`health.medical`) for coins while health mode
   is on, whatever their role or faction. `TabletMedicalShopRules` (pure, both sides) holds the catalogue

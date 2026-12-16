@@ -10,6 +10,14 @@
     {
       "id": "easy_npc:humanoid_slim",
       "required": false
+    },
+    {
+      "id": "easy_npc:villager",
+      "required": false
+    },
+    {
+      "id": "easy_npc:wandering_trader",
+      "required": false
     }
   ]
 }

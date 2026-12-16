@@ -17,14 +17,17 @@ import org.jetbrains.annotations.Nullable;
  * registers no event listener, and this hub runs in the common initializer, so both sides know the type), then the
  * gun-punishment exemption: a Sniper firing a Wathe gun it picked up is never punished for an innocent victim, Team
  * Jiahao parity with the Insider and Sphinx Hao (D5). The M1903A4 is not a Wathe gun and never reaches that event.
+ * Last, the prone skill on the ability key and its kill reveal ({@link SniperProneService}, owner 2026-12-16), so
+ * every earlier listener keeps its place.
  * Never a Witch-skill role: nothing here touches the witch skill panel.
  * 在魔女技能分发路径之外按固定顺序注册狙击手（嘉豪阵营）的服务端（狮身豪 / 泽渡可可注册中心模式）：开局 M1903A4 装备
  * （{@link SniperLoadoutService}）、金钱规则（自行注册商店，{@link SniperEconomyService}、{@link SniperShopService}）、步枪的
  * 服务端音效状态机（{@link M1903A4Gunplay}）与回放文本（{@link M1903A4Replay}）、步枪的开火意图
  * （{@link M1903A4FireService}：{@code sparkdlc:fire_m1903a4} 数据包类型及其接收器，所有者 2026-12-05；它不注册任何事件
  * 监听器，而本注册中心在通用初始化器中运行，因此两端都知道该类型），最后是开枪惩罚豁免：狙击手用捡到的 Wathe 枪械击中
- * 无辜者时不受惩罚，与内应、狮身豪保持嘉豪阵营一致（D5）。M1903A4 不是 Wathe 枪械，从不触发该事件。不是魔女技能职业：
- * 这里不触及魔女技能面板。
+ * 无辜者时不受惩罚，与内应、狮身豪保持嘉豪阵营一致（D5）。M1903A4 不是 Wathe 枪械，从不触发该事件。最后是技能键上的趴下
+ * 技能及其击杀暴露（{@link SniperProneService}，所有者 2026-12-16），既有监听器的位置都不变。不是魔女技能职业：这里不触及
+ * 魔女技能面板。
  */
 public final class SniperFeatureService {
     private static boolean registered;
@@ -43,6 +46,7 @@ public final class SniperFeatureService {
         M1903A4Replay.register();
         M1903A4FireService.register();
         ShouldPunishGunShooter.EVENT.register(SniperFeatureService::gunPunishment);
+        SniperProneService.register();
     }
 
     /**

@@ -52,6 +52,14 @@ final class EventSoundCatalog {
                                 "ambient/donk"
                         )
                 ),
+                // The Sniper's prone-kill tell plays the Corrupt Cop's "kemiao" clip, so it follows the slider that owns
+                // the clip. / 狙击手趴着击杀的暴露音播放黑警的「颗秒」音频，因此跟随拥有该音频的滑块。
+                group(EventSoundGroup.CORRUPT_COP_MOMENT,
+                        eventIds("sparkdlc",
+                                "role.sniper.prone_kill"
+                        ),
+                        resourceIds("sparkdlc")
+                ),
                 group(EventSoundGroup.JESTER_MOMENT,
                         eventIds("noellesroles",
                                 "ambient.jester_laugh",

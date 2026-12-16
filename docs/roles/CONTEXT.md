@@ -4207,7 +4207,33 @@ Current build baseline:
   - Hub: `SniperFeatureService` is the only Sniper line in `RoleEvents` (after 狮身豪's hub, before USEC, which
     stays last) and registers, in order, `SniperLoadoutService`, `SniperEconomyService` (with `SniperShopService`),
     `M1903A4Gunplay`, `M1903A4Replay`, `M1903A4FireService` (the fire payload's type and receiver, no listener; owner
-    2026-12-05), and a `ShouldPunishGunShooter` cancel (Insider D5 parity for a picked-up revolver).
+    2026-12-05), a `ShouldPunishGunShooter` cancel (Insider D5 parity for a picked-up revolver), and last
+    `SniperProneService` (owner 2026-12-16).
+  - Prone (owner 2026-12-16: "狙击手现在可以使用技能键陆游（无限制，参考变形变尸体）"; `SniperProneService`, rules in
+    `SniperRules`): the role's only skill, on the shared ability key (a branch of `registerSharedAbilityKey` by raw
+    role, before the Witch fallback). C2S `sparkdlc:use_sniper_prone` (empty; `actions.tsv` row with the cells of
+    `noellesroles:morph_corpse_toggle`) flips `SniperComponent` (`sparkdlc:sniper_player`: one boolean, owner-only
+    sync, NEVER_COPY, never saved). Gates (`mayToggleProne`): raw role, ACTIVE round, playing and alive, not
+    swallowed, not stunned, no role-skill block; a refusal is silent. No cooldown, duration, cost or replay line.
+    Prone is the land-swim crawl: `mixin/role/jiahao/sniper/PlayerEntitySniperProneMixin` is the Sniper's own copy of
+    the 狮身豪 crawl's three `PlayerEntity` hooks (`updatePose` forces `SWIMMING`, a running sprint is cleared, no
+    jump) on the server and the owner's client; `SphinxHaoCrawlPose` is not involved. It ends on the key, the
+    Sniper's death, Wathe `ResetPlayer`, any `RoleAssigned` and a relog; a stun or a silence only refuses the key, so
+    the Sniper stays down, and the Decree Mage's 禁止变身 is not asked (a posture, not a transformation). The rifle
+    reads no pose and raises and fires prone, from an eye 0.4 above the feet.
+  - Prone-kill reveal (same service, same ruling: "处于陆游状态的狙击手击杀玩家会给予自己3s发光，同时播放黑警的颗秒音效"):
+    a passive of the role at `KillPlayer.AFTER`, not of the rifle. Responsible = `DeathCause.of(victim, reason)
+    .attacker()`, else Wathe's killer; when that player is a raw-role Sniper, alive, prone at that moment, not the
+    victim, in an ACTIVE round, and Last Stand did not intercept the death (`revealsProneKill`), whatever the weapon:
+    vanilla Glowing for `PRONE_KILL_GLOW_TICKS` (3 s) and `sparkdlc:role.sniper.prone_kill` at the Sniper
+    (`SoundCategory.MASTER`, everyone in range, as NoellesRoles plays the Corrupt Cop's execution sound). The event
+    always plays `noellesroles:ambient/kemiao` (the Corrupt Cop's own event picks between two clips), ships no audio
+    and sits in the `CORRUPT_COP_MOMENT` volume group. Prone is judged when the victim dies, so a health-mode
+    bleed-out follows the Sniper's pose at the death, not at the shot. A non-Sniper firing an M1903A4 gets nothing.
+  - Prone client (`client/role/jiahao/sniper/`): `SniperClientModule` (appended last in `registerOwnRoleClient`)
+    sends the request and draws one corner line (`SniperProneHud`, `CornerHudStack.reportSkill`, the Fiend Dash
+    line's layout): the key to lie down, or to stand up while prone. No prediction: the client crawls when its
+    component sync arrives.
   - Kit, economy, shop: `ON_FINISH_INITIALIZE` gives each living Sniper one M1903A4 (offer or drop) and writes the 60 s
     opening lock on the holder; no master key. `RoleAssigned` sets 0 coins, `TaskComplete` pays 50, `CanSeeMoney`
     ALLOW while alive. The shop (SparkTraits entries preserved) sells `sparkdlc:ammo_3006` (25, weapon frame,

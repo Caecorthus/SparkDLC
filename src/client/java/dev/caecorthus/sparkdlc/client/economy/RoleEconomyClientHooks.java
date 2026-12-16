@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.client.economy;
 
 import dev.caecorthus.sparkdlc.economy.RoleEconomyService;
 import dev.doctor4t.wathe.api.event.CanSeeMoney;
-import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.player.PlayerEntity;
 
 /**
@@ -18,7 +17,7 @@ public final class RoleEconomyClientHooks {
     }
 
     private static CanSeeMoney.Result canSeeMoney(PlayerEntity player) {
-        if (player == null || !GameFunctions.isPlayerPlayingAndAlive(player)) {
+        if (player == null) {
             return null;
         }
         return RoleEconomyService.isMoneyVisible(player) ? CanSeeMoney.Result.ALLOW : null;

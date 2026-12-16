@@ -12,9 +12,9 @@ import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Pure Recruit constants and predicates. The Recruit is an ordinary task passenger (no coins or shop) whose sanity
+ * Pure Recruit constants and predicates. The Recruit is an ordinary task passenger (no shop) whose sanity
  * bar, stamina and tasks come from the civilian role definition; after one completed task it earns Wathe's knife.
- * 新兵的纯常数与判断。新兵是只做任务的普通平民（没有金币与商店），理智条、体力与任务来自平民职业定义；完成第一个任务后
+ * 新兵的纯常数与判断。新兵是只做任务的普通平民（没有商店），理智条、体力与任务来自平民职业定义；完成第一个任务后
  * 获得 Wathe 的刀。
  */
 public final class RecruitRules {

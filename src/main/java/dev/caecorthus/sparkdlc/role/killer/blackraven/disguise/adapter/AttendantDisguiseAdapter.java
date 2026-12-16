@@ -8,11 +8,11 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
 
 /**
- * Disguise parity surface of the Attendant: kit only (the NoellesRoles room book plus the Attendant's starter
- * flashlight, {@code sparkdlc:flashlight}). The Attendant's round-start Spare Key
+ * Disguise parity surface of the Attendant: good-role money and the kit (the NoellesRoles room book plus the
+ * Attendant's starter flashlight, {@code sparkdlc:flashlight}). The Attendant's round-start Spare Key
  * ({@code item/sparekey/SpareKeyAttendantKit}) is deliberately not part of the disguise kit.
- * 乘务员的伪装对等面：仅开局物品（诺艾尔职业房间手册，以及乘务员的开局手电筒 {@code sparkdlc:flashlight}）。
- * 乘务员开局的备用钥匙（{@code item/sparekey/SpareKeyAttendantKit}）有意不计入伪装物品。
+ * 乘务员的伪装对等面：好人职业金币与开局物品（诺艾尔职业房间手册，以及乘务员的开局手电筒
+ * {@code sparkdlc:flashlight}）。乘务员开局的备用钥匙（{@code item/sparekey/SpareKeyAttendantKit}）有意不计入伪装物品。
  */
 public final class AttendantDisguiseAdapter implements BlackRavenDisguiseAdapter {
     public static final Identifier ROLE_ID = Identifier.of("noellesroles", "attendant");
@@ -20,6 +20,17 @@ public final class AttendantDisguiseAdapter implements BlackRavenDisguiseAdapter
     @Override
     public Identifier roleId() {
         return ROLE_ID;
+    }
+
+    /** The copied role has the shared good-role money (owner 2026-12-16). / 被扮演的职业使用好人职业金币（所有者 2026-12-16）。 */
+    @Override
+    public boolean moneyVisible() {
+        return true;
+    }
+
+    @Override
+    public DisguiseTaskReward taskReward() {
+        return DisguiseTaskReward.ROLE_ECONOMY_GOOD_ROLE;
     }
 
     @Override

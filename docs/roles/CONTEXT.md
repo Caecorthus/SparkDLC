@@ -197,8 +197,9 @@ It also adds the Insider, a Team Jiahao member dealt beside the NoellesRoles Cor
 round's third faction and its member cap is at least 2 (the second seat is drawn uniformly from the enabled Insider,
 狮身豪 and Sniper); the Corrupt Cop and that partner form Team Jiahao (嘉豪阵营, `sparkdlc:jiahao`) and win together.
 It also adds 狮身豪 Sphinx Hao (`sparkdlc:sphinx_hao`, owner spec 2026-11-17), the other Team Jiahao partner: it
-wins, co-wins and blocks wins exactly as the Insider does, has fake tasks and no coins, and pays and earns only 豪度值
-(hao). It starts with a neutral master key and an empty "手"枪 (spring-fist hand gun); its shared ability key (G)
+wins, co-wins and blocks wins exactly as the Insider does, has fake tasks that pay the shared good-role coins (+50
+each, counter shown while it lives; owner 2026-12-16), and its skills and shop pay and cost only 豪度值 (hao). It starts
+with a neutral master key and an empty "手"枪 (spring-fist hand gun); its shared ability key (G)
 infects the player in its crosshair within 3 blocks (嘉豪病毒: 60 s opening cooldown, 10 s after each infection; the
 victim privately reads 「你感觉自己有点豪」 15–25 s later), and its secondary key (N) opens 豪气冲天 (90 s opening
 cooldown, then 30 s from the window's end): for 10 s it and every living infected player crawl on land, hidden from
@@ -4074,8 +4075,9 @@ Current build baseline:
     `Registries.ITEM.get(HAND_GUN_ID)`; its default stack is unloaded), `offerOrDrop`; never taken back on a role
     change. A SparkWitch-owned `DoorInteraction` listener on both sides opens train doors and key-locked room doors
     through `InsiderDoorRules.masterKeyDoorResult` with the 10 s key cooldown. 0 hao at the deal.
-  - Economy and shop (`SphinxHaoShopService`, pure `SphinxHaoShopRules`): `CanSeeMoney` DENY always (it earns and holds
-    no coins; Koko model). The shop is rebuilt on both sides from the exact synced role, `sparkdlc:*` entries
+  - Economy and shop (`SphinxHaoShopService`, pure `SphinxHaoShopRules`): coins are the shared good-role money
+    (`RoleEconomyRules`, owner 2026-12-16: +50 per task, counter shown while alive); `CanSeeMoney` DENY only once
+    dead. The shop is rebuilt on both sides from the exact synced role, `sparkdlc:*` entries
     preserved: one 0-coin `WEAPON` entry `sparkdlc:sphinx_hao_fist_ammo` (name `shop.sparkdlc.sphinx_hao_fist_ammo`,
     one grey lore line `.description`), unlimited stock; its `onBuy` checks a living participant, then a free shown
     slot (hotbar or second row), then 10 hao, spends and inserts (refund when the insert fails); a deny-only `ShopPurchase.BEFORE` explains a
@@ -5563,8 +5565,9 @@ Current build baseline:
     Tomato Head and right before the Insider (Jotaro and Dio are registered earlier, after the Sack Ghost); after
     `tomatoHead` in the assassin-guess order. Hub
     `PriestFeatureService` is the line in `RoleEvents` after Dio's (before USEC); it assigns
-    `RoleListCategories.CROSSOVER_STARRAIL`. In the Black Raven's disguise `DENYLIST`. No shop of its own, no row in
-    `RoleEconomyRules`, no key-bound skill, no item.
+    `RoleListCategories.CROSSOVER_STARRAIL`. In the Black Raven's disguise `DENYLIST`. No shop of its own; the shared
+    good-role money without the reset on assignment (`RoleEconomyRules`), so a Time Keeper who becomes the Priest
+    keeps his coins. No key-bound skill, no item.
   - Trait: hidden (the holder is not told), unique per round, weight 0 (never a slot candidate, never a mid-round
     replacement), holdable only by a NoellesRoles Time Keeper (`GodsMissionTrait.canHold`) and only while the Priest
     is enabled in the role list. Its roll is its own step, last in `TraitAssignmentService.planBeforeRoleAssigned`
@@ -6064,9 +6067,9 @@ Current build baseline:
     appearance condition) registered before the Athlete, the Discoverer, Noa, the Ragpicker and the Insider, and in
     the civilian block of the assassin-guess order (between the Perfumer and the Athlete). Wathe's civilian pass draws
     it like the Fisher and the Blind; it is not a police variant
-    (`PoliceRoles`, `PoliceSlotAssignmentService.VARIANT_IDS`) and never takes a cop slot. It has no coins, shop or
-    economy service, owns no witch skill (not in `isRegisteredSkillRole`) and never renders in the
-    `gui.sparkdlc.skills` panel.
+    (`PoliceRoles`, `PoliceSlotAssignmentService.VARIANT_IDS`) and never takes a cop slot. It has the shared
+    good-role money (`RoleEconomyRules`) and no shop, owns no witch skill (not in `isRegisteredSkillRole`) and never
+    renders in the `gui.sparkdlc.skills` panel.
   - State: `RecruitPlayerComponent` (`sparkdlc:recruit`, `NEVER_COPY`, appended last in the CCA list) keeps the task
     count and the knife-granted flag (synced to the owner only) and the server-only "ground gun used" flag; NBT keeps
     all three across a relog, and `RoleAssigned` and Wathe's `ResetPlayer` clear them.
@@ -6092,8 +6095,8 @@ Current build baseline:
   reworked in review (owner answers 2026-11-03); every gameplay number lives in `AthleteRules`.
   - Registration: a SparkFactionAPI civilian role (Wathe-native civilian, REAL mood, `maxSprintTime(-1)` = unlimited
     stamina, no appearance condition) registered after the Recruit, before the Discoverer, Noa and the Insider, and in
-    the civilian block of the assassin-guess order (right after the Recruit). Drawn by Wathe's civilian pass, never a police slot; no coins or
-    shop, no witch skill (not in `isRegisteredSkillRole`), never in the `gui.sparkdlc.skills` panel. Real role
+    the civilian block of the assassin-guess order (right after the Recruit). Drawn by Wathe's civilian pass, never a police slot; the
+    shared good-role money (`RoleEconomyRules`) and no shop, no witch skill (not in `isRegisteredSkillRole`), never in the `gui.sparkdlc.skills` panel. Real role
     only: the Black Raven disguise `DENYLIST` lists it.
   - Dash (`AthleteFeatureService` registers the empty C2S `sparkdlc:use_athlete_dash`, the replay formatter and the
     lifecycle): `AthleteDashService.tryUse` gates through the pure `AthleteDashRules.verdict` (ACTIVE round, playing,
@@ -8012,6 +8015,25 @@ Current build baseline:
 - `client/role/civilian/judge/`: primary-key selector and the role-owned bottom-right line (`JudgeHudRenderer`: "press key to
   judge, 50 coins" or the coin requirement below 50, both from `JudgeRules.JUDGMENT_COST`). `WitchSkillHudRenderer` dispatches it right after Emma,
   gated by `JudgeClientModule.ownsHud` (the selector gate minus Grand Witch Fear); no witch inventory panel.
+- `economy/`: `RoleEconomyRules` + `RoleEconomyService` are the shared good-role money, for every role that has no
+  coin economy of its own (owner 2026-12-16: "所有没有金币的角色都给予经济系统，哪怕没有商店"): +50 per completed
+  task and the coin counter while playing and alive; no shop, passive income or kill reward comes with it. Three
+  groups in `RoleEconomyRules`:
+  - the twelve roles of `shouldInitializeGoodMoney` are also set to 0 on every `RoleAssigned`;
+  - the roles of `TASK_ECONOMY_ROLE_IDS` (law roles, Sphinx Hao, the plain civilians including Wathe's discovery-mode
+    civilian, the fake-task neutrals and the no-task roles, which only get the counter) are never reset: Wathe empties
+    every wallet at the round's start, and a role taken in the middle of a round (Time Keeper → Priest, Refugee → Lone
+    Walker, the Dual-Faced forms, the Lost Soul) keeps the coins of that life. Wathe's Loose End is left out: it has no
+    tasks, and in the Loose Ends mode every player would see a counter stuck at 0. Well Supplied kept across such a
+    role change does not pay again (`TraitRoleChangeRevalidation`); only a freshly drawn one pays;
+  - the Wraith family (`WRAITH_ROLE_IDS`: Wraith, Guardian Angel, Vendetta) only sees the counter here, while it is an
+    active Wraith (Wathe records it as dead). The conversion sets the balance to 0 (owner 2026-12-16: the dead life's
+    coins are not shown; `WraithLifecycle.activateConvertedPlayer`), and its +50 per task is paid by
+    `WraithProgression`, the single payer; a promotion zeroes it again.
+  `RoleEconomyService.isMoneyVisible` is the one answer for the server `CanSeeMoney` listener and the client hook.
+  Roles with an economy of their own are not listed and are unchanged; the Ragpicker (stolen coins) and
+  Schrödinger's Cat (+25 per task, counter hidden) keep their own rules. A Black Raven disguise follows the copied
+  role through its adapter (`moneyVisible`, `DisguiseTaskReward.ROLE_ECONOMY_GOOD_ROLE`).
 - `mana/`: mana economy and natural-regeneration runtime.
 - `component/`: CCA ids, stored fields, sync/NBT codecs, and narrow state
   operations used by the owning runtime Modules.
@@ -11549,9 +11571,8 @@ the round for killers or passengers while a lone Insider lives. Since 2026-11-17
 `isRoleSkillBlocked` (both skills), `blocksWeaponAction` and `isLastEscapeActive` (the fist shot and its targets)
 and `isLastStandDeathIntercepted` (an intercepted death: the shot is then no kill) through `SparkTraitsApi`,
 `isLastStandDeathIntercepted` on `SparkTraitsApi` (the kit strip) and
-`TraitShopEntries.capture` / `restore`. Trait effects that need no seam: Final Moment's +1000 coins stay hidden and
-unspendable (`CanSeeMoney` DENY), money traits never roll for it, Fast Hands shortens the gun's 20-tick cooldown to
-18, and Stands Firm cancels a fist kill between Team Jiahao members, which then pays the no-kill branch.
+`TraitShopEntries.capture` / `restore`. Trait effects that need no seam: Fast Hands shortens the gun's 20-tick
+cooldown to 18, and Stands Firm cancels a fist kill between Team Jiahao members, which then pays the no-kill branch.
 The Blind may query only `isRoleSkillBlocked` (Attune), `setExactItemCooldownRemaining` (the cane)
 and `isLastStandDeathIntercepted` (the kit strip) through `SparkTraitsApi`, beyond
 `TraitShopEntries.capture` / `restore` (its shop rebuild keeps the `sparkdlc:*` entries). An absent,

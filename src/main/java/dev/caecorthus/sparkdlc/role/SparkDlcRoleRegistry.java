@@ -1365,9 +1365,9 @@ public final class SparkDlcRoleRegistry {
                 .nativeWatheFaction(Faction.NEUTRAL)
                 .build());
         // Registered before the Athlete, the Discoverer, Noa and the Insider (nothing may follow the Insider): an
-        // ordinary task civilian (no coins or shop) drawn by Wathe's civilian assignment like the Fisher and the
+        // ordinary task civilian (no shop) drawn by Wathe's civilian assignment like the Fisher and the
         // Blind, never through a police slot. Its knife, gun and penalty rules live in roles/civilian/recruit.
-        // 注册在运动员、探索者、诺亚与内应之前（内应之后不得再注册）：只做任务的普通平民（没有金币与商店），与钓鱼佬、盲人一样
+        // 注册在运动员、探索者、诺亚与内应之前（内应之后不得再注册）：只做任务的普通平民（没有商店），与钓鱼佬、盲人一样
         // 由 Wathe 平民分配抽取，从不占用警位。刀、枪与惩罚规则位于 roles/civilian/recruit。
         recruit = SparkFactionApi.registerRole(FactionRoleDefinition.builder(RECRUIT_ID, FactionIds.CIVILIAN)
                 .color(RecruitRules.ROLE_COLOR)

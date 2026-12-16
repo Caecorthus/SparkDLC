@@ -8,21 +8,25 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Pure layout of the Tarot Reader divination selector: every size, sub-rect, hit test and scroll rule, so what is
- * clicked is exactly what is painted. {@code TarotLedgerPaint} draws with these sizes and never declares its own. It
+ * clicked is exactly what is painted. {@code TarotTablePaint} draws with these sizes and never declares its own. It
  * holds no client types; the screen measures text and passes the widths in. GUI px; right and bottom edges are
  * exclusive, like {@code DrawContext.fill}. Content y values are offsets from the list top at scroll 0.
  * 塔罗牌师占卜选择界面的纯布局：所有尺寸、子区域、命中判定与滚动规则都在此处，保证点击区域与绘制位置一致；
- * {@code TarotLedgerPaint} 使用这些尺寸绘制，不另行声明。不含客户端类型，文本宽度由界面测量后传入。单位为 GUI 像素，
+ * {@code TarotTablePaint} 使用这些尺寸绘制，不另行声明。不含客户端类型，文本宽度由界面测量后传入。单位为 GUI 像素，
  * 右缘与下缘为开区间（与 fill 一致）；内容 y 为滚动为 0 时相对列表顶边的偏移。
  */
 public final class TarotLedgerLayout {
     // ---- panel ----
     public static final int SCREEN_MARGIN = 6;
+    /** Upper bounds for the compact layout. / 紧凑布局的宽度上限。 */
     public static final int IDENTITY_MAX_W = 312;
-    public static final int SURVIVAL_MAX_W = 240;
-    public static final int PANEL_MAX_H = 232;
-    public static final int PANEL_MIN_H = 118;
-    /** {@code InventoryCardPaint.panel} drops a 1 px shadow right of and under the frame. 面板右侧与下方的 1 像素投影。 */
+    public static final int SURVIVAL_MAX_W = 276;
+    public static final int WINDOW_W = 96;
+    private static final int WIDE_IDENTITY_W = 410;
+    private static final int COMPACT_MAX_H = 232;
+    public static final int PANEL_MAX_H = 300;
+    public static final int PANEL_MIN_H = 152;
+    /** The cloth drops a 1 px shadow right of and under the frame. 面板右侧与下方的 1 像素投影。 */
     public static final int PANEL_SHADOW = 1;
     /** Scrim air kept between the panel's shadow and a redrawn HUD backing. 面板投影与重绘 HUD 底板之间保留的空隙。 */
     public static final int HUD_AIR = 2;
@@ -54,8 +58,8 @@ public final class TarotLedgerLayout {
     public static final int TAB_H = 14;
     public static final int TAB_GAP = 1;
     public static final int TABS_GAP = 3;
-    public static final int TAB_MARK_X = 3;
-    public static final int TAB_MARK_Y = 4;
+    public static final int TAB_MARK_X = 2;
+    public static final int TAB_MARK_Y = 3;
     /** Identity jump tabs, left to right, in the HUD's faction order. 身份模式跳转标签，按 HUD 阵营顺序从左到右。 */
     public static final List<Section> TAB_SECTIONS = List.of(
             Section.CIVILIAN, Section.KILLER, Section.NEUTRAL, Section.WITCH, Section.JIAHAO, Section.SPECIAL);
@@ -79,8 +83,8 @@ public final class TarotLedgerLayout {
     /** Air above every section header but the first. 除第一个外，每个分区标题上方的间隔。 */
     public static final int SECTION_GAP = 4;
     public static final int HEADER_MARK_Y = 4;
-    /** The {@code sectionHeader} y; it draws its label 1 px lower. {@code sectionHeader} 的 y，标签再下移 1 像素。 */
-    public static final int HEADER_LABEL_Y = 2;
+    /** The label sits one pixel above its suit. / 文字比花色高一像素。 */
+    public static final int HEADER_LABEL_Y = 3;
     public static final int HEADER_RIGHT_PAD = 2;
     public static final int CELL_GEM_X = 3;
     public static final int CELL_GEM_Y = 3;
@@ -93,16 +97,12 @@ public final class TarotLedgerLayout {
     public static final int STAMP_Y = 3;
     public static final int NAME_CAP_IDENTITY = 82;
     public static final int NAME_CAP_PLAYER = 100;
+    /** The wide cloth can fit a fifth column. / 宽桌布最多容纳五列。 */
     public static final int MAX_COLS_IDENTITY = 4;
     public static final int MAX_COLS_SURVIVAL = 2;
     public static final int SCROLL_STEP = 24;
-    public static final int FADE_H = 8;
+    public static final int FADE_H = 5;
     public static final int THUMB_MIN = 12;
-    /** Empty state, from the viewport top, centred on {@link Panel#centerX()}. 空结果状态，自视口顶边起算并居中。 */
-    public static final int EMPTY_MARK_Y = 12;
-    public static final int EMPTY_TEXT_Y = 26;
-    public static final int EMPTY_HINT_Y = 38;
-
     // ---- footer (y offsets count up from the panel bottom) ----
     public static final int FOOTER_H = 22;
     public static final int FOOTER_RULE_Y = 21;
@@ -125,7 +125,7 @@ public final class TarotLedgerLayout {
     public static final int KEYCAP_H = 11;
     public static final int KEYCAP_LABEL_X = 3;
     public static final int KEYCAP_LABEL_Y = FOOTER_TEXT_Y - KEYCAP_Y;
-    /** The Divine button fills the 13 px row: 6 + play icon 3 + 3 + label + 6. “占卜”按钮占满 13 像素页脚行。 */
+    /** The Divine button fills the 13 px row. “占卜”按钮占满 13 像素页脚行。 */
     public static final int BUTTON_H = 13;
     public static final int BUTTON_ICON_X = 6;
     public static final int BUTTON_ICON_Y = 4;
@@ -136,7 +136,7 @@ public final class TarotLedgerLayout {
     // ---- tooltips ----
     /** Content top = anchor bottom + 5, so the box edge sits 1 px under the anchor. 提示框边缘位于锚点下方 1 像素。 */
     public static final int TIP_DROP = 5;
-    /** {@code brassTooltip} reaches 4 px outside its content box. 黄铜提示框超出内容区 4 像素。 */
+    /** Tooltip extends 4 px beyond its content. / 提示框超出内容区 4 像素。 */
     public static final int TIP_PAD = 4;
     private static final int TIP_LINE_H = 8;
     private static final int TIP_FIRST_GAP = 2;
@@ -148,7 +148,11 @@ public final class TarotLedgerLayout {
     // ================================================================ grid and panel
 
     public static int panelWidth(int screenWidth, Mode mode) {
-        return Math.max(0, Math.min(mode.maxWidth, screenWidth - 2 * SCREEN_MARGIN));
+        int room = screenWidth - 2 * SCREEN_MARGIN;
+        if (mode == Mode.IDENTITY && room >= WIDE_IDENTITY_W + WINDOW_W) {
+            return WIDE_IDENTITY_W;
+        }
+        return Math.max(0, Math.min(mode.maxWidth, room));
     }
 
     public static int listWidth(int panelWidth) {
@@ -161,7 +165,8 @@ public final class TarotLedgerLayout {
      */
     public static int columns(int listWidth, int widestName, Mode mode) {
         int need = CELL_TEXT_X + Math.min(Math.max(0, widestName), mode.nameCap) + CELL_PAD_R;
-        return Math.max(1, Math.min(mode.maxColumns, (listWidth + COL_GAP) / (need + COL_GAP)));
+        int limit = mode == Mode.IDENTITY && listWidth >= listWidth(WIDE_IDENTITY_W) ? 5 : mode.maxColumns;
+        return Math.max(1, Math.min(limit, (listWidth + COL_GAP) / (need + COL_GAP)));
     }
 
     public static int cellWidth(int listWidth, int columns) {
@@ -195,22 +200,26 @@ public final class TarotLedgerLayout {
     public static Panel panel(int screenWidth, int screenHeight, Mode mode, int contentHeight,
                               @Nullable Rect hudBacking) {
         int width = panelWidth(screenWidth, mode);
-        int maxHeight = Math.max(0, Math.min(PANEL_MAX_H, screenHeight - 2 * SCREEN_MARGIN));
+        int cap = width == WIDE_IDENTITY_W ? PANEL_MAX_H : COMPACT_MAX_H;
+        int maxHeight = Math.max(0, Math.min(cap, screenHeight - 2 * SCREEN_MARGIN));
         int need = VIEW_TOP + Math.max(0, contentHeight) + VIEW_BOTTOM_PAD + FOOTER_H;
         int height = Math.max(Math.min(PANEL_MIN_H, maxHeight), Math.min(maxHeight, need));
-        Rect frame = new Rect((screenWidth - width) / 2, (screenHeight - height) / 2, width, height);
-        if (hudBacking == null || hudBacking.width() <= 0 || hudBacking.height() <= 0) {
-            return new Panel(mode, frame);
+        int window = screenWidth >= width + WINDOW_W + 2 * SCREEN_MARGIN ? WINDOW_W : 0;
+        int x = (screenWidth - width + window) / 2;
+        int y = (screenHeight - height) / 2;
+        Rect frame = new Rect(x, y, width, height);
+        if (hudBacking != null && !clearOfHud(frame, hudBacking)) {
+            int nudged = hudBacking.x() - HUD_AIR - PANEL_SHADOW - width;
+            if (nudged >= SCREEN_MARGIN && nudged < x) {
+                // Give the snapshot priority over the window. Never shrink the searchable columns.
+                // 快照优先于车窗插画，搜索结果列始终保持原宽。
+                if (nudged < SCREEN_MARGIN + window) {
+                    window = 0;
+                }
+                frame = new Rect(Math.min(nudged, (screenWidth - width + window) / 2), y, width, height);
+            }
         }
-        if (clearOfHud(frame, hudBacking)) {
-            return new Panel(mode, frame);
-        }
-        int nudged = hudBacking.x() - HUD_AIR - PANEL_SHADOW - width;
-        Rect moved = new Rect(nudged, frame.y(), width, height);
-        if (nudged >= SCREEN_MARGIN && nudged < frame.x() && clearOfHud(moved, hudBacking)) {
-            return new Panel(mode, moved);
-        }
-        return new Panel(mode, frame);
+        return new Panel(mode, frame, window);
     }
 
     /**
@@ -304,9 +313,11 @@ public final class TarotLedgerLayout {
         if (clearShown && panel.clearBox().contains(mouseX, mouseY)) {
             return new Hit(HitKind.CLEAR, -1, null);
         }
-        List<Rect> tabs = panel.tabs();
-        for (int i = 0; i < tabs.size(); i++) {
-            if (tabs.get(i).contains(mouseX, mouseY)) {
+        if (panel.mode() == Mode.IDENTITY && mouseY >= panel.well().y() && mouseY < panel.well().bottom()) {
+            for (int i = 0; i < TAB_SECTIONS.size(); i++) {
+                if (!panel.tab(i).contains(mouseX, mouseY)) {
+                    continue;
+                }
                 Section section = TAB_SECTIONS.get(i);
                 return content.block(section) != null ? new Hit(HitKind.TAB, -1, section) : Hit.NONE;
             }
@@ -421,7 +432,7 @@ public final class TarotLedgerLayout {
     }
 
     /**
-     * The section owning the viewport top, for the ICON_ACTIVE tab wash; a header within the gap below the top
+     * The section owning the viewport top, for the underlined tab; a header within the gap below the top
      * already counts.
      * 占据视口顶部的分区，用于标签的当前分区底色；标题位于顶部下方的间隔内时即视为当前分区。
      */
@@ -471,6 +482,26 @@ public final class TarotLedgerLayout {
                 .orElse(panel.viewTop());
     }
 
+    /** The next section pushes the running head across a gap, with no clipped names below it.
+     * 下一分区会隔着留白推走置顶标题，此时下方没有被裁切的名字。 */
+    static int topFade(Panel panel, RunningHead head, int scroll) {
+        int clipped = (scroll - head.block().headerY()) % ROW_H;
+        return head.y() == panel.viewTop() && clipped > 0 ? Math.min(FADE_H, ROW_H - clipped) : 0;
+    }
+
+    /** Never shade the last complete name when only a sliver of the next row is visible.
+     * 只淡出底部露出的那部分行，不遮住上一行完整的名字。 */
+    static int bottomFade(Panel panel, Content content, int scroll) {
+        int edge = scroll + panel.viewHeight();
+        for (Block block : content.blocks()) {
+            if (edge > block.headerY() && edge < block.bottom()) {
+                int visible = edge < block.cellsTop() ? edge - block.headerY() : (edge - block.cellsTop()) % ROW_H;
+                return Math.min(FADE_H, visible);
+            }
+        }
+        return 0;
+    }
+
     /**
      * Scroll just enough to show a cell below the running head. A hidden row lands flush under its pinned header;
      * a section's first row brings its own header to the top.
@@ -490,7 +521,7 @@ public final class TarotLedgerLayout {
     }
 
     private static int covered(Panel panel, Content content, int scroll) {
-        return runningHead(panel, content, scroll).map(head -> head.bottom() - panel.viewTop()).orElse(0);
+        return fadeTop(panel, content, scroll) - panel.viewTop();
     }
 
     // ================================================================ keyboard
@@ -802,7 +833,12 @@ public final class TarotLedgerLayout {
      * frame by the screen with {@link #clearOfHud}.
      * 面板外框与各固定子区域。是否在遮罩上方重绘 HUD 表格由界面每帧通过 {@link #clearOfHud} 判定。
      */
-    public record Panel(Mode mode, Rect frame) {
+    public record Panel(Mode mode, Rect frame, int windowWidth) {
+        /** The compartment scene shares the cloth’s scroll area. / 车厢插图和桌布共用滚轮区域。 */
+        public Rect bounds() {
+            return new Rect(frame.x() - windowWidth, frame.y(), frame.width() + windowWidth, frame.height());
+        }
+
         /** Identity: ends {@link #TABS_GAP} before the tabs; survival: the full width. 搜索凹槽。 */
         public Rect well() {
             int x = frame.x() + WELL_X;
@@ -817,9 +853,13 @@ public final class TarotLedgerLayout {
             }
             List<Rect> tabs = new ArrayList<>(TAB_SECTIONS.size());
             for (int i = 0; i < TAB_SECTIONS.size(); i++) {
-                tabs.add(new Rect(tabsLeft() + i * (TAB_W + TAB_GAP), frame.y() + WELL_Y, TAB_W, TAB_H));
+                tabs.add(tab(i));
             }
             return tabs;
+        }
+
+        private Rect tab(int index) {
+            return new Rect(tabsLeft() + index * (TAB_W + TAB_GAP), frame.y() + WELL_Y, TAB_W, TAB_H);
         }
 
         private int tabsLeft() {
@@ -917,6 +957,10 @@ public final class TarotLedgerLayout {
 
         public int headerRight() {
             return listRight() - HEADER_RIGHT_PAD;
+        }
+
+        public int centerY() {
+            return viewTop() + viewHeight() / 2;
         }
 
         public int centerX() {

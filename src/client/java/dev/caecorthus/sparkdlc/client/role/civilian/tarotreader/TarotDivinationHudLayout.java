@@ -18,10 +18,8 @@ public final class TarotDivinationHudLayout {
      * 默认图标 y：卡牌图标覆盖 y 19..27，中心与标题字形对齐。
      */
     public static final int ICON_Y = 19;
-    public static final int ICON_WIDTH = 7;
-    /** Title and faction names share this x offset from the table's left edge. 标题与阵营名共用此左侧偏移。 */
-    public static final int NAME_X = ICON_WIDTH + 3;
-    /** The 5-wide pip starts at left + 1, so its centre column is the icon's centre column. 圆点中心列与图标中心列对齐。 */
+    /** A seven-pixel icon or suit, then three pixels of air. / 七像素图标或花色，加三像素空隙。 */
+    public static final int NAME_X = 10;
     public static final int PIP_INSET = 1;
     public static final int PIP_Y_OFFSET = 1;
     public static final int TREND_WIDTH = 5;

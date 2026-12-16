@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.tarotreader;
 
-import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.client.hud.TarotDivinationHudRenderer;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerEntries.Entry;
@@ -30,7 +29,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The Tarot Reader's paid divination selector, drawn as a Harpy Express ledger by {@link TarotLedgerRenderer}. One
+ * The Tarot Reader's paid divination selector, laid out on the reading cloth by {@link TarotLedgerRenderer}. One
  * purchase allows exactly one submission: a click selects a row; a second click on it, Enter or the Divine button
  * sends the single {@link SubmitTarotDivinationSelectionC2SPacket} and closes. A row selected only because typing
  * narrowed the list to it takes one click to confirm before a click submits. Closing any other way (Esc on an empty
@@ -38,7 +37,7 @@ import org.lwjgl.glfw.GLFW;
  * Leak guard: rows are grouped from static registry data only, and the only per-row marks are the self tag and the
  * stamps from this reader's own {@link TarotReadingLog}. No synced role, death or assignment state of any player is
  * read to filter, tint, sort or mark a row.
- * 塔罗牌师的付费占卜选择界面，由 {@link TarotLedgerRenderer} 以哈比特快账簿样式绘制。每次购买只能提交一次：单击
+ * 塔罗牌师的付费占卜选择界面，由 {@link TarotLedgerRenderer} 以占卜桌布样式绘制。每次购买只能提交一次：单击
  * 选中一行，再次单击该行、按回车或点击“占卜”按钮才会发送唯一的 {@link SubmitTarotDivinationSelectionC2SPacket}
  * 并关闭界面。仅因输入缩小到唯一匹配而自动选中的行，需先单击确认一次，之后的单击才会提交。以其他方式关闭（搜索为空时
  * 按 Esc，或玩家不再是存活的塔罗牌师时自动关闭）即放弃本次购买，不退款。防泄露：各行只按静态注册数据分组，唯一的逐行
@@ -128,7 +127,7 @@ public final class TarotDivinationSelectorScreen extends Screen {
                 panel.fieldWidth(countReserve), FIELD_H, TarotLedgerText.searchPrompt(identity(mode)));
         searchField.setMaxLength(MAX_QUERY_LENGTH);
         searchField.setDrawsBackground(false);
-        searchField.setEditableColor(InventoryCardPaint.TEXT_HI);
+        searchField.setEditableColor(TarotTablePaint.TEXT);
         searchField.setText(query);
         searchField.setChangedListener(this::onQueryChanged);
         addDrawableChild(searchField);
@@ -156,7 +155,7 @@ public final class TarotDivinationSelectorScreen extends Screen {
      */
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        context.fill(0, 0, width, height, TarotLedgerPaint.LEDGER_SCRIM);
+        context.fill(0, 0, width, height, TarotTablePaint.SCRIM);
         if (hudRedrawn()) {
             // The divination table again above the scrim, so its counts stay readable while picking (Wathe's
             // LimitedInventoryScreen redraws its money row the same way).
@@ -177,7 +176,7 @@ public final class TarotDivinationSelectorScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!panel.frame().contains(mouseX, mouseY)) {
+        if (!panel.bounds().contains(mouseX, mouseY)) {
             // A stray click outside never closes, so it can never forfeit the purchase. 面板外的点击不做任何事。
             return false;
         }
@@ -232,7 +231,7 @@ public final class TarotDivinationSelectorScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (!panel.frame().contains(mouseX, mouseY)) {
+        if (!panel.bounds().contains(mouseX, mouseY)) {
             return false;
         }
         scroll = TarotLedgerLayout.wheel(panel, content, scroll, verticalAmount);
@@ -442,7 +441,7 @@ public final class TarotDivinationSelectorScreen extends Screen {
             return false;
         }
         return TarotDivinationHudRenderer.backingBounds(width).map(Rect::ofHudBacking)
-                .filter(backing -> TarotLedgerLayout.clearOfHud(panel.frame(), backing)).isPresent();
+                .filter(backing -> TarotLedgerLayout.clearOfHud(panel.bounds(), backing)).isPresent();
     }
 
     private static List<SectionSize> sizes(List<Group> groups) {

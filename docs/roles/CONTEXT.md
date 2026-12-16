@@ -451,6 +451,9 @@ Current build baseline:
     NoellesHiddenEquipmentRegistry registration. The empty
     `net/OpenProphetNecrologyS2CPacket` opens the read-only two-tab book
     `client/role/civilian/prophet/ProphetNecrologyBookScreen`, which reads only `sparkdlc:prophet_player`.
+    The book and the Prophecy screen share `ProphetLayout` (drawing and hit tests from the same rectangles) and
+    `ProphetPaint`; their sheets and the cause icons (one column per `ProphetDeathCauseGroup`, in enum order) are in
+    `textures/gui/prophet/`.
   - Prophecy flow: the ability key's Prophet branch (`client/role/civilian/prophet/ProphetClientModule`, before the
     generic fallback) sends `net/RequestProphecyC2SPacket`; `ProphetProphecyService` checks role, life,
     Fear and the shared skill cooldown, opens a nonce/match-bound `ProphetProphecySessions` entry and
@@ -621,6 +624,7 @@ Current build baseline:
   faction-count snapshots, purchaser-only reading results, and economy. Client
   presentation (faction-count HUD, reading slip, reading log, selector ledger)
   lives in `client/role/civilian/tarotreader/`, `client/hud/Tarot*`, and `client/role/civilian/tarotreader/`.
+  All of it is painted by `TarotTablePaint`; `TarotLedgerPaint` keeps the ledger pieces the Medium's screens use.
   - Five count buckets in HUD order (`TarotReaderRules.FactionBucket`): Civilian, Killer, Neutral, Witch
     (`sparkdlc:witch`) and Jiahao (`sparkdlc:jiahao`: Insider and Corrupt Cop, owner D5 2026-11-04; 狮身豪 too
     since 2026-11-17, by its faction id).

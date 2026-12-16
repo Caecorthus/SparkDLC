@@ -9,6 +9,8 @@ import dev.caecorthus.sparkdlc.client.economy.KillerTeamEconomyClientHooks;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotDivinationClientState;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotDivinationHudLayout;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotDivinationSnapshotState;
+import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerEntries.Section;
+import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotTablePaint;
 import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
 import java.util.List;
@@ -36,15 +38,9 @@ public final class TarotDivinationHudRenderer {
     private static final int WHITE = 0xFFFFFF;
     /** Dark indigo of the tarot_card item art, so the HUD icon matches the item. 与塔罗牌物品贴图的深靛色一致。 */
     private static final int ICON_FACE = 0xFF21164D;
-    private static final int SEPARATOR = 0x99000000 | (InventoryCardPaint.POLISHED & 0xFFFFFF);
-    private static final int ZERO_TEXT = 0xFF8C8C8C;
-    private static final int ZERO_PIP_ALPHA = 0x80000000;
-    private static final int TREND = 0xB0FFFFFF;
+    private static final int TREND = 0xFFE2DBFF;
+    private static final int ZERO_TEXT = 0xFFB2ABCE;
     private static final String ELLIPSIS = "…";
-    /**
-     * Vanilla scoreboard sidebar fallback (0x4C000000); honours the Text Background Opacity option.
-     * 原版计分板侧栏的默认值（0x4C000000）；遵循“文字背景不透明度”设置。
-     */
     private static final float BACKING_OPACITY = 0.3F;
 
     // 7x9 tarot card with an eye, one bitmap per colour. 7x9 带眼睛的塔罗牌图标，每种颜色一张位图。
@@ -89,64 +85,49 @@ public final class TarotDivinationHudRenderer {
             return;
         }
 
-        String title = table.title();
-        List<TarotDivinationHudLayout.Row> rows = table.rows();
-        String[] names = table.names();
-        Text[] counts = table.counts();
-        int[] countWidths = table.countWidths();
-        int[] colors = table.colors();
-        int size = rows.size();
         TarotDivinationHudLayout.Geometry g = table.geometry();
-        int left = g.left();
-        int right = g.right();
         int backing = client.options.getTextBackgroundColor(BACKING_OPACITY);
 
-        // Every fill in one batch, then text: batched vertices flush per layer, not in call order.
-        // 所有填充放入一个批次，然后再绘制文字：批次按渲染层而非调用顺序提交。
+        // Draw every fill before the glyphs. / 所有填充均在文字之前绘制。
         InventoryCardPaint.batch(context, () -> {
-            if ((backing >>> 24) != 0) {
-                InventoryCardPaint.roundedFill(context, g.backingLeft(), g.backingTop(),
-                        g.backingRight() - g.backingLeft(), g.backingBottom() - g.backingTop(), backing);
-            }
-            drawIcon(context, left, g.iconY());
-            int separatorY = g.separatorY();
-            context.fill(left + 1, separatorY + 1, right, separatorY + 2, shadow(SEPARATOR));
-            context.fill(left, separatorY, right - 1, separatorY + 1, SEPARATOR);
-            for (int i = 0; i < size; i++) {
-                TarotDivinationHudLayout.Row row = rows.get(i);
+            TarotTablePaint.snapshot(context, g, backing);
+            drawIcon(context, g.left(), g.iconY());
+            for (int i = 0; i < table.rows().size(); i++) {
+                TarotDivinationHudLayout.Row row = table.rows().get(i);
                 int y = g.rowY(i);
-                int pipX = left + TarotDivinationHudLayout.PIP_INSET;
-                int pipY = y + TarotDivinationHudLayout.PIP_Y_OFFSET;
                 if (row.count() <= 0) {
-                    // Outline, not only a dimmer hue, marks an empty faction; its shadow keeps it on light scenes.
-                    // 空阵营用描边而非仅靠变暗来区分；描边阴影保证其在亮色场景中可见。
-                    int outline = ZERO_PIP_ALPHA | (colors[i] & 0xFFFFFF);
-                    InventoryCardPaint.diamondOutline(context, pipX + 1, pipY + 1, shadow(outline));
-                    InventoryCardPaint.diamondOutline(context, pipX, pipY, outline);
+                    InventoryCardPaint.diamondOutline(context, g.left() + TarotDivinationHudLayout.PIP_INSET,
+                            y + TarotDivinationHudLayout.PIP_Y_OFFSET, ZERO_TEXT);
                 } else {
-                    InventoryCardPaint.diamond(context, pipX + 1, pipY + 1, shadow(colors[i]));
-                    InventoryCardPaint.diamond(context, pipX, pipY, colors[i]);
+                    TarotTablePaint.suit(context, suit(row.faction()), g.left(), y, table.colors()[i]);
                 }
                 if (row.trend() != TarotDivinationHudLayout.Trend.NONE) {
                     String[] arrow = row.trend() == TarotDivinationHudLayout.Trend.UP ? TREND_UP : TREND_DOWN;
-                    int arrowX = right - countWidths[i] - TarotDivinationHudLayout.TREND_GAP
+                    int x = g.right() - table.countWidths()[i] - TarotDivinationHudLayout.TREND_GAP
                             - TarotDivinationHudLayout.TREND_WIDTH;
-                    int arrowY = y + TarotDivinationHudLayout.TREND_Y_OFFSET;
-                    InventoryCardPaint.bitmap(context, arrowX + 1, arrowY + 1, shadow(TREND), arrow);
-                    InventoryCardPaint.bitmap(context, arrowX, arrowY, TREND, arrow);
+                    InventoryCardPaint.bitmap(context, x, y + TarotDivinationHudLayout.TREND_Y_OFFSET, TREND, arrow);
                 }
             }
         });
-
-        int textX = left + TarotDivinationHudLayout.NAME_X;
-        context.drawTextWithShadow(renderer, title, textX, g.headerY(), InventoryCardPaint.POLISHED);
-        for (int i = 0; i < size; i++) {
+        int textX = g.left() + TarotDivinationHudLayout.NAME_X;
+        context.drawText(renderer, table.title(), textX, g.headerY(), TarotTablePaint.PAPER, false);
+        for (int i = 0; i < table.rows().size(); i++) {
             int y = g.rowY(i);
-            boolean zero = rows.get(i).count() <= 0;
-            context.drawTextWithShadow(renderer, names[i], textX, y, zero ? ZERO_TEXT : colors[i]);
-            context.drawTextWithShadow(renderer, counts[i], right - countWidths[i], y,
-                    zero ? ZERO_TEXT : InventoryCardPaint.TEXT_HI);
+            boolean zero = table.rows().get(i).count() <= 0;
+            context.drawText(renderer, table.names()[i], textX, y, zero ? ZERO_TEXT : table.colors()[i], false);
+            context.drawText(renderer, table.counts()[i], g.right() - table.countWidths()[i], y,
+                    zero ? ZERO_TEXT : TarotTablePaint.TEXT, false);
         }
+    }
+
+    private static Section suit(TarotDivinationHudLayout.FactionSlot faction) {
+        return switch (faction) {
+            case CIVILIAN -> Section.CIVILIAN;
+            case KILLER -> Section.KILLER;
+            case NEUTRAL -> Section.NEUTRAL;
+            case WITCH -> Section.WITCH;
+            case JIAHAO -> Section.JIAHAO;
+        };
     }
 
     /**
@@ -159,9 +140,8 @@ public final class TarotDivinationHudRenderer {
     }
 
     /**
-     * The HUD's 7x9 eye-card mark, fills only (callers batch it). Shared so the HUD, the selector and the result slip
-     * carry one mark.
-     * HUD 的 7x9 眼睛卡牌图标，仅含填充（由调用方批量提交）。HUD、选择界面与结果条共用同一图标。
+     * The compact 7x9 eye-card mark, fills only (callers batch it).
+     * 紧凑的 7x9 眼睛卡牌图标，仅含填充（由调用方批量提交）。
      */
     public static void drawIcon(DrawContext context, int x, int y) {
         drawIcon(context, x, y, 0xFF);
@@ -170,10 +150,10 @@ public final class TarotDivinationHudRenderer {
     /** The icon at {@code alpha}; every icon colour is an opaque token. 以 {@code alpha} 绘制图标；图标颜色均为不透明令牌。 */
     static void drawIcon(DrawContext context, int x, int y, int alpha) {
         int a = alpha << 24;
-        InventoryCardPaint.bitmap(context, x, y, a | (InventoryCardPaint.POLISHED & 0xFFFFFF), ICON_GOLD);
-        InventoryCardPaint.bitmap(context, x, y, a | (InventoryCardPaint.BRASS_LO & 0xFFFFFF), ICON_CORNERS);
+        InventoryCardPaint.bitmap(context, x, y, a | (TarotTablePaint.GOLD & 0xFFFFFF), ICON_GOLD);
+        InventoryCardPaint.bitmap(context, x, y, a | (TarotTablePaint.SILK & 0xFFFFFF), ICON_CORNERS);
         InventoryCardPaint.bitmap(context, x, y, a | (ICON_FACE & 0xFFFFFF), ICON_FACE_ROWS);
-        InventoryCardPaint.bitmap(context, x, y, a | (InventoryCardPaint.TEXT_HI & 0xFFFFFF), ICON_IRIS);
+        InventoryCardPaint.bitmap(context, x, y, a | (TarotTablePaint.PAPER & 0xFFFFFF), ICON_IRIS);
     }
 
     private static Optional<Table> measure(TextRenderer renderer, int screenWidth) {
@@ -214,7 +194,7 @@ public final class TarotDivinationHudRenderer {
             countWidth = Math.max(countWidth, countWidths[i]);
             Identifier factionId = factionId(row.faction());
             factionsRegistered &= SparkFactionApi.getFaction(factionId).isPresent();
-            colors[i] = 0xFF000000 | factionColor(factionId);
+            colors[i] = TarotTablePaint.suitColor(factionColor(factionId));
         }
         int countReserveWidth = renderer.getWidth(
                 Text.literal(TarotDivinationHudLayout.COUNT_RESERVE_TEXT).formatted(Formatting.BOLD));
@@ -243,11 +223,6 @@ public final class TarotDivinationHudRenderer {
             return fitted;
         }
         return fitted.substring(0, fitted.length() - ELLIPSIS.length()).stripTrailing() + ELLIPSIS;
-    }
-
-    /** Vanilla text-shadow colour, alpha kept. 原版文字阴影颜色，保留透明度。 */
-    private static int shadow(int argb) {
-        return (argb & 0xFF000000) | ((argb & 0xFCFCFC) >> 2);
     }
 
     private static String nameKey(TarotDivinationHudLayout.FactionSlot faction) {

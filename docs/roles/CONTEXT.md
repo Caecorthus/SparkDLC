@@ -6176,7 +6176,8 @@ Current build baseline:
     that flag says.
   - Placing a merchant with Easy NPC (mod ids `easy_npc` and `easy_npc_config_ui`, tested with 7.22.2; optional, only
     suggested in `fabric.mod.json`, never bundled: its code is MIT, its assets are all rights reserved). Easy NPC 7.22.2
-    needs Fabric Loader 0.18.3 or later, above what this mod asks for, on the server and on every client. A creative
+    needs Fabric Loader 0.18.3 and Fabric API 0.116.7 or later, above what this mod asks for, on the server and on every
+    client. A creative
     operator runs, in the map's editing copy and standing where the merchant shall stand:
 
     ```
@@ -6195,8 +6196,8 @@ Current build baseline:
       An NPC as summoned stands still.
     - Easy NPC keeps one record per UUID for the whole server. Two loaded copies do not disturb each other, but a deleted
       UUID is remembered for a year and an NPC that loads with it is removed a tick later, in every copy of the map, even
-      when the edit that deleted it was never published. `compat.easynpc.EasyNpcMapCopies` clears that mark for a bound
-      merchant that loads in a map copy, before Easy NPC reads it. An Easy NPC that is no merchant is not covered.
+      when the edit that deleted it was never published. `compat.easynpc.EasyNpcMapCopies` clears that mark for
+      every Easy NPC that loads in a map copy, merchant or not, before Easy NPC reads it.
     - `./gradlew runGameTest -PeasyNpc` runs `EasyNpcMerchantGameTest` against the real mod, in a run directory of its
       own; `-PeasyNpc` puts it on `runSandbox` too. The commands above are run there as written.
 - `tablet/TabletMedicalShop*` (owner 2026-12-05, "平板给所有人开一个医疗商城（仅血量模式）"): the tablet's medical shop,

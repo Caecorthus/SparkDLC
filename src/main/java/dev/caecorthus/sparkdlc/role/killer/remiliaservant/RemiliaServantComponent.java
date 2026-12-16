@@ -49,7 +49,8 @@ public final class RemiliaServantComponent implements AutoSyncedComponent {
     private final PlayerEntity player;
     private long riseTick;
     private long expireTick;
-    private boolean held;
+    /** Also read on the voice thread (the dead-channel rule), hence volatile. / 语音线程（死亡频道规则）也会读取，故为 volatile。 */
+    private volatile boolean held;
     /** Server only, saved. / 仅服务端，存盘。 */
     private boolean conscience;
     /** Server only, unsaved. / 仅服务端，不存盘。 */

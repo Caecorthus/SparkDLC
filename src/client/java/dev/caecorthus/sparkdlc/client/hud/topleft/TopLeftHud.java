@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hud.topleft;
 
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
+import dev.caecorthus.sparkdlc.client.hud.moodflag.MoodFlags;
 import dev.caecorthus.sparkdlc.client.voice.VoiceGroupHudArea;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -22,7 +23,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * The thin, stateful half of the top-left corner ({@link TopLeftHudLayout} is the pure half): picks the layout of the
  * frame, remembers how present the task rows are, and draws the two things Wathe does not draw itself, the task-list
- * header and the mood percentage. Wathe 1.5.6 {@code MoodRenderer} stays the driver; the mixin
+ * header and the mood percentage or Psycho timer. Wathe 1.5.6 {@code MoodRenderer} stays the driver; the mixin
  * {@code client.mixin.health.TopLeftHudMoodRendererMixin} calls in here from Wathe's own draw calls, and the features
  * that pin a line to that corner read {@link #layout()} and {@link #rowPresence()}; a feature laid out beside the
  * corner reads {@link #rightEdge} and {@link #rowRight()}.
@@ -39,7 +40,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>Display only: nothing here changes game state, and on a server that is not a confirmed SparkDLC one
  * {@link #layout()} is {@link TopLeftHudLayout#WATHE} and nothing is drawn.
  * <p>左上角的轻量、有状态部分（纯函数部分为 {@link TopLeftHudLayout}）：决定本帧的布局，记录任务行的存在度，并绘制 Wathe
- * 自身不绘制的两样内容：任务清单标题与理智百分比。该角落仍由 Wathe 1.5.6 {@code MoodRenderer} 驱动；mixin
+ * 自身不绘制的两样内容：任务清单标题与理智百分比或疯魔倒计时。该角落仍由 Wathe 1.5.6 {@code MoodRenderer} 驱动；mixin
  * {@code client.mixin.health.TopLeftHudMoodRendererMixin} 从 Wathe 自身的绘制调用处调用本类，在该角落固定一行文本的功能
  * 读取 {@link #layout()} 与 {@link #rowPresence()}；排在该角落旁边的功能读取 {@link #rightEdge} 与 {@link #rowRight()}。
  * <p>唯一的状态是 {@link #rowPresence} 与 {@link #rowRight}，每次 {@code renderHud} 都会重建：在其 HEAD 处清零，每绘制一行即抬高
@@ -248,6 +249,19 @@ public final class TopLeftHud {
                 flagX + TopLeftHudLayout.percentDx(),
                 flagY + TopLeftHudLayout.percentDy(),
                 TopLeftHudLayout.moodPercentColor(fraction));
+    }
+
+    /**
+     * Wathe returns before drawing mood in Psycho mode. Draw in screen space after the jittering trail and its clip.
+     * 疯魔时 Wathe 会在绘制理智前返回。等抖动的残影及其裁剪结束后，按屏幕坐标绘制倒计时。
+     */
+    public static void renderPsychoTimer(DrawContext context, TextRenderer textRenderer, TopLeftHudLayout layout,
+                                         PlayerEntity player, int watheTicks) {
+        int ticks = MoodFlags.psychoTicks(player, watheTicks);
+        if (ticks > 0) {
+            context.drawTextWithShadow(textRenderer, TopLeftHudLayout.psychoTimeText(ticks),
+                    layout.percentX(), layout.percentY(), TopLeftHudLayout.PSYCHO_TIMER_RGB);
+        }
     }
 
     /**

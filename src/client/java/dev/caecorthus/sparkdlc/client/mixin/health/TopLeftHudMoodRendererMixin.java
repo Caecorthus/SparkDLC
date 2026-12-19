@@ -145,7 +145,7 @@ public abstract class TopLeftHudMoodRendererMixin {
             Operation<Void> original
     ) {
         TopLeftHudLayout layout = TopLeftHud.layout();
-        if (layout.flagDx() == 0 && layout.flagDy() == 0) {
+        if (!layout.relaid()) {
             original.call(player, textRenderer, context, psycho, tickCounter);
             return;
         }
@@ -168,6 +168,7 @@ public abstract class TopLeftHudMoodRendererMixin {
         if (clipped) {
             context.disableScissor();
         }
+        TopLeftHud.renderPsychoTimer(context, textRenderer, layout, player, psycho.getPsychoTicks());
     }
 
     /** The banner's clip rectangle is in screen pixels, so it is shifted by hand. / 横幅的裁剪矩形以屏幕像素计，因此单独平移。 */
@@ -190,11 +191,10 @@ public abstract class TopLeftHudMoodRendererMixin {
     }
 
     /**
-     * Psycho mode in the re-laid corner shows the flag and its trail only: the scrolling banner (renderPsycho's only
-     * {@code drawTextWithShadow}) is not drawn, because on a narrow GUI it runs into the round clock at the top
-     * centre. Wathe's own layout keeps it.
-     * 重排后的左上角在疯魔模式下只显示旗帜及其残影：滚动横幅（renderPsycho 中唯一的 {@code drawTextWithShadow}）不再绘制，
-     * 因为在较窄的 GUI 上它会压到顶部中央的回合时钟。Wathe 自身的布局保留横幅。
+     * The re-laid corner uses the percentage slot for the countdown instead of Wathe's scrolling banner
+     * (renderPsycho's only {@code drawTextWithShadow}), which overlaps the round clock on narrow GUIs.
+     * 重排后的左上角用百分比的位置显示倒计时，代替 Wathe 的滚动横幅（renderPsycho 中唯一的
+     * {@code drawTextWithShadow}），以免在窄 GUI 上压住回合时钟。
      */
     @WrapOperation(
             method = "renderPsycho",

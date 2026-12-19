@@ -1,7 +1,12 @@
 package dev.caecorthus.sparkdlc.role.civilian.prophet;
 
 import dev.caecorthus.sparkdlc.role.civilian.prophet.ProphetPlayerComponent.ProphecyRecord;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.random.RandomGenerator;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -12,7 +17,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class ProphetProphecyRules {
     public static final String MESSAGE_PREFIX = "message.sparkdlc.prophecy.";
-    private static final int FALLBACK_NAME_LENGTH = 8;
+    static final int ALIVE_PER_SUSPECT = 6;
 
     private ProphetProphecyRules() {
     }
@@ -107,19 +112,17 @@ public final class ProphetProphecyRules {
         return (current == null ? 0 : current.excluded().size()) + 1;
     }
 
-    /**
-     * The name revealed by a correct guess: {@code null} means no killer; a known responsible UUID without a captured
-     * name falls back to the UUID's first eight characters.
-     * 猜中后揭示的名字：{@code null} 表示无人行凶；已知责任人 UUID 但未抓到名字时，回退为 UUID 前八个字符。
-     */
-    public static @Nullable String revealedKiller(ProphetDeathRecord death) {
-        if (death.responsible() == null) {
-            return null;
+    /** The Prophet counts towards the size but is never a decoy. A living culprit has no fixed position.
+     * 先知计入存活人数，但不充当干扰项。存活的真凶在名单中的位置随机。 */
+    static List<UUID> suspects(UUID prophet, UUID culprit, Set<UUID> living, RandomGenerator random) {
+        int count = Math.max(1, living.size() / ALIVE_PER_SUSPECT);
+        List<UUID> pool = new ArrayList<>(living);
+        pool.remove(prophet);
+        pool.remove(culprit);
+        Collections.shuffle(pool, random);
+        if (living.contains(culprit)) {
+            pool.add(random.nextInt(count), culprit);
         }
-        String name = death.responsibleName();
-        if (name != null && !name.isBlank()) {
-            return name;
-        }
-        return death.responsible().toString().substring(0, FALLBACK_NAME_LENGTH);
+        return pool.subList(0, Math.min(count, pool.size()));
     }
 }

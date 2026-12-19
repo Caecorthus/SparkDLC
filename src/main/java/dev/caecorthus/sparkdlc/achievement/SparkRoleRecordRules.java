@@ -162,10 +162,10 @@ final class SparkRoleRecordRules {
     }
 
     /**
-     * 一眼丁真: as the Prophet, my first guess on a death ({@code attempt} 1) is correct and reveals a responsible
-     * player ({@code killer}) who is a 非好人 by the {@code killer_faction} written at that moment (else by
+     * 一眼丁真: as the Prophet, my first guess on a death ({@code attempt} 1) is correct and the actual culprit
+     * ({@code killer}) is a 非好人 by the {@code killer_faction} written at that moment (else by
      * {@link RoleKitRecordRules#factionAround}).
-     * 以先知身份对一次死亡的第一次猜测（{@code attempt} 为 1）就猜中，并揭示出一名责任人（{@code killer}），按当时写下的
+     * 以先知身份对一次死亡的第一次猜测（{@code attempt} 为 1）就猜中，且真凶（{@code killer}）按当时写下的
      * {@code killer_faction}（没有时按 {@link RoleKitRecordRules#factionAround}）判断为非好人。
      */
     static boolean firstProphecyNamesNonCivilian(AchievementContext context) {

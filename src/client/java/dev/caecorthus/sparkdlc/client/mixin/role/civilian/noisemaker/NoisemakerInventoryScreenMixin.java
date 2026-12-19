@@ -4,10 +4,11 @@ import dev.caecorthus.sparkdlc.client.role.civilian.noisemaker.NoisemakerGlowPla
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerPageLayout;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerPageSwitchWidget;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerSelectionPageState;
+import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
-import net.minecraft.client.MinecraftClient;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.entity.player.PlayerInventory;
@@ -39,6 +40,7 @@ public abstract class NoisemakerInventoryScreenMixin extends LimitedHandledScree
     @Shadow @Final public ClientPlayerEntity player;
 
     @Unique private final List<NoisemakerGlowPlayerWidget> sparkdlc$noisemakerPlayerWidgets = new ArrayList<>();
+    @Unique private List<UUID> sparkdlc$noisemakerTargets = List.of();
     @Unique private PlayerPageSwitchWidget sparkdlc$noisemakerPreviousPageWidget;
     @Unique private PlayerPageSwitchWidget sparkdlc$noisemakerNextPageWidget;
     @Unique private int sparkdlc$noisemakerCurrentPage;
@@ -59,33 +61,39 @@ public abstract class NoisemakerInventoryScreenMixin extends LimitedHandledScree
         }
 
         sparkdlc$noisemakerAddPlayerSelectionUI();
+        sparkdlc$noisemakerSetTargets(NoisemakerGlowService.backpackTargets(
+                gameWorld, player.networkHandler.getPlayerUuids()));
+        ScreenEvents.afterTick(this).register(screen -> {
+            List<UUID> targets = gameWorld.isRole(player, Noellesroles.NOISEMAKER)
+                    ? NoisemakerGlowService.backpackTargets(gameWorld, player.networkHandler.getPlayerUuids())
+                    : List.of();
+            if (!targets.equals(sparkdlc$noisemakerTargets)) {
+                sparkdlc$noisemakerSetTargets(targets);
+            }
+        });
+    }
+
+    @Unique
+    private void sparkdlc$noisemakerSetTargets(List<UUID> targets) {
+        for (NoisemakerGlowPlayerWidget widget : sparkdlc$noisemakerPlayerWidgets) {
+            remove(widget);
+        }
+        sparkdlc$noisemakerPlayerWidgets.clear();
+        sparkdlc$noisemakerTargets = targets;
+        int y = PlayerPageLayout.getPlayerRowY(this.height);
+        for (UUID targetUuid : targets) {
+            PlayerListEntry playerListEntry = player.networkHandler.getPlayerListEntry(targetUuid);
+            NoisemakerGlowPlayerWidget child = new NoisemakerGlowPlayerWidget(0, y, targetUuid, playerListEntry);
+            sparkdlc$noisemakerPlayerWidgets.add(child);
+            addDrawableChild(child);
+        }
+        sparkdlc$noisemakerRefreshPage();
     }
 
     @Unique
     private void sparkdlc$noisemakerAddPlayerSelectionUI() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.player.networkHandler == null) {
-            return;
-        }
-
-        // 使用 Tab/网络列表里的 UUID，而不是只读取世界实体。
-        // 这样玩家死亡变旁观后头像仍然存在，点击死亡玩家也会被服务端扣冷却。
-        List<UUID> playerUuids = new ArrayList<>(client.player.networkHandler.getPlayerUuids());
         int y = PlayerPageLayout.getPlayerRowY(this.height);
-        sparkdlc$noisemakerPlayerWidgets.clear();
         sparkdlc$noisemakerCurrentPage = PlayerSelectionPageState.getNoisemakerPage();
-
-        for (UUID targetUuid : playerUuids) {
-            PlayerListEntry playerListEntry = client.player.networkHandler.getPlayerListEntry(targetUuid);
-            NoisemakerGlowPlayerWidget child = new NoisemakerGlowPlayerWidget(
-                    0,
-                    y,
-                    targetUuid,
-                    playerListEntry
-            );
-            sparkdlc$noisemakerPlayerWidgets.add(child);
-            addDrawableChild(child);
-        }
 
         sparkdlc$noisemakerPreviousPageWidget = addDrawableChild(new PlayerPageSwitchWidget(
                 0,
@@ -107,8 +115,6 @@ public abstract class NoisemakerInventoryScreenMixin extends LimitedHandledScree
                     sparkdlc$noisemakerRefreshPage();
                 }
         ));
-
-        sparkdlc$noisemakerRefreshPage();
     }
 
     @Unique

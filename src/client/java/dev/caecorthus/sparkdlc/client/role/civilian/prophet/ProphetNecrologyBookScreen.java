@@ -28,9 +28,9 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Read-only Necrology. Names follow discovery order (✦ for solved prophecies). Prophecies show the killer,
+ * Read-only Necrology. Names follow discovery order (✦ for solved prophecies). Prophecies show suspects,
  * "no killer" or excluded causes. Only the reader's synced component supplies rows. Nothing is sent.
- * 只读亡者名录。「名录」按发现顺序排列（预言已揭晓者带 ✦），「预言」列出凶手、无人行凶或已排除的死因。
+ * 只读亡者名录。「名录」按发现顺序排列（预言已揭晓者带 ✦），「预言」列出嫌疑人、无人行凶或已排除的死因。
  * 只读取同步给阅读者的组件，不向服务端发送任何内容。
  */
 public final class ProphetNecrologyBookScreen extends Screen {
@@ -226,7 +226,7 @@ public final class ProphetNecrologyBookScreen extends Screen {
                         .map(this::wrapName)
                         .toList());
                 prophecyPages = paginate(ProphetNecrologyPages.prophecyRows(prophecies).stream()
-                        .map(this::wrapProphecy)
+                        .flatMap(row -> wrapProphecy(row).stream())
                         .toList());
             }
         }
@@ -264,8 +264,8 @@ public final class ProphetNecrologyBookScreen extends Screen {
         return wrap(text);
     }
 
-    private List<OrderedText> wrapProphecy(ProphetNecrologyPages.ProphecyRow row) {
-        List<OrderedText> lines = new ArrayList<>(wrap(Text.literal(row.victimName())));
+    private List<List<OrderedText>> wrapProphecy(ProphetNecrologyPages.ProphecyRow row) {
+        List<OrderedText> heading = wrap(Text.literal(row.victimName()));
         Text outcome = switch (row.outcome()) {
             case REVEALED_KILLER -> Text.translatable(KEY + "prophecy.killer",
                             row.killerName() == null ? "?" : row.killerName())
@@ -277,8 +277,17 @@ public final class ProphetNecrologyBookScreen extends Screen {
                     : Text.translatable(KEY + "prophecy.excluded", excludedCauses(row.excluded()))
                             .styled(style -> style.withColor(ProphetPaint.DIM));
         };
-        lines.addAll(wrap(outcome));
-        return List.copyOf(lines);
+        // Pagination keeps rows whole. Repeat the victim on each page of a long suspect list.
+        // 分页不会拆行，长名单每一页都要带上死者姓名。
+        List<OrderedText> details = wrap(outcome);
+        int capacity = Math.max(1, ProphetNecrologyPages.MAX_PAGE_LINES - heading.size());
+        List<List<OrderedText>> rows = new ArrayList<>();
+        for (int i = 0; i < details.size(); i += capacity) {
+            List<OrderedText> lines = new ArrayList<>(heading);
+            lines.addAll(details.subList(i, Math.min(i + capacity, details.size())));
+            rows.add(lines);
+        }
+        return rows;
     }
 
     private static Text excludedCauses(List<ProphetDeathCauseGroup> groups) {

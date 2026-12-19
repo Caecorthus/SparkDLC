@@ -30,8 +30,8 @@ public final class ProphetNecrologyPages {
     }
 
     /**
-     * One Prophecy record. Exactly one of: a revealed killer, "no killer", or the excluded cause groups (enum order).
-     * 一条预言记录：揭晓的凶手、「无人行凶」或已排除的死因分组（按枚举顺序）三者之一。
+     * One Prophecy record. Exactly one of: suspects, "no killer", or the excluded cause groups (enum order).
+     * 一条预言记录：嫌疑名单、「无人行凶」或已排除的死因分组（按枚举顺序）三者之一。
      */
     public record ProphecyRow(
             UUID victim,

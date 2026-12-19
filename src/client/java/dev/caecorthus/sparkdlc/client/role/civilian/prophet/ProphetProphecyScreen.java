@@ -97,8 +97,18 @@ public final class ProphetProphecyScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
-        paint.draw(context, layout.frame.localX(mouseX), layout.frame.localY(mouseY), listScroll, gridScroll,
+        double x = layout.frame.localX(mouseX);
+        double y = layout.frame.localY(mouseY);
+        paint.draw(context, x, y, listScroll, gridScroll,
                 TickTime.ceilSecondsRaw(ProphetClientModule.remainingTicks()), canConfirm());
+        int hovered = layout.rowAt(x, y, listScroll);
+        if (hovered >= 0 && hovered < candidates.size()) {
+            ProphecyRecord record = record(candidates.get(hovered));
+            if (record != null && record.killerName() != null) {
+                Text suspects = Text.translatable("gui.sparkdlc.prophecy.status.killer", record.killerName());
+                context.drawOrderedTooltip(textRenderer, textRenderer.wrapLines(suspects, width / 2), mouseX, mouseY);
+            }
+        }
     }
 
     @Override

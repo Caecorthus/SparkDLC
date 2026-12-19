@@ -492,11 +492,11 @@ public final class AchievementRecords {
      * W11: a Prophet's charged Prophecy about the dead {@code victim} (written as {@code target}, UUID when offline).
      * {@code guess} is the guessed cause group id, {@code correct} whether it matched, and {@code attempt} the 1-based
      * guess number on this death of that victim (a revived victim's new death starts again at 1). When a correct guess
-     * names someone, {@code killer} is the revealed responsible player and {@code killer_faction} their effective
+     * has a culprit, {@code killer} is the actual culprit, never a decoy, and {@code killer_faction} their effective
      * faction now (the role's faction when offline); both are absent otherwise.
      * W11：先知针对死者 {@code victim} 的一次已扣费预言（写入为 {@code target}，离线时写入 UUID）。{@code guess} 为所猜死因
      * 分组 id，{@code correct} 为是否猜中，{@code attempt} 为针对该死者这一次死亡的第几次猜测（从 1 起；被复活者再次死亡后
-     * 重新从 1 计）。猜中且揭示了某人时，{@code killer} 为被揭示的责任人，{@code killer_faction} 为其此刻的有效阵营（离线时
+     * 重新从 1 计）。猜中且有人行凶时，{@code killer} 只记真凶，{@code killer_faction} 为其此刻的有效阵营（离线时
      * 取其职业阵营）；否则两者都不写入。
      */
     public static void prophecy(ServerPlayerEntity prophet, UUID victim, String guess, boolean correct, int attempt,

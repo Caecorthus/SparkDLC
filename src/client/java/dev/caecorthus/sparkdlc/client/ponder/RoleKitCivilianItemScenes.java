@@ -595,13 +595,13 @@ final class RoleKitCivilianItemScenes {
      * clears the item cooldowns of the Timekeeper and of every other living innocent (Conscience killers included,
      * Impostors not); in ability mode it spends 75 coins and clears the targets' role-ability cooldowns, not the
      * Timekeeper's own (most NoellesRoles and role-kit ability cooldowns). Neutral and witch-faction players are
-     * never targets. Targets get an action-bar note; coins are spent even with no target. The watch's own cooldown
+     * never targets. Everyone gets an action-bar note; coins are spent even with no target. The watch's own cooldown
      * is 40 s (item) or 30 s (ability), kept per mode. With the Impostor trait the targets flip to killers and other
      * Impostors. The demo uses the Professor's Iron Man vial, whose item cooldown is 5 minutes.
      * 濒毁怀表：计时员的开局物品，拿在手上别人看不见；任何存活的持有者都能用。左键切换模式，不会
      * 出手攻击。物品模式右键（会挥手）花 100 金币，清空计时员自己和其他所有存活好人（含善良杀手，不含内鬼）的物品冷却；技能
      * 模式花 75 金币，清空目标的职业技能冷却（多数 NoellesRoles 与职业套件技能），不含计时员自己。中立和魔女阵营
-     * 永远不是目标。被刷新的人收到动作栏提示；没刷到人也照样扣钱。怀表自身冷却
+     * 永远不是目标。所有人都收到动作栏提示；没刷到人也照样扣钱。怀表自身冷却
      * 物品模式 40 秒、技能模式 30 秒，两种模式分开计算。带内鬼词条时目标反转为杀手和其他内鬼。演示用教授的铁人药剂，其
      * 物品冷却为 5 分钟。
      */
@@ -649,7 +649,7 @@ final class RoleKitCivilianItemScenes {
         scene.idle(10);
         scene.overlay().showText(80)
                 .colored(PonderPalette.GREEN)
-                .text("被刷新的人会收到提示：教授的药剂马上又能用了，给第二个人也上了护盾")
+                .text("所有人都会收到提示。教授的药剂马上又能用了，给第二个人也上了护盾")
                 .independent()
                 .attachKeyFrame();
         scene.idle(90);

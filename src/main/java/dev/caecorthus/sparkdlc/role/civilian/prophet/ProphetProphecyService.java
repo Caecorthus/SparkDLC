@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -31,10 +32,10 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Server-authoritative Prophecy flow: request → one-shot session → priced confirmation. The client only ever sees the
  * dead players' names and its own owner-synced results; the ledger's cause group and killer never leave the server
- * except as the single name revealed by a correct guess. Prophecy is a role-owned skill and never appears in the
- * Witch inventory skill panel.
+ * as identified facts. A correct guess sends only a shuffled shortlist. Prophecy is a role-owned skill and never
+ * appears in the Witch inventory skill panel.
  * 服务端权威的预言流程：请求 → 一次性会话 → 付费确认。客户端只会看到死者名字与自己仅同步给拥有者的结果；
- * 账本中的死因分组与凶手除猜中时揭示的那个名字外绝不离开服务端。预言是职业自有技能，绝不出现在魔女背包技能面板。
+ * 猜中后只发送打乱的嫌疑名单，不标出真凶。预言是职业自有技能，绝不出现在魔女背包技能面板。
  */
 public final class ProphetProphecyService {
     private static final ProphetProphecySessions SESSIONS = new ProphetProphecySessions();
@@ -181,11 +182,11 @@ public final class ProphetProphecyService {
             recorded = component.recordWrongGuess(victim, death.victimName(), guess, death.serial());
             result = Text.translatable(verdict.messageKey(), death.victimName(), cause);
         } else {
-            String killer = ProphetProphecyRules.revealedKiller(death);
-            recorded = component.recordCorrectGuess(victim, death.victimName(), killer, death.serial());
-            result = killer == null
+            String suspects = death.responsible() == null ? null : suspectNames(player, death.responsible());
+            recorded = component.recordCorrectGuess(victim, death.victimName(), suspects, death.serial());
+            result = suspects == null
                     ? Text.translatable(verdict.messageKey(), death.victimName(), cause)
-                    : Text.translatable(verdict.messageKey(), death.victimName(), cause, killer);
+                    : Text.translatable(verdict.messageKey(), death.victimName(), cause, suspects);
         }
         if (!recorded) {
             actionBar(player, "unavailable");
@@ -193,8 +194,7 @@ public final class ProphetProphecyService {
         }
         shop.addToBalance(-ProphetRules.PROPHECY_COIN_COST);
         WitchSkillUseService.startDedicatedSkillCooldown(player, ProphetRules.PROPHECY_ID);
-        // Achievement record W11; the killer UUID is only the one this guess revealed.
-        // 成就记录 W11；凶手 UUID 仅为本次猜测所揭示者。
+        // W11 tracks the actual culprit even if absent from the list. / W11 只记真凶，即便其不在名单上。
         AchievementRecords.prophecy(player, victim, guess.id(), verdict.isCorrect(), attempt,
                 verdict == Verdict.CORRECT_KILLER ? death.responsible() : null);
         // Private chat line and sound: nobody else learns that a Prophecy happened. / 私有聊天与音效：其他人不会得知发生了预言。
@@ -204,6 +204,18 @@ public final class ProphetProphecyService {
         } else {
             player.playSoundToPlayer(SoundEvents.BLOCK_FIRE_EXTINGUISH, SoundCategory.PLAYERS, 0.6F, 0.8F);
         }
+    }
+
+    private static String suspectNames(ServerPlayerEntity prophet, UUID culprit) {
+        Map<UUID, String> living = new HashMap<>();
+        for (ServerPlayerEntity player : prophet.getServerWorld().getPlayers()) {
+            if (GameFunctions.isPlayerPlayingAndAlive(player)) {
+                living.put(player.getUuid(), player.getGameProfile().getName());
+            }
+        }
+        List<UUID> suspects = ProphetProphecyRules.suspects(prophet.getUuid(), culprit, living.keySet(),
+                ThreadLocalRandom.current());
+        return suspects.isEmpty() ? "?" : String.join(", ", suspects.stream().map(living::get).toList());
     }
 
     private static String packetName(ProphetDeathRecord record) {

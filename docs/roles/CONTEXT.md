@@ -466,7 +466,9 @@ Current build baseline:
     `sparkdlc:` death reason needs an owner-picked entry: the local `ProphetDeathCauseGroupTest` collects them from
     `SparkDlcDeathReasons`, the `death_reason.sparkdlc.*` lang keys and every `*DEATH_REASON*` constant, and fails
     on a missing one. The responsible player is the Judge attribution's actor, else the killer; a self-kill counts as
-    no killer. Each ledger death carries a serial;
+    no killer. On a correct guess with a culprit, the server draws max(1, living / 6) living suspects at confirmation,
+    including the culprit if still alive, never the Prophet as a decoy. Only the shuffled names go to chat and the
+    owner-only `KillerName` field; the achievement keeps the true culprit. Each ledger death carries a serial;
     a Prophecy record made against an earlier death of the same victim (revived, then killed again) is
     treated as fresh. Never in the Witch skill panel;
     both C2S ids are in the Control Expert stun and Seeker remote-view deny-lists.
@@ -8083,7 +8085,7 @@ Current build baseline:
   second serving; `PoisonApplePlateService.recordSuccessfulTake`, after the serving is marked),
   `sparkdlc:perfume_mark` (`PerfumeEssenceItem.useOnEntity`, after the mark and the essence spend),
   `sparkdlc:prophecy` (`target` dead victim, `guess` cause group id, `correct`, `attempt` 1-based on this death via
-  `ProphetProphecyRules.attemptNumber`, `killer` + `killer_faction` only when a correct guess revealed someone;
+  `ProphetProphecyRules.attemptNumber`, `killer` + `killer_faction` for the actual culprit on a correct guess;
   `ProphetProphecyService.confirmGuess`, after the charge and cooldown), `sparkdlc:saint_karma` (`actor` dead Saint,
   `target` killer; only when `SaintKarmaService.inflict` passed the immunity check, i.e. a killer who received Hellfire), `sparkdlc:judge_verdict`
   (`sentenced` = the defendant had killed this round, `kills`, `condemned` = a death sentence, `duration` = the longer

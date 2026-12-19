@@ -1304,14 +1304,15 @@ final class NoellesCivilianScenes {
      * Noisemaker's death alarm (NoellesRoles NoisemakerKillMixin; SparkDLC NoisemakerGlowService,
      * NoisemakerGlowConstants and RoleKitEvents; vanilla Glowing): when a Noisemaker dies and leaves a body, the
      * body glows for 60 s and innocents and the dead hear an allay death sound and read a scream line. Separately, a
-     * living player credited with killing a Noisemaker (or a Coroner disguised as one) glows for 15 s. Glowing is
-     * vanilla's outline, white without a team (a viewer whose instinct highlights that entity sees that colour) and seen
-     * through walls unless the viewer's client vetoes it (the Blind, for one). While alive the Noisemaker can
-     * shout (ability key, 10 s heard by everyone) and light someone up for 30 s from the inventory; both are captions.
-     * 大嗓门的死亡警报：大嗓门死亡并留下尸体时，尸体发光 60 秒，好人阵营和死者会听到悦灵死亡声并看到惨叫提示。另外，被算作
-     * 杀死大嗓门（或伪装成大嗓门的验尸官）的活人发光 15 秒。发光是原版的描边，没有队伍时为白色（本能高亮该实体的观察者看到
-     * 本能颜色），除非观察者的客户端否决（比如盲人），都能隔墙看到。大嗓门活着时能大喊（技能键，10 秒内所有人
-     * 都听得到）并在背包里点亮一个人 30 秒；这两项只在字幕里说明。
+     * living player credited with killing a Noisemaker (or a Coroner disguised as one) glows for 15 s unless the kill
+     * was a timed bomb or an Assassin's guess. Glowing is vanilla's outline, white without a team (a viewer whose
+     * instinct highlights that entity sees that colour) and seen through walls unless the viewer's client vetoes it
+     * (the Blind, for one). While alive the Noisemaker can shout (ability key, 10 s heard by everyone) and light up a
+     * living player for 15 s from the inventory; both are captions.
+     * 大嗓门的死亡警报：大嗓门死亡并留下尸体时，尸体发光 60 秒，好人阵营和死者会听到悦灵死亡声并看到惨叫提示。另外，除定时炸弹
+     * 和刺客猜测外，被算作杀死大嗓门（或伪装成大嗓门的验尸官）的活人发光 15 秒。发光是原版的描边，没有队伍时为白色（本能高亮
+     * 该实体的观察者看到本能颜色），除非观察者的客户端否决（比如盲人），都能隔墙看到。大嗓门活着时能大喊（技能键，10 秒内所有人
+     * 都听得到）并在背包里点亮一名活人 15 秒；这两项只在字幕里说明。
      */
     private static void noisemaker(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_noisemaker", "大嗓门：死后暴露凶手");

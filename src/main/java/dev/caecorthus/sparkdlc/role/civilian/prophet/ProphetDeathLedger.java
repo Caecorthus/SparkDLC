@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.civilian.prophet;
 
-import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
 import dev.doctor4t.wathe.api.event.GameEvents;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -8,11 +7,9 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.UserCache;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
@@ -23,9 +20,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Server-only, in-memory death ledger for the Prophecy. It is never synced or persisted: only a correct guess may
- * reveal one responsible name. Bound to Wathe's current match id and cleared on round start/finalize, unload and stop.
- * 预言用的仅服务端内存死亡账本，永不同步、不持久化：只有猜中才会泄露一个责任人名字。
+ * Server-only, in-memory death ledger for the Prophecy, never synced or persisted. Bound to Wathe's current
+ * match id and cleared on round start/finalize, unload and stop.
+ * 预言用的仅服务端内存死亡账本，永不同步、不持久化。
  * 绑定 Wathe 当前对局 id，并在开局、结算、卸载与停服时清空。
  */
 public final class ProphetDeathLedger {
@@ -82,8 +79,7 @@ public final class ProphetDeathLedger {
                 victim.getGameProfile().getName(),
                 reason,
                 ProphetDeathCauseGroup.classify(reason),
-                responsible,
-                responsible == null ? null : nameOf(world.getServer(), responsible)));
+                responsible));
         // A revived victim died again: Prophets' records for the earlier death no longer apply (the request path
         // re-checks this too). Only the new serial is compared; no ledger data reaches the client.
         // 被复活的受害者再次死亡：先知针对上一次死亡的记录不再适用（请求流程也会再次检查）。只比较新序号，账本数据不会发往客户端。
@@ -94,19 +90,6 @@ public final class ProphetDeathLedger {
                 component.forgetStaleProphecies(serial);
             }
         }
-    }
-
-    /** Captured now so an offline poisoner or bomber still has a name later. / 立即抓取，离线的下毒者或炸弹客之后仍有名字。 */
-    private static @Nullable String nameOf(@Nullable MinecraftServer server, UUID player) {
-        if (server == null) {
-            return null;
-        }
-        ServerPlayerEntity online = server.getPlayerManager().getPlayer(player);
-        if (online != null) {
-            return online.getGameProfile().getName();
-        }
-        UserCache cache = server.getUserCache();
-        return cache == null ? null : cache.getByUuid(player).map(GameProfile::getName).orElse(null);
     }
 
     private static @Nullable String currentMatch(ServerWorld world) {

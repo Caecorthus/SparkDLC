@@ -11,8 +11,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /**
- * Applies Fast Reload only to police-category roles' revolver and Savior pistol cooldowns.
- * 只把快速装填作用到警职类别身份的左轮手枪与救世主手枪冷却上。
+ * Applies Fast Reload to police gun cooldowns on the revolver rule.
+ * 快速装填只影响采用左轮冷却规则的警用枪械。
  */
 @Mixin(value = ItemCooldownManager.class, priority = 925)
 public abstract class FastReloadCooldownMixin {

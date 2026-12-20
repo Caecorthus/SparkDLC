@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.inventory.LimitedInventoryDelivery;
 import dev.caecorthus.sparkdlc.item.lethalmark.LethalMarks;
 import dev.caecorthus.sparkdlc.item.roundbow.RoundBowItem;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecShieldPierce;
+import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import com.mojang.authlib.properties.PropertyMap;
@@ -383,7 +384,10 @@ public final class DreamRole {
      * 只有血量池致死才击杀（所有者裁决 2，2026-12-03）。受保护的受害者使这一箭无效。
      */
     public static void arrowHit(ServerPlayerEntity shooter, ServerPlayerEntity victim, PersistentProjectileEntity arrow) {
-        if (!wields(shooter) || !GameFunctions.isPlayerPlayingAndAlive(victim) || shooter == victim) return;
+        if (!wields(shooter) || shooter == victim
+                || !VendettaInteractionService.isOrdinaryAliveOrBoundKillerTarget(shooter, victim)) {
+            return;
+        }
         if (shooter.getItemCooldownManager().isCoolingDown(SparkDlcItems.dreamBow())) return;
         if (!masked(shooter)) shooter.getItemCooldownManager().set(SparkDlcItems.dreamBow(), 300);
         if (!canDamage(shooter, victim, ARROW_DEATH)) return;

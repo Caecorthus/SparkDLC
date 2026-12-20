@@ -130,15 +130,13 @@ public final class SparkTraitsApi {
                 : dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService.marksmanRangeMultiplier(player);
     }
 
-    /** Target range for a downstream gun that validates its own shots (today the Savior pistol): Niko's
-     * fixed 300 blocks while {@code shooter} is a sneaking Niko holder and {@code gun} is one Niko covers (revolver,
-     * derringer, Savior pistol), otherwise {@code baseRange}; never below {@code baseRange}. It is the range the
-     * client already aims with, so a receiver that keeps its own tolerance rejects Niko's long shots. Null-safe,
-     * client- and server-safe.
-     * 供自行校验射击的下游枪械（目前为救世主手枪）查询目标距离：{@code shooter} 是潜行的 Niko 持有者且
-     * {@code gun} 属于 Niko 覆盖的枪（左轮、德林加、救世主手枪）时为固定 300 格，否则为 {@code baseRange}；绝不低于
-     * {@code baseRange}。这正是客户端瞄准所用的射程，接收方若沿用自身容差会拒绝 Niko 的远距离射击。支持空值，
-     * 客户端与服务端均可调用。 */
+    /** Target range for a downstream gun that validates its own shots: Niko's fixed 300 blocks while
+     * {@code shooter} is a sneaking Niko holder and {@code gun} is one Niko covers (revolver, derringer, Savior
+     * pistol, Gun of Benevolence), otherwise {@code baseRange}; never below {@code baseRange}. For client-aimed shots,
+     * a receiver that keeps its own tolerance rejects Niko's long shots. Null-safe, client- and server-safe.
+     * 供自行校验射击的下游枪械查询目标距离：{@code shooter} 是潜行的 Niko 持有者且 {@code gun} 属于 Niko 覆盖的枪
+     * （左轮、德林加、救世主手枪、仁之枪）时为固定 300 格，否则为 {@code baseRange}；绝不低于 {@code baseRange}。
+     * 对客户端瞄准的枪械，接收方若沿用自身容差会拒绝 Niko 的远距离射击。支持空值，客户端与服务端均可调用。 */
     public static double getServerGunTargetRange(PlayerEntity shooter, net.minecraft.item.Item gun, double baseRange) {
         return shooter == null || shooter.getWorld() == null || gun == null ? baseRange
                 : Math.max(baseRange, dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService

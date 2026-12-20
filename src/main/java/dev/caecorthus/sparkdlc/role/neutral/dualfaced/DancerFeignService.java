@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.event.InteractionLockGuards;
+import dev.caecorthus.sparkdlc.faction.api.FactionIds;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.util.GroundAnchor;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
@@ -156,7 +158,10 @@ public final class DancerFeignService {
         victim.stopRiding();
         if (victim.isSleeping()) victim.wakeUp();
         victim.clearActiveItem();
-        dropGuns(victim);
+        // A later execution uses Wathe's own death drops. / 终幕处决时另走 Wathe 的真死掉落规则。
+        if (FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(victim, game))) {
+            dropGuns(victim);
+        }
         victim.closeHandledScreen();
         victim.changeGameMode(GameMode.SPECTATOR);
         victim.setCameraEntity(body);

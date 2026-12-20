@@ -2895,6 +2895,8 @@ Current build baseline:
     (`DualFacedWeapons.bladeReleaseThreshold`, stack only, called from the one knife windup rule
     `CloseQuartersService.knifeReleaseThreshold`, so the classic release, the blade stance on both sides and the
     charge ring agree); the Undecided and Revenge knives keep 11.
+  - `DancerFeignService.tryFeign` drops guns only for effective civilians (owner 2026-12-21). Other victims keep
+    their guns through the feign; a later execution still uses the ordinary death rules. `LoneDancerGameTest` covers both.
   - Dancer feign sanity (owner 2026-12-16): `mixin/role/neutral/dualfaced/PlayerMoodComponentDancerFeignMixin` zeroes
     Wathe's `MOOD_DRAIN` read in `serverTick` and `clientTick` (`require = 2, allow = 2`) and
     `SilencedPlayerComponentDancerFeignMixin` the Silencer's second drain, for a `DancerFeignService` victim only
@@ -8558,13 +8560,19 @@ stage-1 Undercover land the tomahawk through the whole `AttackEntityCallback` ev
 mask and keeps it and the tomahawk across `UndercoverService.tick` without entering stage 2; the stage-2 gun ban drops
 a revolver and leaves a serial pistol; and a Serial Killer's psycho, started and run out through Wathe's own
 component, seats its pair and takes back that pair alone.
+The Gun of Benevolence (`XiaKe.fire`, `XiaKeGameTest`) uses the blade's any-holder gate `canStrike`; only the
+inquest uses `canAct`. Its nonlethal shot stays out of `wathe:guns`. Marksman extends 30 blocks to 39, sneaking
+Niko to 300 with a fixed 60 s cooldown and no burst, as on the Savior pistol. The three-block penetration limit
+stays. Fast Reload and Fast Hands stack on the 60 s grant and the 10 s normal shot through `ItemCooldownManager.set`.
 The round bows, the Dream axe and the Blade of Justice (owner ruling 2, 2026-12-03, "给一个伤害吧", made with the mode
 parity; `BladeAttackGameTest` has a Civilian use each): they work for any holder playing and alive in an active round,
 and on the body-health pool they stop killing outright and deal damage, each hit one attack through `Attacks.strike`;
 classic mode is unchanged for them. A poison arrow of the Detective bow or the Dream bow (`item.roundbow.RoundBowItem`,
 the Dream bow's cooldown lifted for a wearer of the Dream mask) deals `RoundBowItem.ARROW_DAMAGE` 8.5 on the part its
-flight enters (`onProjectile`, the arrow handed in by `PersistentProjectilePoisonArrowMixin`), as the revolver; the
-Detective's Impostor price and the bow cooldown follow the target's real death, a bleed-out included. The Dream axe:
+flight enters (`onProjectile`, the arrow handed in by `PersistentProjectilePoisonArrowMixin`), as the revolver. The
+Dream bow also accepts the shooter's bound active Vendetta despite Wathe recording the victim dead; the normal
+terminal kill hook ends the bond. The Detective's Impostor price and the bow cooldown follow the target's real
+death, a bleed-out included. The Dream axe:
 the first hit of a pair only marks, in both modes, and the killing hit deals `DreamRole.AXE_DAMAGE` 9.0 on the part the
 swinger's look strikes (`onLook`), as the tactical tomahawk; its three-kills cooldown is the axe's own consequence,
 declared on the attack (it used to be read from the role's confirmed-kill hook). The Blade of Justice keeps "two hits

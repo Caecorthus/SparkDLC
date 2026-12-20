@@ -57,9 +57,11 @@ public final class LoneDancerGameTest implements FabricGameTest {
             ServerPlayerEntity dancer = participant(context, actors, online);
             ServerPlayerEntity target = participant(context, actors, online);
             ServerPlayerEntity other = participant(context, actors, online);
+            ServerPlayerEntity killer = participant(context, actors, online);
             game.addRole(dancer, DualFacedRoles.resolve(DualFacedRoles.DANCER));
             game.addRole(target, WatheRoles.CIVILIAN);
             game.addRole(other, WatheRoles.KILLER);
+            game.addRole(killer, WatheRoles.KILLER);
             game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
             target.getInventory().setStack(0, new ItemStack(WatheItems.REVOLVER));
             target.getInventory().setStack(1, new ItemStack(Items.APPLE));
@@ -67,7 +69,13 @@ public final class LoneDancerGameTest implements FabricGameTest {
             check(DancerFeignService.isFeigned(target) && !game.isPlayerDead(target.getUuid()), "fake death keeps the living ledger");
             check(target.getInventory().getStack(0).isEmpty() && target.getInventory().getStack(1).isOf(Items.APPLE),
                     "only the gun leaves the inventory");
+            killer.getInventory().setStack(0, new ItemStack(WatheItems.REVOLVER));
+            killer.currentScreenHandler.setCursorStack(new ItemStack(WatheItems.REVOLVER));
+            check(DancerFeignService.tryFeign(dancer, killer, GameConstants.DeathReasons.KNIFE), "the killer is feigned");
+            check(killer.getInventory().count(WatheItems.REVOLVER) == 2, "the killer keeps both inventory and cursor guns");
             GameFunctions.killPlayer(dancer, true, other, GameConstants.DeathReasons.GUN, true);
+            check(!DancerFeignService.isFeigned(killer) && killer.getInventory().count(WatheItems.REVOLVER) == 2,
+                    "the released killer still has both guns");
             check(!DancerFeignService.isFeigned(target) && !game.isPlayerDead(target.getUuid())
                     && target.interactionManager.getGameMode() == GameMode.ADVENTURE, "the dancer's death restores the victim");
 

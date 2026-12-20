@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.item;
 
 import dev.caecorthus.sparkdlc.role.civilian.bartender.BartenderCooldownService;
 import dev.caecorthus.sparkdlc.role.civilian.bartender.BartenderRules;
+import dev.doctor4t.wathe.cca.PlayerStaminaComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.agmas.noellesroles.item.IngredientItem;
 
@@ -18,6 +19,12 @@ public final class GhostflameBittersItem extends IngredientItem {
     @Override
     public void applyEffect(ServerPlayerEntity player, float durationMultiplier) {
         BartenderCooldownService.clearInventoryCooldowns(player);
+        PlayerStaminaComponent stamina = PlayerStaminaComponent.KEY.get(player);
+        if (!stamina.isInfiniteStamina()) {
+            stamina.setSprintingTicks(stamina.getMaxSprintTime());
+        }
+        stamina.setExhausted(false);
+        stamina.sync();
     }
 
     @Override

@@ -256,6 +256,7 @@ public final class SparkDLC implements ModInitializer {
         // that act ahead of the default one. / 手铐（所有者 2026-12-16）：被铐玩家的双手锁、空手取下与清理，追加在最后，所有
         // 更早的监听器位置不变；该锁会把自己的阶段排在那些先于默认阶段行动的阶段之前。
         dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService.register();
+        dev.caecorthus.sparkdlc.role.civilian.bartender.ShakerScreenHandler.register();
     }
 
     /**

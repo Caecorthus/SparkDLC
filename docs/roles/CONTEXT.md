@@ -436,6 +436,13 @@ Current build baseline:
     mana spent). A window started before the swallow keeps ticking and works again once she is released.
   - Swift Step (D6) has two charges with independent 20 s recharges and registers no cooldown; the shared cooldown is
     set only when no charge is left. Clairvoyance (D9) exposes her to every living viewer for 10 s.
+- `role/civilian/bartender/`: NoellesRoles owns the Base Spirit recipe and consumption. `BartenderMixing` marks
+  successful ingredient additions only (`sparkdlc:unmixed` in custom data). Plain spirits and old glasses stay
+  drinkable. Any holder can open `ShakerScreenHandler` from the held glass or an empty-cursor inventory click.
+  Vanilla menu buttons and properties bind the six alternating strokes and timed pour to that exact stack and
+  recipe. A missed pour keeps the strokes; closing keeps the ingredients. Serving copies the marker; feeding,
+  capsule loading and drinking require a finished glass. `BartenderRules` owns the timings, prices and signatures.
+  Client: `client/role/civilian/bartender/ShakerScreen`; checks: `BartenderGameTest`.
 - `role/civilian/piggod/`: Pig God is a civilian police variant (`PoliceSlotAssignmentService`, `PoliceRoles`),
   with a starter revolver (one if missing on a late grant too) and Vigilante post-shot cooldown and mood treatment.
   The chase keeps Wathe's one starting psycho layer. `PigChaseMusic` sends the clip to the round world, not just

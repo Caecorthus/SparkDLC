@@ -750,7 +750,11 @@
     "item.handcuffs.ServerPlayerInteractionManagerHandcuffsMixin",
     "item.handcuffs.WalkieTalkieChannelHandcuffsMixin",
     "item.handcuffs.NoteEditHandcuffsMixin",
-    "role.civilian.piggod.PigGodPoliceGunMixin"
+    "role.civilian.piggod.PigGodPoliceGunMixin",
+    "role.civilian.bartender.BaseSpiritMixingMixin",
+    "role.civilian.bartender.UnmixedDrinkMixin",
+    "role.civilian.bartender.BartenderLiqueurMixin",
+    "role.civilian.bartender.BartenderSpiceMixin"
   ],
   "injectors": {
     "defaultRequire": 1

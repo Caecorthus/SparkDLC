@@ -173,7 +173,8 @@
       "dev.caecorthus.sparkdlc.compat.MapSceneFixtureTaskGameTest",
       "dev.caecorthus.sparkdlc.replay.ReplayMapVoteGameTest",
       "dev.caecorthus.sparkdlc.gametest.AssassinGuessGameTest",
-      "dev.caecorthus.sparkdlc.gametest.SniperProneGameTest"
+      "dev.caecorthus.sparkdlc.gametest.SniperProneGameTest",
+      "dev.caecorthus.sparkdlc.gametest.BartenderGameTest"
     ],
     "main": [
       "dev.caecorthus.sparkdlc.gametest.sandbox.DevSandbox",

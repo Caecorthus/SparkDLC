@@ -13,6 +13,7 @@ import static dev.caecorthus.sparkdlc.client.ponder.WatheItemScenes.SOUTH;
 import static dev.caecorthus.sparkdlc.client.ponder.WatheItemScenes.WEST;
 import static dev.caecorthus.sparkdlc.client.ponder.WatheItemScenes.stack;
 
+import dev.caecorthus.sparkdlc.role.civilian.bartender.BartenderRules;
 import dev.doctor4t.wathe.index.WatheParticles;
 import java.util.function.Consumer;
 import net.createmod.catnip.math.Pointing;
@@ -48,6 +49,7 @@ import net.minecraft.util.Formatting;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RotationAxis;
+import org.agmas.noellesroles.item.BaseSpiritItem;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Vector3f;
 
@@ -92,7 +94,7 @@ final class RoleKitCivilianItemScenes {
     private static final double SLOWNESS_II = WALK * 0.7;
     /** Sprinting pace during a round (Wathe's 0.1), about 0.216 blocks a tick. 对局中的疾跑速度，约每 tick 0.216 格。 */
     private static final double SPRINT = 0.216;
-    /** Wathe's cocktail drink time, which base spirits keep. 基酒沿用的 Wathe 鸡尾酒饮用时长。 */
+    /** Wathe's drink time before modifiers. / 未加料时的 Wathe 鸡尾酒饮用时长。 */
     private static final int DRINK_TICKS = 40;
     /** The gun of an actor standing at (5.8, 1, 1.2) and facing screen-right. 站在 (5.8, 1, 1.2) 朝屏幕右侧的演员手中枪口的位置。 */
     private static final Vec3d REVOLVER_MUZZLE = new Vec3d(5.2, 2.05, 1.8);
@@ -793,25 +795,26 @@ final class RoleKitCivilianItemScenes {
      * collision mixins; SparkDLC BartenderRules, BartenderIngredientDurationMixin, BartenderVodkaMixin,
      * BartenderStimulationCrashMixin, NoellesCollisionCompatibility; Wathe EntityMixin,
      * WorldBlackoutComponent): each takes effect when someone drinks a base spirit holding it, at once when the glass
-     * is iced. Rum: Speed II for 10 s, no particles. Tequila: 12 s of No Collision, so the drinker and other players
+     * is iced. Rum: Speed II for 15 s, no particles. Tequila: 18 s of No Collision, so the drinker and other players
      * pass through each other, though players are solid to each other once a round is 30 s old (SparkDLC
-     * PlayerCollisionGraceRules). Gin: Night Vision for 20 s, so the drinker sees in the dark of a lights sabotage
+     * PlayerCollisionGraceRules). Gin: Night Vision for 30 s, so the drinker sees in the dark of a lights sabotage
      * (it also clears Blindness and grants Gin Immunity, which cancels a blackout's blindness, but the lights sabotage
-     * blinds nobody; power coming back clears everyone's Night Vision, Wathe removeBlackoutEffects). Vodka: 20 s of Stimulation (sprinting costs no stamina);
-     * running item cooldowns drop to 60% at once and cooldowns set meanwhile are cut to 80%; at the end stamina
-     * empties and the drinker is exhausted for about 15 s (this mod drops NoellesRoles' Slowness II). The glass
-     * adds 20% sanity and every spirit another 20%. Times shown are this mod's; special liqueur doubles them.
-     * 酒保的烈酒（按本模组调整后）：有人喝下调了它的基酒时生效，加了冰块就立刻生效。朗姆酒：速度 II 10 秒，不冒粒子。
-     * 龙舌兰：12 秒无碰撞，和别的玩家能互相穿过（开局 30 秒后玩家之间本是实心的）。金酒：夜视 20 秒，灯光破坏的黑暗里
-     * 也看得清（还会解除失明并给金酒免疫，免疫能挡掉停电失明，但灯光破坏本来就不致盲；来电时 Wathe 会清掉所有人的夜视）。伏特加：20 秒亢奋（疾跑不耗体力）；正在进行的物品冷却立刻剩 60%，期间新设的冷却打 8 折；结束时体力清零并进入
-     * 疲惫约 15 秒（本模组去掉了 NoellesRoles 的缓慢 II）。这杯酒本身回 20% 理智，每种烈酒再多回 20%。时长为本模组数值，特调利口酒
-     * 会翻倍。
+     * blinds nobody; power coming back clears everyone's Night Vision, Wathe removeBlackoutEffects). Vodka: 25 s of
+     * Stimulation (sprinting costs no stamina); running item cooldowns halve and new ones are cut to 80%; at the end
+     * stamina empties and the drinker is exhausted for about 15 s (this mod drops NoellesRoles' Slowness II). The glass
+     * adds 20% sanity and every spirit another 20%. Special liqueur doubles only positive effect durations.
+     * 酒保的烈酒（按本模组调整后）：有人喝下调了它的基酒时生效，加了冰块就立刻生效。朗姆酒：速度 II 15 秒，不冒粒子。
+     * 龙舌兰：18 秒无碰撞，和别的玩家能互相穿过（开局 30 秒后玩家之间本是实心的）。金酒：夜视 30 秒，灯光破坏的黑暗里
+     * 也看得清（还会解除失明并给金酒免疫，免疫能挡掉停电失明，但灯光破坏本来就不致盲；来电时 Wathe 会清掉所有人的夜视）。
+     * 伏特加：25 秒亢奋（疾跑不耗体力）；正在进行的物品冷却立刻减半，期间新设的冷却打 8 折；结束时体力清零并进入
+     * 疲惫约 15 秒（本模组去掉了 NoellesRoles 的缓慢 II）。这杯酒本身回 20% 理智，每种烈酒再多回 20%。特调利口酒
+     * 只让正面效果的时长翻倍。
      */
     private static void spirits(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("ss_bartender_spirits", "酒保的四种烈酒：喝下去会怎样");
         WatheItemScenes.setStage(scene, util);
         Selection lamps = carriageLamps(util);
-        SceneCaptions.keyframeCaption(scene, 100, "朗姆酒、金酒、伏特加、龙舌兰：调进基酒、喝下去才生效（这几杯都加了冰块，喝完立刻生效）");
+        SceneCaptions.keyframeCaption(scene, 100, "这四杯酒都加了【冰块】，喝完马上生效");
         scene.idle(110);
 
         Vec3d rumStart = new Vec3d(4.4, 1, 0.6);
@@ -831,7 +834,7 @@ final class RoleKitCivilianItemScenes {
         Actors.walk(scene, walker, diagonal.multiply(WALK * dash), dash);
         scene.overlay().showText(90)
                 .colored(PonderPalette.GREEN)
-                .text("朗姆酒：速度 II，10 秒（不冒效果粒子）")
+                .text("【朗姆酒】：获得 15 秒速度 II")
                 .independent()
                 .attachKeyFrame();
         scene.idle(100);
@@ -848,7 +851,7 @@ final class RoleKitCivilianItemScenes {
         ElementLink<ActorElement> blocker = Actors.enter(scene, RoleColors.CIVILIAN, Text.literal("平民"),
                 blockerSpot, SCREEN_LEFT, Direction.DOWN);
         scene.idle(15);
-        SceneCaptions.keyframeCaption(scene, 80, "开局 30 秒后，玩家之间就是实心的，会互相挡住去路");
+        SceneCaptions.keyframeCaption(scene, 80, "开局 30 秒后，玩家会互相挡住去路");
         scene.idle(90);
         drink(scene, tequilaDrinker, tequilaStart, tequila);
         scene.idle(10);
@@ -856,7 +859,7 @@ final class RoleKitCivilianItemScenes {
         Actors.walk(scene, tequilaDrinker, diagonal.multiply(through), (int) Math.round(through / WALK));
         scene.overlay().showText(90)
                 .colored(PonderPalette.GREEN)
-                .text("龙舌兰：12 秒内不和别人碰撞，能直接从人身上穿过去，别人也能穿过你")
+                .text("【龙舌兰】：18 秒内，你和其他玩家可以互相穿过")
                 .independent()
                 .attachKeyFrame();
         scene.idle(100);
@@ -884,14 +887,14 @@ final class RoleKitCivilianItemScenes {
         scene.idle(10);
         scene.world().modifyBlocks(lamps, state -> lamp(state, false), false);
         StageLights.lights(scene, false);
-        SceneCaptions.keyframeCaption(scene, 80, "杀手发动灯光破坏：车厢一片漆黑，没有夜视的人几乎看不清");
+        SceneCaptions.keyframeCaption(scene, 80, "杀手关了灯。没有夜视的人几乎看不清");
         scene.idle(30);
         Actors.turn(scene, victim, SCREEN_LEFT);
         scene.idle(30);
         drink(scene, ginDrinker, ginSpot, gin);
         scene.overlay().showText(100)
                 .colored(PonderPalette.GREEN)
-                .text("金酒：夜视 20 秒，停电时也能看清")
+                .text("【金酒】：解除失明，获得 30 秒夜视。停电时也能看清")
                 .independent()
                 .attachKeyFrame();
         Actors.turn(scene, victim, NORTH);
@@ -904,7 +907,7 @@ final class RoleKitCivilianItemScenes {
         Actors.swing(scene, killer);
         Actors.fall(scene, victim);
         scene.idle(40);
-        SceneCaptions.keyframeCaption(scene, 90, "你看得清是谁摸黑下的手，没有夜视的人却几乎什么也看不见");
+        SceneCaptions.keyframeCaption(scene, 90, "有了夜视，你能看清是谁动的手");
         scene.idle(30);
         Actors.walk(scene, killer, killerStart.subtract(killerSpot), 20);
         scene.idle(22);
@@ -925,7 +928,7 @@ final class RoleKitCivilianItemScenes {
         drink(scene, vodkaDrinker, vodkaStart, vodka);
         scene.overlay().showText(85)
                 .colored(PonderPalette.GREEN)
-                .text("伏特加：亢奋 20 秒，这期间疾跑不消耗体力")
+                .text("【伏特加】：亢奋 25 秒，疾跑不消耗体力")
                 .independent()
                 .attachKeyFrame();
         Vec3d[] lap = {new Vec3d(-3.6, 0, 0), new Vec3d(0, 0, 3.6), new Vec3d(3.6, 0, 0), new Vec3d(0, 0, -3.6)};
@@ -935,7 +938,7 @@ final class RoleKitCivilianItemScenes {
             scene.idle(leg);
         }
         scene.idle(Math.max(0, 95 - 4 * leg));
-        SceneCaptions.keyframeCaption(scene, 100, "喝下的一刻，所有物品的剩余冷却打 6 折；亢奋期间新产生的物品冷却只算 8 成");
+        SceneCaptions.keyframeCaption(scene, 100, "物品剩余冷却立刻减半。亢奋期间，新的物品冷却缩短 20%%");
         for (Vec3d side : lap) {
             Actors.walk(scene, vodkaDrinker, side, leg);
             scene.idle(leg);
@@ -945,11 +948,11 @@ final class RoleKitCivilianItemScenes {
         scene.idle(20);
         scene.overlay().showText(90)
                 .colored(PonderPalette.RED)
-                .text("效果结束时体力清零并进入疲惫，默认约 15 秒跑不起来（演示中缩短了时间；不再附带缓慢）")
+                .text("亢奋结束时体力清空，进入疲惫，通常约 15 秒不能疾跑")
                 .independent()
                 .attachKeyFrame();
         scene.idle(100);
-        SceneCaptions.caption(scene, 80, "这杯酒本身回 20%% 理智，每加一种烈酒再多回 20%%；加了特调利口酒，这些时长都翻倍");
+        SceneCaptions.caption(scene, 80, "【基酒】回复 20%% 理智。每加一种烈酒，再多回复 20%%");
         scene.idle(90);
         scene.markAsFinished();
     }
@@ -957,23 +960,22 @@ final class RoleKitCivilianItemScenes {
     /**
      * Bartender modifiers (NoellesRoles BaseSpiritItem, IceCubeItem, SpecialLiqueurItem, SpecialSpiceItem; SparkDLC
      * GhostflameBittersItem, BartenderCooldownService, EmberSugarItem, BartenderCocktailUseTimeMixin, BartenderRules;
-     * Wathe GameConstants revolver cooldown): they have no drink effect of their own and count toward a glass's three
-     * ingredients. Without ice a base spirit first gives Slowness II and Blindness for 3 s (the effects and sanity come
-     * after, if the drinker still lives); an ice cube skips that. Special liqueur doubles every duration in the glass,
-     * the debuff included. Special spice adds 60% sanity when the glass takes effect (a HUD bar). Ghostflame bitters
-     * clear the cooldown of every item the drinker carries when the glass takes effect (shop and ability cooldowns
-     * stay; a few cooldowns that a running state holds up come back). Ember sugar makes the glass drink in one tick
-     * instead of 40; it does not replace the ice. A glass with the bitters is named 冠死以冕, with the sugar 冠生以花,
-     * with both 生死相依.
-     * 酒保的修饰材料：本身没有酒效，也算在每杯最多 3 种材料里。没加冰的基酒喝完先缓慢 II 加失明 3 秒（之后若人还活着才回理智、
-     * 触发效果）；冰块免掉这一步。特调利口酒让杯里所有时长翻倍，负面效果也一样。特调香料在酒生效时多回 60% 理智（只显示在
-     * 界面上）。幽焰苦精在酒生效时清空饮用者身上所有物品的冷却（商店与技能冷却不变）。火种方糖让这杯酒 1 tick 喝完，而不是
-     * 40 tick；它不能代替冰块。加苦精的酒叫冠死以冕，加方糖的叫冠生以花，两样都加叫生死相依。
+     * Wathe GameConstants revolver cooldown): modifiers count toward a glass's three ingredients. Without ice a base
+     * spirit first gives Slowness II and Blindness for 3 s (the effects and sanity come after, if the drinker still
+     * lives); ice skips that and cuts drinking to 1 s. Special liqueur doubles positive durations only. Special spice
+     * adds 80% sanity. Ghostflame bitters refill stamina, end exhaustion and clear carried item cooldowns (shop and
+     * ability cooldowns stay; a few cooldowns that a running state holds up come back). Ember sugar makes the glass
+     * drink in one tick without replacing ice, then gives 6 s of Speed I when the glass takes effect. A glass with
+     * the bitters is named 冠死以冕, with the sugar 冠生以花, with both 生死相依.
+     * 酒保的修饰材料也算在每杯最多 3 种材料里。没加冰的基酒喝完先缓慢 II 加失明 3 秒（之后若人还活着才回理智、触发效果）；
+     * 冰块免掉这一步，并让饮用时间缩短到 1 秒。特调利口酒只让正面效果时长翻倍。特调香料在酒生效时多回 80% 理智。
+     * 幽焰苦精回满体力、解除疲惫、清空随身物品冷却（商店与技能冷却不变）。火种方糖让这杯酒 1 tick 喝完，不能代替冰块，
+     * 酒生效时给 6 秒速度 I。加苦精的酒叫冠死以冕，加方糖的叫冠生以花，两样都加叫生死相依。
      */
     private static void modifiers(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("ss_bartender_modifiers", "酒保的修饰材料：喝法和效果的变化");
         WatheItemScenes.stage(scene);
-        SceneCaptions.keyframeCaption(scene, 100, "修饰材料不是烈酒：调进基酒后改变这杯酒的喝法和效果（也算在每杯最多 3 种材料里，同种不能加两次）");
+        SceneCaptions.keyframeCaption(scene, 100, "这些材料也算在每杯最多 3 种里，同一种不能加两次");
         scene.idle(110);
         Vec3d drinkerStart = new Vec3d(5.6, 1, 1.0);
         Vec3d diagonal = new Vec3d(-1, 0, 1).normalize();
@@ -988,13 +990,13 @@ final class RoleKitCivilianItemScenes {
         Actors.walk(scene, plain, diagonal.multiply(SLOWNESS_II * 24), 24);
         scene.overlay().showText(90)
                 .colored(PonderPalette.RED)
-                .text("没加【冰块】：喝完先缓慢 II 加失明 3 秒（失明的黑屏只有自己看得到）")
+                .text("没加【冰块】：喝完先变慢、失明 3 秒")
                 .independent()
                 .attachKeyFrame();
         scene.idle(60);
         Actors.walk(scene, plain, diagonal.multiply(SPEED_II * 10), 10);
         scene.overlay().showText(90)
-                .text("之后（人还活着才算）才回酒的理智、触发材料效果：朗姆酒的加速这才开始（演示中缩短了时间）")
+                .text("3 秒后才回复理智，朗姆酒的加速也从这时开始")
                 .independent(40);
         scene.idle(100);
         Actors.leave(scene, plain, Direction.UP);
@@ -1011,7 +1013,7 @@ final class RoleKitCivilianItemScenes {
         Actors.walk(scene, iced, diagonal.multiply(SPEED_II * 20), 20);
         scene.overlay().showText(90)
                 .colored(PonderPalette.GREEN)
-                .text("加了【冰块】：没有这段负面效果，喝完立刻生效")
+                .text("加了【冰块】：喝酒从 2 秒缩短到 1 秒。不会变慢或失明，喝完马上生效")
                 .independent()
                 .attachKeyFrame();
         scene.idle(100);
@@ -1023,11 +1025,11 @@ final class RoleKitCivilianItemScenes {
         scene.idle(15);
         scene.overlay().showControls(bartenderSpot.add(0, 2.6, 0), Pointing.DOWN, 90)
                 .withItem(stack("noellesroles:special_liqueur"));
-        SceneCaptions.keyframeCaption(scene, 90, "【特调利口酒】：这杯所有效果的时长翻倍，没加冰时的负面效果也翻倍（3 秒变 6 秒）");
+        SceneCaptions.keyframeCaption(scene, 90, "【特调利口酒】：只让好效果的时间翻倍。没加冰，缓慢和失明仍是 3 秒");
         scene.idle(100);
         scene.overlay().showControls(bartenderSpot.add(0, 2.6, 0), Pointing.DOWN, 90)
                 .withItem(stack("noellesroles:special_spice"));
-        SceneCaptions.keyframeCaption(scene, 90, "【特调香料】：酒生效时额外回复 60%% 理智（理智条只显示在自己的界面上）");
+        SceneCaptions.keyframeCaption(scene, 90, "【特调香料】：多回复 80%% 理智");
         scene.idle(100);
         Actors.leave(scene, bartender, Direction.UP);
         scene.idle(15);
@@ -1055,7 +1057,7 @@ final class RoleKitCivilianItemScenes {
         scene.idle(10);
         scene.overlay().showControls(vigilanteSpot.add(0, 2.6, 0), Pointing.DOWN, 40)
                 .withItem(stack("sparkdlc:ember_sugar"));
-        SceneCaptions.caption(scene, 60, "他手里这杯加了冰块、【幽焰苦精】和【火种方糖】");
+        SceneCaptions.caption(scene, 60, "这杯加了冰块、幽焰苦精和火种方糖");
         scene.idle(64);
         scene.overlay().showControls(vigilanteSpot.add(0, 2.6, 0), Pointing.DOWN, 20).rightClick().withItem(special);
         scene.idle(5);
@@ -1063,7 +1065,7 @@ final class RoleKitCivilianItemScenes {
         scene.idle(1);
         Actors.charge(scene, vigilante, false);
         Actors.hold(scene, vigilante, ItemStack.EMPTY);
-        SceneCaptions.keyframeCaption(scene, 55, "【火种方糖】：点一下右键就喝完，不用按住 2 秒");
+        SceneCaptions.keyframeCaption(scene, 55, "【火种方糖】：瞬间喝完。酒生效时获得 6 秒速度 I，加特调利口酒就是 12 秒");
         scene.idle(30);
         Actors.hold(scene, vigilante, revolver);
         scene.idle(10);
@@ -1072,24 +1074,24 @@ final class RoleKitCivilianItemScenes {
         scene.idle(25);
         scene.overlay().showText(90)
                 .colored(PonderPalette.GREEN)
-                .text("【幽焰苦精】：酒生效时清空你身上物品的冷却（少数持续状态维持的冷却除外），左轮马上又能开枪")
+                .text("【幽焰苦精】：清空随身物品的冷却，回满体力，解除疲惫。左轮又能开枪了")
                 .independent()
                 .attachKeyFrame();
         scene.idle(100);
-        SceneCaptions.caption(scene, 80, "苦精只清物品冷却：商店冷却和按键技能的冷却不受影响（职业道具的冷却算物品冷却）");
+        SceneCaptions.caption(scene, 80, "苦精不影响商店和技能的冷却");
         scene.idle(90);
-        SceneCaptions.caption(scene, 100, "方糖不能代替冰块。加了苦精的酒叫“冠死以冕”，加了方糖的叫“冠生以花”，两样都加叫“生死相依”");
+        SceneCaptions.caption(scene, 100, "方糖不能免除缓慢和失明。加方糖叫「冠生以花」，加苦精叫「冠死以冕」，两样都加叫「生死相依」");
         scene.idle(110);
         scene.markAsFinished();
     }
 
     // ------------------------------------------------------------------ helpers / 辅助
 
-    /** Hold right-click for a base spirit's 2 s drink, then put the empty hand down. 按住右键 2 秒喝完基酒，然后空手。 */
     private static void drink(SceneBuilder scene, ElementLink<ActorElement> drinker, Vec3d feet, ItemStack glass) {
-        scene.overlay().showControls(feet.add(0, 2.6, 0), Pointing.DOWN, DRINK_TICKS).rightClick().withItem(glass);
+        int ticks = BartenderRules.drinkTicks(BaseSpiritItem.getIngredients(glass), DRINK_TICKS);
+        scene.overlay().showControls(feet.add(0, 2.6, 0), Pointing.DOWN, ticks).rightClick().withItem(glass);
         Actors.charge(scene, drinker, true);
-        scene.idle(DRINK_TICKS);
+        scene.idle(ticks);
         Actors.charge(scene, drinker, false);
         Actors.hold(scene, drinker, ItemStack.EMPTY);
     }

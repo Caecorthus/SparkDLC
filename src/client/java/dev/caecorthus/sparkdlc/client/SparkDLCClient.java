@@ -888,6 +888,7 @@ public final class SparkDLCClient implements ClientModInitializer {
         // 手铐（所有者 2026-12-16）：开锁接收器、戴着的手铐的渲染层与佩戴者的状态图标，在本步骤中追加在最后，所有更早的客户端监听器
         // 位置不变。
         dev.caecorthus.sparkdlc.client.item.handcuffs.HandcuffsClient.register();
+        dev.caecorthus.sparkdlc.client.role.civilian.bartender.ShakerScreen.register();
     }
 
     /** What an active Wraith may type and whether it may jump. / 活跃冤魂能否打字、能否跳跃。 */

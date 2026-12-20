@@ -30,6 +30,12 @@ public final class BartenderRules {
     public static final String GHOSTFLAME_BITTERS_ENTRY_ID = "sparkdlc_ghostflame_bitters";
     public static final String EMBER_SUGAR_ENTRY_ID = "sparkdlc_ember_sugar";
 
+    public static final int SHAKES = 6;
+    public static final int STROKE_TICKS = 3;
+    public static final int MIN_POUR_TICKS = 20;
+    public static final int MAX_POUR_TICKS = 32;
+    public static final int FULL_GLASS_TICKS = 40;
+
     public static final int BASE_SPIRIT_PRICE = 40;
     public static final int GHOSTFLAME_BITTERS_PRICE = 100;
     public static final int EMBER_SUGAR_PRICE = 50;
@@ -52,21 +58,21 @@ public final class BartenderRules {
      * 未乘特调利口酒倍率的效果时长（按调剂）。上游：朗姆 7 秒、金酒 10 秒、伏特加 15 秒、龙舌兰 7 秒、威士忌 20 秒。
      */
     private static final Map<String, Integer> EFFECT_TICKS = Map.of(
-            RUM_ID, 10 * 20,
-            GIN_ID, 20 * 20,
-            VODKA_ID, 20 * 20,
-            TEQUILA_ID, 12 * 20,
-            WHISKEY_ID, 30 * 20
+            RUM_ID, 15 * 20,
+            GIN_ID, 30 * 20,
+            VODKA_ID, 25 * 20,
+            TEQUILA_ID, 18 * 20,
+            WHISKEY_ID, 40 * 20
     );
 
     /**
-     * Vodka's on-drink cut: every running cooldown keeps this fraction (40% off). Upstream's text says 20% off, but
+     * Vodka's on-drink cut: every running cooldown keeps this fraction (50% off). Upstream's text says 20% off, but
      * it writes the cut back while Stimulation is already active, so its "new cooldowns x0.8" rule hits the write-back
      * too and the real upstream cut is 36%.
-     * 伏特加生效瞬间：所有冷却保留此比例（减 40%）。上游文案写减 20%，但它在亢奋已生效时写回冷却，“新冷却 ×0.8”
+     * 伏特加生效瞬间：所有冷却保留此比例（减 50%）。上游文案写减 20%，但它在亢奋已生效时写回冷却，“新冷却 ×0.8”
      * 会再作用一次，上游实际为减 36%。
      */
-    public static final float VODKA_INSTANT_COOLDOWN_KEEP = 0.6F;
+    public static final float VODKA_INSTANT_COOLDOWN_KEEP = 0.5F;
     /** Upstream StimulationCooldownMixin: cooldowns set during Stimulation are scaled by this. / 上游亢奋期间新设冷却的倍率。 */
     public static final float UPSTREAM_STIMULATION_COOLDOWN_FACTOR = 0.8F;
     /** Vodka's crash keeps stamina 0 + exhaustion but no longer adds Slowness II. / 伏特加结束：保留体力归零与疲劳，不再附加缓慢 II。 */
@@ -74,6 +80,10 @@ public final class BartenderRules {
 
     /** Upstream CocktailItem drinks in 40 ticks; 1 tick finishes on the next tick (0 would never finish). / 上游 40 刻喝完；1 刻即下一刻喝完（0 永远喝不完）。 */
     public static final int INSTANT_DRINK_USE_TICKS = 1;
+    public static final int ICED_DRINK_USE_TICKS = 20;
+    public static final int BASE_DEBUFF_TICKS = 3 * 20;
+    public static final int EMBER_SPEED_TICKS = 6 * 20;
+    public static final float SPICE_MOOD_BONUS = 0.8F;
 
     public static final String CROWNED_DEATH_KEY = "cocktail.sparkdlc.crowned_death";
     public static final String CROWNED_BLOOM_KEY = "cocktail.sparkdlc.crowned_bloom";
@@ -92,7 +102,7 @@ public final class BartenderRules {
 
     /** Upstream ingredients whose effect text changes with these numbers. / 效果说明随本类数值改变的上游调剂。 */
     private static final Set<String> RETUNED_EFFECT_TEXT = Set.of(
-            RUM_ID, GIN_ID, VODKA_ID, TEQUILA_ID, WHISKEY_ID, SPECIAL_LIQUEUR_ID);
+            RUM_ID, GIN_ID, VODKA_ID, TEQUILA_ID, WHISKEY_ID, ICE_CUBE_ID, SPECIAL_LIQUEUR_ID, SPECIAL_SPICE_ID);
 
     public enum Signature {
         /** Necrass gradient. / 死芒渐变。 */
@@ -173,8 +183,15 @@ public final class BartenderRules {
         return VODKA_INSTANT_COOLDOWN_KEEP / UPSTREAM_STIMULATION_COOLDOWN_FACTOR;
     }
 
-    public static boolean drinksInstantly(List<String> ingredients) {
-        return ingredients.contains(EMBER_SUGAR_ID);
+    public static boolean inPourBand(long ticks) {
+        return ticks >= MIN_POUR_TICKS && ticks <= MAX_POUR_TICKS;
+    }
+
+    public static int drinkTicks(List<String> ingredients, int normalTicks) {
+        if (ingredients.contains(EMBER_SUGAR_ID)) {
+            return INSTANT_DRINK_USE_TICKS;
+        }
+        return ingredients.contains(ICE_CUBE_ID) ? ICED_DRINK_USE_TICKS : normalTicks;
     }
 
     /**

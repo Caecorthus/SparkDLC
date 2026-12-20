@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.role.civilian.waiter;
 
+import dev.caecorthus.sparkdlc.role.civilian.bartender.BartenderMixing;
 import dev.caecorthus.sparkdlc.role.civilian.waiter.WaiterHelpingEconomyService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -31,6 +32,9 @@ public abstract class WaiterFeedingRewardMixin {
             ItemStack stack, PlayerEntity user, LivingEntity entity, Hand hand,
             Operation<net.minecraft.util.ActionResult> original
     ) {
+        if (BartenderMixing.pending(stack)) {
+            return net.minecraft.util.ActionResult.PASS;
+        }
         if (user.getWorld().isClient()
                 || !(user instanceof ServerPlayerEntity waiter)
                 || !(entity instanceof ServerPlayerEntity target)

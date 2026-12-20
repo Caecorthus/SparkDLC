@@ -418,19 +418,19 @@ final class NoellesCivilianScenes {
     /**
      * Bartender (NoellesRoles BaseSpiritItem, DefenseVialApplyMixin, WhiskeyShieldEffect, Noellesroles KillPlayer
      * handler, HiddenEquipmentHelper, CocktailItemMixin; SparkDLC BartenderRules): buy a base spirit and
-     * ingredients, mix them in the inventory (ingredient on the cursor, right-click the spirit; at most 3, no repeats).
-     * Right-clicking a drink tray or food platter with the spirit adds it to the plate, where everyone sees it; the
-     * next empty-handed taker usually gets it first (a timed-bomb trap tray hands out something else) and it
-     * leaves the plate. Holding right-click 2 s drinks it (ember sugar: at once): without ice, Slowness II and
-     * Blindness for 3 s, then +20% sanity and the ingredient effects; whiskey gives a 30 s shield (special liqueur
-     * doubles these times) that cancels one lethal kill (not a shot-innocent penalty, an assassination, voodoo, a fall
+     * ingredients, right-click the spirit with each ingredient (at most 3, no repeats), then shake and pour.
+     * Right-clicking a drink tray or food platter with the mixed spirit adds it to the plate, where everyone sees it;
+     * the next empty-handed taker usually gets it first (a timed-bomb trap tray hands out something else) and it
+     * leaves the plate. Holding right-click 2 s drinks it (ice: 1 s; ember sugar: at once): without ice, Slowness II
+     * and Blindness for 3 s, then +20% sanity and the ingredient effects; whiskey gives a 40 s shield (80 s with
+     * special liqueur) that cancels one lethal kill (not a shot-innocent penalty, an assassination, voodoo, a fall
      * out of the train or a forced kill) and plays the psycho armour sound around the victim. Base spirit and
      * ingredients are hidden in a Bartender's hand. Drinkers of the train's own cocktails glow green for the Bartender
      * for 40 s.
-     * 酒保：买基酒和材料，在背包里调（材料拿在鼠标上右键基酒；最多 3 种，不能重复）。拿着基酒右键饮品托盘或餐盘就把它
+     * 酒保：买基酒和材料，在背包里拿材料右键基酒（最多 3 种，不能重复），再摇壶、倒酒。拿着调好的酒右键饮品托盘或餐盘就把它
      * 放上去，所有人都看得到；下一个空手来拿的人一般会先拿到它（定时炸弹陷阱托盘例外），它随即离开盘子。
-     * 按住右键 2 秒喝下（加火种方糖则瞬间喝完）：没加冰块时先缓慢 II 加失明 3 秒，然后回复 20% 理智并触发材料效果；
-     * 威士忌给 30 秒护盾（特调利口酒让这些时间翻倍），挡下一次致命击杀（误杀惩罚、刺客猜中、巫毒、掉出列车与强制击杀
+     * 按住右键 2 秒喝下（冰块 1 秒，火种方糖瞬间）：没加冰块时先缓慢 II 加失明 3 秒，然后回复 20% 理智并触发材料效果；
+     * 威士忌给 40 秒护盾（加特调利口酒为 80 秒），挡下一次致命击杀（误杀惩罚、刺客猜中、巫毒、掉出列车与强制击杀
      * 除外），并在受害者周围响起疯魔护甲声。基酒与材料在酒保手里别人看不见。喝过列车自带鸡尾酒的人会在酒保眼里亮绿框 40 秒。
      */
     static void bartender(SceneBuilder scene, SceneBuildingUtil util) {
@@ -446,21 +446,21 @@ final class NoellesCivilianScenes {
         Actors.walk(scene, bartender, new Vec3d(-1.6, 0, 1.6), 25);
         scene.idle(28);
         scene.overlay().showControls(new Vec3d(4.4, 3.6, 2.6), Pointing.DOWN, 60).withItem(spirit);
-        SceneCaptions.keyframeCaption(scene, 70, "酒保在商店买【基酒】和材料，比如【威士忌】");
+        SceneCaptions.keyframeCaption(scene, 70, "在背包里拿起商店买的材料，右键【基酒】。每杯最多 3 种");
         scene.idle(80);
         scene.overlay().showControls(new Vec3d(4.4, 3.6, 2.6), Pointing.DOWN, 60).rightClick()
                 .withItem(stack("noellesroles:whiskey"));
-        SceneCaptions.keyframeCaption(scene, 80, "在背包里把材料拿在鼠标上右键基酒，就调了进去（每杯最多 3 种）");
+        SceneCaptions.keyframeCaption(scene, 80, "放下鼠标上的物品，右键自己背包里的酒。也可以拿着酒对空右键");
         scene.idle(90);
         Actors.hold(scene, bartender, spirit);
-        SceneCaptions.caption(scene, 70, "别的活人看不见你手里的基酒和材料");
+        SceneCaptions.caption(scene, 70, "向亮处拖壶或按左右方向键，摇 6 次。按住左键或空格倒酒，在两条金线之间松开");
         scene.idle(80);
         scene.overlay().showControls(trayTop, Pointing.DOWN, 30).rightClick().withItem(spirit);
         scene.idle(10);
         Actors.swing(scene, bartender);
         Actors.hold(scene, bartender, ItemStack.EMPTY);
         serve(scene, tray, spirit);
-        SceneCaptions.keyframeCaption(scene, 80, "拿着调好的基酒右键饮品托盘（餐盘也行），酒就摆了上去");
+        SceneCaptions.keyframeCaption(scene, 80, "调好后不会自动喝。拿着酒右键饮品托盘或餐盘，就能把酒放上去");
         scene.idle(60);
         ElementLink<ActorElement> vigilante = Actors.enter(scene, RoleColors.VIGILANTE, Text.literal("义警"),
                 new Vec3d(1.0, 1, 6.0), SCREEN_LEFT, Direction.DOWN);
@@ -475,9 +475,9 @@ final class NoellesCivilianScenes {
         Actors.swing(scene, vigilante);
         Actors.hold(scene, vigilante, spirit);
         takeServed(scene, tray, spirit.getItem());
-        SceneCaptions.keyframeCaption(scene, 80, "下一个空手来拿的人一般会先拿到这杯酒，不一定是你想请的人");
+        SceneCaptions.keyframeCaption(scene, 80, "其他活人看不见你手里的酒和材料。酒放上餐盘后，就能看见，也能空手拿走");
         scene.idle(90);
-        SceneCaptions.keyframeCaption(scene, 90, "一般按住右键 2 秒喝下；没加冰块会先缓慢加失明几秒，之后才生效");
+        SceneCaptions.keyframeCaption(scene, 90, "按住右键 2 秒喝完。没加冰，先变慢、失明 3 秒，之后酒才生效");
         Actors.charge(scene, vigilante, true);
         scene.idle(40);
         Actors.charge(scene, vigilante, false);
@@ -485,7 +485,7 @@ final class NoellesCivilianScenes {
         scene.idle(60);
         scene.overlay().showText(70)
                 .colored(PonderPalette.GREEN)
-                .text("威士忌：默认 30 秒护盾，一般能挡下一次致命攻击")
+                .text("【威士忌】：获得一层 40 秒护盾，能挡一次致命攻击")
                 .independent()
                 .attachKeyFrame();
         scene.idle(26);
@@ -503,12 +503,12 @@ final class NoellesCivilianScenes {
         scene.idle(16);
         Actors.charge(scene, killer, false);
         Actors.swing(scene, killer);
-        SceneCaptions.keyframeCaption(scene, 80, "被刀刺中也没倒下：护盾挡住了这一刀，附近响起一声盔甲声");
+        SceneCaptions.keyframeCaption(scene, 80, "护盾挡住了这一刀，附近的人会听到一声盔甲响");
         scene.idle(20);
         Actors.turn(scene, vigilante, facing(vigilanteSpot, killerSpot));
         Actors.hold(scene, vigilante, stack("wathe:revolver"));
         scene.idle(70);
-        SceneCaptions.caption(scene, 80, "另外：喝过车上普通饮品的人，在你视线里会亮绿色描边 40 秒");
+        SceneCaptions.caption(scene, 80, "喝了车上普通饮品的人，在你眼里会亮起绿色描边，持续 40 秒");
         scene.idle(90);
         scene.markAsFinished();
     }

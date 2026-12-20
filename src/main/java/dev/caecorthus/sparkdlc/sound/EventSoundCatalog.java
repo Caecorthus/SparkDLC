@@ -487,7 +487,11 @@ final class EventSoundCatalog {
                                 "bear/rys_t_visor_down",
                                 "bear/rys_t_visor_up",
                                 "bear/rys_t_ricochet",
+                                "bear/rys_t_ricochet_2",
+                                "bear/rys_t_ricochet_3",
                                 "bear/rys_t_visor_hit",
+                                "bear/rys_t_visor_hit_2",
+                                "bear/rys_t_visor_hit_3",
                                 "bear/earplugs_insert"
                         )
                 ),

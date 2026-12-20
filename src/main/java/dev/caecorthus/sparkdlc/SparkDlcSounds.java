@@ -353,12 +353,10 @@ public final class SparkDlcSounds {
     public static SoundEvent DUEL_SF;
     /**
      * Frozen contract (BEAR WP0): the eleven BEAR sound events, all variable range (the playing code picks the volume).
-     * The ricochet, visor hit and tinnitus files are the owner's picks of 2026-11-05 (helmet A, visor B, tinnitus B);
-     * the other eight are silent placeholders until the sound package delivers. The twelfth, the M2A1 sight click, left
-     * with the range adjustment (owner, 2026-11-11).
-     * 冻结契约（BEAR WP0）：十一个 BEAR 音效事件，均为可变范围（由播放代码决定音量）。跳弹、面罩命中与耳鸣音频为所有者
-     * 2026-11-05 的选择（头盔 A、面罩 B、耳鸣 B）；其余八个在音效工作包交付前为静音占位。第十二个（M2A1 瞄具咔嗒声）已随
-     * 射程调节一并移除（所有者 2026-11-11）。
+     * Shell and glass impacts are public; only the wearer hears tinnitus. The twelfth event, the M2A1 sight click,
+     * left with the range adjustment (owner, 2026-11-11).
+     * 冻结契约（BEAR WP0）：十一个 BEAR 音效事件，均为可变范围（由播放代码决定音量）。盔壳与面罩的命中声公开播放，
+     * 耳鸣仅佩戴者能听见。第十二个事件（M2A1 瞄具咔嗒声）已随射程调节一并移除（所有者 2026-11-11）。
      */
     public static final Identifier BEAR_M32_FIRE_ID = SparkDLC.id("bear.m32.fire");
     public static final Identifier BEAR_M32_LOAD_ID = SparkDLC.id("bear.m32.load");

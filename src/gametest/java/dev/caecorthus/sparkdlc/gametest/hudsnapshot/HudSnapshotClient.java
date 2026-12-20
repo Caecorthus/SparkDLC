@@ -42,8 +42,10 @@ import dev.doctor4t.wathe.client.WatheClient;
 import dev.doctor4t.wathe.client.gui.MoodRenderer;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedHandledScreen;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
+import dev.caecorthus.sparkdlc.client.hud.moodle.Moodle;
 import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleEffectsButton;
 import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleEffectsScreen;
+import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleHud;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.game.gamemode.MurderGameMode;
 import io.netty.buffer.Unpooled;
@@ -1859,14 +1861,10 @@ public final class HudSnapshotClient implements ClientModInitializer {
      * The body conditions of the case, as this client knows them (its own per-part bleeding tiers, fractures and effects are
      * synced to it). Every case waits until no bleeding, fracture or input effect of a case before is left, except the
      * sedation the player's side keeps ({@link HudSnapshotRound#sedatedBySide}, the killer cases), which it waits
-     * for instead; a case with conditions also waits for its tier, each part's bleeding tier, each fracture and the effects the server tick
-     * derives (the tier's bleeding effect, broken bone, pain and tremor), present or absent as expected. A case
-     * without conditions does not check pain, tremor or broken bone: a destroyed part of its health brings pain and
-     * tremor on its own, as it always has (and no broken-bone effect, which only a fracture shows).
-     * 本客户端所知的用例伤病状态（自己各部位的出血等级、骨折与效果都会同步给它）。每个用例都等到上一个用例留下的出血、骨折或输入效果
-     * 全部消失，但玩家所属一方保持的镇静（{@link HudSnapshotRound#sedatedBySide}，杀手用例）例外，用例反而要等它出现；带伤病的用例还要等其出血等级、每个部位的出血等级、每处骨折，以及服务端 tick 推导出的效果（该等级的出血效果、骨折、
-     * 疼痛与战栗）按预期出现或不出现。不带伤病的用例不检查疼痛、战栗与骨折：其血量中损毁的部位一向会自行带来疼痛与战栗
-     * （不带来骨折效果，那只由骨折显示）。
+     * for instead. Injuries and vanilla effects share the same row; only pain and tremor are server mirrors. A
+     * destroyed part alone can cause both, so cases without staged conditions do not check them.
+     * 本客户端按部位核对伤情与输入效果。所属一方给予的镇静（健康模式下的杀手用例）应保留。伤情和原版效果共用一行，
+     * 只有疼痛和战栗仍由服务端镜像。损毁部位本身就可能带来这两种效果，未布置伤情时不检查它们。
      */
     private static void conditionsMissing(ClientPlayerEntity player, HudSnapshotConditions conditions,
             List<String> missing) {
@@ -1887,15 +1885,27 @@ public final class HudSnapshotClient implements ClientModInitializer {
         for (HudSnapshotConditions.Effect effect : HudSnapshotConditions.Effect.values()) {
             expectEffect(player, effect.entry(), conditions.shows(effect, sedatedBySide), missing);
         }
+        List<Moodle> row = MoodleHud.effects(player);
         for (int tier = 1; tier <= BodyConditionRules.MAX_BLEEDING_TIER; tier++) {
-            expectEffect(player, BodyConditionEffects.bleeding(tier), tier == conditions.tier(), missing);
+            expectMoodle(row, BodyConditionEffects.bleeding(tier), tier == conditions.tier(), missing);
+        }
+        expectMoodle(row, BodyConditionEffects.brokenBone(), conditions.brokenBone(), missing);
+        for (HudSnapshotConditions.Effect effect : conditions.effects()) {
+            expectMoodle(row, effect.entry(), true, missing);
         }
         if (conditions.none()) {
             return;
         }
         expectEffect(player, BodyConditionEffects.pain(), conditions.pain(sedatedBySide), missing);
         expectEffect(player, BodyConditionEffects.tremor(), conditions.tremor(sedatedBySide), missing);
-        expectEffect(player, BodyConditionEffects.brokenBone(), conditions.brokenBone(), missing);
+    }
+
+    private static void expectMoodle(List<Moodle> row, RegistryEntry<StatusEffect> icon, boolean expected,
+            List<String> missing) {
+        long count = row.stream().filter(moodle -> moodle.icon().equals(icon)).count();
+        if (count != (expected ? 1 : 0)) {
+            missing.add("moodle " + icon.getIdAsString() + " appears " + count + " times");
+        }
     }
 
     private static void expectEffect(ClientPlayerEntity player, RegistryEntry<StatusEffect> effect, boolean expected,

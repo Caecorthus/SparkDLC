@@ -19,10 +19,10 @@ import net.minecraft.server.network.ServerPlayerEntity;
  *
  * <p>The moodle of the Specter's fear ({@code sparkdlc:specter_fear}, owner 2026-12-15: "幽魂造成的恐惧弄成一个 moddle", shown
  * as 惊悚: "那这一版叫惊悚好了"): registered only for its name, icon and category, and never given to anyone.
- * {@link SpecterFearComponent} stays the one place fear lives; the client builds the shown instance from it
+ * {@link SpecterFearComponent} stays the one place fear lives; the client builds the badge from it
  * ({@code SpecterFearMoodle}). Not {@code sparkdlc:fear} (恐惧), the health-mode effect, which brings Tremor.
  * 幽魂恐惧的 moodle（{@code sparkdlc:specter_fear}，所有者 2026-12-15，显示名为“惊悚”）：只为名称、图标与类别而注册，从不施加给
- * 任何人。恐惧仍只存在于 {@link SpecterFearComponent}；客户端据此构造要显示的实例（{@code SpecterFearMoodle}）。它不是血量模式的
+ * 任何人。恐惧仍只存在于 {@link SpecterFearComponent}；客户端据此构造徽章（{@code SpecterFearMoodle}）。它不是血量模式的
  * {@code sparkdlc:fear}（恐惧），后者会带来战栗。
  */
 public final class SpecterEffects {

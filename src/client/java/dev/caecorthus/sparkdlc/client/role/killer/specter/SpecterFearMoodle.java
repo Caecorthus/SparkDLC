@@ -1,10 +1,10 @@
 package dev.caecorthus.sparkdlc.client.role.killer.specter;
 
+import dev.caecorthus.sparkdlc.client.hud.moodle.Moodle;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterEffects;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterFearComponent;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.effect.StatusEffect;
-import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.registry.entry.RegistryEntry;
 
 import java.util.List;
@@ -20,13 +20,12 @@ public final class SpecterFearMoodle {
     private SpecterFearMoodle() {
     }
 
-    public static List<StatusEffectInstance> shown(ClientPlayerEntity player) {
+    public static List<Moodle> shown(ClientPlayerEntity player) {
         SpecterFearComponent fear = SpecterFearComponent.KEY.get(player);
         if (fear.level() <= 0) {
             return List.of();
         }
-        return List.of(new StatusEffectInstance(SpecterEffects.fear(), fear.ticksLeftOnClient(), fear.level() - 1,
-                false, false, true));
+        return List.of(new Moodle(SpecterEffects.fear(), fear.level(), fear.level(), 0, fear.ticksLeftOnClient()));
     }
 
     public static boolean is(RegistryEntry<StatusEffect> type) {

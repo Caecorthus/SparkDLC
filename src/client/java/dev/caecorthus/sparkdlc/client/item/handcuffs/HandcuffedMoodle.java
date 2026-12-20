@@ -1,10 +1,10 @@
 package dev.caecorthus.sparkdlc.client.item.handcuffs;
 
+import dev.caecorthus.sparkdlc.client.hud.moodle.Moodle;
 import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsEffects;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.effect.StatusEffect;
-import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.registry.entry.RegistryEntry;
 
 import java.util.List;
@@ -19,12 +19,11 @@ public final class HandcuffedMoodle {
     private HandcuffedMoodle() {
     }
 
-    public static List<StatusEffectInstance> shown(ClientPlayerEntity player) {
+    public static List<Moodle> shown(ClientPlayerEntity player) {
         if (!Handcuffs.isCuffed(player)) {
             return List.of();
         }
-        return List.of(new StatusEffectInstance(HandcuffsEffects.handcuffed(), StatusEffectInstance.INFINITE, 0,
-                false, false, true));
+        return List.of(Moodle.state(HandcuffsEffects.handcuffed()));
     }
 
     public static boolean is(RegistryEntry<StatusEffect> type) {

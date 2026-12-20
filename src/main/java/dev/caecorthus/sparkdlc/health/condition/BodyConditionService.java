@@ -41,12 +41,10 @@ import java.util.UUID;
  * resolves to the part's cause as its weapon, and when the victim really died of it the part's {@link BleedOutDebt}
  * is paid, once (owner 2026-12-02, {@link #bleed}). Then pain (an impaired limb, a foot included, a destroyed stomach,
  * or a timed pain still owed, {@link BodyConditions#causePain}; not sedated), the continuous
- * pain counter, tremor (200 ticks of it, or Fear, not sedated), and last the mirror effects are reconciled: one
- * bleeding effect per tier that some part has, amplifier = the number of parts at that tier - 1, added or changed
- * only when they differ from what the player has, never re-added every tick (the one {@code broken_bone} counts the
- * arms, legs and feet that are fractured, destroyed or not, see {@link BodyConditionEffects}), and the leg, foot and
- * stomach penalties follow ({@link BodyConditionPenalties}; for anyone the pool does not cover they are taken off with
- * the mirror effects).
+ * pain counter, tremor (200 ticks of it, or Fear, not sedated), and last the pain and tremor mirror effects are
+ * reconciled only when they differ from what the player has. The client reads bleeding and fractures directly from
+ * the synced component. The leg, foot and stomach penalties follow ({@link BodyConditionPenalties}; for anyone the
+ * pool does not cover they are taken off with the mirror effects).
  * Sedated means the {@code sedation} or the {@code last_stand} effect; before pain is judged, a player whose effective
  * faction is the killers' or whose role is the Undercover is given an infinite {@code sedation} (owner 2026-12-04,
  * {@link BodyConditions#isSedatedBySide}), taken off again when that stops. Time cures only minor (15 s) and moderate
@@ -66,8 +64,7 @@ import java.util.UUID;
  * 玩家名下（若其在线）；该击杀执行期间其死因（{@code DeathCause}，{@link #resolveDeath}）以该部位的起因为武器，受害者真的因它而死时支付该部位的
  * {@link BleedOutDebt}，仅一次（所有者 2026-12-02，{@link #bleed}）。然后是疼痛（有受损的肢体，包括脚，或胃部损毁，或尚欠定时疼痛，{@link BodyConditions#causePain}；且未镇静）、
  * 持续疼痛计数、战栗（持续疼痛 200 刻或恐惧，且未镇静），
- * 最后核对镜像效果：每个有部位处于的等级一个出血效果，效果等级 = 处于该等级的部位数 - 1；只在与玩家现有效果不同时才添加或修改，
- * 绝不每刻重新添加（唯一的 {@code broken_bone} 统计已骨折的手臂、腿与脚（无论是否损毁），见 {@link BodyConditionEffects}），随后是
+ * 最后核对疼痛与战栗的镜像效果，只在与玩家现有效果不同时才添加或修改。客户端直接从同步的组件读取出血与骨折。随后是
  * 腿部、脚部与胃部惩罚（{@link BodyConditionPenalties}；对血量池不覆盖的玩家，它们与镜像效果一起被移除）。
  * 镇静指拥有 {@code sedation} 或 {@code last_stand} 效果；在判断疼痛之前，有效阵营为杀手或身份为卧底的玩家会获得无限时长的
  * {@code sedation}（所有者 2026-12-04，{@link BodyConditions#isSedatedBySide}），条件不再成立时再移除。时间只会治愈部位的小流血（15 秒）与中等出血（60 秒）（所有者
@@ -178,28 +175,9 @@ public final class BodyConditionService {
         boolean tremor = BodyConditionRules.trembles(painTicks,
                 player.hasStatusEffect(BodyConditionEffects.fear()), sedated);
 
-        int[] partsAtTier = new int[BodyConditionRules.MAX_BLEEDING_TIER + 1];
-        for (BodyPart part : PARTS) {
-            partsAtTier[condition.bleedingTier(part)]++;
-        }
-        for (int each = 1; each <= BodyConditionRules.MAX_BLEEDING_TIER; each++) {
-            reconcile(player, BodyConditionEffects.bleeding(each), partsAtTier[each] - 1);
-        }
+        removeOldWoundMirrors(player);
         reconcile(player, BodyConditionEffects.pain(), pain ? 0 : -1);
         reconcile(player, BodyConditionEffects.tremor(), tremor ? 0 : -1);
-        // The fracture mirror shows fractures only, destroyed or not (owner 2026-12-05: the fracture moodle must not
-        // vanish when its limb is destroyed); a destroyed limb or foot that is not fractured is shown by its part going
-        // dark, like the stomach, and still counts as impaired for everything above and below. One effect for every
-        // fractured arm, leg and foot (owner 2026-12-04).
-        // 骨折镜像只显示骨折，无论是否损毁（所有者 2026-12-05：肢体损毁后骨折 moodle 不能消失）；未骨折的损毁肢体或脚由其部位
-        // 变暗来显示（与胃部相同），在上下文的各项规则里仍算受损。骨折的手臂、腿与脚共用一个效果（所有者 2026-12-04）。
-        int shownFractures = 0;
-        for (BodyPart part : PARTS) {
-            if (BodyConditionRules.isLimb(part)) {
-                shownFractures += shownFracture(condition, part);
-            }
-        }
-        reconcile(player, BodyConditionEffects.brokenBone(), shownFractures - 1);
         BodyConditionPenalties.tick(player, condition, legs, feet, sedated);
     }
 
@@ -306,15 +284,6 @@ public final class BodyConditionService {
     }
 
     /**
-     * 1 when the limb's fracture is shown by its mirror effect: fractured, whether destroyed or not (owner
-     * 2026-12-05; until then a destroyed limb hid its fracture until restored), else 0.
-     * 肢体的骨折由镜像效果显示时为 1：已骨折，无论是否损毁（所有者 2026-12-05；此前损毁的肢体在恢复之前隐藏其骨折），否则为 0。
-     */
-    static int shownFracture(BodyConditionComponent condition, BodyPart limb) {
-        return condition.isFractured(limb) ? 1 : 0;
-    }
-
-    /**
      * Server only: clears {@code player}'s conditions and takes the mirror effects off; Wathe's {@code ResetPlayer}
      * and a committed death call it. / 仅服务端：清空 {@code player} 的伤病状态并移除镜像效果；由 Wathe 的
      * {@code ResetPlayer} 与真正落定的死亡调用。
@@ -379,14 +348,22 @@ public final class BodyConditionService {
         }
     }
 
-    private static void removeMirrorEffects(ServerPlayerEntity player) {
-        reconcileSideSedation(player, BodyConditionComponent.KEY.get(player), false);
+    /**
+     * Older saves can still carry these infinite effects, even while the wound itself is active.
+     * 旧存档可能仍带有这些无限时长的效果，即使伤口还在也要移除。
+     */
+    private static void removeOldWoundMirrors(ServerPlayerEntity player) {
         for (int tier = 1; tier <= BodyConditionRules.MAX_BLEEDING_TIER; tier++) {
             reconcile(player, BodyConditionEffects.bleeding(tier), -1);
         }
+        reconcile(player, BodyConditionEffects.brokenBone(), -1);
+    }
+
+    private static void removeMirrorEffects(ServerPlayerEntity player) {
+        reconcileSideSedation(player, BodyConditionComponent.KEY.get(player), false);
+        removeOldWoundMirrors(player);
         reconcile(player, BodyConditionEffects.pain(), -1);
         reconcile(player, BodyConditionEffects.tremor(), -1);
-        reconcile(player, BodyConditionEffects.brokenBone(), -1);
         BodyConditionPenalties.remove(player);
     }
 }

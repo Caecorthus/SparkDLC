@@ -1,225 +1,447 @@
 {
-  "texture_size": [64, 64],
+  "texture_size": [16, 16],
   "textures": {
     "0": "sparkdlc:item/recon_scanner_placed",
     "particle": "sparkdlc:item/recon_scanner_placed"
   },
   "elements": [
     {
-      "name": "Rubber sole",
-      "from": [5.5, 0, 6.25],
-      "to": [10.5, 0.25, 9.75],
+      "name": "Magnetic foot front",
+      "from": [7.637563, 0, 7.125],
+      "to": [8.362437, 0.25, 8.875],
       "faces": {
-        "north": {"uv": [11, 3.5, 16, 3.75], "texture": "#0"},
-        "south": {"uv": [11, 3.5, 16, 3.75], "texture": "#0"},
-        "west": {"uv": [10.5, 10.5, 14, 10.75], "texture": "#0"},
-        "east": {"uv": [10.5, 10.5, 14, 10.75], "texture": "#0"},
-        "down": {"uv": [11, 0, 16, 3.5], "texture": "#0"}
+        "north": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "south": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [3, 15, 4, 16], "texture": "#0"}
       }
     },
     {
-      "name": "Steel plinth",
-      "from": [5.25, 0.25, 6],
-      "to": [10.75, 1, 10],
+      "name": "Magnetic foot side",
+      "from": [7.125, 0.006, 7.637563],
+      "to": [8.875, 0.244, 8.362437],
       "faces": {
-        "north": {"uv": [0, 4, 5.5, 4.75], "texture": "#0"},
-        "south": {"uv": [5.5, 4, 11, 4.75], "texture": "#0"},
-        "west": {"uv": [4.5, 8, 8.5, 8.75], "texture": "#0"},
-        "east": {"uv": [4.5, 8, 8.5, 8.75], "texture": "#0"},
-        "down": {"uv": [0, 0, 5.5, 4], "texture": "#0"},
-        "up": {"uv": [5.5, 0, 11, 4], "texture": "#0"}
+        "west": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "east": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [3, 15, 4, 16], "texture": "#0"}
       }
     },
     {
-      "name": "Port yoke stem",
-      "from": [5.25, 1, 8],
-      "to": [5.75, 2.25, 9.25],
+      "name": "Magnetic foot left bevel",
+      "from": [7.637563, 0.012, 7.125],
+      "to": [8.362437, 0.238, 8.875],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 0.125, 8]},
       "faces": {
-        "north": {"uv": [15.5, 8, 16, 9.25], "texture": "#0"},
-        "south": {"uv": [15.5, 8, 16, 9.25], "texture": "#0"},
-        "west": {"uv": [12.5, 13.75, 13.75, 15], "texture": "#0"},
-        "east": {"uv": [12.5, 13.75, 13.75, 15], "texture": "#0"}
+        "north": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "south": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [3, 15, 4, 16], "texture": "#0"}
       }
     },
     {
-      "name": "Port yoke cheek",
-      "from": [5.25, 2.25, 8],
-      "to": [5.75, 4.25, 9.25],
+      "name": "Magnetic foot right bevel",
+      "from": [7.125, 0.018, 7.637563],
+      "to": [8.875, 0.232, 8.362437],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 0.125, 8]},
       "faces": {
-        "north": {"uv": [10, 11, 10.5, 13], "texture": "#0"},
-        "south": {"uv": [10, 11, 10.5, 13], "texture": "#0"},
-        "west": {"uv": [2.5, 13.75, 3.75, 15.75], "texture": "#0"},
-        "up": {"uv": [15.25, 12.25, 15.75, 13.5], "texture": "#0"}
+        "west": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "east": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [3, 15, 4, 16], "texture": "#0"}
       }
     },
     {
-      "name": "Port pivot",
-      "from": [5, 2.75, 8],
-      "to": [5.25, 4, 9.25],
+      "name": "Piston front",
+      "from": [7.683127, 0.24, 7.235],
+      "to": [8.316873, 1.49, 8.765],
       "faces": {
-        "north": {"uv": [15.75, 9.25, 16, 10.5], "texture": "#0"},
-        "south": {"uv": [15.75, 9.25, 16, 10.5], "texture": "#0"},
-        "west": {"uv": [13.75, 13.75, 15, 15], "texture": "#0"},
-        "down": {"uv": [15.75, 10.5, 16, 11.75], "texture": "#0"},
-        "up": {"uv": [13.75, 10.75, 14, 12], "texture": "#0"}
+        "north": {"uv": [9, 0, 11, 3], "texture": "#0"},
+        "south": {"uv": [9, 0, 11, 3], "texture": "#0"}
       }
     },
     {
-      "name": "Starboard yoke stem",
-      "from": [10.25, 1, 8],
-      "to": [10.75, 2.25, 9.25],
+      "name": "Piston side",
+      "from": [7.235, 0.24, 7.683127],
+      "to": [8.765, 1.49, 8.316873],
       "faces": {
-        "north": {"uv": [15.5, 8, 16, 9.25], "texture": "#0"},
-        "south": {"uv": [15.5, 8, 16, 9.25], "texture": "#0"},
-        "west": {"uv": [12.5, 13.75, 13.75, 15], "texture": "#0"},
-        "east": {"uv": [12.5, 13.75, 13.75, 15], "texture": "#0"}
+        "west": {"uv": [9, 0, 11, 3], "texture": "#0"},
+        "east": {"uv": [9, 0, 11, 3], "texture": "#0"}
       }
     },
     {
-      "name": "Starboard yoke cheek",
-      "from": [10.25, 2.25, 8],
-      "to": [10.75, 4.25, 9.25],
+      "name": "Piston left bevel",
+      "from": [7.683127, 0.24, 7.235],
+      "to": [8.316873, 1.49, 8.765],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 0.865, 8]},
       "faces": {
-        "north": {"uv": [10, 11, 10.5, 13], "texture": "#0"},
-        "south": {"uv": [10, 11, 10.5, 13], "texture": "#0"},
-        "east": {"uv": [2.5, 13.75, 3.75, 15.75], "texture": "#0"},
-        "up": {"uv": [15.25, 12.25, 15.75, 13.5], "texture": "#0"}
+        "north": {"uv": [9, 0, 11, 3], "texture": "#0"},
+        "south": {"uv": [9, 0, 11, 3], "texture": "#0"}
       }
     },
     {
-      "name": "Starboard pivot",
-      "from": [10.75, 2.75, 8],
-      "to": [11, 4, 9.25],
+      "name": "Piston right bevel",
+      "from": [7.235, 0.24, 7.683127],
+      "to": [8.765, 1.49, 8.316873],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 0.865, 8]},
       "faces": {
-        "north": {"uv": [15.75, 9.25, 16, 10.5], "texture": "#0"},
-        "south": {"uv": [15.75, 9.25, 16, 10.5], "texture": "#0"},
-        "east": {"uv": [13.75, 13.75, 15, 15], "texture": "#0"},
-        "down": {"uv": [15.75, 10.5, 16, 11.75], "texture": "#0"},
-        "up": {"uv": [13.75, 10.75, 14, 12], "texture": "#0"}
+        "west": {"uv": [9, 0, 11, 3], "texture": "#0"},
+        "east": {"uv": [9, 0, 11, 3], "texture": "#0"}
       }
     },
     {
-      "name": "Brass bezel 1",
-      "from": [6.75, 1.25, 6.25],
-      "to": [9.25, 1.75, 7],
+      "name": "Instrument sleeve front",
+      "from": [7.585786, 1.46, 7],
+      "to": [8.414214, 4.46, 9],
       "faces": {
-        "north": {"uv": [5, 13.25, 7.5, 13.75], "texture": "#0"},
-        "west": {"uv": [7.5, 12.5, 8.25, 13], "texture": "#0"},
-        "east": {"uv": [8.25, 12.5, 9, 13], "texture": "#0"},
-        "down": {"uv": [4.25, 11, 6.75, 11.75], "texture": "#0"}
+        "north": {"uv": [0, 0, 2, 8], "texture": "#0"},
+        "south": {"uv": [0, 0, 2, 8], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"}
       }
     },
     {
-      "name": "Enamel drum 1",
-      "from": [6.75, 1.25, 7.75],
-      "to": [9.25, 1.75, 9.5],
+      "name": "Instrument sleeve side",
+      "from": [7, 1.466, 7.585786],
+      "to": [9, 4.46, 8.414214],
       "faces": {
-        "south": {"uv": [10, 13.25, 12.5, 13.75], "texture": "#0"},
-        "west": {"uv": [9, 4.75, 10.75, 5.25], "texture": "#0"},
-        "east": {"uv": [9, 5.25, 10.75, 5.75], "texture": "#0"},
-        "down": {"uv": [13.5, 6.25, 16, 8], "texture": "#0"}
+        "west": {"uv": [0, 0, 2, 8], "texture": "#0"},
+        "east": {"uv": [0, 0, 2, 8], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"}
       }
     },
     {
-      "name": "Brass bezel 2",
-      "from": [6.25, 1.75, 6.25],
-      "to": [9.75, 2.25, 7],
+      "name": "Instrument sleeve left bevel",
+      "from": [7.585786, 1.472, 7],
+      "to": [8.414214, 4.46, 9],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 2.966, 8]},
       "faces": {
-        "north": {"uv": [0, 10.25, 3.5, 10.75], "texture": "#0"},
-        "west": {"uv": [7.5, 12.5, 8.25, 13], "texture": "#0"},
-        "east": {"uv": [8.25, 12.5, 9, 13], "texture": "#0"},
-        "down": {"uv": [3.5, 8.75, 7, 9.5], "texture": "#0"}
+        "north": {"uv": [3, 0, 5, 8], "texture": "#0"},
+        "south": {"uv": [3, 0, 5, 8], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"}
       }
     },
     {
-      "name": "Enamel drum 2",
-      "from": [6.25, 1.75, 7.75],
-      "to": [9.75, 2.25, 9.5],
+      "name": "Instrument sleeve right bevel",
+      "from": [7, 1.478, 7.585786],
+      "to": [9, 4.46, 8.414214],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 2.969, 8]},
       "faces": {
-        "south": {"uv": [3.5, 10.25, 7, 10.75], "texture": "#0"},
-        "west": {"uv": [9, 4.75, 10.75, 5.25], "texture": "#0"},
-        "east": {"uv": [9, 5.25, 10.75, 5.75], "texture": "#0"},
-        "down": {"uv": [8.5, 8, 12, 9.75], "texture": "#0"}
+        "west": {"uv": [3, 0, 5, 8], "texture": "#0"},
+        "east": {"uv": [3, 0, 5, 8], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"}
       }
     },
     {
-      "name": "Brass bezel 3",
-      "from": [5.75, 2.25, 6.25],
-      "to": [10.25, 4.75, 7],
+      "name": "Cap front",
+      "from": [7.559898, 4.19, 6.9375],
+      "to": [8.440102, 4.8, 9.0625],
       "faces": {
-        "north": {"uv": [11, 3.75, 15.5, 6.25], "texture": "#0"},
-        "west": {"uv": [13, 10.75, 13.75, 13.25], "texture": "#0"},
-        "east": {"uv": [9.25, 11, 10, 13.5], "texture": "#0"},
-        "down": {"uv": [4.5, 6.5, 9, 7.25], "texture": "#0"},
-        "up": {"uv": [0, 7.25, 4.5, 8], "texture": "#0"}
+        "north": {"uv": [6, 7, 8, 9], "texture": "#0"},
+        "south": {"uv": [6, 7, 8, 9], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [6, 4, 8, 6], "texture": "#0"}
       }
     },
     {
-      "name": "Enamel drum 3",
-      "from": [5.75, 2.25, 7.75],
-      "to": [10.25, 4.75, 9.5],
+      "name": "Cap side",
+      "from": [6.9375, 4.196, 7.559898],
+      "to": [9.0625, 4.794, 8.440102],
       "faces": {
-        "south": {"uv": [0, 4.75, 4.5, 7.25], "texture": "#0"},
-        "west": {"uv": [14, 9.75, 15.75, 12.25], "texture": "#0"},
-        "east": {"uv": [0, 11, 1.75, 13.5], "texture": "#0"},
-        "down": {"uv": [4.5, 4.75, 9, 6.5], "texture": "#0"},
-        "up": {"uv": [9, 6.25, 13.5, 8], "texture": "#0"}
+        "west": {"uv": [6, 7, 8, 9], "texture": "#0"},
+        "east": {"uv": [6, 7, 8, 9], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [6, 4, 8, 6], "texture": "#0"}
       }
     },
     {
-      "name": "Brass bezel 4",
-      "from": [6.25, 4.75, 6.25],
-      "to": [9.75, 5.25, 7],
+      "name": "Cap left bevel",
+      "from": [7.559898, 4.202, 6.9375],
+      "to": [8.440102, 4.788, 9.0625],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 4.495, 8]},
       "faces": {
-        "north": {"uv": [7, 10.5, 10.5, 11], "texture": "#0"},
-        "west": {"uv": [7.5, 12.5, 8.25, 13], "texture": "#0"},
-        "east": {"uv": [8.25, 12.5, 9, 13], "texture": "#0"},
-        "up": {"uv": [7, 9.75, 10.5, 10.5], "texture": "#0"}
+        "north": {"uv": [6, 7, 8, 9], "texture": "#0"},
+        "south": {"uv": [6, 7, 8, 9], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [6, 4, 8, 6], "texture": "#0"}
       }
     },
     {
-      "name": "Enamel drum 4",
-      "from": [6.25, 4.75, 7.75],
-      "to": [9.75, 5.25, 9.5],
+      "name": "Cap right bevel",
+      "from": [6.9375, 4.208, 7.559898],
+      "to": [9.0625, 4.782, 8.440102],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 4.495, 8]},
       "faces": {
-        "south": {"uv": [3.5, 10.25, 7, 10.75], "texture": "#0"},
-        "west": {"uv": [9, 5.75, 10.75, 6.25], "texture": "#0"},
-        "east": {"uv": [7.5, 11.75, 9.25, 12.25], "texture": "#0"},
-        "up": {"uv": [12, 8, 15.5, 9.75], "texture": "#0"}
+        "west": {"uv": [6, 7, 8, 9], "texture": "#0"},
+        "east": {"uv": [6, 7, 8, 9], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [6, 4, 8, 6], "texture": "#0"}
       }
     },
     {
-      "name": "Brass bezel 5",
-      "from": [6.75, 5.25, 6.25],
-      "to": [9.25, 5.75, 7],
+      "name": "Retaining collar front",
+      "from": [7.560934, 1.48, 6.94],
+      "to": [8.439066, 1.82, 9.06],
       "faces": {
-        "north": {"uv": [12.5, 13.25, 15, 13.75], "texture": "#0"},
-        "west": {"uv": [7.5, 12.5, 8.25, 13], "texture": "#0"},
-        "east": {"uv": [8.25, 12.5, 9, 13], "texture": "#0"},
-        "up": {"uv": [5, 11.75, 7.5, 12.5], "texture": "#0"}
+        "north": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "south": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [4, 15, 5, 16], "texture": "#0"}
       }
     },
     {
-      "name": "Enamel drum 5",
-      "from": [6.75, 5.25, 7.75],
-      "to": [9.25, 5.75, 9.5],
+      "name": "Retaining collar side",
+      "from": [6.94, 1.486, 7.560934],
+      "to": [9.06, 1.814, 8.439066],
       "faces": {
-        "south": {"uv": [10, 13.25, 12.5, 13.75], "texture": "#0"},
-        "west": {"uv": [9, 5.75, 10.75, 6.25], "texture": "#0"},
-        "east": {"uv": [7.5, 11.75, 9.25, 12.25], "texture": "#0"},
-        "up": {"uv": [1.75, 11, 4.25, 12.75], "texture": "#0"}
+        "west": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "east": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [4, 15, 5, 16], "texture": "#0"}
       }
     },
     {
-      "name": "Vented back",
-      "from": [6.75, 2.25, 9.5],
-      "to": [9.25, 4.75, 10],
+      "name": "Retaining collar left bevel",
+      "from": [7.560934, 1.492, 6.94],
+      "to": [8.439066, 1.808, 9.06],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 1.65, 8]},
       "faces": {
-        "south": {"uv": [10.5, 10.75, 13, 13.25], "texture": "#0"},
-        "west": {"uv": [15.5, 3.75, 16, 6.25], "texture": "#0"},
-        "east": {"uv": [15.5, 3.75, 16, 6.25], "texture": "#0"},
-        "down": {"uv": [7.5, 13.5, 10, 14], "texture": "#0"},
-        "up": {"uv": [0, 13.75, 2.5, 14.25], "texture": "#0"}
+        "north": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "south": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [4, 15, 5, 16], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Retaining collar right bevel",
+      "from": [6.94, 1.498, 7.560934],
+      "to": [9.06, 1.802, 8.439066],
+      "rotation": {"angle": 45, "axis": "y", "origin": [8, 1.65, 8]},
+      "faces": {
+        "west": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "east": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [4, 15, 5, 16], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Right joint",
+      "from": [8.76, 1.065, 7.7175],
+      "to": [9.24, 1.615, 8.2825],
+      "faces": {
+        "north": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "south": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "west": {"uv": [9, 4, 10, 5], "texture": "#0"},
+        "east": {"uv": [9, 4, 10, 5], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [3, 15, 4, 16], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Right outrigger",
+      "from": [8.76, 0.7125, 7.745],
+      "to": [10.74, 0.9775, 8.255],
+      "rotation": {"angle": -45, "axis": "z", "origin": [9.75, 0.845, 8]},
+      "faces": {
+        "north": {"uv": [4, 9, 5, 10], "texture": "#0"},
+        "south": {"uv": [4, 9, 5, 10], "texture": "#0"},
+        "west": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "east": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [2, 9, 3, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Right shoe",
+      "from": [10.125, 0, 7.6925],
+      "to": [10.735, 0.392, 8.3075],
+      "faces": {
+        "north": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "south": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "west": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "east": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [6, 9, 7, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Left joint",
+      "from": [6.76, 1.065, 7.7175],
+      "to": [7.24, 1.615, 8.2825],
+      "faces": {
+        "north": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "south": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "west": {"uv": [9, 4, 10, 5], "texture": "#0"},
+        "east": {"uv": [9, 4, 10, 5], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [3, 15, 4, 16], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Left outrigger",
+      "from": [5.26, 0.7125, 7.745],
+      "to": [7.24, 0.9775, 8.255],
+      "rotation": {"angle": 45, "axis": "z", "origin": [6.25, 0.845, 8]},
+      "faces": {
+        "north": {"uv": [4, 9, 5, 10], "texture": "#0"},
+        "south": {"uv": [4, 9, 5, 10], "texture": "#0"},
+        "west": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "east": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [2, 9, 3, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Left shoe",
+      "from": [5.265, 0, 7.6925],
+      "to": [5.875, 0.392, 8.3075],
+      "faces": {
+        "north": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "south": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "west": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "east": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [6, 9, 7, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Rear joint",
+      "from": [7.7175, 1.065, 8.76],
+      "to": [8.2825, 1.615, 9.24],
+      "faces": {
+        "north": {"uv": [9, 4, 10, 5], "texture": "#0"},
+        "south": {"uv": [9, 4, 10, 5], "texture": "#0"},
+        "west": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "east": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [3, 15, 4, 16], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Rear outrigger",
+      "from": [7.745, 0.7125, 8.76],
+      "to": [8.255, 0.9775, 10.74],
+      "rotation": {"angle": 45, "axis": "x", "origin": [8, 0.845, 9.75]},
+      "faces": {
+        "north": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "south": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "west": {"uv": [4, 9, 5, 10], "texture": "#0"},
+        "east": {"uv": [4, 9, 5, 10], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [2, 9, 3, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Rear shoe",
+      "from": [7.6925, 0, 10.125],
+      "to": [8.3075, 0.392, 10.735],
+      "faces": {
+        "north": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "south": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "west": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "east": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [6, 9, 7, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Front joint",
+      "from": [7.7175, 1.065, 6.76],
+      "to": [8.2825, 1.615, 7.24],
+      "faces": {
+        "north": {"uv": [9, 4, 10, 5], "texture": "#0"},
+        "south": {"uv": [9, 4, 10, 5], "texture": "#0"},
+        "west": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "east": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [3, 15, 4, 16], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Front outrigger",
+      "from": [7.745, 0.7125, 5.26],
+      "to": [8.255, 0.9775, 7.24],
+      "rotation": {"angle": -45, "axis": "x", "origin": [8, 0.845, 6.25]},
+      "faces": {
+        "north": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "south": {"uv": [2, 15, 3, 16], "texture": "#0"},
+        "west": {"uv": [4, 9, 5, 10], "texture": "#0"},
+        "east": {"uv": [4, 9, 5, 10], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [2, 9, 3, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Front shoe",
+      "from": [7.6925, 0, 5.265],
+      "to": [8.3075, 0.392, 5.875],
+      "faces": {
+        "north": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "south": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "west": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "east": {"uv": [0, 9, 1, 11], "texture": "#0"},
+        "down": {"uv": [1, 15, 2, 16], "texture": "#0"},
+        "up": {"uv": [6, 9, 7, 10], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Long socket",
+      "from": [7.4925, 4.78, 7.7525],
+      "to": [7.8675, 5.04, 8.1275],
+      "faces": {
+        "north": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "south": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "west": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "east": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "up": {"uv": [3, 15, 4, 16], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Long whip",
+      "from": [7.6015, 5.04, 7.8615],
+      "to": [7.7585, 6.375, 8.0185],
+      "faces": {
+        "north": {"uv": [9, 6, 10, 7], "texture": "#0"},
+        "south": {"uv": [9, 6, 10, 7], "texture": "#0"},
+        "west": {"uv": [9, 6, 10, 7], "texture": "#0"},
+        "east": {"uv": [9, 6, 10, 7], "texture": "#0"},
+        "up": {"uv": [4, 15, 5, 16], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Antenna marker",
+      "from": [7.5865, 6.155, 7.8465],
+      "to": [7.7735, 6.345, 8.0335],
+      "faces": {
+        "north": {"uv": [5, 15, 6, 16], "texture": "#0"},
+        "south": {"uv": [5, 15, 6, 16], "texture": "#0"},
+        "west": {"uv": [5, 15, 6, 16], "texture": "#0"},
+        "east": {"uv": [5, 15, 6, 16], "texture": "#0"},
+        "down": {"uv": [6, 15, 7, 16], "texture": "#0"},
+        "up": {"uv": [7, 15, 8, 16], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Short socket",
+      "from": [8.1525, 4.78, 7.9675],
+      "to": [8.5275, 5.04, 8.3425],
+      "faces": {
+        "north": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "south": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "west": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "east": {"uv": [6, 2, 8, 3], "texture": "#0"},
+        "up": {"uv": [3, 15, 4, 16], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Short whip",
+      "from": [8.2725, 5.04, 8.0875],
+      "to": [8.4075, 5.66, 8.2225],
+      "faces": {
+        "north": {"uv": [9, 6, 10, 7], "texture": "#0"},
+        "south": {"uv": [9, 6, 10, 7], "texture": "#0"},
+        "west": {"uv": [9, 6, 10, 7], "texture": "#0"},
+        "east": {"uv": [9, 6, 10, 7], "texture": "#0"},
+        "up": {"uv": [4, 15, 5, 16], "texture": "#0"}
       }
     }
   ],

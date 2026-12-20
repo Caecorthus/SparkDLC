@@ -1,20 +1,34 @@
 {
-  "texture_size": [32, 32],
+  "texture_size": [16, 16],
   "textures": {
     "0": "sparkdlc:item/detection_device_placed",
     "particle": "sparkdlc:item/detection_device_placed"
   },
   "elements": [
     {
-      "name": "Amber lens",
-      "from": [6.75, 1.75, 6.75],
-      "to": [9.25, 2.25, 7.75],
+      "name": "Lateral pulse",
+      "from": [7.11875, 0.61875, 7.65],
+      "to": [8.88125, 1.31875, 8.35],
       "faces": {
-        "north": {"uv": [5, 8, 10, 9], "texture": "#0"},
-        "south": {"uv": [10, 8, 15, 9], "texture": "#0"},
-        "west": {"uv": [10, 9, 12, 10], "texture": "#0"},
-        "east": {"uv": [10, 9, 12, 10], "texture": "#0"},
-        "up": {"uv": [0, 7, 5, 9], "texture": "#0"}
+        "west": {"uv": [3, 0, 7, 4], "texture": "#0"},
+        "east": {"uv": [3, 0, 7, 4], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Crown pulse",
+      "from": [7.65, 0.0875, 7.65],
+      "to": [8.35, 1.85, 8.35],
+      "faces": {
+        "up": {"uv": [3, 0, 7, 4], "texture": "#0"}
+      }
+    },
+    {
+      "name": "Fore and aft pulse",
+      "from": [7.65, 0.61875, 7.11875],
+      "to": [8.35, 1.31875, 8.88125],
+      "faces": {
+        "north": {"uv": [3, 0, 7, 4], "texture": "#0"},
+        "south": {"uv": [3, 0, 7, 4], "texture": "#0"}
       }
     }
   ],

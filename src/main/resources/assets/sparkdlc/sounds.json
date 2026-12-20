@@ -812,13 +812,17 @@
   "bear.rys_t.ricochet": {
     "subtitle": "subtitles.sparkdlc.bear.rys_t.ricochet",
     "sounds": [
-      "sparkdlc:bear/rys_t_ricochet"
+      "sparkdlc:bear/rys_t_ricochet",
+      "sparkdlc:bear/rys_t_ricochet_2",
+      "sparkdlc:bear/rys_t_ricochet_3"
     ]
   },
   "bear.rys_t.visor_hit": {
     "subtitle": "subtitles.sparkdlc.bear.rys_t.visor_hit",
     "sounds": [
-      "sparkdlc:bear/rys_t_visor_hit"
+      "sparkdlc:bear/rys_t_visor_hit",
+      "sparkdlc:bear/rys_t_visor_hit_2",
+      "sparkdlc:bear/rys_t_visor_hit_3"
     ]
   },
   "bear.rys_t.tinnitus": {

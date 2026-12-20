@@ -6720,9 +6720,9 @@ Current build baseline:
     entity `sparkdlc:smoke_round_40mm` = `launcher.SmokeRoundEntity` (`launcher.BearEntities.SMOKE_ROUND`, never
     saved; flight and burst filled in by WP1, below); `hearing.BearHearingRules`
     (`factor(helmet, earplugs)` = max(0, 1 - 0.75·helmet + 0.5·earplugs), `factorFor(PlayerEntity)` reads the head and
-    headset slots); the twelve `SparkDlcSounds.BEAR_*` events (`bear.m32.*`, `bear.smoke.burst`, `bear.rys_t.*`,
-    `bear.earplugs.insert`; ricochet = helmet A, visor hit = visor B, tinnitus = tinnitus B, the other nine silent
-    placeholders).
+    headset slots); the eleven `SparkDlcSounds.BEAR_*` events (`bear.m32.*`, `bear.smoke.burst`, `bear.rys_t.*`,
+    `bear.earplugs.insert`; the Rys-T uses separate takes for titanium ricochets and laminated-glass impacts,
+    with the wearer's tinnitus on its own volume slider).
   - Shared seams added by WP0: `headset/` (`HeadsetComponent`, CCA `sparkdlc:headset`, NEVER_COPY, one saved stack
     synced to its owner, appended last; `HeadsetSlots` facade `get`/`set`/`accepts` (earplugs or ComTac VIII)/`wears`,
     `HANDLER_SLOT_ID = 46`; the Slot and screens are WP4, below), `util/hitscan/RangedOriginScope` (per-thread origin deque
@@ -6759,7 +6759,7 @@ Current build baseline:
     or behind), `crackAt(point, Random)`,
     `RysTHelmetItem.addCrack(ServerPlayerEntity, VisorCrack)` (in place on the worn stack, synced by vanilla screen
     handler and equipment sync), `wornHelmet`/`wornVisor`. Client: `client/mixin/role/civilian/bear/RysTVisorHudMixin`
-    (`InGameHud.render` HEAD → `RysTVisorOverlay`: rotated Tarkov-style crack decals (0.75 x screen height) placed in
+    (`InGameHud.render` HEAD → `RysTVisorOverlay`: six rotated laminated-glass decals (0.75 x screen height) placed in
     the option window and scissored to `crackClip` (that window ±0.10 screen height, full width), then the art overlay
     stretched full-screen over them so its soft frame fades them out; `RysTVisorOverlayLayout.OPTION` = `C1`
     (0.035, 0.270, 0.965, 0.750), the shipped

@@ -38,6 +38,7 @@ import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoPlayerComponent;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.orthopedist.OrthopedistRules;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintRules;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.BlackRavenRules;
@@ -315,7 +316,14 @@ public final class RoleForcedCooldowns {
                 // The Decree Mage's cast (shared key G opens the list, 2026-12-09), store 51, appended after the
                 // Conductor's door control.
                 // 律令法师的施放（共享 G 键打开词库，2026-12-09），第 51 个存储，追加在列车长的车门控制之后。
-                decreeMageCast()
+                decreeMageCast(),
+                SimpleRoleSkillCooldownStore.exact(
+                        SparkDLC.id("saint_pardon"),
+                        whileActive((game, player) -> SaintRules.isSaint(game.getRole(player))
+                                && !FerrymanPlayerComponent.KEY.get(player).isPardoning()),
+                        player -> FerrymanPlayerComponent.KEY.get(player).cooldownTicks(),
+                        () -> SaintRules.PARDON_COOLDOWN_TICKS,
+                        (player, ticks) -> FerrymanPlayerComponent.KEY.get(player).setCooldown(ticks))
         );
     }
 

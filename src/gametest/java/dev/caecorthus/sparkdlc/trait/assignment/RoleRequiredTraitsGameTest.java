@@ -3,13 +3,16 @@ package dev.caecorthus.sparkdlc.trait.assignment;
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.role.killer.commander.CommanderRole;
 import dev.caecorthus.sparkdlc.role.killer.natsume.NatsumeRules;
+import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
+import dev.caecorthus.sparkdlc.trait.civilian.CivilianTraits;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitEligibility;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraitService;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.caecorthus.sparkdlc.trait.selection.TraitRoleEligibility;
+import dev.caecorthus.sparkdlc.trait.selection.TraitSelector;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -23,6 +26,8 @@ import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -130,6 +135,34 @@ public final class RoleRequiredTraitsGameTest implements FabricGameTest {
             test.complete();
         } finally {
             traits.setTraitEnabled(saboteur, wasEnabled);
+            game.readFromNbt(savedGame, world.getRegistryManager());
+        }
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void extrovertedAndIntrovertedCanEachBeDealtOnce(TestContext test) {
+        ServerWorld world = test.getWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        NbtCompound savedGame = new NbtCompound();
+        game.writeToNbt(savedGame, world.getRegistryManager());
+        try {
+            TraitWorldComponent pool = new TraitWorldComponent(world);
+            pool.setTraitSlotRollChance(1.0F);
+            Set<Identifier> social = Set.of(CivilianTraits.EXTROVERTED, CivilianTraits.INTROVERTED);
+            List<Identifier> others = TraitRegistry.values().stream().map(Trait::id)
+                    .filter(id -> !social.contains(id)).toList();
+            List<Identifier> reserved = new ArrayList<>();
+            Random random = new Random(1);
+            for (int i = 0; i < 3; i++) {
+                FakePlayer civilian = player(world, game, WatheRoles.CIVILIAN);
+                List<Identifier> draw = TraitSelector.selectRandomTraits(world, game, pool, civilian, random, 3,
+                        reserved, others);
+                test.assertEquals(i < 2 ? 1 : 0, draw.size(), "social traits left for civilian " + (i + 1));
+                TraitAssignmentService.reserveUniqueTraits(reserved, draw);
+            }
+            test.assertEquals(social, Set.copyOf(reserved), "one civilian gets each trait in the same round");
+            test.complete();
+        } finally {
             game.readFromNbt(savedGame, world.getRegistryManager());
         }
     }

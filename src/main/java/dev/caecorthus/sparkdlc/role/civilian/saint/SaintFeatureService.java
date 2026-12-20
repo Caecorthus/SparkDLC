@@ -18,9 +18,9 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Owns the Saint's Voodoo immunity at Wathe's kill entry point and her passive Hellfire through Wathe's public
- * post-kill event, and wires the Saint shop and the Holy Flash lifecycle. Her gun rules are in
+ * post-kill event, and wires the Holy Flash lifecycle. Her gun rules are in
  * {@link SaintGunShotService} and {@link SaintGunDropService}.
- * 在 Wathe 击杀入口执行圣徒的巫毒免疫，并通过 Wathe 公开的击杀后事件处理她的被动业火；同时注册圣徒商店与圣光弹生命周期。
+ * 在 Wathe 击杀入口执行圣徒的巫毒免疫，并通过 Wathe 公开的击杀后事件处理她的被动业火；同时注册圣光弹生命周期。
  * 她的枪械规则位于 {@link SaintGunShotService} 与 {@link SaintGunDropService}。
  */
 public final class SaintFeatureService {

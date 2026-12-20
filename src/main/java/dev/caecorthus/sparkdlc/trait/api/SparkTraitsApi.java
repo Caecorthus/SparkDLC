@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.api;
 
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.trait.component.TraitIdCodec;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -25,6 +26,7 @@ import dev.caecorthus.sparkdlc.trait.killer.conscience.BluePoisonInteropService;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceCrowbarService;
 import dev.caecorthus.sparkdlc.trait.killer.escape.LastEscapeService;
 import dev.doctor4t.wathe.api.Role;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
@@ -580,6 +582,18 @@ public final class SparkTraitsApi {
     public static int getForcedMeleeCooldownTicks(PlayerEntity player, ItemStack weapon) {
         return player == null || weapon == null || weapon.isEmpty()
                 ? 0 : ForcedMeleeCooldownService.remainingTicks(player, weapon);
+    }
+
+    /** Also blocks attacks that ignore vanilla item cooldowns. / 同时拦截不检查原版物品冷却的攻击。 */
+    public static void imposeWeaponLock(ServerPlayerEntity player, Item weapon, int ticks) {
+        ForcedMeleeCooldownService.impose(player, weapon, ticks);
+    }
+
+    /** Read inside the attack, before the player can switch weapons. / 在攻击作用域内读取，不能等到玩家切换武器后。 */
+    public static @Nullable Item attackWeaponHint(ServerPlayerEntity attacker, ServerPlayerEntity victim,
+                                                DeathCause cause) {
+        return dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionFakeKillCooldowns
+                .weaponHint(attacker, victim, cause);
     }
 
     /** New action gate, not a kill-source filter: emitted projectiles and marks keep resolving. True while killer

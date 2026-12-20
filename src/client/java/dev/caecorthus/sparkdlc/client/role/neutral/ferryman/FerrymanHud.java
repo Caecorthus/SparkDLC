@@ -1,11 +1,16 @@
 package dev.caecorthus.sparkdlc.client.role.neutral.ferryman;
 
+import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.client.SparkDLCClient;
+import dev.caecorthus.sparkdlc.client.hud.CachedHudText;
 import dev.caecorthus.sparkdlc.client.hud.corner.CornerHudStack;
+import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityController;
 import dev.caecorthus.sparkdlc.client.text.HudFontOptions;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintRules;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPlayerComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.client.WatheClient;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
@@ -48,24 +53,49 @@ public final class FerrymanHud {
     private static int cachedFerryWidth;
     private static int cachedMeasured;
 
+    private static final CachedHudText<FerrymanHudRules.Line> SAINT_PARDON = new CachedHudText<>(
+            (line, seconds, key) -> Text.translatable(line.key(), key, line.hasSeconds() ? seconds : SaintRules.PARDON_COST),
+            FerrymanHudRules.Line::seconds, line -> FerrymanHudRules.measuredSeconds(line.seconds()));
+
     private FerrymanHud() {
     }
 
     static void register() {
         HudRenderCallback.EVENT.register(FerrymanHud::render);
+        CornerHudStack.register(SparkDLC.id("saint_pardon"), CornerHudStack.Zone.SKILL, 0, FerrymanHud::renderSaintPardon);
+    }
+
+    private static boolean showsHud(MinecraftClient client) {
+        // HudRenderCallback fires even with F1, unlike Wathe's own HUD layer; follow Wathe's train HUD and fade.
+        // HudRenderCallback 在 F1 下仍会触发，与 Wathe 自身 HUD 层不同；跟随 Wathe 列车 HUD 与淡入状态。
+        boolean trainHudActive = WatheClient.trainComponent != null && WatheClient.trainComponent.hasHud();
+        return FerrymanHudRules.showsHud(client.options.hudHidden,
+                GameWorldComponent.KEY.get(client.world).getFade(), trainHudActive);
+    }
+
+    /** The stack places this single row above Hellfire. / 堆叠接口把圣徒的免死行放在业火上方。 */
+    private static void renderSaintPardon(CornerHudStack.Slot slot) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        ClientPlayerEntity player = client.player;
+        if (!FerrymanClient.isActiveLocalSaint(player) || !showsHud(client)) {
+            return;
+        }
+        FerrymanHudRules.Line line = FerrymanHudRules.saintPardonLine(
+                FerrymanPlayerComponent.KEY.get(player).cooldownTicks(), PlayerShopComponent.KEY.get(player).getBalance());
+        TextRenderer renderer = client.textRenderer;
+        SAINT_PARDON.update(line, SparkDLCClient.abilityKeyText(), renderer);
+        DrawContext context = slot.context();
+        int width = context.getScaledWindowWidth();
+        int measuredX = FerrymanHudRules.rowX(width, SAINT_PARDON.measuredWidth());
+        int ceiling = FiendDashHudRules.overlapsHotbar(width, measuredX) ? FiendDashHudRules.LIFTED_BOTTOM_OFFSET : 0;
+        context.drawTextWithShadow(renderer, SAINT_PARDON.text(), FerrymanHudRules.rowX(width, SAINT_PARDON.width()),
+                slot.row(renderer.fontHeight, ceiling), line.color());
     }
 
     private static void render(DrawContext context, RenderTickCounter tickCounter) {
         MinecraftClient client = MinecraftClient.getInstance();
         ClientPlayerEntity player = client.player;
-        if (player == null || client.world == null || !FerrymanClient.isActiveLocalCharon(player)) {
-            return;
-        }
-        // HudRenderCallback fires even with F1, unlike Wathe's own HUD layer; follow Wathe's train HUD and fade.
-        // HudRenderCallback 在 F1 下仍会触发，与 Wathe 自身 HUD 层不同；跟随 Wathe 列车 HUD 与淡入状态。
-        boolean trainHudActive = WatheClient.trainComponent != null && WatheClient.trainComponent.hasHud();
-        if (!FerrymanHudRules.showsHud(client.options.hudHidden,
-                GameWorldComponent.KEY.get(client.world).getFade(), trainHudActive)) {
+        if (player == null || client.world == null || !FerrymanClient.isActiveLocalCharon(player) || !showsHud(client)) {
             return;
         }
         FerrymanPlayerComponent component = FerrymanPlayerComponent.KEY.get(player);

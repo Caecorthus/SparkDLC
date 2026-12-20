@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintPardonService;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionFakeKillCooldowns;
@@ -679,7 +680,7 @@ public final class VigilanteVeteranTraitService {
                 WatheGunRules.REVOLVER_SHOT_DAMAGE, eyes, eyes.add(shooter.getRotationVec(0.0F).multiply(NIKO_GUN_RANGE)));
         boolean[] struck = {false};
         if (punishment != NikoRepeatShotPunishment.NONE) {
-            round.punishment(() -> {
+            SaintPardonService.declareRevolverPenalty(round, target, () -> {
                 if (!struck[0]) {
                     punishNikoBurstShot(shooter, game, eventResult, punishment, backfire, pendingPunishment);
                     return;

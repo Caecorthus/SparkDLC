@@ -6,6 +6,7 @@ import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
+import dev.caecorthus.sparkdlc.cooldown.api.AdminCooldownClear;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
@@ -36,6 +37,8 @@ import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterPeachwoodService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPardonService;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPlayerComponent;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionFeatureService;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRules;
 import dev.caecorthus.sparkdlc.role.witch.grandwitch.GrandWitchRuntimeComponent;
@@ -43,12 +46,14 @@ import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
 import dev.caecorthus.sparkdlc.trait.api.TraitRemovalReason;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.global.StandsFirmTrait;
+import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.cca.PlayerStaminaComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -145,6 +150,28 @@ public final class MeleeBodyHitGameTest implements FabricGameTest {
     private static boolean recording;
 
     // ---- The Wathe bat / Wathe 球棒 ----
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aRefusedBatCannotHitEvenAtFullCharge(TestContext context) {
+        Round round = new Round(context, "bat_refused");
+        try {
+            round.begin(false, WatheRoles.KILLER, SparkDlcRoles.saint());
+            PlayerShopComponent.KEY.get(round.victim).setBalance(75);
+            FerrymanPlayerComponent.KEY.get(round.victim).setCooldown(0);
+            round.hold(new ItemStack(WatheItems.BAT));
+            charge(round.attacker);
+            round.attacker.attack(round.victim);
+            check(FerrymanPardonService.onPress(round.victim), "refused the bat");
+            charge(round.attacker);
+            round.attacker.attack(round.victim);
+            check(ExactItemCooldowns.remainingTicks(round.attacker, WatheItems.BAT) == 200
+                    && GameFunctions.isPlayerPlayingAndAlive(round.victim), "the bat cannot bypass the 10 s lock");
+        } finally {
+            AdminCooldownClear.beforeRemove(round.attacker, WatheItems.BAT);
+            round.restore();
+        }
+        context.complete();
+    }
 
     /**
      * A fully charged bat swing at a covered player is one hit of 10 on the part the look strikes: on a leg it wounds

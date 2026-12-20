@@ -336,6 +336,7 @@ public final class SparkDlcRoleRegistry {
         // 因此 PoliceRoleCategory 不让他抽到四个枪械警类词条。
         PoliceRoles.register(JOTARO_ID);
         PoliceRoles.register(BLACK_RAVEN_ID);
+        PoliceRoles.register(PIG_GOD_ID);
         // Plan v2 §3.3: the Black Raven never counts as alive in the settlement counts of other features either.
         // 计划 v2 §3.3：黑羽鸦在其他功能的结算计数中同样不算存活。
         SettlementExclusions.registerRole(BLACK_RAVEN_ID);
@@ -1871,11 +1872,11 @@ public final class SparkDlcRoleRegistry {
                 hanna,
                 // 橘雪莉 (PR #206) closes the newer civilian run, after Tono Hanna. / 橘雪莉（PR #206）排在远野汉娜之后。
                 sherry,
-                // 规划大师 (PR #219) follows 橘雪莉, before the Pig God; the promotion identities stay the tail.
-                // 规划大师（PR #219）排在橘雪莉之后、猪神之前；晋升身份仍位于末尾。
+                // 规划大师 (PR #219) follows 橘雪莉; the promotion identities stay the tail.
+                // 规划大师（PR #219）排在橘雪莉之后；晋升身份仍位于末尾。
                 plannerMaster,
-                // 水果贩 (PR #16) follows 规划大师, before the Pig God; the promotion identities stay the tail.
-                // 水果贩（PR #16）排在规划大师之后、猪神之前；晋升身份仍位于末尾。
+                // 水果贩 (PR #16) follows 规划大师; the promotion identities stay the tail.
+                // 水果贩（PR #16）排在规划大师之后；晋升身份仍位于末尾。
                 fruitVendor,
                 // The Barbarian (2026-12-09) follows the Fruit Vendor in the civilian block; presentation only.
                 // 野人（2026-12-09）在平民段中排在水果商之后；仅影响展示顺序。
@@ -1889,7 +1890,6 @@ public final class SparkDlcRoleRegistry {
                 // The Decree Mage (2026-12-09) follows the Priest; presentation only.
                 // 律令法师（2026-12-09）排在神父之后；仅影响展示顺序。
                 decreeMage,
-                pigGod,
                 tarotReader,
                 fisher,
                 judge,
@@ -1958,9 +1958,10 @@ public final class SparkDlcRoleRegistry {
                 // The Maid Sakuya (2026-12-08) follows the Magic Apprentice; presentation only, as above.
                 // 女仆长咲夜（2026-12-08）紧随魔法学徒；与上面相同，仅影响展示。
                 maidSakuya,
-                // 承太郎 Jotaro (2026-12-09) follows the Maid Sakuya at the end of the police block; presentation only.
-                // 承太郎（2026-12-09）紧随女仆长咲夜、位于警察段末尾；仅影响展示。
+                // 承太郎 Jotaro (2026-12-09) follows the Maid Sakuya in the police block; presentation only.
+                // 承太郎（2026-12-09）在警察段紧随女仆长咲夜；仅影响展示。
                 jotaro,
+                pigGod,
                 fiend,
                 insider,
                 // 狮身豪 (2026-11-17) follows its Team Jiahao partner, the Insider. / 狮身豪（2026-11-17）紧随嘉豪阵营同伴内应。

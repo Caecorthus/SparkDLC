@@ -13,6 +13,12 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class SaintRules {
     public static final int COLOR = 0xFCC690;
+    /** Refuse Death shares Charon's opening delay and window. / 拒绝死亡与卡戎共用开局冷却和判定时长。 */
+    public static final int PARDON_COST = 75;
+    public static final int PARDON_COOLDOWN_TICKS = 90 * 20;
+    public static final int PARDON_WHIFF_COOLDOWN_TICKS = 30 * 20;
+    public static final int PARDON_WEAPON_TICKS = 10 * 20;
+
     /**
      * Passive Hellfire: whoever kills the Saint burns for 5 seconds, and 5 more for every full 50 coins she held when
      * she died (owner 2026-12-16: "圣徒现在死亡时每多50金币会让业火长5s"; 1 more per 50 before). Counted from 0 coins,

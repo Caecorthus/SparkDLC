@@ -749,7 +749,8 @@
     "item.handcuffs.PlayerInventoryHandcuffsHotbarMixin",
     "item.handcuffs.ServerPlayerInteractionManagerHandcuffsMixin",
     "item.handcuffs.WalkieTalkieChannelHandcuffsMixin",
-    "item.handcuffs.NoteEditHandcuffsMixin"
+    "item.handcuffs.NoteEditHandcuffsMixin",
+    "role.civilian.piggod.PigGodPoliceGunMixin"
   ],
   "injectors": {
     "defaultRequire": 1

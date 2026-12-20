@@ -2,11 +2,13 @@ package dev.caecorthus.sparkdlc.gametest;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.attack.api.AttackScope;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.attack.api.Protections;
+import dev.caecorthus.sparkdlc.cooldown.api.AdminCooldownClear;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.faction.target.PlayerAffectGuard;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
@@ -27,6 +29,7 @@ import dev.caecorthus.sparkdlc.role.civilian.judge.JudgeKillAttribution;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelInterference;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService;
+import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.rivalblades.combat.RivalBladeEvasion;
 import dev.caecorthus.sparkdlc.role.killer.catkiller.CatKillerProtection;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantProtection;
@@ -43,16 +46,22 @@ import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendImmunityService;
 import dev.caecorthus.sparkdlc.role.neutral.jester.JesterMomentService;
 import dev.caecorthus.sparkdlc.trait.global.StandsFirmService;
 import dev.caecorthus.sparkdlc.trait.killer.escape.LastEscapeService;
+import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
+import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheItems;
+import dev.doctor4t.wathe.util.ShopUtils;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.fabricmc.loader.impl.launch.FabricLauncherBase;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
@@ -329,6 +338,77 @@ public final class ImmunityParityGameTest implements FabricGameTest {
             } finally {
                 online.remove(round.attacker.getUuid());
                 VETO_ASKS.remove(round.victim.getUuid());
+                round.restore();
+            }
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void saintPaysOnlyForAnAvailablePress(TestContext context) {
+        Round round = new Round(context, "saint_press");
+        try {
+            round.begin(false, WatheRoles.KILLER, SparkDlcRoles.saint());
+            ServerPlayerEntity saint = round.victim;
+            RoleAssigned.EVENT.invoker().assignRole(saint, SparkDlcRoles.saint());
+            check(ShopUtils.getShopEntriesForPlayer(saint).stream()
+                    .noneMatch(entry -> entry.getActualStack().isOf(SparkDlcItems.holyFlash())), "no Holy Flash");
+            FerrymanPlayerComponent skill = FerrymanPlayerComponent.KEY.get(saint);
+            PlayerShopComponent purse = PlayerShopComponent.KEY.get(saint);
+            purse.setBalance(75);
+            check(skill.cooldownTicks() == 1200 && !FerrymanPardonService.onPress(saint)
+                    && purse.getBalance() == 75, "60 s opening cooldown, no charge");
+            skill.setCooldown(0);
+            purse.setBalance(74);
+            check(!FerrymanPardonService.onPress(saint) && skill.cooldownTicks() == 0 && purse.getBalance() == 74,
+                    "cannot whiff on credit");
+            purse.setBalance(75);
+            check(!FerrymanPardonService.onPress(saint) && skill.cooldownTicks() == 600 && purse.getBalance() == 0,
+                    "a whiff costs 75 and 30 seconds");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void armedSaintRefusesOnlyALethalHitAndCountersItsWeapon(TestContext context) {
+        for (boolean pool : new boolean[]{false, true}) {
+            Round round = new Round(context, "saint_" + pool);
+            try {
+                round.begin(pool, WatheRoles.KILLER, SparkDlcRoles.saint());
+                ServerPlayerEntity saint = round.victim;
+                FerrymanPlayerComponent skill = FerrymanPlayerComponent.KEY.get(saint);
+                skill.setCooldown(0);
+                PlayerShopComponent purse = PlayerShopComponent.KEY.get(saint);
+                purse.setBalance(100);
+                saint.getInventory().setStack(3, WatheItems.REVOLVER.getDefaultStack());
+                round.attacker.getInventory().setStack(0, WatheItems.KNIFE.getDefaultStack());
+                if (pool) {
+                    check(Attacks.strike(round.knife(saint, 0.1F), round.kill(saint)) == AttackOutcome.WOUNDED
+                            && !skill.isPardoning(), "a scratch opens no window");
+                }
+                Attacks.strike(round.knife(saint, 20.0F), round.kill(saint));
+                check(skill.pardonDeadlineTick() == round.world.getTime() + 30 && purse.getBalance() == 100,
+                        mode(pool) + "the 1.5 s window alone costs nothing");
+                round.attacker.getItemCooldownManager().set(WatheItems.KNIFE, 1200);
+                round.attacker.getInventory().setStack(0, WatheItems.BAT.getDefaultStack());
+                check(FerrymanPardonService.onPress(saint) && !skill.isPardoning() && !skill.hasPendingMark()
+                        && skill.cooldownTicks() == 1800 && purse.getBalance() == 25,
+                        mode(pool) + "75 coins, 90 seconds, no Charon mark");
+                check(ExactItemCooldowns.remainingTicks(round.attacker, WatheItems.KNIFE) == 200
+                        && !round.attacker.getItemCooldownManager().isCoolingDown(WatheItems.BAT),
+                        "the original knife, not the new bat, cools for 10 s");
+                HunterPlayerComponent root = HunterPlayerComponent.KEY.get(round.attacker);
+                check(round.attacker.getStatusEffect(StatusEffects.GLOWING).getDuration() == 200, "10 s glow");
+                for (int tick = 0; tick < 59; tick++) {
+                    root.serverTick();
+                }
+                check(root.isRooted(), "still rooted after 59 ticks");
+                root.serverTick();
+                check(!root.isRooted(), "free after three seconds");
+            } finally {
+                AdminCooldownClear.beforeRemove(round.attacker, WatheItems.KNIFE);
                 round.restore();
             }
         }

@@ -353,6 +353,7 @@ public final class RoleEvents {
                 WitchFactionFeatureService.assignForRole(serverPlayer, role);
                 MurderousWitchFeatureService.assignForRole(serverPlayer, role);
                 PigGodEconomyService.assignForRole(serverPlayer, role);
+                PigGodFeatureService.grantLateRevolver(serverPlayer, role);
                 SaintFeatureService.assignForRole(serverPlayer, role);
                 PerfumerEconomyService.assignForRole(serverPlayer, role);
                 NinjaFeatureService.assignForRole(serverPlayer, role);
@@ -473,6 +474,7 @@ public final class RoleEvents {
         GameEvents.ON_FINISH_INITIALIZE.register((world, gameComponent) -> {
             if (world instanceof ServerWorld serverWorld) {
                 WraithConversion.beginRound(serverWorld, gameComponent.getAllPlayers().size());
+                PigGodFeatureService.grantStarterRevolvers(serverWorld, gameComponent);
                 MagicianRoster.captureAll(serverWorld);
                 SpecterOtherworldComponent.KEY.get(serverWorld).clear();
                 // A window from the previous round never survives into a new one.

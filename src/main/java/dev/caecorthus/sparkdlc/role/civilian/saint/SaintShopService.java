@@ -1,30 +1,14 @@
 package dev.caecorthus.sparkdlc.role.civilian.saint;
 
-import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.trait.api.TraitShopEntries;
 import dev.caecorthus.sparkdlc.role.civilian.saint.flash.HolyFlashInventoryRules;
-import dev.caecorthus.sparkdlc.role.civilian.saint.flash.HolyFlashRules;
-import dev.doctor4t.wathe.api.Role;
-import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.api.event.ShopPurchase;
-import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.util.ShopEntry;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.List;
-
 /**
- * The Saint's first shop, on both sides: one re-buyable Holy Flash (the coins it costs would otherwise lengthen her
- * passive Hellfire). Wathe caches stock
- * limits during STARTING (initializeShopsForPlayers), so the gate is the role alone. The default buy handler is kept;
- * it needs a free hotbar slot and never merges into an existing stack. A deny-only {@code ShopPurchase.BEFORE}
- * listener enforces the carry limit.
- * 圣徒的第一个商店（两端一致）：一个可重复购买的圣光弹（花掉的金币本可延长她的被动业火）。Wathe 在 STARTING 阶段
- * （initializeShopsForPlayers）缓存库存上限，因此只按职业判定。保留默认购买处理；
- * 默认处理需要一个空的快捷栏位，且从不合并进已有堆叠。只拒绝的 {@code ShopPurchase.BEFORE} 监听器负责携带上限。
+ * The Saint has no shop of her own; the carry limit still applies to other sources of Holy Flashes.
+ * 圣徒没有专属商店；其他商店发放圣光弹仍受携带上限约束。
  */
 public final class SaintShopService {
     /** Shown when the buyer already carries the limit. / 购买者已达携带上限时显示。 */
@@ -39,28 +23,7 @@ public final class SaintShopService {
             return;
         }
         registered = true;
-        BuildShopEntries.EVENT.register(SaintShopService::buildEntries);
         ShopPurchase.BEFORE.register(SaintShopService::beforePurchase);
-    }
-
-    private static void buildEntries(PlayerEntity player, BuildShopEntries.ShopContext context) {
-        Role role = GameWorldComponent.KEY.get(player.getWorld()).getRole(player);
-        if (!SaintRules.isSaint(role)) {
-            return;
-        }
-        // Trait shop entries (e.g. the Impostor revolver) may already be present; keep them across the rebuild.
-        // 词条商店条目（如内鬼左轮）可能已先加入；重建时保留它们。
-        List<ShopEntry> preservedTraitEntries = TraitShopEntries.capture(context);
-        context.clearEntries();
-        // Re-buyable consumable like Wathe's grenade: no stock and no purchase cooldown; the per-Item use cooldown
-        // gates every copy. / 与 Wathe 手雷一样的可重复购买消耗品：无库存、无购买冷却，按物品计算的使用冷却约束每一件。
-        context.addEntry(new ShopEntry.Builder(
-                HolyFlashRules.SHOP_ENTRY_ID,
-                new ItemStack(SparkDlcItems.holyFlash()),
-                HolyFlashRules.PRICE,
-                ShopEntry.Type.WEAPON
-        ).build());
-        TraitShopEntries.restore(context, preservedTraitEntries);
     }
 
     /**

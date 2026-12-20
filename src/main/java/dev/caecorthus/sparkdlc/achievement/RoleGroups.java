@@ -22,9 +22,9 @@ public final class RoleGroups {
     public static final String GRAND_WITCH_ROLE = "sparkdlc:grand_witch";
 
     /**
-     * The eight police roles (警职); the Black Raven is a police variant since 2026-10-21. Corrupt Cop and Insider
-     * are not police here, even though the {@code PoliceRoles} registry lists them.
-     * 八个警职身份；黑羽鸦自 2026-10-21 起是警察变体。黑警和内应在这里不算警职，尽管 {@code PoliceRoles} 警察注册表包含它们。
+     * Police roles for achievements. Corrupt Cop and Insider are not police here, even though the
+     * {@code PoliceRoles} registry lists them.
+     * 成就中的警职身份。黑警和内应在这里不算警职，尽管 {@code PoliceRoles} 警察注册表包含它们。
      */
     public static final Set<String> POLICE_ROLES = Set.of(
             "wathe:vigilante",
@@ -34,7 +34,8 @@ public final class RoleGroups {
             "sparkdlc:control_expert",
             "sparkdlc:seeker",
             "sparkdlc:usec",
-            "sparkdlc:black_raven");
+            "sparkdlc:black_raven",
+            "sparkdlc:pig_god");
 
     /** All 21 killer-faction roles of Wathe, Noelle's Roles and this mod. Wathe、Noelle's Roles 与本模组的全部 21 个杀手身份。 */
     public static final Set<String> KILLER_ROLES = Set.of(

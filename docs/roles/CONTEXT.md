@@ -436,7 +436,12 @@ Current build baseline:
     mana spent). A window started before the swallow keeps ticking and works again once she is released.
   - Swift Step (D6) has two charges with independent 20 s recharges and registers no cooldown; the shared cooldown is
     set only when no charge is left. Clairvoyance (D9) exposes her to every living viewer for 10 s.
-- `role/civilian/piggod/`: Pig God chase, psycho, sound, economy, and rules.
+- `role/civilian/piggod/`: Pig God is a civilian police variant (`PoliceSlotAssignmentService`, `PoliceRoles`),
+  with a starter revolver (one if missing on a late grant too) and Vigilante post-shot cooldown and mood treatment.
+  The chase keeps Wathe's one starting psycho layer. `PigChaseMusic` sends the clip to the round world, not just
+  tracking clients; `PigChaseSound` is listener-relative and late joiners start partway through.
+- `role/killer/serialkiller/`: `SerialKillerConstants.PSYCHO_PRICE` is 500 coins. `ConscienceSerialKillerService`
+  replaces the native row for this role only and keeps the 250-coin Conscience price.
 - `role/civilian/prophet/`: passive Death Sense (world-wide corpse pulse every 60 s; skips Scavenger-hidden bodies and,
   per owner decision, SparkTraits Depression fake-death bodies via `SparkTraitsApi.isFakeDeathBody` and Magician
   decoys via `MagicianDecoyBodies`; a pulse that skipped a decoy says so on its action-bar line, 2026-10-07 D8), the
@@ -472,10 +477,13 @@ Current build baseline:
     a Prophecy record made against an earlier death of the same victim (revived, then killed again) is
     treated as fresh. Never in the Witch skill panel;
     both C2S ids are in the Control Expert stun and Seeker remote-view deny-lists.
-- `role/civilian/saint/`: the Saint (`sparkdlc:saint`, 圣徒), rebalanced by the owner on 2026-11-28; every number is
-  in `SaintRules`. She has no active skill and no key any more (she left `SparkDlcRoleRegistry.isRegisteredSkillRole`,
-  the shared skill packet and `WitchPlayerComponent.serverTick`; the forced-cooldown store `sparkdlc:saint_hellfire`
-  is gone).
+- `role/civilian/saint/`: the Saint (`sparkdlc:saint`, 圣徒). Refuse Death (2026-12-20) shares the Charon's
+  `charon_pardon` immunity, 60 s opening cooldown, server-only 1.5 s window, cues, replay and G request. Only the
+  raw Saint with at least 75 coins can open it. `SaintPardonService` charges on the press, including a whiff
+  (30 s cooldown; success 90 s). No gaze or ferry. The counter locks the weapon captured on impact for 10 s,
+  even after a hand swap. `WatheGunPunishments` and Niko's repeats leave the disarm pending until a fatal replay.
+  A Saint carrying a gun at the press also roots and lights up the attacker as with a shot. `FerrymanHud` shows
+  this skill in the corner stack above Hellfire, reading the owner-only `FerrymanPlayerComponent` countdown.
   - Protection: only Voodoo (`noellesroles:voodoo`) is refused, at HEAD of Wathe's 5-arg `killPlayer`
     (`mixin/role/civilian/saint/GameFunctionsSaintProtectionMixin`, default priority and order, with its pass-through
     cases unchanged). Kills by good players are no longer refused.
@@ -529,8 +537,7 @@ Current build baseline:
   - HUD (`client/hud/SaintHudRenderer`, drawn by `RoleHudDispatcher`): the Saint sees the seconds her killer would
     burn now (`hud.sparkdlc.saint.hellfire.passive`, from her own synced coins); a burning player sees the countdown
     (`hud.sparkdlc.saint.hellfire.burning`).
-  - Economy and shop (`SaintEconomyService`, `SaintShopService`): unchanged, 0 coins at the start, +50 per task, the
-    Holy Flash.
+  - Economy (`SaintEconomyService`): 0 coins at the start, +50 per task. No Holy Flash shop entry.
   - `flash/`: the Holy Flash (`sparkdlc:holy_flash`) item, thrown entity,
     owner-only component, victim targeting, inventory rules, and lifecycle;
     its no-drop mixin lives in `mixin/role/civilian/saint/`.
@@ -9571,11 +9578,9 @@ y comes from `TarotDivinationHudLayout.headerY` and is part of the renderer's me
 Holy Flash state never enters that shared schema either. `sparkdlc:holy_flash` (`NEVER_COPY`,
 owner-only sync, never saved) holds the flashed player's total and remaining ticks, the burst
 position, and whether they faced it; it uses no vanilla Blindness, so Blindness cleanups never touch
-it, and the client only draws the mask and plays the ringing. The Saint's only shop entry is the
-re-buyable 75-coin Holy Flash (role-only gate, default buy handler, which needs a free hotbar slot
-and never merges stacks). A deny-only `ShopPurchase.BEFORE` listener refuses a purchase when the buyer
-already carries 3 or more (main, hotbar, offhand, crafting grid and cursor stack). Because the shop makes
-`ShopUtils.canAccessShop` true for the Saint, `SaintEconomyService` answers `CanSeeMoney` DENY for a Saint that
+it, and the client only draws the mask and plays the ringing. No longer sold by the Saint. A deny-only
+`ShopPurchase.BEFORE` listener still refuses a Holy Flash purchase when the buyer already carries 3 or more
+(main, hotbar, offhand, crafting grid and cursor stack). `SaintEconomyService` answers `CanSeeMoney` DENY for a Saint that
 is not playing and alive, keeping dead and STARTING-phase coin visibility (and SparkTraits money-trait
 eligibility) unchanged. Throws, bursts and flashes exist only while Wathe's status is ACTIVE
 (`HolyFlashRules.isActivePhase`), so the ringing never spills into STOPPING. Any participant may throw one; the
@@ -10842,10 +10847,12 @@ deliberate and kept:
    `ConductorRules.DOOR_CONTROL_COOLDOWN_TICKS` (2400). Every write only moves the ready tick later through the
    syncing `setReadyTick`. No item, so the admin `clearCooldown` does not reach it.
 51. `sparkdlc:decree_mage_cast` (`RoleForcedCooldowns#decreeMageCast`, 2026-12-09, appended after the
-   Conductor's door control, last): the Decree Mage's cast, for the raw role in an ACTIVE round. Remaining time counts to the
+   Conductor's door control): the Decree Mage's cast, for the raw role in an ACTIVE round. Remaining time counts to the
    absolute ready tick in `DecreeMageComponent`, so it includes the 80 s opening cooldown; the nominal is
    `DecreeMageRules.CAST_COOLDOWN_TICKS` (1300). Every write only moves the ready tick later through the
    owner-syncing `setReadyTick`. No item, so the admin `clearCooldown` does not reach it.
+52. `sparkdlc:saint_pardon`: the raw Saint's Refuse Death cooldown in an ACTIVE round, outside a pending window.
+   Uses the shared pardon countdown in `FerrymanPlayerComponent`, nominal 90 s.
 `RoleItemCooldownNominals` supplies the full post-use cooldown of every SparkWitch item that writes one (Taser,
 Disruptor, Shock Device, shotgun empty reload, Time Pocket Watch, toll bell, Angler rod and edible fish, Holy Flash,
 White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shuriken, knife and Grappling Hook (the 10 s

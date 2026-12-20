@@ -25,6 +25,7 @@ public final class CivilianTraits {
 
     public static void register() {
         TraitRegistry.register(base(EXTROVERTED, CivilianTraitService.EXTROVERTED_COLOR)
+                .uniquePerGame()
                 .predicate(context -> CivilianTraitService.canSelectNonUndercoverCivilianTrait(
                         context.role(),
                         context.selectedTraitIds()
@@ -32,6 +33,7 @@ public final class CivilianTraits {
                 .incompatibleWith(INTROVERTED)
                 .build());
         TraitRegistry.register(base(INTROVERTED, CivilianTraitService.INTROVERTED_COLOR)
+                .uniquePerGame()
                 .predicate(context -> CivilianTraitService.canSelectNonUndercoverCivilianTrait(
                         context.role(),
                         context.selectedTraitIds()

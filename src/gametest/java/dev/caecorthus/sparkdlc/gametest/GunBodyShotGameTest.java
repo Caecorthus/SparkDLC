@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
+import dev.caecorthus.sparkdlc.cooldown.api.AdminCooldownClear;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHealthRules;
 import dev.caecorthus.sparkdlc.health.BodyPart;
@@ -19,6 +20,8 @@ import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotAim;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotService;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorRules;
 import dev.caecorthus.sparkdlc.role.killer.hunter.HunterPlayerComponent;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPardonService;
+import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverItem;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.revolver.StandardRevolverService;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
@@ -27,6 +30,7 @@ import dev.caecorthus.sparkdlc.trait.civilian.jester.JesterTrait;
 import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits;
 import dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -202,6 +206,25 @@ public final class GunBodyShotGameTest implements FabricGameTest {
             round.shoot();
             check(round.game.isPlayerDead(round.victim.getUuid()), "a revolver shot at the bare head kills");
             round.checkBody(round.victim, GameConstants.DeathReasons.GUN);
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void pigGodGetsTheVigilantesPostShotBenefits(TestContext context) {
+        Round round = new Round(context, "pig_god", WatheItems.REVOLVER);
+        try {
+            round.begin(false, SparkDlcRoles.pigGod(), WatheRoles.KILLER);
+            round.join(round.victim);
+            PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(round.shooter);
+            mood.setMood(1.0F);
+            round.shoot();
+            check(round.game.isPlayerDead(round.victim.getUuid()), "the revolver killed the killer");
+            near(mood.getMood(), 1.0F, "no passenger mood penalty");
+            check(ExactItemCooldowns.remainingTicks(round.shooter, WatheItems.REVOLVER) == 10 * 20,
+                    "the police revolver cooldown is ten seconds");
         } finally {
             round.restore();
         }
@@ -658,6 +681,58 @@ public final class GunBodyShotGameTest implements FabricGameTest {
     private static List<ItemEntity> droppedStandardRevolvers(Round round) {
         return round.world.getEntitiesByClass(ItemEntity.class, new Box(round.feet, round.feet).expand(16.0),
                 item -> StandardRevolverItem.isStandardRevolver(item.getStack()));
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aLateSaintPressReplaysTheShotAndItsDisarm(TestContext context) {
+        Round round = new Round(context, "late_saint", WatheItems.REVOLVER);
+        try {
+            round.begin(false, WatheRoles.CIVILIAN, SparkDlcRoles.saint());
+            round.join(round.victim);
+            round.game.setShootInnocentPunishment(GameWorldComponent.ShootInnocentPunishment.KILL_SHOOTER);
+            round.game.setBackfireChance(0.0F);
+            FerrymanPlayerComponent skill = FerrymanPlayerComponent.KEY.get(round.victim);
+            skill.setCooldown(0);
+            PlayerShopComponent.KEY.get(round.victim).setBalance(75);
+            aim(round.shooter, round.feet, HEAD_UP);
+            check(round.shootQueuing().isEmpty() && skill.isPardoning(), "the shot is pending");
+            skill.openPardon(round.shooter.getUuid(), GameConstants.DeathReasons.GUN, true, round.world.getTime());
+            List<Scheduler.ScheduledTask> before = List.copyOf(tasks());
+            boolean saved = FerrymanPardonService.onPress(round.victim);
+            round.queued.addAll(tasks());
+            round.queued.removeAll(before);
+            check(!saved && round.game.isPlayerDead(round.victim.getUuid()), "the deadline is too late");
+            check(round.queued.size() == 1, "the replay owes one disarm, got " + round.queued.size());
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aSaintRefusingARevolverShotSparesTheGun(TestContext context) {
+        for (boolean pool : new boolean[]{false, true}) {
+            Round round = new Round(context, "refusal_" + pool, WatheItems.REVOLVER);
+            try {
+                round.begin(pool, WatheRoles.CIVILIAN, SparkDlcRoles.saint());
+                round.join(round.victim);
+                round.game.setShootInnocentPunishment(GameWorldComponent.ShootInnocentPunishment.KILL_SHOOTER);
+                round.game.setBackfireChance(0.0F);
+                PlayerShopComponent.KEY.get(round.victim).setBalance(75);
+                FerrymanPlayerComponent.KEY.get(round.victim).setCooldown(0);
+                aim(round.shooter, round.feet, HEAD_UP);
+                check(round.shootQueuing().isEmpty(), "no disarm while the Saint can still refuse");
+                check(FerrymanPardonService.onPress(round.victim), "the Saint refused the shot");
+                check(round.holdsGun() && ExactItemCooldowns.remainingTicks(round.shooter, WatheItems.REVOLVER) == 200,
+                        "the shooter keeps the revolver with ten seconds left");
+                check(!HunterPlayerComponent.KEY.get(round.shooter).isRooted()
+                        && !round.shooter.hasStatusEffect(StatusEffects.GLOWING), "an unarmed Saint applies neither effect");
+            } finally {
+                AdminCooldownClear.beforeRemove(round.shooter, WatheItems.REVOLVER);
+                round.restore();
+            }
+        }
+        context.complete();
     }
 
     /**

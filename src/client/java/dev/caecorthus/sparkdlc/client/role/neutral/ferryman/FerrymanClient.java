@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityHandler;
 import dev.caecorthus.sparkdlc.client.skill.SecondaryAbilityRegistry;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintRules;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanRules;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.net.FerrymanFerryC2SPayload;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.net.FerrymanPardonC2SPayload;
@@ -79,8 +80,20 @@ public final class FerrymanClient {
      * 与过滤无效请求；服务端会重新检查全部条件。先做开销最小的判断：其他所有客户端都在职业检查处返回。
      */
     public static boolean isActiveLocalCharon(@Nullable ClientPlayerEntity player) {
-        return isLocalCharonRole(player)
-                && SparkDlcServerConnection.isConfirmedServer()
+        return isLocalCharonRole(player) && isActiveParticipant(player);
+    }
+
+    /**
+     * The raw Saint shares only the pardon key and its cooldown, never the ferry or marks.
+     * 真实圣徒只共用免死按键与冷却，不参与摆渡或标记。
+     */
+    public static boolean isActiveLocalSaint(ClientPlayerEntity player) {
+        return SaintRules.isSaint(GameWorldComponent.KEY.get(player.getWorld()).getRole(player))
+                && isActiveParticipant(player);
+    }
+
+    private static boolean isActiveParticipant(ClientPlayerEntity player) {
+        return SparkDlcServerConnection.isConfirmedServer()
                 && GameWorldComponent.KEY.get(player.getWorld()).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
                 && GameFunctions.isPlayerPlayingAndAlive(player)
                 && !GameFunctions.isPlayerSpectatingOrCreative(player)

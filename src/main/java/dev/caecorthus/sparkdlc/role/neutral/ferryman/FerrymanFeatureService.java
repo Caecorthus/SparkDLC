@@ -43,8 +43,8 @@ public final class FerrymanFeatureService {
         // 遗体身份交回整合包自己的判定。本角色曾对普通遗体一律回答 true，覆盖了“只有验尸官能看”的规则，导致谁都能读到
         // 死者的身份与死法；假尸体本身已带平民掩护，真实遗体这里不需要任何监听器。
         RoleAssigned.EVENT.register((player, role) -> {
-            if (player instanceof ServerPlayerEntity serverPlayer && FerrymanParticipation.isFerryman(role)) {
-                FerrymanPlayerComponent.KEY.get(serverPlayer).clearRoundState();
+            if (player instanceof ServerPlayerEntity serverPlayer && FerrymanPardonService.hasPardon(role)) {
+                FerrymanPardonService.resetPardon(serverPlayer);
             }
         });
         // Round end needs no per-Charon pass here: Wathe's finalizeGame clears the role map before ON_FINISH_FINALIZE,

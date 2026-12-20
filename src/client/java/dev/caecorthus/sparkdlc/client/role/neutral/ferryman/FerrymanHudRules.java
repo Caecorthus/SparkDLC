@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.neutral.ferryman;
 
 import dev.caecorthus.sparkdlc.client.role.neutral.fiend.FiendDashHudRules;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintRules;
 import dev.caecorthus.sparkdlc.util.TickTime;
 
 /**
@@ -31,9 +32,8 @@ public final class FerrymanHudRules {
     }
 
     /**
-     * One row: its translation key, its seconds argument (negative = ready, no seconds) and colour. Both rows always
-     * carry their key name as the first argument.
-     * 一行：翻译键、秒数参数（负数表示就绪、无秒数）与颜色。两行的第一个参数始终是按键名。
+     * One row: its translation key, seconds (negative = off cooldown) and colour. The first argument is the key name.
+     * 一行：翻译键、秒数（负数表示没有冷却）与颜色。第一个参数始终是按键名。
      */
     public record Line(String key, int seconds, int color) {
         public boolean hasSeconds() {
@@ -57,6 +57,16 @@ public final class FerrymanHudRules {
         return cooldownTicks > 0
                 ? new Line(PARDON_COOLDOWN_KEY, TickTime.ceilSeconds(cooldownTicks), COOLDOWN_COLOR)
                 : new Line(PARDON_READY_KEY, -1, READY_COLOR);
+    }
+
+    /** Off cooldown, the Saint still needs the coins. / 圣徒的免死冷却结束后还得有足够的金币。 */
+    static Line saintPardonLine(int cooldownTicks, int balance) {
+        if (cooldownTicks > 0) {
+            return new Line("hud.sparkdlc.saint.pardon.cooldown", TickTime.ceilSeconds(cooldownTicks), COOLDOWN_COLOR);
+        }
+        return balance >= SaintRules.PARDON_COST
+                ? new Line("hud.sparkdlc.saint.pardon.ready", -1, READY_COLOR)
+                : new Line("hud.sparkdlc.saint.pardon.poor", -1, COOLDOWN_COLOR);
     }
 
     /** Ferry row: ready, or the remaining cooldown rounded up. / 摆渡行：就绪，或向上取整的剩余冷却。 */

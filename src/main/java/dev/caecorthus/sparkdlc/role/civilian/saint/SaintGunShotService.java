@@ -67,6 +67,13 @@ public final class SaintGunShotService {
      * 原版发光。
      */
     public static void applyHit(ServerPlayerEntity victim, ServerPlayerEntity shooter) {
+        rootAndHighlight(victim);
+        // Neither line names a role or a player. / 两行提示都不点名职业或玩家。
+        victim.sendMessage(Text.translatable("message.sparkdlc.saint.gun_shot.victim"), true);
+        shooter.sendMessage(Text.translatable("message.sparkdlc.saint.gun_shot.shooter"), true);
+    }
+
+    static void rootAndHighlight(ServerPlayerEntity victim) {
         HunterPlayerComponent.KEY.get(victim).applyRoot(SaintRules.GUN_SHOT_ROOT_TICKS);
         victim.addStatusEffect(new StatusEffectInstance(
                 StatusEffects.GLOWING,
@@ -76,8 +83,5 @@ public final class SaintGunShotService {
                 false,
                 true
         ));
-        // Neither line names a role or a player. / 两行提示都不点名职业或玩家。
-        victim.sendMessage(Text.translatable("message.sparkdlc.saint.gun_shot.victim"), true);
-        shooter.sendMessage(Text.translatable("message.sparkdlc.saint.gun_shot.shooter"), true);
     }
 }

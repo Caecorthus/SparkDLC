@@ -7,15 +7,20 @@
 
 package dev.caecorthus.sparkdlc.compat.mapcontent;
 
+import net.minecraft.entity.Dismounting;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.SpawnGroup;
 import net.minecraft.entity.data.DataTracker;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtHelper;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
+import net.minecraft.state.property.Properties;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
@@ -74,6 +79,23 @@ public class MapSeatEntity extends Entity {
             }
         }
         super.tick();
+    }
+
+    /** Vanilla stands the rider on the seat, too high for a two-block stall. / 两格高的隔间里，原版站上座面会顶头。 */
+    @Override
+    public Vec3d updatePassengerForDismount(LivingEntity passenger) {
+        if (seatPos != null) {
+            World world = getWorld();
+            Direction front = world.getBlockState(seatPos).getOrEmpty(Properties.HORIZONTAL_FACING).orElse(Direction.NORTH);
+            for (Direction side : new Direction[]{front, front.rotateYClockwise(), front.rotateYCounterclockwise(),
+                    front.getOpposite()}) {
+                Vec3d exit = Dismounting.findRespawnPos(passenger.getType(), world, seatPos.offset(side), true);
+                if (exit != null) {
+                    return exit;
+                }
+            }
+        }
+        return super.updatePassengerForDismount(passenger);
     }
 
     @Override

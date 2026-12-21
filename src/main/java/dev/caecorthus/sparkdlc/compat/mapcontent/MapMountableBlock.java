@@ -55,7 +55,7 @@ public abstract class MapMountableBlock extends Block {
                 return ActionResult.PASS;
             }
             Vec3d sitPos = this.getSitPos(world, state, pos);
-            Vec3d seat = Vec3d.ofBottomCenter(pos).add(sitPos);
+            Vec3d seat = Vec3d.of(pos).add(sitPos);
             seatEntity.refreshPositionAndAngles(seat.x, seat.y, seat.z, 0, 0);
             seatEntity.setSeatPos(pos);
             world.spawnEntity(seatEntity);

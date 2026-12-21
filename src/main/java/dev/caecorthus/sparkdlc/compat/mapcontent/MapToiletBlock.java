@@ -54,7 +54,7 @@ public class MapToiletBlock extends MapMountableBlock implements BlockEntityProv
 
     @Override
     public Vec3d getNorthFacingSitPos(World world, BlockState state, BlockPos pos) {
-        return new Vec3d(0.5, -0.15, 0.5);
+        return new Vec3d(0.5, SHAPE.getMax(Direction.Axis.Y), 0.5);
     }
 
     @Override

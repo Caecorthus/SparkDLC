@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gametest;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
+import dev.caecorthus.sparkdlc.client.hud.rolecard.BoardingAudioCheck;
 import dev.caecorthus.sparkdlc.client.role.civilian.xiake.XiaKeClient;
 import dev.caecorthus.sparkdlc.client.role.killer.dream.DreamMaskMusicClient;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
@@ -61,6 +62,7 @@ public final class SparkDlcClientAudit implements ClientModInitializer {
             verifyMusic(client, SparkDlcSounds.FURANDORU_CLOCK_MUSIC_ID, true);
             // Late listeners seek into the static buffer. / 中途靠近的听众需要从静态缓冲区的对应位置开始播放。
             verifyMusic(client, SparkDlcSounds.PIG_CHASE_ID, false);
+            BoardingAudioCheck.run(client);
             verifyInquestShots(client);
             // Files and key bindings planted under the old names before launch (LegacyClientNamesFixture).
             // 启动前以旧名字布置的文件与按键绑定（LegacyClientNamesFixture）。

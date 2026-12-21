@@ -43,6 +43,9 @@ STARTING (`DrawPreview.FACTION_TICKS`). Neither shot runs in the lobby fade or r
 `BoardingAudio` switches the entrance ambience to its action cue, then plays the arrival and phone together.
 The scene recordings have no shoe sounds. Vanilla step events follow the camera stride and floor material;
 only their boarding aliases and the scene cues use `ROUND_MUSIC`. Playback is local and stops on exit or disconnect.
+The first shot restores the player's master gain before playing. While `BoardingAudio` is active, `BoardingFadeMixin`
+skips Wathe's per-tick fade write (which would stop every source), and `BoardingSoundMixin` admits only the scene's
+own sound instances, not world sounds with the same event IDs.
 
 Classic murder and dual select with no alternative for anyone receive only the player's own effective faction
 (`DualRoleSelectionComponent.localBoardingFaction`), then start at 15 s without a selection screen. If anyone

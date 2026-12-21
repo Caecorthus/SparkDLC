@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.client.hud.rolecard;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.sound.SoundInstance;
 import net.minecraft.client.sound.SoundManager;
@@ -15,22 +14,35 @@ import java.util.List;
  * The scene recordings leave footsteps to vanilla. Local aliases keep the opening volume off normal footsteps.
  * 场景录音不含脚步，按步幅另播原版声音。本地别名让开场音量不影响平时的脚步声。
  */
-final class BoardingAudio {
+public final class BoardingAudio {
     private static final List<SoundInstance> playing = new ArrayList<>();
     private static int lastAge = -1;
 
     private BoardingAudio() {
     }
 
-    static void tick(MinecraftClient client, PlatformRoute route, int age) {
+    public static boolean active() {
+        return lastAge >= 0;
+    }
+
+    public static boolean allows(SoundInstance sound) {
+        return !active() || playing.contains(sound);
+    }
+
+    static void tick(SoundManager sounds, float masterVolume, PlatformRoute route, int age) {
         if (age <= lastAge) {
             return;
+        }
+        if (!active()) {
+            // Wathe already muted the listener this tick, before the first cue can play.
+            // 本刻 Wathe 已将监听者静音，须在第一声之前恢复玩家设置的音量。
+            sounds.stopAll();
+            sounds.updateSoundVolume(SoundCategory.MASTER, masterVolume);
         }
         // Clock sync can skip a tick. Never replay a whole earlier shot on a late join.
         // 校时可能跳过触发刻；中途加入时不补播已经过去的镜头。
         int from = lastAge < 0 ? age : lastAge + 1;
         lastAge = age;
-        SoundManager sounds = client.getSoundManager();
         if (age >= DrawPreview.ENTRANCE_TICKS) {
             if (from <= DrawPreview.ENTRANCE_TICKS) {
                 silence(sounds);
@@ -97,8 +109,8 @@ final class BoardingAudio {
         playing.clear();
     }
 
-    static void stop(MinecraftClient client) {
-        silence(client.getSoundManager());
+    static void stop(SoundManager sounds) {
+        silence(sounds);
         lastAge = -1;
     }
 }

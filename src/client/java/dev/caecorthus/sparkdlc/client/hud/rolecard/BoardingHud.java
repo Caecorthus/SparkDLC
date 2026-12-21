@@ -26,6 +26,7 @@ import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.resource.ResourceManager;
 import net.minecraft.resource.ResourceType;
+import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -90,7 +91,7 @@ final class BoardingHud {
     }
 
     private static void reset(MinecraftClient client) {
-        BoardingAudio.stop(client);
+        BoardingAudio.stop(client.getSoundManager());
         faction = null;
         elapsed = -1;
     }
@@ -119,7 +120,8 @@ final class BoardingHud {
         }
         faction = side;
         elapsed = Math.clamp(elapsed + 1, serverAge, Math.min(serverAge + 19, DrawPreview.FACTION_TICKS - 1));
-        BoardingAudio.tick(client, PlatformRoute.of(side), elapsed);
+        BoardingAudio.tick(client.getSoundManager(), client.options.getSoundVolume(SoundCategory.MASTER),
+                PlatformRoute.of(side), elapsed);
     }
 
     private static void render(DrawContext context, RenderTickCounter ticks) {

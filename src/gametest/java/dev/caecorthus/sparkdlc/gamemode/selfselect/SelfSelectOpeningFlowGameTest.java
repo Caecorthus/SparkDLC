@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.gamemode.selfselect;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
+import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Mate;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
@@ -67,6 +68,7 @@ import java.util.UUID;
 import static dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest.attempt;
 import static dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest.hold;
 import static dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest.id;
+import static dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest.openForPicks;
 import static dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest.record;
 import static dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest.require;
 import static dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectGameTest.requireStarted;
@@ -166,7 +168,24 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
                                 && !SelfSelectComms.mayHear(killerPickers.get(0).getUuid(), uuid),
                         "a witch is heard by the witches only, a killer by nobody");
             }
-            SelfSelectComms.onChat(witchPickers.get(0), "hello");
+
+            ServerPlayerEntity witchPicker = witchPickers.get(0);
+            ServerPlayerEntity killerPicker = killerPickers.get(0);
+            require(table.board.showingFaction() && seenBy(table, witchPicker).seat() == Seat.WITCH
+                            && Noellesroles.UNDERCOVER.identifier().equals(seenBy(table, undercover).role()),
+                    "pickers and viewers have their own view from the first tick of the reveal");
+            hold(table, DrawPreview.FACTION_TICKS - 1);
+            SelfSelectService.choose(witchPicker, 1);
+            SelfSelectService.emote(killerPicker, SelfSelectEmote.THANKS.id(), -1);
+            SelfSelectComms.onChat(witchPicker, "early");
+            require(table.board.showingFaction() && !opening.picks.containsKey(witchPicker.getUuid())
+                            && stage.emotesAre(List.of(), List.of()) && stage.noLines(),
+                    "the last tick of the faction reveal accepts no sheet input");
+            stage.clearSyncs();
+            hold(table, 1);
+            require(table.board.showingSheet() && table.board.chooseTicksLeft() == SelfSelectComponent.CHOOSE_TICKS,
+                    "after the entrance the whole pick window is available");
+            SelfSelectComms.onChat(witchPicker, "hello");
             SelfSelectChatS2CPayload hello = new SelfSelectChatS2CPayload(witchPickers.get(0).getUuid(),
                     witchPickers.get(0).getGameProfile().getName(), "hello");
             require(witches.stream().allMatch(witch -> stage.lines(witch).equals(List.of(hello))),
@@ -199,8 +218,6 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             // 发给选择者所在的阵营分组（可交流阵营，或有编号的杀手）。其他人不会收到数据包。
             require(stage.synced().equals(uuids(players)), "the opening was sent to everyone: "
                     + stage.synced().size() + " players, " + stage.syncCount() + " packets");
-            ServerPlayerEntity witchPicker = witchPickers.get(0);
-            ServerPlayerEntity killerPicker = killerPickers.get(0);
             stage.clearSyncs();
             SelfSelectService.choose(witchPicker, 1);
             require(opening.picks.get(witchPicker.getUuid()) == 1 && stage.syncCount() == 0
@@ -271,7 +288,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             hold(table, 1);
             stage.clearSyncs();
             hold(table, 13);
-            require(table.board.ticksLeft() == SelfSelectComponent.TOTAL_TICKS - 19 && stage.syncCount() == 0,
+            require(table.board.ticksLeft() == SelfSelectComponent.SHEET_TICKS - 19 && stage.syncCount() == 0,
                     "between two seconds nobody is sent the board: " + stage.syncCount());
             SelfSelectService.choose(witchPicker, 1);
             hold(table, 1);
@@ -299,7 +316,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             require(stage.syncCount() == 0, "the last pick is not sent on its own");
             hold(table, 1);
             require(table.board.phase() == Phase.READING && table.board.ticksLeft() == SelfSelectComponent.READ_TICKS,
-                    "after 20 s of held attempts the draw is done");
+                    "after 20 s of picking the draw is done");
             require(opening.drawn.get(killerPicker.getUuid()) == killerGroup.blank()
                             && killerGroup.blank().identifier().equals(seenBy(table, killerPicker).role()),
                     "the pick made after the last tick of the choice is the one the draw settled: "
@@ -338,7 +355,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
 
             // The attempt that is let through: the rules are closed before anything is dealt.
             // 被放行的那次尝试：交流规则在发放任何东西之前就已关闭。
-            require(!attempt(table), "the 600th attempt after the first is let through");
+            require(!attempt(table), "the first attempt after reading is let through");
             require(table.board.phase() == Phase.READY && SelfSelectService.current(server) == opening,
                     "the opening waits for the start of this very attempt");
             require(!SelfSelectComms.isOpen(), "the communication rules are closed before the start deals roles");
@@ -429,6 +446,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
                                 && SelfSelectComms.talkGroupOf(player.getUuid()) == (talks ? Seat.JIAHAO : null),
                         id(opening.dealt.get(player.getUuid())) + " is " + (talks ? "in Team Jiahao's group" : "silent"));
             }
+            hold(table, DrawPreview.FACTION_TICKS);
             SelfSelectComms.onChat(cop, "plan");
             require(jiahao.stream().allMatch(member -> stage.lines(member).size() == 1)
                             && players.stream().filter(player -> !jiahao.contains(player))
@@ -563,6 +581,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             ServerPlayerEntity killer = killerPickers.get(0);
             List<ServerPlayerEntity> staying = players.stream().filter(p -> p != witch && p != killer).toList();
             Set<UUID> witchesLeft = Set.of(mate.getUuid(), lockedWitch.getUuid());
+            hold(table, DrawPreview.FACTION_TICKS);
             SelfSelectService.choose(witch, 0);
             SelfSelectService.choose(killer, 0);
             hold(table, 1);
@@ -662,7 +681,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             require(attempt(table), "the first start attempt is held");
             SelfSelectOpening opening = SelfSelectService.current(server);
             require(opening != null && opening.seats.keySet().equals(uuids(players)), "the table takes part");
-            hold(table, 5);
+            hold(table, DrawPreview.FACTION_TICKS + 5);
 
             ServerPlayerEntity late = stage.join("ss-late");
             UUID uuid = late.getUuid();
@@ -733,7 +752,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             require(shuffled, "the numbers are shuffled, not the order of the ready list");
 
             SelfSelectOpening opening = table.deal(dealt, traits, Set.of(), 23L);
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             Map<UUID, Integer> numbers = new LinkedHashMap<>(opening.killerNumbers);
             require(numbers.keySet().equals(uuids(killers)) && opening.seats.get(conscience.getUuid()) == Seat.VIEWER,
                     "exactly the killers who sit as killers are numbered; the Conscience killer is a viewer: " + numbers);
@@ -886,7 +905,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             players.subList(6, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
             SelfSelectOpening opening = table.deal(dealt, Map.of(conscience.getUuid(), List.of(TraitIds.CONSCIENCE)),
                     Set.of(locked.getUuid()), 41L);
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
 
             List<ServerPlayerEntity> kept = List.of(locked, dio);
             List<ServerPlayerEntity> team = List.of(pickers.get(0), pickers.get(1), locked, dio);
@@ -1038,7 +1057,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
             players.subList(8, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
             SelfSelectOpening opening = table.deal(dealt, Map.of(),
                     Set.of(lockedKiller.getUuid(), lockedWitch.getUuid()), 29L);
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             List<Identifier> killerOffer = opening.groups.get(Seat.KILLER).offeredIds();
             List<Identifier> witchOffer = opening.groups.get(Seat.WITCH).offeredIds();
             require(killerOffer.size() >= 2 && witchOffer.size() >= 2 && !killerOffer.get(1).equals(witchOffer.get(1)),
@@ -1125,7 +1144,7 @@ public final class SelfSelectOpeningFlowGameTest implements FabricGameTest {
                     "the communication rules still know the killer");
             SelfSelectService.emote(third, SelfSelectEmote.THANKS.id(), -1);
             require(stage.emotesAre(List.of(), List.of()), "no emote is taken while the board shows no opening");
-            table.board.publish(Phase.CHOOSING, SelfSelectComponent.TOTAL_TICKS, opening.views());
+            table.board.publish(Phase.CHOOSING, SelfSelectComponent.SHEET_TICKS, opening.views());
 
             // While the final roles are read. / 阅读最终身份期间。
             hold(table, SelfSelectComponent.CHOOSE_TICKS);

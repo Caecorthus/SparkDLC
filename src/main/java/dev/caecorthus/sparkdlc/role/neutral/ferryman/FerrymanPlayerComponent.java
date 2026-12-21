@@ -60,6 +60,7 @@ public final class FerrymanPlayerComponent implements AutoSyncedComponent, Clien
     /** The held kill's own {@code spawnBody}, replayed unchanged. / 被扣住击杀自身的 {@code spawnBody}，原样重放。 */
     private boolean pendingSpawnBody = true;
     private long pardonDeadlineTick;
+    private @Nullable Runnable revolverPenalty;
     private @Nullable UUID pendingMarkTarget;
     private long pendingMarkDeadlineTick;
 
@@ -165,7 +166,17 @@ public final class FerrymanPlayerComponent implements AutoSyncedComponent, Clien
         return pendingSpawnBody;
     }
 
+    /** Only owed on a fatal replay, never carried over to another window. / 仅在重放致死时支付，不带入下次窗口。 */
+    public void holdRevolverPenalty(Runnable penalty) {
+        revolverPenalty = penalty;
+    }
+
+    public @Nullable Runnable revolverPenalty() {
+        return revolverPenalty;
+    }
+
     public void closePardon() {
+        revolverPenalty = null;
         pardoning = false;
         pendingKiller = null;
         pendingDeathReason = null;

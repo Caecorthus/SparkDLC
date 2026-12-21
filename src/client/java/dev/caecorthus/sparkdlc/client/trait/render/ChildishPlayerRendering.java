@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.trait.render;
 
+import dev.caecorthus.sparkdlc.client.item.handcuffs.HandcuffsWornFeature;
 import dev.caecorthus.sparkdlc.client.role.neutral.rivalblades.RivalBladesCloakFeature;
 import dev.caecorthus.sparkdlc.trait.global.GlobalTraitService;
 import net.minecraft.client.render.entity.feature.CapeFeatureRenderer;
@@ -26,12 +27,14 @@ public final class ChildishPlayerRendering {
     public static final float BABY_MODEL_FILL_SCALE = ADULT_MODEL_HEIGHT_PX / BABY_MODEL_HEIGHT_PX;
 
     // Rival Blades replaces the skin cape with its own cloak. Keep the name fallback for mods such as WaveyCapes.
-    // 对立双刃用战袍替换皮肤披风。保留类名匹配以兼容 WaveyCapes 等模组。
+    // The worn Handcuffs hang from the body bone like a cape, so they take the same transform.
+    // 对立双刃用战袍替换皮肤披风。保留类名匹配以兼容 WaveyCapes 等模组。戴着的手铐与披风一样挂在身体骨骼上，因此使用同样的变换。
     private static final ClassValue<Boolean> CAPE_FEATURES = new ClassValue<>() {
         @Override
         protected Boolean computeValue(Class<?> type) {
             return CapeFeatureRenderer.class.isAssignableFrom(type)
                     || type == RivalBladesCloakFeature.class
+                    || type == HandcuffsWornFeature.class
                     || type.getSimpleName().contains("Cape");
         }
     };

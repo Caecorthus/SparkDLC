@@ -19,11 +19,11 @@ import java.util.Set;
 
 /**
  * Client only, pure: what the attachment screen offers. It turns the rifle state and the inventory parts into the three
- * detail boxes (① chamber, ② magazine, ③ muzzle) and the parts list, with one button for every
+ * stations (chamber, magazine, muzzle) and the parts list, with one button for every
  * {@link UsecAttachmentAction}, and predicts each button through the same {@link UsecAttachmentRules} the server runs
  * (room is approximated from the client inventory). Prediction only enables or dims a button; the server decides. No
  * client types, so it is unit-tested directly. Slots are player inventory indices (0-35, offhand 40).
- * 仅客户端，纯逻辑：配件界面提供的内容。把步枪状态与背包零件转换为三个详图框（①弹膛、②弹匣、③枪口）与零件列表，每个
+ * 仅客户端，纯逻辑：配件界面提供的内容。把步枪状态与背包零件转换为三个配件位（弹膛、弹匣、枪口）与零件列表，每个
  * {@link UsecAttachmentAction} 都有对应按钮，并通过服务端同样运行的 {@link UsecAttachmentRules} 预测每个按钮（空位按客户端
  * 背包近似）。预测只决定按钮可点或变暗，结果由服务端决定。不含客户端类型，可直接单测。栏位为玩家背包下标（0-35，副手 40）。
  */
@@ -34,7 +34,7 @@ public final class UsecAttachmentModel {
     private UsecAttachmentModel() {
     }
 
-    /** The three rifle slots in callout order: ① 弹膛, ② 弹匣, ③ 枪口. / 按引出编号排列的三个步枪槽位。 */
+    /** The three rifle slots from left to right. / 从左到右排列的三个步枪槽位。 */
     public enum Card {
         CHAMBER("chamber"),
         MAGAZINE("magazine"),
@@ -48,11 +48,6 @@ public final class UsecAttachmentModel {
 
         public String labelKey() {
             return "gui.sparkdlc.usec_attachment.slot." + id;
-        }
-
-        /** Stencil-free drawing code (CHMBR / MAG / MUZZLE). 图纸代号。 */
-        public String codeKey() {
-            return "gui.sparkdlc.usec_attachment.slot." + id + ".code";
         }
     }
 
@@ -104,7 +99,7 @@ public final class UsecAttachmentModel {
         }
     }
 
-    /** Button labels (mockup U2); each is one lang key. / 按钮标签（U2 样稿），各对应一个语言键。 */
+    /** Button labels; each is one lang key. / 按钮标签，各对应一个语言键。 */
     public enum Label {
         /** 装入: insert a loose magazine. */
         INSERT("insert"),
@@ -143,7 +138,7 @@ public final class UsecAttachmentModel {
     public record Row(Part part, List<Button> buttons) {
     }
 
-    /** Footer bolt status. / 页脚拉栓状态。 */
+    /** Rifle bolt status. / 步枪拉栓状态。 */
     public enum BoltStatus {
         /** A round is chambered and the rifle is not cooling down. / 已上膛且没有冷却。 */
         READY,
@@ -272,10 +267,10 @@ public final class UsecAttachmentModel {
     // ---- buttons / 按钮 ----
 
     /**
-     * A detail box's buttons in grid order. ① chamber: 退膛 while a round is chambered. ② magazine (always four, a
-     * 2 x 2 grid): +FMJ and +AP need room in the inserted magazine and a loose round of that type (+ pushes on top, so
+     * Station buttons. ① chamber: 退膛 while a round is chambered. ② magazine (always four):
+     * +FMJ and +AP need room in the inserted magazine and a loose round of that type (+ pushes on top, so
      * that round fires first), 退弹 needs a round, 卸下 an inserted magazine. ③ muzzle: 卸下 while fitted.
-     * 详图框按钮（按格顺序）。①弹膛：膛内有弹时显示退膛。②弹匣（固定四个，2 × 2 格）：+FMJ 与 +AP 需要已装弹匣有空位且有该弹种
+     * 配件位按钮。①弹膛：膛内有弹时显示退膛。②弹匣（固定四个）：+FMJ 与 +AP 需要已装弹匣有空位且有该弹种
      * 散装子弹（+ 压在顶部，这发最先发射）；退弹需要有子弹；卸下需要已装弹匣。③枪口：装有消音器时显示卸下。
      */
     public static List<Button> cardButtons(Card card, UsecRifleState rifle, int rifleSlot, List<Part> parts,
@@ -306,10 +301,10 @@ public final class UsecAttachmentModel {
     }
 
     /**
-     * The parts list with each part's buttons. Magazine rows (2 x 2 grid): 装入, 退弹, +FMJ, +AP. Round rows: 上膛,
+     * The parts list with each part's buttons. Magazine rows: 装入, 退弹, +FMJ, +AP. Round rows: 上膛,
      * disabled only when {@link UsecAttachmentRules#chamberRound} refuses (the server allows chambering while the bolt
      * cycles, so the screen never locks it then). Suppressor rows: 装上.
-     * 零件列表及各零件的按钮。弹匣行（2 × 2 格）：装入、退弹、+FMJ、+AP。子弹行：上膛，仅在
+     * 零件列表及各零件的按钮。弹匣行：装入、退弹、+FMJ、+AP。子弹行：上膛，仅在
      * {@link UsecAttachmentRules#chamberRound} 拒绝时不可用（服务端允许在拉栓期间上膛，因此界面此时不锁定）。消音器行：装上。
      */
     public static List<Row> rows(UsecRifleState rifle, int rifleSlot, List<Part> parts, Room room) {
@@ -346,14 +341,14 @@ public final class UsecAttachmentModel {
     public static final int NO_PENDING_ACTION = -1;
 
     /**
-     * Footer status from the shared classifier ({@code UsecBoltWatchClient.status}): a proven bolt is the bolt cycling,
+     * Rifle status from the shared classifier ({@code UsecBoltWatchClient.status}): a proven bolt is the bolt cycling,
      * any other cooldown a lock for its whole length, a short forced lock (Shriek Gun, AC shell) included.
      * {@code ownActionAge} is the ticks since this screen sent an action the inventory has not answered yet, else
      * {@link #NO_PENDING_ACTION}. While it waits, a bolt-length entry that started after the press already reads as the
-     * bolt: its proof (the rifle state change) comes with that answer, a tick or two after the cooldown, so the pill
+     * bolt: its proof (the rifle state change) comes with that answer, a tick or two after the cooldown, so the display
      * does not flash 锁定 first (unless the answer takes longer than the screen's 10-tick wait, or an unrelated
      * inventory change ends the wait early).
-     * 依据共用分类器（{@code UsecBoltWatchClient.status}）得出的页脚状态：已证实的拉栓即为拉栓，其余冷却在整个时长内都是锁定，
+     * 依据共用分类器（{@code UsecBoltWatchClient.status}）得出的步枪状态：已证实的拉栓即为拉栓，其余冷却在整个时长内都是锁定，
      * 包括短暂的强制锁定（尖啸枪、AC 炮弹）。{@code ownActionAge} 为本界面发出、背包尚未回应的动作至今的刻数，否则为
      * {@link #NO_PENDING_ACTION}。等待期间，按下之后才开始的拉栓长度条目直接显示为拉栓：它的证据（步枪状态变化）随该回应到达，
      * 比冷却晚一两刻，因此状态标签不会先闪一下“锁定”（除非回应超过界面 10 刻的等待，或无关的背包变化提前结束等待）。

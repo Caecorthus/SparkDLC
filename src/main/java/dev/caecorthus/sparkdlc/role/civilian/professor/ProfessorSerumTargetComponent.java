@@ -3,8 +3,6 @@ package dev.caecorthus.sparkdlc.role.civilian.professor;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
-import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumRules;
-import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumType;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;

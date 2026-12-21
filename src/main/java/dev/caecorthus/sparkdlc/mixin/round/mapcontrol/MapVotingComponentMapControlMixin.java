@@ -38,5 +38,22 @@ public abstract class MapVotingComponentMapControlMixin {
             at = @At(value = "INVOKE", target = "Ljava/util/List;size()I", ordinal = 1))
     private void sparkdlc$removeClosedMaps(CallbackInfo ci) {
         MapControl.removeClosedMaps(server, availableMaps, unavailableMaps);
+        MapControl.applyVoteRules(availableMaps, unavailableMaps,
+                dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.recent(dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.avoidRecent()),
+                dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.voteCandidates(), new java.util.Random());
+    }
+
+    /** The lobby's vote length replaces Wathe's fixed 600 ticks. / 大厅投票时长替换 Wathe 固定的 600 tick。 */
+    @org.spongepowered.asm.mixin.injection.ModifyConstant(method = {"startVoting()V", "endVoting()V", "onPlayerJoin()V"},
+            constant = @org.spongepowered.asm.mixin.injection.Constant(intValue = 600))
+    private int sparkdlc$voteLength(int original) {
+        return dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.voteTicks();
+    }
+
+    /** The lobby's fewest players replaces Wathe's fixed six. / 大厅最少人数替换 Wathe 固定的 6 人。 */
+    @org.spongepowered.asm.mixin.injection.ModifyConstant(method = {"endVoting()V", "onPlayerJoin()V"},
+            constant = @org.spongepowered.asm.mixin.injection.Constant(intValue = 6))
+    private int sparkdlc$voteMinimum(int original) {
+        return dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.minPlayers();
     }
 }

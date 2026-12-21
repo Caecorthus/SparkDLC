@@ -7,6 +7,8 @@ package dev.caecorthus.sparkdlc.item.areagrenade;
 
 import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.util.RoundParticipants;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.entity.Entity;
@@ -122,6 +124,8 @@ public final class AreaGrenadeEntity extends ThrownItemEntity {
                     1.5F, 0.9F);
             world.spawnParticles(ParticleTypes.FLAME, at.x, at.y + 0.75D, at.z, LANDING_PARTICLES,
                     spread, 0.75D, spread, 0.03D);
+            SeekerDeviceHits.breakInBlast(world, at, kind.radius(), world.getServer().getPlayerManager()
+                    .getPlayer(thrower), SeekerBreakSource.INCENDIARY_GRENADE);
         }
         AreaGrenadeAreas.open(world, kind, at, thrower);
     }

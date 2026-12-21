@@ -203,6 +203,32 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
     }
 
     /**
+     * The Lone Walker belongs to no side: a Conscience killer who returns as one is no longer settled by Conscience, and
+     * a living Conscience killer who is made one loses it and keeps the other traits.
+     * 孤行者不属于任何阵营：带善良的杀手以孤行者归来后，结算不再按善良判定；仍存活的善良杀手变成孤行者时失去善良，保留其他词条。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void becomingTheLoneWalkerDropsConscience(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity refugee = round.add("Refugee", WatheRoles.KILLER);
+            ServerPlayerEntity living = round.add("Living", WatheRoles.KILLER);
+            round.add("Bystander", WatheRoles.CIVILIAN);
+            SparkTraitsApi.restoreActiveTraitsForRuntime(refugee, List.of(TraitIds.REFUGEE, TraitIds.CONSCIENCE), List.of());
+            GameFunctions.killPlayer(refugee, true, null, GameConstants.DeathReasons.KNIFE, true);
+            round.component.tickAt(round.world, round.world.getTime() + LoneWalkerMomentRules.REVIVE_DELAY_TICKS);
+            test.assertTrue(LoneWalkerRules.isLoneWalker(round.game.getRole(refugee)), "back as the Lone Walker");
+            test.assertEquals(SparkTraitsApi.getRoundEndTraitIds(round.world, refugee.getUuid()), List.of(),
+                    "settled without the old life's traits");
+
+            SparkTraitsApi.restoreActiveTraitsForRuntime(living, List.of(TraitIds.CONSCIENCE, TraitIds.STANDS_FIRM), List.of());
+            LoneWalkerService.promote(round.world, round.game, living);
+            test.assertEquals(SparkTraitsApi.getActiveTraitIds(living), List.of(TraitIds.STANDS_FIRM),
+                    "Conscience goes, the rest stays");
+        }
+        test.complete();
+    }
+
+    /**
      * The last Lone Walker dies: a player killed during the Moment comes back with the inventory and money of the
      * snapshot and without the body; the clock goes back; the Lone Walker stays dead; an older body stays.
      * 最后一名孤行者死亡：时刻中被杀的玩家按快照的物品与金币归来，尸体消失；时钟拨回；孤行者保持死亡；更早的尸体保留。

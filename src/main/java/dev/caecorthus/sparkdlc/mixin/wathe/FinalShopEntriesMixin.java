@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.wathe;
 
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsShop;
 import dev.caecorthus.sparkdlc.item.m67.M67ShopService;
 import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService;
 import dev.caecorthus.sparkdlc.role.civilian.bartender.BartenderShopService;
@@ -35,8 +36,11 @@ public abstract class FinalShopEntriesMixin {
         // The blackout entry goes first: lights sabotage now lives in the tablet. / 先移除停电条目：灯光破坏已移到平板。
         // The static rope deployer goes last (every killer but a Conscience one), so no earlier index moves.
         // 包芯静力绳放置器排在最后（除带善良者外的所有杀手），此前的下标都不变。
-        return StaticRopeService.appendToFinalEntries(player, DroneShopService.appendToFinalEntries(player,
-                M67ShopService.appendToFinalEntries(player, PerfumerShopService.appendToFinalEntries(player,
-                        BartenderShopService.applyToFinalEntries(SabotageShopFilter.withoutBlackout(original))))));
+        // The Handcuffs go after it (every Team Jiahao and police role), again moving no earlier index.
+        // 手铐排在它之后（所有嘉豪阵营与警职职业），同样不改变此前的下标。
+        return HandcuffsShop.appendToFinalEntries(player, StaticRopeService.appendToFinalEntries(player,
+                DroneShopService.appendToFinalEntries(player, M67ShopService.appendToFinalEntries(player,
+                        PerfumerShopService.appendToFinalEntries(player, BartenderShopService.applyToFinalEntries(
+                                SabotageShopFilter.withoutBlackout(original)))))));
     }
 }

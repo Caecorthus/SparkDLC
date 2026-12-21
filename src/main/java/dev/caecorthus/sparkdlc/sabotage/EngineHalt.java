@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.sabotage;
 
-import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;

@@ -2,21 +2,17 @@ package dev.caecorthus.sparkdlc.role.civilian.piggod;
 
 import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.role.civilian.blind.perception.BlindSoundPerception;
-import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundCategory;
 
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
 
 /**
- * One start per listener when the moving caster first comes within earshot. Until tracking ends, the client
- * can mute and resume the same clip locally, even across repeated crossings of the 16-block boundary.
- * 每名听众首次进入移动中的追杀者的可闻范围时收到一次播放通知。实体仍在追踪中时，即使反复进出 16 格，
- * 客户端也只调整同一段音乐的音量。
+ * Everyone in the round world hears the chase once, including late arrivals at the current playback position.
+ * 对局世界内的所有人都能听到追杀音乐。每人只播放一次，中途进场的玩家从当前进度开始听。
  */
 public final class PigChaseMusic {
     private final Set<ServerPlayerEntity> listeners = new HashSet<>();
@@ -30,21 +26,11 @@ public final class PigChaseMusic {
     }
 
     void tick(ServerPlayerEntity caster, int remainingTicks) {
-        Collection<ServerPlayerEntity> tracking = PlayerLookup.tracking(caster);
-        // Unloading the caster discards the client sound. A new tracker needs a fresh start at the current offset.
-        // 追杀者实体卸载时客户端会丢弃声源，重新追踪时要按当前进度补发。
-        listeners.removeIf(listener -> listener != caster && !tracking.contains(listener));
-        startFor(caster, caster, remainingTicks);
-        for (ServerPlayerEntity listener : tracking) {
-            if (PigGodRules.inChaseSoundRange(listener.squaredDistanceTo(caster))) {
-                startFor(caster, listener, remainingTicks);
+        listeners.removeIf(listener -> listener.isRemoved() || listener.getWorld() != caster.getWorld());
+        for (ServerPlayerEntity listener : caster.getServerWorld().getPlayers()) {
+            if (listeners.add(listener)) {
+                ServerPlayNetworking.send(listener, new PigChaseMusicS2CPacket(caster.getId(), remainingTicks));
             }
-        }
-    }
-
-    private void startFor(ServerPlayerEntity caster, ServerPlayerEntity listener, int remainingTicks) {
-        if (listeners.add(listener)) {
-            ServerPlayNetworking.send(listener, new PigChaseMusicS2CPacket(caster.getId(), remainingTicks));
         }
     }
 

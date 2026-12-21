@@ -24,6 +24,7 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -304,6 +305,43 @@ public final class RivalBladesCombatGameTest implements FabricGameTest {
             check(stage.strike() == ActionResult.FAIL, "the vanilla attack is cancelled");
             stage.checkKilledBy(stage.victim, stage.attacker, SparkDlcDeathReasons.RIVAL_LONGBLADE,
                     "the blank blade's blow");
+            check(stage.attacker.getItemCooldownManager().isCoolingDown(blank.getItem()),
+                    "the blank blade waits after its kill");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Owner 2026-12-16: only a kill starts the blank blade's wait. A full-charge blow that a shield takes (Wathe's
+     * psycho armour here) kills nobody and leaves the blade ready; the next blow kills and the blade waits.
+     * 所有者 2026-12-16：白板长刀只有击杀才进入冷却。被护盾（此处为 Wathe 的狂暴护甲）接下的满蓄力一击不杀人，刀仍可立刻再用；
+     * 下一击杀死对方，刀才进入冷却。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aShieldBreakLeavesTheBlankBladeReady(TestContext context) {
+        Stage stage = new Stage(context, "rbc_blank_shield");
+        try {
+            stage.begin(false, WatheRoles.CIVILIAN, WatheRoles.KILLER);
+            stage.unpair();
+            ItemStack blank = RivalLongbladeItem.createBlank();
+            stage.attacker.getInventory().setStack(0, blank);
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(stage.victim);
+            psycho.psychoTicks = 200;
+            psycho.armour = 1;
+            stage.aim(LEG_UP);
+
+            stage.strike();
+            check(psycho.getArmour() == 0, "the shield took the blow: " + psycho.getArmour());
+            check(stage.kills().isEmpty() && GameFunctions.isPlayerPlayingAndAlive(stage.victim),
+                    "a blow a shield took kills nobody");
+            check(!stage.attacker.getItemCooldownManager().isCoolingDown(blank.getItem()),
+                    "a shield break starts no cooldown");
+
+            stage.strike();
+            stage.checkKilledBy(stage.victim, stage.attacker, SparkDlcDeathReasons.RIVAL_LONGBLADE,
+                    "the blow after the shield");
             check(stage.attacker.getItemCooldownManager().isCoolingDown(blank.getItem()),
                     "the blank blade waits after its kill");
         } finally {

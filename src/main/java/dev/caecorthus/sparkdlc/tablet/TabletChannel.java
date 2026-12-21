@@ -55,18 +55,6 @@ public enum TabletChannel {
     }
 
     /**
-     * Other members' identities (chat senders and member rows) reveal to each viewer only after that viewer has
-     * completed {@link TabletIdentityRules#POLICE_REVEAL_TASKS} tasks this round; redaction is server-side per viewer
-     * ({@link TabletIdentityRules}). No tablet channel outlines its members in the world. A code capability only, never
-     * a wire field, and never link-capable: identity links stay {@link #anonymousSenders()} (killer) only.
-     * 其他成员的身份（聊天发送者与成员行）只在查看者本局完成指定数量任务后才对其显示；脱敏在服务端按查看者进行。
-     * 任何平板频道都不会在世界中描边成员。仅为代码能力，不上线传输，也不可互认：身份互认仍只属于 anonymousSenders（杀手）。
-     */
-    public boolean revealsAfterTasks() {
-        return this == POLICE;
-    }
-
-    /**
      * Emergency meetings and suspects exist only on the police network.
      * 紧急会议与嫌疑人功能只存在于义警网络。
      */

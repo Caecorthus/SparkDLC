@@ -75,6 +75,9 @@ public final class WraithLifecycle {
         wakeIfSleeping(player);
         SparkReplayApi.withRoleChangeCause(CONVERSION_REPLAY_CAUSE, (UUID) null,
                 () -> transitionRole(player, SparkDlcRoles.wraith()));
+        // Owner 2026-12-16: a Wraith starts at 0, so the coins of the dead life are not shown.
+        // 所有者 2026-12-16：冤魂从 0 开始，不显示死去那条命的金币。
+        PlayerShopComponent.KEY.get(player).setBalance(0);
         if (player.isSpectator()) {
             player.changeGameMode(GameMode.ADVENTURE);
         }

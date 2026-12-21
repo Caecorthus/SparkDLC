@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.item.dissectionbag;
 
-import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeItemUse;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.net.DissectionBagPickC2SPacket;
 import dev.caecorthus.sparkdlc.net.OpenDissectionBagS2CPacket;
@@ -8,6 +7,7 @@ import dev.caecorthus.sparkdlc.role.FeigningVictims;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerLoot;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerLootWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.junker.JunkerReplay;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -64,9 +64,10 @@ public final class DissectionBagService {
                 && GameFunctions.isPlayerPlayingAndAlive(player)
                 && !player.isSpectator()
                 && player.getMainHandStack().isOf(SparkDlcItems.dissectionBag())
-                // 禁止使用物品 (Decree Mage): by where the holder stands, never the role; the open screen closes too.
-                // “禁止使用物品”（律令法师）：按持有者所处位置判定，从不读取职业；已打开的界面也随之关闭。
-                && !DecreeItemUse.blocks(player, player.getMainHandStack());
+                // The registered weapon-action blocks (the Decree Mage's 禁止使用物品, by where the holder stands; the
+                // Handcuffs), never the role; the open screen closes too.
+                // 已登记的武器动作封锁（律令法师的“禁止使用物品”，按持有者所处位置判定；手铐），从不读取职业；已打开的界面也随之关闭。
+                && !SparkTraitsApi.blocksWeaponActionByRule(player, player.getMainHandStack());
     }
 
     /**
@@ -99,10 +100,10 @@ public final class DissectionBagService {
      * 自己的格子。期间已不在的物品不消耗任何东西，并按尸体现在的样子重新展示。
      */
     public static void pick(ServerPlayerEntity player, UUID bodyUuid, ItemStack wanted) {
-        // 禁止使用物品 (Decree Mage): a pick from a screen opened before the decree is refused and the holder told;
-        // nothing is taken and the bag is kept.
-        // “禁止使用物品”（律令法师）：律令之前打开的界面里的拿取被拒绝并提示持有者；不拿走任何东西，袋子保留。
-        if (player != null && DecreeItemUse.refuses(player, player.getMainHandStack())) {
+        // 禁止使用物品 (Decree Mage) and the Handcuffs: a pick from a screen opened before the decree or the cuffs is
+        // refused and the holder told; nothing is taken and the bag is kept.
+        // “禁止使用物品”（律令法师）与手铐：在律令或手铐之前打开的界面里的拿取被拒绝并提示持有者；不拿走任何东西，袋子保留。
+        if (player != null && SparkTraitsApi.refusesWeaponActionByRule(player, player.getMainHandStack())) {
             return;
         }
         if (player == null || bodyUuid == null || wanted == null || wanted.isEmpty() || !mayUse(player)) {

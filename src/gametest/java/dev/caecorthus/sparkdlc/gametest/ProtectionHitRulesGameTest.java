@@ -371,7 +371,7 @@ public final class ProtectionHitRulesGameTest implements FabricGameTest {
             PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(victim);
             mood.setMood(1.0F);
             check(!SpecterCowardiceComponent.KEY.get(victim).isCoward(), "the victim is no coward");
-            otherworld.start(200);
+            otherworld.start(200, null);
             check(otherworld.isActive(), "the Otherworld is open");
 
             check(BodyDamageService.land(stab(victim, attacker).build()) == AttackOutcome.VOIDED,

@@ -14,9 +14,11 @@ import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStatusCo
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveRules;
+import dev.caecorthus.sparkdlc.role.civilian.judge.PoliceSlotAssignmentService;
 import dev.caecorthus.sparkdlc.role.civilian.knight.duel.KnightDuelWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigChaseMusicS2CPacket;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodChaseRuntime;
+import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodFeatureService;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodRules;
 import dev.caecorthus.sparkdlc.role.civilian.piggod.PigGodSkillService;
 import dev.caecorthus.sparkdlc.role.civilian.planner.PlannerComponent;
@@ -43,6 +45,7 @@ import dev.caecorthus.sparkdlc.role.witch.grandwitch.factor.WitchFactorWorldComp
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillUseContext;
 import dev.caecorthus.sparkdlc.skill.mana.WitchManaRules;
+import dev.caecorthus.sparkdlc.tablet.TabletShopRules;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.Role;
@@ -56,6 +59,7 @@ import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import dev.doctor4t.wathe.util.ShopEntry;
 import dev.doctor4t.wathe.util.ShopUtils;
@@ -92,6 +96,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.level.ServerWorldProperties;
+import org.agmas.noellesroles.Noellesroles;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -456,6 +461,35 @@ public final class RoleTuningGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void serialKillerPsychoPriceKeepsTheConscienceDiscount(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            var serial = round.add(Noellesroles.SERIAL_KILLER, 0);
+            var kind = round.add(Noellesroles.SERIAL_KILLER, 1);
+            var other = round.add(WatheRoles.KILLER, 2);
+            SparkTraitsApi.restoreActiveTraitsForRuntime(kind, List.of(TraitIds.CONSCIENCE), List.of());
+            List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(serial);
+            ShopEntry psycho = psychoEntry(entries);
+            test.assertEquals(500, psycho.price(), "the Serial Killer sees the dual-pistol price");
+            test.assertEquals(250, psychoEntry(ShopUtils.getShopEntriesForPlayer(kind)).price(),
+                    "Conscience keeps its own price");
+            test.assertEquals(350, psychoEntry(ShopUtils.getShopEntriesForPlayer(other)).price(),
+                    "a plain killer keeps the native price");
+
+            var wallet = PlayerShopComponent.KEY.get(serial);
+            wallet.initializeShop(entries);
+            wallet.setBalance(500);
+            wallet.tryBuy(entries.indexOf(psycho));
+            test.assertEquals(0, wallet.getBalance(), "the server charges the listed 500 coins");
+            test.assertTrue(PlayerPsychoComponent.KEY.get(serial).getPsychoTicks() > 0, "the purchase starts Psycho");
+        }
+        test.complete();
+    }
+
+    private static ShopEntry psychoEntry(List<ShopEntry> entries) {
+        return entries.stream().filter(entry -> "psycho_mode".equals(entry.id())).findFirst().orElseThrow();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void dreamMaskShopActivationAndExpiry(TestContext test) throws ReflectiveOperationException {
         try (Round round = new Round(test)) {
             var dream = round.add(WatheRoles.getRole(DreamRole.ID), 0);
@@ -524,11 +558,42 @@ public final class RoleTuningGameTest implements FabricGameTest {
         test.complete();
     }
 
-    /** Both caster and listener move across the boundary. / 分别由追杀者与听众移动，反复进出可闻范围。 */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void pigChaseMusicFollowsCaster(TestContext test) throws ReflectiveOperationException {
+    public void pigGodTakesAPoliceSeatAndStartsWithOneRevolver(TestContext test) throws ReflectiveOperationException {
         try (Round round = new Round(test)) {
-            var listener = round.add(WatheRoles.CIVILIAN, 20);
+            Role role = SparkDlcRoles.pigGod();
+            test.assertTrue(PoliceSlotAssignmentService.isVariant(role), "drawn from Vigilante seats");
+            test.assertTrue(TabletShopRules.isPoliceNetworkRole(role), "eligible for the police channel");
+            round.game.setGameStatus(GameWorldComponent.GameStatus.STARTING);
+            var officer = round.add(role, 0);
+            var civilian = round.add(WatheRoles.CIVILIAN, 2);
+            PigGodFeatureService.grantStarterRevolvers(round.world, round.game);
+            test.assertEquals(1, officer.getInventory().count(WatheItems.REVOLVER), "one starter revolver");
+            test.assertEquals(0, civilian.getInventory().count(WatheItems.REVOLVER), "no civilian grant");
+            round.game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            PigGodFeatureService.grantLateRevolver(officer, role);
+            test.assertEquals(1, officer.getInventory().count(WatheItems.REVOLVER), "no duplicate on reassignment");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void pigChaseStopsOneHit(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            var officer = round.add(SparkDlcRoles.pigGod(), 0);
+            var killer = round.add(WatheRoles.KILLER, 2);
+            PigGodChaseRuntime.begin(officer, WitchPlayerComponent.KEY.get(officer), 0, PigGodRules.CHASE_TICKS);
+            round.kill(officer, killer);
+            test.assertFalse(round.dead(officer), "the chase shield stops the first knife hit");
+            test.assertEquals(0, PlayerPsychoComponent.KEY.get(officer).getArmour(), "no second layer remains");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void pigChaseMusicReachesTheWholeMap(TestContext test) throws ReflectiveOperationException {
+        try (Round round = new Round(test)) {
+            var listener = round.add(WatheRoles.CIVILIAN, 512);
             var remote = new ChaseListener(listener);
             var caster = round.add(SparkDlcRoles.pigGod(), 0);
             var self = new ChaseListener(caster);
@@ -539,37 +604,28 @@ public final class RoleTuningGameTest implements FabricGameTest {
             test.assertTrue(PigGodSkillService.use(use).accepted() && component.isPigChaseActive(), "chase started");
             var start = new PigChaseMusicS2CPacket(caster.getId(), PigGodRules.CHASE_TICKS);
             test.assertEquals(List.of(start), self.heard, "the caster hears the start exactly once");
-            test.assertTrue(remote.heard.isEmpty(), "no start 20 blocks away");
+            test.assertEquals(List.of(start), remote.heard, "a listener beyond tracking range hears the start");
 
-            caster.setPosition(listener.getPos().add(-16, 0, 0));
+            var newcomer = new ChaseListener(round.add(WatheRoles.CIVILIAN, 24));
             PigGodChaseRuntime.tick(caster, component);
-            test.assertTrue(remote.heard.isEmpty(), "silent at the 16-block boundary");
-            caster.setPosition(listener.getPos().add(-8, 0, 0));
-            PigGodChaseRuntime.tick(caster, component);
-            var late = new PigChaseMusicS2CPacket(caster.getId(), PigGodRules.CHASE_TICKS - 2);
-            test.assertEquals(List.of(late), remote.heard, "enter at the current point in the music");
-            test.assertEquals(0.5F, PigGodRules.chaseVolume(listener.squaredDistanceTo(caster)), "half volume at eight");
-            caster.setPosition(round.anchor.toCenterPos());
-            PigGodChaseRuntime.tick(caster, component);
-            test.assertEquals(0.0F, PigGodRules.chaseVolume(listener.squaredDistanceTo(caster)), "mute outside");
+            var late = new PigChaseMusicS2CPacket(caster.getId(), PigGodRules.CHASE_TICKS - 1);
+            test.assertEquals(List.of(late), newcomer.heard, "late arrivals join the clip in progress");
             listener.setPosition(caster.getPos().add(1, 0, 0));
             PigGodChaseRuntime.tick(caster, component);
-            test.assertEquals(List.of(late), remote.heard, "re-entry does not restart the clip");
-            test.assertEquals(1.0F, PigGodRules.chaseVolume(0), "full volume for the caster");
-            test.assertTrue(PigGodRules.chaseVolume(listener.squaredDistanceTo(caster)) > 0.9F, "audible again");
+            test.assertEquals(List.of(start), remote.heard, "approaching the caster does not restart the music");
 
             component.clear();
             var stop = new PigChaseMusicS2CPacket(caster.getId(), 0);
             test.assertEquals(List.of(start, stop), self.heard, "stop on reset");
-            test.assertEquals(List.of(late, stop), remote.heard, "stop reaches the late listener");
+            test.assertEquals(List.of(late, stop), newcomer.heard, "stop reaches the late listener");
 
             PigGodChaseRuntime.begin(caster, component, 0, PigGodRules.CHASE_TICKS);
-            listener.setPosition(caster.getPos().add(20, 0, 0));
+            listener.setPosition(caster.getPos().add(512, 0, 0));
             for (int tick = 0; tick < PigGodRules.CHASE_TICKS; tick++) {
                 PigGodChaseRuntime.tick(caster, component);
             }
-            test.assertEquals(List.of(late, stop, start, stop), remote.heard,
-                    "a new chase starts nearby and expires even for listeners now out of range");
+            test.assertEquals(List.of(start, stop, start, stop), remote.heard,
+                    "moving away does not prevent the stop on expiry");
         }
         test.complete();
     }

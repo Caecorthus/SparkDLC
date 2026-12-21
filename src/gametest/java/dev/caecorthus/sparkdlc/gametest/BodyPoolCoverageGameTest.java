@@ -14,7 +14,6 @@ import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.LethalOverflow;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
-import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
@@ -193,10 +192,9 @@ public final class BodyPoolCoverageGameTest implements FabricGameTest {
             check(BodyConditions.fracture(victim, BodyPart.LEFT_LEG), "a covered player's leg can be fractured");
             BodyConditionService.tick(victim);
             check(BodyConditions.isFractured(victim, BodyPart.LEFT_LEG) && BodyConditions.isGrounded(victim)
-                            && victim.hasStatusEffect(BodyConditionEffects.brokenBone())
                             && victim.hasStatusEffect(BodyConditionEffects.pain())
                             && victim.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED) < speed,
-                    "the control: fracture, grounded, broken bone, pain and a slower leg");
+                    "the control: fracture, grounded, pain and a slower leg");
 
             EXEMPT.add(victim.getUuid());
             check(BodyConditions.isExempt(victim) && !BodyConditions.applies(victim) && BodyDamageService.applies(victim),
@@ -405,14 +403,8 @@ public final class BodyPoolCoverageGameTest implements FabricGameTest {
     }
 
     private static boolean noMirrorEffects(ServerPlayerEntity player) {
-        for (int tier = 1; tier <= BodyConditionRules.MAX_BLEEDING_TIER; tier++) {
-            if (player.hasStatusEffect(BodyConditionEffects.bleeding(tier))) {
-                return false;
-            }
-        }
         return !player.hasStatusEffect(BodyConditionEffects.pain())
-                && !player.hasStatusEffect(BodyConditionEffects.tremor())
-                && !player.hasStatusEffect(BodyConditionEffects.brokenBone());
+                && !player.hasStatusEffect(BodyConditionEffects.tremor());
     }
 
     /**

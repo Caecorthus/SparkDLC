@@ -3,8 +3,10 @@ package dev.caecorthus.sparkdlc.round.mapreset.slime;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
 import dev.caecorthus.sparkdlc.component.LobbyMapResetComponent;
+import dev.caecorthus.sparkdlc.mapedit.MapRules;
 import dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
+import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetRules;
 import dev.caecorthus.sparkdlc.round.mapreset.VoteParticipation;
@@ -95,6 +97,7 @@ public final class SlimeMaps {
     private SlimeMaps() { }
 
     public static void start(MinecraftServer server) {
+        if (LegacyMapMode.enabled(server)) return;
         if (owner == server) return;
         owner = server;
         stopping = false;
@@ -110,6 +113,17 @@ public final class SlimeMaps {
         discover(server);
         SlimeMapImports.start(server, targetStore);
         SlimeMapEdits.start(server, targetStore);
+    }
+
+    /**
+     * Starts the pipeline and takes up the map the last vote chose, so the lobby does not wait for a new vote: at
+     * SERVER_STARTED, and when the old rounds are switched off on a running server.
+     * 启动流程并接续上一次投票选中的地图，使大厅不必等新一轮投票：用于 SERVER_STARTED，以及在运行中的服务器上关闭旧版开局时。
+     */
+    public static void resume(MinecraftServer server) {
+        start(server);
+        Identifier chosen = MapVotingComponent.KEY.get(server.getScoreboard()).getLastSelectedDimension();
+        if (chosen != null) selected(server, chosen);
     }
 
     private static void discover(MinecraftServer server) {
@@ -144,7 +158,7 @@ public final class SlimeMaps {
     }
 
     public static boolean isManaged(World world) {
-        return isManagedWorldKey(world.getRegistryKey());
+        return !LegacyMapMode.enabled(world) && isManagedWorldKey(world.getRegistryKey());
     }
 
     public static boolean isManagedWorldKey(RegistryKey<World> key) {
@@ -161,6 +175,7 @@ public final class SlimeMaps {
     }
 
     public static void selected(MinecraftServer server, Identifier dimension) {
+        if (LegacyMapMode.enabled(server)) return;
         if (owner != server) start(server);
         discover(server);
         RegistryKey<World> key = RegistryKey.of(RegistryKeys.WORLD, dimension);
@@ -181,6 +196,7 @@ public final class SlimeMaps {
 
     /** Registry maps added since start-up become known before a vote lists them. / 启动后新增的注册表地图在投票列出之前先登记。 */
     public static void beforeVote(MinecraftServer server) {
+        if (LegacyMapMode.enabled(server)) return;
         if (owner == server) discover(server);
     }
 
@@ -234,6 +250,9 @@ public final class SlimeMaps {
      * retired or absent source terrain.
      */
     public static CompletableFuture<SlimeTemplateStore.Published> save(MinecraftServer server, RegistryKey<World> logicalKey) {
+        if (LegacyMapMode.enabled(server)) {
+            return CompletableFuture.failedFuture(new IOException("The old rounds are switched on; turn them off with /sparkdlc slimeMap legacy off first"));
+        }
         registerMapKey(server, logicalKey);
         Slot slot = MAPS.get(logicalKey);
         if (slot.hasTemplate) {
@@ -259,6 +278,7 @@ public final class SlimeMaps {
     }
 
     public static void retry(MinecraftServer server, RegistryKey<World> logicalKey) {
+        if (LegacyMapMode.enabled(server)) return;
         registerMapKey(server, logicalKey);
         Slot slot = MAPS.get(logicalKey);
         if (slot.phase != Phase.FAILED) return;
@@ -281,6 +301,7 @@ public final class SlimeMaps {
 
     /** Runs the round countdown and fade only in the shared overworld lobby. */
     public static boolean interceptStart(ServerWorld world, GameMode mode, MapEffect effect, int time) {
+        if (LegacyMapMode.enabled(world)) return false;
         if (stopping) return true;
         if (startingLobbyFade && world == world.getServer().getOverworld()) {
             startingLobbyFade = false;
@@ -339,6 +360,7 @@ public final class SlimeMaps {
      * （{@code LobbyMapResetComponent#isAutoStartHeld}）。
      */
     public static boolean blocksAutoStart(ServerWorld world) {
+        if (LegacyMapMode.enabled(world)) return false;
         Slot slot = selected == null ? null : MAPS.get(selected);
         return world != world.getServer().getOverworld() || slot == null || !usable(slot)
                 || hasRunningArena() || !hasReadyArea(world);
@@ -403,6 +425,7 @@ public final class SlimeMaps {
      * 分发流程来做（{@link #initializeArena}）；不处于 STARTING 的副本不会被第二次开局。
      */
     public static boolean interceptInitialize(ServerWorld world) {
+        if (LegacyMapMode.enabled(world)) return false;
         if (NativeSlimeWorld.isRuntime(world)) {
             if (initializingArena != world) {
                 Slot heldSlot = MAPS.get(NativeSlimeWorld.sourceKey(world));
@@ -455,6 +478,7 @@ public final class SlimeMaps {
     }
 
     public static @Nullable List<ServerPlayerEntity> lockedStartPlayers(ServerWorld arena) {
+        if (LegacyMapMode.enabled(arena)) return null;
         Slot slot = MAPS.get(NativeSlimeWorld.sourceKey(arena));
         if (slot == null || slot.runtime == null || slot.runtime.world() != arena || slot.startPlayers == null) return null;
         return new ArrayList<>(arena.getPlayers(player -> slot.startPlayers.contains(player.getUuid())));
@@ -498,13 +522,18 @@ public final class SlimeMaps {
             NbtCompound mapConfig = slot.runtime.configDocument();
             MapSelectionSettings.applyToComponent(mapConfig, MapSelectionSettings.Kind.ROLE, settings);
             arenaGame.readFromNbt(settings, arena.getRegistryManager());
+            applyRoleDividends(arenaGame, mapConfig);
             MapSelectionSettings.initializeTraits(lobby, arena, mapConfig);
             // Every other server-wide setting kept in a world component: the copy came with its template's values.
             // 其余保存在世界组件里的全服设置：副本带来的是其模板里的值。
             dev.caecorthus.sparkdlc.round.mapreset.api.LobbySettings.carryIntoMatch(lobby, arena);
-            arenaGame.setGameMode(start.mode());
+            // The round rules: the map's game mode and round length over the lobby's, over what the lobby started
+            // with. / 对局规则：地图的游戏模式与对局时长优先于大厅的，再优先于大厅开局时传入的。
+            NbtCompound lobbyRules = dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.root();
+            GameMode mode = roundMode(start.mode(), mapConfig, lobbyRules, slot.key.getValue(), roster.size());
+            arenaGame.setGameMode(mode);
             arenaGame.setMapEffect(start.effect());
-            GameTimeComponent.KEY.get(arena).setResetTime(start.time());
+            GameTimeComponent.KEY.get(arena).setResetTime(roundTicks(start.time(), start.mode(), mode, mapConfig, lobbyRules));
             arenaGame.setFade(lobbyGame.getFade());
             arenaGame.setGameStatus(GameWorldComponent.GameStatus.STARTING);
             slot.startPlayers = roster.stream().map(ServerPlayerEntity::getUuid).collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -516,6 +545,9 @@ public final class SlimeMaps {
             lobbyGame.setFade(0);
             lobbyGame.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
             slot.runtime.activate();
+            slot.runtime.startRoundClock(dev.caecorthus.sparkdlc.mapedit.MapRules.timeOfDay(mapConfig, lobbyRules),
+                    dev.caecorthus.sparkdlc.mapedit.MapRules.timeFlow(mapConfig, lobbyRules));
+            dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.recordRound(slot.key.getValue());
             initializeArena(slot, arena);
         } catch (RuntimeException error) {
             abortArenaStart(slot, arena, true);
@@ -523,6 +555,52 @@ public final class SlimeMaps {
         } finally {
             if (lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING) cancelPendingStart();
         }
+    }
+
+    /**
+     * The game mode a round starts with: the map's or the lobby's rule when it names a registered mode that
+     * {@code players} are enough for, otherwise the mode the lobby started with — the start was admitted against that
+     * mode's player count, not the rule's. / 一局开局用的游戏模式：地图或大厅规则指定了已注册、且 {@code players} 人足够的模式时
+     * 用它，否则用大厅开局时的模式——开局是按后者的人数门槛放行的，而不是规则指定模式的。
+     */
+    public static GameMode roundMode(GameMode started, NbtCompound mapConfig, NbtCompound lobbyRules,
+                                     net.minecraft.util.Identifier map, int players) {
+        String id = dev.caecorthus.sparkdlc.mapedit.MapRules.gameMode(mapConfig, lobbyRules);
+        if (id.isEmpty()) return started;
+        var parsed = net.minecraft.util.Identifier.tryParse(id);
+        GameMode chosen = parsed == null ? null : dev.doctor4t.wathe.api.WatheGameModes.GAME_MODES.get(parsed);
+        if (chosen == null) {
+            SparkDLC.LOGGER.warn("Map {} asks for game mode {}, which is not registered; starting {}", map, id, started.identifier);
+            return started;
+        }
+        if (players < chosen.minPlayerCount) {
+            SparkDLC.LOGGER.warn("Map {} asks for game mode {}, which needs {} players and has {}; starting {}",
+                    map, id, chosen.minPlayerCount, players, started.identifier);
+            return started;
+        }
+        return chosen;
+    }
+
+    /**
+     * Writes the map's killer, vigilante and neutral dividends over the lobby's in the match copy. The two that
+     * SparkDLC draws itself are read at the draw ({@code RunningMapDividends}). / 把地图的杀手、义警与中立除数写入比赛副本，覆盖大厅的。
+     * SparkDLC 自行抽取的两项在抽取时读取（{@code RunningMapDividends}）。
+     */
+    public static void applyRoleDividends(GameWorldComponent arenaGame, NbtCompound mapConfig) {
+        MapRules.get(mapConfig, MapRules.Field.KILLER_DIVIDEND).ifPresent(arenaGame::setKillerDividend);
+        MapRules.get(mapConfig, MapRules.Field.VIGILANTE_DIVIDEND).ifPresent(arenaGame::setVigilanteDividend);
+        MapRules.get(mapConfig, MapRules.Field.NEUTRAL_DIVIDEND).ifPresent(arenaGame::setNeutralDividend);
+    }
+
+    /**
+     * The round length in ticks: the rules' minutes when set; otherwise the length the lobby started with, or the
+     * chosen mode's own length when the rules changed the mode. / 对局时长（tick）：规则设置了分钟数时用它；否则用大厅开局时的
+     * 时长，规则改了模式时用所选模式自身的时长。
+     */
+    public static int roundTicks(int started, GameMode startedMode, GameMode mode, NbtCompound mapConfig, NbtCompound lobbyRules) {
+        int minutes = dev.caecorthus.sparkdlc.mapedit.MapRules.roundMinutes(mapConfig, lobbyRules);
+        if (minutes > 0) return minutes * 60 * 20;
+        return mode == startedMode ? started : mode.defaultStartTime * 60 * 20;
     }
 
     /**
@@ -641,6 +719,7 @@ public final class SlimeMaps {
     public record EntryPoint(double x, double y, double z, float yaw, float pitch) { }
 
     public static ServerWorld roundCommandWorld(ServerWorld world) {
+        if (LegacyMapMode.enabled(world)) return world;
         if (world == world.getServer().getOverworld()) {
             ServerWorld arena = activeArena();
             if (arena != null) return arena;
@@ -658,6 +737,7 @@ public final class SlimeMaps {
 
     /** Defer world removal until every native finalize listener and world tick has finished. */
     public static void finalized(World world) {
+        if (LegacyMapMode.enabled(world)) return;
         NativeSlimeWorld instance = NativeSlimeWorld.find(world);
         if (instance == null) return;
         Slot slot = MAPS.get(NativeSlimeWorld.sourceKey(world));
@@ -671,6 +751,10 @@ public final class SlimeMaps {
 
     /** END_SERVER_TICK only: this is the sole place that creates/disposes native runtime worlds. */
     public static void tick(MinecraftServer server) {
+        if (LegacyMapMode.enabled(server)) {
+            if (owner == server) retire(server);
+            return;
+        }
         if (owner != server || stopping) return;
         SlimeMapImports.tick(server);
         if (waitingStart != null) {
@@ -783,7 +867,7 @@ public final class SlimeMaps {
     /** Wait for the connection to finish before selecting the current lobby or arena. */
     public static void joined(ServerPlayerEntity player) {
         MinecraftServer server = player.getServer();
-        if (server == null) return;
+        if (server == null || LegacyMapMode.enabled(server)) return;
         if (!server.isOnThread()) {
             server.execute(() -> joined(player));
             return;
@@ -1314,6 +1398,46 @@ public final class SlimeMaps {
         }
         if (io != null) io.shutdownNow();
         waitingStart = null;
+    }
+
+    /**
+     * Whether taking the pipeline down right now ({@link #retire}) would cost somebody work: a player in tool mode
+     * (an editing membership, or between two maps), a publication or reset of an editing copy, a template capture
+     * being written, or an import in flight. {@code LegacyMapMode} refuses to switch the old rounds on while this
+     * holds. A memberless editing copy is no reason: the teardown folds and persists it.
+     * 此刻拆掉流程（{@link #retire}）是否会让人丢失工作：处于工具模式的玩家（持有编辑成员资格，或正在两张地图之间切换）、
+     * 编辑副本的发布或重置、正在写入的模板捕获，或进行中的导入。成立期间 {@code LegacyMapMode} 拒绝开启旧版开局。
+     * 没有成员的编辑副本不算：拆除时会折叠并持久化它。
+     */
+    public static boolean busy(MinecraftServer server) {
+        if (owner != server) return false;
+        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+            if (VoteParticipation.isToolUser(player)) return true;
+        }
+        return saving != null || SlimeMapEdits.operationInFlight() || SlimeMapImports.busy();
+    }
+
+    /**
+     * The old rounds were switched on while this pipeline ran: what SERVER_STOPPING and SERVER_STOPPED do, on a
+     * server that keeps running. Prepared match copies and idle editing copies are disposed, the executors shut
+     * down and the state forgotten, so a later {@link #resume} starts from nothing; the overworld then gets back
+     * the ready area this pipeline keeps in its lobby file. Called from {@link #tick} only, because a world may be
+     * removed at the end of a tick and nowhere else. Nothing is in flight here ({@link #busy} refused the switch
+     * otherwise), so the editing service's IO drain returns at once.
+     * 旧版开局在本流程运行期间被打开：在继续运行的服务器上做 SERVER_STOPPING 与 SERVER_STOPPED 所做的事。已准备的比赛副本与
+     * 空闲的编辑副本被释放，执行器关闭，状态清空，之后的 {@link #resume} 从零开始；随后把本流程存在大厅文件里的准备区还给主世界。
+     * 只由 {@link #tick} 调用，因为世界只能在 tick 末尾移除。此时没有进行中的工作（否则 {@link #busy} 已拒绝切换），
+     * 因此编辑服务的 IO 排空会立即返回。
+     */
+    private static void retire(MinecraftServer server) {
+        stop(server);
+        clear(server);
+        // The lobby rules are this pipeline's: the old rounds run Wathe's vote and countdown on Wathe's own numbers.
+        // SharedLobbyConfig.load reads them again from the lobby file when the pipeline starts.
+        // 大厅规则属于本流程：旧版开局的投票与倒计时用 Wathe 自己的数值。流程再次启动时 SharedLobbyConfig.load 会从大厅文件重新读取。
+        dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.clear();
+        dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.apply(server);
+        dev.caecorthus.sparkdlc.round.mapreset.SharedLobbyConfig.restoreOverworldLobby(server);
     }
 
     /** True from SERVER_STOPPING on: nothing new starts. / 从 SERVER_STOPPING 起为 true：不再开始任何新流程。 */

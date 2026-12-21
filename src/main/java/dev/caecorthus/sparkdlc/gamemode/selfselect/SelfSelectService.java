@@ -48,13 +48,14 @@ import java.util.UUID;
  * 身份中自选；其余玩家阅读自己发到的身份与词条的指南。
  * <p>
  * Flow, counted in server ticks with a held start attempt: the first attempt runs the preview draw and the trait plan
- * ({@link SelfSelectDraw#preview}) and opens the board; picks are open for {@link SelfSelectComponent#CHOOSE_TICKS},
+ * ({@link SelfSelectDraw#preview}) and opens the board. After the faction reveal, picks are open for
+ * {@link SelfSelectComponent#CHOOSE_TICKS},
  * then the lottery settles them ({@link SelfSelectDraw#settle}) and everyone reads their final role and traits for
  * {@link SelfSelectComponent#READ_TICKS}; then the start runs once, as in a classic round, except that every
  * participant's role is dealt right after Wathe's forced roles ({@link #dealFinalRoles}) and the traits are the ones
  * shown ({@link #takePinnedTraits}). Every start step therefore sees only the final role, and nothing is taken back.
  * 流程（按“有开局尝试被按住的服务器刻”计数）：第一次尝试运行预览抽取与词条规划（{@link SelfSelectDraw#preview}）并打开告示板；
- * 选择开放 {@link SelfSelectComponent#CHOOSE_TICKS} 刻，随后抽签决定结果（{@link SelfSelectDraw#settle}），所有人阅读自己的
+ * 展示阵营后开放选择 {@link SelfSelectComponent#CHOOSE_TICKS} 刻，随后抽签决定结果（{@link SelfSelectDraw#settle}），所有人阅读自己的
  * 最终身份与词条 {@link SelfSelectComponent#READ_TICKS} 刻；之后开局像经典局一样只运行一次，区别仅在于每名参与者的身份紧接
  * Wathe 的强制身份发放（{@link #dealFinalRoles}），词条即展示过的那些（{@link #takePinnedTraits}）。因此开局的每一步都只看到
  * 最终身份，没有任何东西需要收回。
@@ -277,7 +278,7 @@ public final class SelfSelectService {
         UUID uuid = player.getUuid();
         Seat seat = current.seats.get(uuid);
         SelfSelectOpening.Group group = seat == null ? null : current.groups.get(seat);
-        if (board.phase() != Phase.CHOOSING || group == null || !current.picks(uuid)
+        if (board.phase() != Phase.CHOOSING || board.showingFaction() || group == null || !current.picks(uuid)
                 || index < 0 || index >= group.offered().size()) {
             return;
         }
@@ -301,7 +302,7 @@ public final class SelfSelectService {
         MinecraftServer server = player.getServer();
         SelfSelectOpening current = server == null ? null : current(server);
         SelfSelectEmote emote = SelfSelectEmote.byId(emoteId);
-        if (current == null || emote == null || !board(server).isOpen()) {
+        if (current == null || emote == null || !board(server).showingSheet()) {
             return;
         }
         Optional<Identifier> role = Optional.empty();
@@ -512,5 +513,13 @@ public final class SelfSelectService {
 
     static SelfSelectComponent board(MinecraftServer server) {
         return SelfSelectComponent.KEY.get(server.getScoreboard());
+    }
+
+    /** An anchor is lost on disconnect, even if the player rejoins. / 断线时移除锚点，即使重连也不恢复。 */
+    public static boolean holdsPlayer(GameWorldComponent game, ServerPlayerEntity player) {
+        ServerWorld world = player.getServerWorld();
+        SelfSelectOpening current = current(world.getServer());
+        return isSelfSelectRound(game) && current != null && world.getRegistryKey().equals(current.worldKey)
+                && board(world.getServer()).isOpen() && current.anchors.containsKey(player.getUuid());
     }
 }

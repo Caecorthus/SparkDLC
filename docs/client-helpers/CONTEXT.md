@@ -21,6 +21,35 @@ Wathe's snow settings. Laid out like Sodium's options (page tabs, grouped rows, 
 once, and each config file is written once per committed change. Server and admin settings never appear here.
 _Avoid_: config menu, mod menu, options screen (vanilla's)
 
+**Boarding sequence**:
+`client.hud.rolecard.BoardingHud` follows the destination's private preview and server clock for 15 s during
+STARTING (`DrawPreview.FACTION_TICKS`). Neither shot runs in the lobby fade or repeats at the real deal.
+
+- **First 8 s** (`DrawPreview.ENTRANCE_TICKS`): `PlatformScene` loads one of five separate 16×16×32 structures
+  from `structure/boarding/`. `PlatformRoute` takes civilians through the QR gate, killers through a maintenance
+  passage, witches through a portal to a disused staircase, Team Jiahao through a staff door with ID, and neutrals
+  through a vent. `TicketGate` uses two 16×16 textures (`turnstile.png`, `reader.png`). `BoardingPass` rolls the
+  phone inward about its long axis (left with the right hand, mirrored with the left), then lowers the screen
+  onto the reader. Ceiling and table lanterns use the active, lit `wathe:trimmed_lantern` facing down and up.
+  The scan lights the indicator and opens the wings.
+  The QR only contains `SPARKDLC:07`.
+- **Last 7 s**: everyone sees the train arrive at the same `sparkdlc:platform` (24×15×48; x=1..11, y=2..10 is
+  the moving train). `PlatformMarkings` uses local coordinates. `PlatformLight` bakes lamp falloff and occlusion
+  per mesh, independent of live gamma. The `boarding_headlights` shader works in carriage coordinates, casting
+  both headlights down the track as the train moves. The platform is empty on every route. Only `DuctKick`
+  renders the local player's leg at the vent in the first shot. The phone uses the local arm, skin and name.
+  All factions share the navy strip with white text; only the faction name takes the faction colour.
+
+`BoardingAudio` switches the entrance ambience to its action cue, then plays the arrival and phone together.
+The scene recordings have no shoe sounds. Vanilla step events follow the camera stride and floor material;
+only their boarding aliases and the scene cues use `ROUND_MUSIC`. Playback is local and stops on exit or disconnect.
+
+Classic murder and dual select with no alternative for anyone receive only the player's own effective faction
+(`DualRoleSelectionComponent.localBoardingFaction`), then start at 15 s without a selection screen. If anyone
+has a dual choice, the route uses the dealt base faction (traits wait for the final roles), then the sheet gets
+7 s to choose and 3 s locked (25 s total). Self select uses the seat or the viewer's role with their shown
+planned traits. Murderous Witch takes the neutral route.
+
 **Round-start role card**:
 A client-only paper ticket (`client.hud.rolecard`) that tells a player their own role once per Wathe welcome: a
 stub in the role colour with a punched hole, the role name after its gem, the effective faction as a chip (the faction
@@ -55,10 +84,11 @@ height from other features' lines.
 _Avoid_: shared corner line, corner slot reservation (the per-role guesses the portal replaces)
 
 **Self-select opening screen**:
-The full-screen, pure black screen of a self-select round's opening (`client.gamemode.selfselect`, 20 s to choose and
-10 s to read; owner 2026-12-14). `SelfSelectClient` puts `SelfSelectScreen` up while the synced board
-(`gamemode.selfselect.SelfSelectComponent`) is open and has a view for the local player, and takes it down when the
-opening ends. Everyone stays inside it for the whole opening, so unlike dual select it comes back over whatever
+The full-screen, pure black screen of a self-select round's opening (`client.gamemode.selfselect`, 45 s total:
+15 s boarding, then 20 s to choose and 10 s to read per the owner, 2026-12-14). `SelfSelectClient` puts
+`SelfSelectScreen` up after boarding while the synced board (`gamemode.selfselect.SelfSelectComponent`) has
+a view for the local player, and takes it down when the opening ends. Everyone stays inside through picking
+and reading, so unlike dual select it comes back over whatever
 replaces it (a container the server opens is closed through the player). Two kinds of screen are left alone:
 the vanilla ones that must not be fought (`DeathScreen`, `DownloadingTerrainScreen`, `ConfirmScreen` — the server's
 resource pack prompt, a link —, `DisconnectedScreen` and `MessageScreen`), and the game menu with the screens the

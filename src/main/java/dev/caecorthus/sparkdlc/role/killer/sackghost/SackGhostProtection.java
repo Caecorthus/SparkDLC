@@ -4,9 +4,9 @@ import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.item.tofana.TofanaRules;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldService;
 import dev.doctor4t.wathe.game.GameConstants;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.registry.tag.DamageTypeTags;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -81,6 +81,7 @@ public final class SackGhostProtection {
         }
         return SackGhostTrueDamage.isAssassination(reason) || SackGhostBodyHits.striking(victim)
                 || SackGhostTrueDamage.pierces(cause == null ? null : cause.weapon())
+                || SpecterOtherworldService.mayKillAnyone(attacker)
                 ? ProtectionAnswer.pass() : ProtectionAnswer.voided();
     }
 

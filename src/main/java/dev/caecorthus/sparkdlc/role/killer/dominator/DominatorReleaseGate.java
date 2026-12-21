@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.dominator;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerWeaponTarget;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
@@ -90,6 +91,10 @@ public final class DominatorReleaseGate {
                 // Kidnapper knockout control: the victim's attack and use keys are locked on its client, so it can
                 // never fire. / 绑架者迷药控制：受害者客户端的攻击与使用键被锁定，因此永远无法开枪。
                 || blocked(() -> isKidnapped(marked))
+                // Handcuffs: the gun receiver refuses a cuffed shooter at HEAD (the registered weapon-action block),
+                // which would spend the use on a shot that never fires. / 手铐：枪械接收器在 HEAD 处拒绝被铐的射手
+                // （已登记的武器动作封锁），否则次数会白白耗在一发不会射出的枪上。
+                || blocked(() -> Handcuffs.isCuffed(marked))
                 // Partygoer carry (PartygoerCarriedPayloadGuardMixin drops the daze list, which holds
                 // wathe:gunshoot); a pure entity-type check.
                 // 派对客扛人（其拦截丢弃包含 wathe:gunshoot 的眩晕名单）；纯实体类型判断。

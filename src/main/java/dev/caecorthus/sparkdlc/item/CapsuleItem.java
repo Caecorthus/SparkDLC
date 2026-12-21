@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.item;
 import dev.caecorthus.sparkdlc.SparkDlcDataComponents;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.CapsuleEntity;
+import dev.caecorthus.sparkdlc.role.civilian.bartender.BartenderMixing;
 import dev.caecorthus.sparkdlc.role.civilian.toxicologist.ToxicologistCapsuleRules;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.index.WatheDataComponentTypes;
@@ -62,7 +63,8 @@ public final class CapsuleItem extends Item {
             PlayerEntity player,
             StackReference cursorStackReference
     ) {
-        if (clickType != ClickType.RIGHT || hasContents(stack) || !isFoodOrDrink(otherStack)) {
+        if (clickType != ClickType.RIGHT || hasContents(stack) || !isFoodOrDrink(otherStack)
+                || BartenderMixing.pending(otherStack)) {
             return false;
         }
         ItemStack contents = otherStack.copyWithCount(1);
@@ -146,7 +148,7 @@ public final class CapsuleItem extends Item {
     }
 
     public static void forceConsume(ServerPlayerEntity target, ItemStack contents) {
-        if (contents.isEmpty() || !isFoodOrDrink(contents)) {
+        if (contents.isEmpty() || !isFoodOrDrink(contents) || BartenderMixing.pending(contents)) {
             return;
         }
 

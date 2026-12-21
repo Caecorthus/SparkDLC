@@ -7,4 +7,3 @@ public enum TraitRemovalReason {
     COMMAND,
     INTERNAL
 }
-

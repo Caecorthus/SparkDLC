@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.health.medical.TimedMedicalItem;
 import dev.caecorthus.sparkdlc.item.barbarianknife.BarbarianKnifeItem;
 import dev.caecorthus.sparkdlc.item.tomato.TomatoItem;
 import dev.caecorthus.sparkdlc.item.dissectionbag.DissectionBagItem;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsItem;
 import dev.caecorthus.sparkdlc.item.apprenticewand.ApprenticeWandItem;
 import dev.caecorthus.sparkdlc.item.rivallongblade.RivalLongbladeItem;
 import dev.caecorthus.sparkdlc.item.orafist.OraFistItem;
@@ -117,6 +118,8 @@ import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCameraItem;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCarItem;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.DetectionDeviceItem;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.ReconScannerItem;
 import dev.caecorthus.sparkdlc.role.civilian.toxicologist.ToxicologistBlueRules;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRules;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAmmoItem;
@@ -942,6 +945,8 @@ public final class SparkDlcItems {
     public static final Identifier HOLY_FLASH_ID = HolyFlashRules.ITEM_ID;
     public static final Identifier SEEKER_CAR_ID = SeekerRules.CAR_ITEM_ID;
     public static final Identifier SEEKER_CAMERA_ID = SeekerRules.CAMERA_ITEM_ID;
+    public static final Identifier RECON_SCANNER_ID = SeekerRules.RECON_SCANNER_ID;
+    public static final Identifier DETECTION_DEVICE_ID = SeekerRules.DETECTION_DEVICE_ID;
     public static final Identifier FISHING_ROD_ID = FisherRules.FISHING_ROD_ID;
     public static final Identifier FISH_BAIT_ID = FisherRules.BAIT_ID;
     public static final Identifier SALMON_ID = FisherRules.SALMON_ID;
@@ -973,6 +978,7 @@ public final class SparkDlcItems {
             dev.caecorthus.sparkdlc.role.civilian.sherry.SherryRules.NOTE_ITEM_ID;
     public static final Identifier PEACHWOOD_SWORD_ID = SparkDLC.id("peachwood_sword");
     public static final Identifier GHOST_TRIGGER_ID = SparkDLC.id("ghost_trigger");
+    public static final Identifier KIND_GHOST_TRIGGER_ID = GhostTriggerItem.KIND_ID;
     public static final Identifier SAVIOR_PISTOL_ID = SaviorRules.PISTOL_ID;
     public static final Identifier SAVIOR_LIGHTSABER_ID = SaviorRules.LIGHTSABER_ID;
     public static final Identifier HANNA_UMBRELLA_ID = HannaRules.UMBRELLA_ID;
@@ -1087,6 +1093,12 @@ public final class SparkDlcItems {
      * 制式左轮（所有者 2026-12-13）：射击需要装弹的 Wathe 左轮；秃鹫的开局枪械，在秃鹫商店装弹，不属于任何职业的物品。
      */
     public static final Identifier STANDARD_REVOLVER_ID = SparkDLC.id("standard_revolver");
+    /**
+     * The Handcuffs (手铐, owner 2026-12-16): right-click a player within 3 blocks to lock their hands; sold in the
+     * shops of Team Jiahao and the police roles, an item of no role.
+     * 手铐（所有者 2026-12-16）：右键 3 格内的玩家锁住其双手；在嘉豪阵营与警职的商店出售，不属于任何职业的物品。
+     */
+    public static final Identifier HANDCUFFS_ID = SparkDLC.id("handcuffs");
     /** The demolition mode's bomb (owner 2026-12-06), appended last. / 爆破模式的炸弹（所有者 2026-12-06），追加在最后。 */
     public static final Identifier DEMOLITION_BOMB_ID = SparkDLC.id("demolition_bomb");
     private static Item ceremonialSword;
@@ -1218,6 +1230,10 @@ public final class SparkDlcItems {
     private static Item ripple;
     private static Item dissectionBag;
     private static Item standardRevolver;
+    private static Item kindGhostTrigger;
+    private static Item reconScanner;
+    private static Item detectionDevice;
+    private static Item handcuffs;
     private static Item demolitionBomb;
 
     private static boolean roleItemsRegistered;
@@ -1588,7 +1604,7 @@ public final class SparkDlcItems {
         ghostTrigger = Registry.register(
                 Registries.ITEM,
                 GHOST_TRIGGER_ID,
-                new GhostTriggerItem(GhostTriggerItem.createSettings())
+                new GhostTriggerItem(GhostTriggerItem.createSettings(), false)
         );
         // Savior (police): a self-contained revolver copy and a bat-stat lightsaber.
         // 救世主（警类）：自包含的左轮复制品与球棒属性的光剑。
@@ -1946,6 +1962,38 @@ public final class SparkDlcItems {
         // 传送点、落点与传送绑定器（所有者 2026-12-14，供地图作者使用的方块及传送点的方块实体类型，以及绑定它们的工具），
         // 追加在制式左轮之后，保持既有 id 顺序不变。
         SparkDlcBlocks.registerTeleportBlocks();
+        // The kind Ghost Trigger (owner 2026-12-15), appended after the teleport blocks so earlier raw ids keep their
+        // order. Sold to a Specter holding Conscience; an item of no role: any holder places it.
+        // 善良鬼魂触发器（所有者 2026-12-15），追加在传送方块之后，保持既有 id 顺序不变。出售给持有善良的幽魂；不属于任何职业的
+        // 物品：任何持有者都能放置。
+        kindGhostTrigger = Registry.register(
+                Registries.ITEM,
+                KIND_GHOST_TRIGGER_ID,
+                new GhostTriggerItem(GhostTriggerItem.createSettings(), true)
+        );
+        // The recon scanner and the detection device (owner 2026-12-16), appended after the kind Ghost Trigger so
+        // earlier raw ids keep their order. The Seeker starts with the first and buys the second; items of no role.
+        // 侦查器与探测装置（所有者 2026-12-16），追加在善良鬼魂触发器之后，保持既有 id 顺序不变。搜寻者开局持有前者、在商店购买
+        // 后者；不属于任何职业的物品。
+        reconScanner = Registry.register(
+                Registries.ITEM,
+                RECON_SCANNER_ID,
+                new ReconScannerItem(ReconScannerItem.createSettings())
+        );
+        detectionDevice = Registry.register(
+                Registries.ITEM,
+                DETECTION_DEVICE_ID,
+                new DetectionDeviceItem(DetectionDeviceItem.createSettings())
+        );
+        // The Handcuffs (owner 2026-12-16), appended after the detection device so earlier raw ids keep their order.
+        // Sold to Team Jiahao and the police roles; an item of no role: any holder cuffs with it.
+        // 手铐（所有者 2026-12-16），追加在探测装置之后，保持既有 id 顺序不变。出售给嘉豪阵营与警职；不属于任何职业的物品：
+        // 任何持有者都能用它铐人。
+        handcuffs = Registry.register(
+                Registries.ITEM,
+                HANDCUFFS_ID,
+                new HandcuffsItem(new Item.Settings().maxCount(1))
+        );
         // The demolition mode's bomb (owner 2026-12-06), appended after every existing item and block so earlier raw
         // ids keep their order. Handed to one attacker of a demolition round; planted on a bomb site block.
         // 爆破模式的炸弹（所有者 2026-12-06），追加在所有既有物品与方块之后，保持既有 id 顺序不变。交给爆破对局中的一名进攻方；
@@ -2138,6 +2186,20 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return ghostTrigger;
+    }
+
+    public static Item kindGhostTrigger() {
+        if (kindGhostTrigger == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return kindGhostTrigger;
+    }
+
+    public static Item handcuffs() {
+        if (handcuffs == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return handcuffs;
     }
 
     public static Item saviorPistol() {
@@ -2912,5 +2974,19 @@ public final class SparkDlcItems {
             throw new IllegalStateException("SparkDLC role items are not registered yet");
         }
         return noose;
+    }
+
+    public static Item reconScanner() {
+        if (reconScanner == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return reconScanner;
+    }
+
+    public static Item detectionDevice() {
+        if (detectionDevice == null) {
+            throw new IllegalStateException("SparkDLC role items are not registered yet");
+        }
+        return detectionDevice;
     }
 }

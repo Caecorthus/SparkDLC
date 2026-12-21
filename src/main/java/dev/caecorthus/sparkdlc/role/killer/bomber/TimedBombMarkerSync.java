@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.killer.bomber;
 
-import dev.caecorthus.sparkdlc.role.killer.bomber.TimedBombMarkersPayload;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;

@@ -21,8 +21,7 @@ import java.util.UUID;
 /**
  * 大嗓门背包里的玩家头像按钮。
  *
- * <p>按钮本身不判断目标是否存活，点击后始终把目标 UUID 发给服务端。
- * 服务端会先扣冷却再判断目标状态，这样客户端无法用按钮反馈来试探存活信息。</p>
+ * <p>背包只显示存活玩家。点击后只发送目标 UUID；如果目标刚刚死亡，仍由服务端扣冷却并拒绝点亮。</p>
  */
 public class NoisemakerGlowPlayerWidget extends ButtonWidget {
     private final UUID targetUuid;

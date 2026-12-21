@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.killer.kidnapper;
 
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -14,7 +15,9 @@ public final class KidnapperThrowService {
     }
 
     public static void throwCarriedBody(ServerPlayerEntity player) {
-        if (SparkTraitsApi.isKillerInteractionBlocked(player)) {
+        // The throw is a click (sneak + right-click); the key-bound drag and release stay free under the cuffs.
+        // 投掷是一次点击（潜行 + 右键）；按键拖拽与放下在被铐时仍然可用。
+        if (SparkTraitsApi.isKillerInteractionBlocked(player) || HandcuffsService.refusesHands(player)) {
             return;
         }
         Role role = GameWorldComponent.KEY.get(player.getWorld()).getRole(player);

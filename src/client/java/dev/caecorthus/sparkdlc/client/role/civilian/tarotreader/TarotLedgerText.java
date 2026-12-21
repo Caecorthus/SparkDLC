@@ -1,11 +1,9 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.tarotreader;
 
-import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
 import dev.caecorthus.sparkdlc.client.hud.TarotDivinationHudRenderer;
 import dev.caecorthus.sparkdlc.client.hud.TarotReadingSlipRenderer;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerEntries.Entry;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerEntries.Section;
-import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotReadingLog;
 import dev.caecorthus.sparkdlc.net.OpenTarotDivinationSelectorS2CPacket;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,12 +47,12 @@ final class TarotLedgerText {
                 : "screen.sparkdlc.tarot.none.survival");
     }
 
-    /** The paid question with its argument in TEXT_HI. 付费问句，参数以 TEXT_HI 显示。 */
+    /** The paid question with its argument in gold. 付费问句，参数以金色显示。 */
     static MutableText question(boolean identity, String argument) {
         return Text.translatable(identity
                         ? "screen.sparkdlc.tarot.question.identity"
                         : "screen.sparkdlc.tarot.question.survival",
-                Text.literal(argument).withColor(InventoryCardPaint.TEXT_HI & 0xFFFFFF));
+                Text.literal(argument).withColor(TarotTablePaint.GOLD & 0xFFFFFF));
     }
 
     /**
@@ -106,7 +104,7 @@ final class TarotLedgerText {
                                   boolean armedSelection) {
         List<Text> lines = new ArrayList<>(3);
         if (reading != null) {
-            lines.add(TarotReadingSlipRenderer.sentence(reading, InventoryCardPaint.TEXT_HI & 0xFFFFFF));
+            lines.add(TarotReadingSlipRenderer.sentence(reading, TarotTablePaint.GOLD & 0xFFFFFF));
             lines.add(age(reading));
         } else if (nameCut) {
             lines.add(Text.literal(entry.label()));

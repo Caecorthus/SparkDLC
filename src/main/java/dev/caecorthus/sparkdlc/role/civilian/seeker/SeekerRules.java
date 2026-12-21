@@ -20,6 +20,9 @@ public final class SeekerRules {
     // ---- Items and entities (item and entity-type ids share a path in different registries) ----
     public static final Identifier CAR_ITEM_ID = SparkDLC.id("seeker_car");
     public static final Identifier CAMERA_ITEM_ID = SparkDLC.id("seeker_camera");
+    /** The recon scanner and the detection device (owner 2026-12-16), item and entity type alike. / 侦查器与探测装置（所有者 2026-12-16），物品与实体类型同名。 */
+    public static final Identifier RECON_SCANNER_ID = SparkDLC.id("recon_scanner");
+    public static final Identifier DETECTION_DEVICE_ID = SparkDLC.id("detection_device");
     public static final Identifier CAR_ENTITY_ID = SparkDLC.id("seeker_car");
     public static final Identifier CAMERA_ENTITY_ID = SparkDLC.id("seeker_camera");
     /** Placed-model ids loaded through ModelLoadingPlugin. / 通过 ModelLoadingPlugin 加载的放置模型 id。 */
@@ -55,6 +58,7 @@ public final class SeekerRules {
     public static final String REPLAY_RECALL_ACTION = "recall";
     public static final String REPLAY_REMOTE_RECALL_ACTION = "remote_recall";
     public static final String REPLAY_PLACE_ACTION = "place";
+    public static final String REPLAY_MOUNT_ACTION = "mount";
     public static final Identifier REPLAY_DEVICE_BROKEN_EVENT = SparkDLC.id("seeker_device_broken");
     public static final Identifier REPLAY_CAR_SWALLOWED_EVENT = SparkDLC.id("seeker_car_swallowed");
     public static final Identifier REPLAY_CAR_RETURNED_EVENT = SparkDLC.id("seeker_car_returned");
@@ -87,6 +91,9 @@ public final class SeekerRules {
     public static final String CAR_SERVICE_ENTRY_ID = "seeker_car_service";
     public static final int CAR_SERVICE_PRICE = 50;
     public static final int CAR_SERVICE_TICKS = 60 * 20;
+    /** Owner 2026-12-16: 50 coins each, no stock limit. / 所有者 2026-12-16：每个 50 金币，不限库存。 */
+    public static final String DETECTION_DEVICE_ENTRY_ID = "detection_device";
+    public static final int DETECTION_DEVICE_PRICE = 50;
     /**
      * Owner decision: 0. The old 50 only paid for the 50-coin tablet, which {@code TabletShopService} now issues free
      * at round start.
@@ -114,6 +121,10 @@ public final class SeekerRules {
     /** After each use; a use is one successful placement. / 每次使用之后；一次使用即一次成功放置。 */
     public static final int CAMERA_USE_COOLDOWN_TICKS = 45 * 20;
 
+    // ---- Cooldowns on the recon_scanner item (owner 2026-12-16; exact + max writes) ----
+    public static final int RECON_SCANNER_INITIAL_COOLDOWN_TICKS = 60 * 20;
+    public static final int RECON_SCANNER_USE_COOLDOWN_TICKS = 30 * 20;
+
     // ---- Battery (server-authoritative, owner-only) ----
     public static final int BATTERY_MAX = 100;
     /** 1% every 10 ticks = 2%/s while the car is controlled. / 操控时每 10 刻掉 1%，即每秒 2%。 */
@@ -136,6 +147,11 @@ public final class SeekerRules {
      * 遥控/观看时拥有者本体的描边色，仅拥有者客户端可见。亮青色：描边会在滤镜之后以原色重新合成，需在小车绿色与摄像头灰色画面上都醒目。
      */
     public static final int OWN_BODY_COLOR = 0x5CE1FF;
+
+    // ---- Scan (recon scanner and detection device) ----
+    /** How long one look of a scan keeps a player outlined. / 探测中的一次查看让玩家保持描边的时长。 */
+    public static final int SCAN_REVEAL_TICKS = 5;
+    public static final int SCAN_COLOR = 0x7CFFB2;
 
     // ---- Remote view ----
     // Owner decision 2026-10-04: no distance limit between the body and the car or a camera; the Wathe play area is
@@ -232,6 +248,7 @@ public final class SeekerRules {
     // ---- SparkFactionApi action ids (canAffectPlayer proxies, owner as the proxy target) ----
     public static final Identifier BREAK_ACTION_ID = SparkDLC.id("seeker_break_device");
     public static final Identifier MARK_ACTION_ID = SparkDLC.id("seeker_mark");
+    public static final Identifier SCAN_ACTION_ID = SparkDLC.id("seeker_scan");
     public static final Identifier SWALLOW_ACTION_ID = SparkDLC.id("seeker_swallow_car");
 
     /** Lock scope switch (Q2). / 锁定范围开关（Q2）。 */

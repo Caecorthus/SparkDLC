@@ -63,6 +63,14 @@
       ]
     },
     {
+      "name": "Kind",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
       "name": "Intensity",
       "type": "float",
       "count": 1,

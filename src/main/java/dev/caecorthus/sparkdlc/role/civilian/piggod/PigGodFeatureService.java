@@ -17,6 +17,7 @@ import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.index.WatheSounds;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.entity.Entity;
@@ -24,6 +25,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
@@ -58,6 +60,30 @@ public final class PigGodFeatureService {
         KillPlayer.AFTER.register(PigGodFeatureService::afterKill);
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(PigGodFeatureService::allowDamage);
         ServerLivingEntityEvents.ALLOW_DEATH.register(PigGodFeatureService::allowDeath);
+    }
+
+    /** Final roles are known, but Wathe is still STARTING. / 最终身份已确定，此时 Wathe 仍在开局阶段。 */
+    public static void grantStarterRevolvers(ServerWorld world, GameWorldComponent game) {
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            if (PigGodRules.isPigGod(game.getRole(player)) && !game.isPlayerDead(player.getUuid())) {
+                grantRevolver(player);
+            }
+        }
+    }
+
+    /** Includes a Cat drawing a police slot mid-round. / 包括中途抽到警位的薛定谔之猫。 */
+    public static void grantLateRevolver(ServerPlayerEntity player, @Nullable Role role) {
+        if (PigGodRules.isPigGod(role)
+                && GameWorldComponent.KEY.get(player.getWorld()).getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
+                && GameFunctions.isPlayerPlayingAndAlive(player)) {
+            grantRevolver(player);
+        }
+    }
+
+    private static void grantRevolver(ServerPlayerEntity player) {
+        if (!player.getInventory().contains(stack -> stack.isOf(WatheItems.REVOLVER))) {
+            player.giveItemStack(WatheItems.REVOLVER.getDefaultStack());
+        }
     }
 
     private static FactionInstinctPolicy.InstinctResult instinctHighlight(

@@ -45,16 +45,20 @@ import java.util.UUID;
  */
 public final class GhostTriggerEntity extends Entity {
     public static final Identifier EVENT_TRIGGERED = SparkDLC.id("ghost_trigger_triggered");
+    /** Replay data key: whether the trigger was a kind one. / 回放数据键：触发器是否为善良触发器。 */
+    static final String EVENT_KIND = "kind";
     /** Same arm delay as the Hunter trap: 0.5 s. / 与猎人夹子相同的 0.5 秒布防延迟。 */
     private static final int ARM_TICKS = 10;
     private static final double TRIGGER_EXPAND_XZ = 0.35D;
     private static final double TRIGGER_EXPAND_Y = 0.15D;
 
     private static final String MATCH_ID = "MatchId";
+    private static final String KIND = "Kind";
 
     private int armTicks = ARM_TICKS;
     private @Nullable UUID ownerUuid;
     private @Nullable UUID matchId;
+    private boolean kind;
 
     public GhostTriggerEntity(EntityType<? extends GhostTriggerEntity> type, World world) {
         super(type, world);
@@ -68,6 +72,11 @@ public final class GhostTriggerEntity extends Entity {
     @Nullable
     public UUID getOwnerUuid() {
         return ownerUuid;
+    }
+
+    /** Set from the placed item: the kind trigger heals ({@link SpecterTriggerService}). / 由放置的物品决定：善良触发器治愈踩中者。 */
+    public void setKind(boolean kind) {
+        this.kind = kind;
     }
 
     /** Server only: binds the trigger to the current match; call once before spawning. / 仅服务端：绑定当前对局，生成前调用一次。 */
@@ -166,7 +175,7 @@ public final class GhostTriggerEntity extends Entity {
     private void trigger(PlayerEntity player) {
         if (player instanceof ServerPlayerEntity serverPlayer) {
             recordTrigger(serverPlayer);
-            SpecterTriggerService.applyTrigger(serverPlayer, ownerUuid);
+            SpecterTriggerService.applyTrigger(serverPlayer, ownerUuid, kind);
         }
         discard();
     }
@@ -181,6 +190,7 @@ public final class GhostTriggerEntity extends Entity {
         if (owner != null) {
             data.putUuid("actor", owner.getUuid());
         }
+        data.putBoolean(EVENT_KIND, kind);
         GameRecordManager.putPos(data, "pos", getPos());
         GameRecordManager.recordGlobalEvent(
                 world,
@@ -212,6 +222,7 @@ public final class GhostTriggerEntity extends Entity {
         ownerUuid = nbt.containsUuid("Owner") ? nbt.getUuid("Owner") : null;
         matchId = nbt.containsUuid(MATCH_ID) ? nbt.getUuid(MATCH_ID) : null;
         armTicks = nbt.getInt("ArmTicks");
+        kind = nbt.getBoolean(KIND);
     }
 
     @Override
@@ -223,5 +234,6 @@ public final class GhostTriggerEntity extends Entity {
             nbt.putUuid(MATCH_ID, matchId);
         }
         nbt.putInt("ArmTicks", armTicks);
+        nbt.putBoolean(KIND, kind);
     }
 }

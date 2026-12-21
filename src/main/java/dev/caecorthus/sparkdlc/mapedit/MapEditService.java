@@ -2,12 +2,15 @@ package dev.caecorthus.sparkdlc.mapedit;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
+import dev.caecorthus.sparkdlc.command.WatheGhostDividendCommand;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditApplyC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditLobbyS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditMapListS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditRoomDoorC2SPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.MapEditStateS2CPacket;
 import dev.caecorthus.sparkdlc.mapedit.net.OpenMapEditorS2CPacket;
+import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
@@ -26,6 +29,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -59,6 +63,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class MapEditService {
     private static final String KEY_PREFIX = "commands.sparkdlc.mapedit.";
+    private static final String OLD_ROUNDS_NOTICE =
+            "The map editor is unavailable while the old rounds are on; turn them off first: /sparkdlc slimeMap legacy off";
     /** CAS retries before a save is reported as failed; same-thread writes make even one retry rare. / CAS 重试上限；同线程写入使一次重试都很少见。 */
     private static final int MAX_CAS_RETRIES = 8;
 
@@ -267,7 +273,21 @@ public final class MapEditService {
 
     public static void setEditorTools(ServerPlayerEntity player, int action) {
         if (!mayEdit(player)) return;
+        if (action != OpenMapEditorS2CPacket.OFF && refusedUnderOldRounds(player)) return;
         ServerPlayNetworking.send(player, new OpenMapEditorS2CPacket(action));
+    }
+
+    /**
+     * Under the old rounds ({@link LegacyMapMode}) nothing drives the editing copies, so a session opened there
+     * would load for ever: entering the editor is refused with one line that says how to get it back.
+     * 旧版开局（{@link LegacyMapMode}）下没有任何东西推进编辑副本，在那里打开的会话会一直加载下去：因此拒绝进入编辑器，
+     * 并用一句话说明如何恢复。
+     */
+    private static boolean refusedUnderOldRounds(ServerPlayerEntity player) {
+        if (!LegacyMapMode.enabled(player.getServer())) return false;
+        player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + "old_rounds", OLD_ROUNDS_NOTICE)
+                .formatted(Formatting.RED));
+        return true;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -306,8 +326,49 @@ public final class MapEditService {
     private static NbtCompound lobbySnapshot(ServerWorld lobby) {
         NbtCompound snapshot = MapSelectionSettings.lobbyDefaults(lobby, new NbtCompound());
         MapVariablesWorldComponent.KEY.get(lobby).writeToNbt(snapshot, lobby.getRegistryManager());
+        // The round rules and the test-bot availability ride along: the lobby rules page reads both. / 对局规则与测试假人
+        // 可用性随快照下发：大厅规则页读取二者。
+        NbtCompound rules = dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.root()
+                .getCompound(MapEditConfig.KEY_MAP_CONFIGURATION).getCompound(MapRules.KEY);
+        if (!rules.isEmpty()) MapEditConfig.configuration(snapshot).put(MapRules.KEY, rules.copy());
+        var auto = dev.doctor4t.wathe.cca.AutoStartComponent.KEY.get(lobby);
+        snapshot.putInt(LOBBY_AUTO_START_TICKS, auto.startTime);
+        var mode = dev.doctor4t.wathe.cca.GameWorldComponent.KEY.get(lobby).getGameMode();
+        snapshot.putInt(LOBBY_MODE_PLAYERS, mode == null ? MapRules.DEFAULT_MIN_PLAYERS : mode.minPlayerCount);
+        snapshot.putBoolean(LOBBY_CARPET, dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.available());
+        snapshot.putBoolean(LOBBY_IGNORES_PLAYER_LIMITS, dev.doctor4t.wathe.WatheConfig.ignoreMapPlayerLimit);
+        snapshot.putInt(LOBBY_BOTS, dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.online(lobby.getServer()).size());
+        snapshot.put(LOBBY_DIVIDENDS, serverDividends(lobby));
         return snapshot;
     }
+
+    /** The server's role dividends by rule key: what a map that sets none plays with. / 服务器的阵营除数（按规则键）：未设置的地图沿用它们。 */
+    private static NbtCompound serverDividends(ServerWorld lobby) {
+        NbtCompound dividends = new NbtCompound();
+        GameWorldComponent game = GameWorldComponent.KEY.get(lobby);
+        dividends.putInt(MapRules.Field.KILLER_DIVIDEND.key, game.getKillerDividend());
+        dividends.putInt(MapRules.Field.VIGILANTE_DIVIDEND.key, game.getVigilanteDividend());
+        dividends.putInt(MapRules.Field.NEUTRAL_DIVIDEND.key, game.getNeutralDividend());
+        dividends.putInt(MapRules.Field.THIRD_FACTION_DIVIDEND.key,
+                SparkFactionApi.thirdFactionDividend(lobby.getServer()));
+        dividends.putInt(MapRules.Field.GHOST_DIVIDEND.key, WatheGhostDividendCommand.dividend(lobby.getServer()));
+        return dividends;
+    }
+
+    /** Lobby snapshot keys beside the variables: Wathe's current countdown, the mode threshold, Carpet and its bots. */
+    public static final String LOBBY_AUTO_START_TICKS = "SparkAutoStartTicks", LOBBY_MODE_PLAYERS = "SparkModePlayers",
+            LOBBY_CARPET = "SparkCarpet", LOBBY_BOTS = "SparkBots";
+    /** Lobby snapshot key: the server's role dividends ({@link #serverDividends}). / 大厅快照键：服务器的阵营除数。 */
+    public static final String LOBBY_DIVIDENDS = "SparkRoleDividends";
+    /**
+     * Lobby snapshot key: Wathe's {@code ignoreMapPlayerLimit} switch (on by default). While it is on Wathe lists every
+     * map for any player count and skips the vote's minimum, so the player bounds of the rules do nothing; the rules
+     * pages say so. / 大厅快照键：Wathe 的 {@code ignoreMapPlayerLimit} 开关（默认开启）。开启时 Wathe 对任何人数都列出全部地图
+     * 并跳过投票的最少人数，规则里的人数范围因此不起作用；规则页会说明这一点。
+     */
+    public static final String LOBBY_IGNORES_PLAYER_LIMITS = "SparkIgnoresPlayerLimits";
+    /** Lobby apply keys of a test-bot request: "spawn" with a count, or "clear". / 测试假人请求的键。 */
+    public static final String LOBBY_BOT_ACTION = "SparkBotAction", LOBBY_BOT_COUNT = "SparkBotCount";
 
     /** Every online administrator hears a lobby change: the ready area is public configuration. / 每名在线管理员都会收到大厅变更：准备区是公共配置。 */
     private static void broadcastLobbyState(MinecraftServer server) {
@@ -327,6 +388,10 @@ public final class MapEditService {
         }
         MinecraftServer server = player.getServer();
         if (server == null) {
+            return;
+        }
+        if (refusedUnderOldRounds(player)) {
+            ServerPlayNetworking.send(player, MapEditStateS2CPacket.failed(mapId, OLD_ROUNDS_NOTICE));
             return;
         }
         if (!isKnownMap(server, mapId)) {
@@ -784,6 +849,17 @@ public final class MapEditService {
         }
         MinecraftServer server = player.getServer();
         if (server == null) {
+            return;
+        }
+        if (lobbyVariables.contains(LOBBY_BOT_ACTION, NbtElement.STRING_TYPE)) {
+            // A test-bot request is an action, never configuration: it runs and the lobby state is re-sent. / 测试假人
+            // 请求是动作而非配置：执行后重新下发大厅状态。
+            String action = lobbyVariables.getString(LOBBY_BOT_ACTION);
+            int done = action.equals("clear") ? dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.clear(server)
+                    : dev.caecorthus.sparkdlc.round.mapreset.LobbyBots.spawn(server, lobbyVariables.getInt(LOBBY_BOT_COUNT));
+            player.sendMessage(Text.translatableWithFallback(KEY_PREFIX + (action.equals("clear") ? "bots.cleared" : "bots.spawned"),
+                    action.equals("clear") ? "Removed %s test bots" : "Spawned %s test bots", done).formatted(Formatting.YELLOW), true);
+            server.execute(() -> broadcastLobbyState(server));
             return;
         }
         if (!MapSelectionSettings.valid(lobbyVariables)) {

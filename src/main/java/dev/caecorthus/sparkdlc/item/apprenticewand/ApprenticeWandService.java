@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.item.apprenticewand;
 
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -126,7 +127,9 @@ public final class ApprenticeWandService {
      */
     public static void switchSpell(ServerPlayerEntity player) {
         ItemStack wand = player.getMainHandStack();
-        if (!ApprenticeWands.isWand(wand) || !ApprenticeWandCasting.CASTER.test(player)) {
+        // Cuffed hands switch nothing. / 被铐住的手切换不了法术。
+        if (!ApprenticeWands.isWand(wand) || !ApprenticeWandCasting.CASTER.test(player)
+                || HandcuffsService.refusesHands(player)) {
             player.currentScreenHandler.syncState();
             return;
         }

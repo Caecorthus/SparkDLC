@@ -260,9 +260,10 @@ public final class SeekerStatusComponent
         if ((state.carState() == SeekerCarState.SWALLOWED || state.pendingReturn()) && time % SLOW_POLL_TICKS == 0) {
             SeekerTaotieService.tick(owner, this);
         }
-        // 7. Mark decay.
-        // 7. 标记衰减。
+        // 7. Mark and scan decay.
+        // 7. 标记与探测衰减。
         dirty |= applyQuietly(state.tickMark());
+        dirty |= applyQuietly(state.tickScanned());
         // 8. Sync once when anything this tick changed a synced field.
         // 8. 本刻有同步字段变化时统一同步一次。
         if (dirty) {

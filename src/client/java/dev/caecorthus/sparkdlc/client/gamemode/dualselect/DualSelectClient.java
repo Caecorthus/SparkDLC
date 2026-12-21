@@ -10,15 +10,15 @@ import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Puts up the opening-pick sheet of a dual-select round while the synced component offers this player roles, and
- * takes it down when the offer ends. Only this class opens or closes the sheet; the sheet itself ignores Esc.
+ * Puts up the dual-select sheet after the faction display for players with an offer, and takes it down when the
+ * offer ends. Only this class opens or closes the sheet; the sheet itself ignores Esc.
  * <p>
  * The first sight of an offer covers whatever is open except the death screen and the terrain loading screen: the
  * round is still behind Wathe's black fade, so chat or the pause menu may give way, and an open container is closed
  * through the player so the server learns of it. After that the sheet is never forced over another screen; when
  * something else replaced it, it comes back as soon as nothing is open.
  * <p>
- * 双选局开局抉择页的开关：同步组件为本玩家给出选项时显示，选项结束时撤下。只有本类打开或关闭该页；页面本身忽略 Esc。
+ * 双选局开局抉择页的开关：阵营展示结束后为有选项的玩家显示，选项结束时撤下。只有本类打开或关闭该页；页面本身忽略 Esc。
  * 首次看到选项时覆盖当前界面（死亡界面与地形加载界面除外）：此时对局仍在 Wathe 的黑屏之后，聊天或暂停菜单可以让位，打开的
  * 容器经由玩家关闭，让服务端知道。此后绝不强行盖住其他界面；若被别的界面顶掉，等没有任何界面打开时再回来。
  */
@@ -39,7 +39,8 @@ public final class DualSelectClient {
             return;
         }
         DualRoleSelectionComponent pick = DualRoleSelectionComponent.KEY.get(client.world.getScoreboard());
-        boolean offered = pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING && !pick.localOptions().isEmpty();
+        boolean offered = pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING
+                && !pick.showingFaction() && !pick.localOptions().isEmpty();
         Screen current = client.currentScreen;
         if (!offered) {
             shown = false;

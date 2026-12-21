@@ -5,8 +5,8 @@ import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.block.CircuitBreakerBlock;
 import dev.caecorthus.sparkdlc.block.JunctionBoxBlock;
 import dev.caecorthus.sparkdlc.economy.KillerActionRewardService;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
-import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.sabotage.net.SabotageStatusS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.TabletAccess;
@@ -329,6 +329,10 @@ public final class SabotageService {
     public static void handleTrigger(ServerPlayerEntity player, int typeWire) {
         SabotageType type = SabotageType.byWire(typeWire);
         if (type == null || !SabotageAccess.canUse(player) || !TabletAccess.carriesTablet(player)) {
+            return;
+        }
+        // A tablet left open when the cuffs went on triggers nothing. / 戴上手铐时仍开着的平板触发不了任何破坏。
+        if (HandcuffsService.refusesHands(player)) {
             return;
         }
         if (!SabotageAccess.canTrigger(player)) {

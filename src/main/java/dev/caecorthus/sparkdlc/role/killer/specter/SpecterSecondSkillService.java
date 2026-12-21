@@ -10,20 +10,24 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheSounds;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import dev.doctor4t.wathe.record.GameRecordTypes;
+import java.util.function.Predicate;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
+import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Specter skill two, server-authoritative: opens the 30 s Otherworld window and gives the caster Speed II,
  * invisibility and a Specter-owned shield of 3 layers per alive player with effective real sanity at or below 35
- * ({@link SpecterRules#isLowSanity}). The shield is not Wathe psycho mode: {@link #absorbLethalHit} spends one layer
+ * ({@link SpecterRules#isLowSanity}); a Specter holding Conscience opens the kind window and gets 2 layers per alive Brave
+ * player instead (owner 2026-12-15). The shield is not Wathe psycho mode: {@link #absorbLethalHit} spends one layer
  * per attack at the position of Wathe's psycho armour (after every {@code KillPlayer.BEFORE} listener; forced
  * kills and {@code ShouldPiercePsychoArmour} reasons such as the Savior pistol/lightsaber go through; {@link #answerHit}).
  * 幽魂技能二，服务端权威：开启 30 秒里世界窗口，给予施放者速度 II、隐身，以及幽魂自有的护盾：每个存活且有效真实理智不高于
- * 35 的玩家（{@link SpecterRules#isLowSanity}）提供 3 层。护盾不是 Wathe 疯魔模式：{@link #absorbLethalHit} 在 Wathe 疯魔护甲
+ * 35 的玩家（{@link SpecterRules#isLowSanity}）提供 3 层；持有善良的幽魂开启的是善良窗口，改为每个存活的勇敢玩家提供 2 层
+ * （所有者 2026-12-15）。护盾不是 Wathe 疯魔模式：{@link #absorbLethalHit} 在 Wathe 疯魔护甲
  * 的位置（所有 {@code KillPlayer.BEFORE} 监听之后）每次攻击消耗 1 层；强制击杀与 {@code ShouldPiercePsychoArmour} 死因
  * （如救世主手枪/光剑）直接穿过（{@link #answerHit}）。
  */
@@ -56,12 +60,23 @@ public final class SpecterSecondSkillService {
             return;
         }
         ServerWorld world = caster.getServerWorld();
-        if (!component.activate(countLowSanityPlayers(world) * SpecterRules.SECOND_SKILL_SHIELD_PER_LOW_SANITY)) {
+        SpecterOtherworldComponent otherworld = SpecterOtherworldComponent.KEY.get(world);
+        // One window at a time: a second Specter's cast would end the first one's rules early, so it is refused unspent.
+        // 同一时间只有一个窗口：另一名幽魂再开启会让前一个窗口的规则提前结束，因此拒绝且不消耗。
+        if (otherworld.isActive()) {
+            caster.sendMessage(Text.translatable("message.sparkdlc.specter.otherworld_open"), true);
+            return;
+        }
+        boolean kind = SpecterRules.isKind(caster);
+        int shieldLayers = kind
+                ? countLiving(world, SpecterEffects::isBrave) * SpecterRules.KIND_SHIELD_PER_BRAVE
+                : countLiving(world, SpecterRules::isLowSanity) * SpecterRules.SECOND_SKILL_SHIELD_PER_LOW_SANITY;
+        if (!component.activate(shieldLayers)) {
             return;
         }
         // The world window is independent of the caster: it survives the Specter's death and only the timer/round end stops it.
         // 世界窗口独立于施法者：幽魂死亡不结束，只有计时或回合结束才关闭。
-        SpecterOtherworldComponent.KEY.get(world).start(SpecterRules.SECOND_SKILL_DURATION_TICKS);
+        otherworld.start(SpecterRules.SECOND_SKILL_DURATION_TICKS, kind ? caster.getUuid() : null);
         // Low-sanity swords appear and non-killers are slowed as soon as the window opens.
         // 窗口一开，低理智玩家的桃木剑立刻到位，非杀手立刻缓慢。
         SpecterPeachwoodService.refresh(world);
@@ -126,11 +141,8 @@ public final class SpecterSecondSkillService {
         return true;
     }
 
-    /**
-     * Alive participants with effective real sanity at or below 35 ({@link SpecterRules#isLowSanity}); fake-mood roles
-     * never count. / 有效真实理智不高于 35 的存活参与者（{@link SpecterRules#isLowSanity}）；虚假理智职业不计。
-     */
-    private static int countLowSanityPlayers(ServerWorld world) {
+    /** Alive participants that meet {@code condition}. / 符合 {@code condition} 的存活参与者人数。 */
+    private static int countLiving(ServerWorld world, Predicate<ServerPlayerEntity> condition) {
         int count = 0;
         for (ServerPlayerEntity player : world.getPlayers()) {
             if (player.isSpectator()
@@ -138,7 +150,7 @@ public final class SpecterSecondSkillService {
                     || !GameFunctions.isPlayerPlayingAndAlive(player)) {
                 continue;
             }
-            if (SpecterRules.isLowSanity(player)) {
+            if (condition.test(player)) {
                 count++;
             }
         }

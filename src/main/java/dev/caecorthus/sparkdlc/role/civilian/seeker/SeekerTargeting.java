@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.role.civilian.seeker;
 
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStunCounter;
 import dev.caecorthus.sparkdlc.role.civilian.spiritualist.SpiritPossessionService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -132,7 +133,8 @@ public final class SeekerTargeting {
 
     /**
      * Shared gate of {@code seeker_remote_open} and {@code seeker_car_recall} (game ACTIVE, participant holding no
-     * other remote body, not feared, not skill-blocked, not stunned, not kidnapped, not impostor; no role is read). Returns null when allowed, otherwise the
+     * other remote body, not feared, not skill-blocked or cuffed, not stunned, not kidnapped, not impostor; no role
+     * is read). Returns null when allowed, otherwise the
      * suffix of {@code message.sparkdlc.seeker.remote.denied.<suffix>}. A swallowed body is reported as
      * {@code swallowed} before the participant check that it would otherwise fail as {@code blocked}. STOPPING (the
      * post-win fade, still "running" for Wathe) is denied so nobody reopens a view or deploys after the round ended.
@@ -159,34 +161,32 @@ public final class SeekerTargeting {
                 // 观看者一样，此时予以拒绝，两个远程视角绝不争夺同一个客户端相机。
                 () -> isActiveParticipant(player) && !holdsAnotherRemoteBody(player),
                 () -> GrandWitchFearService.isPlayerFeared(player),
-                () -> SparkTraitsApi.isRoleSkillBlocked(player),
+                // Cuffed hands drive no car (owner 2026-12-16): no session opens, a running one ends, no recall.
+                // 被铐的双手不能驾驶小车（所有者 2026-12-16）：不能打开会话，进行中的会话结束，也不能召回。
+                () -> SparkTraitsApi.isRoleSkillBlocked(player) || Handcuffs.isCuffed(player),
                 () -> ControlExpertStunCounter.isCounting(player),
                 () -> isKidnapped(player),
                 () -> SeekerRules.devicesDenied(SparkTraitsApi.hasActiveTrait(player, TraitIds.IMPOSTOR)));
     }
 
     /**
-     * Who may watch the cameras the police channel shares (owner spec 2026-11-28): a member of the tablet's police
-     * channel by identity, that is a police-network role (the Seeker is one) or an Impostor-trait holder. This is
-     * {@code TabletChannelResolver.access(player).isMember(TabletChannel.POLICE)} for a living player, read without the
-     * resolver's bookkeeping writes. It is the police channel's own feature, not the item's: the camera's holder
-     * watches their own cameras without it ({@link #mayViewCameras}).
-     * Side-neutral (owner-synced data), but only the server decides.
-     * 谁可以观看义警频道共享的摄像头（所有者规格 2026-11-28）：按身份属于平板义警频道的成员，即义警网络身份（搜寻者是其中之一）
-     * 或内鬼天赋持有者。对存活玩家它等同于 {@code TabletChannelResolver.access(player).isMember(TabletChannel.POLICE)}，
-     * 但不触发解析器的记录写入。这是义警频道自己的功能，而不是物品的功能：摄像头的持有者无需它也能观看自己的摄像头
-     * （{@link #mayViewCameras}）。
-     * 两端通用（只读同步给本人的数据），但只有服务端作出决定。
+     * Who may watch the cameras the police channel shares (owner spec 2026-11-28): whoever has joined the tablet's
+     * police channel, that is a police-network role (the Seeker is one) or an Impostor-trait holder whose tasks are
+     * done. It is the police channel's own feature, not the item's: the camera's holder watches their own cameras
+     * without it ({@link #mayViewCameras}). Server only: the task count is never synced.
+     * 谁可以观看义警频道共享的摄像头（所有者规格 2026-11-28）：已进入平板义警频道的人，即做完任务的义警网络身份（搜寻者是其中
+     * 之一）或内鬼天赋持有者。这是义警频道自己的功能，而不是物品的功能：摄像头的持有者无需它也能观看自己的摄像头
+     * （{@link #mayViewCameras}）。仅服务端：任务数从不同步。
      */
     public static boolean canWatchCameras(@Nullable PlayerEntity player) {
-        return player != null && TabletChannelResolver.isPoliceNetworkMember(player);
+        return player != null && TabletChannelResolver.isPoliceChannelMember(player);
     }
 
     /**
-     * Whether this owner's cameras are on the police channel: the owner belongs to it by identity. The cameras of an
+     * Whether this owner's cameras are on the police channel: the owner has joined it. The cameras of an
      * owner outside the channel (a looted or bought camera placed by any other role) are that owner's alone, so the
      * police channel never gains a feed, an owner row or a suspect from them.
-     * 该拥有者的摄像头是否在义警频道上：拥有者按身份属于该频道。频道之外的拥有者（任何其他职业放置的缴获或买来的摄像头）的
+     * 该拥有者的摄像头是否在义警频道上：拥有者已进入该频道。频道之外的拥有者（任何其他职业放置的缴获或买来的摄像头）的
      * 摄像头只归其本人，义警频道不会因此多出画面、拥有者行或嫌疑人。
      */
     public static boolean sharesCameras(@Nullable PlayerEntity owner) {

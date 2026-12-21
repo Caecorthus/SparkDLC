@@ -195,16 +195,16 @@ final class SparkCivilianScenes {
     /**
      * Pig God (PigGodSkillService, PigGodChaseRuntime, PigGodFeatureService, PigGodRules; Wathe PlayerPsychoComponent,
      * PlayerEntityMixin.attack, PlayerEntityRendererMixin): the ability key spends 150 coins, no cooldown at round
-     * start, and starts a 17 s psycho of type VISIBLE_QUIET (the psycho skin everyone sees, no psycho music) with its
-     * shield stripped, Speed V (no particles) and a Wathe bat, held in the CROSSBOW_CHARGE pose. A left-click with the
+     * start, and starts a 17 s psycho of type VISIBLE_QUIET (visible skin, global Pig Chase music instead of Wathe's)
+     * with one shield, Speed V (no particles) and a Wathe bat, held in the CROSSBOW_CHARGE pose. A left-click with the
      * bat at full attack charge kills (not forced, so a shield still blocks). From activation, other living players are
      * usually outlined in his colour through walls, to him only (exceptions: a hidden Survival Master, an Obscured or
      * glimmering player, a Fiend in its own colour). A right-click on a small or train
      * door blasts it open for good (DoorBlockEntity.blast, the crowbar's loud pry sound). Killing an effective
      * civilian-faction player during the chase kills him in the same tick, forced (SHOT_INNOCENT). 60 s cooldown after
      * the chase.
-     * 皮革噶的：技能键花 150 金币，开局没有冷却，开启 17 秒 VISIBLE_QUIET 类型的疯魔（人人看得到疯魔皮肤，没有疯魔音乐），
-     * 去掉疯魔护盾，获得速度 V（无粒子）和一根 Wathe 球棒，以 CROSSBOW_CHARGE 姿势端着。球棒蓄满力左键击杀（非强制，
+     * 皮革噶的：技能键花 150 金币，开局没有冷却，开启 17 秒 VISIBLE_QUIET 类型的疯魔（人人看得到疯魔皮肤，全场播追杀音乐而非疯魔音乐），
+     * 获得一层护盾、速度 V（无粒子）和一根 Wathe 球棒，以 CROSSBOW_CHARGE 姿势端着。球棒蓄满力左键击杀（非强制，
      * 护盾仍能挡下）。发动起，其他活着的玩家一般都会以他的颜色隔墙高亮，只有他自己看得到（例外：隐藏的生存大师、被遮蔽或
      * 灵光鱼生效的玩家、以自身颜色显示的魔人）。右键小门或车门会把门
      * 轰开且不再关上（DoorBlockEntity.blast，与撬棍相同的响亮撬门声）。追杀中杀死实际阵营为好人的人，自己在同一 tick 被强制
@@ -226,16 +226,17 @@ final class SparkCivilianScenes {
         Vec3d feet = new Vec3d(5.8, 1, 1.0);
         ElementLink<ActorElement> pigGod = Actors.enter(scene, pink, Text.literal("皮革噶的"), feet, WEST,
                 Direction.DOWN);
+        Actors.hold(scene, pigGod, stack("wathe:revolver"));
         scene.idle(15);
         scene.overlay().showControls(feet.add(0, 2.6, 0), Pointing.DOWN, 40).showing(key(ABILITY_KEY, "G"));
-        SceneCaptions.keyframeCaption(scene, 80, "认准凶手后，花 150 金币按技能键（默认 G）发动皮革追杀");
+        SceneCaptions.keyframeCaption(scene, 80, "你是警察，开局有左轮手枪。按技能一（默认按 G），花 150 金币发动追杀");
         scene.idle(90);
         Actors.psycho(scene, pigGod, true);
         Actors.hold(scene, pigGod, bat);
         // Outlines start with the chase and end with the outlined player's death. 轮廓随追杀开始，随被高亮者死亡而消失。
         Actors.highlight(scene, killer, pink, 218);
         Actors.highlight(scene, civilian, pink, 425);
-        SceneCaptions.keyframeCaption(scene, 90, "立刻进入 17 秒疯魔：拿到球棒、获得速度 V，但没有疯魔护盾");
+        SceneCaptions.keyframeCaption(scene, 90, "疯魔持续 17 秒。你拿到球棒和一层护盾，跑得飞快。全场都能听到追杀音乐");
         scene.idle(100);
         SceneCaptions.keyframeCaption(scene, 90, "追杀期间，其他活人一般都以同一颜色隔墙对你高亮（粉框示意）");
         scene.idle(100);
@@ -274,11 +275,11 @@ final class SparkCivilianScenes {
         Actors.fall(scene, pigGod);
         scene.overlay().showText(90)
                 .colored(PonderPalette.RED)
-                .text("可他是好人：追杀中打死好人阵营的人，你也会当场死亡")
+                .text("被打倒的是平民，皮革噶的也倒下了")
                 .independent()
                 .attachKeyFrame();
         scene.idle(100);
-        SceneCaptions.caption(scene, 80, "所以只在确认凶手后再发动；追杀结束后冷却 60 秒");
+        SceneCaptions.caption(scene, 80, "追杀结束后，要等 60 秒才能再用");
         scene.idle(90);
         scene.markAsFinished();
     }
@@ -844,14 +845,15 @@ final class SparkCivilianScenes {
      * the thrower too: 10 s at the burst down to 3 s at the edge, x0.75 facing away. Only the flashed players see it;
      * nobody else sees a change. All Holy Flashes share a 15 s cooldown. The gold arc marks the 6-block edge. Anyone can
      * kill him now, good players included (only Voodoo is still refused); whoever does (not the Grand Witch) burns with
-     * Hellfire: every item they carry stays on cooldown for his coins at death / 50 + 5 seconds.
+     * Hellfire: every item they carry stays on cooldown for 5 seconds, plus 5 more for every 50 coins he held at
+     * death.
      * 圣徒（所有者 2026-11-28 重做）：可以捡枪，但记在他子弹名下的击杀永远不会落定：开枪照常发生（枪口火光、冷却），他不受
      * 惩罚也不扣理智；没有被任何保护挡下的目标被禁锢 3 秒并发光 10 秒（白色方框代替发光）。丢弃键把选中的枪丢出，此后 Wathe
      * 不允许他再捡起这把枪。圣光弹（拿在手上别人看得到）像 Wathe 手雷一样挥手扔出，碰到第一个方块或玩家就爆开（大爆炸、40 颗
      * 末地烛光点、24 颗烟花火花），让身体在 6 格内、与爆点之间没有遮挡的可影响玩家黑屏，投掷者本人也算：爆点处 10 秒，边缘
      * 3 秒，背对 ×0.75。只有被闪的人自己看得到，旁人看不出变化。所有圣光弹共用 15 秒冷却。金色弧线示意 6 格边界。现在任何人都
-     * 能杀死他，好人也不例外（只有巫毒仍被拒绝）；杀死他的人（大魔女除外）被业火灼烧：随身携带的每件物品保持冷却，时长为他
-     * 死亡时的金币 ÷ 50 + 5 秒。
+     * 能杀死他，好人也不例外（只有巫毒仍被拒绝）；杀死他的人（大魔女除外）被业火灼烧：随身携带的每件物品保持冷却 5 秒，他
+     * 死亡时每持有 50 金币再加 5 秒。
      */
     private static void saint(SceneBuilder scene, SceneBuildingUtil util) {
         scene.title("role_saint", "圣徒：谁杀了你，谁被业火灼烧");
@@ -903,7 +905,7 @@ final class SparkCivilianScenes {
         Actors.hold(scene, killer, stack("wathe:knife"));
         scene.idle(10);
         Actors.walk(scene, killer, new Vec3d(0.8, 0, -0.8), 16);
-        SceneCaptions.keyframeCaption(scene, 40, "被人追时，把圣光弹扔到追兵面前");
+        SceneCaptions.keyframeCaption(scene, 40, "圣光弹扔出去，碰到人或方块就炸开");
         scene.idle(17);
         // Thrown 10 degrees up at 0.5 blocks a tick (gravity 0.03, drag 0.99), it comes down about 6.5 blocks away,
         // just ahead of him, after about 15 ticks. 以每 tick 0.5 格向上 10 度扔出（重力 0.03、阻力 0.99），约 15 tick 后
@@ -927,16 +929,29 @@ final class SparkCivilianScenes {
         scene.idle(100);
         SceneCaptions.caption(scene, 90, "你自己在 6 格内也会被闪；所有圣光弹共用 15 秒冷却");
         scene.idle(100);
-        // The killer walks up and stabs: nothing protects the Saint from anyone any more.
-        // 杀手走上前刺击：圣徒不再对任何人免疫。
+        // Show the same stab first without a pardon, then with one. / 同一刀先演示没有免死，再演示成功免死。
         Actors.walk(scene, killer, new Vec3d(4.7, 0, -4.7), 40);
         scene.idle(42);
         Actors.swing(scene, killer);
         scene.idle(3);
         Actors.fall(scene, saint);
-        SceneCaptions.keyframeCaption(scene, 90, "好人也能杀死你了；但谁杀了你，谁就被业火灼烧");
+        SceneCaptions.keyframeCaption(scene, 90, "没挡住这一刀，你就会死。杀你的人会被业火灼烧");
         scene.idle(100);
-        SceneCaptions.caption(scene, 100, "业火：凶手随身物品全部冷却，时长为你死时的金币 ÷ 50 + 5 秒");
+        SceneCaptions.caption(scene, 100, "业火：凶手随身物品全部冷却 5 秒，你死时每有 50 金币再加 5 秒");
+        scene.idle(110);
+        Actors.leave(scene, saint, Direction.UP);
+        scene.idle(15);
+        ElementLink<ActorElement> armedSaint = Actors.enter(scene, RoleColors.of("sparkdlc:saint", 0xFCC690),
+                Text.literal("圣徒"), new Vec3d(6.5, 1, 0.5), SCREEN_RIGHT, Direction.DOWN);
+        Actors.hold(scene, armedSaint, revolver);
+        scene.idle(15);
+        Actors.swing(scene, killer);
+        SceneCaptions.keyframeCaption(scene, 90, "再看这一刀：1.5 秒内按技能一，花 75 金币就能挡住");
+        scene.idle(12);
+        scene.overlay().showControls(overHead, Pointing.DOWN, 30).showing(key(ABILITY_KEY, "G"));
+        Actors.highlight(scene, killer, 0xFFFFFF, 200);
+        scene.idle(88);
+        SceneCaptions.caption(scene, 100, "对方的刀冷却 10 秒。你带着枪，他还会被定住 3 秒、发光 10 秒");
         scene.idle(110);
         scene.markAsFinished();
     }

@@ -5,10 +5,17 @@ import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerDeviceKind;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerSessionMode;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerStatusComponent;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.DetectionDeviceItem;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.SeekerScanRun;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.scan.SeekerScanService;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import net.minecraft.entity.EntityType;
+import net.minecraft.entity.data.DataTracker;
+import net.minecraft.entity.data.TrackedData;
+import net.minecraft.entity.data.TrackedDataHandlerRegistry;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.ActionResult;
@@ -19,6 +26,7 @@ import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * The Search Car ({@code sparkdlc:seeker_car}); movement delegates to {@code SeekerCarMovement} (WP-09): the server
@@ -40,6 +48,16 @@ public class SeekerCarEntity extends SeekerDeviceEntity {
     /** Squared displacement below which a driven move counts as standing still. / 视为静止的平方位移阈值。 */
     private static final double MOTOR_MIN_MOVE_SQUARED = 1.0E-4;
 
+    /** Client-visible: a detection device is mounted, and whether it is scanning right now. / 客户端可见：是否装有探测装置，以及它此刻是否正在探测。 */
+    private static final TrackedData<Boolean> HAS_SCANNER =
+            DataTracker.registerData(SeekerCarEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+    private static final TrackedData<Boolean> SCANNING =
+            DataTracker.registerData(SeekerCarEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+    /** The mounted device scans from just above the roof. / 车载装置从车顶稍上方探测。 */
+    private static final double SCAN_HEIGHT = SeekerRules.CAR_HEIGHT + 0.1D;
+
+    /** Server only. / 仅服务端。 */
+    private @Nullable SeekerScanRun scanner;
     private int lastMotorSoundAge = Integer.MIN_VALUE / 2;
     @Nullable
     private Vec3d lastDrivenPosition;
@@ -51,6 +69,40 @@ public class SeekerCarEntity extends SeekerDeviceEntity {
 
     public SeekerCarEntity(EntityType<? extends SeekerCarEntity> type, World world) {
         super(type, world);
+    }
+
+    @Override
+    protected void initDataTracker(DataTracker.Builder builder) {
+        super.initDataTracker(builder);
+        builder.add(HAS_SCANNER, false);
+        builder.add(SCANNING, false);
+    }
+
+    public boolean hasScanner() {
+        return dataTracker.get(HAS_SCANNER);
+    }
+
+    public boolean isScanning() {
+        return dataTracker.get(SCANNING);
+    }
+
+    /** Server: from now on the car carries this scan. / 服务端：从此由小车承载这次探测。 */
+    public void mountScanner(SeekerScanRun scanner) {
+        this.scanner = scanner;
+        dataTracker.set(HAS_SCANNER, true);
+    }
+
+    /** Server only: who mounted the device it carries, or null. / 仅服务端：所载装置的安装者，没有则为 null。 */
+    public @Nullable UUID scannerOwnerUuid() {
+        return scanner == null ? null : scanner.ownerUuid();
+    }
+
+    private void tickScanner(ServerWorld world) {
+        if (scanner != null && !scanner.tick(world, getPos().add(0.0D, SCAN_HEIGHT, 0.0D))) {
+            scanner = null;
+            dataTracker.set(HAS_SCANNER, false);
+        }
+        dataTracker.set(SCANNING, scanner != null && scanner.isScanning());
     }
 
     @Override
@@ -105,6 +157,7 @@ public class SeekerCarEntity extends SeekerDeviceEntity {
             SeekerDeviceService.breakDevice(this, SeekerBreakSource.VOID, null);
             return;
         }
+        tickScanner(world);
         if (age % SeekerPlacementRules.BODY_PUSH_INTERVAL_TICKS == 0 && !isDriven()) {
             pushOffBodies(world, playArea);
         }
@@ -140,11 +193,23 @@ public class SeekerCarEntity extends SeekerDeviceEntity {
 
     /**
      * Server: the owner outside a session recalls the car (vanilla reach already validated the interaction).
+     * Before that, anybody who sneaks with a detection device in hand mounts it on the car.
      * Client: SUCCESS only for the local owner (read from the owner-only component), PASS for everyone else.
+     * 在此之前，任何手持探测装置并潜行的人会把它装到车上。
      * 服务端：会话外的拥有者右键回收（原版已校验交互距离）。客户端：仅本地拥有者（读取仅拥有者组件）返回 SUCCESS，其他人 PASS。
      */
     @Override
     public ActionResult interact(PlayerEntity player, Hand hand) {
+        ItemStack stack = player.getStackInHand(hand);
+        if (player.isSneaking() && stack.getItem() instanceof DetectionDeviceItem) {
+            return !(player instanceof ServerPlayerEntity holder) || SeekerScanService.mount(holder, this, stack)
+                    ? ActionResult.SUCCESS : ActionResult.FAIL;
+        }
+        // Leave the click to a device in the other hand instead of recalling the car. / 把点击留给另一只手中的装置，而不是回收小车。
+        if (player.isSneaking() && hand == Hand.MAIN_HAND
+                && player.getOffHandStack().getItem() instanceof DetectionDeviceItem) {
+            return ActionResult.PASS;
+        }
         if (getWorld().isClient()) {
             SeekerStatusComponent status = SeekerStatusComponent.KEY.get(player);
             return status.carEntityId() == getId()

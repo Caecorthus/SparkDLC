@@ -10,7 +10,6 @@ import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 
-import java.util.UUID;
 
 /**
  * The split-screen viewer window: a small panel on the right edge, vertically centred, playing the latest frame of the

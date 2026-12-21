@@ -52,6 +52,14 @@ final class EventSoundCatalog {
                                 "ambient/donk"
                         )
                 ),
+                // The Sniper's prone-kill tell plays the Corrupt Cop's "kemiao" clip, so it follows the slider that owns
+                // the clip. / 狙击手趴着击杀的暴露音播放黑警的「颗秒」音频，因此跟随拥有该音频的滑块。
+                group(EventSoundGroup.CORRUPT_COP_MOMENT,
+                        eventIds("sparkdlc",
+                                "role.sniper.prone_kill"
+                        ),
+                        resourceIds("sparkdlc")
+                ),
                 group(EventSoundGroup.JESTER_MOMENT,
                         eventIds("noellesroles",
                                 "ambient.jester_laugh",
@@ -112,6 +120,19 @@ final class EventSoundCatalog {
                                 "ui/piano_stinger",
                                 "ui/piano_win",
                                 "ui/piano_lose"
+                        )
+                ),
+                group(EventSoundGroup.ROUND_MUSIC,
+                        eventIds("sparkdlc",
+                                "boarding.stone", "boarding.metal", "boarding.carpet",
+                                "boarding.gate", "boarding.scan", "boarding.passage", "boarding.door",
+                                "boarding.stairs", "boarding.portal", "boarding.staff", "boarding.badge",
+                                "boarding.duct", "boarding.grate", "boarding.train", "boarding.phone"
+                        ),
+                        resourceIds("sparkdlc",
+                                "boarding/gate", "boarding/scan", "boarding/passage", "boarding/door",
+                                "boarding/stairs", "boarding/portal", "boarding/staff", "boarding/badge",
+                                "boarding/duct", "boarding/grate", "boarding/train", "boarding/phone"
                         )
                 ),
                 group(EventSoundGroup.SHADOW_JESTER_FINALE,
@@ -479,7 +500,11 @@ final class EventSoundCatalog {
                                 "bear/rys_t_visor_down",
                                 "bear/rys_t_visor_up",
                                 "bear/rys_t_ricochet",
+                                "bear/rys_t_ricochet_2",
+                                "bear/rys_t_ricochet_3",
                                 "bear/rys_t_visor_hit",
+                                "bear/rys_t_visor_hit_2",
+                                "bear/rys_t_visor_hit_3",
                                 "bear/earplugs_insert"
                         )
                 ),

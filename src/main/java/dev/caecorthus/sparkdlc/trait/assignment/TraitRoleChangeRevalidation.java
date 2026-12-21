@@ -54,6 +54,7 @@ public final class TraitRoleChangeRevalidation {
 
     public static void replaceTraitsIneligibleForCurrentRole(
             ServerPlayerEntity player,
+            Set<Identifier> neverDrawn,
             BiConsumer<List<Text>, List<Text>> visitor
     ) {
         if (player == null || !(player.getWorld() instanceof ServerWorld world)) {
@@ -78,12 +79,13 @@ public final class TraitRoleChangeRevalidation {
         Outcome outcome = plan(active, traits.getRevealedTraitIds(), kept, traits::isVisibleToOwner);
         List<Identifier> rolledVisible = outcome.dropped().isEmpty()
                 ? List.of()
-                : swapDroppedTraits(world, game, player, traits, outcome);
-        if (traits.hasActiveTrait(WellSuppliedTrait.ID)) {
-            // Kept from any former role or drawn just now, Well Supplied pays again on the balance the caller has just
-            // written, which stands in for starting money (owner decisions 2026-10-05).
-            // 无论是从任何原身份保留还是刚刚补抽到，物资充沛都会对调用方刚写入的余额再生效一次，该余额视作起始金币
-            // （所有者 2026-10-05 决定）。
+                : swapDroppedTraits(world, game, player, traits, outcome, neverDrawn);
+        if (!active.contains(WellSuppliedTrait.ID) && traits.hasActiveTrait(WellSuppliedTrait.ID)) {
+            // Drawn just now, Well Supplied pays on the balance the caller has just written, which stands in for
+            // starting money (owner decisions 2026-10-05). Kept from the former role, it already paid: a role change
+            // can keep the coins of this life, which must not be paid on twice (2026-12-16).
+            // 刚刚补抽到时，物资充沛对调用方刚写入的余额生效，该余额视作起始金币（所有者 2026-10-05 决定）。从原身份保留
+            // 时它已经生效过：换身份可能保留这条命的金币，不能再对其发放一次（2026-12-16）。
             GlobalTraitService.applyWellSuppliedStartingMoney(player);
         }
         if (!outcome.dropped().isEmpty()) {
@@ -100,16 +102,19 @@ public final class TraitRoleChangeRevalidation {
             GameWorldComponent game,
             ServerPlayerEntity player,
             TraitPlayerComponent traits,
-            Outcome outcome
+            Outcome outcome,
+            Set<Identifier> neverDrawn
     ) {
         // One draw per dropped trait, hidden ones included (owner decision 2026-10-05); a dropped trait never returns.
         // A dropped free trait (Well Supplied) never held a slot, so it earns no draw.
         // 每移除一个天赋补抽一次，隐藏天赋同样计入（所有者 2026-10-05 决定）；被移除的天赋不会被重新抽回。
         // 被移除的免费天赋（物资充沛）本就不占槽位，因此不补抽。
+        Set<Identifier> exclusions = new LinkedHashSet<>(replacementExclusions(outcome.dropped()));
+        exclusions.addAll(neverDrawn);
         TraitWorldComponent traitWorld = TraitWorldComponent.KEY.get(world);
         List<Identifier> rolled = TraitSelector.selectReplacementTraits(
                 world, game, traitWorld, player, new Random(world.getRandom().nextLong()), game.getAllPlayers().size(),
-                outcome.kept(), TraitRules.occupiedTraitSlots(outcome.dropped()), replacementExclusions(outcome.dropped()));
+                outcome.kept(), TraitRules.occupiedTraitSlots(outcome.dropped()), exclusions);
         List<Identifier> rolledVisible = visibleAtStart(rolled);
 
         // Kept traits stay untouched; dropped ones get onRemoved, rolled ones onAssigned.

@@ -4,7 +4,6 @@ import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.engineer.EngineerStunnedPlayerComponent;
 import dev.caecorthus.sparkdlc.entity.M67GrenadeEntity;
-import dev.caecorthus.sparkdlc.item.m67.M67SoundPayload;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
@@ -140,7 +139,7 @@ public final class M67UseService {
         ItemStack projectileStack = stack.copyWithCount(1);
         projectileStack.set(DataComponentTypes.CUSTOM_MODEL_DATA, new CustomModelDataComponent(1));
         grenade.setItem(projectileStack);
-        if (!world.spawnEntity(grenade)) {
+        if (!grenade.hasClearLaunch() || !world.spawnEntity(grenade)) {
             grenade.discard();
             clearM67Use(player);
             preserveCooldown(player, M67Rules.CANCEL_COOLDOWN_TICKS);

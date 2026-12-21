@@ -14,7 +14,7 @@ public record SerialPistolShootC2SPayload(int targetId, Hand hand) implements Cu
     public static final Id<SerialPistolShootC2SPayload> ID = new Id<>(Identifier.of("sparkdlc", "serial_pistol_shoot"));
     public static final PacketCodec<RegistryByteBuf, SerialPistolShootC2SPayload> CODEC = PacketCodec.tuple(
             PacketCodecs.VAR_INT, SerialPistolShootC2SPayload::targetId,
-            
+
             PacketCodecs.VAR_INT.xmap(i -> i == 1 ? Hand.OFF_HAND : Hand.MAIN_HAND, hand -> hand == Hand.OFF_HAND ? 1 : 0),
             SerialPistolShootC2SPayload::hand,
             (targetId, hand) -> new SerialPistolShootC2SPayload(targetId, hand)

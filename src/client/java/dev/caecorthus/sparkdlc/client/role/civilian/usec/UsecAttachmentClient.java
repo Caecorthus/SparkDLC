@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.civilian.usec;
 
 import dev.caecorthus.sparkdlc.client.mixin.role.civilian.usec.UsecCreativeSlotAccessor;
 import dev.caecorthus.sparkdlc.client.role.civilian.usec.UsecAttachmentModel.SlotRef;
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecAttachmentCursorLoading;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleItem;
@@ -63,7 +64,8 @@ public final class UsecAttachmentClient {
                                   SlotActionType action) {
         MinecraftClient client = MinecraftClient.getInstance();
         ClientPlayerEntity player = client.player;
-        if (player == null || slot == null) {
+        // Cuffed hands fall through to the slot click, which the cuffs drop. / 被铐的双手交给栏位点击，由手铐丢弃。
+        if (player == null || slot == null || Handcuffs.isCuffed(player)) {
             return false;
         }
         Slot wrapped = slot instanceof UsecCreativeSlotAccessor creative ? creative.sparkdlc$getWrappedSlot() : null;

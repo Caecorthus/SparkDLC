@@ -92,16 +92,17 @@ public final class SparkDlcCommandTest implements FabricGameTest {
     /**
      * Every executable path of the mod's own commands, in registration order: the subcommands of the one
      * {@code /sparkdlc} root (the order the five mods registered their own roots in before the fusion, with
-     * {@code mapControl} and {@code slimeMap} after the anti-fast-round command, then {@code healthMode}, the map
-     * editor, the team fight mode's {@code teamFight} and {@code loadOut}, the demolition mode's {@code demolition},
-     * {@code ward}, the Rain-Prayer Village mode's {@code rainVillage} and {@code merchant}), and the {@code /replay} root, which
-     * shares its node with {@code /sparkdlc replay}. The old path of a subcommand that moved is no current command
-     * and is not listed here: see {@link #MOVED_PATHS}.
+     * {@code mapControl} and {@code slimeMap} after the anti-fast-round command, then {@code healthMode},
+     * {@code mapVoteNames}, the map editor, the team fight mode's {@code teamFight} and {@code loadOut}, the
+     * demolition mode's {@code demolition}, {@code ward}, {@code vitality}, the Rain-Prayer Village mode's
+     * {@code rainVillage} and {@code merchant}), and the {@code /replay} root, which shares its node with
+     * {@code /sparkdlc replay}. The old path of a subcommand that moved is no current command and is not listed
+     * here: see {@link #MOVED_PATHS}.
      * 本模组自有命令的全部可执行路径，按注册顺序排列：唯一 {@code /sparkdlc} 根节点的子命令（即融合前五个模组注册各自根节点的顺序，
-     * 防速通命令之后是 {@code mapControl} 与 {@code slimeMap}，然后是 {@code healthMode}、地图编辑器、团队战模式的
-     * {@code teamFight} 与 {@code loadOut}、爆破模式的 {@code demolition}，再是 {@code ward}，以及祈雨村模式的
-     * {@code rainVillage} 与 {@code merchant}），以及与 {@code /sparkdlc replay} 共用节点的 {@code /replay} 根节点。已移动子命令的旧路径不是当前命令，
-     * 不在此列：见 {@link #MOVED_PATHS}。
+     * 防速通命令之后是 {@code mapControl} 与 {@code slimeMap}，然后是 {@code healthMode}、{@code mapVoteNames}、地图编辑器、
+     * 团队战模式的 {@code teamFight} 与 {@code loadOut}、爆破模式的 {@code demolition}，再是 {@code ward} 与 {@code vitality}，
+     * 以及祈雨村模式的 {@code rainVillage} 与 {@code merchant}），以及与 {@code /sparkdlc replay} 共用节点的 {@code /replay}
+     * 根节点。已移动子命令的旧路径不是当前命令，不在此列：见 {@link #MOVED_PATHS}。
      */
     private static final List<String> CURRENT_COMMANDS = List.of(
             "sparkdlc replay",
@@ -130,6 +131,9 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc slimeMap retry",
             "sparkdlc slimeMap retry <map>",
             "sparkdlc slimeMap scan",
+            "sparkdlc slimeMap legacy",
+            "sparkdlc slimeMap legacy on",
+            "sparkdlc slimeMap legacy off",
             "sparkdlc emergencyMeetingChances <num>",
             "sparkdlc voteTime <sec>",
             "sparkdlc detectiveCaseLimit",
@@ -166,6 +170,11 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc healthMode off",
             "sparkdlc healthMode set <targets> <part> <value>",
             "sparkdlc healthMode reset <targets>",
+            "sparkdlc mapVoteNames",
+            "sparkdlc mapVoteNames on",
+            "sparkdlc mapVoteNames off",
+            "sparkdlc mapVoteNames log",
+            "sparkdlc mapVoteNames log <count>",
             "sparkdlc map edit",
             "sparkdlc map edit on",
             "sparkdlc map edit off",
@@ -332,8 +341,8 @@ public final class SparkDlcCommandTest implements FabricGameTest {
      * 2.0.1 之后新增的子命令：它们从来不是冒号根节点，因此不得出现它们的旧根节点。（{@code demolition} 有一条子命令带有旧路径，
      * 但那不是根节点：见 {@link #MOVED_PATHS}。）
      */
-    private static final List<String> COMMANDS_WITHOUT_AN_OLD_NAME = List.of("replay", "slimeMap", "map",
-            "demolition");
+    private static final List<String> COMMANDS_WITHOUT_AN_OLD_NAME = List.of("replay", "slimeMap", "mapVoteNames",
+            "map", "demolition");
 
     /**
      * One input per shape of every current {@code /sparkdlc} command. Selectors only have to parse; nothing here is
@@ -369,6 +378,8 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             "sparkdlc witchFactor MaxCarrierMode 2",
             "sparkdlc healthMode", "sparkdlc healthMode on", "sparkdlc healthMode off",
             "sparkdlc healthMode reset @a",
+            "sparkdlc mapVoteNames", "sparkdlc mapVoteNames on", "sparkdlc mapVoteNames off",
+            "sparkdlc mapVoteNames log", "sparkdlc mapVoteNames log 5",
             "sparkdlc map edit",
             "sparkdlc teamFight", "sparkdlc teamFight healthSet chest 150", "sparkdlc teamFight spawnPoint",
             "sparkdlc teamFight spawnPoint 1.5", "sparkdlc teamFight spawnPoint 1.5 64",
@@ -399,8 +410,8 @@ public final class SparkDlcCommandTest implements FabricGameTest {
     private static final Map<String, List<String>> NODE_COMMANDS = Map.of(
             "sparkdlc.command.admin", List.of("clearCooldown", "addTask", "deleteTask",
                     "completeTask", "setSanity", "antifastround",
-                    "mapControl", "slimeMap", "healthMode", "teamFight", "demolition", "ward", "vitality", "rainVillage",
-                    "merchant"),
+                    "mapControl", "slimeMap", "healthMode", "mapVoteNames", "teamFight", "demolition", "ward",
+                    "vitality", "rainVillage", "merchant"),
             "sparkdlc.command.setmana", List.of("setMana"),
             "sparkdlc.command.forceability", List.of("forceAbility"),
             "sparkdlc.command.forcepromotion", List.of("forcePromotion"),

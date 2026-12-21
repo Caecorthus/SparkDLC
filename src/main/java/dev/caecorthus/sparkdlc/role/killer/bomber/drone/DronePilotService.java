@@ -3,10 +3,7 @@ package dev.caecorthus.sparkdlc.role.killer.bomber.drone;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.entity.DroneEntity;
-import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DronePilotActionC2SPacket;
-import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DronePilotCorrectionS2CPacket;
-import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DronePilotMoveC2SPacket;
-import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DronePilotStateS2CPacket;
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.role.AbilityLocks;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowSessions;
 import dev.caecorthus.sparkdlc.role.AbilityLocks.Lock;
@@ -304,7 +301,7 @@ public final class DronePilotService {
         if (AbilityLocks.isLocked(player, STUN_LOCKS)) {
             return DronePilotEndReason.STUNNED;
         }
-        if (SparkTraitsApi.isKillerInteractionBlocked(player)) {
+        if (SparkTraitsApi.isKillerInteractionBlocked(player) || Handcuffs.isCuffed(player)) {
             return DronePilotEndReason.UNAVAILABLE;
         }
         if (SparkTraitsApi.isRoleSkillBlocked(player)) {
@@ -364,7 +361,9 @@ public final class DronePilotService {
         if (AbilityLocks.isLocked(pilot, STUN_LOCKS)) {
             return DronePilotEndReason.STUNNED;
         }
-        if (SparkTraitsApi.isKillerInteractionBlocked(pilot)) {
+        // Cuffed hands fly no drone (owner 2026-12-16): the session ends here, as the use key that leaves it is locked.
+        // 被铐的双手不能操控无人机（所有者 2026-12-16）：会话在此结束，因为用来退出的使用键已被锁住。
+        if (SparkTraitsApi.isKillerInteractionBlocked(pilot) || Handcuffs.isCuffed(pilot)) {
             return DronePilotEndReason.UNAVAILABLE;
         }
         // Trait role-skill block (also covers NoellesRoles' silenced killer). / 词条职业技能封锁（也涵盖 NoellesRoles 被沉默的杀手）。

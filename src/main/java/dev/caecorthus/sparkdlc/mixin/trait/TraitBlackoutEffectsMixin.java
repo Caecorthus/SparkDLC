@@ -10,7 +10,6 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import dev.caecorthus.sparkdlc.SparkDLC;
 
 /**
  * Publishes blackout-only Going Dark state through the traits' synced player component.

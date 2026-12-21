@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.role.killer.morphling;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
-import dev.caecorthus.sparkdlc.role.killer.morphling.MorphlingRules;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
 import net.minecraft.entity.player.PlayerEntity;

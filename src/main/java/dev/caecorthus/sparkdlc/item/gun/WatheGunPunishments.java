@@ -2,8 +2,11 @@ package dev.caecorthus.sparkdlc.item.gun;
 
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintGunShotService;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintPardonService;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
+import dev.doctor4t.wathe.index.WatheItems;
 import dev.doctor4t.wathe.util.Scheduler;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -36,8 +39,8 @@ import java.util.List;
  * nothing for a shooter who carries no gun any more, late as at once. Every decision on the way (Saint, Judge, Dominator, the
  * faction adapter, the Effective trait) is Wathe's as before: they decide what is held. Wathe's passenger mood cost
  * after the target kill follows the death in the same way ({@link #sparesMoodCost}). With the pool not taking the
- * shot (health mode off, a victim outside the round, a crow stand-in, a Saint's shot) nothing is held and Wathe acts
- * as ever.</p>
+ * shot only a revolver aimed at a Saint buffers the scheduled penalty until the pardon decision. A classic backfire
+ * still replaces the shot outright.</p>
  *
  * 部位血量池接下一枪时，Wathe 对左轮误伤好人的惩罚推迟到确认这一枪的受害者已死亡之后（所有者 2026-11-30：误伤惩罚只跟随真实
  * 死亡，从不跟随伤势、被吸收或被判无效的受击）。由 {@code mixin.item.gun.GunShootPayloadPunishmentMixin} 在
@@ -54,7 +57,7 @@ import java.util.List;
  * 当场击杀完全相同，且只作用于仍在局中存活的射手（已死的射手没有什么可付的，他的枪也已掉在地上）。Wathe 自己的缴枪任务对已不再带枪的射手什么都不做，迟到时与当场一样。途中的每项判定（圣徒、法官、
  * 支配者、阵营适配器、有效词条）都与
  * 以往一样属于 Wathe：它们决定被扣下的是什么。Wathe 在目标击杀之后的乘客理智扣减同样跟随死亡（{@link #sparesMoodCost}）。血量池
- * 不接这一枪时（血量模式关闭、受害者不在对局中、乌鸦替身、圣徒的一枪），什么都不扣，Wathe 一如既往。</p>
+ * 不接这一枪时，仅瞄准圣徒的左轮暂缓排队惩罚，等待拒绝死亡的结果。原模式的走火仍直接取代这一枪。</p>
  */
 public final class WatheGunPunishments {
     private static final ThreadLocal<ArrayDeque<Frame>> FRAMES = ThreadLocal.withInitial(ArrayDeque::new);
@@ -104,6 +107,8 @@ public final class WatheGunPunishments {
             // wathe:gun_shot；替身的一枪是直接击杀。
             frame.deferring = !BodyHit.paysPunishmentAtOnce(victim, frame.shooter, GameConstants.DeathReasons.GUN,
                     GunBodyShot.isStandIn(frame.shooter, frame.targetId, victim));
+            frame.saintRevolver = frame.shooter.getMainHandStack().isOf(WatheItems.REVOLVER)
+                    && SaintGunShotService.isSaint(victim);
         }
     }
 
@@ -145,7 +150,7 @@ public final class WatheGunPunishments {
      */
     public static boolean hold(Runnable task, int delay) {
         Frame frame = FRAMES.get().peek();
-        if (frame == null || !frame.deferring) {
+        if (frame == null || !frame.deferring && !frame.saintRevolver) {
             return false;
         }
         frame.held.add(new Held(task, delay));
@@ -156,10 +161,10 @@ public final class WatheGunPunishments {
      * Declares on the receiver's shot at {@code victim} what this frame needs of it: its outcome, for the mood cost
      * ({@link #sparesMoodCost}), and, when Wathe decided a punishment that is held (it is decided before the target
      * kill, so it is known here), that punishment as the attack's punishment, which the attack pays when its victim
-     * died of it, a later bleed-out included. In classic mode nothing is held (Wathe punished the shot itself) and no
-     * punishment is declared. / 在接收器射向 {@code victim} 的一枪上声明本帧所需的内容：其结局（供理智扣减，
+     * died of it, a later bleed-out included. A Saint's window can take over the revolver penalty in either mode.
+     * / 在接收器射向 {@code victim} 的一枪上声明本帧所需的内容：其结局（供理智扣减，
      * {@link #sparesMoodCost}），以及——当 Wathe 判定的惩罚被扣下时（它在目标击杀之前判定，因此此处已知）——作为攻击惩罚的该惩罚，
-     * 由攻击在受害者因它而死时支付，包括之后的流血致死。原模式下没有任何东西被扣下（Wathe 已亲自惩罚这一枪），也不声明任何惩罚。
+     * 由攻击在受害者因它而死时支付，包括之后的流血致死。两种模式下圣徒的窗口都可接管左轮惩罚。
      */
     public static void declareOn(BodyHit.Builder shot, ServerPlayerEntity victim) {
         Frame frame = FRAMES.get().peek();
@@ -167,7 +172,9 @@ public final class WatheGunPunishments {
             return;
         }
         shot.onOutcome(outcome -> frame.outcome = outcome);
-        if (frame.deferring && (frame.backfireChance != null || !frame.held.isEmpty())) {
+        if (frame.saintRevolver) {
+            SaintPardonService.declareRevolverPenalty(shot, victim, frame::paid);
+        } else if (frame.deferring && (frame.backfireChance != null || !frame.held.isEmpty())) {
             shot.punishment(frame::paid);
         }
     }
@@ -179,6 +186,7 @@ public final class WatheGunPunishments {
         private final List<Held> held = new ArrayList<>(2);
         private @Nullable ServerPlayerEntity target;
         private boolean deferring;
+        private boolean saintRevolver;
         private @Nullable Float backfireChance;
         private @Nullable AttackOutcome outcome;
         /** The attack paid its punishment while this frame was open. / 本帧打开期间攻击支付了其惩罚。 */
@@ -197,9 +205,6 @@ public final class WatheGunPunishments {
          * 与 Wathe 的惩罚时机一致）；在之后的流血致死时立即执行，只作用于仍在局中存活的射手（已死的射手没有什么可付的）。
          */
         private void paid() {
-            if (!deferring) {
-                return;
-            }
             if (!closed) {
                 due = true;
             } else if (GameFunctions.isPlayerPlayingAndAlive(shooter)) {

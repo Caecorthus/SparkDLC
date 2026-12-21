@@ -14,6 +14,7 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowService;
 import dev.caecorthus.sparkdlc.role.civilian.recruit.RecruitRules;
 import dev.caecorthus.sparkdlc.role.killer.bomber.BomberRules;
 import dev.caecorthus.sparkdlc.role.killer.bomber.BomberTrapService;
@@ -36,6 +37,7 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
@@ -80,6 +82,36 @@ import java.util.UUID;
  */
 public final class DeathCauseConsumersGameTest implements FabricGameTest {
     private static final String NINJA_BOUNTY_KEY = "message.sparkdlc.ninja.bounty";
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void noisemakerOnlyLightsLivingPlayersAndSkipsTwoDeathCauses(TestContext context) {
+        Round round = new Round(context, "glow");
+        try {
+            ServerPlayerEntity killer = round.player("killer", WatheRoles.KILLER, 0);
+            ServerPlayerEntity bomb = round.player("bomb", Noellesroles.NOISEMAKER, 2);
+            ServerPlayerEntity guess = round.player("guess", Noellesroles.NOISEMAKER, 4);
+            ServerPlayerEntity knife = round.player("knife", Noellesroles.NOISEMAKER, 6);
+            ServerPlayerEntity ally = round.player("ally", WatheRoles.CIVILIAN, 8);
+            round.begin();
+            round.mode.setEnabled(false);
+            GameFunctions.killPlayer(bomb, true, killer, Noellesroles.DEATH_REASON_BOMB);
+            GameFunctions.killPlayer(guess, true, killer, Noellesroles.DEATH_REASON_ASSASSINATED);
+            check(!killer.hasStatusEffect(StatusEffects.GLOWING), "neither the bomb nor the guess reveals the killer");
+            List<UUID> online = round.players.stream().map(Entity::getUuid).toList();
+            check(NoisemakerGlowService.backpackTargets(round.game, online)
+                            .equals(List.of(killer.getUuid(), knife.getUuid(), ally.getUuid())),
+                    "both dead players leave the backpack list without changing the survivors' order");
+            NoisemakerGlowService.tryUseBackpackGlow(knife, ally.getUuid());
+            check(ally.hasStatusEffect(StatusEffects.GLOWING)
+                            && ally.getStatusEffect(StatusEffects.GLOWING).getDuration() == 15 * 20,
+                    "the selected living player glows for 15 seconds");
+            GameFunctions.killPlayer(knife, true, killer, GameConstants.DeathReasons.KNIFE);
+            check(killer.hasStatusEffect(StatusEffects.GLOWING), "a knife kill still reveals the killer");
+        } finally {
+            round.restore();
+        }
+        context.complete();
+    }
 
     /**
      * The hidden Jester trait: a good player's gunshot wound that bleeds its holder out converts the holder into

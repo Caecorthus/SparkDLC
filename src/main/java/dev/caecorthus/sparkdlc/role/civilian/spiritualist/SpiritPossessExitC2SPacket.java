@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.civilian.spiritualist;
 
-import dev.caecorthus.sparkdlc.role.civilian.spiritualist.SpiritPossessionRules;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.packet.CustomPayload;

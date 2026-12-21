@@ -13,13 +13,22 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class SaintRules {
     public static final int COLOR = 0xFCC690;
+    /** Refuse Death shares Charon's opening delay and window. / 拒绝死亡与卡戎共用开局冷却和判定时长。 */
+    public static final int PARDON_COST = 75;
+    public static final int PARDON_COOLDOWN_TICKS = 90 * 20;
+    public static final int PARDON_WHIFF_COOLDOWN_TICKS = 30 * 20;
+    public static final int PARDON_WEAPON_TICKS = 10 * 20;
+
     /**
-     * Passive Hellfire: whoever kills the Saint burns for {@code coins / 50 + 5} seconds (integer division), counted on
-     * the coins she held when she died.
-     * 被动业火：击杀圣徒者承受 {@code 金币 / 50 + 5} 秒业火（整除），金币取她死亡时的余额。
+     * Passive Hellfire: whoever kills the Saint burns for 5 seconds, and 5 more for every full 50 coins she held when
+     * she died (owner 2026-12-16: "圣徒现在死亡时每多50金币会让业火长5s"; 1 more per 50 before). Counted from 0 coins,
+     * no cap.
+     * 被动业火：击杀圣徒者承受 5 秒业火，她死亡时每持有满 50 金币再加 5 秒（所有者 2026-12-16：
+     * “圣徒现在死亡时每多50金币会让业火长5s”；此前每 50 金币加 1 秒）。从 0 金币起算，没有上限。
      */
     public static final int HELLFIRE_BASE_SECONDS = 5;
-    public static final int HELLFIRE_COINS_PER_SECOND = 50;
+    public static final int HELLFIRE_COINS_PER_STEP = 50;
+    public static final int HELLFIRE_SECONDS_PER_STEP = 5;
     /**
      * A player hit by the Saint's gunshot is not killed: rooted for 3 s (the Hunter trap's root, no fracture) and
      * glowing for 10 s.
@@ -50,7 +59,7 @@ public final class SaintRules {
 
     /** Seconds of Hellfire a killer receives for a Saint holding {@code balance} coins. / 圣徒持有 {@code balance} 金币时凶手承受的业火秒数。 */
     public static int hellfireSeconds(int balance) {
-        return Math.max(0, balance) / HELLFIRE_COINS_PER_SECOND + HELLFIRE_BASE_SECONDS;
+        return Math.max(0, balance) / HELLFIRE_COINS_PER_STEP * HELLFIRE_SECONDS_PER_STEP + HELLFIRE_BASE_SECONDS;
     }
 
     public static int hellfireTicks(int balance) {

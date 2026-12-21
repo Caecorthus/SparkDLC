@@ -10,12 +10,10 @@ import dev.caecorthus.sparkdlc.role.civilian.demonhunter.DemonHunterSniffPlayerC
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyAnimalSkillComponent;
 import dev.caecorthus.sparkdlc.role.neutral.vulture.VultureSuperCursePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowUserComponent;
-import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackUserComponent;
 import dev.caecorthus.sparkdlc.role.civilian.professor.ProfessorSerumUserComponent;
 import dev.caecorthus.sparkdlc.role.civilian.reporter.ReporterCommunicationComponent;
 import dev.caecorthus.sparkdlc.role.civilian.spiritualist.SpiritPossessionPlayerComponent;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadPlayerComponent;
-import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchComponent;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.civilian.athlete.AthleteComponent;
 import dev.caecorthus.sparkdlc.role.civilian.noa.NoaComponent;
@@ -119,16 +117,7 @@ public final class TimekeeperWatchService {
             clearItemCooldowns(player);
         }
 
-        List<ServerPlayerEntity> targets = findTargets(player);
-        for (ServerPlayerEntity target : targets) {
-            if (itemRefresh) {
-                clearItemCooldowns(target);
-                sendActionbar(target, Text.translatable("message.sparkdlc.dying_watch.item_refreshed"));
-            } else {
-                clearAbilityCooldowns(target);
-                sendActionbar(target, Text.translatable("message.sparkdlc.dying_watch.ability_refreshed"));
-            }
-        }
+        refreshAndNotifyOthers(player, itemRefresh);
 
         shop.addToBalance(-cost);
         watch.startCooldown(itemRefresh);
@@ -162,30 +151,42 @@ public final class TimekeeperWatchService {
     }
 
     /**
-     * 普通计时员刷新有效好人；如果计时员拥有 impostor，则目标反转为非善良杀手和其它 impostor 好人。
+     * The holder gets the receipt. Everyone else in this world hears either their refresh or an anonymous notice,
+     * including the dead. / 使用者收到扣费提示。同一世界的其他玩家（含死者）只收到自己的刷新提示或匿名公告之一。
      */
-    private static List<ServerPlayerEntity> findTargets(ServerPlayerEntity timekeeper) {
-        GameWorldComponent game = GameWorldComponent.KEY.get(timekeeper.getServerWorld());
-        boolean reverse = SparkTraitsApi.hasActiveTrait(timekeeper, TraitIds.IMPOSTOR);
-        List<ServerPlayerEntity> targets = new ArrayList<>();
+    private static void refreshAndNotifyOthers(ServerPlayerEntity holder, boolean itemRefresh) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(holder.getServerWorld());
+        boolean reverse = SparkTraitsApi.hasActiveTrait(holder, TraitIds.IMPOSTOR);
+        Text announcement = Text.translatable(itemRefresh
+                ? "message.sparkdlc.dying_watch.item_announced"
+                : "message.sparkdlc.dying_watch.ability_announced");
 
-        for (ServerPlayerEntity target : timekeeper.getServerWorld().getPlayers()) {
-            if (target.getUuid().equals(timekeeper.getUuid())
-                    || !GameFunctions.isPlayerPlayingAndAlive(target)) {
+        for (ServerPlayerEntity target : holder.getServerWorld().getPlayers()) {
+            if (target.getUuid().equals(holder.getUuid())) {
                 continue;
             }
-
-            Role role = game.getRole(target);
-            if (role == null) {
-                continue;
-            }
-
-            if ((reverse && isReverseTarget(role, target))
-                    || (!reverse && isNormalTarget(role, target))) {
-                targets.add(target);
+            if (!receivesRefresh(game, target, reverse)) {
+                sendActionbar(target, announcement);
+            } else if (itemRefresh) {
+                clearItemCooldowns(target);
+                sendActionbar(target, Text.translatable("message.sparkdlc.dying_watch.item_refreshed"));
+            } else {
+                clearAbilityCooldowns(target);
+                sendActionbar(target, Text.translatable("message.sparkdlc.dying_watch.ability_refreshed"));
             }
         }
-        return targets;
+    }
+
+    /**
+     * Impostor reverses the usual civilian targets to non-Conscience killers and other Impostors.
+     * 普通计时员刷新有效好人；如果计时员拥有 impostor，则目标反转为非善良杀手和其它 impostor 好人。
+     */
+    private static boolean receivesRefresh(GameWorldComponent game, ServerPlayerEntity target, boolean reverse) {
+        if (!GameFunctions.isPlayerPlayingAndAlive(target)) {
+            return false;
+        }
+        Role role = game.getRole(target);
+        return role != null && (reverse ? isReverseTarget(role, target) : isNormalTarget(role, target));
     }
 
     /**
@@ -229,7 +230,6 @@ public final class TimekeeperWatchService {
 
         // 以下是职业套件自己增加的专属技能冷却，只清倒计时，不清追踪/标记等业务状态。
         NoisemakerGlowUserComponent.KEY.get(player).setCooldownTicks(0);
-        PhantomBackpackUserComponent.KEY.get(player).setCooldownTicks(0);
         ProfessorSerumUserComponent.KEY.get(player).setCooldownTicks(0);
         ReporterCommunicationComponent.KEY.get(player).setCooldownTicks(0);
         DemonHunterSniffPlayerComponent.KEY.get(player).clearSniffCooldown();

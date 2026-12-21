@@ -30,6 +30,10 @@ import org.jetbrains.annotations.Nullable;
  *       marks oneself.</li>
  *   <li>Grants cowardice to living, non-Wraith participants outside the killer team (non-Conscience killers +
  *       Impostors) that have no effective real bar, and to the Savior.</li>
+ *   <li>A kind trigger (owner 2026-12-15, the item a Specter holding Conscience buys) keeps only the second step. In
+ *       place of the others it restores 30 sanity, gives Night Vision and Speed I for 10 s, and makes the victim
+ *       Brave ({@link SpecterEffects}); a Specter is healed but never becomes Brave, since the braves are what feeds
+ *       and hunts her. Which of the two it is comes with the item, never from the placer.</li>
  * </ul>
  * 鬼魂触发器效果，服务端权威：对拥有有效真实理智条（{@link SpecterRules#hasRealSanity}）的踩中者扣除 30 理智，与
  * {@code AbyssSuppression.drainSanity} 一样是单纯相减：已低于 0 的理智绝不会被抬高，降至 Wathe 的 -100% 下限即为正常的
@@ -37,17 +41,36 @@ import org.jetbrains.annotations.Nullable;
  * 此刻能施放技能一的幽魂，并且技能一可用（没有进行中的标记），经尖啸目标门槛与阵营核心按正常 10 秒标记该玩家，之后按 G
  * 即正常尖啸；进行中的标记保持不变，踩中者不被标记。其他身份的放置者（所有者 2026-11-30：谁持有触发器谁就能放置）没有这项
  * 技能，两步对其都不起作用；这里的其余效果对任何放置者都相同。踩中自己的触发器会刷新，但绝不标记自己。杀手队（非善良杀手 + 内鬼）以外、没有有效真实理智条的存活
- * 非冤魂参与者获得怯懦，救世主同样获得怯懦。
+ * 非冤魂参与者获得怯懦，救世主同样获得怯懦。善良鬼魂触发器（所有者 2026-12-15，持有善良的幽魂购买的那一种）只保留技能一那一步，
+ * 其余改为：恢复 30 理智，给予 10 秒夜视与速度 I，并让踩中者变得勇敢（{@link SpecterEffects}）；幽魂踩中只会被治愈，不会变得勇敢，
+ * 因为勇敢者正是为她提供护盾并追猎她的人。是哪一种由物品决定，从不读取放置者。
  */
 public final class SpecterTriggerService {
     private SpecterTriggerService() {
     }
 
-    public static void applyTrigger(ServerPlayerEntity victim, @Nullable UUID ownerUuid) {
+    public static void applyTrigger(ServerPlayerEntity victim, @Nullable UUID ownerUuid, boolean kind) {
+        if (kind) {
+            applyKindness(victim);
+            applyOwnerSkill(victim, ownerUuid);
+            return;
+        }
         drainSanity(victim);
         applyOwnerSkill(victim, ownerUuid);
         applyCowardice(victim);
         applyHallucination(victim);
+    }
+
+    private static void applyKindness(ServerPlayerEntity victim) {
+        SpecterRules.restoreSanity(victim, SpecterRules.KIND_TRIGGER_SANITY);
+        int ticks = SpecterRules.KIND_TRIGGER_EFFECT_TICKS;
+        victim.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION, ticks, 0, true, false, true));
+        victim.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, ticks, 0, true, false, true));
+        if (GameFunctions.isPlayerPlayingAndAlive(victim)
+                && !WraithStateService.isActive(victim)
+                && !SpecterRules.isSpecter(GameWorldComponent.KEY.get(victim.getServerWorld()).getRole(victim))) {
+            SpecterEffects.grantBrave(victim);
+        }
     }
 
     private static void drainSanity(ServerPlayerEntity victim) {

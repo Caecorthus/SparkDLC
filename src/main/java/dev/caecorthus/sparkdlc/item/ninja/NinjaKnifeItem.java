@@ -9,6 +9,8 @@ import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.SparkDlcDeathReasons;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.hit.BlackRavenCrowHits;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -69,6 +71,9 @@ public final class NinjaKnifeItem extends Item {
         // Raven Form seam: a crow strictly nearer on the look ray stands in for its owner (lag-compensated).
         // 化鸦接缝：视线上严格更近的乌鸦以其主人代入（延迟补偿）。
         ServerPlayerEntity crowOwner = BlackRavenCrowHits.nearerOnLook(attacker, picked, MAX_RANGE);
+        if (crowOwner == null && SeekerDeviceHits.rayBlocks(attacker, picked, MAX_RANGE, SeekerBreakSource.KUNAI)) {
+            return TypedActionResult.consume(stack);
+        }
         ServerPlayerEntity victim = crowOwner != null ? crowOwner : picked;
         if (victim == null) {
             return TypedActionResult.pass(stack);

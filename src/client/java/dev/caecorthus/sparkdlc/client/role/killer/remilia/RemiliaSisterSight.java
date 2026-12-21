@@ -63,6 +63,16 @@ public final class RemiliaSisterSight {
     }
 
     /**
+     * The outline's colour for {@code target}, or null: for the Conscience branch of the trait instinct hook, which
+     * answers before Wathe dispatches {@link GetInstinctHighlight} and would otherwise hide this keyless outline.
+     * 该目标的描边颜色，或 null：供词条本能钩子的善良分支使用；该分支在 Wathe 派发 {@link GetInstinctHighlight} 之前就给出结果，
+     * 否则会把这道免按键描边一并隐藏。
+     */
+    public static @Nullable Integer keylessColor(Entity target) {
+        return highlight(target) == null ? null : FurandoruRules.ROLE_COLOR;
+    }
+
+    /**
      * Wathe listener; {@code null} means "no opinion". The target's role comes first: it is the Devil's Sister for
      * almost no entity, so this per-entity, per-frame path leaves at once in every other round and for every other
      * target.

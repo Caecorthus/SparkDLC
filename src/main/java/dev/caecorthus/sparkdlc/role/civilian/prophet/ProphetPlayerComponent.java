@@ -141,7 +141,7 @@ public final class ProphetPlayerComponent
         return changed;
     }
 
-    /** Server write API; {@code killerName == null} records "no killer". / 服务端写入接口；{@code killerName == null} 表示无人行凶。 */
+    /** killerName holds the shuffled suspects, null for no killer. / killerName 保存打乱的嫌疑名单，null 表示无人行凶。 */
     public boolean recordCorrectGuess(UUID victim, String victimName, @Nullable String killerName, long deathSerial) {
         boolean changed = state.recordCorrectGuess(victim, victimName, killerName, deathSerial);
         if (changed) {

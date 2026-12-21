@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.tablet;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
-import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.AttendantRules;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;

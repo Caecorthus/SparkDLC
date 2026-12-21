@@ -2,8 +2,13 @@ package dev.caecorthus.sparkdlc.role.killer.dream;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
+import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
+import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveRules;
+import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaPlayerComponent;
+import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaRole;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithState;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -115,6 +120,47 @@ public final class RoleBalanceSmokeGameTest implements FabricGameTest {
                         effect.getIdAsString() + " shows no particles but keeps its icon");
             }
         } finally {
+            for (ServerPlayerEntity player : players) {
+                world.removePlayer(player, Entity.RemovalReason.DISCARDED);
+            }
+            game.readFromNbt(oldGame, world.getRegistryManager());
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void onlyBoundKillerCanShootVendettaWithDreamBow(TestContext test) {
+        ServerWorld world = test.getWorld();
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        NbtCompound oldGame = new NbtCompound();
+        game.writeToNbt(oldGame, world.getRegistryManager());
+        List<ServerPlayerEntity> players = new ArrayList<>();
+        BlockPos anchor = test.getAbsolutePos(new BlockPos(1, 12, 1));
+        boolean pvp = world.getServer().isPvpEnabled();
+        try {
+            world.getServer().setPvpEnabled(true);
+            game.setGameStatus(GameWorldComponent.GameStatus.ACTIVE);
+            var dream = add(world, game, players, WatheRoles.getRole(DreamRole.ID), anchor);
+            var other = add(world, game, players, WatheRoles.KILLER, anchor.east(2).north(2));
+            var target = add(world, game, players, WatheRoles.getRole(VendettaRole.ID), anchor.east(2));
+            WraithPlayerComponent wraith = WraithPlayerComponent.KEY.get(target);
+            wraith.activate(WraithState.Alignment.GOOD);
+            wraith.promote();
+            VendettaPlayerComponent bond = VendettaPlayerComponent.KEY.get(target);
+            bond.stageCreditedKiller(dream.getUuid());
+            test.assertTrue(bond.activateForPromotion(), "the Vendetta is bound to Dream");
+            ((GameWorldComponentAccessor) game).sparkdlc$getDeadPlayers().add(target.getUuid());
+
+            for (ServerPlayerEntity shooter : List.of(other, dream)) {
+                var shot = arrow(shooter, SparkDlcItems.dreamBow());
+                shot.setVelocity(target.getPos().subtract(shooter.getPos()));
+                shot.tick();
+                test.assertTrue(bond.isActive() == (shooter != dream), shooter == dream
+                        ? "the bound killer's poison arrow ends the Vendetta"
+                        : "another killer's poison arrow leaves the Vendetta active");
+            }
+        } finally {
+            world.getServer().setPvpEnabled(pvp);
             for (ServerPlayerEntity player : players) {
                 world.removePlayer(player, Entity.RemovalReason.DISCARDED);
             }

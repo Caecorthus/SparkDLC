@@ -940,10 +940,6 @@ sparkdlc:master_saboteur	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/sabotage
 sparkdlc:master_saboteur	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/sabotage/LightsSabotageService.java
 sparkdlc:master_saboteur	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/sabotage/EngineSabotageService.java
 sparkdlc:master_saboteur	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/TraitBlackoutEffectsMixin.java
-sparkdlc:minimalism	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/MinimalismTrait.java
-sparkdlc:minimalism	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/MinimalismService.java
-sparkdlc:minimalism	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/TaskPacing.java
-sparkdlc:minimalism	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/trait/PlayerMoodComponentMixin.java
 sparkdlc:money_tree	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/CivilianTraits.java
 sparkdlc:money_tree	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/CivilianTraitService.java
 sparkdlc:niko	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/police/PoliceTraits.java
@@ -1489,7 +1485,6 @@ noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/
 noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomBackpackRules.java
 noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomInvisibilitySpeedService.java
 noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomBackpackService.java
-noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomBackpackUserComponent.java
 noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomBackpackTargetComponent.java
 noellesroles:phantom	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/role/killer/phantom/PhantomBackpackInvisibilityC2SPacket.java
 noellesroles:phantom	noellesroles	src/client/java/org/agmas/noellesroles/client/mixin/phantom/PhantomHudMixin.java
@@ -1750,7 +1745,6 @@ wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/faction/vision/Facti
 wathe:killer	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/sabotage/BlackoutSightClient.java
 wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletLinkRules.java
 wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletLinkService.java
-wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletIdentityRules.java
 wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletAnonymousAliases.java
 wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannelRules.java
 wathe:killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannelResolver.java
@@ -1786,7 +1780,6 @@ wathe:veteran	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/trait/civilian/poli
 wathe:veteran	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/mixin/role/civilian/veteran/**
 wathe:veteran	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/mixin/role/civilian/veteran/**
 wathe:vigilante	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletRules.java
-wathe:vigilante	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletIdentityRules.java
 wathe:vigilante	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannelRules.java
 wathe:vigilante	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannelResolver.java
 wathe:vigilante	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannel.java
@@ -1852,7 +1845,6 @@ sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/fac
 sparkdlc:faction/wathe/killer	sparkdlc	src/client/java/dev/caecorthus/sparkdlc/client/sabotage/BlackoutSightClient.java
 sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletLinkRules.java
 sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletLinkService.java
-sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletIdentityRules.java
 sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletChannelRules.java
 sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/tablet/TabletShopRules.java
 sparkdlc:faction/wathe/killer	sparkdlc	src/main/java/dev/caecorthus/sparkdlc/sabotage/SabotageAccess.java

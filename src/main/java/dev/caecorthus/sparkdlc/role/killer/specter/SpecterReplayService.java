@@ -27,6 +27,8 @@ public final class SpecterReplayService {
         }
         registered = true;
         ReplayRegistry.registerItemUseFormatter(SparkDlcItems.GHOST_TRIGGER_ID, SpecterReplayService::formatTriggerPlace);
+        ReplayRegistry.registerItemUseFormatter(SparkDlcItems.KIND_GHOST_TRIGGER_ID,
+                SpecterReplayService::formatKindTriggerPlace);
         ReplayRegistry.registerGlobalEventFormatter(GhostTriggerEntity.EVENT_TRIGGERED, SpecterReplayService::formatTriggered);
         ReplayRegistry.registerItemUseFormatter(SparkDlcItems.PEACHWOOD_SWORD_ID, SpecterReplayService::formatPeachwoodHit);
     }
@@ -36,12 +38,28 @@ public final class SpecterReplayService {
             GameRecordManager.MatchRecord match,
             ServerWorld world
     ) {
+        return formatPlace(event, match, "replay.item_use.sparkdlc.ghost_trigger.place");
+    }
+
+    private static @Nullable Text formatKindTriggerPlace(
+            GameRecordEvent event,
+            GameRecordManager.MatchRecord match,
+            ServerWorld world
+    ) {
+        return formatPlace(event, match, "replay.item_use.sparkdlc.kind_ghost_trigger.place");
+    }
+
+    private static @Nullable Text formatPlace(
+            GameRecordEvent event,
+            GameRecordManager.MatchRecord match,
+            String translationKey
+    ) {
         NbtCompound data = event.data();
         if (!data.containsUuid("actor")) {
             return null;
         }
         return Text.translatable(
-                "replay.item_use.sparkdlc.ghost_trigger.place",
+                translationKey,
                 ReplayGenerator.formatPlayerName(data.getUuid("actor"), ReplayGenerator.getPlayerInfoCache(match))
         );
     }
@@ -57,14 +75,14 @@ public final class SpecterReplayService {
         }
         var playerInfo = ReplayGenerator.getPlayerInfoCache(match);
         Text target = ReplayGenerator.formatPlayerName(data.getUuid("target"), playerInfo);
+        String translationKey = data.getBoolean(GhostTriggerEntity.EVENT_KIND)
+                ? "replay.global.sparkdlc.kind_ghost_trigger_triggered"
+                : "replay.global.sparkdlc.ghost_trigger_triggered";
         if (!data.containsUuid("actor")) {
-            return Text.translatable(
-                    "replay.global.sparkdlc.ghost_trigger_triggered.no_owner",
-                    target
-            );
+            return Text.translatable(translationKey + ".no_owner", target);
         }
         return Text.translatable(
-                "replay.global.sparkdlc.ghost_trigger_triggered",
+                translationKey,
                 target,
                 ReplayGenerator.formatPlayerName(data.getUuid("actor"), playerInfo)
         );

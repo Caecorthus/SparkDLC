@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.component;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.trait.global.PreparefullTrait;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;

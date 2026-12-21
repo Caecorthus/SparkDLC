@@ -54,16 +54,23 @@ public final class DioRules {
     // 杀手平板上，任何商店都不再出售旧停电。----
     public static final String THROWING_KNIFE_ENTRY_ID = "sparkdlc_dio_throwing_knife";
     /**
-     * Dio's Throwing Knife keeps its StarRailExpress price of 120 coins (owner 2026-12-11).
-     * 迪奥商店的飞刀沿用 StarRailExpress 原价 120 金币（所有者 2026-12-11）。
+     * Dio's first Throwing Knife of a round keeps its StarRailExpress price of 120 coins (owner 2026-12-11); every
+     * later one costs 150 (owner 2026-12-16: "迪奥第一把飞刀依旧120块 从第二把开始150块"). Two shop rows say it: the 120
+     * row sells {@link #THROWING_KNIFE_FIRST_STOCK} knife per round, the row with the later id sells without limit.
+     * 迪奥每局的第一把飞刀沿用 StarRailExpress 原价 120 金币（所有者 2026-12-11）；之后每把 150（所有者 2026-12-16：
+     * “迪奥第一把飞刀依旧120块 从第二把开始150块”）。由两行商店条目表达：120 的一行每局只卖
+     * {@link #THROWING_KNIFE_FIRST_STOCK} 把，使用“之后”id 的一行不限量。
      */
     public static final int THROWING_KNIFE_PRICE = 120;
+    public static final int THROWING_KNIFE_FIRST_STOCK = 1;
+    public static final String THROWING_KNIFE_LATER_ENTRY_ID = "sparkdlc_dio_throwing_knife_later";
+    public static final int THROWING_KNIFE_LATER_PRICE = 150;
     /**
-     * Opening cooldown of the Throwing Knife row (owner 2026-12-12: "迪奥的飞刀右键蓄力刀杀和Q建投掷都应该有开局45s cd"): Dio
+     * Opening cooldown of both Throwing Knife rows (owner 2026-12-12: "迪奥的飞刀右键蓄力刀杀和Q建投掷都应该有开局45s cd"): Dio
      * cannot buy the knife in the first 45 s of a round, so neither its charged stab nor its drop-key throw can happen
      * before then. Wathe starts it when the round's shops are built, as for 二阶堂希罗's Rope; the knife itself stays an
      * any-holder item with no cooldown of its own (the Maid Sakuya's are untouched).
-     * 飞刀条目的开局冷却（所有者 2026-12-12：“迪奥的飞刀右键蓄力刀杀和Q建投掷都应该有开局45s cd”）：每局开始后 45 秒内迪奥无法购买
+     * 两行飞刀条目的开局冷却（所有者 2026-12-12：“迪奥的飞刀右键蓄力刀杀和Q建投掷都应该有开局45s cd”）：每局开始后 45 秒内迪奥无法购买
      * 飞刀，因此在此之前既不能蓄力刺击也不能用丢弃键投掷。与二阶堂希罗的绳索相同，由 Wathe 在开局构建商店时开始计时；飞刀本身仍是
      * “谁拿谁能用”的物品，没有自己的冷却（女仆长咲夜的飞刀不受影响）。
      */

@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.faction.api.ThirdFactionDrawContext;
 import dev.caecorthus.sparkdlc.faction.api.ThirdFactionLineup;
 import dev.caecorthus.sparkdlc.component.ThirdFactionComponent;
 import dev.caecorthus.sparkdlc.faction.nativefaction.NativeWatheFactions;
+import dev.caecorthus.sparkdlc.round.mapreset.api.RunningMapDividends;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -53,8 +54,10 @@ public final class ThirdFactionDraw {
         return role == null ? FactionCategory.NONE : ThirdFactionDrawRules.categoryOf(role.getFaction());
     }
 
+    /** The server's settings, with the dividend of the running map when it sets one. / 服务器设置；运行中的地图设有除数时用其除数。 */
     public static ThirdFactionDrawSettings settings(ServerWorld world) {
-        return ThirdFactionComponent.of(world.getServer()).settings();
+        ThirdFactionDrawSettings server = ThirdFactionComponent.of(world.getServer()).settings();
+        return server.withDividend(RunningMapDividends.thirdFaction(world, server.dividend()));
     }
 
     /**

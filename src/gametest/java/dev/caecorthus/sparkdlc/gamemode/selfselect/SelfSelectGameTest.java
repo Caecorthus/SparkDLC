@@ -412,9 +412,9 @@ public final class SelfSelectGameTest implements FabricGameTest {
                             && jiahao.pickers().equals(List.of(corruptCop.getUuid(), insider.getUuid())),
                     "a locked member is in no draw: " + witches.pickers() + " / " + jiahao.pickers());
 
-            SelfSelectService.open(table.world, opening);
-            require(table.board.phase() == Phase.CHOOSING && table.board.ticksLeft() == SelfSelectComponent.TOTAL_TICKS,
-                    "the opening starts with picks open and the whole time left");
+            openForPicks(table, opening);
+            require(table.board.phase() == Phase.CHOOSING && table.board.ticksLeft() == SelfSelectComponent.SHEET_TICKS,
+                    "the sheet opens with the full pick and reading time left");
 
             View killerView = seenBy(table, killer);
             require(killerView.seat() == Seat.KILLER && killerView.options().equals(killers.offeredIds())
@@ -730,7 +730,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
                             Set.of(shared, required, spare, WatheRoles.KILLER)),
                     "the whole pool is offered when it is smaller than 1.5 roles a picker: " + ids(group.offered()));
 
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             SelfSelectService.choose(killers.get(0), group.offered().indexOf(shared));
             for (ServerPlayerEntity other : killers.subList(1, 4)) {
                 SelfSelectService.choose(other, group.offered().indexOf(required));
@@ -746,7 +746,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
                 other.setGameMode(table.game.getGameMode());
                 try {
                     require(SelfSelectService.holdStart(elsewhere), "a second self-select round waits");
-                    require(table.board.ticksLeft() == SelfSelectComponent.TOTAL_TICKS, "and does not move this one");
+                    require(table.board.ticksLeft() == SelfSelectComponent.SHEET_TICKS, "and does not move this one");
                 } finally {
                     other.setGameMode(otherMode);
                 }
@@ -833,7 +833,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
             players.forEach(player -> previewed.put(player.getUuid(), opening.traits.traitsOf(player.getUuid())));
             require(previewed.values().stream().anyMatch(traits -> !traits.isEmpty()), "the preview planned traits");
 
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             for (ServerPlayerEntity player : players) {
                 View view = seenBy(table, player);
                 UUID uuid = player.getUuid();
@@ -863,7 +863,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
                 }
             }
             hold(table, SelfSelectComponent.READ_TICKS - 1);
-            require(!attempt(table), "the start is let through after 30 s");
+            require(!attempt(table), "the start is let through after 30 s on the sheet");
             require(List.copyOf(lockedBefore.getPendingTraitIds()).equals(List.of(TraitIds.CHILDISH)),
                     "the whole opening leaves the pending trait lock on its player");
 
@@ -945,7 +945,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
             table.witchWorld.setPendingForcedAccompliceRole(second.getUuid(), SparkDlcRoles.abyssListener().identifier());
             table.witchWorld.setPendingForcedAccompliceRole(civilian.getUuid(), SparkDlcRoles.accomplice().identifier());
 
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             SelfSelectService.choose(dealtGrandWitch, witches.offered().indexOf(riftwalker));
             SelfSelectService.choose(second, 0);
             SelfSelectService.choose(third, witches.offered().size() - 1);
@@ -1026,7 +1026,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
                     "a lone member of Team Jiahao is offered the Corrupt Cop alone: "
                             + (haos == null ? null : ids(haos.offered())));
 
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             View witchView = seenBy(table, witch);
             View haoView = seenBy(table, hao);
             require(witchView.options().equals(List.of(grandWitch.identifier())) && witchView.choice() == 0,
@@ -1202,7 +1202,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
 
             SelfSelectService.choose(first, 0);
             require(opening.picks.isEmpty(), "no pick is taken before the opening is open");
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             SelfSelectService.choose(first, -1);
             SelfSelectService.choose(first, 3);
             SelfSelectService.choose(civilian, 0);
@@ -1247,10 +1247,10 @@ public final class SelfSelectGameTest implements FabricGameTest {
             players.subList(2, players.size()).forEach(player -> dealt.put(player, WatheRoles.CIVILIAN));
             SelfSelectOpening opening = table.deal(dealt, Map.of(first.getUuid(), List.of(TraitIds.TEAM_FIRST)),
                     Set.of(), 9L);
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             SelfSelectService.choose(first, 0);
             SelfSelectService.choose(second, 1);
-            hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+            hold(table, SelfSelectComponent.SHEET_TICKS - 1);
             require(!attempt(table), "the start is let through");
             Role picked = opening.drawn.get(second.getUuid());
             require(opening.traits.traitsOf(first.getUuid()).contains(TraitIds.TEAM_FIRST),
@@ -1439,7 +1439,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
                     "a Hunter without an Orthopedist picks: " + opening.seats.get(hunter.getUuid()));
             require(!group.specials().contains(SparkDlcRoles.hunter()), "and the Hunter is no role to pick");
 
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             require(seenBy(table, hunter).picks() && seenBy(table, hunter).role() == null,
                     "that player is shown an offer, not the Hunter: " + seenBy(table, hunter));
             hold(table, SelfSelectComponent.CHOOSE_TICKS);
@@ -1491,7 +1491,7 @@ public final class SelfSelectGameTest implements FabricGameTest {
             require(killers != null && killers.pickers().size() == 3 && killers.offered().size() == 5,
                     "three killers are offered five roles");
             Role wanted = killers.offered().get(0);
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             // All three want the same role. / 三人都想要同一个身份。
             for (ServerPlayerEntity killer : List.of(leaver, stays, missing)) {
                 SelfSelectService.choose(killer, 0);
@@ -1574,12 +1574,12 @@ public final class SelfSelectGameTest implements FabricGameTest {
             Group witches = opening.groups.get(Seat.WITCH);
             require(killers.offered().size() == 3 && killers.specials().size() >= 3 && witches.offered().size() == 3,
                     "two killers and two witches are offered three roles each");
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             SelfSelectService.choose(first, 0);
             SelfSelectService.choose(second, 1);
             SelfSelectService.choose(witch, 0);
             SelfSelectService.choose(otherWitch, 1);
-            hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+            hold(table, SelfSelectComponent.SHEET_TICKS - 1);
             require(!attempt(table), "the start is let through");
             Role won = opening.drawn.get(first.getUuid());
             Role kept = opening.drawn.get(second.getUuid());
@@ -1653,9 +1653,9 @@ public final class SelfSelectGameTest implements FabricGameTest {
                             && group.offered().equals(List.of(shared, WatheRoles.KILLER)),
                     "the role a Conscience killer was forced into is offered to the one killer who picks");
 
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             SelfSelectService.choose(picker, 0);
-            hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+            hold(table, SelfSelectComponent.SHEET_TICKS - 1);
             require(!attempt(table), "the start is let through");
             require(opening.drawn.get(picker.getUuid()) == shared, "the picker won the role");
             Map<UUID, Role> expected = new LinkedHashMap<>();
@@ -1725,9 +1725,9 @@ public final class SelfSelectGameTest implements FabricGameTest {
                             && !opening.specials.get(Seat.WITCH).contains(SparkDlcRoles.grandWitch()),
                     "nobody of the Witch faction picks, and its pool is known all the same");
 
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             SelfSelectService.choose(picker, 0);
-            hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+            hold(table, SelfSelectComponent.SHEET_TICKS - 1);
             require(!attempt(table), "the start is let through");
             Role won = opening.drawn.get(picker.getUuid());
             require(spare.contains(won), "the picker won the offered special role: " + id(won));
@@ -1782,10 +1782,10 @@ public final class SelfSelectGameTest implements FabricGameTest {
             Group group = opening.groups.get(Seat.KILLER);
             require(group.offered().size() == 3 && group.offered().containsAll(List.of(first, second)),
                     "the two killers are offered the two special roles and the blank: " + ids(group.offered()));
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             SelfSelectService.choose(unseated, group.offered().indexOf(first));
             SelfSelectService.choose(overridden, group.offered().indexOf(second));
-            hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+            hold(table, SelfSelectComponent.SHEET_TICKS - 1);
             require(!attempt(table), "the start is let through");
             require(opening.drawn.get(unseated.getUuid()) == first && opening.drawn.get(overridden.getUuid()) == second,
                     "both won what they picked");
@@ -1825,9 +1825,9 @@ public final class SelfSelectGameTest implements FabricGameTest {
             Group group = opening.groups.get(Seat.KILLER);
             require(group != null && new HashSet<>(group.specials()).equals(new HashSet<>(three)),
                     "the four killers are offered the three roles: " + ids(group.offered()));
-            SelfSelectService.open(table.world, opening);
+            openForPicks(table, opening);
             SelfSelectService.choose(killers.get(0), group.offered().indexOf(sackGhost));
-            hold(table, SelfSelectComponent.TOTAL_TICKS - 1);
+            hold(table, SelfSelectComponent.SHEET_TICKS - 1);
             require(!attempt(table), "the start is let through");
             require(killers.stream().map(killer -> opening.drawn.get(killer.getUuid())).toList()
                             .equals(List.of(sackGhost, WatheRoles.KILLER, WatheRoles.KILLER, WatheRoles.KILLER)),
@@ -2018,6 +2018,12 @@ public final class SelfSelectGameTest implements FabricGameTest {
                 test.complete();
             }
         });
+    }
+
+    /** Open the board and drive the held start through the reveal. / 打开告示板，以开局尝试走完阵营展示。 */
+    static void openForPicks(Table table, SelfSelectOpening opening) {
+        SelfSelectService.open(table.world, opening);
+        hold(table, DrawPreview.FACTION_TICKS);
     }
 
     /**

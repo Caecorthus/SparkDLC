@@ -1883,6 +1883,15 @@ public final class MapEditClientState {
             lobbyDirty = false;
         } else sendLobbySave();
     }
+    /** Asks the server to spawn {@code count} test bots or ("clear") remove them. / 请求服务器召唤或清除测试假人。 */
+    public static void sendBotAction(String action, int count) {
+        if (!canSend()) return;
+        NbtCompound request = new NbtCompound();
+        request.putString(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_BOT_ACTION, action);
+        request.putInt(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_BOT_COUNT, count);
+        ClientPlayNetworking.send(MapEditApplyC2SPacket.lobbyOnly(request));
+    }
+
     public static void sendLobbySave() {
         if (lobbyDirty && lobbyDraft != null && canSend()) {
             ClientPlayNetworking.send(MapEditApplyC2SPacket.lobbyOnly(lobbyPatchPayload())); lobbyDirty = false;
@@ -1908,8 +1917,14 @@ public final class MapEditClientState {
         payload.remove(MapEditConfig.KEY_MAP_CONFIGURATION);
         if (lobbyBase != null) {
             NbtCompound patch = dev.caecorthus.sparkdlc.mapedit.MapSelectionSettings.lobbyPatch(lobbyBase, lobbyDraft);
+            // The round rules ride the same diff discipline: only the leaves this client changed. / 对局规则沿用同一差异纪律：
+            // 只带本客户端改过的叶子。
+            dev.caecorthus.sparkdlc.mapedit.MapRules.addLobbyPatch(patch, lobbyBase, lobbyDraft);
             NbtCompound geometry = lobbyBase.copy();
             geometry.remove(MapEditConfig.KEY_MAP_CONFIGURATION);
+            // Shown only, never saved: a change made by command is no edit of ours. / 仅供显示、从不保存：指令改动不是我们的编辑。
+            geometry.remove(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_DIVIDENDS);
+            payload.remove(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_DIVIDENDS);
             if (!patch.isEmpty() && geometry.equals(payload)) return patch;
             for (String key : patch.getKeys()) payload.put(key, patch.get(key).copy());
         } else if (lobbyDraft.contains(MapEditConfig.KEY_MAP_CONFIGURATION, NbtElement.COMPOUND_TYPE)) {

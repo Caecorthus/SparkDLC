@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.civilian.police;
 
+import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
@@ -7,6 +8,7 @@ import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintPardonService;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
 import dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionFakeKillCooldowns;
@@ -181,24 +183,17 @@ public final class VigilanteVeteranTraitService {
         return gunRange(baseRange, roleOf(player), traitsOf(player), isSneaking(player), nikoGun);
     }
 
-    /**
-     * Guns that take Niko's sneaking range: the revolver, the derringer and the Savior pistol. The pistol
-     * checks its target in its own server receiver, which asks {@link #serverGunTargetRange} through the public facade.
-     * 享有 Niko 潜行射程的枪：左轮、德林加与救世主手枪。手枪的目标校验在其自身的服务端接收器中进行，
-     * 由其经公共门面查询 {@link #serverGunTargetRange}。
-     */
+    /** The derringer takes Niko's range but not the revolver cooldown. / 德林加享有 Niko 射程，不套用左轮冷却。 */
     private static boolean isNikoGun(Item item) {
-        return item == WatheItems.REVOLVER || item == WatheItems.DERRINGER || isSaviorPistol(item);
+        return item == WatheItems.DERRINGER || hasRevolverCooldownRule(item);
     }
 
     /**
-     * Guns on the revolver's cooldown rule (sneaking Niko pins 60 s, otherwise Fast Reload): the revolver and the
-     * Savior pistol. The pistol never bursts, so a sneaking Niko shot is one 300-block shot for the same cooldown.
-     * 适用左轮冷却规则（潜行 Niko 固定 60 秒，否则快速装填）的枪：左轮与救世主手枪。手枪不会连发，因此潜行 Niko
-     * 的一枪是单发 300 格射击，冷却相同。
+     * The Savior pistol and Gun of Benevolence share the revolver's Fast Reload and sneaking Niko rules (300 blocks,
+     * 60 s), not its burst. / 救世主手枪与仁之枪和左轮共享快速装填与潜行 Niko 规则（300 格、60 秒），不共享连发。
      */
     private static boolean hasRevolverCooldownRule(Item item) {
-        return item == WatheItems.REVOLVER || isSaviorPistol(item);
+        return item == WatheItems.REVOLVER || item == SparkDlcItems.gunOfBenevolence() || isSaviorPistol(item);
     }
 
     /** Marksman-only range multiplier for other police weapons; never Niko's fixed range.
@@ -230,8 +225,8 @@ public final class VigilanteVeteranTraitService {
         return fastReloadCooldown(revolver, duration, role, traits, false);
     }
 
-    /** Revolver and Savior pistol cooldown: sneaking Niko pins it to 60 s, otherwise Fast Reload shortens it.
-     *  左轮与救世主手枪冷却：潜行 Niko 固定为 60 秒，否则由快速装填缩短。 */
+    /** Revolver-rule cooldown: sneaking Niko pins it to 60 s, otherwise Fast Reload shortens it.
+     *  左轮类冷却：潜行 Niko 固定为 60 秒，否则由快速装填缩短。 */
     public static int fastReloadCooldown(
             boolean revolver,
             int duration,
@@ -679,7 +674,7 @@ public final class VigilanteVeteranTraitService {
                 WatheGunRules.REVOLVER_SHOT_DAMAGE, eyes, eyes.add(shooter.getRotationVec(0.0F).multiply(NIKO_GUN_RANGE)));
         boolean[] struck = {false};
         if (punishment != NikoRepeatShotPunishment.NONE) {
-            round.punishment(() -> {
+            SaintPardonService.declareRevolverPenalty(round, target, () -> {
                 if (!struck[0]) {
                     punishNikoBurstShot(shooter, game, eventResult, punishment, backfire, pendingPunishment);
                     return;

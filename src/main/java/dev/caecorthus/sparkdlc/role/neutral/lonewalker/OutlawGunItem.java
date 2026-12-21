@@ -3,6 +3,9 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 import dev.caecorthus.sparkdlc.attack.api.Attacks;
 import dev.caecorthus.sparkdlc.item.gun.GunBodyShot;
 import dev.caecorthus.sparkdlc.item.gun.WatheGunRules;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceRaycast;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -90,6 +93,16 @@ public class OutlawGunItem extends DerringerItem {
 
     public static Settings createSettings() {
         return new Settings().maxCount(1);
+    }
+
+    /**
+     * Fabric seam: a shot or a reload only flips the spent component, so the held gun never replays the equip animation.
+     * Fabric 接缝：射击与补弹只切换打空组件，因此手持的枪不会重播换手动画。
+     */
+    @Override
+    public boolean allowComponentsUpdateAnimation(PlayerEntity player, Hand hand, ItemStack oldStack,
+                                                  ItemStack newStack) {
+        return false;
     }
 
     /** Installed once by the client module. / 由客户端模块安装一次。 */
@@ -186,6 +199,14 @@ public class OutlawGunItem extends DerringerItem {
         } else {
             impact = eyes.add(look.multiply(LoneWalkerRules.GUN_HIT_RANGE));
         }
+        // A nearer Seeker device takes the bullet. / 更近的搜寻者设备吃下子弹。
+        Vec3d lineEnd = target == null ? impact : eyes.add(look.multiply(LoneWalkerRules.GUN_HIT_RANGE));
+        Vec3d device = SeekerDeviceHits.breakOnLine(shooter, eyes, lineEnd, target == null ? Double.POSITIVE_INFINITY
+                : SeekerDeviceRaycast.targetDistanceSquared(eyes, lineEnd, target), SeekerBreakSource.OUTLAW_GUN);
+        if (device != null) {
+            target = null;
+            impact = device;
+        }
 
         GameRecordManager.recordItemUse(shooter, Registries.ITEM.getId(gun.getItem()), target, null);
         // Who is slowed is read before the hit, so a victim the shot kills is not slowed after its death.
@@ -215,7 +236,6 @@ public class OutlawGunItem extends DerringerItem {
                 SoundEvents.ITEM_TRIDENT_THROW, SoundCategory.PLAYERS, 1.0F, 1.6F);
         world.playSound(null, impact.x, impact.y, impact.z,
                 SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.PLAYERS, 0.35F, 1.8F);
-        shooter.swingHand(Hand.MAIN_HAND, true);
         return target;
     }
 

@@ -22,15 +22,21 @@ import java.util.UUID;
  * and a role assignment clears the one that no longer applies.
  * <p>A third synced field, {@code held} (owner 2026-12-12), is true from the mark until the dead player has answered
  * the servant question: meanwhile they are held at their corpse like a feigning player, without instinct
- * ({@code RemiliaConversionService#hold}). The server also keeps, unsynced and unsaved, the held player's anchor and
- * the corpse it last watched from; a relog finds both again.</p>
+ * ({@code RemiliaConversionService#hold}), and (owner 2026-12-16) without chat or the voice of the dead
+ * ({@code RemiliaConversionService#isCutOff}). The server also keeps, unsynced and unsaved, the held player's anchor
+ * and the corpse it last watched from; a relog finds both again.</p>
+ * <p>{@code conscience} (owner 2026-12-15), server only but saved: the Remilia who killed them held Conscience at that
+ * kill, so they rise holding it too. She may be dead and stripped of her traits long before the rise.</p>
  * 稳定 CCA 契约 {@code sparkdlc:remilia_blood_servant_player}（NEVER_COPY），两个只同步给本人的绝对世界刻：{@code riseTick}，被
  * 蕾米莉亚杀死的玩家作为仆从站起来的时刻（0 = 没有在等）；{@code expireTick}，已站起的仆从 180 秒耗尽的时刻（0 = 不是计时中的
  * 仆从）。本人 HUD 依据客户端世界时钟对两者倒数。NBT 使其在局中重新登录后保留；Wathe 的 {@code ResetPlayer} 会清空它们，身份
  * 分配会清空不再适用的那个。
  * <p>第三个同步字段 {@code held}（所有者 2026-12-12）：从标记起到死者答复是否成为仆从为止为 true，期间他像假死一样被固定在自己的
- * 尸体处，也用不了本能（{@code RemiliaConversionService#hold}）。服务端另外保存（不同步、不存盘）被固定者的锚点与他最近一次观看所用
+ * 尸体处，也用不了本能（{@code RemiliaConversionService#hold}），并且（所有者 2026-12-16）看不到聊天、听不到死者说话
+ * （{@code RemiliaConversionService#isCutOff}）。服务端另外保存（不同步、不存盘）被固定者的锚点与他最近一次观看所用
  * 的尸体；重新登录后两者都会重新找到。</p>
+ * <p>{@code conscience}（所有者 2026-12-15）仅服务端但会存盘：杀死他的蕾米莉亚在那次击杀时持有善良，因此他站起时也持有善良。在他
+ * 站起之前，她可能早已死亡并失去词条。</p>
  */
 public final class RemiliaServantComponent implements AutoSyncedComponent {
     public static final ComponentKey<RemiliaServantComponent> KEY = ComponentRegistry.getOrCreate(
@@ -38,11 +44,15 @@ public final class RemiliaServantComponent implements AutoSyncedComponent {
     static final String RISE_TICK = "RiseTick";
     static final String EXPIRE_TICK = "ExpireTick";
     static final String HELD = "Held";
+    static final String CONSCIENCE = "Conscience";
 
     private final PlayerEntity player;
     private long riseTick;
     private long expireTick;
-    private boolean held;
+    /** Also read on the voice thread (the dead-channel rule), hence volatile. / 语音线程（死亡频道规则）也会读取，故为 volatile。 */
+    private volatile boolean held;
+    /** Server only, saved. / 仅服务端，存盘。 */
+    private boolean conscience;
     /** Server only, unsaved. / 仅服务端，不存盘。 */
     private @Nullable Vec3d anchor;
     /** Server only, unsaved. / 仅服务端，不存盘。 */
@@ -71,6 +81,16 @@ public final class RemiliaServantComponent implements AutoSyncedComponent {
      */
     public boolean held() {
         return held;
+    }
+
+    /** Server only: whether they rise holding Conscience (see the class comment). / 仅服务端：站起时是否持有善良（见类注释）。 */
+    public boolean conscience() {
+        return conscience;
+    }
+
+    /** Server only. / 仅服务端。 */
+    public void setConscience(boolean conscience) {
+        this.conscience = conscience;
     }
 
     /** Server only: where a held player without a corpse to watch from is kept. / 仅服务端：没有尸体可供观看时被固定者所在的锚点。 */
@@ -134,6 +154,7 @@ public final class RemiliaServantComponent implements AutoSyncedComponent {
     public void clear() {
         anchor = null;
         heldBody = null;
+        conscience = false;
         if (riseTick != 0L || expireTick != 0L || held) {
             riseTick = 0L;
             expireTick = 0L;
@@ -172,6 +193,7 @@ public final class RemiliaServantComponent implements AutoSyncedComponent {
         riseTick = Math.max(0L, tag.getLong(RISE_TICK));
         expireTick = Math.max(0L, tag.getLong(EXPIRE_TICK));
         held = tag.getBoolean(HELD);
+        conscience = tag.getBoolean(CONSCIENCE);
     }
 
     @Override
@@ -184,6 +206,9 @@ public final class RemiliaServantComponent implements AutoSyncedComponent {
         }
         if (held) {
             tag.putBoolean(HELD, true);
+        }
+        if (conscience) {
+            tag.putBoolean(CONSCIENCE, true);
         }
     }
 }

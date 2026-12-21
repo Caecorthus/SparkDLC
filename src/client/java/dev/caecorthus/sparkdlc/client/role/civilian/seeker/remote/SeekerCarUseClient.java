@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.seeker.remote;
 
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.SeekerClientState;
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerSessionMode;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCarEntity;
@@ -95,7 +96,7 @@ public final class SeekerCarUseClient {
         int presses = ((SeekerRemoteKeyDrain) client.options.useKey).sparkdlc$takePresses();
         ClientPlayerEntity player = client.player;
         if (presses <= 0 || ticksSinceUse < SeekerRules.CAR_USE_INTERVAL_TICKS || player == null
-                || SeekerCctvOverlay.isSignalLost(player)) {
+                || SeekerCctvOverlay.isSignalLost(player) || Handcuffs.isCuffed(player)) {
             return;
         }
         BlockHitResult aim = aim(car, 1.0F);

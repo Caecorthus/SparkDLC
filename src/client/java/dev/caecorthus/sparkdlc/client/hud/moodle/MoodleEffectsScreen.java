@@ -8,7 +8,6 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.resource.language.I18n;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 import org.jetbrains.annotations.Nullable;
@@ -93,7 +92,7 @@ public final class MoodleEffectsScreen extends Screen {
         context.enableScissor(x + 3, viewTop, x + panelWidth - 3, viewBottom);
         RenderSystem.enableBlend();
         int cursor = viewTop + INSET / 2 - (int) scroll;
-        StatusEffectInstance hovered = null;
+        Moodle hovered = null;
         int hoveredY = 0;
         for (Section section : sections) {
             int accent = section.family().accent(3);
@@ -102,14 +101,14 @@ public final class MoodleEffectsScreen extends Screen {
                     left, cursor + 2, accent);
             ExpressPaint.etched(context, left, right, cursor + HEADER_HEIGHT - 3);
             cursor += HEADER_HEIGHT;
-            for (StatusEffectInstance instance : section.effects()) {
-                MoodleHud.drawBadge(context, client, instance, left, cursor);
+            for (Moodle moodle : section.effects()) {
+                MoodleHud.drawBadge(context, client, moodle, left, cursor);
                 int textY = cursor + (MoodleRules.BADGE - this.textRenderer.fontHeight) / 2 + 1;
-                Text time = MoodleHud.duration(client, instance);
+                Text time = moodle.duration(player.getWorld().getTickManager().getTickRate());
                 int timeWidth = this.textRenderer.getWidth(time);
                 context.drawTextWithShadow(this.textRenderer, time, right - timeWidth, textY, ExpressPalette.TIP_DESC);
                 int nameLeft = left + MoodleRules.BADGE + 6;
-                String name = MoodleHud.name(instance).getString();
+                String name = moodle.name().getString();
                 int nameWidth = Math.max(0, right - timeWidth - 6 - nameLeft);
                 if (this.textRenderer.getWidth(name) > nameWidth) {
                     name = this.textRenderer.trimToWidth(name, Math.max(0, nameWidth - this.textRenderer.getWidth(
@@ -118,7 +117,7 @@ public final class MoodleEffectsScreen extends Screen {
                 context.drawTextWithShadow(this.textRenderer, name, nameLeft, textY, ExpressPalette.TEXT_HI);
                 if (mouseX >= left && mouseX < right && mouseY >= Math.max(cursor, viewTop)
                         && mouseY < Math.min(cursor + ROW_HEIGHT, viewBottom)) {
-                    hovered = instance;
+                    hovered = moodle;
                     hoveredY = cursor;
                 }
                 cursor += ROW_HEIGHT;
@@ -146,12 +145,12 @@ public final class MoodleEffectsScreen extends Screen {
      * 悬停效果的名称与描述（效果有描述时：{@code <效果键>.description}，如本能 moodle；所有者 2026-12-13），以指南的黄铜提示框画在
      * 该行下方，并保持在屏幕内。
      */
-    private void renderDescription(DrawContext context, StatusEffectInstance instance, int x, int y) {
-        String key = MoodleHud.descriptionKey(instance);
+    private void renderDescription(DrawContext context, Moodle moodle, int x, int y) {
+        String key = moodle.descriptionKey();
         if (!I18n.hasTranslation(key)) {
             return;
         }
-        List<Text> lines = List.of(MoodleHud.name(instance), Text.translatable(key));
+        List<Text> lines = List.of(moodle.name(), Text.translatable(key));
         int width = ExpressPaint.tooltipWidth(this.textRenderer, lines);
         int height = ExpressPaint.tooltipHeight(lines.size());
         int tipX = Math.max(4, Math.min(x, this.width - width - 4));
@@ -160,14 +159,14 @@ public final class MoodleEffectsScreen extends Screen {
     }
 
     /** The effects grouped harmful, neutral, beneficial, empty groups left out. / 按负面、中性、正面分组，省略空组。 */
-    static List<Section> sections(List<StatusEffectInstance> effects) {
+    static List<Section> sections(List<Moodle> effects) {
         List<Section> sections = new ArrayList<>();
         for (MoodleRules.Family family : List.of(MoodleRules.Family.HARMFUL, MoodleRules.Family.NEUTRAL,
                 MoodleRules.Family.BENEFICIAL)) {
-            List<StatusEffectInstance> members = new ArrayList<>();
-            for (StatusEffectInstance instance : effects) {
-                if (MoodleHud.family(instance) == family) {
-                    members.add(instance);
+            List<Moodle> members = new ArrayList<>();
+            for (Moodle moodle : effects) {
+                if (moodle.family() == family) {
+                    members.add(moodle);
                 }
             }
             if (!members.isEmpty()) {
@@ -189,6 +188,6 @@ public final class MoodleEffectsScreen extends Screen {
     }
 
     /** One category and its effects, in the row's order. / 一个分类及其效果，按效果行的顺序。 */
-    record Section(MoodleRules.Family family, List<StatusEffectInstance> effects) {
+    record Section(MoodleRules.Family family, List<Moodle> effects) {
     }
 }

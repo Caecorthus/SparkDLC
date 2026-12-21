@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.role.killer.partyanimal;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.hitbox.PlayerHitVolumes;
-import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonMarkComponent;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.caecorthus.sparkdlc.util.SparkPlayers;
 import dev.doctor4t.wathe.cca.GameWorldComponent;

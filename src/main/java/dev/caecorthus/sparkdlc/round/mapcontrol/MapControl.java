@@ -66,13 +66,26 @@ public final class MapControl {
      * 模板尚不存在的地图的不可用原因：仍在等待或正在进行首次捕获的旧地图。模板发布后自行进入投票。同样不含冒号。
      */
     public static final String PREPARING_REASON = "sparkdlc.map_preparing";
+    /** A map one of the last rounds was played on, kept out by the lobby's vote rule. / 最近几局用过、被大厅投票规则排除的地图。 */
+    public static final String RECENT_REASON = "sparkdlc.map_recent";
+    /** A playable map left out because the vote shows fewer candidates. / 因投票只列出部分候选而未入选的可玩地图。 */
+    public static final String NOT_DRAWN_REASON = "sparkdlc.map_not_drawn";
+
+    /**
+     * The unavailable reason, under the old rounds ({@link LegacyMapMode}), for a map whose own dimension is not
+     * loaded: it lives in its published template only, which the old rounds do not use. Same no-colon contract.
+     * 旧版开局（{@link LegacyMapMode}）下，自身维度未加载的地图的不可用原因：它只存在于已发布的模板里，而旧版开局不使用模板。
+     * 同样不含冒号。
+     */
+    public static final String OLD_ROUNDS_REASON = "sparkdlc.map_old_rounds";
 
     /**
      * Whether a map that is NOT closed can host a round right now, installed by the Slime map lifecycle (which
      * owns templates and failures). Returns the unavailable reason, or null when the map may be voted for — also
-     * for a map that lifecycle does not know.
+     * for a map that lifecycle does not know. Not asked under the old rounds, which answer for themselves
+     * ({@link LegacyMapMode#voteBlock}).
      * 一张未被关闭的地图此刻能否开局，由 Slime 地图生命周期安装（它拥有模板与失败状态）。返回不可用原因；地图可以被投票时
-     * 返回 null——该生命周期不认识的地图也是。
+     * 返回 null——该生命周期不认识的地图也是。旧版开局下不询问它，由旧版开局自己回答（{@link LegacyMapMode#voteBlock}）。
      */
     private static volatile @Nullable BiFunction<MinecraftServer, Identifier, @Nullable String> playabilityGate;
 
@@ -196,17 +209,20 @@ public final class MapControl {
 
     /**
      * Moves every closed map of a freshly built vote list to the unavailable list, and every map that cannot host
-     * a round right now ({@link #playabilityGate}: failed, or without a template yet) with it. Called by Wathe's
+     * a round right now ({@link #playabilityGate}: failed, or without a template yet; under the old rounds
+     * {@link LegacyMapMode#voteBlock}: its dimension is not loaded) with it. Called by Wathe's
      * {@code startVoting} after it sorted the registered maps by player count, before it sizes the vote counts.
-     * 把刚建好的投票列表中每张被关闭的地图移到不可用列表，此刻无法开局的地图（{@link #playabilityGate}：加载失败或尚无模板）
-     * 也一并移走。由 Wathe 的 {@code startVoting} 在按人数分好已注册地图之后、确定票数数组大小之前调用。
+     * 把刚建好的投票列表中每张被关闭的地图移到不可用列表，此刻无法开局的地图（{@link #playabilityGate}：加载失败或尚无模板；
+     * 旧版开局下为 {@link LegacyMapMode#voteBlock}：维度未加载）也一并移走。由 Wathe 的 {@code startVoting} 在按人数分好
+     * 已注册地图之后、确定票数数组大小之前调用。
      */
     public static void removeClosedMaps(
             MinecraftServer server,
             List<MapVotingComponent.VotingMapEntry> available,
             List<MapVotingComponent.UnavailableMapEntry> unavailable
     ) {
-        BiFunction<MinecraftServer, Identifier, @Nullable String> gate = playabilityGate;
+        BiFunction<MinecraftServer, Identifier, @Nullable String> gate =
+                LegacyMapMode.enabled(server) ? LegacyMapMode::voteBlock : playabilityGate;
         if (gate == null && state(server).disabledMaps().isEmpty()) {
             return;
         }
@@ -223,5 +239,38 @@ public final class MapControl {
         }
         // A map that is also outside its player range keeps Wathe's player-count reason: it is unavailable either way.
         // 同时超出人数范围的地图保留 Wathe 的人数原因：无论如何它都不可用。
+    }
+
+    /**
+     * The lobby's vote rules after the closed maps are out: maps of the last {@code avoidRecent} rounds step aside
+     * (unless that would leave nothing to vote on), then a random {@code candidates} of the rest stay when there are
+     * more. Pure for tests; {@code random} draws the candidates. / 关闭地图移出之后的大厅投票规则：最近 {@code avoidRecent}
+     * 局用过的地图让出（若这样会无图可投则保留），其余超过 {@code candidates} 张时随机保留 {@code candidates} 张。
+     */
+    public static void applyVoteRules(List<MapVotingComponent.VotingMapEntry> available,
+                                      List<MapVotingComponent.UnavailableMapEntry> unavailable,
+                                      List<Identifier> recent, int candidates, java.util.Random random) {
+        if (!recent.isEmpty()) {
+            List<MapVotingComponent.VotingMapEntry> kept = new java.util.ArrayList<>();
+            List<MapVotingComponent.VotingMapEntry> aside = new java.util.ArrayList<>();
+            for (var entry : available) (recent.contains(entry.dimensionId()) ? aside : kept).add(entry);
+            if (!kept.isEmpty() && !aside.isEmpty()) {
+                available.clear();
+                available.addAll(kept);
+                for (var entry : aside) unavailable.add(new MapVotingComponent.UnavailableMapEntry(entry.dimensionId(), entry.displayName(), RECENT_REASON));
+            }
+        }
+        if (candidates > 0 && available.size() > candidates) {
+            List<MapVotingComponent.VotingMapEntry> shuffled = new java.util.ArrayList<>(available);
+            java.util.Collections.shuffle(shuffled, random);
+            var drawn = new java.util.HashSet<>(shuffled.subList(0, candidates));
+            Iterator<MapVotingComponent.VotingMapEntry> it = available.iterator();
+            while (it.hasNext()) {
+                var entry = it.next();
+                if (drawn.contains(entry)) continue;
+                it.remove();
+                unavailable.add(new MapVotingComponent.UnavailableMapEntry(entry.dimensionId(), entry.displayName(), NOT_DRAWN_REASON));
+            }
+        }
     }
 }

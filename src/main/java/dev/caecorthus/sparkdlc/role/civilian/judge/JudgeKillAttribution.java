@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.role.civilian.judge;
 import dev.caecorthus.sparkdlc.attack.api.Attack;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import net.minecraft.util.Identifier;
-import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroVictimFeignService;
 import net.minecraft.entity.damage.DamageSource;

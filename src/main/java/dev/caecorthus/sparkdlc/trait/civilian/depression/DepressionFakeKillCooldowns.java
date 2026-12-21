@@ -211,7 +211,12 @@ public final class DepressionFakeKillCooldowns {
     public static void onThreatKilled(ServerPlayerEntity attacker, ServerPlayerEntity victim, Identifier deathReason,
                                       boolean poisonedByNeedle) {
         DeathCause cause = DeathCause.of(victim, deathReason);
-        Identifier reason = cause.weapon();
+        queueKill(attacker, cause.weapon(), poisonedByNeedle, true, weaponHint(attacker, victim, cause),
+                cause.ofCondition());
+    }
+
+    /** Only an explicit weapon or the wound's item, never a later held stack. / 只看明确指定的武器或伤口记录，不猜测事后手持物。 */
+    public static @Nullable Item weaponHint(ServerPlayerEntity attacker, ServerPlayerEntity victim, DeathCause cause) {
         Item hint = WEAPON_HINT.get();
         ThreatWeapon weapon = THREAT_WEAPON_HINT.get();
         if (hint == null && weapon != null && weapon.actor() == attacker && weapon.victim() == victim) {
@@ -220,10 +225,10 @@ public final class DepressionFakeKillCooldowns {
         if (hint == null) {
             hint = woundWeapon(victim, cause);
         }
-        if (hint == null && GameConstants.DeathReasons.GUN.equals(reason)) {
+        if (hint == null && GameConstants.DeathReasons.GUN.equals(cause.weapon())) {
             hint = dev.caecorthus.sparkdlc.trait.civilian.police.GunShotCycles.currentWeapon(attacker);
         }
-        queueKill(attacker, reason, poisonedByNeedle, true, hint, cause.ofCondition());
+        return hint;
     }
 
     /**

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,13 +26,16 @@ import java.util.UUID;
  * round that starts without a vote of its own (the next vote was refused: lobby map reset, nobody but editors online)
  * shows none. A waiting result is replaced by the next draw and void when Wathe picks the only eligible map without a
  * ballot; a vote that merely opens does not touch it. Names are taken when the pick
- * lands, so a voter who leaves before the round, or only watches it, is still named. Server-side and in memory, like
+ * lands, so a voter who leaves before the round, or only watches it, is still named. An administrator can keep the
+ * vote out of the replay ({@link #shown}); every ballot still goes into the administrators' log
+ * ({@link #balloted}, {@link MapVoteNamesComponent}). Server-side and in memory, like
  * {@link ReplayArchive}; server thread only.
  * 开启一局的地图投票：轮盘抽中的地图与投过它的人，留给这一局的回放使用。抽中的结果先等待（{@code pending}），直到有一局在这张图上
  * 开始，随后归这一局所有（{@code active}），直到这一局的回放生成。所以对局进行中开启的投票不会顶掉这一局的投票者；没有自己投票的
  * 一局（下一次投票被拒绝：大厅地图重置中、在线者只有编辑者）什么都不显示。等待中的结果会被下一次抽取覆盖，在 Wathe 因只有一张
  * 可选地图而不经投票直接定图时作废；仅仅开启一次投票不会动它。
- * 名字在抽中落定时取得，所以开局前离开或只旁观的投票者仍能被点名。仅服务端、仅内存，与 {@link ReplayArchive} 相同；只在服务器线程使用。
+ * 名字在抽中落定时取得，所以开局前离开或只旁观的投票者仍能被点名。管理员可以让回放不显示投票（{@link #shown}）；每一张选票仍会
+ * 写入管理员日志（{@link #balloted}、{@link MapVoteNamesComponent}）。仅服务端、仅内存，与 {@link ReplayArchive} 相同；只在服务器线程使用。
  */
 public final class ReplayMapVote {
     private static volatile @Nullable ReplaySnapshot.MapVote pending;
@@ -50,12 +54,37 @@ public final class ReplayMapVote {
     }
 
     /**
+     * A vote ended and the roulette drew {@code drawn}; {@code ballots} is every ballot it held, voter to map. All of
+     * them go into the administrators' log with the time and the voters' names, whatever the switch says
+     * ({@link MapVoteNamesComponent}); those for the drawn map are what the round's replay may show ({@link #drawn}).
+     * 一次投票结束，轮盘抽中了 {@code drawn}；{@code ballots} 是当时的每一张选票（投票者到地图）。无论开关如何，它们都连同时间与
+     * 投票者的名字写入管理员日志（{@link MapVoteNamesComponent}）；其中投给抽中地图的那些是这一局回放可以显示的（{@link #drawn}）。
+     */
+    public static void balloted(MinecraftServer server, Identifier drawn, Map<UUID, Identifier> ballots) {
+        List<MapVoteNamesComponent.Ballot> named = new ArrayList<>(ballots.size());
+        List<UUID> voters = new ArrayList<>();
+        ballots.forEach((voter, map) -> {
+            named.add(new MapVoteNamesComponent.Ballot(voter, name(server, voter), map));
+            if (map.equals(drawn)) {
+                voters.add(voter);
+            }
+        });
+        // Ballots live in a HashMap; sort so the log reads the same every time. 选票存在 HashMap 中；排序使日志每次显示一致。
+        named.sort(Comparator.comparing(MapVoteNamesComponent.Ballot::map)
+                .thenComparing(MapVoteNamesComponent.Ballot::name, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(MapVoteNamesComponent.Ballot::voter));
+        MapVoteNamesComponent.KEY.get(server.getScoreboard())
+                .log(new MapVoteNamesComponent.Vote(System.currentTimeMillis(), drawn, named));
+        drawn(server, drawn, voters);
+    }
+
+    /**
      * The roulette drew {@code map}; {@code voters} are the players whose ballot was on it. Replaces a result still
      * waiting. The list is cut to the codec cap, because the snapshot codec throws on a longer one.
      * 轮盘抽中了 {@code map}，{@code voters} 是把票投给它的玩家。覆盖仍在等待的结果。名单按编解码上限截断，因为快照编解码遇到更长的
      * 列表会抛异常。
      */
-    public static void drawn(@Nullable MinecraftServer server, Identifier map, Collection<UUID> voters) {
+    static void drawn(@Nullable MinecraftServer server, Identifier map, Collection<UUID> voters) {
         List<ReplaySnapshot.Voter> named = new ArrayList<>(voters.size());
         for (UUID uuid : voters) {
             named.add(new ReplaySnapshot.Voter(uuid, name(server, uuid)));
@@ -95,6 +124,17 @@ public final class ReplayMapVote {
     /** The vote of the round being played, if that round was opened by one. 当前这一局的投票；这一局不是由投票开启时为空。 */
     static Optional<ReplaySnapshot.MapVote> current() {
         return Optional.ofNullable(active);
+    }
+
+    /**
+     * What the replay made now shows of {@link #current()}: all of it while the named map vote is on
+     * ({@link MapVoteNamesComponent}), nothing while an administrator has turned it off. The vote itself is kept
+     * either way, so turning the switch back on before the round ends names its voters again.
+     * 此刻生成的回放对 {@link #current()} 的显示：实名地图投票开启时（{@link MapVoteNamesComponent}）全部显示，管理员关闭时
+     * 什么都不显示。投票本身照常保留，所以在这一局结束前重新打开开关，仍会点名这一局的投票者。
+     */
+    static Optional<ReplaySnapshot.MapVote> shown(MinecraftServer server) {
+        return MapVoteNamesComponent.KEY.get(server.getScoreboard()).isNamed() ? current() : Optional.empty();
     }
 
     /** The round's replay was made: its vote is spent, and the next round must not show it again. 这一局的回放已生成，其投票用完。 */

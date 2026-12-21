@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.round.mapreset;
 
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.api.event.GameEvents;
-import dev.doctor4t.wathe.cca.MapVotingComponent;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -30,14 +29,28 @@ public final class LobbyMapResetBootstrap {
         ServerLifecycleEvents.SERVER_STOPPED.register(
                 dev.caecorthus.sparkdlc.round.mapreset.slime.SourceMapRetirement::executePendingPostShutdown);
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            SlimeMaps.start(server);
-            var selected = MapVotingComponent.KEY.get(server.getScoreboard()).getLastSelectedDimension();
-            if (selected != null) SlimeMaps.selected(server, selected);
+            if (dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode.enabled(server)) {
+                // Old rounds: the Slime pipeline stays unstarted and the countdown is not parked by it.
+                // 旧版开局：Slime 流程不启动，倒计时也不被它停住。
+                dev.caecorthus.sparkdlc.component.LobbyMapResetComponent.KEY.get(server.getScoreboard()).setAutoStartHeld(false);
+                // Heal a ready area the new lobby had cleared before this world switched to the old rounds.
+                // 修复这个世界切回旧版之前被新版大厅清空的准备区。
+                SharedLobbyConfig.restoreOverworldLobby(server);
+                return;
+            }
+            SlimeMaps.resume(server);
         });
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> {
             if (success) dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports.requestRecheck();
         });
         ServerTickEvents.END_SERVER_TICK.register(SlimeMaps::tick);
+        // The old rounds' own reset job ticks only while the old-rounds switch is on. / 旧版重置任务只在旧版开关打开时推进。
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode.enabled(server)) {
+                LobbyMapReset.tick(server);
+            }
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> LobbyMapReset.clear());
         ServerLifecycleEvents.BEFORE_SAVE.register(SharedLobbyConfig::beforeSave);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> SlimeMaps.joined(handler.player));
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> SlimeMaps.finalized(world));
@@ -48,6 +61,7 @@ public final class LobbyMapResetBootstrap {
         dev.caecorthus.sparkdlc.mapedit.MapEnvironmentService.register();
         // World keys are shared by every singleplayer save. / 所有单人存档共用同一组世界键。
         ServerLifecycleEvents.SERVER_STOPPED.register(SlimeMaps::clear);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> LobbyRules.clear());
         ServerLifecycleEvents.SERVER_STOPPED.register(
                 dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeStorageLifecycle::stopped);
     }

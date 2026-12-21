@@ -5,7 +5,6 @@ import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRoundComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
-import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.role.civilian.attendant.AttendantRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
@@ -73,16 +72,26 @@ public final class TabletChannelResolver {
     }
 
     /**
-     * Whether the player belongs to the police network by identity (a police-network role, or an Impostor), whatever
-     * channel is being viewed and with or without a tablet. Side-agnostic and pure like {@link #identityChannels}; for
-     * a living holder it is {@code access(player).isMember(TabletChannel.POLICE)} without that call's bookkeeping.
+     * {@link #identityChannels} without the police channel while the player's tasks are not done
+     * ({@link TabletChannelRules#joined}). Server only: the task count is not synced.
+     * identityChannels 在玩家任务未做完时去掉义警频道（见 TabletChannelRules.joined）。仅服务端：任务数不会同步。
+     */
+    private static EnumSet<TabletChannel> joinedChannels(PlayerEntity player) {
+        return TabletChannelRules.joined(identityChannels(player),
+                TabletWorldComponent.KEY.get(player.getWorld()).completedTasks(player.getUuid()));
+    }
+
+    /**
+     * Whether the player has joined the police channel (a police-network role or an Impostor, with the tasks done),
+     * whatever channel is being viewed and with or without a tablet. Server only; for a living holder it is
+     * {@code access(player).isMember(TabletChannel.POLICE)} without that call's bookkeeping.
      * The Seeker's shared cameras ask it ({@code SeekerTargeting.canWatchCameras}).
-     * 玩家是否按身份属于义警网络（义警网络身份或内鬼），与当前查看的频道及是否持有平板无关。与 identityChannels 一样与端无关且
-     * 无副作用；对存活的持有者它等同于 access(player).isMember(TabletChannel.POLICE)，但不做该调用的记录写入。
+     * 玩家是否已进入义警频道（义警网络身份或内鬼，且已做完任务），与当前查看的频道及是否持有平板无关。仅服务端；对存活的持有者它
+     * 等同于 access(player).isMember(TabletChannel.POLICE)，但不做该调用的记录写入。
      * 搜寻者的共享摄像头据此判断（SeekerTargeting.canWatchCameras）。
      */
-    public static boolean isPoliceNetworkMember(PlayerEntity player) {
-        return identityChannels(player).contains(TabletChannel.POLICE);
+    public static boolean isPoliceChannelMember(PlayerEntity player) {
+        return joinedChannels(player).contains(TabletChannel.POLICE);
     }
 
     /**
@@ -90,9 +99,10 @@ public final class TabletChannelResolver {
      * chosen selection, so every packet handler and sync pass sees the same channel.
      * 服务端权威的单个持有者访问状态。解析时会记录存活时的允许集合并回写所选频道，保证所有处理器与同步轮次一致。
      *
-     * <p>Alive holders use live identity; dead holders are read-only and keep the set frozen at their last alive
+     * <p>Alive holders use live identity and task count; dead holders are read-only and keep the set frozen at their
+     * last alive
      * resolution because traits are cleared at death (a dead Impostor must keep both networks).
-     * 存活者使用实时身份；死亡者只读，并沿用最后一次存活时冻结的集合，因为天赋会在死亡时被清除。</p>
+     * 存活者使用实时身份与任务数；死亡者只读，并沿用最后一次存活时冻结的集合，因为天赋会在死亡时被清除。</p>
      *
      * <p>{@link #features} are resolved live for alive and dead holders alike; see there for the dead-holder rule.
      * 功能对存活与死亡持有者都实时解析；死亡持有者的规则见 features。</p>
@@ -103,11 +113,11 @@ public final class TabletChannelResolver {
         boolean alive = GameFunctions.isPlayerPlayingAndAlive(player);
         EnumSet<TabletChannel> allowed;
         if (alive) {
-            allowed = identityChannels(player);
+            allowed = joinedChannels(player);
             state.freezeAllowedChannels(uuid, allowed);
         } else {
             EnumSet<TabletChannel> frozen = state.frozenAllowedChannels(uuid);
-            allowed = frozen != null ? frozen : identityChannels(player);
+            allowed = frozen != null ? frozen : joinedChannels(player);
         }
         TabletChannel selected = TabletChannelRules.choose(allowed, state.selectedChannel(uuid));
         state.setSelectedChannel(uuid, selected);
@@ -137,14 +147,13 @@ public final class TabletChannelResolver {
      * keeps it independent of the selected channel, so an Impostor viewing the police channel keeps it).
      * 破坏：可以破坏的存活玩家（SabotageAccess：按身份属于杀手网络，因此与所选频道无关，内鬼查看义警频道时仍保留）。</p>
      *
-     * <p>Cameras: an alive player on the police network by identity ({@link #isPoliceNetworkMember}, the predicate of
-     * {@code SeekerTargeting.canWatchCameras}: police-network roles and Impostors), while at least one camera this
+     * <p>Cameras: an alive player who has joined the police channel ({@link #isPoliceChannelMember}, the predicate of
+     * {@code SeekerTargeting.canWatchCameras}), while at least one camera this
      * player may view stands in the player's world ({@code SeekerSharedCameras.hasAny}: a camera of an owner on the
      * police channel; one placed by a holder outside the channel never counts). Without a camera there is no section, so a
      * round without a Seeker shows no empty tab and keeps the tab count (and with it the layout mode) it had before.
      * Opening a camera is validated again by the Seeker's session service.
-     * 摄像头：按身份属于义警网络的存活玩家（isPoliceNetworkMember，即 SeekerTargeting.canWatchCameras 的谓词：义警网络身份
-     * 与内鬼），且其所在世界至少立着一台该玩家可以观看的摄像头（SeekerSharedCameras.hasAny：身处义警频道的拥有者的摄像头；
+     * 摄像头：已进入义警频道的存活玩家（isPoliceChannelMember，即 SeekerTargeting.canWatchCameras 的谓词），且其所在世界至少立着一台该玩家可以观看的摄像头（SeekerSharedCameras.hasAny：身处义警频道的拥有者的摄像头；
      * 频道之外的持有者放置的摄像头从不计入）。没有摄像头就没有该分区，因此没有搜寻者的
      * 对局不会出现空标签，标签数量（以及随之而定的布局模式）与此前相同。打开摄像头时由搜寻者的会话服务再次校验。</p>
      *
@@ -178,7 +187,7 @@ public final class TabletChannelResolver {
         if (SabotageAccess.canUse(player)) {
             features.add(TabletFeature.SABOTAGE);
         }
-        if (GameFunctions.isPlayerPlayingAndAlive(player) && isPoliceNetworkMember(player)
+        if (GameFunctions.isPlayerPlayingAndAlive(player) && isPoliceChannelMember(player)
                 && SeekerSharedCameras.hasAny(player)) {
             features.add(TabletFeature.CAMERAS);
         }
@@ -213,8 +222,8 @@ public final class TabletChannelResolver {
     }
 
     /**
-     * @param allowed  networks the holder belongs to (push fan-out, member lists, police electorate; member lists are
-     *                 filtered per viewer by TabletIdentityRules, and no channel draws member outlines) / 持有者所属的网络（成员列表还会经 TabletIdentityRules 按查看者过滤，且任何频道都不描边成员）
+     * @param allowed  networks the holder has joined (push fan-out, member lists, police electorate; the killer member
+     *                 list is filtered per viewer by links, and no channel draws member outlines) / 持有者已加入的网络（杀手成员列表还会按查看者的互认状态过滤，且任何频道都不描边成员）
      * @param selected channel currently viewed and posted to; null means no signal / 当前查看与发言的频道，null 表示无信号
      * @param alive    {@code GameFunctions.isPlayerPlayingAndAlive} / 是否局内存活
      * @param canSend  {@link TabletChannelRules#canSend} / 是否可发送聊天
@@ -268,8 +277,8 @@ public final class TabletChannelResolver {
         }
 
         /**
-         * Police electorate membership is identity-based, independent of the viewed channel.
-         * 义警选民资格由身份决定，与当前查看的频道无关。
+         * Every living member of the police channel is an elector, independent of the viewed channel.
+         * 义警频道的每名存活成员都是选民，与当前查看的频道无关。
          */
         public boolean isPoliceElector() {
             return alive && allowed.contains(TabletChannel.POLICE);

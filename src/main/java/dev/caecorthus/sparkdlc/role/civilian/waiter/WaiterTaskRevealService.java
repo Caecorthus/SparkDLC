@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.role.civilian.waiter;
 
-import dev.caecorthus.sparkdlc.role.civilian.waiter.WaiterTaskRevealComponent;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.doctor4t.wathe.api.event.TaskComplete;

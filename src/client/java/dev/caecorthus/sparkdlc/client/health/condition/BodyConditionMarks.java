@@ -2,8 +2,11 @@ package dev.caecorthus.sparkdlc.client.health.condition;
 
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
 import dev.caecorthus.sparkdlc.client.health.BodyPartStatusLines;
+import dev.caecorthus.sparkdlc.client.hud.moodle.Moodle;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionComponent;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
+import dev.caecorthus.sparkdlc.health.condition.BodyConditionRules;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditions;
 import dev.caecorthus.sparkdlc.health.medical.MedicalEffects;
 import net.minecraft.entity.effect.StatusEffect;
@@ -51,6 +54,7 @@ import java.util.List;
  * 与骨折，而从不包括各状态，因为原版不会发送其他玩家的效果。血量模式关闭时出血与骨折的读取不返回任何内容。仅用于展示。
  */
 public final class BodyConditionMarks {
+    private static final BodyPart[] PARTS = BodyPart.values();
     private static boolean registered;
 
     private BodyConditionMarks() {
@@ -63,6 +67,34 @@ public final class BodyConditionMarks {
         }
         registered = true;
         BodyPartStatusLines.register(BodyConditionMarks::lines);
+    }
+
+    /**
+     * Count the owner's synced injuries once per part. Different tiers can coexist; even a destroyed limb can still
+     * be fractured. The sync carries no wound ages, so these badges have no countdown.
+     * 逐部位统计本人同步到的伤情。不同出血档位可并存，肢体损毁后仍可骨折。同步数据不含伤口时长，故不显示倒计时。
+     */
+    public static void addMoodles(PlayerEntity player, List<Moodle> moodles) {
+        if (!BodyConditions.applies(player)) {
+            return;
+        }
+        BodyConditionComponent condition = BodyConditionComponent.KEY.get(player);
+        int[] bleeding = new int[BodyConditionRules.MAX_BLEEDING_TIER + 1];
+        int fractures = 0;
+        for (BodyPart part : PARTS) {
+            bleeding[condition.bleedingTier(part)]++;
+            if (condition.isFractured(part)) {
+                fractures++;
+            }
+        }
+        for (int tier = 1; tier < bleeding.length; tier++) {
+            if (bleeding[tier] > 0) {
+                moodles.add(Moodle.injury(BodyConditionEffects.bleeding(tier), tier, bleeding[tier]));
+            }
+        }
+        if (fractures > 0) {
+            moodles.add(Moodle.injury(BodyConditionEffects.brokenBone(), 1, fractures));
+        }
     }
 
     /**
@@ -105,7 +137,7 @@ public final class BodyConditionMarks {
         List<Text> lines = new ArrayList<>(marks.size());
         for (RegistryEntry<StatusEffect> effect : marks) {
             MutableText line = Text.translatable(effect.value().getTranslationKey());
-            StatusEffectInstance instance = player.getStatusEffect(effect);
+            StatusEffectInstance instance = BodyConditionEffects.isInjuryIcon(effect) ? null : player.getStatusEffect(effect);
             if (instance != null && !instance.isInfinite()) {
                 line.append(" (").append(StatusEffectUtil.getDurationText(instance, 1.0F,
                         player.getWorld().getTickManager().getTickRate())).append(")");

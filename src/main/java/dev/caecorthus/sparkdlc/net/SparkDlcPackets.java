@@ -184,6 +184,9 @@ public final class SparkDlcPackets {
         // 下一击透视：接收者用两击武器再打一下就会杀死的玩家（仅服务端到客户端）。
         PayloadTypeRegistry.playS2C().register(dev.caecorthus.sparkdlc.item.lethalmark.LethalMarksS2CPayload.ID,
                 dev.caecorthus.sparkdlc.item.lethalmark.LethalMarksS2CPayload.CODEC);
+        // The Handcuffs' lock-picking game: the wearer's clicks and the attempt's state.
+        // 手铐的开锁小游戏：佩戴者的点击与尝试的状态。
+        dev.caecorthus.sparkdlc.item.handcuffs.HandcuffLockpickService.registerPayloads();
     }
 
     /** Civilian roles. / 平民职业。 */

@@ -40,7 +40,8 @@ import org.jetbrains.annotations.Nullable;
  *   <li>The grant is the Otherworld mechanic's ({@link #earnsSword}): while the world Otherworld window is open,
  *       every alive player who is not effective-killer faction and is
  *       either cowardly or at effective real sanity 35 or below ({@link SpecterRules#isLowSanity}) holds one peachwood
- *       sword. It is placed only in a visible slot (hotbar, then the shown second row 27-35); with
+ *       sword; in the kind window (owner 2026-12-15) every alive player but its caster does, killers included. It is
+ *       placed only in a visible slot (hotbar, then the shown second row 27-35); with
  *       both full it waits for the next sweep. A copy in the offhand, on the cursor or in the 2×2 crafting grid counts as
  *       held; a copy in a hidden slot cannot be used and is removed.</li>
  *   <li>Holding and using it never read the holder's role, faction or sanity (owner 2026-12-01, "凡是单独作为物品永远
@@ -59,7 +60,8 @@ import org.jetbrains.annotations.Nullable;
  * </ul>
  * 桃木剑的发放与唯一有效的攻击。
  * 发放属于里世界机制（{@link #earnsSword}）：世界里世界窗口开启期间，所有存活、不属于有效杀手阵营，且怯懦或有效真实理智不高于
- * 35（{@link SpecterRules#isLowSanity}）的玩家持有一把桃木剑。剑只放入可见栏位（快捷栏，其次是显示的第二行 27-35）；两者都满时
+ * 35（{@link SpecterRules#isLowSanity}）的玩家持有一把桃木剑；善良窗口中（所有者 2026-12-15）除开启者外的所有存活玩家都持有，包括杀手。
+ * 剑只放入可见栏位（快捷栏，其次是显示的第二行 27-35）；两者都满时
  * 等待下一轮检查。副手、光标或 2×2 合成格中的剑视为已持有；隐藏栏位中的剑无法使用，会被移除。
  * 持有与使用从不读取持有者的职业、阵营或理智（所有者 2026-12-01，“凡是单独作为物品永远不绑定角色”；
  * {@link SpecterRules#peachwoodSwordWorks}）：窗口开启期间，任何存活的参与者都保留手中的副本（保留、捡到或被给予的剑，以及理智
@@ -163,16 +165,20 @@ public final class SpecterPeachwoodService {
      * {@link SpecterRules#peachwoodSwordWorks}): alive and playing, not creative/spectating (a Taotie-swallowed
      * player is a spectator), not the Specter itself,
      * not faction-core effective killer faction (an Impostor at low sanity never gets one), and either cowardly or at
-     * effective real sanity 35 or below.
+     * effective real sanity 35 or below. The kind Otherworld hands one to every one of them but its caster.
      * 开启的里世界把剑发给谁（仅指发放；持有与使用见 {@link SpecterRules#peachwoodSwordWorks}）：
      * 存活且参与对局、非创造/旁观（被饕餮吞下的玩家是旁观者）、不是幽魂本身、不属于阵营核心的有效杀手阵营（低理智的内鬼也不会获得），
-     * 且怯懦或有效真实理智不高于 35。
+     * 且怯懦或有效真实理智不高于 35。善良里世界发给除开启者外的每一个人。
      */
     private static boolean earnsSword(ServerPlayerEntity player) {
         if (player.isSpectator()
                 || GameFunctions.isPlayerSpectatingOrCreative(player)
                 || !GameFunctions.isPlayerPlayingAndAlive(player)) {
             return false;
+        }
+        SpecterOtherworldComponent otherworld = SpecterOtherworldComponent.KEY.get(player.getServerWorld());
+        if (otherworld.isKindOpen()) {
+            return !otherworld.isKindCaster(player);
         }
         if (SpecterRules.isSpecter(GameWorldComponent.KEY.get(player.getServerWorld()).getRole(player))
                 || SpecterRules.isEffectiveKiller(player)) {

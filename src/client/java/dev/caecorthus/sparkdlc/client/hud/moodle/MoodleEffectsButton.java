@@ -11,7 +11,6 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.text.Text;
 import org.jetbrains.annotations.Nullable;
 
@@ -78,7 +77,7 @@ public final class MoodleEffectsButton extends ButtonWidget {
     protected void renderWidget(DrawContext context, int mouseX, int mouseY, float delta) {
         MinecraftClient client = MinecraftClient.getInstance();
         ClientPlayerEntity player = client.player;
-        List<StatusEffectInstance> effects = player == null ? List.of() : MoodleHud.effects(player);
+        List<Moodle> effects = player == null ? List.of() : MoodleHud.effects(player);
         int x = this.getX();
         int y = this.getY();
         // The button's body without its book icon, then the worst effect's icon in the 16 px icon box.
@@ -96,7 +95,7 @@ public final class MoodleEffectsButton extends ButtonWidget {
             return;
         }
         context.drawSprite(x + 3, y + 3, 0, 16, 16,
-                client.getStatusEffectSpriteManager().getSprite(effects.getFirst().getEffectType()));
+                client.getStatusEffectSpriteManager().getSprite(effects.getFirst().icon()));
         String count = Integer.toString(effects.size());
         TextRenderer textRenderer = client.textRenderer;
         context.getMatrices().push();

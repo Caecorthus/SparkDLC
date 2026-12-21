@@ -1,6 +1,9 @@
 package dev.caecorthus.sparkdlc.gamemode.dualselect;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
@@ -26,13 +29,14 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The opening pick of a dual-select round, server-wide (one scoreboard component). It lives while Wathe holds the
+ * Ordinary boarding or a dual-select opening, server-wide (one scoreboard component). It lives while Wathe holds the
  * round in STARTING behind the black fade: nothing of the round runs yet, so nothing has to be frozen, and no role has
- * been announced or equipped. Each client receives only its own offer and choice. Nothing is saved: a restart during
- * the pick simply deals again.
+ * been announced or equipped. Each client receives only its own offer and choice, or just its faction without a pick.
+ * Nothing is saved: a restart during the pick simply deals again.
  * <p>
- * 双选局的开局抉择，全服一份（记分板组件）。它只存在于 Wathe 把对局停在 STARTING 黑屏期间：此时对局的任何部分都还没运行，
- * 因此无需冻结任何东西，也还没有任何身份被公布或发放道具。每个客户端只收到自己的选项与选择。不写入存档：抉择途中重启只会重新发牌。
+ * 普通局登车或双选局的开局抉择，全服一份（记分板组件）。它只存在于 Wathe 把对局停在 STARTING 黑屏期间：此时对局的任何部分都还没运行，
+ * 因此无需冻结任何东西，也还没有任何身份被公布或发放道具。每个客户端只收到自己的选项与选择，无抉择时只收到自己的阵营。
+ * 不写入存档：抉择途中重启只会重新发牌。
  */
 public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     public static final ComponentKey<DualRoleSelectionComponent> KEY = ComponentRegistry.getOrCreate(
@@ -45,7 +49,7 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     /** Ticks the locked-in role stays on the sheet before the round starts. / 锁定后身份在告示页上停留到开局的时长（刻）。 */
     public static final int REVEAL_TICKS = 3 * 20;
     /** The whole pick, from the deal to the start. / 整个抉择从发牌到开局的时长。 */
-    public static final int TOTAL_TICKS = CHOOSE_TICKS + REVEAL_TICKS;
+    public static final int TOTAL_TICKS = DrawPreview.FACTION_TICKS + CHOOSE_TICKS + REVEAL_TICKS;
 
     public enum Phase {
         /** No pick running. / 没有进行中的抉择。 */
@@ -53,7 +57,9 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
         /** Offers are out; Wathe's start is held. / 选项已发出；Wathe 的开局被按住。 */
         CHOOSING,
         /** The pick is over; the next start attempt deals the planned roles. / 抉择结束；下一次开局尝试发放计划好的身份。 */
-        READY
+        READY,
+        /** A fixed deal: faction only, no sheet. / 身份已定：只展示阵营，不打开抉择页。 */
+        BOARDING
     }
 
     private final Scoreboard scoreboard;
@@ -63,6 +69,7 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     private final Map<UUID, Integer> choices = new LinkedHashMap<>();
     private final Map<UUID, Vec3d> anchors = new LinkedHashMap<>();
     private final Map<UUID, Role> plan = new LinkedHashMap<>();
+    private @Nullable DualSelectDraw.Boarding boarding;
     private @Nullable RegistryKey<World> worldKey;
     private int lastHoldTick = Integer.MIN_VALUE;
 
@@ -104,14 +111,24 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
         return ticksLeft;
     }
 
+    /** The offer supplies the faction before the sheet opens. / 抉择页打开前，先用已发的选项显示阵营。 */
+    public boolean showingFaction() {
+        return phase == Phase.CHOOSING && ticksLeft > CHOOSE_TICKS + REVEAL_TICKS;
+    }
+
     /** Whether picks are still accepted. / 是否仍接受选择。 */
     public boolean isChoosing() {
-        return phase == Phase.CHOOSING && ticksLeft > REVEAL_TICKS;
+        return phase == Phase.CHOOSING && !showingFaction() && ticksLeft > REVEAL_TICKS;
+    }
+
+    /** Client: only the recipient's faction for a fixed deal. / 客户端：无需选择的开局仅传收件人自己的阵营。 */
+    public @Nullable Identifier localBoardingFaction() {
+        return phase == Phase.BOARDING && !localOptions.isEmpty() ? localOptions.getFirst() : null;
     }
 
     /** Client: the local player's roles, dealt first; one entry means a notice only. / 客户端：本地玩家的身份，发到的在前；只有一项表示仅告示。 */
     public List<Identifier> localOptions() {
-        return localOptions;
+        return phase == Phase.CHOOSING ? localOptions : List.of();
     }
 
     /** Client: the local player's pick as the server holds it, -1 before the first click. / 客户端：服务端记录的本地玩家选择，首次点击前为 -1。 */
@@ -122,12 +139,38 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     void begin(ServerWorld world, Map<UUID, Offer> dealtOffers, Map<UUID, Vec3d> playerAnchors) {
         reset();
         offers.putAll(dealtOffers);
-        anchors.putAll(playerAnchors);
-        worldKey = world.getRegistryKey();
         phase = Phase.CHOOSING;
         ticksLeft = TOTAL_TICKS;
+        hold(world, playerAnchors);
+    }
+
+    void board(ServerWorld world, Map<UUID, Role> seats, DualSelectDraw.Boarding fixed, Map<UUID, Vec3d> playerAnchors) {
+        reset();
+        replaceBoarding(seats, fixed);
+        phase = Phase.BOARDING;
+        ticksLeft = DrawPreview.FACTION_TICKS;
+        hold(world, playerAnchors);
+    }
+
+    boolean matchesRoster(List<ServerPlayerEntity> players) {
+        return plan.size() == players.size() && players.stream().allMatch(player -> plan.containsKey(player.getUuid()));
+    }
+
+    void replaceBoarding(Map<UUID, Role> seats, DualSelectDraw.Boarding fixed) {
+        plan.clear();
+        plan.putAll(seats);
+        boarding = fixed;
+    }
+
+    private void hold(ServerWorld world, Map<UUID, Vec3d> playerAnchors) {
+        anchors.putAll(playerAnchors);
+        worldKey = world.getRegistryKey();
         lastHoldTick = world.getServer().getTicks();
         sync();
+    }
+
+    @Nullable DualSelectDraw.Boarding boarding() {
+        return boarding;
     }
 
     @Nullable RegistryKey<World> worldKey() {
@@ -139,8 +182,13 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     }
 
     /** One held start attempt; returns whether the pick is now over. / 一次被按住的开局尝试；返回抉择是否已结束。 */
-    boolean countDown(MinecraftServer server) {
-        lastHoldTick = server.getTicks();
+    boolean countDown(int serverTick) {
+        // The lobby dispatch and the match copy may both attempt the start in one tick.
+        // 大厅分发和比赛副本可能在同一刻各尝试一次开局。
+        if (lastHoldTick == serverTick) {
+            return false;
+        }
+        lastHoldTick = serverTick;
         ticksLeft--;
         if (ticksLeft <= 0) {
             resolve();
@@ -167,7 +215,6 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     }
 
     private void resolve() {
-        plan.clear();
         offers.forEach((player, offer) -> plan.put(player, offer.finalRole(choices.getOrDefault(player, 0))));
         offers.clear();
         choices.clear();
@@ -188,6 +235,7 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
         choices.clear();
         anchors.clear();
         plan.clear();
+        boarding = null;
         worldKey = null;
         phase = Phase.IDLE;
         ticksLeft = 0;
@@ -200,12 +248,23 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
         KEY.sync(scoreboard);
     }
 
+    private List<Identifier> idsFor(UUID player) {
+        if (phase == Phase.BOARDING && boarding != null) {
+            Role role = boarding.compensation().getOrDefault(player, plan.get(player));
+            return role == null ? List.of() : List.of(SparkTraitsApi.previewFaction(
+                    SparkFactionApi.resolveBaseFaction(role), boarding.traits().shownTraitsOf(player)));
+        }
+        Offer offer = phase == Phase.CHOOSING ? offers.get(player) : null;
+        return offer == null ? List.of() : offer.ids();
+    }
+
     @Override
     public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
-        buf.writeEnumConstant(phase);
+        // READY normally has zero ticks. A positive countdown keeps older clients off the sheet without a new ordinal.
+        // READY 通常为零刻；用正数倒计时表示登车，旧客户端无需新枚举值也不会弹出抉择页。
+        buf.writeEnumConstant(phase == Phase.BOARDING ? Phase.READY : phase);
         buf.writeVarInt(ticksLeft);
-        Offer offer = phase == Phase.CHOOSING ? offers.get(recipient.getUuid()) : null;
-        List<Identifier> ids = offer == null ? List.of() : offer.ids();
+        List<Identifier> ids = idsFor(recipient.getUuid());
         buf.writeVarInt(ids.size());
         for (Identifier id : ids) {
             buf.writeIdentifier(id);
@@ -217,6 +276,9 @@ public final class DualRoleSelectionComponent implements AutoSyncedComponent {
     public void applySyncPacket(RegistryByteBuf buf) {
         phase = buf.readEnumConstant(Phase.class);
         ticksLeft = buf.readVarInt();
+        if (phase == Phase.READY && ticksLeft > 0) {
+            phase = Phase.BOARDING;
+        }
         int size = buf.readVarInt();
         List<Identifier> ids = new ArrayList<>(size);
         for (int i = 0; i < size; i++) {

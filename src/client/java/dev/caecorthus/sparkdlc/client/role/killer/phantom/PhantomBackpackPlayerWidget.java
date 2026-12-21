@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.client.role.killer.phantom;
 import dev.caecorthus.sparkdlc.client.gui.widget.InventoryWidgetPaint;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerHeadTextureHelper;
 import dev.caecorthus.sparkdlc.client.gui.widget.PlayerNameResolver;
-import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackUserComponent;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackInvisibilityC2SPacket;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -15,6 +14,7 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.text.Text;
+import org.agmas.noellesroles.AbilityPlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
@@ -49,7 +49,7 @@ public class PhantomBackpackPlayerWidget extends ButtonWidget {
         ClientPlayerEntity localPlayer = MinecraftClient.getInstance().player;
         int cooldownTicks = localPlayer == null
                 ? 0
-                : PhantomBackpackUserComponent.KEY.get(localPlayer).getCooldownTicks();
+                : AbilityPlayerComponent.KEY.get(localPlayer).getCooldown();
         boolean onCooldown = cooldownTicks > 0;
 
         context.drawGuiTexture(ShopEntry.Type.TOOL.getTexture(), getX() - 7, getY() - 7, 30, 30);

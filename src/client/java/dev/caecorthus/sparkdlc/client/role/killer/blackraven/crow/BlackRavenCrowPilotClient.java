@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.role.killer.blackraven.crow;
 
 import dev.caecorthus.sparkdlc.client.input.combo.KeyCombos;
 import dev.caecorthus.sparkdlc.client.role.civilian.seeker.remote.SeekerRemoteKeyDrain;
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.net.version.SparkDlcServerConnection;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowEntity;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowPlayerComponent;
@@ -233,13 +234,20 @@ public final class BlackRavenCrowPilotClient {
             useQueued = true;
         }
         drainLockedKeys(client);
+        // Cuffed hands neither drop the feather nor click through the crow; the presses are still taken.
+        // 被铐的双手既不能丢出归羽，也不能经乌鸦点击；按下仍被取走。
+        boolean cuffed = Handcuffs.isCuffed(client.player);
         if (dropQueued) {
             dropQueued = false;
-            requestDrop(client);
+            if (!cuffed) {
+                requestDrop(client);
+            }
         }
         if (useQueued) {
             useQueued = false;
-            requestUse();
+            if (!cuffed) {
+                requestUse();
+            }
         }
     }
 

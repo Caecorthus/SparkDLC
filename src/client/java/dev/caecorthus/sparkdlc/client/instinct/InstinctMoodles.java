@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.instinct;
 
 import dev.caecorthus.sparkdlc.client.hooks.WitchInstinctSuppressionClientHooks;
+import dev.caecorthus.sparkdlc.client.hud.moodle.Moodle;
 import dev.caecorthus.sparkdlc.client.hud.moodle.MoodleEffectsScreen;
 import dev.caecorthus.sparkdlc.client.input.InstinctKeyController;
 import dev.caecorthus.sparkdlc.client.render.WraithClientState;
@@ -17,7 +18,6 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.effect.StatusEffect;
-import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.util.Identifier;
 
@@ -67,8 +67,6 @@ public final class InstinctMoodles {
 
     private static State state = State.NONE;
     private static boolean probingRights;
-    private static StatusEffectInstance onInstance;
-    private static StatusEffectInstance blockedInstance;
     private static boolean registered;
 
     private InstinctMoodles() {
@@ -85,14 +83,14 @@ public final class InstinctMoodles {
     }
 
     /**
-     * The moodle the row shows now, as an infinite effect instance: none, 本能 or 本能屏蔽.
-     * 效果行此刻显示的 moodle，以无限时长的效果实例表示：无、“本能”或“本能屏蔽”。
+     * The moodle the row shows now: none, 本能 or 本能屏蔽.
+     * 效果行此刻显示的 moodle：无、“本能”或“本能屏蔽”。
      */
-    public static List<StatusEffectInstance> shown() {
+    public static List<Moodle> shown() {
         return switch (state) {
             case NONE -> List.of();
-            case ON -> List.of(onInstance());
-            case BLOCKED -> List.of(blockedInstance());
+            case ON -> List.of(Moodle.state(InstinctMoodleEffects.instinct()));
+            case BLOCKED -> List.of(Moodle.state(InstinctMoodleEffects.instinctBlocked()));
         };
     }
 
@@ -182,23 +180,5 @@ public final class InstinctMoodles {
     /** The instinct-light chain of {@code InstinctLightGateMixin}: Wathe's killer gate, then the mod's roles. / 本能亮度链。 */
     private static boolean lit() {
         return WatheClient.isInstinctEnabledAndIsKiller() || InstinctLightRoles.lightsInstinct();
-    }
-
-    private static StatusEffectInstance onInstance() {
-        if (onInstance == null) {
-            onInstance = display(InstinctMoodleEffects.instinct());
-        }
-        return onInstance;
-    }
-
-    private static StatusEffectInstance blockedInstance() {
-        if (blockedInstance == null) {
-            blockedInstance = display(InstinctMoodleEffects.instinctBlocked());
-        }
-        return blockedInstance;
-    }
-
-    private static StatusEffectInstance display(RegistryEntry<StatusEffect> type) {
-        return new StatusEffectInstance(type, StatusEffectInstance.INFINITE, 0, false, false, true);
     }
 }

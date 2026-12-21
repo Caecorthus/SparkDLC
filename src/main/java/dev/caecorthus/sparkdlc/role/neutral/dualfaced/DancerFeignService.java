@@ -3,6 +3,8 @@ package dev.caecorthus.sparkdlc.role.neutral.dualfaced;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.event.InteractionLockGuards;
+import dev.caecorthus.sparkdlc.faction.api.FactionIds;
+import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.util.GroundAnchor;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
@@ -30,6 +32,7 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
+import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashSet;
@@ -96,6 +99,24 @@ public final class DancerFeignService {
         return id != null && VICTIMS.containsKey(id);
     }
 
+    /**
+     * Wathe's per-task sanity drain constant for {@code player}: zero while a Dancer's feign holds them, untouched
+     * otherwise (owner 2026-12-16 "因独舞者陷入假死的玩家假死期间不会再掉san"). Only this service's own victims; the feigns
+     * of Hiro, the Fiend, Charon and the Jester are other mechanics and keep their drain. Both sides: the server asks
+     * the feign table, a client the bit {@link DualFacedRound} syncs about its own player, so the victim's drain
+     * prediction agrees. Tasks are still dealt during the feign, and every direct {@code setMood} source is untouched.
+     * 玩家的 Wathe 单任务理智消耗常量：被独舞者假死期间为零，否则不变（所有者 2026-12-16
+     * “因独舞者陷入假死的玩家假死期间不会再掉san”）。只针对本服务自己的受害者；希罗、魔人、卡戎与小丑的假死是别的机制，照常消耗。
+     * 双端：服务端查假死表，客户端查 {@link DualFacedRound} 同步的本人标记，使受害者的消耗预测一致。假死期间仍会发放任务，
+     * 其他直接调用 {@code setMood} 的来源均不受影响。
+     */
+    public static float moodDrain(PlayerEntity player, float drain) {
+        World world = player.getWorld();
+        boolean feigned = world.isClient ? DualFacedRound.KEY.get(world).clientDancerFeigned(player)
+                : isFeigned(player.getUuid());
+        return feigned ? 0.0F : drain;
+    }
+
     public static boolean isExecuting(@Nullable ServerPlayerEntity player) {
         return player != null && EXECUTING.contains(player.getUuid());
     }
@@ -133,10 +154,14 @@ public final class DancerFeignService {
         Feign feign = new Feign(dancer.getUuid(), victim.getUuid(), world, body.getUuid(), anchor,
                 victim.getYaw(), victim.getPitch(), victim.interactionManager.getGameMode(), cause);
         VICTIMS.put(victim.getUuid(), feign);
+        DualFacedRound.KEY.sync(world);
         victim.stopRiding();
         if (victim.isSleeping()) victim.wakeUp();
         victim.clearActiveItem();
-        dropGuns(victim);
+        // A later execution uses Wathe's own death drops. / 终幕处决时另走 Wathe 的真死掉落规则。
+        if (FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(victim, game))) {
+            dropGuns(victim);
+        }
         victim.closeHandledScreen();
         victim.changeGameMode(GameMode.SPECTATOR);
         victim.setCameraEntity(body);
@@ -233,6 +258,7 @@ public final class DancerFeignService {
 
     private static void forget(Feign feign) {
         VICTIMS.remove(feign.victim());
+        DualFacedRound.KEY.sync(feign.world());
         Entity body = feign.world().getEntity(feign.body());
         if (body != null) body.discard();
     }

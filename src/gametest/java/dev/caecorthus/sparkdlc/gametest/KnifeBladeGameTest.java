@@ -1913,6 +1913,15 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                 check(DualFacedWeapons.isMarked(marked) && WatheKnife.PROFILE.killCooldownTicks(attacker, marked) == expected,
                         "the " + id + " knife's stance is priced from " + expected + " ticks");
             }
+            // Owner 2026-12-16: the Oath and Dancer blades charge in a quarter of the knife's time (11 ticks -> 3). The
+            // stack decides, so a civilian holding one charges as fast; the Undecided knife keeps the knife's time.
+            // 所有者 2026-12-16：影誓之刃与独舞之刃的蓄力时间为小刀的四分之一（11 刻 → 3 刻）。由物品堆决定，因此平民拿着也一样快；
+            // 未决之刃保持小刀的时间。
+            check(WatheKnife.PROFILE.windupTicks(victim, blade) == 3
+                            && WatheKnife.PROFILE.windupTicks(victim, DualFacedWeapons.oathBlade()) == 3
+                            && WatheKnife.PROFILE.windupTicks(victim, DualFacedWeapons.undecidedKnife())
+                            == WatheKnife.WINDUP_TICKS,
+                    "the Oath and Dancer blades are sharpened after 3 ticks, an Undecided knife after 11");
 
             round.sharpen();
             attacker.stopUsingItem();

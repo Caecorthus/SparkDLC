@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaInteractionService;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
 import dev.doctor4t.wathe.game.GameConstants;
@@ -107,6 +108,13 @@ public class OutlawKnifeItem extends KnifeItem {
         // The sweep is taken from where the holder stands now, before the impulse moves him.
         // 扫掠从持刀者此刻所站的位置算起，在冲量移动他之前。
         ServerPlayerEntity victim = GameFunctions.isPlayerPlayingAndAlive(holder) ? firstBodyAhead(holder, horizontal) : null;
+        // A Seeker device met first takes the dash's blow, at the same cooldown.
+        // 先碰到的搜寻者设备挨下冲刺的这一击，冷却相同。
+        if (SeekerDeviceHits.breakOnDash(holder, dashStart(holder), dashEnd(holder, horizontal),
+                LoneWalkerRules.KNIFE_DASH_HIT_HALF_WIDTH, LoneWalkerRules.KNIFE_DASH_HIT_HALF_HEIGHT, victim)) {
+            victim = null;
+            coolDownDash(holder);
+        }
         Vec3d dash = horizontal.multiply(LoneWalkerRules.KNIFE_DASH_SPEED);
         holder.setVelocity(dash.x, holder.getVelocity().y, dash.z);
         holder.velocityModified = true;
@@ -140,6 +148,10 @@ public class OutlawKnifeItem extends KnifeItem {
         Vec3d direction = toVictim.lengthSquared() > 1.0E-6D ? toVictim.normalize() : holder.getRotationVec(1.0F);
         WatheKnife.stabFrom(holder, victim, start, direction)
                 .strike(() -> GameFunctions.killPlayer(victim, true, holder, GameConstants.DeathReasons.KNIFE));
+        coolDownDash(holder);
+    }
+
+    private static void coolDownDash(ServerPlayerEntity holder) {
         ItemStack knife = holder.getStackInHand(Hand.MAIN_HAND).getItem() instanceof OutlawKnifeItem
                 ? holder.getStackInHand(Hand.MAIN_HAND) : holder.getStackInHand(Hand.OFF_HAND);
         int cooldown = LoneWalkerRules.KNIFE_DASH_HIT_COOLDOWN_TICKS;
@@ -155,6 +167,18 @@ public class OutlawKnifeItem extends KnifeItem {
         return horizontal.lengthSquared() > 1.0E-4D ? horizontal.normalize() : null;
     }
 
+    private static Vec3d dashStart(ServerPlayerEntity holder) {
+        return holder.getPos().add(0.0D, holder.getHeight() * 0.5D, 0.0D);
+    }
+
+    private static Vec3d dashEnd(ServerPlayerEntity holder, Vec3d horizontal) {
+        Vec3d start = dashStart(holder);
+        Vec3d end = start.add(horizontal.multiply(LoneWalkerRules.KNIFE_DASH_REACH));
+        BlockHitResult wall = holder.getWorld().raycast(new RaycastContext(start, end, RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE, holder));
+        return wall.getType() == HitResult.Type.MISS ? end : wall.getPos();
+    }
+
     /**
      * The first living player whose body the dash path collides with: the path runs
      * {@link LoneWalkerRules#KNIFE_DASH_REACH} blocks ahead from the holder's middle, the first wall cuts it, and each
@@ -166,13 +190,8 @@ public class OutlawKnifeItem extends KnifeItem {
      */
     static @Nullable ServerPlayerEntity firstBodyAhead(ServerPlayerEntity holder, Vec3d horizontal) {
         World world = holder.getWorld();
-        Vec3d start = holder.getPos().add(0.0D, holder.getHeight() * 0.5D, 0.0D);
-        Vec3d end = start.add(horizontal.multiply(LoneWalkerRules.KNIFE_DASH_REACH));
-        BlockHitResult wall = world.raycast(new RaycastContext(start, end, RaycastContext.ShapeType.COLLIDER,
-                RaycastContext.FluidHandling.NONE, holder));
-        if (wall.getType() != HitResult.Type.MISS) {
-            end = wall.getPos();
-        }
+        Vec3d start = dashStart(holder);
+        Vec3d end = dashEnd(holder, horizontal);
         for (int i = 1; i <= LoneWalkerRules.KNIFE_DASH_SAMPLES; i++) {
             Vec3d point = start.lerp(end, (double) i / LoneWalkerRules.KNIFE_DASH_SAMPLES);
             Box around = new Box(point, point).expand(LoneWalkerRules.KNIFE_DASH_HIT_HALF_WIDTH,

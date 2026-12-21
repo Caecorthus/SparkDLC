@@ -30,7 +30,6 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.ChunkSerializer;
 import net.minecraft.world.IdCountsState;
 import net.minecraft.world.PersistentStateManager;
-import net.minecraft.world.World;
 
 /**
  * Real-path verification of the in-memory saved-data bridge: template assets are mounted through

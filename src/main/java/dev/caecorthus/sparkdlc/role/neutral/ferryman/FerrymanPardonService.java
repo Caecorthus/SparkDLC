@@ -9,13 +9,18 @@ import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesTaotieSeekerBridge;
 import dev.caecorthus.sparkdlc.health.BodyDamageService;
 import dev.caecorthus.sparkdlc.health.BodyHit;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintPardonService;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintRules;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.savior.SaviorRules;
+import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.item.Item;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.sound.SoundCategory;
@@ -30,6 +35,9 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 /**
+ * The Saint shares the window, opening cooldown and replay, not the Ferryman's gaze or ferry.
+ * 圣徒共用宽恕窗口、开局冷却和重放规则，不获得瞥视或摆渡。
+ *
  * The Ferryman's first skill on the shared ability key: a lethal hit opens a 1.5 s window instead of killing, and a
  * press inside it cancels the death, restarts a 5 s cooldown and lands 瞥视 on the attacker 1.5 s later. A press with
  * nothing to refuse is a whiff and costs 15 s. An expired window replays the exact attack it held (same killer, same
@@ -81,15 +89,28 @@ public final class FerrymanPardonService {
      */
     private static boolean askingSpawnBody = true;
     /**
-     * The attack each open window holds, by the Charon's UUID, for its replay ({@code AttackScope.replayHeld}). In
+     * The attack each open window holds, by the victim's UUID, for its replay ({@code AttackScope.replayHeld}). In
      * memory only, like the window itself; dropped with it. Server thread only.
-     * 每个打开的窗口所扣住的攻击，按摆渡人的 UUID 存放，供其重放（{@code AttackScope.replayHeld}）。与窗口本身一样只在内存中；随窗口
+     * 每个打开的窗口所扣住的攻击，按受击者的 UUID 存放，供其重放（{@code AttackScope.replayHeld}）。与窗口本身一样只在内存中；随窗口
      * 一起丢弃。仅服务端线程。
      */
-    private static final Map<UUID, Attack> HELD = new HashMap<>();
+    private static final Map<UUID, Held> HELD = new HashMap<>();
+
+    private record Held(Attack attack, @Nullable Item weapon) {
+    }
+
     private static boolean registered;
 
     private FerrymanPardonService() {
+    }
+
+    static boolean hasPardon(@Nullable Role role) {
+        return FerrymanRules.isFerryman(role) || SaintRules.isSaint(role);
+    }
+
+    static void resetPardon(ServerPlayerEntity player) {
+        HELD.remove(player.getUuid());
+        FerrymanPlayerComponent.KEY.get(player).clearRoundState();
     }
 
     static synchronized void register() {
@@ -145,11 +166,11 @@ public final class FerrymanPardonService {
     }
 
     /**
-     * Whether {@code attack} is held: true when it must be stopped. Every victim that is not the Charon returns false at
+     * Whether {@code attack} is held: true when it must be stopped. Victims other than Charon and the Saint return false at
      * once, so no other role, weapon or reason reaches the pardon path. A forced, trait-terminal or Savior-weapon kill,
      * a kill without an attacker, an unheld Wathe reason (train fall, disconnect…), a pool hit that would not kill and
      * the window's own replay pass untouched: no window, no feign, no gaze spent.
-     * {@code attack} 是否被扣住：必须挡下时返回 true。凡不是摆渡人的受害者立即返回 false，因此其他职业、武器与死因都不会进入宽恕
+     * {@code attack} 是否被扣住：必须挡下时返回 true。凡不是摆渡人或圣徒的受害者立即返回 false，因此其他职业、武器与死因都不会进入宽恕
      * 路径。强制、词条终结或救世主武器击杀、没有攻击者的击杀、不扣住的 Wathe 死因（坠车、断线……）、不会致死的血量池受击以及窗口
      * 自身的重放一律放行：不开窗口、不假死、不消耗瞥视。
      */
@@ -157,8 +178,11 @@ public final class FerrymanPardonService {
         ServerPlayerEntity victim = attack.victim();
         ServerPlayerEntity killer = attack.killer();
         Identifier deathReason = attack.deathReason();
-        if (victim == null || replayingDeath || attack.forced() || killer == null
-                || !FerrymanParticipation.isFerryman(victim)) {
+        if (victim == null || replayingDeath || attack.forced() || killer == null) {
+            return false;
+        }
+        Role role = GameWorldComponent.KEY.get(victim.getServerWorld()).getRole(victim);
+        if (!hasPardon(role)) {
             return false;
         }
         // Savior weapon kills stay unpardonable (the Hiro return rule does the same): they are terminal for the role
@@ -173,9 +197,9 @@ public final class FerrymanPardonService {
         if (!FerrymanRules.mayHoldKill(replayingDeath, false, terminal, true, killer == victim, deathReason)) {
             return false;
         }
-        // A Charon already out of the round, or held in a Taotie's stomach, has no pardon to give.
-        // 已离开对局或被饕餮吞在胃里的摆渡人无从宽恕。
-        if (!FerrymanParticipation.isActiveFerryman(victim) || NoellesTaotieSeekerBridge.isSwallowed(victim)) {
+        boolean saint = SaintRules.isSaint(role);
+        if (!GameFunctions.isPlayerPlayingAndAlive(victim) || NoellesTaotieSeekerBridge.isSwallowed(victim)
+                || saint && !SaintPardonService.mayOpen(victim, killer, deathReason)) {
             return false;
         }
         // On the pool only a hit that would kill is a kill to pardon or answer (every classic attack is one).
@@ -189,7 +213,7 @@ public final class FerrymanPardonService {
         // that cannot feign now keeps its mark and the hit falls through to the plain pardon below.
         // 被标记者再次攻击时，回答他的是 10 秒假死，而不是再一次宽恕；这层「瞥视」当场被消耗，不会一直挂在他头上。此刻无法
         // 假死的攻击者保留标记，这一击落回下面的普通宽恕。
-        if (component.hasGaze(killer.getUuid()) && startFeign(killer)) {
+        if (!saint && component.hasGaze(killer.getUuid()) && startFeign(killer)) {
             component.removeGaze(killer.getUuid());
             killer.sendMessage(Text.translatable(FEIGN_KEY), true);
             return true;
@@ -201,7 +225,8 @@ public final class FerrymanPardonService {
         }
         long now = victim.getServerWorld().getTime();
         component.openPardon(killer.getUuid(), deathReason, spawnBody, now + FerrymanRules.PARDON_WINDOW_TICKS);
-        HELD.put(victim.getUuid(), attack);
+        HELD.put(victim.getUuid(), new Held(attack,
+                saint ? SaintPardonService.weaponAtHit(victim, killer, deathReason) : null));
         // The window opening is the cue the Charon listens for: a heartbeat, his alone, over a quieter one nearby.
         // 窗口开启是卡戎要靠耳朵抓的那一刻：心跳只给他一人，附近再叠一层更轻的。
         playCue(victim, SparkDlcSounds.FERRYMAN_PARDON_OPEN, 1.0F, 1.0F, 0.35F, 1.0F);
@@ -236,8 +261,11 @@ public final class FerrymanPardonService {
         // 重放的击杀不会增删玩家，因此可以直接遍历实时列表。
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             FerrymanPlayerComponent component = FerrymanPlayerComponent.KEY.get(player);
-            if (FerrymanParticipation.isFerryman(player)) {
+            Role role = GameWorldComponent.KEY.get(player.getServerWorld()).getRole(player);
+            if (hasPardon(role)) {
                 component.tickCooldown();
+            }
+            if (FerrymanRules.isFerryman(role)) {
                 component.tickFerryCooldown();
             }
             // Checked for every player, so a window never outlives a re-role mid-window.
@@ -260,7 +288,8 @@ public final class FerrymanPardonService {
         UUID killerId = component.pendingKiller();
         Identifier reason = component.pendingDeathReason();
         boolean spawnBody = component.pendingSpawnBody();
-        Attack held = HELD.remove(victim.getUuid());
+        Runnable revolverPenalty = component.revolverPenalty();
+        Held held = HELD.remove(victim.getUuid());
         component.closePardon();
         if (!GameFunctions.isPlayerPlayingAndAlive(victim)) {
             return;
@@ -283,13 +312,16 @@ public final class FerrymanPardonService {
             // answered it when it was made and stand down; the later immunities and every shield answer it now
             // (owner ruling 3 of 2026-12-03). / 再次进行被扣住的攻击，两种伤害模式下都是一次普通击杀调用：直到宽恕为止的
             // 免疫在攻击发起时已作答，此刻让位；之后的免疫与所有护盾此刻作答（所有者 2026-12-03 裁决 3）。
-            if (held != null && held.victim() == victim) {
-                AttackScope.replayHeld(held, PARDON_PROTECTION, kill);
+            if (held != null && held.attack().victim() == victim) {
+                AttackScope.replayHeld(held.attack(), PARDON_PROTECTION, kill);
             } else {
                 kill.run();
             }
         } finally {
             replayingDeath = false;
+        }
+        if (revolverPenalty != null && !GameFunctions.isPlayerPlayingAndAlive(victim)) {
+            revolverPenalty.run();
         }
     }
 
@@ -320,10 +352,19 @@ public final class FerrymanPardonService {
      * 空放并进入长冷却。
      */
     public static boolean onPress(ServerPlayerEntity player) {
-        if (player == null || !FerrymanParticipation.isActiveFerryman(player)) {
+        if (player == null || !GameFunctions.isPlayerPlayingAndAlive(player)) {
             return false;
         }
+        Role role = GameWorldComponent.KEY.get(player.getServerWorld()).getRole(player);
+        if (!hasPardon(role)) {
+            return false;
+        }
+        boolean saint = SaintRules.isSaint(role);
         FerrymanPlayerComponent component = FerrymanPlayerComponent.KEY.get(player);
+        if (saint && component.isPardoning() && player.getServerWorld().getTime() >= component.pardonDeadlineTick()) {
+            resolveExpiredWindow(player, component);
+            return false;
+        }
         if (!component.isPardoning()) {
             // A Charon held in a Taotie's stomach can never get a window (the pardon refuses him), and one that is
             // spectating while Wathe still holds him alive is out of the world and cannot be hit there: with no window
@@ -341,22 +382,26 @@ public final class FerrymanPardonService {
                 player.sendMessage(Text.translatable(COOLING_KEY, (cooldown + 19) / 20), true);
                 return false;
             }
-            // Nothing lethal to refuse: the press is a whiff and costs the long cooldown, so the key cannot be used as
-            // a free "is anything about to kill me" probe and has to be held for a real hit.
-            // 没有致命伤可拒绝：这次按键就是空放，代价是更长的冷却，因此技能键不能当作"是不是有人要杀我"的免费探针，必须留到真正的
-            // 一击上。
-            component.setCooldown(FerrymanRules.PARDON_WHIFF_COOLDOWN_TICKS);
+        }
+        if (saint && !SaintPardonService.tryPay(player)) {
+            return false;
+        }
+        if (!component.isPardoning()) {
+            component.setCooldown(saint ? SaintRules.PARDON_WHIFF_COOLDOWN_TICKS
+                    : FerrymanRules.PARDON_WHIFF_COOLDOWN_TICKS);
             // Nothing was there to refuse: the failure cue (owner 2026-12-06).
             // 没有可拒绝之物：播放失败提示（所有者 2026-12-06）。
             playCue(player, SparkDlcSounds.FERRYMAN_PARDON_FAILED, 1.0F, 1.0F, 0.2F, 1.0F);
-            player.sendMessage(Text.translatable(WHIFF_KEY), true);
+            player.sendMessage(Text.translatable(saint ? "message.sparkdlc.saint.pardon.whiff" : WHIFF_KEY), true);
             return false;
         }
         UUID killerId = component.pendingKiller();
         component.closePardon();
-        HELD.remove(player.getUuid());
-        component.setCooldown(FerrymanRules.PARDON_COOLDOWN_TICKS);
-        if (killerId != null) {
+        Held held = HELD.remove(player.getUuid());
+        component.setCooldown(saint ? SaintRules.PARDON_COOLDOWN_TICKS : FerrymanRules.PARDON_COOLDOWN_TICKS);
+        if (saint) {
+            SaintPardonService.counter(player, held.attack().killer(), held.weapon());
+        } else if (killerId != null) {
             // The glance lands 1.5 s later, not now: the attacker keeps a short window to answer the Charon first.
             // The slot holds one mark; the 5 s block cooldown is longer than the delay, so an earlier glance has always
             // landed by the next block. Should a forced cooldown write ever break that, the earlier one lands now
@@ -369,7 +414,7 @@ public final class FerrymanPardonService {
         // The key refused the held death: the shield that took it is the success cue (owner 2026-12-06).
         // 按键拒绝了被扣住的死亡：替它接下的盾牌就是成功提示（所有者 2026-12-06）。
         playCue(player, SparkDlcSounds.FERRYMAN_PARDON_BLOCKED, 0.9F, 1.0F, 0.5F, 1.0F);
-        player.sendMessage(Text.translatable(SAVED_KEY), true);
+        player.sendMessage(Text.translatable(saint ? "message.sparkdlc.saint.pardon.saved" : SAVED_KEY), true);
         return true;
     }
 
@@ -425,9 +470,9 @@ public final class FerrymanPardonService {
     private static void onReset(ServerPlayerEntity player) {
         HELD.remove(player.getUuid());
         FerrymanPlayerComponent component = FerrymanPlayerComponent.KEY.get(player);
-        if (!FerrymanParticipation.isFerryman(player)) {
-            // A window can only be open on a Charon, but a reset must never carry one into the next round.
-            // 窗口只会在摆渡人身上开启，但换局绝不能把它带进下一局。
+        if (!hasPardon(GameWorldComponent.KEY.get(player.getServerWorld()).getRole(player))) {
+            // A reset after a role change must not carry a window into the next round.
+            // 转职后重置也不能把窗口带进下一局。
             if (component.isPardoning()) {
                 component.closePardon();
             }

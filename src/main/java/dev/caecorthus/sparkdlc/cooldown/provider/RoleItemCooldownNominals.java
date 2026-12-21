@@ -160,8 +160,8 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             entries.put(SparkDlcItems.SAVIOR_LIGHTSABER_ID, SaviorRules.LIGHTSABER_KILL_COOLDOWN_TICKS);
             // 二阶堂希罗's Rope: the 10 s cooldown after an interrupted strangle. / 二阶堂希罗的绳索：勒杀被打断后的 10 秒冷却。
             entries.put(SparkDlcItems.ROPE_ID, RopeRules.INTERRUPT_COOLDOWN_TICKS);
-            // 狮身豪's "手"枪: 5 s after a shot, 1 s after a load; the longer of the two is the nominal.
-            // 狮身豪的“手”枪：射击后 5 秒、装填后 1 秒；取两者较长者为标准冷却。
+            // 狮身豪's "手"枪: 2 s after a shot, 1 s after a load; the longer of the two is the nominal.
+            // 狮身豪的“手”枪：射击后 2 秒、装填后 1 秒；取两者较长者为标准冷却。
             entries.put(SparkDlcItems.SPHINX_HAO_HAND_GUN_ID,
                     Math.max(SphinxHaoRules.GUN_FIRE_COOLDOWN_TICKS, SphinxHaoRules.GUN_LOAD_COOLDOWN_TICKS));
             // Defense Vial (PR #240): the 30 s after a finished drink. / 防御药剂（PR #240）：喝完之后的 30 秒。
@@ -175,6 +175,8 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             // 搜寻者摄像头（所有者规格 2026-11-28）：放置后的 45 秒，而非开局 60 秒冷却；SeekerCooldowns 是唯一写入方。
             // 与小车不同，它不豁免。
             entries.put(SparkDlcItems.SEEKER_CAMERA_ID, SeekerRules.CAMERA_USE_COOLDOWN_TICKS);
+            // Recon scanner (owner 2026-12-16): the 30 s after a use, likewise. / 侦查器（所有者 2026-12-16）：同理取使用后的 30 秒。
+            entries.put(SparkDlcItems.RECON_SCANNER_ID, SeekerRules.RECON_SCANNER_USE_COOLDOWN_TICKS);
             // Timetable pocket watch: the 25 s between two readings, shared with the timetable block.
             // 时刻表怀表：两次读数之间的 25 秒，与时刻表方块共用。
             entries.put(SparkDlcBlocks.SCHEDULE_WATCH_ID, ScheduleBlock.READ_COOLDOWN_TICKS);

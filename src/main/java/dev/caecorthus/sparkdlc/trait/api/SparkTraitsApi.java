@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.api;
 
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.skill.api.SparkRoleApi;
 import dev.caecorthus.sparkdlc.trait.component.TraitIdCodec;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
@@ -7,6 +8,7 @@ import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.assignment.TraitRoleChangeRevalidation;
 import dev.caecorthus.sparkdlc.trait.presentation.OwnerInventoryPresentation;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
+import dev.caecorthus.sparkdlc.trait.effective.EffectiveFactionFlip;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveInstinctService;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.RoundEndTraitResolver;
@@ -25,6 +27,7 @@ import dev.caecorthus.sparkdlc.trait.killer.conscience.BluePoisonInteropService;
 import dev.caecorthus.sparkdlc.trait.killer.conscience.ConscienceCrowbarService;
 import dev.caecorthus.sparkdlc.trait.killer.escape.LastEscapeService;
 import dev.doctor4t.wathe.api.Role;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
@@ -128,15 +131,13 @@ public final class SparkTraitsApi {
                 : dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService.marksmanRangeMultiplier(player);
     }
 
-    /** Target range for a downstream gun that validates its own shots (today the Savior pistol): Niko's
-     * fixed 300 blocks while {@code shooter} is a sneaking Niko holder and {@code gun} is one Niko covers (revolver,
-     * derringer, Savior pistol), otherwise {@code baseRange}; never below {@code baseRange}. It is the range the
-     * client already aims with, so a receiver that keeps its own tolerance rejects Niko's long shots. Null-safe,
-     * client- and server-safe.
-     * 供自行校验射击的下游枪械（目前为救世主手枪）查询目标距离：{@code shooter} 是潜行的 Niko 持有者且
-     * {@code gun} 属于 Niko 覆盖的枪（左轮、德林加、救世主手枪）时为固定 300 格，否则为 {@code baseRange}；绝不低于
-     * {@code baseRange}。这正是客户端瞄准所用的射程，接收方若沿用自身容差会拒绝 Niko 的远距离射击。支持空值，
-     * 客户端与服务端均可调用。 */
+    /** Target range for a downstream gun that validates its own shots: Niko's fixed 300 blocks while
+     * {@code shooter} is a sneaking Niko holder and {@code gun} is one Niko covers (revolver, derringer, Savior
+     * pistol, Gun of Benevolence), otherwise {@code baseRange}; never below {@code baseRange}. For client-aimed shots,
+     * a receiver that keeps its own tolerance rejects Niko's long shots. Null-safe, client- and server-safe.
+     * 供自行校验射击的下游枪械查询目标距离：{@code shooter} 是潜行的 Niko 持有者且 {@code gun} 属于 Niko 覆盖的枪
+     * （左轮、德林加、救世主手枪、仁之枪）时为固定 300 格，否则为 {@code baseRange}；绝不低于 {@code baseRange}。
+     * 对客户端瞄准的枪械，接收方若沿用自身容差会拒绝 Niko 的远距离射击。支持空值，客户端与服务端均可调用。 */
     public static double getServerGunTargetRange(PlayerEntity shooter, net.minecraft.item.Item gun, double baseRange) {
         return shooter == null || shooter.getWorld() == null || gun == null ? baseRange
                 : Math.max(baseRange, dev.caecorthus.sparkdlc.trait.civilian.police.VigilanteVeteranTraitService
@@ -165,11 +166,13 @@ public final class SparkTraitsApi {
 
     /** Knife windup for downstream HUDs: the first held tick on which releasing Wathe's knife stabs. Pass Wathe's
      * own windup as {@code baseTicks} (11: the knife needs more than 10 elapsed ticks); the result is shorter while
-     * the player holds an active Seasoned (9) or raises the knife with Close Quarters (3). It is the same rule the
+     * the player holds an active Seasoned (9) or raises the knife with Close Quarters (3), or when {@code knife} is a
+     * Dual-Faced Oath or Dancer blade (3, read from the stack, whoever holds it). It is the same rule the
      * knife's release check uses, so a meter driven by it fills exactly when a release starts to count.
      * {@code knife} is the stack being raised. Null-safe, both sides.
      * 供下游 HUD 查询小刀前摇：松手即可出刀的第一个按住刻。{@code baseTicks} 传入 Wathe 自身的前摇（11：小刀要求
-     * 已用刻数超过 10）；玩家持有生效的老练时缩短为 9，以狭路相逢举刀时缩短为 3。它与小刀松手判定使用同一条规则，
+     * 已用刻数超过 10）；玩家持有生效的老练时缩短为 9，以狭路相逢举刀时缩短为 3；{@code knife} 是双面怜人的影誓之刃或
+     * 独舞之刃时也为 3（按物品堆判定，谁拿着都一样）。它与小刀松手判定使用同一条规则，
      * 因此据此绘制的进度条恰好在松手开始有效时读满。{@code knife} 为正在举起的物品。支持空值，两端均可调用。 */
     public static int getKnifeWindupTicks(PlayerEntity player, ItemStack knife, int baseTicks) {
         return player == null || player.getWorld() == null || knife == null || knife.isEmpty() || baseTicks <= 0
@@ -441,6 +444,12 @@ public final class SparkTraitsApi {
         return GlobalTraitService.positiveMoodBarProgress(mood, moodMax);
     }
 
+    /** The preview has its own traits; the live player still belongs to the lobby. / 预抽有独立的词条，玩家本体仍在大厅阶段。 */
+    public static Identifier previewFaction(Identifier base, Collection<Identifier> traits) {
+        Identifier flipped = EffectiveFactionFlip.resolveEffectiveFaction(traits, base);
+        return flipped == null ? base : flipped;
+    }
+
     /**
      * Killer-team membership after the alignment flips, for a caller that already holds the player's role: Impostor
      * turns an original civilian into a killer, Conscience turns an original killer into a civilian, and with both
@@ -578,6 +587,18 @@ public final class SparkTraitsApi {
     public static int getForcedMeleeCooldownTicks(PlayerEntity player, ItemStack weapon) {
         return player == null || weapon == null || weapon.isEmpty()
                 ? 0 : ForcedMeleeCooldownService.remainingTicks(player, weapon);
+    }
+
+    /** Also blocks attacks that ignore vanilla item cooldowns. / 同时拦截不检查原版物品冷却的攻击。 */
+    public static void imposeWeaponLock(ServerPlayerEntity player, Item weapon, int ticks) {
+        ForcedMeleeCooldownService.impose(player, weapon, ticks);
+    }
+
+    /** Read inside the attack, before the player can switch weapons. / 在攻击作用域内读取，不能等到玩家切换武器后。 */
+    public static @Nullable Item attackWeaponHint(ServerPlayerEntity attacker, ServerPlayerEntity victim,
+                                                DeathCause cause) {
+        return dev.caecorthus.sparkdlc.trait.civilian.depression.DepressionFakeKillCooldowns
+                .weaponHint(attacker, victim, cause);
     }
 
     /** New action gate, not a kill-source filter: emitted projectiles and marks keep resolving. True while killer
@@ -849,6 +870,22 @@ public final class SparkTraitsApi {
         LinkedHashSet<Identifier> loadout = new LinkedHashSet<>(traits.getActiveTraitIds());
         loadout.add(traitId);
         traits.replaceActiveTraitsForRuntime(loadout, TraitAssignmentReason.INTERNAL);
+        // Round-end winners read this snapshot once the player has left.
+        // 玩家离线后，回合结算读取此快照。
+        TraitWorldComponent.KEY.get(player.getWorld()).snapshotRoundTraits(player.getUuid(), traits.getActiveTraitIds());
+    }
+
+    /**
+     * Server only, for a player who begins a new life as another role: the trait snapshots of the life that ended no
+     * longer stand for this player, only what they hold now. Without it {@link #getRoundEndTraitIds} falls back to them for a risen player who
+     * holds no trait, and a former Conscience or Impostor holder is settled on the old life's side.
+     * 仅服务端，供以另一身份开始新生命的玩家使用：已结束的那条命的词条快照不再代表该玩家，只算其现在持有的词条。否则对没有词条的复活者，
+     * {@link #getRoundEndTraitIds} 会回退到这些快照，生前带善良或内鬼的人就会按上一条命的阵营结算。
+     */
+    public static void forgetFormerLifeTraits(ServerPlayerEntity player) {
+        TraitWorldComponent traitWorld = TraitWorldComponent.KEY.get(player.getWorld());
+        traitWorld.snapshotRoundTraits(player.getUuid(), TraitPlayerComponent.KEY.get(player).getActiveTraitIds());
+        traitWorld.snapshotDeathTraits(player.getUuid(), List.of());
     }
 
     /**
@@ -873,9 +910,23 @@ public final class SparkTraitsApi {
             ServerPlayerEntity player,
             BiConsumer<List<Text>, List<Text>> visitor
     ) {
+        replaceTraitsIneligibleForCurrentRole(player, Set.of(), visitor);
+    }
+
+    /**
+     * As {@link #replaceTraitsIneligibleForCurrentRole(ServerPlayerEntity, BiConsumer)}, and the replacement draws never
+     * give a trait of {@code neverDrawn}; one the player already holds and may keep stays.
+     * 同 {@link #replaceTraitsIneligibleForCurrentRole(ServerPlayerEntity, BiConsumer)}，且补抽绝不会给出 {@code neverDrawn}
+     * 中的天赋；玩家原本持有且可以保留的不受影响。
+     */
+    public static void replaceTraitsIneligibleForCurrentRole(
+            ServerPlayerEntity player,
+            Set<Identifier> neverDrawn,
+            BiConsumer<List<Text>, List<Text>> visitor
+    ) {
         // An active Wraith's trait snapshot belongs to the Wraith API. / 激活冤魂的天赋快照归冤魂 API 管理。
         if (visitor != null && !isWraithActive(player)) {
-            TraitRoleChangeRevalidation.replaceTraitsIneligibleForCurrentRole(player, visitor);
+            TraitRoleChangeRevalidation.replaceTraitsIneligibleForCurrentRole(player, neverDrawn, visitor);
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.sabotage;
 
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRoles;
 import dev.caecorthus.sparkdlc.role.civilian.undercover.UndercoverRules;
 import dev.caecorthus.sparkdlc.tablet.TabletChannel;
@@ -113,9 +114,13 @@ public final class SabotageAccess {
         return player != null && GameFunctions.isPlayerPlayingAndAlive(player);
     }
 
-    /** Anyone alive in a running round may repair a circuit breaker, killers included. / 进行中的对局里任何存活玩家都能修电闸，杀手也可以。 */
+    /**
+     * Anyone alive in a running round may repair a circuit breaker or the engine, killers included, with free hands: a
+     * panel left open when the cuffs go on closes on the next tick and finishes nothing.
+     * 进行中的对局里任何存活玩家都能修电闸或动力，杀手也可以，但双手须自由：戴上手铐时仍开着的面板在下一刻关闭，什么也完成不了。
+     */
     public static boolean canRepairBreaker(ServerPlayerEntity player) {
-        if (player == null || !GameFunctions.isPlayerPlayingAndAlive(player)) {
+        if (player == null || !GameFunctions.isPlayerPlayingAndAlive(player) || Handcuffs.isCuffed(player)) {
             return false;
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getServerWorld());

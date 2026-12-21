@@ -11,6 +11,7 @@ import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.attack.api.ProtectionAnswer;
 import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.health.BodyPart;
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.killer.hiro.returning.HiroReturnService;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
@@ -317,7 +318,8 @@ public final class RopeStrangleService {
         RopeRules.HoldStep userStep = userPresent ? session.userAnchor.step(user) : RopeRules.HoldStep.KEEP;
         RopeRules.HoldStep victimStep = victimPresent ? session.victimAnchor.step(victim) : RopeRules.HoldStep.KEEP;
         RopeRules.Interrupt interrupt = RopeRules.interrupt(userPresent, victimPresent,
-                userPresent && RopeTargeting.isControlled(user),
+                // Handcuffs put on the strangler end the hold like a stun. / 给勒杀者戴上手铐会像眩晕一样结束勒杀。
+                userPresent && (RopeTargeting.isControlled(user) || Handcuffs.isCuffed(user)),
                 userPresent && RopeTargeting.holdsRope(user),
                 userStep == RopeRules.HoldStep.DISPLACED);
         if (interrupt != RopeRules.Interrupt.NONE) {

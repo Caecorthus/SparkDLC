@@ -9,11 +9,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Holds the start of a dual-select round while its players pick. Wathe calls {@code initializeGame} every tick once
- * the STARTING fade is fully black, until the round is ACTIVE; skipping a call leaves everything as it was, so the
- * round simply starts later, once, with the picked roles.
- * 双选局的玩家抉择期间按住开局。STARTING 黑屏完全变黑后，Wathe 每刻调用一次 {@code initializeGame}，直到对局变为 ACTIVE；
- * 跳过一次调用不改变任何东西，因此对局只是稍晚、且只开始一次，用的就是选定的身份。
+ * Holds murder and dual select during boarding and any pick. The map reset wrapper dispatches the lobby to the
+ * match copy before this HEAD runs. Wathe retries every tick at full fade, before any start events or equipment.
+ * 普通局和双选局登车及抉择期间按住开局。地图重置的外层包装先把大厅分发到比赛副本，再进入此 HEAD。
+ * Wathe 全黑后逐刻重试，此时还未触发开局事件或发放装备。
  */
 @Mixin(value = GameFunctions.class, remap = false)
 public abstract class GameFunctionsDualSelectHoldMixin {

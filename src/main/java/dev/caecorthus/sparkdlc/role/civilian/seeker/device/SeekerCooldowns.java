@@ -91,6 +91,18 @@ public final class SeekerCooldowns {
     }
 
     /**
+     * Server only: the recon scanner item cooldown ({@code SeekerRules.RECON_SCANNER_INITIAL_COOLDOWN_TICKS} from the
+     * loadout grant, {@code SeekerRules.RECON_SCANNER_USE_COOLDOWN_TICKS} after each use), written like the camera's.
+     * 仅服务端：侦查器物品冷却（装备发放起 {@code SeekerRules.RECON_SCANNER_INITIAL_COOLDOWN_TICKS}，每次使用后
+     * {@code SeekerRules.RECON_SCANNER_USE_COOLDOWN_TICKS}），写入方式与摄像头相同。
+     */
+    public static boolean writeReconScannerFloorExact(ServerPlayerEntity player, int ticks) {
+        Item scanner = SparkDlcItems.reconScanner();
+        return write(ExactItemCooldowns.remainingTicks(player, scanner), ticks,
+                merged -> SparkTraitsApi.setExactItemCooldownRemaining(player, scanner, merged));
+    }
+
+    /**
      * Pure write rule: nothing happens unless the merged value ({@link SeekerRules#mergeCooldownTicks}) is longer than
      * what already runs; then the exact writer runs once.
      * 纯写入规则：只有取大后的值长于当前剩余时间才写入；随后精确写入执行一次。

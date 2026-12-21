@@ -52,7 +52,7 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
         test.assertTrue(DualFacedWeapons.isMarked(DualFacedWeapons.revengeKnife().copy()), "copy preserves restriction");
         test.assertFalse(DualFacedWeapons.isMarked(WatheItems.KNIFE.getDefaultStack()), "ordinary knife is unmarked");
         test.assertEquals(20.0, DualFacedWeapons.gunRange(DualFacedWeapons.oathGun(), 30), "oath range");
-        test.assertEquals(15.0, DualFacedWeapons.gunRange(DualFacedWeapons.dancerGun(), 7), "dancer range");
+        test.assertEquals(20.0, DualFacedWeapons.gunRange(DualFacedWeapons.dancerGun(), 7), "dancer range");
         test.assertEquals(7.0, DualFacedWeapons.gunRange(WatheItems.DERRINGER.getDefaultStack(), 7), "ordinary range");
         test.complete();
     }
@@ -115,11 +115,12 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
             game.addRole(actor.getUuid(), DualFacedRoles.resolve(DualFacedRoles.DANCER));
             ItemStack gun = DualFacedWeapons.dancerGun();
             actor.setStackInHand(Hand.MAIN_HAND, gun);
+            // Owner 2026-12-16: the Dancer gun reaches 20 blocks (was 15). / 所有者 2026-12-16：独舞手枪射程 20 格（原为 15）。
             // The two range shots can reach into the next chunk, which nothing keeps loaded on some runs of the suite;
             // see standWhereFound: this was the miss that came and went (first seen 2026-12-12).
             // 两次射程射击可能伸进下一个区块，而在某些测试运行中没有任何东西让它保持加载；见 standWhereFound：
             // 这就是时有时无的未命中（首次出现于 2026-12-12）。
-            standWhereFound(world, target, at.x, at.y, at.z + 12);
+            standWhereFound(world, target, at.x, at.y, at.z + 18);
             DualFacedWeapons.receive(actor, target.getId(), false, id -> {
                 // Says what the ray met, so that a miss explains itself. / 说明射线碰到了什么，未命中时即可自证原因。
                 test.assertEquals(target.getId(), id, "dancer gun hits [" + describeLine(actor, target) + "]");
@@ -127,7 +128,7 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
                 DualFacedWeapons.accepted(actor);
             });
             test.assertFalse(gun.getOrDefault(WatheDataComponentTypes.USED, true), "dancer hit restores the round");
-            standWhereFound(world, target, at.x, at.y, at.z + 17);
+            standWhereFound(world, target, at.x, at.y, at.z + 22);
             DualFacedWeapons.receive(actor, target.getId(), false, id -> {
                 test.assertEquals(-1, id, "target beyond dancer range is a miss");
                 gun.set(WatheDataComponentTypes.USED, true);
@@ -241,7 +242,6 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
         return accepted[0];
     }
 
-    /** What a 15-block dancer ray from {@code actor} meets, and the target's state. / 独舞者 15 格射线碰到了什么，以及目标的状态。 */
     /**
      * Stands {@code player} at the position and waits until the world finds the player there. A chunk that was not
      * loaded is there for block reads at once, but its entities are tracked only a moment later (the chunk manager
@@ -266,10 +266,12 @@ public final class DualFacedWeaponsGameTest implements FabricGameTest {
         }
     }
 
+    /** What a Dancer gun's ray from {@code actor} meets, and the target's state. / 独舞手枪的射线碰到了什么，以及目标的状态。 */
     private static String describeLine(FakePlayer actor, FakePlayer target) {
         var ray = net.minecraft.entity.projectile.ProjectileUtil.getCollision(actor,
                 entity -> entity instanceof net.minecraft.entity.player.PlayerEntity player
-                        && dev.doctor4t.wathe.game.GameFunctions.isPlayerAliveAndSurvival(player), 15);
+                        && dev.doctor4t.wathe.game.GameFunctions.isPlayerAliveAndSurvival(player),
+                DualFacedWeapons.gunRange(DualFacedWeapons.dancerGun(), 0));
         String hit = ray instanceof net.minecraft.util.hit.EntityHitResult entityHit
                 ? "entity " + entityHit.getEntity().getName().getString() + " at " + entityHit.getEntity().getPos()
                 : ray.getType() + " at " + ray.getPos() + (ray instanceof net.minecraft.util.hit.BlockHitResult blockHit

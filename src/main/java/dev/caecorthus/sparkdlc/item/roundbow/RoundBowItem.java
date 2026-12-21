@@ -2,7 +2,6 @@ package dev.caecorthus.sparkdlc.item.roundbow;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCombat;
-import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
 import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;

@@ -330,6 +330,10 @@ old path also works through the old root of its parent (`sparkdlc:teamFight atta
 `client.legacy.LegacyCommandSuggestions` hides that literal among the children of the old parent and nowhere else.
 An old root stays a `command` row; a `command_path` row always has a parent path.
 
+A trait retired after the fusion is the third case (Minimalism, owner 2026-12-16): its `trait` row goes, so nothing
+rewrites the old id into a current one, and both of its names (`sparktraits:minimalism`, `sparkdlc:minimalism`) become
+`retired_trait` rows and literals of `RetiredTraitIds`, which drops them wherever a saved trait list is read.
+
 改名前存在的每个 id 一行：`kind`、`old_id`、`new_id`、`note`。注册表种类以原版注册表命名，标签为 `tag/<注册表>`。名字没有变化的行
 （`retired_trait`）也在表中；`private_data_name` 是私有数据名（NBT 键、物品自定义数据键、记录字段、实体标签与计分板队伍，
 2026-11-20 改名，见“统一名字”）；`command_alias` 是职业套件命令的三个拼写别名（自第三阶段起为当前根节点的别名），
@@ -353,6 +357,8 @@ An old root stays a `command` row; a `command_path` row always has a parent path
 
 此后对照表由手工维护：融合后的模组改名一个已发布的 id 时，为其旧的 `sparkdlc:` 名称加一行，原先指向它的行改指新名称。
 第一例是 AXMC：`sparkdlc:usec_rifle` → `sparkdlc:axmc`（所有者 2026-12-04；`sparkwitch:usec_rifle` 也改为指向 `sparkdlc:axmc`）。
+第三种情况是融合之后退役的词条（极简主义，所有者 2026-12-16）：删去它的 `trait` 行，旧 id 不再被改写成当前 id；它的两个名字
+（`sparktraits:minimalism`、`sparkdlc:minimalism`）都成为 `retired_trait` 行，并写入 `RetiredTraitIds`，读取任何已保存的词条列表时都会被丢弃。
 
 # Stage 3: one mod inside / 第三阶段：内部也是一个模组
 

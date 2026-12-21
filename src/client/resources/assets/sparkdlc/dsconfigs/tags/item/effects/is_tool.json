@@ -105,6 +105,14 @@
       "required": false
     },
     {
+      "id": "sparkdlc:recon_scanner",
+      "required": false
+    },
+    {
+      "id": "sparkdlc:detection_device",
+      "required": false
+    },
+    {
       "id": "sparkdlc:hunter_trap",
       "required": false
     },

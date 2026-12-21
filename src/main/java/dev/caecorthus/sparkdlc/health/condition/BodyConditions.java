@@ -37,7 +37,7 @@ import java.util.function.Predicate;
  * "nothing" (no impaired limb, tier 0, not destroyed) and every write does nothing, so a consumer needs no check of
  * its own. Outside a round the state is empty anyway (Wathe's {@code ResetPlayer} clears it). Writes are server only
  * and act only on a player the conditions apply to ({@link #applies}: the body pool covers the player and no
- * registered exemption spares them); the mirror effects follow at the next end of a server tick.</p>
+ * registered exemption spares them); pain and tremor effects follow at the next end of a server tick.</p>
  *
  * <p>Exemptions ({@link #registerExemption}): a feature may spare some players every condition while the pool still
  * covers them (their pool takes damage, they bleed, break and hurt from nothing). For an exempt player every read
@@ -52,7 +52,7 @@ import java.util.function.Predicate;
  * 知道每名玩家各部位的出血等级（{@link #bleedingTier(PlayerEntity, BodyPart)}，同步给所有人，出血按部位计）。血量模式对某玩家
  * 关闭时（{@link BodyPoolCoverage#healthModeFor}），关于该玩家的每个读取都回答“没有”（无受损肢体、等级 0、未损毁），每个写入都
  * 不做任何事，因此调用方不必自行检查。对局之外状态本来就是空的（Wathe 的 {@code ResetPlayer} 会清空它）。写入仅限服务端，且只作用
- * 于伤病状态适用的玩家（{@link #applies}：部位血量池覆盖该玩家，且没有已注册的豁免放过他）；镜像效果在下一个服务端刻结束时跟进。</p>
+ * 于伤病状态适用的玩家（{@link #applies}：部位血量池覆盖该玩家，且没有已注册的豁免放过他）；疼痛和战栗效果在下一个服务端刻结束时跟进。</p>
  *
  * <p>豁免（{@link #registerExemption}）：某功能可以让部分玩家在仍被血量池覆盖时免除一切伤病状态（血量池照常受伤，但不会出血、
  * 骨折或疼痛）。对被豁免的玩家，每个读取都回答“没有”，每个写入都不做任何事，不掷伤口骰，不施加任何惩罚、劳损或镜像效果，并在下一个
@@ -247,12 +247,10 @@ public final class BodyConditions {
      * raises it. A part still bleeding keeps its timer and credit, and its age restarts, so the self-stop time of the
      * lower tier counts from now (one step of an old heavy bleeding never stops it outright); a part brought to 0
      * loses timer, age and credit. Synced to everyone at once. Returns whether it changed: nothing for a tier not
-     * below the part's, or a player the pool does not cover. The medical items call it; the mirror effects follow at
-     * the next end of a server tick.
+     * below the part's, or a player the pool does not cover. The medical items call it.
      * 仅服务端：把 {@code part} 的出血降到 {@code tier}（限制在 {@code 0..4}；0 为止血）；绝不提高。仍在出血的部位保留计时与
      * 归属，时长重新计，因此较低等级的自行止住时间从此刻起算（较久的大出血降一级不会直接止住）；降到 0 的部位清空计时、时长与归属。
-     * 立即同步给所有人。返回是否有变化：等级不低于该部位当前等级，或血量池不覆盖的玩家，均不做任何事。由医疗物品调用；
-     * 镜像效果在下一个服务端刻结束时跟进。
+     * 立即同步给所有人。返回是否有变化：等级不低于该部位当前等级，或血量池不覆盖的玩家，均不做任何事。由医疗物品调用。
      */
     public static boolean setBleedingTier(ServerPlayerEntity player, BodyPart part, int tier) {
         if (!applies(player)) {
@@ -271,15 +269,15 @@ public final class BodyConditions {
      * debt). Otherwise it is raised by the missing tiers through the same writer as the end-of-tick roll
      * ({@link BodyConditionComponent#applyBleedRoll}): its age restarts, and its credit ({@code credit}, the player
      * credited with a death by that bleeding, null for nobody) and cause ({@code cause}, the death reason of the hit)
-     * move to this call, with no debt. A part at 0 (destroyed) has nothing to bleed. Synced to everyone at once; the
-     * mirror effects follow at the next end of a server tick. Returns whether it changed: nothing for a player the
-     * pool does not cover. The wound roll of the same hit still runs at the end of the tick and may raise it further.
+     * move to this call, with no debt. A part at 0 (destroyed) has nothing to bleed. Synced to everyone at once.
+     * Returns whether it changed: nothing for a player the pool does not cover. The wound roll of the same hit
+     * still runs at the end of the tick and may raise it further.
      * 仅服务端：把 {@code part} 的出血<b>提高</b>到至少 {@code minTier}（限制在 {@code 1..4}），与一次为正的出血骰相同
      * （2026-12-04，夏目安安的捣蛋鬼：在其击中处必定造成小流血）。已在 {@code minTier} 或更重等级出血的部位完全保持原样
      * （等级、计时、时长、归属、起因与欠下的后果）。否则经与刻末掷骰相同的写入方法（{@link BodyConditionComponent#applyBleedRoll}）
      * 补足所差的等级：时长重新计，归属（{@code credit}，该出血致死时记在谁名下，null 为无人）与起因（{@code cause}，这一击的死因）
-     * 改为本次调用，不欠任何后果。为 0（已损毁）的部位无血可流。立即同步给所有人；镜像效果在下一个服务端刻结束时跟进。返回是否有
-     * 变化：血量池不覆盖的玩家不做任何事。同一击的伤口掷骰仍在刻末进行，可能使其进一步加重。
+     * 改为本次调用，不欠任何后果。为 0（已损毁）的部位无血可流。立即同步给所有人。返回是否有变化：血量池不覆盖的玩家不做任何事。
+     * 同一击的伤口掷骰仍在刻末进行，可能使其进一步加重。
      */
     public static boolean ensureBleeding(ServerPlayerEntity player, BodyPart part, int minTier, @Nullable UUID credit,
                                          @Nullable Identifier cause) {

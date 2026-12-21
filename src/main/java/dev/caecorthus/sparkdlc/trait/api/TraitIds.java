@@ -45,6 +45,9 @@ public final class TraitIds {
     /** Close Quarters (狭路相逢), a killer melee trait; 夏目安安 registers it as her required trait.
      *  狭路相逢，杀手近战天赋；夏目安安将其登记为必带天赋。 */
     public static final Identifier CLOSE_QUARTERS = KillerTraits.CLOSE_QUARTERS;
+    /** Last Escape (绝处逢生), a hidden killer trait that cancels one death; a risen Schrödinger's Cat never draws it.
+     *  绝处逢生，免去一次死亡的隐藏杀手天赋；起身后的薛定谔之猫不会抽到它。 */
+    public static final Identifier LAST_ESCAPE = KillerTraits.LAST_ESCAPE;
     /** Paranoid (偏执), a killer psycho-mode trait; the Commander registers it as excluded.
      *  偏执，杀手疯魔模式天赋；指挥官将其登记为排除天赋。 */
     public static final Identifier PARANOID = KillerTraits.PARANOID;

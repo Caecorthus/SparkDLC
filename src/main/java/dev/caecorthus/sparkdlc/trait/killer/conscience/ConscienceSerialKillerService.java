@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.trait.killer.conscience;
 
+import dev.caecorthus.sparkdlc.role.killer.serialkiller.SerialKillerConstants;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.mixin.trait.SerialKillerPlayerComponentAccessor;
 import dev.doctor4t.wathe.api.Role;
@@ -24,7 +25,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
 
 /** Handles Serial Killer target rules and Conscience Serial Killer's protected-target rules.
@@ -188,8 +188,7 @@ public final class ConscienceSerialKillerService {
 
     private static void replacePsychoModePrice(PlayerEntity player, BuildShopEntries.ShopContext context) {
         GameWorldComponent gameComponent = GameWorldComponent.KEY.get(player.getWorld());
-        boolean conscienceSerialKiller = isConscienceSerialKiller(player, gameComponent);
-        if (!conscienceSerialKiller) {
+        if (!gameComponent.isRole(player, Noellesroles.SERIAL_KILLER)) {
             return;
         }
         List<ShopEntry> entries = context.getEntries();
@@ -201,7 +200,7 @@ public final class ConscienceSerialKillerService {
             ShopEntry.Builder builder = new ShopEntry.Builder(
                     entry.id(),
                     entry.displayStack().copy(),
-                    psychoModePrice(true, entry.price()),
+                    psychoModePrice(EffectiveTraitService.hasConscience(player), SerialKillerConstants.PSYCHO_PRICE),
                     entry.type()
             )
                     .cooldown(entry.cooldownTicks())

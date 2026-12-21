@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.timekeeper;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperConstants;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;

@@ -22,6 +22,7 @@ import dev.caecorthus.sparkdlc.item.shisiye.ShisiyeItem;
 import dev.caecorthus.sparkdlc.item.throwingknife.ThrowingKnifeRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.guardianangel.GuardianAngelEffects;
+import dev.caecorthus.sparkdlc.role.civilian.saint.SaintKarmaService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
@@ -36,6 +37,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.projectile.PersistentProjectileEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
@@ -247,6 +249,52 @@ public final class ThrowingKnifeGameTest implements FabricGameTest {
             drop(thrower);
             check(knives(stage, thrower).isEmpty(), "the drop key throws nothing outside an active round");
         } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * Hellfire holds the knife (owner 2026-12-16: "迪奥击杀圣徒后不应该能丢出飞刀"): a Killer burning for killing the
+     * Saint, whose carried knife the Hellfire keeps on cooldown, throws nothing on the drop key and keeps the knife; once
+     * the Hellfire is over the same key throws it. No role is read (the holder is no Dio), and the knife's own cooldown,
+     * a stab's on this item, alone stops no throw.
+     * 业火锁住飞刀（所有者 2026-12-16：“迪奥击杀圣徒后不应该能丢出飞刀”）：因击杀圣徒而被业火灼烧的杀手，其携带的飞刀被业火保持在
+     * 冷却中，按丢弃键什么都投不出去，飞刀留在手里；业火结束后同一个键把它投出。不读取职业（持有者不是迪奥）；仅有飞刀自身的冷却
+     * （刺击记在本物品上的冷却）不阻止投掷。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aBurningHolderThrowsNoKnifeUntilTheHellfireIsOver(TestContext context) {
+        Stage stage = new Stage(context, false);
+        ServerPlayerEntity thrower = null;
+        try {
+            thrower = stage.join("hf_thrower", WatheRoles.KILLER, -2.0, 0.0);
+            Item knife = SparkDlcItems.throwingKnife();
+            aimEast(thrower);
+
+            hold(thrower, new ItemStack(knife));
+            thrower.getItemCooldownManager().set(knife, 10 * 20);
+            drop(thrower);
+            check(thrower.getMainHandStack().isEmpty(), "a knife that is merely cooling down is thrown");
+            onlyKnife(stage, thrower).discard();
+            thrower.getItemCooldownManager().remove(knife);
+
+            ItemStack held = new ItemStack(knife);
+            hold(thrower, held);
+            check(SaintKarmaService.inflict(thrower, 5 * 20) && thrower.getItemCooldownManager().isCoolingDown(knife),
+                    "Hellfire puts the carried knife on cooldown");
+            drop(thrower);
+            check(knives(stage, thrower).isEmpty() && thrower.getMainHandStack() == held && held.getCount() == 1,
+                    "a burning holder throws nothing and keeps the knife");
+
+            SaintKarmaService.clear(thrower);
+            drop(thrower);
+            check(thrower.getMainHandStack().isEmpty(), "the knife leaves the hand once the Hellfire is over");
+            onlyKnife(stage, thrower);
+        } finally {
+            if (thrower != null) {
+                SaintKarmaService.clear(thrower);
+            }
             stage.restore();
         }
         context.complete();

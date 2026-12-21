@@ -1,8 +1,8 @@
 package dev.caecorthus.sparkdlc.tablet;
 
 import dev.caecorthus.sparkdlc.gamemode.teamfight.TeamFightRoundComponent;
+import dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService;
 import dev.caecorthus.sparkdlc.item.noose.NooseService;
-import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.net.OpenTabletScreenS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.net.SyncTabletSnapshotS2CPacket;
 import dev.caecorthus.sparkdlc.tablet.net.TabletChatNotifyS2CPacket;
@@ -50,14 +50,15 @@ import java.util.concurrent.ThreadLocalRandom;
  * and meeting/suspect data (fields, action-bar broadcasts, meeting-driven syncs) reach police members only.
  * 每份快照都按观看者所选频道裁剪：成员与聊天只来自该频道，会议/嫌疑人数据（字段、动作栏广播、会议同步）只发给义警成员。</p>
  *
- * <p>Identities are additionally redacted per viewer by {@link TabletIdentityRules}: anonymous channels
- * ({@link TabletChannel#anonymousSenders()}, killer) by link state, task-gated channels
- * ({@link TabletChannel#revealsAfterTasks()}, police) by the viewer's completed tasks this round. A hidden sender's chat
- * row carries no UUID or name, and hidden members never enter the member list (tablets draw no member outlines, see
- * TabletClientHighlights). Membership and push fan-out stay identity-based.
- * 身份还会经 TabletIdentityRules 按观看者逐人裁剪：匿名频道（杀手）按互认状态，任务解锁频道（义警）按查看者本局已完成的
- * 任务数。被隐藏发送者的聊天行不含 UUID 与名字，被隐藏成员不会进入成员列表（平板不描边成员，见 TabletClientHighlights）。
- * 成员资格与推送范围仍由身份决定。</p>
+ * <p>Identities in anonymous channels ({@link TabletChannel#anonymousSenders()}, killer) are additionally redacted per
+ * viewer by link state ({@link TabletLinkRules#revealsIdentity}). A hidden sender's chat row carries no UUID or name,
+ * and hidden members never enter the member list (tablets draw no member outlines, see TabletClientHighlights): a UUID
+ * alone resolves to a skin, a tab-list name and an outline on the client. Membership and push fan-out stay
+ * identity-based, with the police channel joined only once the holder's tasks are done
+ * ({@link TabletChannelRules#joined}).
+ * 匿名频道（杀手）的身份还会按观看者的互认状态逐人裁剪（TabletLinkRules.revealsIdentity）。被隐藏发送者的聊天行不含 UUID
+ * 与名字，被隐藏成员不会进入成员列表（平板不描边成员，见 TabletClientHighlights）：客户端仅凭 UUID 即可解析出皮肤、玩家列表名字
+ * 与描边。成员资格与推送范围仍由身份决定，其中义警频道要等持有者做完任务才加入（TabletChannelRules.joined）。</p>
  *
  * <p>The team channel ({@link TabletChannel#isTeamScoped()}) is one channel value for every team fight team, so this
  * class splits it per team wherever a message is stored, read or delivered: {@code sendTeamChat} writes the sender's
@@ -75,14 +76,12 @@ import java.util.concurrent.ThreadLocalRandom;
  * besides the periodic sync, {@code DronePilotService} pushes a snapshot when a pilot session starts or ends.
  * 无人机行只为拥有无人机功能的观看者填充，且只列出查看者自己的无人机；除周期同步外，DronePilotService 在驾驶会话开始或结束时推送快照。</p>
  *
- * <p>Camera rows are filled only for viewers holding {@link TabletFeature#CAMERAS} (living police-network members while
- * a camera of the channel stands) and list the wall cameras of every owner on the police channel; an owner's name is
- * sent only under the police
- * channel's own identity rule. Besides the periodic sync, the Seeker's device service calls
+ * <p>Camera rows are filled only for viewers holding {@link TabletFeature#CAMERAS} (living police-channel members while
+ * a camera of the channel stands) and list the wall cameras of every owner on the police channel. Besides the
+ * periodic sync, the Seeker's device service calls
  * {@link #syncPoliceMembers} when a camera is placed or destroyed.
- * 摄像头行只为拥有摄像头功能的观看者填充（有该频道的摄像头存在时的存活义警网络成员），并列出身处义警频道的每名拥有者的摄像头；
- * 拥有者的名字只按
- * 义警频道自身的身份规则下发。除周期同步外，搜寻者的设备服务在摄像头被放置或损坏时调用 syncPoliceMembers。</p>
+ * 摄像头行只为拥有摄像头功能的观看者填充（有该频道的摄像头存在时的存活义警频道成员），并列出身处义警频道的每名拥有者的摄像头。
+ * 除周期同步外，搜寻者的设备服务在摄像头被放置或损坏时调用 syncPoliceMembers。</p>
  *
  * <p>The server remembers the last snapshot each client holds: periodic and fan-out syncs skip a viewer whose
  * snapshot is unchanged, while direct single-player syncs ({@link #syncTo}, {@link #syncPair}, a client request) always
@@ -129,10 +128,10 @@ public final class TabletStateService {
 
     /**
      * Wathe server-side task hook (REAL and FAKE mood roles alike): counts the task for any player with a round role.
-     * The completion that crosses {@link TabletIdentityRules#POLICE_REVEAL_TASKS} tells a police-network player that
-     * member identities are unlocked and resyncs their tablet; nobody else learns anything.
-     * Wathe 服务端任务钩子（真实与虚假心情身份都会触发）：为任何拥有局内身份的玩家计数。跨过解锁门槛的那一次完成会通知
-     * 义警网络玩家成员身份已解锁并重新同步其平板；其他人不会得到任何信息。
+     * The completion that opens the police channel ({@link TabletChannelRules#POLICE_JOIN_TASKS}) tells the player and
+     * resyncs the channel, whose member list now has them.
+     * Wathe 服务端任务钩子（真实与虚假心情身份都会触发）：为任何拥有局内身份的玩家计数。使义警频道开放的那一次完成会通知该玩家，
+     * 并重新同步该频道，其成员列表中从此有这名玩家。
      */
     public static void onTaskComplete(ServerPlayerEntity player) {
         if (player == null) {
@@ -145,19 +144,16 @@ public final class TabletStateService {
         TabletWorldComponent tablet = TabletWorldComponent.KEY.get(world);
         int previous = tablet.completedTasks(player.getUuid());
         int done = tablet.recordCompletedTask(player.getUuid());
-        // Identity channels, not the viewed one: an Impostor viewing the killer channel still unlocks police identities.
-        // 按身份频道而非当前查看的频道判断：正在查看杀手频道的内鬼同样会解锁义警身份。
-        if (!TabletIdentityRules.crossesRevealThreshold(previous, done)
-                || !TabletChannelResolver.identityChannels(player).contains(TabletChannel.POLICE)) {
+        Set<TabletChannel> identity = TabletChannelResolver.identityChannels(player);
+        if (TabletChannelRules.policeTasksRemaining(identity, previous) == 0
+                || TabletChannelRules.policeTasksRemaining(identity, done) > 0) {
             return;
         }
         player.sendMessage(Text.translatable(
                 "message.sparkdlc.tablet.police_identities_unlocked",
-                TabletIdentityRules.POLICE_REVEAL_TASKS
+                TabletChannelRules.POLICE_JOIN_TASKS
         ), false);
-        if (TabletAccess.carriesTablet(player)) {
-            syncTo(player);
-        }
+        syncPoliceMembers(world);
     }
 
     public static void openTablet(ServerPlayerEntity player) {
@@ -493,7 +489,8 @@ public final class TabletStateService {
 
     public static void callMeeting(ServerPlayerEntity caller) {
         TabletChannelResolver.Access access = meetingFeatureAccess(caller);
-        if (access == null) {
+        // A tablet left open when the cuffs went on calls no meeting. / 戴上手铐时仍开着的平板召集不了会议。
+        if (access == null || HandcuffsService.refusesHands(caller)) {
             return;
         }
         ServerWorld world = caller.getServerWorld();
@@ -728,10 +725,10 @@ public final class TabletStateService {
     }
 
     /**
-     * Pushes a changed snapshot to every holder on the police network, without a notice: the Seeker's device service
+     * Pushes a changed snapshot to every holder on the police channel, without a notice: the Seeker's device service
      * calls it when a wall camera is placed or destroyed, so the camera section follows at once instead of waiting
      * for the periodic sync.
-     * 向义警网络的每名持有者推送有变化的快照，不带提示：搜寻者的设备服务在摄像头被放置或损坏时调用，使摄像头分区立即更新，
+     * 向义警频道的每名持有者推送有变化的快照，不带提示：搜寻者的设备服务在摄像头被放置或损坏时调用，使摄像头分区立即更新，
      * 而不必等待周期同步。
      */
     public static void syncPoliceMembers(ServerWorld world) {
@@ -798,8 +795,6 @@ public final class TabletStateService {
         boolean meetingFeatures = factionView != null && factionView.hasMeetingFeatures();
         Set<UUID> electorate = meetingFeatures ? TabletAccess.policeElectorate(roster) : Set.of();
         Set<UUID> links = tablet.identityLinks(viewerUuid);
-        // Dead viewers keep the count they reached while alive. / 死亡查看者沿用存活时达到的任务数。
-        int tasksDone = tablet.completedTasks(viewerUuid);
 
         // Countdowns travel as end ticks (v10), so a running one no longer defeats the unchanged-snapshot skip.
         // 倒计时以结束 tick 下发（v10），进行中的倒计时不再让“快照未变则跳过”失效。
@@ -813,13 +808,14 @@ public final class TabletStateService {
                 meetingFeatures && electorate.contains(viewerUuid),
                 meetingFeatures ? TabletRules.deadlineTick(now, tablet.meetingCooldownTicks(now)) : 0,
                 meetingFeatures ? tablet.remainingMeetingCalls(viewerUuid) : 0,
-                connectionRows(world, roster, factionView, viewerUuid, links, tasksDone),
-                chatRows(viewer, tablet, channel, links, tasksDone),
+                connectionRows(world, roster, factionView, viewerUuid, links),
+                chatRows(viewer, tablet, channel, links),
                 meetingFeatures ? meetingSnapshot(world, tablet, viewer, electorate) : TabletSnapshot.Meeting.inactive(),
                 meetingFeatures ? suspectRows(world, tablet, viewerUuid, electorate) : List.of(),
                 access.featureMask(),
                 access.hasFeature(TabletFeature.DOOR_LOG) ? DoorLogTabletSnapshots.rows(viewer, tablet) : List.of(),
-                TabletIdentityRules.tasksRemaining(channel, tasksDone),
+                TabletChannelRules.policeTasksRemaining(
+                        TabletChannelResolver.identityChannels(viewer), tablet.completedTasks(viewerUuid)),
                 access.hasFeature(TabletFeature.DRONE) ? DroneTabletSnapshots.rows(viewer) : List.of(),
                 access.hasFeature(TabletFeature.SABOTAGE)
                         ? SabotageTabletSnapshots.rows(world, SabotageAccess.trackOf(viewer)) : List.of(),
@@ -832,12 +828,7 @@ public final class TabletStateService {
                 )),
                 TabletRules.deadlineTick(now, tablet.chatCooldownTicks(viewerUuid, now)),
                 tablet.chatIntervalTicks(),
-                // The police network's own identity rule decides whose camera is named, whatever channel is viewed.
-                // 由义警网络自身的身份规则决定显示谁的摄像头归属，与当前查看的频道无关。
-                access.hasFeature(TabletFeature.CAMERAS)
-                        ? SeekerSharedCameras.tabletRows(viewer, owner -> TabletIdentityRules.revealsIdentity(
-                                TabletChannel.POLICE, viewerUuid, owner, links, tasksDone))
-                        : List.of(),
+                access.hasFeature(TabletFeature.CAMERAS) ? SeekerSharedCameras.tabletRows(viewer) : List.of(),
                 access.hasFeature(TabletFeature.POWER_MONITOR) ? PowerMonitorTabletSnapshots.rows(world) : List.of()
         );
     }
@@ -866,8 +857,7 @@ public final class TabletStateService {
             ServerPlayerEntity viewer,
             TabletWorldComponent tablet,
             @Nullable TabletChannel channel,
-            Set<UUID> links,
-            int tasksDone
+            Set<UUID> links
     ) {
         if (channel == null) {
             return List.of();
@@ -883,8 +873,8 @@ public final class TabletStateService {
                             : TabletSnapshot.ChatRow.hidden(message.message(), message.signal()))
                     .toList();
         }
-        // Stored history keeps real senders, so earlier messages reveal once a link forms or tasks unlock.
-        // 存储的历史保留真实发送者，因此互认或任务解锁后之前的消息也会显示名字。
+        // Stored history keeps real senders, so earlier messages reveal once a link forms.
+        // 存储的历史保留真实发送者，因此互认后之前的消息也会显示名字。
         GameWorldComponent game = GameWorldComponent.KEY.get(viewer.getWorld());
         record TimedRow(long timeMillis, TabletSnapshot.ChatRow row) {}
         List<TimedRow> rows = new ArrayList<>();
@@ -895,7 +885,7 @@ public final class TabletStateService {
                 ? tablet.teamChatHistory(TeamFightRoundComponent.KEY.get(viewer.getWorld()).teamOf(viewer))
                 : tablet.chatHistory(channel);
         for (var message : history) {
-            var row = TabletIdentityRules.revealsIdentity(channel, viewerUuid, message.senderUuid(), links, tasksDone)
+            var row = TabletLinkRules.revealsIdentity(channel, viewerUuid, message.senderUuid(), links)
                     ? new TabletSnapshot.ChatRow(message.senderUuid(), message.senderName(), message.message())
                     : hiddenChatRow(game, channel, message.senderUuid(), message.message());
             rows.add(new TimedRow(message.timeMillis(), row));
@@ -920,8 +910,7 @@ public final class TabletStateService {
             Map<UUID, TabletChannelResolver.Access> roster,
             @Nullable TabletChannel channel,
             UUID viewerUuid,
-            Set<UUID> links,
-            int tasksDone
+            Set<UUID> links
     ) {
         if (channel == null || channel.isProximity()) {
             // No member list on the public channel: listing nearby holders would be a radar through walls.
@@ -939,11 +928,9 @@ public final class TabletStateService {
                 .filter(entry -> entry.getValue().isMember(channel))
                 // The team channel lists the viewer's own team only. / 团队频道只列出查看者自己的队伍。
                 .filter(entry -> sharesChannelGroup(world, channel, viewerUuid, entry.getKey()))
-                // Hidden members (unlinked, or police before the task unlock) are dropped before any player lookup,
-                // so their UUID/name never reach the row; a locked police viewer is left with only their own row.
-                // 被隐藏的成员（未互认，或任务解锁前的义警）在查找玩家之前就被剔除，其 UUID/名字不会进入行数据；
-                // 未解锁的义警查看者只剩自己这一行。
-                .filter(entry -> TabletIdentityRules.revealsIdentity(channel, viewerUuid, entry.getKey(), links, tasksDone))
+                // Hidden (unlinked) members are dropped before any player lookup, so their UUID/name never reach the
+                // row. / 被隐藏（未互认）的成员在查找玩家之前就被剔除，其 UUID/名字不会进入行数据。
+                .filter(entry -> TabletLinkRules.revealsIdentity(channel, viewerUuid, entry.getKey(), links))
                 .map(entry -> world.getServer().getPlayerManager().getPlayer(entry.getKey()))
                 .filter(Objects::nonNull)
                 .sorted(order)
@@ -955,7 +942,7 @@ public final class TabletStateService {
         Set<String> aliases = new LinkedHashSet<>();
         for (var entry : roster.entrySet()) {
             if (entry.getValue().isMember(channel)
-                    && !TabletIdentityRules.revealsIdentity(channel, viewerUuid, entry.getKey(), links, tasksDone)) {
+                    && !TabletLinkRules.revealsIdentity(channel, viewerUuid, entry.getKey(), links)) {
                 String alias = TabletAnonymousAliases.aliasFor(game, channel, entry.getKey());
                 if (alias != null) aliases.add(alias);
             }

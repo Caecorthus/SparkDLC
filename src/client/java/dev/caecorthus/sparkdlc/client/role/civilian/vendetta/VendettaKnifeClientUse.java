@@ -2,6 +2,8 @@ package dev.caecorthus.sparkdlc.client.role.civilian.vendetta;
 
 import dev.caecorthus.sparkdlc.client.item.blade.BladeClientStabs;
 import dev.caecorthus.sparkdlc.item.blade.BladeStance;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceRaycast;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.UseVendettaKnifeC2SPacket;
 import dev.caecorthus.sparkdlc.role.civilian.vendetta.VendettaKnifeRules;
@@ -94,7 +96,7 @@ public final class VendettaKnifeClientUse {
     /**
      * What the knife would hit, or null: for an active Vendetta her bound killer (or its Raven Form crow); for any
      * other holder (owner 2026-12-01, {@code VendettaKnifeRules.wields}) the nearest living player or crow in reach,
-     * as a knife picks. / 刀会命中的目标，没有则为 null：激活的仇杀客为其绑定的杀手（或其化鸦乌鸦）；其他持有者（所有者
+     * as a knife picks (a Seeker device too). / 刀会命中的目标，没有则为 null：激活的仇杀客为其绑定的杀手（或其化鸦乌鸦）；其他持有者（所有者
      * 2026-12-01，{@code VendettaKnifeRules.wields}）为距离内最近的存活玩家或乌鸦，与小刀的选靶相同。
      */
     private static @Nullable Entity aimedTarget(PlayerEntity attacker) {
@@ -104,7 +106,9 @@ public final class VendettaKnifeClientUse {
                     attacker,
                     entity -> entity instanceof PlayerEntity target && target != attacker
                             && GameFunctions.isPlayerAliveAndSurvival(target)
-                            || entity instanceof BlackRavenCrowEntity,
+                            || entity instanceof BlackRavenCrowEntity
+                            || entity instanceof SeekerDeviceEntity device && device.canHit()
+                            && !SeekerDeviceRaycast.isOwnDevice(attacker, device),
                     VendettaKnifeRules.MAX_RANGE
             );
             return collision instanceof EntityHitResult entityHit ? entityHit.getEntity() : null;

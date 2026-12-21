@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc.block;
 
-import dev.caecorthus.sparkdlc.block.SparkBedBlock;
 import dev.doctor4t.wathe.api.event.TaskComplete;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import net.minecraft.entity.effect.StatusEffectInstance;

@@ -120,7 +120,8 @@ public final class LobbyMapReset {
                 MapVotingComponent.KEY.get(world.getServer().getScoreboard()).isVotingActive(),
                 isPrepared(world),
                 GameFunctions.getReadyPlayerCount(world),
-                gameMode.minPlayerCount
+                dev.caecorthus.sparkdlc.component.LobbyMapResetComponent.KEY.get(world.getScoreboard())
+                        .autoStartThreshold(gameMode.minPlayerCount)
         );
         if (!resetFirst || !begin(world)) {
             return false;
@@ -373,6 +374,17 @@ public final class LobbyMapReset {
                     world.getServer().getTicks() + LobbyMapResetRules.TICKET_HOLD_AFTER_START_TICKS
             );
         }
+    }
+
+    /**
+     * The old-rounds switch was toggled on a running server: a reset does not survive it either. Unlike
+     * {@link #clear}, the worlds are still open, so the chunk tickets a finished reset holds are given back first.
+     * 在运行中的服务器上切换旧版开局开关：重置同样不会跨越它。与 {@link #clear} 不同，此时世界仍然开着，
+     * 因此先归还已完成的重置仍持有的区块票据。
+     */
+    public static void clearForSwitch() {
+        releaseHeldTickets();
+        clear();
     }
 
     /** Server stopped: a reset never survives a restart. / 服务器停止：重置不会跨越重启。 */

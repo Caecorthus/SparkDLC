@@ -9,6 +9,7 @@ import dev.caecorthus.sparkdlc.mixin.compat.noellesroles.HiddenBodiesWorldCompon
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphBodyDisguiseWorldComponent;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.voice.WatheVoiceGroups;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
@@ -44,14 +45,15 @@ public final class BodyRevival {
     }
 
     /**
-     * Server only. In order, exactly as a T-Virus revive: off Wathe's dead list, own camera, adventure, effects cleared,
-     * full health and air, back to the body, inventory cleared, poison reset, the per-owner death traces forgotten;
+     * Server only. As in a T-Virus revive: off Wathe's dead list, own camera, adventure, effects cleared,
+     * full health and air, back to the body, poison reset, the per-owner death traces forgotten, inventory cleared,
+     * the former life's trait snapshots forgotten;
      * then {@code role} (recorded in the replay under {@code replayCause}) announced through {@code RoleAssigned},
      * {@code balance} set and the shop rebuilt for the role; then the body is discarded, the voice group reset and the
      * welcome announcement of the new role sent. {@code world} is the body's world, which the
      * caller has checked is the owner's too; {@code label} names the caller in the log lines.
-     * 仅服务端。顺序与 T病毒复活完全相同：移出 Wathe 死亡名单、取回自己的镜头、冒险模式、清除效果、回满生命与氧气、回到尸体处、清空
-     * 背包、重置中毒、遗忘按尸体主人记录的死亡痕迹；然后是 {@code role}（在回放中以 {@code replayCause} 为原因记录），经
+     * 仅服务端。与 T病毒复活一样：移出 Wathe 死亡名单、取回自己的镜头、冒险模式、清除效果、回满生命与氧气、回到尸体处、重置中毒、
+     * 遗忘按尸体主人记录的死亡痕迹、清空背包、遗忘上一条命的词条快照；然后是 {@code role}（在回放中以 {@code replayCause} 为原因记录），经
      * {@code RoleAssigned} 通知，设置 {@code balance} 并按职业重建商店；随后移除尸体、重置语音分组并发送新身份的欢迎播报。
      * {@code world} 是尸体所在的世界，调用方已确认它也是
      * 尸体主人所在的世界；{@code label} 是日志中对调用方的称呼。
@@ -63,6 +65,7 @@ public final class BodyRevival {
 
         backToLife(world, owner, body.getPos(), body.getYaw(), owner.getPitch());
         owner.getInventory().clear();
+        SparkTraitsApi.forgetFormerLifeTraits(owner);
         takeRole(world, owner, role, replayCause, balance, label);
 
         body.discard();

@@ -4,10 +4,8 @@ import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.client.gui.card.InventoryCardPaint;
 import dev.caecorthus.sparkdlc.SparkDlcFactions;
 import dev.caecorthus.sparkdlc.client.hud.TarotDivinationHudRenderer;
-import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotDivinationClientState;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerEntries.Entry;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerEntries.Section;
-import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerLayout;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerLayout.Block;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerLayout.Content;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerLayout.Footer;
@@ -17,28 +15,25 @@ import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerLayou
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerLayout.Rect;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerLayout.RunningHead;
 import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerLayout.TitleBar;
-import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotLedgerPaint;
-import dev.caecorthus.sparkdlc.client.role.civilian.tarotreader.TarotReadingLog;
 import dev.caecorthus.sparkdlc.net.OpenTarotDivinationSelectorS2CPacket;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.MutableText;
 import net.minecraft.text.OrderedText;
 import net.minecraft.text.Text;
+import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Draws {@link TarotDivinationSelectorScreen}'s ledger from one {@link View} of the screen state per frame. It keeps
+ * Draws {@link TarotDivinationSelectorScreen}'s reading cloth from one {@link View} of the screen state per frame. It keeps
  * the labels and colours built for one {@code init()} but no input or session state: selecting, scrolling and the
  * paid submission stay in the screen. Leak guard: the only per-row marks are the self tag and the stamps from this
  * reader's own {@link TarotReadingLog}.
- * 按界面每帧提供的 {@link View} 绘制 {@link TarotDivinationSelectorScreen} 的账簿。它保存一次 {@code init()}
+ * 按界面每帧提供的 {@link View} 绘制 {@link TarotDivinationSelectorScreen} 的占卜桌布。它保存一次 {@code init()}
  * 生成的文字与颜色，但不持有输入或会话状态：选中、滚动与付费提交仍由界面处理。防泄露：唯一的逐行标记是“你”标签与
  * 本人 {@link TarotReadingLog} 中的印记。
  */
@@ -47,7 +42,29 @@ final class TarotLedgerRenderer {
     private static final int TOOLTIP_Z = 400;
 
     private final TextRenderer textRenderer;
-    private final Text title;
+    private final TitleBar bar;
+    private final String heading;
+    private final int headingScale;
+    private final int headingEnd;
+    private final List<Rect> tabs;
+    private final int forfeitWidth;
+    private final int divineWidth;
+    private final int escWidth;
+    private final String empty;
+    private final int emptyX;
+    private final String noMatchHint;
+    private final int hintX;
+    private final Map<Section, Header> headers = new EnumMap<>(Section.class);
+    private final List<Cell> cells = new ArrayList<>();
+    private @Nullable Content measured;
+    private @Nullable TarotReadingLog.Reading newest;
+    private String matchCount = "";
+    private int countX;
+    private @Nullable FooterLine line;
+    private Hit lastHover = Hit.NONE;
+    private int lastAge;
+    private boolean lastArmed;
+    private @Nullable Tooltip tooltip;
     private final int mode;
     private final boolean identity;
     private final Panel panel;
@@ -66,7 +83,6 @@ final class TarotLedgerRenderer {
      */
     TarotLedgerRenderer(TextRenderer textRenderer, Text title, int mode, Panel panel, int totalCount) {
         this.textRenderer = textRenderer;
-        this.title = title;
         this.mode = mode;
         this.identity = mode == OpenTarotDivinationSelectorS2CPacket.MODE_IDENTITY;
         this.panel = panel;
@@ -77,7 +93,7 @@ final class TarotLedgerRenderer {
         sectionColors.put(Section.NEUTRAL, TarotDivinationHudRenderer.factionColor(FactionIds.NEUTRAL));
         sectionColors.put(Section.WITCH, TarotDivinationHudRenderer.factionColor(SparkDlcFactions.WITCH));
         sectionColors.put(Section.JIAHAO, TarotDivinationHudRenderer.factionColor(SparkDlcFactions.JIAHAO));
-        sectionColors.put(Section.SPECIAL, TarotLedgerPaint.SPECIAL & 0xFFFFFF);
+        sectionColors.put(Section.SPECIAL, TarotTablePaint.SPECIAL & 0xFFFFFF);
 
         // No amount after "Paid": the price actually paid is not sent to the client (see TarotLedgerLayout.titleBar).
         // “已付”后不写金额：实际成交价不会下发到客户端（见 TarotLedgerLayout.titleBar）。
@@ -87,414 +103,360 @@ final class TarotLedgerRenderer {
         selfTagWidth = textRenderer.getWidth(selfTag);
         forfeit = Text.translatable("screen.sparkdlc.tarot.forfeit");
         divine = Text.translatable("screen.sparkdlc.tarot.divine");
+        sectionColors.replaceAll((section, rgb) -> TarotTablePaint.suitColor(rgb));
+        tabs = panel.tabs();
+        bar = TarotLedgerLayout.titleBar(panel, textRenderer.getWidth(paidLabel));
+        headingScale = textRenderer.getWidth(title) * 2 <= bar.titleMaxWidth() - 8 ? 2 : 1;
+        heading = ellipsize(title.getString(), (bar.titleMaxWidth() - 8) / headingScale);
+        headingEnd = bar.titleX() + textRenderer.getWidth(heading) * headingScale;
+        forfeitWidth = textRenderer.getWidth(forfeit);
+        divineWidth = textRenderer.getWidth(divine);
+        escWidth = textRenderer.getWidth(ESC_LABEL);
+        Text emptyLabel = totalCount == 0 ? Text.translatable("screen.sparkdlc.tarot.empty")
+                : TarotLedgerText.noMatch(identity);
+        empty = ellipsize(emptyLabel.getString(), panel.listWidth());
+        emptyX = panel.centerX() - textRenderer.getWidth(empty) / 2;
+        noMatchHint = ellipsize(Text.translatable("screen.sparkdlc.tarot.none.hint").getString(), panel.listWidth());
+        hintX = panel.centerX() - textRenderer.getWidth(noMatchHint) / 2;
     }
 
-    /**
-     * The footer as it is drawn for {@code selected}, so the screen hit-tests the same button it shows.
-     * 按 {@code selected} 绘制时的页脚，界面据此进行命中判定，与显示的按钮一致。
-     */
+    /** The input path and renderer share the same measured button and question.
+     * 输入和绘制共用同一份按钮与问句布局。 */
     Footer footer(@Nullable Entry selected) {
-        return footer(footerLine(selected));
+        return footerLine(selected).footer();
     }
 
-    /**
-     * Everything but the search field and the tooltip: chrome, list and footer.
-     * 除搜索框与提示框外的全部内容：外框、列表与页脚。
-     */
+    private FooterLine footerLine(@Nullable Entry selected) {
+        if (line == null || line.entry() != selected) {
+            Text text = selected == null ? TarotLedgerText.hint(identity)
+                    : TarotLedgerText.question(identity, selected.label());
+            int width = textRenderer.getWidth(text);
+            Footer footer = TarotLedgerLayout.footer(panel, escWidth, forfeitWidth, width, selected != null, divineWidth);
+            OrderedText message = selected != null && footer.messageEllipsized()
+                    ? TarotLedgerText.fitQuestion(textRenderer, identity, selected.label(), footer.messageMaxWidth())
+                    : text.asOrderedText();
+            line = new FooterLine(selected, footer, message, textRenderer.getWidth(message));
+        }
+        return line;
+    }
+
     void draw(DrawContext c, View v) {
-        FooterLine line = footerLine(v.selected());
+        TarotReadingLog.Reading latest = TarotDivinationClientState.readingLog().newest().orElse(null);
+        if (v.content() != measured || latest != newest) {
+            measure(v);
+            measured = v.content();
+            newest = latest;
+            lastHover = Hit.NONE;
+            tooltip = null;
+        }
         drawChrome(c, v);
         drawList(c, v);
-        drawFooter(c, v, line, footer(line));
+        drawFooter(c, v, footerLine(v.selected()));
     }
 
     /**
-     * Tooltips at z 400, placed by the layout so they never cover their anchor, the footer or the rod.
-     * 提示框位于 z 400，由布局定位，绝不遮住锚点、页脚或滑杆。
+     * Positions at scroll zero. Filtering changes the grid contents, a received reading can change the room for
+     * a name. Pointer movement and scrolling change neither.
+     * 位置按滚动为零计算。筛选改变内容，收到占卜结果可能改变名称可用宽度。悬停和滚动均不影响二者。
      */
-    void drawTooltip(DrawContext c, View v) {
-        Hit hover = v.hover();
-        List<Text> lines;
-        Rect anchor;
-        if (hover.kind() == HitKind.CELL) {
-            Rect cell = TarotLedgerLayout.cell(panel, v.content(), hover.cell(), v.scroll());
-            Entry entry = v.cells().get(hover.cell());
-            boolean nameCut = textRenderer.getWidth(entry.label()) > nameMaxWidth(entry, cell.width(), false);
-            lines = TarotLedgerText.cellTooltip(entry, reading(entry).orElse(null), nameCut,
-                    v.armed() && v.isSelected(entry));
-            anchor = TarotLedgerLayout.nameAnchor(cell);
-        } else if (hover.kind() == HitKind.TAB && hover.section() != null) {
-            Block block = v.content().block(hover.section());
-            if (block == null) {
-                return;
-            }
-            lines = List.of(TarotLedgerText.sectionLabel(hover.section()),
-                    TarotLedgerText.count(identity, block.count()));
-            anchor = panel.tabs().get(TarotLedgerLayout.TAB_SECTIONS.indexOf(hover.section()));
-        } else {
-            return;
+    private void measure(View v) {
+        matchCount = v.cells().size() + "/" + totalCount;
+        countX = panel.countRight() - textRenderer.getWidth(matchCount);
+        headers.clear();
+        for (Block block : v.content().blocks()) {
+            Section section = block.section();
+            String count = TarotLedgerText.count(identity, block.count()).getString();
+            int right = panel.headerRight() - textRenderer.getWidth(count);
+            String label = ellipsize(TarotLedgerText.sectionLabel(section).getString(),
+                    right - panel.headerLabelX() - 6);
+            int color = sectionColors.getOrDefault(section, TarotTablePaint.GOLD);
+            headers.put(section, new Header(label, count, right, color));
         }
-        if (lines.isEmpty()) {
-            return;
+        cells.clear();
+        for (int i = 0; i < v.cells().size(); i++) {
+            Entry entry = v.cells().get(i);
+            Rect rect = TarotLedgerLayout.cell(panel, v.content(), i, 0);
+            TarotReadingLog.Reading reading = TarotDivinationClientState.readingLog()
+                    .latest(mode, entry.target()).orElse(null);
+            int room = TarotLedgerLayout.nameMaxWidth(rect.width(), entry.self() ? selfTagWidth : 0, reading != null);
+            String name = ellipsize(entry.label(), room);
+            int tag = rect.x() + TarotLedgerLayout.CELL_TEXT_X + textRenderer.getWidth(name)
+                    + TarotLedgerLayout.TRAIL_GAP;
+            int stamp = tag + (entry.self() ? selfTagWidth + TarotLedgerLayout.TRAIL_GAP : 0);
+            int tint = identity ? InventoryCardPaint.mix(TarotLedgerPaint.gemCore(entry.rgb()), TarotTablePaint.TEXT,
+                    0.25D) : TarotTablePaint.GOLD;
+            cells.add(new Cell(entry, rect, name, tag, stamp, tint, reading));
         }
-        // Long lines (the full joke-role name, a verdict at 320x240) wrap to the list area, so the box never
-        // reaches the rod or the screen edge. 过长的行按列表区域换行，提示框不会压到滑杆或超出屏幕。
-        int maxWidth = TarotLedgerLayout.tooltipMaxWidth(panel);
-        List<OrderedText> pieces = new ArrayList<>();
-        List<Integer> colors = new ArrayList<>();
-        for (int i = 0; i < lines.size(); i++) {
-            int color = i == 0 ? InventoryCardPaint.TEXT : InventoryCardPaint.FAINT;
-            for (OrderedText piece : textRenderer.wrapLines(lines.get(i), maxWidth)) {
-                pieces.add(piece);
-                colors.add(color);
-            }
-        }
-        int tipWidth = 0;
-        for (OrderedText piece : pieces) {
-            tipWidth = Math.max(tipWidth, textRenderer.getWidth(piece));
-        }
-        int tipHeight = TarotLedgerLayout.tooltipHeight(pieces.size());
-        Rect box = TarotLedgerLayout.tooltip(panel, anchor, tipWidth, tipHeight);
-        MatrixStack matrices = c.getMatrices();
-        matrices.push();
-        matrices.translate(0, 0, TOOLTIP_Z);
-        InventoryCardPaint.brassTooltip(c, box.x(), box.y(), box.width(), box.height());
-        for (int i = 0; i < pieces.size(); i++) {
-            c.drawText(textRenderer, pieces.get(i), box.x(), box.y() + TarotLedgerLayout.tooltipLineY(i),
-                    colors.get(i), true);
-        }
-        matrices.pop();
     }
 
-    // ================================================================ chrome and list
-
     private void drawChrome(DrawContext c, View v) {
-        Rect frame = panel.frame();
-        InventoryCardPaint.panel(c, frame.x(), frame.y(), frame.width(), frame.height());
-        TitleBar bar = TarotLedgerLayout.titleBar(panel, textRenderer.getWidth(paidLabel));
-        Rect well = panel.well();
         Hit hover = v.hover();
-        boolean focused = v.searchFocused();
-        boolean clearShown = !v.query().isEmpty();
-        List<Rect> tabs = panel.tabs();
         Section active = TarotLedgerLayout.activeSection(v.content(), v.scroll());
         InventoryCardPaint.batch(c, () -> {
-            TarotLedgerPaint.titleBand(c, frame.x(), frame.y(), frame.width());
-            TarotDivinationHudRenderer.drawIcon(c, bar.iconX(), bar.iconY());
-            TarotLedgerPaint.searchWell(c, well.x(), well.y(), well.width(), well.height(), focused);
-            if (clearShown) {
-                TarotLedgerPaint.clear5(c, panel.clearX(), panel.clearY(), hover.kind() == HitKind.CLEAR
-                        ? InventoryCardPaint.TEXT_HI : InventoryCardPaint.FAINT);
+            TarotTablePaint.cloth(c, panel);
+            TarotTablePaint.search(c, panel, v.searchFocused(), !v.query().isEmpty(), hover.kind() == HitKind.CLEAR);
+            TarotTablePaint.coin(c, bar.paidX() - 12, bar.titleY());
+            if (panel.windowWidth() == 0) {
+                TarotDivinationHudRenderer.drawIcon(c, bar.iconX(), bar.iconY());
+            } else {
+                TarotTablePaint.suit(c, Section.SPECIAL, bar.iconX(), bar.iconY() + 1, TarotTablePaint.GOLD);
             }
             for (int i = 0; i < tabs.size(); i++) {
                 Section section = TarotLedgerLayout.TAB_SECTIONS.get(i);
-                Rect tab = tabs.get(i);
-                // A tab with no matches uses the HUD's empty-faction outline and stays inert (no wash, no click).
-                // 无匹配的标签沿用占卜表空阵营的描边样式，且不响应（无底色、不可点击）。
-                boolean present = v.content().block(section) != null;
-                if (present && hover.kind() == HitKind.TAB && hover.section() == section) {
-                    InventoryCardPaint.roundedFill(c, tab.x(), tab.y(), tab.width(), tab.height(),
-                            TarotLedgerPaint.ICON_HOVER);
-                } else if (present && section == active) {
-                    InventoryCardPaint.roundedFill(c, tab.x(), tab.y(), tab.width(), tab.height(),
-                            TarotLedgerPaint.ICON_ACTIVE);
-                }
-                TarotLedgerPaint.sectionMark(c, tab.x() + TarotLedgerLayout.TAB_MARK_X,
-                        tab.y() + TarotLedgerLayout.TAB_MARK_Y, sectionColor(section), !present);
+                TarotTablePaint.tab(c, tabs.get(i), section, sectionColors.get(section), headers.containsKey(section),
+                        section == active, hover.kind() == HitKind.TAB && hover.section() == section);
             }
         });
-
-        c.drawText(textRenderer, ellipsize(title.getString(), bar.titleMaxWidth()), bar.titleX(), bar.titleY(),
-                InventoryCardPaint.TITLE, false);
-        c.drawText(textRenderer, paidLabel, bar.paidX(), bar.titleY(), InventoryCardPaint.FAINT, true);
+        TarotTablePaint.spread(c, panel, headingEnd, bar.paidX(), v.selected() != null);
+        MatrixStack matrices = c.getMatrices();
+        matrices.push();
+        matrices.translate(bar.titleX(), bar.titleY() - (headingScale - 1) * 4, 0);
+        matrices.scale(headingScale, headingScale, 1.0F);
+        c.drawText(textRenderer, heading, 0, 0, TarotTablePaint.PAPER, false);
+        matrices.pop();
+        c.drawText(textRenderer, paidLabel, bar.paidX(), bar.titleY(), TarotTablePaint.GOLD, false);
         if (v.query().isEmpty()) {
-            int shift = focused ? TarotLedgerLayout.PLACEHOLDER_FOCUS_SHIFT : 0;
-            c.drawText(textRenderer, placeholder, panel.fieldX() + shift, panel.fieldY(), InventoryCardPaint.FAINT,
-                    true);
+            int shift = v.searchFocused() ? TarotLedgerLayout.PLACEHOLDER_FOCUS_SHIFT : 0;
+            c.drawText(textRenderer, placeholder, panel.fieldX() + shift, panel.fieldY(), TarotTablePaint.MUTED, false);
         } else {
-            String count = v.cells().size() + "/" + totalCount;
-            c.drawText(textRenderer, count, panel.countRight() - textRenderer.getWidth(count), panel.fieldY(),
-                    InventoryCardPaint.FAINT, true);
+            c.drawText(textRenderer, matchCount, countX, panel.fieldY(), TarotTablePaint.MUTED, false);
         }
     }
 
     private void drawList(DrawContext c, View v) {
         Rect view = panel.viewport();
-        int scroll = v.scroll();
         c.enableScissor(view.x(), view.y(), view.right(), view.bottom());
-        if (v.cells().isEmpty()) {
-            drawEmpty(c);
-        } else {
-            List<Block> headers = new ArrayList<>();
+        try {
+            if (cells.isEmpty()) {
+                drawEmpty(c);
+            } else {
+                drawRows(c, v);
+                drawOverlay(c, v);
+            }
+        } finally {
+            c.disableScissor();
+        }
+    }
+
+    private void drawRows(DrawContext c, View v) {
+        int top = panel.viewTop() + v.scroll();
+        int bottom = panel.viewBottom() + v.scroll();
+        MatrixStack matrices = c.getMatrices();
+        matrices.push();
+        matrices.translate(0, -v.scroll(), 0);
+        // Fill batches flush by layer. All glyphs follow the fills. / 批次按层提交，全部文字在填充之后绘制。
+        InventoryCardPaint.batch(c, () -> {
             for (Block block : v.content().blocks()) {
-                int y = TarotLedgerLayout.headerY(panel, block, scroll);
-                if (y + TarotLedgerLayout.HEADER_H > view.y() && y < view.bottom()) {
-                    headers.add(block);
+                int y = TarotLedgerLayout.headerY(panel, block, 0);
+                if (y >= top && y < bottom) {
+                    headerBacking(c, block, y);
                 }
             }
-            List<CellView> rows = new ArrayList<>();
-            for (int i = 0; i < v.cells().size(); i++) {
-                Rect rect = TarotLedgerLayout.cell(panel, v.content(), i, scroll);
-                if (rect.bottom() > view.y() && rect.y() < view.bottom()) {
-                    rows.add(cellView(v, i, rect));
+            for (int i = 0; i < cells.size(); i++) {
+                Cell cell = cells.get(i);
+                Rect rect = cell.rect();
+                if (rect.y() >= bottom) {
+                    break;
+                }
+                if (rect.bottom() <= top) {
+                    continue;
+                }
+                boolean selected = v.isSelected(cell.entry());
+                TarotTablePaint.row(c, rect, selected, i == v.hover().cell(), cell.tint(), !identity);
+                TarotReadingLog.Reading reading = cell.reading();
+                if (reading != null) {
+                    TarotTablePaint.stamp(c, cell.stampX(), rect.y() + TarotLedgerLayout.STAMP_Y,
+                            mode, reading.positive());
                 }
             }
-            // Every fill in one batch, then text: batched vertices flush per layer, not in call order.
-            // 所有填充放入一个批次，然后再绘制文字：批次按渲染层而非调用顺序提交。
-            InventoryCardPaint.batch(c, () -> {
-                for (Block block : headers) {
-                    drawHeaderMark(c, block, TarotLedgerLayout.headerY(panel, block, scroll));
-                }
-                for (CellView row : rows) {
-                    Rect rect = row.rect();
-                    TarotLedgerPaint.rowState(c, rect.x(), rect.y(), rect.right(), rect.height(), row.hovered(),
-                            row.selected());
-                    drawRowMark(c, row.entry(), rect.x() + TarotLedgerLayout.CELL_GEM_X,
-                            rect.y() + TarotLedgerLayout.CELL_GEM_Y, row.bright());
-                    TarotReadingLog.Reading reading = row.reading();
-                    if (reading != null) {
-                        TarotLedgerPaint.stamp(c, row.stampX(), rect.y() + TarotLedgerLayout.STAMP_Y,
-                                reading.positive(), TarotLedgerPaint.stampColor(reading.mode(), reading.positive()));
-                    }
-                }
-            });
-            for (Block block : headers) {
-                drawHeaderText(c, block, TarotLedgerLayout.headerY(panel, block, scroll));
-            }
-            for (CellView row : rows) {
-                int textY = row.rect().y() + TarotLedgerLayout.CELL_TEXT_Y;
-                c.drawText(textRenderer, row.name(), row.rect().x() + TarotLedgerLayout.CELL_TEXT_X, textY,
-                        row.bright() ? InventoryCardPaint.TEXT_HI : InventoryCardPaint.TEXT, true);
-                if (row.tagX() >= 0) {
-                    c.drawText(textRenderer, selfTag, row.tagX(), textY, InventoryCardPaint.FAINT, true);
-                }
+        });
+        for (Block block : v.content().blocks()) {
+            int y = TarotLedgerLayout.headerY(panel, block, 0);
+            if (y >= top && y < bottom) {
+                headerText(c, block, y);
             }
         }
-        drawOverlay(c, v);
-        c.disableScissor();
-        drawRod(c, v);
+        for (int i = 0; i < cells.size(); i++) {
+            Cell cell = cells.get(i);
+            Rect rect = cell.rect();
+            if (rect.y() >= bottom) {
+                break;
+            }
+            if (rect.bottom() <= top) {
+                continue;
+            }
+            boolean selected = v.isSelected(cell.entry());
+            int y = rect.y() + TarotLedgerLayout.CELL_TEXT_Y;
+            c.drawText(textRenderer, cell.name(), rect.x() + TarotLedgerLayout.CELL_TEXT_X, y,
+                    selected ? TarotTablePaint.INK : TarotTablePaint.TEXT, false);
+            if (cell.entry().self()) {
+                c.drawText(textRenderer, selfTag, cell.tagX(), y,
+                        selected ? TarotTablePaint.INK : TarotTablePaint.GOLD, false);
+            }
+        }
+        matrices.pop();
+    }
+
+    private void headerBacking(DrawContext c, Block block, int y) {
+        int color = headers.get(block.section()).color();
+        TarotTablePaint.header(c, panel, block.section(), y, color, identity);
+    }
+
+    private void headerText(DrawContext c, Block block, int y) {
+        Header header = headers.get(block.section());
+        int baseline = y + TarotLedgerLayout.HEADER_LABEL_Y;
+        c.drawText(textRenderer, header.label(), panel.headerLabelX(), baseline, header.color(), false);
+        c.drawText(textRenderer, header.count(), header.countX(), baseline, TarotTablePaint.MUTED, false);
     }
 
     /**
-     * The running head and the fades share ONE z+1 layer. Cell glyphs sit at +0.03, so a same-z fill would let CJK
-     * pixels show through. The running head can sit above the viewport while pushed out, hence the scissor.
-     * 置顶标题与渐隐共用同一个 z+1 图层。单元文字位于 +0.03，同层填充会透出汉字像素。置顶标题被推出时可能高于视口，
-     * 因此在裁剪区内绘制。
+     * The scissored running head sits above the cells' +0.03 text layer, including while being pushed out.
+     * 裁剪内的置顶标题始终高于单元格 +0.03 的文字层，直到被下一区推出。
      */
     private void drawOverlay(DrawContext c, View v) {
-        int scroll = v.scroll();
-        Optional<RunningHead> head = TarotLedgerLayout.runningHead(panel, v.content(), scroll);
-        int max = TarotLedgerLayout.maxScroll(panel, v.content());
-        boolean fadeTop = scroll > 0;
-        boolean fadeBottom = scroll < max;
-        if (head.isEmpty() && !fadeTop && !fadeBottom) {
+        Content content = v.content();
+        RunningHead head = TarotLedgerLayout.runningHead(panel, content, v.scroll()).orElse(null);
+        Rect thumb = TarotLedgerLayout.thumb(panel, content, v.scroll()).orElse(null);
+        if (head == null && thumb == null) {
             return;
         }
-        int left = panel.viewport().x();
-        int right = panel.rodX();
-        int fadeTopY = TarotLedgerLayout.fadeTop(panel, v.content(), scroll);
         MatrixStack matrices = c.getMatrices();
         matrices.push();
         matrices.translate(0, 0, 1);
         InventoryCardPaint.batch(c, () -> {
-            head.ifPresent(h -> {
-                c.fill(left, h.y(), right, h.bottom(), InventoryCardPaint.BODY);
-                drawHeaderMark(c, h.block(), h.y());
-            });
-            if (fadeTop) {
-                TarotLedgerPaint.fadeTop(c, left, fadeTopY, right);
+            if (head != null) {
+                headerBacking(c, head.block(), head.y());
             }
-            if (fadeBottom) {
-                TarotLedgerPaint.fadeBottom(c, left, panel.viewBottom(), right);
+            if (thumb != null) {
+                boolean hot = v.dragging() || v.hover().kind() == HitKind.GUTTER;
+                TarotTablePaint.track(c, panel, content, v.scroll(), head);
+                if (identity) {
+                    for (Block block : content.blocks()) {
+                        int y = TarotLedgerLayout.tickY(panel.viewTop(), panel.viewHeight(), content.height(),
+                                block.headerY());
+                        TarotTablePaint.tick(c, thumb.x(), y, headers.get(block.section()).color());
+                    }
+                }
+                TarotTablePaint.thumb(c, thumb, hot);
             }
         });
-        head.ifPresent(h -> drawHeaderText(c, h.block(), h.y()));
+        if (head != null) {
+            headerText(c, head.block(), head.y());
+        }
         matrices.pop();
     }
 
-    /**
-     * The rod at z+2, above the fades; identity mode runs a faction-coloured tick under it at each section start.
-     * 滑杆位于 z+2，高于渐隐；身份模式在其下方于每个分区起点绘制阵营色刻度。
-     */
-    private void drawRod(DrawContext c, View v) {
-        Content content = v.content();
-        Optional<Rect> thumb = TarotLedgerLayout.thumb(panel, content, v.scroll());
-        if (thumb.isEmpty()) {
-            return;
-        }
-        Rect rod = thumb.get();
-        boolean hot = v.dragging() || v.hover().kind() == HitKind.GUTTER;
-        List<TarotLedgerPaint.Tick> ticks = new ArrayList<>();
-        if (identity) {
-            for (Block block : content.blocks()) {
-                ticks.add(new TarotLedgerPaint.Tick(block.headerY(), sectionColor(block.section())));
-            }
-        }
-        MatrixStack matrices = c.getMatrices();
-        matrices.push();
-        matrices.translate(0, 0, 2);
-        InventoryCardPaint.batch(c, () -> TarotLedgerPaint.scrollbarDark(c, rod.x(), panel.viewTop(),
-                panel.viewHeight(), rod.y(), rod.height(), hot, content.height(), ticks));
-        matrices.pop();
-    }
-
-    /**
-     * No match shows the magnifier, the "no match" line and how to get back; an empty roster shows the old
-     * "no targets" line alone.
-     * 无匹配时显示放大镜、“没有匹配”与返回提示；名单本身为空时只显示原有的“没有可选择的目标”。
-     */
     private void drawEmpty(DrawContext c) {
-        int centerX = panel.centerX();
-        int top = panel.viewTop();
-        if (totalCount == 0) {
-            drawCentered(c, Text.translatable("screen.sparkdlc.tarot.empty"), centerX,
-                    top + TarotLedgerLayout.EMPTY_TEXT_Y, InventoryCardPaint.MUTED);
-            return;
+        int y = panel.centerY();
+        if (totalCount > 0) {
+            InventoryCardPaint.batch(c, () -> TarotTablePaint.magnifier(c, panel.centerX() - 4, y - 21,
+                    TarotTablePaint.GOLD));
+            c.drawText(textRenderer, noMatchHint, hintX, y + 11, TarotTablePaint.MUTED, false);
         }
-        InventoryCardPaint.batch(c, () -> TarotLedgerPaint.magnifier(c, centerX - 4,
-                top + TarotLedgerLayout.EMPTY_MARK_Y, InventoryCardPaint.FAINT));
-        drawCentered(c, TarotLedgerText.noMatch(identity), centerX, top + TarotLedgerLayout.EMPTY_TEXT_Y,
-                InventoryCardPaint.MUTED);
-        drawCentered(c, Text.translatable("screen.sparkdlc.tarot.none.hint"), centerX,
-                top + TarotLedgerLayout.EMPTY_HINT_Y, InventoryCardPaint.FAINT);
+        c.drawText(textRenderer, empty, emptyX, y - 4, TarotTablePaint.TEXT, false);
     }
 
-    private void drawCentered(DrawContext c, Text text, int centerX, int y, int color) {
-        c.drawText(textRenderer, text, centerX - textRenderer.getWidth(text) / 2, y, color, true);
-    }
-
-    /**
-     * The Esc keycap and forfeit note, the paid question (or the hint) and the Divine button. A hint is an
-     * instruction and is never truncated; only a question, which is data, may be shortened.
-     * Esc 按键帽与放弃说明、付费问句（或提示）以及“占卜”按钮。提示属于操作说明，绝不截断；只有属于数据的问句可以缩短。
-     */
-    private void drawFooter(DrawContext c, View v, FooterLine line, Footer footer) {
-        Rect view = panel.viewport();
+    private void drawFooter(DrawContext c, View v, FooterLine line) {
+        Footer footer = line.footer();
         Rect keycap = footer.keycap();
         Rect button = footer.button();
-        Entry entry = line.entry();
+        Entry entry = v.selected();
         boolean enabled = entry != null && !v.submitted();
         boolean hot = v.hover().kind() == HitKind.BUTTON;
-        OrderedText message = null;
-        if (footer.messageShown()) {
-            message = entry != null && footer.messageEllipsized()
-                    ? TarotLedgerText.fitQuestion(textRenderer, identity, entry.label(), footer.messageMaxWidth())
-                    : line.text().asOrderedText();
-        }
-        int messageWidth = message == null ? 0 : textRenderer.getWidth(message);
-        boolean markShown = message != null && entry != null;
+        int width = line.width();
         InventoryCardPaint.batch(c, () -> {
-            TarotLedgerPaint.etched(c, view.x(), view.right(), panel.footerRuleY());
-            TarotLedgerPaint.keycap(c, keycap.x(), keycap.y(), keycap.width());
-            TarotLedgerPaint.tagButton(c, button.x(), button.y(), button.width(), enabled, hot);
-            if (markShown) {
-                drawRowMark(c, entry, footer.markX(messageWidth), footer.markY(), true);
+            TarotTablePaint.footer(c, keycap, button, enabled, hot);
+            if (footer.messageShown() && entry != null) {
+                TarotTablePaint.mark(c, footer.markX(width), footer.markY(), TarotTablePaint.GOLD, !identity);
             }
         });
-        c.drawText(textRenderer, ESC_LABEL, footer.keyLabelX(), keycap.y() + TarotLedgerLayout.KEYCAP_LABEL_Y,
-                InventoryCardPaint.FAINT, false);
+        c.drawText(textRenderer, ESC_LABEL, footer.keyLabelX(), footer.textY(), TarotTablePaint.TEXT, false);
         if (footer.forfeitShown()) {
-            c.drawText(textRenderer, forfeit, footer.forfeitX(), footer.textY(), InventoryCardPaint.MUTED, true);
+            c.drawText(textRenderer, forfeit, footer.forfeitX(), footer.textY(), TarotTablePaint.MUTED, false);
         }
-        if (message != null) {
-            c.drawText(textRenderer, message, footer.messageX(messageWidth), footer.textY(),
-                    entry == null ? InventoryCardPaint.FAINT : InventoryCardPaint.TEXT, true);
+        if (footer.messageShown()) {
+            c.drawText(textRenderer, line.message(), footer.messageX(width), footer.textY(),
+                    entry == null ? TarotTablePaint.MUTED : TarotTablePaint.TEXT, false);
         }
-        c.drawText(textRenderer, divine, footer.buttonLabelX(), button.y() + TarotLedgerLayout.BUTTON_LABEL_Y,
-                TarotLedgerPaint.tagButtonLabelColor(enabled, hot), false);
+        c.drawText(textRenderer, divine, footer.buttonLabelX(), footer.textY(),
+                enabled ? TarotTablePaint.INK : TarotTablePaint.MUTED, false);
     }
 
-    // ================================================================ cells
-
-    private CellView cellView(View v, int index, Rect rect) {
-        Entry entry = v.cells().get(index);
-        TarotReadingLog.Reading reading = reading(entry).orElse(null);
-        String name = ellipsize(entry.label(), nameMaxWidth(entry, rect.width(), reading != null));
-        int trail = rect.x() + TarotLedgerLayout.CELL_TEXT_X + textRenderer.getWidth(name);
-        int tagX = -1;
-        if (entry.self()) {
-            tagX = trail + TarotLedgerLayout.TRAIL_GAP;
-            trail = tagX + selfTagWidth;
+    /** Cache wrapped lines until the target, arming state, or age shown in whole minutes changes.
+     * 缓存换行结果，直到目标、确认状态或显示的整分钟数变化。 */
+    void drawTooltip(DrawContext c, View v) {
+        Hit hover = v.hover();
+        if (hover.kind() != HitKind.CELL && hover.kind() != HitKind.TAB) {
+            return;
         }
-        boolean hovered = v.hover().kind() == HitKind.CELL && v.hover().cell() == index;
-        return new CellView(entry, rect, name, tagX, trail + TarotLedgerLayout.TRAIL_GAP, reading, hovered,
-                v.isSelected(entry));
-    }
-
-    /** Only the reader's own received results; never derived from round state. 仅来自本人已收到的结果，从不由对局状态推断。 */
-    private Optional<TarotReadingLog.Reading> reading(Entry entry) {
-        return TarotDivinationClientState.readingLog().latest(mode, entry.target());
-    }
-
-    private int nameMaxWidth(Entry entry, int cellWidth, boolean stamped) {
-        return TarotLedgerLayout.nameMaxWidth(cellWidth, entry.self() ? selfTagWidth : 0, stamped);
-    }
-
-    private void drawHeaderMark(DrawContext c, Block block, int headerY) {
-        if (identity) {
-            TarotLedgerPaint.sectionMark(c, panel.headerMarkX(), headerY + TarotLedgerLayout.HEADER_MARK_Y,
-                    sectionColor(block.section()), false);
+        Cell cell = hover.kind() == HitKind.CELL ? cells.get(hover.cell()) : null;
+        boolean armed = cell != null && v.armed() && v.isSelected(cell.entry());
+        int age = cell == null || cell.reading() == null ? 0
+                : TarotReadingLog.minutesAgo(Util.getMeasuringTimeMs(), cell.reading().receivedAtMs());
+        if (!hover.equals(lastHover) || armed != lastArmed || age != lastAge) {
+            lastHover = hover;
+            lastArmed = armed;
+            lastAge = age;
+            List<Text> lines = cell == null
+                    ? List.of(TarotLedgerText.sectionLabel(hover.section()),
+                            TarotLedgerText.count(identity, v.content().block(hover.section()).count()))
+                    : TarotLedgerText.cellTooltip(cell.entry(), cell.reading(), !cell.name().equals(cell.entry().label()),
+                            armed);
+            tooltip = lines.isEmpty() ? null : wrap(lines);
         }
-    }
-
-    private void drawHeaderText(DrawContext c, Block block, int headerY) {
-        MutableText tail = TarotLedgerText.count(identity, block.count())
-                .withColor(InventoryCardPaint.FAINT & 0xFFFFFF);
-        InventoryCardPaint.sectionHeader(c, textRenderer, TarotLedgerText.sectionLabel(block.section()).getString(),
-                panel.headerLabelX(), headerY + TarotLedgerLayout.HEADER_LABEL_Y, panel.headerRight(), tail, 0, true);
-    }
-
-    /** Role gem for roles; a colourless brass bullet for players (leak guard). 职业用宝石；玩家用无色黄铜菱形（防泄露）。 */
-    private static void drawRowMark(DrawContext c, Entry entry, int x, int y, boolean bright) {
-        if (entry.section() == Section.PLAYERS) {
-            TarotLedgerPaint.playerBullet(c, x, y, bright);
-        } else {
-            TarotLedgerPaint.roleGem(c, x, y, entry.rgb(), bright);
+        if (tooltip == null) {
+            return;
         }
+        Rect anchor = cell == null ? tabs.get(TarotLedgerLayout.TAB_SECTIONS.indexOf(hover.section()))
+                : TarotLedgerLayout.nameAnchor(TarotLedgerLayout.cell(panel, v.content(), hover.cell(), v.scroll()));
+        Rect box = TarotLedgerLayout.tooltip(panel, anchor, tooltip.width(), tooltip.height());
+        MatrixStack matrices = c.getMatrices();
+        matrices.push();
+        matrices.translate(0, 0, TOOLTIP_Z);
+        InventoryCardPaint.batch(c, () -> TarotTablePaint.tooltip(c, box));
+        for (int i = 0; i < tooltip.pieces().size(); i++) {
+            c.drawText(textRenderer, tooltip.pieces().get(i), box.x(), box.y() + TarotLedgerLayout.tooltipLineY(i),
+                    i < tooltip.firstLines() ? TarotTablePaint.TEXT : TarotTablePaint.MUTED, false);
+        }
+        matrices.pop();
     }
 
-    // ================================================================ text
-
-    private FooterLine footerLine(@Nullable Entry entry) {
-        Text text = entry == null ? TarotLedgerText.hint(identity) : TarotLedgerText.question(identity, entry.label());
-        return new FooterLine(entry, text, textRenderer.getWidth(text));
-    }
-
-    private Footer footer(FooterLine line) {
-        return TarotLedgerLayout.footer(panel, textRenderer.getWidth(ESC_LABEL), textRenderer.getWidth(forfeit),
-                line.width(), line.entry() != null, textRenderer.getWidth(divine));
+    private Tooltip wrap(List<Text> lines) {
+        int max = TarotLedgerLayout.tooltipMaxWidth(panel);
+        List<OrderedText> pieces = new ArrayList<>(textRenderer.wrapLines(lines.getFirst(), max));
+        int firstLines = pieces.size();
+        for (int i = 1; i < lines.size(); i++) {
+            pieces.addAll(textRenderer.wrapLines(lines.get(i), max));
+        }
+        int width = 0;
+        for (OrderedText piece : pieces) {
+            width = Math.max(width, textRenderer.getWidth(piece));
+        }
+        return new Tooltip(pieces, firstLines, width, TarotLedgerLayout.tooltipHeight(pieces.size()));
     }
 
     private String ellipsize(String text, int maxWidth) {
         return TarotDivinationHudRenderer.fit(textRenderer, text, maxWidth);
     }
 
-    private int sectionColor(Section section) {
-        return sectionColors.getOrDefault(section, InventoryCardPaint.BRASS_HI & 0xFFFFFF);
+    private record Tooltip(List<OrderedText> pieces, int firstLines, int width, int height) {
     }
 
-    /**
-     * The screen state one frame is drawn from. {@code armed} is true when {@code selected} was chosen by a click or
-     * the arrow keys rather than by typing down to one match.
-     * 绘制一帧所依据的界面状态。{@code selected} 由单击或方向键选中（而非输入到只剩一个匹配时自动选中）时
-     * {@code armed} 为 true。
-     */
+    private record Header(String label, String count, int countX, int color) {
+    }
+
+    private record FooterLine(@Nullable Entry entry, Footer footer, OrderedText message, int width) {
+    }
+
+    private record Cell(Entry entry, Rect rect, String name, int tagX, int stampX, int tint,
+                        @Nullable TarotReadingLog.Reading reading) {
+    }
+
+    /** Only a click or arrow key arms the selection. / 只有单击或方向键会确认选中项。 */
     record View(Content content, List<Entry> cells, String query, @Nullable Entry selected, boolean armed,
                 Hit hover, int scroll, boolean dragging, boolean submitted, boolean searchFocused) {
         boolean isSelected(Entry entry) {
             return selected != null && selected.target().equals(entry.target());
-        }
-    }
-
-    /** The footer's question (a selection) or hint (none). 页脚的问句（有选中项）或提示（无选中项）。 */
-    private record FooterLine(@Nullable Entry entry, Text text, int width) {
-    }
-
-    /** One visible cell, measured once per frame. 每帧测量一次的可见单元。 */
-    private record CellView(Entry entry, Rect rect, String name, int tagX, int stampX,
-                            @Nullable TarotReadingLog.Reading reading, boolean hovered, boolean selected) {
-        boolean bright() {
-            return hovered || selected;
         }
     }
 }

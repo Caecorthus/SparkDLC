@@ -9,7 +9,7 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.encoding.VarInts;
-import net.minecraft.registry.DynamicRegistryManager;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
@@ -20,6 +20,7 @@ import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
@@ -42,8 +43,9 @@ final class ReplaySnapshotBuilder {
     }
 
     /** Null when even the trimmed snapshot exceeds the budget. 截断后仍超出预算时返回 null。 */
-    static @Nullable Built build(ReplaySession session, DynamicRegistryManager registries) {
+    static @Nullable Built build(ReplaySession session, MinecraftServer server) {
         ReplaySession.Header header = session.header();
+        Optional<ReplaySnapshot.MapVote> mapVote = ReplayMapVote.shown(server);
         List<ReplaySnapshot.Player> players = players(session);
         List<ReplaySnapshot.Line> lines = lines(session);
         ReplaySnapshotTrimRules.Fit fit;
@@ -51,7 +53,8 @@ final class ReplaySnapshotBuilder {
         try {
             fit = ReplaySnapshotTrimRules.fit(
                     lines,
-                    sizer(snapshot(header, players, List.of()), new RegistryByteBuf(raw, registries)),
+                    sizer(snapshot(header, mapVote, players, List.of()),
+                            new RegistryByteBuf(raw, server.getRegistryManager())),
                     MAX_ENCODED_BYTES,
                     ReplaySnapshot.MAX_LINES
             );
@@ -77,7 +80,7 @@ final class ReplaySnapshotBuilder {
                 "Replay snapshot for match {} built: {} players, {} lines, {} bytes",
                 header.matchId(), players.size(), fit.lines().size(), fit.encodedSize()
         );
-        return new Built(snapshot(header, players, fit.lines()), (int) fit.encodedSize());
+        return new Built(snapshot(header, mapVote, players, fit.lines()), (int) fit.encodedSize());
     }
 
     /**
@@ -97,6 +100,7 @@ final class ReplaySnapshotBuilder {
 
     private static ReplaySnapshot snapshot(
             ReplaySession.Header header,
+            Optional<ReplaySnapshot.MapVote> mapVote,
             List<ReplaySnapshot.Player> players,
             List<ReplaySnapshot.Line> lines
     ) {
@@ -107,7 +111,7 @@ final class ReplaySnapshotBuilder {
                 ReplaySummary.secondsBetween(header.startTick(), header.endTick()),
                 0,
                 header.outcome(),
-                ReplayMapVote.current(),
+                mapVote,
                 players,
                 lines
         );

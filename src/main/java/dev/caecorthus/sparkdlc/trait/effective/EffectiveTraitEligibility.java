@@ -30,9 +30,6 @@ public final class EffectiveTraitEligibility {
     // PR SparkWitch #206：橘雪莉是乘客阵营的侦探（真实理智、推演凶手），不能被抽成内鬼。
     private static final Identifier SHERRY_ID = Identifier.of("sparkdlc", "sherry");
     private static final Identifier BELL_RINGER_ID = Identifier.of("sparkdlc", "bell_ringer");
-    // Owner report 2026-11-14: the Specter owns otherworld roaming and karma, which Conscience would flip to passengers.
-    // 所有者 2026-11-14 反馈：幽魂的异界游走与业障机制会被善良翻成乘客阵营，因此幽魂永不获得善良。
-    private static final Identifier SPECTER_ID = Identifier.of("sparkdlc", "specter");
 
     private EffectiveTraitEligibility() {
     }
@@ -63,14 +60,13 @@ public final class EffectiveTraitEligibility {
                 && !EffectiveTraitService.hasImpostor(selectedTraits);
     }
 
-    /** Owner rule: the Bell Ringer and Specter never receive Conscience, nor does a role that excludes it through
+    /** Owner rule: the Bell Ringer never receives Conscience, nor does a role that excludes it through
      *  {@code SparkTraitsApi.registerRoleExcludedTraits} (the Commander); other killer traits stay eligible.
-     *  所有者规则：敲钟人与幽魂永不获得善良，通过 {@code SparkTraitsApi.registerRoleExcludedTraits} 排除善良的职业（指挥官）
+     *  所有者规则：敲钟人永不获得善良，通过 {@code SparkTraitsApi.registerRoleExcludedTraits} 排除善良的职业（指挥官）
      *  同样如此；其他杀手词条不受影响。 */
     public static boolean isConscienceBlockedRole(Role role) {
         return role != null
                 && (role.identifier().equals(BELL_RINGER_ID)
-                || role.identifier().equals(SPECTER_ID)
                 || RoleExcludedTraits.excludes(role, ConscienceTrait.ID));
     }
 

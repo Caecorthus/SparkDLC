@@ -26,7 +26,6 @@ import net.minecraft.block.LecternBlock;
 import net.minecraft.block.NoteBlock;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.block.enums.BedPart;
-import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.EntityDimensions;
 import net.minecraft.entity.EntityPose;

@@ -138,7 +138,9 @@ public final class SpecterSkillService {
         );
         // White action-bar line for 3 s (the vanilla overlay-message lifetime). / 白色动作栏小字，3 秒。
         target.networkHandler.sendPacket(new OverlayMessageS2CPacket(
-                Text.translatable("message.sparkdlc.specter.shriek").formatted(Formatting.WHITE)
+                Text.translatable(SpecterRules.isKind(caster)
+                        ? "message.sparkdlc.specter.soothe"
+                        : "message.sparkdlc.specter.shriek").formatted(Formatting.WHITE)
         ));
         GameRecordManager.recordSkillUse(caster, SpecterRules.SHRIEK_SKILL_ID, target, null);
         applyFear(caster, target);
@@ -182,13 +184,15 @@ public final class SpecterSkillService {
     }
 
     /**
-     * Match the sound broadcast's distance test, then apply the existing sanity and affect gates.
-     * 距离判定与尖啸音效广播一致，再应用已有的真实理智与阵营影响判定。
+     * Match the sound broadcast's distance test, then apply the existing sanity and affect gates. A kind Specter's
+     * levels soothe ({@link SpecterFearComponent}).
+     * 距离判定与尖啸音效广播一致，再应用已有的真实理智与阵营影响判定。善良幽魂给予的层数是安抚（{@link SpecterFearComponent}）。
      */
     private static void applyFear(ServerPlayerEntity caster, ServerPlayerEntity markedTarget) {
         ServerWorld world = markedTarget.getServerWorld();
         double range = SoundEvents.BLOCK_SCULK_SHRIEKER_SHRIEK.getDistanceToTravel(SHRIEK_VOLUME);
         double radiusSquared = range * range;
+        boolean soothing = SpecterRules.isKind(caster);
         for (ServerPlayerEntity player : world.getPlayers()) {
             if (GameFunctions.isPlayerSpectatingOrCreative(player)
                     || !GameFunctions.isPlayerPlayingAndAlive(player)
@@ -198,7 +202,7 @@ public final class SpecterSkillService {
                 continue;
             }
             int levels = player.getUuid().equals(markedTarget.getUuid()) ? 2 : 1;
-            SpecterFearComponent.KEY.get(player).addLevel(levels);
+            SpecterFearComponent.KEY.get(player).addLevel(levels, soothing);
         }
     }
 

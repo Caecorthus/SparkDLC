@@ -16,6 +16,7 @@ import dev.doctor4t.wathe.client.gui.MoodRenderer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Identifier;
+import org.agmas.noellesroles.jester.JesterPlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
@@ -101,6 +102,15 @@ public final class MoodFlags {
     );
 
     private MoodFlags() {
+    }
+
+    /**
+     * Jester Moment holds Wathe's timer near MAX_VALUE; kills extend its own synced clock instead.
+     * 小丑时刻将 Wathe 计时维持在 MAX_VALUE 附近，击杀延长的是小丑自身同步的倒计时。
+     */
+    public static int psychoTicks(PlayerEntity player, int watheTicks) {
+        JesterPlayerComponent jester = JesterPlayerComponent.KEY.get(player);
+        return jester.inPsychoMode ? jester.psychoModeTicks : watheTicks;
     }
 
     /** Pure: the role's own flag, else {@code null}. / 纯函数：该职业自己的旗帜，否则为 {@code null}。 */

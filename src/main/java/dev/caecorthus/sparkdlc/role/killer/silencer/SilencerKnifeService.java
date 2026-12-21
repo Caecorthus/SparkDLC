@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.role.killer.silencer;
 
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.item.knife.WatheKnife;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerDeviceEntity;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.veteran.KnifeStabTargets;
 import dev.doctor4t.wathe.api.WatheGameModes;
@@ -38,7 +39,9 @@ public final class SilencerKnifeService {
      */
     public static boolean handleQuietKnifeStab(KnifeStabPayload payload, ServerPlayNetworking.Context context) {
         ServerPlayerEntity player = context.player();
-        if (!SilencerQuietService.usesSilencerQuietWeapons(player)) {
+        // A stab at a Seeker device is the device receiver's. / 刺向搜寻者设备的一刺交给设备接收器处理。
+        if (!SilencerQuietService.usesSilencerQuietWeapons(player)
+                || player.getServerWorld().getEntityById(payload.target()) instanceof SeekerDeviceEntity) {
             return false;
         }
 

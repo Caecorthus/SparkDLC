@@ -41,6 +41,19 @@
             },
             {
               "type": "section",
+              "text": "蕾米莉亚有【善良】词条时",
+              "tone": "good"
+            },
+            {
+              "type": "bullet",
+              "text": "你也带【善良】，和好人一起赢。"
+            },
+            {
+              "type": "bullet",
+              "text": "别的杀手用本能看你时，你和好人一样是绿色。"
+            },
+            {
+              "type": "section",
               "text": "怕水，怕光",
               "tone": "danger"
             },

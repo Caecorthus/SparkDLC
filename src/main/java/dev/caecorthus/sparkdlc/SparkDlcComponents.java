@@ -108,7 +108,6 @@ import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartyBalloonMarkComponent
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCorpseComponent;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerOwnerComponent;
 import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackTargetComponent;
-import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackUserComponent;
 import dev.caecorthus.sparkdlc.role.killer.saboteur.SaboteurPlayerComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterCowardiceComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterFearComponent;
@@ -201,9 +200,6 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, NoisemakerGlowTargetComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(NoisemakerGlowTargetComponent::new);
-        registry.beginRegistration(PlayerEntity.class, PhantomBackpackUserComponent.KEY)
-                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
-                .end(PhantomBackpackUserComponent::new);
         registry.beginRegistration(PlayerEntity.class, PhantomBackpackTargetComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(PhantomBackpackTargetComponent::new);
@@ -697,6 +693,12 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, DecreeBoundComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
                 .end(DecreeBoundComponent::new);
+        // Sniper (owner 2026-12-16): whether the Sniper lies prone, synced to the owner only, never saved. Appended
+        // after the Decree Mage's pair. / 狙击手（所有者 2026-12-16）：狙击手是否趴下，只同步给本人，从不存盘。追加在律令
+        // 法师的两个组件之后。
+        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(dev.caecorthus.sparkdlc.role.jiahao.sniper.SniperComponent::new);
         // Team fight (owner 2026-12-05): the loadout a player composed, saved and kept across deaths; appended last.
         // 团队战（所有者 2026-12-05）：玩家编排的配装，写入存档并在死亡后保留；追加在最后。
         registry.beginRegistration(PlayerEntity.class,
@@ -706,6 +708,12 @@ public final class SparkDlcComponents
         registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent.KEY)
                 .respawnStrategy(RespawnCopyStrategy.ALWAYS_COPY)
                 .end(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent::new);
+        // Handcuffs (owner 2026-12-16): whether a player of any role wears them, synced to everyone who tracks the
+        // wearer, never saved. Appended last, after the map tasks'.
+        // 手铐（所有者 2026-12-16）：任意职业的玩家是否戴着手铐，同步给所有追踪佩戴者的玩家，从不存盘。追加在最后，位于地图任务的组件之后。
+        registry.beginRegistration(PlayerEntity.class, dev.caecorthus.sparkdlc.item.handcuffs.HandcuffedComponent.KEY)
+                .respawnStrategy(RespawnCopyStrategy.NEVER_COPY)
+                .end(dev.caecorthus.sparkdlc.item.handcuffs.HandcuffedComponent::new);
         // Ward (owner 2026-12-13): the body points in front of a player's body in body-health mode, one number for
         // the whole player, saved, synced to everyone; not a role component, appended last.
         // 灵障（所有者 2026-12-13）：部位血量模式下挡在玩家身体之前的部位伤害点，整名玩家只有一个数值，随存档保存，同步给所有人；
@@ -863,6 +871,12 @@ public final class SparkDlcComponents
         registry.registerScoreboardComponent(
                 dev.caecorthus.sparkdlc.component.MapControlComponent.KEY,
                 dev.caecorthus.sparkdlc.component.MapControlComponent::new);
+        // Map vote names: whether the replay names who voted for the drawn map, and the administrators' log of every
+        // ballot; saved, never synced; appended last.
+        // 地图投票实名：回放是否点名把票投给抽中地图的玩家，以及记录每一张选票的管理员日志；写入存档、不同步；追加在最后。
+        registry.registerScoreboardComponent(
+                dev.caecorthus.sparkdlc.replay.MapVoteNamesComponent.KEY,
+                dev.caecorthus.sparkdlc.replay.MapVoteNamesComponent::new);
         // Team fight (owner 2026-12-05): the Operator's part maxima and the administrators' armor sets, saved, never
         // synced; appended last. / 团队战（所有者 2026-12-05）：干员的部位上限与管理员设定的护甲套，写入存档、不同步；
         // 追加在最后。

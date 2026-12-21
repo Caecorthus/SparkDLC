@@ -1,8 +1,6 @@
 package dev.caecorthus.sparkdlc.role.neutral.pathogen;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenRules;
-import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenVisibility;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;

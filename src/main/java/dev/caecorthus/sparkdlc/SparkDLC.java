@@ -199,6 +199,15 @@ public final class SparkDLC implements ModInitializer {
         // before them, so no earlier raw id moves. / 两个本能 moodle（2026-12-13）：仅用于显示的效果，在它们之前最后注册的
         // sparkdlc:slimed 之后注册，因此更早的原始 id 都不移动。
         dev.caecorthus.sparkdlc.instinct.InstinctMoodleEffects.register();
+        // Brave and the Specter's fear moodle (sparkdlc:brave, sparkdlc:specter_fear, 2026-12-15), the last status effects
+        // registered, so no earlier raw id moves. / 勇敢与幽魂恐惧的 moodle（sparkdlc:brave、sparkdlc:specter_fear，
+        // 2026-12-15），最后注册的状态效果，因此更早的原始 id 都不移动。
+        dev.caecorthus.sparkdlc.role.killer.specter.SpecterEffects.register();
+        // The Handcuffs' moodle (sparkdlc:handcuffed, 2026-12-16): a display-only effect, registered after
+        // sparkdlc:specter_fear, the last effect before it, so no earlier raw id moves. / 手铐的 moodle
+        // （sparkdlc:handcuffed，2026-12-16）：仅用于显示的效果，在它之前最后注册的 sparkdlc:specter_fear 之后注册，因此更早的
+        // 原始 id 都不移动。
+        dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsEffects.register();
         // The Rival Longblade (an item of no role, 2026-12-08): its two blade-clash sounds, registered last so no earlier
         // raw id moves, then its attack routing, death and round-end deletion, appended last so every earlier listener
         // keeps its place. / 对立长刀（不属于任何职业的物品，2026-12-08）：两条拼刀声音，最后注册，更早的原始 id 都不移动；然后是其
@@ -265,6 +274,12 @@ public final class SparkDLC implements ModInitializer {
         // Map editing (2026-12-14): an editor's entity uses and attacks count as unsaved work, since they write no block.
         // / 地图编辑（2026-12-14）：编辑者对实体的使用与攻击不写方块，计为未保存工作。
         dev.caecorthus.sparkdlc.mapedit.MapEditChangeLedger.registerActivityHooks();
+        // The Handcuffs (owner 2026-12-16): the hands lock of a cuffed player, the empty-hand take-off and the cleanup,
+        // appended last so every earlier listener keeps its place; the lock orders its own phase before the phases
+        // that act ahead of the default one. / 手铐（所有者 2026-12-16）：被铐玩家的双手锁、空手取下与清理，追加在最后，所有
+        // 更早的监听器位置不变；该锁会把自己的阶段排在那些先于默认阶段行动的阶段之前。
+        dev.caecorthus.sparkdlc.item.handcuffs.HandcuffsService.register();
+        dev.caecorthus.sparkdlc.role.civilian.bartender.ShakerScreenHandler.register();
         // Merchants (owner 2026-12-15): one entity-use callback in a phase after every lock, and the replay line of
         // their purchases; appended last. / 商人（所有者 2026-12-15）：一个排在所有锁定之后的实体使用回调，以及其购买的回放
         // 文本；追加在最后。
@@ -409,6 +424,8 @@ public final class SparkDLC implements ModInitializer {
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.tollBell());
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.seekerCar());
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.seekerCamera());
+        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.reconScanner());
+        NoellesHiddenEquipmentRegistry.register(SparkDlcItems.detectionDevice());
         // Angler: the rod, bait and every non-weapon fish; the Key Fish and Swordfish stay visible on purpose.
         // 钓鱼佬：鱼竿、鱼饵与所有非武器类的鱼；钥匙鱼与剑鱼刻意保持可见。
         NoellesHiddenEquipmentRegistry.register(SparkDlcItems.fishingRod());
@@ -787,10 +804,10 @@ public final class SparkDLC implements ModInitializer {
                 dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection.PROTECTION,
                 dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostProtection::answer);
         // 21. The Barbarian's wild guard (KillPlayer.BEFORE, the roles' step, registered after the Sack Ghost's;
-        //     owner 2026-12-09): an attack a killer-team player answers for on a Barbarian who holds 150 coins and is
-        //     not in the berserk form is stopped, and starts the form.
-        //     野人的野性抵挡（KillPlayer.BEFORE，职业步骤，注册在布袋鬼之后；所有者 2026-12-09）：由杀手阵营玩家负责、落在
-        //     持有 150 金币且不在魔了形态中的野人身上的攻击被挡下，并开始该形态。
+        //     owner 2026-12-09): an attack a player of another effective faction (owner 2026-12-16) answers for on a
+        //     Barbarian who holds 150 coins and is not in the berserk form is stopped, and starts the form.
+        //     野人的野性抵挡（KillPlayer.BEFORE，职业步骤，注册在布袋鬼之后；所有者 2026-12-09）：由有效阵营不同的玩家
+        //     （所有者 2026-12-16）负责、落在持有 150 金币且不在魔了形态中的野人身上的攻击被挡下，并开始该形态。
         Protections.registerImmunity(
                 dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection.PROTECTION,
                 dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection::answer);

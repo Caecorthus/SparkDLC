@@ -7,6 +7,7 @@ import dev.caecorthus.sparkdlc.SparkDlcSounds;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.role.civilian.bear.ricochet.RangedSmokeCarve;
 import dev.caecorthus.sparkdlc.role.civilian.controlexpert.ControlExpertStun;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.hit.SeekerDeviceHits;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.remote.SeekerRemoteSessionService;
 import dev.caecorthus.sparkdlc.role.civilian.usec.net.FireUsecRifleC2SPacket;
@@ -53,13 +54,21 @@ import java.util.List;
  */
 public final class UsecRifleFireService {
     /** Shared straight shot with a fixed block budget and the same collision rules as AP.
-     * 共用穿甲弹方块碰撞判定的直线射击，使用固定可穿透方块数。 */
-    public static @org.jetbrains.annotations.Nullable ServerPlayerEntity findPlayerAlongStraightShot(ServerPlayerEntity shooter,
-                                                                          double range, int blockBudget) {
+     * Returns the player it hits, if any. / 共用穿甲弹方块碰撞判定的直线射击，使用固定可穿透方块数；返回被命中的玩家（若有）。 */
+    public static @org.jetbrains.annotations.Nullable ServerPlayerEntity fireStraightShot(ServerPlayerEntity shooter,
+                                                                          double range, int blockBudget,
+                                                                          SeekerBreakSource deviceSource) {
         Vec3d aim = UsecFireRules.aimDirection(false, 0, 0, shooter.getYaw(), shooter.getPitch());
         UsecTracer.Trace trace = UsecTracer.traceStraight(shooter.getEyePos(), aim,
                 range, blockBudget, new UsecTracerWorldProbe(shooter.getServerWorld(), shooter));
         var hit = UsecShotTargets.withSleeperOnBed(shooter, trace, UsecShotTargets.nearestPlayer(shooter, trace.path()));
+        // A Seeker device met first takes the shot, behind a pierced block too.
+        // 先碰到的搜寻者设备吃下这一枪，位于被穿透方块之后时亦然。
+        List<Vec3d> points = trace.path().points();
+        if (points.size() > 1 && SeekerDeviceHits.breakOnLine(shooter, points.getFirst(), points.getLast(),
+                hit == null ? Double.POSITIVE_INFINITY : hit.distance() * hit.distance(), deviceSource) != null) {
+            return null;
+        }
         return hit == null ? null : hit.player();
     }
 

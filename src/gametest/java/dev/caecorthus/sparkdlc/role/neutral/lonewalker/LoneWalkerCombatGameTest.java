@@ -24,6 +24,7 @@ import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.effect.StatusEffectInstance;
@@ -349,6 +350,44 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
                     "a dead Lone Walker blocks nothing");
         }
         context.complete();
+    }
+
+    /**
+     * The Fiend's 20 s item cooldown spares a Lone Walker whose own shot caused it, and nobody else (owner 2026-12-15):
+     * a bystander gets it from that shot, and the Lone Walker gets it from the bystander's shot.
+     * 魔人的 20 秒物品冷却只放过自己开枪引发它的孤行者（所有者 2026-12-15）：旁观者会因那一枪进入冷却，孤行者也会因旁观者开的枪
+     * 进入冷却。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void ownShotAtAFiendCostsTheLoneWalkerNoItemCooldown(TestContext context) {
+        try (Table table = new Table(context, "fiend")) {
+            ServerPlayerEntity loneWalker = table.join("walker", SparkDlcRoles.loneWalker(), new BlockPos(1, 2, 1), EAST, 0);
+            ServerPlayerEntity fiend = table.join("fiend", SparkDlcRoles.fiend(), new BlockPos(4, 2, 1), 90.0F, 0.0F);
+            ServerPlayerEntity killer = table.join("killer", WatheRoles.KILLER, new BlockPos(4, 2, 5), 180.0F, 0.0F);
+            for (ServerPlayerEntity carrier : List.of(loneWalker, killer)) {
+                // Not slot 0, where the gun goes. / 不放在 0 号格，那里要放枪。
+                carrier.getInventory().setStack(5, new ItemStack(WatheItems.CROWBAR));
+            }
+            table.begin(false);
+            shootAndSettle(table, loneWalker);
+            check(!table.game.isPlayerDead(fiend.getUuid()), "the Fiend survives the shot");
+            check(!loneWalker.getItemCooldownManager().isCoolingDown(WatheItems.CROWBAR),
+                    "the Lone Walker's own shot leaves their items ready");
+            check(killer.getItemCooldownManager().isCoolingDown(WatheItems.CROWBAR),
+                    "the same shot puts a bystander's items on cooldown");
+            shootAndSettle(table, killer);
+            check(loneWalker.getItemCooldownManager().isCoolingDown(WatheItems.CROWBAR),
+                    "somebody else's shot still reaches the Lone Walker");
+        }
+        context.complete();
+    }
+
+    /** {@code shooter} fires a fresh Outlaw Gun, then the tick ends. / {@code shooter} 用新的亡命徒之枪开一枪，随后本刻结束。 */
+    private static void shootAndSettle(Table table, ServerPlayerEntity shooter) {
+        ItemStack gun = new ItemStack(SparkDlcItems.outlawGun());
+        shooter.setStackInHand(Hand.MAIN_HAND, gun);
+        gun.use(table.world, shooter, Hand.MAIN_HAND);
+        ServerTickEvents.END_SERVER_TICK.invoker().onEndTick(table.world.getServer());
     }
 
     // ---- Harness ----

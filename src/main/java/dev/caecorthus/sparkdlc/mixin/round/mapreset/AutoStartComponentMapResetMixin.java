@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.round.mapreset;
 
+import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetState;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.doctor4t.wathe.cca.AutoStartComponent;
@@ -25,7 +26,7 @@ public abstract class AutoStartComponentMapResetMixin {
     private void sparkdlc$waitForMapReset(CallbackInfo ci) {
         AutoStartComponent autoStart = (AutoStartComponent) (Object) this;
         if (autoStart.world instanceof ServerWorld world) {
-            if (SlimeMaps.blocksAutoStart(world)) {
+            if (!LegacyMapMode.enabled(world) && SlimeMaps.blocksAutoStart(world)) {
                 if (autoStart.time != Math.max(0, autoStart.startTime)) autoStart.setTime(Math.max(0, autoStart.startTime));
                 ci.cancel();
                 return;
@@ -39,5 +40,18 @@ public abstract class AutoStartComponentMapResetMixin {
         if (LobbyMapResetState.holdsAutoStart(autoStart.world, autoStart.startTime, autoStart.time)) {
             ci.cancel();
         }
+    }
+
+    /**
+     * The players the countdown waits for: the lobby rules' threshold when one is set above the game mode's own
+     * (synced to both sides through the lobby component), else the game mode's own. / 倒计时等待的人数：大厅规则设置的门槛
+     * 高于游戏模式自身的门槛时用它（经大厅组件同步到两端），否则沿用游戏模式自身的门槛。
+     */
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method = "tick()V", at = @At(value = "FIELD",
+            target = "Ldev/doctor4t/wathe/api/GameMode;minPlayerCount:I"))
+    private int sparkdlc$lobbyAutoStartPlayers(int original) {
+        AutoStartComponent autoStart = (AutoStartComponent) (Object) this;
+        return dev.caecorthus.sparkdlc.component.LobbyMapResetComponent.KEY.get(autoStart.world.getScoreboard())
+                .autoStartThreshold(original);
     }
 }

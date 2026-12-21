@@ -78,6 +78,7 @@ public final class RoleCardHud {
 
     public static void register() {
         HudRenderCallback.EVENT.register(RoleCardHud::render);
+        BoardingHud.register();
     }
 
     static void invalidate() {

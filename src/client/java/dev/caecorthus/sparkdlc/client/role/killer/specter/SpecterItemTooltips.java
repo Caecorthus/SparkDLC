@@ -8,10 +8,10 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
 /**
- * Gray three-line tooltips for the Ghost Trigger and the Peachwood Sword, like the other killer kit items (Bear Trap,
+ * Gray three-line tooltips for the two Ghost Triggers and the Peachwood Sword, like the other killer kit items (Bear Trap,
  * Knockout Drug). Client presentation only; the numbers mirror the server rules in {@code SpecterTriggerService} and
  * {@code SpecterPeachwoodService}, so a rule change there must update the lang lines too.
- * 鬼魂触发器与桃木剑的三行灰色提示，与其他杀手道具（捕兽夹、迷药）一致。仅客户端展示；数值对应
+ * 两种鬼魂触发器与桃木剑的三行灰色提示，与其他杀手道具（捕兽夹、迷药）一致。仅客户端展示；数值对应
  * {@code SpecterTriggerService} 与 {@code SpecterPeachwoodService} 中的服务端规则，规则变更时须同步修改语言文本。
  */
 final class SpecterItemTooltips {
@@ -28,6 +28,8 @@ final class SpecterItemTooltips {
         String prefix;
         if (stack.isOf(SparkDlcItems.ghostTrigger())) {
             prefix = "item.sparkdlc.ghost_trigger.tooltip.line";
+        } else if (stack.isOf(SparkDlcItems.kindGhostTrigger())) {
+            prefix = "item.sparkdlc.kind_ghost_trigger.tooltip.line";
         } else if (stack.isOf(SparkDlcItems.peachwoodSword())) {
             prefix = "item.sparkdlc.peachwood_sword.tooltip.line";
         } else {

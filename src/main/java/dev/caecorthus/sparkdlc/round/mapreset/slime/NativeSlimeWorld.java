@@ -131,6 +131,56 @@ public final class NativeSlimeWorld implements AutoCloseable {
         return dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.get(configDocument, field);
     }
 
+    private volatile int roundTimeOfDay = dev.caecorthus.sparkdlc.mapedit.MapRules.MAP_TIME;
+    private volatile int roundTimeFlow = dev.caecorthus.sparkdlc.mapedit.MapRules.FLOW_MAP;
+
+    /**
+     * Sets the round's clock from the rules: the time of day (or the map's own) and whether it stands, cycles or
+     * follows the map's daylight rule. / 按规则设置本局时钟：时刻（或地图原有时间）以及它是冻结、循环还是跟随地图日夜规则。
+     */
+    public void startRoundClock(int timeOfDay, int flow) {
+        roundTimeOfDay = timeOfDay;
+        roundTimeFlow = flow;
+        if (timeOfDay != dev.caecorthus.sparkdlc.mapedit.MapRules.MAP_TIME) world.setTimeOfDay(timeOfDay);
+        // "Follow the map" restores the author's rule, so a copy reused for the next round never keeps the last
+        // round's choice. / “跟随地图”恢复作者的规则，复用于下一局的副本不会沿用上一局的选择。
+        boolean daylight = flow == dev.caecorthus.sparkdlc.mapedit.MapRules.FLOW_MAP ? authoredRule("doDaylightCycle", true)
+                : flow == dev.caecorthus.sparkdlc.mapedit.MapRules.FLOW_CYCLE;
+        world.getGameRules().get(net.minecraft.world.GameRules.DO_DAYLIGHT_CYCLE).set(daylight, world.getServer());
+    }
+
+    /** The round's time of day, or {@code MapRules.MAP_TIME}. / 本局时刻，或地图原有时间。 */
+    public int roundTimeOfDay() { return roundTimeOfDay; }
+    public int roundTimeFlow() { return roundTimeFlow; }
+
+    /**
+     * The clock of an editing copy from before its time-rule preview; null while it shows its own time.
+     * 编辑副本在预览时间规则之前的时钟；显示自身时间时为 null。
+     */
+    private @org.jetbrains.annotations.Nullable Long authoredDayTime;
+
+    /**
+     * Editing copy, server thread: shows {@code timeOfDay}, the map's own time rule, as a preview, or puts the clock
+     * back for {@code MapRules.MAP_TIME}. The clock from before the first preview stays the map's authored time
+     * ({@link #authoredDayTime}), so a draft or a template never stores a preview as the map's own time.
+     * 编辑副本，服务端线程：把地图自身的时间规则 {@code timeOfDay} 作为预览显示；{@code MapRules.MAP_TIME} 时把时钟拨回。首次预览
+     * 之前的时钟仍是地图作者设定的时间（{@link #authoredDayTime}），草稿与模板因此不会把预览存成地图自己的时间。
+     */
+    public void previewTimeOfDay(int timeOfDay) {
+        if (timeOfDay == dev.caecorthus.sparkdlc.mapedit.MapRules.MAP_TIME) {
+            if (authoredDayTime != null) world.setTimeOfDay(authoredDayTime);
+            authoredDayTime = null;
+            return;
+        }
+        if (authoredDayTime == null) authoredDayTime = world.getTimeOfDay();
+        world.setTimeOfDay(timeOfDay);
+    }
+
+    /** The day time the map's author set: the clock, or the one a preview replaced. / 地图作者设定的时间：时钟本身，或被预览顶替的那个。 */
+    public long authoredDayTime() {
+        return authoredDayTime != null ? authoredDayTime : world.getTimeOfDay();
+    }
+
     /** Per-player tick checks must not copy the full environment, room list and map variables. */
     public boolean taskEnabled(MapTaskConfiguration.TaskType type) {
         return MapTaskConfiguration.taskEnabled(configDocument, type);

@@ -6,10 +6,13 @@ import dev.caecorthus.sparkdlc.gametest.parity.JudgeSentenceParityFixture;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.health.vitality.VitalityService;
 import dev.caecorthus.sparkdlc.role.civilian.judge.PoliceSlotAssignmentService;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleFireService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitAssignmentReason;
+import dev.caecorthus.sparkdlc.trait.civilian.police.PoliceTraits;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
+import dev.caecorthus.sparkdlc.trait.global.FastHandsTrait;
 import dev.caecorthus.sparkdlc.trait.global.StandsFirmTrait;
 import dev.caecorthus.sparkdlc.trait.killer.KillerTraits;
 import dev.caecorthus.sparkdlc.util.ExactItemCooldowns;
@@ -145,21 +148,17 @@ public final class XiaKeGameTest implements FabricGameTest {
         test.complete();
     }
 
-    /**
-     * The blade's 45 s opening cooldown takes the cooldown traits (owner 2026-12-14, "能吃词条 buff"): Fast Hands cuts
-     * it to 90 %, while the gun's 60 s opening lock stays exact.
-     * 剑的 45 秒开局冷却吃冷却类词条（所有者 2026-12-14：「能吃词条 buff」）：快手把它缩到 90%，枪的 60 秒开局锁仍是精确值。
-     */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void fastHandsShortensTheBladeOpeningCooldown(TestContext test) {
+    public void fastHandsShortensBothOpeningCooldownsButFastReloadOnlyTheGun(TestContext test) {
         try (var game = new Round(test)) {
             FakePlayer actor = game.add(role(), 0, 0);
-            SparkTraitsApi.grantActiveTraitForRuntime(actor, dev.caecorthus.sparkdlc.trait.global.FastHandsTrait.ID);
+            TraitPlayerComponent.KEY.get(actor).setActiveTraits(List.of(FastHandsTrait.ID, PoliceTraits.FAST_RELOAD),
+                    TraitAssignmentReason.INTERNAL);
             XiaKe.grantLoadout(actor);
             test.assertEquals(810, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.bladeOfJustice()),
                     "Fast Hands shortens the 45 s opening sword cooldown to 40.5 s");
-            test.assertEquals(1200, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.gunOfBenevolence()),
-                    "the gun's opening cooldown stays exact");
+            test.assertEquals(756, ExactItemCooldowns.remainingTicks(actor, SparkDlcItems.gunOfBenevolence()),
+                    "Fast Hands and Fast Reload shorten the 60 s opening gun cooldown to 37.8 s");
         }
         test.complete();
     }
@@ -248,13 +247,14 @@ public final class XiaKeGameTest implements FabricGameTest {
         try (var game = new Round(test)) {
             FakePlayer actor = game.add(role(), 0, 0);
             FakePlayer victim = game.add(WatheRoles.KILLER, 0, 9);
-            for (int offset = 0; offset <= 30; offset += 5) game.world.getChunk(game.anchor.add(0, 0, offset));
+            game.loadGunRay(30);
             victim.setStackInHand(Hand.MAIN_HAND, WatheItems.KNIFE.getDefaultStack());
             actor.setStackInHand(Hand.MAIN_HAND, SparkDlcItems.gunOfBenevolence().getDefaultStack());
             actor.setYaw(0);
             actor.setPitch(0);
             actor.setHeadYaw(20);
-            test.assertEquals(victim, UsecRifleFireService.findPlayerAlongStraightShot(actor, 30, 3),
+            test.assertEquals(victim, UsecRifleFireService.fireStraightShot(actor, 30, 3,
+                    SeekerBreakSource.BENEVOLENCE_GUN),
                     "the unobstructed ray hits");
             for (int offset = 2; offset <= 4; offset++) {
                 game.world.setBlockState(game.anchor.add(0, 1, offset), Blocks.STONE.getDefaultState());
@@ -282,6 +282,53 @@ public final class XiaKeGameTest implements FabricGameTest {
             GameFunctions.killPlayer(actor, false, victim, GameConstants.DeathReasons.GUN);
             test.assertTrue(!game.world.getEntitiesByClass(ItemEntity.class, actor.getBoundingBox().expand(3),
                     item -> item.getStack().isOf(WatheItems.REVOLVER)).isEmpty(), "Xia Ke drops a plain revolver upon death");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void anotherHolderCanFireTheGunAndMarksmanExtendsItsRange(TestContext test) {
+        try (var game = new Round(test)) {
+            FakePlayer holder = game.add(WatheRoles.VIGILANTE, 0, 0);
+            FakePlayer victim = game.add(WatheRoles.KILLER, 0, 38);
+            game.loadGunRay(40);
+            ItemStack gun = SparkDlcItems.gunOfBenevolence().getDefaultStack();
+            holder.setStackInHand(Hand.MAIN_HAND, gun);
+            test.assertTrue(gun.use(game.world, holder, Hand.MAIN_HAND).getResult().isAccepted(),
+                    "a non-Xia Ke holder can fire");
+            test.assertFalse(victim.hasStatusEffect(StatusEffects.GLOWING), "38 blocks is outside normal range");
+
+            holder.getItemCooldownManager().remove(gun.getItem());
+            TraitPlayerComponent.KEY.get(holder).setActiveTraits(List.of(PoliceTraits.MARKSMAN),
+                    TraitAssignmentReason.INTERNAL);
+            gun.use(game.world, holder, Hand.MAIN_HAND);
+            test.assertTrue(victim.hasStatusEffect(StatusEffects.GLOWING), "Marksman reaches 39 blocks");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void sneakingNikoOverridesTheGunRangeAndStackedCooldown(TestContext test) {
+        try (var game = new Round(test)) {
+            FakePlayer actor = game.add(role(), 0, 0);
+            FakePlayer victim = game.add(WatheRoles.KILLER, 0, 45);
+            game.loadGunRay(45);
+            TraitPlayerComponent.KEY.get(actor).setActiveTraits(
+                    List.of(PoliceTraits.NIKO, PoliceTraits.FAST_RELOAD, FastHandsTrait.ID), TraitAssignmentReason.INTERNAL);
+            ItemStack gun = SparkDlcItems.gunOfBenevolence().getDefaultStack();
+            actor.setStackInHand(Hand.MAIN_HAND, gun);
+            gun.use(game.world, actor, Hand.MAIN_HAND);
+            test.assertFalse(victim.hasStatusEffect(StatusEffects.GLOWING), "standing Niko keeps the normal range");
+            test.assertEquals(126, ExactItemCooldowns.remainingTicks(actor, gun.getItem()),
+                    "Fast Reload and Fast Hands both apply once on a normal shot");
+
+            actor.getItemCooldownManager().remove(gun.getItem());
+            actor.setSneaking(true);
+            gun.use(game.world, actor, Hand.MAIN_HAND);
+            test.assertTrue(victim.hasStatusEffect(StatusEffects.GLOWING), "sneaking Niko reaches beyond Marksman");
+            test.assertFalse(game.state.isPlayerDead(victim.getUuid()), "the long shot stays nonlethal");
+            test.assertEquals(1200, ExactItemCooldowns.remainingTicks(actor, gun.getItem()),
+                    "sneaking Niko pins the shot cooldown to 60 s");
         }
         test.complete();
     }
@@ -462,6 +509,12 @@ public final class XiaKeGameTest implements FabricGameTest {
             players.add(player);
             state.addRole(player, role);
             return player;
+        }
+
+        void loadGunRay(int distance) {
+            for (int offset = 0; offset <= distance; offset += 5) {
+                world.getChunk(anchor.add(0, 0, offset));
+            }
         }
 
         PlayerBodyEntity body(FakePlayer player) {

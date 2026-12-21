@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.economy;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.economy.KillerTeamEconomyRules;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.registry.RegistryWrapper;

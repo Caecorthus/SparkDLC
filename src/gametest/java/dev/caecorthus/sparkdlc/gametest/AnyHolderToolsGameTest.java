@@ -27,8 +27,13 @@ import dev.caecorthus.sparkdlc.sabotage.JunctionBoxState;
 import dev.caecorthus.sparkdlc.sabotage.SabotageAccess;
 import dev.caecorthus.sparkdlc.sabotage.SabotageWorldComponent;
 import dev.caecorthus.sparkdlc.tablet.TabletAccess;
+import dev.caecorthus.sparkdlc.tablet.TabletChannel;
 import dev.caecorthus.sparkdlc.tablet.TabletChannelResolver;
+import dev.caecorthus.sparkdlc.tablet.TabletChannelRules;
 import dev.caecorthus.sparkdlc.tablet.TabletFeature;
+import dev.caecorthus.sparkdlc.tablet.TabletStateService;
+import dev.caecorthus.sparkdlc.tablet.TabletWorldComponent;
+import dev.caecorthus.sparkdlc.tablet.net.TabletSnapshot;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -64,6 +69,7 @@ import java.lang.reflect.Field;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -356,6 +362,13 @@ public final class AnyHolderToolsGameTest implements FabricGameTest {
                         "a camera of a holder outside the police channel is not shared with the channel");
                 check(!SeekerTargeting.mayViewCameraOf(civilian, seeker),
                         "a holder outside the police channel sees nobody else's camera");
+                check(!SeekerTargeting.mayViewCameraOf(officer, seeker),
+                        "cameras are not shared before the tasks that open the police channel");
+                for (TestPlayer member : List.of(officer, seeker)) {
+                    for (int task = 0; task < TabletChannelRules.POLICE_JOIN_TASKS; task++) {
+                        TabletWorldComponent.KEY.get(world).recordCompletedTask(member.getUuid());
+                    }
+                }
                 check(SeekerTargeting.mayViewCameraOf(officer, seeker) && SeekerTargeting.mayViewCameraOf(seeker, officer),
                         "police-channel members still share their cameras");
                 check(SeekerTargeting.sessionDenyReason(officer, SeekerSessionMode.CAMERA) == null,
@@ -471,6 +484,43 @@ public final class AnyHolderToolsGameTest implements FabricGameTest {
             player.changeGameMode(GameMode.SURVIVAL);
             return player;
         }
+    }
+
+    /**
+     * A police holder joins the police channel with the second completed task of the round (owner 2026-12-16): one task
+     * short, they are on the public channel only and a member who has joined does not count them.
+     * 义警持有者在本局完成第二个任务时进入义警频道（所有者 2026-12-16）：还差一个任务时只在公共频道，已进入的成员也不会把他算在内。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void thePoliceChannelOpensWithTheSecondTask(TestContext context) {
+        ServerWorld world = context.getWorld();
+        TestPlayer done = TestPlayer.create(world, "tools-done");
+        TestPlayer busy = TestPlayer.create(world, "tools-busy");
+        Map<ServerPlayerEntity, Role> roles = new LinkedHashMap<>();
+        roles.put(done, WatheRoles.VIGILANTE);
+        roles.put(busy, WatheRoles.VIGILANTE);
+        inRound(world, roles, () -> {
+            TabletStateService.onTaskComplete(done);
+            TabletStateService.onTaskComplete(done);
+            TabletStateService.onTaskComplete(busy);
+
+            Map<UUID, TabletChannelResolver.Access> roster =
+                    TabletChannelResolver.roster(List.<ServerPlayerEntity>of(done, busy));
+            check(TabletAccess.policeElectorate(roster).equals(Set.of(done.getUuid())),
+                    "only the holder with two tasks is in the police channel");
+            TabletSnapshot locked = TabletStateService.buildSnapshot(busy, roster);
+            check(locked.channel() == TabletChannel.PUBLIC
+                            && locked.allowedChannels().equals(Set.of(TabletChannel.PUBLIC))
+                            && locked.policeTasksRemaining() == 1 && !locked.localMeetingParticipant(),
+                    "one task short: the public channel only, with the progress: " + locked);
+
+            TabletStateService.onTaskComplete(busy);
+            roster = TabletChannelResolver.roster(List.<ServerPlayerEntity>of(done, busy));
+            check(TabletAccess.policeElectorate(roster).equals(Set.of(done.getUuid(), busy.getUuid())),
+                    "the second task lets the holder in");
+            check(TabletStateService.buildSnapshot(busy, roster).policeTasksRemaining() == 0, "nothing is left to do");
+        });
+        context.complete();
     }
 
     /**

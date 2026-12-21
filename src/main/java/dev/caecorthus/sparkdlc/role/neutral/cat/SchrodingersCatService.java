@@ -338,7 +338,7 @@ public final class SchrodingersCatService {
             game.sync();
             shop.sync();
         }
-        SparkTraitsApi.replaceTraitsIneligibleForCurrentRole(cat, (lost, gained) ->
+        SparkTraitsApi.replaceTraitsIneligibleForCurrentRole(cat, SchrodingersCatRules.NEVER_DRAWN_TRAITS, (lost, gained) ->
                 cat.sendMessage(Text.translatable(TRAITS_CHANGED_KEY, joined(lost), joined(gained)), false));
         Vec3d anchor = spectre.anchor();
         world.playSound(null, anchor.x, anchor.y, anchor.z, SoundEvents.ITEM_TOTEM_USE, SoundCategory.PLAYERS,

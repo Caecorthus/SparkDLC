@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.hud.topleft;
 
 import dev.caecorthus.sparkdlc.client.health.BodyHealthHudRules;
+import dev.caecorthus.sparkdlc.util.TickTime;
 
 /**
  * Every coordinate of the top-left corner of the in-round HUD, as pure numbers. Wathe 1.5.6 {@code MoodRenderer} stays
@@ -87,6 +88,9 @@ public final class TopLeftHudLayout {
     public static final int PERCENT_HAPPY_RGB = 0x55FF55;
     public static final int PERCENT_MID_RGB = 0xFFFF55;
     public static final int PERCENT_DEPRESSIVE_RGB = 0xFF5555;
+    public static final int PSYCHO_TIMER_RGB = 0xFF5555;
+    /** Four digits and 's' fit the "-100%" slot. / “-100%”的位置能放下四位数字和 s。 */
+    private static final int MAX_TIMER_SECONDS = 9_999;
     /** Header colour (RGB): dimmer than the white rows under it. / 标题颜色（RGB）：比其下方的白色任务行更暗。 */
     public static final int HEADER_RGB = 0xAAAAAA;
 
@@ -482,6 +486,15 @@ public final class TopLeftHudLayout {
         int right = Math.max(figureRight, flagX + FLAG_WIDTH);
         right = Math.max(right, relaid ? percentX() + widestPercent + TEXT_SHADOW : WATHE_PSYCHO_CLIP_RIGHT);
         return Math.max(right, taskX + widestColumnText + TEXT_SHADOW);
+    }
+
+    /**
+     * Depression holds an untimed Psycho near MAX_VALUE, not exactly at it. Round up without int overflow.
+     * 抑郁的无时限疯魔维持在 MAX_VALUE 附近，并非恒等于它。向上取整时避免 int 溢出。
+     */
+    static String psychoTimeText(int ticks) {
+        long seconds = TickTime.ceilSeconds((long) ticks);
+        return seconds > MAX_TIMER_SECONDS ? "∞" : seconds + "s";
     }
 
     /**

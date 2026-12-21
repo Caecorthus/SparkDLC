@@ -12,6 +12,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.util.ShopEntry;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Unit;
@@ -20,13 +21,13 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * Replaces the Seeker's shop on both sides with the camera (150, re-buyable any time with no ownership limit) and the
- * car service (50, no stock limit, owner spec 2026-11-28). The camera keeps Wathe's default buy handler. The car
+ * Replaces the Seeker's shop on both sides with the camera (150, re-buyable any time with no ownership limit), the
+ * car service (50, no stock limit, owner spec 2026-11-28) and the detection device (50, sold like the camera). The camera keeps Wathe's default buy handler. The car
  * service sells no item: its {@code onBuy} shortens the running car cooldown by 60 s on the server and returns false
  * (so Wathe charges nothing) when the car is not cooling down; a deny-only {@code ShopPurchase.BEFORE} explains that
  * refusal and never allows. Both entries pass through the Charisma trait's discount (applied only to a player who owns
  * that trait). The tablet is issued by {@code TabletShopService} at round start, never sold here.
- * 在两端把搜寻者商店替换为摄像头（150，随时可再买、不限拥有数量）与小车整备（50，不限库存，所有者规格 2026-11-28）。
+ * 在两端把搜寻者商店替换为摄像头（150，随时可再买、不限拥有数量）、小车整备（50，不限库存，所有者规格 2026-11-28）与探测装置（50，出售方式同摄像头）。
  * 摄像头保留 Wathe 默认购买处理。小车整备不出售物品：其 {@code onBuy} 在服务端把正在进行的小车冷却缩短 60 秒，小车不在冷却中时
  * 返回 false（Wathe 因此不扣钱）；只拒绝的 {@code ShopPurchase.BEFORE} 负责说明该拒绝原因、从不允许。两个条目都经过魅力词条折扣
  * （仅对拥有该词条的玩家生效）。平板由 {@code TabletShopService} 开局发放，此处不出售。
@@ -57,18 +58,19 @@ public final class SeekerShopService {
         context.clearEntries();
         for (SeekerShopRules.EntrySpec spec : SeekerShopRules.entries()) {
             ShopEntry entry = switch (spec.kind()) {
-                case CAMERA -> cameraEntry(spec);
+                case CAMERA -> itemEntry(spec, SparkDlcItems.seekerCamera());
                 case CAR_SERVICE -> carServiceEntry(spec);
+                case DETECTION_DEVICE -> itemEntry(spec, SparkDlcItems.detectionDevice());
             };
             context.addEntry(SparkTraitsApi.discountShopEntryForCharisma(player, entry));
         }
         TraitShopEntries.restore(context, preservedTraitEntries);
     }
 
-    private static ShopEntry cameraEntry(SeekerShopRules.EntrySpec spec) {
-        // No stock and no ownership limit: any number of cameras, only money limits it.
-        // 不设库存也不限拥有数量：摄像头数量不限，只受金钱限制。
-        return new ShopEntry.Builder(spec.id(), SparkDlcItems.seekerCamera().getDefaultStack(), spec.price(),
+    private static ShopEntry itemEntry(SeekerShopRules.EntrySpec spec, Item item) {
+        // No stock and no ownership limit: any number of them, only money limits it.
+        // 不设库存也不限拥有数量：数量不限，只受金钱限制。
+        return new ShopEntry.Builder(spec.id(), item.getDefaultStack(), spec.price(),
                 ShopEntry.Type.TOOL).build();
     }
 

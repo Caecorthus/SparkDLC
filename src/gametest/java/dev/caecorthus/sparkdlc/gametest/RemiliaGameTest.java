@@ -8,6 +8,8 @@ import dev.caecorthus.sparkdlc.client.role.killer.remiliaservant.RemiliaServantI
 import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorBlockEntity;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapSecurityMonitorViewing;
+import dev.caecorthus.sparkdlc.component.WraithPlayerComponent;
+import dev.caecorthus.sparkdlc.component.WraithRoundComponent;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownKind;
 import dev.caecorthus.sparkdlc.cooldown.api.CooldownSlot;
 import dev.caecorthus.sparkdlc.cooldown.api.ForcedCooldowns;
@@ -30,10 +32,18 @@ import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules;
 import dev.caecorthus.sparkdlc.role.killer.remiliaservant.RemiliaServantRules.Fear;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadDaze;
 import dev.caecorthus.sparkdlc.role.neutral.taotie.TaotieHeadRules;
+import dev.caecorthus.sparkdlc.role.special.wraith.WraithSettings;
+import dev.caecorthus.sparkdlc.role.special.wraith.conversion.WraithConversion;
+import dev.caecorthus.sparkdlc.role.special.wraith.runtime.WraithLifecycle;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOfferPackets;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.Trait;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
+import dev.caecorthus.sparkdlc.trait.api.TraitRegistry;
 import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
+import dev.caecorthus.sparkdlc.trait.effective.EffectiveWinService;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.RoleSelectionContext;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -64,18 +74,25 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.RegistryByteBuf;
+import net.minecraft.network.message.MessageType;
+import net.minecraft.network.message.SentMessage;
+import net.minecraft.network.message.SignedMessage;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.CustomPayloadC2SPacket;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
 import net.minecraft.network.packet.s2c.common.CustomPayloadS2CPacket;
+import net.minecraft.network.packet.s2c.play.ChatMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.network.packet.s2c.play.ProfilelessChatMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.SetCameraEntityS2CPacket;
 import net.minecraft.registry.Registries;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
@@ -117,7 +134,8 @@ import java.util.UUID;
  * 30 s later) with its exclusions, the accepted rise (a servant at the body with no coins, one knife and a tablet, 180 s
  * to live), a refusal and an offer that cannot be made, the rise waiting while another revival's question is open, the
  * hold of the marked dead at their corpse until they answer (a monitor view ends at the mark, a client that tracks the
- * corpse late is told the camera again), the forced-cooldown store, the servant's death when its time is up (once, with its reason, never outside an ACTIVE round
+ * corpse late is told the camera again; no player chat, no dead player's voice and no Wraith conversion for them, owner
+ * 2026-12-16), the forced-cooldown store, the servant's death when its time is up (once, with its reason, never outside an ACTIVE round
  * and never for another role; a servant held in spectator mode keeps its timer, a dead one loses it), what water and
  * light do, the "cannot use" status locking whoever holds it and nobody else, and StarRailExpress's knife,
  * revolver and grenade shop.
@@ -129,7 +147,8 @@ import java.util.UUID;
  * 蕾米莉亚与大小姐的仆从（所有者 2026-12-09，StarRailExpress 联动杀手）的服务端部分：注册（蕾米莉亚 12 人起，仆从从不发放）、作为
  * 纯规则的每项判定、对尸体的死因更改（只改尸体显示的死因；记录的死因与 {@code DeathCause.last} 不变）以及其他任何对尸体的点击都不
  * 起作用、她的击杀留下的标记（冷却从击杀开始、30 秒后站起）及其排除项、被接受的站起（在尸体处成为仆从：没有金币、一把刀和一台平板、
- * 存活 180 秒）、拒绝与无法发出的邀请、另一种复活的邀请未答时站起的等待、被标记的死者在答复之前被固定在尸体处（标记会结束监控画面，较晚才追踪到尸体的客户端会再被告知一次视角）、强制冷却存储、仆从时间耗尽时的死亡（只死一次、带其死因，
+ * 存活 180 秒）、拒绝与无法发出的邀请、另一种复活的邀请未答时站起的等待、被标记的死者在答复之前被固定在尸体处（标记会结束监控画面，较晚才追踪到尸体的客户端会再被告知一次视角；
+ * 他收不到玩家聊天、听不到死者说话、也不会转化为冤魂，所有者 2026-12-16）、强制冷却存储、仆从时间耗尽时的死亡（只死一次、带其死因，
  * ACTIVE 回合之外与其他职业绝不致死；被留在旁观模式的仆从保留计时，已死亡的仆从失去计时）、
  * 水与光照的效果、“无法使用”状态锁住任何带有它的人而不锁其他人，以及与残月相同、卖刀、左轮与手雷的商店。被接受的站起按确认回调的方式驱动：假死者收不到
  * 确认界面，因此通过反射进入私有的答复方法（生产代码保持其私有，规则又禁止只为测试添加访问器），与 {@code CatNecromancerGameTest}
@@ -187,10 +206,10 @@ public final class RemiliaGameTest implements FabricGameTest {
 
     /**
      * The decisions of both roles as pure rules: who a corpse click belongs to, the new cause (never the shown one,
-     * always one of the list), who a kill converts, the cooldown and the rise tick, the servant's expiry, its shop
-     * rows, and what water and light do.
-     * 两个职业作为纯规则的判定：尸体点击属于谁、新的死因（绝不是正显示的那个，一定出自列表）、击杀转换谁、冷却与站起时刻、仆从的到期、
-     * 它的商店条目，以及水与光照的效果。
+     * always one of the list), who a kill converts, whose voice a held player hears (owner 2026-12-16), the cooldown
+     * and the rise tick, the servant's expiry, its shop rows, and what water and light do.
+     * 两个职业作为纯规则的判定：尸体点击属于谁、新的死因（绝不是正显示的那个，一定出自列表）、击杀转换谁、被固定的玩家听得到谁说话
+     * （所有者 2026-12-16）、冷却与站起时刻、仆从的到期、它的商店条目，以及水与光照的效果。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void thePureRulesKeepOtherRolesOut(TestContext context) {
@@ -243,6 +262,10 @@ public final class RemiliaGameTest implements FabricGameTest {
                         && RemiliaRules.ownedElsewhere(false, false, false, false, true, false)
                         && RemiliaRules.ownedElsewhere(false, false, false, false, false, true),
                 "a Lone Walker, a queued Refugee, a Cat Killer, a servant, a Loose End and a Last Stand death are owned");
+        check(RemiliaRules.heldCannotHear(true, true, true) && RemiliaRules.heldCannotHear(true, false, false),
+                "a held player hears neither the spectators' group nor a speaker who is not alive");
+        check(!RemiliaRules.heldCannotHear(true, false, true), "a held player still hears the living nearby");
+        check(!RemiliaRules.heldCannotHear(false, true, false), "a player who is not held hears the dead");
         check(RemiliaRules.readyTickAfterConversion(100L, 0L) == 100L + RemiliaRules.CONVERT_COOLDOWN_TICKS
                         && RemiliaRules.readyTickAfterConversion(100L, 9000L) == 9000L
                         && RemiliaRules.CONVERT_COOLDOWN_TICKS == 120 * 20,
@@ -492,6 +515,48 @@ public final class RemiliaGameTest implements FabricGameTest {
     }
 
     /**
+     * Owner 2026-12-16 ("被蕾米莉亚击杀的玩家将无法变成冤魂"): with every death certain to convert, the victim her kill
+     * marked is no Wraith when the conversions of that tick run and spends no Wraith slot, so they stay the held dead
+     * spectator the servant question is asked of; her kill inside the cooldown marks nobody and still converts.
+     * 所有者 2026-12-16（“被蕾米莉亚击杀的玩家将无法变成冤魂”）：在每次死亡必定转化的设置下，被她的击杀标记的受害者在该刻的转化执行
+     * 后不是冤魂，也不占用冤魂名额，因此仍是将被询问是否成为仆从的、被固定的死亡旁观者；她冷却期间的击杀不标记任何人，照常转化。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aMarkedVictimNeverBecomesAWraith(TestContext context) {
+        Stage stage = new Stage(context);
+        WraithRoundComponent quota = WraithRoundComponent.KEY.get(stage.world);
+        NbtCompound quotaBefore = new NbtCompound();
+        quota.writeToNbt(quotaBefore, stage.world.getRegistryManager());
+        List<ServerPlayerEntity> victims = new ArrayList<>();
+        try {
+            ServerPlayerEntity remilia = stage.join("rw_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            ServerPlayerEntity marked = stage.join("rw_marked", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            ServerPlayerEntity unmarked = stage.join("rw_unmarked", WatheRoles.CIVILIAN, 1.0, 2.0, null);
+            victims.add(marked);
+            victims.add(unmarked);
+            quota.beginRound(20, new WraithSettings(100, 1, 2));
+
+            GameFunctions.killPlayer(marked, true, remilia, GameConstants.DeathReasons.KNIFE);
+            wraithConversions(stage.world);
+            check(!WraithPlayerComponent.KEY.get(marked).isActive() && quota.getConsumedCount() == 0,
+                    "the marked victim is no Wraith and spent no slot: " + quota.getConsumedCount());
+            check(marked.isSpectator() && RemiliaServantComponent.KEY.get(marked).awaitingRise()
+                    && RemiliaConversionService.isHeld(marked), "and is still held for the servant question");
+
+            GameFunctions.killPlayer(unmarked, true, remilia, GameConstants.DeathReasons.KNIFE);
+            wraithConversions(stage.world);
+            check(!RemiliaServantComponent.KEY.get(unmarked).awaitingRise()
+                            && WraithPlayerComponent.KEY.get(unmarked).isActive() && quota.getConsumedCount() == 1,
+                    "her kill inside the cooldown is an ordinary one and converts: " + quota.getConsumedCount());
+        } finally {
+            victims.forEach(WraithLifecycle::clearPlayer);
+            quota.readFromNbt(quotaBefore, stage.world.getRegistryManager());
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
      * The accepted rise: the marked dead stands up at the body as a servant, alive, with no coins, one knife and a
      * tablet, 180 s to live and a shop that sells the knife; the body is gone, both are told, Remilia's cooldown stays
      * spent and nobody else's role moves.
@@ -544,6 +609,105 @@ public final class RemiliaGameTest implements FabricGameTest {
             stage.restore();
         }
         context.complete();
+    }
+
+    /**
+     * Owner 2026-12-15: Remilia may roll Conscience, her servant still may not. Holding it, her kill of a killer or of
+     * an Impostor marks nobody and spends nothing; her kill of a neutral and of a civilian (which kills her too) still
+     * marks, and the servant rises holding Conscience: on the good side, no walkie-talkie, not in the killers' servant
+     * colour. Without Conscience she converts a killer and the servant holds none.
+     * 所有者 2026-12-15：蕾米莉亚可以抽到善良，她的仆从仍不能。持有善良时，她杀死杀手或内鬼不标记任何人，也不花费任何东西；杀死
+     * 中立与好人（后者会让她自己也死）仍会标记，仆从站起时带善良：属于好人、没有对讲机、在杀手本能里不是仆从色。没有善良时，她能转换
+     * 杀手，仆从也不带善良。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aConscienceRemiliaSparesKillersAndPassesConscienceOn(TestContext context) {
+        Trait conscience = TraitRegistry.get(TraitIds.CONSCIENCE);
+        check(SparkTraitsApi.canLockTraitForRole(conscience, SparkDlcRoles.remilia())
+                        && !SparkTraitsApi.canLockTraitForRole(conscience, SparkDlcRoles.remiliaServant()),
+                "Remilia may hold Conscience, the servant cannot roll it");
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity remilia = stage.join("rg_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            ServerPlayerEntity killer = stage.join("rg_killer", WatheRoles.KILLER, 3.0, 0.0, null);
+            RemiliaComponent cooldown = RemiliaComponent.KEY.get(remilia);
+            SparkTraitsApi.grantActiveTraitForRuntime(remilia, TraitIds.CONSCIENCE);
+
+            ServerPlayerEntity fellow = stage.join("rg_fellow", WatheRoles.KILLER, 1.0, 0.0, null);
+            ServerPlayerEntity impostor = stage.join("rg_impostor", WatheRoles.CIVILIAN, 1.0, 1.0, null);
+            SparkTraitsApi.grantActiveTraitForRuntime(impostor, TraitIds.IMPOSTOR);
+            for (ServerPlayerEntity spared : List.of(fellow, impostor)) {
+                GameFunctions.killPlayer(spared, true, remilia, GameConstants.DeathReasons.KNIFE, true);
+                check(stage.game.isPlayerDead(spared.getUuid())
+                                && !RemiliaServantComponent.KEY.get(spared).awaitingRise()
+                                && cooldown.convertReadyTick() == 0L && GameFunctions.isPlayerPlayingAndAlive(remilia),
+                        spared.getGameProfile().getName() + " is killer-side: no mark, nothing spent");
+            }
+
+            ServerPlayerEntity neutral = stage.join("rg_neutral", SparkDlcRoles.furandoru(), 1.0, 2.0, null);
+            GameFunctions.killPlayer(neutral, true, remilia, GameConstants.DeathReasons.KNIFE, true);
+            check(RemiliaServantComponent.KEY.get(neutral).awaitingRise()
+                    && GameFunctions.isPlayerPlayingAndAlive(remilia), "a neutral is marked");
+            cooldown.clear();
+
+            ServerPlayerEntity civilian = stage.join("rg_civilian", WatheRoles.CIVILIAN, 1.0, 3.0, null);
+            GameFunctions.killPlayer(civilian, true, remilia, GameConstants.DeathReasons.KNIFE, true);
+            check(stage.game.isPlayerDead(remilia.getUuid())
+                            && !SparkTraitsApi.hasActiveTrait(remilia, TraitIds.CONSCIENCE)
+                            && RemiliaServantComponent.KEY.get(civilian).awaitingRise(),
+                    "a civilian is marked although the kill cost her life");
+            check(answered(civilian, true) && stage.game.getRole(civilian) == SparkDlcRoles.remiliaServant()
+                            && SparkTraitsApi.hasActiveTrait(civilian, TraitIds.CONSCIENCE)
+                            && FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(civilian, stage.game)),
+                    "the servant rises holding Conscience: " + SparkTraitsApi.getActiveTraitIds(civilian));
+            check(count(civilian, WatheItems.WALKIE_TALKIE) == 0 && count(civilian, WatheItems.KNIFE) == 1
+                    && count(civilian, SparkDlcItems.tablet()) == 1, "a knife and a tablet, no walkie-talkie: " + items(civilian));
+            check(RemiliaServantInstinctRules.killerInstinctColor(killer, civilian, stage.game) == null,
+                    "the killers do not see it as their servant");
+
+            ServerPlayerEntity plain = stage.join("rg_plain", SparkDlcRoles.remilia(), -1.0, 2.0, null);
+            GameFunctions.killPlayer(killer, true, plain, GameConstants.DeathReasons.KNIFE, true);
+            check(answered(killer, true) && stage.game.getRole(killer) == SparkDlcRoles.remiliaServant()
+                            && !SparkTraitsApi.hasActiveTrait(killer, TraitIds.CONSCIENCE),
+                    "without Conscience a killer is converted and gets none");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    /**
+     * The round end settles a servant by the new life: one whom a plain Remilia made of a Conscience killer wins with
+     * the killers and not with the passengers, alive and after the servant's own death.
+     * 回合结算按新的一条命判定仆从：普通蕾米莉亚用带善良的杀手变成的仆从，无论活着还是再次死亡后，都随杀手而不是随好人获胜。
+     */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aServantIsSettledByTheNewLife(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            ServerPlayerEntity remilia = stage.join("rs_remilia", SparkDlcRoles.remilia(), -1.0, 0.0, null);
+            ServerPlayerEntity victim = stage.join("rs_victim", WatheRoles.KILLER, 1.0, 0.0, null);
+            SparkTraitsApi.grantActiveTraitForRuntime(victim, TraitIds.CONSCIENCE);
+            GameFunctions.killPlayer(victim, true, remilia, GameConstants.DeathReasons.KNIFE, true);
+            check(SparkTraitsApi.getRoundEndTraitIds(stage.world, victim.getUuid()).contains(TraitIds.CONSCIENCE),
+                    "until the rise the dead is settled by the life that ended");
+            check(answered(victim, true) && stage.game.getRole(victim) == SparkDlcRoles.remiliaServant(), "it rises");
+            checkSettledWithTheKillers(stage, victim, "alive");
+            GameFunctions.killPlayer(victim, true, null, GameConstants.DeathReasons.KNIFE, true);
+            check(stage.game.isPlayerDead(victim.getUuid()), "the servant dies");
+            checkSettledWithTheKillers(stage, victim, "dead again");
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
+    private static void checkSettledWithTheKillers(Stage stage, ServerPlayerEntity servant, String when) {
+        Role role = stage.game.getRole(servant);
+        List<Identifier> traits = SparkTraitsApi.getRoundEndTraitIds(stage.world, servant.getUuid());
+        check(EffectiveWinService.didEffectiveTeamWin(GameFunctions.WinStatus.KILLERS, role, traits)
+                        && !EffectiveWinService.didEffectiveTeamWin(GameFunctions.WinStatus.PASSENGERS, role, traits),
+                when + ": the servant wins with the killers only: " + traits);
     }
 
     /**
@@ -727,10 +891,13 @@ public final class RemiliaGameTest implements FabricGameTest {
      * The hold (owner 2026-12-12: "视角应该先固定在原地30s，不能用本能看身份也不能移动（类似假死）"): from the mark the dead
      * player is held, their camera on their own corpse and kept there whatever asks for another view, and they stay
      * held while Remilia's question is open; a "no" lets go at once (an ordinary spectator, their own view back). One
-     * who cannot be asked when the time comes is let go too, and a death that is not hers holds nobody.
+     * who cannot be asked when the time comes is let go too, and a death that is not hers holds nobody. While held
+     * they are sent no player chat (owner 2026-12-16: "将无法看到聊天框…只有拒绝复活后才能看到聊天框"), only a line without
+     * a player sender (the console's {@code /say}); after the "no" they are.
      * 固定（所有者 2026-12-12：“视角应该先固定在原地30s，不能用本能看身份也不能移动（类似假死）”）：从标记起死者被固定，视角锁在自己
      * 的尸体上，无论什么要求换视角都留在那里；蕾米莉亚的邀请未答期间仍被固定；“否”立即解除（成为普通旁观者，拿回自己的视角）。时刻到来
-     * 时无法被询问的死者同样被解除，不是她造成的死亡不会固定任何人。
+     * 时无法被询问的死者同样被解除，不是她造成的死亡不会固定任何人。被固定期间不会收到玩家聊天（所有者 2026-12-16：“将无法看到聊天框…
+     * 只有拒绝复活后才能看到聊天框”），只收到没有玩家发送者的发言（控制台的 {@code /say}）；答“否”之后照常收到。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void theMarkedDeadAreHeldAtTheirCorpseUntilTheyAnswer(TestContext context) {
@@ -754,6 +921,12 @@ public final class RemiliaGameTest implements FabricGameTest {
             check(dead.getCameraEntity() == body, "and stays there when another view is asked for");
             dead.setCameraEntity(dead);
             check(dead.getCameraEntity() == body, "leaving the corpse (the sneak key) is not possible either");
+            say(bystander, dead);
+            check(chatLinesTo(dead) == 0, "a held player is sent no player chat: " + chatLinesTo(dead));
+            dead.sendChatMessage(SentMessage.of(SignedMessage.ofUnsigned("restarting")), false,
+                    MessageType.params(MessageType.SAY_COMMAND, stage.world.getServer().getCommandSource()));
+            check(((ListeningNetworkHandler) dead.networkHandler).consoleLines == 1,
+                    "but the console's /say, which has no player sender, still reaches them");
 
             // Remilia's question goes out and is still open: still held. / 蕾米莉亚的邀请已发出且未答：仍被固定。
             announceOfferChannel(dead);
@@ -775,6 +948,8 @@ public final class RemiliaGameTest implements FabricGameTest {
                     "their own view back, still a dead Civilian spectator: " + dead.getCameraEntity());
             dead.setCameraEntity(bystander);
             check(dead.getCameraEntity() == bystander, "and free to watch anyone");
+            say(bystander, dead);
+            check(chatLinesTo(dead) == 1, "and is sent player chat again: " + chatLinesTo(dead));
             dead.setCameraEntity(dead);
             conversionTick(stage.world);
             check(dead.getCameraEntity() == dead && !state.held(), "the next tick does not hold them again");
@@ -1231,11 +1406,11 @@ public final class RemiliaGameTest implements FabricGameTest {
         check(RemiliaServantInstinctRules.SERVANT_COLOR == RemiliaServantRules.ROLE_COLOR
                 && RemiliaServantInstinctRules.SERVANT_COLOR == 0x716279, "the servant's role colour");
         check(Integer.valueOf(RemiliaServantInstinctRules.SERVANT_COLOR)
-                        .equals(RemiliaServantInstinctRules.killerInstinctColor(true, true, false, false))
-                        && RemiliaServantInstinctRules.killerInstinctColor(false, true, false, false) == null
-                        && RemiliaServantInstinctRules.killerInstinctColor(true, false, false, false) == null
-                        && RemiliaServantInstinctRules.killerInstinctColor(true, true, true, false) == null
-                        && RemiliaServantInstinctRules.killerInstinctColor(true, true, false, true) == null,
+                        .equals(RemiliaServantInstinctRules.killerInstinctColor(true, false, true, false, false))
+                        && RemiliaServantInstinctRules.killerInstinctColor(false, false, true, false, false) == null
+                        && RemiliaServantInstinctRules.killerInstinctColor(true, false, false, false, false) == null
+                        && RemiliaServantInstinctRules.killerInstinctColor(true, false, true, true, false) == null
+                        && RemiliaServantInstinctRules.killerInstinctColor(true, false, true, false, true) == null,
                 "only a living servant other than the viewer, not spectating or in creative");
         Stage stage = new Stage(context);
         try {
@@ -1285,6 +1460,27 @@ public final class RemiliaGameTest implements FabricGameTest {
 
     private static void conversionTick(ServerWorld world) {
         invoke(RemiliaConversionService.class, "tick", new Class<?>[]{ServerWorld.class}, world);
+    }
+
+    /**
+     * The end-of-tick step that turns the queued deaths of this tick into Wraiths (private in production).
+     * 把本刻排队的死亡转化为冤魂的刻末步骤（生产代码中为私有）。
+     */
+    private static void wraithConversions(ServerWorld world) {
+        invoke(WraithConversion.class, "finishActivations", new Class<?>[]{MinecraftServer.class}, world.getServer());
+    }
+
+    /**
+     * One line of player chat from {@code speaker} on its way to {@code recipient}, as vanilla's broadcast sends it.
+     * {@code speaker} 的一条玩家聊天发往 {@code recipient}，与原版广播的发送方式相同。
+     */
+    private static void say(ServerPlayerEntity speaker, ServerPlayerEntity recipient) {
+        recipient.sendChatMessage(SentMessage.of(SignedMessage.ofUnsigned(speaker.getUuid(), "hello")), false,
+                MessageType.params(MessageType.CHAT, speaker));
+    }
+
+    private static int chatLinesTo(ServerPlayerEntity player) {
+        return ((ListeningNetworkHandler) player.networkHandler).chatLines;
     }
 
     /** How many camera packets sent to {@code player} named {@code target}. / 发给该玩家、指向 {@code target} 的视角包数量。 */
@@ -1571,13 +1767,15 @@ public final class RemiliaGameTest implements FabricGameTest {
     }
 
     /**
-     * Sends nothing; keeps the translation key of every chat or action-bar line, every revival offer payload and every
-     * camera packet.
-     * 不发送；记下每条文本的翻译键、每个复活邀请数据包与每个视角包。
+     * Sends nothing; keeps the translation key of every system or action-bar line, every revival offer payload and
+     * every camera packet, and counts the player chat lines and the chat lines without a player sender.
+     * 不发送；记下每条系统或动作栏文本的翻译键、每个复活邀请数据包与每个视角包，并统计玩家聊天与没有玩家发送者的聊天的条数。
      */
     private static final class ListeningNetworkHandler extends ServerPlayNetworkHandler {
         final List<RevivalOfferPackets.Offer> offers = new ArrayList<>();
         final List<SetCameraEntityS2CPacket> cameras = new ArrayList<>();
+        int chatLines;
+        int consoleLines;
         private final @Nullable List<String> heard;
 
         ListeningNetworkHandler(ServerPlayerEntity player, @Nullable List<String> heard) {
@@ -1594,6 +1792,12 @@ public final class RemiliaGameTest implements FabricGameTest {
             }
             if (packet instanceof SetCameraEntityS2CPacket camera) {
                 cameras.add(camera);
+            }
+            if (packet instanceof ChatMessageS2CPacket) {
+                chatLines++;
+            }
+            if (packet instanceof ProfilelessChatMessageS2CPacket) {
+                consoleLines++;
             }
             if (heard != null && packet instanceof GameMessageS2CPacket message
                     && message.content().getContent() instanceof TranslatableTextContent text) {

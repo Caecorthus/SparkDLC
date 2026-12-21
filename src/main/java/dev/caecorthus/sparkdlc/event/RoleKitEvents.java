@@ -238,7 +238,7 @@ public final class RoleKitEvents {
                 VultureSuperCurseService.assignForRole(serverPlayer, role);
                 PartygoerSkillService.assignForRole(serverPlayer, role);
                 MorphlingService.assignForRole(serverPlayer, role);
-                PhantomBackpackService.assignForRole(serverPlayer, role);
+                PhantomBackpackService.clearPlayer(serverPlayer);
                 ToxicologistAntidoteService.clearPlayer(serverPlayer);
                 VeteranKnifeService.assignForRole(serverPlayer, role);
                 BodyguardShieldService.resetRound(serverPlayer);
@@ -255,7 +255,7 @@ public final class RoleKitEvents {
 
         KillPlayer.AFTER.register((victim, killer, deathReason) -> {
             // 大嗓门死亡后的“杀手发光 15 秒”是被动效果，不写入回放。
-            NoisemakerGlowService.glowKillerWhenNoisemakerDies(victim, killer);
+            NoisemakerGlowService.glowKillerWhenNoisemakerDies(victim, killer, deathReason);
             CoronerService.afterKill(victim);
             MorphlingService.afterKill(victim, killer, deathReason);
             ToxicologistBluePassiveService.clearPlayer(victim);

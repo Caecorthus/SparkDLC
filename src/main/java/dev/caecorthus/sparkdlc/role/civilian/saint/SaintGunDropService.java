@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.civilian.saint;
 
+import dev.caecorthus.sparkdlc.item.handcuffs.Handcuffs;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotComponent;
 import dev.caecorthus.sparkdlc.role.killer.dominator.DominatorForcedShotGuns;
 import dev.caecorthus.sparkdlc.role.killer.partyanimal.PartygoerCarry;
@@ -29,13 +30,13 @@ public final class SaintGunDropService {
 
     /**
      * Both sides: a living Saint (raw role) in a running round whose selected stack is in {@code wathe:guns}. The
-     * Dominator's marked forced-shot revolver is never hers to throw.
+     * Dominator's marked forced-shot revolver is never hers to throw, and cuffed hands throw nothing.
      * 双端：进行中的对局里存活的圣徒（真实职业），且当前选中的物品堆属于 {@code wathe:guns}。支配者带标记的强制开枪左轮
-     * 不属于她，不能丢出。
+     * 不属于她，不能丢出；被铐的双手什么也丢不出。
      */
     public static boolean mayThrowSelectedGun(PlayerEntity player) {
         if (player.isSpectator() || !GameFunctions.isPlayerPlayingAndAlive(player)
-                || !SaintGunShotService.isSaint(player)) {
+                || !SaintGunShotService.isSaint(player) || Handcuffs.isCuffed(player)) {
             return false;
         }
         ItemStack selected = player.getMainHandStack();

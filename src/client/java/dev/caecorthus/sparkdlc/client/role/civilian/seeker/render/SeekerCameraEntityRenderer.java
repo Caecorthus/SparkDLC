@@ -5,16 +5,12 @@ import dev.caecorthus.sparkdlc.client.role.civilian.seeker.SeekerClientState;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerRules;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerSessionMode;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.device.SeekerCameraEntity;
-import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.TexturedRenderLayers;
-import net.minecraft.client.render.VertexConsumer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.render.entity.EntityRenderer;
 import net.minecraft.client.render.entity.EntityRendererFactory;
 import net.minecraft.client.render.item.ItemRenderer;
 import net.minecraft.client.render.model.BakedModel;
-import net.minecraft.client.render.model.BakedQuad;
 import net.minecraft.client.render.model.json.ModelTransformationMode;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
@@ -22,7 +18,6 @@ import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.RotationAxis;
-import net.minecraft.util.math.random.Random;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -48,13 +43,8 @@ public class SeekerCameraEntityRenderer extends EntityRenderer<SeekerCameraEntit
      * 绕中心转动可使机头在锥角边缘也不会穿进安装板与墙面。
      */
     private static final Vector3f HEAD_PIVOT = new Vector3f(0.0F, 0.125F / 16.0F, -0.5F / 16.0F);
-    /** LED colour multiplier while nobody views the camera. / 无人观看时指示灯的颜色系数。 */
-    private static final float LED_DIM = 0.3F;
-    private static final Direction[] QUAD_SIDES = {Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH,
-            Direction.WEST, Direction.EAST, null};
     private final ItemRenderer itemRenderer;
     private final ItemStack stack;
-    private final Random random = Random.create();
 
     public SeekerCameraEntityRenderer(EntityRendererFactory.Context context) {
         super(context);
@@ -82,7 +72,8 @@ public class SeekerCameraEntityRenderer extends EntityRenderer<SeekerCameraEntit
             orientHead(matrices, entity.renderLookYaw(tickDelta), entity.renderLookPitch(tickDelta));
             matrices.translate(-HEAD_PIVOT.x, -HEAD_PIVOT.y, -HEAD_PIVOT.z);
             renderPart(matrices, vertexConsumers, light, SeekerModels.model(SeekerRules.CAMERA_HEAD_MODEL_ID));
-            renderLed(matrices, vertexConsumers, light, entity.isViewed());
+            SeekerModels.renderLight(matrices, vertexConsumers, light, SeekerRules.CAMERA_LED_MODEL_ID,
+                    entity.isViewed());
             matrices.pop();
         }
         super.render(entity, yaw, tickDelta, matrices, vertexConsumers, light);
@@ -91,28 +82,6 @@ public class SeekerCameraEntityRenderer extends EntityRenderer<SeekerCameraEntit
     private void renderPart(MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, BakedModel model) {
         itemRenderer.renderItem(stack, ModelTransformationMode.FIXED, false, matrices, vertexConsumers, light,
                 OverlayTexture.DEFAULT_UV, model);
-    }
-
-    /**
-     * Draws the LED quads with a colour multiplier: full-bright while VIEWING, dimmed under world light otherwise.
-     * The item renderer's centring translation is repeated so the LED lines up with the head model.
-     * 用颜色系数绘制指示灯四边形：VIEWING 时全亮，否则在世界光照下变暗。这里重复物品渲染器的居中平移，使指示灯与机头模型对齐。
-     */
-    private void renderLed(MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, boolean viewed) {
-        BakedModel model = SeekerModels.model(SeekerRules.CAMERA_LED_MODEL_ID);
-        float shade = viewed ? 1.0F : LED_DIM;
-        int ledLight = viewed ? LightmapTextureManager.MAX_LIGHT_COORDINATE : light;
-        VertexConsumer consumer = vertexConsumers.getBuffer(TexturedRenderLayers.getEntityCutout());
-        matrices.push();
-        matrices.translate(-0.5F, -0.5F, -0.5F);
-        MatrixStack.Entry entry = matrices.peek();
-        for (Direction side : QUAD_SIDES) {
-            random.setSeed(42L);
-            for (BakedQuad quad : model.getQuads(null, side, random)) {
-                consumer.quad(entry, quad, shade, shade, shade, 1.0F, ledLight, OverlayTexture.DEFAULT_UV);
-            }
-        }
-        matrices.pop();
     }
 
     /**

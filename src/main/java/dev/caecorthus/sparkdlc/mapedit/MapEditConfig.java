@@ -321,6 +321,7 @@ public final class MapEditConfig {
         merged = MapEditEnvironment.mergeFields(base, merged, mine);
         merged = MapTaskConfiguration.mergeFields(base, merged, mine);
         merged = MapPlayerSettings.mergeFields(base, merged, mine);
+        merged = MapRules.mergeFields(base, merged, mine);
         return MapSelectionSettings.mergeFields(base, merged, mine);
     }
 

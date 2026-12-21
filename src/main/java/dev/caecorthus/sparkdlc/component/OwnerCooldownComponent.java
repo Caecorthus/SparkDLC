@@ -10,10 +10,10 @@ import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 /**
- * Shared body of the per-user skill cooldowns that sync only to their owner (Phantom backpack button, Professor serum
- * feed). Each concrete component keeps its own CCA key, registration and saved id and syncs through that key; the
- * state, ticking, wire format (one VarInt) and NBT ({@code CooldownTicks}) live here once.
- * 只同步给本人的使用者技能冷却（幽灵背包按钮、教授试剂投喂）的共用实现。各具体组件保留自己的 CCA 键、注册与存档 id，
+ * Shared body of the per-user skill cooldowns that sync only to their owner (Professor serum feed). Each concrete
+ * component keeps its own CCA key, registration and saved id and syncs through that key; the state, ticking, wire
+ * format (one VarInt) and NBT ({@code CooldownTicks}) live here once.
+ * 只同步给本人的使用者技能冷却（教授试剂投喂）的共用实现。各具体组件保留自己的 CCA 键、注册与存档 id，
  * 并通过自己的键同步；状态、计时、同步格式（一个 VarInt）与 NBT（{@code CooldownTicks}）只在这里实现一次。
  */
 public abstract class OwnerCooldownComponent implements AutoSyncedComponent, ServerTickingComponent {
@@ -50,7 +50,7 @@ public abstract class OwnerCooldownComponent implements AutoSyncedComponent, Ser
 
     @Override
     public boolean shouldSyncWith(ServerPlayerEntity recipient) {
-        // 冷却只影响本人（幽灵、教授）的背包 UI，不向其它玩家暴露。
+        // 冷却只影响本人（教授）的背包 UI，不向其它玩家暴露。
         return recipient == player;
     }
 

@@ -5,8 +5,6 @@ import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeEntryGates;
 import dev.caecorthus.sparkdlc.round.revive.RevivalOffers;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.killer.morphling.MorphBodyDisguiseWorldComponent;
-import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenStrainComponent;
-import dev.caecorthus.sparkdlc.role.neutral.pathogen.VirusCarrierComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.mixin.compat.noellesroles.HiddenBodiesWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.util.SparkPlayers;
@@ -159,6 +157,7 @@ public final class PathogenReviveService {
         InfectedPlayerComponent.KEY.get(owner).reset();
         VirusService.clearPlayer(owner);
         forgetDeathTraces(world, ownerId);
+        SparkTraitsApi.forgetFormerLifeTraits(owner);
 
         // A converted Pathogen: its shop never sells the T-Virus. / 转化病原体：商店不出售 T病毒。
         PathogenStrainComponent strain = PathogenStrainComponent.KEY.get(owner);

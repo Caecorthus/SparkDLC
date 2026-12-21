@@ -173,7 +173,22 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   and the previous observation position kept for returning.
 - **Editing tools**: the authorized map workbench, compact HUD, picking and previews. Folding with F7
   preserves this mode; explicit tool shutdown completes after the draft save and session exit are acknowledged.
-- **Preserved legacy reset implementation**: the diff-copy code below remains for its existing callers and tests;
+- **Old rounds** (`round.mapcontrol.LegacyMapMode`, `/sparkdlc slimeMap legacy on|off`, saved in
+  `MapControlComponent`): with the switch on, the shared lobby, the Slime arenas and the map editor are off and a
+  round starts in the map's own dimension through the legacy reset below; Wathe's vote, start and teleport run
+  untouched. Every `SlimeMaps` seam returns early under the flag. The switch is refused in both directions while a
+  round is not INACTIVE, a map vote is open or the legacy reset runs, and towards the old rounds also while
+  `SlimeMaps.busy` (an editing membership, a publication or reset of an editing copy, a capture being written, an
+  import). Switched on at run time, `SlimeMaps.tick` takes the pipeline down at the end of that tick
+  (`SlimeMaps.retire`: the SERVER_STOPPING and SERVER_STOPPED steps, then `SharedLobbyConfig.restoreOverworldLobby`
+  puts the ready area back onto the overworld); switched off, `SlimeMaps.resume` starts it from nothing and selects
+  the map of the last vote, as at SERVER_STARTED. The dimension of a map that has a published template is not
+  loaded, so the old rounds' vote lists it as unavailable (`MapControl.OLD_ROUNDS_REASON`), and
+  `/sparkdlc mapControl <map> on` skips the template validation there.
+  The lobby rules (`round.mapreset.LobbyRules`) are out of force there: `SlimeMaps.retire` drops them, a world save
+  does not adopt them, and `SharedLobbyConfig.load` reads them again from the lobby file when the pipeline starts.
+- **Preserved legacy reset implementation**: the diff-copy code below runs only under the old rounds
+  (`LobbyMapReset.interceptStart`, `tick`, and the narrowed Wathe copy in `GameFunctionsMapResetMixin`);
   the Slime bootstrap does not wire it into managed-arena starts. Its gradual reset restores a map's play area from its Wathe
   reset template (`resetTemplateArea` moved by `resetPasteOffset`) while
   players wait in the lobby. It starts when a game start that Wathe would
@@ -362,7 +377,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   (scoreboard, server-only: not synced). Persisted keys `Dividend` (default 10,
   at least 3) and `MinPlayers` (default 18, at least 0 = no minimum); a missing
   key reads as its default and a stored value below the floor is raised to it.
-  Read once per round. Written by `SparkFactionApi.setThirdFactionDividend` /
+  Read once per round; a match copy whose map sets `third_faction_dividend`
+  (`MapRules`, map editor) uses that instead (`RunningMapDividends`, which does the
+  same for the ghosts; `SlimeMaps.applyRoleDividends` writes the map's killer,
+  vigilante and neutral ones into the copy). Written by `SparkFactionApi.setThirdFactionDividend` /
   `setThirdFactionMinPlayers` (`IllegalArgumentException` below 3 / below 0) and
   by `/wathe gameSettings set roleDividend third_faction <dividend>`
   (`IntegerArgumentType.integer(3)`, like Wathe's vigilante/neutral options),
@@ -473,6 +491,15 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   roster). Player names inside lines carry a `ReplayTextTags`
   insertion instead of a hover; the client resolves tooltips by UUID. Sent only
   on request.
+- Map vote names component id: `sparkdlc:map_vote_names` (scoreboard, saved,
+  never synced). `Named`: whether a replay names who voted for the drawn map,
+  on by default and when the key is missing; read when a replay is made
+  (`ReplayMapVote.shown`), so the stored replay keeps what it showed. `Votes`:
+  the administrators' log, every ballot of the latest 50 votes with the time
+  each ended, written whatever the switch says (owner 2026-12-15: a vote is
+  always named to administrators). `/sparkdlc mapVoteNames [on|off]` (admin
+  node) shows or changes the switch, `/sparkdlc mapVoteNames log [<count>]`
+  shows the latest votes.
 - After a match, clients that registered the payload get a short chat summary
   with "open replay" and "show in chat" buttons; other clients keep the full
   chat replay.
@@ -752,6 +779,10 @@ nor inside a faction's chat or voice.
   the faction chat below): `SparkDLC.mayUseTextChat` asks `refusesPublicText` after the Decree Mage's 禁止发言, and
   the `/msg` and `/teammsg` mixins ask it last (`docs/roles/CONTEXT.md`, Decree Mage, `SPEECH`). Each refused attempt
   shows `message.sparkdlc.self_select.silent` in the action bar. A player who is no participant is never asked.
+- **Boarding and selection.** Public silence and voice routing start with the board. The first 15 s of CHOOSING
+  are boarding (8 s through separate faction entrances, 7 s on the common platform; `DrawPreview.FACTION_TICKS`).
+  The server refuses faction text, emotes and picks until the sheet opens. At 35 s the draw closes picks;
+  faction text and emotes stay open through READING until the real start at 45 s.
 - **Faction chat.** `onChat` (from `SelfSelectChatC2SPayload`) relays a line only from a member of a talk group and
   only to the online members of that group whose client can receive `SelfSelectChatS2CPayload`, the sender
   included. The line is cleaned first (`sanitize`: breaks and tabs to spaces, the characters vanilla chat refuses
@@ -761,7 +792,7 @@ nor inside a faction's chat or voice.
   `id()`, 0..11 in the owner's order; captions `screen.sparkdlc.self_select.emote.<key>`). Two payloads:
   `SelfSelectEmoteC2SPayload(emote, option)` (`sparkdlc:self_select_emote`, with a payload-policy row) and
   `SelfSelectEmoteS2CPayload(sender, name, number, emote, role)` (`sparkdlc:self_select_emote_line`).
-  `SelfSelectService.emote` takes one only while the board of a running opening is CHOOSING or READING and for an
+  `SelfSelectService.emote` takes one only while the selection sheet is up (`showingSheet()`) and for an
   id of the vocabulary; the sender must be in a signal group (`SelfSelectComms.signalGroupOf`: the members of the
   KILLER, WITCH and JIAHAO seats, those who keep the dealt role included (a locked witch, a locked or tied killer);
   a viewer never, so neither a Conscience killer nor the Undercover). `option` names a role and only `LET_ME_PICK` may carry one ("请让我选<身份>！"): an index outside the

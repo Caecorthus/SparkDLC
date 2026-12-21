@@ -1,6 +1,5 @@
 package dev.caecorthus.sparkdlc;
 
-import dev.caecorthus.sparkdlc.SparkDLC;
 import net.fabricmc.fabric.api.particle.v1.FabricParticleTypes;
 import net.minecraft.particle.SimpleParticleType;
 import net.minecraft.registry.Registries;

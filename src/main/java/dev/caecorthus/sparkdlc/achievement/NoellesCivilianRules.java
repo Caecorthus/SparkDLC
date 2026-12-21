@@ -1,5 +1,7 @@
 package dev.caecorthus.sparkdlc.achievement;
 
+import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowConstants;
+
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -63,8 +65,7 @@ final class NoellesCivilianRules {
     /** The Voodoo curse kills 5 s after the chain record (NR 1.7.6), give or take a tick. 巫毒诅咒在连锁记录后 5 秒致死，误差一 tick。 */
     static final int VOODOO_CURSE_TICKS = 100;
     static final int VOODOO_CURSE_SLACK = 2;
-    /** A Noisemaker glow lasts 30 s (role kit). 大嗓门点亮持续 30 秒（职业套件）。 */
-    static final int GLOW_TICKS = 600;
+    static final int GLOW_TICKS = NoisemakerGlowConstants.GLOW_DURATION_TICKS;
     /** 15 seconds. 15 秒。 */
     static final int LAST_SCREAM_TICKS = 300;
     /** A Reporter broadcast lasts 30 s (role kit). 记者广播采访持续 30 秒（职业套件）。 */
@@ -222,9 +223,9 @@ final class NoellesCivilianRules {
     /**
      * 光芒消逝: as the Noisemaker, light up a player ({@code sparkdlc:noisemaker_glow_started}, target = them) who is
      * then killed (a death with a killer) as a 非好人 while still glowing: before their {@code noisemaker_glow_ended} and
-     * within 30 s of the latest glow put on them (a new glow restarts the 30 s).
+     * within 15 s of the latest glow put on them (a new glow restarts the 15 s).
      * 以大嗓门身份点亮一名玩家（{@code sparkdlc:noisemaker_glow_started}，target 为对方），对方随后在发光期间以非好人身份
-     * 被击杀（有凶手的死亡）：在其 {@code noisemaker_glow_ended} 之前，且在最近一次被点亮后 30 秒内（再次点亮会重新计时）。
+     * 被击杀（有凶手的死亡）：在其 {@code noisemaker_glow_ended} 之前，且在最近一次被点亮后 15 秒内（再次点亮会重新计时）。
      */
     static boolean glowedOtherSideKilled(AchievementContext context) {
         UUID self = context.self();
@@ -255,9 +256,8 @@ final class NoellesCivilianRules {
     }
 
     /**
-     * 最后的呐喊: killed as the Noisemaker ({@code victim_role}; my killer then glows for 15 s, which is not recorded), and
-     * my killer (the death's actor) dies within 15 s.
-     * 以大嗓门身份被击杀（{@code victim_role}；凶手随即发光 15 秒，这一点不写记录），且凶手（死亡记录的执行者）在 15 秒内死亡。
+     * 最后的呐喊: killed as the Noisemaker, and my killer dies within 15 s, whether or not they glow.
+     * 以大嗓门身份被击杀，且凶手在 15 秒内死亡，不要求凶手发光。
      */
     static boolean killerDiedSoonAfterMe(AchievementContext context) {
         UUID self = context.self();

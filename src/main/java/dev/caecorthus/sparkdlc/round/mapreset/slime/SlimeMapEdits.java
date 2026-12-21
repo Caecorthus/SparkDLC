@@ -613,6 +613,13 @@ public final class SlimeMapEdits {
         return state != null && state.publishing != null;
     }
 
+    /** Whether a publication or a published reset is in flight for any map. / 是否有任何地图的发布或按已发布版本重置正在进行。 */
+    static boolean operationInFlight() {
+        for (MapState state : MAPS.values()) {
+            if (state.publishing != null || state.resetting != null) return true;
+        }
+        return false;
+    }
 
     private static MapState requireReadyOrLoading(Identifier mapId) {
         MapState state = MAPS.get(mapId.toString());
@@ -966,6 +973,7 @@ public final class SlimeMapEdits {
         java.util.List<String> environmentProblems = new java.util.ArrayList<>(MapEditEnvironment.validate(next));
         environmentProblems.addAll(dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration.validate(next));
         environmentProblems.addAll(dev.caecorthus.sparkdlc.mapedit.MapPlayerSettings.validate(next));
+        environmentProblems.addAll(dev.caecorthus.sparkdlc.mapedit.MapRules.validate(next));
         if (!MapSelectionSettings.valid(next)) throw new IllegalArgumentException("Invalid role or trait overrides");
         if (!environmentProblems.isEmpty()) {
             throw new IllegalStateException("Invalid environment configuration for " + mapId + ": "
@@ -980,6 +988,7 @@ public final class SlimeMapEdits {
                         + " does not decode: " + error.getMessage(), error);
             }
         }
+        var previousTime = dev.caecorthus.sparkdlc.mapedit.MapRules.get(state.config, dev.caecorthus.sparkdlc.mapedit.MapRules.Field.TIME_OF_DAY);
         state.config = next;
         state.configRevision++;
         state.dirty = true;
@@ -987,6 +996,10 @@ public final class SlimeMapEdits {
         if (state.world != null) {
             ServerWorld world = state.world.world();
             MapVariablesWorldComponent.KEY.get(world).readFromNbt(next.getCompound("MapVariables"), world.getRegistryManager());
+            // The editing copy previews the map's own time of day; its daylight cycle stays off. / 编辑副本预览地图自身设定的
+            // 时刻，日夜循环保持关闭。
+            var ownTime = dev.caecorthus.sparkdlc.mapedit.MapRules.get(next, dev.caecorthus.sparkdlc.mapedit.MapRules.Field.TIME_OF_DAY);
+            if (!ownTime.equals(previousTime)) previewRuleTime(state);
             if (decoded != null) {
                 // One commit moves the server-side getters (which resolve the instance configuration)
                 // and the CCA sync together; the environment snapshot then carries the same revision
@@ -1216,6 +1229,7 @@ public final class SlimeMapEdits {
             try {
                 SlimeMaps.templatePublished(publishedId);
                 SlimeMapImports.repairPublished(owner, publishedId, work.snapshot.metadata());
+                SlimeMapImports.refreshRegistration(owner, publishedId, work.snapshot.metadata());
             } catch (RuntimeException error) {
                 SparkDLC.LOGGER.warn("Baseline invalidation after publishing {} failed", state.mapId, error);
             }
@@ -1826,6 +1840,7 @@ public final class SlimeMapEdits {
             state.savedAt = 0; state.savedBy = ""; state.stats = null; state.statsError = null; state.saveError = null;
             state.world = work.newWorld; refreshLiveCopies();
             state.world.setSimulating(work.simulation);
+            previewRuleTime(state);
             for (ResetPose player : players) player.move(state.world.world());
             releaseResetPreload(work);
             work.newWorld = null;
@@ -2352,6 +2367,18 @@ public final class SlimeMapEdits {
         // world rebuilt behind a running session must not silently drop editors back to edit mode.
         // 副本以会话已约定的共享模拟形态启动——在会话运行中重建的世界不能悄悄把编辑者退回编辑模式。
         state.world.setSimulating(state.simulating);
+        previewRuleTime(state);
+    }
+
+    /**
+     * Shows the draft's own time-of-day rule on the editing copy, or its authored clock when the rule is unset or
+     * "the map's own time". A copy is built on its authored clock, so a new one gets the preview again.
+     * 在编辑副本上显示草稿自身的时刻规则；规则未设置或为“地图原有时间”时显示作者设定的时钟。副本按作者时钟构建，新建的副本因此
+     * 重新套用预览。
+     */
+    private static void previewRuleTime(MapState state) {
+        state.world.previewTimeOfDay(dev.caecorthus.sparkdlc.mapedit.MapRules.get(state.config,
+                dev.caecorthus.sparkdlc.mapedit.MapRules.Field.TIME_OF_DAY).orElse(dev.caecorthus.sparkdlc.mapedit.MapRules.MAP_TIME));
     }
 
     // =============================================================================================
@@ -2428,7 +2455,7 @@ public final class SlimeMapEdits {
         NbtCompound properties = server.getSaveProperties().cloneWorldNbt(world.getRegistryManager(), null);
         ServerWorldProperties worldProperties = (ServerWorldProperties) world.getLevelProperties();
         properties.putLong("Time", worldProperties.getTime());
-        properties.putLong("DayTime", worldProperties.getTimeOfDay());
+        properties.putLong("DayTime", instance.authoredDayTime());
         properties.putBoolean("raining", worldProperties.isRaining());
         properties.putBoolean("thundering", worldProperties.isThundering());
         properties.putInt("rainTime", worldProperties.getRainTime());

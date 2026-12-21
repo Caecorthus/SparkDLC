@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.mixin.role.civilian.waiter;
 
+import dev.caecorthus.sparkdlc.role.civilian.bartender.BartenderMixing;
 import dev.caecorthus.sparkdlc.role.civilian.waiter.WaiterHelpingEconomyService;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
@@ -16,7 +17,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 
-import java.util.UUID;
 
 /**
  * 给 Spark 版 NoellesRoles 原有喂食流程补充“帮助别人完成任务”的 50 金币。
@@ -32,6 +32,9 @@ public abstract class WaiterFeedingRewardMixin {
             ItemStack stack, PlayerEntity user, LivingEntity entity, Hand hand,
             Operation<net.minecraft.util.ActionResult> original
     ) {
+        if (BartenderMixing.pending(stack)) {
+            return net.minecraft.util.ActionResult.PASS;
+        }
         if (user.getWorld().isClient()
                 || !(user instanceof ServerPlayerEntity waiter)
                 || !(entity instanceof ServerPlayerEntity target)

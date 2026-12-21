@@ -162,6 +162,26 @@ public final class RemiliaRules {
     }
 
     /**
+     * Owner 2026-12-15: a Remilia holding Conscience makes servants only of players outside the killer faction, as it
+     * stands after Conscience and Impostor; without Conscience nobody is spared.
+     * 所有者 2026-12-15：持有善良的蕾米莉亚只能把非杀手阵营的玩家变成仆从，阵营按善良与内鬼翻转之后计算；没有善良时不排除任何人。
+     */
+    public static boolean sparesKiller(boolean conscience, boolean victimKillerFaction) {
+        return conscience && victimKillerFaction;
+    }
+
+    /**
+     * Owner 2026-12-16 ("无法听到死亡频道的语音"): a marked player who has not answered hears no dead player. The dead
+     * channel is the spectators' voice group and anything else a speaker who is not playing and alive says; a living
+     * player talking near the corpse is still heard, as by any dead spectator.
+     * 所有者 2026-12-16（“无法听到死亡频道的语音”）：被标记且尚未答复的玩家听不到任何死者说话。死亡频道即旁观者语音群组，以及
+     * 不在局中存活的说话者发出的其他任何语音；尸体附近存活玩家的说话仍听得到，与任何死亡旁观者一样。
+     */
+    public static boolean heldCannotHear(boolean held, boolean groupVoice, boolean speakerPlayingAndAlive) {
+        return held && (groupVoice || !speakerPlayingAndAlive);
+    }
+
+    /**
      * The ready tick after a kill at {@code now} that made a servant: the full cooldown, never earlier than a forced
      * ready tick. / 在 {@code now} 产生仆从的击杀之后的就绪刻：完整冷却，绝不早于强制冷却设定的就绪刻。
      */

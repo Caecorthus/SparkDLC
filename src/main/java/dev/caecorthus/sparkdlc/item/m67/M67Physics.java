@@ -1,6 +1,12 @@
 package dev.caecorthus.sparkdlc.item.m67;
 
+/** M67 motion in blocks and ticks. / M67 运动，单位为格和刻。 */
 public final class M67Physics {
+    // Two pixels across, three tall, anchored at the same floor. Only terrain contact uses this size.
+    // 宽两像素、高三像素，底面不变。仅地形碰撞使用此尺寸。
+    public static final float CONTACT_WIDTH = 2.0F / 16.0F;
+    public static final float CONTACT_HEIGHT = 3.0F / 16.0F;
+
     // Rests >= 1.75x the old 0.98-speed distance at every aim from 60° up to 30° down.
     // 从上仰 60° 到下压 30° 的任意角度，静止距离均不低于旧速度 0.98 的 1.75 倍。
     public static final double LAUNCH_SPEED = 2.25;

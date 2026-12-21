@@ -444,7 +444,7 @@ public final class AchievementCatalog {
                     "以骨科大夫身份为一名玩家正骨后，对方在正骨期间踩中捕兽夹而没有骨折",
                     SparkRoleRecordRules::boneSettingAbsorbedTrap),
             new Achievement("one_glance", 2, "sparkdlc:prophet_necrology", "一眼丁真",
-                    "以先知身份对一名死者第一次预言就猜中死因，且揭示的凶手是非好人",
+                    "以先知身份对一名死者第一次预言就猜中死因，且真凶不是好人",
                     SparkRoleRecordRules::firstProphecyNamesNonCivilian),
             new Achievement("martyr", 2, "minecraft:soul_campfire", "我不入地狱，谁入地狱",
                     "以圣徒身份被杀死，使凶手被业火灼烧",

@@ -7,22 +7,27 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.entity.SphinxHaoFistEntity;
 import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.item.TimekeeperWatchItem;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCasePlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.detective.DetectiveCaseService;
 import dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent;
 import dev.caecorthus.sparkdlc.role.civilian.sherry.SherryRules;
+import dev.caecorthus.sparkdlc.role.civilian.timekeeper.TimekeeperWatchMode;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoPlayerComponent;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.gun.SphinxHaoHandGunItem;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenReviveService;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenRules;
 import dev.caecorthus.sparkdlc.role.neutral.pathogen.PathogenStrainComponent;
+import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.KillPlayer;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -33,6 +38,7 @@ import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
@@ -55,6 +61,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameMode;
+import org.agmas.noellesroles.AbilityPlayerComponent;
 import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
 
@@ -67,8 +74,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Five items that work for whoever holds them (owner 2026-12-01: a standalone item is never bound to a role), each
- * used through its real server entry by a plain Civilian in a faked running round: the T-Virus raises a corpse as a
+ * Items that work for whoever holds them (owner 2026-12-01: a standalone item is never bound to a role), each
+ * used through its real server entry by a plain Civilian in a faked running round: the Dying Watch announces each
+ * refresh to the whole world; the T-Virus raises a corpse as a
  * converted Pathogen; the Detective's magnifier files a corpse and questions a suspect into the holder's own folder,
  * and the kit and folder survive a role assignment; the Detective Badge is handed over, and when its holder is killed
  * the giver gets the note and the killer's reveal, which the giver's component keeps while a reveal at the 推演 pace
@@ -80,8 +88,9 @@ import java.util.UUID;
  * and, where the code under test asks the player manager, listed as online for the test's span; one server task per
  * test and a {@code finally} that puts every global back.</p>
  *
- * 五件谁持有谁能用的物品（所有者 2026-12-01：单独作为物品的东西永远不绑定角色），在伪造的进行中对局里由一名普通平民经各自真实的
- * 服务端入口使用：T病毒让尸体复活为转化病原体；侦探的放大镜把尸体记入持有者自己的文件夹并审问一名嫌疑人，且道具与文件夹在身份
+ * 谁持有谁能用的物品（所有者 2026-12-01：单独作为物品的东西永远不绑定角色），在伪造的进行中对局里由一名普通平民经各自真实的
+ * 服务端入口使用：濒毁怀表刷新时通知全场；
+ * T病毒让尸体复活为转化病原体；侦探的放大镜把尸体记入持有者自己的文件夹并审问一名嫌疑人，且道具与文件夹在身份
  * 分配后仍然保留；侦探徽章被赠出，其持有者被杀时赠送者获得纸条与对凶手的揭示，赠送者的组件保留该揭示，而推演节奏的揭示被清除；
  * 大狗画像惩罚在携带者附近杀人的凶手；狮身豪“手”枪可以装填、造成伤势（血量模式开启）与击杀（血量模式关闭），且不支付豪度值。
  * 每个测试还展示一条保留下来的门槛：已死亡的使用者、创造模式的赠送者、超出范围的携带者、凶手自己的画像。
@@ -115,16 +124,74 @@ public final class AnyHolderFiveItemsGameTest implements FabricGameTest {
     private record Kill(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer, Identifier reason) {
     }
 
+    // ---- Dying Watch / 濒毁怀表 ----
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aCiviliansWatchAnnouncesOnlySuccessfulRefreshesOnceToEveryone(TestContext context) {
+        Stage stage = new Stage(context, false);
+        try {
+            List<String> receipts = new ArrayList<>();
+            List<String> personal = new ArrayList<>();
+            List<String> opponent = new ArrayList<>();
+            List<String> spectator = new ArrayList<>();
+            ServerPlayerEntity holder = stage.join("watch_user", WatheRoles.CIVILIAN, 0.0, 0.0, receipts);
+            ServerPlayerEntity ally = stage.join("watch_ally", WatheRoles.CIVILIAN, 1.0, 0.0, personal);
+            ServerPlayerEntity killer = stage.join("watch_killer", WatheRoles.KILLER, -1.0, 0.0, opponent);
+            ServerPlayerEntity dead = stage.join("watch_dead", WatheRoles.CIVILIAN, 0.0, 1.0, spectator);
+            stage.game.markPlayerDead(dead.getUuid());
+            dead.changeGameMode(GameMode.SPECTATOR);
+            for (ServerPlayerEntity player : List.of(holder, ally, killer, dead)) {
+                player.getItemCooldownManager().set(Items.APPLE, 5 * 20);
+                AbilityPlayerComponent.KEY.get(player).setCooldown(5 * 20);
+            }
+            PlayerShopComponent.KEY.get(holder).setBalance(300);
+            ItemStack watch = new ItemStack(SparkDlcItems.dyingWatch());
+            hold(holder, watch);
+
+            watch.use(stage.world, holder, Hand.MAIN_HAND);
+            watch.use(stage.world, holder, Hand.MAIN_HAND);
+            TimekeeperWatchItem.setMode(watch, TimekeeperWatchMode.ABILITY_REFRESH);
+            watch.use(stage.world, holder, Hand.MAIN_HAND);
+
+            String prefix = "message.sparkdlc.dying_watch.";
+            for (List<String> lines : List.of(receipts, personal, opponent, spectator)) {
+                lines.removeIf(key -> !key.startsWith(prefix));
+            }
+            check(receipts.equals(List.of(prefix + "used", prefix + "cooldown", prefix + "used")),
+                    "only the holder hears of the refused repeat: " + receipts);
+            check(personal.equals(List.of(prefix + "item_refreshed", prefix + "ability_refreshed")),
+                    "the living ally gets only the personal refresh notices: " + personal);
+            List<String> anonymous = List.of(prefix + "item_announced", prefix + "ability_announced");
+            check(opponent.equals(anonymous) && spectator.equals(anonymous),
+                    "the killer and dead ally hear each successful mode once: " + opponent + ", " + spectator);
+            check(!holder.getItemCooldownManager().isCoolingDown(Items.APPLE)
+                            && AbilityPlayerComponent.KEY.get(holder).getCooldown() > 0,
+                    "the holder refreshes only their own items");
+            check(!ally.getItemCooldownManager().isCoolingDown(Items.APPLE)
+                            && AbilityPlayerComponent.KEY.get(ally).getCooldown() == 0,
+                    "the living ally receives both refreshes");
+            for (ServerPlayerEntity listener : List.of(killer, dead)) {
+                check(listener.getItemCooldownManager().isCoolingDown(Items.APPLE)
+                                && AbilityPlayerComponent.KEY.get(listener).getCooldown() > 0,
+                        "the announcement does not grant either refresh");
+            }
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
     // ---- T-Virus / T病毒 ----
 
     /**
      * A Civilian holding a T-Virus: refused while dead (the vial is kept); alive, the role-free gate lets the use through
      * to the dead player's consent (PR #32: {@code RevivalOffers}), which a fake player cannot receive, so the offer is
      * "unavailable" and the vial is still kept; the accepted revival, driven as the consent callback drives it, raises
-     * the corpse: the dead player is a living converted Pathogen again and the vial is spent.
+     * the corpse: the dead player is a living converted Pathogen again and the vial is spent, and the round end no longer
+     * settles them by the Impostor they held before dying.
      * 持有 T病毒的平民：死亡时被拒绝（药剂保留）；存活时不读身份的门槛放行，进入死者确认（PR #32：{@code RevivalOffers}），假玩家
      * 收不到确认框，因此邀请“无法发出”，药剂仍保留；按确认回调的方式执行“已接受”的复活后尸体站起：死者重新成为存活的转化病原体，
-     * 药剂被消耗。
+     * 药剂被消耗，回合结算也不再按其生前的内鬼词条判定。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void aCivilianRaisesACorpseWithTheTVirus(TestContext context) {
@@ -133,6 +200,7 @@ public final class AnyHolderFiveItemsGameTest implements FabricGameTest {
             List<String> heard = new ArrayList<>();
             ServerPlayerEntity user = stage.join("tv_user", WatheRoles.CIVILIAN, -1.0, 0.0, heard);
             ServerPlayerEntity dead = stage.join("tv_dead", WatheRoles.CIVILIAN, 1.0, 0.0, null);
+            SparkTraitsApi.grantActiveTraitForRuntime(dead, TraitIds.IMPOSTOR);
             GameFunctions.killPlayer(dead, true, null, GameConstants.DeathReasons.GUN);
             PlayerBodyEntity body = stage.bodyOf(dead);
             check(stage.game.isPlayerDead(dead.getUuid()) && dead.isSpectator(), "the victim is dead and spectating");
@@ -158,6 +226,8 @@ public final class AnyHolderFiveItemsGameTest implements FabricGameTest {
                             && stage.game.getRole(dead) == Noellesroles.PATHOGEN
                             && PathogenStrainComponent.KEY.get(dead).isConverted(),
                     "and is a converted Pathogen: " + stage.game.getRole(dead));
+            List<Identifier> settledBy = SparkTraitsApi.getRoundEndTraitIds(stage.world, dead.getUuid());
+            check(settledBy.isEmpty(), "settled without the traits of the life that ended: " + settledBy);
             check(body.isRemoved() && heard.contains(REVIVE_DONE), "the corpse is gone and the user is told: " + heard);
             check(stage.game.getRole(user) == WatheRoles.CIVILIAN, "the user's role is untouched");
         } finally {

@@ -71,6 +71,7 @@ import dev.caecorthus.sparkdlc.role.killer.hiro.shop.HiroShopService;
 import dev.caecorthus.sparkdlc.role.killer.hiro.HiroKillMana;
 import dev.caecorthus.sparkdlc.role.killer.hiro.witchification.HiroWitchificationService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterCowardiceComponent;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterEffects;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterFearComponent;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterFeatureService;
 import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldComponent;
@@ -309,6 +310,7 @@ public final class RoleEvents {
                 SpecterFearComponent.KEY.get(serverPlayer).clear();
                 SpecterSecondSkillComponent.KEY.get(serverPlayer).assignForRole(role);
                 SpecterCowardiceComponent.KEY.get(serverPlayer).clear();
+                SpecterEffects.clearBrave(serverPlayer);
                 if (SpecterRules.isSpecter(role)) {
                     // Cowardice syncs only to its owner and Specters: a new Specter needs every current flag now.
                     // 怯懦只同步给本人与幽魂：新的幽魂需要立即收到当前所有标记。
@@ -351,6 +353,7 @@ public final class RoleEvents {
                 WitchFactionFeatureService.assignForRole(serverPlayer, role);
                 MurderousWitchFeatureService.assignForRole(serverPlayer, role);
                 PigGodEconomyService.assignForRole(serverPlayer, role);
+                PigGodFeatureService.grantLateRevolver(serverPlayer, role);
                 SaintFeatureService.assignForRole(serverPlayer, role);
                 PerfumerEconomyService.assignForRole(serverPlayer, role);
                 NinjaFeatureService.assignForRole(serverPlayer, role);
@@ -419,11 +422,13 @@ public final class RoleEvents {
             PigGodChaseRuntime.clear(victim, WitchPlayerComponent.KEY.get(victim));
             PerfumerPlayerComponent.KEY.get(victim).stopCologne();
             if (!SparkTraitsApi.isLastStandDeathIntercepted(victim)) {
-                // A Last Stand survivor keeps fear, the Otherworld state and cowardice (Dominator / Time Stealer /
-                // Seeker precedent). / 背水一战存活者保留恐惧、里世界状态与怯懦（支配者、窃时者、搜寻者先例）。
+                // A Last Stand survivor keeps fear, the Otherworld state, cowardice and Brave (Dominator / Time
+                // Stealer / Seeker precedent).
+                // 背水一战存活者保留恐惧、里世界状态、怯懦与勇敢（支配者、窃时者、搜寻者先例）。
                 SpecterFearComponent.KEY.get(victim).clear();
                 SpecterSecondSkillComponent.KEY.get(victim).clear();
                 SpecterCowardiceComponent.KEY.get(victim).clear();
+                SpecterEffects.clearBrave(victim);
                 // A Last Stand survivor keeps the Medium cooldowns and 招魂 bindings (same precedent).
                 // 背水一战存活者保留通灵师冷却与招魂绑定（同一先例）。
                 dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent.KEY.get(victim).clear();
@@ -452,6 +457,7 @@ public final class RoleEvents {
                 SpecterFearComponent.KEY.get(serverPlayer).clear();
                 SpecterSecondSkillComponent.KEY.get(serverPlayer).clear();
                 SpecterCowardiceComponent.KEY.get(serverPlayer).clear();
+                SpecterEffects.clearBrave(serverPlayer);
                 dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent.KEY.get(serverPlayer).clear();
                 dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent.KEY.get(serverPlayer).clear();
                 OrthopedistSkillService.clearPlayer(serverPlayer);
@@ -468,6 +474,7 @@ public final class RoleEvents {
         GameEvents.ON_FINISH_INITIALIZE.register((world, gameComponent) -> {
             if (world instanceof ServerWorld serverWorld) {
                 WraithConversion.beginRound(serverWorld, gameComponent.getAllPlayers().size());
+                PigGodFeatureService.grantStarterRevolvers(serverWorld, gameComponent);
                 MagicianRoster.captureAll(serverWorld);
                 SpecterOtherworldComponent.KEY.get(serverWorld).clear();
                 // A window from the previous round never survives into a new one.
@@ -495,6 +502,7 @@ public final class RoleEvents {
                     SpecterFearComponent.KEY.get(player).clear();
                     SpecterSecondSkillComponent.KEY.get(player).clear();
                     SpecterCowardiceComponent.KEY.get(player).clear();
+                    SpecterEffects.clearBrave(player);
                     dev.caecorthus.sparkdlc.role.civilian.medium.MediumPlayerComponent.KEY.get(player).clear();
                     dev.caecorthus.sparkdlc.role.civilian.sherry.SherryComponent.KEY.get(player).clear();
                     DominatorForcedShotService.discard(player);

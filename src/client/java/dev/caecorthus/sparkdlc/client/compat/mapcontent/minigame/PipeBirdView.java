@@ -3,7 +3,6 @@ package dev.caecorthus.sparkdlc.client.compat.mapcontent.minigame;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.nbt.NbtCompound;
-import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 /** The channel flight view: bird, pipe gaps and the survival meter. / 管道飞行画面：鸟、管道缺口与存活进度条。 */

@@ -78,6 +78,10 @@ public final class SpecterRules {
     // Ghost trigger: -30 sanity, then cowardice for non-killer fake-mood roles and the Savior.
     // 鬼魂触发器：扣 30 理智；非杀手队的虚假理智职业与救世主获得怯懦。
     public static final float TRIGGER_SANITY_DRAIN = 30.0F;
+    // Kind ghost trigger (owner 2026-12-15): +30 sanity, then Night Vision and Speed I for 10 s, and Brave.
+    // 善良鬼魂触发器（所有者 2026-12-15）：回 30 理智，给予 10 秒夜视与速度 I，以及勇敢。
+    public static final float KIND_TRIGGER_SANITY = 30.0F;
+    public static final int KIND_TRIGGER_EFFECT_TICKS = 10 * 20;
     public static final int FEAR_DECAY_TICKS = 60 * 20;
     public static final float FEAR_MIN_SANITY = 5.0F;
     // Skill two (Otherworld): unlock 120 s after role assignment, 30 s active, 120 s cooldown counted from the end.
@@ -92,6 +96,13 @@ public final class SpecterRules {
     // Opening shields: 3 layers per alive low-sanity player. Shields clear with the window.
     // 开启护盾：每个存活的低理智玩家提供 3 层，窗口结束时清空。
     public static final int SECOND_SKILL_SHIELD_PER_LOW_SANITY = 3;
+    // The kind Otherworld (owner 2026-12-15): 2 layers per living Brave player instead, 20 sanity to each of them every
+    // 5 s, and everyone else sees its Specter within 10 blocks.
+    // 善良里世界（所有者 2026-12-15）：改为每个存活的勇敢玩家 2 层护盾，每 5 秒给他们各回 20 理智，其他人能看到 10 格内的幽魂。
+    public static final int KIND_SHIELD_PER_BRAVE = 2;
+    public static final int KIND_RESTORE_INTERVAL_TICKS = 5 * 20;
+    public static final float KIND_RESTORE_SANITY = 20.0F;
+    public static final double KIND_OUTLINE_RANGE = 10.0D;
     /**
      * One of the Peachwood Sword's four cuts on the body-health pool, vanilla points (owner's damage sheet,
      * 2026-11-30: {@code peachwood_sword.hit = 5}, 50 body points; owner 2026-11-30: four cuts per full-charge hit,
@@ -112,6 +123,18 @@ public final class SpecterRules {
 
     public static boolean isSpecter(@Nullable Role role) {
         return role != null && ROLE_ID.equals(role.identifier());
+    }
+
+    /**
+     * A Specter holding Conscience (owner 2026-12-15): it heals where the plain one harms. Conscience is synced only to
+     * its owner, so a client may ask this only about the local player; for anyone else it reads
+     * {@code SpecterOtherworldComponent.isKind}.
+     * 持有善良的幽魂（所有者 2026-12-15）：普通幽魂伤害人的地方，它改为治愈。善良只同步给本人，因此客户端只能就本地玩家询问；
+     * 对其他人改读 {@code SpecterOtherworldComponent.isKind}。
+     */
+    public static boolean isKind(PlayerEntity specter) {
+        return isSpecter(GameWorldComponent.KEY.get(specter.getWorld()).getRole(specter))
+                && SparkTraitsApi.hasActiveTrait(specter, TraitIds.CONSCIENCE);
     }
 
     /**
@@ -215,18 +238,35 @@ public final class SpecterRules {
                 && PlayerMoodComponent.KEY.get(player).getMood() * 100.0F <= LOW_SANITY_THRESHOLD;
     }
 
+    /** Gives real sanity back, up to the player's own cap (Steady holds more than 100). / 恢复真实理智，至多到该玩家自身的上限（沉稳可超过 100）。 */
+    static void restoreSanity(ServerPlayerEntity player, float sanity) {
+        if (hasRealSanity(player)) {
+            PlayerMoodComponent mood = PlayerMoodComponent.KEY.get(player);
+            mood.setMood(mood.getMood() + sanity / 100.0F);
+        }
+    }
+
     /** Faction-core effective killer faction (non-Conscience killers, Impostors). / 阵营核心的有效杀手阵营（非善良杀手、内鬼）。 */
     public static boolean isEffectiveKiller(ServerPlayerEntity player) {
         GameWorldComponent game = GameWorldComponent.KEY.get(player.getWorld());
         return FactionIds.KILLER.equals(SparkFactionApi.resolveEffectiveFaction(player, game));
     }
 
-    /** Ticks between two sanity drains at the given fear level. / 指定恐惧层数的扣 san 间隔（tick）。 */
+    /** Ticks between two sanity drains (or restores) at the given fear level. / 指定恐惧层数的扣（回）san 间隔（tick）。 */
     public static int fearDrainIntervalTicks(int level) {
         return level >= FEAR_MAX_LEVEL ? 5 * 20 : 10 * 20;
     }
 
-    /** Sanity lost per drain at the given fear level. / 指定恐惧层数每次扣除的 san。 */
+    /**
+     * Ticks until all fear is gone, {@code sinceDecayReset} ticks after the decay timer last restarted at this level; at
+     * least 1 while the server has not yet taken the level off.
+     * 掉级计时在该层数上次重置 {@code sinceDecayReset} 刻之后，全部恐惧消失所剩的刻数；服务端尚未掉级前至少为 1。
+     */
+    public static int fearTicksLeft(int level, long sinceDecayReset) {
+        return (level - 1) * FEAR_DECAY_TICKS + Math.clamp(FEAR_DECAY_TICKS - sinceDecayReset, 1, FEAR_DECAY_TICKS);
+    }
+
+    /** Sanity lost (or given back) per interval at the given fear level. / 指定恐惧层数每次扣除（或恢复）的 san。 */
     public static float fearDrainSanity(int level) {
         return switch (level) {
             case 1 -> 5.0F;

@@ -12,6 +12,7 @@ uniform sampler2D WorldDepthSampler; // world depth copied during the world pass
 uniform sampler2D HandDepthSampler;  // main depth at filter time: vanilla cleared it for the hand / 滤镜时刻的主深度：原版已为手部清空
 
 uniform vec2 InSize;
+uniform float Kind;         // 1 for a kind Specter, including the fade / 善良幽魂为 1，渐隐期间保持不变
 uniform float Intensity;    // 1 while the window is open, 1 -> 0 over the closing fade / 窗口开启时为 1，结束渐隐时 1 -> 0
 uniform float OpenSeconds;  // seconds since the window opened (large while fading) / 窗口开启以来的秒数（渐隐时为大值）
 uniform float LookTime;     // free-running seconds, wraps / 自由运行的秒数，循环
@@ -90,17 +91,10 @@ vec3 grade(vec3 color, float fog)
     return mix(graded, FOG, fog);
 }
 
-void main()
+vec3 yinRealm(float dist)
 {
-    vec3 base = texture(DiffuseSampler, texCoord).rgb;
-    if (Intensity <= 0.0) {
-        fragColor = vec4(base, 1.0);
-        return;
-    }
-
     vec2 centred = texCoord * 2.0 - 1.0;
     float radius = length(centred * vec2(1.0, 0.85));
-    float dist = viewDistance(texCoord);
 
     // Edge breathing warp and double vision. / 边缘呼吸扭曲与重影。
     float breathe = smoothstep(0.35, 1.3, radius) * Distortion;
@@ -121,6 +115,44 @@ void main()
     look *= 1.0 - 0.6 * smoothstep(0.7, 1.5, radius);
     look += (hash(texCoord * InSize + fract(LookTime) * 91.7) - 0.5) * 0.05;
 
+    return look;
+}
+
+// Lantern light. Map every hue by brightness and lift the low midtones to separate silhouettes.
+// 灯火映照。所有颜色都按亮度映射，提亮中暗调以衬出人影。
+vec3 kindRealm(vec3 base, float dist)
+{
+    float peak = max(max(base.r, base.g), base.b);
+    float light = mix(dot(base, vec3(0.299, 0.587, 0.114)), peak, 0.09);
+    light += 0.055 * smoothstep(0.035, 0.26, light) * (1.0 - smoothstep(0.26, 0.76, light));
+    float lilac = smoothstep(0.0, 0.34, light) * (1.0 - smoothstep(0.36, 0.79, light));
+    float gold = smoothstep(0.43, 0.8, light) * (1.0 - smoothstep(0.8, 1.0, light));
+    vec3 look = mix(vec3(0.035, 0.033, 0.115), vec3(1.0), light);
+    look += vec3(0.08, 0.065, 0.35) * lilac + vec3(0.125, 0.095, -0.17) * gold;
+
+    // Soft shafts in the mist drift without moving the scene. A 30 s cycle fits the 600 s clock.
+    // 薄雾中的柔光缓缓移动，不扭曲画面。30 秒的周期与 600 秒的时钟循环对齐。
+    float phase = LookTime * (6.2831853 / 30.0);
+    vec2 drift = vec2(sin(phase), cos(phase)) * (0.35 * Distortion);
+    vec2 rays = vec2(texCoord.x * 10.0 - texCoord.y * 1.6, texCoord.y * 1.4);
+    float shaft = smoothstep(0.45, 0.90, valueNoise(rays + drift));
+    float mist = 1.0 - exp(-max(dist - 3.0, 0.0) * 0.085);
+    look = mix(look, vec3(0.47, 0.49, 0.86), mist * 0.38);
+    return look + (1.0 - look) * vec3(1.0, 0.95, 0.64) * (0.18 * shaft * mist);
+}
+
+void main()
+{
+    vec3 base = texture(DiffuseSampler, texCoord).rgb;
+    if (Intensity <= 0.0) {
+        fragColor = vec4(base, 1.0);
+        return;
+    }
+
+    float dist = viewDistance(texCoord);
+
+    vec3 look = Kind > 0.5 ? kindRealm(base, dist) : yinRealm(dist);
+
     // Opening wave: starts slow at the viewer, accelerates down the corridor, reaches MAX_DISTANCE in about 1.3 s.
     // 开场波纹：从观察者处慢起，沿走廊加速，约 1.3 秒到达 MAX_DISTANCE。
     float front = OpenSeconds * (5.0 + 26.0 * OpenSeconds);
@@ -132,6 +164,7 @@ void main()
     // 天空与远处都处于距离上限：避免波纹离开时让它们整片全亮闪一下。
     rim *= 1.0 - 0.6 * smoothstep(30.0, MAX_DISTANCE, dist);
 
-    vec3 result = mix(base + vec3(0.42, 0.78, 0.7) * rim, look, turned * Intensity);
+    vec3 wave = Kind > 0.5 ? (1.0 - base) * vec3(0.32, 0.29, 0.16) : vec3(0.42, 0.78, 0.7);
+    vec3 result = mix(base + wave * rim, look, turned * Intensity);
     fragColor = vec4(clamp(result, 0.0, 1.0), 1.0);
 }

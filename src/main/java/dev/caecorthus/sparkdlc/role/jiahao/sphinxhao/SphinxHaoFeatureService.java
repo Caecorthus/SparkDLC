@@ -14,14 +14,14 @@ import net.minecraft.server.network.ServerPlayerEntity;
  * Registers 狮身豪 Sphinx Hao's server side outside the witch skill dispatcher (泽渡可可 hub model), in a fixed order:
  * both C2S payload types through the idempotent {@link SphinxHaoPayloads#registerTypes()} (common initializer, so both
  * sides know them) and their server receivers (Fabric already runs them on the server thread), the kit and its doors
- * ({@link SphinxHaoKitService}), the hao shop and the hidden coin counter ({@link SphinxHaoShopService}), the two
- * skills with their world tick ({@link SphinxHaoSkillService}), the "手"枪's hub ({@link SphinxHaoGunFeatureService}), and the per-player state in
+ * ({@link SphinxHaoKitService}), the hao shop and the coin counter, hidden once dead ({@link SphinxHaoShopService}),
+ * the two skills with their world tick ({@link SphinxHaoSkillService}), the "手"枪's hub ({@link SphinxHaoGunFeatureService}), and the per-player state in
  * {@link SphinxHaoPlayerComponent}: role assignment deals 0 hao with the 60 s / 90 s opening cooldowns to a Sphinx Hao
  * and clears everyone else; Wathe's {@code ResetPlayer} clears it and drops the player from the world state; a real
  * death removes the victim's infection. Never a Witch-skill role: nothing here touches the witch skill panel.
  * 在魔女技能分发路径之外按固定顺序注册狮身豪的服务端（泽渡可可注册中心模式）：经幂等的 {@link SphinxHaoPayloads#registerTypes()}
  * 注册两个 C2S 数据包类型（通用初始化器，两端都知道）及其服务端接收器（Fabric 已在服务端线程上运行它们）、开局物品与开门
- * （{@link SphinxHaoKitService}）、豪度值商店与隐藏的金币计数（{@link SphinxHaoShopService}）、两个技能及其世界刻
+ * （{@link SphinxHaoKitService}）、豪度值商店与金币计数（死亡后 DENY）（{@link SphinxHaoShopService}）、两个技能及其世界刻
  * （{@link SphinxHaoSkillService}），以及 {@link SphinxHaoPlayerComponent} 中的个人状态：身份分配时为狮身豪发放 0 豪度值与
  * 60 秒 / 90 秒开局冷却，并清空其他人的状态；Wathe 的 {@code ResetPlayer} 清空它并把该玩家移出世界状态；真实死亡移除被害者
  * 的感染。不是魔女技能职业：这里不触及魔女技能面板。

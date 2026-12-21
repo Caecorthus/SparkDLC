@@ -13,6 +13,7 @@ import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.FactionRoleDefinition;
 import dev.caecorthus.sparkdlc.faction.api.PoliceRoles;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerBreakSource;
 import dev.caecorthus.sparkdlc.role.civilian.usec.UsecRifleFireService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -94,6 +95,9 @@ public final class XiaKe {
      * 正义之刃的开局冷却，词条倍率生效前为 45 秒（所有者 2026-12-14）。
      */
     public static final int BLADE_OPENING_COOLDOWN_TICKS = 900;
+    private static final int GUN_OPENING_COOLDOWN_TICKS = 60 * 20;
+    private static final int GUN_SHOT_COOLDOWN_TICKS = 10 * 20;
+    private static final double GUN_RANGE_BLOCKS = 30.0D;
     public static final Identifier ID = SparkDLC.id("xia_ke");
     public static final Identifier BLADE = SparkDLC.id("blade_of_justice");
     public static final Identifier GUN = SparkDLC.id("gun_of_benevolence");
@@ -178,21 +182,15 @@ public final class XiaKe {
     }
 
     /**
-     * The round-start kit of the role: both items, the gun locked for an exact 60 s and the blade for
-     * {@link #BLADE_OPENING_COOLDOWN_TICKS}. The blade's opening cooldown is written through a plain {@code set} on
-     * purpose (owner 2026-12-14, "能吃词条 buff"): the cooldown modifiers on {@code ItemCooldownManager.set} (the Fast
-     * Hands trait x0.9, NoellesRoles Stimulation x0.8, ...) shorten it. Traits are committed before
-     * {@code ON_FINISH_INITIALIZE}, so they are already in force here. It belongs to this grant, not to the item: a
-     * blade obtained any other way has no opening cooldown (items are never role-bound, AGENTS.md).
-     * 职业的开局装备：两件物品，枪精确锁定 60 秒，剑锁定 {@link #BLADE_OPENING_COOLDOWN_TICKS}。剑的开局冷却刻意经普通
-     * {@code set} 写入（所有者 2026-12-14：「能吃词条 buff」）：挂在 {@code ItemCooldownManager.set} 上的冷却倍率（快手词条
-     * ×0.9、NoellesRoles 亢奋 ×0.8 等）会缩短它。词条在 {@code ON_FINISH_INITIALIZE} 之前已提交，此处已生效。它属于这次发放而
-     * 非物品本身：以其他方式得到的剑没有开局冷却（物品永不绑定职业，AGENTS.md）。
+     * Both opening cooldowns go through vanilla {@code set} so cooldown traits apply. Traits are committed before
+     * {@code ON_FINISH_INITIALIZE}. The lock belongs to this grant, not to the items: picking either up adds no lock.
+     * 两件装备的开局冷却都经原版 {@code set} 写入，以便冷却词条生效。词条在 {@code ON_FINISH_INITIALIZE} 之前已提交。
+     * 开局冷却属于这次发放而非物品本身：捡起任一装备都不会附加开局冷却。
      */
     static void grantLoadout(ServerPlayerEntity player) {
         player.getInventory().offerOrDrop(SparkDlcItems.bladeOfJustice().getDefaultStack());
         player.getInventory().offerOrDrop(SparkDlcItems.gunOfBenevolence().getDefaultStack());
-        ExactItemCooldowns.setPastModifiers(player, SparkDlcItems.gunOfBenevolence(), 1200);
+        player.getItemCooldownManager().set(SparkDlcItems.gunOfBenevolence(), GUN_OPENING_COOLDOWN_TICKS);
         player.getItemCooldownManager().set(SparkDlcItems.bladeOfJustice(), BLADE_OPENING_COOLDOWN_TICKS);
     }
 
@@ -203,9 +201,8 @@ public final class XiaKe {
     }
 
     /**
-     * Whether {@code holder} may strike with the Blade of Justice now: any holder playing and alive, in survival, in an
-     * active round, not waiting on Last Stand; no role is read (AGENTS.md). / {@code holder} 此刻能否用正义之刃出手：进行中
-     * 对局里任何在局存活、处于生存模式、未在等待最后一搏的持有者；不读取职业（AGENTS.md）。
+     * The blade and gun work for any living survival player in an active round, unless Last Stand is pending.
+     * 进行中对局里任何存活的生存模式玩家都能使用剑与枪，等待最后一搏时除外。
      */
     static boolean canStrike(ServerPlayerEntity holder, GameWorldComponent game) {
         return game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE
@@ -282,11 +279,11 @@ public final class XiaKe {
     }
 
     /**
-     * 仁之枪: a non-lethal 30-block shot through at most three blocks, fired by this item's own use. It is deliberately
+     * 仁之枪: a non-lethal shot (base range 30 blocks) through at most three blocks, fired by this item's own use. It is
      * not in {@code wathe:guns}: Wathe's {@code wathe:gunshoot} receiver kills with any tagged item, and the tag's other
      * consumers would treat it as a real gun. The client gives it the gun pose itself ({@code XiaKeGunArmPoseMixin},
      * {@code XiaKeGunEquipMixin}).
-     * 仁之枪：由本物品自身的使用发射、射程 30 格、至多穿透三格方块的非致命射击。刻意不放入 {@code wathe:guns}：Wathe 的
+     * 仁之枪：由本物品自身的使用发射、基础射程 30 格、至多穿透三格方块的非致命射击。刻意不放入 {@code wathe:guns}：Wathe 的
      * {@code wathe:gunshoot} 接收器会用任何带标签的物品直接击杀，标签的其他使用方也会把它当作真枪。持枪姿势由客户端自行提供
      * （{@code XiaKeGunArmPoseMixin}、{@code XiaKeGunEquipMixin}）。
      */
@@ -307,10 +304,9 @@ public final class XiaKe {
     static boolean fire(ServerPlayerEntity shooter, ItemStack stack) {
         ServerWorld world = shooter.getServerWorld();
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
-        if (!canAct(shooter, game) || shooter.getItemCooldownManager().isCoolingDown(stack.getItem())
+        if (!canStrike(shooter, game) || shooter.getItemCooldownManager().isCoolingDown(stack.getItem())
                 || SparkTraitsApi.blocksWeaponAction(shooter, stack)) return false;
-        int cooldown = SparkTraitsApi.hasActiveTrait(shooter, TraitIds.FAST_RELOAD) ? 140 : 200;
-        ExactItemCooldowns.setPastModifiers(shooter, stack.getItem(), cooldown);
+        shooter.getItemCooldownManager().set(stack.getItem(), GUN_SHOT_COOLDOWN_TICKS);
         world.playSound(null, shooter.getX(), shooter.getEyeY(), shooter.getZ(), WatheSounds.ITEM_REVOLVER_SHOOT,
                 SoundCategory.PLAYERS, 5F, 1F);
         var muzzle = new ShootMuzzleS2CPayload(shooter.getUuidAsString());
@@ -325,7 +321,12 @@ public final class XiaKe {
         if (ServerPlayNetworking.canSend(shooter, XiaKePackets.GunFired.ID)) {
             ServerPlayNetworking.send(shooter, new XiaKePackets.GunFired());
         }
-        ServerPlayerEntity target = UsecRifleFireService.findPlayerAlongStraightShot(shooter, 30.0, 3);
+        // Only the server aims this gun. Niko replaces the Marksman-adjusted range, never the three-block budget.
+        // 仁之枪只在服务端选靶。Niko 覆盖精确枪手加成后的射程，不改变三格穿墙上限。
+        double range = SparkTraitsApi.getServerGunTargetRange(shooter, stack.getItem(),
+                GUN_RANGE_BLOCKS * SparkTraitsApi.getMarksmanRangeMultiplier(shooter));
+        ServerPlayerEntity target = UsecRifleFireService.fireStraightShot(shooter, range, 3,
+                SeekerBreakSource.BENEVOLENCE_GUN);
         if (target != null && SparkFactionApi.canAffectPlayer(shooter, target, GUN, game)) {
             target.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 100, 0));
             target.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 100, 2));

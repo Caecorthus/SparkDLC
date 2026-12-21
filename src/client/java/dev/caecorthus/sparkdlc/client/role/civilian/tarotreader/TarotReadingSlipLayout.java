@@ -1,14 +1,12 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.tarotreader;
 
 /**
- * Pure layout of the Tarot Reader's result slip: a brass tooltip centred above the actionbar holding the eye-card
- * mark, the verdict stamp and the verdict sentence, plus its fade curve. The icon width is the HUD's and the stamp
- * width and frame reach are the selector's, so all three draw the same pieces. It holds no client types; the renderer
- * measures the sentence and passes the width in.
- * 塔罗牌师结果条的纯布局：居中于动作栏上方的黄铜提示框，内含眼睛卡牌图标、结论印记与结论句，以及渐隐曲线。图标宽度
- * 取自 HUD，印记宽度与外框外扩取自选择界面，三者绘制相同的部件。不含客户端类型，句子宽度由渲染器测量后传入。
+ * The full card and its cloth ribbon share a centre line, clear of the crosshair even at 240 px.
+ * 卡牌与结果带共用水平中线，即使在 240 像素高度下也避开准星。
  */
 public final class TarotReadingSlipLayout {
+    public static final int CARD_W = 21;
+    public static final int CARD_H = 31;
     /**
      * Distance from the screen bottom to the slip's bottom edge; mirrors the private
      * {@code ControlExpertStatusHudRules.ACTION_BAR_CLEARANCE}, so the role HUDs keep one "above the actionbar" band.
@@ -16,18 +14,10 @@ public final class TarotReadingSlipLayout {
      * 使职业 HUD 只有一条"动作栏上方"的显示带。
      */
     public static final int ACTION_BAR_CLEARANCE = 76;
-    /** Vanilla TextRenderer.fontHeight; the content box is one line tall. 原版字体行高；内容框高一行。 */
-    public static final int CONTENT_HEIGHT = 9;
-    /** Minimum air between the slip's frame and the screen edge. 结果条外框与屏幕边缘的最小间距。 */
     public static final int SCREEN_MARGIN = 6;
-    public static final int ICON_GAP = 4;
-    public static final int STAMP_GAP = 3;
-    /** The 5x5 stamp's centre row matches the 7x9 icon's centre row. 5x5 印记的中心行与 7x9 图标的中心行对齐。 */
-    public static final int STAMP_Y = 2;
-    /** Text sits one row below the icon top, as in the HUD title. 文字比图标顶部低一行，与 HUD 标题一致。 */
-    public static final int TEXT_Y = 1;
-    public static final int TEXT_X =
-            TarotDivinationHudLayout.ICON_WIDTH + ICON_GAP + TarotLedgerLayout.STAMP_W + STAMP_GAP;
+    private static final int TEXT_X = CARD_W + 6;
+    private static final int TAIL_W = 18;
+    private static final int LINE_PITCH = 10;
     public static final long SOLID_MS = 6000L;
     public static final long FADE_MS = 1000L;
     /**
@@ -35,15 +25,13 @@ public final class TarotReadingSlipLayout {
      * 原版会把透明度低于 4 的文字按不透明绘制（TextRenderer.tweakTransparency），因此结果条在 4 以下停止绘制。
      */
     public static final int MIN_ALPHA = 4;
-    /** The frame reaches as far around the content box as brassTooltip. 外框超出内容区的宽度与 brassTooltip 相同。 */
-    private static final int FRAME = TarotLedgerLayout.TIP_PAD;
 
     private TarotReadingSlipLayout() {
     }
 
     /** The widest sentence the slip shows on this screen. 此屏幕上结果条可显示的最宽句子。 */
     public static int textBudget(int screenWidth) {
-        return screenWidth - 2 * (SCREEN_MARGIN + FRAME) - TEXT_X;
+        return screenWidth - 2 * SCREEN_MARGIN - TEXT_X - TAIL_W;
     }
 
     /**
@@ -54,11 +42,11 @@ public final class TarotReadingSlipLayout {
         return Math.max(0, textBudget(screenWidth) - verdictWidth);
     }
 
-    public static Geometry geometry(int screenWidth, int screenHeight, int textWidth) {
-        int width = TEXT_X + Math.max(0, textWidth);
+    public static Geometry geometry(int screenWidth, int screenHeight, int textWidth, int lines) {
+        int width = TEXT_X + Math.max(0, textWidth) + TAIL_W;
         int x = Math.floorDiv(screenWidth - width, 2);
-        int y = screenHeight - ACTION_BAR_CLEARANCE - FRAME - CONTENT_HEIGHT;
-        return new Geometry(x, y, width, CONTENT_HEIGHT);
+        int y = screenHeight - ACTION_BAR_CLEARANCE - CARD_H;
+        return new Geometry(x, y, width, CARD_H, lines);
     }
 
     /**
@@ -81,30 +69,48 @@ public final class TarotReadingSlipLayout {
         return (((argb >>> 24) * alpha / 0xFF) << 24) | (argb & 0xFFFFFF);
     }
 
-    /** The content box handed to brassTooltip. / 传给 brassTooltip 的内容框。 */
-    public record Geometry(int x, int y, int width, int height) {
-        public int iconX() {
-            return x;
+    /** Atlas order: back, two faces, narrow back, edge, two narrow faces.
+     * 图集依次为牌背、两种正面、侧转牌背、牌边和两种侧转正面。 */
+    public static int cardFrame(long elapsedMs, boolean positive) {
+        if (elapsedMs < 90L) {
+            return 0;
+        }
+        if (elapsedMs < 155L) {
+            return 3;
+        }
+        if (elapsedMs < 205L) {
+            return 4;
+        }
+        if (elapsedMs < 270L) {
+            return positive ? 5 : 6;
+        }
+        return positive ? 1 : 2;
+    }
+
+    /** Bounds include every visible pixel throughout the turn. / 外框含翻牌全过程的所有可见像素。 */
+    public record Geometry(int x, int y, int width, int height, int lines) {
+        public int ribbonX(int frame) {
+            return x + CARD_W - switch (frame) {
+                case 3, 5, 6 -> 5;
+                case 4 -> 9;
+                default -> 0;
+            };
         }
 
-        public int iconY() {
-            return y;
+        public int ribbonHeight() {
+            return 19 + (lines - 1) * LINE_PITCH;
         }
 
-        public int stampX() {
-            return x + TarotDivinationHudLayout.ICON_WIDTH + ICON_GAP;
-        }
-
-        public int stampY() {
-            return y + STAMP_Y;
+        public int ribbonY() {
+            return y + (height - ribbonHeight()) / 2;
         }
 
         public int textX() {
             return x + TEXT_X;
         }
 
-        public int textY() {
-            return y + TEXT_Y;
+        public int textY(int line) {
+            return ribbonY() + 6 + line * LINE_PITCH;
         }
     }
 }

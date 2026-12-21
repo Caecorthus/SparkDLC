@@ -1,10 +1,7 @@
 package dev.caecorthus.sparkdlc.role.killer.phantom;
 
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
-import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackTargetComponent;
-import dev.caecorthus.sparkdlc.role.killer.phantom.PhantomBackpackUserComponent;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
-import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.record.GameRecordManager;
@@ -13,6 +10,7 @@ import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import org.agmas.noellesroles.AbilityPlayerComponent;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.taotie.SwallowedPlayerComponent;
 import org.jetbrains.annotations.Nullable;
@@ -22,22 +20,18 @@ import java.util.UUID;
 /**
  * 幽灵背包隐身的服务端权威逻辑。
  *
- * <p>这条能力不修改 NoellesRoles 原幽灵按键逻辑；它只在本模组内部维护
- * 独立冷却和目标隐身追踪，因此原本按 G 给自己隐身的 90 秒冷却不会被背包按钮影响。</p>
+ * <p>Owner, 2026-12-15: hiding another player and hiding oneself share one cooldown. Both read and write NoellesRoles'
+ * {@code AbilityPlayerComponent}, so using either locks both, and whatever touches the ability cooldown (the opening
+ * cooldown, forced cooldowns, the Timekeeper's refresh, a disguise swap) covers both without a second counter.
+ * 所有者 2026-12-15：给别人隐身和给自己隐身共用一个冷却。两者都读写 NoellesRoles 的 {@code AbilityPlayerComponent}，
+ * 因此用了任意一个，两个都进入冷却；凡是影响技能冷却的（开局冷却、强制冷却、计时员刷新、伪装切换）也同时作用于两者，
+ * 不需要第二份计数。</p>
  */
 public final class PhantomBackpackService {
     private PhantomBackpackService() {
     }
 
-    public static void assignForRole(ServerPlayerEntity player, Role role) {
-        if (!PhantomBackpackRules.isPhantom(role)) {
-            PhantomBackpackUserComponent.KEY.get(player).reset();
-        }
-        PhantomBackpackTargetComponent.KEY.get(player).reset();
-    }
-
     public static void clearPlayer(ServerPlayerEntity player) {
-        PhantomBackpackUserComponent.KEY.get(player).reset();
         PhantomBackpackTargetComponent.KEY.get(player).reset();
     }
 
@@ -51,13 +45,13 @@ public final class PhantomBackpackService {
             return;
         }
 
-        PhantomBackpackUserComponent userComponent = PhantomBackpackUserComponent.KEY.get(phantom);
-        if (userComponent.isOnCooldown()) {
+        AbilityPlayerComponent ability = AbilityPlayerComponent.KEY.get(phantom);
+        if (ability.getCooldown() > 0) {
             return;
         }
 
         // 只要合法幽灵点击了背包按钮，就先进入冷却，避免用非法 UUID 试探目标状态。
-        userComponent.setCooldownTicks(PhantomBackpackRules.COOLDOWN_TICKS);
+        ability.setCooldown(PhantomBackpackRules.COOLDOWN_TICKS);
 
         ServerPlayerEntity target = phantom.getServer().getPlayerManager().getPlayer(targetUuid);
         if (!isValidTarget(phantom, target)) {

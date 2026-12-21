@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.client.role.civilian.attendant.flashlight;
 
 import dev.caecorthus.sparkdlc.role.civilian.attendant.FlashlightBeamRules;
-import com.mojang.blaze3d.systems.RenderSystem;
 import dev.doctor4t.wathe.client.WatheClient;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;

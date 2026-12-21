@@ -30,6 +30,10 @@ public final class ProphetPlayerState {
     /** Caps every stored and synced collection so a corrupt save or packet cannot grow without bound. / 限制所有存储与同步集合的大小，避免损坏存档或数据包无限增长。 */
     public static final int MAX_ENTRIES = 256;
     public static final int MAX_NAME_LENGTH = 64;
+    // One bounded string in the existing KillerName slot, including ", " between suspects.
+    // 仍用原有 KillerName 字段，长度上限包含嫌疑人之间的分隔符。
+    private static final int MAX_SUSPECTS_LENGTH =
+            (MAX_NAME_LENGTH + 2) * (MAX_ENTRIES / ProphetProphecyRules.ALIVE_PER_SUSPECT);
     private static final int MAX_GROUP_ID_LENGTH = 32;
 
     private @Nullable UUID matchId;
@@ -220,8 +224,8 @@ public final class ProphetPlayerState {
     }
 
     /**
-     * Locks a Prophecy record as solved; a {@code null} killer means nobody was responsible.
-     * 将预言记录锁定为已猜中；{@code null} 凶手表示无人行凶。
+     * Locks the suspects at confirmation; a null list means nobody was responsible.
+     * 确认时锁定嫌疑名单；名单为 null 表示无人行凶。
      */
     public boolean recordCorrectGuess(UUID victim, String victimName, @Nullable String killerName, long deathSerial) {
         if (victim == null) {
@@ -236,7 +240,7 @@ public final class ProphetPlayerState {
             return false;
         }
         Set<ProphetDeathCauseGroup> excluded = existing == null ? Set.of() : existing.excluded();
-        String killer = killerName == null ? null : truncate(killerName);
+        String killer = killerName == null ? null : truncateSuspects(killerName);
         prophecies.put(victim, new ProphecyRecord(
                 safeName(victimName, stored),
                 excluded,
@@ -347,7 +351,7 @@ public final class ProphetPlayerState {
                 ProphetDeathCauseGroup.byId(groups.getString(groupIndex)).ifPresent(excluded::add);
             }
             String killer = entry.contains("KillerName", NbtElement.STRING_TYPE)
-                    ? truncate(entry.getString("KillerName"))
+                    ? truncateSuspects(entry.getString("KillerName"))
                     : null;
             prophecies.put(entry.getUuid("Victim"), new ProphecyRecord(
                     truncate(entry.getString("VictimName")),
@@ -363,10 +367,10 @@ public final class ProphetPlayerState {
 
     /**
      * Owner-only sync layout: armed, running, remaining ticks, body UUIDs, necrology (UUID, name), then Prophecy
-     * records (victim, name, outcome ordinal, excluded group ids, optional killer name, death serial). The match id
+     * records (victim, name, outcome ordinal, excluded group ids, optional suspect list, death serial). The match id
      * stays server-side; the serial carries no cause or killer.
      * 仅所有者同步布局：armed、running、剩余 tick、尸体 UUID、名录（UUID、名字），再到预言记录（受害者、名字、结果序号、
-     * 已排除分组 id、可选凶手名、死亡序号）。对局 id 只保留在服务端；序号不含死因或凶手。
+     * 已排除分组 id、可选嫌疑名单、死亡序号）。对局 id 只保留在服务端；序号不含死因或凶手。
      */
     public void writeSync(RegistryByteBuf buf) {
         buf.writeBoolean(senseArmed);
@@ -398,7 +402,7 @@ public final class ProphetPlayerState {
             record.excluded().forEach(group -> buf.writeString(group.id(), MAX_GROUP_ID_LENGTH));
             buf.writeBoolean(record.killerName() != null);
             if (record.killerName() != null) {
-                buf.writeString(record.killerName(), MAX_NAME_LENGTH);
+                buf.writeString(record.killerName(), MAX_SUSPECTS_LENGTH);
             }
             buf.writeVarLong(record.deathSerial());
         }
@@ -431,7 +435,7 @@ public final class ProphetPlayerState {
             for (int groupIndex = 0; groupIndex < excludedCount; groupIndex++) {
                 ProphetDeathCauseGroup.byId(buf.readString(MAX_GROUP_ID_LENGTH)).ifPresent(excluded::add);
             }
-            String killer = buf.readBoolean() ? buf.readString(MAX_NAME_LENGTH) : null;
+            String killer = buf.readBoolean() ? buf.readString(MAX_SUSPECTS_LENGTH) : null;
             long deathSerial = buf.readVarLong();
             ProphecyRecord.Outcome outcome = outcomeIndex >= 0 && outcomeIndex < outcomes.length
                     ? outcomes[outcomeIndex]
@@ -456,6 +460,10 @@ public final class ProphetPlayerState {
             return truncate(name);
         }
         return existing == null ? "" : existing.victimName();
+    }
+
+    private static String truncateSuspects(String names) {
+        return names.length() <= MAX_SUSPECTS_LENGTH ? names : names.substring(0, MAX_SUSPECTS_LENGTH);
     }
 
     static String truncate(@Nullable String name) {

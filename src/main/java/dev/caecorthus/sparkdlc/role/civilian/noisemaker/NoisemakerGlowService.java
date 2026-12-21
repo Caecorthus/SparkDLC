@@ -2,8 +2,7 @@ package dev.caecorthus.sparkdlc.role.civilian.noisemaker;
 
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 
-import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowTargetComponent;
-import dev.caecorthus.sparkdlc.role.civilian.noisemaker.NoisemakerGlowUserComponent;
+import dev.caecorthus.sparkdlc.attack.api.DeathCause;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.replay.role.RoleKitReplayFormatters;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
@@ -20,10 +19,13 @@ import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.taotie.SwallowedPlayerComponent;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * 大嗓门点亮能力的服务端逻辑。
+ * 大嗓门点亮能力的候选名单与服务端逻辑。
  *
  * <p>所有关键判定都集中在这里，网络包、击杀事件和组件 tick 不各写一套规则，
  * 后续调数值或调整判定时更不容易漏改。</p>
@@ -36,11 +38,24 @@ public final class NoisemakerGlowService {
     }
 
     /**
+     * Keep Tab order and include the caster and distant players. Wathe tracks deaths even outside entity range.
+     * 保留 Tab 顺序，包括自己和远处玩家。实体超出追踪距离时仍可从 Wathe 获取死亡状态。
+     */
+    public static List<UUID> backpackTargets(GameWorldComponent game, Collection<UUID> online) {
+        List<UUID> targets = new ArrayList<>();
+        for (UUID uuid : online) {
+            if (game.hasAnyRole(uuid) && !game.isPlayerDead(uuid)) {
+                targets.add(uuid);
+            }
+        }
+        return targets;
+    }
+
+    /**
      * 背包头像按钮点亮目标。
      *
-     * <p>顺序特意设计为：先确认使用者本人合法且冷却可用，然后立刻消耗 80 秒冷却，
-     * 再检查目标是否仍然存活。这样点击死亡/旁观/离线玩家也会进入冷却，
-     * 防止大嗓门通过“点头像是否吃冷却”反向判断目标是否存活。
+     * <p>先确认使用者本人合法且冷却可用，再消耗 80 秒冷却，最后检查目标。
+     * 目标在点击与收包之间死亡、转为旁观或离线仍会进入冷却。
      * 回放只会在目标确实存活并被点亮时记录。</p>
      */
     public static void tryUseBackpackGlow(ServerPlayerEntity user, UUID targetUuid) {
@@ -101,12 +116,14 @@ public final class NoisemakerGlowService {
     }
 
     /**
-     * 大嗓门被击杀时，让直接杀死他的玩家发光 15 秒。
+     * Timed bombs and Assassin guesses skip only the killer's glow. NoellesRoles handles the body and scream separately.
+     * 定时炸弹与刺客猜测只免除凶手的 15 秒发光。尸体发光和惨叫由 NoellesRoles 单独处理。
      *
      * <p>这是单纯的被动反制效果，按照你的确认不写入回放，也不进入目标组件，
      * 避免后续出现“没有开始事件却有结束事件”的回放词条。</p>
      */
-    public static void glowKillerWhenNoisemakerDies(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer) {
+    public static void glowKillerWhenNoisemakerDies(ServerPlayerEntity victim, @Nullable ServerPlayerEntity killer,
+                                                    Identifier deathReason) {
         if (killer == null || killer == victim) {
             return;
         }
@@ -116,6 +133,10 @@ public final class NoisemakerGlowService {
             return;
         }
         if (!GameFunctions.isPlayerPlayingAndAlive(killer)) {
+            return;
+        }
+        Identifier weapon = DeathCause.of(victim, deathReason).weapon();
+        if (Noellesroles.DEATH_REASON_BOMB.equals(weapon) || Noellesroles.DEATH_REASON_ASSASSINATED.equals(weapon)) {
             return;
         }
 

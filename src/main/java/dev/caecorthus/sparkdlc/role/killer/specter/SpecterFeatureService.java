@@ -9,6 +9,8 @@ import dev.doctor4t.wathe.game.GameFunctions;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.server.network.ServerPlayerEntity;
 
 /**
  * Specter feature wiring.
@@ -35,6 +37,15 @@ public final class SpecterFeatureService {
         }
         registered = true;
         SparkFactionApi.registerInstinctPolicy(SpecterFeatureService::instinctHighlight);
+        // A player who left as a Brave and comes back after the round or their death has no Brave left.
+        // 带着勇敢离开、在回合结束或自己死亡后才回来的玩家，不再保有勇敢。
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            ServerPlayerEntity player = handler.getPlayer();
+            if (!GameWorldComponent.KEY.get(player.getServerWorld()).isRunning()
+                    || !GameFunctions.isPlayerPlayingAndAlive(player)) {
+                SpecterEffects.clearBrave(player);
+            }
+        });
         GameEvents.ON_WIN_DETERMINED.register((world, game, status, neutralWinner) ->
                 GhostTriggerEntity.discardAll(world));
         GameEvents.ON_FINISH_FINALIZE.register((world, game) -> {
@@ -60,8 +71,11 @@ public final class SpecterFeatureService {
         }
         // Low-sanity real-mood players see the invisible Specter through walls in the role colour.
         // 低理智的真实理智玩家可以穿墙看到隐身的幽魂，使用职业色描边。
+        // The kind window has its own rule for its caster ({@link #seesKindSpecter}).
+        // 善良窗口对其开启者另有规则（{@link #seesKindSpecter}）。
         if (SpecterRules.isSpecter(gameComponent.getRole(targetPlayer))
                 && targetPlayer.isInvisible()
+                && !SpecterOtherworldComponent.KEY.get(viewer.getWorld()).isKindCaster(targetPlayer)
                 && isLowSanityViewer(viewer)) {
             return FactionInstinctPolicy.InstinctResult.show(
                     SpecterRules.COLOR,
@@ -98,6 +112,26 @@ public final class SpecterFeatureService {
         // requiresKeybind=false: the outline is always on, through walls, per the role design.
         // requiresKeybind=false：按职业设计，描边常驻且可穿墙。
         return FactionInstinctPolicy.InstinctResult.show(color, false, SpecterRules.OUTLINE_PRIORITY);
+    }
+
+    /**
+     * Whether a living {@code viewer} sees the caster of the running kind Otherworld outlined (owner 2026-12-15): the
+     * Brave map-wide, everyone else within 10 blocks, whatever their sanity. It holds for every alignment, so the
+     * client asks it before the effective-alignment instinct rules, which hide an invisible Conscience killer. It reads
+     * only what every client has: the synced window and the viewer's own effects.
+     * 存活的 {@code viewer} 是否看到当前善良里世界开启者的描边（所有者 2026-12-15）：勇敢者全图可见，其他人无论理智高低在 10 格内
+     * 可见。对所有阵营都成立，因此客户端在有效阵营本能规则（会隐藏隐身的善良杀手）之前询问它。只读取每个客户端都有的数据：同步的
+     * 窗口与观察者自己的效果。
+     */
+    public static boolean seesKindSpecter(PlayerEntity viewer, PlayerEntity specter) {
+        return viewer != specter
+                && SpecterOtherworldComponent.KEY.get(viewer.getWorld()).isKindCaster(specter)
+                && GameFunctions.isPlayerPlayingAndAlive(viewer)
+                && !GameFunctions.isPlayerSpectatingOrCreative(viewer)
+                && GameFunctions.isPlayerPlayingAndAlive(specter)
+                && !GameFunctions.isPlayerSpectatingOrCreative(specter)
+                && (SpecterEffects.isBrave(viewer)
+                || viewer.squaredDistanceTo(specter) <= SpecterRules.KIND_OUTLINE_RANGE * SpecterRules.KIND_OUTLINE_RANGE);
     }
 
     /**

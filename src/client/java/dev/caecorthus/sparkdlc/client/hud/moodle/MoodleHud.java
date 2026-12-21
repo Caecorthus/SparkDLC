@@ -2,7 +2,10 @@ package dev.caecorthus.sparkdlc.client.hud.moodle;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.client.health.condition.BodyConditionMarks;
 import dev.caecorthus.sparkdlc.client.instinct.InstinctMoodles;
+import dev.caecorthus.sparkdlc.client.item.handcuffs.HandcuffedMoodle;
+import dev.caecorthus.sparkdlc.client.role.killer.specter.SpecterFearMoodle;
 import dev.caecorthus.sparkdlc.health.condition.BodyConditionEffects;
 import dev.doctor4t.wathe.client.gui.screen.ingame.LimitedInventoryScreen;
 import net.minecraft.client.MinecraftClient;
@@ -13,18 +16,13 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.texture.Sprite;
 import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffectUtil;
-import net.minecraft.registry.Registries;
 import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.screen.ScreenTexts;
-import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -129,7 +127,7 @@ public final class MoodleHud {
         // The pinned instinct moodle is always drawn: when its own label would fold it into the circle (a narrow
         // screen), it goes without the label. / 置顶的本能 moodle 总是画出：若其标签会把它并入圆圈（窄屏），则不显示标签。
         boolean pinnedLabelDropped = false;
-        if (row.shown() == 0 && shown.getFirst().pinned && extras[0] > 0) {
+        if (row.shown() == 0 && shown.getFirst().moodle.pinned() && extras[0] > 0) {
             extras[0] = 0;
             pinnedLabelDropped = true;
             row = MoodleRules.hudRow(count, context.getScaledWindowWidth(), extras);
@@ -171,66 +169,35 @@ public final class MoodleHud {
      * The effects the row shows, in its order (harm first), for the effects screen and its button.
      * 效果行显示的效果，按其顺序（伤害在前），供效果界面及其按钮使用。
      */
-    public static List<StatusEffectInstance> effects(ClientPlayerEntity player) {
-        List<StatusEffectInstance> effects = new ArrayList<>();
-        for (StatusEffectInstance instance : shownEffects(player)) {
-            if (instance.shouldShowIcon()) {
-                effects.add(instance);
-            }
-        }
-        effects.sort((a, b) -> MoodleRules.compare(pinned(a), family(a), tier(a), rawId(a), pinned(b), family(b),
-                tier(b), rawId(b)));
+    public static List<Moodle> effects(ClientPlayerEntity player) {
+        List<Moodle> effects = shownEffects(player);
+        effects.sort(Moodle::compare);
         return effects;
     }
 
     /**
-     * The player's own effects and the instinct moodle the client decided ({@link InstinctMoodles}). The two instinct
-     * effects are display-only: a real instance (an {@code /effect give}, an effect generator block) is left out, so
-     * only the client's decision shows. / 玩家自身的效果，加上客户端判定的本能 moodle（{@link InstinctMoodles}）。两个本能效果
-     * 仅用于显示：真实的实例（{@code /effect give}、效果发生器方块）被排除，只显示客户端的判定。
+     * Vanilla and mod effects respect their HUD flag. An icon reserved for a client decision or a synced component
+     * cannot also be supplied by a command, generator or old save.
+     * 原版与模组效果遵守图标开关。由客户端判定或同步组件提供的徽章，不能再由指令、效果发生器或旧存档提供。
      */
-    private static Collection<StatusEffectInstance> shownEffects(ClientPlayerEntity player) {
-        List<StatusEffectInstance> instinct = InstinctMoodles.shown();
-        Collection<StatusEffectInstance> own = player.getStatusEffects();
-        if (instinct.isEmpty() && own.stream().noneMatch(MoodleHud::pinned)) {
-            return own;
-        }
-        List<StatusEffectInstance> all = new ArrayList<>(instinct);
-        for (StatusEffectInstance instance : own) {
-            if (!pinned(instance)) {
-                all.add(instance);
+    private static List<Moodle> shownEffects(ClientPlayerEntity player) {
+        List<Moodle> all = new ArrayList<>(InstinctMoodles.shown());
+        all.addAll(SpecterFearMoodle.shown(player));
+        all.addAll(HandcuffedMoodle.shown(player));
+        BodyConditionMarks.addMoodles(player, all);
+        for (StatusEffectInstance instance : player.getStatusEffects()) {
+            RegistryEntry<StatusEffect> type = instance.getEffectType();
+            if (instance.shouldShowIcon() && !InstinctMoodles.isPinned(type) && !SpecterFearMoodle.is(type)
+                    && !HandcuffedMoodle.is(type) && !BodyConditionEffects.isInjuryIcon(type)) {
+                all.add(Moodle.effect(instance));
             }
         }
         return all;
     }
 
-    private static boolean pinned(StatusEffectInstance instance) {
-        return InstinctMoodles.isPinned(instance.getEffectType());
-    }
-
-    /** The colour family of an effect. / 效果的色系。 */
-    public static MoodleRules.Family family(StatusEffectInstance instance) {
-        return MoodleRules.family(instance.getEffectType().value().getCategory());
-    }
-
-    private static int rawId(StatusEffectInstance instance) {
-        return Registries.STATUS_EFFECT.getRawId(instance.getEffectType().value());
-    }
-
-    /**
-     * One badge, steady (no shake, no fade), at ({@code x}, {@code y}): for the effects screen and its button.
-     * 一个静止的徽章（不晃动、不淡入淡出），位于（{@code x}, {@code y}）：供效果界面及其按钮使用。
-     */
-    public static void drawBadge(DrawContext context, MinecraftClient client, StatusEffectInstance instance, int x,
-            int y) {
-        drawBadge(context, client, instance.getEffectType(), shape(instance), family(instance), tier(instance), x, y,
-                1.0F, MoodleRules.expiringAlpha(instance.isInfinite(), instance.getDuration()));
-    }
-
-    /** Time left, as vanilla's inventory writes it ("∞" for an infinite effect). / 剩余时间，写法与原版背包相同（无限为“∞”）。 */
-    public static MutableText duration(MinecraftClient client, StatusEffectInstance instance) {
-        float tickRate = client.world == null ? 20.0F : client.world.getTickManager().getTickRate();
-        return StatusEffectUtil.getDurationText(instance, 1.0F, tickRate).copy();
+    /** One steady badge in the effects screen. / 效果界面中的一个静止徽章。 */
+    static void drawBadge(DrawContext context, MinecraftClient client, Moodle moodle, int x, int y) {
+        drawBadge(context, client, moodle, x, y, 1.0F);
     }
 
     /** Milliseconds since the last frame drawn by either view; stamps {@link #lastFrameMs}. / 距任一视图上一帧的毫秒数。 */
@@ -249,29 +216,25 @@ public final class MoodleHud {
         for (Track track : TRACKS.values()) {
             track.present = false;
         }
-        for (StatusEffectInstance instance : shownEffects(player)) {
-            if (!instance.shouldShowIcon()) {
-                continue;
-            }
-            RegistryEntry<StatusEffect> type = instance.getEffectType();
-            Track track = TRACKS.get(type);
-            if (track == null) {
-                track = new Track(type, now);
-                TRACKS.put(type, track);
-            }
-            track.see(instance, now);
-        }
-        // 本能 and 本能屏蔽 never hold together: when one shows, the other goes at once instead of fading beside it.
-        // “本能”与“本能屏蔽”不会同时成立：其中一个出现时，另一个立即移除，而不是在旁边淡出。
         boolean pinnedPresent = false;
-        for (Track track : TRACKS.values()) {
-            pinnedPresent |= track.pinned && track.present;
+        boolean bleeding = false;
+        for (Moodle moodle : shownEffects(player)) {
+            Track track = TRACKS.get(moodle.icon());
+            if (track == null) {
+                track = new Track(moodle, now);
+                TRACKS.put(moodle.icon(), track);
+            }
+            track.see(moodle, now);
+            pinnedPresent |= moodle.pinned();
+            bleeding |= moodle.bleeding();
         }
+        // Do not fade a replaced instinct or bleeding tier beside its successor. Several live tiers can coexist.
+        // 本能或出血换档时旧图标不与新图标并排淡出；不同部位仍可同时显示不同出血档位。
         List<Track> shown = new ArrayList<>();
         Iterator<Track> tracks = TRACKS.values().iterator();
         while (tracks.hasNext()) {
             Track track = tracks.next();
-            if (pinnedPresent && track.pinned && !track.present) {
+            if (!track.present && ((pinnedPresent && track.moodle.pinned()) || (bleeding && track.moodle.bleeding()))) {
                 tracks.remove();
                 continue;
             }
@@ -285,8 +248,7 @@ public final class MoodleHud {
             }
             shown.add(track);
         }
-        shown.sort((a, b) -> MoodleRules.compare(a.pinned, a.family, a.tier, a.rawId, b.pinned, b.family, b.tier,
-                b.rawId));
+        shown.sort((a, b) -> Moodle.compare(a.moodle, b.moodle));
         return shown;
     }
 
@@ -295,18 +257,18 @@ public final class MoodleHud {
         if (alpha <= 0.0F) {
             return;
         }
-        drawBadge(context, client, track.type, track.shape, track.family, track.tier,
-                Math.round(track.x + MoodleRules.wiggle(now - track.alertMs)), Math.round(track.y), alpha,
-                alpha * MoodleRules.expiringAlpha(track.infinite, track.duration));
+        drawBadge(context, client, track.moodle, Math.round(track.x + MoodleRules.wiggle(now - track.alertMs)),
+                Math.round(track.y), alpha);
     }
 
-    private static void drawBadge(DrawContext context, MinecraftClient client, RegistryEntry<StatusEffect> type,
-            MoodleRules.Shape shape, MoodleRules.Family family, int tier, int x, int y, float alpha, float iconAlpha) {
+    private static void drawBadge(DrawContext context, MinecraftClient client, Moodle moodle, int x, int y, float alpha) {
+        MoodleRules.Shape shape = moodle.shape();
+        float iconAlpha = alpha * moodle.iconAlpha();
         context.setShaderColor(1.0F, 1.0F, 1.0F, alpha);
-        context.drawGuiTexture(sprite(MoodleRules.fillSprite(shape, family, tier)), x, y, MoodleRules.BADGE,
+        context.drawGuiTexture(sprite(MoodleRules.fillSprite(shape, moodle.family(), moodle.tier())), x, y, MoodleRules.BADGE,
                 MoodleRules.BADGE);
         context.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        Sprite icon = client.getStatusEffectSpriteManager().getSprite(type);
+        Sprite icon = client.getStatusEffectSpriteManager().getSprite(moodle.icon());
         int iconX = x + MoodleRules.ICON_INSET;
         int iconY = y + MoodleRules.ICON_INSET;
         // Only inside the rim: a scissor per run of rows of the fill. / 只画在描边以内：底色每段等宽行一个裁剪区。
@@ -345,7 +307,7 @@ public final class MoodleHud {
         int x = Math.round(track.x) + MoodleRules.BADGE + LABEL_GAP + Math.round(MoodleRules.labelSlide(since));
         int y = Math.round(track.y) + (MoodleRules.BADGE - height) / 2;
         context.fill(x, y, x + width, y + height, withAlpha(LABEL_PLATE, alpha));
-        context.fill(x, y, x + LABEL_BAR, y + height, withAlpha(track.family.accent(track.tier), alpha));
+        context.fill(x, y, x + LABEL_BAR, y + height, withAlpha(track.moodle.family().accent(track.moodle.tier()), alpha));
         context.drawTextWithShadow(textRenderer, track.name, x + LABEL_BAR + LABEL_PAD, y + LABEL_PAD,
                 withAlpha(0xFF000000 | LABEL_TEXT, alpha));
     }
@@ -374,50 +336,9 @@ public final class MoodleHud {
         return (a << 24) | (argb & 0x00FFFFFF);
     }
 
-    /**
-     * The tier and shape a badge takes. Bleeding has its own four tiers (minor .. catastrophic) and its level counts
-     * the parts that bleed, so its tier is the bleeding's; Last Stand is good news born of harm and keeps the round
-     * frame, as in Casualties: Unknown. Every other effect: its category and level.
-     * 徽章的档位与形状。出血有自己的四档（小流血 .. 灾难性出血），其等级表示出血部位数，因此档位取出血自身的档位；背水一战是由伤害带来的
-     * 好消息，与 Casualties: Unknown 一样保持圆形框。其余效果：按类别与等级。
-     */
-    static int tier(StatusEffectInstance instance) {
-        StatusEffect effect = instance.getEffectType().value();
-        for (int tier = 1; tier <= MoodleRules.MAX_TIER; tier++) {
-            if (effect == BodyConditionEffects.bleeding(tier).value()) {
-                return tier;
-            }
-        }
-        return MoodleRules.tier(instance.getAmplifier());
-    }
-
-    static MoodleRules.Shape shape(StatusEffectInstance instance) {
-        StatusEffect effect = instance.getEffectType().value();
-        return effect == BodyConditionEffects.lastStand().value() ? MoodleRules.Shape.ROUND
-                : MoodleRules.shape(effect.getCategory());
-    }
-
-    /** The effect's name with its level, as vanilla's inventory writes it. / 效果名称加等级，写法与原版背包相同。 */
-    public static Text name(StatusEffectInstance instance) {
-        MutableText name = instance.getEffectType().value().getName().copy();
-        int amplifier = instance.getAmplifier();
-        if (amplifier >= 1 && amplifier <= 9) {
-            name.append(ScreenTexts.SPACE).append(Text.translatable("enchantment.level." + (amplifier + 1)));
-        }
-        return name;
-    }
-
-    /** The lang key of an effect's description: its name key plus {@code .description}. / 效果描述的语言键：名称键加 {@code .description}。 */
-    public static String descriptionKey(StatusEffectInstance instance) {
-        return instance.getEffectType().value().getTranslationKey() + ".description";
-    }
-
-        /** One effect in the row. / 效果行中的一种效果。 */
+    /** One animated badge in the row. / 效果行中一个带动画的徽章。 */
     private static final class Track {
-        final RegistryEntry<StatusEffect> type;
-        final int rawId;
-        /** One of the instinct moodles, which always come first. / 总排在最前的本能 moodle 之一。 */
-        final boolean pinned;
+        Moodle moodle;
         final long appearedMs;
         /** Last time the badge appeared or changed level: starts its shake and its label. / 徽章上次出现或等级变化的时间：开始晃动与标签。 */
         long alertMs;
@@ -427,41 +348,25 @@ public final class MoodleHud {
         boolean placed;
         float x;
         float y;
-        MoodleRules.Shape shape = MoodleRules.Shape.SQUARE;
-        MoodleRules.Family family = MoodleRules.Family.NEUTRAL;
-        int tier;
-        int amplifier = -1;
-        int duration;
-        boolean infinite;
-        Text name = Text.empty();
+        Text name;
 
-        Track(RegistryEntry<StatusEffect> type, long now) {
-            this.type = type;
-            this.rawId = Registries.STATUS_EFFECT.getRawId(type.value());
-            this.pinned = InstinctMoodles.isPinned(type);
+        Track(Moodle moodle, long now) {
+            this.moodle = moodle;
             this.appearedMs = now;
             this.alertMs = now;
+            this.name = moodle.name();
         }
 
-        void see(StatusEffectInstance instance, long now) {
-            int newTier = MoodleHud.tier(instance);
-            int newAmplifier = instance.getAmplifier();
-            if (endedMs >= 0L || newTier != tier || newAmplifier != amplifier) {
-                // Back after it ended, or up or down a level: shake and name it again (owner 2026-12-04: "第一次获得、
-                // 升级或降级"). / 结束后又出现，或升级、降级：再次晃动并显示名称（所有者 2026-12-04：“第一次获得、升级或降级”）。
-                if (amplifier >= 0) {
-                    alertMs = now;
-                }
+        void see(Moodle next, long now) {
+            // A countdown alone must not restart the shake or label. / 仅倒计时变化不能重启晃动与标签。
+            if (endedMs >= 0L || next.tier() != moodle.tier() || next.level() != moodle.level()
+                    || next.parts() != moodle.parts()) {
+                alertMs = now;
                 endedMs = -1L;
+                name = next.name();
             }
             present = true;
-            tier = newTier;
-            amplifier = newAmplifier;
-            shape = MoodleHud.shape(instance);
-            family = MoodleRules.family(instance.getEffectType().value().getCategory());
-            duration = instance.getDuration();
-            infinite = instance.isInfinite();
-            name = MoodleHud.name(instance);
+            moodle = next;
         }
 
         /** Glides to the slot; a new badge starts there. / 滑向目标位置；新徽章直接从那里开始。 */

@@ -1,7 +1,6 @@
 package dev.caecorthus.sparkdlc.collision;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
-import dev.caecorthus.sparkdlc.collision.PlayerCollisionGraceRules;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;

@@ -37,6 +37,9 @@ import net.minecraft.world.World;
  *       drains sanity, grants cowardice and shows the visage for any placer. Only the skill-one mark on the victim
  *       stays with a placer who is a Specter ({@code SpecterSkillService.markFromTrigger}), because the mark and its
  *       shriek are the Specter's skill.</li>
+ *   <li>Two items share this class (owner 2026-12-15): the Ghost Trigger and the kind Ghost Trigger, which heals
+ *       whoever steps on it ({@link SpecterTriggerService}). The placed trigger takes its kind from the item, so it
+ *       works the same for any placer.</li>
  *   <li>Placement: a free support surface within 2 blocks below the hit point whose box is empty, and never a block
  *       that already holds a ghost trigger (no stacking). The client applies the same geometry to decide its swing.</li>
  * </ul>
@@ -45,14 +48,20 @@ import net.minecraft.world.World;
  * 未被吞下/控制/沉默/封锁职业技能），再检查大魔女恐惧；被拒绝的使用不消耗任何东西，非 ACTIVE 回合绝不消耗物品。
  * 所有者 2026-11-30：使用不再读取身份。谁持有触发器谁就能放置，放置后的触发器对任何放置者都会扣理智、给予怯懦并显示幻影。
  * 只有对踩中者的技能一标记仍限于身为幽魂的放置者（{@code SpecterSkillService.markFromTrigger}），因为标记与尖啸是幽魂的技能。
+ * 两种物品共用本类（所有者 2026-12-15）：鬼魂触发器，以及治愈踩中者的善良鬼魂触发器（{@link SpecterTriggerService}）。放置后的
+ * 触发器是哪一种由物品决定，因此对任何放置者都相同。
  * 放置：命中点下方 2 格内判定框为空的支撑面，且该方块上不能已有鬼魂触发器（不可叠放）；客户端用相同的几何判定决定是否挥手。
  */
 public final class GhostTriggerItem extends Item {
     public static final Identifier ID = SparkDLC.id("ghost_trigger");
+    public static final Identifier KIND_ID = SparkDLC.id("kind_ghost_trigger");
     private static final double MAX_SURFACE_SEARCH_DEPTH = 2.0D;
 
-    public GhostTriggerItem(Settings settings) {
+    private final boolean kind;
+
+    public GhostTriggerItem(Settings settings, boolean kind) {
         super(settings);
+        this.kind = kind;
     }
 
     public static Settings createSettings() {
@@ -95,6 +104,7 @@ public final class GhostTriggerItem extends Item {
                 0.0F
         );
         trigger.setOwner(caster);
+        trigger.setKind(kind);
         trigger.bindToCurrentMatch();
         if (!world.spawnEntity(trigger)) {
             return TypedActionResult.fail(stack);
@@ -103,7 +113,7 @@ public final class GhostTriggerItem extends Item {
         NbtCompound extra = new NbtCompound();
         extra.putString("action", "place");
         GameRecordManager.putBlockPos(extra, "pos", placement.supportPos());
-        GameRecordManager.recordItemUse(caster, ID, null, extra);
+        GameRecordManager.recordItemUse(caster, kind ? KIND_ID : ID, null, extra);
         return TypedActionResult.success(stack, false);
     }
 

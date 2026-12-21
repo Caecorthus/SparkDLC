@@ -106,6 +106,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   persisted drafts and explicit atomic publication; existing matches retain their original archive pins.
   Templates use only `.sparkmap` v2 (2 MiB Zstd frames, dense index, container SHA-256 and entry CRC32).
   Anvil input is captured directly; old container readers and automatic migrations have been removed. Map positions are absolute.
+  - **Restoring the last vote**: `SlimeMaps.resume` takes up Wathe's saved selection at server start. Imported maps
+    register later, so the first `SlimeMapImports` scan calls `SlimeMaps.restoreSelection` again after catalog
+    recovery, only if no map was selected in the meantime. Normal playability and voting gates still apply.
   - **A map that cannot host a round never holds the lobby.** A map is out of the vote while it has no template
     (`MapControl.PREPARING_REASON`), failed to capture, load or start (`FAILED_REASON`) or fails the editor's
     validation (`INCOMPLETE_REASON`, and it is closed like an unconfigured import): `SlimeMaps.voteBlock`, installed

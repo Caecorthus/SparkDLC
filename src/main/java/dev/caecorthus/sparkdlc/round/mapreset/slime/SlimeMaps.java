@@ -122,6 +122,17 @@ public final class SlimeMaps {
      */
     public static void resume(MinecraftServer server) {
         start(server);
+        restoreSelection(server);
+    }
+
+    /**
+     * Imported maps register after SERVER_STARTED. A vote that finished meanwhile takes precedence.
+     * 导入地图在 SERVER_STARTED 之后才注册；期间已结束的投票优先。
+     */
+    static void restoreSelection(MinecraftServer server) {
+        if (selected != null) {
+            return;
+        }
         Identifier chosen = MapVotingComponent.KEY.get(server.getScoreboard()).getLastSelectedDimension();
         if (chosen != null) selected(server, chosen);
     }

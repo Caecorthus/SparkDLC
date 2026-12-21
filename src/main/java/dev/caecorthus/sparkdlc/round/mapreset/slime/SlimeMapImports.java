@@ -1156,7 +1156,11 @@ public final class SlimeMapImports {
             }
         }
         if (changed) dev.caecorthus.sparkdlc.mapedit.MapEditService.broadcastMapList(server);
-        if (!recoveryDone) { recoveryDone = true; recoverCatalogEntries(server); }
+        if (!recoveryDone) {
+            recoveryDone = true;
+            recoverCatalogEntries(server);
+            SlimeMaps.restoreSelection(server);
+        }
         ScanBatch cycle = new ScanBatch();
         cycle.scanned = scan.inputs().size();
         cycle.waiting.addAll(scan.waiting());

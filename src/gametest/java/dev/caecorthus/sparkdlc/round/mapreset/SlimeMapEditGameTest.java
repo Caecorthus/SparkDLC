@@ -5,9 +5,14 @@ import dev.caecorthus.sparkdlc.round.mapreset.slime.NativeSlimeWorld;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeChunkIo;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapImports;
+import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMaps;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeNbt;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
+import dev.doctor4t.wathe.cca.AutoStartComponent;
+import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
+import dev.doctor4t.wathe.cca.MapVotingComponent;
+import dev.doctor4t.wathe.config.datapack.MapRegistry;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -913,8 +918,57 @@ public final class SlimeMapEditGameTest implements FabricGameTest {
             java.nio.file.Files.deleteIfExists(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeImportLayout.failedMarker(importingFile));
             return true;
         }, 30));
-        steps.add(resetStep(server, "xfer-final-cleanup"));
+        // Only Wathe's vote survives a restart; the import scan rebuilds the map registry later.
+        // 重启时只留下 Wathe 的投票结果；导入扫描随后才会重建地图注册表。
+        MapVotingComponent voting = MapVotingComponent.KEY.get(server.getScoreboard());
+        Identifier previousSelection = voting.getLastSelectedDimension();
+        steps.add(new Step("xfer-restart-after-vote", ctx -> {
+            SlimeMaps.stop(server);
+            SlimeMaps.clear(server);
+            MapRegistry.getInstance().clear();
+            voting.setLastSelectedDimensionDirect(mapIdentifier);
+            SlimeMaps.resume(server);
+            return true;
+        }, 30));
+        steps.add(new Step("xfer-countdown-without-revote", ctx -> {
+            if (MapRegistry.getInstance().getMap(mapIdentifier) == null || SlimeMaps.voteBlock(server, mapIdentifier) != null) {
+                return false;
+            }
+            try {
+                assertCountdownResumes(ctx, server.getOverworld(), pos);
+            } finally {
+                voting.setLastSelectedDimensionDirect(previousSelection);
+            }
+            return true;
+        }, 2000));
         poll(context, steps, 0, 0);
+    }
+
+    private static void assertCountdownResumes(TestContext context, ServerWorld lobby, BlockPos pos) {
+        MapVariablesWorldComponent areas = MapVariablesWorldComponent.KEY.get(lobby);
+        AutoStartComponent clock = AutoStartComponent.KEY.get(lobby);
+        var previousArea = areas.getReadyArea();
+        int previousStart = clock.startTime;
+        List<Editor> players = new ArrayList<>();
+        try {
+            areas.setReadyArea(new net.minecraft.util.math.Box(pos).expand(1));
+            int minimum = GameWorldComponent.KEY.get(lobby).getGameMode().minPlayerCount;
+            for (int i = 0; i < minimum; i++) {
+                Editor player = Editor.create(lobby, "Ready" + i);
+                player.setPosition(pos.toCenterPos());
+                lobby.onPlayerConnected(player);
+                players.add(player);
+            }
+            clock.setStartTime(30 * 20);
+            clock.tick();
+            context.assertTrue(clock.time == clock.startTime - 1, "the recovered map still needs a vote to start the countdown");
+        } finally {
+            for (Editor player : players) {
+                lobby.removePlayer(player, Entity.RemovalReason.DISCARDED);
+            }
+            clock.setStartTime(previousStart);
+            areas.setReadyArea(previousArea);
+        }
     }
 
     /**

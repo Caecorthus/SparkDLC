@@ -59,7 +59,7 @@ public final class MapMinigameService {
     }
     private static boolean editor(ServerPlayerEntity player) {
         var editing=dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(player);
-        return dev.caecorthus.sparkdlc.command.SparkDlcPermissions.admin().test(player.getCommandSource()) && player.isCreative()
+        return dev.caecorthus.sparkdlc.mapedit.MapEditService.mayEdit(player) && player.isCreative()
                 && editing!=null && editing.world()==player.getServerWorld();
     }
     public static boolean open(ServerPlayerEntity player, BlockPos pos) {

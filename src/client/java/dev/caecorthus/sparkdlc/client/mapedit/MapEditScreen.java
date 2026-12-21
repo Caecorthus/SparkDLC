@@ -834,7 +834,8 @@ public final class MapEditScreen extends Screen {
                     .withIcon(MapEditIcons.Icon.PLAY, tr("atrium.simulation").copy().append(": ")
                             .append(tr(MapEditClientState.simulating() ? "atrium.state.on" : "atrium.state.off"))
                             .append("\n").append(tr("atrium.simulation_explain"))));
-            toolbarRows.add(new Row(top, 18, Text.empty(), null, "imports", "imports".equals(overlay), left + 306, 24)
+            toolbarRows.add(new Row(top, 18, Text.empty(), null, MapEditClientState.mayMaintain() ? "imports" : "noop",
+                    "imports".equals(overlay), left + 306, 24)
                     .withIcon(MapEditIcons.Icon.FOLDER, tr("workbench.map_imports")));
             toolbarRows.add(new Row(top, 18, Text.empty(), null, "mapMenu", "more".equals(overlay), left + 336, 24)
                     .withIcon(MapEditIcons.Icon.MORE, tr("atrium.more")));
@@ -1017,7 +1018,7 @@ public final class MapEditScreen extends Screen {
         caption(y, tr(MapEditClientState.workspaceHasDraftChanges() ? "workbench.draft_present" : "workbench.draft_clean"),
                 MapEditClientState.workspaceHasDraftChanges() ? ACCENT : GREEN, x, w); y += LINE + 8;
         var entry = MapEditClientState.sessionMap() == null ? null : MapEditClientState.mapEntry(MapEditClientState.sessionMap());
-        if (entry != null && entry.info().contains("voteClosed", NbtElement.BYTE_TYPE)) {
+        if (MapEditClientState.mayMaintain() && entry != null && entry.info().contains("voteClosed", NbtElement.BYTE_TYPE)) {
             boolean closed = entry.info().getBoolean("voteClosed");
             // Voting availability is a state of the map, not an action: it joins the same switch row
             // family as every other toggle, with the state reading right-aligned. / 投票可用性是地图的
@@ -1064,6 +1065,9 @@ public final class MapEditScreen extends Screen {
             caption(y, tr("workbench.chunk_count", stats.getInt("chunks")), MUTED, x, w); y += LINE + 5;
         }
         rows.add(row(y, tr("workbench.statistics_details"), null, "mapStats", false)); y += ROW_H + 4;
+        if (!MapEditClientState.mayMaintain()) {
+            return sectionEnd(start, y, MODULE_ACTIONS);
+        }
         rows.add(row(y, tr("workbench.map_files"), null, "mapFiles", false)); y += ROW_H + 4;
         // Missing-content repair is a property of this map: the entry expands the same maintenance
         // overlay with this session as its target, never a parallel layout. / 缺失内容修复属于本图属性：
@@ -1501,7 +1505,7 @@ public final class MapEditScreen extends Screen {
         // which leaves the session first. / 公共大厅是独立分组——且只在无地图编辑会话时存在。活跃会话的
         // 对象树绝不显示或编辑大厅配置：正是这种越界让公共准备区看似当前地图的一部分。会话内大厅入口
         // 在更多菜单中，先离开会话再管理。
-        boolean lobbyScope = !MapEditClientState.hasSession() && MapEditClientState.lobby() != null;
+        boolean lobbyScope = !MapEditClientState.hasSession() && MapEditClientState.mayMaintain();
         if (lobbyScope) {
             start = y;
             treeCaptions.add(new Caption(y + 6, tr("atrium.section.lobby"), TEXT, left + SELECT_BAR_W + SELECT_BAR_GAP, w - 8));
@@ -4169,18 +4173,18 @@ public final class MapEditScreen extends Screen {
             overlayRow(y, tr("workbench.versions"), "moreAction:manage");
             y += ROW_H + 6;
         }
-        overlayRow(y, tr("control.title"), "moreAction:voting");
-        y += ROW_H + 6;
-        if (!wide) {
-            overlayRow(y, tr("workbench.map_imports"), "moreAction:imports");
+        if (MapEditClientState.mayMaintain()) {
+            overlayRow(y, tr("control.title"), "moreAction:voting");
             y += ROW_H + 6;
-        }
-        overlayRow(y, tr("workbench.map_files"), "moreAction:maintenance");
-        y += ROW_H + 6;
-        // The public ready area belongs to the shared lobby, never to the map being edited — so its
-        // management entry lives here, and inside a session it leaves the session first. /
-        // 公共准备区属于共享大厅而非正在编辑的地图——其管理入口在这里，会话内先离开会话。
-        if (MapEditClientState.lobby() != null) {
+            if (!wide) {
+                overlayRow(y, tr("workbench.map_imports"), "moreAction:imports");
+                y += ROW_H + 6;
+            }
+            overlayRow(y, tr("workbench.map_files"), "moreAction:maintenance");
+            y += ROW_H + 6;
+            // The public ready area belongs to the shared lobby, never to the map being edited — so its
+            // management entry lives here, and inside a session it leaves the session first. /
+            // 公共准备区属于共享大厅而非正在编辑的地图——其管理入口在这里，会话内先离开会话。
             overlayRow(y, tr("field.readyArea"), "moreAction:publicLobby");
             y += ROW_H + 6;
         }
@@ -6534,7 +6538,7 @@ public final class MapEditScreen extends Screen {
 
     private void requestMap(Identifier mapId) {
         var entry = MapEditClientState.mapEntry(mapId);
-        if (entry != null && ("INCOMPATIBLE".equals(entry.info().getString("importState"))
+        if (MapEditClientState.mayMaintain() && entry != null && ("INCOMPATIBLE".equals(entry.info().getString("importState"))
                 || "CHECKING".equals(entry.info().getString("importState"))
             || "DRAFT".equals(entry.info().getString("importState"))
             || "BROKEN".equals(entry.info().getString("importState")))) {

@@ -102,8 +102,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
 - **Shared lobby and published arenas**: `round/mapreset/slime/SlimeMaps` keeps voting and countdown in the
   overworld, locks its ready-area roster at full black and starts a pinned native Slime match copy. Finalization
   returns players to the same lobby; mid-round joins spectate. `SharedLobbyConfig` persists the public ready area
-  separately from match geometry. `mapedit` supplies administrator-authorized shared editing copies, automatically
-  persisted drafts and explicit atomic publication; existing matches retain their original archive pins.
+  separately from match geometry. `mapedit` supplies shared editing copies, automatically persisted drafts
+  and explicit atomic publication; existing matches retain their original archive pins. `sparkdlc.command.map.edit`
+  controls the command, editing sessions, task points and publication. Only an unset node falls back to the admin
+  check. Shared lobby writes, voting switches, imports, repairs and source maintenance still require admin access.
   Templates use only `.sparkmap` v2 (2 MiB Zstd frames, dense index, container SHA-256 and entry CRC32).
   Anvil input is captured directly; old container readers and automatic migrations have been removed. Map positions are absolute.
   - **Restoring the last vote**: `SlimeMaps.resume` takes up Wathe's saved selection at server start. Imported maps

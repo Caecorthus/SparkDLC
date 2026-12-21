@@ -1240,16 +1240,11 @@ public final class SparkDlcCommandTest implements FabricGameTest {
     }
 
     /**
-     * The map editor entry {@code /sparkdlc map edit} asks the administrator node with its legacy fallback chain,
-     * like every other administrator command: an operator passes, a plain user is refused, and a permission
-     * provider's answer on the current or the former node decides in between. The bare {@code map} literal only
-     * groups (it asks whether any child is usable), so the check targets the executable {@code edit} leaf.
-     * 地图编辑器入口 {@code /sparkdlc map edit} 与其他管理员命令一样，要求管理员节点及其旧名回退链：
-     * 管理员通过，普通用户被拒绝，权限提供者对当前或旧节点的回答决定中间情形。裸 {@code map} 字面量只用于分组
-     * （它询问是否有可用的子节点），因此检查针对可执行的 {@code edit} 叶子。
+     * An explicit editor answer overrides the admin chain without granting any other admin command.
+     * 编辑权限的明确答复优先于管理员回退链，且不授予其他管理命令。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theMapEditEntryIsAdminGuarded(TestContext context) {
+    public void theMapEditEntryInheritsAdminUnlessSpecified(TestContext context) {
         ServerWorld world = context.getWorld();
         CommandNode<ServerCommandSource> sparkdlc = world.getServer().getCommandManager().getDispatcher()
                 .getRoot().getChild("sparkdlc");
@@ -1273,9 +1268,19 @@ public final class SparkDlcCommandTest implements FabricGameTest {
             expect(check, 4, false, "former node " + formerNode + " denied to an operator");
             PROVIDER_ANSWERS.put(node, TriState.TRUE);
             expect(check, 0, true, "current node granted, former node denied");
+            String editNode = "sparkdlc.command.map.edit";
+            PROVIDER_ANSWERS.put(editNode, TriState.FALSE);
+            expect(check, 4, false, "editor explicitly denied to an administrator");
+            PROVIDER_ANSWERS.remove(editNode);
             PROVIDER_ANSWERS.put(node, TriState.FALSE);
             PROVIDER_ANSWERS.put(formerNode, TriState.TRUE);
             expect(check, 4, false, "current node denied, former node granted");
+            PROVIDER_ANSWERS.put(editNode, TriState.TRUE);
+            expect(check, 0, true, "editor granted without administrator access");
+            ServerCommandSource editor = probe(world, 0);
+            if (!child(sparkdlc, "map").canUse(editor) || child(sparkdlc, "mapControl").canUse(editor)) {
+                throw new GameTestException("an editor must see the map group but not mapControl");
+            }
         } finally {
             PROVIDER_ANSWERS.clear();
         }

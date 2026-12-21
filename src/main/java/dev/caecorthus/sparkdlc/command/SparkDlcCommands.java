@@ -122,11 +122,11 @@ public final class SparkDlcCommands {
         // 地图投票实名：回放是否点名把票投给抽中地图的玩家，以及每次投票的管理员日志（节点 sparkdlc.command.admin）。
         MapVoteNamesCommand.register(sparkdlc);
 
-        // The map editor entry (node sparkdlc.command.admin, like every other administrator tool). The `map` group is
+        // The map editor entry (node sparkdlc.command.map.edit). The `map` group is
         // created here, before the editor registers its subtree onto the shared sparkdlc root literal: Brigadier
         // merges that subtree into the nodes already present, so the group keeps the requirement given here and a
         // player who may use nothing under `/sparkdlc map` is not offered it.
-        // 地图编辑器入口（节点 sparkdlc.command.admin，与其他管理工具相同）。`map` 分组在这里创建，早于编辑器把自己的子树注册到
+        // 地图编辑器入口（节点 sparkdlc.command.map.edit）。`map` 分组在这里创建，早于编辑器把自己的子树注册到
         // 共享的 sparkdlc 根字面量上：Brigadier 会把那棵子树并入已存在的节点，因此分组保留这里给出的权限要求，
         // 对 `/sparkdlc map` 下什么都不能用的玩家不会提示它。
         sparkdlc.addChild(group(MAP_GROUP));

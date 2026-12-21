@@ -18,10 +18,11 @@ public final class SparkDlcPermissions {
     public static final int DEFAULT_COMMAND_LEVEL = 2;
     /**
      * The administrator tools: {@code /sparkdlc clearCooldown}, the task and sanity commands, anti-fast-round,
-     * and the map editor, including map-vote availability and imports.
-     * 管理工具：{@code /sparkdlc clearCooldown}、任务与理智命令、防速通，以及地图编辑器（含投票开关与导入）。
+     * shared lobby settings and map maintenance, including map-vote availability and imports.
+     * 管理工具：{@code /sparkdlc clearCooldown}、任务与理智命令、防速通、共享大厅设置与地图维护（含投票开关与导入）。
      */
     public static final String COMMAND_ADMIN = "sparkdlc.command.admin";
+    public static final String COMMAND_MAP_EDIT = "sparkdlc.command.map.edit";
     public static final String COMMAND_SET_MANA = "sparkdlc.command.setmana";
     public static final String COMMAND_FORCE_ABILITY = "sparkdlc.command.forceability";
     public static final String COMMAND_FORCE_PROMOTION = "sparkdlc.command.forcepromotion";
@@ -50,5 +51,13 @@ public final class SparkDlcPermissions {
      */
     public static Predicate<ServerCommandSource> admin() {
         return LegacyPermissions.require(COMMAND_ADMIN, DEFAULT_COMMAND_LEVEL);
+    }
+
+    /**
+     * An explicit editor grant or denial takes precedence over the administrator default.
+     * 编辑权限的明确授权或拒绝优先于默认继承的管理员权限。
+     */
+    public static Predicate<ServerCommandSource> mapEdit() {
+        return source -> LegacyPermissions.check(source, COMMAND_MAP_EDIT, () -> admin().test(source));
     }
 }

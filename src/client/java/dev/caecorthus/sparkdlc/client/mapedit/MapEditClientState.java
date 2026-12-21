@@ -864,6 +864,9 @@ public final class MapEditClientState {
     public static @Nullable NbtCompound baseline() { return baseline; }
     public static @Nullable NbtCompound working() { return working; }
     public static @Nullable NbtCompound lobby() { return lobbyDraft; }
+    public static boolean mayMaintain() {
+        return lobbyBase != null && !lobbyBase.getBoolean(dev.caecorthus.sparkdlc.mapedit.MapEditService.LOBBY_READ_ONLY);
+    }
     public static long revision() { return revision; }
     public static List<String> editors() { return editors; }
     public static boolean publishing() { return publishing; }

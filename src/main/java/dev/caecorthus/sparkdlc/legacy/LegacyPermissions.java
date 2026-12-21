@@ -52,8 +52,12 @@ public final class LegacyPermissions {
 
     /** {@code Permissions.check} with the legacy node as second choice. / 以旧节点为第二选择的 {@code Permissions.check}。 */
     public static boolean check(CommandSource source, String node, int defaultRequiredLevel) {
-        return decide(node, legacyNodes(node), asked -> Permissions.getPermissionValue(source, asked),
-                () -> source.hasPermissionLevel(defaultRequiredLevel));
+        return check(source, node, () -> source.hasPermissionLevel(defaultRequiredLevel));
+    }
+
+    /** Only an unset node inherits another permission. / 仅在节点未设置时才继承其他权限。 */
+    public static boolean check(CommandSource source, String node, BooleanSupplier fallback) {
+        return decide(node, legacyNodes(node), asked -> Permissions.getPermissionValue(source, asked), fallback);
     }
 
     /** The entity form, like {@code Permissions.check(Entity, ...)}. / 实体版本，与 {@code Permissions.check(Entity, ...)} 相同。 */
@@ -68,11 +72,11 @@ public final class LegacyPermissions {
 
     /**
      * The precedence itself, free of Minecraft types: the first node a provider answered wins, current node first;
-     * {@code opLevel} is asked only when none answered.
-     * 判定顺序本身，不依赖 Minecraft 类型：第一个得到权限提供者答复的节点生效，当前节点优先；都没有答复时才询问 {@code opLevel}。
+     * {@code fallback} is asked only when none answered.
+     * 判定顺序本身，不依赖 Minecraft 类型：第一个得到权限提供者答复的节点生效，当前节点优先；都没有答复时才询问 {@code fallback}。
      */
     static boolean decide(String node, List<String> legacyNodes, Function<String, TriState> provider,
-            BooleanSupplier opLevel) {
+            BooleanSupplier fallback) {
         TriState state = provider.apply(node);
         for (String legacyNode : legacyNodes) {
             if (state != TriState.DEFAULT) {
@@ -80,7 +84,7 @@ public final class LegacyPermissions {
             }
             state = provider.apply(legacyNode);
         }
-        return state.orElseGet(opLevel);
+        return state.orElseGet(fallback);
     }
 
     private static Map<String, List<String>> legacyNodesByCurrentNode() {

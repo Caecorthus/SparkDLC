@@ -44,6 +44,7 @@ import java.util.UUID;
  */
 public final class MapEditServiceGameTest implements FabricGameTest {
     private static final String ADMIN_NAME = "MapEditTestAdmin";
+    private static final String EDITOR_NAME = "MapEditTestBuild";
     private static final String USER_NAME = "MapEditTestUser";
     private static final String ADMIN_NODE = "sparkdlc.command.admin";
     private static boolean providerRegistered;
@@ -56,22 +57,22 @@ public final class MapEditServiceGameTest implements FabricGameTest {
     }
 
     /**
-     * Registers the permission provider stand-in once: it grants the administrator node to the test administrator
-     * alone and answers nothing for anyone else, so the vanilla op level (zero for both test players) decides the
-     * rest. Only explicit answers are ever given — a mistaken grant to the wrong player fails the refusal tests
-     * instead of passing silently.
-     * 一次性注册权限提供者替身：只把管理员节点授予测试管理员，对其他人一概不作答，其余由原版 OP 等级（两个测试玩家都是 0 级）
-     * 决定。只给出明确答复——一旦错误地授予了别人，拒绝测试会失败而不是悄悄通过。
+     * The administrator and editor each have one grant. All test players have OP level zero.
+     * 管理员和编辑者各自只获授一个节点，所有测试玩家都是 0 级 OP。
      */
     private static void registerProvider() {
         if (!providerRegistered) {
             providerRegistered = true;
             PermissionCheckEvent.EVENT.register((source, permission) -> {
                 if (source instanceof net.minecraft.server.command.ServerCommandSource serverSource
-                        && serverSource.getEntity() instanceof ServerPlayerEntity player
-                        && ADMIN_NAME.equals(player.getGameProfile().getName())
-                        && ADMIN_NODE.equals(permission)) {
-                    return adminRevoked ? TriState.FALSE : TriState.TRUE;
+                        && serverSource.getEntity() instanceof ServerPlayerEntity player) {
+                    String name = player.getGameProfile().getName();
+                    if (ADMIN_NAME.equals(name) && ADMIN_NODE.equals(permission)) {
+                        return adminRevoked ? TriState.FALSE : TriState.TRUE;
+                    }
+                    if (EDITOR_NAME.equals(name) && "sparkdlc.command.map.edit".equals(permission)) {
+                        return TriState.TRUE;
+                    }
                 }
                 return TriState.DEFAULT;
             });
@@ -746,8 +747,8 @@ public final class MapEditServiceGameTest implements FabricGameTest {
         net.minecraft.server.MinecraftServer server = context.getWorld().getServer();
         ServerWorld overworld = server.getOverworld();
         Identifier mapId = net.minecraft.world.World.OVERWORLD.getValue();
-        TestPlayer admin = TestPlayer.create(overworld, ADMIN_NAME, GameMode.ADVENTURE);
-        registerPlayer(server, admin);
+        TestPlayer editor = TestPlayer.create(overworld, EDITOR_NAME, GameMode.ADVENTURE);
+        registerPlayer(server, editor);
         boolean[] authoredDaylight = new boolean[1];
         java.util.List<TimedStep> steps = new java.util.ArrayList<>();
 
@@ -756,14 +757,14 @@ public final class MapEditServiceGameTest implements FabricGameTest {
             writeOverworldTemplate(server);
             authoredDaylight[0] = overworld.getGameRules().getBoolean(net.minecraft.world.GameRules.DO_DAYLIGHT_CYCLE);
             MapEditService.clearSessions();
-            MapEditService.handleOpen(admin, mapId);
+            MapEditService.handleOpen(editor, mapId);
             return true;
         }, 20));
 
         steps.add(new TimedStep("inside-copy", ctx -> {
-            var session = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin);
+            var session = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(editor);
             if (session == null || session.world() == null) return false;
-            return admin.getServerWorld() == session.world();
+            return editor.getServerWorld() == session.world();
         }, 2000));
 
         steps.add(new TimedStep("editor-map-control-permission", ctx -> {
@@ -771,10 +772,10 @@ public final class MapEditServiceGameTest implements FabricGameTest {
             var before = new java.util.HashSet<>(control.disabledMaps());
             try {
                 dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.open(server, mapId);
-                TestPlayer user = TestPlayer.create(overworld, USER_NAME, GameMode.ADVENTURE);
+                TestPlayer admin = TestPlayer.create(overworld, ADMIN_NAME, GameMode.ADVENTURE);
                 var disable = new dev.caecorthus.sparkdlc.mapedit.net.MapEditMaintenanceC2SPacket(mapId,
                         dev.caecorthus.sparkdlc.mapedit.net.MapEditMaintenanceC2SPacket.DISABLE_VOTING, "");
-                dev.caecorthus.sparkdlc.mapedit.MapMaintenanceService.handle(user, disable);
+                dev.caecorthus.sparkdlc.mapedit.MapMaintenanceService.handle(editor, disable);
                 check(!dev.caecorthus.sparkdlc.round.mapcontrol.MapControl.isClosed(server, mapId),
                         "the map editor accepted an unauthorized voting change");
                 dev.caecorthus.sparkdlc.mapedit.MapMaintenanceService.handle(admin, disable);
@@ -788,61 +789,63 @@ public final class MapEditServiceGameTest implements FabricGameTest {
         }, 20));
 
         steps.add(new TimedStep("sim-default-suppressed", ctx -> {
-            var session = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin);
+            var session = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(editor);
             ServerWorld copy = session.world();
-            ctx.assertTrue(admin.interactionManager.getGameMode() == GameMode.CREATIVE,
+            ctx.assertTrue(editor.interactionManager.getGameMode() == GameMode.CREATIVE,
                     "the editor was not switched to creative inside the copy");
             ctx.assertTrue(!copy.getGameRules().getBoolean(net.minecraft.world.GameRules.DO_DAYLIGHT_CYCLE),
                     "default edit mode must hold the daylight cycle");
-            MapEditService.handleSimulation(admin, true);
+            MapEditService.handleSimulation(editor, true);
             ctx.assertTrue(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.simulating(mapId),
                     "the simulation switch did not engage inside the copy");
             ctx.assertTrue(copy.getGameRules().getBoolean(net.minecraft.world.GameRules.DO_DAYLIGHT_CYCLE) == authoredDaylight[0],
                     "the authored daylight rule was not restored under full simulation");
-            MapEditService.handleSimulation(admin, false);
+            MapEditService.handleSimulation(editor, false);
             ctx.assertTrue(!copy.getGameRules().getBoolean(net.minecraft.world.GameRules.DO_DAYLIGHT_CYCLE),
                     "the edit-mode suppression was not re-applied");
             return true;
         }, 10));
 
         steps.add(new TimedStep("personal-block-discard", ctx -> {
-            verifyPersonalBlockDiscard(ctx, admin, mapId);
-            verifyAuthoritativeNavigation(ctx, admin, mapId);
+            ctx.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPointEditor.authorized(editor),
+                    "the editor cannot configure task points in the editing copy");
+            verifyPersonalBlockDiscard(ctx, editor, mapId);
+            verifyAuthoritativeNavigation(ctx, editor, mapId);
             return true;
         }, 20));
 
         steps.add(new TimedStep("close-request", ctx -> {
-            MapEditService.handleClose(admin);
+            MapEditService.handleClose(editor);
             return true;
         }, 10));
 
         steps.add(new TimedStep("close-settled", ctx -> {
-            var session = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin);
+            var session = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(editor);
             // The storage future removes membership before the service's queued completion
             // restores the lobby state; wait for the whole close contract, not just its first phase.
-            if (session != null || admin.getServerWorld() != overworld
-                    || admin.interactionManager.getGameMode() != GameMode.ADVENTURE) {
+            if (session != null || editor.getServerWorld() != overworld
+                    || editor.interactionManager.getGameMode() != GameMode.ADVENTURE) {
                 if (server.getTicks() % 200 == 0) dev.caecorthus.sparkdlc.SparkDLC.LOGGER.info(
                         "[mapedit-service-audit] close pending membership={} world={} mode={}",
-                        session != null, admin.getServerWorld().getRegistryKey().getValue(), admin.interactionManager.getGameMode());
+                        session != null, editor.getServerWorld().getRegistryKey().getValue(), editor.interactionManager.getGameMode());
                 return false;
             }
-            ctx.assertTrue(admin.getServerWorld() == overworld,
+            ctx.assertTrue(editor.getServerWorld() == overworld,
                     "the editor was not returned to the lobby after the durable save");
-            ctx.assertTrue(admin.interactionManager.getGameMode() == GameMode.ADVENTURE,
+            ctx.assertTrue(editor.interactionManager.getGameMode() == GameMode.ADVENTURE,
                     "the editor's game mode was not restored after the close");
             return true;
         }, 2000));
 
         steps.add(new TimedStep("reopen", ctx -> {
-            MapEditService.handleOpen(admin, mapId);
+            MapEditService.handleOpen(editor, mapId);
             return true;
         }, 20));
 
         steps.add(new TimedStep("inside-copy-again", ctx -> {
-            var session = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin);
+            var session = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(editor);
             if (session == null || session.world() == null) return false;
-            return admin.getServerWorld() == session.world();
+            return editor.getServerWorld() == session.world();
         }, 2000));
 
         steps.add(new TimedStep("teleport-out", ctx -> {
@@ -853,26 +856,36 @@ public final class MapEditServiceGameTest implements FabricGameTest {
             // 外部传送：不是退出流程，不是断线——外部力量。一刻之后的请求是确定性的过期输入——
             // 成员身体上站在副本外，开关必须保持关闭——且它赶在清扫第一次有机会结束成员资格之前到达。
             var spawn = overworld.getSpawnPos();
-            admin.teleport(overworld, spawn.getX() + 0.5, spawn.getY() + 2, spawn.getZ() + 0.5, 0, 0);
-            MapEditService.handleSimulation(admin, true);
+            editor.teleport(overworld, spawn.getX() + 0.5, spawn.getY() + 2, spawn.getZ() + 0.5, 0, 0);
+            MapEditService.handleSimulation(editor, true);
             ctx.assertTrue(!dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.simulating(mapId),
                     "a simulation request from outside the copy was accepted");
             return true;
         }, 10));
 
         steps.add(new TimedStep("sweep-membership-ended", ctx -> {
-            return dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin) == null;
+            return dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(editor) == null;
         }, 1000));
 
         steps.add(new TimedStep("sweep-check", ctx -> {
-            ctx.assertTrue(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(admin) == null,
+            ctx.assertTrue(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.current(editor) == null,
                     "the membership survived the external departure");
-            ctx.assertTrue(admin.getServerWorld() == overworld,
+            ctx.assertTrue(editor.getServerWorld() == overworld,
                     "the sweep moved the player away from where the external teleport put them");
-            MapEditService.handleDisconnect(admin);
-            unregisterPlayer(server, admin);
+            ctx.assertTrue(editor.interactionManager.getGameMode() == GameMode.ADVENTURE,
+                    "the editor kept creative mode outside the editing copy");
+            MapEditService.handleOpen(editor, mapId);
             return true;
         }, 10));
+
+        steps.add(new TimedStep("disconnect-in-copy", ctx -> {
+            if (editor.getServerWorld() == overworld) return false;
+            MapEditService.handleDisconnect(editor);
+            ctx.assertTrue(editor.interactionManager.getGameMode() == GameMode.ADVENTURE,
+                    "the editor disconnected with the copy's creative mode");
+            unregisterPlayer(server, editor);
+            return true;
+        }, 2000));
 
         flow(context, steps, 0, 0);
     }
@@ -927,41 +940,44 @@ public final class MapEditServiceGameTest implements FabricGameTest {
         dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.close(bob);
     }
 
-        private static void verifyAuthoritativeNavigation(TestContext ctx, TestPlayer admin, Identifier mapId) {
+        private static void verifyAuthoritativeNavigation(TestContext ctx, TestPlayer editor, Identifier mapId) {
             var before = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.draftConfig(mapId);
             var configured = before.copy();
             MapEditConfig.writeOrientedPos(configured, "spawnPos", new MapEditConfig.OrientedPos(2.5, 80, 3.5, 95, 15));
             MapEditConfig.writeOrientedPos(configured, "spectatorSpawnPos", new MapEditConfig.OrientedPos(4.5, 82, 6.5, -30, 10));
             MapEditConfig.writeRooms(configured, List.of(new MapEditConfig.Room(List.of(
                     MapEditConfig.spawnFrom(new net.minecraft.util.math.Vec3d(3.25, 81, 5.75), 120, -10)), 1, "test")));
+            var lobby = MapVariablesWorldComponent.KEY.get(ctx.getWorld().getServer().getOverworld());
+            Box readyArea = copyBox(lobby.getReadyArea());
+            NbtCompound variables = new NbtCompound();
+            MapEditConfig.writeLobbyReadyArea(variables, saneBox().offset(20, 0, 20));
+            MapEditService.handleApply(editor, new MapEditApplyC2SPacket(mapId, before, configured, variables, false));
+            check(sameBox(readyArea, lobby.getReadyArea()), "an editor changed the lobby through a map edit");
             long revision = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.configRevision(mapId);
-            check(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.writeConfig(mapId, configured, revision),
-                    "navigation fixture config CAS failed");
-            revision = dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.configRevision(mapId);
             var roomRequest = new dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket(mapId, revision, 2, 0, 0);
-            var buf = new RegistryByteBuf(Unpooled.buffer(), admin.getServerWorld().getRegistryManager());
+            var buf = new RegistryByteBuf(Unpooled.buffer(), editor.getServerWorld().getRegistryManager());
             try {
                 dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket.CODEC.encode(buf, roomRequest);
                 check(roomRequest.equals(dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket.CODEC.decode(buf)),
                         "navigation payload did not round-trip");
             } finally { buf.release(); }
-            admin.fallDistance = 100;
-            MapEditService.handleNavigate(admin, roomRequest);
-            check(admin.getPos().equals(new net.minecraft.util.math.Vec3d(3.25, 81, 5.75))
-                    && admin.getYaw() == 120 && admin.getPitch() == -10 && admin.fallDistance == 0,
+            editor.fallDistance = 100;
+            MapEditService.handleNavigate(editor, roomRequest);
+            check(editor.getPos().equals(new net.minecraft.util.math.Vec3d(3.25, 81, 5.75))
+                    && editor.getYaw() == 120 && editor.getPitch() == -10 && editor.fallDistance == 0,
                     "room navigation did not use authoritative position and orientation");
-            var atRoom = admin.getPos();
-            MapEditService.handleNavigate(admin, new dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket(mapId, revision, 2, 99, 0));
-            MapEditService.handleNavigate(admin, new dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket(mapId, revision - 1, 0, -1, -1));
-            check(admin.getPos().equals(atRoom), "invalid room index or stale revision moved the editor");
-            TestPlayer outsider = TestPlayer.create(admin.getServerWorld(), USER_NAME, GameMode.SURVIVAL);
+            var atRoom = editor.getPos();
+            MapEditService.handleNavigate(editor, new dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket(mapId, revision, 2, 99, 0));
+            MapEditService.handleNavigate(editor, new dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket(mapId, revision - 1, 0, -1, -1));
+            check(editor.getPos().equals(atRoom), "invalid room index or stale revision moved the editor");
+            TestPlayer outsider = TestPlayer.create(editor.getServerWorld(), USER_NAME, GameMode.SURVIVAL);
             var outsiderPosition = outsider.getPos();
             MapEditService.handleNavigate(outsider, roomRequest);
             check(outsider.getPos().equals(outsiderPosition), "navigation granted an unauthorized player a teleport");
-            MapEditService.handleNavigate(admin, new dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket(mapId, revision, 0, -1, -1));
-            check(admin.getPos().equals(new net.minecraft.util.math.Vec3d(2.5, 80, 3.5)), "map spawn navigation failed");
-            MapEditService.handleNavigate(admin, new dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket(mapId, revision, 1, -1, -1));
-            check(admin.getPos().equals(new net.minecraft.util.math.Vec3d(4.5, 82, 6.5)), "spectator navigation failed");
+            MapEditService.handleNavigate(editor, new dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket(mapId, revision, 0, -1, -1));
+            check(editor.getPos().equals(new net.minecraft.util.math.Vec3d(2.5, 80, 3.5)), "map spawn navigation failed");
+            MapEditService.handleNavigate(editor, new dev.caecorthus.sparkdlc.mapedit.net.MapEditNavigateC2SPacket(mapId, revision, 1, -1, -1));
+            check(editor.getPos().equals(new net.minecraft.util.math.Vec3d(4.5, 82, 6.5)), "spectator navigation failed");
             check(dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits.writeConfig(mapId, before, revision),
                     "navigation fixture did not restore config");
         }

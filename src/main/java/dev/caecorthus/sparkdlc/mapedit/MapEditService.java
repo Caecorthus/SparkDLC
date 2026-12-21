@@ -44,7 +44,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The server side of the map editor: who may edit, the sessions, and the round trip of the shared draft.
  * <p>
- * Permission is the administrator node ({@link SparkDlcPermissions#COMMAND_ADMIN}, op level 2), re-checked on every
+ * The editor permission ({@link SparkDlcPermissions#mapEdit}) is re-checked on every
  * packet — the command tree's {@code requires} only guards the chat entry, never the protocol. The storage layer
  * ({@code SlimeMapEdits}) deliberately knows nothing about permissions; every check lives here.
  * <p>
@@ -54,7 +54,7 @@ import org.jetbrains.annotations.Nullable;
  * overwrite), the draft persists across exits and restarts, and only the explicit publish rewrites the template.
  * 地图编辑器的服务端：谁能编辑、会话以及共享草稿的往返。
  * <p>
- * 权限是管理员节点（{@link SparkDlcPermissions#COMMAND_ADMIN}，2 级 OP），每个数据包都重新校验——命令树的 {@code requires}
+ * 编辑权限（{@link SparkDlcPermissions#mapEdit}）逐包重新校验——命令树的 {@code requires}
  * 只把守聊天入口，管不到协议。存储层（{@code SlimeMapEdits}）有意不了解权限；全部检查都在这里。
  * <p>
  * 会话属于存储层：每张地图一个共享编辑副本，同图的每名编辑者身处同一个物理世界。本服务只记录协议在此之上需要的东西——
@@ -147,9 +147,9 @@ public final class MapEditService {
      * 站在副本外正是他们的预期状态。清扫绝不改动玩家当前所在位置。
      *
      * <p>Once a second the tick also re-reads every editor's permission: packets re-check it, but an editor who
-     * lost the administrator node and sends nothing would otherwise stay in creative inside the shared copy,
+     * lost edit access and sends nothing would otherwise stay in creative inside the shared copy,
      * their block changes still going into the shared draft ({@link #endRevokedSessions}).
-     * 每秒一次，tick 还重读每名编辑者的权限：数据包会重新校验，但失去管理员节点又不发任何包的编辑者否则会留在共享副本里
+     * 每秒一次，tick 还重读每名编辑者的权限：数据包会重新校验，但失去编辑权限又不发任何包的编辑者否则会留在共享副本里
      * 保持创造模式，其方块改动仍进入共享草稿（{@link #endRevokedSessions}）。
      */
     public static void tick(MinecraftServer server) {
@@ -190,8 +190,7 @@ public final class MapEditService {
             if (player.getServerWorld() == session.world()) continue;
             ENTERED.remove(playerId);
             PENDING_FIRST_STATE.remove(playerId);
-            // They left on their own: there is nowhere to take them back to. / 他们自行离开：没有需要送回的地方。
-            ORIGINS.remove(playerId);
+            releaseEditorMode(player, state);
             // Remove only when the mirrored state still belongs to this very session — a player who
             // already moved on to another map keeps their new state untouched.
             // 仅当镜像状态仍属于这个会话时才移除——已经转去另一张图的玩家保留其新状态。
@@ -244,9 +243,8 @@ public final class MapEditService {
     // Permission and entry / 权限与入口
     // ---------------------------------------------------------------------------------------------
 
-    /** The one permission check of the editor: the admin node, then its legacy names, then op level 2. / 编辑器唯一的权限检查：管理员节点，其次是旧名字，回落到 2 级 OP。 */
     public static boolean mayEdit(ServerPlayerEntity player) {
-        return SparkDlcPermissions.admin().test(player.getCommandSource());
+        return SparkDlcPermissions.mapEdit().test(player.getCommandSource());
     }
 
     /**
@@ -319,8 +317,19 @@ public final class MapEditService {
         if (server == null) {
             return;
         }
-        NbtCompound lobbyVariables = lobbySnapshot(server.getOverworld());
-        ServerPlayNetworking.send(player, new MapEditLobbyS2CPacket(lobbyVariables));
+        ServerPlayNetworking.send(player, new MapEditLobbyS2CPacket(lobbySnapshot(player)));
+    }
+
+    /** UI hint only. Shared lobby writes and maintenance packets still require admin access server-side.
+     * 仅供界面展示；共享大厅写入与维护包仍在服务端校验管理员权限。 */
+    public static final String LOBBY_READ_ONLY = "SparkLobbyReadOnly";
+
+    private static NbtCompound lobbySnapshot(ServerPlayerEntity player) {
+        NbtCompound snapshot = lobbySnapshot(player.getServer().getOverworld());
+        if (!MapMaintenanceService.mayMaintain(player)) {
+            snapshot.putBoolean(LOBBY_READ_ONLY, true);
+        }
+        return snapshot;
     }
 
     private static NbtCompound lobbySnapshot(ServerWorld lobby) {
@@ -370,13 +379,15 @@ public final class MapEditService {
     /** Lobby apply keys of a test-bot request: "spawn" with a count, or "clear". / 测试假人请求的键。 */
     public static final String LOBBY_BOT_ACTION = "SparkBotAction", LOBBY_BOT_COUNT = "SparkBotCount";
 
-    /** Every online administrator hears a lobby change: the ready area is public configuration. / 每名在线管理员都会收到大厅变更：准备区是公共配置。 */
+    /** Every online editor hears a lobby change: the ready area is public configuration. / 每名在线编辑者都会收到大厅变更：准备区是公共配置。 */
     private static void broadcastLobbyState(MinecraftServer server) {
         NbtCompound lobbyVariables = lobbySnapshot(server.getOverworld());
         MapEditLobbyS2CPacket packet = new MapEditLobbyS2CPacket(lobbyVariables);
+        lobbyVariables.putBoolean(LOBBY_READ_ONLY, true);
+        MapEditLobbyS2CPacket readOnly = new MapEditLobbyS2CPacket(lobbyVariables);
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
             if (mayEdit(player)) {
-                ServerPlayNetworking.send(player, packet);
+                ServerPlayNetworking.send(player, MapMaintenanceService.mayMaintain(player) ? packet : readOnly);
             }
         }
     }
@@ -833,18 +844,18 @@ public final class MapEditService {
 
     /**
      * The shared lobby is the overworld's own configuration, and only the overworld's: the apply validates
-     * administrator permission upstream, targets {@code server.getOverworld()} here and writes both halves —
+     * administrator permission separately from the map draft, targets {@code server.getOverworld()} here and writes both halves —
      * the ready area and the oriented spawn — atomically through the single lobby file. The spawn keys are
      * optional: a tree without any of them is the legacy shape and keeps the existing spawn, while a partial
      * or broken group (non-finite axis, out-of-height y, pitch beyond ninety degrees) refuses the whole save —
      * a half-applied lobby is exactly what this validation exists against.
-     * 共享大厅是主世界自己的配置，且只属于主世界：上游已校验管理员权限，这里以 {@code server.getOverworld()} 为目标，
+     * 共享大厅是主世界自己的配置，且只属于主世界：保存时独立校验管理员权限，这里以 {@code server.getOverworld()} 为目标，
      * 两半——准备区与带朝向出生点——经唯一的大厅文件原子写入。出生点键可选：完全不带任一出生点键是旧形态，保持既有
      * 出生点；残缺或损坏的组（非有限轴、超出高度的 y、超过九十度的俯仰角）拒绝整次保存——半应用的大厅正是这道校验
      * 要防的情况。
      */
     private static void applyLobby(ServerPlayerEntity player, @Nullable NbtCompound lobbyVariables) {
-        if (lobbyVariables == null) {
+        if (lobbyVariables == null || !MapMaintenanceService.mayMaintain(player)) {
             return;
         }
         MinecraftServer server = player.getServer();
@@ -1071,11 +1082,11 @@ public final class MapEditService {
     }
 
     /**
-     * The shared simulation switch. Validated end to end: administrator permission, a live session
+     * The shared simulation switch. Validated end to end: editor permission, a live session
      * of the sender, and the sender physically inside the editing copy — a request from anywhere
      * else is stale input and refused quietly. The change is shared, so every editor of the map is
      * re-sent the state.
-     * 共享模拟开关。端到端校验：管理员权限、发送者的活跃会话、发送者实际身处编辑副本——来自任何其他
+     * 共享模拟开关。端到端校验：编辑权限、发送者的活跃会话、发送者实际身处编辑副本——来自任何其他
      * 位置的请求都是过期输入，静默拒绝。变更是共享的，因此该图每名编辑者都重新收到状态。
      */
     public static void handleSimulation(ServerPlayerEntity player, boolean simulating) {
@@ -1106,17 +1117,28 @@ public final class MapEditService {
         broadcastState(server, state.mapId());
     }
 
+    /**
+     * After an external move or disconnect, undo only the editor's creative mode, not the move or a new mode.
+     * 外部传送或断线后只撤销编辑器授予的创造模式，不撤销传送或外部切换的模式。
+     */
+    private static void releaseEditorMode(ServerPlayerEntity player, EditorState state) {
+        if (ORIGINS.remove(player.getUuid()) != null && player.isCreative()) {
+            player.changeGameMode(state.returnGameMode());
+        }
+    }
+
     /** A dropped connection ends the session quietly; the draft never depends on the exit being clean. / 掉线安静地结束会话；草稿从不依赖退出是否干净。 */
     public static void handleDisconnect(ServerPlayerEntity player) {
     SAVE_STATUS.remove(player.getUuid());
     SAVE_ACKS.remove(player.getUuid());
         PENDING_SWITCH.remove(player.getUuid());
         CAMERAS.remove(player.getUuid());
-        ORIGINS.remove(player.getUuid());
         PENDING_FIRST_STATE.remove(player.getUuid());
         ENTERED.remove(player.getUuid());
         PENDING_CLOSE.remove(player.getUuid());
-        if (EDITORS.remove(player.getUuid()) != null) {
+        EditorState state = EDITORS.remove(player.getUuid());
+        if (state != null) {
+            releaseEditorMode(player, state);
             SlimeMapEdits.close(player);
             MinecraftServer server = player.getServer();
             if (server != null) {
@@ -1204,7 +1226,7 @@ public final class MapEditService {
         ENTERED.add(player.getUuid());
         PENDING_FIRST_STATE.remove(player.getUuid());
         NbtCompound baseline = baselineConfig(server, mapId);
-        NbtCompound lobbyVariables = lobbySnapshot(server.getOverworld());
+        NbtCompound lobbyVariables = lobbySnapshot(player);
         ServerPlayNetworking.send(player, new MapEditStateS2CPacket(
                 mapId, displayName(mapId).getString(), baseline, draft, revision, editorNames(server, mapId),
                 lobbyVariables, SlimeMapEdits.publishInFlight(mapId), null,
@@ -1238,7 +1260,7 @@ public final class MapEditService {
         ServerPlayNetworking.send(player, new MapEditMapListS2CPacket(mapList(server)));
     }
 
-    /** The list goes to every online administrator: they are the only players who can hold the screen. / 列表发给每名在线管理员：只有他们可能打开界面。 */
+    /** The list goes to everyone allowed to open the editor. / 列表发给所有可打开编辑器的玩家。 */
     public static void broadcastMapList(MinecraftServer server) {
         MapEditMapListS2CPacket packet = new MapEditMapListS2CPacket(mapList(server));
         for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {

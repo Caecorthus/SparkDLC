@@ -127,17 +127,29 @@ public final class SpecterSecondSkillComponent
         this.shieldLayers = Math.max(0, shieldLayers);
         knifeForcedUntilTick = 0L;
         applySpeedModifier();
-        player.addStatusEffect(new StatusEffectInstance(
-                StatusEffects.INVISIBILITY,
-                SpecterRules.SECOND_SKILL_DURATION_TICKS,
-                0,
-                true,
-                false,
-                true
-        ));
+        applyCastInvisibility(activeTicks);
         syncTicks = 0;
         syncOwner();
         return true;
+    }
+
+    /**
+     * The Lone Walker restores player components and effects, not the world window. Reconcile both before owner sync.
+     * 孤行者只回溯玩家组件和状态效果，不回溯全场里世界。同步给本人前，两者都要以全场剩余时间为限。
+     */
+    public void reconcileAfterRewind() {
+        if (!isActive()) {
+            return;
+        }
+        int remaining = SpecterOtherworldComponent.KEY.get(player.getWorld()).getActiveTicks();
+        if (remaining >= activeTicks) {
+            return;
+        }
+        trimCastInvisibility(remaining);
+        activeTicks = remaining;
+        if (activeTicks == 0) {
+            finishWindow();
+        }
     }
 
     /**
@@ -230,7 +242,6 @@ public final class SpecterSecondSkillComponent
             return;
         }
 
-        boolean finishedActive = false;
         if (unlockTicks > 0) {
             unlockTicks--;
         }
@@ -239,24 +250,15 @@ public final class SpecterSecondSkillComponent
             if (!lastStandPending) {
                 keepKnifeReady(owner);
             }
-            activeTicks--;
-            if (activeTicks <= 0) {
-                activeTicks = 0;
-                cooldownTicks = Math.max(cooldownTicks, SpecterRules.SECOND_SKILL_COOLDOWN_TICKS);
-                finishedActive = true;
+            if (--activeTicks == 0) {
+                finishWindow();
+                // Recall the peachwood swords immediately instead of waiting for the sweep. / 立刻收回桃木剑，不等周期检查。
+                SpecterPeachwoodService.refresh(owner.getServerWorld());
+                syncOwner();
+                return;
             }
         } else if (cooldownTicks > 0) {
             cooldownTicks--;
-        }
-
-        if (finishedActive) {
-            removeSpeedModifier();
-            shieldLayers = 0;
-            // Recall the peachwood swords immediately instead of waiting for the sweep. / 立刻收回桃木剑，不等周期检查。
-            SpecterPeachwoodService.refresh(owner.getServerWorld());
-            syncTicks = 0;
-            syncOwner();
-            return;
         }
         if (++syncTicks < SYNC_INTERVAL_TICKS) {
             return;
@@ -353,28 +355,43 @@ public final class SpecterSecondSkillComponent
         knifeForcedUntilTick = now + ForcedCooldowns.clearItemKeepingForced(owner, WatheItems.KNIFE);
     }
 
+    private void finishWindow() {
+        endWindowEffects();
+        cooldownTicks = Math.max(cooldownTicks, SpecterRules.SECOND_SKILL_COOLDOWN_TICKS);
+        shieldLayers = 0;
+        syncTicks = 0;
+    }
+
     /** Removes what a window grants: speed and, when cut short, the cast's invisibility. / 移除窗口给予的效果：速度，以及提前结束时施放的隐身。 */
     private void endWindowEffects() {
         removeSpeedModifier();
         if (activeTicks > 0) {
-            removeCastInvisibility();
+            trimCastInvisibility(0);
         }
         knifeForcedUntilTick = 0L;
+    }
+
+    private void applyCastInvisibility(int ticks) {
+        player.addStatusEffect(new StatusEffectInstance(StatusEffects.INVISIBILITY, ticks, 0, true, false, true));
     }
 
     /**
      * Only the invisibility this window granted (ambient, level I, ending with the window); a longer or stronger one from
      * another source is kept.
-     * 只移除本窗口给予的隐身（环境效果、I 级、与窗口同时结束）；其他来源更长或更强的隐身保留。
+     * 只缩短本窗口给予的隐身（环境效果、I 级、与窗口同时结束）；其他来源更长或更强的隐身保留。
      */
-    private void removeCastInvisibility() {
+    private void trimCastInvisibility(int remaining) {
         StatusEffectInstance invisibility = player.getStatusEffect(StatusEffects.INVISIBILITY);
         if (invisibility != null
                 && invisibility.isAmbient()
                 && invisibility.getAmplifier() == 0
                 && !invisibility.isInfinite()
+                && invisibility.getDuration() > remaining
                 && invisibility.getDuration() <= activeTicks + INVISIBILITY_MATCH_SLACK_TICKS) {
             player.removeStatusEffect(StatusEffects.INVISIBILITY);
+            if (remaining > 0) {
+                applyCastInvisibility(remaining);
+            }
         }
     }
 

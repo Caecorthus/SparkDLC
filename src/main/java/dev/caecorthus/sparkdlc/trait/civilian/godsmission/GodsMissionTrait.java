@@ -11,10 +11,14 @@ import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.trait.api.Trait;
 import dev.caecorthus.sparkdlc.trait.api.TraitAudience;
 import dev.caecorthus.sparkdlc.trait.api.TraitSelectionContext;
+import dev.caecorthus.sparkdlc.trait.civilian.impostor.ImpostorTrait;
+import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandTrait;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Set;
 
 /**
  * Hidden trait 神的使命 God's Mission (StarRailExpress's {@code gods_mission} modifier; owner 2026-12-09: "改为计时员刷新的
@@ -80,6 +84,11 @@ public final class GodsMissionTrait implements Trait {
     @Override
     public TraitAudience audience() {
         return TraitAudience.INNOCENT_ONLY;
+    }
+
+    @Override
+    public Set<Identifier> incompatibleTraits() {
+        return Set.of(LastStandTrait.ID, ImpostorTrait.ID);
     }
 
     @Override

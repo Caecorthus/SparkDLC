@@ -5,6 +5,7 @@ import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.compat.noellesroles.NoellesRoleIds;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.civilian.godsmission.GodsMissionTrait;
+import dev.caecorthus.sparkdlc.trait.civilian.laststand.LastStandTrait;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -15,6 +16,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -41,10 +43,21 @@ public final class GodsMissionRollGameTest implements FabricGameTest {
             FakePlayer civilian = player(world, game, "Civ", WatheRoles.CIVILIAN);
             FakePlayer killer = player(world, game, "Killer", WatheRoles.KILLER);
 
+            for (Identifier conflict : List.of(LastStandTrait.ID, TraitIds.IMPOSTOR)) {
+                Fixed blocked = new Fixed(0.0F);
+                TraitAssignmentService.PlayerPlan plan = new TraitAssignmentService.PlayerPlan(
+                        keeper, List.of(), List.of(conflict));
+                TraitAssignmentService.rollGodsMission(world, game, traits, List.of(plan), blocked, 12);
+                test.assertEquals(plan.traits(), List.of(conflict), "keep the original trait: " + conflict);
+                test.assertEquals(blocked.draws, 0, "no eligible Time Keeper: no draw");
+            }
+
             Fixed below = new Fixed(0.2999F);
             List<TraitAssignmentService.PlayerPlan> plans = plans(civilian, keeper, killer);
+            plans.get(1).replaceRandomTraits(List.of(TraitIds.STANDS_FIRM));
             TraitAssignmentService.rollGodsMission(world, game, traits, plans, below, 12);
-            test.assertTrue(plans.get(1).traits().contains(TraitIds.GODS_MISSION), "below 30 %: the Time Keeper has it");
+            test.assertEquals(plans.get(1).traits(), List.of(TraitIds.STANDS_FIRM, TraitIds.GODS_MISSION),
+                    "below 30 %: the Time Keeper gains God's Mission alongside a compatible trait");
             test.assertFalse(plans.get(0).traits().contains(TraitIds.GODS_MISSION)
                     || plans.get(2).traits().contains(TraitIds.GODS_MISSION), "nobody else");
             test.assertEquals(below.draws, 2, "one chance draw and one holder draw");

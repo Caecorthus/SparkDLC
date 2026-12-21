@@ -5588,7 +5588,8 @@ Current build baseline:
     keeps his coins. No key-bound skill, no item.
   - Trait: hidden (the holder is not told), unique per round, weight 0 (never a slot candidate, never a mid-round
     replacement), holdable only by a NoellesRoles Time Keeper (`GodsMissionTrait.canHold`) and only while the Priest
-    is enabled in the role list. Its roll is its own step, last in `TraitAssignmentService.planBeforeRoleAssigned`
+    is enabled in the role list. Last Stand and Impostor each exclude God's Mission on the same player; the roll
+    skips those Time Keepers without displacing either trait. It runs last in `TraitAssignmentService.planBeforeRoleAssigned`
     (`rollGodsMission`): nothing is drawn unless the trait is enabled, no plan holds it yet, the round started with
     at least 12 players and at least one plan can take it; then one `nextFloat() < 0.30` and one `nextInt` that
     picks the holder among the eligible Time Keepers. So it is exactly 30 % per round with an eligible Time Keeper,

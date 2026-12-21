@@ -36,6 +36,7 @@ import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
@@ -209,6 +210,23 @@ public final class LoneWalkerCombatGameTest implements FabricGameTest {
                     checkCause(victim, GameConstants.DeathReasons.GUN, shooter, "classic mode: the shot");
                     check(!OutlawGunItem.isSpent(gun), "classic mode: the holder's kill reloads the gun");
                 }
+            }
+        }
+        context.complete();
+    }
+
+    /** The shot follows the turn in the use packet. / 开枪按使用物品包里的转向判定。 */
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
+    public void loneWalkerShootsImmediatelyAfterTurning(TestContext context) {
+        for (boolean health : new boolean[]{false, true}) {
+            try (Table table = new Table(context, "turn_" + health)) {
+                ServerPlayerEntity walker = table.join("walker", SparkDlcRoles.loneWalker(), new BlockPos(1, 2, 1), 0, 0);
+                ServerPlayerEntity victim = table.join("victim", WatheRoles.CIVILIAN, new BlockPos(6, 2, 1), 90, 0);
+                walker.setStackInHand(Hand.MAIN_HAND, new ItemStack(SparkDlcItems.outlawGun()));
+                table.begin(health);
+                walker.networkHandler.onPlayerInteractItem(new PlayerInteractItemC2SPacket(Hand.MAIN_HAND, 1, EAST, 0));
+                check(table.game.isPlayerDead(victim.getUuid()), health + ": turning east and firing kills the civilian");
+                checkCause(victim, GameConstants.DeathReasons.GUN, walker, "the Lone Walker's shot");
             }
         }
         context.complete();

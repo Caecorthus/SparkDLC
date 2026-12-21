@@ -30,11 +30,10 @@ import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Hand;
 import net.minecraft.util.TypedActionResult;
-import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
@@ -181,26 +180,19 @@ public class OutlawGunItem extends DerringerItem {
     static @Nullable ServerPlayerEntity fire(ServerPlayerEntity shooter, ItemStack gun) {
         ServerWorld world = shooter.getServerWorld();
         Vec3d eyes = shooter.getEyePos();
-        // ProjectileUtil reads the look at tick delta 0; the beam and the struck part follow that same look.
-        // ProjectileUtil 读取 tick 插值 0 处的视线；光束与被击中的部位沿用同一视线。
-        Vec3d look = shooter.getRotationVec(0.0F);
-        HitResult collision = ProjectileUtil.getCollision(shooter,
+        // The use packet sets yaw and pitch, but ProjectileUtil.getCollision reads the previous tick's head yaw.
+        // 使用物品包更新水平角和俯仰角，但 ProjectileUtil.getCollision 读的是上一刻的头部水平角。
+        Vec3d look = shooter.getRotationVector();
+        Vec3d shot = look.multiply(LoneWalkerRules.GUN_HIT_RANGE);
+        Vec3d lineEnd = world.raycast(new RaycastContext(eyes, eyes.add(shot), RaycastContext.ShapeType.COLLIDER,
+                RaycastContext.FluidHandling.NONE, shooter)).getPos();
+        EntityHitResult hit = ProjectileUtil.getEntityCollision(world, shooter, eyes, lineEnd,
+                shooter.getBoundingBox().stretch(shot).expand(1.0D),
                 entity -> entity instanceof ServerPlayerEntity candidate && candidate != shooter
-                        && GameFunctions.isPlayerAliveAndSurvival(candidate),
-                LoneWalkerRules.GUN_HIT_RANGE);
-
-        ServerPlayerEntity target = null;
-        Vec3d impact;
-        if (collision instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof ServerPlayerEntity hit) {
-            target = hit;
-            impact = entityHit.getPos();
-        } else if (collision instanceof BlockHitResult blockHit && blockHit.getType() != HitResult.Type.MISS) {
-            impact = blockHit.getPos();
-        } else {
-            impact = eyes.add(look.multiply(LoneWalkerRules.GUN_HIT_RANGE));
-        }
+                        && GameFunctions.isPlayerAliveAndSurvival(candidate), 0.0F);
+        ServerPlayerEntity target = hit == null ? null : (ServerPlayerEntity) hit.getEntity();
+        Vec3d impact = hit == null ? lineEnd : hit.getPos();
         // A nearer Seeker device takes the bullet. / 更近的搜寻者设备吃下子弹。
-        Vec3d lineEnd = target == null ? impact : eyes.add(look.multiply(LoneWalkerRules.GUN_HIT_RANGE));
         Vec3d device = SeekerDeviceHits.breakOnLine(shooter, eyes, lineEnd, target == null ? Double.POSITIVE_INFINITY
                 : SeekerDeviceRaycast.targetDistanceSquared(eyes, lineEnd, target), SeekerBreakSource.OUTLAW_GUN);
         if (device != null) {
@@ -215,8 +207,7 @@ public class OutlawGunItem extends DerringerItem {
         if (target != null) {
             ServerPlayerEntity victim = target;
             Attacks.strike(GunBodyShot.along(shooter, victim, GameConstants.DeathReasons.GUN,
-                            WatheGunRules.DERRINGER_SHOT_DAMAGE, eyes,
-                            eyes.add(look.multiply(LoneWalkerRules.GUN_HIT_RANGE))).build(),
+                            WatheGunRules.DERRINGER_SHOT_DAMAGE, eyes, lineEnd).build(),
                     () -> GameFunctions.killPlayer(victim, true, shooter, GameConstants.DeathReasons.GUN));
         }
         for (ServerPlayerEntity player : slowed) {

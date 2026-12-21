@@ -27,6 +27,7 @@ import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
 import net.minecraft.world.GameMode;
+import org.agmas.noellesroles.Noellesroles;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +59,10 @@ public final class LoneDancerGameTest implements FabricGameTest {
             ServerPlayerEntity target = participant(context, actors, online);
             ServerPlayerEntity other = participant(context, actors, online);
             ServerPlayerEntity killer = participant(context, actors, online);
+            ServerPlayerEntity cop = participant(context, actors, online);
+            ServerPlayerEntity insider = participant(context, actors, online);
+            game.addRole(cop, Noellesroles.CORRUPT_COP);
+            game.addRole(insider, SparkDlcRoles.insider());
             game.addRole(dancer, DualFacedRoles.resolve(DualFacedRoles.DANCER));
             game.addRole(target, WatheRoles.CIVILIAN);
             game.addRole(other, WatheRoles.KILLER);
@@ -69,11 +74,23 @@ public final class LoneDancerGameTest implements FabricGameTest {
             check(DancerFeignService.isFeigned(target) && !game.isPlayerDead(target.getUuid()), "fake death keeps the living ledger");
             check(target.getInventory().getStack(0).isEmpty() && target.getInventory().getStack(1).isOf(Items.APPLE),
                     "only the gun leaves the inventory");
+            List<ServerPlayerEntity> team = List.of(cop, insider);
+            for (ServerPlayerEntity member : team) {
+                member.getInventory().setStack(0, new ItemStack(WatheItems.REVOLVER));
+                check(DancerFeignService.tryFeign(dancer, member, GameConstants.DeathReasons.GUN), "Team Jiahao feign");
+                check(member.getInventory().getStack(0).isOf(WatheItems.REVOLVER),
+                        game.getRole(member).identifier() + " keeps the revolver during the feign");
+            }
             killer.getInventory().setStack(0, new ItemStack(WatheItems.REVOLVER));
             killer.currentScreenHandler.setCursorStack(new ItemStack(WatheItems.REVOLVER));
             check(DancerFeignService.tryFeign(dancer, killer, GameConstants.DeathReasons.KNIFE), "the killer is feigned");
             check(killer.getInventory().count(WatheItems.REVOLVER) == 2, "the killer keeps both inventory and cursor guns");
             GameFunctions.killPlayer(dancer, true, other, GameConstants.DeathReasons.GUN, true);
+            for (ServerPlayerEntity member : team) {
+                check(!DancerFeignService.isFeigned(member) && !member.isSpectator()
+                        && member.getInventory().count(WatheItems.REVOLVER) == 1,
+                        game.getRole(member).identifier() + " returns with exactly one revolver");
+            }
             check(!DancerFeignService.isFeigned(killer) && killer.getInventory().count(WatheItems.REVOLVER) == 2,
                     "the released killer still has both guns");
             check(!DancerFeignService.isFeigned(target) && !game.isPlayerDead(target.getUuid())

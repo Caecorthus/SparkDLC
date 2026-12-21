@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.role.civilian.fisher.FisherCatchPity;
 import dev.caecorthus.sparkdlc.role.killer.blackraven.crow.BlackRavenCrowPlayerComponent;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
@@ -191,6 +192,7 @@ public record PlayerStatsBeforeRefugee(Vec3d pos, float yaw, float pitch, List<I
         for (StatusEffectInstance effect : effects) {
             player.addStatusEffect(new StatusEffectInstance(effect));
         }
+        SpecterSecondSkillComponent.KEY.get(player).reconcileAfterRewind();
         player.setHealth(Math.max(1.0F, Math.min(player.getMaxHealth(), health)));
         player.getHungerManager().setFoodLevel(foodLevel);
         FisherCatchPity.restore(player.getUuid(), fisherDryCasts);

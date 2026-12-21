@@ -11,6 +11,10 @@ import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
 import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterOtherworldComponent;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterRules;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillComponent;
+import dev.caecorthus.sparkdlc.role.killer.specter.SpecterSecondSkillService;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFakeBodies;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeignService;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithSettings;
@@ -436,6 +440,45 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
         var activate = WraithConversion.class.getDeclaredMethod("finishActivations", MinecraftServer.class);
         activate.setAccessible(true);
         activate.invoke(null, world.getServer());
+    }
+
+    /** The world clock does not rewind with the players. / 里世界的计时不会随玩家一起回溯。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindCannotBringBackAnExpiredOtherworldShield(TestContext test) {
+        SpecterOtherworldComponent otherworld = SpecterOtherworldComponent.KEY.get(test.getWorld());
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity walker = round.add("Walker", WatheRoles.CIVILIAN);
+            ServerPlayerEntity specter = round.add("Specter", SparkDlcRoleRegistry.specter());
+            ServerPlayerEntity attacker = round.add("Attacker", WatheRoles.CIVILIAN);
+            GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+            PlayerMoodComponent.KEY.get(attacker).setMood(0.2F);
+            SpecterSecondSkillComponent skill = SpecterSecondSkillComponent.KEY.get(specter);
+            for (int tick = 0; tick < SpecterRules.SECOND_SKILL_UNLOCK_TICKS && !skill.canActivate(); tick++) {
+                skill.serverTick();
+            }
+            SpecterSecondSkillService.use(specter);
+            test.assertTrue(otherworld.isActive() && skill.getShieldLayers() > 0, "the Specter opened with shields");
+
+            long now = round.world.getTime();
+            LoneWalkerMomentDriver.open(round.world, walker, now);
+            test.assertTrue(round.component.isMomentActive(), "the Lone Walker returned during Otherworld");
+            for (int tick = 0; tick < SpecterRules.SECOND_SKILL_DURATION_TICKS; tick++) {
+                skill.serverTick();
+                otherworld.serverTick();
+            }
+            GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+            round.component.tickAt(round.world, now + SpecterRules.SECOND_SKILL_DURATION_TICKS + 1);
+            test.assertFalse(round.component.isMomentActive() || otherworld.isActive(), "both windows ended");
+            test.assertTrue(!skill.isActive() && skill.getShieldLayers() == 0 && skill.getCooldownTicks() > 0,
+                    "the expired window stays on cooldown without shields");
+            test.assertFalse(specter.hasStatusEffect(StatusEffects.INVISIBILITY), "no expired cast invisibility");
+
+            GameFunctions.killPlayer(specter, true, attacker, GameConstants.DeathReasons.KNIFE);
+            test.assertTrue(round.game.isPlayerDead(specter.getUuid()), "no expired shield can stop the knife");
+        } finally {
+            otherworld.clear();
+        }
+        test.complete();
     }
 
     /** A feigning Fiend is still alive in Wathe. / 假死中的魔人仍算存活。 */

@@ -2946,6 +2946,9 @@ Current build baseline:
     this interval loses its outlines, music and bonuses. The killer team's shared purse
     (`KillerTeamEconomyService.rewindBalance`) goes back to its balance at the opening, after the players' own wallets
     (owner 2026-12-12: "孤行者时刻回溯不会回溯团队经济"). `LoneWalkerMomentGameTest` checks both orders and health modes.
+  - The Specter's Otherworld is a world timer and does not rewind. After restoring the caster's components and effects,
+    `SpecterSecondSkillComponent.reconcileAfterRewind` caps the personal window and cast invisibility at the time left
+    in the world. If it has closed, the shield and speed end and the skill enters cooldown before the owner sync.
   - While the Moment runs, `SparkTraitsApi.registerRoleSkillBlock` makes `isRoleSkillBlocked` true for everyone, which
     also closes the NoellesRoles skill packets (`NoellesRolesPacketMixin`). The Outlaw items do not ask it.
   - The Moment's watchers (owner 2026-12-11): a snapshotted player who is on Wathe's dead list, so killed during the

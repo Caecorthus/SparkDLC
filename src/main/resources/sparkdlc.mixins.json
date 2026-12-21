@@ -755,7 +755,8 @@
     "role.civilian.bartender.UnmixedDrinkMixin",
     "role.civilian.bartender.BartenderLiqueurMixin",
     "role.civilian.bartender.BartenderSpiceMixin",
-    "gamemode.GameWorldComponentOpeningResetMixin"
+    "gamemode.GameWorldComponentOpeningResetMixin",
+    "faction.nativefaction.GameWorldComponentNeutralDividendMixin"
   ],
   "injectors": {
     "defaultRequire": 1

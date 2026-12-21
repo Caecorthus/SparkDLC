@@ -309,6 +309,9 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   then a switch-free reverse lookup of `role.getFaction()`; a constant that
   SparkFactionAPI did not append resolves to `wathe:neutral`. No SparkFactionAPI
   class switches over `Faction`.
+- Wathe's neutral pool defaults to `floor(players / 12)` slots. `GameWorldComponentNeutralDividendMixin`
+  changes only the initial value and the NBT fallback; a saved positive `NeutralDividend` (even 6) or a map's
+  `neutral_dividend` still overrides it.
 - `FactionDefinition` flags (since 0.1.6.0, default false):
   `dealtInWatheNeutralPool` makes the two `role.getFaction()` reads in Wathe's
   `ScoreboardRoleSelectorComponent.assignNeutrals` (already-assigned neutral

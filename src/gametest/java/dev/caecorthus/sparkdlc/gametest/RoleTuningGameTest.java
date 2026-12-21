@@ -57,6 +57,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
+import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
 import dev.doctor4t.wathe.game.GameConstants;
 import dev.doctor4t.wathe.game.GameFunctions;
 import dev.doctor4t.wathe.index.WatheItems;
@@ -99,6 +100,7 @@ import net.minecraft.world.level.ServerWorldProperties;
 import org.agmas.noellesroles.Noellesroles;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -122,6 +124,30 @@ public final class RoleTuningGameTest implements FabricGameTest {
             DEATH_REASONS.put(victim.getUuid(), reason);
             if (killer != null) KILLERS.put(victim.getUuid(), killer.getUuid());
         });
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void neutralSlotsDefaultToOnePerTwelveUnlessConfigured(TestContext test) {
+        ServerWorld world = test.getWorld();
+        GameWorldComponent game = new GameWorldComponent(world);
+        ScoreboardRoleSelectorComponent selector = ScoreboardRoleSelectorComponent.KEY.get(world.getScoreboard());
+        List<ServerPlayerEntity> players = Collections.nCopies(24, FakePlayer.get(world));
+        test.assertEquals(0, selector.createSelectionContext(world, game, players.subList(0, 11)).getTargetNeutralCount(),
+                "no neutral slot below twelve players");
+        test.assertEquals(1, selector.createSelectionContext(world, game, players.subList(0, 12)).getTargetNeutralCount(),
+                "one neutral slot at twelve players");
+
+        NbtCompound settings = new NbtCompound();
+        game.writeToNbt(settings, world.getRegistryManager());
+        settings.putInt("NeutralDividend", 6);
+        game.readFromNbt(settings, world.getRegistryManager());
+        test.assertEquals(4, selector.createSelectionContext(world, game, players).getTargetNeutralCount(),
+                "a saved six still overrides the default");
+        settings.remove("NeutralDividend");
+        game.readFromNbt(settings, world.getRegistryManager());
+        test.assertEquals(2, selector.createSelectionContext(world, game, players).getTargetNeutralCount(),
+                "missing dividend restores two slots at twenty-four players");
+        test.complete();
     }
 
     /**

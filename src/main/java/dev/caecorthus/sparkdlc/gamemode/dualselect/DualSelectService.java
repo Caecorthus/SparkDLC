@@ -2,7 +2,7 @@ package dev.caecorthus.sparkdlc.gamemode.dualselect;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
-import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
+import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.Role;
@@ -60,6 +60,7 @@ public final class DualSelectService {
         PayloadTypeRegistry.playC2S().register(DualRoleChoiceC2SPayload.ID, DualRoleChoiceC2SPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(DualRoleChoiceC2SPayload.ID, (payload, context) ->
                 pick(context.server()).choose(context.player().getUuid(), payload.index()));
+        SlimeRuntimeAccess.registerStartHold(DualSelectService::holdStart);
         ServerTickEvents.END_SERVER_TICK.register(DualSelectService::dropAbandonedPick);
     }
 
@@ -77,22 +78,28 @@ public final class DualSelectService {
      */
     public static boolean holdStart(ServerWorld world) {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
-        if (!boards(game) || game.getGameStatus() != GameWorldComponent.GameStatus.STARTING
-                || game.getFade() < FULL_FADE_TICKS) {
+        return game.getGameStatus() == GameWorldComponent.GameStatus.STARTING && game.getFade() >= FULL_FADE_TICKS
+                && holdStart(world, null);
+    }
+
+    /** The shared lobby supplies its locked roster before the destination starts. / 共享大厅在副本开局前传入锁定名单。 */
+    private static boolean holdStart(ServerWorld world, @Nullable List<ServerPlayerEntity> roster) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        if (!boards(game)) {
             return false;
         }
         DualRoleSelectionComponent pick = pick(world.getServer());
         return switch (pick.phase()) {
-            case IDLE -> deal(world, game, pick);
+            case IDLE -> deal(world, game, pick, DrawPreview.readyPlayers(world, roster));
             case CHOOSING, BOARDING -> {
                 if (!world.getRegistryKey().equals(pick.worldKey())) {
                     // A second round elsewhere waits for this opening to finish.
                     // 其他维度的第二局等待本次开场结束。
                     yield true;
                 }
-                holdInPlace(world, pick.anchors());
+                DrawPreview.holdInPlace(roster == null ? world.getPlayers() : roster, pick.anchors());
                 if (game.getGameMode() == WatheGameModes.MURDER) {
-                    refreshBoarding(world, game, pick);
+                    refreshBoarding(world, game, pick, roster);
                 }
                 yield !pick.countDown(world.getServer().getTicks());
             }
@@ -102,12 +109,13 @@ public final class DualSelectService {
 
     // Refresh before the shared shot's syncs, never change entrances mid-shot or restart the clock.
     // 在共用站台镜头每次同步前更新名单，不在第一幕中途切换入口，也不重置倒计时。
-    private static void refreshBoarding(ServerWorld world, GameWorldComponent game, DualRoleSelectionComponent pick) {
+    private static void refreshBoarding(ServerWorld world, GameWorldComponent game, DualRoleSelectionComponent pick,
+                                        @Nullable List<ServerPlayerEntity> roster) {
         int left = pick.ticksLeft() - 1;
         if (left <= 0 || left > DrawPreview.FACTION_TICKS - DrawPreview.ENTRANCE_TICKS || left % 20 != 0) {
             return;
         }
-        List<ServerPlayerEntity> players = GameFunctionsAccessor.sparkdlc$getReadyPlayerList(world);
+        List<ServerPlayerEntity> players = DrawPreview.readyPlayers(world, roster);
         if (players.isEmpty() || pick.matchesRoster(players)) {
             return;
         }
@@ -119,8 +127,8 @@ public final class DualSelectService {
         }
     }
 
-    private static boolean deal(ServerWorld world, GameWorldComponent game, DualRoleSelectionComponent pick) {
-        List<ServerPlayerEntity> players = GameFunctionsAccessor.sparkdlc$getReadyPlayerList(world);
+    private static boolean deal(ServerWorld world, GameWorldComponent game, DualRoleSelectionComponent pick,
+                                List<ServerPlayerEntity> players) {
         if (players.isEmpty()) {
             return false;
         }
@@ -185,22 +193,6 @@ public final class DualSelectService {
         }
         pick.reset();
         return boarding.traits();
-    }
-
-    /**
-     * Keeps every player of the pick where the deal found them, so the ready list Wathe reads at the real start is the
-     * one the roles were dealt to.
-     * 让抉择中的每名玩家留在发牌时的位置，使 Wathe 真正开局时读取的就绪名单就是发牌时的那一份。
-     */
-    private static void holdInPlace(ServerWorld world, Map<UUID, Vec3d> anchors) {
-        for (ServerPlayerEntity player : world.getPlayers()) {
-            Vec3d anchor = anchors.get(player.getUuid());
-            if (anchor != null && player.getPos().squaredDistanceTo(anchor) > 0.01D) {
-                player.requestTeleport(anchor.x, anchor.y, anchor.z);
-                player.setVelocity(Vec3d.ZERO);
-                player.velocityModified = true;
-            }
-        }
     }
 
     /**

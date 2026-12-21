@@ -23,7 +23,8 @@ _Avoid_: config menu, mod menu, options screen (vanilla's)
 
 **Boarding sequence**:
 `client.hud.rolecard.BoardingHud` follows the destination's private preview and server clock for 15 s during
-STARTING (`DrawPreview.FACTION_TICKS`). Neither shot runs in the lobby fade or repeats at the real deal.
+STARTING (`DrawPreview.FACTION_TICKS`). Both shots run at full fade before the lobby transfers the players;
+`SlimeTransitionClient` clears the fade for observers without a preview. The real deal never replays the shots.
 
 - **First 8 s** (`DrawPreview.ENTRANCE_TICKS`): `PlatformScene` loads one of five separate 16×16×32 structures
   from `structure/boarding/`. `PlatformRoute` takes civilians through the QR gate, killers through a maintenance

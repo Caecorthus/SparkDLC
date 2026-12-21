@@ -9,10 +9,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Holds murder and dual select during boarding and any pick. The map reset wrapper dispatches the lobby to the
- * match copy before this HEAD runs. Wathe retries every tick at full fade, before any start events or equipment.
- * 普通局和双选局登车及抉择期间按住开局。地图重置的外层包装先把大厅分发到比赛副本，再进入此 HEAD。
- * Wathe 全黑后逐刻重试，此时还未触发开局事件或发放装备。
+ * Same-world rounds hold here at full fade. The shared lobby runs the hold before transfer, so the match copy
+ * reaches this HEAD with the deal ready, before any start events or equipment.
+ * 同世界开局在全黑后于此等待。共享大厅在传送前完成等待，因此比赛副本进入此 HEAD 时已备好身份，尚未触发开局事件或发放装备。
  */
 @Mixin(value = GameFunctions.class, remap = false)
 public abstract class GameFunctionsDualSelectHoldMixin {

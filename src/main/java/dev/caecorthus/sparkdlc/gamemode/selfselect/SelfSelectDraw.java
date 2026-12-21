@@ -364,20 +364,29 @@ final class SelfSelectDraw {
     }
 
     /**
-     * The lottery when picks close: each group draws by {@link SelfSelectRules#draw}. A picker who is not in the
-     * world right now takes no part, so they neither win nor hold a special role. Among the killers a special role
+     * The lottery when picks close: each group draws by {@link SelfSelectRules#draw}. Only pickers still present
+     * participate, even when the roster is waiting in a different world. Among the killers a special role
      * is free only while its appearance rule still holds beside the roles that stay and the ones already settled in
      * this draw (asked with the preview's selection context, as the offer was). Then the traits of every picker whose
      * starting role is no longer the previewed one are fitted to it.
      * Both checks read the role map, so the roles in question are written into it for the length of this call and
      * taken out again before it returns; nothing syncs the game component in between, so no client sees them.
      * Viewers' plans never change.
-     * 选择截止时的抽签：各分组按 {@link SelfSelectRules#draw} 抽取。此刻不在该世界中的自选者不参与，因此既不会赢得也不会占用
+     * 选择截止时的抽签：各分组按 {@link SelfSelectRules#draw} 抽取。只要仍在等候名单中，即使不在比赛副本里也能参与抽取
      * 特殊身份。在杀手之间，只有当某个特殊身份的出现条件在“会留下的身份加上本次抽签已确定的身份”旁边仍然成立时，它才可得。随后，
      * 开局身份已不同于预览身份的自选玩家，其词条按新身份重新校验。两项检查都会读取身份表，因此在本次调用期间把相应的身份写入其中，
      * 并在返回之前取出；其间没有任何东西同步对局组件，所以没有客户端会看到它们。观看者的方案永不变化。
      */
     static void settle(SelfSelectOpening opening, ServerWorld world, GameWorldComponent game, Random random) {
+        settle(opening, world, game, random, world.getPlayers());
+    }
+
+    static void settle(SelfSelectOpening opening, ServerWorld world, GameWorldComponent game, Random random,
+                       List<ServerPlayerEntity> players) {
+        Map<UUID, ServerPlayerEntity> present = new HashMap<>();
+        for (ServerPlayerEntity player : players) {
+            present.put(player.getUuid(), player);
+        }
         Map<UUID, Role> rolesBefore = new HashMap<>(game.getRoles());
         Map<UUID, Role> staying = staying(opening);
         try {
@@ -385,7 +394,7 @@ final class SelfSelectDraw {
                 List<UUID> drawing = new ArrayList<>();
                 Map<UUID, Role> picks = new HashMap<>();
                 for (UUID picker : group.pickers()) {
-                    if (world.getPlayerByUuid(picker) == null) {
+                    if (!present.containsKey(picker)) {
                         continue;
                     }
                     drawing.add(picker);
@@ -411,9 +420,8 @@ final class SelfSelectDraw {
                 }
             }
             for (UUID picker : opening.drawn.keySet()) {
-                if (opening.startRole(picker) != opening.dealt.get(picker)
-                        && world.getPlayerByUuid(picker) instanceof ServerPlayerEntity player) {
-                    opening.traits.fitToCurrentRole(world, game, player);
+                if (opening.startRole(picker) != opening.dealt.get(picker)) {
+                    opening.traits.fitToCurrentRole(world, game, present.get(picker));
                 }
             }
         } finally {

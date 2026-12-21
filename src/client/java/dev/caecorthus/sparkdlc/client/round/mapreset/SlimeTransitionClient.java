@@ -16,6 +16,16 @@ public final class SlimeTransitionClient {
 
     private SlimeTransitionClient() { }
 
+    /** Wathe fades the entire lobby, but only players on the roster have a scene to cover it.
+     * Wathe 会让整个大厅黑屏，但只有名单内的玩家能看到覆盖黑幕的开场。
+     */
+    public static void clearObserverFade(World world) {
+        GameWorldComponent game = GameWorldComponent.KEY.get(world);
+        if (World.OVERWORLD.equals(world.getRegistryKey()) && game.getGameStatus() == GameWorldComponent.GameStatus.STARTING) {
+            game.setFade(0);
+        }
+    }
+
     /** Called on the render thread, immediately before vanilla replaces the old client world. */
     public static void capture(RegistryKey<World> target) {
         reset();

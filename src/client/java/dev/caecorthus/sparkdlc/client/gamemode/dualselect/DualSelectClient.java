@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.client.gamemode.dualselect;
 
+import dev.caecorthus.sparkdlc.client.round.mapreset.SlimeTransitionClient;
 import dev.caecorthus.sparkdlc.gamemode.dualselect.DualRoleSelectionComponent;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
@@ -39,6 +40,10 @@ public final class DualSelectClient {
             return;
         }
         DualRoleSelectionComponent pick = DualRoleSelectionComponent.KEY.get(client.world.getScoreboard());
+        if (pick.phase() == DualRoleSelectionComponent.Phase.BOARDING && pick.localBoardingFaction() == null
+                || pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING && pick.localOptions().isEmpty()) {
+            SlimeTransitionClient.clearObserverFade(client.world);
+        }
         boolean offered = pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING
                 && !pick.showingFaction() && !pick.localOptions().isEmpty();
         Screen current = client.currentScreen;

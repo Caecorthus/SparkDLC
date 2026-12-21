@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.client.gamemode.selfselect;
 
 import dev.caecorthus.sparkdlc.client.gamemode.selfselect.SelfSelectMenuPath.Shown;
+import dev.caecorthus.sparkdlc.client.round.mapreset.SlimeTransitionClient;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectChatS2CPayload;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.View;
@@ -213,6 +214,9 @@ public final class SelfSelectClient {
         }
         SelfSelectComponent board = SelfSelectComponent.KEY.get(client.world.getScoreboard());
         View view = board.localView();
+        if (board.isOpen() && !view.concerns()) {
+            SlimeTransitionClient.clearObserverFade(client.world);
+        }
         Screen current = client.currentScreen;
         if (!board.showingSheet() || !view.concerns()) {
             forget();

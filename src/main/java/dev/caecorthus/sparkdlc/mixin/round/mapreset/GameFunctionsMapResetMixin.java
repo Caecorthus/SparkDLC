@@ -113,7 +113,8 @@ public abstract class GameFunctionsMapResetMixin {
 
     @WrapMethod(method = "stopGame")
     private static void sparkdlc$stopArenaFromSharedLobby(ServerWorld world, Operation<Void> original) {
-        original.call(LegacyMapMode.enabled(world) ? world : SlimeMaps.roundCommandWorld(world));
+        if (LegacyMapMode.enabled(world)) original.call(world);
+        else if (!SlimeMaps.cancelBoarding(world)) original.call(SlimeMaps.roundCommandWorld(world));
     }
 
     @WrapMethod(method = "tryResetTrain")

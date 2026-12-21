@@ -1,8 +1,16 @@
 package dev.caecorthus.sparkdlc.gamemode;
 
+import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
@@ -20,6 +28,23 @@ public final class DrawPreview {
     private static @Nullable PlannedRoundTraits plannedTraits;
 
     private DrawPreview() {
+    }
+
+    /** Only same-world rounds read the live ready area. / 只有同世界开局才实时读取准备区。 */
+    public static List<ServerPlayerEntity> readyPlayers(ServerWorld world, @Nullable List<ServerPlayerEntity> roster) {
+        return roster == null ? GameFunctionsAccessor.sparkdlc$getReadyPlayerList(world) : new ArrayList<>(roster);
+    }
+
+    /** Anchors belong to the waiting players, not the map used for the draw. / 锚点属于等候的玩家，而非用于预抽的地图。 */
+    public static void holdInPlace(List<ServerPlayerEntity> players, Map<UUID, Vec3d> anchors) {
+        for (ServerPlayerEntity player : players) {
+            Vec3d anchor = anchors.get(player.getUuid());
+            if (anchor != null && player.getPos().squaredDistanceTo(anchor) > 0.01D) {
+                player.requestTeleport(anchor.x, anchor.y, anchor.z);
+                player.setVelocity(Vec3d.ZERO);
+                player.velocityModified = true;
+            }
+        }
     }
 
     /**

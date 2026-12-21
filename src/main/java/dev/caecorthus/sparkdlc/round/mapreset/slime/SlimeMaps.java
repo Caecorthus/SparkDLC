@@ -10,6 +10,7 @@ import dev.caecorthus.sparkdlc.round.mapcontrol.LegacyMapMode;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.caecorthus.sparkdlc.round.mapreset.LobbyMapResetRules;
 import dev.caecorthus.sparkdlc.round.mapreset.VoteParticipation;
+import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.storage.SlimeTemplateStore;
 import dev.doctor4t.wathe.api.GameMode;
 import dev.doctor4t.wathe.api.MapEffect;
@@ -355,7 +356,7 @@ public final class SlimeMaps {
             return true;
         }
         slot.prepareRequested = true;
-        waitingStart = new Start(selected, mode, effect, time);
+        waitingStart = new Start(selected, mode, effect, time, null);
         if (slot.phase == Phase.READY && slot.runtime != null) beginFade(slot);
         else announce(world, "message.sparkdlc.slime_map.preparing", "Preparing the Slime map. The round will start when it is ready.");
         return true;
@@ -427,13 +428,11 @@ public final class SlimeMaps {
      * STARTING 状态改回 INACTIVE——没有待开局的共享大厅（Wathe 会在那里发身份，并踢掉准备区外没有 {@code wathe.spectate}
      * 的所有人）、旧版本存下状态的旧地图维度、编辑副本。
      *
-     * <p>A game mode may hold its start (the dual-select pick cancels {@code initializeGame} while its players
-     * choose): the dispatcher's call then comes back with the copy still STARTING, and Wathe asks again from the
-     * copy's own tick until the round is ACTIVE. Such a copy keeps its locked roster, and every later attempt is
-     * made by the dispatcher again ({@link #initializeArena}); a copy that is not STARTING gets no second start.
-     * 模式可以按住自己的开局（双选抉择在玩家选择期间取消 {@code initializeGame}）：这时分发流程的那次调用返回后副本仍是
-     * STARTING，Wathe 会在副本自己的 tick 里继续尝试，直到对局变为 ACTIVE。这样的副本保留锁定的名单，之后的每次尝试仍由
-     * 分发流程来做（{@link #initializeArena}）；不处于 STARTING 的副本不会被第二次开局。
+     * <p>Boarding and selection hold the lobby at full fade, with the destination frozen and empty. The locked
+     * roster moves only for the real start. If initialization itself leaves the copy STARTING, retries still go
+     * through {@link #initializeArena}; a running copy gets no second start.
+     * 登车与选角期间大厅保持全黑，目标副本冻结且无人。正式开局时才传送锁定名单。若初始化后副本仍处于 STARTING，
+     * 后续尝试仍经 {@link #initializeArena}；进行中的对局不会被再次开局。
      */
     public static boolean interceptInitialize(ServerWorld world) {
         if (LegacyMapMode.enabled(world)) return false;
@@ -471,9 +470,17 @@ public final class SlimeMaps {
         }
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         if (game.getGameStatus() == GameWorldComponent.GameStatus.STARTING && game.getFade() >= 60) {
-            List<ServerPlayerEntity> roster = GameFunctionsAccessor.sparkdlc$getReadyPlayerList(world);
-            if (roster.size() < waitingStart.mode().minPlayerCount) cancelPendingStart();
-            else dispatch(slot, world, roster);
+            if (waitingStart.boarding() == null) {
+                List<ServerPlayerEntity> roster = GameFunctionsAccessor.sparkdlc$getReadyPlayerList(world);
+                if (roster.size() < waitingStart.mode().minPlayerCount) {
+                    cancelPendingStart();
+                    return true;
+                }
+                prepareStart(slot, world, roster);
+            }
+            if (waitingStart != null && waitingStart.boarding() != null) {
+                dispatch(slot, world, waitingStart.boarding());
+            }
         }
         return true;
     }
@@ -508,7 +515,22 @@ public final class SlimeMaps {
         dev.doctor4t.wathe.cca.AutoStartComponent.KEY.get(lobby).reset();
     }
 
-    private static void dispatch(Slot slot, ServerWorld lobby, List<ServerPlayerEntity> roster) {
+    /** A stop before transfer cancels the opening; Wathe must not finalize a round in the lobby.
+     * 传送前的停止只取消开场，不让 Wathe 在大厅结算一场尚未开始的对局。
+     */
+    public static boolean cancelBoarding(ServerWorld world) {
+        if (waitingStart == null || waitingStart.boarding() == null || world != world.getServer().getOverworld()) {
+            return false;
+        }
+        cancelPendingStart();
+        return true;
+    }
+
+    public static boolean boardingInLobby(ServerPlayerEntity player) {
+        return waitingStart != null && waitingStart.boarding() != null && waitingStart.boarding().players().contains(player);
+    }
+
+    private static void prepareStart(Slot slot, ServerWorld lobby, List<ServerPlayerEntity> roster) {
         if (stopping || hasRunningArena()) {
             cancelPendingStart();
             return;
@@ -542,26 +564,59 @@ public final class SlimeMaps {
             arenaGame.setGameMode(mode);
             arenaGame.setMapEffect(start.effect());
             GameTimeComponent.KEY.get(arena).setResetTime(roundTicks(start.time(), start.mode(), mode, mapConfig, lobbyRules));
+            arenaGame.setFade(0);
+            arenaGame.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
+            for (ServerPlayerEntity player : roster) JOIN_ROUTES.remove(player.getUuid());
+            Boarding boarding = new Boarding(slot.runtime, anchor, new ArrayList<>(roster),
+                    MapRules.timeOfDay(mapConfig, lobbyRules), MapRules.timeFlow(mapConfig, lobbyRules));
+            waitingStart = new Start(start.source(), mode, start.effect(), start.time(), boarding);
+        } catch (RuntimeException error) {
+            cancelPendingStart();
+            abortArenaStart(slot, arena, false);
+            startFailed(slot, error);
+        }
+    }
+
+    /** The lobby drives the preview against the frozen map's rules. Never park the roster on the one entry point.
+     * 大厅按冻结副本的规则推进预抽。所有人共用的入口只用于正式开局时的瞬间中转。
+     */
+    private static void dispatch(Slot slot, ServerWorld lobby, Boarding boarding) {
+        if (slot.runtime != boarding.destination() || stopping || hasRunningArena()) {
+            cancelPendingStart();
+            return;
+        }
+        ServerWorld arena = boarding.destination().world();
+        GameWorldComponent arenaGame = GameWorldComponent.KEY.get(arena);
+        List<ServerPlayerEntity> roster = boarding.players();
+        roster.removeIf(player -> player.isRemoved() || player.getServerWorld() != lobby
+                || player.isSpectator() || player.isCreative() || VoteParticipation.isToolUser(player));
+        if (roster.size() < arenaGame.getGameMode().minPlayerCount) {
+            cancelPendingStart();
+            return;
+        }
+        try {
+            try (var ignored = SlimeWorldContext.enter(arena)) {
+                if (SlimeRuntimeAccess.holdsStart(arena, roster)) return;
+            }
+            GameWorldComponent lobbyGame = GameWorldComponent.KEY.get(lobby);
             arenaGame.setFade(lobbyGame.getFade());
             arenaGame.setGameStatus(GameWorldComponent.GameStatus.STARTING);
             slot.startPlayers = roster.stream().map(ServerPlayerEntity::getUuid).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            EntryPoint anchor = boarding.anchor();
             for (ServerPlayerEntity player : roster) {
-                JOIN_ROUTES.remove(player.getUuid());
                 player.teleport(arena, anchor.x(), anchor.y(), anchor.z(), anchor.yaw(), anchor.pitch());
             }
             waitingStart = null;
             lobbyGame.setFade(0);
             lobbyGame.setGameStatus(GameWorldComponent.GameStatus.INACTIVE);
             slot.runtime.activate();
-            slot.runtime.startRoundClock(dev.caecorthus.sparkdlc.mapedit.MapRules.timeOfDay(mapConfig, lobbyRules),
-                    dev.caecorthus.sparkdlc.mapedit.MapRules.timeFlow(mapConfig, lobbyRules));
+            slot.runtime.startRoundClock(boarding.timeOfDay(), boarding.timeFlow());
             dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.recordRound(slot.key.getValue());
             initializeArena(slot, arena);
         } catch (RuntimeException error) {
+            cancelPendingStart();
             abortArenaStart(slot, arena, true);
             startFailed(slot, error);
-        } finally {
-            if (lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING) cancelPendingStart();
         }
     }
 
@@ -613,12 +668,12 @@ public final class SlimeMaps {
 
     /**
      * One start attempt in a match copy whose roster is locked: the only way into Wathe's {@code initializeGame}.
-     * The first is made by {@link #dispatch}. If it leaves the copy STARTING, a game mode is holding the start
-     * (the dual-select pick): the roster stays locked and Wathe's next attempts, one per tick of the copy, come
-     * back here through {@link #interceptInitialize}. The roster is released as soon as the copy is ACTIVE or the
-     * start is dropped, so a round that runs can never be initialised again.
+     * The first is made by {@link #dispatch} after boarding. If it leaves the copy STARTING, the roster stays
+     * locked and Wathe's next attempts, one per tick of the copy, come back here through {@link #interceptInitialize}.
+     * The roster is released as soon as the copy is ACTIVE or the start is dropped, so a round that runs can never
+     * be initialised again.
      * 在名单已锁定的比赛副本里做一次开局尝试：这是进入 Wathe {@code initializeGame} 的唯一入口。第一次由 {@link #dispatch}
-     * 发起。若尝试之后副本仍是 STARTING，说明模式按住了开局（双选抉择）：名单保持锁定，Wathe 随后的尝试（副本每刻一次）经
+     * 在登车结束时发起。若尝试之后副本仍是 STARTING，名单保持锁定，Wathe 随后的尝试（副本每刻一次）经
      * {@link #interceptInitialize} 回到这里。副本一旦变为 ACTIVE 或开局被放弃，名单立即释放，因此进行中的对局不可能被再次初始化。
      */
     private static void initializeArena(Slot slot, ServerWorld arena) {
@@ -1475,7 +1530,12 @@ public final class SlimeMaps {
     }
 
     private static String id(RegistryKey<World> key) { return key.getValue().toString(); }
-    private record Start(RegistryKey<World> source, GameMode mode, MapEffect effect, int time) { }
+    private record Start(RegistryKey<World> source, GameMode mode, MapEffect effect, int time, @Nullable Boarding boarding) { }
+    /** Keep the original connections, not just UUIDs: a reconnect during the opening is an observer.
+     * 保留原连接对应的玩家实体，而不只记 UUID：开场期间重连的玩家应当观战。
+     */
+    private record Boarding(NativeSlimeWorld destination, EntryPoint anchor, List<ServerPlayerEntity> players,
+                            int timeOfDay, int timeFlow) { }
     private record SaveWork(Slot slot, SlimeMapSnapshot.Capture capture, CompletableFuture<SlimeTemplateStore.Published> result) { }
     private static final class Slot {
         /** The logical identity of the map — never a world object: slots outlive source dimensions. */

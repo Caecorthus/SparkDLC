@@ -90,15 +90,15 @@ import org.jetbrains.annotations.Nullable;
  * <li>a round never initialises in the shared lobby, not even when Wathe's own ready count would accept the start;</li>
  * <li>a selected map that cannot host a round is replaced on the server's own initiative, and is out of the vote;</li>
  * <li>a legacy configuration that cannot host a round is closed with its reason;</li>
- * <li>a round whose start a game mode holds (the dual-select pick, the self-select opening) waits in its match copy
- * and starts there, once; the held start is attempted in every tick, so the self-select opening is never taken for an
- * abandoned one;</li>
+ * <li>a round whose start a game mode holds (the dual-select pick, the self-select opening) waits in the lobby
+ * and starts once in the match copy; the held start is attempted every tick, so self-select is never taken for an
+ * abandoned opening;</li>
  * <li>the lobby configuration of a world from before the shared lobby is adopted once.</li>
  * </ul>
  * 真实服务端上的对局流程与地图生命周期，覆盖“地图绝不能卡住大厅”的各种情况：旧地图（独立维度、带重置模板、无房间、有准备区与
  * 游玩区偏移）变成干净的模板，从游玩区内的出生点入场，其维度里不留任何人；对局绝不在共享大厅初始化，即使 Wathe 自己的准备人数
  * 会接受这次开局；选中的地图无法开局时由服务器自行换掉，并退出投票；无法开局的旧配置连同原因一起被关闭；开局被模式按住的对局
- * （双选抉择、自选开局阶段）在比赛副本里等待，并只在那里开始一次，且被按住的开局每一刻都会被尝试，因此自选开局阶段不会被当成
+ * （双选抉择、自选开局阶段）在大厅等待，只在比赛副本开始一次，且被按住的开局每一刻都会被尝试，因此自选开局阶段不会被当成
  * 已放弃；来自共享大厅之前的世界的大厅配置只被采用一次。
  */
 public final class SlimeMapFlowGameTest implements FabricGameTest {
@@ -593,6 +593,7 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         HashMap<Identifier, MapRegistryEntry> previousMaps = new HashMap<>(MapRegistry.getInstance().getMaps());
         NbtCompound lobbyBefore = new NbtCompound();
         lobbyAreas.writeToNbt(lobbyBefore, lobby.getRegistryManager());
+        Box playAreaBefore = lobbyAreas.getPlayArea();
         GameMode modeBefore = lobbyGame.getGameMode();
         ProbeGameMode mode = new ProbeGameMode(Identifier.of("sparkdlc_gametest", "flow_mode"), 1);
         ProbeMapEffect effect = new ProbeMapEffect(Identifier.of("sparkdlc_gametest", "flow_effect"));
@@ -601,7 +602,7 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         AtomicReference<ServerPlayerEntity> editor = new AtomicReference<>();
         AtomicReference<ServerPlayerEntity> entrant = new AtomicReference<>();
         AtomicReference<ServerPlayerEntity> rejoiner = new AtomicReference<>();
-        // Logs in while the self-select opening is held in the copy. / 在自选开局阶段于副本中被按住期间登录。
+        // Logs in while the self-select opening is held in the lobby. / 在大厅自选期间登录。
         AtomicReference<ServerPlayerEntity> lateLogin = new AtomicReference<>();
         AtomicReference<ServerWorld> copy = new AtomicReference<>();
         AtomicReference<CompletableFuture<SourceMapRetirement.Inspection>> retirement = new AtomicReference<>();
@@ -614,8 +615,8 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         GameMode selfSelect = WatheGameModes.GAME_MODES.get(SelfSelectService.MODE_ID);
         SelfSelectComponent opening = SelfSelectComponent.KEY.get(server.getScoreboard());
         AtomicReference<Object> held = new AtomicReference<>();
-        // The server tick and the opening's ticks left when the test first saw it in the copy.
-        // 测试第一次在副本里看到开局阶段时的服务器刻，以及当时开局阶段剩余的刻数。
+        // The server tick and the opening's ticks left when the test first saw it.
+        // 测试第一次看到开局阶段时的服务器刻，以及当时开局阶段剩余的刻数。
         int[] firstSeen = {0, 0};
         Map<UUID, Role> shownRoles = new HashMap<>();
         Map<UUID, List<Identifier>> shownTraits = new HashMap<>();
@@ -987,19 +988,34 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             return true;
         }, 2400));
 
-        // 9. A dual-select round. Its opening pick holds Wathe's start: the dispatcher's own initializeGame call comes
-        //    back with the copy still STARTING, and Wathe asks again every tick until the pick is over. The copy must
-        //    stay the round's place all that time: the players wait in it, then the round starts there, once.
-        // 9. 一局双选。开局抉择会按住 Wathe 的开局：分发流程自己的那次 initializeGame 调用返回时副本仍是 STARTING，此后 Wathe
-        //    每刻再问一次，直到抉择结束。这期间副本必须一直是这一局的所在：玩家在里面等待，随后对局就在那里开始，且只开始一次。
-        steps.add(new Step("dual-select-round-leaves-the-lobby", ctx -> {
+        // 9. The roster waits at separate lobby positions until the pick releases the start.
+        // 9. 双选名单在大厅各自的原位等待，直到抉择放行开局。
+        steps.add(new Step("ordinary-boarding-in-the-lobby", ctx -> {
             SlimeMaps.Status status = statusOf(server, MAP_A);
             expect(status.phase() != SlimeMaps.Phase.FAILED, "map A failed before the dual-select round: " + status.failure());
             if (status.phase() != SlimeMaps.Phase.READY || matchCopyOf(server, MAP_A) == null) return false;
             copy.set(matchCopyOf(server, MAP_A));
             expect(dualSelect != null, "the dual-select mode is not registered");
             expect(pick.phase() == DualRoleSelectionComponent.Phase.IDLE, "a dual-select pick is already running");
-            for (int seat = 0; seat < 12; seat++) table.add(onlineActor(lobby, "FlowDual" + seat, inReadyArea));
+            for (int seat = 0; seat < 12; seat++) {
+                table.add(onlineActor(lobby, "FlowDual" + seat, inReadyArea.add(seat % 4, 0, seat / 4)));
+            }
+            GameFunctions.startGame(lobby, WatheGameModes.MURDER, effect, WatheGameModes.MURDER.defaultStartTime * 60 * 20);
+            return true;
+        }, 2400));
+
+        steps.add(new Step("cancel-boarding-before-transfer", ctx -> {
+            if (pick.phase() == DualRoleSelectionComponent.Phase.IDLE) return false;
+            expect(pick.phase() == DualRoleSelectionComponent.Phase.BOARDING && copy.get().getPlayers().isEmpty(),
+                    "ordinary boarding did not wait in the lobby");
+            GameFunctions.stopGame(lobby);
+            expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE && lobbyGame.getFade() == 0,
+                    "stopping boarding tried to finalize a lobby round");
+            return true;
+        }, 100));
+
+        steps.add(new Step("dual-select-after-cancellation", ctx -> {
+            if (pick.phase() != DualRoleSelectionComponent.Phase.IDLE) return false;
             countDualSelectStarts();
             startsBefore[0] = dualSelectStarts;
             GameFunctions.startGame(lobby, dualSelect, effect, dualSelect.defaultStartTime * 60 * 20);
@@ -1008,25 +1024,33 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             return true;
         }, 2400));
 
-        steps.add(new Step("dual-select-pick-waits-in-the-copy", ctx -> {
+        steps.add(new Step("dual-select-pick-waits-in-the-lobby", ctx -> {
             ServerWorld arena = copy.get();
-            if (table.get(0).getServerWorld() != arena) {
+            if (pick.phase() == DualRoleSelectionComponent.Phase.IDLE) {
                 expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING,
-                        "the dual-select start was dropped before its players left the lobby");
+                        "the dual-select start was dropped before boarding");
                 return false;
             }
-            GameWorldComponent.GameStatus arenaStatus = GameWorldComponent.KEY.get(arena).getGameStatus();
-            expect(arenaStatus != GameWorldComponent.GameStatus.INACTIVE,
-                    "the start held for the pick was refused: the copy is INACTIVE with its " + arena.getPlayers().size()
-                            + " players inside, pick " + pick.phase());
-            expect(arenaStatus == GameWorldComponent.GameStatus.STARTING && pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING,
-                    "the preview offered nobody a pick (copy " + arenaStatus + ", pick " + pick.phase() + "): the fixture proves nothing");
+            expect(pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING, "the preview offered nobody a pick");
+            long positions = table.stream().map(ServerPlayerEntity::getPos).distinct().count();
+            expect(positions == table.size() && arena.getPlayers().isEmpty(),
+                    "boarding moved " + arena.getPlayers().size() + " players into the copy, distinct positions: " + positions);
             // The hold can undo a teleport, but not an inventory wipe. The same sweep must still reset a bystander.
             // 按住开局能把传送走的玩家拉回来，却不能恢复背包。同一次清理仍须重置名单外的玩家。
             ServerPlayerEntity participant = table.getFirst();
-            outsider.set(onlineActor(arena, "FlowOutsider", participant.getPos()));
+            lobbyAreas.setPlayArea(new Box(origin).expand(4));
+            outsider.set(onlineActor(lobby, "FlowOutsider", participant.getPos()));
             participant.getInventory().setStack(0, new ItemStack(Items.DIAMOND));
             outsider.get().getInventory().setStack(0, new ItemStack(Items.DIAMOND));
+            // The fixture's legacy world also advances the lobby clock, so natural ticks can skip every multiple of 20.
+            // 测试的旧地图也会推进大厅时钟，自然走刻可能跳过所有 20 的倍数。
+            long time = lobby.getTime();
+            try {
+                server.getSaveProperties().getMainWorldProperties().setTime(time - time % 20);
+                lobbyGame.serverTick();
+            } finally {
+                server.getSaveProperties().getMainWorldProperties().setTime(time);
+            }
             quiet[0] = 0;
             return true;
         }, 400));
@@ -1034,19 +1058,18 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
         steps.add(new Step("dual-select-pick-holds-the-start", ctx -> {
             ServerWorld arena = copy.get();
             GameWorldComponent arenaGame = GameWorldComponent.KEY.get(arena);
-            expect(arenaGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING,
-                    "the start held for the pick was refused after " + quiet[0] + " ticks: the copy is "
-                            + arenaGame.getGameStatus() + " with its " + arena.getPlayers().size() + " players inside");
+            expect(arenaGame.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE && arena.getPlayers().isEmpty(),
+                    "the copy started or admitted players during boarding");
             expect(pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING, "the pick ended early: " + pick.phase());
             expect(dualSelectStarts == startsBefore[0] && arenaGame.getRoles().isEmpty(), "the round started during the pick");
-            expect(table.stream().allMatch(player -> player.getServerWorld() == arena), "a player left the copy during the pick");
+            expect(table.stream().allMatch(player -> player.getServerWorld() == lobby)
+                            && table.stream().map(ServerPlayerEntity::getPos).distinct().count() == table.size(),
+                    "boarding stacked the waiting players");
             expect(voter.get().getServerWorld() == lobby, "an observer entered the copy before the roles were dealt");
-            expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE
-                            && statusOf(server, MAP_A).phase() == SlimeMaps.Phase.ACTIVE,
-                    "the held round is not the copy's alone: lobby " + lobbyGame.getGameStatus() + ", map " + statusOf(server, MAP_A).phase());
             if (++quiet[0] < 60) return false;
             expect(outsider.get().getInventory().isEmpty(), "the periodic reset skipped a bystander in the play area");
             removeOnline(outsider.getAndSet(null));
+            lobbyAreas.setPlayArea(playAreaBefore);
             expect(table.getFirst().getInventory().getStack(0).isOf(Items.DIAMOND),
                     "the periodic reset wiped a held dual-select player");
             // Every tick's attempt reached the pick: its clock ran. / 每一刻的尝试都到达了抉择：它的计时在走。
@@ -1058,11 +1081,14 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             ServerWorld arena = copy.get();
             GameWorldComponent arenaGame = GameWorldComponent.KEY.get(arena);
             SlimeMaps.Status status = statusOf(server, MAP_A);
-            expect(arenaGame.getGameStatus() != GameWorldComponent.GameStatus.INACTIVE && status.phase() == SlimeMaps.Phase.ACTIVE,
+            if (pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING) {
+                expect(arena.getPlayers().isEmpty(), "a player entered the copy before the pick ended");
+                return false;
+            }
+            expect(arenaGame.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE && status.phase() == SlimeMaps.Phase.ACTIVE,
                     "the dual-select round was dropped at the end of its pick: copy " + arenaGame.getGameStatus()
                             + ", map " + status.phase() + " " + status.failure());
             expect(table.stream().allMatch(player -> player.getServerWorld() == arena), "a player left the copy before the round started");
-            if (arenaGame.getGameStatus() != GameWorldComponent.GameStatus.ACTIVE) return false;
             expect(dualSelectStarts == startsBefore[0] + 1, "the round started " + (dualSelectStarts - startsBefore[0]) + " times");
             expect(pick.phase() == DualRoleSelectionComponent.Phase.IDLE, "the pick outlived the start of its round: " + pick.phase());
             expect(table.stream().allMatch(player -> arenaGame.getRole(player) != null),
@@ -1092,19 +1118,9 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
 
         // 10. A self-select round. Its opening holds Wathe's start for 45 s, and the service drops an opening whose
         //     start is no longer attempted (its last attempt more than one tick old at the end of a tick). So the
-        //     pipeline must bring every tick's attempt of the copy to the opening: the dispatcher's first call opens
-        //     it (the copy's own attempt later in that tick must not move its clock), each later tick counts it down
-        //     by exactly one, and the attempt that ends it, 900 ticks after the first, runs the real start in that
-        //     same call, after the silence is lifted. The round then starts once, with the roles and traits the
-        //     opening settled. A player who logs in once the start is dispatched, while the copy is STARTING, is
-        //     routed to the lobby and stays outside all of it: no opening view, no silence, no faction line, no
-        //     role; like every other player outside the roster, they watch the round once it runs.
-        // 10. 一局自选。开局阶段会按住 Wathe 的开局 45 秒，而服务会丢弃开局不再被尝试的开局阶段（刻末时最近一次尝试已超过
-        //     一刻）。因此流程必须把副本每一刻的尝试都送到开局阶段：分发流程的第一次调用打开它（同一刻稍后副本自己的尝试不得推进
-        //     计时），此后每一刻恰好让它倒数一刻，第一次尝试之后第 900 刻的那次尝试结束它，并在同一次调用里、沉默解除之后运行真正的
-        //     开局。随后对局只开始一次，使用开局阶段确定的身份与词条。在开局已被分发、副本处于 STARTING 期间登录的玩家会被送往
-        //     大厅，并始终处于这一切之外：没有开局视图、不被沉默、没有阵营频道、没有身份；与名单外的其他玩家一样，对局开始后
-        //     他进入观战。
+        //     lobby drives it once per tick. The frozen copy supplies the rules but admits nobody for 900 ticks.
+        //     A late login watches the round once it starts, without joining the selection or its channels.
+        // 10. 自选由大厅逐刻驱动，冻结副本提供规则，但 900 刻内不接收玩家。中途登录者不进入选角与频道，开局后观战。
         steps.add(new Step("self-select-round-leaves-the-lobby", ctx -> {
             if (voting.isVotingActive()) voting.reset();
             SlimeMaps.Status status = statusOf(server, MAP_A);
@@ -1124,35 +1140,24 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             return true;
         }, 2400));
 
-        steps.add(new Step("self-select-opening-waits-in-the-copy", ctx -> {
+        steps.add(new Step("self-select-opening-waits-in-the-lobby", ctx -> {
             ServerWorld arena = copy.get();
-            if (table.get(0).getServerWorld() != arena) {
-                expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING,
-                        "the self-select start was dropped before its players left the lobby");
-                expect(SelfSelectFlowAccess.opening(server) == null, "the opening began in the lobby");
-                return false;
-            }
-            GameWorldComponent.GameStatus arenaStatus = GameWorldComponent.KEY.get(arena).getGameStatus();
-            expect(arenaStatus == GameWorldComponent.GameStatus.STARTING && opening.phase() == SelfSelectComponent.Phase.CHOOSING
-                            && SelfSelectFlowAccess.runsIn(server, arena),
-                    "the dispatcher's start attempt did not open the opening in the copy (copy " + arenaStatus
-                            + ", opening " + opening.phase() + ")");
+            expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING,
+                    "the lobby released the self-select start before the opening");
+            if (opening.phase() == SelfSelectComponent.Phase.IDLE) return false;
+            expect(opening.phase() == SelfSelectComponent.Phase.CHOOSING && SelfSelectFlowAccess.runsIn(server, arena),
+                    "the opening did not use the destination map");
             held.set(SelfSelectFlowAccess.opening(server));
             table.getFirst().getInventory().setStack(0, new ItemStack(Items.DIAMOND));
             firstSeen[0] = server.getTicks();
             firstSeen[1] = opening.ticksLeft();
-            // The lobby's dispatch opened it in this tick and the copy's own tick attempted the start again: the
-            // clock counts ticks, not attempts, so the whole time is left.
-            // 大厅的分发在这一刻打开了它，副本自己的 tick 又尝试了一次开局：计时按刻而不是按尝试次数，因此时间一刻未少。
             expect(firstSeen[1] == SelfSelectComponent.TOTAL_TICKS,
                     "the opening lost time in the tick it began: " + firstSeen[1] + " ticks left");
             expect(SelfSelectFlowAccess.lastHoldTick(server) == server.getTicks(),
                     "the opening was not attempted in the tick that opened it");
             expect(SelfSelectComms.isOpen() && table.stream().allMatch(player -> SelfSelectComms.isParticipant(player.getUuid())),
                     "the roster is not under the opening's silence");
-            // The start is dispatched, the copy is STARTING and the opening runs: now somebody logs in, standing in
-            // the lobby's ready area as a player who logged out there would.
-            // 开局已分发，副本处于 STARTING，开局阶段正在进行：此时有人登录，并像在准备区下线的玩家那样站在大厅的准备区里。
+            // Log in inside the ready area after the roster lock. / 名单锁定后在准备区内登录。
             lateLogin.set(loggedInActor(server, "FlowSelfLate", inReadyArea));
             expect(lateLogin.get().getServerWorld() == lobby, "the login during the opening did not land in the lobby");
             return true;
@@ -1167,8 +1172,8 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             expect(SelfSelectFlowAccess.opening(server) == held.get(), "the opening was dropped or replaced" + at);
             expect(table.getFirst().getInventory().getStack(0).isOf(Items.DIAMOND),
                     "the periodic reset wiped a held self-select player" + at);
-            expect(arenaGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING,
-                    "the start held for the opening was refused: the copy is " + arenaGame.getGameStatus() + at);
+            expect(arenaGame.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE && arena.getPlayers().isEmpty(),
+                    "the copy started or admitted players during self-select" + at);
             // Exactly one attempt reached the opening in this tick: its clock moved by one, and the attempt is this
             // tick's. / 这一刻恰好有一次尝试到达开局阶段：它的计时走了一刻，且这次尝试就发生在这一刻。
             expect(opening.ticksLeft() == left, "the opening's clock is not one tick per server tick: expected " + left + at);
@@ -1183,13 +1188,11 @@ public final class SlimeMapFlowGameTest implements FabricGameTest {
             }
             expect(selfSelectStarts == startsBefore[0] && arenaGame.getRoles().isEmpty(), "the round started during the opening" + at);
             expect(SelfSelectComms.isOpen(), "the silence ended during the opening" + at);
-            expect(table.stream().allMatch(player -> player.getServerWorld() == arena), "a player left the copy during the opening");
+            expect(table.stream().allMatch(player -> player.getServerWorld() == lobby), "a player left during self-select");
             expect(voter.get().getServerWorld() == lobby, "an observer entered the copy before the roles were dealt");
-            expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.INACTIVE
-                            && statusOf(server, MAP_A).phase() == SlimeMaps.Phase.ACTIVE,
-                    "the held round is not the copy's alone: lobby " + lobbyGame.getGameStatus() + ", map " + statusOf(server, MAP_A).phase());
-            // The player who logged in after the dispatch is no part of the opening, in any tick of it.
-            // 在分发之后登录的玩家，在开局阶段的任何一刻都不属于它。
+            expect(lobbyGame.getGameStatus() == GameWorldComponent.GameStatus.STARTING
+                            && statusOf(server, MAP_A).phase() == SlimeMaps.Phase.READY,
+                    "the lobby released the start before the opening ended" + at);
             ServerPlayerEntity late = lateLogin.get();
             expect(late.getServerWorld() == lobby && !late.isSpectator(), "the late login left the lobby during the opening" + at);
             if (tick - firstSeen[0] >= 10) {

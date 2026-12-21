@@ -5,7 +5,7 @@ import dev.caecorthus.sparkdlc.component.WitchWorldComponent;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Phase;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectComponent.Seat;
-import dev.caecorthus.sparkdlc.mixin.wathe.GameFunctionsAccessor;
+import dev.caecorthus.sparkdlc.round.mapreset.api.SlimeRuntimeAccess;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
 import dev.caecorthus.sparkdlc.util.RoleDisplayTextRules;
 import dev.doctor4t.wathe.api.GameMode;
@@ -24,7 +24,6 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
@@ -102,6 +101,7 @@ public final class SelfSelectService {
                 SelfSelectComms.onChat(context.player(), payload.text()));
         ServerPlayNetworking.registerGlobalReceiver(SelfSelectEmoteC2SPayload.ID, (payload, context) ->
                 emote(context.player(), payload.emote(), payload.option()));
+        SlimeRuntimeAccess.registerStartHold(SelfSelectService::holdStart);
         ServerTickEvents.END_SERVER_TICK.register(SelfSelectService::dropAbandonedOpening);
         // Fabric may fire DISCONNECT on the network thread; the opening and its communication rules change on the
         // server thread only. execute() runs at once on the server thread and otherwise queues, well before the same
@@ -127,6 +127,9 @@ public final class SelfSelectService {
      * {@code /sparkdlc forcePromotion}）会被拒绝：在本模式下由玩家自己的选择决定。
      */
     public static boolean isRoundInProgress(MinecraftServer server) {
+        if (current(server) != null) {
+            return true;
+        }
         for (ServerWorld world : server.getWorlds()) {
             GameWorldComponent game = GameWorldComponent.KEY.get(world);
             if (isSelfSelectRound(game) && game.getGameStatus() != GameWorldComponent.GameStatus.INACTIVE) {
@@ -138,12 +141,16 @@ public final class SelfSelectService {
 
     /**
      * Called at the head of every {@code GameFunctions.initializeGame}; returns whether this start attempt is held.
-     * The opening's clock moves once per server tick, whatever the number of attempts in it: in the tick the opening
-     * begins, the map workflow's dispatch and the match copy's own tick both attempt the start.
-     * 在每次 {@code GameFunctions.initializeGame} 开头调用；返回本次开局尝试是否被按住。无论一刻内有多少次尝试，开局阶段的计时
-     * 每个服务器刻只走一次：在开局阶段开始的那一刻，地图流程的分发与比赛副本自己的 tick 都会尝试开局。
+     * The opening's clock moves once per server tick. Shared lobbies drive it before transfer; the copy's own
+     * initialization sees the ready board in the tick of release.
+     * 开局阶段每个服务器刻只计时一次。共享大厅在传送前推进计时，放行当刻副本初始化直接使用已确定的结果。
      */
     public static boolean holdStart(ServerWorld world) {
+        return holdStart(world, null);
+    }
+
+    /** The shared lobby supplies its locked roster before the destination starts. / 共享大厅在副本开局前传入锁定名单。 */
+    private static boolean holdStart(ServerWorld world, @Nullable List<ServerPlayerEntity> roster) {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
         if (!isSelfSelectRound(game)) {
             return false;
@@ -152,7 +159,7 @@ public final class SelfSelectService {
         SelfSelectComponent board = board(server);
         SelfSelectOpening current = current(server);
         if (current == null) {
-            return begin(world, game, board);
+            return begin(world, game, DrawPreview.readyPlayers(world, roster));
         }
         if (!world.getRegistryKey().equals(current.worldKey)) {
             // A second self-select round elsewhere waits for this opening to finish.
@@ -170,7 +177,8 @@ public final class SelfSelectService {
             return true;
         }
         current.lastHoldTick = now;
-        holdInPlace(world, current.anchors);
+        List<ServerPlayerEntity> waiting = roster == null ? world.getPlayers() : roster;
+        DrawPreview.holdInPlace(waiting, current.anchors);
         int ticksLeft = board.ticksLeft() - 1;
         if (ticksLeft <= 0) {
             // The opening is over: this very attempt runs the real start, which deals the final roles.
@@ -182,7 +190,7 @@ public final class SelfSelectService {
         if (ticksLeft == SelfSelectComponent.READ_TICKS) {
             // The draw reads the picks themselves, so one made since the last tick counts although it was never sent.
             // 抽签读取的是选择本身，因此上一刻之后才做出的选择虽然从未发出，同样算数。
-            SelfSelectDraw.settle(current, world, game, new Random(world.getRandom().nextLong()));
+            SelfSelectDraw.settle(current, world, game, new Random(world.getRandom().nextLong()), waiting);
             publish(board, current, Phase.READING, ticksLeft);
             return true;
         }
@@ -220,9 +228,7 @@ public final class SelfSelectService {
         }
     }
 
-    private static boolean begin(ServerWorld world, GameWorldComponent game, SelfSelectComponent board) {
-        MinecraftServer server = world.getServer();
-        List<ServerPlayerEntity> players = GameFunctionsAccessor.sparkdlc$getReadyPlayerList(world);
+    private static boolean begin(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
         if (players.isEmpty()) {
             return false;
         }
@@ -458,22 +464,6 @@ public final class SelfSelectService {
         pinnedTraits = null;
         pinnedWorld = null;
         return mine ? plan : null;
-    }
-
-    /**
-     * Keeps every participant where the preview found them, so the ready list Wathe reads at the real start is the one
-     * the roles were dealt to.
-     * 让每名参与者留在预览时的位置，使 Wathe 真正开局时读取的就绪名单就是发牌时的那一份。
-     */
-    private static void holdInPlace(ServerWorld world, Map<UUID, Vec3d> anchors) {
-        for (ServerPlayerEntity player : world.getPlayers()) {
-            Vec3d anchor = anchors.get(player.getUuid());
-            if (anchor != null && player.getPos().squaredDistanceTo(anchor) > 0.01D) {
-                player.requestTeleport(anchor.x, anchor.y, anchor.z);
-                player.setVelocity(Vec3d.ZERO);
-                player.velocityModified = true;
-            }
-        }
     }
 
     /**

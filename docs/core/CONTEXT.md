@@ -100,7 +100,10 @@ This glossary describes the runtime contract vocabulary used by code and tests.
   (the lock already holds during it). Notices use the action bar because Wathe
   hides chat in-game. Clients stay locked until the server's close sync arrives.
 - **Shared lobby and published arenas**: `round/mapreset/slime/SlimeMaps` keeps voting and countdown in the
-  overworld, locks its ready-area roster at full black and starts a pinned native Slime match copy. Finalization
+  overworld and locks its ready-area roster at full black. The lobby asks the game modes' `SlimeRuntimeAccess.registerStartHold`
+  rules each tick, with the frozen match copy's settings and the original players still at their own positions. The copy stays
+  INACTIVE until the opening releases: only then does `SlimeMaps.dispatch` transfer the roster, activate the copy
+  and start the round in the same tick. A reconnect or late arrival is outside the locked roster. Finalization
   returns players to the same lobby; mid-round joins spectate. `SharedLobbyConfig` persists the public ready area
   separately from match geometry. `mapedit` supplies shared editing copies, automatically persisted drafts
   and explicit atomic publication; existing matches retain their original archive pins. `sparkdlc.command.map.edit`

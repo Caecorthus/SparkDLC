@@ -5,16 +5,36 @@ import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeSharedWorldData;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeWorldContext;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
-/** Narrow shared-core contract for optional mod storage adapters. */
+/** Runtime hooks for map storage and players moving between lobby and arena. / 地图存储与大厅和副本间玩家转移的运行时接口。 */
 public final class SlimeRuntimeAccess {
+    private static final List<BiPredicate<ServerWorld, List<ServerPlayerEntity>>> START_HOLDS = new CopyOnWriteArrayList<>();
+
     private SlimeRuntimeAccess() { }
+
+    /** At full fade, before transfer: the destination supplies the rules, the locked players are still in the lobby.
+     * Return true to wait until the next tick. / 全黑后传送前，目标副本提供规则，锁定名单仍在大厅。返回 true 等到下一刻。
+     */
+    public static void registerStartHold(BiPredicate<ServerWorld, List<ServerPlayerEntity>> hold) {
+        START_HOLDS.add(hold);
+    }
+
+    public static boolean holdsStart(ServerWorld destination, List<ServerPlayerEntity> players) {
+        for (var hold : START_HOLDS) {
+            if (hold.test(destination, players)) return true;
+        }
+        return false;
+    }
+
     public static boolean isInstance(World world) { return NativeSlimeWorld.isRuntime(world); }
     public static @Nullable ServerWorld current() { return SlimeWorldContext.current(); }
     public static Scope enter(ServerWorld world) {

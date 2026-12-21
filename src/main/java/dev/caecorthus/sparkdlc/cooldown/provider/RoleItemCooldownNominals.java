@@ -40,7 +40,6 @@ import dev.caecorthus.sparkdlc.role.killer.timestealer.TimeStealerRules;
 import dev.caecorthus.sparkdlc.role.jiahao.insider.InsiderRules;
 import dev.caecorthus.sparkdlc.role.jiahao.sphinxhao.SphinxHaoRules;
 import dev.caecorthus.sparkdlc.role.witch.abysslistener.AbyssListenerRules;
-import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerRules;
 import dev.caecorthus.sparkdlc.role.witch.riftwalker.gate.RiftGatePlacementService;
 import net.minecraft.item.Item;
 import net.minecraft.registry.Registries;
@@ -133,9 +132,7 @@ final class RoleItemCooldownNominals implements ItemCooldownNominalProvider {
             entries.put(SparkDlcItems.FIRE_POKER_ID, FirePokerRules.COOLDOWN_TICKS);
             // Abyss Listener Shriek Gun: the post-shot cooldown, not the 60 s initial one. / 聆渊者啸音铳：开火后冷却，而非首次 60 秒。
             entries.put(SparkDlcItems.SHRIEK_GUN_ID, AbyssListenerRules.GUN_COOLDOWN_TICKS);
-            // Potion launcher and Rift Gate: 1 s anti-repeat writes, listed so every own-role item write has a nominal.
-            // 药炮筒与裂隙门：1 秒防连按写入，列入以保证本模组职业的每个物品写入都有标准冷却。
-            entries.put(SparkDlcItems.POTION_LAUNCHER_ID, PotionGunnerRules.RELOAD_LOCK_TICKS);
+            // Rift Gate: the 1 s anti-repeat counts as a nominal. / 裂隙门：1 秒防连按计作标准冷却。
             entries.put(SparkDlcItems.RIFT_GATE_ID, RiftGatePlacementService.PLACE_COOLDOWN_TICKS);
             // USEC rifle: the 2 s bolt (Fast Reload x0.7 is per player), not the 60 s round-start lock; UsecCooldowns is
             // its only writer.

@@ -10874,9 +10874,8 @@ White Cane (its tap writes the 5 s window plus the 10 s cooldown), Ninja shurike
 written when a hook cycle ends), Feather Blade, Knockout Drug, Ceremonial Sword dash, Fire Poker, Shriek Gun,
 USEC rifle (the 2 s bolt), the 狮身豪 hand gun (2 s after a shot, 1 s after a load, the longer of the two), the
 Barbarian Blade (6 s after a blow), the Tomato (20 s after a throw, a hit received and a trip), the Ora Fist (12 s after the 20th punch), the Ripple
-(60 s after a use), and the 1 s
-anti-repeat writes of the potion launcher and the Rift Gate, which no current
-consumer reaches) and of NoellesRoles items with a public constant (Antidote, Repair Tool, Poison Needle) plus the
+(60 s after a use), and the Rift Gate's 1 s anti-repeat cooldown, which no current consumer reaches)
+and of NoellesRoles items with a public constant (Antidote, Repair Tool, Poison Needle) plus the
 200-tick neutral master key; round-start cooldowns are not nominals, and Wathe items fall through to Wathe's own
 table. The local `SparkWitchItemCooldownNominalsTest` scans every main source file for item cooldown writes (direct,
 through a local `ItemCooldownManager`, or through a ticks-parameter helper) and requires each written constant, by its
@@ -11221,10 +11220,11 @@ special-accomplice pool from `PotionGunnerFeatureService`, and its post-promotio
     (`client/mixin/input/SelectedSlotFlushInvoker`), which the server would otherwise refuse as not holding.
   - Use never checks the role (owner rule 2026-10-04, `util/OffMatchUse`). The server re-checks, in order: the
     shot's mode (a dead participant of an `ACTIVE` round is refused), launcher in the main hand, not a spectator, not
-    stunned, no Seeker session, no SparkTraits weapon block, the 20-tick launcher cooldown, and a loaded shell.
+    stunned, no Seeker session, no SparkTraits weapon block, no externally imposed item cooldown, and a loaded shell.
+    Firing consumes the loaded shell without starting a cooldown; the holder can reload and fire immediately.
   - A living participant of a round that is exactly `ACTIVE` fires a match shot, whatever its role (a non-gunner
     keeps a launcher it holds; only the +15 hit reward stays with the Potion Gunner). Anyone else (no match, `STARTING`, `STOPPING` once the winner is decided, or a lobby
-    player during an `ACTIVE` match) fires a presentation shot: it consumes the shell, cools down and sounds like
+    player during an `ACTIVE` match) fires a presentation shot: it consumes the shell and sounds like
     any shot, but its backblast and burst play only sound and particles, it breaks no Seeker device, and it records
     no replay line.
   - The payload is also on the stun and Seeker-session deny lists.

@@ -23,7 +23,7 @@ public final class PotionLauncherLoadRules {
         REFUSE_LOADED,
         /** Loading or unloading while stunned or in a Seeker session; refused silently. / 眩晕或遥控中装填/退弹；静默拒绝。 */
         REFUSE_LOCKED,
-        /** The barrel is still cooling from the last shot; refused with the remaining time. / 炮筒仍在上一发的冷却中；提示剩余时间后拒绝。 */
+        /** An external cooldown blocks loading, not unloading. / 外部冷却只阻止装弹，不阻止退弹。 */
         REFUSE_RELOADING;
 
         /**
@@ -43,7 +43,7 @@ public final class PotionLauncherLoadRules {
      * @param eligible    the clicker is in creative mode, a free holder (not a match participant), or a living,
      *                    playing participant of any role
      * @param locked      the clicker is stunned by a Control Expert or locked in a Seeker remote session
-     * @param reloading   the barrel is still cooling from its last shot, so it refuses shells
+     * @param reloading   an external item cooldown is active
      */
     public static Action decide(boolean rightClick, @Nullable PotionShellType cursorShell, boolean cursorEmpty,
                                 @Nullable PotionShellType loaded, boolean eligible, boolean locked,
@@ -62,8 +62,6 @@ public final class PotionLauncherLoadRules {
         if (locked) {
             return Action.REFUSE_LOCKED;
         }
-        // Unloading is always allowed: the owner only forbids loading during the reload lock.
-        // 退弹始终允许：所有者只禁止冷却期间装弹。
         return reloading && wanted == Action.LOAD ? Action.REFUSE_RELOADING : wanted;
     }
 }

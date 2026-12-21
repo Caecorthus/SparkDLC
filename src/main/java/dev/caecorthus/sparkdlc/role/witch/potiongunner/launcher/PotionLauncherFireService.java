@@ -61,14 +61,11 @@ public final class PotionLauncherFireService {
     }
 
     /**
-     * Spawns the shell first; only a spawned shell clears the load, starts the anti-double-click cooldown, plays the
-     * loud launch sound to everyone nearby (counterplay information), records one replay line, and vents the
-     * backblast. A failed launch keeps the shell loaded. The cooldown is a plain vanilla write: it is the holder's own
-     * launcher. A presentation shot does the same except that its shell and backblast touch nobody and it records no
-     * replay line, since it belongs to no match.
-     * 先生成炮弹；只有成功生成才清除装填、开始防连点冷却、向附近所有人播放响亮的发射声（给对手的反制信息）、记录一条回放
-     * 并喷出尾焰。发射失败则保留已装填的炮弹。冷却直接用原版写入：这是持有者自己的炮筒。仅表现的射击流程相同，只是其炮弹与
-     * 尾焰不触及任何人，也不记录回放，因为它不属于任何对局。
+     * Only a spawned shell clears the load, plays the loud launch sound to everyone nearby (counterplay information),
+     * records one replay line and vents the backblast. The empty barrel prevents a duplicate shot without delaying
+     * reloading. A presentation shot affects nobody and records no replay line, since it belongs to no match.
+     * 只有成功生成炮弹才清除装填、向附近所有人播放响亮的发射声（给对手的反制信息）、记录一条回放并喷出尾焰。
+     * 空炮筒不能重复开火，但可以立即装弹。场外射击的炮弹和尾焰不触及任何人，也不记录回放，因为它不属于任何对局。
      */
     private static void launch(ServerPlayerEntity player, ItemStack launcher, FirePotionLauncherC2SPacket payload,
                                OffMatchUse.Mode mode) {
@@ -83,7 +80,6 @@ public final class PotionLauncherFireService {
             return;
         }
         PotionLauncherLoad.setLoaded(launcher, null);
-        player.getItemCooldownManager().set(launcher.getItem(), PotionGunnerRules.RELOAD_LOCK_TICKS);
         ServerWorld world = player.getServerWorld();
         world.playSound(null, player.getX(), player.getEyeY(), player.getZ(),
                 SoundEvents.ENTITY_FIREWORK_ROCKET_LAUNCH, SoundCategory.PLAYERS, 3.0F, 0.55F);

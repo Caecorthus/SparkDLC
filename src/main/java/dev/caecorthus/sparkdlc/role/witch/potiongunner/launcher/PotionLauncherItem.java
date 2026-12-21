@@ -169,8 +169,7 @@ public class PotionLauncherItem extends Item {
     }
 
     /**
-     * Ticks left on the launcher's item cooldown (the reload lock, as a Control Expert may have lengthened it).
-     * 炮筒物品冷却的剩余刻数（即装填封锁，可能已被控场专家延长）。
+     * Only external effects can put the launcher on cooldown. / 炮筒只会因外部效果进入冷却。
      */
     private static int remainingCooldown(ServerPlayerEntity player, Item item) {
         if (!(player.getItemCooldownManager() instanceof ItemCooldownManagerAccessor accessor)

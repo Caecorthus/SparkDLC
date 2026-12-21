@@ -24,10 +24,13 @@ import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastRules;
 import dev.caecorthus.sparkdlc.item.grenade.GrenadeBlastService;
 import dev.caecorthus.sparkdlc.item.m67.M67Rules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.net.FirePotionLauncherC2SPacket;
 import dev.caecorthus.sparkdlc.role.civilian.bear.BearItems;
 import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneRules;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionGunnerRules;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.PotionShellType;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher.PotionLauncherFireService;
+import dev.caecorthus.sparkdlc.role.witch.potiongunner.launcher.PotionLauncherLoad;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastContext;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastHit;
 import dev.caecorthus.sparkdlc.role.witch.potiongunner.shell.PotionBlastResolver;
@@ -52,6 +55,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.damage.DamageSources;
+import net.minecraft.inventory.StackReference;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
@@ -65,6 +69,8 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.ClickType;
+import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
@@ -839,6 +845,30 @@ public final class BlastBodyDamageGameTest implements FabricGameTest {
             check(body.totalHealth() == BodyHealthRules.TOTAL_MAX,
                     "with health mode off the pool was touched: " + body.totalHealth());
         } finally {
+            round.restore();
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aTrShotAllowsImmediateReloadAndFire(TestContext context) {
+        Round round = new Round(context, "tr_reload");
+        ServerPlayerEntity gunner = round.enlist("gunner", SparkDlcRoles.potionGunner(), ALOFT);
+        try {
+            round.begin(false);
+            ItemStack launcher = new ItemStack(SparkDlcItems.potionLauncher());
+            gunner.setStackInHand(Hand.MAIN_HAND, launcher);
+            for (PotionShellType type : List.of(PotionShellType.TR, PotionShellType.DK)) {
+                ItemStack shell = new ItemStack(SparkDlcItems.potionShell(type));
+                launcher.onClicked(shell, gunner.playerScreenHandler.getSlot(36), ClickType.RIGHT, gunner,
+                        StackReference.EMPTY);
+                check(shell.isEmpty() && PotionLauncherLoad.isLoaded(launcher), "could not load " + type);
+                PotionLauncherFireService.fire(gunner, new FirePotionLauncherC2SPacket(0.0F, 0.0F));
+                check(!PotionLauncherLoad.isLoaded(launcher), "could not fire " + type);
+            }
+        } finally {
+            round.world.getEntitiesByClass(PotionShellEntity.class, gunner.getBoundingBox().expand(2.0),
+                    shell -> gunner.getUuid().equals(shell.gunnerUuid())).forEach(Entity::discard);
             round.restore();
         }
         context.complete();

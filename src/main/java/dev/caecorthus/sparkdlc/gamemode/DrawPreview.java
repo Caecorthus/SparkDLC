@@ -6,19 +6,15 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.Supplier;
 
 /**
- * The one flag for a preview of Wathe's role draw: a game mode that lets its players pick before the round runs the
- * draw once ahead of the start, to see who would get which role, and takes everything back in the same call. While
- * {@link #isPreviewing()} is true the draw's hand-out steps (RoleAssigned, role history, committing traits) must not
- * run. The dual-select preview looks at the roles only; the self-select preview also wants the round's trait plan
- * ({@link #plansTraits()}), which the trait feature then makes ahead of the round and hands over through
- * {@link #keepPlannedTraits}. Server thread only; a preview runs inside one call.
- * <p>
- * Wathe 身份抽取“预览”的唯一标记：让玩家在开局前自选的模式会在开局之前先运行一次抽取，看谁会拿到哪个身份，并在同一次调用内把一切
- * 收回。{@link #isPreviewing()} 为真期间，抽取的发放步骤（RoleAssigned、身份历史、提交词条）不得运行。双选预览只看身份；自选预览
- * 还需要本局的词条方案（{@link #plansTraits()}），此时词条功能会提前制定方案，并通过 {@link #keepPlannedTraits} 交出。仅服务器
- * 线程；一次预览在一次调用内完成。
+ * Wathe's synchronous preview never grants equipment or records history. Ordinary rounds and self select pin
+ * traits here; a dual deal with a genuine choice waits for the final role. The world is restored before returning.
+ * 同步预抽不发装备、不计历史。普通局和自选在这里预定词条，确实有选项的双选等待最终身份。返回前还原世界。
  */
 public final class DrawPreview {
+    /** Both shots finish before the actual deal or either pick clock. / 两幕在正式发牌或开始选角计时前播完。 */
+    public static final int FACTION_TICKS = 15 * 20;
+    public static final int ENTRANCE_TICKS = 8 * 20;
+
     private static boolean previewing;
     private static boolean plansTraits;
     private static @Nullable PlannedRoundTraits plannedTraits;

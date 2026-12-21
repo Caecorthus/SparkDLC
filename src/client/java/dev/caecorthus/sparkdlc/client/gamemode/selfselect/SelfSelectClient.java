@@ -26,11 +26,11 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Client half of the self-select opening: puts up the black opening screen while the synced board is open for this
+ * Client half of the self-select opening: puts up the black opening screen after the faction reveal for this
  * player and takes it down when the opening ends. Only this class opens or closes the screen; the screen follows the
  * board by itself (a new pick, the faction's picks, the draw, a re-deal).
  * <p>
- * Everyone stays inside the black screen for the whole opening (owner 2026-12-14), so unlike dual select this watcher
+ * Everyone stays on this screen through picks and reading (owner 2026-12-14), so unlike dual select this watcher
  * covers again whatever replaces the screen (a container the server opens is closed through the player, so the
  * server learns of it). What it leaves alone:
  * <ul>
@@ -51,8 +51,8 @@ import java.util.UUID;
  * {@link SelfSelectEmoteS2CPayload}; the killers have them too) and who of a talking faction has the microphone open
  * ({@link #talkers()}, fed by Simple Voice Chat's threads). Both are emptied exactly when the faction chat is.
  * <p>
- * 自选开局阶段的客户端部分：同步告示板对本玩家开放期间显示全黑的开局界面，阶段结束时撤下。只有本类打开或关闭该界面；界面自行
- * 跟随告示板（新的选择、阵营成员的选择、抽签、重新发牌）。整个开局阶段所有人都留在黑色界面里（所有者 2026-12-14），因此与双选
+ * 自选开局阶段的客户端部分：向本玩家展示阵营后显示全黑的开局界面，阶段结束时撤下。只有本类打开或关闭该界面；界面自行
+ * 跟随告示板（新的选择、阵营成员的选择、抽签、重新发牌）。选择与阅读期间所有人都留在黑色界面里（所有者 2026-12-14），因此与双选
  * 不同：任何替换掉本界面的界面都会被重新盖住（服务端打开的容器经由玩家关闭，让服务端知道）。不去盖的有两类：其一是不能与之争抢的
  * 原版界面——死亡界面、地形加载、确认界面（服务端资源包提示、链接）、断开连接或进度提示；其二是玩家按 Esc 打开的游戏菜单以及玩家
  * 从它进入的界面（选项及其下各界面、其他模组的设置）——{@link SelfSelectMenuPath} 只在“已在路径上的界面处理完一次点击或按键后，
@@ -162,7 +162,7 @@ public final class SelfSelectClient {
         }
         SelfSelectComponent board = SelfSelectComponent.KEY.get(client.world.getScoreboard());
         View view = board.localView();
-        if (!board.isOpen() || !view.concerns() || !view.seat().talks()) {
+        if (!board.showingSheet() || !view.concerns() || !view.seat().talks()) {
             return;
         }
         // The line belongs to the group the board shows now. / 这一行属于告示板当前显示的分组。
@@ -178,7 +178,7 @@ public final class SelfSelectClient {
         }
         SelfSelectComponent board = SelfSelectComponent.KEY.get(client.world.getScoreboard());
         View view = board.localView();
-        if (!board.isOpen() || !view.concerns() || !view.seat().signals()) {
+        if (!board.showingSheet() || !view.concerns() || !view.seat().signals()) {
             return;
         }
         // The emote belongs to the group the board shows now. / 这个表情属于告示板当前显示的分组。
@@ -214,7 +214,7 @@ public final class SelfSelectClient {
         SelfSelectComponent board = SelfSelectComponent.KEY.get(client.world.getScoreboard());
         View view = board.localView();
         Screen current = client.currentScreen;
-        if (!board.isOpen() || !view.concerns()) {
+        if (!board.showingSheet() || !view.concerns()) {
             forget();
             if (current instanceof SelfSelectScreen) {
                 // A dead player gets the death screen back from setScreen(null). / 死亡的玩家会经由 setScreen(null) 回到死亡界面。

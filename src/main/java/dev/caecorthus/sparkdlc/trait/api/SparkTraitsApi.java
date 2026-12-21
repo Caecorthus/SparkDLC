@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.caecorthus.sparkdlc.trait.assignment.TraitRoleChangeRevalidation;
 import dev.caecorthus.sparkdlc.trait.presentation.OwnerInventoryPresentation;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveConsequenceService;
+import dev.caecorthus.sparkdlc.trait.effective.EffectiveFactionFlip;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveInstinctService;
 import dev.caecorthus.sparkdlc.trait.effective.EffectiveTraitService;
 import dev.caecorthus.sparkdlc.trait.lifecycle.RoundEndTraitResolver;
@@ -441,6 +442,12 @@ public final class SparkTraitsApi {
         }
         float moodMax = GlobalTraitService.moodMax(effectiveMoodType, getActiveTraitIds(player));
         return GlobalTraitService.positiveMoodBarProgress(mood, moodMax);
+    }
+
+    /** The preview has its own traits; the live player still belongs to the lobby. / 预抽有独立的词条，玩家本体仍在大厅阶段。 */
+    public static Identifier previewFaction(Identifier base, Collection<Identifier> traits) {
+        Identifier flipped = EffectiveFactionFlip.resolveEffectiveFaction(traits, base);
+        return flipped == null ? base : flipped;
     }
 
     /**

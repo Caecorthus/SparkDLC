@@ -1,6 +1,7 @@
 package dev.caecorthus.sparkdlc.gamemode.selfselect;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
+import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.registry.RegistryWrapper;
@@ -42,13 +43,15 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
     public static final int CHOOSE_TICKS = 20 * 20;
     /** Ticks left for reading the final role's guide (owner 2026-12-14: 10 s). / 留给阅读最终身份指南的时长（所有者 2026-12-14：10 秒）。 */
     public static final int READ_TICKS = 10 * 20;
+    /** Time on the selection screen after the faction reveal. / 阵营展示结束后留给自选界面的时长。 */
+    public static final int SHEET_TICKS = CHOOSE_TICKS + READ_TICKS;
     /** The whole opening, from the deal to the start. / 整个开局阶段从发牌到开局的时长。 */
-    public static final int TOTAL_TICKS = CHOOSE_TICKS + READ_TICKS;
+    public static final int TOTAL_TICKS = DrawPreview.FACTION_TICKS + SHEET_TICKS;
 
     public enum Phase {
         /** No opening running. / 没有进行中的开局阶段。 */
         IDLE,
-        /** Picks are open; Wathe's start is held. / 选择开放中；Wathe 的开局被按住。 */
+        /** The faction reveal, then picks; Wathe's start is held. / 先展示阵营，再开放选择；Wathe 的开局被按住。 */
         CHOOSING,
         /** The draw is done, everyone reads their final role; the start is still held. / 抽签已完成，所有人阅读最终身份；开局仍被按住。 */
         READING,
@@ -262,7 +265,17 @@ public final class SelfSelectComponent implements AutoSyncedComponent {
         return phase == Phase.CHOOSING ? Math.max(0, ticksLeft - READ_TICKS) : 0;
     }
 
-    /** Whether the opening is on screen: picks open or the final roles being read. / 开局阶段是否正在展示：选择开放中或正在阅读最终身份。 */
+    /** The faction reveal needs each player's view before the sheet opens. / 自选界面打开前，展示阵营就需要各自的视图。 */
+    public boolean showingFaction() {
+        return phase == Phase.CHOOSING && ticksLeft > SHEET_TICKS;
+    }
+
+    /** The selection screen accepts input during picks and reading. / 自选界面在选择与阅读期间接受输入。 */
+    public boolean showingSheet() {
+        return isOpen() && !showingFaction();
+    }
+
+    /** Views sync throughout the opening, including the reveal. / 整个开局阶段都同步视图，包括阵营展示期间。 */
     public boolean isOpen() {
         return phase == Phase.CHOOSING || phase == Phase.READING;
     }

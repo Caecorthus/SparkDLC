@@ -775,6 +775,10 @@ nor inside a faction's chat or voice.
   the faction chat below): `SparkDLC.mayUseTextChat` asks `refusesPublicText` after the Decree Mage's 禁止发言, and
   the `/msg` and `/teammsg` mixins ask it last (`docs/roles/CONTEXT.md`, Decree Mage, `SPEECH`). Each refused attempt
   shows `message.sparkdlc.self_select.silent` in the action bar. A player who is no participant is never asked.
+- **Boarding and selection.** Public silence and voice routing start with the board. The first 15 s of CHOOSING
+  are boarding (8 s through separate faction entrances, 7 s on the common platform; `DrawPreview.FACTION_TICKS`).
+  The server refuses faction text, emotes and picks until the sheet opens. At 35 s the draw closes picks;
+  faction text and emotes stay open through READING until the real start at 45 s.
 - **Faction chat.** `onChat` (from `SelfSelectChatC2SPayload`) relays a line only from a member of a talk group and
   only to the online members of that group whose client can receive `SelfSelectChatS2CPayload`, the sender
   included. The line is cleaned first (`sanitize`: breaks and tabs to spaces, the characters vanilla chat refuses
@@ -784,7 +788,7 @@ nor inside a faction's chat or voice.
   `id()`, 0..11 in the owner's order; captions `screen.sparkdlc.self_select.emote.<key>`). Two payloads:
   `SelfSelectEmoteC2SPayload(emote, option)` (`sparkdlc:self_select_emote`, with a payload-policy row) and
   `SelfSelectEmoteS2CPayload(sender, name, number, emote, role)` (`sparkdlc:self_select_emote_line`).
-  `SelfSelectService.emote` takes one only while the board of a running opening is CHOOSING or READING and for an
+  `SelfSelectService.emote` takes one only while the selection sheet is up (`showingSheet()`) and for an
   id of the vocabulary; the sender must be in a signal group (`SelfSelectComms.signalGroupOf`: the members of the
   KILLER, WITCH and JIAHAO seats, those who keep the dealt role included (a locked witch, a locked or tied killer);
   a viewer never, so neither a Conscience killer nor the Undercover). `option` names a role and only `LET_ME_PICK` may carry one ("请让我选<身份>！"): an index outside the

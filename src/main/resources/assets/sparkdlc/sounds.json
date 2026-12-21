@@ -1,4 +1,19 @@
 {
+  "boarding.stone": {"sounds": [{"name": "minecraft:block.stone.step", "type": "event"}]},
+  "boarding.metal": {"sounds": [{"name": "minecraft:block.copper_grate.step", "type": "event"}]},
+  "boarding.carpet": {"sounds": [{"name": "minecraft:block.wool.step", "type": "event"}]},
+  "boarding.gate": {"sounds": ["sparkdlc:boarding/gate"]},
+  "boarding.scan": {"sounds": ["sparkdlc:boarding/scan"]},
+  "boarding.passage": {"sounds": ["sparkdlc:boarding/passage"]},
+  "boarding.door": {"sounds": ["sparkdlc:boarding/door"]},
+  "boarding.stairs": {"sounds": ["sparkdlc:boarding/stairs"]},
+  "boarding.portal": {"sounds": ["sparkdlc:boarding/portal"]},
+  "boarding.staff": {"sounds": ["sparkdlc:boarding/staff"]},
+  "boarding.badge": {"sounds": ["sparkdlc:boarding/badge"]},
+  "boarding.duct": {"sounds": ["sparkdlc:boarding/duct"]},
+  "boarding.grate": {"sounds": ["sparkdlc:boarding/grate"]},
+  "boarding.train": {"sounds": ["sparkdlc:boarding/train"]},
+  "boarding.phone": {"sounds": ["sparkdlc:boarding/phone"]},
   "player.stowaway_whistle": {
     "subtitle": "subtitles.sparkdlc.player.stowaway_whistle",
     "sounds": ["sparkdlc:player/stowaway_whistle"]

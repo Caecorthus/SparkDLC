@@ -313,18 +313,18 @@ public final class SelfSelectComms {
     }
 
     /**
-     * One line of faction chat from a client; relayed to the sender's group or dropped. Dropped: nothing is open, the
-     * sender is in no talk group, the cleaned line is empty, or the sender already posted
+     * One line of faction chat from a client; relayed to the sender's group or dropped. Dropped: nothing is open,
+     * the faction is still on display, the sender has no talk group, the cleaned line is empty, or the sender posted
      * {@link #CHAT_LINES_PER_WINDOW} lines within {@link #CHAT_WINDOW_TICKS}. A relayed line is written to the server
      * log, since it passes vanilla chat by and moderation needs a trace.
-     * 来自客户端的一行阵营聊天；转发给发送者的分组或丢弃。丢弃的情形：未打开、发送者不在任何可交流分组、清理后的内容为空，或发送者
+     * 来自客户端的一行阵营聊天；转发给发送者的分组或丢弃。丢弃的情形：未打开、仍在展示阵营、发送者无可交流分组、清理后为空，或发送者
      * 在 {@link #CHAT_WINDOW_TICKS} 内已发送 {@link #CHAT_LINES_PER_WINDOW} 行。被转发的内容会写入服务端日志：它绕过了原版
      * 聊天，管理需要留痕。
      */
     static void onChat(ServerPlayerEntity sender, String text) {
         State current = state;
         MinecraftServer server = sender.getServer();
-        if (current == null || server == null) {
+        if (current == null || server == null || SelfSelectService.board(server).showingFaction()) {
             return;
         }
         SelfSelectComponent.Seat seat = current.seatOf().get(sender.getUuid());

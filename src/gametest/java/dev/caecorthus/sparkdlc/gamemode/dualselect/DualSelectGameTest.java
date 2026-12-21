@@ -4,10 +4,13 @@ import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.SparkDlcRoles;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.faction.api.FactionCategory;
+import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.PoliceRoles;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
+import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import dev.caecorthus.sparkdlc.mixin.wathe.MurderGameModeAccessor;
 import dev.caecorthus.sparkdlc.skill.api.WitchSkillRegistry;
+import dev.caecorthus.sparkdlc.trait.api.TraitIds;
 import dev.caecorthus.sparkdlc.trait.component.TraitPlayerComponent;
 import dev.caecorthus.sparkdlc.trait.component.TraitWorldComponent;
 import dev.doctor4t.wathe.api.Faction;
@@ -17,6 +20,7 @@ import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
+import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.RoleHistoryComponent;
 import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
 import io.netty.buffer.Unpooled;
@@ -32,6 +36,7 @@ import net.minecraft.test.GameTestException;
 import net.minecraft.test.TestContext;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Vec3d;
 import org.agmas.noellesroles.Noellesroles;
 import org.jetbrains.annotations.Nullable;
@@ -124,6 +129,113 @@ public final class DualSelectGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void murderBoardsWithTheEffectiveFactionBeforeDealingOnce(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.game.setGameMode(WatheGameModes.MURDER);
+            table.game.getRoles().clear();
+            table.traits.setTraitSlotRollChance(0.0F);
+            List<ServerPlayerEntity> players = table.add(5);
+            ServerPlayerEntity kind = players.getFirst();
+            table.selector.addForcedRole(WatheRoles.KILLER, kind.getUuid());
+            table.selector.addForcedRole(WatheRoles.KILLER, players.get(1).getUuid());
+            TraitPlayerComponent traits = TraitPlayerComponent.KEY.get(kind);
+            boolean enabled = table.traits.isTraitEnabled(TraitIds.CONSCIENCE);
+            try {
+                table.traits.setTraitEnabled(TraitIds.CONSCIENCE, true);
+                traits.addPendingTrait(TraitIds.CONSCIENCE);
+                table.ready();
+                table.game.setFade(59);
+                require(!DualSelectService.holdStart(table.world), "an early direct initialization is not held");
+                table.game.setFade(60);
+                require(record(() -> DualSelectService.holdStart(table.world)), "ordinary murder holds at black");
+                require(ASSIGNED.isEmpty() && !table.game.hasAnyRole(kind)
+                                && table.history.recentRoleIds(kind.getUuid()).isEmpty()
+                                && traits.hasPendingTrait(TraitIds.CONSCIENCE) && traits.getActiveTraitIds().isEmpty(),
+                        "boarding gives out no role, kit, history or trait and takes no lock");
+                table.pick.choose(kind.getUuid(), 0);
+                DualRoleSelectionComponent view = viewFor(table, kind);
+                require(view.phase() == DualRoleSelectionComponent.Phase.BOARDING && !view.isChoosing()
+                                && view.ticksLeft() == 15 * 20 && view.localOptions().isEmpty() && view.localChoice() == -1
+                                && FactionIds.CIVILIAN.equals(view.localBoardingFaction()),
+                        "the Conscience killer sees only the civilian faction for fifteen seconds");
+                require(FactionIds.KILLER.equals(viewFor(table, players.get(1)).localBoardingFaction())
+                                && viewFor(table, table.fake("ds-outside")).localBoardingFaction() == null,
+                        "the other killer sees their own faction and outsiders see none");
+                Map<UUID, Role> compensation = table.pick.boarding().compensation();
+                require(compensation.size() == 1, "one civilian makes up for Conscience");
+                traits.removePendingTrait(TraitIds.CONSCIENCE);
+                table.advance(DrawPreview.FACTION_TICKS - 1);
+                require(table.pick.ticksLeft() == 1 && table.pick.countDown(++table.tick),
+                        "the last boarding tick releases the start without a pick");
+                record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game));
+                require(ASSIGNED.size() == players.size() && traits.hasActiveTrait(TraitIds.CONSCIENCE),
+                        "every role is handed out once with the pinned traits, not a fresh roll");
+                compensation.forEach((player, role) -> require(ASSIGNED.contains(new Assigned(player, role)),
+                        "RoleAssigned sees the preview's exact compensation role"));
+                require(table.pick.phase() == DualRoleSelectionComponent.Phase.IDLE
+                                && viewFor(table, kind).localBoardingFaction() == null,
+                        "the real deal ends the boarding display");
+            } finally {
+                traits.clearPendingTraits();
+                table.traits.setTraitEnabled(TraitIds.CONSCIENCE, enabled);
+            }
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void murderReplacesTheOnlyKillerWhoLeftDuringBoarding(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.game.setGameMode(WatheGameModes.MURDER);
+            table.game.getRoles().clear();
+            table.traits.setTraitSlotRollChance(0.0F);
+            List<ServerPlayerEntity> players = table.add(table.game.getKillerDividend() + 1);
+            ServerPlayerEntity killer = players.removeFirst();
+            table.selector.addForcedRole(WatheRoles.KILLER, killer.getUuid());
+            for (ServerPlayerEntity player : players) {
+                table.selector.addForcedRole(WatheRoles.CIVILIAN, player.getUuid());
+            }
+            table.ready();
+            require(DualSelectService.holdStart(table.world), "the ordinary deal is held");
+            table.selector.forcedRoles.clear();
+            countDownToReady(table.pick, table);
+            record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(table.world, players, table.game));
+            require(ASSIGNED.size() == players.size() && ASSIGNED.stream().anyMatch(assigned ->
+                            SparkFactionApi.factionCategory(assigned.role()) == FactionCategory.KILLER),
+                    "the remaining players get a fresh deal with a killer, not the old all-civilian seats");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void dualWithoutAlternativesBoardsWithoutAChoiceSheet(TestContext test) {
+        try (Table table = new Table(test)) {
+            table.traits.setTraitSlotRollChance(0.0F);
+            List<ServerPlayerEntity> players = table.add(3);
+            Role locked = table.firstOrdinarySeat(FactionCategory.CIVILIAN);
+            for (ServerPlayerEntity player : players) {
+                table.selector.addForcedRole(locked, player.getUuid());
+            }
+            table.ready();
+            require(DualSelectService.holdStart(table.world) && DualSelectService.holdStart(table.world),
+                    "a dual deal without alternatives holds both attempts on the dispatch tick");
+            DualRoleSelectionComponent view = viewFor(table, players.getFirst());
+            require(view.ticksLeft() == DrawPreview.FACTION_TICKS && view.localOptions().isEmpty()
+                            && FactionIds.CIVILIAN.equals(view.localBoardingFaction()),
+                    "no extra choice time and no role ids when nobody can pick");
+            table.selector.forcedRoles.clear();
+            table.selector.addForcedRole(WatheRoles.KILLER, players.get(1).getUuid());
+            countDownToReady(table.pick, table);
+            record(() -> MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(
+                    table.world, players.subList(0, 2), table.game));
+            require(ASSIGNED.equals(List.of(new Assigned(players.getFirst().getUuid(), locked),
+                            new Assigned(players.get(1).getUuid(), WatheRoles.KILLER))),
+                    "a preview role stands, a late forced role wins, and a player who left gets no deal");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void offersStayInsideTheirGroup(TestContext test) {
         try (Table table = new Table(test)) {
             List<ServerPlayerEntity> everyone = table.add(24);
@@ -195,6 +307,7 @@ public final class DualSelectGameTest implements FabricGameTest {
             Map<UUID, Vec3d> anchors = new LinkedHashMap<>();
             players.forEach(player -> anchors.put(player.getUuid(), player.getPos()));
             table.pick.begin(table.world, deal.offers(), anchors);
+            table.advance(DrawPreview.FACTION_TICKS);
             require(table.pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING && table.pick.isChoosing(),
                     "the pick is open");
             for (UUID picker : pickers) {
@@ -331,27 +444,41 @@ public final class DualSelectGameTest implements FabricGameTest {
             offers.put(noAlternative.getUuid(), new DualRoleSelectionComponent.Offer(dealt, null));
             offers.put(late.getUuid(), new DualRoleSelectionComponent.Offer(dealt, alternative));
             offers.put(neverChose.getUuid(), new DualRoleSelectionComponent.Offer(dealt, alternative));
+            table.game.setGameStatus(GameWorldComponent.GameStatus.STARTING);
+            table.game.setFade(60);
             table.pick.begin(table.world, offers, Map.of());
-
+            require(DualSelectService.holdStart(table.world)
+                            && table.pick.ticksLeft() == DualRoleSelectionComponent.TOTAL_TICKS,
+                    "another start attempt on the deal tick must not shorten the faction display");
+            DualRoleSelectionComponent notice = viewFor(table, noAlternative);
+            require(notice.showingFaction() && notice.localOptions().equals(List.of(dealt.identifier())),
+                    "a notice player sees the faction of their own dealt role");
+            table.advance(DrawPreview.FACTION_TICKS - 1);
             table.pick.choose(badIndex.getUuid(), 1);
+            DualRoleSelectionComponent before = viewFor(table, badIndex);
+            require(before.showingFaction() && !before.isChoosing() && before.localChoice() == -1,
+                    "a pick on the last faction tick is ignored");
+            table.advance(1);
+            table.pick.choose(badIndex.getUuid(), 1);
+            DualRoleSelectionComponent open = viewFor(table, badIndex);
+            require(!open.showingFaction() && open.isChoosing() && open.localChoice() == 1,
+                    "the first tick of the pick window accepts a choice");
             table.pick.choose(badIndex.getUuid(), 2);
             table.pick.choose(badIndex.getUuid(), -1);
-            require(choiceSeenBy(table, badIndex) == 1, "an index other than 0 or 1 is ignored");
+            require(viewFor(table, badIndex).localChoice() == 1, "an index other than 0 or 1 is ignored");
             table.pick.choose(noAlternative.getUuid(), 1);
             table.pick.choose(noAlternative.getUuid(), 0);
-            require(choiceSeenBy(table, noAlternative) == -1, "a player without an alternative cannot pick");
+            require(viewFor(table, noAlternative).localChoice() == -1, "a player without an alternative cannot pick");
             table.pick.choose(UUID.randomUUID(), 1);
 
             table.pick.choose(late.getUuid(), 1);
-            for (int tick = 0; tick < DualRoleSelectionComponent.CHOOSE_TICKS; tick++) {
-                require(!table.pick.countDown(table.world.getServer()), "the pick does not end while choosing");
-            }
+            table.advance(DualRoleSelectionComponent.CHOOSE_TICKS);
             require(!table.pick.isChoosing() && table.pick.phase() == DualRoleSelectionComponent.Phase.CHOOSING,
                     "the locked-in role is on show");
             table.pick.choose(late.getUuid(), 0);
             table.pick.choose(neverChose.getUuid(), 1);
-            require(choiceSeenBy(table, late) == 1, "a pick after the choosing time is ignored");
-            require(choiceSeenBy(table, neverChose) == -1, "a first pick after the choosing time is ignored");
+            require(viewFor(table, late).localChoice() == 1, "a pick after the choosing time is ignored");
+            require(viewFor(table, neverChose).localChoice() == -1, "a first pick after the choosing time is ignored");
 
             countDownToReady(table.pick, table);
             require(table.pick.plannedRole(badIndex.getUuid()) == alternative, "the valid pick stands");
@@ -365,16 +492,16 @@ public final class DualSelectGameTest implements FabricGameTest {
     }
 
     /**
-     * The choice the server would send to this player, read back through a client-side copy of the component.
-     * 服务端会发给该玩家的选择，通过组件的客户端副本读回。
+     * The view the server would send to this player, read back through a client-side copy of the component.
+     * 服务端会发给该玩家的视图，通过组件的客户端副本读回。
      */
-    private static int choiceSeenBy(Table table, ServerPlayerEntity player) {
+    private static DualRoleSelectionComponent viewFor(Table table, ServerPlayerEntity player) {
         RegistryByteBuf buf = new RegistryByteBuf(Unpooled.buffer(), table.world.getRegistryManager());
         try {
             table.pick.writeSyncPacket(buf, player);
             DualRoleSelectionComponent view = new DualRoleSelectionComponent(table.world.getScoreboard(), null);
             view.applySyncPacket(buf);
-            return view.localChoice();
+            return view;
         } finally {
             buf.release();
         }
@@ -382,7 +509,7 @@ public final class DualSelectGameTest implements FabricGameTest {
 
     private static void countDownToReady(DualRoleSelectionComponent pick, Table table) {
         int attempts = 0;
-        while (!pick.countDown(table.world.getServer())) {
+        while (!pick.countDown(++table.tick)) {
             require(++attempts < DualRoleSelectionComponent.TOTAL_TICKS, "the pick ends within its time");
         }
         require(pick.phase() == DualRoleSelectionComponent.Phase.READY, "the ended pick is ready");
@@ -463,6 +590,8 @@ public final class DualSelectGameTest implements FabricGameTest {
         final BlockPos anchor;
         private final GameMode previousMode;
         private final GameWorldComponent.GameStatus previousStatus;
+        private final int previousFade;
+        private final Box previousReadyArea;
         private final Map<UUID, Role> previousRoles;
         private final Map<UUID, GameProfile> previousProfiles;
         private final Map<Role, List<UUID>> previousForced;
@@ -470,9 +599,11 @@ public final class DualSelectGameTest implements FabricGameTest {
         private final float previousTraitChance;
         private final List<ServerPlayerEntity> players = new ArrayList<>();
         private final List<ServerPlayerEntity> connected = new ArrayList<>();
+        private int tick;
 
         Table(TestContext test) {
             world = test.getWorld();
+            tick = world.getServer().getTicks();
             game = GameWorldComponent.KEY.get(world);
             selector = ScoreboardRoleSelectorComponent.KEY.get(world.getScoreboard());
             history = RoleHistoryComponent.KEY.get(world.getScoreboard());
@@ -481,6 +612,8 @@ public final class DualSelectGameTest implements FabricGameTest {
             anchor = test.getAbsolutePos(new BlockPos(1, 2, 1));
             previousMode = game.getGameMode();
             previousStatus = game.getGameStatus();
+            previousFade = game.getFade();
+            previousReadyArea = MapVariablesWorldComponent.KEY.get(world).getReadyArea();
             previousRoles = new HashMap<>(game.getRoles());
             previousProfiles = new HashMap<>(game.getGameProfiles());
             previousForced = copy(selector.forcedRoles);
@@ -491,6 +624,22 @@ public final class DualSelectGameTest implements FabricGameTest {
             require(dual instanceof DualRoleGameMode, "the dual-select mode is registered");
             game.setGameMode(dual);
             require(DualSelectService.isDualSelectRound(game), "the table plays the dual-select mode");
+        }
+
+        void ready() {
+            Box area = connected.getFirst().getBoundingBox();
+            for (ServerPlayerEntity player : connected) {
+                area = area.union(player.getBoundingBox());
+            }
+            MapVariablesWorldComponent.KEY.get(world).setReadyArea(area.expand(0.25D));
+            game.setGameStatus(GameWorldComponent.GameStatus.STARTING);
+            game.setFade(60);
+        }
+
+        void advance(int ticks) {
+            for (int i = 0; i < ticks; i++) {
+                require(!pick.countDown(++tick), "the pick ended early");
+            }
         }
 
         /** A fake player outside the world. / 不在世界中的假玩家。 */
@@ -546,6 +695,8 @@ public final class DualSelectGameTest implements FabricGameTest {
             selector.forcedRoles.putAll(copy(previousForced));
             history.readFromNbt(previousHistory, world.getRegistryManager());
             traits.setTraitSlotRollChance(previousTraitChance);
+            game.setFade(previousFade);
+            MapVariablesWorldComponent.KEY.get(world).setReadyArea(previousReadyArea);
             if (game.getGameStatus() != previousStatus) {
                 game.setGameStatus(previousStatus);
             }

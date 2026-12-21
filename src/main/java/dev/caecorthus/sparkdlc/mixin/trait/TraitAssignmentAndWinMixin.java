@@ -1,6 +1,8 @@
 package dev.caecorthus.sparkdlc.mixin.trait;
 
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
+import dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectDraw;
+import dev.caecorthus.sparkdlc.gamemode.dualselect.DualSelectService;
 import dev.caecorthus.sparkdlc.gamemode.selfselect.SelfSelectService;
 import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -77,22 +79,22 @@ public abstract class TraitAssignmentAndWinMixin {
         // RoleAssigned hands out kits and Wathe records role history.
         // 身份已全部选定但尚未公布：善良补偿必须在此转换好人，早于 RoleAssigned 发放道具与 Wathe 记录身份历史。
         if (DrawPreview.isPreviewing()) {
-            // A preview draw fires no RoleAssigned and commits nothing. The dual-select preview only looks at the
-            // roles: its traits are planned once, in the real draw. The self-select preview shows every player their
-            // traits before the round, so the plan is made here, ahead of the round, and kept by the preview (the
-            // pending trait locks it consumes live on in it).
-            // 预览抽取不触发 RoleAssigned，也不提交任何东西。双选预览只看身份：词条只在真正抽取时规划一次。自选预览要在开局前
-            // 向每名玩家展示词条，因此方案在这里提前制定，并由预览保存（它消耗的待生效词条锁定保存在方案里）。
-            if (DrawPreview.plansTraits()) {
+            // Only a dual deal offering a pick rolls traits at the real start. The other previews keep their plan
+            // without committing it or consuming pending locks.
+            // 只有确实提供选择的双选局在真正开局时抽词条。其余预抽保留方案，不提交，也不消耗待生效锁定。
+            if (DrawPreview.plansTraits() && !DualSelectDraw.prepareOffers(world, gameComponent, players)) {
                 DrawPreview.keepPlannedTraits(TraitAssignmentService.planAhead(
                         world, gameComponent, players, killerCount, lockedRolePlayers.get()));
             }
             return;
         }
         LastStandService.clearRoundState(world);
-        // A self-select round starts with the plan its opening showed: nothing is planned again.
-        // 自选局以开局阶段展示过的方案开局：不再重新规划。
+        // A fixed boarding or self-select opening already settled compensation and traits.
+        // 无抉择的登车和自选开场已经确定了补偿与词条。
         PlannedRoundTraits pinned = SelfSelectService.takePinnedTraits(world);
+        if (pinned == null) {
+            pinned = DualSelectService.takePinnedTraits(world, gameComponent, players, lockedRolePlayers.get());
+        }
         traitPlan.set(pinned != null
                 ? TraitAssignmentService.planFromPinned(world, gameComponent, players, killerCount, pinned)
                 : TraitAssignmentService.planBeforeRoleAssigned(

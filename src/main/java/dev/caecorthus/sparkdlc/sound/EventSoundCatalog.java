@@ -122,6 +122,19 @@ final class EventSoundCatalog {
                                 "ui/piano_lose"
                         )
                 ),
+                group(EventSoundGroup.ROUND_MUSIC,
+                        eventIds("sparkdlc",
+                                "boarding.stone", "boarding.metal", "boarding.carpet",
+                                "boarding.gate", "boarding.scan", "boarding.passage", "boarding.door",
+                                "boarding.stairs", "boarding.portal", "boarding.staff", "boarding.badge",
+                                "boarding.duct", "boarding.grate", "boarding.train", "boarding.phone"
+                        ),
+                        resourceIds("sparkdlc",
+                                "boarding/gate", "boarding/scan", "boarding/passage", "boarding/door",
+                                "boarding/stairs", "boarding/portal", "boarding/staff", "boarding/badge",
+                                "boarding/duct", "boarding/grate", "boarding/train", "boarding/phone"
+                        )
+                ),
                 group(EventSoundGroup.SHADOW_JESTER_FINALE,
                         eventIds("sparkdlc",
                                 "ambient.shadow_jester"

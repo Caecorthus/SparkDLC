@@ -3,6 +3,7 @@ package dev.caecorthus.sparkdlc.gamemode.dualselect;
 import dev.caecorthus.sparkdlc.component.WitchPlayerComponent;
 import dev.caecorthus.sparkdlc.gamemode.DrawPreview;
 import dev.caecorthus.sparkdlc.mixin.wathe.MurderGameModeAccessor;
+import dev.caecorthus.sparkdlc.trait.api.PlannedRoundTraits;
 import com.mojang.authlib.GameProfile;
 import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheRoles;
@@ -10,6 +11,7 @@ import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.ScoreboardRoleSelectorComponent;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,16 +24,20 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The preview deal of a dual-select round: Wathe's own role draw, with every hook the mod adds to it, run once before
- * the round starts to see who would get which role. Nothing of it stays behind: RoleAssigned, role history and the
- * trait plan are skipped while {@link #isPreviewing()} is true, and the role map and Wathe's forced-role list are put
- * back exactly as they were, in the same tick, so no client ever receives the preview.
- * 双选局的预览发牌：在开局前运行一次 Wathe 自己的身份抽取（连同本模组加在其中的全部钩子），看谁会拿到哪个身份。它不留任何痕迹：
- * {@link #isPreviewing()} 为真期间跳过 RoleAssigned、身份历史与词条规划，身份表与 Wathe 的强制身份名单在同一刻内原样恢复，
- * 因此没有客户端会收到预览结果。
+ * Wathe's own draw for ordinary and dual-select boarding. RoleAssigned, history and trait commitment are skipped;
+ * roles, profiles and forced roles are restored in the same tick. Only a deal without a pick can plan traits here.
+ * 普通局和双选局登车前运行 Wathe 原抽取。跳过 RoleAssigned、历史记录与词条提交，同刻还原身份、档案与强制名单。
+ * 只有无人可选时才能在此规划词条。
  */
 public final class DualSelectDraw {
-    private DualSelectDraw() {
+    // Only inside the synchronous DrawPreview.run call, never during self select. / 仅在同步预抽调用内持有，自选不使用。
+    private static @Nullable DualSelectDraw current;
+    private final Set<UUID> locked;
+    private final Map<UUID, Role> seats = new LinkedHashMap<>();
+    private Map<UUID, DualRoleSelectionComponent.Offer> offers = Map.of();
+
+    private DualSelectDraw(Set<UUID> locked) {
+        this.locked = locked;
     }
 
     /**
@@ -43,11 +49,53 @@ public final class DualSelectDraw {
         return DrawPreview.isPreviewing();
     }
 
-    /** What the preview dealt and to whom picks are offered. / 预览发了什么，以及向谁提供选择。 */
-    record Deal(Map<UUID, Role> dealt, Map<UUID, DualRoleSelectionComponent.Offer> offers) {
-        boolean anyPick() {
-            return offers.values().stream().anyMatch(offer -> offer.alternative() != null);
+    /** The seats before Conscience compensation, and either a pick or a fixed boarding plan.
+     * 善良补偿前的座位，以及双选选项或已确定的登车方案。 */
+    record Deal(Map<UUID, Role> dealt, Map<UUID, DualRoleSelectionComponent.Offer> offers, @Nullable Boarding boarding) {
+    }
+
+    record Boarding(PlannedRoundTraits traits, Map<UUID, Role> compensation) {
+    }
+
+    /**
+     * At Wathe's trait step, every seat is known. Only a dual draw with a real choice must defer its trait roll.
+     * 到 Wathe 词条步骤时座位已定。只有确实有人可以选择的双选局才要推迟抽词条。
+     */
+    public static boolean prepareOffers(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
+        DualSelectDraw draw = current;
+        if (draw == null) {
+            return false;
         }
+        for (ServerPlayerEntity player : players) {
+            Role role = game.getRole(player);
+            if (role != null && role != WatheRoles.NO_ROLE) {
+                draw.seats.put(player.getUuid(), role);
+            }
+        }
+        if (!DualSelectService.isDualSelectRound(game)) {
+            return false;
+        }
+        // Appearance rules read the preview roles. / 出现条件会读取预抽身份。
+        draw.offers = DualSelectOffers.offers(world, game, players, draw.seats, draw.locked,
+                new Random(world.getRandom().nextLong()));
+        return draw.offers.values().stream().anyMatch(offer -> offer.alternative() != null);
+    }
+
+    private Deal finish(GameWorldComponent game) {
+        PlannedRoundTraits traits = DrawPreview.plannedTraits();
+        if (traits == null) {
+            return new Deal(seats, offers, null);
+        }
+        // Compensation happens after pairing. Replay it there too: a compensation Hunter would otherwise be demoted
+        // by the second pairing pass. / 补偿发生在配对之后，真正开局时也要在同一处补偿，否则补偿出的猎人会被第二次配对降级。
+        Map<UUID, Role> compensation = new LinkedHashMap<>();
+        seats.forEach((player, role) -> {
+            Role finalRole = game.getRole(player);
+            if (finalRole != role) {
+                compensation.put(player, finalRole);
+            }
+        });
+        return new Deal(seats, offers, new Boarding(traits, compensation));
     }
 
     static Deal preview(ServerWorld world, GameWorldComponent game, List<ServerPlayerEntity> players) {
@@ -56,25 +104,15 @@ public final class DualSelectDraw {
         selector.forcedRoles.forEach((role, uuids) -> forcedBefore.put(role, new ArrayList<>(uuids)));
         Map<UUID, Role> rolesBefore = new HashMap<>(game.getRoles());
         Map<UUID, GameProfile> profilesBefore = new HashMap<>(game.getGameProfiles());
-        Set<UUID> locked = lockedPlayers(players, forcedBefore);
-
         try {
-            return DrawPreview.run(false, () -> {
+            return DrawPreview.run(true, () -> {
+                current = new DualSelectDraw(DualSelectService.isDualSelectRound(game)
+                        ? lockedPlayers(players, forcedBefore) : Set.of());
                 MurderGameModeAccessor.sparkdlc$assignRolesAndGetKillerCount(world, players, game);
-                Map<UUID, Role> dealt = new LinkedHashMap<>();
-                for (ServerPlayerEntity player : players) {
-                    Role role = game.getRole(player);
-                    if (role != null && role != WatheRoles.NO_ROLE) {
-                        dealt.put(player.getUuid(), role);
-                    }
-                }
-                // The offers are drawn while the preview roles are still in place: appearance rules may read them.
-                // 选项在预览身份仍在时抽取：出现条件可能会读取它们。
-                Map<UUID, DualRoleSelectionComponent.Offer> offers = DualSelectOffers.offers(
-                        world, game, players, dealt, locked, new Random(world.getRandom().nextLong()));
-                return new Deal(dealt, offers);
+                return current.finish(game);
             });
         } finally {
+            current = null;
             game.getRoles().clear();
             game.getRoles().putAll(rolesBefore);
             game.getGameProfiles().clear();

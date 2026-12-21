@@ -798,10 +798,13 @@ public final class TraitAssignmentService {
         List<PlayerPlan> eligible = new ArrayList<>();
         for (PlayerPlan plan : plans) {
             Role role = gameComponent.getRole(plan.player());
-            if (TraitRoleEligibility.canReceiveTrait(role, trait)
-                    && plan.canAcceptForcedRandomTrait(traitId)
+            if (!TraitRoleEligibility.canReceiveTrait(role, trait)) {
+                continue;
+            }
+            Set<Identifier> selected = new LinkedHashSet<>(plan.traits());
+            if (TraitRules.isCompatibleWithAll(trait, selected)
                     && trait.canApply(new TraitSelectionContext(world, gameComponent, plan.player(), role,
-                            new LinkedHashSet<>(plan.traits()), startingPlayerCount, true))) {
+                            selected, startingPlayerCount, true))) {
                 eligible.add(plan);
             }
         }

@@ -33,7 +33,8 @@ and data packs written for the old namespaces are not translated and have to use
 
 - 公共大厅使用主世界 `world`。投票与倒计时留在大厅，全黑后传入独立比赛副本，结算后回大厅。同一房间只运行一场对局；开局时未进入准备区的玩家和局中加入者会前往当前地图的旁观出生点，编辑会话保持独立。
 - 大厅的「身份与词条」设置全局默认值，和准备区、出生点、朝向一起保存在 `<world>/sparkdlc/lobby.nbt`。逐图设置可选继承、启用或禁用，明确选择优先于大厅，发布后随 `.sparkmap` 迁移。旧地图的禁用清单会转为逐图禁用项。只更新模板时保留目标服的大厅文件。
-- 管理员执行 `/sparkdlc map edit` 切换编辑工具；`/sparkdlc map edit on` 明确开启，`off` 完整关闭面板、取点与预览。有编辑会话时先保存草稿并等待退出确认，保存失败保留编辑现场。新服先在大厅页设置公共准备区与独立的大厅出生点；出生点可站定采用或输入 XYZ/yaw/pitch，与准备区一同保存到 `lobby.nbt`，用于进服和回大厅。区域用两角选取，完成取点默认按 **Enter**（按键可在控制设置里改）。
+- 给建筑组授予 `sparkdlc.command.map.edit` 即可编辑、保存和发布各张地图，无需 OP。未设置时沿用 `sparkdlc.command.admin`（默认 2 级 OP）；明确拒绝编辑权限时，管理员也不能进入编辑器。共享大厅设置、投票开关、导入、修复与原图维护仍需管理员权限。
+- 执行 `/sparkdlc map edit` 切换编辑工具；`/sparkdlc map edit on` 明确开启，`off` 完整关闭面板、取点与预览。有编辑会话时先保存草稿并等待退出确认，保存失败保留编辑现场。新服先在大厅页设置公共准备区与独立的大厅出生点；出生点可站定采用或输入 XYZ/yaw/pitch，与准备区一同保存到 `lobby.nbt`，用于进服和回大厅。区域用两角选取，完成取点默认按 **Enter**（按键可在控制设置里改）。
 - 同一地图的编辑者共享工作副本与自动持久化草稿；手工发布后新对局使用新版本，进行中的对局继续使用原版本。
 - Windows 和 Linux 使用同一个 SparkDLC JAR 和同一份世界存档；`<world>` 是 `server.properties` 中 `level-name` 指定的存档目录。迁移时保留目录结构，确保 `level.dat` 与 `sparkdlc/` 位于同一层。
 - 模板位于 `<world>/sparkdlc/map-templates/<map>.sparkmap`（文件名省略命名空间，文件名相撞时加稳定短后缀；包内地图 ID 原样保留），统一使用 SparkMap v2。新 `.sparkmap` 直接放入 `<world>/sparkdlc/map-imports/` 根目录，程序等待复制稳定并校验完整性后，按包内 ID 自动选择命名空间和文件名；源件保留，无需手动分目录或创建标记。同 ID 同内容跳过，不同内容显示冲突，可明确输入新 ID 导入独立副本。既有 `sparkdlc/slime-templates` 嵌套模板继续读取且不被改写。启动时为已配置的旧 Anvil 地图生成缺失的模板，原图保留。比赛使用绝对游玩区与落点。
@@ -57,6 +58,10 @@ and data packs written for the old namespaces are not translated and have to use
 - 每次拍摄模板会记下原图当时的文件清单。清理前会对照：原图未变时输入地图 ID 即可；拍摄后被改过或无法核对（旧模板、直接导入的模板）时不能批量清理，需逐张输入面板给出的确认短语 `<地图> changed=<N>` 或 `<地图> unverified=<N>`。清理后 `.sparkmap` 是该地图唯一的副本，请纳入服务器备份。
 - 可调的 JVM 参数：`-Dsparkdlc.slimeImportMaxBytes`（导入模板的未压缩大小上限，默认 4 GiB）、`-Dsparkdlc.slimeSnapshotWaitMillis`（拍摄期间原图磁盘写入最多等待的毫秒数，默认 20000）。Zstd 原生库解压到 `java.io.tmpdir`；该目录不可执行时用 `-DZstdTempFolder=<目录>` 指到别处。
 - 旧写法 `/sparkdlc:<命令>`、`/wathe:<命令>` 和五个前身模组的命令名继续可用（不出现在 Tab 补全里），命令方块与数据包函数无需修改。
+
+Grant `sparkdlc.command.map.edit` to edit, save and publish maps without OP. An unset node inherits
+`sparkdlc.command.admin` (OP level 2 by default); an explicit denial overrides that default. Shared lobby settings,
+voting switches, imports, repairs and source maintenance still require administrator access.
 
 The overworld is the shared lobby; voting and countdown stay there, then an opaque transition enters an isolated
 match copy. `/sparkdlc map edit` toggles the collaborative editing tools; `on` and `off` explicitly enable or

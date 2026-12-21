@@ -8,7 +8,7 @@ import net.minecraft.util.Identifier;
 
 /**
  * Authorized tool command. Folding the drawer keeps tools enabled; OFF closes them after the draft is durable.
- * 管理员编辑工具指令；OFF 等待草稿保存和退出确认后完整关闭。
+ * 地图编辑工具指令；OFF 等待草稿保存和退出确认后完整关闭。
  */
 public record OpenMapEditorS2CPacket(int action) implements CustomPayload {
     public static final int TOGGLE = 0, ON = 1, OFF = 2;

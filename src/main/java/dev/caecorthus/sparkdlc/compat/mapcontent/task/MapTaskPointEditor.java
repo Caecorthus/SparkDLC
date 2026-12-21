@@ -1,6 +1,6 @@
 package dev.caecorthus.sparkdlc.compat.mapcontent.task;
 
-import dev.caecorthus.sparkdlc.command.SparkDlcPermissions;
+import dev.caecorthus.sparkdlc.mapedit.MapEditService;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
 import dev.caecorthus.sparkdlc.mapedit.net.MapTaskPointPackets;
 import dev.caecorthus.sparkdlc.round.mapreset.slime.SlimeMapEdits;
@@ -18,7 +18,8 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 
-/** Bounded loaded-terrain editing; only an administrator standing in the real creative copy may act. */
+/** Bounded loaded-terrain editing; only a creative editor in their own editing copy may act.
+ * 仅允许身处自己编辑副本的创造模式编辑者操作。 */
 public final class MapTaskPointEditor {
     private static final Map<UUID,Job> JOBS=new HashMap<>();
     private static final Map<UUID,Long> LAST=new HashMap<>();
@@ -49,7 +50,7 @@ public final class MapTaskPointEditor {
     public static boolean authorized(ServerPlayerEntity player) {
         var session=SlimeMapEdits.current(player);
         return session!=null && session.ready() && !session.closed() && session.world()==player.getServerWorld()
-                && player.isCreative() && SparkDlcPermissions.admin().test(player.getCommandSource());
+                && player.isCreative() && MapEditService.mayEdit(player);
     }
     public static void handle(ServerPlayerEntity player,MapTaskPointPackets.Action request) {
         if(!authorized(player))return;

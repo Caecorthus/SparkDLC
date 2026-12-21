@@ -203,7 +203,7 @@ public final class DirectoryPainter {
      */
     public record Row(int depth, int top, int bodyTop, OrderedText label, int labelWidth,
                       @Nullable OrderedText count, int countWidth, int countReserve, boolean expanded,
-                      boolean containsMarked, boolean marked, boolean overview, int color, @Nullable String entryId) {
+                      boolean containsMarked, boolean marked, boolean overview, int color, String key) {
         public int bodyBottom() {
             return bodyTop + bodyHeight(depth);
         }
@@ -217,14 +217,14 @@ public final class DirectoryPainter {
     }
 
     /**
-     * Everything one frame needs. Indices refer to {@code rows}; -1 means none. {@code selectedId} is null while the
+     * Everything one frame needs. Indices refer to {@code rows}; -1 means none. {@code selectedKey} is null while the
      * credits page is open.
-     * 单帧绘制所需的全部信息；索引对应 rows，-1 表示无。鸣谢页打开时 selectedId 为 null。
+     * 单帧绘制所需的全部信息；索引对应 rows，-1 表示无。鸣谢页打开时 selectedKey 为 null。
      */
     public record Model(Region nav, Chrome chrome, List<Row> rows, int contentHeight, int scroll,
                         boolean searchOpen, boolean searchFocused, boolean queryEmpty, boolean closeInBand,
                         boolean foldable, boolean creditsOpen, int hoveredRow, int focusedRow,
-                        @Nullable String selectedId, boolean closeHover, boolean searchHover, boolean creditsHover,
+                        @Nullable String selectedKey, boolean closeHover, boolean searchHover, boolean creditsHover,
                         boolean foldHover, boolean thumbHot, boolean trim, int titleWidth, int accent) {
         /**
          * @param trim       draw the corner rails and signal / 是否画边框点缀
@@ -356,7 +356,7 @@ public final class DirectoryPainter {
     private static void row(DrawContext c, PixelSink sink, TextRenderer f, Model m, Row row, int index,
                             int left, int right, int y) {
         boolean hot = index == m.hoveredRow();
-        boolean selected = row.entryId() != null && row.entryId().equals(m.selectedId());
+        boolean selected = row.key().equals(m.selectedKey());
         int depth = row.depth();
         int h = bodyHeight(depth);
         GuidePrint.row(sink, left, right, y, h, depth, row.expanded(), selected, hot, index == m.focusedRow());

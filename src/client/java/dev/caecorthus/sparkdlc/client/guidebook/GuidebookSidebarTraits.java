@@ -34,7 +34,9 @@ final class GuidebookSidebarTraits {
 
     int size() { return cards.size(); }
     void clearHits() { hits.clear(); }
-    void scroll(double vertical) { scroll = Math.max(0, scroll - (int) (vertical * 24)); }
+    void scroll(double vertical) {
+        scroll = Math.max(0, scroll - (int) (vertical * GuidebookInventoryLayout.SCROLL_STEP));
+    }
 
     void prepare(GuidebookCatalog catalog, TranslationStorage translations, TextRenderer font, int measure,
                  Set<String> observed, GuidebookPanelState state, Function<String, String> translate) {

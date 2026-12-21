@@ -6,6 +6,7 @@ import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 public final class GuidebookSessionState {
     private final Set<String> observedRoleIds = new LinkedHashSet<>();
@@ -16,6 +17,7 @@ public final class GuidebookSessionState {
     private String currentRoleId;
     private GuidebookTab selectedTab;
     private String selectedEntryId;
+    private @Nullable String selectedGroup;
     private int selectedPage;
     private int leftScroll;
     private int rightScroll;
@@ -134,6 +136,10 @@ public final class GuidebookSessionState {
     }
 
     public void rememberSelection(GuidebookTab tab, String entryId) {
+        rememberSelection(tab, entryId, null);
+    }
+
+    public void rememberSelection(GuidebookTab tab, String entryId, @Nullable String group) {
         if (!roundActive) {
             return;
         }
@@ -144,6 +150,11 @@ public final class GuidebookSessionState {
             rightScroll = 0;
         }
         selectedEntryId = nextEntryId;
+        selectedGroup = group;
+    }
+
+    public Optional<String> selectedGroup() {
+        return Optional.ofNullable(selectedGroup);
     }
 
     public void rememberViewPosition(int page, int left, int right) {
@@ -175,6 +186,7 @@ public final class GuidebookSessionState {
     public void dismissEntry() {
         selectedTab = null;
         selectedEntryId = null;
+        selectedGroup = null;
         selectedPage = 0;
         rightScroll = 0;
     }
@@ -204,11 +216,8 @@ public final class GuidebookSessionState {
         observedTraitIds.clear();
         expandedNodeIds.clear();
         currentRoleId = null;
-        selectedTab = null;
-        selectedEntryId = null;
-        selectedPage = 0;
+        dismissEntry();
         leftScroll = 0;
-        rightScroll = 0;
         firstOpenConsumed = false;
     }
 

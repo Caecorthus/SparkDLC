@@ -49,6 +49,7 @@ import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
+import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -107,6 +108,7 @@ public final class GuidebookScreen extends Screen {
     // ---- reader / 正文
     private GuidebookEntry selectedEntry;
     private String selectedGroup;
+    private @Nullable String selectedKey;
     private GuidebookContentRenderer.Layout content = GuidebookContentRenderer.Layout.EMPTY;
     private ReaderPainter.PageHeader pageHeader;
     private ReaderPainter.Band readerBand;
@@ -203,6 +205,7 @@ public final class GuidebookScreen extends Screen {
             expandedNodes.addAll(session.expandedNodeIds());
             directoryScroll = session.leftScroll();
             articleScroll = session.rightScroll();
+            selectedGroup = session.selectedGroup().orElse(null);
             session.selectedEntryId().flatMap(catalog::find).ifPresent(entry -> selectedEntry = entry);
             // The round's first opening of the full guide lands on the current role entry with its branch expanded.
             // The embedded inventory panel does not consume the flag; later openings keep whatever the player
@@ -494,7 +497,7 @@ public final class GuidebookScreen extends Screen {
                     plain(shown), textRenderer.getWidth(shown), countText == null ? null : plain(countText), countWidth,
                     countReserve, node.expanded(), containsMarked, marked, entry != null
                     && node.depth() == 2 && !node.nameKey().equals(entry.nameKey()), entry == null ? 0 : entry.color(),
-                    entry == null ? null : entry.id());
+                    node.key());
             slots.add(new RowSlot(node, rowTip(source.name(), !shown.equals(source.name()), source.marked()), row));
             painted.add(row);
         }
@@ -563,6 +566,7 @@ public final class GuidebookScreen extends Screen {
     private void refreshArticle() {
         runningSection = null;
         runningSectionText = null;
+        selectedKey = null;
         if (!isArticleOpen()) {
             content = GuidebookContentRenderer.Layout.EMPTY;
             pageHeader = null;
@@ -591,6 +595,13 @@ public final class GuidebookScreen extends Screen {
             title = chineseString(selectedEntry.nameKey());
             gem = selectedEntry.color();
             marked = isMarked(selectedEntry);
+            List<String> groups = GuidebookNavigation.groupsFor(selectedEntry);
+            if (selectedGroup == null || !groups.contains(selectedGroup)) {
+                selectedGroup = groups.isEmpty() ? null : groups.getFirst();
+            }
+            if (selectedGroup != null) {
+                selectedKey = GuidebookNavigation.entryKey(selectedGroup, selectedEntry.id());
+            }
             crumb = crumbFor(selectedEntry);
             source = sourceName(selectedEntry.sourceModId());
             blocks.addAll(GuidebookArticles.blocks(selectedEntry));
@@ -627,16 +638,12 @@ public final class GuidebookScreen extends Screen {
         return SparkDlcClientSettings.guidebookTextSize().scale(guiScale);
     }
 
-    /** "<group> · <tab>", the group taken from the clicked row (not persisted); factions use the overview label.
-     * “分组 · 类型”，分组取自点击的行（不持久化）；阵营条目使用“阵营总览”。 */
+    /** The breadcrumb follows the selected row, including shared articles. / 共享正文的路径跟随选中的目录行。 */
     private String crumbFor(GuidebookEntry entry) {
-        List<String> groups = GuidebookNavigation.groupsFor(entry);
-        String group = selectedGroup != null && groups.contains(selectedGroup) ? selectedGroup
-                : groups.isEmpty() ? null : groups.get(0);
         String kind = entry.tab() == GuidebookTab.FACTION
                 ? chineseString(GuidebookNavigation.labelKey("faction_overview"))
                 : chineseString("guidebook.sparkdlc.tab." + entry.tab().name().toLowerCase(Locale.ROOT));
-        return group == null ? kind : chineseString(GuidebookNavigation.labelKey(group)) + " · " + kind;
+        return selectedGroup == null ? kind : chineseString(GuidebookNavigation.labelKey(selectedGroup)) + " · " + kind;
     }
 
     private String sourceName(String modId) {
@@ -836,7 +843,7 @@ public final class GuidebookScreen extends Screen {
         boolean thumbHot = draggingDirectory || overDirectoryThumbTrack(mouseX, mouseY);
         DirectoryPainter.Model model = new DirectoryPainter.Model(nav, chrome, paintRows, directoryHeight,
                 directoryScroll, searchExpanded, searchField.isFocused(), searchQuery.isEmpty(), closeInBand, foldable,
-                creditsOpen, hovered, treeFocused ? focusedRow : -1, selectedId(), closeHover, searchHover,
+                creditsOpen, hovered, treeFocused ? focusedRow : -1, selectedKey, closeHover, searchHover,
                 creditsHover, foldHover, thumbHot, DecorSettings.enabled(), titleWidth, ownerSet().colour());
         // Chrome and rows are separate fill-and-text batches so the decoration layer (one textured quad) can sit
         // between them: over the panel body, under the rows. 边框与行分成两个批次，点缀层（一个贴图四边形）夹在中间：
@@ -1148,7 +1155,7 @@ public final class GuidebookScreen extends Screen {
             // Choosing an entry in the directory always shows its article. 在目录里选择条目总是显示它的正文。
             sourceOpen = false;
             articleScroll = 0;
-            session.rememberSelection(selectedEntry.tab(), selectedEntry.id());
+            session.rememberSelection(selectedEntry.tab(), selectedEntry.id(), selectedGroup);
             if (!updateInventoryLayout()) {
                 refreshArticle();
             }
@@ -1314,9 +1321,8 @@ public final class GuidebookScreen extends Screen {
     }
 
     private int selectedRowIndex() {
-        String id = selectedId();
-        for (int index = 0; id != null && index < paintRows.size(); index++) {
-            if (id.equals(paintRows.get(index).entryId())) {
+        for (int index = 0; selectedKey != null && index < paintRows.size(); index++) {
+            if (selectedKey.equals(paintRows.get(index).key())) {
                 return index;
             }
         }
@@ -1379,10 +1385,6 @@ public final class GuidebookScreen extends Screen {
         return DirectoryPainter.viewport(nav, searchExpanded);
     }
 
-    private String selectedId() {
-        return creditsOpen || selectedEntry == null ? null : selectedEntry.id();
-    }
-
     private void dismissArticle() {
         selectedEntry = null;
         selectedGroup = null;
@@ -1399,7 +1401,8 @@ public final class GuidebookScreen extends Screen {
 
     private void rememberView() {
         session.rememberExpandedNodes(expandedNodes);
-        session.rememberViewPosition(0, directoryScroll, articleScroll);
+        // Credits are not the remembered entry. / 鸣谢页的滚动位置不属于上次选中的正文。
+        session.rememberViewPosition(0, directoryScroll, creditsOpen ? session.rightScroll() : articleScroll);
     }
 
     @Override

@@ -64,6 +64,11 @@ public record GuidebookInventoryLayout(Region role, Region traits) {
     public static final int DRAWER_RAIL = 18;
     public static final int DRAWER_MIN_WIDTH = 132;
     public static final int RESIZE_EDGE = 5;
+    /** Leave a full, unscaled line for the guide key. 为完整指南按键提示留一行原字号空间。 */
+    public static final int FULL_GUIDE_FOOTER = 14;
+    public static final int SCROLL_STEP = 24;
+    // A shorter viewport skips text between wheel notches. / 视口小于滚轮步长时，滚动会跳过正文。
+    private static final int DRAWER_MIN_HEIGHT = EXPANDED_OVERHEAD + FULL_GUIDE_FOOTER + SCROLL_STEP;
 
     /** Keep the role reader at the pixel density of GUI scale 2. / 职业阅读区采用 GUI 2 倍的像素密度。 */
     public static double readerZoom(double guiScale) {
@@ -88,7 +93,7 @@ public record GuidebookInventoryLayout(Region role, Region traits) {
         int available = Math.max(0, Math.min(MAX_WIDTH + DRAWER_RAIL, width / 2 - GAP));
         int requested = preferredWidth > 0 ? Math.max(DRAWER_MIN_WIDTH, preferredWidth) : available;
         Region column = new Region(0, MARGIN, Math.min(available, requested), Math.max(0, height - 2 * MARGIN));
-        return new GuidebookInventoryLayout(clearColumn(column, occupied), new Region(0, 0, 0, 0));
+        return new GuidebookInventoryLayout(clearColumn(column, occupied, DRAWER_MIN_HEIGHT), new Region(0, 0, 0, 0));
     }
 
     public static Region drawerBounds(Region area, float openness) {
@@ -112,15 +117,15 @@ public record GuidebookInventoryLayout(Region role, Region traits) {
         Region left = new Region(MARGIN, MARGIN, columnWidth, availableHeight);
         Region right = new Region(Math.max(MARGIN, width - MARGIN - columnWidth), MARGIN,
                 columnWidth, availableHeight);
-        return new GuidebookInventoryLayout(clearColumn(left, occupied), clearColumn(right, occupied));
+        return new GuidebookInventoryLayout(clearColumn(left, occupied, HEADER), clearColumn(right, occupied, HEADER));
     }
 
     /** Find the first usable top, narrowing from the screen edge before considering a lower position.
      * 优先从顶端贴边放置，先收窄宽度避让控件，再考虑更低的位置。
      */
-    private static Region clearColumn(Region column, List<Region> occupied) {
+    private static Region clearColumn(Region column, List<Region> occupied, int minHeight) {
         boolean rightSide = column.x() > MARGIN;
-        for (int top = column.y(); top + HEADER <= column.bottom(); top++) {
+        for (int top = column.y(); top + minHeight <= column.bottom(); top++) {
             Region best = null;
             for (int width = column.width(); width >= 48; width--) {
                 int x = rightSide ? column.right() - width : column.x();
@@ -132,7 +137,9 @@ public record GuidebookInventoryLayout(Region role, Region traits) {
                     bottom = Math.min(bottom, Math.max(top, obstacle.y() - GAP));
                 }
                 int height = bottom - top;
-                if (height < HEADER) continue;
+                if (height < minHeight) {
+                    continue;
+                }
                 Region candidate = new Region(x, top, width, height);
                 if (best == null || (long) width * height > (long) best.width() * best.height()) best = candidate;
             }

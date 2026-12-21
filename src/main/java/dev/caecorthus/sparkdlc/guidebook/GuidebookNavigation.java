@@ -82,6 +82,11 @@ public final class GuidebookNavigation {
     private GuidebookNavigation() {
     }
 
+    /** One article can have several directory rows. / 同一篇正文可在多个目录分组中出现。 */
+    public static String entryKey(String group, String entryId) {
+        return "group:" + group + "/" + entryId;
+    }
+
     public static List<Row> rows(GuidebookCatalog catalog, Set<String> expandedIds,
                                  Predicate<GuidebookEntry> matches, boolean searching) {
         Map<String, List<GuidebookEntry>> grouped = grouped(catalog, matches);
@@ -102,7 +107,7 @@ public final class GuidebookNavigation {
                 if (groupOpen) {
                     grouped.getOrDefault(group, List.of()).stream()
                             .sorted(Comparator.comparingInt(entry -> isOverview(group, entry) ? 0 : 1))
-                            .forEach(entry -> rows.add(new Row("group:" + group + "/" + entry.id(), 2,
+                            .forEach(entry -> rows.add(new Row(entryKey(group, entry.id()), 2,
                                     isOverview(group, entry)
                                             ? labelKey(entry.tab() == GuidebookTab.FACTION ? "faction_overview"
                                                     : group.equals("skills.grand") ? "grand_overview" : "role_overview")

@@ -326,9 +326,11 @@ public final class SourcePainter {
             if (index == hovered) {
                 c.fill(in.x(), y, right, y + SourceViewLayout.PICK_ROW, CHROME_HOVER);
             }
-            c.drawText(f, row.name(), in.x() + 4, y + 3, index == current ? 0xFFFFFFFF : CHROME_TEXT, false);
-            if (row.origin() != null) {
-                c.drawText(f, row.origin(), right - 4 - row.originWidth(), y + 3, ORIGIN_TAG, false);
+            int nameEnd = c.drawText(f, row.name(), in.x() + 4, y + 3, index == current ? 0xFFFFFFFF : CHROME_TEXT,
+                    false);
+            int originX = right - 4 - row.originWidth();
+            if (row.origin() != null && nameEnd + 4 <= originX) {
+                c.drawText(f, row.origin(), originX, y + 3, ORIGIN_TAG, false);
             }
         }
         c.disableScissor();

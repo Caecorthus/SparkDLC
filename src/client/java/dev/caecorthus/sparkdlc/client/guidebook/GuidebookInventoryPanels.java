@@ -64,8 +64,6 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
 
     /** Smallest frame that shows the tab band and its lower rule. 可以完整显示标签带与下边线的最小高度。 */
     private static final int BAND_HEIGHT = GuidebookInventoryLayout.BAND_HEIGHT;
-    /** Leave a full, unscaled line for the guide key. 为完整指南按键提示留一行原字号空间。 */
-    private static final int FULL_GUIDE_FOOTER = 14;
 
     private final Screen parent;
     /** The sidebar's decorator with a narrower plate threshold: the panel shrinks as a whole at GUI scale 3, so its
@@ -306,8 +304,8 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
         double mx = zc.mouseX(mouseX), my = zc.mouseY(mouseY);
         int bodyWidth = area.width() - GuidebookInventoryLayout.DRAWER_RAIL;
         int slideX = visible.right() - bodyWidth;
-        String fullGuide = area.height() >= BAND_HEIGHT + FULL_GUIDE_FOOTER + 3 ? fullGuideHint(font, bodyWidth) : null;
-        int footer = fullGuide == null ? 0 : FULL_GUIDE_FOOTER;
+        String fullGuide = fullGuideHint(font, bodyWidth);
+        int footer = fullGuide == null ? 0 : GuidebookInventoryLayout.FULL_GUIDE_FOOTER;
         // The sheet has its own 11 px margins. The outer scissor still stops at the moving edge.
         // 纸页自带 11 像素边距，外层裁剪始终止于移动边缘。
         int textWidth = measure(bodyWidth);
@@ -531,8 +529,11 @@ public final class GuidebookInventoryPanels implements AutoCloseable {
 
     public void mouseScrolled(double x, double y, double vertical) {
         if (!capturesScroll(x, y)) return;
-        if (FOLDS.traitsSelected()) traitReader.scroll(vertical);
-        else roleScroll = Math.max(0, roleScroll - (int) (vertical * 24));
+        if (FOLDS.traitsSelected()) {
+            traitReader.scroll(vertical);
+        } else {
+            roleScroll = Math.max(0, roleScroll - (int) (vertical * GuidebookInventoryLayout.SCROLL_STEP));
+        }
     }
 
     public boolean mouseDragged(double x, double y, int button) {

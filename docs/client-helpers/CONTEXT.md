@@ -381,15 +381,17 @@ first trait start open. Fold choices for the others are remembered independently
 Opening and closing slide horizontally over 200 ms. Only the toggle at the middle of the moving edge remains
 visible and clickable when closed. Its tooltip names the **Full guide key**, the only way to the whole guide
 from this inventory. Dragging the right edge reflows the text and remembers the width across inventory reopens.
-The page starts at the top margin. The body figure beside the equipment slots and all shop and inventory controls
-stay clear. At GUI scale 3 a 1.5× reading canvas matches the physical pixel size of text, images and spacing at
-scale 2. The right-hand owner trait/skill card keeps its native sizing and presentation.
+The drawer starts at the top margin when the gap leaves at least one wheel step of text below the tabs and above
+the key hint; otherwise it moves down to the first usable gap. The body figure beside the equipment slots and all
+shop and inventory controls stay clear. At GUI scale 3 a 1.5× reading canvas matches the physical pixel size of
+text, images and spacing at scale 2. The right-hand owner trait/skill card keeps its native sizing and presentation.
 _Avoid_: embedded full guide, modal shade, cropped long banner
 
 **Full guide key**:
 X (rebindable in controls) opens the centered guide in play and from inventories. Its first opening in a
-round selects the current role; later openings restore the browsed entry and scroll, including after a role change.
-Opening an inventory does not consume that first-opening selection. Escape, the inventory key (E), the guide key
+round selects the current role; later openings restore the browsed entry, its directory group and its scroll, even
+after a role change. Shared entries highlight only the chosen row. Scrolling the credits leaves the entry's position
+alone. Opening an inventory does not consume that first-opening selection. Escape, the inventory key (E), the guide key
 (X) and both close buttons exit the complete guide directly, preserving the browsed page. A focused search field
 keeps every key instead, so a query can contain E or X; Escape then only leaves the field. In an inventory the key
 does nothing while a text field has the keyboard (the creative search box, the recipe book's search through
@@ -494,7 +496,7 @@ watermark, plate, seal and ribbon stay hidden in this view. State and input are
 are the pure `guidebook.source.SourceViewLayout` / `SourceGrid`. The view is never persisted: a reopened guide shows
 the article, and leaving the view restores the article's scroll.
 - File strip: "返回正文", the file tab (click for a drop-down list of every file, scrolling when long), "n / m",
-  previous / next. An upstream file shows its origin's name beside the file name and in the list, and its tab
+  previous / next. An upstream file shows its origin's name beside the file name and in the list when it fits. Its tab
   underline takes the origin colour; on a narrow strip the back label, then the count, then the name's tail are given
   up, in that order.
 - Code: line numbers, no wrapping, light syntax colours per `SourceTokenKind` on dark enamel. The font is the built-in

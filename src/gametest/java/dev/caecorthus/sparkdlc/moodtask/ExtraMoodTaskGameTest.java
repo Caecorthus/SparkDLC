@@ -8,18 +8,26 @@ import dev.caecorthus.sparkdlc.mixin.wathe.PlayerMoodComponentAccessor;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
 import java.util.UUID;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.NetworkSide;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.Packet;
 import net.minecraft.network.packet.c2s.common.SyncedClientOptions;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.network.ConnectedClientData;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.test.GameTest;
 import net.minecraft.test.TestContext;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -101,6 +109,41 @@ public final class ExtraMoodTaskGameTest implements FabricGameTest {
             MapTaskService.clear(player);
             player.cleanup();
             MapTaskService.forgetWorld(world);
+        }
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE, batchId = "extra_mood_tasks")
+    public void toiletTaskLetsThePlayerStandUpInALowStall(TestContext context) {
+        ServerWorld world = context.getWorld();
+        BlockPos pos = context.getAbsolutePos(new BlockPos(2, 1, 2));
+        BlockState toilet = Registries.BLOCK.get(Identifier.of("trainmurdermystery", "light_toilet")).getDefaultState();
+        world.setBlockState(pos.down(), Blocks.STONE.getDefaultState());
+        world.setBlockState(pos.up(2), Blocks.STONE.getDefaultState());
+        world.setBlockState(pos.west().down(), Blocks.STONE.getDefaultState());
+        for (BlockPos wall : new BlockPos[]{pos.north(), pos.south(), pos.east()}) {
+            world.setBlockState(wall, Blocks.STONE.getDefaultState());
+            world.setBlockState(wall.up(), Blocks.STONE.getDefaultState());
+        }
+        world.setBlockState(pos, toilet);
+        TestPlayer player = new TestPlayer(world);
+        try {
+            player.setPosition(Vec3d.ofBottomCenter(pos.west()));
+            toilet.onUse(world, player, new BlockHitResult(Vec3d.ofCenter(pos), Direction.WEST, pos, false));
+            context.assertTrue(player.hasVehicle(), "the player could not sit down");
+            ExtraTrainTask task = new ExtraTrainTask(ExtraMoodTaskKind.TOILET);
+            for (int tick = 0; tick < ExtraMoodTaskKind.TOILET.amount; tick++) {
+                player.tickRiding();
+                task.tick(player);
+            }
+            context.assertTrue(task.isFulfilled(player), "sitting did not complete the toilet task");
+            context.assertTrue(player.getBlockPos().equals(pos), "the sitter landed in the wall or floor");
+            player.setSneaking(true);
+            player.tickRiding();
+            context.assertTrue(!player.hasVehicle() && player.getBlockPos().equals(pos.west())
+                    && world.isSpaceEmpty(player, player.getBoundingBox()), "the player was trapped after dismounting");
+        } finally {
+            player.cleanup();
         }
         context.complete();
     }

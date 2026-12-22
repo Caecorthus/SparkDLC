@@ -603,8 +603,9 @@ public final class RemiliaGameTest implements FabricGameTest {
                     "both are told: " + deadHeard + " " + heard);
             check(RemiliaComponent.KEY.get(remilia).convertCooldownRemaining(now) == RemiliaRules.CONVERT_COOLDOWN_TICKS,
                     "her cooldown is the one the kill started");
-            check(ShopUtils.getShopEntriesForPlayer(dead).stream().map(ShopEntry::id).toList().equals(List.of("knife", "revolver", "grenade")),
-                    "its shop sells the knife, the revolver and the grenade");
+            check(ShopUtils.getShopEntriesForPlayer(dead).stream().map(ShopEntry::id).toList()
+                            .equals(List.of("knife", "revolver", "grenade", StaticRopeRules.SHOP_ENTRY_ID)),
+                    "the risen servant's shop includes the static rope deployer");
             check(stage.game.getRole(remilia) == SparkDlcRoles.remilia() && stage.game.getRole(bystander) == WatheRoles.CIVILIAN
                     && GameFunctions.isPlayerPlayingAndAlive(remilia), "Remilia and a bystander are untouched");
             check(KILLS.stream().filter(kill -> kill.victim() == dead).count() == 1, "the rise kills nobody");
@@ -1375,18 +1376,18 @@ public final class RemiliaGameTest implements FabricGameTest {
     // ---- Shop / 商店 ----
 
     /**
-     * The servant's shop is StarRailExpress's (owner 2026-12-11: "仆从的商店不全。与残月核对"): Wathe's knife, revolver
+     * The servant keeps StarRailExpress's rows (owner 2026-12-11: "仆从的商店不全。与残月核对"): Wathe's knife, revolver
      * and grenade rows in Wathe's order, untouched (the lights-off is the tablet's in this mod and its row leaves every
-     * shop): no mood item, no poison, no lockpick, no static rope deployer and no M67, although the grenade row is
+     * shop), then the static rope deployer. No mood item, poison, lockpick or M67, although the grenade row is
      * there. Wathe's killer and Remilia keep the whole killer shop at the same prices: an item the mod already had
      * keeps its price in a crossover shop (owner 2026-12-11).
-     * 仆从的商店与残月相同（所有者 2026-12-11：“仆从的商店不全。与残月核对”）：按 Wathe 顺序的刀、左轮与手雷条目，原样不动（在本
-     * 模组中关灯属于平板，其条目会从所有商店移除）：没有疯魔、毒药、开锁器，没有包芯静力绳放置器，虽有手雷条目也没有 M67。Wathe
+     * 仆从保留残月的商品（所有者 2026-12-11：“仆从的商店不全。与残月核对”）：按 Wathe 顺序的刀、左轮与手雷条目，原样不动（在本
+     * 模组中关灯属于平板，其条目会从所有商店移除）：末尾追加包芯静力绳放置器。没有疯魔、毒药、开锁器，虽有手雷条目也没有 M67。Wathe
      * 杀手与蕾米莉亚保留完整的杀手商店，价格相同：本模组原本就有的物品在联动商店中沿用其价格（所有者
      * 2026-12-11）。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theServantShopSellsKnifeRevolverAndGrenade(TestContext context) {
+    public void theServantShopSellsKnifeRevolverGrenadeAndStaticRopeDeployer(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity killer = stage.join("rs_killer", WatheRoles.KILLER, 0.0, 2.0, null);
@@ -1408,7 +1409,8 @@ public final class RemiliaGameTest implements FabricGameTest {
             ServerPlayerEntity servant = stage.join("rs_servant", SparkDlcRoles.remiliaServant(), 2.0, 0.0, null);
             List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(servant);
             List<String> ids = entries.stream().map(ShopEntry::id).toList();
-            check(ids.equals(List.of("knife", "revolver", "grenade")), "the knife, the revolver and the grenade: " + ids);
+            check(ids.equals(List.of("knife", "revolver", "grenade", StaticRopeRules.SHOP_ENTRY_ID)),
+                    "the knife, revolver, grenade and static rope deployer: " + ids);
             for (ShopEntry row : entries) {
                 ShopEntry wathe = killerShop.stream().filter(entry -> row.id().equals(entry.id())).findFirst()
                         .orElseThrow(() -> new GameTestException("Wathe's killer shop has " + row.id()));

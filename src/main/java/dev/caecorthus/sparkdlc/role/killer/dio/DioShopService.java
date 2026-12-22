@@ -6,7 +6,6 @@
 package dev.caecorthus.sparkdlc.role.killer.dio;
 
 import dev.caecorthus.sparkdlc.SparkDlcItems;
-import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitShopEntries;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
@@ -28,17 +27,15 @@ import java.util.List;
  * reworked into the sabotage page of the killer tablet, no shop sells Wathe's old blackout any more
  * ({@code SabotageShopFilter}), and Dio, a killer, turns the lights off on that page like every killer. Until then a
  * row with an id of its own bought Wathe's raw blackout past the sabotage system. Nothing of Wathe's killer shop is
- * kept, and the static rope deployer that follows every killer shop is excluded; rows a trait added (the Impostor's
- * revolver) stay. Role alone decides, never running state: Wathe builds the list on both sides and resolves a purchase
- * by row index.
+ * kept. Trait rows stay, and the final list adds the static rope deployer unless Dio has Conscience.
+ * Wathe builds the list on both sides and resolves a purchase by row index.
  * 迪奥的商店（所有者 2026-12-09：“商店可购买飞刀、停电、撬锁器”），沿用 StarRailExpress 的顺序：飞刀是联动物品，每局第一把沿用
  * 原价 120（所有者 2026-12-11），之后每把 150（所有者 2026-12-16，共两行：库存为一的 120 行，随后是 150 行）；
  * 撬锁器按 Wathe 的 50，与每名杀手相同（所有者 2026-12-11：本模组原本就有的物品在
  * 联动商店中沿用其价格）。飞刀就是现有的“谁拿谁能用”物品，原样出售。停电（StarRailExpress 中为 175）不出售（所有者 2026-12-11）：灯光破坏已重做为杀手
  * 平板的破坏页，任何商店都不再出售 Wathe 的旧停电（{@code SabotageShopFilter}）；迪奥是杀手，与每名杀手一样在该页关灯。在此之前
- * 有一行使用自己 id 的条目，绕过破坏系统购买 Wathe 的原始停电。Wathe 杀手商店的条目一概不保留，每个杀手商店之后追加的静力绳
- * 部署器也被排除；词条添加的条目（冒名顶替者的左轮）保留。只由职业决定，从不读取运行时状态：Wathe 在两端构建列表，并按行号结算
- * 购买。
+ * 有一行使用自己 id 的条目，绕过破坏系统购买 Wathe 的原始停电。Wathe 杀手商店的条目一概不保留，词条添加的条目保留。
+ * 不带善良时，最终列表追加包芯静力绳放置器。Wathe 在两端构建列表，并按行号结算购买。
  */
 public final class DioShopService {
     private static boolean registered;
@@ -51,7 +48,6 @@ public final class DioShopService {
             return;
         }
         registered = true;
-        StaticRopeService.registerExclusion(DioShopService::isDio);
         BuildShopEntries.EVENT.register(DioShopService::buildEntries);
     }
 

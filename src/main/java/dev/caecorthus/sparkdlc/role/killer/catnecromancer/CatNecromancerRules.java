@@ -12,10 +12,10 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Cat Necromancer (猫娘召唤师) rules (owner 2026-12-09), a crossover killer adapted from StarRailExpress's
  * {@code cat_necromancer}: right-clicking a player corpse raises its owner as a Cat Killer
- * ({@code role.killer.catkiller}), who starts the psycho mode at once and dies when it ends. Its shop sells the
- * lockpick only. Every number of the role lives here; safe on both sides.
+ * ({@code role.killer.catkiller}), who starts the psycho mode at once and dies when it ends. Its base shop keeps
+ * only the lockpick. Every number of the role lives here; safe on both sides.
  * 猫娘召唤师规则（所有者 2026-12-09），改编自 StarRailExpress 的 {@code cat_necromancer} 的联动杀手：右键玩家尸体，把尸体主人
- * 复活为猫娘杀手（{@code role.killer.catkiller}），猫娘杀手立即进入狂暴，狂暴结束即死亡。商店只卖开锁器。职业的全部数值都在
+ * 复活为猫娘杀手（{@code role.killer.catkiller}），猫娘杀手立即进入狂暴，狂暴结束即死亡。基础商店只保留开锁器。职业的全部数值都在
  * 这里；两端可用。
  */
 public final class CatNecromancerRules {

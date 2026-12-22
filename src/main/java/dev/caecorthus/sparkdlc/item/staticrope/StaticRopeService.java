@@ -53,7 +53,7 @@ import java.util.function.Predicate;
  *   onto the nearest rope or lets go, and the server tick lets go of a clipped player whose rope or state no longer
  *   allows it or who no longer carries an ascender (in any slot: it need not stay in a hand);</li>
  *   <li>the static rope deployer (包芯静力绳放置器): a 25-coin TOOL row appended to the final shop list of every killer
- *   by original role, Conscience killers excepted ({@link #appendToFinalEntries}); {@link #throwRope} and
+ *   by original role, except Conscience killers and the Cat Killer ({@link #appendToFinalEntries}); {@link #throwRope} and
  *   {@link #plant} make the rope entity.</li>
  * </ul>
  * Who may use either item is the grappling hook's rule ({@link NinjaGrappleService#mayGrapple} and
@@ -62,7 +62,7 @@ import java.util.function.Predicate;
  * disconnect and server stop. The owner's client drives the climb itself on the S2C {@link StaticRopeAscenderS2CPayload}.
  * 静力绳装备的服务端（所有者 2026-12-04）：动力爬绳器是每名有效杀手（即不带善良的杀手与所有内鬼，
  * {@link SparkTraitsApi#isEffectiveKiller}）的免费开局套件物品；{@link #toggle} 把持有者扣上最近的绳索或松开，服务端每刻检查，
- * 绳索或状态不再允许、或身上（任意格子，不必在手上）不再带有爬绳器时松开扣绳玩家。包芯静力绳放置器是追加在每名原始职业为杀手的玩家（带善良的杀手除外）最终商店列表末尾的
+ * 绳索或状态不再允许、或身上（任意格子，不必在手上）不再带有爬绳器时松开扣绳玩家。包芯静力绳放置器是追加在每名原始职业为杀手的玩家（带善良的杀手和猫娘杀手除外）最终商店列表末尾的
  * 25 金币工具条目（{@link #appendToFinalEntries}）；{@link #throwRope} 与 {@link #plant} 生成绳索实体。两件物品的使用资格沿用
  * 钩爪的规则（{@link NinjaGrappleService#mayGrapple} 与 {@link NinjaGrappleService#isHeld}），因此被眩晕、吞下或控制的身体同样
  * 不会被绳索移动。扣绳集合是按玩家记录的服务端线程状态，在职业重置、开局与结束、断线和停服时清空。本人客户端依据 S2C
@@ -406,12 +406,12 @@ public final class StaticRopeService {
     }
 
     /**
-     * Registers a killer shop that never sells the deployer (a role whose shop is the lockpick alone, the Cat
-     * Necromancer and the Cat Killer, owner 2026-12-09). The deployer is appended after every {@code BuildShopEntries}
+     * Registers a killer shop that never sells the deployer (the Cat Killer, owner 2026-12-22).
+     * The deployer is appended after every {@code BuildShopEntries}
      * listener, so a role shop cannot remove it there; it registers here instead, as for the M67
      * ({@code M67ShopService.registerExclusion}). Asked on both sides, because purchases resolve by index; it must
      * answer the same on client and server. Registering the same instance twice has no extra effect.
-     * 登记一个永不出售放置器的杀手商店（商店只有开锁器的职业：猫娘召唤师与猫娘杀手，所有者 2026-12-09）。放置器在所有
+     * 登记一个永不出售放置器的杀手商店（猫娘杀手，所有者 2026-12-22）。放置器在所有
      * {@code BuildShopEntries} 监听器之后追加，职业商店无法在那里移除它，因此与 M67 一样改为在此登记
      * （{@code M67ShopService.registerExclusion}）。两端都会询问它，因为购买按下标解析，客户端与服务端的回答必须一致。重复登记同一
      * 实例没有额外效果。

@@ -794,12 +794,12 @@ public class SackGhostCoreGameTest implements FabricGameTest {
     // ---- The shop / 商店 ----
 
     /**
-     * The Sack Ghost's shop sells the lockpick alone, at Wathe's price (owner 2026-12-11), and no static rope; a Wathe
+     * The Sack Ghost sells the lockpick at Wathe's price (owner 2026-12-11) and the static rope deployer; a Wathe
      * killer keeps its shop.
-     * 布袋鬼的商店只卖撬锁器，按 Wathe 价格出售（所有者 2026-12-11），没有静力绳；Wathe 杀手的商店不变。
+     * 布袋鬼的商店按 Wathe 价格卖撬锁器（所有者 2026-12-11），还卖静力绳放置器；Wathe 杀手的商店不变。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void theShopSellsTheLockpickAlone(TestContext context) {
+    public void theShopSellsTheLockpickAndStaticRopeDeployer(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity killer = stage.join("core_shop_killer", WatheRoles.KILLER, 0.0, 2.0);
@@ -812,9 +812,11 @@ public class SackGhostCoreGameTest implements FabricGameTest {
 
             ServerPlayerEntity ghost = stage.join("core_shopper", SparkDlcRoles.sackGhost(), 0.0, 0.0);
             List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(ghost);
-            check(entries.size() == 1, "one row only: " + entries.stream().map(ShopEntry::id).toList());
+            List<String> ids = entries.stream().map(ShopEntry::id).toList();
+            check(ids.equals(List.of(SackGhostShopService.LOCKPICK_ENTRY_ID, StaticRopeRules.SHOP_ENTRY_ID)),
+                    "the lockpick and the static rope deployer: " + ids);
             ShopEntry row = entries.get(0);
-            check(SackGhostShopService.LOCKPICK_ENTRY_ID.equals(row.id()) && row.price() == watheLockpick.price()
+            check(row.price() == watheLockpick.price()
                             && row.price() == 50 && row.stack().isOf(WatheItems.LOCKPICK)
                             && row.maxStock() == watheLockpick.maxStock(),
                     "the lockpick at Wathe's 50: " + row.id() + " " + row.price());

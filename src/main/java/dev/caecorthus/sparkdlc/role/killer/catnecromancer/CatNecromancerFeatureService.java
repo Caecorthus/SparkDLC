@@ -4,10 +4,10 @@ import dev.caecorthus.sparkdlc.command.settings.RoleListCategories;
 
 /**
  * Cat Necromancer registration hub: the single line in RoleEvents. The role's parts are its listRoles category, the
- * revival with its pool and cooldown ({@link CatNecromancerReviveService}) and the lockpick-only shop
+ * revival with its pool and cooldown ({@link CatNecromancerReviveService}) and the shop
  * ({@link CatNecromancerShopService}); the revival's forced-cooldown store is in {@code cooldown.provider}.
  * 猫娘召唤师注册中心：RoleEvents 中唯一的一行。属于该职业的部分是 listRoles 分类、带复活池与冷却的复活
- * （{@link CatNecromancerReviveService}）以及只卖开锁器的商店（{@link CatNecromancerShopService}）；复活的强制冷却存储位于
+ * （{@link CatNecromancerReviveService}）以及商店（{@link CatNecromancerShopService}）；复活的强制冷却存储位于
  * {@code cooldown.provider}。
  */
 public final class CatNecromancerFeatureService {

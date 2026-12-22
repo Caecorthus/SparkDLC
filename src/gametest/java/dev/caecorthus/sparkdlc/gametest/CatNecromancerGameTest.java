@@ -94,7 +94,7 @@ import java.util.UUID;
  * Wathe's timer × 1.1 with 200 coins; the body, one pool revival and the 120 s cooldown are gone), the pool's
  * accounting, the forced-cooldown store, a click by any other role doing nothing, the Cat Killer's death when its psycho
  * mode ends (once, with its reason, and never for a psycho end caused by its own death or outside an ACTIVE round), the
- * protection in classic kills (its two-mode parity is {@code ModeParityGameTest}) and both lockpick-only shops.
+ * protection in classic kills (its two-mode parity is {@code ModeParityGameTest}) and both shops.
  *
  * <p>The accepted revival is driven as the consent callback drives it: a fake dead player cannot receive the offer
  * screen, so the private accepted branch is reached by reflection (production keeps it private and the rules forbid a
@@ -107,7 +107,7 @@ import java.util.UUID;
  * 门槛、被拒绝的点击不花费任何东西、被接受的复活（死者以猫娘杀手身份站起，狂暴时长为 Wathe 计时 × 1.1，200 金币；尸体、复活池中的
  * 一次与 120 秒冷却都已用掉）、复活池记账、强制冷却存储、其他任何职业的点击都不起作用、猫娘杀手狂暴结束即死亡（只死一次、带其死因，
  * 由其自身死亡或在 ACTIVE 回合之外引起的狂暴结束绝不致死）、原模式击杀中的保护（其双模式对照见 {@code ModeParityGameTest}），以及两个
- * 只卖开锁器的商店。被接受的复活按确认回调的方式驱动：假死者收不到确认界面，因此通过反射进入私有的“已接受”分支（生产代码保持其私有，
+ * 职业的商店。被接受的复活按确认回调的方式驱动：假死者收不到确认界面，因此通过反射进入私有的“已接受”分支（生产代码保持其私有，
  * 规则又禁止只为测试添加访问器），与 {@code AnyHolderFiveItemsGameTest} 对 T病毒的做法相同。测试支架沿用 {@code MaidSakuyaGameTest}。
  */
 public final class CatNecromancerGameTest implements FabricGameTest {
@@ -598,14 +598,12 @@ public final class CatNecromancerGameTest implements FabricGameTest {
     // ---- Shops / 商店 ----
 
     /**
-     * Each shop is Wathe's lockpick alone, at Wathe's price (owner 2026-12-11: an item the mod already had keeps its
-     * price in a crossover shop), the real lockpick with Wathe's stock of one; no static rope deployer. Wathe's killer
-     * keeps its whole shop.
-     * 每个商店都只有 Wathe 的开锁器，价格为 Wathe 价格（所有者 2026-12-11：本模组原本就有的物品在联动商店中沿用其价格），真实开锁器，
-     * 保留 Wathe 的一件库存；没有包芯静力绳放置器。Wathe 杀手的商店保持完整。
+     * Both shops keep Wathe's lockpick price and stock of one. Only the Necromancer also sells the static rope
+     * deployer (owner 2026-12-22). Wathe's killer keeps its whole shop.
+     * 两个商店都保留 Wathe 开锁器的原价和一件库存，只有召唤师还卖包芯静力绳放置器（所有者 2026-12-22）。Wathe 杀手的商店保持完整。
      */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void bothShopsSellTheLockpickAlone(TestContext context) {
+    public void bothShopsSellTheLockpickButOnlyTheNecromancerSellsTheDeployer(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity killer = stage.join("cs_killer", WatheRoles.KILLER, 0.0, 2.0, null);
@@ -620,8 +618,9 @@ public final class CatNecromancerGameTest implements FabricGameTest {
             ServerPlayerEntity necro = stage.join("cs_necro", SparkDlcRoles.catNecromancer(), -2.0, 0.0, null);
             ServerPlayerEntity cat = stage.join("cs_cat", SparkDlcRoles.catKiller(), 2.0, 0.0, null);
             check(base == 50, "Wathe's lockpick costs 50: " + base);
-            checkLockpickShop(necro, CatNecromancerRules.LOCKPICK_ENTRY_ID, base, watheLockpick);
-            checkLockpickShop(cat, CatKillerRules.LOCKPICK_ENTRY_ID, base, watheLockpick);
+            checkLockpickShop(necro, List.of(CatNecromancerRules.LOCKPICK_ENTRY_ID, StaticRopeRules.SHOP_ENTRY_ID),
+                    base, watheLockpick);
+            checkLockpickShop(cat, List.of(CatKillerRules.LOCKPICK_ENTRY_ID), base, watheLockpick);
 
             PlayerShopComponent shop = PlayerShopComponent.KEY.get(necro);
             shop.initializeShop(ShopUtils.getShopEntriesForPlayer(necro));
@@ -682,11 +681,13 @@ public final class CatNecromancerGameTest implements FabricGameTest {
         context.complete();
     }
 
-    private static void checkLockpickShop(ServerPlayerEntity player, String id, int price, ShopEntry watheLockpick) {
+    private static void checkLockpickShop(ServerPlayerEntity player, List<String> expected, int price,
+                                          ShopEntry watheLockpick) {
         List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(player);
-        check(entries.size() == 1, "one row only: " + entries.stream().map(ShopEntry::id).toList());
+        List<String> ids = entries.stream().map(ShopEntry::id).toList();
+        check(ids.equals(expected), "expected " + expected + ", got " + ids);
         ShopEntry row = entries.get(0);
-        check(id.equals(row.id()) && row.price() == price && row.stack().isOf(WatheItems.LOCKPICK)
+        check(row.price() == price && row.stack().isOf(WatheItems.LOCKPICK)
                         && row.maxStock() == watheLockpick.maxStock(),
                 "the lockpick at " + price + ": " + row.id() + " " + row.price() + " stock " + row.maxStock());
     }

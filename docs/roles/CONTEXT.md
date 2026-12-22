@@ -34,7 +34,7 @@ The Lone Walker (`sparkdlc:lone_walker`, 孤行者, PR #53, 2026-12-08) is the f
 150 s timeout rewinds the round to its return. listRoles lists it in 【联动-残月】, and that toggle also stops the trait.
 The Cat Necromancer (`sparkdlc:cat_necromancer`, 猫娘召唤师, 2026-12-09) and the Cat Killer (`sparkdlc:cat_killer`,
 猫娘杀手) are the fifth StarRailExpress crossover, a killer pair: from 12 players up the Necromancer may be dealt as a
-killer whose shop sells only the lockpick; each killer death gives her one revival, and an empty-handed right-click on
+killer whose shop sells the lockpick and static rope deployer; each killer death gives her one revival. An empty-handed right-click on
 a corpse raises its owner, if they accept, as a Cat Killer in psycho mode who dies when the psycho mode ends and can
 never kill her. The Cat Killer is never dealt.
 Remilia (`sparkdlc:remilia`, 蕾米莉亚, 2026-12-09), Remilia's Servant (`sparkdlc:remilia_blood_servant`, 大小姐的仆从)
@@ -3081,9 +3081,8 @@ Current build baseline:
     the shop is cleared down to Wathe's `lockpick` row under its own id (`sparkdlc_cat_necromancer_lockpick`,
     `sparkdlc_cat_killer_lockpick`), at Wathe's price read from its field (owner 2026-12-11; StarRailExpress sold it
     for Wathe's + 20 and × 1.25), keeping Wathe's stock of one and its callbacks; no row when Wathe built no lockpick
-    row (no killer-shop access). The static rope deployer, which `FinalShopEntriesMixin` appends to every killer shop,
-    is kept out through `StaticRopeService.registerExclusion` (new, the M67's twin); the Charisma discount still
-    applies.
+    row (no killer-shop access). `FinalShopEntriesMixin` adds the static rope deployer for the Necromancer unless she
+    has Conscience. Only the Cat Killer registers `StaticRopeService.registerExclusion`; Charisma still applies.
   - Client, Cat Necromancer (`client/role/killer/catnecromancer/`): `CatNecromancerClientModule.init()`, appended
     in the client roles step after `RivalBladesClient.init()`, registers one confirmed-server-gated `HudRenderCallback`;
     `CatNecromancerReviveHud` draws the owner-only bottom-right line with the Maid Sakuya line's gates (real role,
@@ -3270,12 +3269,9 @@ Current build baseline:
     text "仅能购买刀和关灯" had left out the revolver and the grenade). In the default `BuildShopEntries` phase every row
     but Wathe's own `knife`, `revolver`, `grenade` and `blackout` rows is removed (`RemiliaServantRules.sells`);
     they keep Wathe's order, ids, prices, stock, cooldown and callbacks (Wathe's 100 / 300 / 350, not
-    StarRailExpress's 130 / 285 / 330: an item the mod already had keeps its price). The static rope deployer and the M67, which
-    StarRailExpress's servant does not sell, are kept out through `StaticRopeService.registerExclusion` and
-    `M67ShopService.registerExclusion`. `sabotage.SabotageShopFilter` then removes the `blackout` row from every final
-    shop list (lights-off is the tablet's Sabotage page in this mod), so the shop a servant sees sells the knife, the
-    revolver and the grenade, and it turns the lights off with the tablet it is given, as every killer does. The guide
-    page and the letter lines say so.
+    StarRailExpress's 130 / 285 / 330: an item the mod already had keeps its price). `M67ShopService.registerExclusion` keeps
+    the M67 out. `sabotage.SabotageShopFilter` removes `blackout` (lights-off is on the tablet's Sabotage page).
+    The servant sees the knife, revolver and grenade, followed by the static rope deployer unless it has Conscience.
   - Client, Remilia (`client/role/killer/remilia/`). `RemiliaClientModule.init()` runs after
     `RolePsychoMusic.register()` and registers the HUD, instinct and body inspection listeners.
     - `CanSeeBodyRole` lets Remilia see the role and traits of a body within 2 blocks under the Coroner's light and
@@ -3612,9 +3608,9 @@ Current build baseline:
     things and poisons, so a rifle added to that set warns the ghost too; `SackGhostCoreGameTest` sorts the whole set.
   - Target line: every 20 ticks `setTargetMoods` with the `roleEnemy` players within 64 blocks, nearest first, at most
     64: entity id to SAN, or `NO_REAL_MOOD` with the ghost's `virtualHealth(uuid)` for one without real mood.
-  - Shop, kit, economy: `SackGhostShopService` sells the lockpick alone at Wathe's 50 (`sparkdlc_sack_ghost_lockpick`,
-    through `CatNecromancerShopService.lockpickOnly`; owner 2026-12-11, StarRailExpress sold it for 75), and registers
-    the static-rope exclusion.
+  - Shop, kit, economy: `SackGhostShopService` sells the lockpick at Wathe's 50 (`sparkdlc_sack_ghost_lockpick`,
+    through `CatNecromancerShopService.lockpickOnly`; owner 2026-12-11, StarRailExpress sold it for 75). The final list
+    adds the static rope deployer unless the ghost has Conscience.
     `SackGhostLoadoutService.grant` (only from `startRound`) SETS the balance to 50 and hands one Veil and one Push
     the player does not hold yet (a shown slot first, any free slot otherwise, so the kit is never lost); nothing is
     ever taken back. No wallet rule: the ghost is an ordinary member of the killer team purse and sees coins like
@@ -4012,7 +4008,7 @@ Current build baseline:
     first knife stays 120, every later one costs 150; Wathe keeps and resets the stock with the shop)
     (the any-holder Throwing Knife, unchanged; owner 2026-12-11; a 45 s Wathe shop opening cooldown on both rows,
     `THROWING_KNIFE_OPENING_COOLDOWN_TICKS`, owner 2026-12-12, so no stab and no throw in the first 45 s) and `sparkdlc_dio_lockpick` at Wathe's 50 (owner
-    2026-12-11, StarRailExpress 95); trait rows stay (`TraitShopEntries`), the static rope deployer is excluded,
+    2026-12-11, StarRailExpress 95); trait rows stay (`TraitShopEntries`), the static rope deployer follows unless Dio has Conscience,
     Charisma discounts apply; the role letter states both prices. No blackout row (owner
     2026-12-11: the lights sabotage is the tablet's Sabotage page, which Dio has as any killer; the row
     `sparkdlc_dio_blackout` 175 of 2026-12-09 called Wathe's `useBlackout` under its own id and so escaped
@@ -6581,7 +6577,7 @@ Current build baseline:
   - Static Rope Deployer (`sparkdlc:static_rope_deployer`, 包芯静力绳放置器): a 25-coin TOOL row (Charisma applies) appended
     last to the final shop list (`FinalShopEntriesMixin`) of every killer by original role
     (`FactionShopAccessRules.canUseKillerShop`, asked through `SparkFactionApi`) without Conscience and with an open
-    shop; Impostors do not get it. A shop that adds rows mid-round registers them with
+    shop, except the Cat Killer (owner 2026-12-22). Impostors do not get it. A shop that adds rows mid-round registers them with
     `StaticRopeService.registerLateRows` and the row goes before them, so no index moves under an open shop screen
     (Wathe buys by index): the Commander's grenade and psycho mode (`CommanderShop`). Right-click throws it (block-only
     flight in a straight line, 3 blocks per tick, breaks after 1 s); where it lands a 1-block steel core grows out of

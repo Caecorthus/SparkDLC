@@ -4,24 +4,23 @@
  */
 package dev.caecorthus.sparkdlc.role.killer.sackghost;
 
-import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeService;
 import dev.caecorthus.sparkdlc.role.killer.catnecromancer.CatNecromancerShopService;
 import dev.doctor4t.wathe.api.event.BuildShopEntries;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import net.minecraft.entity.player.PlayerEntity;
 
 /**
- * The Sack Ghost's shop (StarRailExpress: one entry, the lockpick): Wathe's lockpick row alone at Wathe's price (owner
+ * The Sack Ghost's shop (StarRailExpress: one entry, the lockpick): Wathe's lockpick at Wathe's price (owner
  * 2026-12-11: an item the mod already had keeps its price in a crossover shop; StarRailExpress sold it for 75), built
  * exactly as the Cat Necromancer's ({@link CatNecromancerShopService#lockpickOnly}: Wathe's own row with its price,
- * stock and callbacks under an id of its own, and only when Wathe built the killer shop at all); the static rope
- * deployer, which the final list appends to every killer shop, is kept out through its hook. No knife, no gun, nothing
- * else: the ghost kills through sanity. The Charisma trait's discount, a later phase, still applies. Runs on both
+ * stock and callbacks under an id of its own, and only when Wathe built the killer shop at all). The final list adds
+ * the static rope deployer unless the ghost has Conscience. No knife or gun: the ghost kills through sanity.
+ * The Charisma trait's discount, a later phase, still applies. Runs on both
  * sides, as Wathe builds shops on both; the role is synced, so both answer the same.
- * 布袋鬼的商店（StarRailExpress：只有一个条目，开锁器）：只有 Wathe 的开锁器条目，价格为 Wathe 价格（所有者 2026-12-11：本模组
+ * 布袋鬼的商店（StarRailExpress：只有一个条目，开锁器）：保留 Wathe 的开锁器条目，价格为 Wathe 价格（所有者 2026-12-11：本模组
  * 原本就有的物品在联动商店中沿用其价格；StarRailExpress 卖 75），构建方式与猫娘召唤师的完全相同
  * （{@link CatNecromancerShopService#lockpickOnly}：保留价格、库存与回调的 Wathe 原条目，使用自己的 id，且只在 Wathe 本就构建了杀手
- * 商店时出现）；最终列表为每个杀手商店追加的包芯静力绳放置器经其钩子排除。没有刀，没有枪，别无他物：布袋鬼靠心情值杀人。魅力词条的
+ * 商店时出现）。不带善良时，最终列表追加包芯静力绳放置器。没有刀，没有枪：布袋鬼靠心情值杀人。魅力词条的
  * 折扣位于更晚的阶段，照常生效。Wathe 在双端构建商店，因此在双端执行；职业已同步，两端回答一致。
  */
 public final class SackGhostShopService {
@@ -38,7 +37,6 @@ public final class SackGhostShopService {
             return;
         }
         registered = true;
-        StaticRopeService.registerExclusion(SackGhostShopService::isSackGhost);
         BuildShopEntries.EVENT.register((player, context) -> {
             if (isSackGhost(player)) {
                 CatNecromancerShopService.lockpickOnly(context, LOCKPICK_ENTRY_ID);

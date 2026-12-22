@@ -19,6 +19,7 @@ import dev.caecorthus.sparkdlc.health.BodyHealthComponent;
 import dev.caecorthus.sparkdlc.health.BodyHit;
 import dev.caecorthus.sparkdlc.health.BodyPart;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
+import dev.caecorthus.sparkdlc.item.staticrope.StaticRopeRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.Decree;
 import dev.caecorthus.sparkdlc.role.civilian.decreemage.DecreeDomainService;
@@ -237,15 +238,15 @@ public final class DioGameTest implements FabricGameTest {
     // ---- Shop / 商店 ----
 
     /**
-     * Dio's shop is the Throwing Knife and the lockpick, in that order and nothing else of the killer shop, at 120 and
-     * at Wathe's 50 (owner 2026-12-11); no row sells a blackout, under any id
+     * Dio's shop lists the Throwing Knives, the lockpick at Wathe's 50 and the static rope deployer in that order;
+     * no row sells a blackout, under any id
      * (owner 2026-12-11: the lights sabotage lives on the killer tablet, which Dio has as a killer); the knife rows open
      * after a 45 s opening cooldown (owner 2026-12-12); buying hands out the real item for its price; no other role has
-     * the rows. The first knife of a round costs 120 and every later one 150 (owner 2026-12-16): the 120 row is sold
+     * Dio's own rows. The first knife of a round costs 120 and every later one 150 (owner 2026-12-16): the 120 row is sold
      * out after one knife, the 150 row after it goes on selling.
-     * 迪奥的商店依次是飞刀、撬锁器，杀手商店的其他条目一概没有；价格为 120 与 Wathe 的 50（所有者 2026-12-11）；没有任何出售停电的
+     * 迪奥的商店依次是飞刀、按 Wathe 价格卖 50 的撬锁器和静力绳放置器；没有任何出售停电的
      * 行，无论用什么 id（所有者 2026-12-11：灯光破坏在杀手平板上，迪奥作为杀手拥有它）；飞刀条目有 45 秒开局冷却（所有者
-     * 2026-12-12）；购买按价发放真实物品；其他职业没有这些条目。每局第一把飞刀 120，之后每把 150（所有者 2026-12-16）：
+     * 2026-12-12）；购买按价发放真实物品；其他职业没有迪奥的专属条目。每局第一把飞刀 120，之后每把 150（所有者 2026-12-16）：
      * 120 的一行卖出一把后售罄，其后 150 的一行继续出售。
      */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
@@ -258,8 +259,8 @@ public final class DioGameTest implements FabricGameTest {
             List<ShopEntry> entries = ShopUtils.getShopEntriesForPlayer(dio);
             List<String> ids = entries.stream().map(ShopEntry::id).toList();
             check(ids.equals(List.of(DioRules.THROWING_KNIFE_ENTRY_ID, DioRules.THROWING_KNIFE_LATER_ENTRY_ID,
-                            DioRules.LOCKPICK_ENTRY_ID)),
-                    "exactly the three rows, in order: " + ids);
+                            DioRules.LOCKPICK_ENTRY_ID, StaticRopeRules.SHOP_ENTRY_ID)),
+                    "exactly the four rows, in order: " + ids);
             check(entries.get(0).price() == 120 && entries.get(1).price() == 150 && entries.get(2).price() == 50,
                     "the prices: " + entries.stream().map(ShopEntry::price).toList());
             check(entries.get(0).maxStock() == 1 && !entries.get(1).hasStockLimit(),
@@ -311,6 +312,9 @@ public final class DioGameTest implements FabricGameTest {
             shop.tryBuy(2);
             check(shop.getBalance() == 30 && count(dio, WatheItems.LOCKPICK) == 1,
                     "the lockpick costs 50: " + shop.getBalance());
+            shop.tryBuy(3);
+            check(shop.getBalance() == 5 && count(dio, SparkDlcItems.staticRopeDeployer()) == 1,
+                    "the static rope deployer costs 25: " + shop.getBalance());
         }
         context.complete();
     }

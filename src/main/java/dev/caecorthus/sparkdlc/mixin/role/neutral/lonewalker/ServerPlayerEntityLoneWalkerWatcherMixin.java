@@ -1,7 +1,11 @@
 package dev.caecorthus.sparkdlc.mixin.role.neutral.lonewalker;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Local;
 import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerMomentManager;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent;
 import net.minecraft.entity.Entity;
+import net.minecraft.network.message.SentMessage;
 import net.minecraft.server.network.ServerPlayerEntity;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,5 +27,14 @@ public abstract class ServerPlayerEntityLoneWalkerWatcherMixin {
     @ModifyVariable(method = "setCameraEntity", at = @At("HEAD"), argsOnly = true)
     private @Nullable Entity sparkdlc$holdLoneWalkerMomentCamera(@Nullable Entity requested) {
         return LoneWalkerMomentManager.heldCamera((ServerPlayerEntity) (Object) this, requested);
+    }
+
+    // Per recipient, including private messages. Keep the console and other chat restrictions intact.
+    // 逐接收者过滤，包括私聊。保留控制台消息和其他聊天限制。
+    @ModifyExpressionValue(method = "sendChatMessage", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/network/ServerPlayerEntity;acceptsChatMessage()Z"))
+    private boolean sparkdlc$filterMomentChat(boolean accepts, @Local(argsOnly = true) SentMessage message) {
+        return accepts && !(message instanceof SentMessage.Chat chat && RefugeeComponent.blocksDeadChat(
+                (ServerPlayerEntity) (Object) this, chat.message().getSender()));
     }
 }

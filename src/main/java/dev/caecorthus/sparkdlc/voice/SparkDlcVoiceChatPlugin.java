@@ -34,6 +34,7 @@ import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.ferryman.FerrymanMomentService;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeignService;
 import dev.caecorthus.sparkdlc.role.neutral.jester.JesterMomentService;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.RefugeeComponent;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithCommunicationPolicy;
 import dev.caecorthus.sparkdlc.role.special.wraith.WraithStateService;
 import dev.caecorthus.sparkdlc.role.witch.WitchFactionRules;
@@ -578,13 +579,13 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
     }
 
 
-    private void blockRestrictedRecipient(de.maxhenkel.voicechat.api.events.PacketEvent<?> event) {
-        if (SaboteurVoiceRules.shouldBlockPacket(event) || shouldBlockWraithRecipient(event)) {
+    private void blockRestrictedRecipient(SoundPacketEvent<?> event) {
+        if (SaboteurVoiceRules.shouldBlockPacket(event) || shouldBlockRecipient(event)) {
             event.cancel();
         }
     }
 
-    private boolean shouldBlockWraithRecipient(de.maxhenkel.voicechat.api.events.PacketEvent<?> event) {
+    private boolean shouldBlockRecipient(SoundPacketEvent<?> event) {
         ServerPlayerEntity recipient = player(event.getReceiverConnection());
         if (recipient == null) {
             return false;
@@ -609,6 +610,9 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         }
 
         ServerPlayerEntity speaker = soundPacketSpeaker(event, recipient);
+        if (RefugeeComponent.blocksDeadVoice(recipient, speaker, SoundPacketEvent.SOURCE_GROUP.equals(event.getSource()))) {
+            return true;
+        }
         if (speaker == null) {
             return false;
         }

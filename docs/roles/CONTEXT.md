@@ -46,7 +46,7 @@ from 12 players up, is a neutral who wins alone, as the last player alive or ali
 with the Destruction Crowbar (`sparkdlc:destruction_crowbar`, 破坏撬棍, a crowbar with a 10 s cooldown that works for
 whoever holds it). listRoles lists the three in 【联动-残月】.
 The Barbarian (`sparkdlc:barbarian`, 野人, 2026-12-09) is the eighth StarRailExpress crossover: an ordinary task
-civilian who never picks a gun up from the ground. While it holds 150 coins (not spent), an attack by a player of
+civilian who picks up guns like other civilians. While it holds 150 coins (not spent), an attack by a player of
 another faction (owner 2026-12-16) is stopped once and starts the 30 s berserk form (魔了形态): psycho mode without a
 bat, Speed V and the Barbarian
 Blade (`sparkdlc:barbarian_knife`, 野人利刃, a blade that works for whoever holds it); another attack kills it, and so
@@ -2947,6 +2947,9 @@ Current build baseline:
     this interval loses its outlines, music and bonuses. The killer team's shared purse
     (`KillerTeamEconomyService.rewindBalance`) goes back to its balance at the opening, after the players' own wallets
     (owner 2026-12-12: "孤行者时刻回溯不会回溯团队经济"). `LoneWalkerMomentGameTest` checks both orders and health modes.
+  - Fallen Rival Blades stay dead with their bodies: their duels already ended. Living ones still rewind.
+    After restoring player components, the rewind counts active `PsychoType.tracksCounter` forms for Wathe's world
+    sound. Restoring player NBT alone bypasses the start/stop hooks that normally maintain the counter.
   - The Specter's Otherworld is a world timer and does not rewind. After restoring the caster's components and effects,
     `SpecterSecondSkillComponent.reconcileAfterRewind` caps the personal window and cast invisibility at the time left
     in the world. If it has closed, the shield and speed end and the skill enters cooldown before the owner sync.
@@ -5261,7 +5264,7 @@ Current build baseline:
 - `role/civilian/barbarian/`: the Barbarian (`sparkdlc:barbarian`, 野人, color `0x6A4C30`, StarRailExpress's own
   brown; a crossover role keeps its StarRailExpress colour, owner 2026-12-08), owner 2026-12-09: a crossover role
   adapted from StarRailExpress's 野人 (`THIRD_PARTY_NOTICES.md`, "StarRailExpress Barbarian"). An ordinary task
-  civilian with three things of its own: the berserk form (魔了形态), a ban on picking guns up from the ground, and
+  civilian with two things of its own: the berserk form (魔了形态) and
   Smoke Breath (烟雾吐息). Every number lives in `BarbarianRules`: 150 coins held for the form (`BERSERK_COINS`), 30 s
   of form (`BERSERK_TICKS`), Speed V, the blade's 8-tick charge and 6 s cooldown, Smoke Breath's 100 coins, 60 s
   cooldown, 7 s ball of radius 6 placed 0.5 above the caster's feet, Blindness of 30 ticks renewed every 10.
@@ -5318,10 +5321,7 @@ Current build baseline:
       (by role: other clients do not know the form). Instinct: `BarbarianInstinct.usesKillerStyleInstinctLight()`
       (confirmed server, instinct key, playing and alive, the owner-synced end tick still ahead) is asked last by
       `client/mixin/wathe/InstinctLightGateMixin`, after the Devil's Sister. Light only: no outline, no killer rights.
-  - Gun rule (`BarbarianGunRules`, `mixin/role/civilian/barbarian/BarbarianGunPickupMixin`, `ItemEntity#onPlayerCollision`
-    HEAD, the Xia Ke's seam): on the server a non-creative player whose live role is exactly the Barbarian leaves a
-    `wathe:guns` item on the ground. Only the ground pickup is refused; a gun that reaches a Barbarian any other way
-    works for its holder, and a former Barbarian picks guns up again.
+  - Gun pickup follows Wathe's ordinary civilian rules (owner 2026-12-22), including its one-gun limit.
   - Smoke Breath (`BarbarianSmokeService`, the Maid Sakuya's time-stop pattern): the empty C2S
     `sparkdlc:use_barbarian_smoke_breath` (classified like her time stop in `config/payload-policy/actions.tsv`) is
     gated by `BarbarianSmokeRules.verdict`: real role, ACTIVE round, playing, alive and not a spectator, not swallowed,
@@ -5355,9 +5355,9 @@ Current build baseline:
       train HUD shown, F1 off, not swallowed).
   - Barbarian Blade: `item/barbarianknife/`, an item of no role (see "Any-holder items"); the form only grants one and
     takes that one back.
-  - Black Raven: `BlackRavenDisguiseRules` lists `sparkdlc:barbarian` in the denylist (the gun ban, the form and Smoke
-    Breath read the real role, so a disguise would have none of them).
-  - Tests: `BarbarianBerserkGameTest` (registration, the guard's pure matrix, guns left on the ground, a killer's
+  - Black Raven: `BlackRavenDisguiseRules` lists `sparkdlc:barbarian` in the denylist (the form and Smoke
+    Breath read the real role, so a disguise would have neither).
+  - Tests: `BarbarianBerserkGameTest` (registration, the guard's pure matrix, civilian gun pickup, a killer's
     attack starting the form once in both modes, a neutral's attack starting it, other attacks (a same-faction
     Civilian's among them) killing, other roles unguarded, the displaced stack of
     a full hotbar, the expiry killing once, any holder stabbing with the blade, the blade bound and deleted),
@@ -8648,9 +8648,9 @@ stab, stance and three-stab price are the knife's, and the stab's cooldown goes 
 knife's normal damage and knockback. Its charged dash (`OutlawKnifeItem.onStoppedUsing`) strikes the first eligible
 player in its path for any living participant. It skips Wraiths that the holder cannot hit. A miss allows another
 charge immediately, including during a stance. A stance stab ends the charge without firing a second attack.
-An unused Outlaw Knife stance costs no cooldown. Dash hits, stabs and plain clicks that cost a kill (including a
-later bleed-out) share a 30-tick base on this knife, without shortening a longer lock (owner 2026-12-21). A stance
-ending without a kill still costs 33% per stab, now 10/20/30 ticks. The gun (`OutlawGunItem.use`, in
+An unused Outlaw Knife stance costs no cooldown. A kill costs 10 ticks (owner 2026-12-22), including a dash kill;
+other dash hits cost 30 ticks. Neither shortens a longer lock. A stance ending without a kill still costs 33% per
+stab, now 4/7/10 ticks. The gun (`OutlawGunItem.use`, in
 `sparkdlc:pistols`) fires the derringer's shot under Wathe's derringer ammo rule, one round reloaded by any kill of its
 holder (`OutlawGunItem.reloadSpent`), and slows every living player near its beam. What stays with the role: the kit
 handed out at the Lone Walker's promotion (`LoneWalkerService.promote`), his buffs, shield layers, instinct and win.
@@ -8797,9 +8797,9 @@ victim (`RopeTargeting.staysVictim`: a connected, living role holder who is not 
 a hanged player included) that `SparkFactionApi.canAffectPlayer` (action `sparkdlc:handcuffs`) and
 `DirectSkillTargeting.allows` let the user affect, within `CUFF_RANGE` 3 blocks from the user's eye to the target's
 body (`PlayerHitVolumes.envelope`, the Virus's measure) and in sight, not cuffed yet, not in Wathe's psycho mode and
-no Dream wearing the mask (owner). Whoever cannot be cuffed cannot stay cuffed either (owner 2026-12-16, "手铐崩断"):
-a wearer who goes psycho, or a Dream who puts the mask on, bursts the cuffs on the next server tick
-(`HandcuffsService.snap`, the pair is gone); a role change frees nobody. The psycho, mask, reach and "already cuffed" refusals name
+neither a masked Dream nor a Lone Walker. Whoever gains immunity bursts the cuffs (owner 2026-12-16, "手铐崩断"):
+going psycho, putting on the Dream mask or becoming a Lone Walker snaps them on the next server tick
+(`HandcuffsService.snap`, the pair is gone). The psycho, mask, reach and "already cuffed" refusals name
 themselves; every other one reads `message.sparkdlc.handcuffs.unavailable`. State: the synced player component
 `sparkdlc:handcuffed` (`HandcuffedComponent`, one flag, read through `Handcuffs.isCuffed` on both sides).
 **The hands lock** reads that flag and nothing else: (1) the five vanilla interactions fail, bare hands included

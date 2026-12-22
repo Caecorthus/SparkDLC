@@ -1741,11 +1741,11 @@ public final class SparkDlcRoleRegistry {
         // The Barbarian (owner 2026-12-09, StarRailExpress's 野人): an ordinary task civilian with the Fruit Vendor's
         // profile (native Wathe CIVILIAN, real mood, passenger stamina, no round clock, no appearance condition), drawn
         // by Wathe's civilian pass; registered after the Commander and right before the Insider, which stays last, so
-        // only the Insider's own index shifts. Not a police variant, never a Witch-skill role. The berserk form, the
-        // gun rule and Smoke Breath are in role/civilian/barbarian.
+        // only the Insider's own index shifts. Not a police variant, never a Witch-skill role. The berserk form and
+        // Smoke Breath are in role/civilian/barbarian.
         // 野人（所有者 2026-12-09，残月的野人）：普通任务平民，参数与水果商相同（原生 Wathe CIVILIAN、真实理智、乘客体力、不可见
         // 回合时间、无出现条件），由 Wathe 平民分配抽取；注册在指挥官之后、紧挨内应之前（内应仍为最后一个），因此只有内应自身的下标
-        // 改变。不是警察变体，不是魔女技能职业。魔了形态、捡枪规则与烟雾吐息位于 role/civilian/barbarian。
+        // 改变。不是警察变体，不是魔女技能职业。魔了形态与烟雾吐息位于 role/civilian/barbarian。
         barbarian = SparkFactionApi.registerRole(FactionRoleDefinition.builder(BARBARIAN_ID, FactionIds.CIVILIAN)
                 .color(BarbarianRules.ROLE_COLOR)
                 .moodType(Role.MoodType.REAL)

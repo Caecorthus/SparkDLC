@@ -26,10 +26,9 @@ public final class BarbarianFeatureService {
         // 烟雾吐息：数据包、回放文案、冷却生命周期，以及回合结束时对烟雾球的清扫。
         BarbarianSmokeService.register();
         // The berserk form: its lifecycle (role change, reset, round end), upkeep and expiry. It registers no
-        // KillPlayer.BEFORE listener, so the protection's hook below keeps its place in the kill order. The gun-pickup
-        // ban is a mixin (BarbarianGunPickupMixin) and needs no registration.
+        // KillPlayer.BEFORE listener, so the protection's hook below keeps its place in the kill order.
         // 魔了形态：其生命周期（身份变更、重置、回合结束）、维持与到期。它不注册 KillPlayer.BEFORE 监听器，因此下面的保护钩子在
-        // 击杀顺序中的位置不变。禁止捡枪是一个 mixin（BarbarianGunPickupMixin），无需注册。
+        // 击杀顺序中的位置不变。
         BarbarianBerserkService.register();
         // The protection's classic hook: a KillPlayer.BEFORE listener of the roles' step, after the Sack Ghost's
         // rule (immunity 21 in SparkDLC.registerProtections). Keep it the last line of this hub.

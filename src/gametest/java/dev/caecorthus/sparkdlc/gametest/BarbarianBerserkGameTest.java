@@ -20,7 +20,6 @@ import dev.caecorthus.sparkdlc.item.blade.BladeRules;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianBerserkService;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianComponent;
-import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianGunRules;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianProtection;
 import dev.caecorthus.sparkdlc.role.civilian.barbarian.BarbarianRules;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
@@ -79,7 +78,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * The Barbarian's berserk stream (owner 2026-12-09): the role's registration facts, the ground gun-pickup ban, the
+ * The Barbarian's berserk stream (owner 2026-12-09): the role's registration facts, civilian gun pickup, the
  * wild guard (an attack by a player of another faction, a killer or a neutral, on a Barbarian holding 150 coins starts
  * the berserk form instead of landing, in both damage modes; fewer coins, a same-faction attacker, a forced kill and a
  * second attack are not stopped), the form itself
@@ -91,7 +90,7 @@ import java.util.UUID;
  * test's span, a faked ACTIVE round in either damage mode, and a close that resets every player and puts every
  * global back.</p>
  *
- * 野人的魔了部分（所有者 2026-12-09）：职业的注册事实、禁止从地面捡枪、野性抵挡（其他阵营的玩家，杀手或中立，攻击持有 150 金币的
+ * 野人的魔了部分（所有者 2026-12-09）：职业的注册事实、按平民规则捡枪、野性抵挡（其他阵营的玩家，杀手或中立，攻击持有 150 金币的
  * 野人时不落地而是开始魔了形态，两种伤害模式皆然；金币不足、同阵营的攻击者、强制击杀与第二次攻击都不被挡下）、形态本身（没有护甲的 Wathe 疯魔、手持野人利刃、
  * 速度 V、被挤出的物品保留）、形态的结束（以自己的死因死亡，且只有一次），以及作为不属于任何职业的物品的野人利刃（普通平民用它刺
  * 杀手；其冷却、死因、删除与拒绝丢弃）。
@@ -162,43 +161,21 @@ public final class BarbarianBerserkGameTest implements FabricGameTest {
 
     // ---- Guns / 枪械 ----
 
-    /**
-     * A Barbarian walking over a dropped revolver leaves it; a Civilian picks it up; a creative Barbarian does too;
-     * a dropped non-gun is picked up by the Barbarian.
-     * 野人走过掉落的左轮不会捡起；平民会捡起；创造模式的野人也会；野人照常捡起掉落的非枪械物品。
-     */
     @GameTest(templateName = EMPTY_STRUCTURE, batchId = BATCH)
-    public void aBarbarianLeavesGunsOnTheGround(TestContext context) {
+    public void aBarbarianPicksUpGunsLikeACivilian(TestContext context) {
         try (Table table = new Table(context, "gun")) {
             ServerPlayerEntity barbarian = table.join("barb", SparkDlcRoles.barbarian(), new BlockPos(1, 2, 1), EAST, null);
-            ServerPlayerEntity civilian = table.join("civ", WatheRoles.CIVILIAN, new BlockPos(3, 2, 1), EAST, null);
-            ServerPlayerEntity creative = table.join("crea", SparkDlcRoles.barbarian(), new BlockPos(5, 2, 1), EAST, null);
             table.begin(false);
-            ItemStack gun = new ItemStack(WatheItems.REVOLVER);
-            check(BarbarianGunRules.blocksPickup(barbarian, gun), "the rule refuses the Barbarian's pickup");
-            check(!BarbarianGunRules.blocksPickup(civilian, gun), "the rule lets a Civilian pick it up");
-            check(!BarbarianGunRules.blocksPickup(barbarian, new ItemStack(Items.APPLE)), "an apple is no gun");
+            ItemEntity first = drop(table.world, barbarian, new ItemStack(WatheItems.REVOLVER));
+            first.onPlayerCollision(barbarian);
+            check(count(barbarian, WatheItems.REVOLVER) == 1 && first.isRemoved(),
+                    "a Barbarian picks up a dropped revolver");
 
-            ItemEntity dropped = drop(table.world, barbarian, gun.copy());
-            dropped.onPlayerCollision(barbarian);
-            check(count(barbarian, WatheItems.REVOLVER) == 0 && !dropped.getStack().isEmpty(),
-                    "the revolver stays on the ground under a Barbarian");
-            dropped.discard();
-
-            ItemEntity apple = drop(table.world, barbarian, new ItemStack(Items.APPLE));
-            apple.onPlayerCollision(barbarian);
-            check(count(barbarian, Items.APPLE) == 1, "a Barbarian picks an apple up");
-
-            ItemEntity forCivilian = drop(table.world, civilian, gun.copy());
-            forCivilian.onPlayerCollision(civilian);
-            check(count(civilian, WatheItems.REVOLVER) == 1, "a Civilian picks the revolver up");
-
-            creative.changeGameMode(GameMode.CREATIVE);
-            check(!BarbarianGunRules.blocksPickup(creative, gun), "a creative Barbarian is exempt");
-            ItemEntity forCreative = drop(table.world, creative, gun.copy());
-            forCreative.onPlayerCollision(creative);
-            check(count(creative, WatheItems.REVOLVER) == 1, "a creative Barbarian picks the revolver up");
-            creative.changeGameMode(GameMode.SURVIVAL);
+            ItemEntity second = drop(table.world, barbarian, new ItemStack(WatheItems.REVOLVER));
+            second.onPlayerCollision(barbarian);
+            check(count(barbarian, WatheItems.REVOLVER) == 1 && !second.isRemoved(),
+                    "Wathe leaves the second revolver on the ground while the Barbarian holds one");
+            second.discard();
         }
         context.complete();
     }

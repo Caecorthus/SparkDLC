@@ -44,7 +44,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     <li>Wathe's {@code ItemCooldownManager.set} for the knife is skipped after a blow that costs nothing (a wound,
  *     or a blow an immunity voided, in either mode): the cooldown is paid for a lethal blow and for one a shield
  *     absorbed whole (owner, 2026-11-30). A wound pays it if the victim bleeds out of it. The stabbing knife
- *     ({@code WatheKnife.knifeOf}) pays Wathe's cooldown except for the Outlaw Knife, which pays its dash price.</li>
+ *     ({@code WatheKnife.knifeOf}) pays Wathe's cooldown except for the Outlaw Knife, which pays its own kill cooldown.</li>
  *     <li>Wathe's {@code swingHand(MAIN_HAND)} swings the hand the stance was raised in for a stab the stance accepted
  *     at the head: an off-hand stab shows an off-hand swing to the other players (owner, 2026-12-01, the blade rule
  *     takes the off hand). Every other stab keeps Wathe's main-hand swing.</li>
@@ -67,7 +67,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     id 不是受害者的 id），就是原调用本身。</li>
  *     <li>不付出任何代价的一击（未致死的伤害，或两种模式下被免疫判为无效的一击）之后，跳过 Wathe 对小刀的
  *     {@code ItemCooldownManager.set}：冷却是为致命一击以及被护盾整个吸收的一击支付的（所有者，2026-11-30）；伤势在受害者因它
- *     流血而死时支付。出刺的刀（{@code WatheKnife.knifeOf}）沿用 Wathe 的冷却，唯独亡命徒之刀按冲刺命中计冷却。</li>
+ *     流血而死时支付。出刺的刀（{@code WatheKnife.knifeOf}）沿用 Wathe 的冷却，唯独亡命徒之刀按自身击杀冷却计。</li>
  *     <li>对在开头被架势接受的一刺，Wathe 的 {@code swingHand(MAIN_HAND)} 改为挥动举起架势的那只手：副手的刺击在其他玩家眼中是
  *     副手挥动（所有者，2026-12-01，刀规则接入副手）。其他所有刺击保留 Wathe 的主手挥动。</li>
  * </ol>

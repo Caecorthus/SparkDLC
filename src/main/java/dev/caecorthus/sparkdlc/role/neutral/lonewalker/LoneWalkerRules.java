@@ -57,8 +57,9 @@ public final class LoneWalkerRules {
     /** Half extents of the box each sample looks in. / 每个采样点查找范围的半径。 */
     public static final double KNIFE_DASH_HIT_HALF_WIDTH = 0.9D;
     public static final double KNIFE_DASH_HIT_HALF_HEIGHT = 1.0D;
-    /** Dash hits and kills share 1.5 s (owner 2026-12-21). / 冲刺命中与击杀统一为 1.5 秒（所有者 2026-12-21）。 */
-    public static final int KNIFE_COOLDOWN_TICKS = 30;
+    /** A kill costs 0.5 s; other dash hits keep 1.5 s. / 击杀冷却 0.5 秒，其他冲刺命中仍为 1.5 秒。 */
+    public static final int KNIFE_COOLDOWN_TICKS = 10;
+    public static final int KNIFE_DASH_HIT_COOLDOWN_TICKS = 30;
 
     /** How far the Outlaw Gun's shot reaches. / 亡命徒之枪的射程。 */
     public static final double GUN_HIT_RANGE = 30.0D;

@@ -591,7 +591,7 @@ A verbatim copy of the upstream license is included at `licenses/StarRailExpress
 ## StarRailExpress Barbarian
 
 The Barbarian role (野人, StarRailExpress's `barbarian`) — its numbers, the berserk form a killer's attack starts
-while it holds 150 coins, the form's Speed, blade and death at its end, the gun-pickup ban, Smoke Breath with its
+while it holds 150 coins, the form's Speed, blade and death at its end, Smoke Breath with its
 smoke ball, blindness and instinct block, and the psycho skin — and the Barbarian Blade (野人利刃) were adapted or
 copied from [catmoon-train/StarRailExpress](https://github.com/catmoon-train/StarRailExpress) at commit
 `0b90bbfdc5e942873045db1d8da532369792826f`, credited upstream to the Catmoon Train Team.

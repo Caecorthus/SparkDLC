@@ -37,11 +37,13 @@ import dev.doctor4t.wathe.api.Role;
 import dev.doctor4t.wathe.api.WatheGameModes;
 import dev.doctor4t.wathe.api.WatheRoles;
 import dev.doctor4t.wathe.api.event.BlackoutEffect;
+import dev.doctor4t.wathe.api.event.PsychoType;
 import dev.doctor4t.wathe.cca.GameRoundEndComponent;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapVariablesWorldComponent;
 import dev.doctor4t.wathe.cca.PlayerMoodComponent;
+import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.cca.PlayerShopComponent;
 import dev.doctor4t.wathe.cca.WorldBlackoutComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
@@ -275,6 +277,56 @@ public final class LoneWalkerMomentGameTest implements FabricGameTest {
             test.assertTrue(round.game.isPlayerDead(refugee.getUuid()), "the Lone Walker stays dead");
             test.assertTrue(olderBody.isAlive(), "an earlier body survives the rewind");
             test.assertFalse(SparkTraitsApi.isRoleSkillBlocked(victim), "skills are free again");
+        }
+        test.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindStopsThePsychoSoundButKeepsQuietPsycho(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity walker = round.add("Walker", WatheRoles.CIVILIAN);
+            PlayerPsychoComponent loud = PlayerPsychoComponent.KEY.get(round.add("Loud", WatheRoles.KILLER));
+            PlayerPsychoComponent quiet = PlayerPsychoComponent.KEY.get(round.add("Quiet", WatheRoles.CIVILIAN));
+            int before = round.game.getPsychosActive();
+            try {
+                long now = round.world.getTime();
+                GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+                test.assertTrue(quiet.startPsycho(PsychoType.VISIBLE_QUIET), "quiet Psycho starts before the Moment");
+                LoneWalkerMomentDriver.open(round.world, walker, now);
+                test.assertTrue(loud.startPsycho(PsychoType.PUBLIC) && round.game.isPsychoActive(),
+                        "public Psycho starts the sound during the Moment");
+                GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+                round.component.tickAt(round.world, now + 1);
+                test.assertTrue(loud.getPsychoTicks() == 0 && quiet.getPsychoTicks() > 0, "player timers rewound");
+                test.assertFalse(round.game.isPsychoActive(), "the public Psycho sound must stop on rewind");
+            } finally {
+                round.game.setPsychosActive(before);
+            }
+        }
+        test.complete();
+    }
+
+    /** A dead Rival Blade stays dead; a living one still rewinds. / 死去的对立双刃不复活，活着的仍按快照回溯。 */
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void rewindDoesNotReviveAFallenRivalBlade(TestContext test) {
+        try (Round round = new Round(test)) {
+            ServerPlayerEntity walker = round.add("Walker", WatheRoles.CIVILIAN);
+            ServerPlayerEntity fallen = round.add("Fallen", SparkDlcRoleRegistry.rivalBlades());
+            ServerPlayerEntity survivor = round.add("Survivor", SparkDlcRoleRegistry.rivalBlades());
+            long now = round.world.getTime();
+            GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+            survivor.getInventory().setStack(0, new ItemStack(Items.APPLE));
+            LoneWalkerMomentDriver.open(round.world, walker, now);
+            survivor.getInventory().clear();
+            GameFunctions.killPlayer(fallen, true, null, GameConstants.DeathReasons.KNIFE, true);
+            round.component.tickAt(round.world, now + 1);
+            GameFunctions.killPlayer(walker, true, null, GameConstants.DeathReasons.KNIFE, true);
+            round.component.tickAt(round.world, now + 2);
+
+            test.assertTrue(round.game.isPlayerDead(fallen.getUuid()) && !round.bodiesOf(fallen).isEmpty(),
+                    "the fallen Rival Blade stays dead with their body");
+            test.assertTrue(fallen.getCameraEntity() == fallen, "the dead spectator's camera is released");
+            test.assertTrue(survivor.getInventory().getStack(0).isOf(Items.APPLE), "the living Rival Blade rewinds");
         }
         test.complete();
     }

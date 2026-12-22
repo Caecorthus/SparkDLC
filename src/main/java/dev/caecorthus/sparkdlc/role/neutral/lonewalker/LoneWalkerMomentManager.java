@@ -7,10 +7,12 @@ import dev.caecorthus.sparkdlc.health.condition.BodyConditionService;
 import dev.caecorthus.sparkdlc.mixin.sabotage.BlackoutDetailsAccessor;
 import dev.caecorthus.sparkdlc.mixin.sabotage.WorldBlackoutComponentAccessor;
 import dev.caecorthus.sparkdlc.mixin.wathe.GameWorldComponentAccessor;
+import dev.caecorthus.sparkdlc.mixin.wathe.PlayerPsychoComponentAccessor;
 import dev.caecorthus.sparkdlc.replay.api.SparkReplayApi;
 import dev.caecorthus.sparkdlc.role.SparkDlcRoleRegistry;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRewind;
 import dev.caecorthus.sparkdlc.role.neutral.fiend.FiendFeignService;
+import dev.caecorthus.sparkdlc.role.neutral.rivalblades.RivalBladesRules;
 import dev.caecorthus.sparkdlc.round.revive.FinalDeaths;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.trait.api.TraitIds;
@@ -20,6 +22,7 @@ import dev.doctor4t.wathe.api.event.RoleAssigned;
 import dev.doctor4t.wathe.cca.GameTimeComponent;
 import dev.doctor4t.wathe.cca.GameWorldComponent;
 import dev.doctor4t.wathe.cca.MapEnhancementsWorldComponent;
+import dev.doctor4t.wathe.cca.PlayerPsychoComponent;
 import dev.doctor4t.wathe.cca.WorldBlackoutComponent;
 import dev.doctor4t.wathe.entity.PlayerBodyEntity;
 import dev.doctor4t.wathe.game.GameFunctions;
@@ -64,17 +67,17 @@ import java.util.UUID;
  *     <li>Run: every role skill is blocked ({@link #register}), everyone else's camera turns to the Lone Walker for three
  *     seconds, whoever is killed watches through the Lone Walker's eyes until the rewind ({@link #tickWatchers}), and
  *     150 s after the revival the Lone Walker dies ({@link LoneWalkerMomentRules#TIMEOUT_DEATH_REASON}).</li>
- *     <li>Rewind, when the last Lone Walker died: the clock goes back, every snapshotted player comes back as captured
+ *     <li>Rewind, when the last Lone Walker died: the clock goes back, snapshotted players come back as captured
  *     (the dead through the house revival, their Moment bodies removed), the Lone Walker stays dead. A Lone Walker who
- *     wins ends the round normally: nothing is rewound. Everyone killed during the Moment comes back, a final death
- *     ({@code FinalDeaths}) included, and its seal is lifted. The Sack Ghost has rules of its own across the rewind
+ *     wins ends the round normally: nothing is rewound. Fallen Rival Blades stay dead. A rewound final death
+ *     ({@code FinalDeaths}) loses its seal. The Sack Ghost has rules of its own across the rewind
  *     ({@code SackGhostRewind}): its realm is interrupted, it comes back in no form, and no cooldown gets shorter.</li>
  * </ul>
  * 孤行者时刻，即 StarRailExpress 的亡命徒归来：难民到期时、时刻进行中与回溯时发生的事。状态在 {@link RefugeeComponent}，由它的 tick
  * 调用这里。开启：搜寻者的遥控会话结束，给所有存活玩家拍快照，回合时钟设为原有时间加 120 秒，难民经统一复活流程复活并转化，熄灯五秒，
  * 全场登场演出（标题、音效、黑暗与夜视，客户端播放音乐）。进行：所有职业技能被封锁，其他人的镜头转向孤行者三秒，被杀的人在回溯前只能以孤行者的视角观看（{@link #tickWatchers}），复活 150 秒后
- * 孤行者死亡。回溯（最后一名孤行者死亡时）：时钟拨回，所有拍过快照的玩家按快照归来（死者经统一复活流程，时刻中的尸体移除），
- * 孤行者保持死亡。孤行者获胜则对局正常结束，不做任何回溯。时刻中被杀的人都会活过来，终局死亡（{@code FinalDeaths}）也不例外，其封存
+ * 孤行者死亡。回溯（最后一名孤行者死亡时）：时钟拨回，拍过快照的玩家按快照归来（死者经统一复活流程，时刻中的尸体移除），
+ * 孤行者和死去的对立双刃保持死亡。孤行者获胜则对局正常结束，不做任何回溯。被回溯的终局死亡（{@code FinalDeaths}）的封存
  * 随之解除。布袋鬼在回溯中有自己的规则（{@code SackGhostRewind}）：里世界被中断，归来时不处于任何形态，任何冷却都不会变短。
  */
 public final class LoneWalkerMomentManager {
@@ -387,14 +390,14 @@ public final class LoneWalkerMomentManager {
     // ==================== rewind / 回溯 ====================
 
     /**
-     * The last Lone Walker is down: the round goes back to the instant the Moment opened. The clock is set back, every
-     * snapshotted player who is online and not a Lone Walker is put back as captured (a dead one is first brought back
+     * The last Lone Walker is down: the round goes back to the instant the Moment opened. The clock is set back, online
+     * players with snapshots are put back as captured (a dead one is first brought back
      * the house way, with their role put back through the normal role-change path, and the bodies they left during the
      * Moment removed), a Final Moment opened during the Moment ends, the killer team's shared purse goes back to its
-     * balance at the opening, and the Lone Walkers stay dead.
-     * 最后一名孤行者倒下：对局回到时刻开启的那一刻。时钟拨回；每个在线且不是孤行者的快照玩家按快照归来（死者先按统一方式复活，
+     * balance at the opening, and Lone Walkers and fallen Rival Blades stay dead.
+     * 最后一名孤行者倒下：对局回到时刻开启的那一刻。时钟拨回；在线的快照玩家按快照归来（死者先按统一方式复活，
      * 身份经常规的换身份路径放回，并移除其在时刻中留下的尸体）；时刻中开启的终局时刻结束；杀手团队的共享钱包回到开启时的余额；
-     * 孤行者保持死亡。
+     * 孤行者和死去的对立双刃保持死亡。
      */
     static void rewind(ServerWorld world, RefugeeComponent component) {
         GameWorldComponent game = GameWorldComponent.KEY.get(world);
@@ -442,7 +445,7 @@ public final class LoneWalkerMomentManager {
         // The killer team's shared purse goes back too (owner 2026-12-12), last: a role put back above may have paid
         // starting money into it. / 杀手团队的共享钱包同样回溯（所有者 2026-12-12），放在最后：上面放回的身份可能已向其中存入开局金币。
         KillerTeamEconomyService.rewindBalance(world, teamPurse);
-        game.sync();
+        game.setPsychosActive(countPublicPsychos(world));
 
         Text title = Text.translatable("title.sparkdlc.lone_walker.moment_end").formatted(Formatting.GOLD);
         Text subtitle = Text.translatable("title.sparkdlc.lone_walker.moment_end.subtitle").formatted(Formatting.AQUA);
@@ -452,17 +455,36 @@ public final class LoneWalkerMomentManager {
         }
     }
 
+    /**
+     * Restoring player NBT bypasses Wathe's start/stop counter. Its setter also syncs the rewound world.
+     * 恢复玩家快照不会触发 Wathe 的疯魔开始和结束计数。写回计数时 Wathe 也会同步回溯后的世界状态。
+     */
+    private static int countPublicPsychos(ServerWorld world) {
+        int active = 0;
+        for (ServerPlayerEntity player : world.getPlayers()) {
+            PlayerPsychoComponent psycho = PlayerPsychoComponent.KEY.get(player);
+            if (psycho.getPsychoTicks() > 0
+                    && ((PlayerPsychoComponentAccessor) psycho).sparkdlc$getPsychoType().tracksCounter) {
+                active++;
+            }
+        }
+        return active;
+    }
+
     private static void restorePlayer(ServerWorld world, GameWorldComponent game, ServerPlayerEntity player,
                                       PlayerStatsBeforeRefugee stats, long since) {
+        // A Rival Blade's death has already settled the duel, which is not part of the player snapshot.
+        // 对立双刃的死亡已结算决斗，决斗结果不随玩家快照回溯。
+        if (game.isPlayerDead(player.getUuid()) && RivalBladesRules.isRivalBlades(game.getRole(player))) {
+            return;
+        }
         // A feigning Fiend is alive in Wathe. Get it up before the snapshot erases its saved mode and body id.
         // 假死中的魔人在 Wathe 中仍算存活。快照覆盖原游戏模式和假尸体编号前，先让魔人起身。
         FiendFeignService.interruptFeign(player);
         boolean wasDead = !GameFunctions.isPlayerPlayingAndAlive(player);
         if (wasDead) {
             bringBack(world, game, player);
-            // Everyone killed during the Moment comes back, a final death included: the rewind undoes the death, so
-            // the seal on it goes with it and the player's next death is an ordinary one again.
-            // 时刻中被杀的人都会活过来，终局死亡也不例外：回溯撤销了这次死亡，对它的封存随之解除，该玩家的下一次死亡重新是普通死亡。
+            // Undo the seal with the death, never before revival. / 复活后才随死亡一起撤销封存。
             FinalDeaths.lift(player.getUuid());
         }
         // The Sack Ghost's state is cleared before the role and the snapshot are put back, and its cooldowns are never

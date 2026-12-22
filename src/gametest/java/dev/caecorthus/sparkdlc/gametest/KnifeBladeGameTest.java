@@ -1989,8 +1989,8 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                     check(round.game.isPlayerDead(round.victim.getUuid()), "the next dash kills");
                     round.checkKnifeBody(round.victim);
                 }
-                check(ExactItemCooldowns.remainingTicks(holder, knife.getItem()) == LoneWalkerRules.KNIFE_COOLDOWN_TICKS,
-                        "only the dash hit cooldown remains after the stance tick");
+                check(ExactItemCooldowns.remainingTicks(holder, knife.getItem()) == (health ? 30 : 10),
+                        "only the dash hit or kill cooldown remains after the stance tick");
             } finally {
                 round.restore();
             }
@@ -1998,9 +1998,9 @@ public final class KnifeBladeGameTest implements FabricGameTest {
         context.complete();
     }
 
-    /** Both Wathe's stab packet and a lethal plain click pay the dash price. / 刺击包与致命普通左键都按冲刺命中计冷却。 */
+    /** Stabs and plain clicks pay the same kill cooldown. / 刺击和普通左键的击杀冷却相同。 */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void outlawKnifeKillsCostOneAndAHalfSeconds(TestContext context) {
+    public void outlawKnifeKillsCostHalfASecond(TestContext context) {
         for (boolean click : new boolean[]{false, true}) {
             Round round = new Round(context, click ? "outlaw_click" : "outlaw_stab");
             try {
@@ -2018,7 +2018,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                 }
                 check(round.game.isPlayerDead(round.victim.getUuid()), "the Outlaw Knife killed, click=" + click);
                 int ticks = ExactItemCooldowns.remainingTicks(holder, SparkDlcItems.outlawKnife());
-                check(ticks == 30, "expected 30 ticks on the Outlaw Knife, got " + ticks + ", click=" + click);
+                check(ticks == 10, "expected 10 ticks on the Outlaw Knife, got " + ticks + ", click=" + click);
             } finally {
                 round.restore();
             }
@@ -2052,8 +2052,8 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                             && !holder.getItemCooldownManager().isCoolingDown(knife.getItem()),
                     "ending the charge for a stance stab must not trigger a dash");
             round.runOut();
-            check(ExactItemCooldowns.remainingTicks(holder, knife.getItem()) == 10,
-                    "one stab costs 33% of 30 ticks, rounded up");
+            check(ExactItemCooldowns.remainingTicks(holder, knife.getItem()) == 4,
+                    "one stab costs 33% of 10 ticks, rounded up");
         } finally {
             round.restore();
         }
@@ -2075,7 +2075,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                 round.join(round.victim);
                 round.stab();
                 check(round.body.health(BodyPart.CHEST) == 15, "a stance stab landed");
-                int expected = expire ? 10 : 30;
+                int expected = expire ? 4 : 10;
                 // At close range the dash ray enters the chest above the waist. / 贴近后冲刺射线从腰部以上进入胸部。
                 holder.setPosition(round.feet.add(-0.5, 0, 0));
                 round.stance.serverTick();
@@ -2090,7 +2090,7 @@ public final class KnifeBladeGameTest implements FabricGameTest {
                                 + ", chest=" + round.body.health(BodyPart.CHEST)
                                 + ", abdomen=" + round.body.health(BodyPart.ABDOMEN));
                 check(ExactItemCooldowns.remainingTicks(holder, knife.getItem()) == expected,
-                        "an expired stance costs one stab, a dash hit costs the full 30 ticks");
+                        "an expired stance costs one stab, a dash kill costs the full 10 ticks");
             } finally {
                 round.restore();
             }

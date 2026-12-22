@@ -19,6 +19,7 @@ import dev.caecorthus.sparkdlc.role.killer.bomber.drone.DroneWeaponHits;
 import dev.caecorthus.sparkdlc.role.killer.dream.DreamRole;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.SackGhostRealmService;
 import dev.caecorthus.sparkdlc.role.killer.sackghost.art.GhostArtFeature;
+import dev.caecorthus.sparkdlc.role.neutral.lonewalker.LoneWalkerRules;
 import dev.caecorthus.sparkdlc.skill.api.DirectSkillTargeting;
 import dev.caecorthus.sparkdlc.trait.api.SparkTraitsApi;
 import dev.caecorthus.sparkdlc.util.ServerDisconnectCleanup;
@@ -75,7 +76,7 @@ import java.util.UUID;
  *   ({@link HandcuffLockpickService}; the cuffs are gone), {@link #snap} when a wearer goes psycho or a Dream puts the
  *   mask on (owner 2026-12-16: "手铐崩断"; whoever cannot be cuffed cannot stay cuffed, the cuffs are gone), or
  *   {@link #clear} without a word when the wearer dies (a death Last Stand intercepts included), leaves, is reset or
- *   the round ends. A change of role frees nobody.</li>
+ *   the round ends. Only a change to Lone Walker snaps the cuffs by role alone.</li>
  * </ul>
  * 手铐（所有者 2026-12-16）：谁戴着手铐，以及手铐锁住什么。（1）戴上（{@link #cuff}）：属于使用物品，因此从不读取使用者的职业。
  * 佩戴者正在进行的物品使用被结束且不触发松手，举起的刀架势与背包中的治疗随之结束，手中亮着的手电筒熄灭，静力绳被松开，
@@ -85,7 +86,7 @@ import java.util.UUID;
  * 按钮释放，所有者 2026-12-16）不受影响。（3）取下：嘉豪或警职玩家空手取下，伪装中的黑羽鸦除外（{@link #takeOff}，属于职业
  * 动作，位于 {@link #TAKE_OFF_PHASE}；手铐归该玩家），佩戴者自己撬开（{@link #breakCuffs}，{@link HandcuffLockpickService}；
  * 手铐消失），佩戴者进入疯魔或巨幕戴上面具时崩断（{@link #snap}，所有者 2026-12-16：“手铐崩断”；铐不住的人也铐不久，手铐消失），
- * 或在佩戴者死亡（包括被背水一战拦截的死亡）、离开、被重置或对局结束时无声清除（{@link #clear}）。职业变化不会让人挣脱。
+ * 或在佩戴者死亡（包括被背水一战拦截的死亡）、离开、被重置或对局结束时无声清除（{@link #clear}）。只有变成孤行者才会仅凭职业崩断手铐。
  */
 public final class HandcuffsService {
     /**
@@ -198,7 +199,8 @@ public final class HandcuffsService {
         GameWorldComponent game = GameWorldComponent.KEY.get(user.getWorld());
         HandcuffsRules.CuffVerdict verdict = HandcuffsRules.cuffVerdict(
                 game.getGameStatus() == GameWorldComponent.GameStatus.ACTIVE && SparkPlayers.isLivingParticipant(user),
-                target != user && RopeTargeting.staysVictim(target) && DirectSkillTargeting.allows(user, target)
+                target != user && !isLoneWalker(target) && RopeTargeting.staysVictim(target)
+                        && DirectSkillTargeting.allows(user, target)
                         && SparkFactionApi.canAffectPlayer(user, target, HandcuffsRules.ACTION_ID, game),
                 // Measured like the Virus: to the target's box, or in health mode to the box around its drawn body.
                 // 与病毒相同的量法：量到目标的碰撞箱；健康模式下量到包住其绘制身体的箱体。
@@ -320,18 +322,18 @@ public final class HandcuffsService {
      * Server only: {@code officer}, a law-role player with free hands, takes the cuffs off {@code target} and keeps
      * them; false when the click is not theirs to answer (the gate, a target out of sight as when cuffing, or a target
      * the faction core keeps the officer away from). The cuffs go into a shown slot; the click came from an empty main
-     * hand, so one is free. A wearer who went psycho or put the mask on since the last tick has burst the cuffs
-     * already: they snap, and nobody keeps them.
+     * hand, so one is free. A wearer who gained immunity since the last tick has burst the cuffs already:
+     * they snap, and nobody keeps them.
      * 仅服务端：双手自由的嘉豪或警职玩家 {@code officer} 取下 {@code target} 的手铐并收回；这次点击不该由其应答时（门槛不通过、
      * 与戴上时一样看不见目标，或阵营核心不允许其接触目标）返回 false。手铐放进显示栏位；点击来自空的主手，因此必有空位。自上一刻以来
-     * 进入疯魔或戴上面具的佩戴者已经把手铐崩断：手铐崩断，谁也拿不到。
+     * 获得免疫的佩戴者已经把手铐崩断，谁也拿不到。
      */
     public static boolean takeOff(ServerPlayerEntity officer, ServerPlayerEntity target) {
         if (!mayTakeOff(officer, target) || !officer.canSee(target) || !SparkFactionApi.canAffectPlayer(officer,
                 target, HandcuffsRules.ACTION_ID, GameWorldComponent.KEY.get(officer.getWorld()))) {
             return false;
         }
-        if (inPsychoMode(target) || isMaskedDream(target)) {
+        if (snapsCuffs(target)) {
             snap(target);
             return true;
         }
@@ -366,6 +368,14 @@ public final class HandcuffsService {
         wearer.sendMessage(Text.translatable(SNAPPED_KEY), true);
     }
 
+    private static boolean snapsCuffs(PlayerEntity wearer) {
+        return inPsychoMode(wearer) || isMaskedDream(wearer) || isLoneWalker(wearer);
+    }
+
+    private static boolean isLoneWalker(PlayerEntity player) {
+        return LoneWalkerRules.isLoneWalker(GameWorldComponent.KEY.get(player.getWorld()).getRole(player));
+    }
+
     private static boolean inPsychoMode(PlayerEntity player) {
         return PlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0;
     }
@@ -392,9 +402,8 @@ public final class HandcuffsService {
 
     /**
      * END_SERVER_TICK: a wearer who is no longer playing and alive loses the cuffs, whatever took them out of the
-     * round. A wearer who has gone psycho, or a Dream who has put the mask on, bursts them.
-     * 服务端刻末：不再参与对局或已不再存活的佩戴者失去手铐，无论是什么让其离开了对局。进入疯魔的佩戴者、或戴上面具的巨幕会把
-     * 手铐崩断。
+     * round. A wearer who gains immunity bursts them instead.
+     * 服务端刻末：不再参与对局或已不再存活的佩戴者失去手铐，无论是什么让其离开了对局。获得免疫的佩戴者会把手铐崩断。
      */
     public static void tick(MinecraftServer server) {
         if (WEARERS.isEmpty()) {
@@ -406,7 +415,7 @@ public final class HandcuffsService {
                 WEARERS.remove(id);
             } else if (!GameFunctions.isPlayerPlayingAndAlive(wearer)) {
                 clear(wearer);
-            } else if (inPsychoMode(wearer) || isMaskedDream(wearer)) {
+            } else if (snapsCuffs(wearer)) {
                 snap(wearer);
             }
         }

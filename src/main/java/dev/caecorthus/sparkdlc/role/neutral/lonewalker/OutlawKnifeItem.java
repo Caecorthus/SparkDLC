@@ -1,5 +1,6 @@
 package dev.caecorthus.sparkdlc.role.neutral.lonewalker;
 
+import dev.caecorthus.sparkdlc.attack.api.AttackOutcome;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
 import dev.caecorthus.sparkdlc.health.MeleeAttackDamage;
 import dev.caecorthus.sparkdlc.item.blade.BladeRules;
@@ -35,26 +36,26 @@ import java.util.Comparator;
  * (items are never bound to a role): nothing here reads the holder's role.
  * <ul>
  *     <li>Its normal charge-stab is Wathe's ({@code KnifeStabPayload}); {@code WatheKnife.PROFILE} supplies the
- *     stance, three stabs and plain click. A kill costs the same as a dash hit.</li>
+ *     stance, three stabs and plain click. A kill costs {@link LoneWalkerRules#KNIFE_COOLDOWN_TICKS} ticks.</li>
  *     <li>The dash (owner's suggestion "冲刺加击杀判定"): on release after the charge, a horizontal impulse of
  *     {@link LoneWalkerRules#KNIFE_DASH_SPEED} (the velocity packet carries
  *     {@link LoneWalkerRules#KNIFE_DASH_PACKET_SCALE} of it, as upstream), and the first living player whose body the
  *     path ahead collides with (a wall cuts the sweep) is struck by the very attack of an ordinary knife stab (owner:
  *     "伤害与普通刀蓄力刺杀相同": {@code WatheKnife.stabFrom}, the stab damage on the part struck in health mode, the
- *     kill in classic mode, death reason {@code KNIFE}, the holder credited) through the attack core. A dash that hits
- *     somebody leaves {@link LoneWalkerRules#KNIFE_COOLDOWN_TICKS} of cooldown on this knife.</li>
+ *     kill in classic mode, death reason {@code KNIFE}, the holder credited) through the attack core. Other dash hits
+ *     cost {@link LoneWalkerRules#KNIFE_DASH_HIT_COOLDOWN_TICKS} ticks.</li>
  * </ul>
  * 亡命徒之刀，移植自 StarRailExpress 的 {@code DesperadoKnifeItem}：一把 Wathe 小刀，按住
  * {@link LoneWalkerRules#KNIFE_CHARGE_TICKS} 刻后松手会把持刀者向前弹出。谁持有谁就能使用（物品永不绑定身份）：这里不读取持有者
  * 的身份。
  * <ul>
  *     <li>普通蓄力刺击沿用 Wathe 的 {@code KnifeStabPayload}，架势、三刺与普通左键由 {@code WatheKnife.PROFILE} 提供。
- *     击杀与冲刺命中的冷却相同。</li>
+ *     击杀冷却为 {@link LoneWalkerRules#KNIFE_COOLDOWN_TICKS} 刻。</li>
  *     <li>冲刺（所有者建议“冲刺加击杀判定”）：蓄力后松手，给予 {@link LoneWalkerRules#KNIFE_DASH_SPEED} 的水平冲量（速度包携带其
  *     {@link LoneWalkerRules#KNIFE_DASH_PACKET_SCALE}，与上游一致）；前方路径上身体被撞到的第一名存活玩家（墙体截断扫掠）受到与
  *     普通刀刺完全相同的攻击（所有者：“伤害与普通刀蓄力刺杀相同”：{@code WatheKnife.stabFrom}，血量模式下对被击中的部位造成刺击
- *     伤害，经典模式下击杀，死因 {@code KNIFE}，记在持刀者名下），经攻击核心出手。冲刺命中任何人后本刀进入
- *     {@link LoneWalkerRules#KNIFE_COOLDOWN_TICKS} 刻冷却。</li>
+ *     伤害，经典模式下击杀，死因 {@code KNIFE}，记在持刀者名下），经攻击核心出手。冲刺命中但不计击杀时，本刀进入
+ *     {@link LoneWalkerRules#KNIFE_DASH_HIT_COOLDOWN_TICKS} 刻冷却。</li>
  * </ul>
  */
 public class OutlawKnifeItem extends KnifeItem {
@@ -112,7 +113,7 @@ public class OutlawKnifeItem extends KnifeItem {
         if (SeekerDeviceHits.breakOnDash(holder, dashStart(holder), dashEnd(holder, horizontal),
                 LoneWalkerRules.KNIFE_DASH_HIT_HALF_WIDTH, LoneWalkerRules.KNIFE_DASH_HIT_HALF_HEIGHT, victim)) {
             victim = null;
-            coolDownDash(holder);
+            coolDownDash(holder, LoneWalkerRules.KNIFE_DASH_HIT_COOLDOWN_TICKS);
         }
         Vec3d dash = horizontal.multiply(LoneWalkerRules.KNIFE_DASH_SPEED);
         holder.setVelocity(dash.x, holder.getVelocity().y, dash.z);
@@ -137,36 +138,41 @@ public class OutlawKnifeItem extends KnifeItem {
     /**
      * The dash's blow: an ordinary Wathe knife stab of {@code holder} at {@code victim}, along the line from the
      * holder's eyes to the victim (aimed by the server, so nobody's latency is rewound), struck through the attack
-     * core with Wathe's own kill call as its classic landing. Any outcome puts the dash cooldown on the knife.
+     * core with Wathe's own kill call as its classic landing. A shield also pays the kill price.
      * 冲刺的这一击：{@code holder} 对 {@code victim} 的一次普通 Wathe 刀刺，沿持刀者眼睛到受害者的连线（由服务端瞄准，因此不回溯
-     * 任何人的延迟），经攻击核心出手，以 Wathe 自己的击杀调用作为其经典模式落点。无论结果如何，刀都进入冲刺冷却。
+     * 任何人的延迟），经攻击核心出手，以 Wathe 自己的击杀调用作为其经典模式落点。被护盾吸收也按击杀计算冷却。
      */
     private static void strike(ServerPlayerEntity holder, ServerPlayerEntity victim) {
         Vec3d start = holder.getEyePos();
         Vec3d toVictim = victim.getBoundingBox().getCenter().subtract(start);
         Vec3d direction = toVictim.lengthSquared() > 1.0E-6D ? toVictim.normalize() : holder.getRotationVec(1.0F);
-        WatheKnife.stabFrom(holder, victim, start, direction)
+        AttackOutcome outcome = WatheKnife.stabFrom(holder, victim, start, direction)
                 .strike(() -> GameFunctions.killPlayer(victim, true, holder, GameConstants.DeathReasons.KNIFE));
-        coolDownDash(holder);
+        coolDownDash(holder, outcome.costsAKill() ? LoneWalkerRules.KNIFE_COOLDOWN_TICKS
+                : LoneWalkerRules.KNIFE_DASH_HIT_COOLDOWN_TICKS);
     }
 
-    private static void coolDownDash(ServerPlayerEntity holder) {
+    private static void coolDownDash(ServerPlayerEntity holder, int ticks) {
         ItemStack knife = holder.getStackInHand(Hand.MAIN_HAND).getItem() instanceof OutlawKnifeItem
                 ? holder.getStackInHand(Hand.MAIN_HAND) : holder.getStackInHand(Hand.OFF_HAND);
         if (knife.getItem() instanceof OutlawKnifeItem outlaw) {
-            outlaw.coolDownAfterHit(holder);
+            outlaw.coolDownAfterHit(holder, ticks);
         }
     }
 
     /** A delayed kill must not replace a forced cooldown. / 延迟结算的击杀不能覆盖强制冷却。 */
     public void coolDownAfterHit(ServerPlayerEntity holder) {
+        coolDownAfterHit(holder, LoneWalkerRules.KNIFE_COOLDOWN_TICKS);
+    }
+
+    private void coolDownAfterHit(ServerPlayerEntity holder, int ticks) {
         if (holder.isCreative()) {
             return;
         }
         if (holder.getItemCooldownManager().isCoolingDown(this)) {
-            ExactItemCooldowns.raiseInPlace(holder, this, LoneWalkerRules.KNIFE_COOLDOWN_TICKS);
+            ExactItemCooldowns.raiseInPlace(holder, this, ticks);
         } else {
-            holder.getItemCooldownManager().set(this, LoneWalkerRules.KNIFE_COOLDOWN_TICKS);
+            holder.getItemCooldownManager().set(this, ticks);
         }
     }
 

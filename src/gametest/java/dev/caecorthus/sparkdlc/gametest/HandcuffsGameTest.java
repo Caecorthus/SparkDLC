@@ -149,6 +149,31 @@ public final class HandcuffsGameTest implements FabricGameTest {
         context.complete();
     }
 
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void aLoneWalkerCanUseButNotWearHandcuffs(TestContext context) {
+        Stage stage = new Stage(context);
+        try {
+            List<String> heard = new ArrayList<>();
+            ServerPlayerEntity civilian = stage.join("hw_civilian", WatheRoles.CIVILIAN, 0.0, 0.0, heard);
+            ServerPlayerEntity walker = stage.join("hw_walker", SparkDlcRoles.loneWalker(), 2.0, 0.0, null);
+            hold(civilian, new ItemStack(SparkDlcItems.handcuffs()));
+            check(!civilian.interact((Entity) walker, Hand.MAIN_HAND).isAccepted() && !Handcuffs.isCuffed(walker)
+                    && civilian.getMainHandStack().getCount() == 1 && heard.contains(HandcuffsService.UNAVAILABLE_KEY),
+                    "the refusal spends nothing and does not name the Lone Walker: " + heard);
+
+            hold(walker, new ItemStack(SparkDlcItems.handcuffs()));
+            check(walker.interact((Entity) civilian, Hand.MAIN_HAND).isAccepted() && Handcuffs.isCuffed(civilian),
+                    "the Lone Walker can still cuff a Civilian");
+            stage.game.addRole(civilian, SparkDlcRoles.loneWalker());
+            HandcuffsService.tick(stage.world.getServer());
+            check(!Handcuffs.isCuffed(civilian) && heard.contains(HandcuffsService.SNAPPED_KEY),
+                    "becoming a Lone Walker snaps existing cuffs: " + heard);
+        } finally {
+            stage.restore();
+        }
+        context.complete();
+    }
+
     /** Owner 2026-12-16: never a player in psycho mode, never a Dream wearing the mask. */
     @GameTest(templateName = EMPTY_STRUCTURE)
     public void psychoAndMaskedDreamAreRefused(TestContext context) {

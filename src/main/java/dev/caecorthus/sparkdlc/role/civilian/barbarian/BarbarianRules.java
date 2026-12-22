@@ -11,15 +11,15 @@ import net.minecraft.util.Identifier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Barbarian rules (owner 2026-12-09), a crossover role adapted from StarRailExpress's 野人: an ordinary task civilian
- * who cannot pick up guns. An attack by a player of another faction (owner 2026-12-16) while it holds
+ * Barbarian rules (owner 2026-12-09), a crossover role adapted from StarRailExpress's 野人: an ordinary task civilian.
+ * An attack by a player of another faction (owner 2026-12-16) while it holds
  * {@link #BERSERK_COINS} coins (not spent) is stopped and starts the berserk form (魔了形态) for
  * {@link #BERSERK_TICKS}: Speed V, the Barbarian Blade, and an instinct that only brightens the world (no outlines).
  * In the form any further attack kills it, and the form ending kills it. Smoke Breath (shared ability key, G) costs
  * {@link #SMOKE_COST} coins and leaves a smoke ball in which everyone is blinded and has no instinct. Every number of
  * the role lives here. Safe on both sides. The Barbarian Blade is an item of no role ({@code item.barbarianknife});
  * only the grant belongs to the role.
- * 野人规则（所有者 2026-12-09），改编自 StarRailExpress 野人的联动职业：不能捡枪的普通任务平民。持有 {@link #BERSERK_COINS}
+ * 野人规则（所有者 2026-12-09），改编自 StarRailExpress 野人的联动职业：普通任务平民。持有 {@link #BERSERK_COINS}
  * 金币（不消耗）时被其他阵营的玩家攻击（所有者 2026-12-16），这次攻击会被挡下并进入持续 {@link #BERSERK_TICKS} 的魔了形态：
  * 速度 V、野人利刃，以及只提亮世界（不显示轮廓）的本能。形态中再次被攻击会死亡，形态结束也会死亡。烟雾吐息（共享技能键 G）消耗
  * {@link #SMOKE_COST} 金币，留下一团烟雾，其中所有人失明且无法使用本能。职业的全部数值都在这里。两端可用。野人利刃不属于任何职业

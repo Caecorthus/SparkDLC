@@ -73,7 +73,6 @@ public final class RivalDuelWorldComponent implements AutoSyncedComponent, Serve
         NONE,
         CIVILIAN,
         KILLER,
-        /** Reserved wire value, not a valid pick. / 保留旧协议编号，不可选择。 */
         NEUTRAL;
 
         public static Choice byOrdinal(int ordinal) {
@@ -164,9 +163,16 @@ public final class RivalDuelWorldComponent implements AutoSyncedComponent, Serve
         return row == null ? null : row.phase();
     }
 
-    /** Only pending winners see everyone. Killers use their own instinct. / 仅待选边的胜者有全场透视，杀手改用自己的本能。 */
+    /**
+     * Whether the player has the winner's see-all (全场透视): a pending winner, or a winner who chose the neutral side.
+     * The civilian choice has none (owner decision 5); the killer choice uses the killer's own instinct instead.
+     * 玩家是否拥有胜者的全场透视：待选择的胜者，或选择了中立阵营的胜者。选择平民没有（所有者决定 5）；选择杀手则改用杀手自己的
+     * 直觉。
+     */
     public static boolean seesAll(@Nullable PlayerEntity player) {
-        return phase(player) == Phase.WON_PENDING;
+        Duellist row = entry(player);
+        return row != null && (row.phase() == Phase.WON_PENDING
+                || row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.NEUTRAL);
     }
 
     // ---- Instance reads / 实例读取 ----

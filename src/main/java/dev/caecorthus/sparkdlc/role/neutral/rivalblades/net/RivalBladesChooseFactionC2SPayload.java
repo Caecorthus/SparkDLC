@@ -14,9 +14,11 @@ import net.minecraft.util.Identifier;
 
 /**
  * Stable C2S contract {@code sparkdlc:rival_blades_choose_faction}: a pending winner's pick on the faction screen, as
- * the {@link Choice} ordinal. The server accepts only 1 (civilian) and 2 (killer); 3 is reserved for old clients.
- * 稳定 C2S 契约 {@code sparkdlc:rival_blades_choose_faction}：待选择的胜者发送 {@link Choice} 的序号。
- * 服务端只接受 1（平民）和 2（杀手），保留旧客户端的编码 3（中立）。
+ * the {@link Choice} ordinal (1 civilian, 2 killer, 3 neutral; StarRailExpress's codes). {@link Choice#NONE} and unknown
+ * codes are refused by the server. Registered by {@link RivalBladesNetworking}.
+ * 稳定 C2S 契约 {@code sparkdlc:rival_blades_choose_faction}：待选择的胜者在阵营界面上的选择，即 {@link Choice} 的序号（1 平民、
+ * 2 杀手、3 中立；沿用 StarRailExpress 的编码）。{@link Choice#NONE} 与未知编码会被服务端拒绝。由 {@link RivalBladesNetworking}
+ * 注册。
  */
 public record RivalBladesChooseFactionC2SPayload(Choice choice) implements CustomPayload {
     public static final Identifier PAYLOAD_ID = SparkDLC.id("rival_blades_choose_faction");

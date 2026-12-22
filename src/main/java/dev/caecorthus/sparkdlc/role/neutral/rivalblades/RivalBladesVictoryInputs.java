@@ -14,7 +14,7 @@ public final class RivalBladesVictoryInputs {
     private RivalBladesVictoryInputs() {
     }
 
-    /** A pending winner may join the civilians or killers. / 待选择的胜者只能选平民或杀手。 */
+    /** A pending winner's pick; {@link Choice#NONE} is refused. / 待选择胜者的选择；NONE 会被拒绝。 */
     public static void chooseFaction(ServerPlayerEntity player, Choice choice) {
         RivalDuelVictory.chooseFaction(player, choice);
     }

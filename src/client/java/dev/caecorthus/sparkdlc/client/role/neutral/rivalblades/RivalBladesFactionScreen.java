@@ -14,11 +14,11 @@ import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
 /**
- * The pending winner can choose civilians or killers. Both cards show the living count and perks; the neutral count
- * is for information only. Each button sends {@code sparkdlc:rival_blades_choose_faction} and closes the screen.
- * Opened and refreshed by {@code sparkdlc:rival_blades_open_faction}; never pauses; Esc closes it (the Role
+ * The pending winner's faction screen (spec §8.4): three cards (civilian, killer, neutral) with the living count of
+ * each side and what the choice gives, and a button each that sends {@code sparkdlc:rival_blades_choose_faction} and
+ * closes. Opened and refreshed by {@code sparkdlc:rival_blades_open_faction}; never pauses; Esc closes it (the Role
  * Skill 2 key asks the server to open it again). The server decides everything.
- * 胜者可选平民或杀手。两张卡片显示各方存活人数与选择后得到什么，中立只显示存活人数。点击任一卡片的按钮后发送
+ * 待选择胜者的阵营界面（规格 §8.4）：三张卡片（平民、杀手、中立），显示各方存活人数与选择后得到什么，每张一个按钮，点击后发送
  * {@code sparkdlc:rival_blades_choose_faction} 并关闭。由 {@code sparkdlc:rival_blades_open_faction} 打开与刷新；从不暂停；
  * Esc 关闭（“职业技能 2”键会请服务端再次打开）。一切由服务端决定。
  */
@@ -47,7 +47,7 @@ public final class RivalBladesFactionScreen extends Screen {
     }
 
     private int startX() {
-        return (width - (CARD_W * 2 + GAP)) / 2;
+        return (width - (CARD_W * 3 + GAP * 2)) / 2;
     }
 
     private int topY() {
@@ -59,6 +59,7 @@ public final class RivalBladesFactionScreen extends Screen {
         int buttonY = topY() + CARD_H - 28;
         addButton(0, "screen.sparkdlc.rival_blades.pick_civilian", Choice.CIVILIAN, buttonY);
         addButton(1, "screen.sparkdlc.rival_blades.pick_killer", Choice.KILLER, buttonY);
+        addButton(2, "screen.sparkdlc.rival_blades.pick_neutral", Choice.NEUTRAL, buttonY);
     }
 
     private void addButton(int card, String key, Choice choice, int y) {
@@ -94,9 +95,7 @@ public final class RivalBladesFactionScreen extends Screen {
         int y = topY();
         card(context, x, y, CIVILIAN, "civilian", civilians);
         card(context, x + CARD_W + GAP, y, KILLER, "killer", killers);
-        Text neutralCount = Text.translatable("screen.sparkdlc.rival_blades.neutral").append("  ")
-                .append(Text.translatable("screen.sparkdlc.rival_blades.alive", neutrals));
-        context.drawCenteredTextWithShadow(textRenderer, neutralCount, width / 2, y + CARD_H + 12, NEUTRAL);
+        card(context, x + (CARD_W + GAP) * 2, y, NEUTRAL, "neutral", neutrals);
     }
 
     private void card(DrawContext context, int x, int y, int accent, String side, int count) {

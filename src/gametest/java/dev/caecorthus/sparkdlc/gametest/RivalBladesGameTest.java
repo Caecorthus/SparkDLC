@@ -702,10 +702,10 @@ public final class RivalBladesGameTest implements FabricGameTest {
             check(RivalBladesFactions.choseCivilian(lone) && RivalBladesFactions.punishesFriendlyFire(lone)
                     && FactionIds.CIVILIAN.equals(SparkFactionApi.resolveEffectiveFaction(lone, stage.game)),
                     "a good player now");
-            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.PASSENGERS)
-                    && RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.TIME)
-                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS)
-                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL), "the civilians' wins");
+            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.PASSENGERS, false)
+                    && RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.TIME, false)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS, false)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, true), "the civilians' wins");
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.KILLER);
             check(RivalDuelWorldComponent.entry(lone).chosen() == Choice.CIVILIAN
                     && stage.game.getRole(lone) == SparkDlcRoles.rivalBlades(), "a pick is final");
@@ -716,19 +716,26 @@ public final class RivalBladesGameTest implements FabricGameTest {
         context.complete();
     }
 
-    /** An old client's neutral pick must not spend the choice. / 旧客户端提交中立不能消耗选边机会。 */
+    /**
+     * The neutral pick: +1 shield, wins only beside another independent winner; never a good player.
+     * 选择中立：+1 层护盾，只与另一名独立胜者一同获胜；不算好人。
+     */
     @GameTest(templateName = EMPTY_STRUCTURE)
-    public void aNeutralPickLeavesTheWinnerPending(TestContext context) {
+    public void theNeutralPickWinsBesideAnIndependentWinner(TestContext context) {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity lone = loneWinner(stage, "rb_neupick");
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.NEUTRAL);
+            checkFactionKit(lone, Choice.NEUTRAL);
             Duellist row = RivalDuelWorldComponent.entry(lone);
-            check(row.phase() == Phase.WON_PENDING && row.chosen() == Choice.NONE, "neutral must be refused: " + row);
-            check(RivalBladesPlayerComponent.KEY.get(lone).shields() == RivalBladesRules.WINNER_SHIELDS, "no bonus shield");
-            check(!RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL), "no neutral win");
-            RivalBladesVictoryInputs.chooseFaction(lone, Choice.CIVILIAN);
-            check(RivalBladesFactions.choseCivilian(lone), "a valid pick is still available");
+            check(row.phase() == Phase.WON_DECIDED && row.chosen() == Choice.NEUTRAL && RivalDuelWorldComponent.seesAll(lone),
+                    "decided neutral: " + row);
+            check(RivalBladesPlayerComponent.KEY.get(lone).shields() == RivalBladesRules.WINNER_SHIELDS + 1, "+1 shield");
+            check(!RivalBladesFactions.punishesFriendlyFire(lone), "no 小脑");
+            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, true)
+                    && RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.LOOSE_END, true)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.NEUTRAL, false)
+                    && !RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.PASSENGERS, true), "independent wins only");
         } finally {
             stage.restore();
         }
@@ -744,8 +751,8 @@ public final class RivalBladesGameTest implements FabricGameTest {
         Stage stage = new Stage(context);
         try {
             ServerPlayerEntity lone = loneWinner(stage, "rb_kilpick");
-            check(!RivalBladesFactions.winsWith(RivalDuelWorldComponent.entry(lone), GameFunctions.WinStatus.PASSENGERS),
-                    "pending wins nothing");
+            check(!RivalBladesFactions.winsWith(RivalDuelWorldComponent.entry(lone), GameFunctions.WinStatus.PASSENGERS,
+                    true), "pending wins nothing");
             RivalBladesVictoryInputs.chooseFaction(lone, Choice.NONE);
             check(RivalDuelWorldComponent.phase(lone) == Phase.WON_PENDING, "NONE is refused");
             check(lone.getInventory().count(SparkDlcItems.tablet()) == 1
@@ -759,7 +766,7 @@ public final class RivalBladesGameTest implements FabricGameTest {
             check(PlayerShopComponent.KEY.get(lone).getBalance() == RivalBladesRules.KILLER_CHOICE_COINS,
                     "150 coins: " + PlayerShopComponent.KEY.get(lone).getBalance());
             check(RivalBladesPlayerComponent.KEY.get(lone).shields() == RivalBladesRules.WINNER_SHIELDS, "no bonus shield");
-            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS)
+            check(RivalBladesFactions.winsWith(row, GameFunctions.WinStatus.KILLERS, false)
                     && !RivalDuelWorldComponent.seesAll(lone), "wins with the killers, no see-all");
         } finally {
             stage.restore();

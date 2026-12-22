@@ -1,30 +1,33 @@
 package dev.caecorthus.sparkdlc.client.mixin.round.mapcontrol;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
+import dev.doctor4t.wathe.cca.MapVotingComponent;
 import dev.doctor4t.wathe.client.gui.screen.MapVotingScreen;
+import java.util.List;
 import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/**
- * Shows a map an administrator closed ({@link MapControl#CLOSED_REASON}) as "closed by an administrator" in Wathe's
- * map vote screen, instead of Wathe's generic "unavailable".
- * 在 Wathe 的地图投票界面中把管理员关闭的地图（{@link MapControl#CLOSED_REASON}）显示为“已被管理员关闭”，
- * 而不是 Wathe 通用的“不可用”。
- */
+/** Hide private entries from older vote snapshots too. / 旧投票快照中的非公开条目也隐藏。 */
 @Mixin(value = MapVotingScreen.class, remap = false)
 public abstract class MapVotingScreenMapControlMixin {
+    @ModifyExpressionValue(method = "renderVotingCards", at = @At(value = "INVOKE",
+            target = "Ldev/doctor4t/wathe/cca/MapVotingComponent;getUnavailableMaps()Ljava/util/List;"))
+    private List<MapVotingComponent.UnavailableMapEntry> sparkdlc$publicMaps(List<MapVotingComponent.UnavailableMapEntry> maps) {
+        for (var entry : maps) {
+            if (MapControl.privateReason(entry.reason())) {
+                return maps.stream().filter(map -> !MapControl.privateReason(map.reason())).toList();
+            }
+        }
+        return maps;
+    }
+
     @Inject(method = "parseUnavailableReason", at = @At("HEAD"), cancellable = true)
-    private void sparkdlc$closedMapReason(String reason, CallbackInfoReturnable<Text> cir) {
-        if (MapControl.CLOSED_REASON.equals(reason)) {
-            cir.setReturnValue(Text.translatableWithFallback(
-                    "gui.sparkdlc.map_voting.unavailable.closed", "Closed by an admin"));
-        } else if (MapControl.INCOMPLETE_REASON.equals(reason)) {
-            cir.setReturnValue(Text.translatableWithFallback(
-                    "gui.sparkdlc.map_voting.unavailable.incomplete", "Setup incomplete"));
-        } else if (MapControl.FAILED_REASON.equals(reason)) {
+    private void sparkdlc$unavailableReason(String reason, CallbackInfoReturnable<Text> cir) {
+        if (MapControl.FAILED_REASON.equals(reason)) {
             cir.setReturnValue(Text.translatableWithFallback(
                     "gui.sparkdlc.map_voting.unavailable.failed", "Could not be loaded"));
         } else if (MapControl.PREPARING_REASON.equals(reason)) {

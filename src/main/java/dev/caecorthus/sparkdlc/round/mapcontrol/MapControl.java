@@ -16,39 +16,22 @@ import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
- * Administrator map control: a closed map never enters Wathe's map vote, so it can neither be voted for nor drawn
- * by the roulette, nor picked as the only eligible map. It is listed as unavailable instead, with
- * {@link #CLOSED_REASON}. A change applies from the next vote; a vote already running keeps its list.
+ * Closed and incomplete maps stay out of both public vote lists, including votes already in progress.
  *
  * <p>Wathe keys its registry by the logical map id, but vote entries — and therefore the closed state — carry the
  * registered dimension id, which datapack maps may choose independently. Every entry point here therefore accepts
  * either id: closing normalizes to the dimension id, reads cover the input key, the logical id and the dimension id
  * of every registration sharing it, so closed state written before this normalization (keyed by whatever the
  * administrator typed) keeps applying, and an explicit {@code on} clears it.
- * 管理员地图控制：被关闭的地图不进入 Wathe 的地图投票，因此既不能被投票、不会被轮盘抽中，也不会作为唯一可选地图被直接选中，
- * 而是以 {@link #CLOSED_REASON} 列为不可用。修改从下一次投票开始生效；正在进行的投票保持原列表。
+ * 已关闭及配置不完整的地图从两份公开投票列表中隐藏，进行中的投票同样适用。
  *
  * <p>Wathe 的注册表以逻辑地图 ID 为键，但投票条目——以及关闭状态——携带的是注册的维度 ID，数据包地图可以让两者不同。
  * 因此这里的每个入口都接受两种 ID：关闭时规范化到维度 ID；读取覆盖输入键、逻辑 ID 以及共享同一维度的每个注册条目的维度 ID，
  * 所以规范化之前（以管理员输入的任意键）写入的关闭状态继续生效，显式的 {@code on} 会清除它。
  */
 public final class MapControl {
-    /**
-     * The unavailable reason Wathe syncs for a closed map. It has no ':' on purpose: Wathe's vote screen reads
-     * "min_players:N" / "max_players:N" and shows its generic "unavailable" for anything else, which is what a client
-     * without this mod's screen hook sees; this mod's client shows its own line.
-     * Wathe 为被关闭地图同步的不可用原因。有意不含 ':'：Wathe 的投票界面只解析 "min_players:N" / "max_players:N"，其余一律显示
-     * 通用的“不可用”，未装本模组界面钩子的客户端看到的就是这个；本模组的客户端显示自己的文字。
-     */
+    // Internal reasons also found in saved votes from older versions. / 内部原因，旧版投票存档里也可能存在。
     public static final String CLOSED_REASON = "sparkdlc.map_closed";
-
-    /**
-     * The unavailable reason for a closed map that currently fails the open-validation of the Slime
-     * map import (missing template, unloaded source world or incomplete configuration). Same
-     * no-colon contract as {@link #CLOSED_REASON}; this mod's client shows its own line.
-     * 未通过开启校验的已关闭地图的不可用原因（缺模板、源世界未加载或配置不全）。与 {@link #CLOSED_REASON}
-     * 同样不含冒号；本模组客户端显示自己的文字。
-     */
     public static final String INCOMPLETE_REASON = "sparkdlc.map_incomplete";
 
     /**
@@ -93,27 +76,23 @@ public final class MapControl {
         playabilityGate = gate;
     }
 
-    /**
-     * Override hook for the unavailable reason of a closed map, installed by the Slime map import
-     * (which owns the open-validation logic). Returns null when the generic closed reason applies.
-     * 已关闭地图不可用原因的覆盖钩子，由 Slime 地图导入安装（它拥有开启校验逻辑）。返回 null 时使用通用关闭原因。
-     */
-    private static volatile @Nullable BiFunction<MinecraftServer, Identifier, @Nullable String> unavailableOverride;
-
-    public static void unavailableOverride(BiFunction<MinecraftServer, Identifier, @Nullable String> override) {
-        unavailableOverride = override;
+    public static boolean privateReason(@Nullable String reason) {
+        return CLOSED_REASON.equals(reason) || INCOMPLETE_REASON.equals(reason);
     }
 
-    /** The reason a closed map shows in the vote list; never null. */
-    public static String unavailableReason(MinecraftServer server, Identifier map) {
-        BiFunction<MinecraftServer, Identifier, @Nullable String> override = unavailableOverride;
-        if (override != null) {
-            String reason = override.apply(server, map);
-            if (reason != null) {
-                return reason;
-            }
-        }
-        return CLOSED_REASON;
+    private static @Nullable String voteBlock(MinecraftServer server, Identifier dimension) {
+        if (isClosed(server, dimension)) return CLOSED_REASON;
+        if (LegacyMapMode.enabled(server)) return LegacyMapMode.voteBlock(server, dimension);
+        var gate = playabilityGate;
+        return gate == null ? null : gate.apply(server, dimension);
+    }
+
+    public static boolean hiddenFromVote(MinecraftServer server, Identifier dimension) {
+        return privateReason(voteBlock(server, dimension));
+    }
+
+    public static boolean hiddenFromVote(MinecraftServer server, MapVotingComponent.UnavailableMapEntry entry) {
+        return privateReason(entry.reason()) || hiddenFromVote(server, entry.dimensionId());
     }
 
     private MapControl() {
@@ -170,13 +149,18 @@ public final class MapControl {
      */
     public static boolean isClosed(MinecraftServer server, Identifier map) {
         MapControlComponent state = state(server);
-        if (state.disabledMaps().isEmpty()) {
-            return false;
-        }
-        for (Identifier key : keysCovering(map)) {
-            if (state.isDisabled(key)) {
-                return true;
-            }
+        if (state.isDisabled(map)) return true;
+        var disabled = state.disabledMaps();
+        if (disabled.isEmpty()) return false;
+        // Vote ticks and outgoing packets check every entry. Resolve disabled aliases without building a key set
+        // or scanning the full registry for each map. / 每次投票 tick 和同步都要逐图检查，只解析停用键的别名。
+        var registry = MapRegistry.getInstance();
+        var logical = registry.getMap(map);
+        Identifier dimension = logical == null ? map : logical.dimensionId();
+        if (state.isDisabled(dimension)) return true;
+        for (Identifier key : disabled) {
+            var alias = registry.getMap(key);
+            if (alias != null && alias.dimensionId().equals(dimension)) return true;
         }
         return false;
     }
@@ -208,37 +192,27 @@ public final class MapControl {
     }
 
     /**
-     * Moves every closed map of a freshly built vote list to the unavailable list, and every map that cannot host
-     * a round right now ({@link #playabilityGate}: failed, or without a template yet; under the old rounds
-     * {@link LegacyMapMode#voteBlock}: its dimension is not loaded) with it. Called by Wathe's
-     * {@code startVoting} after it sorted the registered maps by player count, before it sizes the vote counts.
-     * 把刚建好的投票列表中每张被关闭的地图移到不可用列表，此刻无法开局的地图（{@link #playabilityGate}：加载失败或尚无模板；
-     * 旧版开局下为 {@link LegacyMapMode#voteBlock}：维度未加载）也一并移走。由 Wathe 的 {@code startVoting} 在按人数分好
-     * 已注册地图之后、确定票数数组大小之前调用。
+     * Wathe has already split the registry by player count. Keep private maps out of both lists before sizing
+     * the vote counts, preserving the existing reasons for other maps.
+     * Wathe 已按人数分出两份列表。在确定票数数组大小前，从两份列表剔除非公开地图，保留其他地图的原有提示。
      */
     public static void removeClosedMaps(
             MinecraftServer server,
             List<MapVotingComponent.VotingMapEntry> available,
             List<MapVotingComponent.UnavailableMapEntry> unavailable
     ) {
-        BiFunction<MinecraftServer, Identifier, @Nullable String> gate =
-                LegacyMapMode.enabled(server) ? LegacyMapMode::voteBlock : playabilityGate;
-        if (gate == null && state(server).disabledMaps().isEmpty()) {
-            return;
-        }
+        unavailable.removeIf(entry -> hiddenFromVote(server, entry));
         Iterator<MapVotingComponent.VotingMapEntry> it = available.iterator();
         while (it.hasNext()) {
             MapVotingComponent.VotingMapEntry entry = it.next();
-            String reason = isClosed(server, entry.dimensionId()) ? unavailableReason(server, entry.dimensionId())
-                    : gate == null ? null : gate.apply(server, entry.dimensionId());
-            if (reason != null) {
-                it.remove();
+            String reason = voteBlock(server, entry.dimensionId());
+            if (reason == null) continue;
+            it.remove();
+            if (!privateReason(reason)) {
                 unavailable.add(new MapVotingComponent.UnavailableMapEntry(
                         entry.dimensionId(), entry.displayName(), reason));
             }
         }
-        // A map that is also outside its player range keeps Wathe's player-count reason: it is unavailable either way.
-        // 同时超出人数范围的地图保留 Wathe 的人数原因：无论如何它都不可用。
     }
 
     /**

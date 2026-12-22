@@ -19,9 +19,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Maps disabled by an administrator in the map editor, saved with the world. Server-owned;
- * the editor list and Wathe's unavailable-map sync expose the authoritative state to clients.
- * 管理员在地图编辑器内停用的地图，随存档保存；由服务端持有，编辑器和地图投票同步权威状态。
+ * Maps disabled by an administrator, saved with the world and visible in the administrator's map list.
+ * 管理员停用的地图随存档保存，仅在管理列表中展示。
  */
 public final class MapControlComponent implements Component {
     public static final ComponentKey<MapControlComponent> KEY = ComponentRegistry.getOrCreate(

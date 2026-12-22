@@ -155,7 +155,7 @@ public final class MapControlCommand {
         source.sendFeedback(() -> Text.translatableWithFallback(
                 KEY_PREFIX + (open ? "opened" : "closed"),
                 open ? "%s turned on: it takes part in map votes from the next vote"
-                        : "%s turned off: it is left out of map votes from the next vote",
+                        : "%s turned off and hidden from map voting",
                 name), true);
         return Command.SINGLE_SUCCESS;
     }

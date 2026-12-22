@@ -220,7 +220,6 @@ public final class SlimeMapImports {
             thread.setPriority(Thread.MIN_PRIORITY);
             return thread;
         });
-        MapControl.unavailableOverride(SlimeMapImports::incompleteOverride);
         loadCatalog(server);
     }
 
@@ -668,13 +667,6 @@ public final class SlimeMapImports {
         return server.getWorld(RegistryKey.of(RegistryKeys.WORLD, dimension));
     }
 
-
-    private static @Nullable String incompleteOverride(MinecraftServer server, Identifier map) {
-        MapRegistryEntry registered = MapRegistry.getInstance().getMap(map);
-        CatalogEntry entry = CATALOG.get(registered == null ? map : registered.dimensionId());
-        return entry != null && (entry.state != CatalogState.ACTIVE || !entry.missing.isEmpty())
-                ? MapControl.INCOMPLETE_REASON : null;
-    }
 
     // =============================================================================================
     // Catalog persistence (server-thread writes; gzip + atomic rename)

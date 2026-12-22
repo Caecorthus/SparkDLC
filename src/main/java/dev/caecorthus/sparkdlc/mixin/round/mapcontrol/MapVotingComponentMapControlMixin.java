@@ -2,10 +2,16 @@ package dev.caecorthus.sparkdlc.mixin.round.mapcontrol;
 
 import dev.caecorthus.sparkdlc.round.mapcontrol.MapControl;
 import dev.doctor4t.wathe.cca.MapVotingComponent;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -22,7 +28,7 @@ import java.util.List;
  * 确定票数数组大小，随后在列表为空时取消投票、只有一张地图时直接定图。在这次 size 调用之前注入，使三条路径都看到过滤后的列表。
  */
 @Mixin(value = MapVotingComponent.class, remap = false)
-public abstract class MapVotingComponentMapControlMixin {
+public abstract class MapVotingComponentMapControlMixin implements AutoSyncedComponent {
     @Shadow
     @Final
     private List<MapVotingComponent.VotingMapEntry> availableMaps;
@@ -41,6 +47,56 @@ public abstract class MapVotingComponentMapControlMixin {
         MapControl.applyVoteRules(availableMaps, unavailableMaps,
                 dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.recent(dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.avoidRecent()),
                 dev.caecorthus.sparkdlc.round.mapreset.LobbyRules.voteCandidates(), new java.util.Random());
+    }
+
+    @Unique
+    private boolean sparkdlc$hasHiddenCandidate() {
+        for (var map : availableMaps) {
+            if (MapControl.hiddenFromVote(server, map.dimensionId())) return true;
+        }
+        return false;
+    }
+
+    // Ballots, counts and the roulette all reference list indices. Restart a changed ballot as a unit.
+    // 选票、计票和轮盘共用候选下标。候选失效时重开投票，避免把旧票转给另一张地图。
+    @Inject(method = "serverTick()V", at = @At("HEAD"), cancellable = true)
+    private void sparkdlc$refreshVote(CallbackInfo ci) {
+        var vote = (MapVotingComponent) (Object) this;
+        if (server == null || !vote.isVotingActive()) return;
+        if (sparkdlc$hasHiddenCandidate()) {
+            vote.reset();
+            vote.startVoting();
+            ci.cancel();
+        } else if (unavailableMaps.removeIf(entry -> MapControl.hiddenFromVote(server, entry))) {
+            vote.sync();
+        }
+    }
+
+    @Inject(method = "castVote(Ljava/util/UUID;I)V", at = @At("HEAD"), cancellable = true)
+    private void sparkdlc$rejectStaleBallot(CallbackInfo ci) {
+        if (server != null && ((MapVotingComponent) (Object) this).isVotingActive() && sparkdlc$hasHiddenCandidate()) ci.cancel();
+    }
+
+    /**
+     * CCA can sync a saved vote to a joining player before the next tick. Send only a valid active ballot,
+     * leaving the previous selection and the full save on the server.
+     * 新玩家可能在下一次 tick 前收到旧投票。只同步有效的进行中投票，上次选图和完整存档留在服务端。
+     */
+    @Override
+    public void writeSyncPacket(RegistryByteBuf buf, ServerPlayerEntity recipient) {
+        var vote = (MapVotingComponent) (Object) this;
+        NbtCompound data = new NbtCompound();
+        if (server != null && vote.isVotingActive() && !sparkdlc$hasHiddenCandidate()) {
+            vote.writeToNbt(data, buf.getRegistryManager());
+            data.remove("LastSelectedDimension");
+            var unavailable = data.getList("UnavailableMaps", NbtElement.COMPOUND_TYPE);
+            for (int i = unavailableMaps.size() - 1; i >= 0; i--) {
+                if (MapControl.hiddenFromVote(server, unavailableMaps.get(i))) unavailable.remove(i);
+            }
+        } else {
+            data.putInt("SelectedMapIndex", -1);
+        }
+        buf.writeNbt(data);
     }
 
     /** The lobby's vote length replaces Wathe's fixed 600 ticks. / 大厅投票时长替换 Wathe 固定的 600 tick。 */

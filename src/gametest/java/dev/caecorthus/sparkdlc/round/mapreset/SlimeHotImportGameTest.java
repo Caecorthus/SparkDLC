@@ -714,9 +714,7 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         context.assertTrue(SlimeMapImports.validateOpen(server, configured).isEmpty(),
                 "a fully configured import must pass open-validation");
 
-        // Vote integration: the closed incomplete map moves to the unavailable list with the
-        // incomplete reason; the configured map stays available. A running vote keeps its list,
-        // so this checks the next-vote construction only.
+        // Only the configured map reaches players. The operator's validation above retains the details.
         var available = new ArrayList<MapVotingComponent.VotingMapEntry>();
         var unavailable = new ArrayList<MapVotingComponent.UnavailableMapEntry>();
         available.add(new MapVotingComponent.VotingMapEntry(configured, "Hot Cfg", "", 1, 999));
@@ -724,9 +722,19 @@ public final class SlimeHotImportGameTest implements FabricGameTest {
         MapControl.removeClosedMaps(server, available, unavailable);
         context.assertTrue(available.size() == 1 && available.get(0).dimensionId().equals(configured),
                 "the configured import did not stay in the next vote");
-        context.assertTrue(unavailable.size() == 1
-                        && MapControl.INCOMPLETE_REASON.equals(unavailable.get(0).reason()),
-                "the unconfigured import must show as incomplete, not merely closed: " + unavailable);
+        context.assertTrue(unavailable.isEmpty(), "the incomplete import leaked into the vote: " + unavailable);
+
+        // Simulate a stale enabled flag. Configuration alone must hide the map on either side of the player limit.
+        MapControl.open(server, unconfigured);
+        try {
+            available.add(new MapVotingComponent.VotingMapEntry(unconfigured, "Hot Raw", "", 1, 999));
+            unavailable.add(new MapVotingComponent.UnavailableMapEntry(unconfigured, "Hot Raw", "min_players:6"));
+            MapControl.removeClosedMaps(server, available, unavailable);
+            context.assertTrue(available.size() == 1 && available.get(0).dimensionId().equals(configured)
+                            && unavailable.isEmpty(), "incomplete configuration leaked past the player-count filter");
+        } finally {
+            MapControl.close(server, unconfigured);
+        }
 
         // Foreign same-id refusal: a second input for an existing id is rejected with its
         // original preserved, the registration is never replaced and no world ever appears.

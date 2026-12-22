@@ -343,9 +343,13 @@ public final class NatsumeMischiefGameTest implements FabricGameTest {
                     EntityPredicates.VALID_ENTITY).contains(swept), "the Seeker device round sweep takes it");
 
             NatsumeMischiefPencilEntity reset = round.pencil(natsume, 4, 0, 0, Direction.UP);
+            NatsumeMischiefPencilEntity other = round.pencil(victim, 6, 0, 0, Direction.UP);
             ResetPlayer.EVENT.invoker().onReset(natsume);
-            test.assertTrue(reset.isRemoved(), "resetting the placer takes her pencils");
+            test.assertTrue(swept.isRemoved() && reset.isRemoved(), "reset takes all of the placer's pencils");
             test.assertFalse(reset.shouldSave(), "and a pencil is never saved");
+            test.assertFalse(other.isRemoved(), "another placer's pencil stays");
+            ResetPlayer.EVENT.invoker().onReset(victim);
+            test.assertTrue(other.isRemoved(), "a civilian's reset takes their pencil too");
         }
         test.complete();
     }

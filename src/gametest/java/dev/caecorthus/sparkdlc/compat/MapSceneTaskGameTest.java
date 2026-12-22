@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.compat;
 
 import com.mojang.authlib.GameProfile;
 import dev.caecorthus.sparkdlc.compat.mapcontent.MapContentBlocks;
+import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskGuidance;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPlayerComponent;
 import dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskService;
 import dev.caecorthus.sparkdlc.mapedit.MapTaskConfiguration;
@@ -597,7 +598,7 @@ public final class MapSceneTaskGameTest implements FabricGameTest {
     }
 
     @GameTest(templateName=EMPTY_STRUCTURE,batchId="task_point_index")
-    public void pointCatalogueUsesLoadedTerrainAndRejectsNonEditorActors(TestContext context) {
+    public void pointCatalogueUsesLoadedTerrainAndRejectsNonEditorActors(TestContext context) throws ReflectiveOperationException {
         var world=context.getWorld();var player=new TestPlayer(world);var pos=context.getAbsolutePos(new BlockPos(2,2,2));
         world.setBlockState(pos,Registries.BLOCK.get(Identifier.of("noellesroles:scene_statue")).getDefaultState());
         try {
@@ -606,8 +607,17 @@ public final class MapSceneTaskGameTest implements FabricGameTest {
             for(int i=0;i<25*world.countVerticalSections();i++)dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPoints.scanLoaded(world,pos,8);
             context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPoints.snapshot(world).stream().anyMatch(p->p.pos().equals(pos)&&p.kind().equals("pray")),"loaded statue was absent from the point catalogue");
             context.assertTrue(world.getForcedChunks().size()==forced,"point scanning forced terrain");
+            var snapshot = MapTaskGuidance.class.getDeclaredMethod("snapshot", ServerWorld.class,
+                    net.minecraft.server.MinecraftServer.class);
+            snapshot.setAccessible(true);
+            var statue = new dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPoints.Point("pray", pos);
+            context.assertTrue(((java.util.List<?>) snapshot.invoke(null, world, world.getServer())).contains(statue),
+                    "guidance missed the statue");
             world.setBlockState(pos,Blocks.STONE.getDefaultState());
             context.assertTrue(dev.caecorthus.sparkdlc.compat.mapcontent.task.MapTaskPoints.snapshot(world).stream().noneMatch(p->p.pos().equals(pos)),"replaced block retained a stale point");
+            MapTaskService.forgetWorld(world);
+            context.assertTrue(!((java.util.List<?>) snapshot.invoke(null, world, world.getServer())).contains(statue),
+                    "guidance retained a forgotten world's snapshot until the next tick");
         } finally {player.cleanup();MapTaskService.forgetWorld(world);}
         context.complete();
     }

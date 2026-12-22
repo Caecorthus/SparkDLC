@@ -86,11 +86,7 @@ public final class CoronerService {
     }
 
     public static void afterKill(ServerPlayerEntity victim) {
-        CoronerLoanedGear.removeTemporaryItems(victim);
-        CoronerLoanedGear.removeDroppedTemporaryItems(victim);
-        TimekeeperWatchComponent.KEY.get(victim).reset();
-        DemonHunterPlayerComponent.KEY.get(victim).reset();
-        CoronerPlayerComponent.KEY.get(victim).clearAll();
+        clearPlayer(victim);
     }
 
     public static void tick(ServerWorld world) {

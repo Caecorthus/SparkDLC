@@ -1,8 +1,8 @@
 // Selectors and descriptors the mod's mixins name in the classes of the pinned upstream jars (Wathe, NoellesRoles;
 // see gradle/verify/upstream.gradle for the jars themselves). The source selectors are Yarn names; what ships is the
 // remapped jar, so these tasks compare what remapJar actually produced with the intermediary upstream jars. A renamed
-// or renumbered upstream member must fail here instead of silently skipping an injection at runtime. remapJar also
-// expands a bare method name in the source (`"setMood"`) to its full descriptor, so a row names the expanded form.
+// or renumbered upstream member must fail here instead of silently skipping an injection at runtime. Loom 1.17 can
+// leave a bare name in the jar; it must resolve to the sole pinned signature on every target of the mixin.
 //
 // Two tasks:
 // - verifyUpstreamMixinSelectors: the table of required injections (one row per handler: config entry, annotation,
@@ -13,8 +13,8 @@
 //
 // 本模组的 mixin 在固定上游 jar（Wathe、NoellesRoles；jar 本身见 gradle/verify/upstream.gradle）的类中点名的选择器与描述符。
 // 源码选择器为 Yarn 名称；实际发布的是重映射后的 jar，因此这些任务把 remapJar 的真实产物与 intermediary 的上游 jar 相比较。
-// 上游成员被改名或重新编号时必须在这里失败，而不是在运行时悄悄跳过注入。remapJar 还会把源码中的裸方法名（`"setMood"`）
-// 展开为完整描述符，因此表中各行写展开后的形式。
+// 上游成员被改名或重新编号时必须在这里失败，而不是在运行时悄悄跳过注入。Loom 1.17 可能保留裸方法名；
+// 它在 mixin 的每个目标类上都必须唯一解析到表中固定的完整签名。
 // 两个任务：
 // - verifyUpstreamMixinSelectors：必需注入的表（每个处理方法一行：配置条目、注解、选择器、可选的 @At 目标与 @Mixin 优先级，
 //   以及它必须解析到的上游成员）；
@@ -2726,6 +2726,7 @@ tasks.register("verifyUpstreamMixinSelectors") {
 
             def allContracts = watheClientMixinContracts.collect { it + [common: false] } +
                     watheCommonMixinContracts.collect { it + [common: true] }
+            def byHandler = allContracts.groupBy { [it.mixinEntry, it.handler] }
             allContracts.each { contract ->
                 def configLabel = contract.common ? "sparkdlc.mixins.json" : "sparkdlc.client.mixins.json"
                 if (!(contract.common ? commonMixins : configuredMixins).contains(contract.configName)) {
@@ -2735,11 +2736,17 @@ tasks.register("verifyUpstreamMixinSelectors") {
                 }
 
                 def mixinNode = readClassNode(modZip, contract.mixinEntry)
+                def mixinAnnotation = verifySupport.annotationsOf(mixinNode).find {
+                    it.desc == "Lorg/spongepowered/asm/mixin/Mixin;"
+                }
+                def targets = (annotationValue(mixinAnnotation, "value") ?: []).collect { it.internalName + ".class" }
+                targets.addAll((annotationValue(mixinAnnotation, "targets") ?: []).collect { it.replace('.', '/') + ".class" })
+                def expectedTargets = byHandler.get([contract.mixinEntry, contract.handler])*.providerEntry
+                if (targets.toSet() != expectedTargets.toSet()) {
+                    throw new GradleException("Mixin target drift for ${contract.mixinEntry}#${contract.handler}: "
+                            + "expected ${expectedTargets}, found ${targets}")
+                }
                 if (contract.priority != null) {
-                    def classAnnotations = []
-                    classAnnotations.addAll(mixinNode.visibleAnnotations ?: [])
-                    classAnnotations.addAll(mixinNode.invisibleAnnotations ?: [])
-                    def mixinAnnotation = classAnnotations.find { it.desc == "Lorg/spongepowered/asm/mixin/Mixin;" }
                     def priority = annotationValue(mixinAnnotation, "priority")
                     if (priority?.toString() != contract.priority.toString()) {
                         throw new GradleException(
@@ -2760,10 +2767,16 @@ tasks.register("verifyUpstreamMixinSelectors") {
                             "Missing ${contract.annotationDesc} on ${contract.mixinEntry}#${contract.handler}"
                     )
                 }
-                def selectorValue = annotationValue(injection, "method")
-                def selectors = selectorValue instanceof Collection
-                        ? selectorValue.collect { it.toString() }
-                        : [selectorValue?.toString()].findAll { it != null }
+                def provider = providerZips[contract.provider ?: "wathe"]
+                def providerNode = providerNodes.computeIfAbsent(contract.providerEntry) {
+                    readClassNode(provider.zip, contract.providerEntry)
+                }
+                def selectors = verifySupport.selectorsOf(injection)
+                if (selectors == [contract.providerMethod]) {
+                    selectors = providerNode.methods.findAll { it.name == contract.providerMethod }.collect {
+                        it.name + it.desc
+                    }
+                }
                 if (selectors != [contract.selector]) {
                     throw new GradleException(
                             "Packaged selector drift for ${contract.mixinEntry}#${contract.handler}: "
@@ -2791,10 +2804,6 @@ tasks.register("verifyUpstreamMixinSelectors") {
                     }
                 }
 
-                def provider = providerZips[contract.provider ?: "wathe"]
-                def providerNode = providerNodes.computeIfAbsent(contract.providerEntry) {
-                    readClassNode(provider.zip, contract.providerEntry)
-                }
                 def providerMethod = providerNode.methods.find {
                     it.name == contract.providerMethod && it.desc == contract.providerDescriptor
                 }

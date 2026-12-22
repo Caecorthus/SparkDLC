@@ -40,6 +40,7 @@ import org.lwjgl.opengl.GL30;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -55,6 +56,8 @@ final class PlatformScene {
     private static final int WIDTH = 24;
     private static final int HEIGHT = 15;
     private static final int LENGTH = 48;
+    // Two 48-deep meshes in 48 entrance frames. / 两个纵深 48 格的网格，分摊到入口镜头的 48 帧。
+    private static final int SLICES_PER_FRAME = 2;
     private static final int ENTRANCE_SIZE = 16;
     private static final int ENTRANCE_LENGTH = 32;
     private static final float TRAVEL_BLOCKS = 34.0F;
@@ -73,6 +76,9 @@ final class PlatformScene {
     private final VertexBuffer signs = new VertexBuffer(VertexBuffer.Usage.STATIC);
     private final VertexBuffer livery = new VertexBuffer(VertexBuffer.Usage.STATIC);
 
+    private final ArrayDeque<MeshBake> pending = new ArrayDeque<>();
+    private boolean platformReady;
+    private boolean covered;
     private @Nullable TicketGate gate;
     private final EnumMap<PlatformRoute, VertexBuffer> entrances = new EnumMap<>(PlatformRoute.class);
 
@@ -91,19 +97,20 @@ final class PlatformScene {
         try {
             if (scene == null) {
                 scene = new PlatformScene();
-                load("platform", WIDTH, HEIGHT, LENGTH, scene.station, scene.train);
-                PlatformMarkings.bake(scene.signs, scene.livery);
             }
             if (ticks < DrawPreview.ENTRANCE_TICKS && !scene.entrances.containsKey(route)) {
                 VertexBuffer entry = new VertexBuffer(VertexBuffer.Usage.STATIC);
                 scene.entrances.put(route, entry);
-                load("boarding/" + route.structure, ENTRANCE_SIZE, ENTRANCE_SIZE, ENTRANCE_LENGTH, entry, null);
+                scene.load("boarding/" + route.structure, ENTRANCE_SIZE, ENTRANCE_SIZE, ENTRANCE_LENGTH, entry, null);
                 if (route == PlatformRoute.GATE) {
                     scene.gate = new TicketGate();
                     scene.gate.bake();
                 }
+            } else if (!scene.platformReady) {
+                scene.preparePlatform(ticks >= DrawPreview.ENTRANCE_TICKS);
             }
             scene.render(context, ticks, route);
+            scene.covered = true;
         } catch (IOException | RuntimeException failure) {
             clear();
             failed = true;
@@ -111,9 +118,51 @@ final class PlatformScene {
         }
     }
 
+    // A late join or atlas reload can land directly in the second shot. Never draw a partial mesh.
+    // 中途加入或重载图集可能直接进入第二幕，不能绘制未完成的网格。
+    private void preparePlatform(boolean neededNow) throws IOException {
+        if (pending.isEmpty()) {
+            load("platform", WIDTH, HEIGHT, LENGTH, station, train);
+            if (!neededNow) {
+                return;
+            }
+        }
+        do {
+            if (!pending.getFirst().step(neededNow ? LENGTH : SLICES_PER_FRAME)) {
+                return;
+            }
+            pending.removeFirst().close();
+            if (pending.isEmpty()) {
+                PlatformMarkings.bake(signs, livery);
+                platformReady = true;
+                return;
+            }
+        } while (neededNow);
+    }
+
+    // Only a successful full-screen draw can cover the next world pass, never a missing HUD callback.
+    // 仅当上一帧确实绘制了全屏场景才允许略过世界绘制，HUD 回调缺席时不沿用旧状态。
+    static boolean takeCoverage() {
+        if (scene == null || !scene.covered) {
+            return false;
+        }
+        scene.covered = false;
+        return true;
+    }
+
+    static void cancelBake() {
+        if (scene != null) {
+            scene.covered = false;
+            while (!scene.pending.isEmpty()) {
+                scene.pending.removeFirst().close();
+            }
+        }
+    }
+
     /** The mesh UVs belong to the current block atlas. Render thread only. / 网格 UV 依赖当前方块图集，仅在渲染线程清理。 */
     static void clear() {
         if (scene != null) {
+            cancelBake();
             scene.station.close();
             scene.train.close();
             scene.signs.close();
@@ -127,8 +176,8 @@ final class PlatformScene {
         failed = false;
     }
 
-    private static void load(String name, int width, int height, int length, VertexBuffer fixedMesh,
-                             @Nullable VertexBuffer movingMesh) throws IOException {
+    private void load(String name, int width, int height, int length, VertexBuffer fixedMesh,
+                      @Nullable VertexBuffer movingMesh) throws IOException {
         String path = STRUCTURES + name + ".nbt";
         int volume = width * height * length;
         int columns = (width + 15) / 16;
@@ -168,9 +217,14 @@ final class PlatformScene {
             int section = (z >> 4) * columns + (x >> 4);
             body[section][(y << 8) | ((z & 15) << 4) | (x & 15)] = states[state];
         }
-        bake(fixedMesh, fixed, columns, width, height, length);
-        if (movingMesh != null) {
-            bake(movingMesh, moving, columns, width, height, length);
+        MeshBake body = new MeshBake(fixedMesh, view(fixed, columns, width, height, length));
+        if (movingMesh == null) {
+            try (body) {
+                body.step(length);
+            }
+        } else {
+            pending.add(body);
+            pending.add(new MeshBake(movingMesh, view(moving, columns, width, height, length)));
         }
     }
 
@@ -183,7 +237,7 @@ final class PlatformScene {
         return sections;
     }
 
-    private static void bake(VertexBuffer target, int[][] sections, int columns, int width, int height, int length) {
+    private static SnapshotBlockRenderView view(int[][] sections, int columns, int width, int height, int length) {
         List<NbtCompound> frames = new ArrayList<>(sections.length);
         byte[] dark = new byte[2048];
         for (int index = 0; index < sections.length; index++) {
@@ -196,16 +250,38 @@ final class PlatformScene {
             frames.add(frame);
         }
         Box bounds = new Box(0, 0, 0, width, height, length);
-        SnapshotBlockRenderView view = new SnapshotBlockRenderView(bounds, frames, null);
+        return new SnapshotBlockRenderView(bounds, frames, null);
+    }
 
-        BlockRenderManager renderer = MinecraftClient.getInstance().getBlockRenderManager();
-        MatrixStack matrices = new MatrixStack();
-        Random random = Random.create(0L);
-        try (BufferAllocator allocator = new BufferAllocator(256 * 1024)) {
-            BufferBuilder vertices = new BufferBuilder(allocator, VertexFormat.DrawMode.QUADS,
-                    VertexFormats.POSITION_TEXTURE_COLOR);
-            VertexConsumer lit = PlatformLight.lit(vertices, view, width, height, length);
-            for (BlockPos pos : BlockPos.iterate(0, 0, 0, width - 1, height - 1, length - 1)) {
+    // Keep one builder and light volume across Z slices: culling and vertex order must match a single pass.
+    // 所有 Z 切片共用顶点缓冲和光照场，保证遮面剔除和顶点顺序与一次性烘焙一致。
+    private static final class MeshBake implements AutoCloseable {
+        private final VertexBuffer target;
+        private final SnapshotBlockRenderView view;
+        private final int width, height, length;
+        private final MatrixStack matrices = new MatrixStack();
+        private final Random random = Random.create(0L);
+        private final BufferAllocator allocator = new BufferAllocator(256 * 1024);
+        private final BufferBuilder vertices = new BufferBuilder(allocator, VertexFormat.DrawMode.QUADS,
+                VertexFormats.POSITION_TEXTURE_COLOR);
+        private @Nullable VertexConsumer lit;
+        private int nextZ;
+
+        private MeshBake(VertexBuffer target, SnapshotBlockRenderView view) {
+            this.target = target;
+            this.view = view;
+            width = (int) view.box().getLengthX();
+            height = (int) view.box().getLengthY();
+            length = (int) view.box().getLengthZ();
+        }
+
+        private boolean step(int slices) {
+            if (lit == null) {
+                lit = PlatformLight.lit(vertices, view, width, height, length);
+            }
+            BlockRenderManager renderer = MinecraftClient.getInstance().getBlockRenderManager();
+            int end = Math.min(nextZ + slices, length);
+            for (BlockPos pos : BlockPos.iterate(0, 0, nextZ, width - 1, height - 1, end - 1)) {
                 BlockState state = view.getBlockState(pos);
                 if (state.getRenderType() != BlockRenderType.MODEL) {
                     continue;
@@ -215,10 +291,22 @@ final class PlatformScene {
                 renderer.renderBlock(state, pos, view, matrices, lit, true, random);
                 matrices.pop();
             }
-            target.bind();
-            target.upload(vertices.end());
-        } finally {
-            VertexBuffer.unbind();
+            nextZ = end;
+            if (nextZ < length) {
+                return false;
+            }
+            try {
+                target.bind();
+                target.upload(vertices.end());
+            } finally {
+                VertexBuffer.unbind();
+            }
+            return true;
+        }
+
+        @Override
+        public void close() {
+            allocator.close();
         }
     }
 

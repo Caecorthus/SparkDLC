@@ -2,6 +2,7 @@ package dev.caecorthus.sparkdlc.client.hud.rolecard;
 
 import dev.caecorthus.sparkdlc.SparkDLC;
 import dev.caecorthus.sparkdlc.SparkDlcFactions;
+import dev.caecorthus.sparkdlc.client.compat.iris.IrisShaderPacks;
 import dev.caecorthus.sparkdlc.client.mapedit.MapEditClientState;
 import dev.caecorthus.sparkdlc.faction.api.FactionIds;
 import dev.caecorthus.sparkdlc.faction.api.SparkFactionApi;
@@ -28,15 +29,21 @@ import net.minecraft.resource.ResourceManager;
 import net.minecraft.resource.ResourceType;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * The destination's private deal, not the lobby fade or a running round, owns both shots.
  * 两幕都跟随目标世界发给本人的预抽结果，不在大厅淡出时猜测阵营，也不覆盖已开始的对局。
  */
-final class BoardingHud {
+public final class BoardingHud {
     private static final int FADE = 10;
+    // World rendering also drains light and chunk work not yet visible to the terrain builder.
+    // 世界绘制还会处理尚未进入地形构建队列的光照与区块任务。
+    private static final long WORLD_REFRESH_MS = 250L;
+    private static long nextWorldFrameMs;
     private static int elapsed = -1;
+    private static float renderedAge;
     private static @Nullable Identifier faction;
 
     private BoardingHud() {
@@ -92,8 +99,10 @@ final class BoardingHud {
 
     private static void reset(MinecraftClient client) {
         BoardingAudio.stop(client.getSoundManager());
+        PlatformScene.cancelBake();
         faction = null;
         elapsed = -1;
+        renderedAge = 0.0F;
     }
 
     private static Identifier selfFaction(SelfSelectComponent.View view) {
@@ -124,13 +133,42 @@ final class BoardingHud {
                 PlatformRoute.of(side), elapsed);
     }
 
+    /** Keep the integrated server's world icon and Iris's shader pipeline on the normal render path.
+     * 单人世界图标和 Iris 光影管线需要正常的世界绘制流程。
+     */
+    public static boolean shouldRenderWorld() {
+        if (faction == null || !PlatformScene.takeCoverage()) {
+            return true;
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (!visible(client) || client.getOverlay() != null || client.isIntegratedServerRunning()
+                || IrisShaderPacks.inUseOrUnknown()) {
+            return true;
+        }
+        long now = Util.getMeasuringTimeMs();
+        if (now < nextWorldFrameMs && client.world.hasNoChunkUpdaters()
+                && client.worldRenderer.isTerrainRenderComplete()
+                && client.worldRenderer.isRenderingReady(client.player.getBlockPos())) {
+            return false;
+        }
+        nextWorldFrameMs = now + WORLD_REFRESH_MS;
+        return true;
+    }
+
+    private static boolean visible(MinecraftClient client) {
+        return client.player != null && !client.options.hudHidden && client.currentScreen == null;
+    }
+
     private static void render(DrawContext context, RenderTickCounter ticks) {
         if (faction == null || FactionIds.NONE.equals(faction)) {
             return;
         }
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player != null && !client.options.hudHidden && client.currentScreen == null) {
-            drawShot(context, client.player, faction, elapsed + ticks.getTickDelta(false));
+        if (visible(client)) {
+            // Tick delta wraps even when elapsed is waiting for the next board update.
+            // 等待告示板同步时整刻会停住，但客户端的小数刻仍会归零。
+            renderedAge = Math.max(renderedAge, elapsed + ticks.getTickDelta(false));
+            drawShot(context, client.player, faction, renderedAge);
         }
     }
 

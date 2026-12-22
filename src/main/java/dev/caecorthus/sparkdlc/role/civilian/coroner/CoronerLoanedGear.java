@@ -61,10 +61,10 @@ final class CoronerLoanedGear {
     private static final String TEMP_ROLE_ID_KEY = "RoleId";
     private static final String TEMP_KIND_KEY = "Kind";
     /**
-     * Every loaded item entity, whatever it holds (a stack can change after it loads). The frenzy-over cleanup filters
-     * these exactly as its world scan did, instead of walking every entity in the world. Weak, so an item removed
+     * Every loaded item entity, whatever it holds (a stack can change after it loads). Both the full recall and the
+     * frenzy-over cleanup filter these, rather than walking every entity in the world. Weak, so an item removed
      * without an unload event (its chunk untracked) cannot leak.
-     * 所有已加载的掉落物实体，不论装着什么（物品堆在加载后仍可能改变）。疯魔结束后的清理按原先世界扫描的条件筛选它们，
+     * 所有已加载的掉落物实体，不论装着什么（物品堆在加载后仍可能改变）。收回全部借用装备和疯魔结束时只筛选这些掉落物，
      * 而不是遍历世界中的每个实体。弱引用：没有卸载事件就被移除的掉落物（所在区块未追踪）不会泄漏。
      */
     private static final Set<ItemEntity> LOADED_ITEMS = Collections.newSetFromMap(new WeakHashMap<>());
@@ -265,11 +265,11 @@ final class CoronerLoanedGear {
     }
 
     private static boolean isTemporaryGrantOwnedBy(ItemStack stack, UUID ownerUuid) {
-        NbtCompound data = stack.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT).copyNbt();
-        if (!data.contains(TEMP_ITEM_ROOT_KEY, NbtElement.COMPOUND_TYPE)) {
+        NbtComponent data = stack.get(DataComponentTypes.CUSTOM_DATA);
+        if (data == null || !data.contains(TEMP_ITEM_ROOT_KEY)) {
             return false;
         }
-        NbtCompound root = data.getCompound(TEMP_ITEM_ROOT_KEY);
+        NbtCompound root = data.copyNbt().getCompound(TEMP_ITEM_ROOT_KEY);
         return root.containsUuid(TEMP_OWNER_KEY) && ownerUuid.equals(root.getUuid(TEMP_OWNER_KEY));
     }
 
@@ -289,7 +289,7 @@ final class CoronerLoanedGear {
             }
         }
         removeOffInventoryGrants(player, stack -> true);
-        removeDroppedTemporaryItems(player);
+        removeDroppedTemporaryItems(player, stack -> true);
     }
 
     /**
@@ -313,17 +313,6 @@ final class CoronerLoanedGear {
             if (kind.test(stack) && isTemporaryGrantOwnedBy(stack, owner)) {
                 grid.setStack(slot, ItemStack.EMPTY);
             }
-        }
-    }
-
-    static void removeDroppedTemporaryItems(ServerPlayerEntity player) {
-        /*
-         * 玩家可以在变形期间主动把临时装备丢到远处；解除/切换变形时必须把这些装备也收回。
-         * 这里按当前世界全量扫描 ItemEntity，只在切换、死亡、重置等低频路径运行，换取回收语义可靠。
-         */
-        for (ItemEntity itemEntity : player.getServerWorld().getEntitiesByType(EntityType.ITEM,
-                itemEntity -> isTemporaryGrantOwnedBy(itemEntity.getStack(), player.getUuid()))) {
-            itemEntity.discard();
         }
     }
 
@@ -395,7 +384,12 @@ final class CoronerLoanedGear {
             }
         }
         removeOffInventoryGrants(player, stack -> stack.isOf(ModItems.DEMON_HUNTER_PISTOL));
-        LOADED_ITEMS.removeIf(ItemEntity::isRemoved);
+        removeDroppedTemporaryItems(player, stack -> stack.isOf(ModItems.DEMON_HUNTER_PISTOL));
+    }
+
+    // A loan may have been dropped anywhere in the current world, even before the stack changed.
+    // 玩家可以在变形期间主动把临时装备丢到远处；解除/切换变形时必须按当前物品堆收回。
+    private static void removeDroppedTemporaryItems(ServerPlayerEntity player, Predicate<ItemStack> kind) {
         if (LOADED_ITEMS.isEmpty()) {
             return;
         }
@@ -403,7 +397,7 @@ final class CoronerLoanedGear {
         ServerWorld world = player.getServerWorld();
         List<ItemEntity> dropped = null;
         for (ItemEntity itemEntity : LOADED_ITEMS) {
-            if (itemEntity.getWorld() == world && itemEntity.getStack().isOf(ModItems.DEMON_HUNTER_PISTOL)
+            if (!itemEntity.isRemoved() && itemEntity.getWorld() == world && kind.test(itemEntity.getStack())
                     && isTemporaryGrantOwnedBy(itemEntity.getStack(), player.getUuid())) {
                 if (dropped == null) {
                     dropped = new ArrayList<>();

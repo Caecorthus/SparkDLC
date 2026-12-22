@@ -25,6 +25,7 @@ _Avoid_: config menu, mod menu, options screen (vanilla's)
 `client.hud.rolecard.BoardingHud` follows the destination's private preview and server clock for 15 s during
 STARTING (`DrawPreview.FACTION_TICKS`). Both shots run at full fade before the lobby transfers the players;
 `SlimeTransitionClient` clears the fade for observers without a preview. The real deal never replays the shots.
+When a board update is late, the shot holds its furthest frame instead of replaying the final fractional tick.
 
 - **First 8 s** (`DrawPreview.ENTRANCE_TICKS`): `PlatformScene` loads one of five separate 16×16×32 structures
   from `structure/boarding/`. `PlatformRoute` takes civilians through the QR gate, killers through a maintenance
@@ -40,6 +41,13 @@ STARTING (`DrawPreview.FACTION_TICKS`). Both shots run at full fade before the l
   both headlights down the track as the train moves. The platform is empty on every route. Only `DuctKick`
   renders the local player's leg at the vent in the first shot. The phone uses the local arm, skin and name.
   All factions share the navy strip with white text; only the faction name takes the faction colour.
+
+`PlatformScene` bakes only the current entrance on its first frame. During that shot the two shared meshes
+advance two Z planes per frame, retaining one light volume and vertex stream per mesh. Joining at the platform
+or reloading the atlas can require finishing immediately. Leaving cancels partial work, not the completed cache.
+`BoardingWorldMixin` throttles only the main world pass after an opaque HUD frame, refreshing at least every
+250 ms. Terrain work, a hidden HUD, screens, overlays, single-player and active or unknown Iris shaders keep
+normal world rendering. The HUD, client ticks and server clock are never throttled.
 
 `BoardingAudio` switches the entrance ambience to its action cue, then plays the arrival and phone together.
 The scene recordings have no shoe sounds. Vanilla step events follow the camera stride and floor material;

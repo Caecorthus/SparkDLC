@@ -81,7 +81,12 @@ public final class MapTaskService {
         var document = CONFIG.get(world);
         return document != null && MapTaskConfiguration.sceneTasksEnabled(document);
     }
-    public static void forgetWorld(ServerWorld world) { CONFIG.remove(world); ROUNDS.remove(world); MapTaskPoints.forget(world); }
+    public static void forgetWorld(ServerWorld world) {
+        CONFIG.remove(world);
+        ROUNDS.remove(world);
+        MapTaskPoints.forget(world);
+        MapTaskGuidance.forget(world);
+    }
     private static void endRound(ServerWorld world) {
         for (var player : world.getPlayers()) clear(player);
         ROUNDS.remove(world);

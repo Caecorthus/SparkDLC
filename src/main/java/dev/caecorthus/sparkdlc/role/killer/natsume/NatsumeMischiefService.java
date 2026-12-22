@@ -1,15 +1,18 @@
 package dev.caecorthus.sparkdlc.role.killer.natsume;
 
-import dev.caecorthus.sparkdlc.SparkDlcEntities;
 import dev.caecorthus.sparkdlc.SparkDlcItems;
 import dev.doctor4t.wathe.api.event.ResetPlayer;
 import dev.doctor4t.wathe.util.ShopEntry;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.minecraft.item.ItemStack;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.world.ServerWorld;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * 夏目安安's Mischief (捣蛋鬼, owner 2026-12-04): her shop row and the reset sweep of the placed pencils. The pencil
@@ -21,6 +24,9 @@ import java.util.UUID;
  * 在自身注册时调用 {@link #register()}，在两端改写她的商店的最后调用 {@link #addShopEntry}。
  */
 public final class NatsumeMischiefService {
+    // Guest devices have no entry in the placer's Seeker state. / 访客设备不记入放置者的搜寻者状态。
+    private static final Set<NatsumeMischiefPencilEntity> LOADED_PENCILS =
+            Collections.newSetFromMap(new WeakHashMap<>());
     private static boolean registered;
 
     private NatsumeMischiefService() {
@@ -32,6 +38,18 @@ public final class NatsumeMischiefService {
             return;
         }
         registered = true;
+        ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
+            if (entity instanceof NatsumeMischiefPencilEntity pencil) {
+                LOADED_PENCILS.add(pencil);
+            }
+        });
+        ServerEntityEvents.ENTITY_UNLOAD.register((entity, world) -> {
+            if (entity instanceof NatsumeMischiefPencilEntity pencil) {
+                LOADED_PENCILS.remove(pencil);
+            }
+        });
+        ServerWorldEvents.UNLOAD.register((server, world) ->
+                LOADED_PENCILS.removeIf(pencil -> pencil.getWorld() == world));
         // A reset player's pencils go with their round (the round sweep and the pencil's own match check catch the
         // rest). / 被重置玩家的铅笔随其对局一同消失（其余由回合清扫与铅笔自身的对局检查处理）。
         ResetPlayer.EVENT.register(player -> {
@@ -56,9 +74,12 @@ public final class NatsumeMischiefService {
 
     /** Silently removes every pencil {@code placer} placed, in every world. / 静默移除 {@code placer} 在所有世界放置的铅笔。 */
     static void discardPlacedBy(MinecraftServer server, UUID placer) {
-        for (ServerWorld world : server.getWorlds()) {
-            for (NatsumeMischiefPencilEntity pencil : world.getEntitiesByType(SparkDlcEntities.natsumeMischiefPencil(),
-                    pencil -> pencil.isOwnedBy(placer))) {
+        if (LOADED_PENCILS.isEmpty()) {
+            return;
+        }
+        // Discard fires ENTITY_UNLOAD synchronously. / 丢弃会同步触发 ENTITY_UNLOAD。
+        for (NatsumeMischiefPencilEntity pencil : List.copyOf(LOADED_PENCILS)) {
+            if (pencil.getServer() == server && pencil.isOwnedBy(placer)) {
                 pencil.discard();
             }
         }

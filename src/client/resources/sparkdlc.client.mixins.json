@@ -595,7 +595,8 @@
     "item.handcuffs.CuffedHeldItemMixin",
     "item.handcuffs.CuffedFirstPersonHandsMixin",
     "hud.rolecard.BoardingFadeMixin",
-    "hud.rolecard.BoardingSoundMixin"
+    "hud.rolecard.BoardingSoundMixin",
+    "hud.rolecard.BoardingWorldMixin"
   ],
   "injectors": {
     "defaultRequire": 1

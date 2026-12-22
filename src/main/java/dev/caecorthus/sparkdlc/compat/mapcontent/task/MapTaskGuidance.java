@@ -90,6 +90,12 @@ public final class MapTaskGuidance {
         });
     }
 
+    static void forget(ServerWorld world) {
+        // Another navigation query may never arrive after the last player leaves.
+        // 最后一名玩家离开后，可能不会再有导航查询来刷新快照。
+        SNAPSHOTS.remove(world);
+    }
+
     private static void tick(MinecraftServer server) {
         List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
         if (players.isEmpty()) {

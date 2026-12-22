@@ -1,8 +1,5 @@
 package dev.caecorthus.sparkdlc.voice;
 
-import de.maxhenkel.voicechat.api.events.PacketEvent;
-import de.maxhenkel.voicechat.api.events.SoundPacketEvent;
-import de.maxhenkel.voicechat.api.packets.SoundPacket;
 import dev.caecorthus.sparkdlc.role.killer.saboteur.SaboteurRules;
 import dev.doctor4t.wathe.api.Faction;
 import dev.doctor4t.wathe.api.Role;
@@ -15,21 +12,7 @@ final class SaboteurVoiceRules {
     private SaboteurVoiceRules() {
     }
 
-
-    static boolean shouldBlockPacket(PacketEvent<?> event) {
-        ServerPlayerEntity speaker = player(event.getSenderConnection());
-        ServerPlayerEntity recipient = player(event.getReceiverConnection());
-        if (!(event instanceof SoundPacketEvent<?> soundPacketEvent)) {
-            return false;
-        }
-
-        if (speaker == null) {
-            speaker = playerByPacketSender(soundPacketEvent, recipient);
-        }
-        if (speaker == null || recipient == null) {
-            return false;
-        }
-
+    static boolean shouldBlockPacket(ServerPlayerEntity speaker, ServerPlayerEntity recipient) {
         boolean speakerIsSaboteur = SaboteurRules.isActivePromotedSaboteur(speaker);
         boolean recipientIsSaboteur = SaboteurRules.isActivePromotedSaboteur(recipient);
         if (!speakerIsSaboteur && !recipientIsSaboteur) {
@@ -61,32 +44,5 @@ final class SaboteurVoiceRules {
         }
         Role role = game.getRole(player);
         return role != null && role.getFaction() == Faction.KILLER;
-    }
-
-    private static ServerPlayerEntity playerByPacketSender(
-            SoundPacketEvent<?> event,
-            ServerPlayerEntity recipient
-    ) {
-        SoundPacket packet = soundPacket(event);
-        if (recipient == null || recipient.getServer() == null || packet.getSender() == null) {
-            return null;
-        }
-        return recipient.getServer().getPlayerManager().getPlayer(packet.getSender());
-    }
-
-    private static SoundPacket soundPacket(SoundPacketEvent<?> event) {
-        /*
-         * voicechat-api 的 SoundPacketEvent 泛型上界仍是基础 Packet，
-         * 但 Entity/Locational/StaticSoundPacketEvent 的实际包都实现了 SoundPacket。
-         */
-        return (SoundPacket) event.getPacket();
-    }
-
-    private static ServerPlayerEntity player(de.maxhenkel.voicechat.api.VoicechatConnection connection) {
-        if (connection == null || connection.getPlayer() == null
-                || !(connection.getPlayer().getPlayer() instanceof ServerPlayerEntity player)) {
-            return null;
-        }
-        return player;
     }
 }

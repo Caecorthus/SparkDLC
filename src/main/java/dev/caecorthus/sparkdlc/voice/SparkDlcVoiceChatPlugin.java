@@ -445,18 +445,15 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
          * 在被接线/广播时越过胃部语音隔离。StaticSoundPacket 不绑定世界位置，
          * 手动发给目标连接即可，正好复刻自改版接线员的无距离衰减效果。
          */
-        StaticSoundPacket redirectedPacket = event.getPacket().staticSoundPacketBuilder().build();
-        relayReporterConnectionVoice(api, sender, redirectedPacket);
-        relayReporterBroadcastVoice(api, sender, redirectedPacket);
-    }
-
-    private void relayReporterConnectionVoice(
-            VoicechatServerApi api,
-            ServerPlayerEntity sender,
-            StaticSoundPacket redirectedPacket
-    ) {
+        StaticSoundPacket redirectedPacket = null;
+        int broadcasts = 0;
         for (ServerPlayerEntity possibleReporter : sender.getServer().getPlayerManager().getPlayerList()) {
             ReporterCommunicationComponent component = ReporterCommunicationComponent.KEY.get(possibleReporter);
+            // Deliver connections first, then one broadcast per matching interview, even when several overlap.
+            // 先接线，再按命中的采访次数广播；多名记者同时采访同一人时也不合并。
+            if (component.hasActiveBroadcast() && sender.getUuid().equals(component.getBroadcastTarget())) {
+                broadcasts++;
+            }
             ReporterCommunicationManager.UUIDPair pair = ReporterCommunicationManager.getConnectionPair(component);
             if (pair == null) {
                 continue;
@@ -480,7 +477,18 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
 
             VoicechatConnection connection = api.getConnectionOf(recipientUuid);
             if (connection != null) {
+                if (redirectedPacket == null) {
+                    redirectedPacket = event.getPacket().staticSoundPacketBuilder().build();
+                }
                 api.sendStaticSoundPacketTo(connection, redirectedPacket);
+            }
+        }
+        if (broadcasts > 0) {
+            if (redirectedPacket == null) {
+                redirectedPacket = event.getPacket().staticSoundPacketBuilder().build();
+            }
+            for (int i = 0; i < broadcasts; i++) {
+                relayReporterBroadcastVoice(api, sender, redirectedPacket);
             }
         }
     }
@@ -490,27 +498,17 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
             ServerPlayerEntity sender,
             StaticSoundPacket redirectedPacket
     ) {
-        for (ServerPlayerEntity possibleReporter : sender.getServer().getPlayerManager().getPlayerList()) {
-            ReporterCommunicationComponent component = ReporterCommunicationComponent.KEY.get(possibleReporter);
-            if (!component.hasActiveBroadcast() || component.getBroadcastTarget() == null) {
+        for (ServerPlayerEntity recipient : sender.getServer().getPlayerManager().getPlayerList()) {
+            if (recipient.getUuid().equals(sender.getUuid())) {
                 continue;
             }
-            if (!sender.getUuid().equals(component.getBroadcastTarget())) {
+            // 广播采访按需求覆盖所有本局在线玩家，不按存活状态过滤。
+            if (!ReporterCommunicationService.isInGameOnlinePlayer(sender, recipient)) {
                 continue;
             }
-
-            for (ServerPlayerEntity recipient : sender.getServer().getPlayerManager().getPlayerList()) {
-                if (recipient.getUuid().equals(sender.getUuid())) {
-                    continue;
-                }
-                // 广播采访按需求覆盖所有本局在线玩家，不按存活状态过滤。
-                if (!ReporterCommunicationService.isInGameOnlinePlayer(sender, recipient)) {
-                    continue;
-                }
-                VoicechatConnection connection = api.getConnectionOf(recipient.getUuid());
-                if (connection != null) {
-                    api.sendStaticSoundPacketTo(connection, redirectedPacket);
-                }
+            VoicechatConnection connection = api.getConnectionOf(recipient.getUuid());
+            if (connection != null) {
+                api.sendStaticSoundPacketTo(connection, redirectedPacket);
             }
         }
     }
@@ -580,7 +578,7 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
 
 
     private void blockRestrictedRecipient(SoundPacketEvent<?> event) {
-        if (SaboteurVoiceRules.shouldBlockPacket(event) || shouldBlockRecipient(event)) {
+        if (shouldBlockRecipient(event)) {
             event.cancel();
         }
     }
@@ -590,9 +588,21 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
         if (recipient == null) {
             return false;
         }
-
-        Role role = GameWorldComponent.KEY.get(recipient.getServerWorld()).getRole(recipient);
+        ServerPlayerEntity speaker = soundPacketSpeaker(event, recipient);
+        if (RefugeeComponent.blocksDeadVoice(recipient, speaker, SoundPacketEvent.SOURCE_GROUP.equals(event.getSource()))) {
+            return true;
+        }
         boolean activeWraith = WraithStateService.isActive(recipient);
+        boolean speakerActiveWraith = WraithStateService.isActive(speaker);
+        // Both policies require an active Wraith, including a promoted Saboteur. Other listeners still run.
+        // 两条规则都只涉及激活的冤魂（包括晋升的破坏者）；其他语音监听仍照常执行。
+        if (!activeWraith && !speakerActiveWraith) {
+            return false;
+        }
+        if (speaker != null && SaboteurVoiceRules.shouldBlockPacket(speaker, recipient)) {
+            return true;
+        }
+        Role role = GameWorldComponent.KEY.get(recipient.getServerWorld()).getRole(recipient);
         boolean promotedWraith = WraithStateService.isPromoted(recipient);
         boolean guardianAngel = GuardianAngelRules.isGuardianAngel(role);
 
@@ -609,16 +619,11 @@ public final class SparkDlcVoiceChatPlugin implements VoicechatPlugin {
             return true;
         }
 
-        ServerPlayerEntity speaker = soundPacketSpeaker(event, recipient);
-        if (RefugeeComponent.blocksDeadVoice(recipient, speaker, SoundPacketEvent.SOURCE_GROUP.equals(event.getSource()))) {
-            return true;
-        }
-        if (speaker == null) {
+        if (speaker == null || !speakerActiveWraith) {
             return false;
         }
 
         Role speakerRole = GameWorldComponent.KEY.get(speaker.getServerWorld()).getRole(speaker);
-        boolean speakerActiveWraith = WraithStateService.isActive(speaker);
         boolean speakerPromotedWraith = WraithStateService.isPromoted(speaker);
         boolean speakerGuardianAngel = GuardianAngelRules.isGuardianAngel(speakerRole);
         boolean speakerSaboteur = SaboteurRules.isActivePromotedSaboteur(speaker);

@@ -8,6 +8,7 @@ import dev.caecorthus.sparkdlc.block.JunctionBoxBlock;
 import dev.caecorthus.sparkdlc.entity.CaptureDeviceEntity;
 import dev.caecorthus.sparkdlc.health.HealthModeComponent;
 import dev.caecorthus.sparkdlc.inventory.LimitedInventoryRows;
+import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerPlayerComponent;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerRules;
 import dev.caecorthus.sparkdlc.role.civilian.coroner.CoronerService;
 import dev.caecorthus.sparkdlc.role.civilian.seeker.SeekerCarState;
@@ -45,6 +46,7 @@ import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemUsageContext;
@@ -268,6 +270,36 @@ public final class AnyHolderToolsGameTest implements FabricGameTest {
                                 + empty.getResult());
             } finally {
                 devices(world, around).forEach(CaptureDeviceEntity::discard);
+            }
+        });
+        context.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
+    public void coronerResetReclaimsOnlyTheOwnersCurrentDrops(TestContext context) {
+        ServerWorld world = context.getWorld();
+        TestPlayer coroner = TestPlayer.create(world, "gear-coroner");
+        TestPlayer other = TestPlayer.create(world, "gear-other");
+        BlockPos at = context.getAbsolutePos(new BlockPos(2, 2, 2));
+        inRound(world, Map.of(coroner, WatheRoles.getRole(CoronerRules.CORONER_ID), other, WatheRoles.CIVILIAN), () -> {
+            UUID body = UUID.randomUUID();
+            CoronerPlayerComponent.KEY.get(coroner).unlockBody(body,
+                    new CoronerPlayerComponent.BodySnapshot(WatheRoles.KILLER.identifier()));
+            check(CoronerService.selectDisguise(coroner, body), "the Coroner borrows the killer's knife");
+            ItemStack loan = coroner.getInventory().removeStack(0);
+            check(CoronerService.isTemporaryGrant(loan), "the knife carries the grant marker");
+            ItemEntity dropped = new ItemEntity(world, at.getX(), at.getY(), at.getZ(), new ItemStack(WatheItems.KNIFE));
+            ItemEntity ordinary = new ItemEntity(world, at.getX(), at.getY(), at.getZ(), new ItemStack(WatheItems.KNIFE));
+            try {
+                check(world.spawnEntity(dropped) && world.spawnEntity(ordinary), "both knives are in the world");
+                dropped.setStack(loan);
+                CoronerService.clearPlayer(other);
+                check(!dropped.isRemoved(), "another player's reset leaves the loan alone");
+                CoronerService.clearPlayer(coroner);
+                check(dropped.isRemoved() && !ordinary.isRemoved(), "only the currently marked knife is reclaimed");
+            } finally {
+                dropped.discard();
+                ordinary.discard();
             }
         });
         context.complete();
